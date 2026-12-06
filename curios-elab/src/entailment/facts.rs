@@ -18,7 +18,7 @@
 //!
 //! **A remainder by a literal is lifted away.** Conversion reads `k * (x / k) + x % k` as `x` wherever one side of a comparison holds both, so a sum of facts that holds a remainder beside its quotient's multiple is not the sum of their views. Every fact over `x % k` is therefore raised by the multiple on both sides, which conversion reads as a fact over `x` ([`Lift`]), and the remainder stays out of every form the search reads.
 //!
-//! **A statement is written as it is stated and read as it reduces.** A hypothesis, a field, a guard and the goal are opened by their heads alone, as a guard's resolved spelling is, to the comparison, range check or conjunction they state ([`opened`]) — `Bool/not` of a comparison being the comparison true exactly where it fails, `Bool/not(a < b)` being `b <= a` ([`sides`]) — and their sides are the operands as stated; only the view reads their reducts, each with the metavariables elaboration has solved substituted and its atoms classed by the elaborator's conversion among those of every operand read before it ([`Reader::reading`]), so a call is one atom however each statement spells it. A reduct is no spelling to write: a call reduced to the body it unfolds to carries that body's own arms, which elaborate only where they were written, and a local definition reduced to its value names locals the arm's key does not. What the facts invent over atoms is written through the spellings the atoms were read from ([`Facts::respell`]). Where opening reaches none of the three, the statement is read reduced.
+//! **A statement is written as it is stated and read as it reduces.** A hypothesis, a field, a guard and the goal are opened by their heads alone, as a guard's resolved spelling is, to the comparison, range check or conjunction they state ([`opened`]) — `Bool/not` of a comparison being the comparison true exactly where it fails, `Bool/not(a < b)` being `b <= a` ([`sides`]) — and their sides are the operands as stated; only the view reads their reducts, each with the metavariables elaboration has solved substituted and its atoms classed by the elaborator's conversion among those of every operand read before it ([`Reader::reading`]), so a call is one atom however each statement spells it. A reduct is no spelling to write: a call reduced to the body it unfolds to carries that body's own arms, which elaborate only where they were written, and a local definition reduced to its value names locals the arm's key does not. What the facts invent over atoms is written through the spellings the atoms were read from ([`Facts::respelling`]). Where opening reaches none of the three, the statement is read reduced.
 //!
 //! **A fact is `left <= right` at its carrier**, as the proof's lemmas take it: a strict fact is the loose one of its successor, which conversion reads as one proposition at `Nat` as at `Int`, and an equation is two facts. Its form is `left - right` aligned to `<=`, read by the one reader every fact and the goal share, so their atoms are one table's.
 //!
@@ -27,8 +27,9 @@
 use {
     super::{crossed, crossing_in_scope, decision_of, global, in_scope, is_empty, stated},
     crate::{
-        Binders, Context, Error, answered_guard, asked_of_atoms, classing_among, distributed,
-        open_layer, reduce_with, synth_neutral, unfolded_with, zonk_solved_term_metas,
+        Binders, Context, Error, Reported, answered_guard, asked_of_atoms, classing_among,
+        distributed, open_layer, reduce_with, synth_neutral, true_qed, unfolded_with,
+        zonk_solved_term_metas,
     },
     curios_algebra::{Carrier, Half, Lattice, LinearForm, Monomial, Operation},
     curios_analysis::{
@@ -38,9 +39,10 @@ use {
     curios_core::{
         Aligned, Apply, Build, Cases, Entry, Extremum, Free, Global, InductType, Instance,
         Intrinsic, LinearViews, Match, Nat, Probe, Proj, StructType, Subterm, Term, TupleType,
-        instantiate_universes,
+        Universes, instantiate_universes,
     },
     curios_num::{Integer, Natural},
+    curios_surface::{Lowered, embed},
     std::collections::HashSet,
 };
 
@@ -48,11 +50,11 @@ use {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Origin {
     /// A hypothesis in the hole's scope, as the variable it is — a term, so a report spells it through its reader's names.
-    Hypothesis(Term),
+    Hypothesis(Reported),
     /// A proof field of one, by its label or its position.
-    Field(Term, String),
+    Field(Reported, String),
     /// A guard of an arm the hole sits in, as written, and the case it took.
-    Guard(Term, bool),
+    Guard(Reported, bool),
     /// That a monomial over naturals is at least zero.
     Natural,
     /// What an operation defines: a quotient's bound, a case of a truncated subtraction, of a `min`, a `max`, an `abs` or a `sign`, or that a power is at least one.
@@ -67,7 +69,7 @@ pub enum Origin {
 
 impl Origin {
     /// The term the origin names: the hypothesis, or the guard as written.
-    pub fn named(&self) -> Option<&Term> {
+    pub fn named(&self) -> Option<&Reported> {
         match self {
             Origin::Hypothesis(name) | Origin::Field(name, _) | Origin::Guard(name, _) => {
                 Some(name)
@@ -81,7 +83,7 @@ impl Origin {
     }
 
     /// [`Origin::named`], to be written over.
-    pub fn named_mut(&mut self) -> Option<&mut Term> {
+    pub fn named_mut(&mut self) -> Option<&mut Reported> {
         match self {
             Origin::Hypothesis(name) | Origin::Field(name, _) | Origin::Guard(name, _) => {
                 Some(name)
@@ -124,7 +126,7 @@ pub struct Fact {
     /// `left - right`, aligned to `<=`.
     pub form: LinearForm,
     /// A term whose type conversion aligns with `left <= right`.
-    pub proof: Term,
+    pub proof: Lowered,
 }
 
 impl Fact {
@@ -180,7 +182,7 @@ struct Kept {
     /// Whether the two are stated apart, or equal.
     apart: bool,
     /// What shows it: `Holds(Bool/not(left == right))` where they are apart, and `Holds(left == right)` where they are equal.
-    proof: Term,
+    proof: Lowered,
     /// The statement as its origin spells it, for the report where nothing reads it.
     stated: Term,
     origin: Origin,
@@ -213,9 +215,9 @@ impl Facts {
         &self.passed
     }
 
-    /// `term` with every reduct an operand was read through written as the operand was stated: what the facts invent over atoms — a natural's sign, a quotient's bounds, a subtraction's cases — is built from the atoms' reducts, and is written over the spellings in scope. An outer reduct is replaced before one inside it.
-    pub fn respell(&self, term: &Term) -> Term {
-        respelled(&self.spelled, term)
+    /// What writes every reduct an operand was read through as the operand was stated: what the facts invent over atoms — a natural's sign, a quotient's bounds, a subtraction's cases — is built from the atoms' reducts, and is written over the spellings in scope.
+    pub fn respelling(&self) -> Respelling<'_> {
+        Respelling::of(&self.spelled)
     }
 
     /// The operands written beneath the operands as stated, each beside its reduct ([`name`]): what a report names an atom by where no operand as stated spells it. Asked once the search is over and only for a report, since what it reduces changes how a search reads what it has yet to: the head of a recursive call, opened, leaves the call read as its unfolding from then on.
@@ -247,26 +249,36 @@ impl Facts {
     }
 }
 
-/// `term` with each reduct of `spelled` written as the operand stated beside it, an outer reduct before one inside it. A reduct spelled twice takes its first spelling: two equal reducts would each hold the other, and every reduct inside them, unreplaced.
-pub fn respelled(spelled: &[(Term, Term)], term: &Term) -> Term {
-    let mut pending: Vec<&(Term, Term)> = Vec::new();
-    for spelling in spelled {
-        if !pending.iter().any(|(known, _)| *known == spelling.0) {
-            pending.push(spelling);
+/// Reducts, each beside the operand stated in its place, in the order they are written back: an outer reduct before one inside it. A reduct spelled twice takes its first spelling: two equal reducts would each hold the other, and every reduct inside them, unreplaced. Ordered once, for every term written through it.
+pub struct Respelling<'a>(Vec<&'a (Term, Term)>);
+
+impl<'a> Respelling<'a> {
+    pub fn of(spelled: &'a [(Term, Term)]) -> Self {
+        let mut pending: Vec<&(Term, Term)> = Vec::new();
+        for spelling in spelled {
+            if !pending.iter().any(|(known, _)| *known == spelling.0) {
+                pending.push(spelling);
+            }
         }
+        let mut ordered = Vec::with_capacity(pending.len());
+        while let Some(at) = (0..pending.len()).find(|&index| {
+            let (reduct, _) = pending[index];
+            !pending
+                .iter()
+                .enumerate()
+                .any(|(other, (outer, _))| other != index && outer.mentions_term(reduct))
+        }) {
+            ordered.push(pending.swap_remove(at));
+        }
+        Self(ordered)
     }
-    let mut term = term.clone();
-    while let Some(at) = (0..pending.len()).find(|&index| {
-        let (reduct, _) = pending[index];
-        !pending
-            .iter()
-            .enumerate()
-            .any(|(other, (outer, _))| other != index && outer.mentions_term(reduct))
-    }) {
-        let (reduct, stated) = pending.swap_remove(at);
-        term = term.replace_term(reduct, stated);
+
+    /// `term` with each reduct written as the operand stated beside it.
+    pub fn write(&self, term: &Term) -> Term {
+        self.0.iter().fold(term.clone(), |term, (reduct, stated)| {
+            term.replace_term(reduct, stated)
+        })
     }
-    term
 }
 
 /// A case split an operation defines on an order of its operands, with the facts each case adds: a truncated subtraction `a - b` on `b <= a`, a `min` or a `max` over `a` and `b` on `a <= b`, an `abs` on `+0 <= a`, and a `sign` on each of `+0 < a` and `a < +0`. Operations whose guards are one comparison to conversion share one split ([`Reader::open`]).
@@ -436,7 +448,7 @@ impl<'a> Reader<'a> {
         &mut self,
         context: &mut Context,
         type_: &Term,
-        proof: Term,
+        proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
         if let Some(decision) = held(context, type_)? {
@@ -473,7 +485,7 @@ impl<'a> Reader<'a> {
         context: &mut Context,
         decision: &Term,
         stated: &Term,
-        proof: Term,
+        proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
         match opened(context, decision)? {
@@ -523,7 +535,7 @@ impl<'a> Reader<'a> {
         context: &mut Context,
         comparison: &Intrinsic,
         stated: &Term,
-        proof: Term,
+        proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
         match sides(comparison) {
@@ -562,27 +574,25 @@ impl<'a> Reader<'a> {
         first: &Term,
         second: &Term,
         stated: &Term,
-        proof: Term,
+        proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
         let holds = context.syntax().proof.holds;
-        let first_statement = Term::apply(global(holds), [first.clone()]);
-        let second_statement = Term::apply(global(holds), [second.clone()]);
+        let stating = |decision: &Term| Lowered::apply(global(holds), [embed(decision)]);
+        // What a report names the first conjunct's fact by: `Holds` takes no universe, so this is the instance elaboration leaves of the statement the proof is bound at.
+        let first_stated = Term::apply(
+            Term::instance(Global::Authored(holds.qualifier()), Universes::default()),
+            [first.clone()],
+        );
 
         let refuted = eliminate(context, proof.clone());
         let first_split = split(context, first, refuted, qed(context));
-        let first_proof = bound(context, first_statement.clone(), first_split);
-        self.decision(
-            context,
-            first,
-            &first_statement,
-            first_proof,
-            origin.clone(),
-        )?;
+        let first_proof = bound(context, stating(first), first_split);
+        self.decision(context, first, &first_stated, first_proof, origin.clone())?;
 
         let refuted = eliminate(context, proof.clone());
         let second_split = split(context, first, refuted, proof);
-        let second_proof = bound(context, second_statement, second_split);
+        let second_proof = bound(context, stating(second), second_split);
         self.decision(context, second, stated, second_proof, origin)
     }
 
@@ -593,7 +603,7 @@ impl<'a> Reader<'a> {
         carrier: Carrier,
         left: &Term,
         right: &Term,
-        proof: Term,
+        proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
         let of_eq = order(context, carrier).of_eq;
@@ -601,22 +611,22 @@ impl<'a> Reader<'a> {
         if !in_scope(context, &[of_eq, sym]) {
             return Ok(());
         }
-        let bound = |left: &Term, right: &Term, proof: Term| {
-            Term::apply_marked(
+        let bound = |left: &Term, right: &Term, proof: Lowered| {
+            Lowered::apply_marked(
                 global(of_eq),
                 [
-                    (Plicity::Implicit, left.clone()),
-                    (Plicity::Implicit, right.clone()),
+                    (Plicity::Implicit, embed(left)),
+                    (Plicity::Implicit, embed(right)),
                     (Plicity::Explicit, proof),
                 ],
             )
         };
-        let reversed = Term::apply_marked(
+        let reversed = Lowered::apply_marked(
             global(sym),
             [
-                (Plicity::Implicit, carrier_type(carrier)),
-                (Plicity::Implicit, left.clone()),
-                (Plicity::Implicit, right.clone()),
+                (Plicity::Implicit, embed(&carrier_type(carrier))),
+                (Plicity::Implicit, embed(left)),
+                (Plicity::Implicit, embed(right)),
                 (Plicity::Explicit, proof.clone()),
             ],
         );
@@ -650,7 +660,7 @@ impl<'a> Reader<'a> {
                 continue;
             }
             read.push((frame, spelled.clone()));
-            let origin = Origin::Guard(written.clone(), case);
+            let origin = Origin::Guard(written.clone().into(), case);
             match (opened, &*spelled) {
                 (Some(Opened::Range(range)), _) if case => {
                     let qed = qed(context);
@@ -685,7 +695,7 @@ impl<'a> Reader<'a> {
         }
         let qed = qed(context);
         let conjunct =
-            |lemma| Term::apply(global(lemma), [first.clone(), second.clone(), qed.clone()]);
+            |lemma| Lowered::apply(global(lemma), [embed(first), embed(second), qed.clone()]);
         self.decision(context, first, first, conjunct(and_first), origin.clone())?;
         self.decision(context, second, second, conjunct(and_second), origin)
     }
@@ -801,8 +811,8 @@ impl<'a> Reader<'a> {
         };
         // `low <= high` holding: the two apart, so `low < high`.
         let bounded = |low: &Term, high: &Term| {
-            let arguments = [low.clone(), high.clone(), qed.clone(), kept.proof.clone()];
-            Term::apply(global(order.of_le_ne), arguments)
+            let arguments = [embed(low), embed(high), qed.clone(), kept.proof.clone()];
+            Lowered::apply(global(order.of_le_ne), arguments)
         };
         for (low, high) in [(a, b), (b, a)] {
             match &*reduce_with(context, &loose(low, high))? {
@@ -866,7 +876,7 @@ impl<'a> Reader<'a> {
         &mut self,
         context: &mut Context,
         Range { c, lo, hi }: Range,
-        proof: Term,
+        proof: Lowered,
         origin: Origin,
         written: &Term,
     ) -> Result<(), Error> {
@@ -875,8 +885,8 @@ impl<'a> Reader<'a> {
             self.read.unread.push((origin, written.clone()));
             return Ok(());
         }
-        let both = Term::apply(global(range), [c.clone(), lo.clone(), hi.clone(), proof]);
-        let low = Term::proj(both.clone(), 0);
+        let both = Lowered::apply(global(range), [embed(&c), embed(&lo), embed(&hi), proof]);
+        let low = Lowered::proj(both.clone(), 0);
         self.admit(
             context,
             Intrinsic::NatLe(lo, c.clone()),
@@ -886,7 +896,7 @@ impl<'a> Reader<'a> {
         self.admit(
             context,
             Intrinsic::NatLe(c, hi),
-            Term::proj(both, 1),
+            Lowered::proj(both, 1),
             origin,
         )
     }
@@ -998,7 +1008,7 @@ impl<'a> Reader<'a> {
                     Lattice::Meet => (order.min_of_le, a),
                     Lattice::Join => (order.max_of_le, b),
                 };
-                let equation = Term::apply(global(lemma), [a.clone(), b.clone(), qed]);
+                let equation = Lowered::apply(global(lemma), [embed(a), embed(b), qed]);
                 let origin = Origin::Definition;
                 self.equation(context, extremum.carrier, &node, kept, equation, origin)
             }
@@ -1006,13 +1016,13 @@ impl<'a> Reader<'a> {
                 let below = qed(context);
                 let guard = comparison_of(extremum.carrier, Operation::Less, b, a);
                 self.admit(context, guard, below.clone(), Origin::Definition)?;
-                let loosened = Term::apply(global(order.of_lt), [b.clone(), a.clone(), below]);
+                let loosened = Lowered::apply(global(order.of_lt), [embed(b), embed(a), below]);
                 // `b <= a`: a `min` is `b` and a `max` is `a`.
                 let (lemma, kept) = match extremum.lattice {
                     Lattice::Meet => (order.min_of_ge, b),
                     Lattice::Join => (order.max_of_ge, a),
                 };
-                let equation = Term::apply(global(lemma), [a.clone(), b.clone(), loosened]);
+                let equation = Lowered::apply(global(lemma), [embed(a), embed(b), loosened]);
                 let origin = Origin::Definition;
                 self.equation(context, extremum.carrier, &node, kept, equation, origin)
             }
@@ -1097,7 +1107,7 @@ impl<'a> Reader<'a> {
             };
             let both = self.apart(context, |reader, context| {
                 for (a, statement, lemma) in every {
-                    let proof = Term::apply(global(lemma), [a.clone()]);
+                    let proof = Lowered::apply(global(lemma), [embed(a)]);
                     reader.admit(context, statement, proof, Origin::Definition)?;
                 }
                 Ok(())
@@ -1157,14 +1167,14 @@ impl<'a> Reader<'a> {
                 let qed = qed(context);
                 let guard = Intrinsic::IntLe(zero, a.clone());
                 self.admit(context, guard, qed.clone(), Origin::Definition)?;
-                let equation = Term::apply(global(integer.abs_of_non_neg), [a.clone(), qed]);
+                let equation = Lowered::apply(global(integer.abs_of_non_neg), [embed(a), qed]);
                 self.equation(context, Carrier::Integer, &widened, a, equation, origin)
             }
             false => {
                 let below = qed(context);
                 let guard = Intrinsic::IntLt(a.clone(), zero.clone());
                 self.admit(context, guard, below.clone(), Origin::Definition)?;
-                let equation = Term::apply(global(integer.abs_of_neg), [a.clone(), below]);
+                let equation = Lowered::apply(global(integer.abs_of_neg), [embed(a), below]);
                 let negated = Term::intrinsic(Intrinsic::IntSub(zero, a.clone()));
                 self.equation(
                     context,
@@ -1199,7 +1209,7 @@ impl<'a> Reader<'a> {
                 let qed = qed(context);
                 let guard = Intrinsic::IntLt(lower.clone(), upper.clone());
                 self.admit(context, guard, qed.clone(), Origin::Definition)?;
-                let equation = Term::apply(global(decided), [a.clone(), qed]);
+                let equation = Lowered::apply(global(decided), [embed(a), qed]);
                 let value = match above {
                     true => literal(Carrier::Integer, 1u32),
                     false => Term::intrinsic(Intrinsic::Int(Integer::from(-1i32))),
@@ -1211,7 +1221,7 @@ impl<'a> Reader<'a> {
                 let loose = qed(context);
                 let guard = Intrinsic::IntLe(upper.clone(), lower.clone());
                 self.admit(context, guard, loose.clone(), Origin::Definition)?;
-                let bound = Term::apply(global(left), [a.clone(), loose]);
+                let bound = Lowered::apply(global(left), [embed(a), loose]);
                 let stated = match above {
                     true => Intrinsic::IntLe(node, zero.clone()),
                     false => Intrinsic::IntLe(zero.clone(), node),
@@ -1260,7 +1270,7 @@ impl<'a> Reader<'a> {
         if !at_nat && !at_int {
             return Ok(false);
         }
-        let (mut read, positive) = (false, qed(context));
+        let (mut read, positive) = (false, true_qed(context)?);
         loop {
             let mut pending: Vec<Division> = Vec::new();
             for atom in self.atoms(target) {
@@ -1294,19 +1304,19 @@ impl<'a> Reader<'a> {
             let (multiple, remainder) = (division.multiple(), division.remainder());
             match division.carrier {
                 Carrier::Integer => {
-                    let below = Term::apply(
+                    let below = Lowered::apply(
                         global(integer.below),
-                        [multiple.clone(), division.natural.clone()],
+                        [embed(&multiple), embed(&division.natural)],
                     );
                     let floor = Intrinsic::IntLe(multiple.clone(), division.dividend.clone());
                     self.admit(context, floor, below, Origin::Definition)?;
                     if let Some(magnitude) = division.magnitude() {
-                        let above = Term::apply_marked(
+                        let above = Lowered::apply_marked(
                             global(integer.above),
                             [
-                                (Plicity::Explicit, multiple.clone()),
-                                (Plicity::Implicit, remainder),
-                                (Plicity::Implicit, magnitude.clone()),
+                                (Plicity::Explicit, embed(&multiple)),
+                                (Plicity::Implicit, embed(&remainder)),
+                                (Plicity::Implicit, embed(&magnitude)),
                                 (Plicity::Explicit, qed(context)),
                             ],
                         );
@@ -1316,18 +1326,20 @@ impl<'a> Reader<'a> {
                     }
                 }
                 _ => {
-                    let below =
-                        Term::apply(global(natural.below), [multiple.clone(), remainder.clone()]);
+                    let below = Lowered::apply(
+                        global(natural.below),
+                        [embed(&multiple), embed(&remainder)],
+                    );
                     let floor = Intrinsic::NatLe(multiple.clone(), division.dividend.clone());
                     self.admit(context, floor, below, Origin::Definition)?;
                     let quotient = division.quotient();
-                    let above = Term::apply(
+                    let above = Lowered::apply(
                         global(natural.above),
                         [
-                            quotient.clone(),
-                            remainder,
-                            successor(Carrier::Natural, quotient),
-                            division.divisor.clone(),
+                            embed(&quotient),
+                            embed(&remainder),
+                            embed(&successor(Carrier::Natural, quotient)),
+                            embed(&division.divisor),
                             qed(context),
                             qed(context),
                         ],
@@ -1426,7 +1438,7 @@ impl<'a> Reader<'a> {
                         a.clone(),
                         Term::intrinsic(Intrinsic::NatAdd(b.clone(), difference)),
                     );
-                    let lower = Term::apply(global(natural.residual), [a.clone(), b.clone()]);
+                    let lower = Lowered::apply(global(natural.residual), [embed(&a), embed(&b)]);
                     let both = self.apart(context, |reader, context| {
                         reader.admit(context, within, qed(context), Origin::Definition)?;
                         reader.admit(context, raised, lower, Origin::Definition)
@@ -1449,7 +1461,7 @@ impl<'a> Reader<'a> {
         let qed = qed(context);
         let guard = Intrinsic::NatLe(b.clone(), a.clone());
         self.admit(context, guard, qed.clone(), Origin::Definition)?;
-        let cancelled = Term::apply(global(difference), [b.clone(), a.clone(), qed]);
+        let cancelled = Lowered::apply(global(difference), [embed(b), embed(a), qed]);
         let subtracted = Term::intrinsic(Intrinsic::NatSub(a.clone(), b.clone()));
         let summed = Term::intrinsic(Intrinsic::NatAdd(b.clone(), subtracted));
         let origin = Origin::Definition;
@@ -1462,7 +1474,7 @@ impl<'a> Reader<'a> {
         let guard = Intrinsic::NatLt(a.clone(), b.clone());
         self.admit(context, guard, below.clone(), Origin::Definition)?;
         let of_lt = order(context, Carrier::Natural).of_lt;
-        let loosened = Term::apply(global(of_lt), [a.clone(), b.clone(), below]);
+        let loosened = Lowered::apply(global(of_lt), [embed(a), embed(b), below]);
         let subtracted = Term::intrinsic(Intrinsic::NatSub(a.clone(), b.clone()));
         let truncation = Intrinsic::NatLe(subtracted, literal(Carrier::Natural, 0u32));
         self.admit(context, truncation, loosened, Origin::Definition)
@@ -1613,7 +1625,7 @@ impl<'a> Reader<'a> {
     fn refutation(
         &mut self,
         context: &mut Context,
-        proof: Term,
+        proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
         let statement = Intrinsic::NatLe(
@@ -1621,7 +1633,7 @@ impl<'a> Reader<'a> {
             literal(Carrier::Natural, 0u32),
         );
         let holds = context.syntax().proof.holds;
-        let stated = Term::apply(global(holds), [Term::intrinsic(statement.clone())]);
+        let stated = Lowered::apply(global(holds), [embed(&Term::intrinsic(statement.clone()))]);
         let refuted = eliminate(context, proof);
         let proof = bound(context, stated, refuted);
         self.admit(context, statement, proof, origin)
@@ -1634,7 +1646,7 @@ impl<'a> Reader<'a> {
         &mut self,
         context: &mut Context,
         statement: Intrinsic,
-        proof: Term,
+        proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
         let stated = Term::intrinsic(statement.clone());
@@ -1731,7 +1743,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Each leaf of `stated` — what is no intrinsic, walked to through the intrinsics around it — recorded in `spelled` beside its reduct where the two differ, for [`respelled`] to write what is built from the reduct over the leaf.
+/// Each leaf of `stated` — what is no intrinsic, walked to through the intrinsics around it — recorded in `spelled` beside its reduct where the two differ, for [`Respelling::write`] to write what is built from the reduct over the leaf.
 fn spell(
     context: &mut Context,
     stated: &Term,
@@ -1806,7 +1818,7 @@ pub fn stated_spellings(context: &mut Context, bound: &Term) -> Result<Vec<(Term
     Ok(spelled)
 }
 
-/// `term` reduced, and the reduct with the metavariables elaboration has solved substituted: an operand's own reduct, before its atoms are classed, which is what [`Facts::respell`] writes the operand in place of.
+/// `term` reduced, and the reduct with the metavariables elaboration has solved substituted: an operand's own reduct, before its atoms are classed, which is what [`Respelling::write`] writes the operand in place of.
 pub fn solved(context: &mut Context, term: &Term) -> Result<Term, Error> {
     let reduced = reduce_with(context, term)?;
     Ok(zonk_solved_term_metas(context, &reduced))
@@ -1831,8 +1843,8 @@ pub fn statements(
             Some(fields) => fields,
             None => vec![Statement {
                 stated: type_.clone(),
-                proof: Term::free_var(name),
-                origin: Origin::Hypothesis(subject),
+                proof: Lowered::free_var(name),
+                origin: Origin::Hypothesis(subject.into()),
             }],
         },
     )
@@ -1841,7 +1853,7 @@ pub fn statements(
 /// One thing a hypothesis or a field states: the proposition, the proof that inhabits it, and where it came from.
 pub struct Statement {
     pub stated: Term,
-    pub proof: Term,
+    pub proof: Lowered,
     pub origin: Origin,
 }
 
@@ -1864,9 +1876,9 @@ pub fn conjuncts(context: &mut Context, statement: &Statement) -> Result<Vec<Sta
             let Some(part) = holding(context, &stated, conjunct)? else {
                 continue;
             };
-            let proof = Term::apply(
+            let proof = Lowered::apply(
                 global(lemma),
-                [first.clone(), second.clone(), proof.clone()],
+                [embed(&first), embed(&second), proof.clone()],
             );
             found.push(Statement {
                 stated: part.clone(),
@@ -1897,13 +1909,14 @@ pub fn guard_conjuncts(context: &mut Context) -> Result<Vec<Statement>, Error> {
             continue;
         };
         let conjunction = Term::intrinsic(Intrinsic::BoolAnd(first, second));
-        let Some(stated) = stated(context, &Term::apply(global(holds), [conjunction]))? else {
+        let conjoined = Lowered::apply(global(holds), [embed(&conjunction)]);
+        let Some(stated) = stated(context, &conjoined)? else {
             continue;
         };
         let whole = Statement {
             stated,
             proof: qed(context),
-            origin: Origin::Guard(written, true),
+            origin: Origin::Guard(written.into(), true),
         };
         found.extend(conjuncts(context, &whole)?);
     }
@@ -1961,8 +1974,8 @@ fn fields(
         let label = label.map_or_else(|| index.to_string(), str::to_string);
         stated.push(Statement {
             stated: domain,
-            proof: read(value.clone(), index),
-            origin: Origin::Field(subject.clone(), label),
+            proof: embed(&read(value.clone(), index)),
+            origin: Origin::Field(subject.clone().into(), label),
         });
         cursor.advance(read(subject.clone(), index));
         index += 1;
@@ -2179,13 +2192,13 @@ fn product(
         return Ok(());
     }
     let ((a, b), (c, d)) = (first.sides_at(carrier), second.sides_at(carrier));
-    let proof = Term::apply_marked(
+    let proof = Lowered::apply_marked(
         global(mul),
         [
-            (Plicity::Implicit, a.clone()),
-            (Plicity::Implicit, b.clone()),
-            (Plicity::Implicit, c.clone()),
-            (Plicity::Implicit, d.clone()),
+            (Plicity::Implicit, embed(&a)),
+            (Plicity::Implicit, embed(&b)),
+            (Plicity::Implicit, embed(&c)),
+            (Plicity::Implicit, embed(&d)),
             (Plicity::Explicit, first.proof.clone()),
             (Plicity::Explicit, second.proof.clone()),
         ],
@@ -2356,12 +2369,12 @@ impl Lift {
             Carrier::Integer => Term::intrinsic(Intrinsic::IntAdd(left, right)),
             _ => Term::intrinsic(Intrinsic::NatAdd(left, right)),
         };
-        fact.proof = Term::apply_marked(
+        fact.proof = Lowered::apply_marked(
             global(self.shift),
             [
-                (Plicity::Explicit, raise.clone()),
-                (Plicity::Implicit, fact.left.clone()),
-                (Plicity::Implicit, fact.right.clone()),
+                (Plicity::Explicit, embed(&raise)),
+                (Plicity::Implicit, embed(&fact.left)),
+                (Plicity::Implicit, embed(&fact.right)),
                 (Plicity::Explicit, fact.proof.clone()),
             ],
         );
@@ -2572,23 +2585,28 @@ fn open_until<T>(
 }
 
 /// `match head | true => true_case | false => false_case end`, its goal a hole, as a written `_` opens to, so elaboration checks each arm against the expected type with `head` refined.
-pub fn split(context: &mut Context, head: &Term, false_case: Term, true_case: Term) -> Term {
-    let goal = Term::hole(context.mint_metavar());
-    Term::bool_match(head.clone(), goal, false_case, true_case)
+pub fn split(
+    context: &mut Context,
+    head: &Term,
+    false_case: Lowered,
+    true_case: Lowered,
+) -> Lowered {
+    let goal = Lowered::hole(context.mint_metavar());
+    Lowered::bool_match(embed(head), goal, false_case, true_case)
 }
 
 /// `match refuted end`: a proof whose type reduces to an empty proposition, eliminated in the place of whatever is expected.
-pub fn eliminate(context: &mut Context, refuted: Term) -> Term {
-    let goal = Term::hole(context.mint_metavar());
-    let cases = Vec::<(curios_core::Atom, Vec<(Plicity, Free)>, Term)>::new();
+pub fn eliminate(context: &mut Context, refuted: Lowered) -> Lowered {
+    let goal = Lowered::hole(context.mint_metavar());
+    let cases = Vec::<(curios_core::Atom, Vec<(Plicity, Free)>, Lowered)>::new();
     let empty = Global::Authored(context.syntax().proof.false_type.qualifier());
-    Term::induct_match_marked(empty, refuted, goal, cases, None)
+    Lowered::induct_match_marked(empty, refuted, goal, cases, None)
 }
 
 /// `let x: statement = body; x`: `body` elaborated against `statement` rather than against whatever position it is put in.
-fn bound(context: &mut Context, statement: Term, body: Term) -> Term {
+fn bound(context: &mut Context, statement: Lowered, body: Lowered) -> Lowered {
     let binder = context.fresh(None);
-    Term::let_(&binder, statement, body, Term::free_var(&binder))
+    Lowered::let_(&binder, statement, body, Lowered::free_var(&binder))
 }
 
 /// A comparison's carrier, relation and operands, for the eight the fragment reads, and for `Bool/not` of one as it unfolds, `Bool/xor(c, true)`, read as the comparison true exactly when `c` is false ([`Operation::negation`]): `Bool/not(a < b)` is `b <= a` and `Bool/not(a == b)` is `a != b`. Conversion holds the two one proposition, so a proof of either is a proof of the other, and a negation is read wherever its comparison is — a fact, a guard, the goal and a side of a disjunction.
@@ -2697,6 +2715,9 @@ pub fn order(context: &Context, carrier: Carrier) -> OrderSyntax {
 }
 
 /// `True/qed()`.
-pub fn qed(context: &Context) -> Term {
-    Term::apply(global(context.syntax().proof.true_qed), Vec::<Term>::new())
+pub fn qed(context: &Context) -> Lowered {
+    Lowered::apply(
+        global(context.syntax().proof.true_qed),
+        Vec::<Lowered>::new(),
+    )
 }

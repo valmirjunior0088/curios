@@ -11,9 +11,9 @@ use {
         binder_lints, elaborate, recorded, reduce_with, zonk_solved_term_metas,
     },
     curios_core::{
-        Definitions, Extent, FieldLabel, Global, HeadKey, Lint, Subterm, Term, WitnessKey,
-        WrittenAt, WrittenBinder,
+        Definitions, Extent, Global, HeadKey, Lint, Subterm, Term, WitnessKey, WrittenBinder,
     },
+    curios_surface::{FieldLabel, Lowered, WrittenAt},
     std::{
         collections::{BTreeMap, BTreeSet},
         rc::Rc,
@@ -170,7 +170,7 @@ impl Context<'_> {
     }
 
     /// Record the written `_` at `place` as standing at `column`, a column of a match the matrix compiler is reading, which binds nothing for it: a slot of the column's type, inferred under [`LINT_ALLOWANCE`] with the declaration's budget set aside and whatever it solved rolled back.
-    pub(crate) fn open_column_site(&mut self, place: u32, column: &Term) {
+    pub(crate) fn open_column_site(&mut self, place: u32, column: &Lowered) {
         let budget = std::mem::replace(&mut self.typing.spend, Spend::new(LINT_ALLOWANCE));
         let mark = self.solution_mark();
         let typed = elaborate(self, column, Mode::Infer)

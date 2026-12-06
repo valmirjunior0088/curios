@@ -18,9 +18,10 @@ use {
     },
     curios_analysis::blocker,
     curios_core::{
-        Apply, ArgumentSite, Bound, Build, Free, Global, Intrinsic, Metavar, MetavarOrigin, Method,
-        Quality, Sort, Subterm, Term, Totality, Transient, Traverse, Visit,
+        Apply, ArgumentSite, Bound, Build, Free, Global, Intrinsic, Metavar, MetavarOrigin,
+        Quality, Sort, Subterm, Term, Totality, Traverse, Visit,
     },
+    curios_surface::{Lowered, Method, Node, Transient},
     std::{
         collections::{BTreeMap, HashSet, VecDeque},
         fmt,
@@ -78,7 +79,7 @@ pub fn pending<const N: usize>(
 /// A mismatch between `this` and `that`, the sides of a conversion about `term`, with what the conversion said beside it: the report [`display_mismatch`] chooses, built where it is reported.
 pub fn mismatch(
     context: &mut Context,
-    term: &Term,
+    term: &Lowered,
     this: &Term,
     that: &Term,
     beside: Option<Beside>,
@@ -147,7 +148,7 @@ fn withheld_members(context: &Context) -> Vec<(Free, CycleMember)> {
             ) {
                 (true, Some(type_)) => CycleMember::Witness {
                     name: *name,
-                    type_: Box::new(type_.clone()),
+                    type_: Box::new(type_.clone().into()),
                 },
                 _ => CycleMember::Named(*name),
             };
@@ -239,6 +240,10 @@ impl Error {
             }
             Self::InAlternative { written, error } => Self::InAlternative {
                 written,
+                error: Box::new(error.shown(context)),
+            },
+            Self::BeingDeclared { member, error } => Self::BeingDeclared {
+                member,
                 error: Box::new(error.shown(context)),
             },
             Self::CheckedAs { site, error } => Self::CheckedAs {
@@ -345,7 +350,7 @@ fn numerals_at_their_default(context: &Context, term: &Term) -> Term {
 /// `bind` produces `M(B)`, so the generic report names a type the author never wrote, mentions neither the `!` nor the region that rejected it, and leaks the still-unsolved `B`. The specialized report names the monad the region would have to be and the type it actually has.
 fn display_mismatch(
     reporting: &mut Reporting,
-    term: &Term,
+    term: &Lowered,
     [this_side, that_side]: &[Term; 2],
     this: &Term,
     that: &Term,
@@ -378,8 +383,8 @@ fn stated_types(error: &Error) -> Vec<&Term> {
             expected,
             terms: false,
             ..
-        } => vec![inferred, expected],
-        Error::NotAFunction { head_type, reduced } => vec![head_type, reduced],
+        } => vec![inferred.held(), expected.held()],
+        Error::NotAFunction { head_type, reduced } => vec![head_type.held(), reduced.held()],
         Error::NotATuple { head_type, .. }
         | Error::NotNatType { head_type }
         | Error::NotIntType { head_type }
@@ -387,11 +392,11 @@ fn stated_types(error: &Error) -> Vec<&Term> {
         | Error::NotBoolType { head_type }
         | Error::NotListType { head_type }
         | Error::NotBytesType { head_type, .. }
-        | Error::NotAInductType { head_type, .. } => vec![head_type],
+        | Error::NotAInductType { head_type, .. } => vec![head_type.held()],
         Error::NotAFunctionType { expected, .. } | Error::NotATupleType { expected, .. } => {
-            vec![expected]
+            vec![expected.held()]
         }
-        Error::NotAStructType { found } => vec![found],
+        Error::NotAStructType { found } => vec![found.held()],
         _ => Vec::new(),
     }
 }
@@ -566,15 +571,15 @@ fn unembedded_action(context: &mut Context, this: &Term, that: &Term) -> Option<
 }
 
 /// Whether `term` is a call of `/std/ops/Monad`'s `bind` — what every `!` is elaborated as, and the only shape whose result type is an `M(B)` a stranded sequencing can clash on.
-fn is_sequencing(context: &Context, term: &Term) -> bool {
-    let Subterm::Apply(Apply { head, .. }) = &**term else {
+fn is_sequencing(context: &Context, term: &Lowered) -> bool {
+    let Node::Core(Subterm::Apply(Apply { head, .. })) = &**term else {
         return false;
     };
     let bind = context.syntax().monad.bind;
 
     matches!(
         &**head,
-        Subterm::Transient(Transient::Method(Method { concept, field }))
+        Node::Transient(Transient::Method(Method { concept, field }))
             if *concept == Global::Authored(bind.concept.qualifier()) && field == bind.field
     )
 }

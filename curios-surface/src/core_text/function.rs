@@ -8,8 +8,8 @@ use {
         word, word_value,
     },
     crate::{
-        CoreText, Frame, Pattern, Rendered, call_arguments, lambda_parameters, marked_arguments,
-        parameter_types, sub,
+        CoreText, Frame, Pattern, Printable, Rendered, call_arguments, lambda_parameters,
+        marked_arguments, parameter_types, sub,
     },
     curios_common::Plicity,
     curios_core::{
@@ -19,8 +19,8 @@ use {
 };
 
 /// A function type: its parameters, then what it returns.
-pub fn function_type_written<D: Rendered>(
-    FuncType { telescope }: FuncType,
+pub fn function_type_written<T: Printable, D: Rendered>(
+    FuncType { telescope }: FuncType<T>,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
     let plicities = telescope.marks();
@@ -31,8 +31,8 @@ pub fn function_type_written<D: Rendered>(
 }
 
 /// A function: its parameters, always between parentheses, each over its domain in Curios/Core, then its body.
-pub fn function_written<D: Rendered>(
-    Func { telescope }: Func,
+pub fn function_written<T: Printable, D: Rendered>(
+    Func { telescope }: Func<T>,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
     // A reader is shown a type former's η-form as the former it stands for, the lambda a reader would contract anyway.
@@ -49,15 +49,18 @@ pub fn function_written<D: Rendered>(
 }
 
 /// A type former a lambda is the η-form of, as a reader writes it: its name alone where the binders took every argument, and its call over what they left otherwise, each argument under the declaration's mark.
-fn former_written<D: Rendered>(former: FormerEta, frame: Frame<'_, D>) -> crate::Term<D> {
+fn former_written<T: Printable, D: Rendered>(
+    former: FormerEta<T>,
+    frame: Frame<'_, D>,
+) -> crate::Term<D> {
     match former {
         FormerEta::Intrinsic(name) => word(frame.spelling.intrinsic_symbol(name)),
         FormerEta::Nominal(name, prefix, arity) => {
             let marks = frame.spelling.nominal_marks(&name, arity);
-            let reference = Term::instance(name, Universes::default());
+            let reference = T::instance(name, Universes::default());
             let term = match prefix.is_empty() {
                 true => reference,
-                false => Term::apply_marked(
+                false => T::apply_marked(
                     reference,
                     prefix.into_iter().enumerate().map(|(index, argument)| {
                         let mark = marks.and_then(|marks| marks.get(index)).copied();
@@ -72,20 +75,20 @@ fn former_written<D: Rendered>(former: FormerEta, frame: Frame<'_, D>) -> crate:
 }
 
 /// A call: its head, then its arguments under their marks. The printer parenthesizes a head no call takes as it stands: a lambda, which would take the arguments into its body, and a decorated node, whose decorator would be read over the call.
-pub fn apply_written<D: Rendered>(
-    Apply { head, arguments }: Apply,
+pub fn apply_written<T: Printable, D: Rendered>(
+    Apply { head, arguments }: Apply<T>,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
     call(sub(head, frame), call_arguments(arguments, frame))
 }
 
 /// A call across the wire: the call of the declaration that states its row.
-pub fn foreign_written<D: Rendered>(
+pub fn foreign_written<T: Printable, D: Rendered>(
     Foreign {
         function,
         declared,
         arguments: mut implicits,
-    }: Foreign,
+    }: Foreign<T>,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
     let explicits = implicits.split_off(usize::from(function.diverges()));

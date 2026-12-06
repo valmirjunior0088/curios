@@ -10,8 +10,8 @@ use {
     curios_common::{Plicity, Span},
     curios_core::Build,
     curios_surface::{
-        FuncSignature, LetSignature, Slot, StructLit, StructLitEntry, Subterm, Term, TopItem,
-        TupleField, WordAt, func_sugar_type_params,
+        FuncSignature, LetSignature, Lowered, Slot, StructLit, StructLitEntry, Subterm, Term,
+        TopItem, TupleField, WordAt, func_sugar_type_params,
     },
     std::{collections::BTreeSet, sync::Arc},
 };
@@ -78,16 +78,16 @@ pub(super) fn lower_declaration(
             let name = curios_core::Global::Authored(context.prefixed(&test.label));
             context.record_import_scope(Some(&name));
             let lower = Lowerer::new(context, Some(name));
-            let output = curios_core::Term::apply(
-                curios_core::Term::written(curios_core::Global::Authored(
+            let output = Lowered::apply(
+                Lowered::written(curios_core::Global::Authored(
                     context.syntax().test.test_type.qualifier(),
                 )),
-                [curios_core::Term::tuple_type_unit()],
+                [Lowered::tuple_type_unit()],
             );
             // The empty telescope is not vestigial: it is the thunk. A test lowers to `() -> Test({})` so `/test/main` can hold it unforced and run only the one it selected.
             let type_ = lower.func_type_under(&func_sugar_type_params(&[]), || Ok(output))?;
-            let body = curios_core::Term::func_marked(
-                Vec::<(Plicity, curios_core::Free, curios_core::Term)>::new(),
+            let body = Lowered::func_marked(
+                Vec::<(Plicity, curios_core::Free, Lowered)>::new(),
                 lower.value(&test.body)?,
             );
             // The thunk owns the full authored body extent; its interior keeps each bang's narrower extent for diagnostics.

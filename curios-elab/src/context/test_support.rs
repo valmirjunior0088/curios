@@ -13,6 +13,7 @@ use {
         ArgumentSite, Build, CalleeId, Declarations, Definition, DefinitionKind, Definitions,
         Global, HeadKey, Intrinsic, Item, Term, UniverseContext, WitnessKey,
     },
+    curios_surface::embed,
     std::collections::BTreeSet,
 };
 
@@ -114,6 +115,6 @@ pub fn park_bound(context: &mut Context, refused: bool) {
             bound: nat(),
             at: BoundAt::Argument(provenance),
         },
-        hole,
+        embed(&hole),
     );
 }

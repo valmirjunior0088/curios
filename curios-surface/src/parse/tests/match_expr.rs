@@ -1,9 +1,6 @@
 //! Inductive and matrix matches, and patterns.
 
-use {
-    crate::*, curios_common::Plicity, curios_core::Numeral, curios_module::SYNTAX,
-    curios_num::Natural,
-};
+use {crate::*, curios_common::Plicity, curios_module::SYNTAX, curios_num::Natural};
 
 #[test]
 fn inductive_match_nullary_and_unary() {

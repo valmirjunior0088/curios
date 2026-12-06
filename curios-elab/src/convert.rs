@@ -48,7 +48,7 @@ use {
         StructType, Subterm, Telescope, Term, Tuple, TupleType, Two, UniverseConstraintOrigin,
         UniverseError, Universes, Variance, Variant, keys_paired, paired,
     },
-    curios_surface::Faithful,
+    curios_surface::{Faithful, embed},
     std::{
         collections::{HashMap, HashSet, VecDeque},
         mem,
@@ -2225,7 +2225,7 @@ impl Convert {
 
                 // The check has three answers. A candidate that checks fits. One that fails where the check wanted to park has not been judged: a type it met — the frozen type itself, while the metavariable's own type is unsolved, or one inside it — still waits on a metavariable, and outside the oracle the same check would have waited for it. Read as a rejection, that would make the verdict follow the order parked work is retried in, a candidate refused one retry short of the solution that types it. Any other failure is a meta-free, well-scoped candidate that is not validly typed here. The check is a [`Probe`]: a candidate it could not afford is no rejected candidate, and the budget's refusal propagates instead.
                 context.with_oracle(|context| {
-                    let error = match check(context, &inverted, result.clone()) {
+                    let error = match check(context, &embed(&inverted), result.clone()) {
                         Ok(rebuilt) => return Ok(Revalidated::Fits(rebuilt)),
                         Err(error) => error,
                     };

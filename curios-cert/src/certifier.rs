@@ -186,7 +186,7 @@ pub enum Error {
     },
     /// A proposition eliminated into a relevant result while carrying something a program could read back. Permitted only for an empty proposition or a singleton whose payload is entirely determined.
     LargeElimination(Global),
-    /// Elaboration-only syntax — a metavariable, an unresolved infix operator, or a polymorphic numeric literal — reached the certifier. The term was handed over before elaboration finished with it.
+    /// Elaboration-only syntax, a metavariable, reached the certifier. The term was handed over before elaboration finished with it.
     NotCore(Term),
     /// A family's parameter or index, or a record's or a concept's parameter, that names `member`, declared with the declaration it indexes or reaching it back. Positivity walks no index binder type, which is sound only because nothing a declaration's own cycle declares is in scope there, and a family indexed by a family that holds it is induction-induction, which no decision admits.
     IndexedByItsGroup { member: Global },

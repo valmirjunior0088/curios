@@ -11,7 +11,7 @@ use recovery::*;
 mod tests;
 
 use {
-    super::{Expectation, Mode, elaborate, elaborate_func_type_sized},
+    super::{Expectation, Mode, check_args_against, elaborate, elaborate_func_type_sized},
     crate::{
         Context, Declared, ErasedSite, Error, Established, GoalReport, GoalSite, Published,
         Readers, RecordKeyword, Traces, Turns, Vectors, Zonked, body_levels, check,
@@ -28,15 +28,16 @@ use {
         definition_applications, definition_obtains, group_applications, group_obtains,
         group_totality,
     },
-    curios_common::{Candidates, Mount, Plicity, Qualifier, grown},
+    curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
     curios_core::{
-        Advance, Bound, Build, Declarations, Definition, DefinitionKind, Definitions, Entry,
-        Entrypoint, Free, FuncType, Global, InductParam, Intrinsic, Item, Items, Label, Level,
-        Made, Names, Nominal, Nominals, Obtains, Order, Places, Quality, RecItem, Revised, Sort,
-        StructDecl, Subterm, Telescope, Term, Totality, Transient, UniverseConstraintOrigin,
-        UniverseContext, Universes, Visit, stamp_declaration_instance,
+        Advance, Apply, Argument, Bound, Build, Constructors, Declarations, Definition,
+        DefinitionKind, Definitions, Entry, Entrypoint, Free, Func, FuncType, Global, InductDecl,
+        InductParam, Intrinsic, Item, Items, Level, Made, MetavarId, Names, Nominal, Nominals,
+        Obtains, Order, Places, Quality, RecItem, Revised, Sort, StructDecl, Subterm, Telescope,
+        Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes, Visit,
+        stamp_declaration_instance,
     },
-    curios_surface::Minted,
+    curios_surface::{Lowered, Minted, Node, Transient},
     std::{collections::BTreeSet, rc::Rc},
 };
 
@@ -85,9 +86,9 @@ type Members = Vec<(Plicity, Free, Term)>;
 /// Walk a (params-first) telescope, checking each binder's type against `Type` under the earlier binders (fresh-gensym, assume), and return the rebuilt `(mark, label, type)` entries, the level typing read each at ([`size_domains`]'s), and the telescope's terminal — opened under those binders. Runs in the caller's frame; the same gensym-then-relabel discipline as `elaborate_tuple_type`.
 ///
 /// **Each member is entered under the mark its entry states.** A `use` entry joins the witness scope as well as the ordinary one, so resolution in the *later* entries' types finds it — which is what a function telescope does for a `use` premise, and what a concept's superclass edge needs to be visible to the field types below it ([`Context::enter`]).
-fn check_telescope_entries<B: Bound>(
+fn check_telescope_entries<B: Bound<Lowered>>(
     context: &mut Context,
-    telescope: Telescope<B>,
+    telescope: Telescope<B, Lowered>,
 ) -> Result<(Members, Vec<Level>, B), Error> {
     let mut entries = Vec::new();
     let mut levels = Vec::new();
@@ -109,14 +110,13 @@ fn check_telescope_entries<B: Bound>(
     ))
 }
 
-/// A case's signature as [`check_telescope_entries`] walks a telescope, but for its leading entries, which are its family's parameters: each is the family's own, as its `arity` was elaborated and at the level `param_levels` read it at, entered under the mark the case binds it at and opened at the label the lowering wrote it with, one of `lowered` ([`written_parameters`]), so only the payload and the targets are checked. Checking a parameter again would read it at levels of its own, which the family would then be generalized over.
+/// A case's signature as [`check_telescope_entries`] walks a telescope, but for its leading entries, which are its family's parameters: each is the family's own, as its `arity` was elaborated and at the level `param_levels` read it at, entered under the mark the case binds it at and opened at the label the lowering wrote it with, so only the payload is checked, and the targets are handed back as written. Checking a parameter again would read it at levels of its own, which the family would then be generalized over.
 fn case_telescope_entries(
     context: &mut Context,
     arity: &Telescope<Telescope<()>>,
     param_levels: &[Level],
-    lowered: &[Option<Label>],
-    signature: &Telescope<Vec<Term>>,
-) -> Result<(Members, Vec<Level>, Vec<Term>), Error> {
+    signature: &Telescope<Vec<Lowered>, Lowered>,
+) -> Result<(Members, Vec<Level>, Vec<Lowered>), Error> {
     let mut entries = Vec::new();
     let mut levels = Vec::new();
     let mut family = arity.cursor();
@@ -139,8 +139,7 @@ fn case_telescope_entries(
                 (rebuilt, sort.level)
             }
         };
-        let parameter = lowered.get(entries.len()).and_then(Option::as_ref);
-        let label = cursor.advance_labelled(|label| context.fresh_from(parameter.or(label)));
+        let label = cursor.advance_labelled(|label| context.fresh_from(label));
         if family.entry().is_some() {
             family.advance(Term::free_var(&label));
         }
@@ -156,11 +155,11 @@ fn case_telescope_entries(
     ))
 }
 
-/// A former's type as its entry spells it, elaborated as [`check_is_sort`] elaborates a type, with the level typing read each binder of its first call at handed back beside it, in order: a record's parameters, which its fields are sized against ([`elaborate_struct`]), and a family's, which its constructors are ([`elaborate_induct_constructors`]), or its indices where it takes no parameter. A former that takes nothing is declared at its result sort and hands back none.
+/// A former's type as its entry spells it, elaborated as [`check_is_sort`] elaborates a type, with the level typing read each binder of its first call at handed back beside it, in order: a record's parameters, which its fields are sized against ([`elaborate_record`]), and a family's, which its constructors are ([`elaborate_family`]), or its indices where it takes no parameter. A former that takes nothing is declared at its result sort and hands back none.
 ///
 /// Its function type is walked by the walk every function type is, which reads each domain's sort, and around it this does what [`elaborate`] does around a term, as `elaborate_func_settle` does: the refusal placed at the term, the extent restamped, the settled node recorded. The elaboration cache is not consulted, a former's type being elaborated once.
-fn check_former_type(context: &mut Context, type_: &Term) -> Result<(Term, Vec<Level>), Error> {
-    let Subterm::FuncType(func_type) = &**type_ else {
+fn check_former_type(context: &mut Context, type_: &Lowered) -> Result<(Term, Vec<Level>), Error> {
+    let Node::Core(Subterm::FuncType(func_type)) = &**type_ else {
         return Ok((check_is_sort(context, type_)?.0, Vec::new()));
     };
     let (rebuilt, sort, levels) =
@@ -177,140 +176,170 @@ fn check_former_type(context: &mut Context, type_: &Term) -> Result<(Term, Vec<L
     Ok((rebuilt, levels))
 }
 
-/// Open an already-elaborated telescope: assume one fresh binder per entry and hand the entries back, without checking them again. A leading entry is opened at the label the lowering wrote it with, one of `lowered` ([`written_parameters`]), which an elaborated telescope no longer carries.
+/// A family's entry as it elaborates, the second phase of its item's elaboration ([`elaborate_module_nominal`]). Its arity and its sort are its former's type `type_` as [`check_former_type`] elaborated it, read in step with the telescope `lowered` spells that type from ([`family_arity`]), so the entry and its former are one term and no second set of universe instances is filed beside the first. Each case's signature opens with the family's parameters as that type elaborated them, at the levels `param_levels` typing read them at ([`case_telescope_entries`]), and its targets are checked against the family's index telescope at the case's own parameters.
 ///
-/// The counterpart to [`check_telescope_entries`] for a telescope that has been through elaboration once already. Re-checking such a telescope is not merely wasted work — it elaborates terms that carry universe instances a *second* time, and what a caller then files is a set of instances no earlier check ever agreed to.
-fn assume_telescope_entries<B: Bound>(
-    context: &mut Context,
-    telescope: Telescope<B>,
-    lowered: &[Option<Label>],
-) -> (Members, B) {
-    let mut entries = Vec::new();
-    let mut cursor = telescope.cursor();
-    while let Some(Entry {
-        mark, domain: ty, ..
-    }) = cursor.entry()
-    {
-        let parameter = lowered.get(entries.len()).and_then(Option::as_ref);
-        let label = cursor.advance_labelled(|label| context.fresh_from(parameter.or(label)));
-        context.enter(&label, &ty, mark);
-        entries.push((mark, label, ty));
-    }
-    (entries, cursor.body().expect("a cursor past every entry"))
-}
-
-/// Rebuild a registry entry's constructor signatures with *elaborated* types — the second phase of an entry's elaboration ([`elaborate_module_nominal`]), each opening with the family's parameters as its former's type elaborated them, at the levels typing read them at ([`case_telescope_entries`]). Payload types may apply the item's families, so this runs only once every member is defined; each terminal — the constructed `InductType` normal form — routes through `elaborate_induct_type`, which checks the parameters and the case's target indices against the entry's elaborated index telescope and returns another `InductType` node, the shape `case_target_indices` and the match elaborators rely on.
-fn elaborate_induct_constructors(
+/// A payload names the item's members by their locals ([`Context::within_group`]), so this runs once every member's signature is assumed.
+fn elaborate_family(
     context: &mut Context,
     name: &Global,
+    lowered: &InductDecl<Lowered>,
+    type_: &Term,
     param_levels: &[Level],
-    lowered: &[Option<Label>],
-) -> Result<(), Error> {
-    let Some(induct_decl) = context.induct_decl(name).cloned() else {
-        return Ok(());
-    };
+) -> Result<InductDecl, Error> {
+    let (arity, result_sort) = family_arity(context, type_, lowered);
+    let count = lowered.param_count();
+    let member = context
+        .group_member(name)
+        .expect("a family elaborates as a member of its item");
 
-    let elaborated = induct_decl.clone().try_with_cases(|case| {
-        let signature = &induct_decl.signature(case);
-        let labels = signature
-            .labels()
-            .iter()
-            .map(|label| label.to_string())
-            .collect::<Vec<_>>();
-
-        let (entries, levels, targets) = context.with_frame(|context| {
-            // Under the signature's own marks: a `use` parameter of the family is a witness slot of every constructor, in scope for the payload types after it.
-            let (entries, levels, targets) = case_telescope_entries(
-                context,
-                induct_decl.arity(),
-                param_levels,
-                lowered,
-                signature,
-            )?;
-
-            // The targets are still checked by `elaborate_induct_type`, which is what compares them against the rebuilt index telescope — so the constructed type is rebuilt here from what the declaration fixes (this family, at the constructor's own parameter binders) and the targets the signature states, elaborated, and its indices taken back.
-            let params = entries
+    let cases = lowered
+        .constructors()
+        .iter()
+        .map(|(tag, case)| {
+            let signature = lowered.signature(case);
+            let labels = signature
+                .labels()
                 .iter()
-                .take(induct_decl.param_count())
-                .map(|(_, binder, _)| Term::free_var(binder))
+                .map(|label| label.to_string())
                 .collect::<Vec<_>>();
-            let constructed = check_is_sort(context, &Term::induct_type(*name, params, targets))?.0;
 
-            match &*constructed {
-                Subterm::InductType(constructed) => {
-                    Ok::<_, Error>((entries, levels, constructed.indices.clone()))
+            let (entries, levels, targets) = context.with_frame(|context| {
+                // Under the signature's own marks: a `use` parameter of the family is a witness slot of every constructor, in scope for the payload types after it.
+                let (entries, levels, targets) =
+                    case_telescope_entries(context, &arity, param_levels, &signature)?;
+
+                // The targets against the family's index telescope, at the constructor's own parameter binders: what the constructed type states of its family.
+                let params = entries
+                    .iter()
+                    .take(count)
+                    .map(|(_, binder, _)| Term::free_var(binder))
+                    .collect::<Vec<_>>();
+                let indices = arity.open(&params.iter().collect::<Vec<_>>());
+                if targets.len() != indices.len() {
+                    return Err(Error::wrong_number_of_arguments(
+                        indices.len(),
+                        targets.len(),
+                    ));
                 }
-                _ => Err(Error::UniverseInvariant(
-                    "a constructor's terminal elaborates to its own family".into(),
-                )),
-            }
-        })?;
-        size_domains(
-            context,
-            &entries,
-            &levels,
-            induct_decl.param_count(),
-            induct_decl.result_sort(),
-        )?;
+                let (targets, ()) = check_args_against(context, indices, &targets)?;
+                // The constructed type is settled as every type the declaration writes is: the member at those parameters and targets, which is the family's node once the item is whole.
+                let constructed = applied(&member, arity.marks(), params, targets.clone());
+                context.record_checked(&constructed, &result_sort);
 
-        // Each payload entry is rebuilt under the mark it had, elaboration never changing the calling convention, and the payload held under the parameters it was elaborated over.
-        let label_refs = labels.iter().map(String::as_str).collect::<Vec<_>>();
-        let (params, payload) = entries.split_at(induct_decl.param_count());
-        let params = params
-            .iter()
-            .map(|(_, binder, _)| binder)
-            .collect::<Vec<_>>();
-        let payload = Telescope::build_marked(payload.to_vec(), targets)
-            .relabel(&label_refs[induct_decl.param_count()..]);
-        Ok::<_, Error>(InductParam::over(&params, payload))
-    })?;
+                Ok::<_, Error>((entries, levels, targets))
+            })?;
+            size_domains(context, &entries, &levels, count, &result_sort)?;
 
-    context.update_induct(name, elaborated);
+            // Each payload entry is rebuilt under the mark it had, elaboration never changing the calling convention, and the payload held under the parameters it was elaborated over.
+            let label_refs = labels.iter().map(String::as_str).collect::<Vec<_>>();
+            let (params, payload) = entries.split_at(count);
+            let params = params
+                .iter()
+                .map(|(_, binder, _)| binder)
+                .collect::<Vec<_>>();
+            let payload =
+                Telescope::build_marked(payload.to_vec(), targets).relabel(&label_refs[count..]);
+            Ok::<_, Error>((tag.clone(), InductParam::over(&params, payload)))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    let constructors =
+        Constructors::try_from(cases).expect("an entry's cases are told apart by their tags");
 
-    Ok(())
+    Ok(InductDecl::new(
+        lowered.universe_context().clone(),
+        arity,
+        constructors,
+        result_sort,
+        lowered.module(),
+        lowered.rep_public(),
+    ))
 }
 
-/// Rebuild a struct's registry telescopes with *elaborated* types, so the field types `erase` and later construction sites consult are saturated (implicit insertion) and reduce correctly — the struct analogue of [`elaborate_induct_constructors`], over the field telescope its parameters end in. Called once every member of the item is defined, since a field type may mention the struct itself and its siblings ([`elaborate_module_nominal`]). A name with no registry entry is an ordinary binding; no-op.
-///
-/// `parameters` are the levels typing read the struct's parameters at, where its former's type was elaborated ([`check_former_type`]), one to each: the parameters are opened here rather than checked, so no check of their own reads them again, each at the label the lowering wrote it with, one of `lowered` ([`written_parameters`]).
-fn elaborate_struct(
-    context: &mut Context,
-    name: &Global,
-    parameters: &[Level],
-    lowered: &[Option<Label>],
-) -> Result<(), Error> {
-    let Some(struct_decl) = context.struct_decl(name).cloned() else {
-        return Ok(());
-    };
+/// The member `member` applied as its former is called: at `params` under the marks its arity binds them at, then at `indices`, a call to each that holds any. Its family's node over them once the item is whole and the member is its former.
+fn applied(member: &Free, marks: Vec<Plicity>, params: Vec<Term>, indices: Vec<Term>) -> Term {
+    let params = marks.into_iter().zip(params).collect::<Vec<_>>();
+    let indices = indices
+        .into_iter()
+        .map(|index| (Plicity::Explicit, index))
+        .collect::<Vec<_>>();
 
+    [params, indices]
+        .into_iter()
+        .filter(|call| !call.is_empty())
+        .fold(Term::free_var(member), |head, call| {
+            Term::apply_marked(head, call)
+        })
+}
+
+/// A family's arity and its sort as its former's type `type_` states them: its parameters, then its indices, each group opened in step with the telescope `lowered` spells it in and closed under the labels that telescope keeps, and what the type ends in past both.
+fn family_arity(
+    context: &mut Context,
+    type_: &Term,
+    lowered: &InductDecl<Lowered>,
+) -> (Telescope<Telescope<()>>, Term) {
     let owned = |labels: Vec<&str>| {
         labels
             .iter()
             .map(|label| label.to_string())
             .collect::<Vec<_>>()
     };
-    let param_labels = owned(struct_decl.arity.labels());
-    let field_labels = owned(struct_decl.fields().labels());
+    let param_labels = owned(lowered.arity().labels());
+    let (params, rest, indices) =
+        opened_in_step(context, type_, lowered.arity(), lowered.param_count());
+    let index_labels = owned(indices.labels());
+    let (indices, result_sort, ()) =
+        opened_in_step(context, &rest, &indices, lowered.index_count());
 
-    let declared_prop = matches!(
-        &*reduce_with(context, &struct_decl.result_sort)?,
-        Subterm::Sort(Sort {
-            quality: Quality::Prop,
-            level: _
-        })
-    );
+    let param_refs = param_labels.iter().map(String::as_str).collect::<Vec<_>>();
+    let index_refs = index_labels.iter().map(String::as_str).collect::<Vec<_>>();
+    let arity = Telescope::build_marked(
+        params,
+        Telescope::build_marked(indices, ()).relabel(&index_refs),
+    )
+    .relabel(&param_refs);
+
+    (arity, result_sort)
+}
+
+/// A record's entry as it elaborates, the analogue of [`elaborate_family`] over the field telescope its parameters end in, so the field types `erase` and later construction sites consult are saturated (implicit insertion) and reduce correctly. Its parameters and its sort are its former's type `type_` as [`check_former_type`] elaborated it, opened in step with the telescope `lowered` spells them in and never checked again: elaborating them a second time would file a second set of universe instances beside the ones already in play. Its fields are checked under them, a field's type naming the item's members by their locals ([`Context::within_group`]).
+///
+/// `parameters` are the levels typing read the record's parameters at, where its former's type was elaborated, one to each.
+fn elaborate_record(
+    context: &mut Context,
+    name: &Global,
+    lowered: &StructDecl<Lowered>,
+    type_: &Term,
+    parameters: &[Level],
+) -> Result<StructDecl, Error> {
+    let owned = |labels: Vec<&str>| {
+        labels
+            .iter()
+            .map(|label| label.to_string())
+            .collect::<Vec<_>>()
+    };
+    let param_labels = owned(lowered.arity.labels());
+    let field_labels = owned(lowered.fields().labels());
+    let count = lowered.param_count();
 
     // Open the parameters, then check the field telescope they terminate in against `Type` under the binders before it.
-    //
-    // The parameters are opened rather than checked: they are the ones the former's type elaborated ([`share_former_telescope`]), which the struct's name is defined at. Elaborating them again would file a second set of universe instances beside the ones already in play.
-    let (param_entries, field_entries, field_levels, supers) =
+    let (param_entries, result_sort, field_entries, field_levels, supers) =
         context.with_frame(|context| -> Result<_, Error> {
             // Under their declared marks, so a `use` parameter is in the witness scope of the fields, as it is in the former's own function type, and a concept's superclass edge in that of the fields below it.
-            let (params, inner) =
-                assume_telescope_entries(context, struct_decl.arity.clone(), lowered);
+            let (params, result_sort, inner) =
+                opened_in_step(context, type_, &lowered.arity, count);
+            for (mark, binder, domain) in &params {
+                context.enter(binder, domain, *mark);
+            }
             let (fields, field_levels, ()) = check_telescope_entries(context, inner)?;
 
             // Soundness of a `Prop`-sorted struct: a `Prop` is governed by proof irrelevance, yet projection is an *unguarded* eliminator — it reads a field out of a value the theory believes is interchangeable with any other. That is consistent only when every field is a proof, so that every projection lands in a `Prop`, the side irrelevance governs; it is checked here at declaration time rather than per projection, so `elaborate_proj` needs no guard.
+            let declared_prop = matches!(
+                &*reduce_with(context, &result_sort)?,
+                Subterm::Sort(Sort {
+                    quality: Quality::Prop,
+                    level: _
+                })
+            );
             if declared_prop {
                 let keyword = match context.concept(name).is_some() {
                     true => RecordKeyword::Concept,
@@ -343,7 +372,7 @@ fn elaborate_struct(
                 false => None,
             };
 
-            Ok((params, fields, field_levels, supers))
+            Ok((params, result_sort, fields, field_levels, supers))
         })?;
 
     assert_eq!(
@@ -361,13 +390,7 @@ fn elaborate_struct(
         .chain(&field_levels)
         .cloned()
         .collect::<Vec<_>>();
-    size_domains(
-        context,
-        &domains,
-        &levels,
-        struct_decl.param_count(),
-        &struct_decl.result_sort,
-    )?;
+    size_domains(context, &domains, &levels, count, &result_sort)?;
 
     let param_refs = param_labels.iter().map(String::as_str).collect::<Vec<_>>();
     let field_refs = field_labels.iter().map(String::as_str).collect::<Vec<_>>();
@@ -376,95 +399,26 @@ fn elaborate_struct(
         Telescope::build_marked(field_entries, ()).relabel(&field_refs),
     )
     .relabel(&param_refs);
-
-    context.update_struct(
-        name,
-        StructDecl {
-            universe_context: struct_decl.universe_context,
-            arity,
-            result_sort: struct_decl.result_sort,
-            module: struct_decl.module,
-            rep_public: struct_decl.rep_public,
-            polarities: struct_decl.polarities,
-            variances: struct_decl.variances,
-        },
-    );
     if let Some(supers) = supers {
         record_superclasses(context, name, supers)?;
     }
 
-    Ok(())
+    Ok(StructDecl {
+        universe_context: lowered.universe_context.clone(),
+        arity,
+        result_sort,
+        module: lowered.module,
+        rep_public: lowered.rep_public,
+        polarities: lowered.polarities.clone(),
+        variances: lowered.variances.clone(),
+    })
 }
 
-/// The labels the lowering wrote `name`'s parameters with, read before its entry takes its former's elaborated telescope ([`share_former_telescope`]), whose binders are elaboration's own and carry no place: what its payloads and fields are elaborated under, so a read of a parameter there answers, and a proof written there credits, the binder the declaration wrote. Nothing the declaration publishes carries them.
-fn written_parameters(context: &Context, name: &Global) -> Vec<Option<Label>> {
-    match (context.struct_decl(name), context.induct_decl(name)) {
-        (Some(record), _) => leading_labels(&record.arity, record.param_count()),
-        (None, Some(family)) => leading_labels(family.arity(), family.param_count()),
-        (None, None) => Vec::new(),
-    }
-}
-
-/// What `telescope` remembers of its first `count` binders, read off its scopes without opening them.
-fn leading_labels<B: Bound>(telescope: &Telescope<B>, count: usize) -> Vec<Option<Label>> {
-    let mut labels = Vec::with_capacity(count);
-    let mut at = telescope;
-    while labels.len() < count
-        && let Telescope::Cons(_, _, rest, ..) = at
-    {
-        labels.push(rest.label(0).copied());
-        at = rest.body();
-    }
-    labels
-}
-
-/// Replace a nominal entry's telescope with the one `type_`, its former's type as [`check_former_type`] elaborated it from the entry's spelling, came out with: a record's parameters, and a family's parameters and indices. The entry is elaborated once, as its former's type, and takes that elaboration as its own, so its telescope and its former's are one term and no second set of universe instances is filed beside the first.
-///
-/// A record's fields stay as lowered, opened at the parameters: a field type may name the record itself and its siblings, so the fields elaborate once every member is defined ([`elaborate_struct`]); a parameter's cannot, since a former is no type where its own parameters are written.
-fn share_former_telescope(context: &mut Context, name: &Global, type_: &Term) {
-    if let Some(record) = context.struct_decl(name).cloned() {
-        let count = record.param_count();
-        let (params, _, fields) = opened_in_step(context, type_, &record.arity, count);
-        context.update_struct(
-            name,
-            StructDecl {
-                arity: Telescope::build_marked(params, fields),
-                ..record
-            },
-        );
-        return;
-    }
-    let Some(family) = context.induct_decl(name).cloned() else {
-        return;
-    };
-    let owned = |labels: Vec<&str>| {
-        labels
-            .iter()
-            .map(|label| label.to_string())
-            .collect::<Vec<_>>()
-    };
-    let param_labels = owned(family.arity().labels());
-    let (params, rest, indices) =
-        opened_in_step(context, type_, family.arity(), family.param_count());
-    let index_labels = owned(indices.labels());
-    let (indices, _, ()) = opened_in_step(context, &rest, &indices, family.index_count());
-
-    let param_refs = param_labels.iter().map(String::as_str).collect::<Vec<_>>();
-    let index_refs = index_labels.iter().map(String::as_str).collect::<Vec<_>>();
-    let arity = Telescope::build_marked(
-        params,
-        Telescope::build_marked(indices, ()).relabel(&index_refs),
-    )
-    .relabel(&param_refs);
-
-    context.update_induct(name, family.with_arity(arity));
-}
-
-/// The first `count` binders of `type_`'s first call, opened in step with `lowered`'s first `count` entries at one fresh binder each, under the mark and the domain the elaborated type states and the hint the lowered telescope keeps; with what `type_` returns past them and what `lowered` ends in past them, both opened at those binders. `type_` itself, where `count` is none.
-fn opened_in_step<B: Bound>(
+/// The first `count` binders of `type_`'s first call, opened in step with `lowered`'s first `count` entries at one fresh binder each, under the mark and the domain the elaborated type states and the label the lowered telescope keeps, so a read of one answers the binder the declaration wrote; with what `type_` returns past them and what `lowered` ends in past them, both opened at those binders. `type_` itself, where `count` is none.
+fn opened_in_step<B: Bound<Lowered>>(
     context: &mut Context,
     type_: &Term,
-    lowered: &Telescope<B>,
+    lowered: &Telescope<B, Lowered>,
     count: usize,
 ) -> (Members, Term, B) {
     let mut cursor = lowered.cursor();
@@ -481,16 +435,13 @@ fn opened_in_step<B: Bound>(
     let mut written = telescope.cursor();
     let mut binders = Vec::with_capacity(count);
     for _ in 0..count {
-        let (Some(Entry { mark, domain, .. }), Some(Entry { hint, .. })) =
-            (written.entry(), cursor.entry())
+        let (Some(Entry { mark, domain, .. }), true) = (written.entry(), cursor.entry().is_some())
         else {
             unreachable!("a former's type and its entry are spelled from one telescope");
         };
         // One binder opens both sides, so a later domain, an index and a field telescope below refer to the same one.
-        let binder = context.fresh(hint);
-        let occurrence = Term::free_var(&binder);
-        written.advance(occurrence.clone());
-        cursor.advance(occurrence);
+        let binder = cursor.advance_labelled(|label| context.fresh_from(label));
+        written.advance(Term::free_var(&binder));
         binders.push((mark, binder, domain));
     }
 
@@ -508,7 +459,7 @@ fn opened_in_step<B: Bound>(
 /// A definition's type as `checked`, where a witness's is refused for what its head is: an annotation whose application is refused as applying no function, at a head that names no concept, witnesses nothing — which is what its author is told, at the annotation. A concept that takes no parameter, applied, keeps the refusal its application meets.
 fn witness_head_checked<T>(
     context: &Context,
-    def: &Definition,
+    def: &Definition<Lowered>,
     checked: Result<T, Error>,
 ) -> Result<T, Error> {
     checked.map_err(|error| {
@@ -523,19 +474,19 @@ fn witness_head_checked<T>(
 }
 
 /// The global a witness's annotation applies past its premises, where it applies one: the name its author wrote where the concept stands, as the lowering left it for elaboration, a reference, or a former that takes nothing. An intrinsic type's former, as `Nat(Nat)` applies, is none.
-fn written_head(type_: &Term) -> Option<Global> {
+fn written_head(type_: &Lowered) -> Option<Global> {
     let mut term = type_;
-    while let Subterm::FuncType(func_type) = &**term {
+    while let Node::Core(Subterm::FuncType(func_type)) = &**term {
         term = func_type.telescope.terminal();
     }
-    let Subterm::Apply(apply) = &**term else {
+    let Node::Core(Subterm::Apply(apply)) = &**term else {
         return None;
     };
     match &*apply.head {
-        Subterm::Transient(Transient::Name(name)) => Some(*name),
-        Subterm::Instance(instance) => Some(instance.name),
-        Subterm::StructType(record) => Some(record.name),
-        Subterm::InductType(family) => Some(family.name),
+        Node::Transient(Transient::Name(name)) => Some(*name),
+        Node::Core(Subterm::Instance(instance)) => Some(instance.name),
+        Node::Core(Subterm::StructType(record)) => Some(record.name),
+        Node::Core(Subterm::InductType(family)) => Some(family.name),
         _ => None,
     }
 }
@@ -543,7 +494,7 @@ fn written_head(type_: &Term) -> Option<Global> {
 /// Type-check a single non-recursive top-level definition, define it among the declarations, and return its rebuilt form. The flat analogue of `elaborate_let`'s per-binding work, minus the `with_frame`/tail recursion: the binding must stay in scope for every later item and the entrypoint body. The *rebuilt* body is `define`d (implicit insertion makes the lowered one no longer interchangeable; see the comment below), and the rebuilt `Definition` flows on to `zonk`/`erase`.
 fn elaborate_module_let(
     context: &mut Context,
-    def: &Definition,
+    def: &Definition<Lowered>,
 ) -> Result<(Item, Vec<(Global, Vectors)>), Error> {
     let name = def.name;
     let outer_site = context.set_checked_site(def.name);
@@ -687,7 +638,7 @@ fn elaborate_module_let(
     Ok((Item::Let(Box::new(definition)), vec![(def.name, vectors)]))
 }
 
-/// The entry `name` declares as the registry holds it while its item elaborates: a family's, a record's, or a concept's with its record. `None` for a name that declares none.
+/// The entry `name` declares as the registry holds it, from where its item closed over its members: a family's, a record's, or a concept's with its record. `None` for a name that declares none.
 fn registered(context: &Context, name: &Global) -> Option<Nominal> {
     if let Some(family) = context.induct_decl(name) {
         return Some(Nominal::Inductive(family.clone()));
@@ -712,99 +663,90 @@ fn spelled(context: &Context, name: &Global, island: Qualifier) -> Made {
 
 /// Type-check a nominal declaration — a family, a record or a concept, alone or in a group of one kind — by its entries alone, and return the item holding them as they came out.
 ///
-/// **An entry is elaborated once.** Its former's type, spelled from the entry ([`Made::former`]), is elaborated, and the entry takes the telescope that came out ([`share_former_telescope`]), so the two are one term. The member's name is then defined at that type and at the body its entry spells, so a domain written after it, a payload or a field reads it as any former's occurrence is read ([`reference`](super::reference)): no local stands for it and no body of its own is checked. Its constructors or fields follow once every member is defined, its levels close over its entries as a group's close over its signatures ([`close_group_levels`]), and each former is defined as its finished entry makes it.
-fn elaborate_module_nominal(context: &mut Context, nominals: &Nominals) -> Result<Item, Error> {
+/// **Inside its item a member is the item's binder, and it is its declaration once the item is whole.** Each member is a local at the type its former's signature elaborates to ([`Context::within_group`]), as a `rec` item's member is, so a domain written after it, a payload or a field names it and applies it, and nothing reads its cases or its fields: no registry holds an entry for it, since its entry is what the item is elaborating ([`elaborate_entries`]). Once every entry is elaborated each local gives way to its former as its entry spells it ([`Made::former`]), an application of one over its whole parameter list being the node (`documentation/design/theory/a-type-former-applied-in-full-is-its-node.md`), and the entries are registered, whole. The item's levels then close over its entries as a group's close over its signatures ([`close_group_levels`]), and each former is declared as its finished entry makes it.
+fn elaborate_module_nominal(
+    context: &mut Context,
+    nominals: &Nominals<Lowered>,
+) -> Result<Item, Error> {
     let names = nominals
         .entries()
         .iter()
         .map(|(name, _)| *name)
         .collect::<Vec<_>>();
     let island = nominals.island();
-    // Where what the item records begins, so what it names of its members can be stamped with their instance once they have one.
+    // Where what the item records begins, so what it names of its members can be restated once they are declared.
     let solved_from = context.solutions_committed();
     let checked_from = context.checked_mark();
+    let locals = names
+        .iter()
+        .map(|name| context.fresh(name.qualifier().map(Qualifier::last)))
+        .collect::<Vec<_>>();
+    let members = names
+        .iter()
+        .copied()
+        .zip(locals.iter().copied())
+        .collect::<Vec<_>>();
+    let elaborated = context.with_frame(|context| {
+        context.within_group(members.clone(), |context| {
+            elaborate_entries(context, nominals, &locals)
+        })
+    });
+    let (types, entries) = match elaborated {
+        Ok(elaborated) => elaborated,
+        Err(error) => {
+            // The refusal is built here, to be read for the member it found no cases or fields of.
+            let error = error.shown(context);
 
-    // Each member's signature, in the order they are written: a domain reads the members written before it, and the item is refused below where one does.
-    let mut types = Vec::with_capacity(names.len());
-    let mut parameters = Vec::with_capacity(names.len());
-    let mut written = Vec::with_capacity(names.len());
-    for name in &names {
-        let outer_site = context.set_checked_site(*name);
-        // A member's type is that member's own: a proof written in it credits the member's binders, not those of the member the item was entered at.
-        context.enter_declaration(Some(*name));
-        let (type_, levels) = check_former_type(context, &spelled(context, name, island).type_)?;
-        written.push(written_parameters(context, name));
-        share_former_telescope(context, name, &type_);
-        context.declare(name, &type_);
-        context.define_made(name, &spelled(context, name, island).body);
-        context.restore_checked_site(outer_site);
-        types.push(type_);
-        parameters.push(levels);
-    }
-
-    // Each entry's constructors or fields, once every member is defined: a payload or a field may name any of them.
-    for ((name, levels), written) in names.iter().zip(&mut parameters).zip(&written) {
-        let outer_site = context.set_checked_site(*name);
-        context.enter_declaration(Some(*name));
-        if let Some(family) = context.induct_decl(name) {
-            // A family's first call is its indices where it takes no parameter.
-            levels.truncate(family.param_count());
+            return Err(match read_member(&error, &members) {
+                Some(member) => error.being_declared(member),
+                None => error,
+            });
         }
-        elaborate_induct_constructors(context, name, levels, written)?;
-        elaborate_struct(context, name, levels, written)?;
-        context.restore_checked_site(outer_site);
-    }
-    context.drain_parked()?;
+    };
 
-    for name in &names {
-        if let Some(family) = context.induct_decl(name).cloned() {
-            let arity = zonk_solved_term_metas(context, family.arity());
-            let result_sort = zonk_solved_term_metas(context, family.result_sort());
-            let zonked = family
-                .with_arity(arity)
-                .with_result_sort(result_sort)
-                .with_cases(|case| {
-                    case.rewritten(|payload| zonk_solved_term_metas(context, payload))
-                });
-            context.update_induct(name, zonked);
-        }
-        if let Some(record) = context.struct_decl(name).cloned() {
-            let arity = zonk_arity(context, &record.arity)?;
-            let result_sort = zonk(context, &record.result_sort)?;
-            context.update_struct(
-                name,
-                StructDecl {
-                    arity,
-                    result_sort,
-                    ..record
-                },
-            );
-        }
-    }
-
-    // A nominal item is one cycle of what its entries reach, and no former's domains name a member: read once the entries are elaborated, before the item's levels close.
-    let parts = nominal_parts(context, &names);
+    // A nominal item is one cycle of what its entries reach, and no former's domains name a member: read once the entries are elaborated, while each names its siblings by their locals, and before the item's levels close.
+    let parts = nominal_parts(&entries, &locals);
     if parts.len() > 1 {
         return Err(Error::names_apart(&names, &parts));
     }
-    if let Some((name, member)) = indexed_by_its_group(context, &names) {
+    if let Some((indexed, member)) = indexed_by_its_group(&entries, &locals) {
+        let (name, member) = (names[indexed], names[member]);
         return Err(Error::IndexedByItsGroup { name, member }.in_declaration([name]));
     }
 
-    let types = types
+    // The item is whole: each member's local gives way to its former as its entry spells it, whose domains name no member, and the entries are registered as the declarations they are from here on.
+    let formers = names
         .iter()
-        .map(|type_| zonk_solved_term_metas(context, type_))
+        .zip(&entries)
+        .map(|(name, entry)| Made::former(*name, island, entry).body)
         .collect::<Vec<_>>();
-    let bodies = names
-        .iter()
-        .map(|name| spelled(context, name, island).body)
-        .collect::<Vec<_>>();
-    let universe_context = close_group_levels(context, &names, &types, &bodies)?;
+    let (local_refs, former_refs) = (
+        locals.iter().collect::<Vec<_>>(),
+        formers.iter().collect::<Vec<_>>(),
+    );
+    for (name, entry) in names.iter().zip(entries) {
+        match entry {
+            Nominal::Inductive(family) => {
+                let family = family.with_cases(|case| {
+                    case.rewritten(|payload| {
+                        by_declaration(context, &local_refs, &former_refs, payload)
+                    })
+                });
+                context.register_induct(name, family)?;
+            }
+            Nominal::Struct(record) | Nominal::Concept { record, .. } => {
+                let arity = by_declaration(context, &local_refs, &former_refs, &record.arity);
+                context.register_struct(name, StructDecl { arity, ..record })?;
+            }
+        }
+    }
+
+    let universe_context = close_group_levels(context, &names, &types, &formers)?;
 
     // The members are monomorphic in their own universes, so every occurrence of a member in an entry denotes the item's own instance, which it carries from here on.
     let instance = universe_context.identity_instance();
     let owned = names.iter().copied().collect::<BTreeSet<_>>();
-    let outside = Outside {
+    let entered = Outside {
         owned: &owned,
         instance: &instance,
         locals: &[],
@@ -812,20 +754,20 @@ fn elaborate_module_nominal(context: &mut Context, nominals: &Nominals) -> Resul
     };
     for name in &names {
         if let Some(family) = context.induct_decl(name).cloned() {
-            let arity = outside.stored(context, family.arity())?;
-            let result_sort = outside.stored(context, family.result_sort())?;
+            let arity = entered.stamped(context, family.arity())?;
+            let result_sort = entered.stamped(context, family.result_sort())?;
             let stored = family
                 .with_arity(arity)
                 .with_result_sort(result_sort)
                 .try_with_cases(|case| {
-                    case.try_rewritten(|payload| outside.stored(context, payload))
+                    case.try_rewritten(|payload| entered.stamped(context, payload))
                 })?
                 .with_universe_context(universe_context.clone());
             context.update_induct(name, stored);
         }
         if let Some(record) = context.struct_decl(name).cloned() {
-            let arity = outside.stored(context, &record.arity)?;
-            let result_sort = outside.stored(context, &record.result_sort)?;
+            let arity = entered.stamped(context, &record.arity)?;
+            let result_sort = entered.stamped(context, &record.result_sort)?;
             context.update_struct(
                 name,
                 StructDecl {
@@ -837,12 +779,25 @@ fn elaborate_module_nominal(context: &mut Context, nominals: &Nominals) -> Resul
             );
         }
     }
-    outside.restate_recorded(context, solved_from, checked_from)?;
 
-    // Each former as its finished entry makes it, at the item's universes: total by construction.
-    for name in &names {
-        let former = spelled(context, name, island);
-        context.redeclare(name, &former.type_);
+    // Each former as its finished entry makes it, at the item's universes: what the item recorded while its members were locals names each by it from here on, and it is total by construction.
+    let formers = names
+        .iter()
+        .map(|name| spelled(context, name, island))
+        .collect::<Vec<_>>();
+    let declared = formers
+        .iter()
+        .map(|former| &former.body)
+        .collect::<Vec<_>>();
+    Outside {
+        owned: &owned,
+        instance: &instance,
+        locals: &local_refs,
+        declared: &declared,
+    }
+    .restate_recorded(context, solved_from, checked_from)?;
+    for (name, former) in names.iter().zip(&formers) {
+        context.declare(name, &former.type_);
         context.define_made(name, &former.body);
         context.set_universe_context(name, universe_context.clone());
         context.record_definition_totality(name, Totality::Total);
@@ -861,6 +816,137 @@ fn elaborate_module_nominal(context: &mut Context, nominals: &Nominals) -> Resul
             })
             .collect(),
     )))
+}
+
+/// A nominal item's members elaborated, each named by its local ([`Context::within_group`]): every former's signature, in the order they are written, the member in scope from its own on; every entry, its cases or its fields naming the members by those locals ([`elaborate_family`], [`elaborate_record`]); and whatever they parked, drained, so the item closes over finished terms. The signatures and the entries, with what is solved of them materialized.
+fn elaborate_entries(
+    context: &mut Context,
+    nominals: &Nominals<Lowered>,
+    locals: &[Free],
+) -> Result<(Vec<Term>, Vec<Nominal>), Error> {
+    let island = nominals.island();
+    // Each member's signature, in the order they are written: a domain reads the members written before it, and the item is refused where one does ([`indexed_by_its_group`]).
+    let mut signatures = Vec::with_capacity(locals.len());
+    for ((name, lowered), local) in nominals.entries().iter().zip(locals) {
+        let outer_site = context.set_checked_site(*name);
+        // A member's type is that member's own: a proof written in it credits the member's binders, not those of the member the item was entered at.
+        context.enter_declaration(Some(*name));
+        let (type_, levels) =
+            check_former_type(context, &Made::former(*name, island, lowered).type_)?;
+        // In scope from its own signature on, at the type it elaborated to, as a group's member is.
+        context.assume(local, &type_);
+        context.restore_checked_site(outer_site);
+        signatures.push((type_, levels));
+    }
+
+    // Each entry's constructors or fields, once every member is in scope: a payload or a field may name any of them.
+    let mut entries = Vec::with_capacity(locals.len());
+    for ((name, lowered), (type_, levels)) in nominals.entries().iter().zip(&signatures) {
+        let outer_site = context.set_checked_site(*name);
+        context.enter_declaration(Some(*name));
+        let entry = match &**lowered {
+            Nominal::Inductive(family) => {
+                // A family's first call is its indices where it takes no parameter.
+                let levels = &levels[..family.param_count().min(levels.len())];
+                Nominal::Inductive(elaborate_family(context, name, family, type_, levels)?)
+            }
+            Nominal::Struct(record) => {
+                Nominal::Struct(elaborate_record(context, name, record, type_, levels)?)
+            }
+            Nominal::Concept { record, .. } => {
+                let record = elaborate_record(context, name, record, type_, levels)?;
+                let concept = context
+                    .concept(name)
+                    .cloned()
+                    .expect("a concept's edges are registered before its item elaborates");
+                Nominal::Concept { concept, record }
+            }
+        };
+        context.restore_checked_site(outer_site);
+        entries.push(entry);
+    }
+    context.drain_parked()?;
+
+    // Materialized before the item closes, as a group's members are: what a solution spells is in the entry its local gives way in.
+    let types = signatures
+        .iter()
+        .map(|(type_, _)| zonk_solved_term_metas(context, type_))
+        .collect();
+    let entries = entries
+        .into_iter()
+        .map(|entry| {
+            let zonked = |context: &mut Context, record: StructDecl| {
+                let arity = zonk_arity(context, &record.arity)?;
+                let result_sort = zonk(context, &record.result_sort)?;
+                Ok::<_, Error>(StructDecl {
+                    arity,
+                    result_sort,
+                    ..record
+                })
+            };
+            Ok(match entry {
+                Nominal::Inductive(family) => {
+                    let arity = zonk_solved_term_metas(context, family.arity());
+                    let result_sort = zonk_solved_term_metas(context, family.result_sort());
+                    Nominal::Inductive(
+                        family
+                            .with_arity(arity)
+                            .with_result_sort(result_sort)
+                            .with_cases(|case| {
+                                case.rewritten(|payload| zonk_solved_term_metas(context, payload))
+                            }),
+                    )
+                }
+                Nominal::Struct(record) => Nominal::Struct(zonked(context, record)?),
+                Nominal::Concept { concept, record } => Nominal::Concept {
+                    concept,
+                    record: zonked(context, record)?,
+                },
+            })
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+
+    Ok((types, entries))
+}
+
+/// The member among `members`, a group's each beside the local it is named by, that `term` is or applies: the one whose local stands at the head of its calls.
+pub fn member_applied<'a>(
+    members: &'a [(Global, Free)],
+    term: &Term,
+) -> Option<&'a (Global, Free)> {
+    let mut head = term;
+    while let Subterm::Apply(apply) = &**head {
+        head = &apply.head;
+    }
+    let Subterm::Var(variable) = &**head else {
+        return None;
+    };
+    let local = variable.as_free()?;
+
+    members.iter().find(|(_, member)| member == local)
+}
+
+/// The binder of the member of the item being declared, one of `members`, whose cases or fields the refusal `error` found none of: the member the type a match or a projection was refused at applies, the member a construction named, or the member a name met unbound is a case or a method of. `None` for any other refusal.
+fn read_member(error: &Error, members: &[(Global, Free)]) -> Option<Free> {
+    let named = |name: &Global| members.iter().find(|(member, _)| member == name);
+    let member = match error.raised() {
+        Error::NotAInductType { head_type, .. } | Error::NotATuple { head_type, .. } => {
+            member_applied(members, head_type.held())
+        }
+        Error::UnknownDeclaration { name } => named(name),
+        Error::UnboundVariable { term, why: None } => match &**term.held() {
+            // A method is named by its concept, and a case under its family.
+            Subterm::Instance(instance) => named(&instance.name).or_else(|| {
+                let family = instance.name.qualifier()?.without_last();
+
+                named(&Global::Authored(family))
+            }),
+            _ => None,
+        },
+        _ => None,
+    };
+
+    member.map(|(_, local)| *local)
 }
 
 /// The vectors the former `former` files, as a definition of its type and body does: what a later item compares two of its instances by before either is unfolded.
@@ -926,7 +1012,7 @@ fn close_group_levels(
 /// Type-check a flat top-level `rec` item and return its rebuilt structural group. The group is opened at one fresh local a member, which the members name one another by while they elaborate ([`Context::within_group`]): the group's own binder, over which the output closes them into one [`RecItem`], publishing each export as its folded structural member. A term the group stores outside itself — a registry entry, a solution — names a member by its declaration instead, at the group's own instance.
 fn elaborate_module_rec(
     context: &mut Context,
-    rec: &RecItem,
+    rec: &RecItem<Lowered>,
 ) -> Result<(RecItem, Vec<(Global, Vectors)>), Error> {
     // Where what the group records begins, so what it names of the group can be restated once it has an instance.
     let solved_from = context.solutions_committed();
@@ -936,7 +1022,7 @@ fn elaborate_module_rec(
         .iter()
         .map(|definition| context.fresh(definition.name.qualifier().map(Qualifier::last)))
         .collect::<Vec<_>>();
-    let defs = rec.opened(&locals.iter().map(Term::free_var).collect::<Vec<_>>());
+    let defs = rec.opened(&locals.iter().map(Lowered::free_var).collect::<Vec<_>>());
     let members = defs
         .iter()
         .map(|def| def.name)
@@ -1133,58 +1219,14 @@ impl Outside<'_> {
         ))
     }
 
-    /// `value`, a term stored outside the declaration, [`stamped`](Self::stamped) and naming each member by its declaration where the declaration's own terms name it by its local, or by its filled slot: a registry entry, a solution, a settled term, each read once the declaration has closed over its members.
-    ///
-    /// A member's local is defined as its slot while the bodies are checked, so a term read by value there, a `let`'s binding as the obligations read it or a block's type, holds the slot where the member's local stood ([`Context::by_value`]); the zonk would spell it as the local once the declaration has closed over it, which nothing reads as the declaration then. An occurrence keeps its place, which a report about the member reads; a local in a metavariable's spine, which holds none, is reached by closing over the locals and opening at the declarations, as no rewrite of occurrences reaches a spine.
+    /// `value`, a term stored outside the declaration, [`stamped`](Self::stamped) and naming each member by its declaration where the declaration's own terms name it by its local, or by its filled slot ([`by_declaration`]): a registry entry, a solution, a settled term, each read once the declaration has closed over its members.
     fn stored<B: Bound>(&self, context: &Context, value: &B) -> Result<B, Error> {
-        let members = self
-            .locals
-            .iter()
-            .zip(self.declared)
-            .map(|(local, declared)| (**local, (*declared).clone()))
-            .collect::<Vec<_>>();
-        let slots = context
-            .filled_rec_slots_of(self.locals)
-            .into_iter()
-            .filter_map(|(slot, local)| {
-                let (_, declared) = members.iter().find(|(member, _)| *member == local)?;
-                Some((slot, declared.clone()))
-            })
-            .collect::<Vec<_>>();
-        let names = Names::new(self.locals.iter().map(|local| **local));
-        let occurrences = self
-            .stamped(context, value)?
-            .traverse(&mut Visit::rewriting_shared(
-                |_, _| None,
-                Box::new(move |_, term| {
-                    let declared = match &**term {
-                        Subterm::Var(var) => var.as_free().and_then(|local| {
-                            let (_, declared) =
-                                members.iter().find(|(member, _)| member == local)?;
-                            Some(declared)
-                        }),
-                        Subterm::Metavar(metavar) => {
-                            let (_, declared) =
-                                slots.iter().find(|(slot, _)| *slot == metavar.id)?;
-                            Some(declared)
-                        }
-                        _ => None,
-                    };
-                    if let Some(declared) = declared {
-                        return Some(match term.extent() {
-                            Some(extent) => declared.clone().with_extent(extent),
-                            None => declared.clone(),
-                        });
-                    }
-
-                    match term.mentions_any(&names) || (!slots.is_empty() && term.has_metavar()) {
-                        true => None,
-                        false => Some(term.clone()),
-                    }
-                }),
-            ));
-
-        Ok(occurrences.capture(self.locals).instantiate(self.declared))
+        Ok(by_declaration(
+            context,
+            self.locals,
+            self.declared,
+            &self.stamped(context, value)?,
+        ))
     }
 
     /// The solutions committed since `solved_from` and the terms settled since `checked_from`, each [`stored`](Self::stored): what the declaration recorded while its members were locals, which a later zonk, the obligations and the reports read once it has closed. `Eq()(a, a)` in a constructor's payload solves `Eq`'s `@A` to the member's reduct from before its generalization, with no instance, and `Eq()`'s recorded type carries it into the proof-totality check.
@@ -1212,10 +1254,147 @@ impl Outside<'_> {
     }
 }
 
+/// `value` naming each of the members `locals` by its declaration, `declared` in step, where it names the member by its local, or by its filled slot: what a declaration's term is once the declaration has closed over its members.
+///
+/// A member's local is defined as its slot while the bodies are checked, so a term read by value there, a `let`'s binding as the obligations read it or a block's type, holds the slot where the member's local stood ([`Context::by_value`]); the zonk would spell it as the local once the declaration has closed over it, which nothing reads as the declaration then. An occurrence keeps its place, which a report about the member reads, and a call of a member is its declaration at the call ([`ClosedOver::called`]); a local in a metavariable's spine, which holds none, is reached by closing over the locals and opening at the declarations, as no rewrite of occurrences reaches a spine.
+fn by_declaration<B: Bound>(
+    context: &Context,
+    locals: &[&Free],
+    declared: &[&Term],
+    value: &B,
+) -> B {
+    let named = locals
+        .iter()
+        .zip(declared)
+        .map(|(local, declared)| (**local, (*declared).clone()))
+        .collect::<Vec<_>>();
+    let slots = context
+        .filled_rec_slots_of(locals)
+        .into_iter()
+        .filter_map(|(slot, local)| {
+            let (_, declared) = named.iter().find(|(member, _)| *member == local)?;
+            Some((slot, declared.clone()))
+        })
+        .collect::<Vec<_>>();
+    let closed = Rc::new(ClosedOver {
+        names: Names::new(locals.iter().map(|local| **local)),
+        named,
+        slots,
+    });
+
+    closed
+        .occurrences(value)
+        .capture(locals)
+        .instantiate(declared)
+}
+
+/// The members a declaration has closed over, each with its declaration: by the local its terms name it by, and by the slot the local was defined as where one was filled.
+struct ClosedOver {
+    named: Vec<(Free, Term)>,
+    slots: Vec<(MetavarId, Term)>,
+    /// The locals, as a term is asked whether it mentions any.
+    names: Names,
+}
+
+impl ClosedOver {
+    /// `value` with each member it names as the member's declaration ([`ClosedOver::declared`]).
+    fn occurrences<B: Bound>(self: &Rc<Self>, value: &B) -> B {
+        let closed = Rc::clone(self);
+
+        value.traverse(&mut Visit::rewriting_shared(
+            |_, _| None,
+            Box::new(move |_, term| closed.declared(term)),
+        ))
+    }
+
+    /// The declaration of the member `term` is, by its local or by its filled slot.
+    fn member(&self, term: &Term) -> Option<&Term> {
+        match &**term {
+            Subterm::Var(var) => {
+                let local = var.as_free()?;
+                let (_, declared) = self.named.iter().find(|(member, _)| member == local)?;
+
+                Some(declared)
+            }
+            Subterm::Metavar(metavar) => {
+                let (_, declared) = self.slots.iter().find(|(slot, _)| *slot == metavar.id)?;
+
+                Some(declared)
+            }
+            _ => None,
+        }
+    }
+
+    /// What `term` is as a whole, where the walk need not enter it: a member as its declaration, at the place the member was named; a member's calls as its declaration called ([`ClosedOver::called`]); and a term that names no member as it stands.
+    fn declared(self: &Rc<Self>, term: &Term) -> Option<Term> {
+        if let Some(declared) = self.member(term) {
+            return Some(placed(declared.clone(), term));
+        }
+        if !(term.mentions_any(&self.names) || (!self.slots.is_empty() && term.has_metavar())) {
+            return Some(term.clone());
+        }
+
+        self.called(term)
+    }
+
+    /// `term`, a member's calls, as the member's declaration at each of them in turn, the innermost first: a former's lambda at a call that fills it is its body at the call's arguments, so a former called in full is its node, and any other declaration is applied.
+    ///
+    /// **The node is built here.** A term made as a former's lambda applied is made the node only where the arguments before the lambda's binders are closed (`curios_core::former_eta`), and a payload names its family's parameters by their indices: `Member(T)(x, l)` under `T`'s binder would be stored as the lambda over the family's indices applied. Opening the lambda at the call takes no reading of what it is a lambda of.
+    fn called(self: &Rc<Self>, term: &Term) -> Option<Term> {
+        let mut calls = Vec::new();
+        let mut head = term;
+        while let Subterm::Apply(apply) = &**head {
+            calls.push((head, apply));
+            head = &apply.head;
+        }
+        let declared = placed(self.member(head)?.clone(), head);
+
+        Some(
+            calls
+                .into_iter()
+                .rev()
+                .fold(declared, |made, (call, apply)| {
+                    let arguments = apply
+                        .arguments
+                        .iter()
+                        .map(|argument| Argument {
+                            term: recurse(|| self.occurrences(&argument.term)),
+                            plicity: argument.plicity,
+                        })
+                        .collect::<Vec<_>>();
+                    let made = match &*made {
+                        Subterm::Func(Func { telescope }) if telescope.len() == arguments.len() => {
+                            let terms = arguments
+                                .iter()
+                                .map(|argument| &argument.term)
+                                .collect::<Vec<_>>();
+
+                            telescope.open(&terms)
+                        }
+                        _ => Term::from(Subterm::Apply(Apply {
+                            head: made,
+                            arguments,
+                        })),
+                    };
+
+                    placed(made, call)
+                }),
+        )
+    }
+}
+
+/// `term` at the place `at` stands at, where `at` has one.
+fn placed(term: Term, at: &Term) -> Term {
+    match at.extent() {
+        Some(extent) => term.with_extent(extent),
+        None => term,
+    }
+}
+
 /// A group's members elaborated, each named by its local ([`Context::within_group`]): every signature, the member in scope from its own on; every body, reading its siblings' signatures through their slots; and whatever they parked, drained, so the group closes over finished terms and no hole in it is filled once it has closed. Their signatures and bodies, with what is solved of them materialized.
 fn elaborate_members(
     context: &mut Context,
-    defs: &[Definition],
+    defs: &[Definition<Lowered>],
     locals: &[Free],
 ) -> Result<(Vec<Term>, Vec<Term>), Error> {
     let mut types = Vec::with_capacity(defs.len());
@@ -1299,24 +1478,14 @@ fn elaborate_members(
     Ok((types, bodies))
 }
 
-/// The first member of a nominal item whose former's domains, a family's parameters and indices or a record's or a concept's parameters, name a member of the item, beside the member they name, by the nominal head a construction of its family holds. Positivity walks no index binder type, which is sound only because nothing the item declares stands there, and a family indexed by a family it is declared with is induction-induction, which no decision admits ([`Error::IndexedByItsGroup`]).
-fn indexed_by_its_group(context: &Context, names: &[Global]) -> Option<(Global, Global)> {
-    names.iter().find_map(|name| {
-        let domains = registered(context, name)
-            .map(|entry| {
-                entry
-                    .former_domains()
-                    .into_iter()
-                    .cloned()
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        names.iter().find_map(|member| {
-            domains
-                .iter()
-                .any(|domain| domain.reaches().contains(member))
-                .then_some((*name, *member))
-        })
+/// The first member of a nominal item whose former's domains, a family's parameters and indices or a record's or a concept's parameters, name a member of the item, beside the member they name, each by its position: read off the entries as they elaborated, where a member is named by its local, one of `locals` in step. Positivity walks no index binder type, which is sound only because nothing the item declares stands there, and a family indexed by a family it is declared with is induction-induction, which no decision admits ([`Error::IndexedByItsGroup`]).
+fn indexed_by_its_group(entries: &[Nominal], locals: &[Free]) -> Option<(usize, usize)> {
+    entries.iter().enumerate().find_map(|(indexed, entry)| {
+        let domains = entry.former_domains();
+        locals
+            .iter()
+            .position(|local| domains.iter().any(|domain| domain.mentions_free(local)))
+            .map(|member| (indexed, member))
     })
 }
 
@@ -1324,7 +1493,7 @@ fn indexed_by_its_group(context: &Context, names: &[Global]) -> Option<(Global, 
 ///
 /// A declaration reads any other wherever it is written, so a group ties nothing but declarations that need one another, and one part is all a group may be ([`Error::GroupApart`]).
 fn group_parts(
-    defs: &[Definition],
+    defs: &[Definition<Lowered>],
     locals: &[Free],
     types: &[Term],
     bodies: &[Term],
@@ -1350,18 +1519,26 @@ fn group_parts(
     cycles(&edges)
 }
 
-/// The parts a nominal item's members fall into by what each one's entry reaches of the others, as [`group_parts`] reads a group's: a sibling by the nominal head a construction of its family or record holds.
-fn nominal_parts(context: &Context, names: &[Global]) -> Vec<Vec<usize>> {
-    let edges = names
+/// The parts a nominal item's members fall into by what each one's entry holds of the others, as [`group_parts`] reads a group's: a sibling by its local, one of `locals` in step, which the item's entries name it by while it elaborates.
+fn nominal_parts(entries: &[Nominal], locals: &[Free]) -> Vec<Vec<usize>> {
+    let edges = entries
         .iter()
-        .map(|name| {
-            let reached = registered(context, name)
-                .map(|entry| entry.reaches())
-                .unwrap_or_default();
-            names
+        .map(|entry| {
+            let held = match entry {
+                Nominal::Inductive(family) => {
+                    [family.arity().mentions(), family.result_sort().mentions()]
+                        .into_iter()
+                        .chain(family.signatures().map(|case| case.payload().mentions()))
+                        .collect::<Vec<_>>()
+                }
+                Nominal::Struct(record) | Nominal::Concept { record, .. } => {
+                    vec![record.arity.mentions(), record.result_sort.mentions()]
+                }
+            };
+            locals
                 .iter()
                 .enumerate()
-                .filter(|(_, other)| reached.contains(*other))
+                .filter(|(_, local)| held.iter().any(|held| held.contains(*local)))
                 .map(|(index, _)| index)
                 .collect::<Vec<_>>()
         })
@@ -1417,7 +1594,7 @@ fn cycles(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
 /// **What is decided of it over its final terms is decided here, once** ([`settle_published`]): the polarity vectors of the entries it declares, that the variance vectors they carry claim no more than their telescopes grant, each definition's totality, and its two erasure obligations. No pass over the unit decides any of them again.
 ///
 /// **An item that wrote a goal is held.** Its goals are found here and reported once every declaration of the unit has finished, in the state it elaborated in, which is the only one that knows them ([`Holding`]). It is published by its types alone ([`Context::publish_held`]), so the declarations that read it elaborate and report their own.
-fn elaborate_module_item(context: &mut Context, item: &Item) -> Result<Elaborated, Error> {
+fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<Elaborated, Error> {
     curios_tracing::profile!("elaborate_module_item");
     let item_module = match item {
         Item::Let(definition) => definition.island,
@@ -1577,7 +1754,10 @@ fn alone(context: &Context, item: &Item) -> Definitions {
 }
 
 /// Each witness declared among `items`, under the concept and the key its name states ([`WitnessId`](curios_core::WitnessId)), at the place `declarations` gives its name. The lowering read both off how the signature is spelled, over every item of the unit, so a whole compile and a recompile hold one key.
-fn declared_witnesses(items: &[&Item], declarations: &Declarations) -> Vec<(Global, Declared)> {
+fn declared_witnesses(
+    items: &[&Item<Lowered>],
+    declarations: &Declarations,
+) -> Vec<(Global, Declared)> {
     items
         .iter()
         .flat_map(|item| item.definitions())
@@ -1627,7 +1807,7 @@ fn elaborate_definitions_suffix<'s>(
     context: &mut Context<'s>,
     established: Option<&'s Established<'_>>,
     over: Option<Over<'_>>,
-    (definitions, mounts): (&Definitions, &[Mount]),
+    (definitions, mounts): (&Definitions<Lowered>, &[Mount]),
     declarations: &Declarations,
     minted: &Rc<Minted>,
     tail: Option<Tail<'_>>,
@@ -1670,19 +1850,8 @@ fn elaborate_definitions_suffix<'s>(
     demand.reach(context, &vocabulary);
     let held_items = demand.held_items().collect::<Vec<_>>();
 
-    // The entries the lowered formers of the declarations the walk holds carry, each registered under its former's name: every family, then every record, then every concept, with the witness markers alongside — witness *table* entries register per item (`elaborate_module_let`), once the elaborated head exists. Every other declaration's entries are registered where it is published, as it is first read (`Context::publish_kept`).
-    let nominals = || held_items.iter().flat_map(|item| item.nominals());
-    for (name, nominal) in nominals() {
-        if let Some(declaration) = nominal.inductive() {
-            context.register_induct(name, declaration.clone())?;
-        }
-    }
-    for (name, nominal) in nominals() {
-        if let Some(record) = nominal.record() {
-            context.register_struct(name, record.clone())?;
-        }
-    }
-    for (name, nominal) in nominals() {
+    // The concepts the declarations the walk holds declare, each registered under its name with the superclass edges its lowering read off its fields, which hold no term, and the witness markers alongside — witness *table* entries register per item (`elaborate_module_let`), once the elaborated head exists. A family's entry and a record's are registered where their item closes over its members, whole (`elaborate_module_nominal`), and every other declaration's where it is published, as it is first read (`Context::publish_kept`).
+    for (name, nominal) in held_items.iter().flat_map(|item| item.nominals()) {
         if let Some(concept) = nominal.concept() {
             context.register_concept(name, concept.clone())?;
         }
@@ -1729,7 +1898,9 @@ fn elaborate_definitions_suffix<'s>(
             // A test program's tail is judged at what every program's is, `Io({})`: what its test found reaches its runner through `/test/report`, and nothing reads what the entry yields.
             synthesized = Entrypoint {
                 body: test_program_tail(context, &scheduled),
-                type_: Some(Term::intrinsic(Intrinsic::io_type(Term::tuple_type_unit()))),
+                type_: Some(Lowered::intrinsic(Intrinsic::IoType(
+                    Lowered::tuple_type_unit(),
+                ))),
             };
             // Choosing each test's discharge reduces bodies under their telescopes; that is spent on the declarations' behalf, so the tail itself still checks on a full budget.
             context.restore_budget();
@@ -1740,7 +1911,7 @@ fn elaborate_definitions_suffix<'s>(
     // The entry is checked as an item is — under its own stamp, undone when refused, withheld when it reaches a poisoned name — except that nothing depends on it, so its refusal poisons nothing. The type it states is part of it: an annotation naming a refused declaration makes the entry that declaration's dependent.
     let withheld = entry.is_some_and(|entry| poison.reaches_entry(entry));
     // Elaborated, drained of what it parked and reduced to the type it states, as one attempt: a refusal at any of the three undoes what the entry recorded, so the passes over the terms left recorded read nothing of a refused entry.
-    let attempted = |context: &mut Context, entry: Option<&Entrypoint>| {
+    let attempted = |context: &mut Context, entry: Option<&Entrypoint<Lowered>>| {
         let elaborated = elaborate_entry(context, entry)?;
         context.drain_parked()?;
         let Some(Entrypoint { body, type_ }) = elaborated else {
@@ -1819,7 +1990,7 @@ fn elaborate_definitions_suffix<'s>(
 /// The rebuilt entry carries the type it was judged at whether it was stated or inferred, because every stage after this one reads it there: the certifier rechecks the body against it, `zonk` walks it, and erasure seals the entry at it. Keeping only a written annotation would leave the program contract a compile supplies nowhere in the module, so the certifier would infer the body's type rather than check it, and erasure would take the type from a second channel.
 fn elaborate_entry(
     context: &mut Context,
-    entry: Option<&Entrypoint>,
+    entry: Option<&Entrypoint<Lowered>>,
 ) -> Result<Option<Entrypoint>, Error> {
     // A unit with no entrypoint has none to elaborate and no type for one — the `Entrypoint` carries both, which is what keeps them one fact from here to the certifier.
     let Some(entry) = entry else {
@@ -2014,7 +2185,7 @@ fn refused(refusals: Vec<Error>, finalized: Result<Finalized, Error>) -> Error {
 #[derive(Debug, Clone, Copy)]
 pub enum Tail<'a> {
     /// The program's own [`Entrypoint`], exactly as lowered.
-    Entry(&'a Entrypoint),
+    Entry(&'a Entrypoint<Lowered>),
     /// `/test/main([...])` over these tests, replacing the program's written entry; a unit with no tests gets `/test/main([])`.
     Tests(&'a [Global]),
 }
@@ -2031,7 +2202,7 @@ pub enum Tail<'a> {
 pub fn elaborate_and_zonk_unit<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
-    definitions: &Definitions,
+    definitions: &Definitions<Lowered>,
     mounts: &[Mount],
     minted: &Rc<Minted>,
 ) -> Result<(Definitions, Traces), Error> {
@@ -2046,7 +2217,7 @@ pub fn elaborate_and_zonk_unit<'s>(
 pub fn elaborate_and_zonk_program<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
-    definitions: &Definitions,
+    definitions: &Definitions<Lowered>,
     mounts: &[Mount],
     minted: &Rc<Minted>,
     tail: Tail<'_>,
@@ -2061,7 +2232,7 @@ pub fn elaborate_and_zonk_program<'s>(
 pub fn elaborate_and_zonk_entry<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
-    definitions: &Definitions,
+    definitions: &Definitions<Lowered>,
     mounts: &[Mount],
     minted: &Rc<Minted>,
     tail: Tail<'_>,
@@ -2082,7 +2253,7 @@ pub fn elaborate_and_zonk_entry<'s>(
 pub fn elaborate_and_zonk_program_reporting<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
-    definitions: &Definitions,
+    definitions: &Definitions<Lowered>,
     mounts: &[Mount],
     minted: &Rc<Minted>,
     tail: Tail<'_>,
@@ -2114,7 +2285,7 @@ pub fn elaborate_and_zonk_program_reporting<'s>(
 fn elaborate_and_zonk<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
-    (definitions, mounts): (&Definitions, &[Mount]),
+    (definitions, mounts): (&Definitions<Lowered>, &[Mount]),
     minted: &Rc<Minted>,
     tail: Option<Tail<'_>>,
 ) -> Result<(Finalized, Traces), Error> {
@@ -2191,7 +2362,7 @@ pub fn elaborate_and_zonk_unit_over<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
     recompile: Recompile<'_>,
-    definitions: &Definitions,
+    definitions: &Definitions<Lowered>,
     mounts: &[Mount],
     minted: &Rc<Minted>,
 ) -> Result<Recompiled, Error> {
@@ -2211,7 +2382,7 @@ pub fn elaborate_and_zonk_entry_over<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
     recompile: Recompile<'_>,
-    definitions: &Definitions,
+    definitions: &Definitions<Lowered>,
     mounts: &[Mount],
     minted: &Rc<Minted>,
     tail: Tail<'_>,
@@ -2231,7 +2402,7 @@ fn elaborate_and_zonk_over<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
     recompile: Recompile<'_>,
-    (definitions, mounts): (&Definitions, &[Mount]),
+    (definitions, mounts): (&Definitions<Lowered>, &[Mount]),
     minted: &Rc<Minted>,
     tail: Option<Tail<'_>>,
 ) -> Result<(Recompiled, Option<Entrypoint>), Error> {

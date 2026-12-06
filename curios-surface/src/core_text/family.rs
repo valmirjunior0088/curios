@@ -8,8 +8,8 @@ use {
         universe_suffix, universes_read, universes_written, verbatim, word, word_value,
     },
     crate::{
-        CoreText, Frame, Rendered, StructLit, StructLitEntry, TupleField, argument, name_of,
-        nominal_arguments, string_literal, sub,
+        CoreText, Frame, Printable, Rendered, StructLit, StructLitEntry, TupleField, argument,
+        name_of, nominal_arguments, string_literal, sub,
     },
     curios_common::Plicity,
     curios_core::{Atom, Global, InductType, Struct, StructType, Term, Universes, Variant},
@@ -45,13 +45,13 @@ fn nominal_name<D: Rendered>(
 }
 
 /// A family as the call of its former: its parameters, then its indices where it has any; in a reader's spelling, each list only where it holds any, and the bare name where it has neither.
-pub fn family_written<D: Rendered>(
+pub fn family_written<T: Printable, D: Rendered>(
     InductType {
         name,
         universes,
         params,
         indices,
-    }: InductType,
+    }: InductType<T>,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
     let marks = frame
@@ -71,14 +71,14 @@ pub fn family_written<D: Rendered>(
 }
 
 /// A constructor's value as the call of its constructor's definition: its family's parameters under `@`, then its payload.
-pub fn variant_written<D: Rendered>(
+pub fn variant_written<T: Printable, D: Rendered>(
     Variant {
         name,
         universes,
         params,
         tag,
         payload,
-    }: Variant,
+    }: Variant<T>,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
     // A reader writes a constructor's value as the constructor's call, its family's parameters left for inference.
@@ -133,12 +133,12 @@ fn constructor_name<D: Rendered>(name: &Global, tag: &Atom, frame: Frame<'_, D>)
 }
 
 /// A record type as the call of its former.
-pub fn record_written<D: Rendered>(
+pub fn record_written<T: Printable, D: Rendered>(
     StructType {
         name,
         universes,
         params,
-    }: StructType,
+    }: StructType<T>,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
     let marks = frame.spelling.nominal_marks(&name, params.len());
@@ -154,13 +154,13 @@ pub fn record_written<D: Rendered>(
 }
 
 /// A record literal: its former's call where it states parameters, and its fields between braces.
-pub fn literal_written<D: Rendered>(
+pub fn literal_written<T: Printable, D: Rendered>(
     Struct {
         name,
         universes,
         params,
         fields,
-    }: Struct,
+    }: Struct<T>,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
     if let Some(literal) = string_literal(&name, &fields, frame.spelling) {
@@ -171,11 +171,11 @@ pub fn literal_written<D: Rendered>(
 }
 
 /// A record literal over `fields`.
-fn literal_spelled<D: Rendered>(
+fn literal_spelled<T: Printable, D: Rendered>(
     name: &Global,
     universes: &Universes,
-    params: Vec<Term>,
-    fields: Vec<Term>,
+    params: Vec<T>,
+    fields: Vec<T>,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
     let marks = frame.spelling.nominal_marks(name, params.len());
@@ -203,7 +203,7 @@ fn literal_spelled<D: Rendered>(
         spread: None,
         entries: fields
             .into_iter()
-            .map(|field: Term| {
+            .map(|field: T| {
                 StructLitEntry::Field(TupleField {
                     label: None,
                     func_params: None,

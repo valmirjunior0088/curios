@@ -5,17 +5,18 @@ use {
     crate::*,
     curios_analysis::test_support::*,
     curios_core::{
-        Anchor, Anchored, Build, Entrypoint, Exhaustion, Extent, HoleKey, Intrinsic, MetavarId,
-        MetavarOrigin, Numeral, StructType, Subterm, Term, Universes,
+        Anchor, Anchored, Build, Entrypoint, Exhaustion, Extent, Intrinsic, MetavarId,
+        MetavarOrigin, StructType, Subterm, Term, Universes,
     },
     curios_num::{Floating, Integer, Natural},
+    curios_surface::{HoleKey, Lowered, Numeral, embed},
 };
 
 #[test]
 fn infer_synthesizes_an_intrinsic_type() {
     let mut context = context();
 
-    let (term, type_) = elaborate(&mut context, &nat_lit(0), Mode::Infer).unwrap();
+    let (term, type_) = elaborate(&mut context, &embed(&nat_lit(0)), Mode::Infer).unwrap();
 
     assert_eq!(term, nat_lit(0));
     assert_eq!(type_, nat());
@@ -27,7 +28,7 @@ fn check_accepts_a_well_typed_term() {
 
     let (term, type_) = elaborate(
         &mut context,
-        &nat_lit(3),
+        &embed(&nat_lit(3)),
         Mode::Check(Expectation::own(nat())),
     )
     .unwrap();
@@ -43,7 +44,7 @@ fn check_rejects_a_type_mismatch() {
     let bool_ = Subterm::Intrinsic(Intrinsic::BoolType).into();
     let result = elaborate(
         &mut context,
-        &nat_lit(3),
+        &embed(&nat_lit(3)),
         Mode::Check(Expectation::own(bool_)),
     );
 
@@ -61,7 +62,7 @@ fn naturally_checked_func_elaborates_against_a_function_type() {
 
     let (term, type_) = elaborate(
         &mut context,
-        &func,
+        &embed(&func),
         Mode::Check(Expectation::own(func_type.clone())),
     )
     .unwrap();
@@ -78,7 +79,7 @@ fn naturally_checked_func_cannot_infer() {
     // A lambda whose domain is an unconstrained hole (the bare `(x) => …` sugar) has nothing to synthesize a domain from, so inference still fails.
     let x = context.fresh(Some("x"));
     let func = Term::func([(x, Term::hole(0))], nat_lit(0));
-    let result = elaborate(&mut context, &func, Mode::Infer);
+    let result = elaborate(&mut context, &embed(&func), Mode::Infer);
 
     assert!(result.is_err());
 }
@@ -90,7 +91,7 @@ fn annotated_func_infers_a_function_type() {
     // `(x : Nat) => x` synthesizes `(Nat) -> Nat` on its own — no expected type.
     let x = context.fresh(Some("x"));
     let func = Term::func([(x, nat())], Term::free_var(&x));
-    let (term, type_) = elaborate(&mut context, &func, Mode::Infer).unwrap();
+    let (term, type_) = elaborate(&mut context, &embed(&func), Mode::Infer).unwrap();
 
     // Meta-free, and convertible (alpha-insensitive) to the expected function type; a structural `assert_eq!` would trip only on the cosmetic fresh binder label the Infer arm generates.
     assert!(term.metavars().is_empty());
@@ -114,7 +115,7 @@ fn check_on_a_hole_births_it_freezing_the_local_context() {
     let (term, type_) = context.with_frame(|context| {
         context.assume(&x, &nat());
         let hole = Term::hole(0);
-        elaborate(context, &hole, Mode::Check(Expectation::own(nat()))).unwrap()
+        elaborate(context, &embed(&hole), Mode::Check(Expectation::own(nat()))).unwrap()
     });
 
     // Birth rebuilds the hole with the identity spine over its frozen Γ — the delayed substitution that keeps its eventual solution aligned through every later `close`/`open`.
@@ -136,7 +137,7 @@ fn check_on_a_hole_births_it_freezing_the_local_context() {
 fn infer_on_an_unborn_hole_cannot_infer() {
     let mut context = context();
 
-    let result = elaborate(&mut context, &Term::hole(0), Mode::Infer);
+    let result = elaborate(&mut context, &embed(&Term::hole(0)), Mode::Infer);
 
     assert!(result.is_err());
 }
@@ -148,7 +149,7 @@ fn infer_on_an_unborn_goal_births_it_with_a_meta_type() {
     // The goal as lowering writes it, minted where the attempt opens, so the stand-in type metavariable minted after it cannot collide with it.
     let goal = context
         .open_entry(&Entrypoint {
-            body: Term::lowered_goal(HoleKey(0)),
+            body: Lowered::lowered_goal(HoleKey(0)),
             type_: None,
         })
         .body;
@@ -169,14 +170,14 @@ fn a_num_lit_that_overflows_flt_is_refused() {
     let flt = || Term::intrinsic(Intrinsic::FltType);
 
     // 2^2048 rounds to infinity in the model, a value no literal spells — refused like an out-of-range Byte.
-    let huge = Term::num_lit(Numeral::Natural(Natural::from(2u32).pow(2048)));
+    let huge = Lowered::num_lit(Numeral::Natural(Natural::from(2u32).pow(2048)));
     assert!(matches!(
         elaborate(&mut context, &huge, Mode::Check(Expectation::own(flt()))),
         Err(Error::FltLiteralOutOfRange { .. })
     ));
 
     // A magnitude inside the finite range still resolves at `Flt`.
-    let small = Term::num_lit(Numeral::Natural(Natural::from(42u32)));
+    let small = Lowered::num_lit(Numeral::Natural(Natural::from(42u32)));
     let (term, _) = elaborate(&mut context, &small, Mode::Check(Expectation::own(flt()))).unwrap();
     assert_eq!(term, Term::intrinsic(Intrinsic::Flt(Floating::from(42.0))));
 }
@@ -187,23 +188,23 @@ fn a_num_lit_realizes_at_bool_only_for_zero_and_one() {
     let bool_ = || Term::intrinsic(Intrinsic::BoolType);
 
     // `0` and `1` are the two bits, selected only by an expected `Bool` — the rule that lets a packed literal's constant atoms be numerals.
-    let zero = Term::num_lit(Numeral::Natural(Natural::from(0u32)));
+    let zero = Lowered::num_lit(Numeral::Natural(Natural::from(0u32)));
     let (term, _) = elaborate(&mut context, &zero, Mode::Check(Expectation::own(bool_()))).unwrap();
     assert_eq!(term, Term::intrinsic(Intrinsic::Bool(false)));
 
-    let one = Term::num_lit(Numeral::Natural(Natural::from(1u32)));
+    let one = Lowered::num_lit(Numeral::Natural(Natural::from(1u32)));
     let (term, _) = elaborate(&mut context, &one, Mode::Check(Expectation::own(bool_()))).unwrap();
     assert_eq!(term, Term::intrinsic(Intrinsic::Bool(true)));
 
     // Anything past a bit is refused, like an out-of-range Byte.
-    let two = Term::num_lit(Numeral::Natural(Natural::from(2u32)));
+    let two = Lowered::num_lit(Numeral::Natural(Natural::from(2u32)));
     assert!(matches!(
         elaborate(&mut context, &two, Mode::Check(Expectation::own(bool_()))),
         Err(Error::BoolLiteralOutOfRange { .. })
     ));
 
     // A negative literal has no `Bool` realization: it reports a mismatch rather than realizing.
-    let negative = Term::num_lit(Numeral::Integer(Integer::from(-1i32)));
+    let negative = Lowered::num_lit(Numeral::Integer(Integer::from(-1i32)));
     assert!(
         elaborate(
             &mut context,
@@ -245,7 +246,7 @@ fn a_method_called_by_its_path_keeps_each_arguments_place() {
     let form = Term::func(
         vec![(a, nat()), (b, nat())],
         Term::apply(
-            Term::written(nominal("add")),
+            Term::instance(nominal("add"), Universes::default()),
             [Term::free_var(&a), Term::free_var(&b)],
         ),
     );

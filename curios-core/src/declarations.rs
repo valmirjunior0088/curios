@@ -8,7 +8,7 @@
 mod tests;
 
 use {
-    super::{Definitions, Global, Items},
+    super::{Definitions, Global, Items, Shaped},
     curios_common::{Persistent, Sorted},
     std::rc::Rc,
 };
@@ -24,7 +24,7 @@ pub struct Declarations {
 
 impl Declarations {
     /// The declarations `module`'s items make, each item's read off what its place declares: of a stored module, with nothing restored.
-    pub fn of(definitions: &Definitions) -> Self {
+    pub fn of<T: Shaped>(definitions: &Definitions<T>) -> Self {
         let mut declarations = Self::default();
         for place in definitions.items.places() {
             declarations.place(&definitions.items, place);
@@ -34,7 +34,12 @@ impl Declarations {
     }
 
     /// These declarations, of a module's items, made those of `items`, a version of them: the items at the places `removed` names taken out, each with the names it declared, and those at `placed` put in, each read now. A place an item was replaced at is in both. Every declaration neither touches keeps its entries unread.
-    pub fn revise(&mut self, items: &Items, removed: &[(usize, Vec<Global>)], placed: &[usize]) {
+    pub fn revise<T: Shaped>(
+        &mut self,
+        items: &Items<T>,
+        removed: &[(usize, Vec<Global>)],
+        placed: &[usize],
+    ) {
         for (place, names) in removed {
             for name in names {
                 self.names.remove(name);
@@ -47,7 +52,7 @@ impl Declarations {
     }
 
     /// The declaration the item at `place` of `items` is, with every name it declares.
-    fn place(&mut self, items: &Items, place: usize) {
+    fn place<T: Shaped>(&mut self, items: &Items<T>, place: usize) {
         for name in items.names(place) {
             self.names.insert(name, place);
         }

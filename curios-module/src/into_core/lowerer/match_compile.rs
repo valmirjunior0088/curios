@@ -4,13 +4,15 @@ use {
     curios_common::{Said, Span},
     curios_core::Build,
     curios_surface::{
-        Alternative, Elements, Guard, HeadlessArm, HeadlessMatch, Match, MatchPattern,
-        MatchPatternField, MatrixArm, Slot, StructMatchPattern, Subterm, Term,
+        Alternative, Arm, Elements, FieldLabel, Guard, HeadlessArm, HeadlessMatch, Lowered,
+        LoweredElements, LoweredGuard, LoweredNumLit, LoweredPattern, LoweredSlot, Match,
+        MatchPattern, MatchPatternField, Matrix, MatrixArm, Row, Slot, StructMatchPattern, Subterm,
+        Term, WrittenAt, WrittenPlace,
     },
     std::collections::BTreeSet,
 };
 
-/// One unit of match lowering: borrows the [`Lowerer`] doing the surrounding term lowering — for name resolution, scoping, and recursing back into [`Lowerer::term`] or [`Lowerer::region`] at each arm's body — and writes a match as the matrix it is written as ([`curios_core::Matrix`]). The patterns are compiled where the scrutinee's type is known, by elaboration; what is decided here is what the syntax alone says.
+/// One unit of match lowering: borrows the [`Lowerer`] doing the surrounding term lowering — for name resolution, scoping, and recursing back into [`Lowerer::term`] or [`Lowerer::region`] at each arm's body — and writes a match as the matrix it is written as ([`Matrix`]). The patterns are compiled where the scrutinee's type is known, by elaboration; what is decided here is what the syntax alone says.
 pub struct MatchCompiler<'l, 'a, 'b> {
     lowerer: &'l Lowerer<'a, 'b>,
 }
@@ -21,12 +23,12 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
     }
 
     /// Leaf shim for the plain (non-region) lowering path — matches [`Self::headed`]'s `leaf: fn(&Self, &Term)` shape. Also passed as a bare function pointer from [`Lowerer::subterm`], so it needs to be visible there too.
-    pub fn term(&self, term: &Term) -> Result<curios_core::Term, Error> {
+    pub fn term(&self, term: &Term) -> Result<Lowered, Error> {
         self.lowerer.term(term)
     }
 
     /// Leaf shim for the region (bang-hoisting) lowering path.
-    fn region(&self, term: &Term) -> Result<curios_core::Term, Error> {
+    fn region(&self, term: &Term) -> Result<Lowered, Error> {
         self.lowerer.region(term)
     }
 
@@ -35,13 +37,13 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         &self,
         match_: &Match,
         binds: &mut Vec<RegionFrame>,
-    ) -> Result<curios_core::Term, Error> {
+    ) -> Result<Lowered, Error> {
         let head = self.collect(&match_.head, binds)?;
         self.headed(&match_.head, head, &match_.arms, Self::region)
     }
 
     /// A match with no head inside a region: there is no scrutinee to run ahead of the arms, so nothing hoists, and each guard and each body is a region of its own.
-    pub fn headless_region(&self, headless: &HeadlessMatch) -> Result<curios_core::Term, Error> {
+    pub fn headless_region(&self, headless: &HeadlessMatch) -> Result<Lowered, Error> {
         self.headless(headless, Self::region)
     }
 
@@ -49,19 +51,19 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
     pub fn headless(
         &self,
         HeadlessMatch { arms, default }: &HeadlessMatch,
-        leaf: fn(&Self, &Term) -> Result<curios_core::Term, Error>,
-    ) -> Result<curios_core::Term, Error> {
+        leaf: fn(&Self, &Term) -> Result<Lowered, Error>,
+    ) -> Result<Lowered, Error> {
         let mut rows = arms
             .iter()
             .map(|HeadlessArm { guards, body }| self.unheaded(guards, body, leaf))
             .collect::<Result<Vec<_>, Error>>()?;
         rows.push(self.unheaded(&[], default, leaf)?);
 
-        Ok(curios_core::Term::matrix(curios_core::Matrix {
-            head: curios_core::Term::tuple(Vec::<curios_core::Term>::new()),
+        Ok(Lowered::matrix(Matrix {
+            head: Lowered::tuple(Vec::<Lowered>::new()),
             arms: rows
                 .into_iter()
-                .map(|row| curios_core::Arm {
+                .map(|row| Arm {
                     alternatives: vec![row],
                 })
                 .collect(),
@@ -73,10 +75,10 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         &self,
         guards: &[Guard],
         body: &Term,
-        leaf: fn(&Self, &Term) -> Result<curios_core::Term, Error>,
-    ) -> Result<curios_core::Row, Error> {
+        leaf: fn(&Self, &Term) -> Result<Lowered, Error>,
+    ) -> Result<Row, Error> {
         self.row(
-            curios_core::Pattern::WILDCARD,
+            LoweredPattern::WILDCARD,
             Vec::new(),
             guards,
             body,
@@ -91,10 +93,10 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
     pub fn headed(
         &self,
         written: &Term,
-        head: curios_core::Term,
+        head: Lowered,
         arms: &[MatrixArm],
-        leaf: fn(&Self, &Term) -> Result<curios_core::Term, Error>,
-    ) -> Result<curios_core::Term, Error> {
+        leaf: fn(&Self, &Term) -> Result<Lowered, Error>,
+    ) -> Result<Lowered, Error> {
         if let Some(lint) = self.renaming(written, arms) {
             self.lowerer.context.lint(lint);
         }
@@ -104,10 +106,7 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
             .map(|arm| self.arm(arm, leaf))
             .collect::<Result<Vec<_>, Error>>()?;
 
-        Ok(curios_core::Term::matrix(curios_core::Matrix {
-            head,
-            arms,
-        }))
+        Ok(Lowered::matrix(Matrix { head, arms }))
     }
 
     /// The `renaming-binder` lint of a match whose head is written as a name and whose final arm binds the default its arms leave ([`default_binder`]), or whose one arm binds the whole value ([`lone_binder`]): the arm's name is the head's again, so it reads under a second name what the first already names. Decided here, where the text as written is the last fact it needs.
@@ -146,8 +145,8 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
     fn arm(
         &self,
         arm: &MatrixArm,
-        leaf: fn(&Self, &Term) -> Result<curios_core::Term, Error>,
-    ) -> Result<curios_core::Arm, Error> {
+        leaf: fn(&Self, &Term) -> Result<Lowered, Error>,
+    ) -> Result<Arm, Error> {
         let mut names = None;
         let alternatives = arm
             .alternatives()
@@ -177,23 +176,23 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
             })
             .collect::<Result<Vec<_>, Error>>()?;
 
-        Ok(curios_core::Arm { alternatives })
+        Ok(Arm { alternatives })
     }
 
     /// One alternative as a row: its pattern, each guard lowered under the names written before it, and the body under all of them, each as the scope over those binders — the row placed where the pattern is written, which is where a row no value reaches is reported. A bind guard's pattern binds its names after the ones before it, and is refused where it cannot fail ([`Error::BindCannotFail`]).
     fn row(
         &self,
-        pattern: curios_core::Pattern,
+        pattern: LoweredPattern,
         mut binders: Vec<Binder>,
         guards: &[Guard],
         body: &Term,
         span: Option<&Span>,
-        leaf: fn(&Self, &Term) -> Result<curios_core::Term, Error>,
-    ) -> Result<curios_core::Row, Error> {
+        leaf: fn(&Self, &Term) -> Result<Lowered, Error>,
+    ) -> Result<Row, Error> {
         let mut lowered = Vec::with_capacity(guards.len());
         for guard in guards {
             lowered.push(match guard {
-                Guard::Holds(condition) => curios_core::Guard::Holds(
+                Guard::Holds(condition) => LoweredGuard::Holds(
                     self.lowerer
                         .guard(|| self.scope(&binders, condition, leaf))?,
                 ),
@@ -204,14 +203,14 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
                     let value = self.lowerer.guard(|| self.scope(&binders, value, leaf))?;
                     let pattern = self.whole(&pattern.pattern, &mut binders)?;
 
-                    curios_core::Guard::Binds { pattern, value }
+                    LoweredGuard::Binds { pattern, value }
                 }
             });
         }
         let body = self.scope(&binders, body, leaf)?;
-        let at = curios_core::WrittenAt(span.and_then(|span| self.context.extent(span)));
+        let at = WrittenAt(span.and_then(|span| self.context.extent(span)));
 
-        Ok(curios_core::Row::new(pattern, lowered, body, at))
+        Ok(Row::new(pattern, lowered, body, at))
     }
 
     /// `term` lowered under `binders` as the scope over them.
@@ -219,8 +218,8 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         &self,
         binders: &[Binder],
         term: &Term,
-        leaf: fn(&Self, &Term) -> Result<curios_core::Term, Error>,
-    ) -> Result<curios_core::Scope<curios_core::Many>, Error> {
+        leaf: fn(&Self, &Term) -> Result<Lowered, Error>,
+    ) -> Result<curios_core::Scope<curios_core::Many, Lowered>, Error> {
         let body = self.bound(binders, || leaf(self, term))?;
         let frees = binders.iter().map(|(_, binder)| binder).collect::<Vec<_>>();
 
@@ -236,9 +235,9 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         &self,
         pattern: &MatchPattern,
         binders: &mut Vec<Binder>,
-    ) -> Result<curios_core::Pattern, Error> {
+    ) -> Result<LoweredPattern, Error> {
         match pattern {
-            MatchPattern::Wildcard(_) => Ok(curios_core::Pattern::WILDCARD),
+            MatchPattern::Wildcard(_) => Ok(LoweredPattern::WILDCARD),
             _ => self.pattern(pattern, binders),
         }
     }
@@ -248,18 +247,18 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         &self,
         pattern: &MatchPattern,
         binders: &mut Vec<Binder>,
-    ) -> Result<curios_core::Pattern, Error> {
+    ) -> Result<LoweredPattern, Error> {
         Ok(match pattern {
             // A `_` inside a pattern takes its place among the declaration's written binders: a payload or a component it leaves is one a lint may ask the class of.
-            MatchPattern::Wildcard(blank) => curios_core::Pattern::Wildcard(
-                curios_core::WrittenPlace(self.wildcard_place(blank)),
-            ),
+            MatchPattern::Wildcard(blank) => {
+                LoweredPattern::Wildcard(WrittenPlace(self.wildcard_place(blank)))
+            }
             MatchPattern::Binder(name) => {
                 binders.push(self.pattern_binder(name));
 
-                curios_core::Pattern::Binder
+                LoweredPattern::Binder
             }
-            MatchPattern::Variant { tag, args } => curios_core::Pattern::Variant {
+            MatchPattern::Variant { tag, args } => LoweredPattern::Variant {
                 tag: curios_core::Atom::from(tag.as_str()),
                 at: self.written_at(tag),
                 args: args
@@ -267,43 +266,37 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
                     .map(|(plicity, arg)| Ok((*plicity, self.pattern(&arg.pattern(), binders)?)))
                     .collect::<Result<_, Error>>()?,
             },
-            MatchPattern::Tuple(fields) => {
-                curios_core::Pattern::Tuple(self.fields(fields, binders)?)
-            }
-            MatchPattern::Struct(StructMatchPattern { head, fields }) => {
-                curios_core::Pattern::Struct {
-                    head: head.join(),
-                    structure: match self.resolve_nominal(head)? {
-                        Ok(structure) => curios_core::Mention::Declaration(structure),
-                        Err(unbound) => curios_core::Mention::Local(unbound),
-                    },
-                    fields: fields
-                        .iter()
-                        .map(|(plicity, field)| {
-                            let (label, pattern) = self.field(field, binders)?;
-                            Ok((*plicity, label, pattern))
-                        })
-                        .collect::<Result<_, Error>>()?,
-                }
-            }
-            MatchPattern::Bool(value) => curios_core::Pattern::Bool(*value),
+            MatchPattern::Tuple(fields) => LoweredPattern::Tuple(self.fields(fields, binders)?),
+            MatchPattern::Struct(StructMatchPattern { head, fields }) => LoweredPattern::Struct {
+                head: head.join(),
+                structure: match self.resolve_nominal(head)? {
+                    Ok(structure) => curios_core::Mention::Declaration(structure),
+                    Err(unbound) => curios_core::Mention::Local(unbound),
+                },
+                fields: fields
+                    .iter()
+                    .map(|(plicity, field)| {
+                        let (label, pattern) = self.field(field, binders)?;
+                        Ok((*plicity, label, pattern))
+                    })
+                    .collect::<Result<_, Error>>()?,
+            },
+            MatchPattern::Bool(value) => LoweredPattern::Bool(*value),
             MatchPattern::Char(character) => {
-                curios_core::Pattern::Literal(curios_core::NumLit::Character(character.value))
+                LoweredPattern::Literal(LoweredNumLit::Character(character.value))
             }
-            MatchPattern::Str(literal) => curios_core::Pattern::Str(literal.value.clone()),
+            MatchPattern::Str(literal) => LoweredPattern::Str(literal.value.clone()),
             MatchPattern::Numeral(numeral) => {
-                curios_core::Pattern::Literal(curios_core::NumLit::Number(numeral.value.clone()))
+                LoweredPattern::Literal(LoweredNumLit::Number(numeral.value.clone()))
             }
             MatchPattern::Form(form) => match *form {},
-            MatchPattern::Successor { predecessor, step } => curios_core::Pattern::Succ {
+            MatchPattern::Successor { predecessor, step } => LoweredPattern::Succ {
                 predecessor: self.slot(predecessor, binders),
                 step: step.0.clone(),
             },
-            MatchPattern::List(elements) => {
-                curios_core::Pattern::List(self.elements(elements, binders)?)
-            }
+            MatchPattern::List(elements) => LoweredPattern::List(self.elements(elements, binders)?),
             MatchPattern::Bytes(elements) => {
-                curios_core::Pattern::Bytes(self.elements(elements, binders)?)
+                LoweredPattern::Bytes(self.elements(elements, binders)?)
             }
         })
     }
@@ -313,9 +306,9 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         &self,
         elements: &Elements,
         binders: &mut Vec<Binder>,
-    ) -> Result<curios_core::Elements, Error> {
+    ) -> Result<LoweredElements, Error> {
         Ok(match elements {
-            Elements::Closed(elements) => curios_core::Elements::Closed(
+            Elements::Closed(elements) => LoweredElements::Closed(
                 elements
                     .iter()
                     .map(|element| self.pattern(&element.pattern(), binders))
@@ -329,20 +322,20 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
                     .collect::<Result<_, Error>>()?;
                 let rest = self.slot(rest, binders);
 
-                curios_core::Elements::Open { first, then, rest }
+                LoweredElements::Open { first, then, rest }
             }
         })
     }
 
     /// A successor's predecessor or an open run's rest, its name minted onto `binders` where it writes one: a `_` binds nothing.
-    fn slot(&self, slot: &Slot, binders: &mut Vec<Binder>) -> curios_core::Slot {
+    fn slot(&self, slot: &Slot, binders: &mut Vec<Binder>) -> LoweredSlot {
         match slot {
             Slot::Binder(name) => {
                 binders.push(self.pattern_binder(name));
 
-                curios_core::Slot::Binder
+                LoweredSlot::Binder
             }
-            Slot::Wildcard(_) => curios_core::Slot::Wildcard,
+            Slot::Wildcard(_) => LoweredSlot::Wildcard,
         }
     }
 
@@ -351,7 +344,7 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         &self,
         fields: &[MatchPatternField],
         binders: &mut Vec<Binder>,
-    ) -> Result<Vec<(Option<curios_core::FieldLabel>, curios_core::Pattern)>, Error> {
+    ) -> Result<Vec<(Option<FieldLabel>, LoweredPattern)>, Error> {
         fields
             .iter()
             .map(|field| self.field(field, binders))
@@ -363,7 +356,7 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         &self,
         field: &MatchPatternField,
         binders: &mut Vec<Binder>,
-    ) -> Result<(Option<curios_core::FieldLabel>, curios_core::Pattern), Error> {
+    ) -> Result<(Option<FieldLabel>, LoweredPattern), Error> {
         Ok((
             field.label.as_ref().map(|label| self.field_label(label)),
             self.pattern(&field.value, binders)?,

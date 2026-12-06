@@ -180,19 +180,16 @@ fn a_units_stored_bytes_do_not_depend_on_what_was_compiled_before_it() {
             .expect("a module serializes")
             .to_vec()
     };
+    let lowered = |unit: &Unit| {
+        let text = unit.text().expect("a program's unit holds its lowering");
+
+        curios_archive::to_bytes(text.core())
+            .expect("a lowered module serializes")
+            .to_vec()
+    };
 
     assert!(
-        bytes(
-            alone
-                .text()
-                .expect("a program's unit holds its lowering")
-                .core()
-        ) == bytes(
-            after
-                .text()
-                .expect("a program's unit holds its lowering")
-                .core()
-        ),
+        lowered(&alone) == lowered(&after),
         "the lowered module moved with its predecessors"
     );
     assert!(

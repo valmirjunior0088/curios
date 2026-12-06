@@ -97,7 +97,7 @@ impl Needs {
         self.needed.borrow().is_empty()
     }
 
-    /// Record a need where `name` is declared by a declaration of the unit that has not finished, other than the one being attempted. Asked where a lookup of the declaration comes back empty, for its type or for its body — the answer is then not that the name means nothing or reduces no further, only that its declaration has not elaborated — and where a registry entry it keys is read: every entry of a unit is registered as lowered before its first item, so one read before its declaration has elaborated is not the entry the declaration publishes, and the read is answered and the attempt that made it is void.
+    /// Record a need where `name` is declared by a declaration of the unit that has not finished, other than the one being attempted. Asked where a lookup of the declaration comes back empty, for its type or for its body — the answer is then not that the name means nothing or reduces no further, only that its declaration has not elaborated — and where a registry entry it keys is read: a family's entry and a record's are registered where their item is whole, and a concept's edges stand from before the unit's first item, so one read before its declaration has elaborated is not the entry the declaration publishes, and the read is answered and the attempt that made it is void.
     pub fn reads(&self, name: &Global) {
         if self.unfinished.contains(name) && !self.attempting.contains(name) {
             self.need(*name);

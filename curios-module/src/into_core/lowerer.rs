@@ -6,14 +6,15 @@ use {
     crate::Error,
     curios_abi::ForeignFunction,
     curios_common::{Plicity, Qualifier, Span, recurse},
-    curios_core::Build,
+    curios_core::{Build, Shaped},
     curios_num::Binary,
     curios_surface::{
-        Apply, Blank, BytesSegment, Field, FuncParam, FuncSignature, FuncTypeParam, Hiding,
-        Intrinsic, Label, Let, LetBinding, LetGroup, LetSignature, ListEntry, Literal, Name,
-        NumLit, Pattern, PatternField, ProofLiteral, StructLit, StructLitEntry, StructPattern,
-        Subterm, Term, TupleField, TuplePattern, VariantPattern, func_sugar_params,
-        func_sugar_type_params,
+        Apply, Arm, Blank, BytesSegment, Field, FieldLabel, FuncParam, FuncSignature,
+        FuncTypeParam, Hiding, Intrinsic, Label, Let, LetBinding, LetGroup, LetSignature,
+        ListEntry, Literal, Lowered, LoweredPattern, Matrix, Name, Node, NumLit, Numeral, Pattern,
+        PatternField, ProofLiteral, Row, StructEntry, StructLit, StructLitEntry, StructPattern,
+        Subterm, Term, TupleField, TuplePattern, VariantPattern, WrittenAt, embed,
+        func_sugar_params, func_sugar_type_params, str_literal,
     },
     std::{
         cell::{Cell, RefCell},
@@ -23,7 +24,7 @@ use {
 };
 
 /// A lowered function's binders: `(plicity, core binder, domain)` per slot, paralleling the surface parameter list.
-type LoweredParams = Vec<(Plicity, curios_core::Free, curios_core::Term)>;
+type LoweredParams = Vec<(Plicity, curios_core::Free, Lowered)>;
 
 /// A source binder brought into lexical scope: the name it was written as, none where nothing names it, and the identity every reference to it lowers to.
 ///
@@ -121,19 +122,19 @@ impl Drop for Prefixes<'_, '_> {
 pub enum RegionFrame {
     Bang {
         binder: curios_core::Free,
-        action: curios_core::Term,
+        action: Lowered,
         span: Option<Span>,
     },
     Let {
         binder: curios_core::Free,
-        type_: curios_core::Term,
-        value: curios_core::Term,
+        type_: Lowered,
+        value: Lowered,
     },
-    Rec(Vec<(curios_core::Free, curios_core::Term, curios_core::Term)>),
+    Rec(Vec<(curios_core::Free, Lowered, Lowered)>),
     /// `binder` held to the shape `pattern` writes by an arm of one row, which binds `bound`, the leaves the pattern writes, in their order.
     Held {
         binder: curios_core::Free,
-        pattern: curios_core::Pattern,
+        pattern: LoweredPattern,
         span: Option<Span>,
         bound: Vec<curios_core::Free>,
     },
@@ -141,7 +142,7 @@ pub enum RegionFrame {
 
 impl RegionFrame {
     fn mentions(&self, id: &curios_core::Free) -> bool {
-        let mentions = |term: &curios_core::Term| term.mentions_free(id);
+        let mentions = |term: &Lowered| term.mentions_free(id);
         match self {
             Self::Bang { action, .. } => mentions(action),
             Self::Let { type_, value, .. } => mentions(type_) || mentions(value),
@@ -242,7 +243,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         &self,
         signature: &Signature,
         declared: Option<&Span>,
-    ) -> Result<curios_core::Term, Error> {
+    ) -> Result<Lowered, Error> {
         let LetSignature::Func(FuncSignature { params, output, .. }) = signature.written else {
             return self.term(&signature.written.type_());
         };
@@ -277,8 +278,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     pub fn signature_value(
         &self,
         signature: &Signature,
-        lower_value: impl FnOnce(&Term) -> Result<curios_core::Term, Error>,
-    ) -> Result<curios_core::Term, Error> {
+        lower_value: impl FnOnce(&Term) -> Result<Lowered, Error>,
+    ) -> Result<Lowered, Error> {
         match signature.written {
             LetSignature::Func(FuncSignature { params, body, .. }) => {
                 self.abstract_value(&func_sugar_params(params), &signature.leaves, body)
@@ -416,7 +417,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     /// Note that `binder` was stated at `type_`, lowered as written: a parameter whose stated type ends in a sort is a type parameter ([`curios_core::Term::ends_in_sort`]). Nothing for a binder no candidate holds, and for one binding anything but a parameter.
-    pub fn stated(&self, binder: curios_core::Free, type_: &curios_core::Term) {
+    pub fn stated(&self, binder: curios_core::Free, type_: &Lowered) {
         if !type_.ends_in_sort() {
             return;
         }
@@ -540,28 +541,32 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         &self,
         function: &Arc<ForeignFunction>,
         declared: curios_core::Global,
-    ) -> (curios_core::Term, curios_core::Term) {
-        let (telescope, operands) = self.foreign_telescope(function);
-        let produced =
-            curios_core::foreign_produced(function, &operands, &self.context.syntax(), |label| {
-                self.mint([Some(label.to_string())]).remove(0).1
-            });
-        let type_ = curios_core::Term::func_type_marked(telescope, produced);
+    ) -> (Lowered, Lowered) {
+        let (telescope, _) = self.foreign_telescope(function);
+        // Read off the row over Core's variables for the binders, and embedded: what a row produces is Core's to state.
+        let variables = telescope
+            .iter()
+            .map(|(_, binder, _)| curios_core::Term::free_var(binder))
+            .collect::<Vec<_>>();
+        let produced = embed(&curios_core::foreign_produced(
+            function,
+            &variables,
+            &self.context.syntax(),
+            |label| self.mint([Some(label.to_string())]).remove(0).1,
+        ));
+        let type_ = Lowered::func_type_marked(telescope, produced);
 
         let (telescope, operands) = self.foreign_telescope(function);
-        let body = curios_core::Term::func_marked(
+        let body = Lowered::func_marked(
             telescope,
-            curios_core::Term::foreign(Arc::clone(function), declared, operands),
+            Lowered::foreign(Arc::clone(function), declared, operands),
         );
 
         (type_, body)
     }
 
     /// One fresh binder for each operand a call of `function` takes, under its mark and at its type, beside the operands as a call over those binders writes them.
-    fn foreign_telescope(
-        &self,
-        function: &ForeignFunction,
-    ) -> (LoweredParams, Vec<curios_core::Term>) {
+    fn foreign_telescope(&self, function: &ForeignFunction) -> (LoweredParams, Vec<Lowered>) {
         let hintless = || self.mint([None]).remove(0).1;
         let yielded = function.diverges().then(|| {
             let sort = self.context.built_sort(curios_core::SortForm::Type);
@@ -574,29 +579,29 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 (
                     Plicity::Explicit,
                     hintless(),
-                    curios_core::wire_term(wire_type, &self.context.syntax()),
+                    embed(&curios_core::wire_term(wire_type, &self.context.syntax())),
                 )
             }))
             .collect::<Vec<_>>();
         let operands = telescope
             .iter()
-            .map(|(_, binder, _)| curios_core::Term::free_var(binder))
+            .map(|(_, binder, _)| Lowered::free_var(binder))
             .collect();
 
         (telescope, operands)
     }
 
     /// Lowers a *value* body — a top-level `let` body, a witness field, or the entrypoint tail. A value body is a region root; each `!` hoists here (never past a boundary — a lambda body, match arm, or recursive-group member re-roots) and is rewired through `/std/ops/Monad/bind`, whose `use` binder resolves the `Monad` witness per site. Type expressions go through [`Self::term`], where an annotation keeps its own expectation.
-    pub fn value(&self, term: &Term) -> Result<curios_core::Term, Error> {
+    pub fn value(&self, term: &Term) -> Result<Lowered, Error> {
         self.region(term)
     }
 
-    pub fn term(&self, term: &Term) -> Result<curios_core::Term, Error> {
+    pub fn term(&self, term: &Term) -> Result<Lowered, Error> {
         // With room to recurse: every child a term holds is lowered through here, so a nesting is a nesting of these.
         recurse(|| self.term_within(term))
     }
 
-    fn term_within(&self, term: &Term) -> Result<curios_core::Term, Error> {
+    fn term_within(&self, term: &Term) -> Result<Lowered, Error> {
         let span = term.span().cloned();
         let elaborated = match span.as_ref() {
             Some(s) => self
@@ -611,7 +616,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     /// Lower a type in an input position. The role is lexical, so every written `Type` inside a nested higher-kinded domain remains eligible for declaration generalization.
-    pub fn input_type(&self, term: &Term) -> Result<curios_core::Term, Error> {
+    pub fn input_type(&self, term: &Term) -> Result<Lowered, Error> {
         self.context
             .with_universe_role(curios_core::UniverseRole::Generalizable, || self.term(term))
     }
@@ -620,8 +625,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     pub fn func_type_under(
         &self,
         params: &[FuncTypeParam],
-        output: impl FnOnce() -> Result<curios_core::Term, Error>,
-    ) -> Result<curios_core::Term, Error> {
+        output: impl FnOnce() -> Result<Lowered, Error>,
+    ) -> Result<Lowered, Error> {
         let binders = self.mint_placed(
             params
                 .iter()
@@ -636,8 +641,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         &self,
         params: &[FuncTypeParam],
         binders: &[Binder],
-        output: impl FnOnce() -> Result<curios_core::Term, Error>,
-    ) -> Result<curios_core::Term, Error> {
+        output: impl FnOnce() -> Result<Lowered, Error>,
+    ) -> Result<Lowered, Error> {
         let mut prefixes = self.prefixes(binders);
         let mut lowered = Vec::with_capacity(params.len());
         for (index, param) in params.iter().enumerate() {
@@ -646,7 +651,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             lowered.push((param.plicity, binders[index].1, domain));
         }
         let output = prefixes.under(binders.len(), output)?;
-        Ok(curios_core::Term::func_type_marked(lowered, output))
+        Ok(Lowered::func_type_marked(lowered, output))
     }
 
     /// The prefixes of `binders`, each to be lowered under in turn ([`Prefixes`]).
@@ -665,12 +670,12 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         params: &[FuncParam],
         binders: &[Binder],
         body: &Term,
-    ) -> Result<curios_core::Term, Error> {
+    ) -> Result<Lowered, Error> {
         let guarding = self.guarding.replace(false);
         let body = self.bound(binders, || self.region(body));
         self.guarding.set(guarding);
         let (params, body) = self.lower_func_params(params, binders, body?)?;
-        Ok(curios_core::Term::func_marked(params, body))
+        Ok(Lowered::func_marked(params, body))
     }
 
     /// What `lower` answers of a guard's term, where a `!` is refused: the flag set while it lowers and put back after it, whatever it answers.
@@ -743,9 +748,9 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     /// The term a written name lowers to: the method a door answers it names, and the declaration or binder it resolves to otherwise ([`reference()`]).
-    fn term_reference(&self, name: &Name) -> Result<curios_core::Term, Error> {
+    fn term_reference(&self, name: &Name) -> Result<Lowered, Error> {
         Ok(match self.resolve_name(name)? {
-            Ok(Found::Method(target)) => curios_core::Term::method(
+            Ok(Found::Method(target)) => Lowered::method(
                 curios_core::Global::Authored(target.without_last()),
                 target.last(),
             ),
@@ -765,21 +770,21 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     // # What bounds a literal
     //
     // Reduction of the scan is linear in the literal's length, and it runs on `curios-core`'s closed machine — the explicit-stack evaluator both checkers enter for closed terms — so a character costs transitions and machine frames rather than a native reduction level, and guarded depth is flat in the length. No figure is quoted here; `curios`' `str_literal_cost_measurements` carries the per-character price and the ceiling, and `a_str_literal_costs_transitions_rather_than_frames` is the ordinary assertion that holds the shape. A native scan intrinsic is refused (see `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md`): it would bless one type's fold where the machine accelerates every closed fold on the same terms, `Str`'s and a user's alike.
-    pub fn str_literal(&self, bytes: &[u8]) -> curios_core::Term {
+    pub fn str_literal(&self, bytes: &[u8]) -> Lowered {
         let syntax = self.context.syntax();
-        curios_core::str_literal(&syntax.string, &syntax.proof, bytes)
+        str_literal(&syntax.string, &syntax.proof, bytes)
     }
 
     // A registry-synthesized literal — its value is synthesized from the registry by the meta-emitter rather than lowered to a core intrinsic.
-    pub fn proof_literal(&self, literal: &ProofLiteral) -> Result<curios_core::Term, Error> {
+    pub fn proof_literal(&self, literal: &ProofLiteral) -> Result<Lowered, Error> {
         match literal {
             // A character literal is a polymorphic literal like a numeral: elaboration realizes it — `/std/Char` by default, a numeric carrier where one is expected — so the certified value is built there, not here.
-            ProofLiteral::Char(character) => Ok(curios_core::Term::num_lit_char(character.value)),
+            ProofLiteral::Char(character) => Ok(Lowered::num_lit_char(character.value)),
             ProofLiteral::Str(string) => Ok(self.str_literal(string.value.as_bytes())),
         }
     }
 
-    pub fn subterm(&self, term: &Subterm, span: Option<&Span>) -> Result<curios_core::Term, Error> {
+    pub fn subterm(&self, term: &Subterm, span: Option<&Span>) -> Result<Lowered, Error> {
         Ok(match term {
             Subterm::Type => self.context.sort(span, curios_core::SortForm::Type)?,
             Subterm::Prop => self.context.sort(span, curios_core::SortForm::Prop)?,
@@ -792,26 +797,24 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 self.saw_goal.set(true);
                 self.context.goal()
             }
-            Subterm::Derive(()) => curios_core::Term::derive(),
+            Subterm::Derive(()) => Lowered::derive(),
             Subterm::Form(form) => match *form {},
             // A registry-synthesized literal (string or list) desugars via the meta-emitter to a proof-carrying construction (see `proof_literal`), never a core intrinsic.
             Subterm::ProofLiteral(literal) => self.proof_literal(literal)?,
-            Subterm::Literal(literal) => curios_core::Term::intrinsic(self.literal(span, literal)?),
+            Subterm::Literal(literal) => Lowered::intrinsic(self.literal(span, literal)?),
             Subterm::Intrinsic(intrinsic) => {
-                curios_core::Term::intrinsic(intrinsic.try_map(&mut |operand| self.term(operand))?)
+                Lowered::intrinsic(intrinsic.try_map(&mut |operand| self.term(operand))?)
             }
-            Subterm::NumLit(num_lit) => curios_core::Term::num_lit(num_lit.value.clone()),
-            Subterm::Infix(infix) => curios_core::Term::infix(
-                infix.op,
-                self.term(&infix.left)?,
-                self.term(&infix.right)?,
-            ),
+            Subterm::NumLit(num_lit) => Lowered::num_lit(num_lit.value.clone()),
+            Subterm::Infix(infix) => {
+                Lowered::infix(infix.op, self.term(&infix.left)?, self.term(&infix.right)?)
+            }
             Subterm::Name(name) => self.term_reference(name)?,
             Subterm::FuncType(ft) => self.func_type_under(&ft.params, || self.term(&ft.output))?,
             Subterm::Func(func) => {
                 self.abstract_value(&func.params, &self.mint_params(&func.params), &func.body)?
             }
-            Subterm::Apply(apply) => curios_core::Term::apply_marked(
+            Subterm::Apply(apply) => Lowered::apply_marked(
                 self.term(&apply.head)?,
                 apply
                     .arguments
@@ -834,10 +837,10 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     let lowered = prefixes.under(index, || self.term(&type_))?;
                     fields.push((binders[index].1, lowered));
                 }
-                curios_core::Term::tuple_type(fields)
+                Lowered::tuple_type(fields)
             }
             // The definition sugar `f(params) => value` is undone here.
-            Subterm::Tuple(tuple) => curios_core::Term::tuple_named(
+            Subterm::Tuple(tuple) => Lowered::tuple_named(
                 tuple
                     .fields
                     .iter()
@@ -852,13 +855,11 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             Subterm::Proj(proj) => {
                 let head = self.term(&proj.head)?;
                 match &proj.field {
-                    Field::Index(index) => curios_core::Term::proj_position(head, *index),
-                    Field::Label(label) => {
-                        curios_core::Term::proj_label(head, self.field_label(label))
-                    }
+                    Field::Index(index) => Lowered::proj_position(head, *index),
+                    Field::Label(label) => Lowered::proj_label(head, self.field_label(label)),
                 }
             }
-            // A struct literal lowers to a `curios_core::WrittenStruct` carrying the resolved (qualified) struct name, no parameters (core elaboration mints metavariables for them), its `..base` spread's base, and the written entries — plain field values with their names (validated positionally and dropped by elaborate) and `use <term>` fills for a concept's `use`-marked positions — stated at its head's type where the head is applied ([`Self::headed`]). Construction privacy is enforced in core (`elaborate_struct`), alongside projection privacy.
+            // A struct literal lowers to a `curios_surface::WrittenStruct` carrying the resolved (qualified) struct name, no parameters (core elaboration mints metavariables for them), its `..base` spread's base, and the written entries — plain field values with their names (validated positionally and dropped by elaborate) and `use <term>` fills for a concept's `use`-marked positions — stated at its head's type where the head is applied ([`Self::headed`]). Construction privacy is enforced in core (`elaborate_struct`), alongside projection privacy.
             Subterm::StructLit(lit) => {
                 let head = self.resolve_nominal(&lit.head)?;
                 let spread = match &lit.spread {
@@ -870,19 +871,17 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     .iter()
                     .map(|entry| match entry {
                         StructLitEntry::Field(field) => Ok((
-                            curios_core::StructEntry::Field(self.entry_label(field)),
+                            StructEntry::Field(self.entry_label(field)),
                             self.term(&field.desugared_value())?,
                         )),
                         StructLitEntry::Implicit(field) => {
                             let value = field.desugared_value();
                             Ok((
-                                curios_core::StructEntry::Implicit(self.entry_label(field)),
+                                StructEntry::Implicit(self.entry_label(field)),
                                 self.term(&value)?,
                             ))
                         }
-                        StructLitEntry::Use(term) => {
-                            Ok((curios_core::StructEntry::Use, self.term(term)?))
-                        }
+                        StructLitEntry::Use(term) => Ok((StructEntry::Use, self.term(term)?)),
                     })
                     .collect::<Result<Vec<_>, Error>>()?;
 
@@ -920,7 +919,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     /// Desugars `term` as a single **region**. A region is a stretch of a value body that shares one continuation; each `!` in it hoists to the top of the region, never past a boundary (lambda body, match arm, recursive-group member). Boundaries re-root a region. Every hoisted action is sequenced through `/std/ops/Monad/bind` — see `wrap`.
     ///
     /// Span stamping happens here for the reason [`Self::collect`] states, and for the arms that are not spines: `Let`, `Match`, `HeadlessMatch` and `Func` each *rebuild* their node below, so unstamped, a value body rooted at a whole-term form would reach elaboration with no span — its errors unlocated, and the `test` declaration's recorded body empty, since the runner slices that body from this very span. `with_span` is innermost-wins, so the spine arm keeps the one [`Self::collect`] already stamped.
-    pub fn region(&self, term: &Term) -> Result<curios_core::Term, Error> {
+    pub fn region(&self, term: &Term) -> Result<Lowered, Error> {
         let lowered = self
             .region_root(term)
             .map_err(|error| Self::located(error, term))?;
@@ -931,7 +930,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         })
     }
 
-    fn region_root(&self, term: &Term) -> Result<curios_core::Term, Error> {
+    fn region_root(&self, term: &Term) -> Result<Lowered, Error> {
         match term.as_subterm() {
             // A `let`'s bound expression evaluates in place (its bangs hoist to this region); the tail continues the same region (a bang there hoists after `x` is bound, not above the `let`).
             Subterm::Let(let_) => self.lower_let_region(&let_.groups, &let_.tail),
@@ -957,18 +956,14 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     /// Closes a run of value bindings and its tail as one sequencing region. Nested blocks use the same collector, so the position of a statement cannot introduce a region.
-    pub fn lower_let_region(
-        &self,
-        groups: &[LetGroup],
-        tail: &Term,
-    ) -> Result<curios_core::Term, Error> {
+    pub fn lower_let_region(&self, groups: &[LetGroup], tail: &Term) -> Result<Lowered, Error> {
         let mut frames = Vec::new();
         let value = self.collect_let(groups, tail, &mut frames, true)?;
         self.wrap(frames, value)
     }
 
     /// A block in a type keeps each initializer in place; written functions inside it lower their bodies as value regions.
-    fn lower_let(&self, groups: &[LetGroup], tail: &Term) -> Result<curios_core::Term, Error> {
+    fn lower_let(&self, groups: &[LetGroup], tail: &Term) -> Result<Lowered, Error> {
         let mut frames = Vec::new();
         let value = self.collect_let(groups, tail, &mut frames, false)?;
         self.wrap(frames, value)
@@ -983,7 +978,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         tail: &Term,
         frames: &mut Vec<RegionFrame>,
         region: bool,
-    ) -> Result<curios_core::Term, Error> {
+    ) -> Result<Lowered, Error> {
         let mark = self.scope.borrow().len();
         let lowered = (|| {
             let (mut groups, mut tail) = (groups, tail);
@@ -1014,7 +1009,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     fn lower_let_group(
         &self,
         group: &LetGroup,
-        lower_value: impl Fn(&Term, &mut Vec<RegionFrame>) -> Result<curios_core::Term, Error>,
+        lower_value: impl Fn(&Term, &mut Vec<RegionFrame>) -> Result<Lowered, Error>,
     ) -> Result<LoweredGroup, Error> {
         for word in group.members.iter().filter_map(|member| member.word.span()) {
             self.context.word(word);
@@ -1131,11 +1126,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     /// Walks a non-boundary expression, elaborating to core and accumulating each `Bang` into `binds` (in evaluation order) replaced by a fresh variable. Function bodies and branch arms begin regions; ordinary `let` blocks contribute their lexical frames, and match scrutinees contribute their actions, to the enclosing context.
     ///
     /// Span stamping happens here rather than inside the walk for the same reason [`Self::term`] stamps at its own boundary: every spine arm *rebuilds* its node (`apply_marked`, `proj`, `infix`, …) instead of routing through `term`, so a node lowered in a value body would otherwise reach elaboration with no span and report its errors unlocated. `with_span` is innermost-wins, so the arms that do delegate — leaves through `term`, lambdas through `region` — keep the span they already carry.
-    pub fn collect(
-        &self,
-        term: &Term,
-        binds: &mut Vec<RegionFrame>,
-    ) -> Result<curios_core::Term, Error> {
+    pub fn collect(&self, term: &Term, binds: &mut Vec<RegionFrame>) -> Result<Lowered, Error> {
         let lowered = self
             .collect_spine(term, binds)
             .map_err(|error| Self::located(error, term))?;
@@ -1145,11 +1136,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         })
     }
 
-    fn collect_spine(
-        &self,
-        term: &Term,
-        binds: &mut Vec<RegionFrame>,
-    ) -> Result<curios_core::Term, Error> {
+    fn collect_spine(&self, term: &Term, binds: &mut Vec<RegionFrame>) -> Result<Lowered, Error> {
         Ok(match term.as_subterm() {
             Subterm::Bang(action) => {
                 if self.guarding.get() {
@@ -1161,7 +1148,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 // The action is itself desugared first, so its inner bangs evaluate before this one (left-to-right).
                 let action = self.collect(action, binds)?;
                 let binder = self.context.fresh_binder(None);
-                let var = curios_core::Term::var(curios_core::Var::free(binder));
+                let var = Lowered::var(curios_core::Var::free(binder));
                 binds.push(RegionFrame::Bang {
                     binder,
                     action,
@@ -1169,7 +1156,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 });
                 var
             }
-            Subterm::Apply(apply) => curios_core::Term::apply_marked(
+            Subterm::Apply(apply) => Lowered::apply_marked(
                 self.collect(&apply.head, binds)?,
                 apply
                     .arguments
@@ -1177,7 +1164,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     .map(|argument| Ok((argument.plicity, self.collect(&argument.term, binds)?)))
                     .collect::<Result<Vec<_>, Error>>()?,
             ),
-            Subterm::Tuple(tuple) => curios_core::Term::tuple_named(
+            Subterm::Tuple(tuple) => Lowered::tuple_named(
                 tuple
                     .fields
                     .iter()
@@ -1193,10 +1180,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             Subterm::Proj(proj) => {
                 let head = self.collect(&proj.head, binds)?;
                 match &proj.field {
-                    Field::Index(index) => curios_core::Term::proj_position(head, *index),
-                    Field::Label(label) => {
-                        curios_core::Term::proj_label(head, self.field_label(label))
-                    }
+                    Field::Index(index) => Lowered::proj_position(head, *index),
+                    Field::Label(label) => Lowered::proj_label(head, self.field_label(label)),
                 }
             }
             // A struct literal's entry values hoist their bangs into this region, exactly like a tuple's fields. Its head is a type, which has no region to hoist into.
@@ -1213,19 +1198,19 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         StructLitEntry::Field(field) => {
                             let value = field.desugared_value();
                             Ok((
-                                curios_core::StructEntry::Field(self.entry_label(field)),
+                                StructEntry::Field(self.entry_label(field)),
                                 self.collect(&value, binds)?,
                             ))
                         }
                         StructLitEntry::Implicit(field) => {
                             let value = field.desugared_value();
                             Ok((
-                                curios_core::StructEntry::Implicit(self.entry_label(field)),
+                                StructEntry::Implicit(self.entry_label(field)),
                                 self.collect(&value, binds)?,
                             ))
                         }
                         StructLitEntry::Use(term) => {
-                            Ok((curios_core::StructEntry::Use, self.collect(term, binds)?))
+                            Ok((StructEntry::Use, self.collect(term, binds)?))
                         }
                     })
                     .collect::<Result<Vec<_>, Error>>()?;
@@ -1233,18 +1218,18 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 self.struct_literal(lit, head, spread, entries)?
             }
             // An infix operator's operands hoist their bangs into this region, exactly like an application's arguments.
-            Subterm::Infix(infix) => curios_core::Term::infix(
+            Subterm::Infix(infix) => Lowered::infix(
                 infix.op,
                 self.collect(&infix.left, binds)?,
                 self.collect(&infix.right, binds)?,
             ),
             // An `List` literal's elements and spread operands hoist their bangs into this region, like an application's arguments.
-            Subterm::Literal(Literal::List(entries)) => curios_core::Term::intrinsic(
+            Subterm::Literal(Literal::List(entries)) => Lowered::intrinsic(
                 self.lower_list_literal(term.span(), entries, |term| self.collect(term, binds))?,
             ),
             // A `Bytes` literal's spread operands hoist likewise (a spread-free literal has no subterms and lowers unchanged).
             Subterm::Literal(Literal::Bytes(segments)) => {
-                curios_core::Term::intrinsic(Self::lower_bytes_literal(segments, |term| {
+                Lowered::intrinsic(Self::lower_bytes_literal(segments, |term| {
                     self.collect(term, binds)
                 })?)
             }
@@ -1263,11 +1248,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     /// A nested block contributes the context its actions need to the enclosing region. Pure bindings after its last action stay inside the expression: in particular, a recursive proof passed as an argument must remain in that proof position.
-    pub fn build_let(
-        &self,
-        let_: &Let,
-        binds: &mut Vec<RegionFrame>,
-    ) -> Result<curios_core::Term, Error> {
+    pub fn build_let(&self, let_: &Let, binds: &mut Vec<RegionFrame>) -> Result<Lowered, Error> {
         let mut frames = Vec::new();
         let body = self.collect_let(&let_.groups, &let_.tail, &mut frames, true)?;
         let past = frames
@@ -1288,8 +1269,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         &self,
         params: &[FuncParam],
         binders: &[Binder],
-        body: curios_core::Term,
-    ) -> Result<(LoweredParams, curios_core::Term), Error> {
+        body: Lowered,
+    ) -> Result<(LoweredParams, Lowered), Error> {
         let mut lowered = Vec::with_capacity(params.len());
         // The binders already minted for the leaves, consumed in the same pre-order `pattern_labels` produced them, plus the field-`let` chains that put the compound patterns in scope — both advance with the walk.
         let mut seen = 0;
@@ -1353,8 +1334,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     fn wrap_pattern_chains(
         &self,
         chains: &[(Compound, curios_core::Free, &[Binder])],
-        annotation: curios_core::Term,
-    ) -> Result<curios_core::Term, Error> {
+        annotation: Lowered,
+    ) -> Result<Lowered, Error> {
         chains
             .iter()
             .rev()
@@ -1367,7 +1348,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             })
     }
 
-    /// The place a `_` written as `blank` takes among the declaration's written binders, as a candidate no binder stands for: what a match pattern's `_` holds ([`curios_core::WrittenPlace`]). `None` for one written nowhere.
+    /// The place a `_` written as `blank` takes among the declaration's written binders, as a candidate no binder stands for: what a match pattern's `_` holds ([`curios_surface::WrittenPlace`]). `None` for one written nowhere.
     pub fn wildcard_place(&self, blank: &Blank) -> Option<u32> {
         let span = blank.span.clone()?;
         let mut candidates = self.candidates.borrow_mut();
@@ -1402,11 +1383,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     /// A lowered struct literal under the head it was written with. A bare head leaves the parameters to elaboration. An applied one is the type former applied as any call applies it — marks, omitted hidden arguments, `?` holes and a list with nothing written included — so it lowers as that application and the literal is stated at it, rather than the literal carrying a second argument list with rules of its own. The former is the head as it was written, and holds where.
-    fn headed(
-        &self,
-        lit: &StructLit,
-        literal: curios_core::Term,
-    ) -> Result<curios_core::Term, Error> {
+    fn headed(&self, lit: &StructLit, literal: Lowered) -> Result<Lowered, Error> {
         let Some(params) = &lit.params else {
             return Ok(literal);
         };
@@ -1422,7 +1399,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         })
         .into();
 
-        Ok(curios_core::Term::ascribed(literal, self.term(&applied)?))
+        Ok(Lowered::ascribed(literal, self.term(&applied)?))
     }
 
     /// A nominal head's resolved name, or the binder the head lowers to where it names no structure. Only a global declares one, so a head resolving to a local or to nothing names none: lowering it to the root-level global its spelling names would let it capture an entry module's binding of that name, as [`Self::resolve_name`] records for a bare reference. A head that resolved to nothing is filed already; one that is a local is filed here, as a name that is in scope and names no structure.
@@ -1458,38 +1435,33 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         &self,
         lit: &StructLit,
         head: Result<curios_core::Global, curios_core::Free>,
-        spread: Option<curios_core::Term>,
-        entries: Vec<(curios_core::StructEntry, curios_core::Term)>,
-    ) -> Result<curios_core::Term, Error> {
+        spread: Option<Lowered>,
+        entries: Vec<(StructEntry, Lowered)>,
+    ) -> Result<Lowered, Error> {
         match head {
             Ok(head) => self.headed(
                 lit,
-                curios_core::Term::struct_written(
-                    head,
-                    Vec::<curios_core::Term>::new(),
-                    spread,
-                    entries,
-                ),
+                Lowered::struct_written(head, Vec::<Lowered>::new(), spread, entries),
             ),
-            Err(unbound) => Ok(curios_core::Term::var(curios_core::Var::free(unbound))),
+            Err(unbound) => Ok(Lowered::var(curios_core::Var::free(unbound))),
         }
     }
 
     /// The field's label `label` as Core holds it, where it was written: what elaboration records the field it names under.
-    pub fn field_label(&self, label: &Label) -> curios_core::FieldLabel {
-        curios_core::FieldLabel {
+    pub fn field_label(&self, label: &Label) -> FieldLabel {
+        FieldLabel {
             text: label.to_string(),
             at: self.written_at(label),
         }
     }
 
     /// Where the word `word` was written, as Core holds a word's place.
-    pub fn written_at(&self, word: &Label) -> curios_core::WrittenAt {
-        curios_core::WrittenAt(word.span().and_then(|span| self.context.extent(span)))
+    pub fn written_at(&self, word: &Label) -> WrittenAt {
+        WrittenAt(word.span().and_then(|span| self.context.extent(span)))
     }
 
     /// The label a literal's entry `field` is written with, as Core holds it.
-    fn entry_label(&self, field: &TupleField) -> Option<curios_core::FieldLabel> {
+    fn entry_label(&self, field: &TupleField) -> Option<FieldLabel> {
         field.label.as_ref().map(|label| self.field_label(label))
     }
 
@@ -1511,8 +1483,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         &self,
         pattern: &Pattern,
         binders: &mut impl Iterator<Item = &'i Binder>,
-        type_: curios_core::Term,
-        value: curios_core::Term,
+        type_: Lowered,
+        value: Lowered,
         frames: &mut Vec<RegionFrame>,
     ) -> Result<(), Error> {
         recurse(|| {
@@ -1560,13 +1532,13 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 pattern,
                 tuple: TuplePattern { fields, span },
             } => {
-                let held = curios_core::Pattern::Tuple(
+                let held = LoweredPattern::Tuple(
                     fields
                         .iter()
                         .map(|field| {
                             (
                                 field.label.as_ref().map(|label| self.field_label(label)),
-                                curios_core::Pattern::WILDCARD,
+                                LoweredPattern::WILDCARD,
                             )
                         })
                         .collect(),
@@ -1588,16 +1560,16 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         pattern: &Pattern,
         leaves: &mut impl Iterator<Item = &'i Binder>,
         bound: &mut Vec<curios_core::Free>,
-    ) -> Result<curios_core::Pattern, Error> {
+    ) -> Result<LoweredPattern, Error> {
         recurse(|| {
             Ok(match pattern {
                 // A `_` holds the leaf it stands at, which nothing reads.
                 Pattern::Binder(_) | Pattern::Wildcard(_) => {
                     let (_, leaf) = leaves.next().expect("one mint per written leaf");
                     bound.push(*leaf);
-                    curios_core::Pattern::Binder
+                    LoweredPattern::Binder
                 }
-                Pattern::Tuple(TuplePattern { fields, .. }) => curios_core::Pattern::Tuple(
+                Pattern::Tuple(TuplePattern { fields, .. }) => LoweredPattern::Tuple(
                     fields
                         .iter()
                         .map(|field| {
@@ -1608,7 +1580,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         })
                         .collect::<Result<_, Error>>()?,
                 ),
-                Pattern::Struct(StructPattern { head, fields }) => curios_core::Pattern::Struct {
+                Pattern::Struct(StructPattern { head, fields }) => LoweredPattern::Struct {
                     head: head.join(),
                     structure: match self.resolve_nominal(head)? {
                         Ok(structure) => curios_core::Mention::Declaration(structure),
@@ -1625,7 +1597,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         })
                         .collect::<Result<_, Error>>()?,
                 },
-                Pattern::Variant(VariantPattern { tag, args }) => curios_core::Pattern::Variant {
+                Pattern::Variant(VariantPattern { tag, args }) => LoweredPattern::Variant {
                     tag: curios_core::Atom::from(tag.as_str()),
                     at: self.written_at(tag),
                     args: args
@@ -1645,8 +1617,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         compound: Compound<'_>,
         synthetic: &curios_core::Free,
         leaves: &[Binder],
-        tail: curios_core::Term,
-    ) -> Result<curios_core::Term, Error> {
+        tail: Lowered,
+    ) -> Result<Lowered, Error> {
         match compound {
             Compound::Tuple { tuple, .. } => {
                 self.lower_pattern_fields(&tuple.fields, synthetic, leaves, tail)
@@ -1663,8 +1635,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         &self,
         compound: Compound<'_>,
         binder: &curios_core::Free,
-        tail: curios_core::Term,
-    ) -> Result<curios_core::Term, Error> {
+        tail: Lowered,
+    ) -> Result<Lowered, Error> {
         self.wrap(
             vec![self.held_frame(compound, *binder, &mut std::iter::empty())?],
             tail,
@@ -1677,8 +1649,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         fields: &[PatternField],
         scrutinee: &curios_core::Free,
         leaves: &[Binder],
-        tail: curios_core::Term,
-    ) -> Result<curios_core::Term, Error> {
+        tail: Lowered,
+    ) -> Result<Lowered, Error> {
         let mut frames = Vec::new();
         self.pattern_field_frames(fields, *scrutinee, &mut leaves.iter(), &mut frames)?;
         self.wrap(frames, tail)
@@ -1692,10 +1664,10 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         frames: &mut Vec<RegionFrame>,
     ) -> Result<(), Error> {
         for (index, field) in fields.iter().enumerate() {
-            let value = curios_core::Term::var(curios_core::Var::free(scrutinee));
+            let value = Lowered::var(curios_core::Var::free(scrutinee));
             let value = match &field.label {
-                Some(label) => curios_core::Term::proj_label(value, self.field_label(label)),
-                None => curios_core::Term::proj_position(value, index),
+                Some(label) => Lowered::proj_label(value, self.field_label(label)),
+                None => Lowered::proj_position(value, index),
             };
             let value = match pattern_span(&field.value) {
                 Some(span) => self.context.placed(&span, value),
@@ -1708,15 +1680,11 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     /// Closes the ordered context without re-reading source names. Ordinary bindings are batched into a flat block; a bang closes its following frames into a continuation, keeping the written bang's span on the resulting transient.
-    pub fn wrap(
-        &self,
-        frames: Vec<RegionFrame>,
-        mut body: curios_core::Term,
-    ) -> Result<curios_core::Term, Error> {
+    pub fn wrap(&self, frames: Vec<RegionFrame>, mut body: Lowered) -> Result<Lowered, Error> {
         let mut bindings = Vec::new();
         let flush = |bindings: &mut Vec<_>, body| {
             bindings.reverse();
-            curios_core::Term::let_block(std::mem::take(bindings), body)
+            Lowered::let_block(std::mem::take(bindings), body)
         };
         // Each frame but an ordinary binding closes the bindings gathered before it, then itself.
         for frame in frames.into_iter().rev() {
@@ -1729,9 +1697,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     bindings.push((binder, type_, value));
                     continue;
                 }
-                RegionFrame::Rec(members) => {
-                    curios_core::Term::rec(members, flush(&mut bindings, body))
-                }
+                RegionFrame::Rec(members) => Lowered::rec(members, flush(&mut bindings, body)),
                 RegionFrame::Bang {
                     binder,
                     action,
@@ -1739,8 +1705,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 } => {
                     let body = flush(&mut bindings, body);
                     let domain = self.context.hole();
-                    let continuation = curios_core::Term::func([(binder, domain)], body);
-                    let bang = curios_core::Term::bang(action, continuation);
+                    let continuation = Lowered::func([(binder, domain)], body);
+                    let bang = Lowered::bang(action, continuation);
                     match span {
                         Some(span) => self.context.placed(&span, bang),
                         None => bang,
@@ -1753,10 +1719,10 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     bound,
                 } => {
                     let body = flush(&mut bindings, body);
-                    let held = curios_core::Term::matrix(curios_core::Matrix {
-                        head: curios_core::Term::var(curios_core::Var::free(binder)),
-                        arms: vec![curios_core::Arm {
-                            alternatives: vec![curios_core::Row::new(
+                    let held = Lowered::matrix(Matrix {
+                        head: Lowered::var(curios_core::Var::free(binder)),
+                        arms: vec![Arm {
+                            alternatives: vec![Row::new(
                                 pattern,
                                 Vec::new(),
                                 curios_core::Scope::close(
@@ -1764,7 +1730,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                                     &bound.iter().collect::<Vec<_>>(),
                                     body,
                                 ),
-                                curios_core::WrittenAt::default(),
+                                WrittenAt::default(),
                             )],
                         }],
                     });
@@ -1779,7 +1745,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     /// A list literal's element-type slot: an implicit the literal cannot name, minted fresh and solved by elaboration, bidirectionally from the expected type when checking and from the elements otherwise. It is placed at the literal, which is the written term a report that nothing solved it is about.
-    fn element_type(&self, span: Option<&Span>) -> curios_core::Term {
+    fn element_type(&self, span: Option<&Span>) -> Lowered {
         let hole = self.context.hole();
         match span {
             Some(span) => self.context.placed(span, hole),
@@ -1793,8 +1759,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     fn flush_list_run(
         &self,
         span: Option<&Span>,
-        operands: &mut Vec<curios_core::Term>,
-        run: &mut Vec<curios_core::Term>,
+        operands: &mut Vec<Lowered>,
+        run: &mut Vec<Lowered>,
     ) {
         let element = || self.element_type(span);
 
@@ -1803,11 +1769,13 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             (1, Some(_)) => {
                 let base = operands.pop().expect("the operand just matched");
                 let elem = run.pop().expect("the run just measured one");
-                operands.push(curios_core::Term::intrinsic(
-                    curios_core::Intrinsic::list_append(element(), base, elem),
-                ));
+                operands.push(Lowered::intrinsic(curios_core::Intrinsic::ListAppend {
+                    element: element(),
+                    list: base,
+                    item: elem,
+                }));
             }
-            _ => operands.push(curios_core::Term::intrinsic(curios_core::Intrinsic::List {
+            _ => operands.push(Lowered::intrinsic(curios_core::Intrinsic::List {
                 element: element(),
                 items: std::mem::take(run),
             })),
@@ -1819,8 +1787,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         &self,
         span: Option<&Span>,
         entries: &[ListEntry],
-        mut lower: impl FnMut(&Term) -> Result<curios_core::Term, Error>,
-    ) -> Result<curios_core::Intrinsic, Error> {
+        mut lower: impl FnMut(&Term) -> Result<Lowered, Error>,
+    ) -> Result<curios_core::Intrinsic<Lowered>, Error> {
         let element = || self.element_type(span);
 
         let mut operands = Vec::new();
@@ -1848,11 +1816,11 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         match operands.len() {
             // A lone list-shaped operand is the value itself; the concatenation would only be normalised away. Only the family the literal builds may collapse: any other lone operand keeps its wrapper, which is what makes elaboration check a spread (`[..b]`) against a list type instead of adopting the operand's own — `[..true]` would collapse to `true` and typecheck as `Bool`.
             1 => match &*operands[0] {
-                curios_core::Subterm::Intrinsic(
+                Node::Core(curios_core::Subterm::Intrinsic(
                     intrinsic @ (curios_core::Intrinsic::List { .. }
                     | curios_core::Intrinsic::ListAppend { .. }
                     | curios_core::Intrinsic::ListConcat { .. }),
-                ) => Ok(intrinsic.clone()),
+                )) => Ok(intrinsic.clone()),
                 _ => Ok(curios_core::Intrinsic::ListConcat {
                     element: element(),
                     operands,
@@ -1872,7 +1840,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         match term.as_subterm() {
             Subterm::Intrinsic(Intrinsic::Byte(byte)) => Some(*byte),
             Subterm::NumLit(NumLit {
-                value: curios_core::Numeral::Natural(natural),
+                value: Numeral::Natural(natural),
                 ..
             }) => u8::try_from(natural).ok(),
             // A character-spelled atom folds as its code point when it fits the byte; past that it stays an atom term and elaboration refuses the range exactly as for a numeral.
@@ -1888,18 +1856,16 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     /// A non-constant atom is the free monoid's generator at a value lowering cannot know, so it lowers to a `BytesAppend` onto whatever precedes it, with no carve-out: `0x[0x48, b]` is one append rather than a two-operand concatenation, `0x[..acc, b]` is the append it spells out, and adjacent atoms chain. Leading a literal it appends onto the empty packed value — the singleton spelling `curios_elab`'s packed-match refinement builds for a cons scrutinee, so `0x[h, ..t]` meets a refined goal without unfolding anything.
     pub fn lower_bytes_literal(
         segments: &[BytesSegment],
-        mut lower: impl FnMut(&Term) -> Result<curios_core::Term, Error>,
-    ) -> Result<curios_core::Intrinsic, Error> {
-        let flush = |operands: &mut Vec<curios_core::Term>, run: &mut Vec<u8>| {
+        mut lower: impl FnMut(&Term) -> Result<Lowered, Error>,
+    ) -> Result<curios_core::Intrinsic<Lowered>, Error> {
+        let flush = |operands: &mut Vec<Lowered>, run: &mut Vec<u8>| {
             if !run.is_empty() {
                 let value = Binary::from_bytes(std::mem::take(run));
-                operands.push(curios_core::Term::intrinsic(curios_core::Intrinsic::Bytes(
-                    value,
-                )));
+                operands.push(Lowered::intrinsic(curios_core::Intrinsic::Bytes(value)));
             }
         };
 
-        let mut operands: Vec<curios_core::Term> = Vec::new();
+        let mut operands: Vec<Lowered> = Vec::new();
         let mut run: Vec<u8> = Vec::new();
         for segment in segments {
             match segment {
@@ -1910,12 +1876,13 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     }
                     flush(&mut operands, &mut run);
                     let base = operands.pop().unwrap_or_else(|| {
-                        curios_core::Term::intrinsic(curios_core::Intrinsic::Bytes(Binary::empty()))
+                        Lowered::intrinsic(curios_core::Intrinsic::Bytes(Binary::empty()))
                     });
                     let atom = lower(term)?;
-                    operands.push(curios_core::Term::intrinsic(
-                        curios_core::Intrinsic::bytes_append(base, atom),
-                    ));
+                    operands.push(Lowered::intrinsic(curios_core::Intrinsic::BytesAppend {
+                        bytes: base,
+                        element: atom,
+                    }));
                 }
                 BytesSegment::Spread(term) => {
                     flush(&mut operands, &mut run);
@@ -1932,7 +1899,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
 
         // A lone packed-shaped operand is the value itself; wrapping it in a concatenation only leaves reduction something to normalise away. Only that family may collapse: any other lone operand keeps its wrapper, which is what makes elaboration check a spread (`0x[..b]`) against the packed type instead of adopting the operand's own — `0x[..true]` would collapse to `true`.
         if operands.len() == 1
-            && let curios_core::Subterm::Intrinsic(intrinsic) = &*operands[0]
+            && let Node::Core(curios_core::Subterm::Intrinsic(intrinsic)) = &*operands[0]
             && matches!(
                 intrinsic,
                 curios_core::Intrinsic::Bytes(_)
@@ -1951,7 +1918,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         &self,
         span: Option<&Span>,
         literal: &Literal,
-    ) -> Result<curios_core::Intrinsic, Error> {
+    ) -> Result<curios_core::Intrinsic<Lowered>, Error> {
         Ok(match literal {
             Literal::Bool(b) => curios_core::Intrinsic::Bool(*b),
             Literal::Flt(flt) => curios_core::Intrinsic::Flt(flt.value),
@@ -2075,9 +2042,9 @@ fn holds_constructor(pattern: &Pattern) -> bool {
 }
 
 /// The term a resolved name lowers to: a declaration as it is written, whose instance elaboration chooses, or the binder it is.
-pub fn reference(resolved: curios_core::Mention) -> curios_core::Term {
+pub fn reference(resolved: curios_core::Mention) -> Lowered {
     match resolved {
-        curios_core::Mention::Declaration(name) => curios_core::Term::written(name),
-        curios_core::Mention::Local(local) => curios_core::Term::var(curios_core::Var::free(local)),
+        curios_core::Mention::Declaration(name) => Lowered::written(name),
+        curios_core::Mention::Local(local) => Lowered::var(curios_core::Var::free(local)),
     }
 }

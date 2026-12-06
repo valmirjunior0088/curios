@@ -12,7 +12,7 @@ use {
     },
 };
 
-/// What the lowering of one source declaration minted and found, within the declaration: the binder identities it minted, which the elaborator's counter starts above so nothing it mints is an identity a lowered term already holds, and the sites and facts elaboration reads beside it. Its holes and sorts it mints none of: each is a transient whose metavariable, level or quality elaboration mints ([`Transient::Hole`](curios_core::Transient::Hole), [`Transient::Sort`](curios_core::Transient::Sort)).
+/// What the lowering of one source declaration minted and found, within the declaration: the binder identities it minted, which the elaborator's counter starts above so nothing it mints is an identity a lowered term already holds, and the sites and facts elaboration reads beside it. Its holes and sorts it mints none of: each is a transient whose metavariable, level or quality elaboration mints ([`Transient::Hole`](crate::Transient::Hole), [`Transient::Sort`](crate::Transient::Sort)).
 #[derive(Debug, Clone, Default, PartialEq)]
 #[curios_archive::archived]
 pub struct Mints {

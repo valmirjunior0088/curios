@@ -5,13 +5,14 @@ use {
     crate::*,
     curios_common::Qualifier,
     curios_core::{Atom, Build, Free, InductDecl, Term},
+    curios_surface::{Lowered, embed},
 };
 
 // Only the witness lowering mints a `Derive`, always in checked position against a concept application; met in inference, or checked against anything else, the transient has nothing to derive from and refuses rather than passing through.
 #[test]
 fn a_derive_transient_is_refused_outside_a_checked_witness_body() {
     let mut context = context();
-    let term = Term::derive();
+    let term = Lowered::derive();
 
     assert!(matches!(
         elaborate(&mut context, &term, Mode::Infer),
@@ -53,12 +54,12 @@ fn opaque_inductive_construction_is_rejected_outside_declaring_module() {
         Vec::<Term>::new(),
     );
     assert!(matches!(
-        elaborate(&mut context, &term, Mode::Infer),
+        elaborate(&mut context, &embed(&term), Mode::Infer),
         Err(Error::PrivateRepresentation { name }) if name == nominal("Opt")
     ));
 
     context.set_island(Qualifier::from(["Owner"]));
-    assert!(elaborate(&mut context, &term, Mode::Infer).is_ok());
+    assert!(elaborate(&mut context, &embed(&term), Mode::Infer).is_ok());
 }
 
 #[test]
@@ -95,7 +96,7 @@ fn opaque_inductive_eliminators_are_rejected_before_shape_analysis() {
 
     for term in [empty, named, defaulted] {
         assert!(matches!(
-            elaborate(&mut context, &term, Mode::Infer),
+            elaborate(&mut context, &embed(&term), Mode::Infer),
             Err(Error::PrivateRepresentation { name }) if name == nominal("Opt")
         ));
     }
@@ -115,16 +116,16 @@ fn privacy_suppression_admits_machinery_rederivation() {
         Vec::<Term>::new(),
     );
     assert!(matches!(
-        elaborate(&mut context, &term, Mode::Infer),
+        elaborate(&mut context, &embed(&term), Mode::Infer),
         Err(Error::PrivateRepresentation { name }) if name == nominal("Opt")
     ));
 
-    let admitted =
-        context.with_suppressed_privacy(|context| elaborate(context, &term, Mode::Infer).is_ok());
+    let admitted = context
+        .with_suppressed_privacy(|context| elaborate(context, &embed(&term), Mode::Infer).is_ok());
     assert!(admitted);
 
     assert!(matches!(
-        elaborate(&mut context, &term, Mode::Infer),
+        elaborate(&mut context, &embed(&term), Mode::Infer),
         Err(Error::PrivateRepresentation { name }) if name == nominal("Opt")
     ));
 }
@@ -142,6 +143,7 @@ fn oracle_suppresses_privacy_as_part_of_its_package() {
         "none",
         Vec::<Term>::new(),
     );
-    let admitted = context.with_oracle(|context| elaborate(context, &term, Mode::Infer).is_ok());
+    let admitted =
+        context.with_oracle(|context| elaborate(context, &embed(&term), Mode::Infer).is_ok());
     assert!(admitted);
 }

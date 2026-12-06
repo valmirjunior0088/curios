@@ -48,7 +48,6 @@ impl<T: Shaped> Summary<T> for Reaches {
 struct Facts {
     hash: u64,
     metavar: usize,
-    transient: usize,
     universe_meta: usize,
     universe_data: usize,
     universes: usize,
@@ -61,7 +60,6 @@ impl Facts {
         Self {
             hash: placed_hash(rank, entry.hash_value()),
             metavar: usize::from(entry.has_metavar()),
-            transient: usize::from(entry.has_transient()),
             universe_meta: usize::from(entry.has_universe_meta()),
             universe_data: usize::from(entry.has_universe_data()),
             universes: usize::from(entry.has_universes()),
@@ -72,7 +70,6 @@ impl Facts {
     fn add(&mut self, share: Self) {
         self.hash = self.hash.wrapping_add(share.hash);
         self.metavar += share.metavar;
-        self.transient += share.transient;
         self.universe_meta += share.universe_meta;
         self.universe_data += share.universe_data;
         self.universes += share.universes;
@@ -83,7 +80,6 @@ impl Facts {
     fn remove(&mut self, share: Self) {
         self.hash = self.hash.wrapping_sub(share.hash);
         self.metavar -= share.metavar;
-        self.transient -= share.transient;
         self.universe_meta -= share.universe_meta;
         self.universe_data -= share.universe_data;
         self.universes -= share.universes;
@@ -319,10 +315,6 @@ impl<T: Shaped> MetavarSpine<T> {
     /// Whether an entry holds a metavariable: what a walk looking for metavariables asks before it reads the spine, and passes over it where none does.
     pub fn has_metavar(&self) -> bool {
         self.facts.metavar > 0
-    }
-
-    pub(crate) fn has_transient(&self) -> bool {
-        self.facts.transient > 0
     }
 
     pub(crate) fn has_universe_meta(&self) -> bool {

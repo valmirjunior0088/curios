@@ -4,7 +4,8 @@ use {
         Context, ErasedSite, Error, blocked_on_metavar, check_is_sort, exhausted_bound, expect_as,
         reduce_with, sort_term,
     },
-    curios_core::{Build, Intrinsic, Operand, Produced, Subterm, Term, Var, Visit},
+    curios_core::{Build, Free, Intrinsic, Operand, Produced, Subterm, Term},
+    curios_surface::{Lowered, embed},
     std::collections::BTreeSet,
 };
 
@@ -15,7 +16,7 @@ fn list_type(elem: Term) -> Term {
 /// Check every element of a `List` literal against an already-determined element type, returning the rebuilt elements. Shared by the two ways the element type is fixed: borrowed from `expected` when checking, or a fresh metavar when inferring (see [`elaborate_intrinsic`] and [`synth_intrinsic`]'s `List` arm).
 fn check_list_elems(
     context: &mut Context,
-    elems: &[Term],
+    elems: &[Lowered],
     elem_type: &Term,
 ) -> Result<Vec<Term>, Error> {
     let mut elaborated = Vec::with_capacity(elems.len());
@@ -34,62 +35,87 @@ fn check_list_elems(
     Ok(elaborated)
 }
 
-/// Rebuild `intrinsic` with its first `done.len()` traversed operands replaced, leaving the rest as written.
+/// `intrinsic` with its first `done.len()` operands as they elaborated, and each one after them as [`unread`].
 ///
-/// The partial rebuild is what makes the walk below streaming rather than one pass: an operand's declared type may mention an operand before it — `List/get`'s list is at `List(element)`, a division's bound at `0 < divisor` — and elaboration *changes* what it touches, so a type read off the un-elaborated node would be checked against a spelling that no longer exists.
-fn with_elaborated(intrinsic: &Intrinsic, done: Vec<Term>) -> Intrinsic {
-    // Taken by value because the rewrite hook is boxed `'static` and cannot borrow what it yields. The hook answers every operand, an operand not yet elaborated with itself, so the walk enters none: one left as written is the node it was, however deep, and a nesting of n operations is not walked once per level.
-    let mut ready = done.into_iter();
+/// The partial rebuild is what makes the walk below streaming rather than one pass: an operand's declared type may mention an operand before it — `List/get`'s list is at `List(element)` — so the signature is read again once each operand has elaborated, off the node holding what the ones before it elaborated to.
+fn with_elaborated(intrinsic: &Intrinsic<Lowered>, done: &[Term]) -> Intrinsic {
+    let mut ready = done.iter();
 
-    intrinsic.traverse(&mut Visit::rewriting(
-        |_, _: &Var| None,
-        Box::new(move |_, operand| Some(ready.next().unwrap_or_else(|| operand.clone()))),
-    ))
+    intrinsic.map(|_| {
+        ready
+            .next()
+            .cloned()
+            .unwrap_or_else(|| Term::free_var(&unread()))
+    })
 }
 
-/// Elaborate every operand against the type this operation demands of it, and hand back the rebuilt node with its result type.
+/// The variable an operand not yet elaborated stands as where the signature is read ([`with_elaborated`]): one no declaration mints, so a demand that read such an operand would name it, and none may ([`synth_intrinsic`]).
+fn unread() -> Free {
+    Free::local(u64::MAX, None)
+}
+
+/// Whether `demand` names `local`.
+fn names(demand: &Operand, local: &Free) -> bool {
+    match demand {
+        Operand::At(type_) => type_.mentions_free(local),
+        Operand::IsType => false,
+        Operand::Function { domains, codomain } => domains
+            .iter()
+            .chain([codomain])
+            .any(|type_| type_.mentions_free(local)),
+    }
+}
+
+/// Elaborate every operand of `intrinsic`, the node `term` holds, against the type this operation demands of it, and hand back the rebuilt node with its result type.
 ///
-/// The demands are `Intrinsic::signature`'s, which is also what the certifier checks against — so elaboration and re-checking cannot disagree about an operand's type, and neither restates the other. What stays here is the half a table cannot state: `Mode` is elaboration's, a type operand is established through `check_is_sort` so a metavariable in that position gets a classifier, and a parameterized former's sort is read off the rebuilt node.
+/// The demands are `Intrinsic::signature`'s, which is also what the certifier checks against — so elaboration and re-checking cannot disagree about an operand's type, and neither restates a row.
 fn synth_intrinsic(
     context: &mut Context,
-    intrinsic: &Intrinsic,
+    intrinsic: &Intrinsic<Lowered>,
+    term: &Lowered,
 ) -> Result<(Intrinsic, Term), Error> {
+    let written = intrinsic.operands();
     let mut done: Vec<Term> = Vec::new();
 
     loop {
-        let current = with_elaborated(intrinsic, done.clone());
+        let current = with_elaborated(intrinsic, &done);
         let signature = current.signature(&context.syntax());
-        let operands = current.operands();
 
         // The table and the traversal are two statements of one operand list; zipping them is only sound while they agree, and a disagreement is this crate's bug rather than the term's.
         assert_eq!(
-            operands.len(),
+            written.len(),
             signature.operands.len(),
             "`signature` and `operands` disagree about {intrinsic:?}",
         );
 
         let Some(demand) = signature.operands.get(done.len()) else {
             let type_ = match signature.produced {
-                Produced::Fixed(type_) => check_is_sort(context, &type_)?.0,
+                Produced::Fixed(type_) => check_is_sort(context, &embed(&type_))?.0,
                 Produced::Sort => sort_term(context, &Term::intrinsic(current.clone()))?,
             };
 
             return Ok((current, type_));
         };
+        assert!(
+            !names(demand, &unread()),
+            "an operand's demand reads the operands before it alone: {intrinsic:?}",
+        );
 
-        let operand = operands[done.len()].clone();
-        done.push(elaborate_demand(context, &operand, demand, || {
-            Term::intrinsic(current.clone())
-        })?);
+        done.push(elaborate_demand(
+            context,
+            written[done.len()],
+            demand,
+            || term.clone(),
+        )?);
     }
 }
 
-/// Elaborate one operand against what its operation demands of it, and hand back the rebuilt operand. Shared by the intrinsics and by foreign calls, whose demands `curios_core::foreign_signature` states in the same vocabulary, so a type operand or an operand at a wire type is elaborated one way whichever operation holds it. `operation` renders the node for a bound that fails to terminate.
+/// Elaborate one operand against what its operation demands of it, and hand back the rebuilt operand; `operation` is the operation as it was written, which a refusal of a bound names. Shared by the intrinsics and by foreign calls, whose demands `curios_core::foreign_signature` states in the same vocabulary, so a type operand or an operand at a wire type is elaborated one way whichever operation holds it. `operation` renders the node for a bound that fails to terminate.
 pub fn elaborate_demand(
     context: &mut Context,
-    operand: &Term,
+    operand: &Lowered,
     demand: &Operand,
-    operation: impl FnOnce() -> Term,
+    operation: impl FnOnce() -> Lowered,
 ) -> Result<Term, Error> {
     Ok(match demand {
         // A directly written bound: the same re-report the implicit fill in `apply.rs` makes, since a subject that does not terminate is refused by name either way.
@@ -130,8 +156,8 @@ pub fn elaborate_demand(
 
 pub fn elaborate_intrinsic(
     context: &mut Context,
-    term: &Term,
-    intrinsic: &Intrinsic,
+    term: &Lowered,
+    intrinsic: &Intrinsic<Lowered>,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     // `List` is bidirectional. Checking against a concrete `List(T)`, it borrows the element type from `expected` — definitional, so each element is checked against the known type (better errors, and numeric element literals pick the right numeric type). Any other expected shape — a stuck `?M(?A)` awaiting the flex-apply imitation included — falls through to `synth_intrinsic`, which mints a fresh element-type metavar; the check-after-infer unification then equates `List(?T)` with the expected type (pinning `?M := List`, or reporting the genuine mismatch).
@@ -191,7 +217,7 @@ pub fn elaborate_intrinsic(
         ));
     }
 
-    let (intrinsic, type_) = synth_intrinsic(context, intrinsic)?;
+    let (intrinsic, type_) = synth_intrinsic(context, intrinsic, term)?;
     if let Mode::Check(expected) = &mode {
         expect_as(context, term, &type_, expected)?;
     }

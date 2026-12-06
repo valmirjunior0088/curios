@@ -5,10 +5,12 @@
 use {
     super::test_support::*,
     curios_common::{Qualifier, fill},
-    curios_core::{Enter, Global, Item, Method, Subterm, Term, Transient},
+    curios_core::{Enter, Global, Item, Subterm},
     curios_module::{RootSource, SYNTAX, into_core_with_prelude},
     curios_prelude::with_prelude,
-    curios_surface::{IntrinsicForm, intrinsic_form, intrinsic_global, spell},
+    curios_surface::{
+        IntrinsicForm, Lowered, Method, Node, Transient, intrinsic_form, intrinsic_global, spell,
+    },
     curios_unit::Predecessors,
     std::{
         collections::{BTreeMap, BTreeSet},
@@ -73,10 +75,10 @@ struct Counted {
 }
 
 /// The name a lowered body is, where the body is a name and nothing else: a declaration's, or a method's path, its concept's extended by the field's label.
-fn named(body: &Term) -> Option<Global> {
+fn named(body: &Lowered) -> Option<Global> {
     match &**body {
-        Subterm::Transient(Transient::Name(name)) => Some(*name),
-        Subterm::Transient(Transient::Method(Method { concept, field })) => {
+        Node::Transient(Transient::Name(name)) => Some(*name),
+        Node::Transient(Transient::Method(Method { concept, field })) => {
             Some(Global::Authored(concept.qualifier()?.with(field)))
         }
         _ => None,

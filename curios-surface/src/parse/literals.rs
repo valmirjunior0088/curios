@@ -1,11 +1,10 @@
 use {
     super::{Grammar, parse_keyword, parse_literal, sugar},
     crate::{
-        BytesSegment, CharLit, FltLit, ListEntry, Literal, NatLiteral, NumLit, ProofLiteral, Radix,
-        StrLit, Subterm, Term, Written, parse_term, parse_whitespace,
+        BytesSegment, CharLit, FltLit, ListEntry, Literal, NatLiteral, NumLit, Numeral,
+        ProofLiteral, Radix, StrLit, Subterm, Term, Written, parse_term, parse_whitespace,
     },
     curios_common::{Keyword, Sign, Span, is_identifier_char},
-    curios_core::Numeral,
     curios_num::{Floating, Integer, Natural},
     curios_parse::{
         Mark, Parsed, Parser, ParserState, ahead, commit, expecting, fail, fail_from, look_ahead,

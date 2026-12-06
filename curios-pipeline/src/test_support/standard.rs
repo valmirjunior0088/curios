@@ -3,7 +3,7 @@
 use {
     crate::*,
     curios_common::Candidates,
-    curios_core::{Definitions, Global},
+    curios_core::{Build, Definitions, Global},
     curios_elab::{
         Context, DEFAULT_BUDGET, Error, Established, Recompile, Recompiled,
         elaborate_and_zonk_unit, elaborate_and_zonk_unit_over,
@@ -38,7 +38,7 @@ pub fn edits() -> [Edit; 2] {
 }
 
 /// The names of each declaration of `module`, in item order: each item's, a family's constructors among its own.
-pub fn declarations(definitions: &Definitions) -> Vec<BTreeSet<Global>> {
+pub fn declarations<T: Build>(definitions: &Definitions<T>) -> Vec<BTreeSet<Global>> {
     definitions
         .items
         .iter()

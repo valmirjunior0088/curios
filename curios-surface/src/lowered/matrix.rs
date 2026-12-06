@@ -1,21 +1,19 @@
 //! A match as it is written: the form lowering hands elaboration before a pattern is compiled.
 //!
-//! Nothing here judges, reduces or binds. A [`Matrix`] is plain data over terms — its scrutinee, its rows' guards and their bodies — and a row's binders are its body's own: the body is a scope over them, as an `induct` case's arm is over its payloads, and each guard a scope over the binders written before it, so no walk of Core learns a binder from a pattern. A binder has no type written: the scrutinee's gives it one where the pattern is compiled, and a bind guard's the value's. A [`Pattern`] says where each of those binders stands, counted in the order the pattern writes them, and a bind guard's pattern after them.
+//! Nothing here judges, reduces or binds. A [`Matrix`] is plain data over terms — its scrutinee, its rows' guards and their bodies — and a row's binders are its body's own: the body is a scope over them, as an `induct` case's arm is over its payloads, and each guard a scope over the binders written before it, so no walk of Core learns a binder from a pattern. A binder has no type written: the scrutinee's gives it one where the pattern is compiled, and a bind guard's the value's. A [`LoweredPattern`] says where each of those binders stands, counted in the order the pattern writes them, and a bind guard's pattern after them.
 
 use {
-    crate::{
-        Atom, Bound, FieldLabel, Many, Mention, NumLit, Scope, Shaped, Term, Traverse, Visitor,
-        WrittenAt,
-    },
+    crate::{FieldLabel, Lowered, LoweredNumLit, WrittenAt},
     curios_common::Plicity,
+    curios_core::{Atom, Bound, Many, Mention, Scope, Shaped, Traverse, Visitor},
     curios_num::Natural,
     std::{hash, iter},
 };
 
-/// A match before its patterns are compiled: the scrutinee and the arms in the order they are written. A match with no head is a match over `()` whose rows write `_`. Consumed by `elaborate_matrix`, which compiles the patterns into the single-level [`Match`](crate::Match) forms every later stage reads; the node never survives elaboration.
+/// A match before its patterns are compiled: the scrutinee and the arms in the order they are written. A match with no head is a match over `()` whose rows write `_`. Consumed by `elaborate_matrix`, which compiles the patterns into the single-level [`Match`](curios_core::Match) forms every later stage reads; the node never survives elaboration.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Matrix<T = Term> {
+pub struct Matrix<T = Lowered> {
     pub head: T,
     pub arms: Vec<Arm<T>>,
 }
@@ -68,16 +66,16 @@ impl<T: Shaped> Matrix<T> {
 /// One arm of a [`Matrix`]: a row for each alternative it writes, in the order it writes them. Each row's body is the arm's body lowered under that alternative's names, so each is typed apart, under its own cases, with the metavariables its own lowering minted.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Arm<T = Term> {
+pub struct Arm<T = Lowered> {
     pub alternatives: Vec<Row<T>>,
 }
 
 /// One alternative of an [`Arm`]: its pattern, the arm's guards, and the arm's body under the binders the pattern writes and then those its bind guards write, in the order they are written, and where the pattern is written.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Row<T = Term> {
-    pattern: Pattern,
-    guards: Vec<Guard<T>>,
+pub struct Row<T = Lowered> {
+    pattern: LoweredPattern,
+    guards: Vec<LoweredGuard<T>>,
     body: Scope<Many, T>,
     at: WrittenAt,
 }
@@ -85,8 +83,8 @@ pub struct Row<T = Term> {
 impl<T: Shaped> Row<T> {
     /// The one construction door: each guard under the binders written before it and the body under all of them, asserted here rather than at every reader.
     pub fn new(
-        pattern: Pattern,
-        guards: Vec<Guard<T>>,
+        pattern: LoweredPattern,
+        guards: Vec<LoweredGuard<T>>,
         body: Scope<Many, T>,
         at: WrittenAt,
     ) -> Self {
@@ -113,12 +111,12 @@ impl<T: Shaped> Row<T> {
         }
     }
 
-    pub fn pattern(&self) -> &Pattern {
+    pub fn pattern(&self) -> &LoweredPattern {
         &self.pattern
     }
 
     /// The guards the arm writes after its patterns, in the order they are written: the row is taken where its pattern matches and each passes.
-    pub fn guards(&self) -> &[Guard<T>] {
+    pub fn guards(&self) -> &[LoweredGuard<T>] {
         &self.guards
     }
 
@@ -174,40 +172,40 @@ impl<T: Shaped> Row<T> {
 /// A guard an arm writes after its patterns, each under the binders written before it: the row's pattern's, then those of the bind guards before it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub enum Guard<T = Term> {
+pub enum LoweredGuard<T = Lowered> {
     /// A `Bool`, which passes where it is `true`.
     Holds(Scope<Many, T>),
     /// A value matched against a pattern, which passes where it matches; the pattern's binders follow the ones written before it.
     Binds {
-        pattern: Pattern,
+        pattern: LoweredPattern,
         value: Scope<Many, T>,
     },
 }
 
-impl<T: Shaped> Guard<T> {
+impl<T: Shaped> LoweredGuard<T> {
     /// What the guard tests, under the binders written before it: its condition, or the value its pattern matches.
     pub fn scope(&self) -> &Scope<Many, T> {
         match self {
-            Guard::Holds(condition) => condition,
-            Guard::Binds { value, .. } => value,
+            LoweredGuard::Holds(condition) => condition,
+            LoweredGuard::Binds { value, .. } => value,
         }
     }
 
     /// How many binders the guard writes.
     pub fn binders(&self) -> usize {
         match self {
-            Guard::Holds(_) => 0,
-            Guard::Binds { pattern, .. } => pattern.binders(),
+            LoweredGuard::Holds(_) => 0,
+            LoweredGuard::Binds { pattern, .. } => pattern.binders(),
         }
     }
 
-    fn traverse<U: Shaped, V: Visitor<T, U>>(&self, visit: &mut V) -> Guard<U>
+    fn traverse<U: Shaped, V: Visitor<T, U>>(&self, visit: &mut V) -> LoweredGuard<U>
     where
         T: Traverse<T, U, Into = U>,
     {
         match self {
-            Guard::Holds(condition) => Guard::Holds(visit.scope(condition)),
-            Guard::Binds { pattern, value } => Guard::Binds {
+            LoweredGuard::Holds(condition) => LoweredGuard::Holds(visit.scope(condition)),
+            LoweredGuard::Binds { pattern, value } => LoweredGuard::Binds {
                 pattern: pattern.clone(),
                 value: visit.scope(value),
             },
@@ -218,7 +216,7 @@ impl<T: Shaped> Guard<T> {
 /// A match arm's pattern as it is written. A constructor is the tag it is spelled by, since the scrutinee's type supplies its namespace, and a binder is a place among its row's binders: a pattern's binders are counted left to right, a successor's predecessor, a run's elements and then its rest. A `_` is a wildcard and no binder, so a row binds nothing for it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived(recursive)]
-pub enum Pattern {
+pub enum LoweredPattern {
     /// A name, a place among its row's binders.
     Binder,
     /// `_`, which takes nothing apart and binds nothing: no place among its row's binders stands for it. Where the lowering wrote it, it holds its place among its declaration's written binders ([`WrittenPlace`]).
@@ -228,46 +226,46 @@ pub enum Pattern {
         tag: Atom,
         at: WrittenAt,
         #[archived_omit_bounds]
-        args: Vec<(Plicity, Pattern)>,
+        args: Vec<(Plicity, LoweredPattern)>,
     },
     /// A tuple pattern, each field under the label it is written with.
-    Tuple(#[archived_omit_bounds] Vec<(Option<FieldLabel>, Pattern)>),
+    Tuple(#[archived_omit_bounds] Vec<(Option<FieldLabel>, LoweredPattern)>),
     /// A struct pattern: the head it is written with, which a report prints, the structure that head resolved to, or the binder it lowered to where it names none, and each field under the mark and the label it is written with.
     Struct {
         head: String,
         structure: Mention,
         #[archived_omit_bounds]
-        fields: Vec<(Plicity, Option<FieldLabel>, Pattern)>,
+        fields: Vec<(Plicity, Option<FieldLabel>, LoweredPattern)>,
     },
     Bool(bool),
     /// `predecessor + step`, `step` successors over the predecessor: one at least, since `p + 0` is the binder `p`, which the parser and Curios/Core's reader refuse to spell this way.
     Succ {
-        predecessor: Slot,
+        predecessor: LoweredSlot,
         step: Natural,
     },
     /// A literal, a numeral with its sign or a character, as the term it spells is held: realized at its column's type as that term is at its expected one, so its key is what the column's carrier makes of it.
-    Literal(NumLit),
+    Literal(LoweredNumLit),
     /// A string literal, which takes a `Str` apart by its bytes.
     Str(String),
     /// A run over a list: `[]`, `[a, b]` or `[a, b, ..rest]`.
-    List(#[archived_omit_bounds] Elements),
+    List(#[archived_omit_bounds] LoweredElements),
     /// A run over a packed sequence: `0x[]`, `0x[a, b]` or `0x[a, b, ..rest]`.
-    Bytes(#[archived_omit_bounds] Elements),
+    Bytes(#[archived_omit_bounds] LoweredElements),
 }
 
 /// A sequence pattern's elements as the literal that builds the value writes them, each a pattern at the element's type, taken from the front. An open run writes one element at least: one of none would be the binder its rest is, so it has no node.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived(recursive)]
-pub enum Elements {
+pub enum LoweredElements {
     /// `[]` or `[a, b]`: a sequence of exactly these elements.
-    Closed(#[archived_omit_bounds] Vec<Pattern>),
+    Closed(#[archived_omit_bounds] Vec<LoweredPattern>),
     /// `[a, b, ..rest]`: a sequence these elements begin, and what follows them, which its rest binds.
     Open {
         #[archived_omit_bounds]
-        first: Box<Pattern>,
+        first: Box<LoweredPattern>,
         #[archived_omit_bounds]
-        then: Vec<Pattern>,
-        rest: Slot,
+        then: Vec<LoweredPattern>,
+        rest: LoweredSlot,
     },
 }
 
@@ -275,58 +273,59 @@ pub enum Elements {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Ending {
     Closed,
-    Open(Slot),
+    Open(LoweredSlot),
 }
 
-impl Elements {
+impl LoweredElements {
     /// The first element and what follows it, the elements after it and how the run ends; nothing for `[]`.
-    pub fn split(&self) -> Option<(&Pattern, &[Pattern], Ending)> {
+    pub fn split(&self) -> Option<(&LoweredPattern, &[LoweredPattern], Ending)> {
         match self {
-            Elements::Closed(elements) => elements
+            LoweredElements::Closed(elements) => elements
                 .split_first()
                 .map(|(first, then)| (first, then, Ending::Closed)),
-            Elements::Open { first, then, rest } => Some((first, then, Ending::Open(*rest))),
+            LoweredElements::Open { first, then, rest } => Some((first, then, Ending::Open(*rest))),
         }
     }
 
     /// Every element, in the order the run writes them.
-    pub fn elements(&self) -> impl Iterator<Item = &Pattern> {
+    pub fn elements(&self) -> impl Iterator<Item = &LoweredPattern> {
         let (first, then) = match self {
-            Elements::Closed(elements) => (None, elements.as_slice()),
-            Elements::Open { first, then, .. } => (Some(&**first), then.as_slice()),
+            LoweredElements::Closed(elements) => (None, elements.as_slice()),
+            LoweredElements::Open { first, then, .. } => (Some(&**first), then.as_slice()),
         };
 
         first.into_iter().chain(then)
     }
 
     /// The rest, where the run is open.
-    pub fn rest(&self) -> Option<Slot> {
+    pub fn rest(&self) -> Option<LoweredSlot> {
         match self {
-            Elements::Closed(_) => None,
-            Elements::Open { rest, .. } => Some(*rest),
+            LoweredElements::Closed(_) => None,
+            LoweredElements::Open { rest, .. } => Some(*rest),
         }
     }
 
     /// How many binders the run writes: its elements', then its rest's.
     pub fn binders(&self) -> usize {
-        self.elements().map(Pattern::binders).sum::<usize>() + self.rest().map_or(0, Slot::binders)
+        self.elements().map(LoweredPattern::binders).sum::<usize>()
+            + self.rest().map_or(0, LoweredSlot::binders)
     }
 }
 
 /// A part a successor's case or an open run always holds, its predecessor or its rest, as a pattern writes it: a name, a place among its row's binders, or `_`, which binds nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub enum Slot {
+pub enum LoweredSlot {
     Binder,
     Wildcard,
 }
 
-impl Slot {
+impl LoweredSlot {
     /// How many binders it writes.
     pub fn binders(self) -> usize {
         match self {
-            Slot::Binder => 1,
-            Slot::Wildcard => 0,
+            LoweredSlot::Binder => 1,
+            LoweredSlot::Wildcard => 0,
         }
     }
 }
@@ -348,23 +347,23 @@ impl hash::Hash for WrittenPlace {
     fn hash<H: hash::Hasher>(&self, _: &mut H) {}
 }
 
-impl Pattern {
+impl LoweredPattern {
     /// A `_` no written one stands for: what a compiler builds.
-    pub const WILDCARD: Pattern = Pattern::Wildcard(WrittenPlace(None));
+    pub const WILDCARD: LoweredPattern = LoweredPattern::Wildcard(WrittenPlace(None));
 
     /// How many binders the pattern writes.
     pub fn binders(&self) -> usize {
         match self {
-            Pattern::Binder => 1,
-            Pattern::Wildcard(_) => 0,
-            Pattern::Variant { args, .. } => args.iter().map(|(_, arg)| arg.binders()).sum(),
-            Pattern::Tuple(fields) => fields.iter().map(|(_, field)| field.binders()).sum(),
-            Pattern::Struct { fields, .. } => {
+            LoweredPattern::Binder => 1,
+            LoweredPattern::Wildcard(_) => 0,
+            LoweredPattern::Variant { args, .. } => args.iter().map(|(_, arg)| arg.binders()).sum(),
+            LoweredPattern::Tuple(fields) => fields.iter().map(|(_, field)| field.binders()).sum(),
+            LoweredPattern::Struct { fields, .. } => {
                 fields.iter().map(|(_, _, field)| field.binders()).sum()
             }
-            Pattern::Bool(_) | Pattern::Literal(_) | Pattern::Str(_) => 0,
-            Pattern::Succ { predecessor, .. } => predecessor.binders(),
-            Pattern::List(elements) | Pattern::Bytes(elements) => elements.binders(),
+            LoweredPattern::Bool(_) | LoweredPattern::Literal(_) | LoweredPattern::Str(_) => 0,
+            LoweredPattern::Succ { predecessor, .. } => predecessor.binders(),
+            LoweredPattern::List(elements) | LoweredPattern::Bytes(elements) => elements.binders(),
         }
     }
 }

@@ -91,8 +91,7 @@ impl Intrinsic {
             | Subterm::Rec(_)
             | Subterm::Instance(_)
             | Subterm::Var(_)
-            | Subterm::Metavar(_)
-            | Subterm::Transient(_) => false,
+            | Subterm::Metavar(_) => false,
         };
 
         (!shown).then_some(produced)

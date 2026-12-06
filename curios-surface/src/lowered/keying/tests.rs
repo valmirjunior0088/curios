@@ -2,8 +2,8 @@
 
 use {
     super::*,
-    crate::*,
-    curios_common::{Plicity, Qualifier},
+    curios_common::Qualifier,
+    curios_core::{Build, Free, Intrinsic, Universes},
     std::collections::BTreeMap,
 };
 
@@ -11,12 +11,12 @@ fn named(path: &str) -> Global {
     Global::Authored(Qualifier::from([path]))
 }
 
-fn mention(path: &str) -> Term {
-    Term::instance(named(path), Universes::default())
+fn mention(path: &str) -> Lowered {
+    Lowered::instance(named(path), Universes::default())
 }
 
-fn nat() -> Term {
-    Term::intrinsic(Intrinsic::NatType)
+fn nat() -> Lowered {
+    Lowered::intrinsic(Intrinsic::NatType)
 }
 
 fn local(index: u32, hint: &str) -> Free {
@@ -24,20 +24,20 @@ fn local(index: u32, hint: &str) -> Free {
 }
 
 /// A function of one `Type` parameter to what `body` makes of it.
-fn function(body: impl FnOnce(Term) -> Term) -> Term {
+fn function(body: impl FnOnce(Lowered) -> Lowered) -> Lowered {
     let parameter = local(0, "A");
-    let body = body(Term::free_var(&parameter));
+    let body = body(Lowered::free_var(&parameter));
 
-    Term::func([(parameter, Term::type_ground())], body)
+    Lowered::func([(parameter, Lowered::type_ground())], body)
 }
 
 /// A unit that declares the formers `Option` and `State`, the one-parameter concepts `Show` and `Named`, whose parameter is implicit, the two-parameter concept `Lift`, and the concept `Lawful`, over a type and a dictionary it takes, with `definitions` bound beside them.
 struct Unit {
-    definitions: BTreeMap<Global, Term>,
+    definitions: BTreeMap<Global, Lowered>,
 }
 
 impl Unit {
-    fn with(definitions: impl IntoIterator<Item = (&'static str, Term)>) -> Self {
+    fn with(definitions: impl IntoIterator<Item = (&'static str, Lowered)>) -> Self {
         Self {
             definitions: definitions
                 .into_iter()
@@ -47,16 +47,16 @@ impl Unit {
     }
 
     /// The key the witness declared at `type_` is spelled at.
-    fn key(&self, type_: &Term) -> Option<(Global, WitnessKey)> {
+    fn key(&self, type_: &Lowered) -> Option<(Global, WitnessKey)> {
         let written = |name: &Global| match self.definitions.get(name) {
-            Some(body) => Written::Defined(body.clone()),
+            Some(body) => KeyedAs::Defined(body.clone()),
             None if ["Option", "State", "Show", "Named", "Lift", "Lawful"]
                 .map(named)
                 .contains(name) =>
             {
-                Written::Former
+                KeyedAs::Former
             }
-            None => Written::Opaque,
+            None => KeyedAs::Opaque,
         };
         let marks = |name: &Global| match name {
             name if *name == named("Show") => Some(vec![Plicity::Explicit]),
@@ -74,8 +74,8 @@ impl Unit {
     }
 
     /// The head a `Show` witness of `parameter` is spelled at.
-    fn head(&self, parameter: Term) -> Option<HeadKey> {
-        let (concept, key) = self.key(&Term::apply(mention("Show"), [parameter]))?;
+    fn head(&self, parameter: Lowered) -> Option<HeadKey> {
+        let (concept, key) = self.key(&Lowered::apply(mention("Show"), [parameter]))?;
         assert_eq!(concept, named("Show"));
         let [head] = key.heads() else {
             panic!("one parameter, one head");
@@ -95,12 +95,15 @@ fn a_former_spells_its_own_name_applied_or_not() {
 
     assert_eq!(unit.head(mention("Option")), nominal("Option"));
     assert_eq!(
-        unit.head(Term::apply(mention("Option"), [nat()])),
+        unit.head(Lowered::apply(mention("Option"), [nat()])),
         nominal("Option")
     );
     // A family that takes its indices in a call of their own.
     assert_eq!(
-        unit.head(Term::apply(Term::apply(mention("State"), [nat()]), [nat()])),
+        unit.head(Lowered::apply(
+            Lowered::apply(mention("State"), [nat()]),
+            [nat()]
+        )),
         nominal("State")
     );
 }
@@ -108,7 +111,7 @@ fn a_former_spells_its_own_name_applied_or_not() {
 #[test]
 fn a_type_written_out_spells_itself() {
     let unit = Unit::with([]);
-    let pair = Term::tuple_type([
+    let pair = Lowered::tuple_type([
         (Free::local(0, None), nat()),
         (Free::local(1, Some("y")), nat()),
     ]);
@@ -126,23 +129,29 @@ fn a_name_for_a_type_spells_the_type() {
     let unit = Unit::with([
         ("Count", nat()),
         ("Maybe", mention("Option")),
-        ("Wrapped", function(|a| Term::apply(mention("Option"), [a]))),
-        ("Twice", function(|a| Term::apply(mention("Wrapped"), [a]))),
+        (
+            "Wrapped",
+            function(|a| Lowered::apply(mention("Option"), [a])),
+        ),
+        (
+            "Twice",
+            function(|a| Lowered::apply(mention("Wrapped"), [a])),
+        ),
     ]);
 
     assert_eq!(unit.head(mention("Count")), Some(HeadKey::Nat));
     assert_eq!(unit.head(mention("Maybe")), nominal("Option"));
     assert_eq!(
-        unit.head(Term::apply(mention("Maybe"), [nat()])),
+        unit.head(Lowered::apply(mention("Maybe"), [nat()])),
         nominal("Option")
     );
     assert_eq!(unit.head(mention("Wrapped")), nominal("Option"));
     assert_eq!(
-        unit.head(Term::apply(mention("Wrapped"), [nat()])),
+        unit.head(Lowered::apply(mention("Wrapped"), [nat()])),
         nominal("Option")
     );
     assert_eq!(
-        unit.head(Term::apply(mention("Twice"), [nat()])),
+        unit.head(Lowered::apply(mention("Twice"), [nat()])),
         nominal("Option")
     );
 }
@@ -151,17 +160,23 @@ fn a_name_for_a_type_spells_the_type() {
 #[test]
 fn a_function_spells_the_former_its_body_applies() {
     let unit = Unit::with([
-        ("Wrapped", function(|a| Term::apply(mention("Option"), [a]))),
-        ("Twice", function(|a| Term::apply(mention("Wrapped"), [a]))),
+        (
+            "Wrapped",
+            function(|a| Lowered::apply(mention("Option"), [a])),
+        ),
+        (
+            "Twice",
+            function(|a| Lowered::apply(mention("Wrapped"), [a])),
+        ),
     ]);
 
     assert_eq!(
-        unit.head(function(|a| Term::apply(mention("State"), [nat(), a]))),
+        unit.head(function(|a| Lowered::apply(mention("State"), [nat(), a]))),
         nominal("State")
     );
     assert_eq!(unit.head(mention("Twice")), None);
     assert_eq!(
-        unit.head(function(|a| Term::apply(mention("Wrapped"), [a]))),
+        unit.head(function(|a| Lowered::apply(mention("Wrapped"), [a]))),
         None
     );
 }
@@ -172,24 +187,24 @@ fn what_computes_or_names_nothing_declared_spells_no_head() {
 
     assert_eq!(unit.head(mention("Unknown")), None);
     assert_eq!(unit.head(mention("Looping")), None);
-    assert_eq!(unit.head(Term::free_var(&local(7, "T"))), None);
-    assert_eq!(unit.head(Term::type_ground()), None);
+    assert_eq!(unit.head(Lowered::free_var(&local(7, "T"))), None);
+    assert_eq!(unit.head(Lowered::type_ground()), None);
     assert_eq!(unit.head(function(|a| a)), None);
     // Applied to every parameter it takes, a function is its body; its own parameter is no declared type.
     assert_eq!(
-        unit.head(Term::apply(function(|_| nat()), [nat()])),
+        unit.head(Lowered::apply(function(|_| nat()), [nat()])),
         Some(HeadKey::Nat)
     );
-    assert_eq!(unit.head(Term::apply(function(|a| a), [nat()])), None);
+    assert_eq!(unit.head(Lowered::apply(function(|a| a), [nat()])), None);
 }
 
 #[test]
 fn a_signature_spells_its_concept_and_every_parameter_behind_its_premises() {
     let unit = Unit::with([("Embeds", mention("Lift"))]);
     let binder = local(0, "A");
-    let behind_premises = Term::func_type_marked(
-        [(Plicity::Implicit, binder, Term::type_ground())],
-        Term::apply(mention("Embeds"), [mention("Option"), nat()]),
+    let behind_premises = Lowered::func_type_marked(
+        [(Plicity::Implicit, binder, Lowered::type_ground())],
+        Lowered::apply(mention("Embeds"), [mention("Option"), nat()]),
     );
 
     assert_eq!(
@@ -205,7 +220,7 @@ fn a_signature_spells_its_concept_and_every_parameter_behind_its_premises() {
 #[test]
 fn a_parameter_is_spelled_under_the_mark_its_concept_declares() {
     let unit = Unit::with([]);
-    let marked = |concept: &str, mark| Term::apply_marked(mention(concept), [(mark, nat())]);
+    let marked = |concept: &str, mark| Lowered::apply_marked(mention(concept), [(mark, nat())]);
 
     assert_eq!(
         unit.key(&marked("Named", Plicity::Implicit)),
@@ -221,11 +236,11 @@ fn a_dictionary_a_concept_takes_is_no_part_of_its_key() {
     let unit = Unit::with([]);
 
     assert_eq!(
-        unit.key(&Term::apply(mention("Lawful"), [nat()])),
+        unit.key(&Lowered::apply(mention("Lawful"), [nat()])),
         Some((named("Lawful"), WitnessKey::from([HeadKey::Nat])))
     );
     assert_eq!(
-        unit.key(&Term::apply_marked(
+        unit.key(&Lowered::apply_marked(
             mention("Lawful"),
             [
                 (Plicity::Explicit, nat()),
@@ -241,10 +256,10 @@ fn a_signature_that_applies_no_concept_at_its_arity_spells_no_key() {
     let unit = Unit::with([]);
 
     assert_eq!(unit.key(&mention("Show")), None);
-    assert_eq!(unit.key(&Term::apply(mention("Option"), [nat()])), None);
-    assert_eq!(unit.key(&Term::apply(mention("Lift"), [nat()])), None);
+    assert_eq!(unit.key(&Lowered::apply(mention("Option"), [nat()])), None);
+    assert_eq!(unit.key(&Lowered::apply(mention("Lift"), [nat()])), None);
     assert_eq!(
-        unit.key(&Term::apply(mention("Show"), [Term::type_ground()])),
+        unit.key(&Lowered::apply(mention("Show"), [Lowered::type_ground()])),
         None
     );
 }

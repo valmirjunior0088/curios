@@ -8,14 +8,14 @@ use {
         proving_telescope, telescope_read, term_global, term_number, tree, value, value_variant,
         word,
     },
-    crate::{CoreText, Frame, Rendered, TupleField, TupleTypeParam, member_binder, sub},
+    crate::{CoreText, Frame, Printable, Rendered, TupleField, TupleTypeParam, member_binder, sub},
     curios_common::Plicity,
-    curios_core::{Build, Field, Proj, Subterm, Telescope, Term, Tuple, TupleType},
+    curios_core::{Field, Proj, Subterm, Telescope, Term, Tuple, TupleType},
 };
 
 /// A tuple type: each field's type, under its label where it has one a reader wrote or a later field reads.
-pub fn tuple_type_written<D: Rendered>(
-    TupleType { telescope }: TupleType,
+pub fn tuple_type_written<T: Printable, D: Rendered>(
+    TupleType { telescope }: TupleType<T>,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
     let mut fields = Vec::with_capacity(telescope.len());
@@ -37,7 +37,7 @@ pub fn tuple_type_written<D: Rendered>(
             func_params: None,
             type_,
         });
-        cursor.advance(Term::free_var(&label));
+        cursor.advance(T::free_var(&label));
     }
     frame.mint.note_tuple_labels(&labels);
 
@@ -45,7 +45,10 @@ pub fn tuple_type_written<D: Rendered>(
 }
 
 /// A tuple: each field's value; the printer writes a lone one before a comma, which no parenthesized term ends with.
-pub fn tuple_written<D: Rendered>(Tuple { fields }: Tuple, frame: Frame<'_, D>) -> crate::Term<D> {
+pub fn tuple_written<T: Printable, D: Rendered>(
+    Tuple { fields }: Tuple<T>,
+    frame: Frame<'_, D>,
+) -> crate::Term<D> {
     let fields = fields
         .into_iter()
         .map(|field| TupleField {
@@ -59,8 +62,8 @@ pub fn tuple_written<D: Rendered>(Tuple { fields }: Tuple, frame: Frame<'_, D>) 
 }
 
 /// A projection: its head, then the slot it reads, under the record it reads where it is a structure's.
-pub fn projection_written<D: Rendered>(
-    Proj { head, field }: Proj,
+pub fn projection_written<T: Printable, D: Rendered>(
+    Proj { head, field }: Proj<T>,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
     let read = |field: crate::Field<D>| {

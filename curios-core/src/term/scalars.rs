@@ -17,14 +17,13 @@ use {
     },
 };
 
-/// One node's position-independent derivations: the structural hash, the loose-index `reach`, the newest local, and the six containment flags. Computed from the node's subterm with every child's own cache already filled, so `Scalars::of` costs O(children).
+/// One node's position-independent derivations: the structural hash, the loose-index `reach`, the newest local, and the five containment flags. Computed from the node's subterm with every child's own cache already filled, so `Scalars::of` costs O(children).
 #[derive(Clone, Copy)]
 pub struct Scalars {
     pub reach: usize,
     /// The newest binder occurring free, by its index, or `None` where no local does.
     pub newest_local: Option<u64>,
     pub has_metavar: bool,
-    pub has_transient: bool,
     pub has_universe_meta: bool,
     pub has_universe_data: bool,
     pub has_universes: bool,
@@ -42,7 +41,6 @@ impl Scalars {
             reach: subterm.reach(),
             newest_local: subterm.newest_local(),
             has_metavar: subterm.has_metavar(),
-            has_transient: subterm.has_transient(),
             has_universe_meta: subterm.has_universe_meta(),
             has_universe_data: subterm.has_universe_data(),
             has_universes: subterm.has_universes(),
@@ -56,10 +54,9 @@ const FILLED: u64 = 1 << 63;
 const HAS_METAVAR: u64 = 1 << 0;
 const HAS_UNIVERSE_META: u64 = 1 << 1;
 const HAS_UNIVERSE_DATA: u64 = 1 << 2;
-const HAS_TRANSIENT: u64 = 1 << 3;
-const HAS_GROUP: u64 = 1 << 4;
-const HAS_UNIVERSES: u64 = 1 << 5;
-const REACH_SHIFT: u32 = 6;
+const HAS_GROUP: u64 = 1 << 3;
+const HAS_UNIVERSES: u64 = 1 << 4;
+const REACH_SHIFT: u32 = 5;
 const REACH_BITS: u32 = 28;
 const NEWEST_SHIFT: u32 = REACH_SHIFT + REACH_BITS;
 const NEWEST_BITS: u32 = 28;
@@ -88,7 +85,6 @@ impl ScalarCache {
                 newest => Some(newest - 1),
             },
             has_metavar: packed & HAS_METAVAR != 0,
-            has_transient: packed & HAS_TRANSIENT != 0,
             has_universe_meta: packed & HAS_UNIVERSE_META != 0,
             has_universe_data: packed & HAS_UNIVERSE_DATA != 0,
             has_universes: packed & HAS_UNIVERSES != 0,
@@ -112,9 +108,6 @@ impl ScalarCache {
         let mut packed = FILLED | (scalars.reach as u64) << REACH_SHIFT | newest << NEWEST_SHIFT;
         if scalars.has_metavar {
             packed |= HAS_METAVAR;
-        }
-        if scalars.has_transient {
-            packed |= HAS_TRANSIENT;
         }
         if scalars.has_universe_meta {
             packed |= HAS_UNIVERSE_META;

@@ -9,7 +9,7 @@ use {
         MetavarId, Nat, One, Scope, StructDecl, Telescope, Term, UniverseConstraintOrigin,
         UniverseContext, UniverseMetaId, UniverseRole, Universes, WitnessKey, WitnessOrigin,
     },
-    curios_surface::{Minted, Mints},
+    curios_surface::{Minted, Mints, embed},
     std::{collections::BTreeSet, rc::Rc},
 };
 
@@ -142,7 +142,7 @@ fn an_oracle_elaborates_a_term_that_writes_once() {
     let term = Term::intrinsic(Intrinsic::nat_add(nat(), nat()));
     let elaborate_writing = |context: &mut Context, runs: &mut usize| {
         context
-            .get_or_init_elaborated(&term, None, |context| {
+            .get_or_init_elaborated(&embed(&term), None, |context| {
                 *runs += 1;
                 let hole = context.mint_metavar();
                 context.birth_metavar(hole, Vec::new(), nat());
@@ -200,7 +200,13 @@ fn a_witness_goal_on_a_flexible_key_is_refused_inside_an_oracle_and_parks_outsid
     };
     let origin = Term::hole(slot);
     let pose = |context: &mut Context| {
-        resolve_witness_goal(context, slot, &Term::hole(key), provenance.clone(), &origin)
+        resolve_witness_goal(
+            context,
+            slot,
+            &Term::hole(key),
+            provenance.clone(),
+            &embed(&origin),
+        )
     };
 
     let inside = context.asking(|context| (pose(context).is_err(), context.declined_to_park()));
@@ -265,7 +271,7 @@ fn a_witness_whose_bound_waits_is_declined_inside_an_oracle_and_parks_outside_it
     let goal = shown(list(Term::hole(blank)));
     let found = |context: &mut Context| {
         matches!(
-            resolve_witness(context, &goal, &goal),
+            resolve_witness(context, &goal, &embed(&goal)),
             Ok(Resolution::Solved(_))
         )
     };
@@ -392,7 +398,7 @@ fn an_elaboration_is_remembered_by_the_reduction_it_ran_under() {
     let written = Term::intrinsic(Intrinsic::NatMul(nat(), nat()));
     let elaborate_pure = |context: &mut Context, runs: &mut usize| {
         context
-            .get_or_init_elaborated(&kept, None, |_| {
+            .get_or_init_elaborated(&embed(&kept), None, |_| {
                 *runs += 1;
                 Ok::<_, ()>((kept.clone(), Term::type_ground()))
             })
@@ -400,7 +406,7 @@ fn an_elaboration_is_remembered_by_the_reduction_it_ran_under() {
     };
     let elaborate_writing = |context: &mut Context, runs: &mut usize| {
         context
-            .get_or_init_elaborated(&written, None, |context| {
+            .get_or_init_elaborated(&embed(&written), None, |context| {
                 *runs += 1;
                 let hole = context.mint_metavar();
                 context.birth_metavar(hole, Vec::new(), nat());

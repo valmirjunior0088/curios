@@ -2,7 +2,7 @@
 //!
 //! **What a report leaves out for elaboration to fill is settled by the procedure that fills it, where the reader stands.** A witness has no spelling, so a report leaves one out exactly where resolution, run where the reader stands, answers with a dictionary that converts with it, and declines the term elsewhere. The answer is resolution's own ([`resolve_witness`]), under the binders the term opens, the equations of the arms it enters, and the definitions as they elaborated: a model of it beside the printer would be a second statement held to the first by nothing. A proof has a spelling, but not always one that reads back: the procedure that proves a bound writes its proof over the bound's reduct, the definitions it opened included. So a hidden member whose type is a proposition is left out exactly where what fills an omitted one, run where the reader stands, proves it ([`Writing::filled_again`]); the proof it gives converts with the term's, a proposition being proof-irrelevant. Why is `documentation/design/tooling/a-diagnostic-spells-what-its-reader-can-write.md`.
 //!
-//! **The term is walked closed**, as `curios-core`'s marking walk walks one: no scope is opened and closed again, the variables standing for the binders entered are kept, and what is asked is instantiated at them. A node nothing in changed comes back as it was, so a term keeps its sharing. A binder is entered into the context at its type, under its mark, so a `use` one joins the witness scope; an arm is entered with the equations elaboration typed it under; a local `let` is entered at its definition. A scope the walk crosses with no type for its binders leaves a question about them unanswered, and an arm whose equations it could not install leaves every witness under it as it stands.
+//! **The term is walked closed**, as `curios-core`'s marking walk walks one: no scope is opened and closed again, the variables standing for the binders entered are kept, and what is asked is instantiated at them. What a term with no loose index is written as is kept for the witness scope it was written in, so what is written shares as the term does. A binder is entered into the context at its type, under its mark, so a `use` one joins the witness scope; an arm is entered with the equations elaboration typed it under; a local `let` is entered at its definition. A scope the walk crosses with no type for its binders leaves a question about them unanswered, and an arm whose equations it could not install leaves every witness under it as it stands.
 //!
 //! **A question leaves the elaborator as it found it**: it runs as an oracle, so nothing parks, and every solution it lands is rolled back. What it needs of an unfinished declaration and what it asks of the declarations around it are set aside by [`written`]'s callers ([`Context::reporting`]).
 
@@ -15,23 +15,24 @@ use {
     },
     curios_common::{Plicity, recurse},
     curios_core::{
-        Apply, Argument, Arity, Atom, Bound, Build, CalleeId, Carrier, Cases, Entry, Field,
-        FieldLabel, Free, Func, FuncType, Global, InductArm, InductType, Infix, Instance,
-        Intrinsic, Let, LetBinding, Match, Mention, Method, Nat, Operand, Proj, Rec, Scope, Struct,
-        StructType, Subterm, Telescope, Term, Transient, Traverse, TupleType, Two, Visit,
-        WitnessOrigin, WrittenAt, WrittenField, WrittenProj, method_labels,
+        Apply, Argument, Arity, Atom, Bound, Build, CalleeId, Carrier, Cases, Entry, Field, Free,
+        Func, FuncType, Global, InductArm, InductType, Instance, Intrinsic, Let, LetBinding, Match,
+        Mention, MetavarSpine, Nat, Operand, Proj, Rec, Scope, Struct, StructType, Subterm,
+        Telescope, Term, Traverse, TupleType, Two, Var, Variant, Visit, Visitor, WitnessOrigin,
+        method_labels,
     },
     curios_num::Binary,
+    curios_surface::{
+        FieldLabel, Lowered, Method, Transient, WrittenAt, WrittenField, WrittenProj, embed,
+    },
     std::{
-        cell::RefCell,
-        collections::{HashMap, VecDeque},
+        collections::HashMap,
         hash::{Hash, Hasher},
-        rc::Rc,
     },
 };
 
 /// `term` as a program writes it for a reader standing in the frames the context stands in: see the module documentation. Infallible: a question that cannot be answered leaves its witness as it stands.
-pub fn written(context: &mut Context, term: &Term) -> Term {
+pub fn written(context: &mut Context, term: &Term) -> Lowered {
     Writing {
         entered: Vec::new(),
         layers: vec![HashMap::new()],
@@ -41,17 +42,17 @@ pub fn written(context: &mut Context, term: &Term) -> Term {
 }
 
 /// A node the walk wrote, told apart by its address and holding the node, so the address is the node's for as long as the memo keys by it: the walk opens binders and drops what it made, and a node met later could take a freed one's address and be answered with what another was written as.
-struct Node(Term);
+struct Addressed(Term);
 
-impl PartialEq for Node {
+impl PartialEq for Addressed {
     fn eq(&self, other: &Self) -> bool {
         self.0.identity() == other.0.identity()
     }
 }
 
-impl Eq for Node {}
+impl Eq for Addressed {}
 
-impl Hash for Node {
+impl Hash for Addressed {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.0.identity().hash(state);
     }
@@ -62,45 +63,46 @@ struct Writing {
     /// The terms standing for the binders entered, outermost first: a loose index `k` names the `k`th from the end.
     entered: Vec<Term>,
     /// What a term with no loose index was written as, by node: one table for each witness scope the walk stands in, since a `use` binder or an arm's equation changes what resolution answers and nothing else the walk enters does.
-    layers: Vec<HashMap<Node, Term>>,
+    layers: Vec<HashMap<Addressed, Lowered>>,
     /// How many arms the walk stands in whose equations it could not install: a witness under one is left as it stands.
     unrefined: usize,
 }
 
 impl Writing {
-    fn term(&mut self, context: &mut Context, term: &Term) -> Term {
+    fn term(&mut self, context: &mut Context, term: &Term) -> Lowered {
         if matches!(
             &**term,
             Subterm::Var(_) | Subterm::Instance(_) | Subterm::Sort(_)
         ) {
-            return term.clone();
+            return embed(term);
         }
         let closed = term.closed();
-        if closed && let Some(written) = self.layer().get(&Node(term.clone())) {
+        if closed && let Some(written) = self.layer().get(&Addressed(term.clone())) {
             return written.clone();
         }
 
         let written = recurse(|| self.node(context, term));
         if closed {
-            self.layer_mut().insert(Node(term.clone()), written.clone());
+            self.layer_mut()
+                .insert(Addressed(term.clone()), written.clone());
         }
 
         written
     }
 
-    fn layer(&self) -> &HashMap<Node, Term> {
+    fn layer(&self) -> &HashMap<Addressed, Lowered> {
         self.layers
             .last()
             .expect("the walk stands in a witness scope")
     }
 
-    fn layer_mut(&mut self) -> &mut HashMap<Node, Term> {
+    fn layer_mut(&mut self) -> &mut HashMap<Addressed, Lowered> {
         self.layers
             .last_mut()
             .expect("the walk stands in a witness scope")
     }
 
-    fn node(&mut self, context: &mut Context, term: &Term) -> Term {
+    fn node(&mut self, context: &mut Context, term: &Term) -> Lowered {
         match &**term {
             Subterm::FuncType(FuncType { telescope }) => {
                 let telescope =
@@ -177,13 +179,13 @@ impl Writing {
                 match label {
                     Some(text) => rebuilt(
                         term,
-                        Subterm::Transient(Transient::Proj(WrittenProj {
+                        Transient::Proj(WrittenProj {
                             head,
                             field: WrittenField::Label(FieldLabel {
                                 text,
                                 at: WrittenAt::default(),
                             }),
-                        })),
+                        }),
                     ),
                     None => rebuilt(
                         term,
@@ -200,14 +202,21 @@ impl Writing {
                     .map(|declaration| declaration.arity().marks())
                     .unwrap_or_default();
                 let callee = CalleeId::Function(Mention::Declaration(induct_type.name));
-                let mut written = induct_type.clone();
-                written.params = self.marked(context, &induct_type.params, &marks, &callee);
-                written.indices = induct_type
+                let params = self.marked(context, &induct_type.params, &marks, &callee);
+                let indices = induct_type
                     .indices
                     .iter()
                     .map(|index| self.term(context, index))
                     .collect();
-                rebuilt(term, Subterm::InductType(written))
+                rebuilt(
+                    term,
+                    Subterm::InductType(InductType {
+                        name: induct_type.name,
+                        universes: induct_type.universes.clone(),
+                        params,
+                        indices,
+                    }),
+                )
             }
             Subterm::StructType(struct_type) => {
                 let marks = context
@@ -215,9 +224,15 @@ impl Writing {
                     .map(|declaration| declaration.arity.marks())
                     .unwrap_or_default();
                 let callee = CalleeId::Function(Mention::Declaration(struct_type.name));
-                let mut written = struct_type.clone();
-                written.params = self.marked(context, &struct_type.params, &marks, &callee);
-                rebuilt(term, Subterm::StructType(written))
+                let params = self.marked(context, &struct_type.params, &marks, &callee);
+                rebuilt(
+                    term,
+                    Subterm::StructType(StructType {
+                        name: struct_type.name,
+                        universes: struct_type.universes.clone(),
+                        params,
+                    }),
+                )
             }
             Subterm::Variant(variant) => {
                 // A constructor is called by its family's parameters, every one hidden, then its payload: one mark for each, in that order.
@@ -252,11 +267,22 @@ impl Writing {
                             .ok()?;
                         Some(payload.open(&params.iter().collect::<Vec<_>>()))
                     });
-                let mut written = variant.clone();
-                written.params = self.marked(context, &variant.params, leading, &callee);
-                written.payload =
-                    self.held_or_marked(context, &variant.payload, payload, &filled, &callee);
-                rebuilt(term, Subterm::Variant(written))
+                rebuilt(
+                    term,
+                    Subterm::Variant(Variant {
+                        name: variant.name,
+                        universes: variant.universes.clone(),
+                        params: self.marked(context, &variant.params, leading, &callee),
+                        tag: variant.tag.clone(),
+                        payload: self.held_or_marked(
+                            context,
+                            &variant.payload,
+                            payload,
+                            &filled,
+                            &callee,
+                        ),
+                    }),
+                )
             }
             Subterm::Struct(literal) => {
                 let (parameters, fields) = context
@@ -279,15 +305,21 @@ impl Writing {
                             .ok()?;
                         Some(arity.open(&params.iter().collect::<Vec<_>>()))
                     });
-                let mut written = literal.clone();
-                written.params = self.marked(context, &literal.params, &parameters, &callee);
-                written.fields =
-                    self.held_or_marked(context, &literal.fields, &fields, &filled, &callee);
-                rebuilt(term, Subterm::Struct(written))
-            }
-            // A match as it is written has arms whose equations are not compiled yet: what is under them is left as it stands.
-            Subterm::Transient(Transient::Matrix(_)) => {
-                self.unrefined(|writing| writing.children(context, term, &[]))
+                rebuilt(
+                    term,
+                    Subterm::Struct(Struct {
+                        name: literal.name,
+                        universes: literal.universes.clone(),
+                        params: self.marked(context, &literal.params, &parameters, &callee),
+                        fields: self.held_or_marked(
+                            context,
+                            &literal.fields,
+                            &fields,
+                            &filled,
+                            &callee,
+                        ),
+                    }),
+                )
             }
             Subterm::Intrinsic(intrinsic) => {
                 let held = self
@@ -309,7 +341,7 @@ impl Writing {
         members: &[Term],
         marks: &[Plicity],
         callee: &CalleeId,
-    ) -> Vec<Term> {
+    ) -> Vec<Lowered> {
         members
             .iter()
             .enumerate()
@@ -328,7 +360,7 @@ impl Writing {
         marks: &[Plicity],
         filled: &[bool],
         callee: &CalleeId,
-    ) -> Vec<Term> {
+    ) -> Vec<Lowered> {
         members
             .iter()
             .enumerate()
@@ -383,12 +415,12 @@ impl Writing {
     }
 
     /// `witness`, standing at a `use` position under the binders entered, as a program writes it there: the open slot elaboration would mint for it, where resolution answers with it, and itself walked otherwise.
-    fn witness(&mut self, context: &mut Context, witness: &Term, callee: CalleeId) -> Term {
+    fn witness(&mut self, context: &mut Context, witness: &Term, callee: CalleeId) -> Lowered {
         match self.restored(context, witness) {
-            true => context.open_witness_slot(WitnessOrigin {
+            true => embed(&context.open_witness_slot(WitnessOrigin {
                 func: callee,
                 role: None,
-            }),
+            })),
             false => self.term(context, witness),
         }
     }
@@ -404,7 +436,8 @@ impl Writing {
             return false;
         };
 
-        context.asking(|context| match resolve_witness(context, &goal, &opened) {
+        let origin = embed(&opened);
+        context.asking(|context| match resolve_witness(context, &goal, &origin) {
             Ok(Resolution::Solved(answer)) => {
                 let answer = zonk_solved_term_metas(context, &answer);
                 matches!(
@@ -424,7 +457,7 @@ impl Writing {
         concept: Global,
         index: usize,
         arguments: Option<&[Argument]>,
-    ) -> Option<Term> {
+    ) -> Option<Lowered> {
         let Global::Authored(path) = concept else {
             return None;
         };
@@ -455,11 +488,7 @@ impl Writing {
             let left = self.term(context, &left.term);
             let right = self.term(context, &right.term);
 
-            return Some(Term::from(Subterm::Transient(Transient::Infix(Infix {
-                op,
-                left,
-                right,
-            }))));
+            return Some(Lowered::infix(op, left, right));
         }
 
         // A method's call takes the concept's parameters, then the witness, then — where it takes the method's own in its one group — the method's.
@@ -481,10 +510,10 @@ impl Writing {
             field: method.field.clone(),
         };
         let witness = match restored {
-            true => context.open_witness_slot(WitnessOrigin {
+            true => embed(&context.open_witness_slot(WitnessOrigin {
                 func: callee.clone(),
                 role: None,
-            }),
+            })),
             false => self.term(context, dictionary),
         };
         // Each parameter is written as any argument is: it was read off the dictionary's type, which may hold what a reader writes otherwise, a method's projection among it.
@@ -547,7 +576,7 @@ impl Writing {
             }
             _ => leading,
         };
-        let reference = Term::from(Subterm::Transient(Transient::Method(method)));
+        let reference = Lowered::from(Transient::Method(method));
         let own = arguments.map(|arguments| {
             arguments
                 .iter()
@@ -603,12 +632,12 @@ impl Writing {
     }
 
     /// A telescope's entries entered in order, each type walked and its binder entered into the context at that type under its mark, and `payload` walked under every binder.
-    fn telescope<B: Bound>(
+    fn telescope<B: Bound, C: Bound<Lowered>>(
         &mut self,
         context: &mut Context,
         telescope: &Telescope<B>,
-        payload: &mut dyn FnMut(&mut Self, &mut Context, &B) -> B,
-    ) -> Telescope<B> {
+        payload: &mut dyn FnMut(&mut Self, &mut Context, &B) -> C,
+    ) -> Telescope<C, Lowered> {
         match telescope {
             Telescope::Done(body) => Telescope::Done(Box::new(payload(self, context, body))),
             Telescope::Cons(mark, type_, rest, ..) => {
@@ -637,7 +666,7 @@ impl Writing {
     }
 
     /// A `let`: each binding walked under the bindings before it and entered at its definition, and the tail walked under all of them.
-    fn let_(&mut self, context: &mut Context, term: &Term, block: &Let) -> Term {
+    fn let_(&mut self, context: &mut Context, term: &Term, block: &Let) -> Lowered {
         let (bindings, tail) = (block.bindings(), block.tail());
         let before = self.entered.len();
 
@@ -667,7 +696,7 @@ impl Writing {
     }
 
     /// A recursive group: each member's type and body, and the tail, walked under the members, each standing for itself. A member names its group, which here still stands under the binders entered, so the members a question is put over are the group's as it stands there.
-    fn rec(&mut self, context: &mut Context, term: &Term, block: &Rec) -> Term {
+    fn rec(&mut self, context: &mut Context, term: &Term, block: &Rec) -> Lowered {
         let (group, tail) = (block.group(), block.tail());
         let members = self.instantiated(group).members();
         let before = self.entered.len();
@@ -685,7 +714,7 @@ impl Writing {
         context: &mut Context,
         term: &Term,
         Match { head, goal, cases }: &Match,
-    ) -> Term {
+    ) -> Lowered {
         let walked_head = self.term(context, head);
         let goal = self.term(context, goal);
         let opened = self.instantiated(head);
@@ -742,7 +771,7 @@ impl Writing {
     }
 
     /// An arm that binds nothing, walked in a frame where `head` is `value`.
-    fn case(&mut self, context: &mut Context, head: &Term, value: &Term, body: &Term) -> Term {
+    fn case(&mut self, context: &mut Context, head: &Term, value: &Term, body: &Term) -> Lowered {
         context.with_frame(|context| match enter_case(context, head, value) {
             true => {
                 self.layers.push(HashMap::new());
@@ -755,7 +784,7 @@ impl Writing {
     }
 
     /// `body`, under an arm whose equations were not installed.
-    fn unrefined_term(&mut self, context: &mut Context, body: &Term) -> Term {
+    fn unrefined_term(&mut self, context: &mut Context, body: &Term) -> Lowered {
         self.unrefined(|writing| writing.term(context, body))
     }
 
@@ -777,7 +806,7 @@ impl Writing {
         head: &Term,
         tag: &Atom,
         arm: &InductArm,
-    ) -> InductArm {
+    ) -> InductArm<Lowered> {
         let plicities = arm.plicities().to_vec();
         let before = self.entered.len();
 
@@ -809,7 +838,12 @@ impl Writing {
     }
 
     /// A free-monoid case split's two arms, each refined to its case, as elaboration typed them.
-    fn carrier(&mut self, context: &mut Context, head: &Term, carrier: &Carrier) -> Carrier {
+    fn carrier(
+        &mut self,
+        context: &mut Context,
+        head: &Term,
+        carrier: &Carrier,
+    ) -> Carrier<Lowered> {
         match carrier {
             Carrier::Nat {
                 empty_case,
@@ -910,7 +944,7 @@ impl Writing {
         (atom_type, sequence, empty): (&Term, &Term, &Term),
         cons: impl FnOnce(&Term, &Term) -> Term,
         (empty_case, cons_case): (&Term, &Scope<Two>),
-    ) -> (Term, Scope<Two>) {
+    ) -> (Lowered, Scope<Two, Lowered>) {
         let empty_case = self.case(context, head, empty, empty_case);
         let cons_case = context.with_frame(|context| {
             let atom = context.fresh(cons_case.first_hint());
@@ -933,7 +967,7 @@ impl Writing {
         value: &Term,
         binders: &[Term],
         arm: &Scope<A>,
-    ) -> Scope<A> {
+    ) -> Scope<A, Lowered> {
         let before = self.entered.len();
         self.entered.extend(binders.iter().rev().cloned());
         let refined = enter_case(context, head, value);
@@ -997,50 +1031,17 @@ impl Writing {
             .collect()
     }
 
-    /// A node of no rule of its own: each child term walked where it stands, under a variable of no type for every binder between the node and it, and the node rebuilt over what came back where a child changed. Each child at a position `held` names is left as a held place instead ([`held`]): the proof an intrinsic holds, which elaboration proves again there, and a type operand it infers again.
-    fn children(&mut self, context: &mut Context, term: &Term, held_at: &[usize]) -> Term {
-        let found = Rc::new(RefCell::new(Vec::new()));
-        let sink = Rc::clone(&found);
-        let mut collect = Visit::rewriting(
-            |_, _| None,
-            Box::new(move |depth, child| {
-                sink.borrow_mut().push((depth, child.clone()));
-                Some(child.clone())
-            }),
-        );
-        let _: Subterm = (**term).traverse(&mut collect);
-        let children = found.take();
+    /// A node of no rule of its own: each child term walked where it stands, under a variable of no type for every binder between the node and it, and the node rebuilt over what came back. Each child at a position `held_at` names is left as a held place instead ([`held`]): the proof an intrinsic holds, which elaboration proves again there, and a type operand it infers again.
+    fn children(&mut self, context: &mut Context, term: &Term, held_at: &[usize]) -> Lowered {
+        let mut children = Children {
+            writing: self,
+            context,
+            held_at,
+            met: 0,
+            depth: 0,
+        };
 
-        let before = self.entered.len();
-        let mut walked = VecDeque::with_capacity(children.len());
-        let mut changed = false;
-        for (slot, (depth, child)) in children.iter().enumerate() {
-            if held_at.contains(&slot) {
-                changed = true;
-                walked.push_back(held(context));
-                continue;
-            }
-            for _ in 0..*depth {
-                let binder = context.fresh(None);
-                self.entered.push(Term::free_var(&binder));
-            }
-            let written = self.term(context, child);
-            self.entered.truncate(before);
-
-            changed |= written.identity() != child.identity();
-            walked.push_back(written);
-        }
-        if !changed {
-            return term.clone();
-        }
-
-        let walked = Rc::new(RefCell::new(walked));
-        let mut rebuild = Visit::rewriting(
-            |_, _| None,
-            Box::new(move |_, _| walked.borrow_mut().pop_front()),
-        );
-
-        rebuilt(term, (**term).traverse(&mut rebuild))
+        rebuilt(term, (**term).traverse(&mut children))
     }
 
     /// `value` as it stands under the binders entered.
@@ -1072,6 +1073,53 @@ impl Writing {
             .collect::<Vec<_>>();
 
         opened.capture(&labels)
+    }
+}
+
+/// The walk [`Writing::children`] makes of a node: each term the node holds written where it stands, counted in the order the node holds them.
+struct Children<'w, 's> {
+    writing: &'w mut Writing,
+    context: &'w mut Context<'s>,
+    held_at: &'w [usize],
+    /// How many of the node's terms the walk has met.
+    met: usize,
+    /// How many binders stand between the node and the term the walk is at.
+    depth: usize,
+}
+
+impl Visitor<Term, Lowered> for Children<'_, '_> {
+    fn term(&mut self, child: &Term) -> Lowered {
+        let slot = self.met;
+        self.met += 1;
+        if self.held_at.contains(&slot) {
+            return held(self.context);
+        }
+        let before = self.writing.entered.len();
+        for _ in 0..self.depth {
+            let binder = self.context.fresh(None);
+            self.writing.entered.push(Term::free_var(&binder));
+        }
+        let written = self.writing.term(self.context, child);
+        self.writing.entered.truncate(before);
+
+        written
+    }
+
+    /// A variable is a node [`Visitor::term`] answers for like any other.
+    fn var(&mut self, _: &Var) -> Option<Subterm<Lowered>> {
+        None
+    }
+
+    fn spine(&mut self, spine: &MetavarSpine) -> MetavarSpine<Lowered> {
+        spine.walked(|entry| self.term(entry))
+    }
+
+    fn enter_scope(&mut self, amount: usize) {
+        self.depth += amount;
+    }
+
+    fn leave_scope(&mut self, amount: usize) {
+        self.depth -= amount;
     }
 }
 
@@ -1271,8 +1319,8 @@ fn determined<B: Bound>(
 }
 
 /// A place held for elaboration to fill, as `@_` holds one: the hole it lowers to.
-fn held(context: &mut Context) -> Term {
-    Term::hole(context.mint_metavar())
+fn held(context: &mut Context) -> Lowered {
+    Lowered::hole(context.mint_metavar())
 }
 
 /// `members` beside the marks their slots take, a member past the marks plain.
@@ -1366,14 +1414,14 @@ fn callee_of(head: &Term) -> CalleeId {
 }
 
 /// `head` applied to `arguments`.
-fn applied(head: Term, arguments: Vec<Argument>) -> Term {
-    Term::from(Subterm::Apply(Apply { head, arguments }))
+fn applied(head: Lowered, arguments: Vec<Argument<Lowered>>) -> Lowered {
+    Lowered::from(Subterm::Apply(Apply { head, arguments }))
 }
 
-/// `inner` at the place `term` stood.
-fn rebuilt(term: &Term, inner: Subterm) -> Term {
+/// `node` at the place `term` stood.
+fn rebuilt(term: &Term, node: impl Into<Lowered>) -> Lowered {
     match term.extent() {
-        Some(extent) => Term::placed(extent, inner),
-        None => Term::from(inner),
+        Some(extent) => Lowered::placed(extent, node),
+        None => node.into(),
     }
 }

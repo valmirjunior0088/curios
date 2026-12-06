@@ -8,6 +8,7 @@ use {
         Atom, Build, Cases, Free, InductArm, InductDecl, Many, Match, Scope, Subterm, Telescope,
         Term, UniverseContext,
     },
+    curios_surface::embed,
 };
 
 #[test]
@@ -24,7 +25,7 @@ fn inductive_match_default_relaxes_coverage() {
         nat_lit(99),
     );
 
-    let (_, type_) = elaborate(&mut context, &term, Mode::Infer).unwrap();
+    let (_, type_) = elaborate(&mut context, &embed(&term), Mode::Infer).unwrap();
     assert_eq!(type_, nat());
 }
 
@@ -41,7 +42,7 @@ fn inductive_match_missing_arm_without_default_is_rejected() {
         [("none", Vec::<Free>::new(), nat_lit(0))],
     );
 
-    assert!(elaborate(&mut context, &term, Mode::Infer).is_err());
+    assert!(elaborate(&mut context, &embed(&term), Mode::Infer).is_err());
 }
 
 // induct Tagged : Type | tag(@n : Nat, x : Nat) end — a hidden payload ahead of a plain one, the least telescope an arm's binders are aligned against.
@@ -119,14 +120,14 @@ fn an_arm_leaves_a_hidden_payload_out() {
     let x = context.fresh(Some("x"));
     let term = match_tagged(&[(Plicity::Explicit, &x)], Term::free_var(&x));
 
-    let (elaborated, type_) = elaborate(&mut context, &term, Mode::Infer).unwrap();
+    let (elaborated, type_) = elaborate(&mut context, &embed(&term), Mode::Infer).unwrap();
     assert_eq!(type_, nat());
     assert_eq!(
         arm_marks(&elaborated),
         [Plicity::Implicit, Plicity::Explicit]
     );
 
-    let (again, _) = elaborate(&mut context, &elaborated, Mode::Infer).unwrap();
+    let (again, _) = elaborate(&mut context, &embed(&elaborated), Mode::Infer).unwrap();
     assert_eq!(again, elaborated);
 }
 
@@ -142,7 +143,7 @@ fn an_arm_names_a_hidden_payload_under_its_mark() {
         Term::free_var(&n),
     );
 
-    let (elaborated, type_) = elaborate(&mut context, &term, Mode::Infer).unwrap();
+    let (elaborated, type_) = elaborate(&mut context, &embed(&term), Mode::Infer).unwrap();
     assert_eq!(type_, nat());
     assert_eq!(
         arm_marks(&elaborated),
@@ -159,7 +160,7 @@ fn an_arm_that_misaligns_is_refused_as_a_lambda_is() {
     let x = context.fresh(Some("x"));
     let mut refusal = |binders: &[(Plicity, &Free)]| {
         let term = match_tagged(binders, nat_lit(0));
-        elaborate(&mut context, &term, Mode::Infer).unwrap_err()
+        elaborate(&mut context, &embed(&term), Mode::Infer).unwrap_err()
     };
 
     assert!(matches!(
@@ -267,6 +268,6 @@ fn inductive_match_default_is_allowed_on_an_indexed_family() {
     })
     .into();
 
-    let (_, type_) = elaborate(&mut context, &term, Mode::Infer).unwrap();
+    let (_, type_) = elaborate(&mut context, &embed(&term), Mode::Infer).unwrap();
     assert_eq!(type_, nat());
 }

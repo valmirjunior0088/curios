@@ -11,6 +11,7 @@ use {
     super::{HeldRecord, Key, LoweredDeclaration, PreparedText, Records},
     curios_abi::ForeignStore,
     curios_common::{Ordered, Persistent, Qualifier, Sorted},
+    curios_surface::Lowered,
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         rc::Rc,
@@ -44,7 +45,7 @@ pub struct Revision {
 
 /// A unit lowered over a baseline, as a version of the baseline's ([`revise`]).
 pub struct Revised {
-    pub items: curios_core::Items,
+    pub items: curios_core::Items<Lowered>,
     pub records: Records,
     pub places: curios_core::Places,
     pub declarations: curios_core::Declarations,
@@ -60,7 +61,7 @@ pub fn revise(
     baseline: &PreparedText,
     steps: &[Step],
     records: &[HeldRecord],
-    made: &[curios_core::Item],
+    made: &[curios_core::Item<Lowered>],
     gone: &[Gone<'_>],
 ) -> Revised {
     let ends = steps
@@ -310,7 +311,7 @@ impl Bodies {
     /// The `foreign` rows of the declarations this index holds, in the order they stand, `items` being the unit's: each one lowered now from `made`, every other from `kept`, a row being registered under the name its declaration binds.
     pub(super) fn foreign_rows(
         &self,
-        items: &curios_core::Items,
+        items: &curios_core::Items<Lowered>,
         made: &ForeignStore,
         kept: &ForeignStore,
     ) -> ForeignStore {
@@ -366,7 +367,7 @@ impl Bodies {
 
 /// A baseline's tables at the places a version of its items holds them at, with where it holds what the baseline holds at each of its own places.
 struct Tables {
-    items: curios_core::Items,
+    items: curios_core::Items<Lowered>,
     records: Records,
     places: curios_core::Places,
     declarations: curios_core::Declarations,
@@ -433,7 +434,11 @@ impl Tables {
     }
 
     /// The tables of `items`, a version, `records` keyed by the baseline's own places, which `from` takes to the version's.
-    fn at(items: curios_core::Items, records: &Records, from: HashMap<usize, usize>) -> Self {
+    fn at(
+        items: curios_core::Items<Lowered>,
+        records: &Records,
+        from: HashMap<usize, usize>,
+    ) -> Self {
         let mut placed = Records::new();
         for (first, record) in records.iter() {
             placed.insert(position(from[&place_of(first)]), Rc::clone(record));
@@ -465,7 +470,7 @@ struct Walk<'w> {
     steps: &'w [Step],
     ends: &'w [usize],
     records: &'w [HeldRecord],
-    made: &'w [curios_core::Item],
+    made: &'w [curios_core::Item<Lowered>],
     /// The walk's items, by their place among them, that are kept items named otherwise.
     named: &'w HashSet<usize>,
     /// The baseline's declarations the walk did not keep.
@@ -474,7 +479,7 @@ struct Walk<'w> {
 
 /// A version's items, records, places, declarations and bodies, with every place an item was taken out of or replaced at and the names it held there.
 type Made = (
-    curios_core::Items,
+    curios_core::Items<Lowered>,
     Records,
     curios_core::Places,
     curios_core::Declarations,
@@ -608,7 +613,7 @@ impl Walk<'_> {
 }
 
 /// The places of the `count` items from `first` on.
-fn run(items: &curios_core::Items, first: usize, count: usize) -> Vec<usize> {
+fn run(items: &curios_core::Items<Lowered>, first: usize, count: usize) -> Vec<usize> {
     let mut places = Vec::with_capacity(count);
     let mut place = Some(first);
     for _ in 0..count {
@@ -621,7 +626,7 @@ fn run(items: &curios_core::Items, first: usize, count: usize) -> Vec<usize> {
 }
 
 /// The names the item at `place` declares.
-fn names_at(items: &curios_core::Items, place: usize) -> Vec<curios_core::Global> {
+fn names_at(items: &curios_core::Items<Lowered>, place: usize) -> Vec<curios_core::Global> {
     items.names(place)
 }
 

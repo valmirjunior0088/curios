@@ -3,13 +3,12 @@
 use {
     crate::{
         Blank, CoreForm, CoreValue, Decorated, DecoratorField, ELIDED_LITERAL_CHARACTERS,
-        FuncParam, FuncTypeParam, Literal, Minting, Name, Occurrence, Operand, Pattern,
-        ProofLiteral, Radix, Rendered, Shown, Slot, Spelling, StrLit, core_written, member_binder,
+        FuncParam, FuncTypeParam, Literal, Minting, Name, Numeral, Occurrence, Operand, Pattern,
+        Printable, ProofLiteral, Radix, Rendered, Shown, Slot, Spelling, StrLit, core_written,
+        member_binder,
     },
     curios_common::{Plicity, Qualifier, is_identifier_char, recurse},
-    curios_core::{
-        Argument, Build, Cursor, Free, Global, Intrinsic, Label, One, Scope, Subterm, Term, Two,
-    },
+    curios_core::{Argument, Cursor, Free, Global, Intrinsic, Label, One, Scope, Subterm, Two},
     curios_num::Natural,
     std::{marker::PhantomData, rc::Rc},
 };
@@ -58,18 +57,18 @@ impl<'a, D: Rendered> Frame<'a, D> {
     }
 
     /// Open a one-binder scope under a minted label.
-    pub fn open_one(&self, scope: Scope<One>) -> (Free, Term) {
+    pub fn open_one<T: Printable>(&self, scope: Scope<One, T>) -> (Free, T) {
         let only = self.label(scope.label(0));
-        let body = scope.open(&[&Term::free_var(&only)]);
+        let body = scope.open(&[&T::free_var(&only)]);
 
         (only, body)
     }
 
     /// Open a two-binder scope under minted labels.
-    pub fn open_two(&self, scope: Scope<Two>) -> ((Free, Free), Term) {
+    pub fn open_two<T: Printable>(&self, scope: Scope<Two, T>) -> ((Free, Free), T) {
         let fst = self.label(scope.label(0));
         let snd = self.label(scope.label(1));
-        let body = scope.open(&[&Term::free_var(&fst), &Term::free_var(&snd)]);
+        let body = scope.open(&[&T::free_var(&fst), &T::free_var(&snd)]);
 
         ((fst, snd), body)
     }
@@ -104,7 +103,7 @@ impl<'a, D: Rendered> Frame<'a, D> {
 /// **And the one place a render is bounded.** A term is a graph and its print is that graph's tree: a type sixty lines of `let` built, each naming the one before it twice, has sixty-one nodes and a print no report survives writing. So a report builds a bounded number of children, the bound its [`Minting`] sets, and shows what is left as `…`: an elided report is still a report. Curios/Core a reader reads back is written whole, as Curios/Core's own tree ([`Spelling::written_whole`](crate::Spelling::written_whole)), which has no `…` to write: an elided text reads back as no term. The shown tree a rename's dry run builds for it elides nothing either, so the two meet the same binders.
 ///
 /// **And the one place a node met again is named**, under [`Spelling::with_sharing`]: its first occurrence under `#{share = k}` and each later one as `#{shared = k} _`, which is not descended into ([`Occurrence`]).
-pub fn sub<D: Rendered>(term: Term, frame: Frame<'_, D>) -> crate::Term<D> {
+pub fn sub<T: Printable, D: Rendered>(term: T, frame: Frame<'_, D>) -> crate::Term<D> {
     if let Some(leave) = D::leave()
         && !frame.spelling.writes_whole()
         && frame.mint.elides(&term)
@@ -186,11 +185,11 @@ pub fn word<D: Rendered>(text: impl Into<String>) -> crate::Term<D> {
 
 /// The unsigned numeral nobody wrote that spells `magnitude`, at its natural width.
 pub fn numeral<D: Rendered>(magnitude: impl Into<Natural>) -> crate::Term<D> {
-    written_numeral(curios_core::Numeral::Natural(magnitude.into()))
+    written_numeral(Numeral::Natural(magnitude.into()))
 }
 
 /// The numeral nobody wrote that spells `value`, at its natural width: unsigned for a natural, and signed for an integer.
-pub fn written_numeral<D: Rendered>(value: curios_core::Numeral) -> crate::Term<D> {
+pub fn written_numeral<D: Rendered>(value: Numeral) -> crate::Term<D> {
     tree(crate::Subterm::NumLit(crate::NumLit {
         value,
         radix: Radix::Dec(0),
@@ -200,7 +199,7 @@ pub fn written_numeral<D: Rendered>(value: curios_core::Numeral) -> crate::Term<
 /// A numeral in hexadecimal, at `digits` digits.
 pub fn hexadecimal<D: Rendered>(magnitude: impl Into<Natural>, digits: usize) -> crate::Term<D> {
     tree(crate::Subterm::NumLit(crate::NumLit {
-        value: curios_core::Numeral::Natural(magnitude.into()),
+        value: Numeral::Natural(magnitude.into()),
         radix: Radix::Hex(digits),
     }))
 }
@@ -339,13 +338,13 @@ pub fn decorated_operand<D: Rendered>(
     }))
 }
 
-pub fn label_terms(binders: &[Free]) -> Vec<Term> {
-    binders.iter().map(Term::free_var).collect()
+pub fn label_terms<T: Printable>(binders: &[Free]) -> Vec<T> {
+    binders.iter().map(T::free_var).collect()
 }
 
 /// A call's arguments, each under its mark.
-pub fn call_arguments<D: Rendered>(
-    arguments: Vec<Argument>,
+pub fn call_arguments<T: Printable, D: Rendered>(
+    arguments: Vec<Argument<T>>,
     frame: Frame<'_, D>,
 ) -> Vec<crate::Argument<D>> {
     arguments
@@ -355,9 +354,9 @@ pub fn call_arguments<D: Rendered>(
 }
 
 /// The arguments of a call as the surface writes them: the implicit ones under their mark, then the written ones.
-pub fn marked_arguments<D: Rendered>(
-    implicits: Vec<Term>,
-    explicits: Vec<Term>,
+pub fn marked_arguments<T: Printable, D: Rendered>(
+    implicits: Vec<T>,
+    explicits: Vec<T>,
     frame: Frame<'_, D>,
 ) -> Vec<crate::Argument<D>> {
     implicits
@@ -372,8 +371,8 @@ pub fn marked_arguments<D: Rendered>(
 }
 
 /// A nominal type's arguments from position `offset` of its declaration on, each marked as the declaration marks it.
-pub fn nominal_arguments<D: Rendered>(
-    group: Vec<Term>,
+pub fn nominal_arguments<T: Printable, D: Rendered>(
+    group: Vec<T>,
     marks: Option<&[Plicity]>,
     offset: usize,
     frame: Frame<'_, D>,
@@ -393,8 +392,8 @@ pub fn nominal_arguments<D: Rendered>(
 }
 
 /// A function type's parameters from `cursor` on, each written into `params` in order, then its output — every entry type under the binders before it, and a witness binder's node in scope for everything after it (axis (h)).
-pub fn parameter_types<D: Rendered>(
-    mut cursor: Cursor<'_, Term>,
+pub fn parameter_types<T: Printable, D: Rendered>(
+    mut cursor: Cursor<'_, T, T>,
     plicities: &[Plicity],
     frame: Frame<'_, D>,
     params: &mut Vec<FuncTypeParam<D>>,
@@ -421,7 +420,7 @@ pub fn parameter_types<D: Rendered>(
         binder: None,
         type_: typed,
     });
-    cursor.advance(Term::free_var(&label));
+    cursor.advance(T::free_var(&label));
 
     let output = parameter_types(cursor, plicities, frame, params);
 
@@ -431,8 +430,8 @@ pub fn parameter_types<D: Rendered>(
 }
 
 /// A lambda's parameters from `cursor` on, each written into `params`, then its body — a witness binder's node in scope for the body (axis (h)). A lambda's witness member is `use _`, as the surface writes it, and keeps a name only where the body still refers to it by one resolution would not restore: a term no source spells, shown as it is rather than with a reference to nothing. In Curios/Core proper each parameter states its domain, under the parameters before it: a reader leaves a lambda's domains to its type, and Curios/Core leaves nothing to an elaborator.
-pub fn lambda_parameters<D: Rendered>(
-    mut cursor: Cursor<'_, Term>,
+pub fn lambda_parameters<T: Printable, D: Rendered>(
+    mut cursor: Cursor<'_, T, T>,
     plicities: &[Plicity],
     minting: Frame<'_, D>,
     params: &mut Vec<FuncParam<D>>,
@@ -460,7 +459,7 @@ pub fn lambda_parameters<D: Rendered>(
         pattern: Pattern::Wildcard(Blank::default()),
         annotation,
     });
-    cursor.advance(Term::free_var(&label));
+    cursor.advance(T::free_var(&label));
 
     let output = lambda_parameters(cursor, plicities, minting, params);
     let named = match plicity == Plicity::Witness {
@@ -473,9 +472,9 @@ pub fn lambda_parameters<D: Rendered>(
 }
 
 /// A certified string as the literal it stands for — `"body"` in place of the struct over its bytes and the proof certifying them (axis (f)). `None` unless the spelling was told which declaration that is and the head is it, and `None` for a `Str` whose bytes are not one constant — a concatenation, a slice, a binder's — or are not text, each of which has nothing shorter to say than its own spelling.
-pub fn string_literal<D: Rendered>(
+pub fn string_literal<T: Printable, D: Rendered>(
     name: &Global,
-    fields: &[Term],
+    fields: &[T],
     spelling: &Rc<Spelling>,
 ) -> Option<crate::Term<D>> {
     // Curios/Core writes the structure, a string being a program's sugar.
@@ -484,7 +483,7 @@ pub fn string_literal<D: Rendered>(
         return None;
     }
 
-    let Subterm::Intrinsic(Intrinsic::Bytes(packed)) = &**fields.first()? else {
+    let Some(Subterm::Intrinsic(Intrinsic::Bytes(packed))) = fields.first()?.shape() else {
         return None;
     };
 

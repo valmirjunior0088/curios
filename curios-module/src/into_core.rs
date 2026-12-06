@@ -79,8 +79,8 @@ use {
     },
     curios_document::Documentation,
     curios_surface::{
-        Apply, Argument, Entrypoint, GroupItem, Label, Minted, Module, Name, Subterm, Term,
-        TopItem, UseGroup, spell,
+        Apply, Argument, Entrypoint, GroupItem, KeyedAs, Keying, Label, Lowered, Minted, Module,
+        Name, Subterm, Term, TopItem, UseGroup, spell,
     },
     std::{
         cell::{Cell, OnceCell, RefCell},
@@ -309,7 +309,7 @@ impl PathsCell {
 ///
 /// **Shared with the units lowered over it**, as a unit's paths are ([`PathsCell`]), so a session that reports at every keystroke over one baseline reads that baseline's declarations once. A cell holds the unit's items as the version they are, which shares them; a unit whose items are a vector of their own is read where its cell is made, since copying them would read them all.
 struct LexiconCell {
-    module: curios_core::Definitions,
+    module: curios_core::Definitions<Lowered>,
     places: curios_core::Places,
     /// What this lexicon revises: `None` for one made whole, and once it is made.
     earlier: RefCell<Option<LexiconRevising>>,
@@ -349,7 +349,7 @@ impl LexiconCell {
     fn over(
         earlier: &Rc<LexiconCell>,
         names: BTreeSet<curios_core::Global>,
-        definitions: curios_core::Definitions,
+        definitions: curios_core::Definitions<Lowered>,
         places: curios_core::Places,
     ) -> Self {
         // An earlier cell that made nothing and revises another is passed over, its names taken with these.
@@ -616,7 +616,7 @@ pub struct PreparedText {
     ///
     /// **Stored without its items.** What every unit lowered after this one reads of it is what each item declares and the registry entries its lowering wrote, so that is what a unit is restored with; an item is read by a later lowering of the same sources, and by a unit whose witness names its declaration ([`PreparedText::written`]), so each is stored on its own, beside the unit, and read by whoever asks for it ([`PreparedText::lowered_item`]).
     #[archived_with(curios_core::WithoutItems)]
-    core: curios_core::Definitions,
+    core: curios_core::Definitions<Lowered>,
     /// Where the unit's lowered items hold each name it declares, made the first time something asks: what finds a declaration's lowered form by its name, and says what it is with nothing read.
     #[archived_skip]
     places: OnceCell<curios_core::Places>,
@@ -764,12 +764,12 @@ impl PreparedText {
     }
 
     /// The lowered module: what its elaboration reads, each item of a restored unit read out of its bytes where it is first asked for.
-    pub fn core(&self) -> &curios_core::Definitions {
+    pub fn core(&self) -> &curios_core::Definitions<Lowered> {
         &self.core
     }
 
     /// The item at `place` of the ones this unit lowered to, read out of its bytes now where the unit was restored and nothing has read it before.
-    pub(crate) fn lowered_item(&self, place: usize) -> &curios_core::Item {
+    pub(crate) fn lowered_item(&self, place: usize) -> &curios_core::Item<Lowered> {
         &self.core.items[place]
     }
 
@@ -789,7 +789,10 @@ impl PreparedText {
     }
 
     /// The entry this unit's lowering wrote for the nominal declaration `name`, read at the former that carries it: the one lowered item, read out of its bytes now where the unit was restored and nothing has read it before. `None` for a name the unit declares no nominal under.
-    pub(crate) fn nominal(&self, name: &curios_core::Global) -> Option<&curios_core::Nominal> {
+    pub(crate) fn nominal(
+        &self,
+        name: &curios_core::Global,
+    ) -> Option<&curios_core::Nominal<Lowered>> {
         let place = self.places().place(name)?;
         if !self.declared_at(name, place).is_former() {
             return None;
@@ -999,7 +1002,7 @@ impl PreparedText {
     }
 
     /// The item this unit's lowering declares `name` by, read out of its bytes now where the unit was restored and nothing has read it before. `None` for a name the unit does not declare.
-    pub fn lowered(&self, name: &curios_core::Global) -> Option<&curios_core::Item> {
+    pub fn lowered(&self, name: &curios_core::Global) -> Option<&curios_core::Item<Lowered>> {
         self.places()
             .place(name)
             .map(|place| self.lowered_item(place.item()))
@@ -1011,7 +1014,7 @@ impl PreparedText {
     pub(crate) fn written(
         &self,
         name: &curios_core::Global,
-    ) -> Option<(curios_core::Declared, Option<&curios_core::Term>)> {
+    ) -> Option<(curios_core::Declared, Option<&Lowered>)> {
         let place = self.places().place(name)?;
         let declared = self.declared_at(name, place);
         let body = match (declared, place) {
@@ -1022,6 +1025,34 @@ impl PreparedText {
         };
 
         Some((declared, body))
+    }
+
+    /// The head a witness's key spells the declaration `name` by ([`Keying::head`]): a type former's own name, or what the body of a definition written on its own is spelled by. Each name read is declared here or in `scope`, the lowerings of the units before this one. `None` where the spelling decides no head, as a key read through it holds none.
+    pub fn head_spelled(
+        &self,
+        scope: &[&PreparedText],
+        name: &curios_core::Global,
+    ) -> Option<curios_core::HeadKey> {
+        let texts = || std::iter::once(self).chain(scope.iter().rev().copied());
+        let written = |name: &curios_core::Global| {
+            texts()
+                .find_map(|text| text.written(name))
+                .map_or(KeyedAs::Opaque, |(declared, body)| {
+                    KeyedAs::of(declared, body)
+                })
+        };
+        let marks = |name: &curios_core::Global| {
+            texts().find_map(|text| match text.nominal(name)? {
+                curios_core::Nominal::Concept { record, .. } => Some(record.arity.marks()),
+                _ => None,
+            })
+        };
+
+        Keying {
+            written: &written,
+            marks: &marks,
+        }
+        .head(&Lowered::written(*name))
     }
 
     /// The `foreign` rows this unit declares.
@@ -1504,8 +1535,8 @@ struct Lowering<'a> {
     items: Vec<FlatItem>,
     /// What each declaration lowered to beside its items, in the walk's order, holding what the unit-wide passes read of them — see [`LoweredDeclaration`].
     declarations: Vec<HeldRecord>,
-    induct_decls: BTreeMap<curios_core::Global, curios_core::InductDecl>,
-    struct_decls: BTreeMap<curios_core::Global, curios_core::StructDecl>,
+    induct_decls: BTreeMap<curios_core::Global, curios_core::InductDecl<Lowered>>,
+    struct_decls: BTreeMap<curios_core::Global, curios_core::StructDecl<Lowered>>,
     concepts: BTreeMap<curios_core::Global, curios_core::ConceptDecl>,
     /// Whether the unit is lowered with its tests ([`UnitSource::compiled`]): where it is built, the walk passes every `test` declaration as if it were not written.
     tested: bool,
@@ -2058,7 +2089,7 @@ pub fn into_core_entry(
     predecessors: &[&PreparedText],
     syntax: &SyntaxRegistry,
     baseline: Option<(&PreparedText, bool)>,
-) -> Result<(PreparedText, curios_core::Entrypoint), Error> {
+) -> Result<(PreparedText, curios_core::Entrypoint<Lowered>), Error> {
     let (unit, entry) = lower_unit(source, predecessors, syntax, baseline)?;
 
     Ok((
@@ -2095,7 +2126,7 @@ fn lower_unit(
     predecessors: &[&PreparedText],
     syntax: &SyntaxRegistry,
     baseline: Option<(&PreparedText, bool)>,
-) -> Result<(PreparedText, Option<curios_core::Entrypoint>), Error> {
+) -> Result<(PreparedText, Option<curios_core::Entrypoint<Lowered>>), Error> {
     curios_tracing::profile!("into_core_unit");
     grown(|| into_core_unit_within(source, predecessors, syntax, baseline))
 }
@@ -2105,7 +2136,7 @@ fn into_core_unit_within(
     predecessors: &[&PreparedText],
     syntax: &SyntaxRegistry,
     over: Option<(&PreparedText, bool)>,
-) -> Result<(PreparedText, Option<curios_core::Entrypoint>), Error> {
+) -> Result<(PreparedText, Option<curios_core::Entrypoint<Lowered>>), Error> {
     let baseline = over.map(|(baseline, _)| baseline);
     // Every predecessor, in every reading but one. Per-dependency visibility narrows nothing here: a prefix this unit did not declare stays discoverable and its names stay resolvable, and what refuses is the reference itself — see `Reach::guard`. Hiding the tables instead would turn an undeclared dependency into an unbound name, which is the one diagnostic an undeclared dependency must not produce.
     let predecessor_tables = predecessors
@@ -3128,7 +3159,7 @@ pub fn prepare_prelude(
 
 /// The entry program lowered: its module and the term it closes with, what its lowering minted, which elaboration's counters start above, its `foreign` rows, and its lints. A name that resolved to nothing is among what its declaration minted (`curios_surface::Mints::unbound`).
 pub struct LoweredEntry {
-    pub program: curios_core::Program,
+    pub program: curios_core::Program<Lowered>,
     pub minted: Rc<Minted>,
     pub foreigns: ForeignStore,
     /// How the entry's names can be written, where — see [`EntryNames`].

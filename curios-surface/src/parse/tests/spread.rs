@@ -1,9 +1,6 @@
 //! List and binary literals and the spread and atom segments inside them.
 
-use {
-    crate::parse::test_support::*, crate::*, curios_common::Sign, curios_core::Numeral,
-    curios_module::SYNTAX,
-};
+use {crate::parse::test_support::*, crate::*, curios_common::Sign, curios_module::SYNTAX};
 
 #[test]
 fn a_struct_literal_spread_stands_first_and_once() {

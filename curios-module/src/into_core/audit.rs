@@ -10,6 +10,7 @@ use {
     crate::Error,
     curios_common::{Qualifier, Span},
     curios_core::Bound,
+    curios_surface::Lowered,
     std::collections::{BTreeMap, BTreeSet, HashSet},
 };
 
@@ -44,8 +45,8 @@ fn exposed_nominal<'a>(
 pub struct NominalScope<'a> {
     /// The units already lowered, in dependency order. Empty when this lowering *is* the first and there is nothing beneath it.
     predecessors: &'a [&'a PreparedText],
-    induct_decls: &'a BTreeMap<curios_core::Global, curios_core::InductDecl>,
-    struct_decls: &'a BTreeMap<curios_core::Global, curios_core::StructDecl>,
+    induct_decls: &'a BTreeMap<curios_core::Global, curios_core::InductDecl<Lowered>>,
+    struct_decls: &'a BTreeMap<curios_core::Global, curios_core::StructDecl<Lowered>>,
     /// Over a baseline, the baseline with every name it declared the unit no longer holds as it did: what holds the entry of a declaration the walk did not lower.
     kept: Option<(&'a PreparedText, &'a HashSet<curios_core::Global>)>,
 }
@@ -53,8 +54,8 @@ pub struct NominalScope<'a> {
 impl<'a> NominalScope<'a> {
     pub fn new(
         predecessors: &'a [&'a PreparedText],
-        induct_decls: &'a BTreeMap<curios_core::Global, curios_core::InductDecl>,
-        struct_decls: &'a BTreeMap<curios_core::Global, curios_core::StructDecl>,
+        induct_decls: &'a BTreeMap<curios_core::Global, curios_core::InductDecl<Lowered>>,
+        struct_decls: &'a BTreeMap<curios_core::Global, curios_core::StructDecl<Lowered>>,
         kept: Option<(&'a PreparedText, &'a HashSet<curios_core::Global>)>,
     ) -> Self {
         Self {
@@ -66,7 +67,7 @@ impl<'a> NominalScope<'a> {
     }
 
     /// The entry the unit holds for `name` where the walk did not lower its declaration: the baseline's.
-    fn kept(&self, name: &curios_core::Global) -> Option<&'a curios_core::Nominal> {
+    fn kept(&self, name: &curios_core::Global) -> Option<&'a curios_core::Nominal<Lowered>> {
         let (baseline, gone) = self.kept?;
 
         (!gone.contains(name))
@@ -79,7 +80,7 @@ impl<'a> NominalScope<'a> {
         self.induct(name).is_some() || self.struct_(name).is_some()
     }
 
-    fn induct(&self, name: &curios_core::Global) -> Option<&'a curios_core::InductDecl> {
+    fn induct(&self, name: &curios_core::Global) -> Option<&'a curios_core::InductDecl<Lowered>> {
         self.induct_decls
             .get(name)
             .or_else(|| self.kept(name)?.inductive())
@@ -91,7 +92,7 @@ impl<'a> NominalScope<'a> {
             })
     }
 
-    fn struct_(&self, name: &curios_core::Global) -> Option<&'a curios_core::StructDecl> {
+    fn struct_(&self, name: &curios_core::Global) -> Option<&'a curios_core::StructDecl<Lowered>> {
         self.struct_decls
             .get(name)
             .or_else(|| self.kept(name)?.record())

@@ -3,10 +3,10 @@ mod tests;
 
 use {
     super::{
-        Dialect, Intrinsic, Label, Literal, Name, NatLiteral, Program, Radix, parse_whole_term,
+        Dialect, Intrinsic, Label, Literal, Name, NatLiteral, Numeral, Program, Radix,
+        parse_whole_term,
     },
     curios_common::{InfixOp, Plicity, Source, Span, recurse},
-    curios_core::Numeral,
     curios_num::Floating,
     curios_parse::ParserError,
     std::{borrow::Cow, iter, mem, ops::Deref, rc::Rc, str::FromStr, sync::Arc},

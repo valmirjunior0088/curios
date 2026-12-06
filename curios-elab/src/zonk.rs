@@ -7,6 +7,7 @@ use {
         contract_redexes, reduces_to_false, refold_recs, settle_qualities, suggest_candidates,
         validate_entry_universes, written,
     },
+    crate::Reported,
     curios_common::recurse,
     curios_core::{
         Apply, Argument, Bound, Build, Carrier, Cases, ConceptDecl, Definition, Definitions,
@@ -181,7 +182,7 @@ impl<'a> Zonk<'a> {
             Error::ReduceExhausted {
                 term: reported,
                 refusal,
-            } if !reported.closed() => Error::reduce_exhausted(term.clone(), refusal),
+            } if !reported.held().closed() => Error::reduce_exhausted(term.clone(), refusal),
             error => error,
         });
         self.leave_level();
@@ -397,9 +398,6 @@ impl<'a> Zonk<'a> {
                 name: instance.name,
                 universes: self.zonk_universes(&instance.universes)?,
             }),
-
-            // Transients are consumed by `elaborate` before zonk ever runs.
-            Subterm::Transient(_) => unreachable!("transient node survived elaboration into zonk"),
 
             Subterm::Intrinsic(intrinsic) => Subterm::Intrinsic(self.zonk_intrinsic(intrinsic)?),
 
@@ -1027,11 +1025,12 @@ pub fn report_goals(
         ));
     }
 
-    // Materialize committed substitutions tolerantly, then write each term as a program writes it where the goal stands, standing on the frames it was born under — a `use` argument resolution puts back there left out, a method called as a program calls it — its universe instances left to the printer to leave out (Curios cannot even spell `.{…}`, so a report never shows one — solved or unsolved). A lambda applied where it stands is contracted, since a solution is a reduct and may hold one no reader could write back (`contract_redexes`).
-    let solved = |context: &Context, term: &Term| {
-        settle_qualities(context, &zonk_solved_term_metas(context, term))
+    // Materialize committed substitutions tolerantly and contract a lambda applied where it stands, since a solution is a reduct and may hold one no reader could write back (`contract_redexes`); then write each term as a program writes it where the goal stands, standing on the frames it was born under — a `use` argument resolution puts back there left out, a method called as a program calls it — its universe instances left to the printer to leave out (Curios cannot even spell `.{…}`, so a report never shows one — solved or unsolved).
+    let shown = |context: &Context, term: &Term| {
+        let solved = settle_qualities(context, &zonk_solved_term_metas(context, term));
+        contract_redexes(&refold_recs(context, &solved))
     };
-    let shown = |context: &Context, term: &Term| contract_redexes(&refold_recs(context, term));
+    let reported = |context: &Context, term: &Term| Reported::from(shown(context, term));
     let mut reports = Vec::with_capacity(sites.len());
     for ((id, owner), suggestions) in sites.iter().zip(all_candidates) {
         // Every goal occurrence in the elaborated module was rebuilt by `elaborate_metavar`, which births on first sight in either mode — so the entry exists.
@@ -1043,12 +1042,17 @@ pub fn report_goals(
         let mut scope = entry
             .telescope()
             .iter()
-            .map(|(name, type_)| (Term::free_var(name), solved(context, type_)))
+            .map(|(name, type_)| {
+                (
+                    Reported::from(Term::free_var(name)),
+                    reported(context, type_),
+                )
+            })
             .collect::<Vec<_>>();
-        let mut goal = solved(context, entry.result());
+        let mut goal = reported(context, entry.result());
         let mut solution = context
             .metavar_solution(*id)
-            .map(|solution| solved(context, solution));
+            .map(|solution| reported(context, solution));
         // The drain's surrendered conversions this goal holds up, already in display form; the batch's own pipeline re-runs over them harmlessly.
         let mut obligations = context
             .goal_obligations()
@@ -1056,19 +1060,15 @@ pub fn report_goals(
             .filter(|obligation| obligation.goals.contains(id))
             .map(|obligation| {
                 (
-                    solved(context, &obligation.this),
-                    solved(context, &obligation.that),
+                    reported(context, &obligation.this),
+                    reported(context, &obligation.that),
                 )
             })
             .collect::<Vec<_>>();
-        let mut candidates = suggestions
-            .candidates
-            .iter()
-            .map(|candidate| solved(context, candidate))
-            .collect::<Vec<_>>();
         let mut answer = suggestions.answer;
 
-        context.reporting(|context| {
+        // A candidate is written already but for the terms it holds, each read and written as any other term of the report is.
+        let candidates = context.reporting(|context| {
             context.standing_on(&frames, |context| {
                 let terms = scope
                     .iter_mut()
@@ -1076,12 +1076,18 @@ pub fn report_goals(
                     .chain([&mut goal])
                     .chain(solution.as_mut())
                     .chain(obligations.iter_mut().flat_map(|(this, that)| [this, that]))
-                    .chain(candidates.iter_mut())
                     .chain(answer.iter_mut().flat_map(|answer| answer.terms_mut()));
                 for term in terms {
-                    *term = written(context, term);
+                    term.write(|held| written(context, held));
                 }
-            });
+                suggestions
+                    .candidates
+                    .iter()
+                    .map(|candidate| {
+                        candidate.map_core(|held| written(context, &shown(context, held)))
+                    })
+                    .collect::<Vec<_>>()
+            })
         });
 
         reports.push(
@@ -1089,24 +1095,11 @@ pub fn report_goals(
                 context.goal_extent(*id).copied(),
                 *owner,
                 witnesses,
-                scope
-                    .iter()
-                    .map(|(name, type_)| (name.clone(), shown(context, type_)))
-                    .collect(),
-                shown(context, &goal),
-                solution.map(|solution| shown(context, &solution)),
+                scope,
+                goal,
+                solution,
             )
-            .beside(
-                obligations
-                    .iter()
-                    .map(|(this, that)| (shown(context, this), shown(context, that)))
-                    .collect(),
-                candidates
-                    .iter()
-                    .map(|candidate| shown(context, candidate))
-                    .collect(),
-                answer,
-            ),
+            .beside(obligations, candidates, answer),
         );
     }
 

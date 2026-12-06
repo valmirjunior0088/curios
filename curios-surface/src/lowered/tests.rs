@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    curios_core::{Apply, Argument, Build, HoleKey},
+    curios_core::{Apply, Argument, Build},
 };
 
 #[test]
@@ -20,6 +20,18 @@ fn an_embedding_shares_a_node_where_the_term_does() {
     };
 
     assert!(Rc::ptr_eq(&head.inner, &argument.inner));
+}
+
+#[test]
+fn an_embedding_is_read_back_as_the_term_it_embeds() {
+    let x = Term::free_var(&Free::local(0, Some("x")));
+    let term = Term::apply(x.clone(), [x]);
+
+    let read = embed(&term)
+        .core()
+        .expect("no transient stands in an embedding");
+
+    assert_eq!(read.identity(), term.identity());
 }
 
 #[test]
@@ -48,7 +60,7 @@ fn capturing_instantiating_and_shifting_commute_with_an_embedding() {
 fn a_variable_instantiated_at_a_transient_stands_as_its_node() {
     let x = Free::local(0, Some("x"));
     let captured = Term::apply(Term::free_var(&x), [Term::free_var(&x)]).capture(&[&x]);
-    let hole = embed(&Term::lowered_hole(HoleKey(0)));
+    let hole = Lowered::lowered_hole(HoleKey(0));
 
     let instantiated = embed(&captured).instantiate(&[&hole]);
     let Node::Core(Subterm::Apply(Apply { head, arguments })) = &*instantiated else {

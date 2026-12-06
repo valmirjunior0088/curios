@@ -725,7 +725,6 @@ impl Machine {
                 }
             }
 
-            // What is left is a transient, which no reducer is handed: left as it is.
             value => Ok(Step::Value(Term::from(value))),
         }
     }

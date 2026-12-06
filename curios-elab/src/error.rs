@@ -11,32 +11,83 @@ use {
         Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, SyntaxRegistry, variants,
     },
     curios_core::{
-        Anchors, ArgumentSite, Atom, CalleeId, Definition, DefinitionKind, Definitions, Exhaustion,
-        Extent, Free, Global, Item, Level, Lexicon, Mention, Nominal, Places, Polarity,
-        ReduceError, Spellings, Subterm, Term, UniverseConstraintOrigin, UniverseError, Unresolved,
-        WitnessKey, WitnessRole,
+        Anchors, ArgumentSite, Atom, Build, CalleeId, Definition, DefinitionKind, Definitions,
+        Exhaustion, Extent, Free, Global, Item, Level, Lexicon, Mention, Nominal, Places, Polarity,
+        ReduceError, Shaped, Spellings, Subterm, Term, UniverseConstraintOrigin, UniverseError,
+        Unresolved, WitnessKey, WitnessRole,
     },
     curios_surface::{
-        DisplayNames, FaithfulUniverse, Hiding, Islands, Minted, ReaderNames, ReaderPosition,
-        Rename, Spellable, Spelling, build_rename,
+        DisplayNames, FaithfulUniverse, Hiding, Islands, Lowered, Minted, ReaderNames,
+        ReaderPosition, Rename, Spellable, Spelled, Spelling, build_rename, embed,
     },
-    std::{collections::BTreeMap, fmt, rc::Rc},
+    std::{cell::OnceCell, collections::BTreeMap, fmt, rc::Rc},
 };
+
+/// A term a report shows: the term as elaboration holds it, and what it is written as where the report's reader stands, once the report is settled (`Error::settled`). A report that is not settled shows the term as it is held.
+#[derive(Debug, Clone)]
+pub struct Reported {
+    held: Term,
+    written: OnceCell<Lowered>,
+}
+
+impl Reported {
+    /// The term as elaboration holds it.
+    pub fn held(&self) -> &Term {
+        &self.held
+    }
+
+    /// The term as the report shows it.
+    pub fn written(&self) -> &Lowered {
+        self.written.get_or_init(|| embed(&self.held))
+    }
+
+    /// What the report shows, paired with the spelling it renders under.
+    pub fn spelled(&self, spelling: &Rc<Spelling>) -> Spelled<'_, Lowered> {
+        self.written().spelled(spelling)
+    }
+
+    /// The held term as `rewrite` makes it again, what it was written as forgotten with it.
+    pub fn rewrite(&mut self, rewrite: impl FnOnce(&Term) -> Term) {
+        self.held = rewrite(&self.held);
+        self.written = OnceCell::new();
+    }
+
+    /// What the report shows, as `write` writes the held term.
+    pub fn write(&mut self, write: impl FnOnce(&Term) -> Lowered) {
+        self.written = OnceCell::from(write(&self.held));
+    }
+}
+
+impl<T: Into<Term>> From<T> for Reported {
+    fn from(term: T) -> Self {
+        Self {
+            held: term.into(),
+            written: OnceCell::new(),
+        }
+    }
+}
+
+/// Two are one where they hold one term: what each is written as is read off the term and where its reader stands.
+impl PartialEq for Reported {
+    fn eq(&self, other: &Self) -> bool {
+        self.held == other.held
+    }
+}
 
 /// Why an arm is never taken, as a report on an error raised in it says: [`Error::InDeadArm`]'s reason.
 #[derive(Clone, Debug)]
 pub enum DeadArm {
     /// The arm's own guard `guard` is always `case`, a case other than the arm's.
-    Guard { guard: Term, case: Term },
+    Guard { guard: Reported, case: Reported },
     /// In the arm `guard`, the guard of an arm around it, is always `case`, a case other than the one that arm assumed.
-    EnclosingGuard { guard: Term, case: Term },
+    EnclosingGuard { guard: Reported, case: Reported },
     /// The arm's case is of type `case` and its scrutinee of type `scrutinee`, one family at indices that clash, so the arm may be left out.
-    Indices { case: Term, scrutinee: Term },
+    Indices { case: Reported, scrutinee: Reported },
 }
 
 impl DeadArm {
     /// The two terms the reason shows.
-    fn terms(&self) -> [&Term; 2] {
+    fn terms(&self) -> [&Reported; 2] {
         match self {
             Self::Guard { guard, case } | Self::EnclosingGuard { guard, case } => [guard, case],
             Self::Indices { case, scrutinee } => [case, scrutinee],
@@ -44,7 +95,7 @@ impl DeadArm {
     }
 
     /// [`DeadArm::terms`], to be written over.
-    fn terms_mut(&mut self) -> [&mut Term; 2] {
+    fn terms_mut(&mut self) -> [&mut Reported; 2] {
         match self {
             Self::Guard { guard, case } | Self::EnclosingGuard { guard, case } => [guard, case],
             Self::Indices { case, scrutinee } => [case, scrutinee],
@@ -130,7 +181,12 @@ pub enum CycleMember {
     Concept(Global),
     Witness {
         name: Global,
-        type_: Box<Term>,
+        type_: Box<Reported>,
+    },
+    /// A witness of a cycle found before any member of it elaborated, by the type its declaration writes.
+    WrittenWitness {
+        name: Global,
+        type_: Box<Lowered>,
     },
 }
 
@@ -141,7 +197,8 @@ impl CycleMember {
             CycleMember::Named(name)
             | CycleMember::Former(name)
             | CycleMember::Concept(name)
-            | CycleMember::Witness { name, .. } => name,
+            | CycleMember::Witness { name, .. }
+            | CycleMember::WrittenWitness { name, .. } => name,
         }
     }
 
@@ -152,6 +209,9 @@ impl CycleMember {
                 format!("`{}`", spelling.symbol(name))
             }
             CycleMember::Witness { type_, .. } => {
+                format!("the witness of {}", Code(type_.spelled(spelling)))
+            }
+            CycleMember::WrittenWitness { type_, .. } => {
                 format!("the witness of {}", Code(type_.spelled(spelling)))
             }
         }
@@ -212,13 +272,13 @@ pub struct GoalReport {
     /// The definition the goal was written in (the entrypoint's final term when `None`) and the witness binders in scope there, outermost first: the reader position its report is spelled for.
     owner: Option<Global>,
     witnesses: Rc<[Free]>,
-    scope: Vec<(Term, Term)>,
-    goal: Term,
-    solution: Option<Term>,
+    scope: Vec<(Reported, Reported)>,
+    goal: Reported,
+    solution: Option<Reported>,
     /// Conversions the item drain could not decide because this goal (perhaps with others) was all that held them up, each as the two sides that must become equal — rendered as `? such that` lines. What tells the reader of `Eq/cong(?, ih)` that the hole has to send `double(p)` to `double(p) + 2`.
-    obligations: Vec<(Term, Term)>,
+    obligations: Vec<(Reported, Reported)>,
     /// Sandboxed candidate fits for an unsolved goal, display-ready and rendered as `? ≈` lines; empty for a solved goal. Observation-only: the compiler re-checks whatever the author pastes.
-    candidates: Vec<Term>,
+    candidates: Vec<Lowered>,
     /// What would have filled the goal says of it, where the goal is a bound: that it follows, from the facts in scope it names, or the refusal of the procedure that proves a bound from them, rendered as a refused bound's report renders it.
     answer: Option<Answer>,
 }
@@ -232,7 +292,7 @@ impl GoalReport {
             locals: self
                 .scope
                 .iter()
-                .filter_map(|(name, _)| match &**name {
+                .filter_map(|(name, _)| match &**name.held() {
                     Subterm::Var(var) => var.as_free().copied(),
                     _ => None,
                 })
@@ -242,7 +302,7 @@ impl GoalReport {
 
     /// Whether a term this report shows beside its scope's lines mentions `binder`: a scope binder's type, the goal, the solution, an obligation, a candidate, or a fact the bound's answer names. Where one does, the printer names the binder there, and a binder no source spells is named on its own line the same way.
     fn mentions(&self, binder: &Free) -> bool {
-        let mentions = |term: &Term| term.mentions_free(binder);
+        let mentions = |term: &Reported| term.written().mentions_free(binder);
         self.scope.iter().any(|(_, type_)| mentions(type_))
             || mentions(&self.goal)
             || self.solution.as_ref().is_some_and(mentions)
@@ -250,7 +310,10 @@ impl GoalReport {
                 .obligations
                 .iter()
                 .any(|(this, that)| mentions(this) || mentions(that))
-            || self.candidates.iter().any(mentions)
+            || self
+                .candidates
+                .iter()
+                .any(|candidate| candidate.mentions_free(binder))
             || self.answer.iter().flat_map(Answer::terms).any(mentions)
     }
 
@@ -259,9 +322,9 @@ impl GoalReport {
         extent: Option<Extent>,
         owner: Option<Global>,
         witnesses: Rc<[Free]>,
-        scope: Vec<(Term, Term)>,
-        goal: Term,
-        solution: Option<Term>,
+        scope: Vec<(Reported, Reported)>,
+        goal: Reported,
+        solution: Option<Reported>,
     ) -> Self {
         Self {
             extent,
@@ -279,8 +342,8 @@ impl GoalReport {
     /// The report with what is said beside the goal: the conversions it holds up, the candidates that fit it, and what would have filled it says of it.
     pub fn beside(
         self,
-        obligations: Vec<(Term, Term)>,
-        candidates: Vec<Term>,
+        obligations: Vec<(Reported, Reported)>,
+        candidates: Vec<Lowered>,
         answer: Option<Answer>,
     ) -> Self {
         Self {
@@ -295,22 +358,22 @@ impl GoalReport {
     fn rename_map(&self, spelling: &Spelling) -> Rc<Rename> {
         let mut names = DisplayNames::default();
         for (name, type_) in &self.scope {
-            names.add(name);
-            names.add(type_);
+            names.add(name.written());
+            names.add(type_.written());
         }
-        names.add(&self.goal);
+        names.add(self.goal.written());
         if let Some(solution) = &self.solution {
-            names.add(solution);
+            names.add(solution.written());
         }
         for (this, that) in &self.obligations {
-            names.add(this);
-            names.add(that);
+            names.add(this.written());
+            names.add(that.written());
         }
         for candidate in &self.candidates {
             names.add(candidate);
         }
         for term in self.answer.iter().flat_map(Answer::terms) {
-            names.add(term);
+            names.add(term.written());
         }
         Rc::new(build_rename(&names, spelling))
     }
@@ -319,12 +382,12 @@ impl GoalReport {
 /// The embedding-specific half of a missing-witness report, computed when the unresolved goal is the registry's `Lift`: the two monads, whether the source is a monad at all, and any chain of declared edges connecting the pair — each fact the report needs to steer the fix (declare the edge, fix the action, or spell the composite) without the reader reconstructing the table.
 #[derive(Debug)]
 pub struct EmbeddingDiagnosis {
-    source: Box<Term>,
-    target: Box<Term>,
+    source: Box<Reported>,
+    target: Box<Reported>,
     /// Whether any `Monad` witness exists for the source's head: an edge out of a non-monad could never be declared, so suggesting one would be a trap.
     source_is_monad: bool,
     /// The goal spelled with the monads the auto-lift named as written, which the report leads with in place of the goal unification solved — present where the site recorded them.
-    goal: Option<Box<Term>>,
+    goal: Option<Box<Reported>>,
     /// A chain of declared edges from source to target, each hop `(key display, declaring module)`. Non-empty means the embeddings exist but were never composed — embeddings never chain automatically. The module rides as its [`Qualifier`] so rendering stays with `declaring_module`, the one spelling of "declared in …".
     chain: Vec<(String, Qualifier)>,
     /// Present where the source is the fallible wrapper the registry names and the target is no instance of it: a failure has no edge into a monad that cannot hold one, so the report names the two ways the action is written instead.
@@ -344,10 +407,10 @@ impl EmbeddingDiagnosis {
         sequenced: bool,
     ) -> Self {
         Self {
-            source: Box::new(source),
-            target: Box::new(target),
+            source: Box::new(source.into()),
+            target: Box::new(target.into()),
             source_is_monad,
-            goal,
+            goal: goal.map(|goal| Box::new((*goal).into())),
             chain,
             runner,
             sequenced,
@@ -392,9 +455,9 @@ pub enum Need {
     /// To carry an action into its region: the goal is the registry's `Lift`.
     Embedding(EmbeddingDiagnosis),
     /// To execute what closes a program: the goal is the registry's `Program`, at this type.
-    Closing(Box<Term>),
+    Closing(Box<Reported>),
     /// To execute a description of a test as a program: the goal is the registry's `Program` at the registry's `Test`, which a `test` declaration states and only `curios test` runs.
-    Testing(Box<Term>),
+    Testing(Box<Reported>),
     /// To add two texts: the goal is the registry's `Add` at `/std/Str`, which is no operator's carrier.
     Joining(Box<Joining>),
 }
@@ -514,6 +577,7 @@ macro_rules! shown_terms {
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
             | Self::KeptFolded { error, .. }
+            | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. } => error.$recurse($visit),
             Self::InDeadArm { dead, error } => {
                 for term in dead.$terms() {
@@ -623,15 +687,8 @@ macro_rules! shown_terms {
                 $visit(candidate);
                 error.$recurse($visit);
             }
-            Self::NoWitness {
-                goal, role, need, ..
-            } => {
+            Self::NoWitness { goal, need, .. } => {
                 $visit(goal);
-                if let Some(role) = role {
-                    for term in role.$terms() {
-                        $visit(term);
-                    }
-                }
                 match need {
                     Some(Need::Embedding(EmbeddingDiagnosis { source, target, .. })) => {
                         $visit(source);
@@ -661,7 +718,6 @@ macro_rules! shown_terms {
                         scope,
                         goal,
                         solution,
-                        candidates,
                         answer,
                         ..
                     } = report;
@@ -672,9 +728,6 @@ macro_rules! shown_terms {
                     $visit(goal);
                     if let Some(solution) = solution {
                         $visit(solution);
-                    }
-                    for candidate in candidates {
-                        $visit(candidate);
                     }
                     if let Some(answer) = answer {
                         for term in answer.$terms() {
@@ -695,13 +748,6 @@ macro_rules! shown_terms {
                 }
             }
             Self::InvalidWitnessHead { head, .. } => $visit(head),
-            Self::DeclarationCycle { members } => {
-                for member in members {
-                    if let CycleMember::Witness { type_, .. } = member {
-                        $visit(type_);
-                    }
-                }
-            }
             Self::GroupApart { parts } => {
                 for part in parts {
                     for member in part {
@@ -721,13 +767,13 @@ macro_rules! shown_terms {
 #[derive(Debug)]
 pub enum Error {
     ReduceExhausted {
-        term: Box<Term>,
+        term: Box<Reported>,
         /// The budget's refusal, kept so a judgment reporting in reduction's terms can hand it on ([`Probe::probed_refusal`](curios_core::Probe::probed_refusal)).
         refusal: ReduceError,
     },
     ConvertExhausted {
-        this: Box<Term>,
-        that: Box<Term>,
+        this: Box<Reported>,
+        that: Box<Reported>,
         /// As [`Error::ReduceExhausted`]'s.
         refusal: ReduceError,
     },
@@ -749,8 +795,8 @@ pub enum Error {
         value: String,
     },
     TypeMismatch {
-        inferred: Box<Term>,
-        expected: Box<Term>,
+        inferred: Box<Reported>,
+        expected: Box<Reported>,
         /// What conversion declined to compare on the way here, where it declined anything.
         declined: Option<Declined>,
         /// Whether the two are terms a type states at one position, where neither is a type and neither was inferred: the argument a call was written with against what its declared type holds in that argument's place. A report then says that two terms differ, and names the one the program wrote as that.
@@ -759,8 +805,8 @@ pub enum Error {
     /// A conversion stuck on a read through a member of a recursive group whose turn found it not known to terminate, which stands for nothing there, so its two sides could not agree: what disagrees is that member's recursion, not the program's terms (`Turns`). Reported at the read, with the member's declaration as a note.
     MemberNotKnownToTerminate {
         member: CycleMember,
-        inferred: Box<Term>,
-        expected: Box<Term>,
+        inferred: Box<Reported>,
+        expected: Box<Reported>,
         /// Whether the two are terms a type states at one position, as a [`Error::TypeMismatch`]'s are.
         terms: bool,
     },
@@ -768,7 +814,7 @@ pub enum Error {
     RejectedCandidate {
         /// The metavariable, by what it is.
         watched: Watched,
-        candidate: Box<Term>,
+        candidate: Box<Reported>,
         /// Why the candidate does not check at the metavariable's type, where it was born, standing there ([`Error::InScope`]): where the candidate's reader stands, at the argument left out there.
         error: Box<Error>,
     },
@@ -776,36 +822,36 @@ pub enum Error {
     ///
     /// `sequenced` is that `M(B)` with its unsolved holes blanked, so the message names the monad the region would have to be without naming the result a region that cannot sequence never reaches. It is `None` when `M` is itself one of those holes: nothing pinned the monad, and a spelling made only of placeholders would name nothing.
     StrandedSequencing {
-        sequenced: Option<Box<Term>>,
-        region: Box<Term>,
+        sequenced: Option<Box<Reported>>,
+        region: Box<Reported>,
     },
     /// An action of one monad where another is expected: both sides of a mismatch are monad applications differing in their head or a context argument. The `!` and tail oracles embed an action through the declared `Lift` witness when its monad can be read from its head's declaration; this is the case they could not read, or a position they never look at, and the explicit `lift` spelling is the remedy.
     UnembeddedAction {
-        action: Box<Term>,
-        expected: Box<Term>,
+        action: Box<Reported>,
+        expected: Box<Reported>,
     },
     /// A call whose head's type, reduced, is no function type. `head_type` is the type as written and `reduced` what it came to: a reader recognizes the first — `format_type_with(Str, Fmt/parse(s))` — where the second is the unfolded definition stuck on its argument, so the report spells the first and says only that the second is not a function type.
     NotAFunction {
-        head_type: Box<Term>,
-        reduced: Box<Term>,
+        head_type: Box<Reported>,
+        reduced: Box<Reported>,
     },
     /// A lambda checked against a type that is no function type. Where the lambda was a plain argument and its callee takes a function at a later parameter, `function_typed` names that parameter — the report a reader who swapped two arguments needs; the slot the lambda filled is the wrapper's ([`Error::CheckedAs`]).
     NotAFunctionType {
-        expected: Box<Term>,
+        expected: Box<Reported>,
         function_typed: Option<Box<FunctionTyped>>,
     },
     NotATuple {
-        head_type: Box<Term>,
+        head_type: Box<Reported>,
         /// The label read, where the projection named a field: a field read off a value that has none, which the report names as such rather than as a tuple's position.
         label: Option<String>,
     },
     /// A slot read off a value of what it is no slot of: a tuple's off a structure's value, or one structure's off another's. `named` is the structure the slot names, `None` for a tuple's.
     NotASlotOf {
         named: Option<Global>,
-        head_type: Box<Term>,
+        head_type: Box<Reported>,
     },
     NotATupleType {
-        expected: Box<Term>,
+        expected: Box<Reported>,
         /// Whether the tuple is `()` standing where a type is expected: the unit value written for the unit type.
         unit_for_a_type: bool,
     },
@@ -842,23 +888,23 @@ pub enum Error {
         position: usize,
     },
     NotNatType {
-        head_type: Box<Term>,
+        head_type: Box<Reported>,
     },
     NotIntType {
-        head_type: Box<Term>,
+        head_type: Box<Reported>,
     },
     NotByteType {
-        head_type: Box<Term>,
+        head_type: Box<Reported>,
     },
     NotBoolType {
-        head_type: Box<Term>,
+        head_type: Box<Reported>,
     },
     NotListType {
-        head_type: Box<Term>,
+        head_type: Box<Reported>,
     },
     /// A packed operation's operand is no `Bytes`, which the message spells as the surface does.
     NotBytesType {
-        head_type: Box<Term>,
+        head_type: Box<Reported>,
     },
     /// A call, literal or lambda supplies the wrong number of arguments for a telescope whose slots are all written. At a lambda this counts *explicit* slots and *explicit* binders alone, because the hidden ones are inserted rather than written — see [`Error::SurplusFuncBinders`] for why a total would name a number the author may not write.
     WrongNumberOfArguments {
@@ -946,18 +992,18 @@ pub enum Error {
     /// A struct pattern written under `head` over a scrutinee whose type is not that structure.
     MatrixStructHead {
         head: String,
-        scrutinee: Box<Term>,
+        scrutinee: Box<Reported>,
     },
     /// A tuple pattern of `written` fields over a scrutinee whose type is no tuple of as many: a tuple pattern takes every field of its tuple apart, and `()` is the pattern of `{}`.
     MatrixTupleArity {
         written: usize,
-        scrutinee: Box<Term>,
+        scrutinee: Box<Reported>,
     },
     /// A literal or a successor pattern over a column whose type takes none of its kind: a numeral without a sign takes a `Nat`, a `Byte` or a `Bool` apart, one with its sign an `Int`, a successor a `Nat`, a character a `Nat`, a `Byte` or a `Char`, and a string a `Str`. `pattern` is the arm as written, `literal` what it writes at the column, `scrutinee` the column's type, and `instead` the signed key an integer's column takes in the place of a numeral or a character without a sign.
     MatrixLiteralColumn {
         pattern: String,
         literal: WrittenLiteral,
-        scrutinee: Box<Term>,
+        scrutinee: Box<Reported>,
         instead: Option<String>,
     },
     /// A successor pattern over a `Byte`, which a match takes apart by its values and never peels. `successor` is the arm as written.
@@ -966,7 +1012,7 @@ pub enum Error {
     },
     /// A match over constructors — or, where `no_arms`, one with none, which eliminates only an empty type — whose scrutinee's type is no inductive.
     NotAInductType {
-        head_type: Box<Term>,
+        head_type: Box<Reported>,
         no_arms: bool,
     },
     /// A strict proposition was eliminated into a relevant (data) result — a large elimination that would observe which inhabitant it was, breaking proof irrelevance. Permitted only for an empty or singleton proposition.
@@ -995,7 +1041,7 @@ pub enum Error {
         keyword: RecordKeyword,
         mark: Plicity,
         field: String,
-        field_type: Box<Term>,
+        field_type: Box<Reported>,
     },
     /// An `induct` or `struct` declaration is not strictly positive: it reaches itself through a position that is not a plain payload. Such a declaration is not the initial algebra of a polynomial functor, so the eliminator it would hand back is not sound — the classic witness being `induct Bad | c(f : (Bad) -> False) end`, which inhabits `False`.
     ///
@@ -1003,14 +1049,14 @@ pub enum Error {
     NotStrictlyPositive {
         name: Global,
         part: DeclaredPart,
-        site_type: Box<Term>,
+        site_type: Box<Reported>,
         polarity: Polarity,
     },
     /// A `struct` that reaches itself through record fields and function results alone: a field of a structure, a component of a tuple or, at `Type`, a function's result at every step from `part`, whose type is `site_type`, back to `name`. Held through fields alone, such a record has no finite value, and the size order reads a field strictly below its record, so a recursion on one descends without end on the open value a type is reduced under; held through a function's result, eta by the goal's type poses a goal at it again without end.
     HoldsItself {
         name: Global,
         part: DeclaredPart,
-        site_type: Box<Term>,
+        site_type: Box<Reported>,
     },
     /// A position erasure deletes is not known to terminate.
     ///
@@ -1029,7 +1075,7 @@ pub enum Error {
     },
     /// A struct literal's (or struct type's) head names a binding that is not a struct; `found` is that binding's type.
     NotAStructType {
-        found: Box<Term>,
+        found: Box<Reported>,
     },
     /// Wrong number of type arguments applied to a struct's type-former.
     StructArityMismatch {
@@ -1085,7 +1131,7 @@ pub enum Error {
     /// The base of a `..` spread is not a value of the literal's own struct.
     SpreadBaseTypeMismatch {
         name: Global,
-        found: Box<Term>,
+        found: Box<Reported>,
     },
     /// An unlabeled override after a `..` spread — gaps make positions ambiguous, so every override must name its field.
     UnlabeledSpreadOverride {
@@ -1113,27 +1159,27 @@ pub enum Error {
     /// A derived `satisfy` whose key the registered derivation cannot write a body for: the shape it excludes, named so the refusal says what to write instead.
     Underivable {
         concept: Global,
-        key: Box<Term>,
+        key: Box<Reported>,
         reason: Underivable,
     },
     /// A `Derive` transient met anywhere but as a witness body checked against its concept application — unreachable from the surface, where only the witness lowering mints one.
     DeriveOutsideWitness,
     /// A variable nothing binds. `why` is what the lowering filed for a name it could not resolve, which lowers to such a binder: the declaration's own record of it (`curios_surface::Mints::unbound`), read where the error is raised, since a binder's identity means something within its declaration alone. `None` for a binder no lowering filed a reason for, one a term built by hand names.
     UnboundVariable {
-        term: Box<Term>,
+        term: Box<Reported>,
         why: Option<Box<Unresolved>>,
     },
     CannotInfer,
     /// A parked checking problem that survived every retry: the expression's expected type never gained the structure the check was waiting on. Reported at the expression's own extent by the item drain, naming the still-unsolved blockers it watched.
     PostponedCheck {
-        expected: Box<Term>,
+        expected: Box<Reported>,
         /// The still-unsolved watched metavariables, each by what it is.
         watching: Vec<Watched>,
     },
     /// A parked conversion goal that survived every retry, distinguished from `TypeMismatch`: a rigid mismatch means the program is wrong, a postponed conversion means the program may be right and inference never gained the structure to decide. Reported at the goal's origin extent by the item drain, naming the still-unsolved blockers it watched.
     PostponedConversion {
-        this: Box<Term>,
-        that: Box<Term>,
+        this: Box<Reported>,
+        that: Box<Reported>,
         /// The still-unsolved watched metavariables, each by what it is.
         watching: Vec<Watched>,
         /// Whether the frames the goal holds carry match-arm refinements — a solution holding only under them is deliberately never committed, one way a goal stays undecided.
@@ -1143,8 +1189,8 @@ pub enum Error {
     AmbiguousSpines {
         /// The metavariable, by what it is.
         watched: Watched,
-        one: Box<Term>,
-        another: Box<Term>,
+        one: Box<Reported>,
+        another: Box<Reported>,
     },
     /// A postfix `!` whose region's monad can never be determined: an inference-position region, or one whose expected type stayed an unsolved metavariable through every retry. Strict postponement reads the monad from the region's type and never infers it from the action, so a region that never names one cannot sequence.
     BangRegionUndetermined,
@@ -1152,14 +1198,14 @@ pub enum Error {
     ///
     /// Raised by `elaborate_bang` alone, which reads the region's monad and resolves its `Monad` witness itself: a region whose head applies to nothing has no monad to read, and one whose monad has no witness has nothing to sequence through. Left to `/std/ops/Monad/bind`, either would be reported against a premise of a call the author never wrote. `region` is the type the reader must look at, the result of the function the `!` stands in.
     BangRegionNotAMonad {
-        region: Box<Term>,
+        region: Box<Reported>,
     },
     /// A postfix `!` outside a function's body: in a top-level value or a witness's value. A function's body is the one region a `!` sequences in, a test's body and a program's final term each counting as one, so a value that sequences is written as a function of none.
     BangOutsideAFunction,
     /// An infix operator whose concept has no registry entry, so there is nothing to dispatch through — an embedding that elaborates without the prelude (`infix_method`). With the prelude in scope, an operator at a type no witness covers reports [`Error::NoWitness`] instead. The `symbol` is the operator's spelling; `type_` is the resolved operand type.
     OperatorUndefined {
         symbol: String,
-        type_: Box<Term>,
+        type_: Box<Reported>,
     },
     /// A hidden member at a proposition that nothing proved: the bound the reduct's one inhabitant and the procedure that proves a bound from the facts in scope both left open. Carries the insertion provenance (the applied function, literal or operator and the binder it filled) so the report says whose bound it is and how it is written, and the binder's instantiated type — the `bound` nothing discharged — because naming the slot says where the refusal is and naming its type says what was asked for: `Has(layout, "sidebr")` is the whole of why the call was refused.
     ///
@@ -1167,9 +1213,9 @@ pub enum Error {
     UndischargedBound {
         callee: Callee,
         binder: Option<String>,
-        bound: Box<Term>,
+        bound: Box<Reported>,
         /// What `bound` reduced to when it was asked at the mint, kept when that is an inductive type: `Has(spec, "prot")` reduces to `False`, and the reduct is the sentence the spelling alone does not say.
-        reduct: Option<Box<Term>>,
+        reduct: Option<Box<Reported>>,
         /// Whether `reduct` is the empty proposition: the bound is false as written, so no proof is there to write and no search or guard is the way out.
         refuted: bool,
         /// Why the procedure that proves a bound from the facts in scope proved nothing: the facts it considered, and what its search concluded.
@@ -1179,13 +1225,13 @@ pub enum Error {
     UninferredImplicit {
         callee: Callee,
         binder: Option<String>,
-        type_: Box<Term>,
+        type_: Box<Reported>,
     },
     /// An argument handed where an implicit argument declared at the other sort is still open: a proof where the implicit is declared at `Type`, which is where `proposition`, and a value of a type where it is declared at `Prop`. `given`, the argument's type, is the one candidate the argument offers the implicit, and neither sort admits what stands at the other, so the implicit stays unsolved and the argument's own mismatch would show it as `?`.
     ImplicitAtOtherSort {
         callee: Callee,
         binder: Option<String>,
-        given: Box<Term>,
+        given: Box<Reported>,
         proposition: bool,
     },
     /// A settle-synthesized lambda's domain that nothing ever pinned — not the body, not anything the settled type met. Carries only the binder's name: the metavariable is elaboration state the reader cannot see, and the parameter is what they can annotate.
@@ -1211,7 +1257,7 @@ pub enum Error {
     },
     /// A witness goal that resolution could not discharge: no matching local `use` binder, no superclass projection, and no witness-table entry. `callee`/`role` are the insertion provenance: who the goal was inserted for, and what its slot is to the callee where something states it.
     NoWitness {
-        goal: Box<Term>,
+        goal: Box<Reported>,
         /// Boxed for the reason `shape` is: a witness callee's concept and key inline would push this variant, already the roster's largest, past what `result_large_err` admits.
         callee: Box<Callee>,
         /// Boxed for the reason `callee` is.
@@ -1244,9 +1290,9 @@ pub enum Error {
     ///
     /// The compile path batches goals via [`Error::Goals`] before zonk runs, so this single-goal form survives as the safety net for direct zonk callers.
     Goal {
-        scope: Vec<(Term, Term)>,
-        goal: Box<Term>,
-        solution: Option<Box<Term>>,
+        scope: Vec<(Reported, Reported)>,
+        goal: Box<Reported>,
+        solution: Option<Box<Reported>>,
     },
     /// Every written goal `?` one elaboration reached, batched: collection replaces zonk's first-goal error on the compile path, so a program holding several goals reports them all in one run. Entries are deterministically ordered (items in declaration order, then the entrypoint tail) and each carries its own occurrence extent rather than a shared `Located` wrapper — a goal's identity is its source location.
     Goals(Vec<GoalReport>),
@@ -1269,9 +1315,9 @@ pub enum Error {
     },
     /// Two distinct superclass projections of local `use` binders match a goal at the same minimal depth — no principled tiebreak exists. Each is named by the type of the premise it is reached from, which the reader wrote; `second` is `None` where both are reached from one premise, by two paths.
     AmbiguousWitness {
-        goal: Box<Term>,
-        first: Box<Term>,
-        second: Option<Box<Term>>,
+        goal: Box<Reported>,
+        first: Box<Reported>,
+        second: Option<Box<Reported>>,
     },
     /// The superclass graph (concepts' `use`-marked fields) has a cycle.
     CyclicSuperclass {
@@ -1280,12 +1326,12 @@ pub enum Error {
     /// A concept's `use`-marked field whose type reduces to no application of a registered concept (e.g. to a struct or an inductive): resolution answers nothing else, so it reaches no superclass.
     UnknownSuperclass {
         concept: Global,
-        target: Box<Term>,
+        target: Box<Reported>,
     },
     /// A witness's concept parameter at `position` (0-based) does not reduce to a keyable head — a declared type, an intrinsic type or a tuple type, or a function whose body applies one as written — nothing to key the table entry on.
     InvalidWitnessHead {
         position: usize,
-        head: Box<Term>,
+        head: Box<Reported>,
     },
     /// A witness whose signature registers under a key its spelling does not say. A witness of the unit answers questions under the key its lowered signature spells before it elaborates (`Spelled`), so the two are one key or the witness is refused: `spelled` is the key the spelling gives, where it gives one.
     WitnessKeyNotSpelled {
@@ -1297,23 +1343,26 @@ pub enum Error {
     ParameterlessWitnessConcept {
         concept: Global,
     },
-    /// A witness's annotation does not elaborate to an application of a registered concept. `written` where the annotation as written was refused before it elaborated, its head applied as no concept can be: `found` is then the annotation as written.
+    /// A witness's annotation does not elaborate to an application of a registered concept.
     WitnessNotAConcept {
-        found: Box<Term>,
-        written: bool,
+        found: Box<Reported>,
+    },
+    /// A witness's annotation refused before it elaborated, its head applied as no concept can be: `written` is the annotation as written.
+    WitnessHeadNotAConcept {
+        written: Box<Lowered>,
     },
     /// A `use` parameter's type is not a concept application, so resolution could answer no call that omits it. `proposition` says whether the type is a proof the author likely meant to have discharged, which an implicit parameter does.
     UseParameterNotAConcept {
-        found: Box<Term>,
+        found: Box<Reported>,
         proposition: bool,
     },
     /// An `@` member whose type is a concept application and that no later member's type nor the result mentions. Unification fills an `@` slot from a later type and resolution fills only `use` slots, so nothing can fill this one; the dual of [`Error::UseParameterNotAConcept`].
     ImplicitConceptMemberUnfillable {
-        found: Box<Term>,
+        found: Box<Reported>,
     },
     /// A `use` premise of a witness that is not smaller than the witness's own concept application — a variable its telescope does not bind, a variable used more often than there, or no fewer nodes — so resolution through it would not be decreasing.
     NonRegularWitnessPremise {
-        premise: Box<Term>,
+        premise: Box<Reported>,
     },
     /// A witness telescope declares an explicit parameter; nothing could supply it at resolution time.
     ExplicitWitnessParam,
@@ -1356,6 +1405,11 @@ pub enum Error {
     /// A refusal stating a type that stands on a definition kept folded: the report names it, as why the type does not reduce to what the refusal expected of it.
     KeptFolded {
         folded: Folded,
+        error: Box<Error>,
+    },
+    /// A refusal that found no cases or fields of `member`, raised inside the item that declares it: the report says the member is being declared there, where it is its item's binder, named as the report names that binder, and nothing reads what it holds.
+    BeingDeclared {
+        member: Free,
         error: Box<Error>,
     },
     /// Where `error` arose, as its reader stands there (`ReaderScope`): the position its terms are settled for and spelled for. A sibling of [`Error::Located`], attached by the same drivers.
@@ -1479,6 +1533,7 @@ variants!(Error {
     WitnessKeyNotSpelled,
     ParameterlessWitnessConcept,
     WitnessNotAConcept,
+    WitnessHeadNotAConcept,
     UseParameterNotAConcept,
     ImplicitConceptMemberUnfillable,
     NonRegularWitnessPremise,
@@ -1493,6 +1548,7 @@ variants!(Error {
     InAlternative,
     CheckedAs,
     KeptFolded,
+    BeingDeclared,
     InScope,
     Batch,
 });
@@ -1507,6 +1563,7 @@ impl Error {
         | Error::InAlternative { error: inner, .. }
         | Error::CheckedAs { error: inner, .. }
         | Error::KeptFolded { error: inner, .. }
+        | Error::BeingDeclared { error: inner, .. }
         | Error::InScope { error: inner, .. } = error
         {
             error = inner;
@@ -1524,6 +1581,7 @@ impl Error {
             | Error::InAlternative { error, .. }
             | Error::CheckedAs { error, .. }
             | Error::KeptFolded { error, .. }
+            | Error::BeingDeclared { error, .. }
             | Error::InScope { error, .. } => error.declared_in(),
             _ => None,
         }
@@ -1541,7 +1599,7 @@ impl Error {
 
     pub fn reduce_exhausted<T: Into<Term>>(term: T, refusal: ReduceError) -> Self {
         Self::ReduceExhausted {
-            term: Box::new(term.into()),
+            term: Box::new(Reported::from(term)),
             refusal,
         }
     }
@@ -1552,16 +1610,16 @@ impl Error {
         refusal: ReduceError,
     ) -> Self {
         Self::ConvertExhausted {
-            this: Box::new(this.into()),
-            that: Box::new(that.into()),
+            this: Box::new(Reported::from(this)),
+            that: Box::new(Reported::from(that)),
             refusal,
         }
     }
 
     pub fn type_mismatch<U: Into<Term>, V: Into<Term>>(inferred: U, expected: V) -> Self {
         Self::TypeMismatch {
-            inferred: Box::new(inferred.into()),
-            expected: Box::new(expected.into()),
+            inferred: Box::new(Reported::from(inferred)),
+            expected: Box::new(Reported::from(expected)),
             declined: None,
             terms: false,
         }
@@ -1570,8 +1628,8 @@ impl Error {
     /// Two terms a type states at one position, which differ: `written` the program's, `expected` what the type it is held to states there.
     pub fn terms_differ<U: Into<Term>, V: Into<Term>>(written: U, expected: V) -> Self {
         Self::TypeMismatch {
-            inferred: Box::new(written.into()),
-            expected: Box::new(expected.into()),
+            inferred: Box::new(Reported::from(written)),
+            expected: Box::new(Reported::from(expected)),
             declined: None,
             terms: true,
         }
@@ -1586,8 +1644,8 @@ impl Error {
     ) -> Self {
         Self::MemberNotKnownToTerminate {
             member,
-            inferred: Box::new(inferred.into()),
-            expected: Box::new(expected.into()),
+            inferred: Box::new(Reported::from(inferred)),
+            expected: Box::new(Reported::from(expected)),
             terms,
         }
     }
@@ -1613,28 +1671,28 @@ impl Error {
     pub fn rejected_candidate<T: Into<Term>>(watched: Watched, candidate: T, error: Error) -> Self {
         Self::RejectedCandidate {
             watched,
-            candidate: Box::new(candidate.into()),
+            candidate: Box::new(Reported::from(candidate)),
             error: Box::new(error),
         }
     }
 
     pub fn stranded_sequencing<V: Into<Term>>(sequenced: Option<Term>, region: V) -> Self {
         Self::StrandedSequencing {
-            sequenced: sequenced.map(Box::new),
-            region: Box::new(region.into()),
+            sequenced: sequenced.map(|term| Box::new(term.into())),
+            region: Box::new(Reported::from(region)),
         }
     }
 
     pub fn unembedded_action<U: Into<Term>, V: Into<Term>>(action: U, expected: V) -> Self {
         Self::UnembeddedAction {
-            action: Box::new(action.into()),
-            expected: Box::new(expected.into()),
+            action: Box::new(Reported::from(action)),
+            expected: Box::new(Reported::from(expected)),
         }
     }
 
     pub fn postponed_check<U: Into<Term>>(expected: U, watching: Vec<Watched>) -> Self {
         Self::PostponedCheck {
-            expected: Box::new(expected.into()),
+            expected: Box::new(Reported::from(expected)),
             watching,
         }
     }
@@ -1646,8 +1704,8 @@ impl Error {
         under_refinements: bool,
     ) -> Self {
         Self::PostponedConversion {
-            this: Box::new(this.into()),
-            that: Box::new(that.into()),
+            this: Box::new(Reported::from(this)),
+            that: Box::new(Reported::from(that)),
             watching,
             under_refinements,
         }
@@ -1660,8 +1718,8 @@ impl Error {
     ) -> Self {
         Self::AmbiguousSpines {
             watched,
-            one: Box::new(one.into()),
-            another: Box::new(another.into()),
+            one: Box::new(Reported::from(one)),
+            another: Box::new(Reported::from(another)),
         }
     }
 
@@ -1671,7 +1729,7 @@ impl Error {
 
     pub fn bang_region_not_a_monad<U: Into<Term>>(region: U) -> Self {
         Self::BangRegionNotAMonad {
-            region: Box::new(region.into()),
+            region: Box::new(Reported::from(region)),
         }
     }
 
@@ -1681,14 +1739,14 @@ impl Error {
 
     pub fn not_a_function<U: Into<Term>, V: Into<Term>>(head_type: U, reduced: V) -> Self {
         Self::NotAFunction {
-            head_type: Box::new(head_type.into()),
-            reduced: Box::new(reduced.into()),
+            head_type: Box::new(Reported::from(head_type)),
+            reduced: Box::new(Reported::from(reduced)),
         }
     }
 
     pub fn not_a_function_type<U: Into<Term>>(expected: U) -> Self {
         Self::NotAFunctionType {
-            expected: Box::new(expected.into()),
+            expected: Box::new(Reported::from(expected)),
             function_typed: None,
         }
     }
@@ -1721,7 +1779,7 @@ impl Error {
 
     pub fn not_a_tuple<U: Into<Term>>(head_type: U) -> Self {
         Self::NotATuple {
-            head_type: Box::new(head_type.into()),
+            head_type: Box::new(Reported::from(head_type)),
             label: None,
         }
     }
@@ -1729,7 +1787,7 @@ impl Error {
     /// A field read by `label` off a value of `head_type`, which is no tuple and no structure.
     pub fn no_field_to_read<U: Into<Term>>(head_type: U, label: String) -> Self {
         Self::NotATuple {
-            head_type: Box::new(head_type.into()),
+            head_type: Box::new(Reported::from(head_type)),
             label: Some(label),
         }
     }
@@ -1738,13 +1796,13 @@ impl Error {
     pub fn not_a_slot_of<U: Into<Term>>(named: Option<Global>, head_type: U) -> Self {
         Self::NotASlotOf {
             named,
-            head_type: Box::new(head_type.into()),
+            head_type: Box::new(Reported::from(head_type)),
         }
     }
 
     pub fn not_a_tuple_type<U: Into<Term>>(expected: U, unit_for_a_type: bool) -> Self {
         Self::NotATupleType {
-            expected: Box::new(expected.into()),
+            expected: Box::new(Reported::from(expected)),
             unit_for_a_type,
         }
     }
@@ -1787,37 +1845,37 @@ impl Error {
 
     pub fn not_nat_type<U: Into<Term>>(head_type: U) -> Self {
         Self::NotNatType {
-            head_type: Box::new(head_type.into()),
+            head_type: Box::new(Reported::from(head_type)),
         }
     }
 
     pub fn not_int_type<U: Into<Term>>(head_type: U) -> Self {
         Self::NotIntType {
-            head_type: Box::new(head_type.into()),
+            head_type: Box::new(Reported::from(head_type)),
         }
     }
 
     pub fn not_byte_type<U: Into<Term>>(head_type: U) -> Self {
         Self::NotByteType {
-            head_type: Box::new(head_type.into()),
+            head_type: Box::new(Reported::from(head_type)),
         }
     }
 
     pub fn not_bool_type<U: Into<Term>>(head_type: U) -> Self {
         Self::NotBoolType {
-            head_type: Box::new(head_type.into()),
+            head_type: Box::new(Reported::from(head_type)),
         }
     }
 
     pub fn not_list_type<U: Into<Term>>(head_type: U) -> Self {
         Self::NotListType {
-            head_type: Box::new(head_type.into()),
+            head_type: Box::new(Reported::from(head_type)),
         }
     }
 
     pub fn not_bytes_type<U: Into<Term>>(head_type: U) -> Self {
         Self::NotBytesType {
-            head_type: Box::new(head_type.into()),
+            head_type: Box::new(Reported::from(head_type)),
         }
     }
 
@@ -1880,7 +1938,7 @@ impl Error {
 
     pub fn not_a_induct_type<U: Into<Term>>(head_type: U, no_arms: bool) -> Self {
         Self::NotAInductType {
-            head_type: Box::new(head_type.into()),
+            head_type: Box::new(Reported::from(head_type)),
             no_arms,
         }
     }
@@ -1917,7 +1975,7 @@ impl Error {
             keyword,
             mark,
             field: field.into(),
-            field_type: Box::new(field_type.into()),
+            field_type: Box::new(Reported::from(field_type)),
         }
     }
 
@@ -1930,7 +1988,7 @@ impl Error {
         Self::NotStrictlyPositive {
             name,
             part,
-            site_type: Box::new(site_type.into()),
+            site_type: Box::new(Reported::from(site_type)),
             polarity,
         }
     }
@@ -1939,13 +1997,13 @@ impl Error {
         Self::HoldsItself {
             name,
             part,
-            site_type: Box::new(site_type.into()),
+            site_type: Box::new(Reported::from(site_type)),
         }
     }
 
     pub fn not_a_struct_type<U: Into<Term>>(found: U) -> Self {
         Self::NotAStructType {
-            found: Box::new(found.into()),
+            found: Box::new(Reported::from(found)),
         }
     }
 
@@ -2029,7 +2087,7 @@ impl Error {
     pub fn spread_base_type_mismatch<T: Into<Term>>(name: Global, found: T) -> Self {
         Self::SpreadBaseTypeMismatch {
             name,
-            found: Box::new(found.into()),
+            found: Box::new(Reported::from(found)),
         }
     }
 
@@ -2059,7 +2117,7 @@ impl Error {
     pub fn underivable<T: Into<Term>>(concept: Global, key: T, reason: Underivable) -> Self {
         Self::Underivable {
             concept,
-            key: Box::new(key.into()),
+            key: Box::new(Reported::from(key)),
             reason,
         }
     }
@@ -2078,7 +2136,7 @@ impl Error {
 
     pub fn unbound_variable<T: Into<Term>>(var: T, why: Option<&Unresolved>) -> Self {
         Self::UnboundVariable {
-            term: Box::new(var.into()),
+            term: Box::new(Reported::from(var)),
             why: why.cloned().map(Box::new),
         }
     }
@@ -2086,7 +2144,7 @@ impl Error {
     pub fn operator_undefined<T: Into<Term>>(symbol: String, type_: T) -> Self {
         Self::OperatorUndefined {
             symbol,
-            type_: Box::new(type_.into()),
+            type_: Box::new(Reported::from(type_)),
         }
     }
 
@@ -2101,8 +2159,8 @@ impl Error {
         Self::UndischargedBound {
             callee,
             binder,
-            bound: Box::new(bound),
-            reduct: reduct.map(Box::new),
+            bound: Box::new(bound.into()),
+            reduct: reduct.map(|term| Box::new(term.into())),
             refuted,
             refusal: refusal.map(Box::new),
         }
@@ -2112,7 +2170,7 @@ impl Error {
         Self::UninferredImplicit {
             callee,
             binder,
-            type_: Box::new(type_),
+            type_: Box::new(type_.into()),
         }
     }
 
@@ -2125,7 +2183,7 @@ impl Error {
         Self::ImplicitAtOtherSort {
             callee,
             binder,
-            given: Box::new(given),
+            given: Box::new(given.into()),
             proposition,
         }
     }
@@ -2171,7 +2229,7 @@ impl Error {
         open: Option<Box<OpenKey>>,
     ) -> Self {
         Self::NoWitness {
-            goal: Box::new(goal.into()),
+            goal: Box::new(Reported::from(goal)),
             callee: Box::new(callee),
             role: role.map(Box::new),
             need,
@@ -2181,7 +2239,7 @@ impl Error {
     }
 
     /// The cycle through the declarations `members`, in source order: each definition and each former of each by its name, and a witness, which has none, by the type it is declared at.
-    pub fn declaration_cycle(members: &[&Item]) -> Self {
+    pub fn declaration_cycle(members: &[&Item<Lowered>]) -> Self {
         Self::DeclarationCycle {
             members: members
                 .iter()
@@ -2190,7 +2248,7 @@ impl Error {
                         .definitions()
                         .into_iter()
                         .map(|definition| match definition.kind {
-                            DefinitionKind::Witness => CycleMember::Witness {
+                            DefinitionKind::Witness => CycleMember::WrittenWitness {
                                 name: definition.name,
                                 type_: Box::new(definition.type_),
                             },
@@ -2212,7 +2270,7 @@ impl Error {
     }
 
     /// The top-level group `members`, typed `types`, falling into `parts`: each part the positions of its members among `members`, in the order they are written. A member is named as a cycle's is.
-    pub fn group_apart(members: &[Definition], types: &[Term], parts: &[Vec<usize>]) -> Self {
+    pub fn group_apart<T>(members: &[Definition<T>], types: &[Term], parts: &[Vec<usize>]) -> Self {
         Self::GroupApart {
             parts: parts
                 .iter()
@@ -2221,7 +2279,7 @@ impl Error {
                         .map(|&index| match members[index].kind {
                             DefinitionKind::Witness => CycleMember::Witness {
                                 name: members[index].name,
-                                type_: Box::new(types[index].clone()),
+                                type_: Box::new(types[index].clone().into()),
                             },
                             _ => CycleMember::Named(members[index].name),
                         })
@@ -2247,9 +2305,12 @@ impl Error {
 
     pub fn goal(scope: Vec<(Term, Term)>, goal: Term, solution: Option<Term>) -> Self {
         Self::Goal {
-            scope,
-            goal: Box::new(goal),
-            solution: solution.map(Box::new),
+            scope: scope
+                .into_iter()
+                .map(|(name, type_)| (name.into(), type_.into()))
+                .collect(),
+            goal: Box::new(goal.into()),
+            solution: solution.map(|term| Box::new(term.into())),
         }
     }
 
@@ -2292,6 +2353,7 @@ impl Error {
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
             | Self::KeptFolded { error, .. }
+            | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. } => error.is_incomplete(),
             Self::Batch(errors) => errors.iter().all(Error::is_incomplete),
             _ => false,
@@ -2330,9 +2392,9 @@ impl Error {
         second: Option<Term>,
     ) -> Self {
         Self::AmbiguousWitness {
-            goal: Box::new(goal.into()),
-            first: Box::new(first.into()),
-            second: second.map(Box::new),
+            goal: Box::new(Reported::from(goal)),
+            first: Box::new(Reported::from(first)),
+            second: second.map(|term| Box::new(term.into())),
         }
     }
 
@@ -2343,14 +2405,14 @@ impl Error {
     pub fn unknown_superclass<T: Into<Term>>(concept: Global, target: T) -> Self {
         Self::UnknownSuperclass {
             concept,
-            target: Box::new(target.into()),
+            target: Box::new(Reported::from(target)),
         }
     }
 
     pub fn invalid_witness_head<T: Into<Term>>(position: usize, head: T) -> Self {
         Self::InvalidWitnessHead {
             position,
-            head: Box::new(head.into()),
+            head: Box::new(Reported::from(head)),
         }
     }
 
@@ -2372,35 +2434,33 @@ impl Error {
 
     pub fn witness_not_a_concept<T: Into<Term>>(found: T) -> Self {
         Self::WitnessNotAConcept {
-            found: Box::new(found.into()),
-            written: false,
+            found: Box::new(Reported::from(found)),
         }
     }
 
     /// A witness whose annotation, as written, applies a head that takes no arguments: no concept with parameters, which every witness keys on.
-    pub fn witness_head_not_a_concept<T: Into<Term>>(written: T) -> Self {
-        Self::WitnessNotAConcept {
-            found: Box::new(written.into()),
-            written: true,
+    pub fn witness_head_not_a_concept(written: Lowered) -> Self {
+        Self::WitnessHeadNotAConcept {
+            written: Box::new(written),
         }
     }
 
     pub fn use_parameter_not_a_concept<T: Into<Term>>(found: T, proposition: bool) -> Self {
         Self::UseParameterNotAConcept {
-            found: Box::new(found.into()),
+            found: Box::new(Reported::from(found)),
             proposition,
         }
     }
 
     pub fn implicit_concept_member_unfillable<T: Into<Term>>(found: T) -> Self {
         Self::ImplicitConceptMemberUnfillable {
-            found: Box::new(found.into()),
+            found: Box::new(Reported::from(found)),
         }
     }
 
     pub fn non_regular_witness_premise<T: Into<Term>>(premise: T) -> Self {
         Self::NonRegularWitnessPremise {
-            premise: Box::new(premise.into()),
+            premise: Box::new(Reported::from(premise)),
         }
     }
 
@@ -2429,6 +2489,14 @@ impl Error {
                 | Self::MatrixLiteralColumn { .. }
                 | Self::MatrixByteSuccessor { .. }
         )
+    }
+
+    /// Say that this refusal found no cases or fields of `member`, the binder of a member of the item it was raised in.
+    pub fn being_declared(self, member: Free) -> Self {
+        Self::BeingDeclared {
+            member,
+            error: Box::new(self),
+        }
     }
 
     /// Say that the arm this error arose in is dead, for `dead`: a reason known where the arm opens, as its indices' clash is, or one a guard gives, found once an error is raised or a bound given up.
@@ -2470,6 +2538,7 @@ impl Error {
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
             | Self::KeptFolded { error, .. }
+            | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. } => error.owner(),
             _ => None,
         }
@@ -2519,7 +2588,8 @@ impl Error {
             | Self::InDeadArm { error, .. }
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
-            | Self::KeptFolded { error, .. } => error.reader_scope(),
+            | Self::KeptFolded { error, .. }
+            | Self::BeingDeclared { error, .. } => error.reader_scope(),
             _ => None,
         }
     }
@@ -2552,6 +2622,7 @@ impl Error {
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
             | Self::KeptFolded { error, .. }
+            | Self::BeingDeclared { error, .. }
             | Self::RejectedCandidate { error, .. } => error.let_go_of_frames(),
             Self::Batch(errors) => errors.iter_mut().for_each(Self::let_go_of_frames),
             _ => {}
@@ -2594,6 +2665,7 @@ impl Error {
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
             | Self::KeptFolded { error, .. }
+            | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. }
             | Self::RejectedCandidate { error, .. } => error.evaluate_reducts(context),
             Self::Batch(errors) => errors
@@ -2604,10 +2676,10 @@ impl Error {
                 reduct: Some(reduct),
                 ..
             } => {
-                if let Ok(evaluated) = normalize(context, (**bound).clone())
+                if let Ok(evaluated) = normalize(context, bound.held().clone())
                     && matches!(&*evaluated, Subterm::InductType(_))
                 {
-                    **reduct = evaluated;
+                    reduct.rewrite(|_| evaluated);
                 }
             }
             _ => {}
@@ -2622,13 +2694,16 @@ impl Error {
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
             | Self::KeptFolded { error, .. }
+            | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. } => error.write_terms(context),
             Self::InDeadArm { dead, error } => {
                 for term in dead.terms_mut() {
-                    *term = written(context, term);
+                    term.write(|held| written(context, held));
                 }
                 error.write_terms(context);
             }
+            // A goal's report is written where the goal was born, by what makes it ([`crate::report_goals`]).
+            Self::Goals(_) => {}
             Self::Batch(errors) => errors
                 .iter_mut()
                 .for_each(|error| error.write_terms(context)),
@@ -2637,7 +2712,7 @@ impl Error {
             } => {
                 let born = error.reader_scope().and_then(|scope| scope.frames.clone());
                 let mut write = |context: &mut Context| {
-                    **candidate = written(context, candidate);
+                    candidate.write(|held| written(context, held));
                     error.write_terms(context);
                 };
                 match born {
@@ -2645,7 +2720,7 @@ impl Error {
                     None => write(context),
                 }
             }
-            error => error.visit_terms_mut(&mut |term| *term = written(context, term)),
+            error => error.visit_terms_mut(&mut |term| term.write(|held| written(context, held))),
         }
     }
 
@@ -2656,21 +2731,23 @@ impl Error {
 
         let mut names = DisplayNames::default();
         for term in terms {
-            names.add(term);
+            names.add(term.written());
         }
+        // A variable is written as it stands.
+        self.visit_variables(&mut |variable| names.add(&embed(variable)));
 
         Rc::new(build_rename(&names, spelling))
     }
 
     /// Render this error for its reader: [`Error::reports`], rendered.
-    pub fn format(&self, reading: &Reading<'_>) -> String {
+    pub fn format<T: Build + 'static>(&self, reading: &Reading<'_, T>) -> String {
         Report::render_all(&self.reports(reading))
     }
 
     /// This error as data, and the primitive [`Error::format`] renders: every error is one report at its innermost extent, except a goal batch, which is one report *per goal* at that goal's own occurrence — a goal's identity is its source location, and a consumer placing each where it was written needs them apart. Rendering the list is exactly the text the compile path prints, so the located form and the printed form cannot drift.
     ///
     /// Every elaboration error reaching a reader comes through here, so every axis of its spelling is set in one place: a global is named source-style, shortened against the unit's symbols together with those of its scope (axis (b)), the qualified-name universe an error's globals are spelled relative to, and axis (c) belongs to the whole render rather than any one variant, since every error that prints a term prints it from the raw elaborated spelling.
-    pub fn reports(&self, reading: &Reading<'_>) -> Vec<Report> {
+    pub fn reports<T: Build + 'static>(&self, reading: &Reading<'_, T>) -> Vec<Report> {
         let hiding = reading
             .minted
             .map(|minted| {
@@ -2899,6 +2976,7 @@ impl Error {
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
             | Self::KeptFolded { error, .. }
+            | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. } => error.unwrapped(),
             error => error,
         }
@@ -2915,6 +2993,7 @@ impl Error {
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
             | Self::KeptFolded { error, .. }
+            | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. } => error.innermost_extent(),
             Self::UniverseInconsistency { path, .. } => {
                 path.iter().find_map(UniverseConstraintOrigin::extent)
@@ -2924,18 +3003,42 @@ impl Error {
     }
 
     /// The terms this error embeds in its message, gathered so [`format`] can pretty-print their names consistently.
-    fn collect_terms<'a>(&'a self, out: &mut Vec<&'a Term>) {
+    fn collect_terms<'a>(&'a self, out: &mut Vec<&'a Reported>) {
         self.visit_terms(&mut |term| out.push(term));
     }
 
     /// Hand `visit` every term this error's message prints, in order, through every wrapper; a variant carrying no term hands it none.
-    fn visit_terms<'a>(&'a self, visit: &mut dyn FnMut(&'a Term)) {
+    fn visit_terms<'a>(&'a self, visit: &mut dyn FnMut(&'a Reported)) {
         shown_terms!(self, visit, visit_terms, terms);
     }
 
     /// [`Error::visit_terms`], each term to be written over: the same list, read the other way.
-    fn visit_terms_mut(&mut self, visit: &mut dyn FnMut(&mut Term)) {
+    fn visit_terms_mut(&mut self, visit: &mut dyn FnMut(&mut Reported)) {
         shown_terms!(self, visit, visit_terms_mut, terms_mut);
+    }
+
+    /// Hand `visit` every variable this error's message prints that it holds as elaboration does, through every wrapper: the one a wanted premise is at, which a role of Core's states.
+    fn visit_variables<'a>(&'a self, visit: &mut dyn FnMut(&'a Term)) {
+        match self {
+            Self::Located { error, .. }
+            | Self::InDeclaration { error, .. }
+            | Self::InDeadArm { error, .. }
+            | Self::InAlternative { error, .. }
+            | Self::CheckedAs { error, .. }
+            | Self::KeptFolded { error, .. }
+            | Self::BeingDeclared { error, .. }
+            | Self::InScope { error, .. }
+            | Self::RejectedCandidate { error, .. } => error.visit_variables(visit),
+            Self::Batch(errors) => {
+                for error in errors {
+                    error.visit_variables(visit);
+                }
+            }
+            Self::NoWitness {
+                role: Some(role), ..
+            } => role.terms().for_each(visit),
+            _ => {}
+        }
     }
 }
 
@@ -2972,8 +3075,8 @@ pub enum ErasedSite {
         callee: Callee,
         binder: Option<String>,
     },
-    /// The bound a built-in operation states of an operand.
-    OperandBound(Box<Term>),
+    /// The bound a built-in operation states of an operand, the operation as it was written.
+    OperandBound(Box<Lowered>),
 }
 
 /// What a binder written under the wrong mark was a binder of.
@@ -2998,6 +3101,7 @@ impl Exhaustion for Error {
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
             | Self::KeptFolded { error, .. }
+            | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. } => error.refusal(),
             _ => None,
         }
@@ -3032,8 +3136,8 @@ fn held(mut said: Said, spelling: &Spelling) -> Said {
 /// **Each unit in scope is read by the lexicon it keeps** ([`Lexicon`]), made once for the unit, and only `module`'s own is made here. So a report costs what its own unit holds and what it prints, however much is in scope, and it reads no declaration of a unit in scope it does not print.
 ///
 /// The reader's own unit stays a tier apart for the shortening: a declaration this reader wrote settles its own spelling before the environment competes for it, so a root `Holds` beside `/std/Bool/Holds` reports as the `Holds` that was written rather than as `/Holds`. The plicities have no such contest — a name resolves to one declaration and reads its marks off that one.
-fn report_spelling(
-    definitions: &Definitions,
+fn report_spelling<T: Build>(
+    definitions: &Definitions<T>,
     lexicon: Option<&Lexicon>,
     scope: &[&Lexicon],
     syntax: &SyntaxRegistry,
@@ -3050,9 +3154,9 @@ fn report_spelling(
 /// What a report is read against: the unit its error arose in, and the tables that say how a name is written and where a declaration lies.
 ///
 /// **One value, made where a refusal is reported**, so every report of a unit is read against the same tables whichever stage refused it: an erasure refusal names a declaration as an elaboration refusal does. The tables are the text stage's because only it sees re-exports — `/std/Bool` is a `pub use`, and Core holds the `/sys/Bool/Bool` it stands for — and they arrive here rather than on the error because the error records what was written and nothing about where.
-pub struct Reading<'a> {
-    /// The unit the error arose in: its symbols are what a global is shortened against first.
-    pub definitions: &'a Definitions,
+pub struct Reading<'a, T: Shaped = Term> {
+    /// The unit the error arose in, as lowered or as elaborated: its symbols are what a global is shortened against first.
+    pub definitions: &'a Definitions<T>,
     /// The lexicon `module` keeps and where it holds each name, where its unit keeps them: what a report spells the unit's own names by and places its reader in, each read where it stands. `None` where no unit keeps them, and what a report reads of them is then made of `module`.
     pub kept: Option<(&'a Lexicon, &'a Places)>,
     /// The lexicon each unit in scope keeps.
@@ -3066,7 +3170,7 @@ pub struct Reading<'a> {
     pub anchors: &'a [&'a Anchors],
 }
 
-impl Reading<'_> {
+impl<T: Build + 'static> Reading<'_, T> {
     /// How a term of the unit is spelled for a reader, before one is placed ([`Spelling::for_reader`]): every axis a report sets, and a global named as resolution finds it where the unit's tables are at hand. A report takes it and places its own reader; so does anything else that prints a term of the unit for one.
     pub fn spelling(&self) -> Spelling {
         let spelling = report_spelling(

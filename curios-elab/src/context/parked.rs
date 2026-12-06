@@ -6,7 +6,8 @@ use {
         AwaitId, Context, Error, HeldFrames, ParkedChoice, ParkedConversion, ParkedProblem,
         ParkedWork, ReaderScope, Scoped,
     },
-    curios_core::{Bound, Build, Extent, Mention, MetavarId, MetavarOrigin, NumLit, Term},
+    curios_core::{Bound, Build, Extent, Mention, MetavarId, MetavarOrigin, Term},
+    curios_surface::{Lowered, LoweredNumLit},
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -120,7 +121,7 @@ impl<'s> Context<'s> {
     }
 
     /// [`Solutions::waiting_numerals`](super::Solutions::waiting_numerals).
-    pub(crate) fn waiting_numerals(&self) -> BTreeMap<MetavarId, Vec<NumLit>> {
+    pub(crate) fn waiting_numerals(&self) -> BTreeMap<MetavarId, Vec<LoweredNumLit>> {
         self.underway.attempt.solutions.waiting_numerals()
     }
 
@@ -168,14 +169,14 @@ impl<'s> Context<'s> {
     }
 
     /// Park blocked work: hold the local frames as they stand around it and record which unsolved metavariables could unblock it.
-    pub(crate) fn park(&mut self, work: ParkedWork, origin: Term) {
+    pub(crate) fn park(&mut self, work: ParkedWork, origin: Lowered) {
         curios_tracing::profile!("ctx::park");
         let frames = self.hold_frames();
         self.repark(work, origin, frames);
     }
 
     /// Re-park work that is still blocked after a retry, with the frames it held ([`Solutions::park`](super::Solutions::park)), stamping the write.
-    pub(crate) fn repark(&mut self, work: ParkedWork, origin: Term, frames: HeldFrames) {
+    pub(crate) fn repark(&mut self, work: ParkedWork, origin: Lowered, frames: HeldFrames) {
         self.typing.caches.note_write();
         self.underway.attempt.solutions.park(work, origin, frames);
     }

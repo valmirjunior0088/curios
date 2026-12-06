@@ -45,7 +45,7 @@ pub struct Outlines {
 
 impl Outlines {
     /// The outlines of `items`, each read off what its place declares: of a stored module, with nothing restored.
-    pub fn of(items: &Items) -> Self {
+    pub fn of<T: Shaped>(items: &Items<T>) -> Self {
         let mut outlines = Self::default();
         for place in items.places() {
             outlines.push(items.declared(place), items.is_group(place));
@@ -130,12 +130,26 @@ struct Stored<T> {
     outlines: Outlines,
     /// The blob each item was stored as: none where they were not handed over, and no item can be read.
     parts: Vec<Blob>,
-    /// How an item is read out of the blob it was stored as: installed by the one constructor, [`Items::parted`], which is [`Term`]'s, so a store holds Core's items alone.
+    /// How an item is read out of the blob it was stored as: its term's own way ([`Storable`]).
     read: Box<ReadItem<T>>,
 }
 
 /// How a stored module's item is read out of the blob it was stored as.
-type ReadItem<T> = dyn Fn(&Blob) -> Result<Item<T>, String>;
+pub type ReadItem<T> = dyn Fn(&Blob) -> Result<Item<T>, String>;
+
+/// A term a module stores its items over.
+pub trait Storable: Shaped {
+    /// How a stored module's items over this term are read, each out of the blob it was stored as: made once for a module, so what one reading restored serves the next.
+    fn item_reader() -> Box<ReadItem<Self>>;
+}
+
+impl Storable for Term {
+    fn item_reader() -> Box<ReadItem<Term>> {
+        let runs = Runs::default();
+
+        Box::new(move |part| runs.read(part))
+    }
+}
 
 /// How a stored Core item is read: out of its own blob, or as a member of a run, each run read the first time one of its members is, by where its bytes lie, so a run is read once for every member of it.
 #[derive(Default)]
@@ -342,7 +356,7 @@ pub struct Changes {
 #[derive(Clone)]
 pub struct Items<T = Term>(Held<T>);
 
-impl Items {
+impl<T: Storable> Items<T> {
     /// The items of a stored module whose items were each stored as a blob: one for each of `outlines`, the item at a place read out of its part the first time it is asked for. No part is handed over yet where `parts` is empty, and reading an item is then a fault; `Err` is parts that are neither none nor one for each item.
     pub fn parted(outlines: Outlines, parts: Vec<Blob>) -> Result<Self, String> {
         if !parts.is_empty() && parts.len() != outlines.len() {
@@ -353,12 +367,11 @@ impl Items {
             ));
         }
 
-        let runs = Runs::default();
         Ok(Self(Held::Stored(Rc::new(Stored {
             cells: (0..outlines.len()).map(|_| OnceCell::new()).collect(),
             outlines,
             parts,
-            read: Box::new(move |part| runs.read(part)),
+            read: T::item_reader(),
         }))))
     }
 
@@ -849,39 +862,39 @@ pub struct ItemlessModule {
 }
 
 impl ItemlessModule {
-    fn of(definitions: &Definitions) -> Self {
+    fn of<T: Shaped>(definitions: &Definitions<T>) -> Self {
         Self {
             outlines: Outlines::of(&definitions.items),
         }
     }
 
-    fn definitions(self) -> Result<Definitions, String> {
+    fn definitions<T: Storable>(self) -> Result<Definitions<T>, String> {
         Ok(Definitions {
             items: Items::parted(self.outlines, Vec::new())?,
         })
     }
 }
 
-impl Proxy<Definitions> for Itemless {
+impl<T: Storable> Proxy<Definitions<T>> for Itemless {
     type Archivable = ItemlessModule;
 
-    fn to_archivable(definitions: &Definitions) -> impl Borrow<ItemlessModule> {
+    fn to_archivable(definitions: &Definitions<T>) -> impl Borrow<ItemlessModule> {
         ItemlessModule::of(definitions)
     }
 
-    fn from_archivable(module: ItemlessModule) -> Result<Definitions, String> {
+    fn from_archivable(module: ItemlessModule) -> Result<Definitions<T>, String> {
         module.definitions()
     }
 }
 
-impl Proxy<Rc<Definitions>> for Itemless {
+impl<T: Storable> Proxy<Rc<Definitions<T>>> for Itemless {
     type Archivable = ItemlessModule;
 
-    fn to_archivable(definitions: &Rc<Definitions>) -> impl Borrow<ItemlessModule> {
+    fn to_archivable(definitions: &Rc<Definitions<T>>) -> impl Borrow<ItemlessModule> {
         ItemlessModule::of(definitions)
     }
 
-    fn from_archivable(module: ItemlessModule) -> Result<Rc<Definitions>, String> {
+    fn from_archivable(module: ItemlessModule) -> Result<Rc<Definitions<T>>, String> {
         module.definitions().map(Rc::new)
     }
 }

@@ -21,9 +21,9 @@ use {
     curios_analysis::{Invert, invert_indices},
     curios_common::Plicity,
     curios_core::{
-        Apply, Build, Entry, Entrypoint, Free, Global, InductType, Item, StructEntry, StructType,
-        Subterm, Term,
+        Apply, Build, Entry, Entrypoint, Free, Global, InductType, Item, StructType, Subterm, Term,
     },
+    curios_surface::{Lowered, StructEntry, embed},
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -35,13 +35,13 @@ const ATTEMPTS: usize = 128;
 
 /// What a goal's report offers: the candidates that fit it, and — where the goal is a bound — what the procedure that would have filled it says of it.
 pub struct Suggestions {
-    pub candidates: Vec<Term>,
+    pub candidates: Vec<Lowered>,
     pub answer: Option<Answer>,
 }
 
 /// A found fit: the display term, its residual hole count, and its pool rank (scope values, constructors, scope functions, module definitions, referenced globals, imported bindings — in that order).
 struct Candidate {
-    term: Term,
+    term: Lowered,
     holes: usize,
     pool: usize,
 }
@@ -85,16 +85,16 @@ fn suggest_in_scope(
         let door = Global::Authored(door.qualifier());
         if context.proof_may_apply(&door) {
             candidates.push(Candidate {
-                term: Term::apply(Term::written(door), Vec::<Term>::new()),
+                term: Lowered::apply(Lowered::written(door), Vec::<Lowered>::new()),
                 holes: 0,
                 pool: 0,
             });
         }
     }
     // One shared hole per goal, a metavariable nothing solves, so every unsolved slot spells the same bare `?`.
-    let hole = Term::hole(context.mint_metavar());
+    let hole = Lowered::hole(context.mint_metavar());
     // A hidden bound a fit leaves open is written `@?`: a hole at a hidden position reads as `@_`, a place elaboration fills, so it is a goal's.
-    let bound = Term::goal(context.mint_metavar());
+    let bound = Lowered::goal(context.mint_metavar());
 
     // Pool 0 — scope fits: a binder whose type may stand at the goal type is itself a candidate. An unnameable binder is skipped: the paste-and-recheck promise needs a spelling the author can write.
     for (name, type_) in telescope {
@@ -103,7 +103,7 @@ fn suggest_in_scope(
         }
         if fits(context, type_, goal_type) {
             candidates.push(Candidate {
-                term: Term::free_var(name),
+                term: Lowered::free_var(name),
                 holes: 0,
                 pool: 0,
             });
@@ -128,7 +128,7 @@ fn suggest_in_scope(
         if let Some((term, holes)) = apply_fit(
             context,
             telescope,
-            &Term::free_var(name),
+            &Lowered::free_var(name),
             type_,
             goal_type,
             &hole,
@@ -146,7 +146,7 @@ fn suggest_in_scope(
             break;
         }
         attempts += 1;
-        let head = Term::written(name);
+        let head = Lowered::written(name);
         // A candidate is a use of its declaration, so its type is read at an instance of its own, as an occurrence's is: the levels and the sorts the declaration leaves to a caller are the goal's to state. The instance goes with the attempt.
         let mark = context.solution_mark();
         let fit = match context.instantiate_declaration(&name, None) {
@@ -164,10 +164,10 @@ fn suggest_in_scope(
 
     // Complete fits first, then fewest holes, then pool order; discovery order breaks the remaining ties (the sort is stable). Structural dedup follows: a referenced global can rediscover a constructor the local pass already found. Where the bound holds, `True/qed()` — the term the fill writes for a reduct that is `True`, found as a constructor or a referenced global — is seen already: `prove()` stands for it.
     candidates.sort_by_key(|candidate| (candidate.holes, candidate.pool));
-    let mut seen: Vec<Term> = Vec::new();
+    let mut seen: Vec<Lowered> = Vec::new();
     if holds {
         let qed = Global::Authored(context.syntax().proof.true_qed.qualifier());
-        seen.push(Term::apply(Term::written(qed), Vec::<Term>::new()));
+        seen.push(Lowered::apply(Lowered::written(qed), Vec::<Lowered>::new()));
     }
     let candidates = candidates
         .into_iter()
@@ -311,12 +311,12 @@ fn fits(context: &mut Context, type_: &Term, goal_type: &Term) -> bool {
 fn apply_fit(
     context: &mut Context,
     telescope: &[(Free, Term)],
-    head: &Term,
+    head: &Lowered,
     head_type: &Term,
     goal_type: &Term,
-    hole: &Term,
-    bound: &Term,
-) -> Option<(Term, usize)> {
+    hole: &Lowered,
+    bound: &Lowered,
+) -> Option<(Lowered, usize)> {
     let Ok(reduced) = reduce_with(context, head_type) else {
         return None;
     };
@@ -401,7 +401,7 @@ fn apply_fit(
         let mut written = true;
         let mut pinned = 0usize;
         let mut hole_ids = BTreeSet::new();
-        let mut kept: Vec<(Plicity, Term)> = Vec::new();
+        let mut kept: Vec<(Plicity, Lowered)> = Vec::new();
         for ((arg, domain), plicity) in args.iter().zip(plicities) {
             let arg = zonk_solved_term_metas(context, arg);
             let open = unsolved(context, &arg);
@@ -422,7 +422,7 @@ fn apply_fit(
                 }
                 (Plicity::Explicit, false) => {
                     pinned += 1;
-                    kept.push((Plicity::Explicit, arg));
+                    kept.push((Plicity::Explicit, embed(&arg)));
                 }
             }
         }
@@ -457,8 +457,8 @@ fn apply_fit(
             return None;
         }
 
-        let built = zonk_solved_term_metas(context, &Term::apply_marked(head.clone(), kept));
-        Some((built, holes))
+        // Each argument kept is solved already, and a hole and an open bound are metavariables nothing solves.
+        Some((Lowered::apply_marked(head.clone(), kept), holes))
     })
 }
 
@@ -467,7 +467,7 @@ fn constructor_fits(
     context: &mut Context,
     goal_type: &Term,
     reduced: &Term,
-    hole: &Term,
+    hole: &Lowered,
     candidates: &mut Vec<Candidate>,
 ) {
     match &**reduced {
@@ -516,23 +516,24 @@ fn constructor_fits(
                         let solutions: BTreeMap<Free, Term> = solutions.into_iter().collect();
                         // Explicit slots only: a pasted candidate re-infers its implicits, exactly as a written one would. A slot inversion left unsolved becomes a hole.
                         let mut holes = 0usize;
-                        let payload: Vec<Term> = labels
+                        let payload: Vec<Lowered> = labels
                             .iter()
                             .zip(&plicities)
                             .filter(|(_, plicity)| **plicity == Plicity::Explicit)
-                            .map(|(label, _)| {
-                                solutions.get(label).cloned().unwrap_or_else(|| {
+                            .map(|(label, _)| match solutions.get(label) {
+                                Some(solution) => embed(&zonk_solved_term_metas(context, solution)),
+                                None => {
                                     holes += 1;
                                     hole.clone()
-                                })
+                                }
                             })
                             .collect();
                         let constructor =
-                            Term::written(Global::Authored(family.with(&tag.as_string())));
-                        let built = Term::apply(constructor, payload);
+                            Lowered::written(Global::Authored(family.with(&tag.as_string())));
+                        let built = Lowered::apply(constructor, payload);
                         // Inversion *refuses* positions it cannot decide (metavariable-headed or opaque indices), so `Solved` alone is not a fit. A fully-spelled candidate must survive the definitive gate — a sandboxed check against the goal — which is also what makes the paste-and-recheck promise a machine guarantee. A candidate with visible holes is an advisory refinement and rides on `Impossible` filtering alone.
                         if holes > 0 || verifies(context, &built, goal_type) {
-                            Some((zonk_solved_term_metas(context, &built), holes))
+                            Some((built, holes))
                         } else {
                             None
                         }
@@ -563,7 +564,7 @@ fn constructor_fits(
                     .count();
                 let fields = (0..plain).map(|_| (StructEntry::Field(None), hole.clone()));
                 candidates.push(Candidate {
-                    term: Term::struct_written(*name, params.iter().cloned(), None, fields),
+                    term: Lowered::struct_written(*name, params.iter().map(embed), None, fields),
                     holes: plain,
                     pool: 1,
                 });
@@ -574,7 +575,7 @@ fn constructor_fits(
 }
 
 /// Whether the fully-spelled `candidate` checks against `goal_type` in the goal's own scope — already the current frame, its telescope and refinements installed — the definitive fit gate for a hole-free constructor candidate, and what turns the paste-and-recheck promise into a machine guarantee. Runs as an oracle under the goal's refinements (parking and privacy suppressed — `Blocked` is a mismatch) inside a transaction: every solution the attempt lands is rolled back.
-fn verifies(context: &mut Context, candidate: &Term, goal_type: &Term) -> bool {
+fn verifies(context: &mut Context, candidate: &Lowered, goal_type: &Term) -> bool {
     let mark = context.solution_mark();
     let verdict =
         context.with_oracle(|context| check(context, candidate, goal_type.clone()).is_ok());

@@ -81,12 +81,12 @@ pub trait Build: Shaped + From<Subterm<Self>> {
         }))
     }
 
-    /// A bare silent hole, as a lowered [`Transient::Hole`](crate::Transient::Hole) opens to where its attempt begins — a desugared omission, an omitted annotation, a match's goal or a lambda domain among them: empty spine (which resolves as the identity — see [`Metavar::spine`]) and [`MetavarOrigin::Hole`], so its solution is spliced silently at zonk.
+    /// A bare silent hole, as a hole lowering wrote opens to where its attempt begins — a desugared omission, an omitted annotation, a match's goal or a lambda domain among them: empty spine (which resolves as the identity — see [`Metavar::spine`]) and [`MetavarOrigin::Hole`], so its solution is spliced silently at zonk.
     fn hole(id: impl Into<MetavarId>) -> Self {
         Self::metavar_birthed(id, MetavarOrigin::Hole, Vec::new())
     }
 
-    /// A bare written goal `?`, as a lowered [`Transient::Goal`](crate::Transient::Goal) opens to: the same empty spine as [`Self::hole`] under [`MetavarOrigin::Goal`], which makes zonk *report* what elaboration determined for it — scope, type, and solution — instead of splicing silently.
+    /// A bare written goal `?`, as a goal lowering wrote opens to: the same empty spine as [`Self::hole`] under [`MetavarOrigin::Goal`], which makes zonk *report* what elaboration determined for it — scope, type, and solution — instead of splicing silently.
     fn goal(id: impl Into<MetavarId>) -> Self {
         Self::metavar_birthed(id, MetavarOrigin::Goal, Vec::new())
     }

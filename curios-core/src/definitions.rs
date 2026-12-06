@@ -8,12 +8,12 @@
 
 use {
     super::{
-        Applications, Arity, Atom, Bound, Build, ConceptDecl, Cursor, Enter, Entry, Free, Func,
-        FuncType, Global, GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks,
-        Members, Mentions, Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable,
-        RecGroup, Scope, Shaped, Sharing, StructDecl, StructType, Subterm, Symbols, Telescope,
-        Term, Transient, Traverse, UniverseContext, UniverseError, UniverseParam, Universes,
-        Variance, Visitor, WitnessId, foreign_produced, wire_term,
+        Applications, Atom, Bound, Build, ConceptDecl, Cursor, Enter, Entry, Free, Func, FuncType,
+        Global, GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks, Members,
+        Mentions, Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup,
+        Shaped, Sharing, Storable, StructDecl, StructType, Subterm, Symbols, Telescope, Term,
+        Traverse, UniverseContext, UniverseError, UniverseParam, Universes, Variance, Visitor,
+        WitnessId, foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
     curios_common::{
@@ -689,16 +689,13 @@ pub enum Declared {
 }
 
 impl Term {
-    /// Whether this type, read as written and unfolding nothing, ends in a sort past every function's telescope, as lowering writes one or as elaboration minted its level: a type's type, or a type former's — `Endo(Nat)` ends in none, whatever it unfolds to. What makes a written definition a type ([`Declared::defined`]) and a written parameter a type parameter.
+    /// Whether this type, read as written and unfolding nothing, ends in a sort past every function's telescope: a type's type, or a type former's — `Endo(Nat)` ends in none, whatever it unfolds to. What makes a written definition a type ([`Declared::defined`]) and a written parameter a type parameter.
     pub fn ends_in_sort(&self) -> bool {
         let mut result = self;
         while let Subterm::FuncType(FuncType { telescope }) = &**result {
             result = telescope.terminal();
         }
-        matches!(
-            &**result,
-            Subterm::Sort(_) | Subterm::Transient(Transient::Sort(_))
-        )
+        matches!(&**result, Subterm::Sort(_))
     }
 }
 
@@ -804,9 +801,7 @@ impl<T: Shaped> Nominal<T> {
             Nominal::Inductive(_) => None,
         }
     }
-}
 
-impl Nominal {
     /// The concept's superclass edges, where the declaration is one.
     pub fn concept(&self) -> Option<&ConceptDecl> {
         match self {
@@ -816,7 +811,7 @@ impl Nominal {
     }
 
     /// The domains the declaration's former ranges over: a family's parameters and indices, a record's and a concept's parameters.
-    pub fn former_domains(&self) -> Vec<&Term> {
+    pub fn former_domains(&self) -> Vec<&T> {
         match self {
             Nominal::Inductive(declaration) => declaration.former_domains(),
             Nominal::Struct(record) | Nominal::Concept { record, .. } => record.former_domains(),
@@ -830,9 +825,11 @@ impl Nominal {
             Nominal::Struct(record) | Nominal::Concept { record, .. } => record.reaches(),
         }
     }
+}
 
+impl<T: Build> Nominal<T> {
     /// The entry with every term it holds rebuilt by `visit`: a family's, or its record's, since a concept holds no term of its own.
-    pub fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
+    pub fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
         match self {
             Nominal::Inductive(declaration) => Nominal::Inductive(declaration.traverse(visit)),
             Nominal::Struct(record) => Nominal::Struct(record.traverse(visit)),
@@ -891,11 +888,11 @@ pub enum MadeKind {
     Constructor { owner: Qualifier, tag: Atom },
 }
 
-impl Made {
+impl<T: Build> Made<T> {
     /// The former of the nominal declaration `name` whose entry is `nominal`, spelled from the entry ([`former_spelling`]): declared at its parameters, then for a family its indices, ending in its sort, and unfolding to the nominal type over them at the declaration's own levels; where it takes nothing, its value inhabits the declaration's result sort.
     ///
     /// **The one spelling of a former from an entry.** A former says nothing its entry does not: an item holds the entry alone, and every reader of the former's name reads what this makes of it.
-    pub fn former(name: Global, island: Qualifier, nominal: &Nominal) -> Self {
+    pub fn former(name: Global, island: Qualifier, nominal: &Nominal<T>) -> Self {
         let (universe_context, arity, result_sort) = match nominal {
             Nominal::Inductive(declaration) => (
                 declaration.universe_context(),
@@ -908,7 +905,8 @@ impl Made {
         };
         let family = matches!(nominal, Nominal::Inductive(_));
         let (type_, body) = former_spelling(name, universe_context, arity, result_sort, family);
-        let value_sort = matches!(&*type_, Subterm::Sort(_)).then(|| result_sort.clone());
+        let value_sort =
+            matches!(type_.shape(), Some(Subterm::Sort(_))).then(|| result_sort.clone());
 
         Self {
             name,
@@ -921,21 +919,11 @@ impl Made {
         }
     }
 
-    /// This name as it is made, with every term hash-consed against `sharing` — see [`Definitions::shared`].
-    pub fn shared(&self, sharing: &Sharing) -> Self {
-        Self {
-            value_sort: self.value_sort.as_ref().map(|sort| sharing.share(sort)),
-            type_: sharing.share(&self.type_),
-            body: sharing.share(&self.body),
-            ..self.clone()
-        }
-    }
-
     /// The value constructors of the family `owner` whose entry is `declaration`, one to a case in declaration order, each made by [`Made::constructor`].
     pub fn constructors(
         owner: Qualifier,
         island: Qualifier,
-        declaration: &InductDecl,
+        declaration: &InductDecl<T>,
     ) -> Vec<Self> {
         declaration
             .constructors()
@@ -950,9 +938,9 @@ impl Made {
     pub fn constructor(
         owner: Qualifier,
         island: Qualifier,
-        declaration: &InductDecl,
+        declaration: &InductDecl<T>,
         tag: &Atom,
-        case: &InductParam,
+        case: &InductParam<T>,
     ) -> Self {
         let family = Global::Authored(owner);
         let universes = declaration.universe_context().identity_instance();
@@ -962,8 +950,8 @@ impl Made {
         let (binders, indices) = opened(signature.cursor());
         let variables = variables(&binders);
         let (leading, payload) = variables.split_at(params.min(variables.len()));
-        let type_ = Term::induct_type_at(family, universes.clone(), leading.to_vec(), indices);
-        let injection = Term::variant_at(
+        let type_ = T::induct_type_at(family, universes.clone(), leading.to_vec(), indices);
+        let injection = T::variant_at(
             family,
             universes,
             leading.to_vec(),
@@ -980,10 +968,10 @@ impl Made {
             universe_context: declaration.universe_context().clone(),
             island,
             value_sort: None,
-            type_: Term::from(Subterm::FuncType(FuncType {
+            type_: T::from(Subterm::FuncType(FuncType {
                 telescope: Telescope::build_marked(binders.clone(), type_).with_proofs(&proofs),
             })),
-            body: Term::from(Subterm::Func(Func {
+            body: T::from(Subterm::Func(Func {
                 telescope: Telescope::build_marked(binders, injection).with_proofs(&proofs),
             })),
         }
@@ -1002,6 +990,18 @@ impl Made {
         match self.made {
             MadeKind::Former(declared) => declared,
             MadeKind::Constructor { .. } => Declared::Constructor,
+        }
+    }
+}
+
+impl Made {
+    /// This name as it is made, with every term hash-consed against `sharing` — see [`Definitions::shared`].
+    pub fn shared(&self, sharing: &Sharing) -> Self {
+        Self {
+            value_sort: self.value_sort.as_ref().map(|sort| sharing.share(sort)),
+            type_: sharing.share(&self.type_),
+            body: sharing.share(&self.body),
+            ..self.clone()
         }
     }
 }
@@ -1058,41 +1058,13 @@ impl<T: Shaped> RecItem<T> {
     pub fn universe_context(&self) -> &UniverseContext {
         &self.universe_context
     }
-}
 
-impl RecItem {
-    /// What the member at `member` is read by: its type, each reference it makes to the group a projection out of it, and its own projection, which its name unfolds to. Made anew at each asking.
-    pub fn member(&self, member: usize) -> (Term, Term) {
-        (
-            self.group.member_type(member),
-            Term::rec_proj(self.group.clone(), member),
-        )
-    }
-
-    /// The item's universe context, to restate in place: no count of the item reads it.
-    pub fn universe_context_mut(&mut self) -> &mut UniverseContext {
-        &mut self.universe_context
-    }
-
-    /// This item over `group`, a rewrite of its own that keeps a member for each export.
-    pub fn with_group(&self, group: RecGroup) -> Self {
-        assert_eq!(
-            group.length(),
-            self.definitions.len(),
-            "a group item exports one name per member"
-        );
-        Self {
-            group,
-            ..self.clone()
-        }
-    }
-
-    pub fn new(members: Vec<(Free, Definition)>) -> Self {
+    pub fn new(members: Vec<(Free, Definition<T>)>) -> Self {
         Self::try_new(members).expect("a recursive group has one valid universe context")
     }
 
     /// The group of `members`, each a definition beside the local it and its siblings name it by: closed over those locals, so every reference a member makes to the group is the group's own binder.
-    pub fn try_new(members: Vec<(Free, Definition)>) -> Result<Self, UniverseError> {
+    pub fn try_new(members: Vec<(Free, Definition<T>)>) -> Result<Self, UniverseError> {
         let universe_context = members
             .first()
             .map(|(_, definition)| definition.universe_context.clone())
@@ -1128,23 +1100,8 @@ impl RecItem {
         })
     }
 
-    /// Open the recursive scopes against their exported names: each member's references to the group read as the declarations they are, at the group's own instance.
-    ///
-    /// The returned definitions are a read-only projection; the authoritative types and bodies remain structurally shared in the group's scheme.
-    pub fn definitions(&self) -> Vec<Definition> {
-        let names = self
-            .definitions
-            .iter()
-            .map(|definition| {
-                Term::instance(definition.name, self.universe_context.identity_instance())
-            })
-            .collect::<Vec<_>>();
-
-        self.opened(&names)
-    }
-
     /// The recursive scopes opened at `members`, one for each member in order, standing for it wherever the group names it: what a reader that names the members its own way reads, as a lowering reads its members' written names and an elaboration its locals.
-    pub fn opened(&self, members: &[Term]) -> Vec<Definition> {
+    pub fn opened(&self, members: &[T]) -> Vec<Definition<T>> {
         let name_refs = members.iter().collect::<Vec<_>>();
 
         self.definitions
@@ -1171,16 +1128,59 @@ impl RecItem {
     }
 }
 
+impl<T: Build> RecItem<T> {
+    /// What the member at `member` is read by: its type, each reference it makes to the group a projection out of it, and its own projection, which its name unfolds to. Made anew at each asking.
+    pub fn member(&self, member: usize) -> (T, T) {
+        (
+            self.group.member_type(member),
+            T::rec_proj(self.group.clone(), member),
+        )
+    }
+
+    /// The item's universe context, to restate in place: no count of the item reads it.
+    pub fn universe_context_mut(&mut self) -> &mut UniverseContext {
+        &mut self.universe_context
+    }
+
+    /// This item over `group`, a rewrite of its own that keeps a member for each export.
+    pub fn with_group(&self, group: RecGroup<T>) -> Self {
+        assert_eq!(
+            group.length(),
+            self.definitions.len(),
+            "a group item exports one name per member"
+        );
+        Self {
+            group,
+            ..self.clone()
+        }
+    }
+
+    /// Open the recursive scopes against their exported names: each member's references to the group read as the declarations they are, at the group's own instance.
+    ///
+    /// The returned definitions are a read-only projection; the authoritative types and bodies remain structurally shared in the group's scheme.
+    pub fn definitions(&self) -> Vec<Definition<T>> {
+        let names = self
+            .definitions
+            .iter()
+            .map(|definition| {
+                T::instance(definition.name, self.universe_context.identity_instance())
+            })
+            .collect::<Vec<_>>();
+
+        self.opened(&names)
+    }
+}
+
 /// A nominal declaration's former spelled from its entry's parts, its type and its body: declared at its parameters, then for a family its indices, ending in its sort, and unfolding to the nominal type over them at the declaration's own levels — the lambdas over the node, one to a call, which are the former's η-form ([`former_eta`](crate::former_eta)), or the node itself where the former takes nothing. `family` says whether the arity's inner telescope is a family's indices, part of its former, or a record's fields, no part of it.
 ///
 /// **The one spelling of a former from an entry**, read by the former its entry makes ([`Made::former`]) and by an occurrence of the former's name, which elaboration spells as this body at the occurrence's levels.
-pub fn former_spelling(
+pub fn former_spelling<T: Build>(
     name: Global,
     universe_context: &UniverseContext,
-    arity: &Telescope<Telescope<()>>,
-    result_sort: &Term,
+    arity: &Telescope<Telescope<(), T>, T>,
+    result_sort: &T,
     family: bool,
-) -> (Term, Term) {
+) -> (T, T) {
     let universes = universe_context.identity_instance();
 
     // The entry's telescopes are closed, so any binders open them: counted from zero, under the hints the entry keeps.
@@ -1191,7 +1191,7 @@ pub fn former_spelling(
     }) = cursor.entry()
     {
         let binder = Free::local(params.len() as u64, hint);
-        cursor.advance(Term::free_var(&binder));
+        cursor.advance(T::free_var(&binder));
         params.push((mark, binder, domain));
     }
     // A family's indices follow its parameters, each explicit; a record's fields are no part of its former, so its field telescope is never opened.
@@ -1203,20 +1203,20 @@ pub fn former_spelling(
         let mut cursor = within.cursor();
         while let Some(Entry { hint, domain, .. }) = cursor.entry() {
             let binder = Free::local((params.len() + indices.len()) as u64, hint);
-            cursor.advance(Term::free_var(&binder));
+            cursor.advance(T::free_var(&binder));
             indices.push((Plicity::Explicit, binder, domain));
         }
     }
 
-    let variables = |binders: &[(Plicity, Free, Term)]| {
+    let variables = |binders: &[(Plicity, Free, T)]| {
         binders
             .iter()
-            .map(|(_, binder, _)| Term::free_var(binder))
+            .map(|(_, binder, _)| T::free_var(binder))
             .collect::<Vec<_>>()
     };
     let applied = match family {
-        true => Term::induct_type_at(name, universes, variables(&params), variables(&indices)),
-        false => Term::from(Subterm::StructType(StructType {
+        true => T::induct_type_at(name, universes, variables(&params), variables(&indices)),
+        false => T::from(Subterm::StructType(StructType {
             name,
             universes,
             params: variables(&params),
@@ -1229,21 +1229,21 @@ pub fn former_spelling(
         .rev()
         .fold((result_sort.clone(), applied), |(type_, body), group| {
             (
-                Term::func_type_marked(group.clone(), type_),
-                Term::func_marked(group, body),
+                T::func_type_marked(group.clone(), type_),
+                T::func_marked(group, body),
             )
         })
 }
 
 /// A telescope's entries opened over fresh locals, each under its mark, counted from zero under the hints the entries keep, with what the telescope ends in opened over them.
-fn opened<B: Bound>(mut cursor: Cursor<'_, B>) -> (Vec<(Plicity, Free, Term)>, B) {
+fn opened<T: Build, B: Bound<T>>(mut cursor: Cursor<'_, B, T>) -> (Vec<(Plicity, Free, T)>, B) {
     let mut binders = Vec::new();
     while let Some(Entry {
         mark, hint, domain, ..
     }) = cursor.entry()
     {
         let binder = Free::local(binders.len() as u64, hint);
-        cursor.advance(Term::free_var(&binder));
+        cursor.advance(T::free_var(&binder));
         binders.push((mark, binder, domain));
     }
     let body = cursor
@@ -1254,11 +1254,43 @@ fn opened<B: Bound>(mut cursor: Cursor<'_, B>) -> (Vec<(Plicity, Free, Term)>, B
 }
 
 /// Each binder's variable, in order.
-fn variables(binders: &[(Plicity, Free, Term)]) -> Vec<Term> {
+fn variables<T: Build>(binders: &[(Plicity, Free, T)]) -> Vec<T> {
     binders
         .iter()
-        .map(|(_, binder, _)| Term::free_var(binder))
+        .map(|(_, binder, _)| T::free_var(binder))
         .collect()
+}
+
+impl<T: Build> Definition<T> {
+    /// The definition a `test` declares under `name` with `value` its body: run where it is selected, so a function of nothing answering `value`, at the test family `family`'s type over the unit type at the least instance its entry `declaration` takes, `() -> Test({})`.
+    ///
+    /// **The one spelling of a test's definition.** Elaboration closes a test's type at that instance, every level the unit type sets at its least and every sort a type, and a reader of Curios/Core makes a `test` form's definition so.
+    pub fn test(
+        name: Global,
+        island: Qualifier,
+        value: T,
+        family: Global,
+        declaration: &InductDecl,
+    ) -> Self {
+        let context = declaration.universe_context();
+        let universes = Universes {
+            levels: vec![Level::zero(); context.parameter_count],
+            qualities: vec![Quality::Type; context.quality_count],
+        };
+        let tested = T::induct_type_at(family, universes, [T::tuple_type_unit()], Vec::<T>::new());
+        let none = Vec::<(Plicity, Free, T)>::new();
+
+        Self {
+            name,
+            kind: DefinitionKind::Test,
+            universe_context: UniverseContext::empty(),
+            island,
+            proof: false,
+            value_sort: None,
+            type_: T::func_type_marked(none.clone(), tested),
+            body: T::func_marked(none, value),
+        }
+    }
 }
 
 impl Definition {
@@ -1322,42 +1354,9 @@ impl Definition {
             body: Term::func_marked(telescope, Term::foreign(function, name, operands)),
         }
     }
+}
 
-    /// The definition a `test` declares under `name` with `value` its body: run where it is selected, so a function of nothing answering `value`, at the test family `family`'s type over the unit type at the least instance its entry `declaration` takes, `() -> Test({})`.
-    ///
-    /// **The one spelling of a test's definition.** Elaboration closes a test's type at that instance, every level the unit type sets at its least and every sort a type, and a reader of Curios/Core makes a `test` form's definition so.
-    pub fn test(
-        name: Global,
-        island: Qualifier,
-        value: Term,
-        family: Global,
-        declaration: &InductDecl,
-    ) -> Self {
-        let context = declaration.universe_context();
-        let universes = Universes {
-            levels: vec![Level::zero(); context.parameter_count],
-            qualities: vec![Quality::Type; context.quality_count],
-        };
-        let tested = Term::induct_type_at(
-            family,
-            universes,
-            [Term::tuple_type_unit()],
-            Vec::<Term>::new(),
-        );
-        let none = Vec::<(Plicity, Free, Term)>::new();
-
-        Self {
-            name,
-            kind: DefinitionKind::Test,
-            universe_context: UniverseContext::empty(),
-            island,
-            proof: false,
-            value_sort: None,
-            type_: Term::func_type_marked(none.clone(), tested),
-            body: Term::func_marked(none, value),
-        }
-    }
-
+impl<T: Shaped> Definition<T> {
     /// Every declaration this definition references.
     pub fn mentions(&self) -> BTreeSet<Global> {
         let (body, type_) = (self.body.mentions(), self.type_.mentions());
@@ -1371,9 +1370,8 @@ impl Definition {
     ///
     /// This is the edge set an invalidation is closed over, a refusal is poisoned along and, with what an item's registry entries reach ([`Definitions::reaches`]), the certifier's order follows. [`mentions`](Self::mentions) is what the totality closure needs, which the reference edges alone serve.
     pub fn reaches(&self) -> BTreeSet<Global> {
-        let mut names = self.mentions();
-        names.extend(construction_heads(&self.type_));
-        names.extend(construction_heads(&self.body));
+        let mut names = self.type_.reaches();
+        names.extend(self.body.reaches());
         names
     }
 }
@@ -1409,11 +1407,9 @@ impl<T: Shaped> Nominals<T> {
     pub fn universe_context(&self) -> &UniverseContext {
         self.entries[0].1.universe_context()
     }
-}
 
-impl Nominals {
     /// The declaration whose names and entries are `entries`, in declaration order: at least one, all of one kind and under one scheme.
-    pub fn new(entries: Vec<(Global, Nominal)>) -> Self {
+    pub fn new(entries: Vec<(Global, Nominal<T>)>) -> Self {
         Self {
             entries: entries
                 .into_iter()
@@ -1444,21 +1440,10 @@ impl Nominals {
         self
     }
 
-    /// The declaration with every term its entries hold rebuilt by `visit`.
-    pub fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
-        Self {
-            entries: self
-                .entries
-                .iter()
-                .map(|(name, entry)| (*name, Rc::new(entry.traverse(visit))))
-                .collect(),
-        }
-    }
-
     /// The declaration with each entry replaced by what `entry` answers for its name and the entry it holds now, where it answers one: of one kind and under one scheme still, as [`Nominals::new`] has them.
     pub fn with_entries(
         mut self,
-        mut entry: impl FnMut(&Global, &Nominal) -> Option<Nominal>,
+        mut entry: impl FnMut(&Global, &Nominal<T>) -> Option<Nominal<T>>,
     ) -> Self {
         for (name, held) in &mut self.entries {
             if let Some(replaced) = entry(name, held) {
@@ -1470,6 +1455,18 @@ impl Nominals {
     }
 }
 
+impl<T: Build> Nominals<T> {
+    /// The declaration with every term its entries hold rebuilt by `visit`.
+    pub fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
+        Self {
+            entries: self
+                .entries
+                .iter()
+                .map(|(name, entry)| (*name, Rc::new(entry.traverse(visit))))
+                .collect(),
+        }
+    }
+}
 impl<T: Shaped> Item<T> {
     /// The definition this item is, read at the place that states it is one. A place is made of what the item at it declares ([`Places`]), so an item read at another's place is its reader's fault.
     pub fn definition_at(&self, _: LetAt) -> &Definition<T> {
@@ -1620,14 +1617,95 @@ impl<T: Shaped> Item<T> {
     }
 }
 
-impl Item {
-    /// This item with every term hash-consed against `sharing` — see [`Definitions::shared`].
-    pub fn shared(&self, sharing: &Sharing) -> Item {
-        self.traverse(&mut sharing.visit())
+impl<T: Build> Item<T> {
+    /// The value constructors of each family this item declares, as each family's entry makes them ([`Made::constructors`]): what the item declares beside its definitions and holds in none of them, so a constructor is its family's by construction.
+    pub fn constructors(&self) -> Vec<Made<T>> {
+        self.families()
+            .into_iter()
+            .flat_map(|(owner, island, declaration)| Made::constructors(owner, island, declaration))
+            .collect()
+    }
+
+    /// The formers of the declaration this item holds, as each entry makes it ([`Made::former`]): none for an item of definitions.
+    pub fn formers(&self) -> Vec<Made<T>> {
+        let Item::Nominal(nominals) = self else {
+            return Vec::new();
+        };
+        let island = nominals.island();
+        nominals
+            .entries()
+            .iter()
+            .map(|(name, entry)| Made::former(*name, island, entry))
+            .collect()
+    }
+
+    /// The name `name` as this item makes it of an entry it holds: a former, or a constructor of a family it declares. `None` for a name the item holds a definition under, or declares not at all.
+    pub fn made(&self, name: &Global) -> Option<Made<T>> {
+        if let Item::Nominal(nominals) = self
+            && let Some((_, entry)) = nominals.entries().iter().find(|(held, _)| held == name)
+        {
+            return Some(Made::former(*name, nominals.island(), entry));
+        }
+        self.constructor(name)
+    }
+
+    /// The constructor `name` of a family this item declares, as its family's entry makes it.
+    pub fn constructor(&self, name: &Global) -> Option<Made<T>> {
+        let Global::Authored(path) = name else {
+            return None;
+        };
+        let owner = path.without_last();
+        let (_, island, declaration) = self
+            .families()
+            .into_iter()
+            .find(|(family, _, _)| *family == owner)?;
+        let tag = Atom::from(path.last());
+        let case = declaration.constructor(&tag)?;
+
+        Some(Made::constructor(owner, island, declaration, &tag, case))
+    }
+
+    /// The entries this item holds, each under the name that declares it, in declaration order: none for an item of definitions.
+    pub fn nominals(&self) -> Vec<(&Global, &Nominal<T>)> {
+        match self {
+            Item::Nominal(nominals) => nominals
+                .entries()
+                .iter()
+                .map(|(name, entry)| (name, &**entry))
+                .collect(),
+            Item::Let(_) | Item::Rec(_) => Vec::new(),
+        }
+    }
+
+    /// The entry this item holds under `name`, where it holds one.
+    pub fn nominal(&self, name: &Global) -> Option<&Nominal<T>> {
+        self.nominals()
+            .into_iter()
+            .find_map(|(held, nominal)| (held == name).then_some(nominal))
+    }
+
+    /// The definitions this top-level item holds, in the same order as [`Item::declared_names`] — one for a `let`, one per member for a `rec`, and none for a nominal declaration, whose names are made ([`Item::made`]).
+    ///
+    /// Written out at each caller, the fan-out would be one more place a new `Item` variant could be missed. It belongs here beside `declared_names` for the same reason that one does: what an item declares is the item's own question.
+    ///
+    /// Owned rather than borrowed, because a `rec` member's [`Definition`] is *materialized* from the group rather than stored — there is nothing to hand a reference to.
+    pub fn definitions(&self) -> Vec<Definition<T>> {
+        match self {
+            Item::Let(definition) => vec![Definition::clone(definition)],
+            Item::Rec(rec) => rec.definitions(),
+            Item::Nominal(_) => Vec::new(),
+        }
+    }
+
+    /// Every term this item holds, offered to `visit`: the positions a module is validated over (`item_positions`), each read as the terms it is made of. What a read of the item as it was written goes over, a term holding where it was written.
+    pub fn each_term(&self, mut visit: impl FnMut(&T)) {
+        item_positions(self, &|_| false, &mut |_, carried: &dyn Carried<T>| {
+            carried.terms(&mut visit)
+        });
     }
 
     /// This item with every term it holds rebuilt by one `visit`, so what the visit keeps of a node spans the item: a definition's sort, type and body, a group's members under its binders, and each entry a nominal declaration carries.
-    pub fn traverse<V: Visitor>(&self, visit: &mut V) -> Item {
+    pub fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Item<T> {
         match self {
             Item::Let(definition) => Item::Let(Box::new(Definition {
                 name: definition.name,
@@ -1660,91 +1738,12 @@ impl Item {
             Item::Nominal(nominals) => Item::Nominal(nominals.traverse(visit)),
         }
     }
+}
 
-    /// The value constructors of each family this item declares, as each family's entry makes them ([`Made::constructors`]): what the item declares beside its definitions and holds in none of them, so a constructor is its family's by construction.
-    pub fn constructors(&self) -> Vec<Made> {
-        self.families()
-            .into_iter()
-            .flat_map(|(owner, island, declaration)| Made::constructors(owner, island, declaration))
-            .collect()
-    }
-
-    /// The formers of the declaration this item holds, as each entry makes it ([`Made::former`]): none for an item of definitions.
-    pub fn formers(&self) -> Vec<Made> {
-        let Item::Nominal(nominals) = self else {
-            return Vec::new();
-        };
-        let island = nominals.island();
-        nominals
-            .entries()
-            .iter()
-            .map(|(name, entry)| Made::former(*name, island, entry))
-            .collect()
-    }
-
-    /// The name `name` as this item makes it of an entry it holds: a former, or a constructor of a family it declares. `None` for a name the item holds a definition under, or declares not at all.
-    pub fn made(&self, name: &Global) -> Option<Made> {
-        if let Item::Nominal(nominals) = self
-            && let Some((_, entry)) = nominals.entries().iter().find(|(held, _)| held == name)
-        {
-            return Some(Made::former(*name, nominals.island(), entry));
-        }
-        self.constructor(name)
-    }
-
-    /// The constructor `name` of a family this item declares, as its family's entry makes it.
-    pub fn constructor(&self, name: &Global) -> Option<Made> {
-        let Global::Authored(path) = name else {
-            return None;
-        };
-        let owner = path.without_last();
-        let (_, island, declaration) = self
-            .families()
-            .into_iter()
-            .find(|(family, _, _)| *family == owner)?;
-        let tag = Atom::from(path.last());
-        let case = declaration.constructor(&tag)?;
-
-        Some(Made::constructor(owner, island, declaration, &tag, case))
-    }
-
-    /// The entries this item holds, each under the name that declares it, in declaration order: none for an item of definitions.
-    pub fn nominals(&self) -> Vec<(&Global, &Nominal)> {
-        match self {
-            Item::Nominal(nominals) => nominals
-                .entries()
-                .iter()
-                .map(|(name, entry)| (name, &**entry))
-                .collect(),
-            Item::Let(_) | Item::Rec(_) => Vec::new(),
-        }
-    }
-
-    /// The entry this item holds under `name`, where it holds one.
-    pub fn nominal(&self, name: &Global) -> Option<&Nominal> {
-        self.nominals()
-            .into_iter()
-            .find_map(|(held, nominal)| (held == name).then_some(nominal))
-    }
-
-    /// The definitions this top-level item holds, in the same order as [`Item::declared_names`] — one for a `let`, one per member for a `rec`, and none for a nominal declaration, whose names are made ([`Item::made`]).
-    ///
-    /// Written out at each caller, the fan-out would be one more place a new `Item` variant could be missed. It belongs here beside `declared_names` for the same reason that one does: what an item declares is the item's own question.
-    ///
-    /// Owned rather than borrowed, because a `rec` member's [`Definition`] is *materialized* from the group rather than stored — there is nothing to hand a reference to.
-    pub fn definitions(&self) -> Vec<Definition> {
-        match self {
-            Item::Let(definition) => vec![Definition::clone(definition)],
-            Item::Rec(rec) => rec.definitions(),
-            Item::Nominal(_) => Vec::new(),
-        }
-    }
-
-    /// Every term this item holds, offered to `visit`: the positions a module is validated over (`item_positions`), each read as the terms it is made of. What a read of the item as it was written goes over, a term holding where it was written.
-    pub fn each_term(&self, mut visit: impl FnMut(&Term)) {
-        item_positions(self, &|_| false, &mut |_, carried: &dyn Carried| {
-            carried.terms(&mut visit)
-        });
+impl Item {
+    /// This item with every term hash-consed against `sharing` — see [`Definitions::shared`].
+    pub fn shared(&self, sharing: &Sharing) -> Item {
+        self.traverse(&mut sharing.visit())
     }
 }
 
@@ -1760,9 +1759,9 @@ pub struct Entrypoint<T = Term> {
 ///
 /// The one compilation that has an entrypoint is the one that holds a `Program`; every other unit — a library, a prelude root, a recompile's reused items — is its [`Definitions`] alone. An optional entry on every module would be `None` for all of them but one, and each stage reading a module would carry a case for the entry it almost never has. Carried beside the module instead, the entry exists exactly where a program is compiled, and a stored unit cannot hold one.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Program {
-    pub definitions: Definitions,
-    pub entrypoint: Entrypoint,
+pub struct Program<T: Shaped = Term> {
+    pub definitions: Definitions<T>,
+    pub entrypoint: Entrypoint<T>,
 }
 
 /// The whole of one unit as a *flat* list of top-level `items`. A nominal declaration's registry entry is held by the definition that is its former ([`Nominal`]), so the registries a stage checks against are read off the items and a module holds none beside them.
@@ -1786,9 +1785,9 @@ impl<T: Shaped> Default for Definitions<T> {
     }
 }
 
-impl Definitions {
+impl<T: Build> Definitions<T> {
     /// The entry the former `name` is made of, read at the place `places` keeps for it: one item read, and of a stored module one item restored.
-    pub fn nominal(&self, places: &Places, name: &Global) -> Option<&Nominal> {
+    pub fn nominal(&self, places: &Places, name: &Global) -> Option<&Nominal<T>> {
         let place = places.place(name)?;
         match place {
             Place::Made { .. } => self.items[place.item()].nominal(name),
@@ -1797,12 +1796,12 @@ impl Definitions {
     }
 
     /// The inductive family `name` declares, read where `places` holds it.
-    pub fn induct_decl(&self, places: &Places, name: &Global) -> Option<&InductDecl> {
+    pub fn induct_decl(&self, places: &Places, name: &Global) -> Option<&InductDecl<T>> {
         self.nominal(places, name)?.inductive()
     }
 
     /// The record `name` declares, a structure's or the one a concept's witnesses are values of, read where `places` holds it.
-    pub fn struct_decl(&self, places: &Places, name: &Global) -> Option<&StructDecl> {
+    pub fn struct_decl(&self, places: &Places, name: &Global) -> Option<&StructDecl<T>> {
         self.nominal(places, name)?.record()
     }
 
@@ -1821,7 +1820,7 @@ impl Definitions {
     }
 
     /// Every entry the module's items hold, each under the name that declares it, in the order the module stores its items. Reads every item: for a module in hand, never for a unit in scope, which is asked by name.
-    pub fn nominals(&self) -> impl Iterator<Item = (&Global, &Nominal)> {
+    pub fn nominals(&self) -> impl Iterator<Item = (&Global, &Nominal<T>)> {
         self.items.iter().flat_map(Item::nominals)
     }
 
@@ -1836,14 +1835,14 @@ impl Definitions {
     }
 
     /// Every inductive family the module declares, by name — see [`Definitions::nominals`].
-    pub fn induct_decls(&self) -> BTreeMap<Global, &InductDecl> {
+    pub fn induct_decls(&self) -> BTreeMap<Global, &InductDecl<T>> {
         self.nominals()
             .filter_map(|(name, nominal)| Some((*name, nominal.inductive()?)))
             .collect()
     }
 
     /// Every record the module declares, a structure's or a concept's, by name — see [`Definitions::nominals`].
-    pub fn struct_decls(&self) -> BTreeMap<Global, &StructDecl> {
+    pub fn struct_decls(&self) -> BTreeMap<Global, &StructDecl<T>> {
         self.nominals()
             .filter_map(|(name, nominal)| Some((*name, nominal.record()?)))
             .collect()
@@ -1854,24 +1853,6 @@ impl Definitions {
         self.nominals()
             .filter_map(|(name, nominal)| Some((*name, nominal.concept()?)))
             .collect()
-    }
-
-    /// This module with every term hash-consed against `sharing` — one shared allocation for each structure as it is spelled, under no position — and with no universe constraint saying where it was raised.
-    ///
-    /// Built for an elaborated module about to be archived. Elaboration constructs the same types, telescopes, and proof spines independently in definition after definition, and nothing deduplicates them, because `Rc` sharing only ever arises from *cloning* a value: two definitions that build the same type build it twice. Unshared, the prelude's nodes outnumber its distinct structures several times over (the prelude build reports each root's distinct count), and the archive would store that expansion in full and every restored traversal walk it in full.
-    ///
-    /// Not for a lowered module, which a lint and a report are located in: a consed term says nothing of where it was written.
-    pub fn shared(&self, sharing: &Sharing) -> Definitions {
-        Definitions {
-            items: self.items.iter().map(|item| item.shared(sharing)).collect(),
-        }
-    }
-
-    /// This module, archived without its items ([`WithoutItems`](crate::WithoutItems)), with `blobs` handed over as what each item was archived as, one for each, in their order: what a restored unit is given, since restoring it leaves its module without one. `Err` is not one for each item the module outlines.
-    pub fn with_items(mut self, blobs: Vec<Blob>) -> Result<Self, String> {
-        self.items = self.items.with_parts(blobs)?;
-
-        Ok(self)
     }
 
     /// Each nominal declaration's argument plicities, keyed by the family's name — parameters then indices, in the order a use site supplies them.
@@ -1918,7 +1899,7 @@ impl Definitions {
     }
 
     /// The item `located` holds `name` in: the one item read, and where the module was stored the one item restored.
-    fn item_at(&self, located: &Located, name: &Global) -> Option<&Item> {
+    fn item_at(&self, located: &Located, name: &Global) -> Option<&Item<T>> {
         let &(place, _) = located.get(name)?;
 
         Some(&self.items[place])
@@ -2005,7 +1986,7 @@ impl Definitions {
     }
 
     /// Every top-level name `item`'s elaboration consumed: what the item [reaches](Item::reaches) through its definitions, plus what the registry entries it declares reach — a struct's field types, an inductive's constructor payloads and a concept's parameters live only in the entry, and an item whose entry names another declaration depends on it as its body would.
-    pub fn reaches(&self, item: &Item) -> BTreeSet<Global> {
+    pub fn reaches(&self, item: &Item<T>) -> BTreeSet<Global> {
         let mut names = item.reaches();
 
         for (_, nominal) in item.nominals() {
@@ -2026,6 +2007,28 @@ impl Definitions {
     }
 }
 
+impl Definitions {
+    /// This module with every term hash-consed against `sharing` — one shared allocation for each structure as it is spelled, under no position — and with no universe constraint saying where it was raised.
+    ///
+    /// Built for an elaborated module about to be archived. Elaboration constructs the same types, telescopes, and proof spines independently in definition after definition, and nothing deduplicates them, because `Rc` sharing only ever arises from *cloning* a value: two definitions that build the same type build it twice. Unshared, the prelude's nodes outnumber its distinct structures several times over (the prelude build reports each root's distinct count), and the archive would store that expansion in full and every restored traversal walk it in full.
+    ///
+    /// Not for a lowered module, which a lint and a report are located in: a consed term says nothing of where it was written.
+    pub fn shared(&self, sharing: &Sharing) -> Definitions {
+        Definitions {
+            items: self.items.iter().map(|item| item.shared(sharing)).collect(),
+        }
+    }
+}
+
+impl<T: Storable> Definitions<T> {
+    /// This module, archived without its items ([`WithoutItems`](crate::WithoutItems)), with `blobs` handed over as what each item was archived as, one for each, in their order: what a restored unit is given, since restoring it leaves its module without one. `Err` is not one for each item the module outlines.
+    pub fn with_items(mut self, blobs: Vec<Blob>) -> Result<Self, String> {
+        self.items = self.items.with_parts(blobs)?;
+
+        Ok(self)
+    }
+}
+
 impl Term {
     /// The top-level names this term reaches: the declarations it references, and the nominal heads of its constructions and type-former normal forms, which live in the registry rather than in a reference.
     pub fn reaches(&self) -> BTreeSet<Global> {
@@ -2033,20 +2036,12 @@ impl Term {
     }
 }
 
-impl Entrypoint {
-    /// The entry with its body and stated type rebuilt by one `visit`, as [`Item::traverse`] rebuilds an item.
-    pub fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
-        Self {
-            body: self.body.traverse(visit),
-            type_: self.type_.as_ref().map(|type_| type_.traverse(visit)),
-        }
-    }
-
+impl<T: Shaped> Entrypoint<T> {
     /// Every free local the entry's body or stated type mentions — what a walk judging the entry beside its module refuses, as [`free_locals_of`] is for the module.
     pub fn free_locals(&self) -> BTreeSet<Free> {
         let (body, type_) = (
             self.body.mentions(),
-            self.type_.as_ref().map(Term::mentions),
+            self.type_.as_ref().map(Bound::mentions),
         );
         body.locals()
             .chain(type_.iter().flat_map(Mentions::locals))
@@ -2063,13 +2058,20 @@ impl Entrypoint {
 
     /// The top-level names the entry reaches, through its body and the type it states.
     pub fn reaches(&self) -> BTreeSet<Global> {
-        let mut names = term_reaches(&self.body);
-        names.extend(self.type_.iter().flat_map(term_reaches));
+        let mut names = self.body.reaches();
+        names.extend(self.type_.iter().flat_map(Shaped::reaches));
         names
     }
-}
 
-impl Item {
+    /// The entry with its body and stated type rebuilt by one `visit`, as [`Item::traverse`] rebuilds an item.
+    pub fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
+        Self {
+            body: self.body.traverse(visit),
+            type_: self.type_.as_ref().map(|type_| type_.traverse(visit)),
+        }
+    }
+}
+impl<T: Shaped> Item<T> {
     /// The top-level names this item reaches — [`Definition::reaches`] for a `let`; for a `rec`, its members read under the group's own binders rather than opened, so a member's reference to a sibling is not an edge to itself; for a nominal declaration, its entries'.
     pub fn reaches(&self) -> BTreeSet<Global> {
         match self {
@@ -2077,8 +2079,8 @@ impl Item {
             Item::Rec(rec) => {
                 let mut names = BTreeSet::new();
                 for member in rec.group.iter() {
-                    names.extend(term_reaches(member.type_.body()));
-                    names.extend(term_reaches(member.body.body()));
+                    names.extend(member.type_.body().reaches());
+                    names.extend(member.body.body().reaches());
                 }
                 names
             }
@@ -2091,11 +2093,11 @@ impl Item {
     }
 }
 
-impl InductDecl {
+impl<T: Shaped> InductDecl<T> {
     /// The top-level names this declaration reaches: through its arity, its result sort and its constructors' signatures.
     pub fn reaches(&self) -> BTreeSet<Global> {
         let mut names = arity_reaches(self.arity());
-        names.extend(term_reaches(self.result_sort()));
+        names.extend(self.result_sort().reaches());
         for (_, constructor) in self.constructors() {
             names.extend(payload_reaches(constructor.payload().body()));
         }
@@ -2103,22 +2105,22 @@ impl InductDecl {
     }
 
     /// The domains its former ranges over: its parameters' types, then its indices'. What the family is indexed by, as against what its constructors hold.
-    pub fn former_domains(&self) -> Vec<&Term> {
+    pub fn former_domains(&self) -> Vec<&T> {
         let (params, indices) = entries(self.arity());
         params.into_iter().chain(entries(indices).0).collect()
     }
 }
 
-impl StructDecl {
+impl<T: Shaped> StructDecl<T> {
     /// The top-level names this declaration reaches: through its arity, fields included, and its result sort.
     pub fn reaches(&self) -> BTreeSet<Global> {
         let mut names = arity_reaches(&self.arity);
-        names.extend(term_reaches(&self.result_sort));
+        names.extend(self.result_sort.reaches());
         names
     }
 
     /// The domains its former ranges over: its parameters' types. What the record is indexed by, as against what its fields hold.
-    pub fn former_domains(&self) -> Vec<&Term> {
+    pub fn former_domains(&self) -> Vec<&T> {
         entries(&self.arity).0
     }
 }
@@ -2159,10 +2161,6 @@ fn construction_heads(term: &Term) -> BTreeSet<Global> {
                 Subterm::Struct(node) => {
                     state.1.insert(node.name);
                 }
-                // A literal as written builds its structure as the value it elaborates to does.
-                Subterm::Transient(Transient::Struct(literal)) => {
-                    state.1.insert(literal.name);
-                }
                 _ => {}
             }
             Enter::Descend
@@ -2174,7 +2172,7 @@ fn construction_heads(term: &Term) -> BTreeSet<Global> {
 }
 
 /// A telescope's entry types in order, and what it ends in.
-fn entries<B: Bound>(telescope: &Telescope<B>) -> (Vec<&Term>, &B) {
+fn entries<T: Shaped, B: Bound<T>>(telescope: &Telescope<B, T>) -> (Vec<&T>, &B) {
     let mut types = Vec::new();
     let mut rest = telescope;
     loop {
@@ -2189,80 +2187,45 @@ fn entries<B: Bound>(telescope: &Telescope<B>) -> (Vec<&Term>, &B) {
 }
 
 /// The names a field telescope reaches.
-fn fields_reaches(fields: &Telescope<()>) -> BTreeSet<Global> {
+fn fields_reaches<T: Shaped>(fields: &Telescope<(), T>) -> BTreeSet<Global> {
     entries(fields)
         .0
         .into_iter()
-        .flat_map(term_reaches)
+        .flat_map(Shaped::reaches)
         .collect()
 }
 
 /// The names a declaration's arity reaches: its parameters, then the telescope they end in.
-fn arity_reaches(arity: &Telescope<Telescope<()>>) -> BTreeSet<Global> {
+fn arity_reaches<T: Shaped>(arity: &Telescope<Telescope<(), T>, T>) -> BTreeSet<Global> {
     let (params, fields) = entries(arity);
     params
         .into_iter()
-        .flat_map(term_reaches)
+        .flat_map(Shaped::reaches)
         .chain(fields_reaches(fields))
         .collect()
 }
 
 /// The names a constructor's signature reaches: its payloads, then the index targets they end in.
-fn payload_reaches(signature: &Telescope<Vec<Term>>) -> BTreeSet<Global> {
+fn payload_reaches<T: Shaped>(signature: &Telescope<Vec<T>, T>) -> BTreeSet<Global> {
     let (payloads, targets) = entries(signature);
     payloads
         .into_iter()
         .chain(targets.iter())
-        .flat_map(term_reaches)
+        .flat_map(Shaped::reaches)
         .collect()
-}
-
-/// What sits at a module position, read as the terms it is made of: a term is itself, a list each of its own, and a telescope each entry's type and then what it ends in.
-trait Terms {
-    fn terms(&self, visit: &mut dyn FnMut(&Term));
-}
-
-impl Terms for Term {
-    fn terms(&self, visit: &mut dyn FnMut(&Term)) {
-        visit(self);
-    }
-}
-
-impl Terms for Vec<Term> {
-    fn terms(&self, visit: &mut dyn FnMut(&Term)) {
-        self.iter().for_each(visit);
-    }
-}
-
-impl Terms for () {
-    fn terms(&self, _: &mut dyn FnMut(&Term)) {}
-}
-
-impl<A: Arity, B: Bound + Terms> Terms for Scope<A, B> {
-    fn terms(&self, visit: &mut dyn FnMut(&Term)) {
-        self.body().terms(visit);
-    }
-}
-
-impl<B: Bound + Terms> Terms for Telescope<B> {
-    fn terms(&self, visit: &mut dyn FnMut(&Term)) {
-        let (types, done) = entries(self);
-        types.into_iter().for_each(&mut *visit);
-        done.terms(visit);
-    }
 }
 
 /// One question a walk asks of whatever sits at a module position.
 ///
 /// A [`Bound`] behind a trait object rather than a generic parameter, so [`item_positions`] can offer one list of positions to more than one collector. Three reads: the two identities findable by looking at a term, which are the local binder indices it mentions and whether a metavariable node survives in it, and the terms themselves, for a read that asks where each was written.
-trait Carried {
+trait Carried<T> {
     fn mentions(&self) -> Mentions;
     fn has_metavar(&self) -> bool;
     fn reach(&self) -> usize;
-    fn terms(&self, visit: &mut dyn FnMut(&Term));
+    fn terms(&self, visit: &mut dyn FnMut(&T));
 }
 
-impl<B: Bound + Terms> Carried for B {
+impl<T: Shaped, B: Bound<T>> Carried<T> for B {
     fn mentions(&self) -> Mentions {
         Bound::mentions(self)
     }
@@ -2275,18 +2238,21 @@ impl<B: Bound + Terms> Carried for B {
         Bound::reach(self)
     }
 
-    fn terms(&self, visit: &mut dyn FnMut(&Term)) {
-        Terms::terms(self, visit);
+    fn terms(&self, visit: &mut dyn FnMut(&T)) {
+        self.any_term(&mut |term| {
+            visit(term);
+            false
+        });
     }
 }
 
 /// Every position of `item` that can hold a bound value, offered to `visit` with the top-level name owning it, skipping whatever `in_scope` already answers for: each definition's type, body and the sort it states its value at, a recursive group's opened against its members' names, then what the entry of each former it declares carries.
 ///
 /// One list, read by every walk that asks what a module or one item of it carries — the certifier's free-local refusal below it, the storage refusal beside that, and the read of an item's terms as they were written ([`Item::each_term`]). A second copy is how a position quietly stops being covered, which is the failure the enumeration exists to prevent, so a new question about an item's contents is a new `visit` and never a new walk.
-fn item_positions(
-    item: &Item,
+fn item_positions<T: Build>(
+    item: &Item<T>,
     in_scope: &impl Fn(&Global) -> bool,
-    visit: &mut impl FnMut(Option<&Global>, &dyn Carried),
+    visit: &mut impl FnMut(Option<&Global>, &dyn Carried<T>),
 ) {
     let names = item.declared_names();
     if names.is_empty() || !names.iter().all(in_scope) {
@@ -2319,7 +2285,10 @@ fn item_positions(
 }
 
 /// Every position that can hold a bound value in the items of `module` it holds as other than a blob a cabinet holds, item by item — see [`item_positions`]: an item read out of the blob it was stored as was walked where it was filed, by the compiler that files this one, since a cabinet's address names its compiler.
-fn made_positions(definitions: &Definitions, mut visit: impl FnMut(Option<&Global>, &dyn Carried)) {
+fn made_positions(
+    definitions: &Definitions,
+    mut visit: impl FnMut(Option<&Global>, &dyn Carried<Term>),
+) {
     let items = &definitions.items;
     for place in items.places().filter(|place| items.part(*place).is_none()) {
         item_positions(&items[place], &|_| false, &mut visit);
@@ -2448,7 +2417,7 @@ pub fn free_locals_of<'a>(
     items: impl IntoIterator<Item = &'a Item>,
 ) -> BTreeSet<(Option<Global>, Free)> {
     let mut found = BTreeSet::new();
-    let mut visit = |owner: Option<&Global>, carried: &dyn Carried| {
+    let mut visit = |owner: Option<&Global>, carried: &dyn Carried<Term>| {
         found.extend(
             carried
                 .mentions()
@@ -2472,7 +2441,7 @@ pub fn open_positions_of<'a>(
     items: impl IntoIterator<Item = &'a Item>,
 ) -> BTreeSet<(Option<Global>, usize)> {
     let mut found = BTreeSet::new();
-    let mut visit = |owner: Option<&Global>, carried: &dyn Carried| {
+    let mut visit = |owner: Option<&Global>, carried: &dyn Carried<Term>| {
         let reach = carried.reach();
         if reach != 0 {
             found.insert((owner.copied(), reach));
@@ -2486,10 +2455,10 @@ pub fn open_positions_of<'a>(
 }
 
 /// The plicities a type former's type, `type_`, states, parameters then indices: `None` for a nullary declaration, which has no `FuncType` wrapper and contributes nothing. A former's result is a sort, so the walk ends at the first node that is not a function type.
-fn former_marks(type_: &Term) -> Option<Vec<Plicity>> {
+fn former_marks<T: Shaped>(type_: &T) -> Option<Vec<Plicity>> {
     let mut collected = Vec::new();
     let mut type_ = type_;
-    while let Subterm::FuncType(FuncType { telescope }) = &**type_ {
+    while let Some(Subterm::FuncType(FuncType { telescope })) = type_.shape() {
         collected.extend(telescope.marks());
         type_ = telescope.terminal();
     }
@@ -2498,7 +2467,7 @@ fn former_marks(type_: &Term) -> Option<Vec<Plicity>> {
 }
 
 /// What the declaration `nominal`, the entry of `name`, declares of structures and constructors, put in `members`: a structure's fields under their marks and labels, a concept's record among them, and the marks each constructor is called by.
-fn put_members(members: &mut Members, name: &Global, nominal: &Nominal) {
+fn put_members<T: Build>(members: &mut Members, name: &Global, nominal: &Nominal<T>) {
     if let Some(record) = nominal.record() {
         let fields = record.fields();
         let written = fields

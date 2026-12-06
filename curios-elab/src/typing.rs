@@ -23,8 +23,9 @@ use {
     curios_core::{
         Advance, ArgumentSite, Atom, Bound, Build, CalleeId, Enter, Entry, Extent, Free, Func,
         FuncType, Global, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Quality,
-        ReduceError, Sort, Subterm, Telescope, Term, Transient, Traverse, Universes, Visit,
+        ReduceError, Sort, Subterm, Telescope, Term, Traverse, Universes, Visit,
     },
+    curios_surface::{Lowered, Node, Transient},
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashSet},
@@ -34,14 +35,14 @@ use {
 };
 
 /// `elaborate` in `Check` mode, returning the *elaborated* term. Drives `term` against a known `ty` — the rebuilt, de-Bruijn-correct subterm whose lambda domains are solved and whose binders are re-closed. Elaboration is authoritative: this output, not the original lowered term, is what flows on to `zonk`/`erase`. `ty` is of the caller's own making, the slot of no callee ([`check_as`]).
-pub fn check(context: &mut Context, term: &Term, ty: Term) -> Result<Term, Error> {
+pub fn check(context: &mut Context, term: &Lowered, ty: Term) -> Result<Term, Error> {
     check_as(context, term, Expectation::own(ty))
 }
 
 /// [`check`] against `expectation`, which names the slot of a callee `term` fills where it fills one.
 pub fn check_as(
     context: &mut Context,
-    term: &Term,
+    term: &Lowered,
     expectation: Expectation,
 ) -> Result<Term, Error> {
     elaborate(context, term, Mode::Check(expectation)).map(|(term, _)| term)
@@ -225,9 +226,9 @@ fn answered_by(
 }
 
 /// Elaborate `term` as a type/proposition without inventing an arbitrary expected universe upper bound.
-pub fn check_is_sort(context: &mut Context, term: &Term) -> Result<(Term, Sort), Error> {
+pub fn check_is_sort(context: &mut Context, term: &Lowered) -> Result<(Term, Sort), Error> {
     let (rebuilt, inferred) = match &**term {
-        Subterm::Metavar(_) => {
+        Node::Core(Subterm::Metavar(_)) => {
             let sort = context.universes_mut().fresh_sort();
             elaborate(context, term, Mode::Check(Expectation::own(sort)))?
         }
@@ -279,7 +280,7 @@ pub fn decided_sort_of(context: &mut Context, type_: &Term) -> Option<Option<Ext
 /// It is asked of conversion at [`Relation::Below`](crate::Relation::Below), so the relation is the problem's and no property of a walk made here: a function type's domains are equations and its codomain keeps the relation, a pair that waits on a metavariable is parked as the subsumption it is, and its retry resumes as one.
 pub fn expect(
     context: &mut Context,
-    term: &Term,
+    term: &Lowered,
     inferred: &Term,
     expected: &Term,
 ) -> Result<(), Error> {
@@ -289,7 +290,7 @@ pub fn expect(
 /// [`expect`] against `expectation`: a refusal of `term` there names the slot it fills, and so does the retry of a problem that waits.
 pub fn expect_as(
     context: &mut Context,
-    term: &Term,
+    term: &Lowered,
     inferred: &Term,
     expectation: &Expectation,
 ) -> Result<(), Error> {
@@ -352,10 +353,10 @@ pub fn stuck_on_metavar(context: &Context, reduced: &Term) -> bool {
 }
 
 /// Whether every domain of `func` is written: a lambda whose type its annotations and body state, with nothing left for a term beside it to give.
-fn annotated(context: &mut Context, func: &Func) -> bool {
+fn annotated(context: &mut Context, func: &Func<Lowered>) -> bool {
     let mut cursor = func.telescope.cursor();
     while let Some(Entry { domain, .. }) = cursor.entry() {
-        if matches!(&*domain, Subterm::Metavar(metavar) if metavar.is_hole()) {
+        if matches!(&*domain, Node::Core(Subterm::Metavar(metavar)) if metavar.is_hole()) {
             return false;
         }
         cursor.advance_fresh(|hint| context.fresh(hint));
@@ -369,21 +370,21 @@ fn annotated(context: &mut Context, func: &Func) -> bool {
 /// Every form that parks itself as a checking problem is answered here by the predicate it parked under, since a retry asks this before it elaborates ([`retry_checking`]): a form this did not know would be elaborated, park itself again under a fresh placeholder and fill the one it had, which a drain reads as a solution landed, without end.
 pub fn blocked_on_metavar(
     context: &mut Context,
-    arg: &Term,
+    arg: &Lowered,
     ty: &Term,
     result_metavars: &BTreeSet<MetavarId>,
     expected_ground: bool,
 ) -> Result<bool, Error> {
-    let is_lambda = matches!(&**arg, Subterm::Func(_));
+    let is_lambda = matches!(&**arg, Node::Core(Subterm::Func(_)));
     let is_tuple = tuple_literal(arg).is_some();
     // A numeral waits as they do, on its whole type and nothing else: it is realized at whatever that comes to.
-    let is_numeral = matches!(&**arg, Subterm::Transient(Transient::NumLit(_)));
+    let is_numeral = matches!(&**arg, Node::Transient(Transient::NumLit(_)));
     // A `!` waits on its region's head alone, which names the monad it sequences in.
-    let is_bang = matches!(&**arg, Subterm::Transient(Transient::Bang(_)));
+    let is_bang = matches!(&**arg, Node::Transient(Transient::Bang(_)));
     // A bare variable, a declaration's name or a method's waits on the reading that parked it ([`waits_as_reference`]).
     if matches!(
         &**arg,
-        Subterm::Var(_) | Subterm::Transient(Transient::Name(_) | Transient::Method(_))
+        Node::Core(Subterm::Var(_)) | Node::Transient(Transient::Name(_) | Transient::Method(_))
     ) {
         return waits_as_reference(context, arg, ty);
     }
@@ -402,7 +403,7 @@ pub fn blocked_on_metavar(
         Subterm::FuncType(FuncType { telescope, .. }) if is_lambda => {
             // A lambda one of whose expected *domains* is stuck: its body may need that domain's structure (to project the parameter), so postpone it until a sibling argument (e.g. `p : Parse(Bytes, A)`, or the fold's initial accumulator) pins the domain. Every binder the lambda itself has is looked at, not the first alone — `(t, (acc, i)) => …` projects its second parameter — each opened under a fresh variable so a later domain's dependency on an earlier binder is a stuck reduction rather than a bound index.
             let arity = match &**arg {
-                Subterm::Func(func) => func.telescope.len(),
+                Node::Core(Subterm::Func(func)) => func.telescope.len(),
                 _ => 0,
             };
             let mut walk = telescope.cursor();
@@ -701,7 +702,7 @@ impl Context<'_> {
     }
 
     /// Check the lambda of `choice`, parked on a bare metavariable, at the type its annotations state, and hold that type to the metavariable: a domain left open stands as a metavariable named after its binder, and the body states the codomain ([`elaborate_func_settle`]). Only an expectation can supply a hidden binder, and this is where none is coming: a function type with hidden binders handed to the lambda afterwards is refused, as it is for a lambda bound with no call around it.
-    fn settle(&mut self, func: &Func, choice: &ParkedChoice) -> Result<(), Error> {
+    fn settle(&mut self, func: &Func<Lowered>, choice: &ParkedChoice) -> Result<(), Error> {
         // Out of the store while it is checked, as a literal is while it is shaped.
         if self.take_checking(choice.placeholder).is_none() {
             return Ok(());
@@ -972,7 +973,7 @@ impl Context<'_> {
                         }
                         ParkedWork::Checking { term, expected, .. } => match &*term {
                             // A parked bang is a region that never named its monad; report it as that, not as a generic stalled check.
-                            Subterm::Transient(Transient::Bang(_)) => {
+                            Node::Transient(Transient::Bang(_)) => {
                                 Error::bang_region_undetermined().at_opt(parked_origin.extent())
                             }
                             _ => {
@@ -1281,7 +1282,7 @@ fn retry_one(context: &mut Context, parked: ParkedProblem) -> Result<(), Error> 
 fn retry_work(
     context: &mut Context,
     work: ParkedWork,
-    origin: Term,
+    origin: Lowered,
     frames: HeldFrames,
 ) -> Result<(), Error> {
     let (goal, site) = match work {
@@ -1360,10 +1361,10 @@ fn retry_work(
 /// The term is elaborated here for the first time, and no second: a term's lowering-minted holes are birthed where it is first elaborated, and an occurrence rebuilt by another run would drop their spines. So whatever runs a parked check holds it out of the store, and nothing but its check fills its placeholder ([`Context::fill_placeholder`]).
 fn retry_checking(
     context: &mut Context,
-    term: Term,
+    term: Lowered,
     expected: Expectation,
     placeholder: MetavarId,
-    origin: Term,
+    origin: Lowered,
     frames: HeldFrames,
 ) -> Result<(), Error> {
     let rebuilt = context.standing_on(&frames, |context| {
@@ -1533,13 +1534,15 @@ pub fn enter_induct_case(
 pub fn dead_guard(context: &mut Context, head: &Term, value: &Term) -> Option<DeadArm> {
     if let Some(case) = refuted_guard(context, head, value) {
         return Some(DeadArm::Guard {
-            guard: head.clone(),
-            case,
+            guard: head.clone().into(),
+            case: case.into(),
         });
     }
 
-    contradicted_guard(context, head, value)
-        .map(|(guard, case)| DeadArm::EnclosingGuard { guard, case })
+    contradicted_guard(context, head, value).map(|(guard, case)| DeadArm::EnclosingGuard {
+        guard: guard.into(),
+        case: case.into(),
+    })
 }
 
 /// The case a guard always is, where that is a case other than `value`, the arm's: the arm is then never taken, and an error its body raises is reported as one in a dead arm — which is where a proof resting on the guard fails, since no equation is recorded under a spelling that mentions no local ([`records_case_equation`]). `None` where the guard is the arm's own case, or no literal or constructor at all — a guard its locals decide stays stuck.

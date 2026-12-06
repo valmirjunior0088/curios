@@ -1,6 +1,10 @@
 //! Local and module bindings, and the type a let is pinned through.
 
-use {crate::into_core::test_support::*, curios_core::Build};
+use {
+    crate::into_core::test_support::*,
+    curios_core::{Build, Shaped},
+    curios_surface::{Lowered, Node},
+};
 
 #[test]
 fn single_let_binding() {
@@ -13,7 +17,7 @@ fn single_let_binding() {
         ),
         (
             vec![(global_name("/x"), written_type(0), written_type(1))],
-            curios_core::Term::written(global_name("/x")),
+            Lowered::written(global_name("/x")),
         ),
     );
 }
@@ -31,7 +35,7 @@ fn nested_module_binding_reference() {
         ),
         (
             vec![(global_name("/Foo/f"), written_type(0), written_type(1))],
-            curios_core::Term::written(global_name("/Foo/f")),
+            Lowered::written(global_name("/Foo/f")),
         ),
     );
 }
@@ -49,7 +53,7 @@ fn module_named_after_type_resolves_by_qualified_path() {
         ),
         (
             vec![(global_name("/Nat/double"), written_type(0), written_type(1))],
-            curios_core::Term::written(global_name("/Nat/double")),
+            Lowered::written(global_name("/Nat/double")),
         ),
     );
 }
@@ -70,7 +74,7 @@ fn use_shorthand_resolves_qualifier() {
         ),
         (
             vec![(global_name("/Foo/Bar/f"), written_type(0), written_type(1))],
-            curios_core::Term::written(global_name("/Foo/Bar/f")),
+            Lowered::written(global_name("/Foo/Bar/f")),
         ),
     );
 }
@@ -126,7 +130,7 @@ fn a_local_binding_that_names_itself_lowers_to_a_rec() {
             let x : Type = Type;
             x
         "#)
-        .mentions_rec()
+        .has_group()
     );
 }
 
@@ -222,11 +226,11 @@ fn a_test_declaration_registers_by_kind_in_declaration_order() {
             curios_core::Item::Rec(_) | curios_core::Item::Nominal(_) => None,
         })
         .collect();
-    let expected_type = curios_core::Term::func_type(
-        [] as [(curios_core::Free, curios_core::Term); 0],
-        curios_core::Term::apply(
-            curios_core::Term::written(global_name("std/Test/Test")),
-            [curios_core::Term::tuple_type_unit()],
+    let expected_type = Lowered::func_type(
+        [] as [(curios_core::Free, Lowered); 0],
+        Lowered::apply(
+            Lowered::written(global_name("std/Test/Test")),
+            [Lowered::tuple_type_unit()],
         ),
     );
     for name in ["Inner/inner_holds", "outer_holds"] {
@@ -280,7 +284,7 @@ fn a_built_unit_holds_no_test_and_a_tested_one_holds_each() {
         .core()
         .clone()
     };
-    let is_test = |item: &curios_core::Item| matches!(item, curios_core::Item::Let(def) if def.kind == curios_core::DefinitionKind::Test);
+    let is_test = |item: &curios_core::Item<Lowered>| matches!(item, curios_core::Item::Let(def) if def.kind == curios_core::DefinitionKind::Test);
 
     let built = lowered(&crate::RootSource::none());
     assert!(built.tests().is_empty());
@@ -309,18 +313,18 @@ fn a_test_lowers_to_the_thunk_its_surface_no_longer_spells() {
         })
         .expect("the test lowers to a definition");
     assert_eq!(definition.kind, curios_core::DefinitionKind::Test);
-    let curios_core::Subterm::FuncType(func_type) = &*definition.type_ else {
+    let Node::Core(curios_core::Subterm::FuncType(func_type)) = &*definition.type_ else {
         panic!("expected a function type, got {:?}", definition.type_);
     };
     assert!(func_type.plicities().is_empty());
     assert_eq!(
         *func_type.telescope.terminal(),
-        curios_core::Term::apply(
-            curios_core::Term::written(global_name("std/Test/Test")),
-            [curios_core::Term::tuple_type_unit()]
+        Lowered::apply(
+            Lowered::written(global_name("std/Test/Test")),
+            [Lowered::tuple_type_unit()]
         )
     );
-    let curios_core::Subterm::Func(func) = &*definition.body else {
+    let Node::Core(curios_core::Subterm::Func(func)) = &*definition.body else {
         panic!("expected a lambda, got {:?}", definition.body);
     };
     assert_eq!(func.telescope.len(), 0);

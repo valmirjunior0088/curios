@@ -50,8 +50,8 @@ mod error;
 pub use error::{
     BinderSite, Callee, CycleMember, DeadArm, Declined, EmbeddingDiagnosis, ErasedSite, Error,
     FieldReading, Folded, FunctionTyped, GoalReport, Joining, Need, OpenKey, PatternShape,
-    ReaderScope, Reading, RecordKeyword, Runner, ShapeDiagnosis, Underivable, Unreached, Watched,
-    WrittenLiteral,
+    ReaderScope, Reading, RecordKeyword, Reported, Runner, ShapeDiagnosis, Underivable, Unreached,
+    Watched, WrittenLiteral,
 };
 
 mod report;

@@ -13,8 +13,8 @@ mod tests;
 
 use {
     super::{
-        Declared, Definitions, Global, Item, Items, Made, RecGroup, RecItem, Term, WitnessId,
-        WitnessKey,
+        Declared, Definitions, Global, Item, Items, Made, RecGroup, RecItem, Shaped, Term,
+        WitnessId, WitnessKey,
     },
     curios_common::{Keyed, Persistent, Qualifier, Sorted},
     std::{cell::OnceCell, collections::HashMap, rc::Rc},
@@ -105,7 +105,7 @@ pub struct Places {
 
 impl Places {
     /// The places of `module`'s names: one for each definition and each member of a group, and nothing copied.
-    pub fn of(definitions: &Definitions) -> Self {
+    pub fn of<T: Shaped>(definitions: &Definitions<T>) -> Self {
         let mut places = Self::default();
         // Asked of what each place declares, which a stored module knows without its item: placing a unit's names reads none of its declarations.
         for place in definitions.items.places() {
@@ -116,7 +116,7 @@ impl Places {
     }
 
     /// Place the names the item at `place` of `items` declares there: what a version of a module's places is made with, of the items the version changed.
-    pub fn place_item(&mut self, items: &Items, place: usize) {
+    pub fn place_item<T: Shaped>(&mut self, items: &Items<T>, place: usize) {
         const TWICE: &str = "a module declares one name twice";
         let item = u64::try_from(place).expect("a place is counted in a u64");
         let group = items.is_group(place);

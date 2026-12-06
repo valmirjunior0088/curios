@@ -106,8 +106,8 @@ fn a_mismatch_says_what_was_not_compared() {
 #[test]
 fn a_spent_budget_names_what_it_was_spent_on() {
     let error = Error::ConvertExhausted {
-        this: Box::new(family("Left", vec![])),
-        that: Box::new(family("Right", vec![])),
+        this: Box::new(family("Left", vec![]).into()),
+        that: Box::new(family("Right", vec![]).into()),
         refusal: ReduceError::exhausted(5, Cost::decision(8)),
     };
     let spelling = Rc::new(

@@ -6,6 +6,7 @@ use {
     super::{FlatItem, FlatLet},
     curios_common::{Span, SyntaxRegistry},
     curios_core::Bound,
+    curios_surface::{Lowered, Node, Transient},
     std::collections::{BTreeMap, BTreeSet, HashMap, HashSet},
 };
 
@@ -40,8 +41,8 @@ impl LoweredItem {
     pub(super) fn of(
         item: &FlatItem,
         placed: impl Fn(&Span) -> Option<curios_core::Extent>,
-        induct_decls: &BTreeMap<curios_core::Global, curios_core::InductDecl>,
-        struct_decls: &BTreeMap<curios_core::Global, curios_core::StructDecl>,
+        induct_decls: &BTreeMap<curios_core::Global, curios_core::InductDecl<Lowered>>,
+        struct_decls: &BTreeMap<curios_core::Global, curios_core::StructDecl<Lowered>>,
         syntax: &SyntaxRegistry,
     ) -> Self {
         let mut reaches =
@@ -110,8 +111,8 @@ pub fn globals(names: &curios_core::Mentions) -> Vec<curios_core::Global> {
 pub fn node_reference_names(
     item: &FlatItem,
     declared: &[curios_core::Global],
-    induct_decls: &BTreeMap<curios_core::Global, curios_core::InductDecl>,
-    struct_decls: &BTreeMap<curios_core::Global, curios_core::StructDecl>,
+    induct_decls: &BTreeMap<curios_core::Global, curios_core::InductDecl<Lowered>>,
+    struct_decls: &BTreeMap<curios_core::Global, curios_core::StructDecl<Lowered>>,
     syntax: &SyntaxRegistry,
 ) -> HashSet<curios_core::Global> {
     let mut names = item.declarations_named();
@@ -154,9 +155,9 @@ fn derived_vocabulary(item: &FlatItem, syntax: &SyntaxRegistry) -> Vec<curios_co
 
 /// The concept a witness row registers into — the head of its signature's terminal concept application, peeled through the premise telescope. LoweredItem form only: pre-elaboration the terminal is an `Apply`/`Var` spine, so the head is a free global rather than a `StructType` normal form (kept as a fallback for synthetic inputs).
 fn witness_concept(let_: &FlatLet) -> Option<curios_core::Global> {
-    fn head_of(term: &curios_core::Term) -> Option<curios_core::Global> {
+    fn head_of(term: &Lowered) -> Option<curios_core::Global> {
         match &**term {
-            curios_core::Subterm::FuncType(func_type) => {
+            Node::Core(curios_core::Subterm::FuncType(func_type)) => {
                 let mut telescope = &func_type.telescope;
                 loop {
                     match telescope {
@@ -165,10 +166,10 @@ fn witness_concept(let_: &FlatLet) -> Option<curios_core::Global> {
                     }
                 }
             }
-            curios_core::Subterm::Apply(apply) => head_of(&apply.head),
-            curios_core::Subterm::Instance(instance) => Some(instance.name),
-            curios_core::Subterm::Transient(curios_core::Transient::Name(name)) => Some(*name),
-            curios_core::Subterm::StructType(struct_type) => Some(struct_type.name),
+            Node::Core(curios_core::Subterm::Apply(apply)) => head_of(&apply.head),
+            Node::Core(curios_core::Subterm::Instance(instance)) => Some(instance.name),
+            Node::Transient(Transient::Name(name)) => Some(*name),
+            Node::Core(curios_core::Subterm::StructType(struct_type)) => Some(struct_type.name),
             _ => None,
         }
     }
@@ -187,7 +188,9 @@ pub fn owner_of(items: &[FlatItem], nodes: &[usize]) -> HashMap<curios_core::Glo
 }
 
 /// The external references of an inductive registry entry: every declaration its telescopes reference. Binder names (parameters, payload binders) are captured by `Telescope::build` and never appear here; the index types' references also live in the type binding's own signature, but are included for robustness.
-fn induct_references(induct_decl: &curios_core::InductDecl) -> HashSet<curios_core::Global> {
+fn induct_references(
+    induct_decl: &curios_core::InductDecl<Lowered>,
+) -> HashSet<curios_core::Global> {
     globals(&induct_decl.arity().mentions())
         .into_iter()
         .chain(
@@ -200,7 +203,9 @@ fn induct_references(induct_decl: &curios_core::InductDecl) -> HashSet<curios_co
 }
 
 /// The external references of a struct registry entry: every declaration its arity references — its parameter domains and the field telescope they terminate in. Like `induct_references`, this is what makes a struct's type-former node depend on the (e.g. intrinsic) types its fields mention — they live nowhere in the type-former's own body, which is just the `StructType` normal form.
-fn struct_references(struct_decl: &curios_core::StructDecl) -> HashSet<curios_core::Global> {
+fn struct_references(
+    struct_decl: &curios_core::StructDecl<Lowered>,
+) -> HashSet<curios_core::Global> {
     globals(&struct_decl.arity.mentions()).into_iter().collect()
 }
 
@@ -213,7 +218,7 @@ pub struct AliasEdge {
 }
 
 /// The alias a definition of `type_` whose value is `body` is, where `body` is one.
-fn alias_of(type_: &curios_core::Term, body: &curios_core::Term) -> Option<AliasEdge> {
+fn alias_of(type_: &Lowered, body: &Lowered) -> Option<AliasEdge> {
     let direct = body.direct_type_alias_target(type_);
     let target = direct.or_else(|| body.transparent_alias_target())?;
 

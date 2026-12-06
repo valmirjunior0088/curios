@@ -606,9 +606,7 @@ impl<'a, T: Shaped, B: Bound<T>> Cursor<'a, B, T> {
     fn opened<V: Bound<T>>(&self, value: &V) -> V {
         opened_at(&self.args, value)
     }
-}
 
-impl<B: Bound> Cursor<'_, B> {
     /// Whether anything after the entry at this position names its binder. Read off the unopened remainder, which opening earlier binders does not change.
     pub fn binder_used(&self) -> bool {
         match self.at {
@@ -917,19 +915,6 @@ impl<T: Shaped, B: Bound<T>> Bound<T> for Telescope<B, T> {
                     false => current = rest.body(),
                 },
                 Telescope::Done(body) => return body.has_metavar(),
-            }
-        }
-    }
-
-    fn has_transient(&self) -> bool {
-        let mut current = self;
-        loop {
-            match current {
-                Telescope::Cons(_, ty, rest, ..) => match ty.has_transient() {
-                    true => return true,
-                    false => current = rest.body(),
-                },
-                Telescope::Done(body) => return body.has_transient(),
             }
         }
     }

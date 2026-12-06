@@ -11,9 +11,10 @@ use {
     curios_common::{Plicity, Symbol},
     curios_core::{
         ArgumentSite, Build, CalleeId, Entry, Extent, Global, Mention, Probe, Struct, StructDecl,
-        StructEntry, StructType, Subterm, Telescope, Term, UniverseContext, Universes,
-        WitnessOrigin, WitnessRole, WrittenStruct, instantiate_universes,
+        StructType, Subterm, Telescope, Term, UniverseContext, Universes, WitnessOrigin,
+        WitnessRole, instantiate_universes,
     },
+    curios_surface::{Lowered, StructEntry, WrittenStruct},
 };
 
 fn instantiate_struct_decl(
@@ -57,8 +58,8 @@ fn instantiate_struct_decl(
 /// An *empty* parameter list on a parameterized struct is the inferred-head form (the type struct destructuring gives its temp): mint one fresh metavariable per declared parameter, exactly as the bare-name struct literal does (`elaborate_struct`), so the head can be solved by unification against the scrutinee's type.
 pub fn elaborate_struct_type(
     context: &mut Context,
-    st: &StructType,
-    term: &Term,
+    st: &StructType<Lowered>,
+    term: &Lowered,
 ) -> Result<(Term, Term), Error> {
     let StructType {
         name,
@@ -149,7 +150,7 @@ pub fn elaborate_struct_type(
 /// Where one field position's value comes from: a written term to check, or — for a hidden field with no written fill — what a call's omitted argument of that mark is filled with, at the position's instantiated type: a witness goal for a concept's `use`-marked field, an inferred value or a discharged bound for an `@` field.
 pub enum FieldSource<'a> {
     /// A written term, beside the slot of the structure it fills, where it fills one: a record literal's field does, a tuple's component is of the tuple type's own making.
-    Written(&'a Term, Option<ArgumentSite>),
+    Written(&'a Lowered, Option<ArgumentSite>),
     /// An unfilled `@` position, filled as a call's omitted `@` argument is ([`insert_implicit_argument`]): by unification, by reduction to truth, or from the facts in scope, and reported as that argument is where nothing fills it. `label` is the field's, empty where it has none.
     Infer {
         func: CalleeId,
@@ -182,7 +183,7 @@ pub fn check_dependent_fields(
     context: &mut Context,
     tele: Telescope<()>,
     sources: &[FieldSource],
-    origin: &Term,
+    origin: &Lowered,
     elaborated: &mut Vec<Term>,
 ) -> Result<(), Error> {
     curios_tracing::profile!("struct::check_dependent_fields");
@@ -227,8 +228,8 @@ pub fn check_dependent_fields(
 /// Type a struct value in its normal form against its registry entry: every slot of the field telescope in order, each under its slot's mark, as elaboration rebuilds a literal and the compiler builds one whole, so it is elaborated again unchanged. The struct's `name` makes it self-describing, so this synthesizes (like `elaborate_variant`, not the purely-checked `elaborate_tuple`).
 pub fn elaborate_struct(
     context: &mut Context,
-    s: &Struct,
-    term: &Term,
+    s: &Struct<Lowered>,
+    term: &Lowered,
     mode: &Mode,
 ) -> Result<(Term, Term), Error> {
     let Struct {
@@ -276,7 +277,7 @@ pub fn elaborate_struct(
 pub fn elaborate_written_struct(
     context: &mut Context,
     literal: &WrittenStruct,
-    term: &Term,
+    term: &Lowered,
     mode: &Mode,
 ) -> Result<(Term, Term), Error> {
     let elaborated = written_struct_entries(context, literal, term, mode)?;
@@ -294,7 +295,7 @@ pub fn elaborate_written_struct(
 fn written_struct_entries(
     context: &mut Context,
     literal: &WrittenStruct,
-    term: &Term,
+    term: &Lowered,
     mode: &Mode,
 ) -> Result<(Term, Term), Error> {
     let WrittenStruct {
@@ -353,8 +354,8 @@ fn literal_head(
     context: &mut Context,
     name: &Global,
     universes: Option<&Universes>,
-    params: &[Term],
-    term: &Term,
+    params: &[Lowered],
+    term: &Lowered,
 ) -> Result<(StructDecl, Universes), Error> {
     let Some(struct_decl) = context.struct_decl(name).cloned() else {
         return Err(match context.declared_type(name) {
@@ -397,8 +398,8 @@ fn struct_fields(
     universes: &Universes,
     resolved: Vec<Term>,
     field_telescope: Telescope<()>,
-    written: &[(Plicity, Option<&str>, &Term)],
-    term: &Term,
+    written: &[(Plicity, Option<&str>, &Lowered)],
+    term: &Lowered,
 ) -> Result<(Term, Term), Error> {
     // A structure's `@` fields and a concept's `use`-marked (superclass) fields are the hidden slots of the field telescope, and the entries meet them as a call's arguments meet a function's ([`align`]): the plain entries are the plain fields, in order, and before each the hidden entries written are the first of the hidden fields that precede it, in order. A hidden field left out, or written `@_` or `use _`, is filled as a call's omitted argument of its mark is: an edge by witness resolution, an `@` field by inference. The check order is telescope order.
     let slots = field_telescope.marks();
@@ -782,8 +783,8 @@ pub fn resolve_struct_params(
     context: &mut Context,
     name: &Global,
     struct_decl: &StructDecl,
-    params: &[Term],
-    term: &Term,
+    params: &[Lowered],
+    term: &Lowered,
 ) -> Result<Vec<Term>, Error> {
     let mut written = params.iter();
     let mut positions = SlotPositions::default();
@@ -837,7 +838,7 @@ pub fn seed_struct_expectation(
     name: &Global,
     universes: &Universes,
     resolved: &[Term],
-    term: &Term,
+    term: &Lowered,
     mode: &Mode,
 ) -> Result<(), Error> {
     if let Mode::Check(expected) = mode
@@ -861,8 +862,8 @@ fn elaborate_struct_spread(
     struct_decl: &StructDecl,
     universes: &Universes,
     literal: &WrittenStruct,
-    base: &Term,
-    term: &Term,
+    base: &Lowered,
+    term: &Lowered,
     mode: &Mode,
 ) -> Result<(Term, Term), Error> {
     let WrittenStruct {
@@ -996,7 +997,7 @@ fn elaborate_struct_spread(
         }
         place_run(from..labels.len(), &run, &mut placed)?;
 
-        let mut overrides: Vec<Option<&Term>> = vec![None; field_telescope.len()];
+        let mut overrides: Vec<Option<&Lowered>> = vec![None; field_telescope.len()];
         for (position, member) in placed {
             let (entry, field) = &entries[member];
             // A hidden entry's written name is held to the field it fills, as in a literal with no spread.
@@ -1018,8 +1019,8 @@ fn elaborate_struct_spread(
         }
 
         // One source per declared position: the override where written; elsewhere a plain field and an edge are the bound base's, by positional projection, and an `@` field is inferred anew.
-        let copies: Vec<Term> = (0..overrides.len())
-            .map(|position| Term::proj_struct(Term::free_var(&label), *name, position))
+        let copies: Vec<Lowered> = (0..overrides.len())
+            .map(|position| Lowered::proj_struct(Lowered::free_var(&label), *name, position))
             .collect();
         let sources: Vec<FieldSource> = overrides
             .iter()

@@ -8,6 +8,7 @@ use {
     crate::{AskedAt, Context, ScrutineeEntry, Settled, UniverseStateToken},
     curios_analysis::{Classification, HeldHeads},
     curios_core::{Bound, ClosedMemo, Free, Level, RecGroup, ReduceError, Sort, Term},
+    curios_surface::Lowered,
     std::rc::Rc,
 };
 
@@ -301,7 +302,7 @@ impl<'s> Context<'s> {
     /// Probe, compute under the stamp snapshot, record — the one way in, used by every `elaborate_subterm` dispatch. The halves are split out as [`Context::probe_elaborated`] and [`Context::record_elaborated`] because this method is exactly the two of them with the `compute` call spliced in; nothing else calls them.
     pub(crate) fn get_or_init_elaborated<E>(
         &mut self,
-        term: &Term,
+        term: &Lowered,
         expected: Option<&Term>,
         compute: impl FnOnce(&mut Self) -> Result<(Term, Term), E>,
     ) -> Result<(Term, Term), E> {
@@ -341,19 +342,23 @@ impl<'s> Context<'s> {
     /// **An oracle's answer is its verdict.** Its three callers — `convert`'s re-validation of a candidate, `suggest`'s check of one, a test — read `Ok` or `Err` and discard the elaborated term, so what a hit must preserve is the verdict alone. Within one bracket the context only accumulates — every rollback clears the table ([`Caches::invalidate_for_rollback`](super::Caches::invalidate_for_rollback)), and a nested bracket keeps a table of its own — and a local-free, metavariable-free term reads nothing a later point in the bracket could have changed; so elaborating it again against the same expectation would repeat the first run's writes — mint its own fresh metavariables, solve them alike, add level constraints already present — and reach the same verdict, which is what skipping it hands back. The cache's purity gate exists because its entries outlive the run that made them; these do not outlive the bracket.
     ///
     /// **What it is for.** A candidate is a reduct, and a reduct is a graph whose tree can be exponential in its depth — a text position built a character at a time mentions the one before it four times. Elaborating one writes — the level constraints its instances raise, the metavariables its implicit arguments mint — so the cache keeps almost none of it, and without this table re-validation checks the tree: re-validating a three-character `Str/trim` claim stated in a type asks for some hundred thousand elaborations, most of them misses the cache declines to record, and runs out of steps.
-    fn oracle_memoizable(&self, term: &Term, expected: Option<&Term>) -> bool {
+    fn oracle_memoizable(&self, term: &Lowered, expected: Option<&Term>) -> bool {
         let closed = |t: &Term| !t.has_metavar() && !t.has_local_free();
-        self.typing.caches.in_oracle() && closed(term) && expected.is_none_or(closed)
+        self.typing.caches.in_oracle()
+            && !term.has_metavar()
+            && !term.has_local_free()
+            && expected.is_none_or(closed)
     }
 
     /// Read half of the elaboration cache (see [`Context::get_or_init_elaborated`] for the full contract). Applies the O(1) groundness gate, then either answers from the cache (`Hit`), reports the term ineligible (`Uncacheable`), or snapshots `mutation_stamp` for the caller to thread back into [`record_elaborated`](Self::record_elaborated) (`Miss`). Pure: it never mutates the context, so a driver may probe speculatively at a frame push.
-    fn probe_elaborated(&self, term: &Term, expected: Option<&Term>) -> ElabProbe {
-        let ground = |t: &Term| {
-            !t.has_metavar()
-                && !self.underway.attempt.universe_solver.has_unsolved_meta(t)
-                && !t.has_local_free()
-        };
-        if !ground(term) || !expected.is_none_or(ground) {
+    fn probe_elaborated(&self, term: &Lowered, expected: Option<&Term>) -> ElabProbe {
+        let universes = &self.underway.attempt.universe_solver;
+        let ground =
+            |t: &Term| !t.has_metavar() && !universes.has_unsolved_meta(t) && !t.has_local_free();
+        let written_ground = !term.has_metavar()
+            && !universes.has_unsolved_meta_written(term)
+            && !term.has_local_free();
+        if !written_ground || !expected.is_none_or(ground) {
             return ElabProbe::Uncacheable;
         }
 
@@ -374,7 +379,7 @@ impl<'s> Context<'s> {
     /// Write half of the elaboration cache, paired with a [`probe_elaborated`](Self::probe_elaborated) `Miss`. Keys the same way the probe did (extents excluded from `Term` equality, so the un-restamped result the caller passes keys identically) and defers to [`insert_elaborated`](Self::insert_elaborated)'s purity/groundness condition against the snapshotted `stamp`.
     fn record_elaborated(
         &mut self,
-        term: &Term,
+        term: &Lowered,
         expected: Option<&Term>,
         stamp: ElaborationStamp,
         result: &(Term, Term),
@@ -386,7 +391,7 @@ impl<'s> Context<'s> {
     #[inline(never)]
     fn insert_elaborated(
         &mut self,
-        term: &Term,
+        term: &Lowered,
         expected: Option<&Term>,
         stamp: &ElaborationStamp,
         result: &(Term, Term),

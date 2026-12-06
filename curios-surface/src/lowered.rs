@@ -2,7 +2,31 @@
 //!
 //! **A handle as Core's term is.** A lowered term is an `Rc`-shared node with the derivations a node is asked for — the scalars Core's term keeps ([`Scalars`]) and the names it mentions — each filled on first demand, and an extent per occurrence, which identity ignores: hash and equality read the node alone. A transient's derivations are read off its children, as a shape's are.
 //!
-//! **Core enters by a walk that embeds it** ([`embed`]), where elaboration hands a term it built back to itself: a node more than one owner holds is embedded once, so a term that shares its nodes is embedded in its own size and not its tree's.
+//! **Core enters by a walk that embeds it** ([`embed`]), where elaboration hands a term it built back to itself: a node more than one owner holds is embedded once, so a term that shares its nodes is embedded in its own size and not its tree's. An embedded node keeps the term it embeds, and read back ([`Lowered::core`]) it is that term and no copy of it: what elaboration embeds and reads again shares what it shared, a metavariable's spine with the scope it was born under.
+
+mod transient;
+pub use transient::{
+    ArchivedAscribed, ArchivedBang, ArchivedFieldLabel, ArchivedHoleKey, ArchivedLoweredInfix,
+    ArchivedLoweredNumLit, ArchivedLoweredSort, ArchivedMethod, ArchivedNumeral, ArchivedSortKey,
+    ArchivedSortPlace, ArchivedStructEntry, ArchivedTransient, ArchivedWrittenAt,
+    ArchivedWrittenField, ArchivedWrittenProj, ArchivedWrittenStruct, ArchivedWrittenTuple,
+    Ascribed, Bang, FieldLabel, HoleKey, LoweredInfix, LoweredNumLit, LoweredSort, Method, Numeral,
+    SortKey, SortPlace, StructEntry, Transient, WrittenAt, WrittenField, WrittenProj,
+    WrittenStruct, WrittenTuple,
+};
+
+mod matrix;
+pub use matrix::{
+    ArchivedArm, ArchivedLoweredElements, ArchivedLoweredGuard, ArchivedLoweredPattern,
+    ArchivedLoweredSlot, ArchivedMatrix, ArchivedRow, ArchivedWrittenPlace, Arm, Ending,
+    LoweredElements, LoweredGuard, LoweredPattern, LoweredSlot, Matrix, Row, WrittenPlace,
+};
+
+mod builders;
+pub use builders::{str_literal, syn_call};
+
+mod keying;
+pub use keying::{KeyedAs, Keying};
 
 #[cfg(test)]
 mod tests;
@@ -10,14 +34,16 @@ mod tests;
 use {
     curios_common::recurse,
     curios_core::{
-        Bound, Extent, Free, FuncType, Mention, Mentions, MetavarSpine, Method, Scalars, Shaped,
-        Subterm, Term, Transient, Traverse, Var, Visitor,
+        Apply, Bound, Extent, Free, FuncType, Global, Instance, Item, Mention, Mentions,
+        MetavarSpine, Quality, QualityMetaId, ReadItem, Scalars, Shaped, Sort, Storable, Subterm,
+        Term, Traverse, UniverseMetaId, Var, Visitor,
     },
     std::{
         cell::OnceCell,
-        collections::HashMap,
+        collections::{BTreeSet, HashMap, HashSet},
         fmt,
         hash::{DefaultHasher, Hash, Hasher},
+        mem,
         ops::Deref,
         rc::Rc,
     },
@@ -25,23 +51,43 @@ use {
 
 /// A lowered term: an `Rc`-shared [`Node`] with its derivations, and the extent of the occurrence. See the module documentation.
 #[derive(Clone)]
+#[curios_archive::archived(recursive)]
 pub struct Lowered {
     extent: Option<Extent>,
+    #[archived_omit_bounds]
     inner: Rc<Shared>,
 }
 
 /// What a lowered term is: one of Core's shapes over lowered children, or a transient.
-#[derive(Debug, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[curios_archive::archived]
 pub enum Node {
     Core(Subterm<Lowered>),
     Transient(Transient<Lowered>),
 }
 
-/// A lowered node and its derivations, shared by every occurrence, each derivation filled once, on first demand, from its children's.
+/// A lowered node and its derivations, shared by every occurrence, each derivation filled once, on first demand, from its children's. An archive keeps the node alone, and a restored one fills its derivations again.
+#[curios_archive::archived]
 struct Shared {
+    #[archived_skip]
     scalars: OnceCell<Scalars>,
+    #[archived_skip]
     mentions: OnceCell<Mentions>,
+    /// Whether a transient stands in the node or beneath it.
+    #[archived_skip]
+    transient: OnceCell<bool>,
+    /// The term of Core the node is, where no transient stands in it: the one an embedding made it from, or the one it was first read back as.
+    #[archived_skip]
+    core: OnceCell<Term>,
     node: Node,
+}
+
+/// A lowered term is a chain of `Rc`s as deep as its text nests, so its release descends as its walks do, inside [`recurse`]: the node is taken out and dropped there, and what is left is childless.
+impl Drop for Shared {
+    fn drop(&mut self) {
+        let node = mem::replace(&mut self.node, Node::Transient(Transient::Derive));
+        recurse(|| drop(node));
+    }
 }
 
 impl Lowered {
@@ -64,8 +110,151 @@ impl Lowered {
             inner: Rc::new(Shared {
                 scalars: OnceCell::new(),
                 mentions: OnceCell::new(),
+                transient: OnceCell::new(),
+                core: OnceCell::new(),
                 node,
             }),
+        }
+    }
+
+    /// `subterm`, the node of `term` over its children embedded: no transient stands in it, and read back it is `term`.
+    fn embedding(subterm: Subterm<Lowered>, term: &Term) -> Self {
+        Self {
+            extent: None,
+            inner: Rc::new(Shared {
+                scalars: OnceCell::new(),
+                mentions: OnceCell::new(),
+                transient: OnceCell::from(false),
+                core: OnceCell::from(term.clone().occurring_at(None)),
+                node: Node::Core(subterm),
+            }),
+        }
+    }
+
+    /// The node's identity: one for every occurrence of one node, and for no other node while this term lives.
+    pub fn identity(&self) -> usize {
+        Rc::as_ptr(&self.inner) as usize
+    }
+
+    /// How many distinct nodes the term's graph holds: what a print's allowance is counted from.
+    pub fn distinct_nodes(&self) -> usize {
+        let mut walked = HashSet::new();
+        self.each_occurrence(&mut walked, &mut |_| ());
+
+        walked.len()
+    }
+
+    /// Hand `met` every occurrence the term's graph holds, itself first, a node's children read once however many occurrences hold it: `walked` keeps the nodes read, by their identity, so one set serves every term of a walk that reads several.
+    pub fn each_occurrence(&self, walked: &mut HashSet<usize>, met: &mut impl FnMut(&Lowered)) {
+        met(self);
+        if walked.insert(self.identity()) {
+            recurse(|| {
+                self.any_child_term(&mut |child| {
+                    child.each_occurrence(walked, met);
+                    false
+                })
+            });
+        }
+    }
+
+    /// The node, taken out of the handle where no other occurrence holds it, and copied otherwise.
+    pub fn into_node(self) -> Node {
+        match Rc::try_unwrap(self.inner) {
+            // Swapped out rather than moved out: a type that drops itself cannot have a field moved away, and the husk left behind is childless.
+            Ok(mut shared) => mem::replace(&mut shared.node, Node::Transient(Transient::Derive)),
+            Err(shared) => shared.node.clone(),
+        }
+    }
+
+    /// Whether `pred` holds of a direct child term: a shape's, or a transient's, a scope's body read closed over its binders.
+    pub fn any_child_term<F: FnMut(&Lowered) -> bool>(&self, pred: &mut F) -> bool {
+        match &self.inner.node {
+            Node::Core(subterm) => subterm.any_child_term(pred),
+            Node::Transient(transient) => transient.subterms().any(pred),
+        }
+    }
+
+    /// Whether a transient stands in this term: what the walk that opens a declaration's holes and sorts asks before it reads a subterm, and passes over it where none does.
+    pub fn has_transient(&self) -> bool {
+        *self.inner.transient.get_or_init(|| {
+            recurse(|| match &self.inner.node {
+                Node::Core(subterm) => subterm.any_child_term(&mut |child| child.has_transient()),
+                Node::Transient(_) => true,
+            })
+        })
+    }
+
+    /// The name at the head of an application spine, descending through curried heads: the declaration it references, written or at an instance, or the free variable it is. A bare name reports itself; anything else is `None`.
+    pub fn head_name(&self) -> Option<Mention> {
+        match &self.inner.node {
+            Node::Core(Subterm::Apply(Apply { head, .. })) => head.head_name(),
+            Node::Core(Subterm::Instance(Instance { name, .. }))
+            | Node::Transient(Transient::Name(name)) => Some(Mention::Declaration(*name)),
+            Node::Core(Subterm::Var(var)) => var.as_free().copied().map(Mention::Local),
+            _ => None,
+        }
+    }
+
+    /// The term of Core this is, where no transient stands in it: an embedded node as the term [`embed`] made it from, and any other made once from its children's and kept on it.
+    pub fn core(&self) -> Option<Term> {
+        (!self.has_transient()).then(|| Disembed.term(self))
+    }
+
+    /// This term with each part of it that is a term of Core as `rewrite` makes it, a part taken whole at the outermost node no transient stands in: a written term rewritten over the terms elaboration holds in it, where the names it applies and the places it leaves open are its own.
+    pub fn map_core(&self, mut rewrite: impl FnMut(&Term) -> Lowered) -> Lowered {
+        self.traverse(&mut Rewrite::new(|part: &Lowered| {
+            part.core().map(|held| rewrite(&held))
+        }))
+    }
+
+    /// Whether any variable some scope opened occurs in this term.
+    pub fn has_local_free(&self) -> bool {
+        self.scalars().newest_local.is_some()
+    }
+
+    /// Whether any universe metavariable in this term satisfies `pred`: read past every subterm that holds none, each node once.
+    pub fn any_universe_meta(&self, mut pred: impl FnMut(UniverseMetaId) -> bool) -> bool {
+        self.any_universe_node(&mut HashSet::new(), &mut |node| {
+            matches!(node, Node::Core(subterm) if subterm.any_direct_universe_meta(&mut pred))
+        })
+    }
+
+    /// Whether any quality metavariable one of this term's sorts states satisfies `pred`, read as [`Lowered::any_universe_meta`] reads.
+    pub fn any_quality_meta(&self, mut pred: impl FnMut(QualityMetaId) -> bool) -> bool {
+        self.any_universe_node(&mut HashSet::new(), &mut |node| {
+            matches!(
+                node,
+                Node::Core(Subterm::Sort(Sort { quality: Quality::Meta(meta), .. })) if pred(*meta)
+            )
+        })
+    }
+
+    /// Whether `found` answers for a node of this term that holds a universe metavariable, itself or beneath it, each read once.
+    fn any_universe_node(
+        &self,
+        walked: &mut HashSet<usize>,
+        found: &mut impl FnMut(&Node) -> bool,
+    ) -> bool {
+        if !self.has_universe_meta() || !walked.insert(self.identity()) {
+            return false;
+        }
+
+        found(&self.inner.node)
+            || recurse(|| self.any_child_term(&mut |child| child.any_universe_node(walked, found)))
+    }
+
+    /// Whether this term references the declaration `name`.
+    pub fn mentions_declaration(&self, name: &Global) -> bool {
+        self.mentions().contains(Mention::Declaration(*name))
+    }
+
+    /// Whether `name` occurs free in this term: answered by the newest local the node keeps where that decides — none as new as it, or it the newest — and by the term's mentions otherwise.
+    pub fn mentions_free(&self, name: &Free) -> bool {
+        match self.newest_local() {
+            None => false,
+            Some(newest) if newest < name.index() => false,
+            Some(newest) if newest == name.index() => true,
+            Some(_) => self.mentions().contains(Mention::Local(*name)),
         }
     }
 
@@ -97,7 +286,6 @@ fn transient_scalars(transient: &Transient<Lowered>) -> Scalars {
         reach: transient.reach(),
         newest_local: children().filter_map(Shaped::newest_local).max(),
         has_metavar: children().any(Bound::has_metavar),
-        has_transient: true,
         has_universe_meta: children().any(Bound::has_universe_meta),
         has_universe_data: children().any(Shaped::has_universe_data),
         has_universes: children().any(Shaped::has_universes),
@@ -106,13 +294,10 @@ fn transient_scalars(transient: &Transient<Lowered>) -> Scalars {
     }
 }
 
-/// One of Core's shapes as a lowered node; a transient it holds is the node's own ([`Node::Transient`]), as an embedding hands one over.
+/// One of Core's shapes as a lowered node.
 impl From<Subterm<Lowered>> for Lowered {
     fn from(subterm: Subterm<Lowered>) -> Self {
-        match subterm {
-            Subterm::Transient(transient) => Self::new(Node::Transient(transient)),
-            subterm => Self::new(Node::Core(subterm)),
-        }
+        Self::new(Node::Core(subterm))
     }
 }
 
@@ -173,10 +358,6 @@ impl Bound<Lowered> for Lowered {
 
     fn has_metavar(&self) -> bool {
         self.scalars().has_metavar
-    }
-
-    fn has_transient(&self) -> bool {
-        self.scalars().has_transient
     }
 
     fn has_universe_meta(&self) -> bool {
@@ -275,6 +456,17 @@ impl Shaped for Lowered {
         }))
     }
 
+    fn has_loose<B: Bound<Lowered>>(value: &B, index: usize) -> bool {
+        let mut loose = Loose {
+            depth: 0,
+            index,
+            found: false,
+            read: HashSet::new(),
+        };
+        value.traverse(&mut loose);
+        loose.found
+    }
+
     fn shape(&self) -> Option<&Subterm<Lowered>> {
         match &self.inner.node {
             Node::Core(subterm) => Some(subterm),
@@ -291,6 +483,45 @@ impl Shaped for Lowered {
             &**result,
             Node::Core(Subterm::Sort(_)) | Node::Transient(Transient::Sort(_))
         )
+    }
+
+    /// A structure literal as it was written builds its structure as the value it elaborates to does, so its head is reached beside the heads of Core's own constructions.
+    fn reaches(&self) -> BTreeSet<Global> {
+        let mut names = self
+            .mentions()
+            .declarations()
+            .copied()
+            .collect::<BTreeSet<_>>();
+        self.each_occurrence(&mut HashSet::new(), &mut |occurrence| match &**occurrence {
+            Node::Core(Subterm::InductType(node)) => {
+                names.insert(node.name);
+            }
+            Node::Core(Subterm::Variant(node)) => {
+                names.insert(node.name);
+            }
+            Node::Core(Subterm::StructType(node)) => {
+                names.insert(node.name);
+            }
+            Node::Core(Subterm::Struct(node)) => {
+                names.insert(node.name);
+            }
+            Node::Transient(Transient::Struct(literal)) => {
+                names.insert(literal.name);
+            }
+            _ => {}
+        });
+
+        names
+    }
+}
+
+/// A module stores its lowered items each as a blob of its own, and never as a member of a run, which is how elaborated items are packed.
+impl Storable for Lowered {
+    fn item_reader() -> Box<ReadItem<Lowered>> {
+        Box::new(|part| match part.member {
+            None => curios_archive::from_bytes::<Item<Lowered>>(part.bytes.as_slice()),
+            Some(_) => Err("a lowered item is a member of no run".to_string()),
+        })
     }
 }
 
@@ -368,6 +599,131 @@ where
     }
 }
 
+/// The walk [`Lowered::core`] is, over a term no transient stands in: each node is read back as the term it keeps, made from its children's where it keeps none yet, and stops at a node that keeps one, as every embedded node does.
+struct Disembed;
+
+impl Visitor<Lowered, Term> for Disembed {
+    fn term(&mut self, term: &Lowered) -> Term {
+        let made = term.inner.core.get_or_init(|| {
+            let Node::Core(subterm) = &term.inner.node else {
+                unreachable!("a term no transient stands in is one of Core's shapes at every node")
+            };
+
+            Term::from(recurse(|| subterm.traverse(self)))
+        });
+
+        made.clone().occurring_at(term.extent())
+    }
+
+    /// A variable is read back as it stands.
+    fn var(&mut self, _: &Var) -> Option<Subterm<Term>> {
+        None
+    }
+
+    fn spine(&mut self, spine: &MetavarSpine<Lowered>) -> MetavarSpine {
+        spine.walked(|entry| self.term(entry))
+    }
+
+    /// Reading a term back replaces no variable, so the depth it stands at changes nothing.
+    fn enter_scope(&mut self, _: usize) {}
+
+    fn leave_scope(&mut self, _: usize) {}
+}
+
+/// A walk of a lowered term that replaces nodes where they stand, at whatever depth: `rewrite` answers what replaces a node, the node itself where the walk passes over it, or nothing for one rebuilt over its children. A node is answered for once, by its identity, however many occurrences hold it, and what replaces an occurrence stands at the extent it stood at.
+pub struct Rewrite<F> {
+    rewrite: F,
+    /// Each node rewritten, by its address, held beside what it was rewritten to so the address names it for as long as the walk does.
+    rewritten: HashMap<usize, (Lowered, Lowered)>,
+}
+
+impl<F: FnMut(&Lowered) -> Option<Lowered>> Rewrite<F> {
+    pub fn new(rewrite: F) -> Self {
+        Self {
+            rewrite,
+            rewritten: HashMap::new(),
+        }
+    }
+}
+
+impl<F: FnMut(&Lowered) -> Option<Lowered>> Visitor<Lowered> for Rewrite<F> {
+    fn term(&mut self, term: &Lowered) -> Lowered {
+        let key = term.identity();
+        if let Some((_, rewritten)) = self.rewritten.get(&key) {
+            return term.at(&rewritten.inner);
+        }
+        let rewritten = match (self.rewrite)(term) {
+            Some(replaced) => replaced,
+            None => recurse(|| match &term.inner.node {
+                Node::Core(subterm) => Lowered::from(subterm.traverse(self)),
+                Node::Transient(transient) => Lowered::from(transient.traverse(self)),
+            }),
+        };
+        let rewritten = term.at(&rewritten.inner);
+        self.rewritten
+            .insert(key, (term.clone(), rewritten.clone()));
+        rewritten
+    }
+
+    /// A variable is a node [`Visitor::term`] answers for like any other.
+    fn var(&mut self, _: &Var) -> Option<Subterm<Lowered>> {
+        None
+    }
+
+    fn spine(&mut self, spine: &MetavarSpine<Lowered>) -> MetavarSpine<Lowered> {
+        spine.walked(|entry| self.term(entry))
+    }
+
+    /// A node is replaced as it stands, so the depth the walk is at changes nothing.
+    fn enter_scope(&mut self, _: usize) {}
+
+    fn leave_scope(&mut self, _: usize) {}
+}
+
+/// A walk of a lowered term that asks whether one loose index occurs in it, standing at the depth of the binders it has entered and changing nothing: each node is read once at a depth, and one that reaches no further than the index is passed over.
+struct Loose {
+    depth: usize,
+    index: usize,
+    found: bool,
+    /// Each node read, by its address and the depth it was read at: the term walked holds every one for as long as the walk does.
+    read: HashSet<(usize, usize)>,
+}
+
+impl Visitor<Lowered> for Loose {
+    fn term(&mut self, term: &Lowered) -> Lowered {
+        if self.found || term.reach() <= self.depth + self.index {
+            return term.clone();
+        }
+        if let Node::Core(Subterm::Var(var)) = &**term {
+            self.found = var.as_bound() == Some(self.depth + self.index);
+            return term.clone();
+        }
+        if self.read.insert((term.identity(), self.depth)) {
+            recurse(|| match &term.inner.node {
+                Node::Core(subterm) => drop(subterm.traverse(self)),
+                Node::Transient(transient) => drop(transient.traverse(self)),
+            });
+        }
+        term.clone()
+    }
+
+    fn var(&mut self, _: &Var) -> Option<Subterm<Lowered>> {
+        None
+    }
+
+    fn spine(&mut self, spine: &MetavarSpine<Lowered>) -> MetavarSpine<Lowered> {
+        spine.walked(|entry| self.term(entry))
+    }
+
+    fn enter_scope(&mut self, amount: usize) {
+        self.depth += amount;
+    }
+
+    fn leave_scope(&mut self, amount: usize) {
+        self.depth -= amount;
+    }
+}
+
 /// `term`, a term elaboration built, as a lowered one: each of Core's shapes over its children embedded, and each node more than one owner holds embedded once, so the embedding shares as the term does.
 pub fn embed(term: &Term) -> Lowered {
     Embed::default().term(term)
@@ -384,7 +740,7 @@ impl Visitor<Term, Lowered> for Embed {
         let embedded = match self.embedded.get(&term.identity()) {
             Some((_, embedded)) => embedded.clone(),
             None => {
-                let embedded = Lowered::from(recurse(|| (**term).traverse(self)));
+                let embedded = Lowered::embedding(recurse(|| (**term).traverse(self)), term);
                 self.embedded
                     .insert(term.identity(), (term.clone(), embedded.clone()));
                 embedded

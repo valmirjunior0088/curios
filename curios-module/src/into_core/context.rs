@@ -5,7 +5,10 @@ use {
     },
     crate::{Error, OrderedMap},
     curios_common::{Entropy, Mount, Qualifier, Span, SyntaxRegistry, nearest},
-    curios_surface::{Hiding, Label, Minted, Mints, Name},
+    curios_core::Shaped,
+    curios_surface::{
+        Hiding, HoleKey, Label, Lowered, LoweredSort, Minted, Mints, Name, SortKey, SortPlace,
+    },
     std::{
         cell::{Cell, RefCell},
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -98,7 +101,7 @@ pub struct WrittenSorts {
     /// The key of the next sort, from zero for each declaration.
     keys: Entropy<usize>,
     /// Each written sort by its span: one written `Type`, `Prop` or `Sort` is one sort however many times its text is lowered.
-    allocations: RefCell<HashMap<Span, curios_core::LoweredSort>>,
+    allocations: RefCell<HashMap<Span, LoweredSort>>,
     site: Cell<SortSite>,
 }
 
@@ -197,12 +200,12 @@ pub struct FlatLet {
     /// Where the definition's name was written: what the `unused-declaration` lint underlines, and where a report about the definition is placed when it holds no position of its own. A test's is its name, and a witness's the concept application its `satisfy` states. `None` for one that was built rather than written, a `foreign` row the prelude synthesized among them, and for one a later lowering keeps, whose place was taken where it was lowered.
     pub span: Option<Span>,
     pub island: Qualifier,
-    pub type_: curios_core::Term,
-    pub body: curios_core::Term,
+    pub type_: Lowered,
+    pub body: Lowered,
 }
 
 impl FlatLet {
-    pub fn into_core(self) -> curios_core::Definition {
+    pub fn into_core(self) -> curios_core::Definition<Lowered> {
         curios_core::Definition {
             island: self.island,
             name: self.name,
@@ -227,7 +230,7 @@ impl FlatLet {
 #[derive(Clone)]
 pub struct FlatNominal {
     pub name: curios_core::Global,
-    pub entry: curios_core::Nominal,
+    pub entry: curios_core::Nominal<Lowered>,
     /// Where the declaration's name was written: what the `unused-declaration` lint underlines. `None` for one a later lowering keeps, whose place was taken where it was lowered.
     pub span: Option<Span>,
     /// The names it declares beside its former, each with where it was written: a concept's methods and a family's constructors. Empty for one a later lowering keeps.
@@ -238,7 +241,7 @@ pub struct FlatNominal {
 
 impl FlatNominal {
     /// Its former, as its entry makes it ([`curios_core::Made::former`]).
-    pub fn former(&self) -> curios_core::Made {
+    pub fn former(&self) -> curios_core::Made<Lowered> {
         curios_core::Made::former(self.name, self.entry.module(), &self.entry)
     }
 }
@@ -248,7 +251,7 @@ pub enum FlatItem {
     Let(FlatLet),
     Rec(Vec<FlatLet>),
     /// A recursive group taken from a baseline as it was closed: no member's terms are opened again, and what the unit-wide passes read of it was taken where it was lowered.
-    Kept(curios_core::RecItem),
+    Kept(curios_core::RecItem<Lowered>),
     /// A nominal declaration: each name of one `induct`, `struct` or `concept` item with its entry, in declaration order.
     Nominal(Vec<FlatNominal>),
 }
@@ -364,7 +367,7 @@ impl FlatItem {
     }
 
     /// The item, a group closed over locals its declaration's lowering never minted, as `minted` records it.
-    pub fn into_core(self, minted: &Minted) -> curios_core::Item {
+    pub fn into_core(self, minted: &Minted) -> curios_core::Item<Lowered> {
         match self {
             FlatItem::Let(let_) => curios_core::Item::Let(Box::new(let_.into_core())),
             FlatItem::Kept(rec) => curios_core::Item::Rec(rec),
@@ -388,7 +391,7 @@ impl FlatItem {
 }
 
 /// The group `items` are. Each member's written name stays as written in its siblings' terms and its own, its place kept for whatever reads the lowered text; elaboration, which knows the group, binds it. So the group's binder is named by nothing yet, and closes over locals counted from `floor`, what the declaration's lowering minted: a name that resolved to nothing lowers to a local below it, which the group would otherwise take for one of its members.
-fn group(items: Vec<FlatLet>, floor: u64) -> curios_core::RecItem {
+fn group(items: Vec<FlatLet>, floor: u64) -> curios_core::RecItem<Lowered> {
     curios_core::RecItem::new(
         items
             .into_iter()
@@ -1085,7 +1088,7 @@ impl<'a> Context<'a> {
     }
 
     /// `term` at `span` — innermost wins if it already carries a position, per `curios_core::Term::with_extent`.
-    pub fn placed(&self, span: &Span, term: curios_core::Term) -> curios_core::Term {
+    pub fn placed(&self, span: &Span, term: Lowered) -> Lowered {
         match self.extent(span) {
             Some(extent) => term.with_extent(extent),
             None => term,
@@ -1118,21 +1121,17 @@ impl<'a> Context<'a> {
     }
 
     /// A hole the declaration being lowered writes, under a key of its own.
-    pub fn hole(&self) -> curios_core::Term {
-        curios_core::Term::lowered_hole(curios_core::HoleKey(self.shared.declaring.holes.fresh()))
+    pub fn hole(&self) -> Lowered {
+        Lowered::lowered_hole(HoleKey(self.shared.declaring.holes.fresh()))
     }
 
     /// A goal `?` the declaration being lowered writes, under a key of its own.
-    pub fn goal(&self) -> curios_core::Term {
-        curios_core::Term::lowered_goal(curios_core::HoleKey(self.shared.declaring.holes.fresh()))
+    pub fn goal(&self) -> Lowered {
+        Lowered::lowered_goal(HoleKey(self.shared.declaring.holes.fresh()))
     }
 
     /// The sort written at `span` as `form`: one for each written sort, shared by every lowering of its text under one role, and refused for a `Sort` where no caller states it ([`SortSite`]). A `Sort` whose text was lowered in a signature is taken wherever that text is lowered again, as a parameter's annotation is under the lambda its definition is.
-    pub fn sort(
-        &self,
-        span: Option<&Span>,
-        form: curios_core::SortForm,
-    ) -> Result<curios_core::Term, Error> {
+    pub fn sort(&self, span: Option<&Span>, form: curios_core::SortForm) -> Result<Lowered, Error> {
         let sorts = &self.shared.declaring.sorts;
         if let Some(span) = span
             && let Some(sort) = sorts.allocations.borrow().get(span)
@@ -1142,7 +1141,7 @@ impl<'a> Context<'a> {
                 self.universe_role(),
                 "one written sort was lowered under conflicting universe roles"
             );
-            return Ok(curios_core::Term::lowered_sort(sort.clone()));
+            return Ok(Lowered::lowered_sort(sort.clone()));
         }
         // A `Sort` with no span is one the compiler built, in `/sys`: it stands in a signature by construction, and is lowered again, at no span to find it by, under the lambda its declaration is.
         if form == curios_core::SortForm::Sort
@@ -1160,29 +1159,25 @@ impl<'a> Context<'a> {
                 .insert(span.clone(), sort.clone());
         }
 
-        Ok(curios_core::Term::lowered_sort(sort))
+        Ok(Lowered::lowered_sort(sort))
     }
 
     /// A sort the lowering builds rather than reads, at no span: one of its own, which nothing refuses.
-    pub fn built_sort(&self, form: curios_core::SortForm) -> curios_core::Term {
-        curios_core::Term::lowered_sort(self.keyed_sort(None, form))
+    pub fn built_sort(&self, form: curios_core::SortForm) -> Lowered {
+        Lowered::lowered_sort(self.keyed_sort(None, form))
     }
 
     /// The next sort of the declaration being lowered, written at `span` as `form` under the role and in the site its lowering stands in.
-    fn keyed_sort(
-        &self,
-        span: Option<&Span>,
-        form: curios_core::SortForm,
-    ) -> curios_core::LoweredSort {
+    fn keyed_sort(&self, span: Option<&Span>, form: curios_core::SortForm) -> LoweredSort {
         let sorts = &self.shared.declaring.sorts;
 
-        curios_core::LoweredSort {
-            key: curios_core::SortKey(sorts.keys.fresh()),
+        LoweredSort {
+            key: SortKey(sorts.keys.fresh()),
             form,
             role: self.universe_role(),
             written: span.map(|_| match sorts.site.get() {
-                SortSite::Local => curios_core::SortPlace::Local,
-                _ => curios_core::SortPlace::TopLevel,
+                SortSite::Local => SortPlace::Local,
+                _ => SortPlace::TopLevel,
             }),
         }
     }

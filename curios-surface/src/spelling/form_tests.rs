@@ -3,12 +3,12 @@
 use {
     super::test_support::*,
     super::*,
-    crate::ELIDED,
-    curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
-    curios_core::{
-        Arm, Guard, Many, Matrix, NumLit, Numeral, Pattern, Row, Scope, Telescope, TupleType,
-        UniverseMetaId, UniverseParam, WrittenAt,
+    crate::{
+        Arm, ELIDED, LoweredGuard, LoweredNumLit, LoweredPattern, Matrix, Numeral, Row, WrittenAt,
+        embed,
     },
+    curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
+    curios_core::{Many, Scope, Telescope, TupleType, UniverseMetaId, UniverseParam},
     curios_module::SYNTAX,
     std::sync::Arc,
 };
@@ -485,33 +485,34 @@ fn level_parameter_names_stay_alphabetic_past_the_sixth() {
 /// A row's guards print after its pattern, each under the names written before it, a bind as its pattern and its value; and a matrix over `()` whose rows all write the wildcard `_`, which is what a match with no head lowers to, prints as one, its rows' guards alone and its last row the default.
 #[test]
 fn a_rows_guards_print_after_its_pattern_and_a_match_over_the_unit_value_prints_with_no_head() {
-    let numeral = |n: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(n)));
-    let over = |binder: Free, term: Term| Scope::close(Many(1), &[&binder], term);
-    let nothing = |term: Term| Scope::constant(Many(0), term);
-    let row = |pattern: Pattern, guards: Vec<Guard>, body: Scope<Many>| Arm {
-        alternatives: vec![Row::new(pattern, guards, body, WrittenAt::default())],
-    };
+    let numeral = |n: usize| embed(&Term::intrinsic(Intrinsic::Nat(Nat::new(n))));
+    let over = |binder: Free, term: Lowered| Scope::close(Many(1), &[&binder], term);
+    let nothing = |term: Lowered| Scope::constant(Many(0), term);
+    let row =
+        |pattern: LoweredPattern, guards: Vec<LoweredGuard>, body: Scope<Many, Lowered>| Arm {
+            alternatives: vec![Row::new(pattern, guards, body, WrittenAt::default())],
+        };
     let x = Free::local(0, Some("x"));
-    let flag = Term::intrinsic(Intrinsic::Bool(true));
+    let flag = Lowered::intrinsic(Intrinsic::<Lowered>::Bool(true));
     let spelling = Rc::new(Spelling::new(&SYNTAX));
 
-    let headed = Term::matrix(Matrix {
+    let headed = Lowered::matrix(Matrix {
         head: numeral(1),
         arms: vec![
             row(
-                Pattern::Binder,
+                LoweredPattern::Binder,
                 vec![
-                    Guard::Holds(over(x, flag.clone())),
-                    Guard::Binds {
-                        pattern: Pattern::Literal(NumLit::Number(
-                            Numeral::Natural(Natural::zero()),
-                        )),
-                        value: over(x, Term::free_var(&x)),
+                    LoweredGuard::Holds(over(x, flag.clone())),
+                    LoweredGuard::Binds {
+                        pattern: LoweredPattern::Literal(LoweredNumLit::Number(Numeral::Natural(
+                            Natural::zero(),
+                        ))),
+                        value: over(x, Lowered::free_var(&x)),
                     },
                 ],
-                over(x, Term::free_var(&x)),
+                over(x, Lowered::free_var(&x)),
             ),
-            row(Pattern::WILDCARD, Vec::new(), nothing(numeral(1))),
+            row(LoweredPattern::WILDCARD, Vec::new(), nothing(numeral(1))),
         ],
     });
     assert_eq!(
@@ -519,15 +520,15 @@ fn a_rows_guards_print_after_its_pattern_and_a_match_over_the_unit_value_prints_
         "match 1 | x, true, 0 = x => x | _ => 1 end"
     );
 
-    let headless = Term::matrix(Matrix {
-        head: Term::tuple(Vec::<Term>::new()),
+    let headless = Lowered::matrix(Matrix {
+        head: Lowered::tuple(Vec::<Lowered>::new()),
         arms: vec![
             row(
-                Pattern::WILDCARD,
-                vec![Guard::Holds(nothing(flag))],
+                LoweredPattern::WILDCARD,
+                vec![LoweredGuard::Holds(nothing(flag))],
                 nothing(numeral(1)),
             ),
-            row(Pattern::WILDCARD, Vec::new(), nothing(numeral(0))),
+            row(LoweredPattern::WILDCARD, Vec::new(), nothing(numeral(0))),
         ],
     });
     assert_eq!(

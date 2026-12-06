@@ -4,6 +4,7 @@ use {
     crate::*,
     curios_analysis::test_support::*,
     curios_core::{Build, Intrinsic, Nat, Term},
+    curios_surface::embed,
 };
 
 #[test]
@@ -17,7 +18,7 @@ fn a_box_is_made_holding_a_value_of_its_element() {
     };
     let (_, type_) = elaborate(
         &mut context,
-        &made(Term::intrinsic(Intrinsic::Nat(Nat::new(1usize)))),
+        &embed(&made(Term::intrinsic(Intrinsic::Nat(Nat::new(1usize))))),
         Mode::Infer,
     )
     .expect("a box of a natural");
@@ -29,7 +30,7 @@ fn a_box_is_made_holding_a_value_of_its_element() {
     );
     let error = elaborate(
         &mut context,
-        &made(Term::intrinsic(Intrinsic::Bool(true))),
+        &embed(&made(Term::intrinsic(Intrinsic::Bool(true)))),
         Mode::Infer,
     )
     .expect_err("a box holds a value of its element")

@@ -227,7 +227,7 @@ pub fn read_scrutinee_classed(
 ///
 /// **What conversion compares only in step passes.** A part conversion meets only by opening a binder or entering an arm — a lambda's body, a stuck match's arms, a telescope's entries beneath its binders — it compares with the other side's, both reduced in step, and stops at the first difference. Reduced one side alone it has nothing to stop it: a stuck match's arm unfolds a recursive call into a match stuck again, as `/std/Nat/log2`'s does, without end. So the walk passes it, and the comparison an admitted form is put to reads it. So does a part eta never reads: a lambda's annotations, and a struct literal's parameters, each compared with a neutral through its type.
 ///
-/// **Elaboration's own forms end the test.** An unsolved metavariable and an elaboration-transient node are no Core term the certifier compares, and the elaborator's conversion holds a metavariable equal to nothing but itself inside a question, so one naming a binder the key does not is no reduct of the key. Its spine read reduced would unfold a local whose definition holds the metavariable again while a recursive definition is elaborated, which the walk, filing what it read of a part only once that part is read, would not meet again.
+/// **Elaboration's own form ends the test.** An unsolved metavariable is no Core term the certifier compares, and the elaborator's conversion holds a metavariable equal to nothing but itself inside a question, so one naming a binder the key does not is no reduct of the key. Its spine read reduced would unfold a local whose definition holds the metavariable again while a recursive definition is elaborated, which the walk, filing what it read of a part only once that part is read, would not meet again.
 ///
 /// That makes this a filter and not a rule: every candidate an eager key would match still passes it, because such a candidate *is* a reduct of the key. What it excludes is the traffic — every stuck form produced under a binder some other judgment opened, which is most of what a probe at a stuck reduct sees — most of it at the first such binder, standing as an operand reduction has already left, before anything is reduced.
 ///
@@ -331,7 +331,7 @@ impl<F: Fn(&Free) -> bool> Walk<'_, F> {
             return self.reads(reducer, &forced, Stands::Left);
         }
         match &**term {
-            Subterm::Var(_) | Subterm::Metavar(_) | Subterm::Transient(_) => return Ok(false),
+            Subterm::Var(_) | Subterm::Metavar(_) => return Ok(false),
             _ if spine_head(term).is_some_and(|head| self.proofs.contains(head)) => {
                 return Ok(true);
             }

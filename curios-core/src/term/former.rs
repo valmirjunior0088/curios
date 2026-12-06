@@ -3,11 +3,11 @@
 #[cfg(test)]
 mod tests;
 
-use crate::{Bound, Func, Global, InductType, Intrinsic, StructType, Subterm, Telescope, Term};
+use crate::{Func, Global, InductType, Intrinsic, Shaped, StructType, Subterm, Telescope, Term};
 
 /// A recognized type-former eta shape: the former's identity, the arguments left once its binders are stripped, and the former's whole arity, against which those arguments' declared marks are read.
-pub enum FormerEta {
-    Nominal(Global, Vec<Term>, usize),
+pub enum FormerEta<T = Term> {
+    Nominal(Global, Vec<T>, usize),
     Intrinsic(&'static str),
 }
 
@@ -16,11 +16,11 @@ pub enum FormerEta {
 /// **A lambda to a call.** A family takes its parameters in one call and its indices in another, so the lambdas a former short of its application is spelled by follow its calls: nested, each taking a whole call, `(T) => (n) => Vec(T)(n)` for the bare family and `(n) => Vec(A)(n)` for the family at its parameters. Of a former that takes one call, the lambda may take a suffix of it, `(x) => Either(E, x)`, the right-biased candidate an imitation builds. A lambda over binders of two calls, or over some of a family's indices, is no former: no call writes it.
 ///
 /// **One recognizer, two readers.** The printers write such a lambda as the former it η-expands, and a term built as one applied over the whole of its first parameter list is built as what that application reduces to (`Term::from`), so the two agree on what a former short of its application is. The binders' plicities are not read: the η-forms this recognizes are a former's own — its entry's binders, or an imitation's, which copy the former's birth type — and a β-step reads none.
-pub fn former_eta(telescope: &Telescope<Term>) -> Option<FormerEta> {
+pub fn former_eta<T: Shaped>(telescope: &Telescope<T, T>) -> Option<FormerEta<T>> {
     // How many binders each lambda takes, outermost first, and the node the innermost ends in.
     let mut layers = vec![telescope.len()];
     let mut terminal = telescope.terminal();
-    while let Subterm::Func(Func { telescope }) = &**terminal {
+    while let Some(Subterm::Func(Func { telescope })) = terminal.shape() {
         layers.push(telescope.len());
         terminal = telescope.terminal();
     }
@@ -30,7 +30,7 @@ pub fn former_eta(telescope: &Telescope<Term>) -> Option<FormerEta> {
     let binders = layers.iter().sum::<usize>();
 
     // The node's arguments in the order its calls take them, where each call's begin, and what it is a node of. A family takes its indices in a call of their own.
-    let (former, arguments, starts) = match &**terminal {
+    let (former, arguments, starts) = match terminal.shape()? {
         Subterm::InductType(InductType {
             name,
             params,
@@ -62,12 +62,12 @@ pub fn former_eta(telescope: &Telescope<Term>) -> Option<FormerEta> {
     };
     // Whether the former takes one call and it takes parameters, a suffix of which the outermost lambda may take.
     let one_call_of_parameters = starts.len() == 1
-        && !matches!(&**terminal, Subterm::InductType(InductType { indices, .. }) if !indices.is_empty());
+        && !matches!(terminal.shape(), Some(Subterm::InductType(InductType { indices, .. })) if !indices.is_empty());
     let (prefix, trailing) = arguments.split_at(arguments.len().checked_sub(binders)?);
 
     // Outermost binder first: under `binders` binders the first is bound at `binders - 1` and the last at `0`.
     let in_order = trailing.iter().enumerate().all(|(position, term)| {
-        matches!(&***term, Subterm::Var(var) if var.as_bound() == Some(binders - 1 - position))
+        matches!(term.shape(), Some(Subterm::Var(var)) if var.as_bound() == Some(binders - 1 - position))
     });
     let closed = prefix.iter().all(|term| term.reach() == 0);
     // Each lambda, innermost first, takes a whole call: the outermost may instead take a suffix of a former's one call of parameters.

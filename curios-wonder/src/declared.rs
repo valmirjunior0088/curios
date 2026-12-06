@@ -4,6 +4,7 @@ use {
     crate::{DeclaredTest, Overlaid, Subject, open, overlaid, tested_last},
     curios_module::{Overlay, PreparedText},
     curios_pipeline::{Cache, CompileError, EntryTail, Fold, Progress, declared_test_paths},
+    curios_surface::Lowered,
     curios_unit::Unit,
     curios_verdict::Verdicts,
     std::cell::RefCell,
@@ -43,9 +44,10 @@ pub fn declared_tests(
             let units = overlaid(units, overlay);
             // Read off the program's lowering, as its test program schedules them: its elaborated module stores its items in dependency order.
             let lowered = RefCell::new(Vec::new());
-            let read = |_: &[&Unit], text: &PreparedText, _: Option<&curios_core::Entrypoint>| {
-                *lowered.borrow_mut() = declared_test_paths(text.core());
-            };
+            let read =
+                |_: &[&Unit], text: &PreparedText, _: Option<&curios_core::Entrypoint<Lowered>>| {
+                    *lowered.borrow_mut() = declared_test_paths(text.core());
+                };
             Fold::new(budget, &units, cache)
                 .reading(&read)
                 .check(

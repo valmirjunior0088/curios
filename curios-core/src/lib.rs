@@ -4,7 +4,7 @@
 //!
 //! The judgments live on either side of it, as `README.md` states. `curios-analysis` holds the rules both checkers run and `curios-cert` the certifier that only one of them does — together, every rule that can admit a program — and `curios-elab` holds everything that makes *Curios* work: elaboration, unification, zonking, witness resolution, erasure, and the universe *solver*. Both depend on this crate and never the reverse. A [`UniverseContext`] is data the elaborator's solver infers over, whose satisfiability both checkers decide by one procedure of `curios-analysis`, and [`Reducer`] is the seam between a fold's arithmetic and a checker's reduction strategy; both lines are `README.md`'s decisions.
 //!
-//! One module is not trusted, `builders` — the constructors the surface lowering and the elaborator both build terms with, such as [`str_literal`] and [`Term::num_lit`] — and why it lives here is `README.md`'s decision. It cannot admit a bad program: no judgment calls a builder. A term is written by `curios-surface`, and a crate below it writes one through the [`Notation`] its reporter hands it.
+//! Nothing here is written by lowering alone: the term lowering writes and elaboration reads is `curios-surface`'s, over these shapes. A term is written by `curios-surface`, and a crate below it writes one through the [`Notation`] its reporter hands it.
 //!
 //! The crate is a flat module space: every module re-exports at the root, so consumers use `curios_core::Term`, not paths into the modules.
 
@@ -26,7 +26,7 @@ mod items;
 use items::*;
 pub use items::{
     ArchivedItemlessModule, ArchivedOutlines, Arranged, Changes, ItemPlaces, ItemVector, Itemless,
-    ItemlessModule, Items, Iter, Outlines, WithoutItems,
+    ItemlessModule, Items, Iter, Outlines, ReadItem, Storable, WithoutItems,
 };
 
 mod item_run;
@@ -159,8 +159,8 @@ pub use extent::{
 
 mod witness;
 pub use witness::{
-    ArchivedHeadKey, ArchivedWitnessId, ArchivedWitnessKey, HeadKey, InterningHeads, Keying,
-    WitnessId, WitnessKey, Written,
+    ArchivedHeadKey, ArchivedWitnessId, ArchivedWitnessKey, HeadKey, InterningHeads, WitnessId,
+    WitnessKey,
 };
 
 mod trace;
@@ -169,28 +169,19 @@ pub use trace::{ArchivedTrace, Trace};
 mod term;
 use term::*;
 pub use term::{
-    Apply, ArchivedApply, ArchivedArgument, ArchivedArm, ArchivedAscribed, ArchivedBang,
-    ArchivedCarrier, ArchivedCases, ArchivedElements, ArchivedField, ArchivedFieldLabel,
-    ArchivedForeign, ArchivedFunc, ArchivedFuncType, ArchivedGuard, ArchivedHoleKey,
-    ArchivedInductArm, ArchivedInductType, ArchivedInfix, ArchivedInstance, ArchivedKeyed,
-    ArchivedKeys, ArchivedLet, ArchivedLetBinding, ArchivedLoweredSort, ArchivedMatch,
-    ArchivedMatrix, ArchivedMetavar, ArchivedMetavarId, ArchivedMetavarOrigin, ArchivedMethod,
-    ArchivedNumLit, ArchivedNumeral, ArchivedPattern, ArchivedProj, ArchivedRec, ArchivedRecGroup,
-    ArchivedRecMemberScopes, ArchivedRow, ArchivedSlot, ArchivedSort, ArchivedSortKey,
-    ArchivedSortPlace, ArchivedStruct, ArchivedStructEntry, ArchivedStructType, ArchivedSubterm,
-    ArchivedTerm, ArchivedTransient, ArchivedTuple, ArchivedTupleType, ArchivedVariant,
-    ArchivedWantedPremise, ArchivedWitnessOrigin, ArchivedWitnessRole, ArchivedWrittenAt,
-    ArchivedWrittenField, ArchivedWrittenPlace, ArchivedWrittenProj, ArchivedWrittenStruct,
-    ArchivedWrittenTuple, Argument, Arm, Ascribed, Bang, Build, Carrier, Cases, Elements, Ending,
-    Field, FieldLabel, Foreign, FormerEta, Func, FuncType, GeneralizedLevels, Guard, HeadTag,
-    HoleKey, InductArm, InductType, Infix, Instance, Inward, Keyed, Keys, Let, LetBinding,
-    LevelDifferences, LoweredSort, Match, Matrix, MentionCache, Mentions, MentionsIter, Metavar,
-    MetavarId, MetavarOrigin, MetavarSpine, Method, Names, NumLit, Numeral, Paired, Pattern, Proj,
-    Ranked, Rec, RecGroup, RecMemberScopes, Row, ScalarCache, Scalars, Slot, Sort, SortKey,
-    SortPlace, SpineEntries, SpineRanked, Struct, StructEntry, StructType, Subterm, Term,
-    Transient, Tuple, TupleType, Variant, WantedPremise, WitnessOrigin, WitnessRole, WrittenAt,
-    WrittenField, WrittenPlace, WrittenProj, WrittenStruct, WrittenTuple, former_eta, goal_at,
-    keys_paired, looks, paired,
+    Apply, ArchivedApply, ArchivedArgument, ArchivedCarrier, ArchivedCases, ArchivedField,
+    ArchivedForeign, ArchivedFunc, ArchivedFuncType, ArchivedInductArm, ArchivedInductType,
+    ArchivedInstance, ArchivedKeyed, ArchivedKeys, ArchivedLet, ArchivedLetBinding, ArchivedMatch,
+    ArchivedMetavar, ArchivedMetavarId, ArchivedMetavarOrigin, ArchivedProj, ArchivedRec,
+    ArchivedRecGroup, ArchivedRecMemberScopes, ArchivedSort, ArchivedStruct, ArchivedStructType,
+    ArchivedSubterm, ArchivedTerm, ArchivedTuple, ArchivedTupleType, ArchivedVariant,
+    ArchivedWantedPremise, ArchivedWitnessOrigin, ArchivedWitnessRole, Argument, Build, Carrier,
+    Cases, Field, Foreign, FormerEta, Func, FuncType, GeneralizedLevels, HeadTag, InductArm,
+    InductType, Instance, Inward, Keyed, Keys, Let, LetBinding, LevelDifferences, Match,
+    MentionCache, Mentions, MentionsIter, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names,
+    Paired, Proj, Ranked, Rec, RecGroup, RecMemberScopes, ScalarCache, Scalars, Sort, SpineEntries,
+    SpineRanked, Struct, StructType, Subterm, Term, Tuple, TupleType, Variant, WantedPremise,
+    WitnessOrigin, WitnessRole, former_eta, goal_at, keys_paired, looks, paired,
 };
 
 mod walk;
@@ -225,9 +216,6 @@ pub use lexicon::{Lexicon, Marks, Members, Symbols, suffixes_of};
 
 mod notation;
 pub use notation::Notation;
-
-mod builders;
-pub use builders::{str_literal, syn_call};
 
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;

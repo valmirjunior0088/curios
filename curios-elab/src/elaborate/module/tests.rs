@@ -6,16 +6,17 @@ use {
     curios_analysis::test_support::*,
     curios_common::Qualifier,
     curios_core::{
-        Constructors, Definition, DefinitionKind, Definitions, Free, Global, InductDecl, Intrinsic,
-        Item, Nat, Telescope, Term, UniverseContext, Universes, test_support::*,
+        Build, Constructors, Definition, DefinitionKind, Definitions, Free, Global, InductDecl,
+        Intrinsic, Item, Nat, Nominal, Nominals, Telescope, Term, UniverseContext, Universes,
     },
+    curios_surface::{Lowered, embed},
     std::{collections::BTreeSet, rc::Rc},
 };
 
 /// Elaborate a whole [`Definitions`] with no cached prefix, then zonk and check it.
 fn elaborate_and_zonk_definitions(
     context: &mut Context,
-    definitions: &Definitions,
+    definitions: &Definitions<Lowered>,
     mounts: &[Mount],
     minted: &Rc<Minted>,
 ) -> Result<Definitions, Error> {
@@ -57,19 +58,20 @@ fn nat() -> Term {
     Term::intrinsic(Intrinsic::NatType)
 }
 
-fn nat_lit(n: usize) -> Term {
-    Term::intrinsic(Intrinsic::Nat(Nat::new(n)))
+fn nat_lit(n: usize) -> Lowered {
+    embed(&Term::intrinsic(Intrinsic::Nat(Nat::new(n))))
 }
 
-fn boolean(value: bool) -> Term {
-    Term::intrinsic(Intrinsic::Bool(value))
+fn boolean(value: bool) -> Lowered {
+    embed(&Term::intrinsic(Intrinsic::Bool(value)))
 }
 
-fn mention(path: &str) -> Term {
-    Term::written(nominal(path))
+fn mention(path: &str) -> Lowered {
+    Lowered::written(nominal(path))
 }
 
-fn let_item(path: &str, type_: Term, body: Term) -> Item {
+/// `let <path> : <type_> = <body>`, as lowering hands a declaration over.
+fn let_item(path: &str, type_: Term, body: Lowered) -> Item<Lowered> {
     Item::Let(Box::new(Definition {
         name: nominal(path),
         kind: DefinitionKind::Authored,
@@ -77,19 +79,19 @@ fn let_item(path: &str, type_: Term, body: Term) -> Item {
         island: Qualifier::empty(),
         proof: false,
         value_sort: None,
-        type_,
+        type_: embed(&type_),
         body,
     }))
 }
 
-fn definitions(items: Vec<Item>) -> Definitions {
+fn definitions(items: Vec<Item<Lowered>>) -> Definitions<Lowered> {
     Definitions {
         items: items.into(),
     }
 }
 
 /// Every refusal one elaboration reports: the declarations each was raised in, then what it says.
-fn refusals(context: &mut Context, definitions: &Definitions) -> Vec<String> {
+fn refusals(context: &mut Context, definitions: &Definitions<Lowered>) -> Vec<String> {
     match elaborate_and_zonk_definitions(context, definitions, &[], &Rc::default()) {
         Ok(_) => Vec::new(),
         Err(error) => error
@@ -169,20 +171,18 @@ fn a_name_reported_broken_before_elaboration_withholds_its_dependents_from_the_s
 fn a_withheld_declaring_item_takes_its_registry_entry_out_of_the_module() {
     let mut context = context();
     context.set_broken(BTreeSet::from([nominal("T")]));
-    let definitions = definitions(vec![let_item(
-        "T",
-        Term::type_ground(),
-        Term::induct_type(nominal("T"), Vec::<Term>::new(), Vec::<Term>::new()),
-    )]);
     let entry = InductDecl::new(
         UniverseContext::empty(),
         Telescope::Done(Box::new(Telescope::Done(Box::new(())))),
         Constructors::default(),
-        Term::type_ground(),
+        Lowered::type_ground(),
         Qualifier::empty(),
         true,
     );
-    let definitions = declaring(definitions, [(nominal("T"), entry)], [], []);
+    let definitions = definitions(vec![Item::Nominal(Nominals::new(vec![(
+        nominal("T"),
+        Nominal::Inductive(entry),
+    )]))]);
 
     let elaborated =
         elaborate_and_zonk_definitions(&mut context, &definitions, &[], &Rc::default())
@@ -262,7 +262,7 @@ fn a_published_proof_is_marked_and_unfolds_to_nothing() {
         let_item(
             "same",
             Term::func_type(binders.clone(), Term::free_var(&proposition)),
-            Term::func(binders, Term::free_var(&proof)),
+            embed(&Term::func(binders, Term::free_var(&proof))),
         ),
         let_item("two", nat(), nat_lit(2)),
     ]);

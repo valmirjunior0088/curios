@@ -12,8 +12,7 @@ use {
         About, Candidates, Kind, Location, Qualifier, Report, Said, Style, SyntaxRegistry, recurse,
     },
     curios_core::{
-        Anchors, Arm, Build, Func, Global, Intrinsic, Let, Lint, Matrix, Program, Rec, Subterm,
-        Term, Transient,
+        Anchors, Build, Func, Global, Intrinsic, Let, Lint, Program, Rec, Shaped, Subterm,
     },
     curios_elab::{
         Context, Established, FinalizedProgram, Observed, ReaderWrites, Reading, Tail, Traces,
@@ -26,7 +25,9 @@ use {
         BrokenItem, Compiled, LoweredEntry, PreparedText, RootSource, UnitSource, into_core_entry,
         into_core_unit, into_core_unit_over, into_core_with_prelude,
     },
-    curios_surface::{Entrypoint, ReaderPosition, Spelling, spell},
+    curios_surface::{
+        Arm, Entrypoint, Lowered, Matrix, Node, ReaderPosition, Spelling, Transient, spell,
+    },
     curios_unit::{Predecessors, Unit},
     std::{
         cell::{LazyCell, OnceCell},
@@ -254,9 +255,9 @@ pub fn anchors_of<'a>(text: &'a PreparedText, predecessors: Predecessors<'a>) ->
 }
 
 /// What elaboration or erasure refused `module` with, as a compilation reports it: every member read against one set of tables, so a name is spelled and a declaration placed alike whichever stage refused. `text` is the lowering the refused terms came from and `predecessors` the units it was lowered against, whose tables say how a name is written and where a declaration lies; `lexicons` are those of every unit `module` was read over, which is the lowering's own unit too where `module` is a term elaborated over it.
-pub fn elaborator_refusal(
+pub fn elaborator_refusal<T: Build + 'static>(
     error: &curios_elab::Error,
-    definitions: &curios_core::Definitions,
+    definitions: &curios_core::Definitions<T>,
     lexicons: &[&curios_core::Lexicon],
     text: &PreparedText,
     predecessors: Predecessors<'_>,
@@ -294,9 +295,9 @@ pub fn lowering_refusal(
 }
 
 /// What elaboration refused `module` with, read against `kept`, the lexicon and places its unit keeps for it, where there are any.
-fn refusal_read(
+fn refusal_read<T: Build + 'static>(
     error: &curios_elab::Error,
-    definitions: &curios_core::Definitions,
+    definitions: &curios_core::Definitions<T>,
     kept: Option<(&curios_core::Lexicon, &curios_core::Places)>,
     lexicons: &[&curios_core::Lexicon],
     text: &PreparedText,
@@ -377,14 +378,14 @@ pub fn elaborating<'s, T>(
 }
 
 /// `report` over the reading a refusal of `module` is spelled and placed by: its unit's names spelled as resolution reaches them from the reader's place, and its positions placed in the files they were written in.
-fn read_for_report(
-    definitions: &curios_core::Definitions,
+fn read_for_report<T: Build + 'static>(
+    definitions: &curios_core::Definitions<T>,
     kept: Option<(&curios_core::Lexicon, &curios_core::Places)>,
     lexicons: &[&curios_core::Lexicon],
     text: &PreparedText,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
-    report: impl FnOnce(&Reading<'_>) -> CompileError,
+    report: impl FnOnce(&Reading<'_, T>) -> CompileError,
 ) -> CompileError {
     let spellings = Rc::new(text.spellings(&predecessors.text()));
     let reading = Reading {
@@ -401,8 +402,8 @@ fn read_for_report(
 }
 
 /// How a term of `definitions`, a unit's module kept under `kept` where it keeps one, is spelled for a reader standing at its declaration `owner`: the spelling every report of the unit's terms shares ([`Reading::spelling`]), each unit of `scope` read by the lexicon it keeps, and its reader placed at the declaration. What a question about one declaration prints its type in.
-pub fn spelling_at(
-    definitions: &curios_core::Definitions,
+pub fn spelling_at<T: Build + 'static>(
+    definitions: &curios_core::Definitions<T>,
     kept: Option<(&curios_core::Lexicon, &curios_core::Places)>,
     scope: &[&curios_core::Lexicon],
     syntax: &SyntaxRegistry,
@@ -426,8 +427,8 @@ pub fn spelling_at(
 }
 
 /// How a term of `definitions`, a unit's module kept under `kept` where it keeps one, is spelled for a reader of that unit before the reader is placed ([`Spelling::for_reader`]): every name as resolution reaches it from where the reader will stand, through what `spellings` say each of the unit's names is written as and where ([`Reading::spelling`]), each unit of `scope` read by the lexicon it keeps. What a question about a place prints a type in, its reader placed in the text the place stands in.
-pub fn spelling_for(
-    definitions: &curios_core::Definitions,
+pub fn spelling_for<T: Build + 'static>(
+    definitions: &curios_core::Definitions<T>,
     kept: Option<(&curios_core::Lexicon, &curios_core::Places)>,
     scope: &[&curios_core::Lexicon],
     spellings: &Rc<curios_core::Spellings>,
@@ -585,16 +586,18 @@ pub struct Refuted {
 }
 
 /// Put `entry` to what `tail` judges an authored entry at: the program contract, with what closes the program executed ([`executed`]), or the empty proposition where it is put as a proof. A test program's entry is left as it stands: its tail is the elaborator's to synthesize and to state the type of.
-fn state(entry: &mut curios_core::Entrypoint, tail: &EntryTail, syntax: &SyntaxRegistry) {
+fn state(entry: &mut curios_core::Entrypoint<Lowered>, tail: &EntryTail, syntax: &SyntaxRegistry) {
     match tail {
         EntryTail::Program => {
             entry.body = executed(&entry.body, syntax);
-            entry.type_ = Some(Term::intrinsic(Intrinsic::io_type(Term::tuple_type_unit())));
+            entry.type_ = Some(Lowered::intrinsic(Intrinsic::IoType(
+                Lowered::tuple_type_unit(),
+            )));
         }
         EntryTail::False => {
             let empty = Global::Authored(syntax.proof.false_type.qualifier());
 
-            entry.type_ = Some(Term::written(empty));
+            entry.type_ = Some(Lowered::written(empty));
         }
         EntryTail::Test { .. } => {}
     }
@@ -607,62 +610,62 @@ fn state(entry: &mut curios_core::Entrypoint, tail: &EntryTail, syntax: &SyntaxR
 /// The whole term is not what is executed: a `!` reads its region from the type it is checked against, and a term handed to `execute` is checked against that call's unsolved implicit. With the tails executed, the entry's stated type is every region's on the way to them, as it is where nothing is executed.
 ///
 /// The call binds nothing, so no scope is opened: each body is rewritten where it lies.
-fn executed(term: &Term, syntax: &SyntaxRegistry) -> Term {
+fn executed(term: &Lowered, syntax: &SyntaxRegistry) -> Lowered {
     let rebuilt = recurse(|| match &**term {
-        Subterm::Let(block) => Term::from(Subterm::Let(Let::new(
+        Node::Core(Subterm::Let(block)) => Lowered::from(Subterm::Let(Let::new(
             block.bindings().to_vec(),
             block.tail().map_body(|tail| executed(tail, syntax)),
         ))),
         // A block whose tail selects a member is that member's occurrence: one term, and so a tail.
-        Subterm::Rec(block) if block.as_proj().is_none() => Term::from(Subterm::Rec(Rec::new(
-            block.group().clone(),
-            block.tail().map_body(|tail| executed(tail, syntax)),
-        ))),
-        Subterm::Transient(Transient::Bang(bang)) => {
-            Term::bang(bang.action.clone(), closing(&bang.continuation, syntax))
+        Node::Core(Subterm::Rec(block)) if block.as_proj().is_none() => {
+            Lowered::from(Subterm::Rec(Rec::new(
+                block.group().clone(),
+                block.tail().map_body(|tail| executed(tail, syntax)),
+            )))
         }
-        Subterm::Transient(Transient::Matrix(matrix)) => {
-            Term::from(Subterm::Transient(Transient::Matrix(Matrix {
-                head: matrix.head.clone(),
-                arms: matrix
-                    .arms
-                    .iter()
-                    .map(|arm| Arm {
-                        alternatives: arm
-                            .alternatives
-                            .iter()
-                            // A guard answers whether its arm is taken, never a tail.
-                            .map(|row| row.map_body(|body| executed(body, syntax)))
-                            .collect(),
-                    })
-                    .collect(),
-            })))
+        Node::Transient(Transient::Bang(bang)) => {
+            Lowered::bang(bang.action.clone(), closing(&bang.continuation, syntax))
         }
-        Subterm::Transient(Transient::Goal(_)) => term.clone(),
+        Node::Transient(Transient::Matrix(matrix)) => Lowered::matrix(Matrix {
+            head: matrix.head.clone(),
+            arms: matrix
+                .arms
+                .iter()
+                .map(|arm| Arm {
+                    alternatives: arm
+                        .alternatives
+                        .iter()
+                        // A guard answers whether its arm is taken, never a tail.
+                        .map(|row| row.map_body(|body| executed(body, syntax)))
+                        .collect(),
+                })
+                .collect(),
+        }),
+        Node::Transient(Transient::Goal(_)) => term.clone(),
         _ => {
-            let execute = Term::registered_method(syntax.program.execute);
+            let execute = Lowered::registered_method(syntax.program.execute);
 
-            Term::apply(execute, vec![term.clone()])
+            Lowered::apply(execute, vec![term.clone()])
         }
     });
 
     match term.extent() {
-        Some(extent) => Term::placed(extent, rebuilt),
+        Some(extent) => Lowered::placed(extent, rebuilt),
         None => rebuilt,
     }
 }
 
 /// A `!`'s continuation, a function over the binder written before it, with the tails of what it answers executed.
-fn closing(function: &Term, syntax: &SyntaxRegistry) -> Term {
-    let Subterm::Func(func) = &**function else {
+fn closing(function: &Lowered, syntax: &SyntaxRegistry) -> Lowered {
+    let Node::Core(Subterm::Func(func)) = &**function else {
         panic!("a continuation is lowered as a function literal");
     };
-    let rebuilt = Term::from(Subterm::Func(Func {
+    let rebuilt = Lowered::from(Subterm::Func(Func {
         telescope: func.telescope.map_terminal(|body| executed(body, syntax)),
     }));
 
     match function.extent() {
-        Some(extent) => Term::placed(extent, rebuilt),
+        Some(extent) => Lowered::placed(extent, rebuilt),
         None => rebuilt,
     }
 }
@@ -699,8 +702,8 @@ impl EntryTail {
     /// A test program's tail is synthesized by the elaborator, in Core, once the unit's items are defined — it schedules those definitions and chooses each test's discharge from their elaborated form, so it cannot exist before them. What is decided here is *which* tests it schedules, and in what order. The records for the runner are read off the same lowered definitions the tail schedules, so the two cannot disagree about what the tests are.
     fn schedule(
         &self,
-        own: &curios_core::Definitions,
-        scope: &[&curios_core::Definitions],
+        own: &curios_core::Definitions<Lowered>,
+        scope: &[&curios_core::Definitions<Lowered>],
     ) -> Vec<ScheduledModule> {
         let EntryTail::Test { under, .. } = self else {
             return Vec::new();
@@ -750,7 +753,11 @@ impl EntryTail {
     }
 
     /// What the elaborator closes the program with: the authored `entry`, or the test tail over `scheduled`, which the elaborator synthesizes and states the type of.
-    fn closing<'t>(&self, entry: &'t curios_core::Entrypoint, scheduled: &'t [Global]) -> Tail<'t> {
+    fn closing<'t>(
+        &self,
+        entry: &'t curios_core::Entrypoint<Lowered>,
+        scheduled: &'t [Global],
+    ) -> Tail<'t> {
         match self {
             EntryTail::Program | EntryTail::False => Tail::Entry(entry),
             EntryTail::Test { .. } => Tail::Tests(scheduled),
@@ -810,7 +817,7 @@ fn in_module_order(tests: Vec<Global>) -> Vec<(Qualifier, Vec<Global>)> {
 }
 
 /// The paths of a lowered module's tests, in the order a test program schedules them — how `wonder --tests` lists them, grouped by module as the schedule groups them, so the list cannot disagree with it.
-pub fn declared_test_paths(definitions: &curios_core::Definitions) -> Vec<String> {
+pub fn declared_test_paths<T: Build>(definitions: &curios_core::Definitions<T>) -> Vec<String> {
     in_module_order(definitions.tests())
         .into_iter()
         .flat_map(|(_, tests)| tests)
@@ -938,7 +945,7 @@ where
         move || Rc::new(names.spellings(&scope))
     }));
 
-    let scheduled = tail_tests(&tail.schedule(&lowered.definitions, &predecessors.lowered()));
+    let scheduled = tail_tests(&tail.schedule(&lowered.definitions, &lowered_before(predecessors)));
 
     let dumped = DumpScope {
         syntax,
@@ -1044,10 +1051,21 @@ where
 }
 
 /// A module of nothing, mounted nowhere: what a program's final term is elaborated, judged and erased beside where its declarations are a unit in scope.
-fn nothing() -> curios_core::Definitions {
+fn nothing<T: Shaped>() -> curios_core::Definitions<T> {
     curios_core::Definitions {
         items: Vec::new().into(),
     }
+}
+
+/// The lowered module of each of `predecessors` written as a program: the items its sources declare, in the order they declare them, which is the order a test program runs its tests in.
+fn lowered_before<'a>(
+    predecessors: Predecessors<'a>,
+) -> Vec<&'a curios_core::Definitions<Lowered>> {
+    predecessors
+        .text()
+        .into_iter()
+        .map(PreparedText::core)
+        .collect()
 }
 
 /// What compiling a unit as a program's declarations adds to compiling it as any unit: the term that closes the program, elaborated in the unit's walk, and what is told of the unit on the way.
@@ -1155,7 +1173,7 @@ where
         read(predecessors.units(), &lowered, Some(&written));
     }
 
-    let schedule = tail.schedule(lowered.core(), &predecessors.lowered());
+    let schedule = tail.schedule(lowered.core(), &lowered_before(predecessors));
     let scheduled = tail_tests(&schedule);
     let unmatched = tail.unmatched(&schedule);
     // Gathered where a scheduled test is placed: a program that schedules none restores where no unit's declarations lie.
@@ -1994,7 +2012,7 @@ fn lower_program(
     syntax: &SyntaxRegistry,
     source: &UnitSource<'_>,
     earlier: Option<(&Unit, bool)>,
-) -> Result<(PreparedText, curios_core::Entrypoint), CompileError> {
+) -> Result<(PreparedText, curios_core::Entrypoint<Lowered>), CompileError> {
     into_core_entry(
         source,
         &predecessors.text(),
@@ -2014,7 +2032,7 @@ pub fn lower_subject<T>(
     source: &UnitSource<'_>,
     offered: Option<&Unit>,
     cache: Option<&dyn Cache>,
-    then: impl FnOnce(&PreparedText, Option<&curios_core::Entrypoint>) -> T,
+    then: impl FnOnce(&PreparedText, Option<&curios_core::Entrypoint<Lowered>>) -> T,
 ) -> Result<T, CompileError> {
     let (hit, baseline) = held(source, offered, cache);
     // Whether the units in scope are the ones `earlier` was compiled after.
@@ -2100,7 +2118,8 @@ fn answered(source: &UnitSource<'_>, unit: &Unit) -> Result<(), CompileError> {
 /// Told a subject's lowering as soon as it is made — or restored, where the cabinet held the unit — beside the units it was lowered against and, for a program, the term it closes with: what a question about what the subject writes reads, whatever the rest of its compile goes on to conclude.
 ///
 /// **What was produced, told once, for the subject alone.** Beside [`Progress`] and the [`Stage`] observer rather than inside either: the first reports what is happening and the second the rungs `wonder --stage` prints, while this hands a reader the lowering a refused subject still has, so a question about what a file writes is answered from the check that compiled it.
-pub type ReadLowering<'a> = &'a dyn Fn(&[&Unit], &PreparedText, Option<&curios_core::Entrypoint>);
+pub type ReadLowering<'a> =
+    &'a dyn Fn(&[&Unit], &PreparedText, Option<&curios_core::Entrypoint<Lowered>>);
 
 /// Told the findings of a fold's subject where its compile is refused: its lowering's lints, and the binder lints its elaboration held whatever it concluded — what a question about a refused library reports beside the refusal, as a refused program's are reported beside its verdict ([`Checked`]).
 pub type ReadRefusal<'a> = &'a dyn Fn(Findings);

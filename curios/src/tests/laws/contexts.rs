@@ -66,7 +66,7 @@ fn former(parent: &Subterm) -> Option<Former> {
         // No term beneath it.
         Subterm::Sort(_) | Subterm::Var(_) | Subterm::Instance(_) => None,
         // No part of a finished term.
-        Subterm::Metavar(_) | Subterm::Transient(_) => None,
+        Subterm::Metavar(_) => None,
     }
 }
 

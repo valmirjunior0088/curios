@@ -6,6 +6,7 @@ use {
     curios_core::{
         Build, Free, Intrinsic, Level, MetavarId, Nat, Sort, Subterm, Term, UniverseMetaId,
     },
+    curios_surface::{Lowered, Node},
 };
 
 /// A pair of `base` with itself, sixty levels deep: a value no reduction looks inside.
@@ -37,7 +38,7 @@ fn displayed(context: &mut Context, term: &Term) -> Term {
         Error::type_mismatch(resolved_for_display(reporting, &term), Term::type_ground())
     });
     match raised.shown(context) {
-        Error::TypeMismatch { inferred, .. } => *inferred,
+        Error::TypeMismatch { inferred, .. } => inferred.held().clone(),
         other => panic!("a mismatch was reported as {other:?}"),
     }
 }
@@ -48,6 +49,14 @@ fn root_operands_shared(term: &Term) -> bool {
         panic!("the walk changed the root: {term:?}");
     };
     std::ptr::eq::<Subterm>(&**left, &**right)
+}
+
+/// As [`root_operands_shared`], of a term a report writes.
+fn written_root_operands_shared(term: &Lowered) -> bool {
+    let Node::Core(Subterm::Intrinsic(Intrinsic::NatAdd(left, right))) = &**term else {
+        panic!("the walk changed the root: {term:?}");
+    };
+    std::ptr::eq::<Node>(&**left, &**right)
 }
 
 #[test]
@@ -133,7 +142,7 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
         // A report writes what it shows as a program writes it, entering every binder a type opens; a term with no witness in it comes back as it was.
         (
             "the written form",
-            root_operands_shared(&written(&mut context, &solved)),
+            written_root_operands_shared(&written(&mut context, &solved)),
         ),
         (
             "the written form of a type",
@@ -142,7 +151,7 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
                     &mut context,
                     &doubled_record(Term::intrinsic(Intrinsic::NatType)),
                 ),
-                Subterm::TupleType(_),
+                Node::Core(Subterm::TupleType(_)),
             ),
         ),
     ];

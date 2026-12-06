@@ -27,9 +27,6 @@ pub use former::{FormerEta, former_eta};
 mod metavar_spine;
 pub use metavar_spine::*;
 
-mod matrix;
-pub use matrix::*;
-
 mod subterm;
 pub use subterm::*;
 
@@ -43,7 +40,7 @@ use {
         Visitor, stamp_declaration_instance, universe_metas,
     },
     curios_algebra::Rank,
-    curios_common::{ConceptField, recurse},
+    curios_common::recurse,
     std::{
         cell::Cell,
         collections::{BTreeSet, HashMap, HashSet},
@@ -242,11 +239,6 @@ impl Term {
     /// Whether any `Metavar` node occurs in this term. Cached per node like `has_local_free` and for the same reason: the elaboration cache's O(1)-per-call gate.
     pub(crate) fn has_metavar(&self) -> bool {
         self.scalars().has_metavar
-    }
-
-    /// Whether any elaboration-transient node occurs in this term. Cached per node like `has_metavar` and for the same consumer: the zonk-evidence projection's O(children)-per-node walk.
-    pub(crate) fn has_transient(&self) -> bool {
-        self.scalars().has_transient
     }
 
     /// Whether this term contains an unresolved universe metavariable in a `Type` level, universe instantiation, or nominal universe vector.
@@ -485,8 +477,7 @@ impl Term {
     pub fn head_name(&self) -> Option<Mention> {
         match self.look() {
             Subterm::Apply(Apply { head, .. }) => head.head_name(),
-            Subterm::Instance(Instance { name, .. })
-            | Subterm::Transient(Transient::Name(name)) => Some(Mention::Declaration(*name)),
+            Subterm::Instance(Instance { name, .. }) => Some(Mention::Declaration(*name)),
             Subterm::Var(var) => var.as_free().copied().map(Mention::Local),
             _ => None,
         }
@@ -496,8 +487,7 @@ impl Term {
     pub fn head_key(&self) -> Option<HeadTag> {
         match self.look() {
             Subterm::Apply(Apply { head, .. }) => head.head_key(),
-            Subterm::Instance(Instance { name, .. })
-            | Subterm::Transient(Transient::Name(name)) => {
+            Subterm::Instance(Instance { name, .. }) => {
                 Some(HeadTag::Name(Mention::Declaration(*name)))
             }
             Subterm::Var(var) => var
@@ -528,38 +518,12 @@ impl Term {
         }
     }
 
-    /// Return the canonical target when this term is a straightforward transparent alias body: either a declaration's written name or its eta-expanded parameterized form `(xs) => Original(xs)`. The text-stage interface audit uses this after name resolution to preserve representation provenance; computed bodies are not classified as aliases.
-    pub fn transparent_alias_target(&self) -> Option<Global> {
-        match self.look() {
-            Subterm::Transient(Transient::Name(name)) => Some(*name),
-            Subterm::Func(Func { telescope, .. }) => {
-                // Read the eta-expansion under its binders instead of opening it: the parameters are exactly the innermost de Bruijn indices there, counting outwards, so the shape is decided without minting probe binders that would have to be proven not to collide with the body's own.
-                let arity = telescope.len();
-                let Subterm::Apply(apply) = &**telescope.terminal() else {
-                    return None;
-                };
-                let head = &apply.head;
-                let eta = apply.arguments.len() == arity
-                    && apply.params().enumerate().all(|(index, param)| {
-                        matches!(&**param, Subterm::Var(var) if var.as_bound() == Some(arity - 1 - index))
-                    });
-
-                eta.then(|| match &**head {
-                    Subterm::Transient(Transient::Name(target)) => Some(*target),
-                    _ => None,
-                })
-                .flatten()
-            }
-            _ => None,
-        }
-    }
-
     pub fn extent(&self) -> Option<Extent> {
         self.extent
     }
 
     /// This term under `extent` in place of its own, the node shared: the same subterm at another occurrence.
-    pub(crate) fn occurring_at(self, extent: Option<Extent>) -> Self {
+    pub fn occurring_at(self, extent: Option<Extent>) -> Self {
         Term {
             extent,
             inner: self.inner,
@@ -574,43 +538,9 @@ impl Term {
         self
     }
 
-    /// The declaration `name` as it is written, before elaboration chooses its instance ([`Transient::Name`]).
-    pub fn written(name: Global) -> Self {
-        Self::from(Subterm::Transient(Transient::Name(name)))
-    }
-
-    /// The method at field `field` of the concept `concept`, named by its path ([`Transient::Method`]).
-    pub fn method(concept: Global, field: impl Into<String>) -> Self {
-        Self::from(Subterm::Transient(Transient::Method(Method {
-            concept,
-            field: field.into(),
-        })))
-    }
-
-    /// The method a registry slot names, as the compiler writes a call of it: a program's `execute`, a `!`'s `bind`, an embedding's `lift`, a derived body's methods.
-    pub fn registered_method(field: ConceptField) -> Self {
-        Self::from(Subterm::Transient(Transient::Method(Method::from(field))))
-    }
-
     /// `inner` with `extent` attached — innermost wins if `inner` already carries one, per `Term::with_extent`.
     pub fn placed<T: Into<Term>>(extent: Extent, inner: T) -> Self {
         inner.into().with_extent(extent)
-    }
-
-    /// A written projection `head.position` ([`WrittenProj`]), counted over the plain fields of the head's type; elaboration resolves it to that field's slot and rebuilds it as [`Build::proj`] or [`Build::proj_struct`].
-    pub fn proj_position<H: Into<Term>>(head: H, position: usize) -> Self {
-        Self::from(Subterm::Transient(Transient::Proj(WrittenProj {
-            head: head.into(),
-            field: WrittenField::Position(position),
-        })))
-    }
-
-    /// A labelled projection `head.label` ([`WrittenProj`]); elaboration resolves the label against the head's type and rebuilds it as [`Build::proj`] or [`Build::proj_struct`].
-    pub fn proj_label<H: Into<Term>, L: Into<FieldLabel>>(head: H, label: L) -> Self {
-        Self::from(Subterm::Transient(Transient::Proj(WrittenProj {
-            head: head.into(),
-            field: WrittenField::Label(label.into()),
-        })))
     }
 
     /// `self`, an elimination of a nominal inductive, stating `instance` as the instance it eliminates ([`Cases::Induct`]'s `stated`): what the elaborator writes off the type the scrutinee stands at. Any other term is handed back as it is.
@@ -1574,12 +1504,28 @@ impl Shaped for Term {
         }))
     }
 
+    /// A read riding on a pruning visit: a subterm whose `reach` is within the depth it stands at holds no index that could be the one asked for, the closed type a `let` states among them, and a node more than one owner holds is read once per depth. Rebuilding every occurrence to read it cost a shared body its tree.
+    fn has_loose<B: Bound>(value: &B, index: usize) -> bool {
+        let mut found = false;
+        value.traverse(&mut Visit::pruning(|depth, var: &Var| {
+            if var.as_bound() == Some(index + depth) {
+                found = true;
+            }
+            None
+        }));
+        found
+    }
+
     fn shape(&self) -> Option<&Subterm> {
         Some(self)
     }
 
     fn ends_in_sort(&self) -> bool {
         Term::ends_in_sort(self)
+    }
+
+    fn reaches(&self) -> BTreeSet<Global> {
+        Term::reaches(self)
     }
 }
 
@@ -1602,10 +1548,6 @@ impl Bound for Term {
 
     fn has_metavar(&self) -> bool {
         Term::has_metavar(self)
-    }
-
-    fn has_transient(&self) -> bool {
-        Term::has_transient(self)
     }
 
     fn has_universe_meta(&self) -> bool {
@@ -1986,8 +1928,7 @@ impl Term {
                 if !seen.insert(Rc::as_ptr(&term.inner)) {
                     return ControlFlow::Continue(Enter::Skip(()));
                 }
-                if let Subterm::Instance(Instance { name, .. })
-                | Subterm::Transient(Transient::Name(name)) = &**term
+                if let Subterm::Instance(Instance { name, .. }) = &**term
                     && chosen.contains(name)
                 {
                     return ControlFlow::Break(*name);

@@ -3,21 +3,21 @@
 use {
     crate::{
         CoreEntry, CoreFile, CoreHead, CoreItem, CoreNominals, CoreText, CoreValue, Decoration,
-        DecoratorField, FlatMatch, Frame, LetSignature, Rendered, Shown, ShownOptions, TopForeign,
-        TopLet, TopTest, WordAt, bracketed, core_written, decoration_fields, family_declared,
-        from_core, level_spelled, nested, print_core_entry, print_core_item, print_core_term,
-        print_shown, print_shown_entry, print_shown_item, print_term, reader_level,
-        record_declared, spellings_reaching, text_value, tree, universe_context_written, value,
-        word_value,
+        DecoratorField, FlatMatch, Frame, LetSignature, Lowered, Node, Printable, Rendered, Shown,
+        ShownOptions, TopForeign, TopLet, TopTest, WordAt, bracketed, core_written,
+        decoration_fields, family_declared, from_core, level_spelled, nested, print_core_entry,
+        print_core_item, print_core_term, print_shown, print_shown_entry, print_shown_item,
+        print_term, reader_level, record_declared, spellings_reaching, text_value, tree,
+        universe_context_written, value, word_value,
     },
     curios_abi::{ForeignFunction, StdioCodes},
     curios_common::{InfixOp, MAX_LINE_WIDTH, Plicity, Qualifier, Symbol, SyntaxRegistry},
     curios_core::{
-        Arity, Atom, Bound, Build, Cursor, Definition, DefinitionKind, Definitions, Field, Free,
-        Func, Global, HeadKey, InductArm, Instance, Intrinsic, Item, Label, Level, Lexicon, Made,
-        Marks, Members, Mention, Nat, Nominal, Notation, Program, Scope, Sharing, Spellings,
-        StructDecl, Subterm, Symbols, Term, UniverseContext, UniverseError, WitnessKey,
-        inconsistent_sort, suffixes_of,
+        Arity, Atom, Bound, Build, Cursor, Definition, DefinitionKind, Definitions, Entry, Free,
+        Func, Global, HeadKey, InductArm, Instance, Intrinsic, Item, Label, Level, Lexicon, Marks,
+        Members, Mention, Nat, Nominal, Notation, Program, Scope, Sharing, Spellings, StructDecl,
+        Subterm, Symbols, Term, UniverseContext, UniverseError, WitnessKey, inconsistent_sort,
+        suffixes_of,
     },
     curios_num::{Binary, Floating, Integer, Natural, Rounding},
     curios_print::{Printer, run_printer, run_printer_within},
@@ -416,7 +416,7 @@ impl Spelling {
     }
 
     /// This spelling with every binder of `term` under a word of its own (axis (a)), where it was handed no rename: what a render with no reader writes binders by, so a binder minted with no hint is written as a word and never as the index it was minted under.
-    pub(crate) fn with_words(self: &Rc<Self>, term: &Term) -> Rc<Self> {
+    pub(crate) fn with_words<T: Printable>(self: &Rc<Self>, term: &T) -> Rc<Self> {
         match self.pretty {
             Some(_) => Rc::clone(self),
             None => {
@@ -431,9 +431,9 @@ impl Spelling {
     /// This spelling with every binder `render` opens under a word of its own, where it was handed no rename: [`Spelling::with_words`] for a render that writes several terms in one naming, a declaration's head and its cases, whose dry run is the render itself. `terms` are what it writes, whose names no word may read like.
     ///
     /// The dry run builds a shown tree whatever the render it stands for builds: it writes each binder by its label before any rename, which only a shown tree holds.
-    pub(crate) fn with_words_of<R>(
+    pub(crate) fn with_words_of<T: Printable, R>(
         self: &Rc<Self>,
-        terms: &[Term],
+        terms: &[T],
         render: impl Fn(Frame) -> R,
     ) -> Rc<Self> {
         if self.pretty.is_some() {
@@ -629,22 +629,31 @@ impl<'a, T> Spelled<'a, T> {
 }
 
 /// The terms a report renders, gathered so [`build_rename`] can spell every name any of them shows: what they mention, and the binders a render of each opens — which only a render can say, since a scope remembers a binder's hint and not its identity.
-#[derive(Debug, Default, Clone)]
-pub struct DisplayNames {
-    terms: Vec<Term>,
+#[derive(Debug, Clone)]
+pub struct DisplayNames<T = Term> {
+    terms: Vec<T>,
     mentioned: BTreeSet<Mention>,
 }
 
-impl DisplayNames {
+impl<T> Default for DisplayNames<T> {
+    fn default() -> Self {
+        Self {
+            terms: Vec::new(),
+            mentioned: BTreeSet::new(),
+        }
+    }
+}
+
+impl<T: Printable> DisplayNames<T> {
     /// Add `term` to what the report renders.
-    pub fn add(&mut self, term: &Term) {
+    pub fn add(&mut self, term: &T) {
         self.mentioned.extend(term.mentions().iter().copied());
         self.terms.push(term.clone());
     }
 }
 
 /// The names a render of `term` shows ([`DisplayNames::add`]).
-pub fn display_names(term: &Term) -> DisplayNames {
+pub fn display_names<T: Printable>(term: &T) -> DisplayNames<T> {
     let mut names = DisplayNames::default();
     names.add(term);
     names
@@ -657,12 +666,15 @@ pub fn display_names(term: &Term) -> DisplayNames {
 /// A hintless entry's `x` is consulted only where something references the binder — the label sites spell an unreferenced unnameable binder `_` (or elide it) without the map. Hinted names are assigned first, so a synthesized `x` can never steal the spelling from a binder actually written `x`.
 ///
 /// A tuple label is the exception: it is part of its tuple type's identity, so it keeps the spelling it was written with before anything else is assigned, and a binder that would read like it is the one suffixed where the label would capture it (`captures`) — a function's parameter `frame` that a later field of its result reads beside that result's field `frame` reads `frame2`, since a parameter's name is no part of its type. A binder the label cannot capture keeps its hint beside it, the two never naming one another. Two labels may therefore read alike, which is what their types say.
-pub fn build_rename(names: &DisplayNames, spelling: &Spelling) -> Rename {
+pub fn build_rename<T: Printable>(names: &DisplayNames<T>, spelling: &Spelling) -> Rename {
     renamed(names, spelling).0
 }
 
 /// [`build_rename`], with the nodes its dry run met more than once where it renders one term under [`Spelling::with_sharing`]: what the render of that term names.
-fn renamed(names: &DisplayNames, spelling: &Spelling) -> (Rename, Option<SharedNodes>) {
+fn renamed<T: Printable>(
+    names: &DisplayNames<T>,
+    spelling: &Spelling,
+) -> (Rename, Option<SharedNodes>) {
     let spelling = Rc::new(spelling.clone());
     let mut shared = None;
     let mut shown = names
@@ -919,18 +931,18 @@ impl Minting {
     }
 
     /// How this render meets `term`, the next child it writes, under `spelling`: as it stands, or under the key a node it meets more than once is named by. A dry run under [`Spelling::with_sharing`] knows a child by the node it is equal to and descends into none it met before; a render names what its dry run met again. A node with no child is never named, since naming it costs what writing it does.
-    pub fn occurrence(&self, term: &Term, spelling: &Spelling) -> Occurrence {
+    pub fn occurrence<T: Printable>(&self, term: &T, spelling: &Spelling) -> Occurrence {
         if !(spelling.shares && spelling.whole) {
             return Occurrence::Written;
         }
         let at = self.children.get();
         self.children.set(at + 1);
-        if !term.as_ref().any_child_term(&mut |_| true) {
+        if !term.has_children() {
             return Occurrence::Written;
         }
         if self.recorded.is_some() {
             let mut meeting = self.meeting.borrow_mut();
-            let identity = meeting.canonical.share(term).identity();
+            let identity = term.canonical(&meeting.canonical);
             return match meeting.first.get(&identity).copied() {
                 Some(first) => {
                     meeting.again.push((at, first));
@@ -986,7 +998,7 @@ impl Minting {
     }
 
     /// Allow a render of `term` its child documents: its graph [`RENDER_PER_NODE`] times over, and never fewer than [`RENDER_FLOOR`].
-    fn allow(&self, term: &Term) {
+    fn allow<T: Printable>(&self, term: &T) {
         *self.roots.borrow_mut() = vec![term.identity()];
         let nodes = u64::try_from(term.distinct_nodes()).unwrap_or(u64::MAX);
         self.allowance
@@ -994,8 +1006,8 @@ impl Minting {
     }
 
     /// Allow a render of `terms` together their child documents, as [`Minting::allow`] allows one term's.
-    pub fn allow_all(&self, terms: &[Term]) {
-        *self.roots.borrow_mut() = terms.iter().map(Term::identity).collect();
+    pub fn allow_all<T: Printable>(&self, terms: &[T]) {
+        *self.roots.borrow_mut() = terms.iter().map(Printable::identity).collect();
         let nodes = terms
             .iter()
             .map(|term| u64::try_from(term.distinct_nodes()).unwrap_or(u64::MAX))
@@ -1005,13 +1017,13 @@ impl Minting {
     }
 
     /// Spend one child document on `term`, answering whether it is elided instead: the allowance is spent and `term` has children a document would go on into. A term with no subterm is never elided, since naming it costs what eliding it would; a numeral past zero has one, the base its successors stand on, and is elided with the rest.
-    pub fn elides(&self, term: &Term) -> bool {
+    pub fn elides<T: Printable>(&self, term: &T) -> bool {
         match self.allowance.get().checked_sub(1) {
             Some(left) => {
                 self.allowance.set(left);
                 false
             }
-            None => term.as_ref().any_child_term(&mut |_| true),
+            None => term.has_children(),
         }
     }
 
@@ -1037,7 +1049,7 @@ impl Minting {
     }
 
     /// Record the labels of one tuple type, each beside its field's type as the render opened it, as labels that keep the spelling they were written with — see [`build_rename`]. A label's scope is the fields after it, so what it would capture is the locals their types mention.
-    pub fn note_tuple_labels(&self, fields: &[(Free, Term)]) {
+    pub fn note_tuple_labels<T: Printable>(&self, fields: &[(Free, T)]) {
         let Some(recorded) = &self.recorded else {
             return;
         };
@@ -1061,22 +1073,22 @@ impl Minting {
     }
 
     /// The label the binder `cursor` stands at is opened under.
-    pub fn cursor_label<B: Bound>(&self, cursor: &Cursor<'_, B>) -> Free {
+    pub fn cursor_label<T: Printable, B: Bound<T>>(&self, cursor: &Cursor<'_, B, T>) -> Free {
         self.label(cursor.label())
     }
 
     /// Every binder of `scope`, labelled in order.
-    pub fn scope_labels<A: Arity, B: Bound>(&self, scope: &Scope<A, B>) -> Vec<Free> {
+    pub fn scope_labels<A: Arity, B>(&self, scope: &Scope<A, B>) -> Vec<Free> {
         scope.label_iter().map(|label| self.label(label)).collect()
     }
 
     /// Every payload binder of `arm`, labelled in order.
-    pub fn arm_labels(&self, arm: &InductArm) -> Vec<Free> {
+    pub fn arm_labels<T: Printable>(&self, arm: &InductArm<T>) -> Vec<Free> {
         arm.label_iter().map(|label| self.label(label)).collect()
     }
 
     /// A mint a reader's printer is tried on: it labels from where this one stands and records as this one does, under an allowance of its own, so a term the printer declines leaves this mint as it was.
-    fn attempt(&self, term: &Term) -> Self {
+    fn attempt<T: Printable>(&self, term: &T) -> Self {
         let attempt = Self {
             next: Cell::new(self.next.get()),
             allowance: Cell::new(0),
@@ -1161,6 +1173,15 @@ impl IntrinsicOperand for Term {
     fn as_intrinsic(&self) -> Option<&Intrinsic> {
         match &**self {
             Subterm::Intrinsic(node) => Some(node),
+            _ => None,
+        }
+    }
+}
+
+impl IntrinsicOperand for Lowered {
+    fn as_intrinsic(&self) -> Option<&Intrinsic<Lowered>> {
+        match &**self {
+            Node::Core(Subterm::Intrinsic(node)) => Some(node),
             _ => None,
         }
     }
@@ -1313,7 +1334,11 @@ pub fn carrier_former(sys: &str, head: &HeadKey) -> Option<Global> {
 }
 
 /// The intrinsic type former `/sys` declares at `global`, over `operands`: `NatType` at `/sys/Nat/Nat` over none, `ListType(T)` at `/sys/List/List` over `T`, `sys` being the word the registry's roots mount `/sys` at (`RootSyntax::sys`). `None` where `global` names no intrinsic former, or `operands` are not as many as it takes. What a former written by its name and applied in full is, read off the path each former is written at ([`intrinsic_form`]) once for the process, below the root, so the table holds nothing a registry decides: elaboration asks it of every name it meets, which is why it is handed the root's word and not the registry it would copy out of a context.
-pub fn intrinsic_former(sys: &str, global: &Global, operands: &[Term]) -> Option<Intrinsic> {
+pub fn intrinsic_former<T: Clone>(
+    sys: &str,
+    global: &Global,
+    operands: &[T],
+) -> Option<Intrinsic<T>> {
     static FORMERS: OnceLock<HashMap<Vec<String>, IntrinsicFormer>> = OnceLock::new();
 
     let Global::Authored(name) = global else {
@@ -1373,10 +1398,15 @@ enum IntrinsicFormer {
 }
 
 impl IntrinsicFormer {
-    fn over(self, operands: &[Term]) -> Option<Intrinsic> {
+    /// The former over `operands`, of whichever term: its constructor's node with each operand put where the constructor's own stands.
+    fn over<T: Clone>(self, operands: &[T]) -> Option<Intrinsic<T>> {
         match (self, operands) {
-            (IntrinsicFormer::Closed(former), []) => Some(former()),
-            (IntrinsicFormer::OverOne(former), [operand]) => Some(former(operand.clone())),
+            (IntrinsicFormer::Closed(former), []) => {
+                Some(former().map(|_| unreachable!("a closed former holds no operand")))
+            }
+            (IntrinsicFormer::OverOne(former), [operand]) => {
+                Some(former(Term::type_ground()).map(|_| operand.clone()))
+            }
             _ => None,
         }
     }
@@ -1907,14 +1937,14 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
     }
 }
 
-fn print_core(term: Term, spelling: &Rc<Spelling>) -> Printer {
+fn print_core<T: Printable>(term: T, spelling: &Rc<Spelling>) -> Printer {
     print_minting(term, spelling, &Minting::default())
 }
 
 /// [`print_core`] under `mint`: a fresh one for a render, a recording one for [`build_rename`]'s dry run — which is allowed what the render is, so the two elide at the same subterms and open the same binders in the same order.
 ///
 /// Written whole, a render builds Curios/Core's own tree, and its dry run the shown tree, which alone holds a binder's label before the rename the dry run is for.
-fn print_minting(term: Term, spelling: &Rc<Spelling>, mint: &Minting) -> Printer {
+fn print_minting<T: Printable>(term: T, spelling: &Rc<Spelling>, mint: &Minting) -> Printer {
     if spelling.writes_whole() && mint.recorded.is_none() {
         mint.allow(&term);
         return print_core_term(
@@ -1922,10 +1952,11 @@ fn print_minting(term: Term, spelling: &Rc<Spelling>, mint: &Minting) -> Printer
             spelling.sys,
         );
     }
-    // The translation is tried on a mint of its own, taken up where it prints the term: one it declines is printed here as it would have been untranslated.
+    // The translation is tried on a mint of its own, taken up where it prints the term: one it declines is printed here as it would have been untranslated. It reads a lowered term, which a Core term is embedded as.
     if spelling.translated {
-        let attempt = mint.attempt(&term);
-        if let Some(printed) = from_core(&term, spelling, &attempt)
+        let lowered = term.lowered();
+        let attempt = mint.attempt(&lowered);
+        if let Some(printed) = from_core(&lowered, spelling, &attempt)
             .map(|term| print_term(term, FlatMatch::DEFAULT, spelling.sys))
         {
             mint.adopt(attempt);
@@ -1950,7 +1981,7 @@ fn shown_options(spelling: &Spelling) -> ShownOptions {
 }
 
 /// `term` as the shown tree a render under `spelling` builds, on a mint of its own.
-fn written_term<D: Rendered>(term: Term, spelling: &Rc<Spelling>) -> crate::Term<D> {
+fn written_term<T: Printable, D: Rendered>(term: T, spelling: &Rc<Spelling>) -> crate::Term<D> {
     let mint = Minting::default();
     mint.allow(&term);
 
@@ -1983,6 +2014,8 @@ impl Spellable for Term {}
 
 impl Faithful for Term {}
 
+impl Spellable for Lowered {}
+
 impl Spellable for Level {}
 
 impl FaithfulUniverse for Level {
@@ -2001,7 +2034,7 @@ impl FaithfulUniverse for UniverseError {
     }
 }
 
-impl Spellable for Definitions {}
+impl<T: Printable> Spellable for Definitions<T> {}
 
 /// A module's dump is Curios/Core proper.
 impl Faithful for Definitions {
@@ -2010,7 +2043,7 @@ impl Faithful for Definitions {
     }
 }
 
-impl Spellable for Program {}
+impl<T: Printable> Spellable for Program<T> {}
 
 /// A program's dump is spelled as its module's is.
 impl Faithful for Program {
@@ -2019,7 +2052,8 @@ impl Faithful for Program {
     }
 }
 
-impl fmt::Display for Spelled<'_, Term> {
+/// A term a print writes, Core's or the lowered one, under its spelling.
+impl<T: Printable> fmt::Display for Spelled<'_, T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.spelling().begun();
         let spelling = self.spelling().with_words(self.value());
@@ -2094,7 +2128,7 @@ fn universe_error_written(error: &UniverseError, level: impl Fn(&Level) -> Strin
     }
 }
 
-impl fmt::Display for Spelled<'_, Definitions> {
+impl<T: Printable> fmt::Display for Spelled<'_, Definitions<T>> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.spelling().begun();
         let items = print_items(self.value(), formatter, self.spelling())?;
@@ -2107,7 +2141,7 @@ impl fmt::Display for Spelled<'_, Definitions> {
 }
 
 /// The module's items, then the entry, with the type it states beneath it.
-impl fmt::Display for Spelled<'_, Program> {
+impl<T: Printable> fmt::Display for Spelled<'_, Program<T>> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (program, spelling) = (self.value(), self.spelling());
         spelling.begun();
@@ -2132,8 +2166,11 @@ impl fmt::Display for Spelled<'_, Program> {
 }
 
 /// The term a program closes with and the type it states, as `spelling` writes them.
-fn entry_written<D: Rendered>(program: &Program, spelling: &Rc<Spelling>) -> CoreEntry<D> {
-    let written = |term: &Term| written_term(term.clone(), &spelling.with_words(term));
+fn entry_written<T: Printable, D: Rendered>(
+    program: &Program<T>,
+    spelling: &Rc<Spelling>,
+) -> CoreEntry<D> {
+    let written = |term: &T| written_term(term.clone(), &spelling.with_words(term));
 
     CoreEntry {
         body: written(&program.entrypoint.body),
@@ -2181,8 +2218,8 @@ impl Notation for Spelling {
 }
 
 /// The items, one per declaration, each as Curios/Core declares it and a blank line apart, answering how many it wrote — built and printed one item at a time by *iterating* the flat items (never re-folding into a nested term), so `wonder --stage core` stays O(N) and never builds the nested term a deep module overflows on. A definition a `foreign` row implies is written nowhere where it is the one the row makes, which a reader makes again where it reads the row.
-fn print_items(
-    definitions: &Definitions,
+fn print_items<T: Printable>(
+    definitions: &Definitions<T>,
     formatter: &mut fmt::Formatter<'_>,
     spelling: &Rc<Spelling>,
 ) -> Result<usize, fmt::Error> {
@@ -2196,13 +2233,13 @@ fn print_items(
         write_printer(printer, formatter, spelling)
     };
     match spelling.writes_whole() {
-        true => items_written::<CoreText>(definitions, spelling, |item| {
+        true => items_written::<T, CoreText>(definitions, spelling, |item| {
             write(
                 formatter,
                 print_core_item(item, FlatMatch::DEFAULT, spelling.sys),
             )
         })?,
-        false => items_written::<Shown>(definitions, spelling, |item| {
+        false => items_written::<T, Shown>(definitions, spelling, |item| {
             write(
                 formatter,
                 print_shown_item(item, shown_options(spelling), spelling.sys),
@@ -2214,12 +2251,12 @@ fn print_items(
 }
 
 /// Each item of `definitions` as `spelling` writes it, in a tree of the dialect `D`, handed to `each` as it is built.
-fn items_written<D: Rendered>(
-    definitions: &Definitions,
+fn items_written<T: Printable, D: Rendered>(
+    definitions: &Definitions<T>,
     spelling: &Rc<Spelling>,
     mut each: impl FnMut(CoreItem<D>) -> fmt::Result,
 ) -> fmt::Result {
-    let written = |item: &Item| match &spelling.only {
+    let written = |item: &Item<T>| match &spelling.only {
         Some(only) => item.declared_names().iter().any(|name| only.contains(name)),
         None => true,
     };
@@ -2236,7 +2273,7 @@ fn items_written<D: Rendered>(
                             &scope.syntax,
                         )
                     });
-                    let implied = made.is_some_and(|made| **definition == made);
+                    let implied = made.is_some_and(|made| **definition == held_as(&made));
                     each(CoreItem::Foreign(foreign_declared(
                         definition, &function, implied, spelling,
                     )))?;
@@ -2263,8 +2300,7 @@ fn items_written<D: Rendered>(
                 let locals = (0..rec.exports().len())
                     .map(|index| Free::local(GROUPED + index as u64, None))
                     .collect::<Vec<_>>();
-                let definitions =
-                    rec.opened(&locals.iter().map(Term::free_var).collect::<Vec<_>>());
+                let definitions = rec.opened(&locals.iter().map(T::free_var).collect::<Vec<_>>());
                 let universes = rec.universe_context().identity_instance();
                 let spelling = &Rc::new(spelling.grouping(locals.iter().copied().zip(
                     rec.exports().iter().map(|export| Instance {
@@ -2290,15 +2326,12 @@ fn items_written<D: Rendered>(
                 each(CoreItem::Lets(members))?;
             }
             Item::Nominal(nominals) => {
-                let island = nominals.island();
                 // The scheme its entries share, stated by its first form as a group's first member states the group's.
                 let mut scheme = Some(nominals.universe_context());
                 let forms = nominals
                     .entries()
                     .iter()
-                    .map(|(name, entry)| {
-                        nominal_written(*name, island, entry, scheme.take(), spelling)
-                    })
+                    .map(|(name, entry)| nominal_written(*name, entry, scheme.take(), spelling))
                     .reduce(joined)
                     .expect("a declaration declares a name");
                 each(CoreItem::Nominals(forms))?;
@@ -2309,13 +2342,27 @@ fn items_written<D: Rendered>(
     Ok(())
 }
 
+/// A definition a form implies, which is made of Core's term, as one of the term a print writes.
+fn held_as<T: Printable>(made: &Definition) -> Definition<T> {
+    Definition {
+        name: made.name,
+        kind: made.kind.clone(),
+        universe_context: made.universe_context.clone(),
+        island: made.island,
+        proof: made.proof,
+        value_sort: made.value_sort.as_ref().map(T::of_core),
+        type_: T::of_core(&made.type_),
+        body: T::of_core(&made.body),
+    }
+}
+
 /// The row `definition` is the declaration of, where its value beneath its own binders is a call of that row.
-fn foreign_row(definition: &Definition) -> Option<Arc<ForeignFunction>> {
-    let Subterm::Func(Func { telescope }) = &*definition.body else {
+fn foreign_row<T: Printable>(definition: &Definition<T>) -> Option<Arc<ForeignFunction>> {
+    let Some(Subterm::Func(Func { telescope })) = definition.body.shape() else {
         return None;
     };
-    match &**telescope.terminal() {
-        Subterm::Foreign(foreign) if foreign.declared == definition.name => {
+    match telescope.terminal().shape() {
+        Some(Subterm::Foreign(foreign)) if foreign.declared == definition.name => {
             Some(Arc::clone(&foreign.function))
         }
         _ => None,
@@ -2323,8 +2370,8 @@ fn foreign_row(definition: &Definition) -> Option<Arc<ForeignFunction>> {
 }
 
 /// A foreign row in its form, `foreign /f(Bytes) -> Bytes`: the row's name where it is not its declaration's path, and where the definition it implies is the one the module holds, that definition's island where it is not its name's parent.
-fn foreign_declared<D: Rendered>(
-    definition: &Definition,
+fn foreign_declared<T: Printable, D: Rendered>(
+    definition: &Definition<T>,
     function: &ForeignFunction,
     implied: bool,
     spelling: &Rc<Spelling>,
@@ -2350,8 +2397,8 @@ fn foreign_declared<D: Rendered>(
 }
 
 /// A test in its form, `test /t => value`, where it is the definition the form makes against the scope the spelling holds: `None` where the spelling holds none, or the test is another.
-fn test_declared<D: Rendered>(
-    definition: &Definition,
+fn test_declared<T: Printable, D: Rendered>(
+    definition: &Definition<T>,
     spelling: &Rc<Spelling>,
 ) -> Option<TopTest<D>> {
     if definition.kind != DefinitionKind::Test {
@@ -2360,7 +2407,7 @@ fn test_declared<D: Rendered>(
     let scope = spelling.form_scope.as_ref()?;
     let family = Global::Authored(scope.syntax.test.test_type.qualifier());
     let declaration = scope.entries.get(&family)?.inductive()?;
-    let Subterm::Func(Func { telescope }) = &*definition.body else {
+    let Some(Subterm::Func(Func { telescope })) = definition.body.shape() else {
         return None;
     };
     if !telescope.is_empty() {
@@ -2412,8 +2459,8 @@ fn declared_label(name: &Global) -> crate::Label {
 }
 
 /// A definition's island, where it is not its name's parent.
-fn island_field<D: Rendered>(
-    definition: &Definition,
+fn island_field<T: Printable, D: Rendered>(
+    definition: &Definition<T>,
     spelling: &Spelling,
 ) -> Option<Decoration<D>> {
     let parent = definition.name.qualifier().map(Qualifier::without_last);
@@ -2422,16 +2469,16 @@ fn island_field<D: Rendered>(
 }
 
 /// One definition of an item, as Curios/Core declares it: with what its item holds beside it, and its place in a group where it is a member of one, with the group's size.
-struct Member<'a> {
-    definition: &'a Definition,
+struct Member<'a, T> {
+    definition: &'a Definition<T>,
     proof: bool,
-    value_sort: Option<&'a Term>,
+    value_sort: Option<&'a T>,
     /// The scheme it states: its own, or its group's where it is a group's first member, and none for a later one.
     universe_context: Option<&'a UniverseContext>,
     group: Option<(usize, usize)>,
 }
 
-impl Member<'_> {
+impl<T: Printable> Member<'_, T> {
     /// This member under its decorator, as a `let`.
     fn written<D: Rendered>(self, spelling: &Rc<Spelling>) -> TopLet<D> {
         let definition = self.definition;
@@ -2448,7 +2495,7 @@ impl Member<'_> {
         if let Some((_, 1)) = self.group {
             fields.insert(0, ("node", word_value("Rec")));
         }
-        let written = |term: &Term| written_term(term.clone(), &spelling.with_words(term));
+        let written = |term: &T| written_term(term.clone(), &spelling.with_words(term));
 
         TopLet {
             word: WordAt::default(),
@@ -2487,16 +2534,15 @@ fn joined<D: Rendered>(nominals: CoreNominals<D>, more: CoreNominals<D>) -> Core
 }
 
 /// The nominal declaration `name`, of `island`, whose entry is `nominal`, in its form, stating `scheme` where it is its group's first: its binders' words read off the terms it writes, so none reads like a name they mention.
-fn nominal_written<D: Rendered>(
+fn nominal_written<T: Printable, D: Rendered>(
     name: Global,
-    island: Qualifier,
-    nominal: &Nominal,
+    nominal: &Nominal<T>,
     scheme: Option<&UniverseContext>,
     spelling: &Rc<Spelling>,
 ) -> CoreNominals<D> {
-    let terms = declaration_terms(name, island, nominal);
+    let terms = declaration_terms(nominal);
     let words = spelling.with_words_of(&terms, |frame| {
-        nominal_declared::<Shown>(name, nominal, scheme, frame)
+        nominal_declared::<T, Shown>(name, nominal, scheme, frame)
     });
     let mint = Minting::default();
     mint.allow_all(&terms);
@@ -2505,9 +2551,9 @@ fn nominal_written<D: Rendered>(
 }
 
 /// The nominal declaration `name`, whose entry is `nominal`, in its form under `frame`, its decorator stating `scheme`, where it is handed one, and what else of the entry differs from what the form builds. A former is made of its entry, so nothing of one is written.
-fn nominal_declared<D: Rendered>(
+fn nominal_declared<T: Printable, D: Rendered>(
     name: Global,
-    nominal: &Nominal,
+    nominal: &Nominal<T>,
     scheme: Option<&UniverseContext>,
     frame: Frame<'_, D>,
 ) -> CoreNominals<D> {
@@ -2539,31 +2585,34 @@ fn nominal_declared<D: Rendered>(
     form
 }
 
-/// The terms a nominal declaration's form writes, whose names its binders' words must not read like and which bound what its render may build: its former's, and a family's constructors'.
-fn declaration_terms(name: Global, island: Qualifier, nominal: &Nominal) -> Vec<Term> {
-    let former = Made::former(name, island, nominal);
-    let mut terms = vec![former.type_, former.body];
-    if let (Nominal::Inductive(declaration), Global::Authored(owner)) = (nominal, name) {
-        terms.extend(
-            Made::constructors(owner, island, declaration)
-                .into_iter()
-                .map(|constructor| constructor.type_),
-        );
-    }
-    if let Some(record) = nominal.record() {
-        terms.extend(
-            (0..record.fields().len())
-                .filter_map(|index| record.fields().entry_type(index).cloned()),
-        );
+/// The terms a nominal declaration's form writes, whose names its binders' words must not read like and which bound what its render may build: each one its entry holds, the types of a family's parameters and indices and of its cases' payloads with their targets, or of a record's parameters and fields, and the sort it lands in.
+fn declaration_terms<T: Printable>(nominal: &Nominal<T>) -> Vec<T> {
+    let mut terms = Vec::new();
+    let mut held = |term: &T| {
+        terms.push(term.clone());
+        false
+    };
+    match nominal {
+        Nominal::Inductive(declaration) => {
+            declaration.arity().any_term(&mut held);
+            for (_, case) in declaration.constructors() {
+                case.payload().any_term(&mut held);
+            }
+            held(declaration.result_sort());
+        }
+        Nominal::Struct(record) | Nominal::Concept { record, .. } => {
+            record.arity.any_term(&mut held);
+            held(&record.result_sort);
+        }
     }
 
     terms
 }
 
 /// What a nominal declaration's entry holds beside what its form spells and its scheme: the module its representation belongs to where it is not its name's parent, and the polarities and the variances its elaboration filed; and a concept's superclass edges where they are not read off its record.
-fn entry_fields<D: Rendered>(
+fn entry_fields<T: Printable, D: Rendered>(
     name: Global,
-    nominal: &Nominal,
+    nominal: &Nominal<T>,
     frame: Frame<'_, D>,
 ) -> Vec<Decoration<D>> {
     let (module, polarities, variances) = match nominal {
@@ -2607,7 +2656,7 @@ fn entry_fields<D: Rendered>(
     }
     if let Nominal::Concept { concept, record } = nominal {
         let mut own = Vec::<Decoration<D>>::new();
-        if concept.supers != concept_supers_read_off(name, record) {
+        if concept.supers != concept_supers_read_off(record) {
             own.push((
                 "supers",
                 bracketed(
@@ -2635,40 +2684,40 @@ fn module_written<D: Rendered>(module: &Qualifier, spelling: &Spelling) -> CoreV
     }
 }
 
-/// The concepts a record's superclass edges reach, read off each edge's type, as a concept's are where its fields elaborate.
-pub fn concept_supers_read_off(name: Global, record: &StructDecl) -> Vec<Global> {
-    let mut parameters = Vec::new();
+/// The concepts a record's superclass edges reach, read off each edge's type, as a concept's are where its fields elaborate: the structure each edge's type is, whatever its parameters and the fields before it are opened at.
+pub fn concept_supers_read_off<T: Printable>(record: &StructDecl<T>) -> Vec<Global> {
+    let mut opened = 0;
+    let mut variable = || {
+        opened += 1;
+        T::free_var(&Free::local(opened - 1, None))
+    };
     let mut cursor = record.arity.cursor();
     while cursor.entry().is_some() {
-        let variable = Term::free_var(&Free::local(parameters.len() as u64, None));
-        cursor.advance(variable.clone());
-        parameters.push(variable);
+        cursor.advance(variable());
     }
-    let value = Term::free_var(&Free::local(parameters.len() as u64, None));
-    let fields = record.fields();
+    let fields = cursor
+        .body()
+        .expect("a cursor past every entry holds its payload");
 
-    fields
-        .marks()
-        .into_iter()
-        .enumerate()
-        .filter(|(_, mark)| *mark == Plicity::Witness)
-        .filter_map(|(index, _)| {
-            let field = Field::Struct(name, index);
-            match &*fields.field_type_beneath(&parameters, &value, &field)? {
-                Subterm::StructType(applied) => Some(applied.name),
-                _ => None,
-            }
-        })
-        .collect()
+    let mut supers = Vec::new();
+    let mut cursor = fields.cursor();
+    while let Some(Entry { mark, domain, .. }) = cursor.entry() {
+        if let (Plicity::Witness, Some(Subterm::StructType(applied))) = (mark, domain.shape()) {
+            supers.push(applied.name);
+        }
+        cursor.advance(variable());
+    }
+
+    supers
 }
 
 /// The fields a declaration's decorator sets: its scheme where it has one, its kind where it is not one a declaration writes, its island where it is not its name's parent, or a constructor's family's module, its proof mark and the sort its value inhabits where it states them. A former's entry is no decorator's: it is the declaration's own form.
-fn definition_fields<D: Rendered>(
+fn definition_fields<T: Printable, D: Rendered>(
     name: &Global,
     kind: &DefinitionKind,
     island: &Qualifier,
     proof: bool,
-    value_sort: Option<&Term>,
+    value_sort: Option<&T>,
     universe_context: Option<CoreValue<D>>,
     spelling: &Rc<Spelling>,
 ) -> Vec<Decoration<D>> {

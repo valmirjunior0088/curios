@@ -9,6 +9,7 @@ use {
         Atom, Build, Constructors, InductDecl, Intrinsic, Level, MetavarId, Telescope, Term,
         UniverseContext,
     },
+    curios_surface::embed,
 };
 
 // === Parked-constraint retries ==============================================
@@ -34,7 +35,7 @@ fn parked_goals_retry_under_their_frozen_refinements() {
                 },
                 site: None,
             },
-            Term::free_var(&b),
+            embed(&Term::free_var(&b)),
         );
     });
 
@@ -59,7 +60,7 @@ fn a_parked_goal_is_woken_by_its_types_solution() {
             },
             site: None,
         },
-        nat(1),
+        embed(&nat(1)),
     );
     assert!(context.wake_parked().is_empty());
 
@@ -88,7 +89,7 @@ fn parked_goals_without_their_refinement_mismatch() {
                 },
                 site: None,
             },
-            Term::free_var(&b),
+            embed(&Term::free_var(&b)),
         );
     });
 
@@ -238,7 +239,7 @@ fn a_goal_parked_at_below_resumes_at_below() {
             },
             site: None,
         },
-        Term::hole(0),
+        embed(&Term::hole(0)),
     );
     context.solve_metavar(MetavarId(0), Term::type_at(Level::constant(1)));
 
@@ -262,7 +263,7 @@ fn a_goal_parked_at_equal_resumes_at_equal() {
             },
             site: None,
         },
-        Term::hole(0),
+        embed(&Term::hole(0)),
     );
     context.solve_metavar(MetavarId(0), Term::type_at(Level::constant(1)));
 

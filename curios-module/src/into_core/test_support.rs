@@ -5,7 +5,9 @@ use {
     crate::{test_support::*, *},
     curios_abi::ForeignStore,
     curios_common::{Mount, Qualifier, SyntaxRegistry, test_support::*},
-    curios_surface::{Entrypoint, Minted},
+    curios_surface::{
+        Entrypoint, Lowered, LoweredSort, Minted, Node, Rewrite, SortKey, SortPlace, Transient,
+    },
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashSet},
@@ -60,7 +62,7 @@ pub fn lints(src: &str) -> Vec<String> {
 }
 
 /// The entry's body as the lowering writes it, the module it closes over left aside.
-pub fn run(src: &str) -> curios_core::Term {
+pub fn run(src: &str) -> Lowered {
     let (program, _, _, _) = into_core(
         &src.parse::<Entrypoint>().unwrap(),
         &fixture_loader(),
@@ -72,7 +74,7 @@ pub fn run(src: &str) -> curios_core::Term {
 }
 
 /// What `src` lowers to as a suite reads it: each definition's name, type and body in the module's order, beside the entry's body.
-pub fn lowered(src: &str) -> (Vec<Lowered>, curios_core::Term) {
+pub fn lowered(src: &str) -> (Vec<Stated>, Lowered) {
     let (program, _, _, _) = into_core(
         &src.parse::<Entrypoint>().unwrap(),
         &fixture_loader(),
@@ -91,9 +93,9 @@ pub fn lowered(src: &str) -> (Vec<Lowered>, curios_core::Term) {
 }
 
 /// A definition as [`lowered`] reads it: its name, its type and its body.
-pub type Lowered = (curios_core::Global, curios_core::Term, curios_core::Term);
+pub type Stated = (curios_core::Global, Lowered, Lowered);
 
-pub fn lowered_definitions(src: &str) -> curios_core::Definitions {
+pub fn lowered_definitions(src: &str) -> curios_core::Definitions<Lowered> {
     let (program, _, _, _) = into_core(
         &src.parse::<Entrypoint>().unwrap(),
         &fixture_loader(),
@@ -119,10 +121,12 @@ pub fn closed_group(src: &str) -> Option<Vec<String>> {
     definitions
         .iter()
         .all(|definition| {
-            definition.body.mentions().iter().all(|name| {
-                name.as_declaration()
-                    .is_some_and(|name| members.contains(name))
-            })
+            curios_core::Bound::mentions(&definition.body)
+                .iter()
+                .all(|name| {
+                    name.as_declaration()
+                        .is_some_and(|name| members.contains(name))
+                })
         })
         .then(|| {
             definitions
@@ -133,38 +137,32 @@ pub fn closed_group(src: &str) -> Option<Vec<String>> {
 }
 
 /// A `Type` written in a top-level declaration's body or a type no parameter states, the `key`th sort of its declaration, as lowering writes it.
-pub fn written_type(key: usize) -> curios_core::Term {
-    curios_core::Term::lowered_sort(curios_core::LoweredSort {
-        key: curios_core::SortKey(key),
+pub fn written_type(key: usize) -> Lowered {
+    Lowered::lowered_sort(LoweredSort {
+        key: SortKey(key),
         form: curios_core::SortForm::Type,
         role: curios_core::UniverseRole::Flexible,
-        written: Some(curios_core::SortPlace::TopLevel),
+        written: Some(SortPlace::TopLevel),
     })
 }
 
 /// Each sort lowering wrote in what `walk` walks with the visit it is handed, by key.
-pub fn sorts_in(
-    walk: impl FnOnce(&mut curios_core::Visit<Unchanged>),
-) -> Vec<curios_core::LoweredSort> {
+pub fn sorts_in(walk: impl FnOnce(&mut Noting)) -> Vec<LoweredSort> {
     let sorts = Rc::new(RefCell::new(BTreeMap::new()));
     let noted = Rc::clone(&sorts);
-    let unchanged: Unchanged = |_, _| None;
-    let mut visit = curios_core::Visit::rewriting_shared(
-        unchanged,
-        Box::new(move |_, term: &curios_core::Term| {
-            if let curios_core::Subterm::Transient(curios_core::Transient::Sort(sort)) = &**term {
-                noted.borrow_mut().insert(sort.key, sort.clone());
-            }
-            None
-        }),
-    );
+    let mut visit: Noting = Rewrite::new(Box::new(move |term: &Lowered| {
+        if let Node::Transient(Transient::Sort(sort)) = &**term {
+            noted.borrow_mut().insert(sort.key, sort.clone());
+        }
+        None
+    }));
     walk(&mut visit);
 
     sorts.take().into_values().collect()
 }
 
-/// The variable hook of a visit that rewrites no variable.
-pub type Unchanged = fn(usize, &curios_core::Var) -> Option<curios_core::Subterm>;
+/// The visit [`sorts_in`] hands its walk: one that notes each node and rewrites none.
+pub type Noting = Rewrite<Box<dyn FnMut(&Lowered) -> Option<Lowered>>>;
 
 /// `src` lowered and elaborated as a program against `established`, its entry inferred.
 fn elaborate_program(
@@ -298,12 +296,20 @@ pub fn universe_parameters(definitions: &curios_core::Definitions, name: &str) -
         .unwrap_or_else(|| panic!("{name} is declared"))
 }
 
-/// Lower a whole [`Entrypoint`] with nothing in scope, as `curios-module`'s own stage tests do: the program, the counters its lowering minted from, its `foreign` rows and the prefixes its unit claims.
+/// What [`into_core`] lowers an entry to: the program, the counters its lowering minted from, its `foreign` rows and the prefixes its unit claims.
+pub type LoweredFixture = (
+    curios_core::Program<Lowered>,
+    Rc<Minted>,
+    ForeignStore,
+    Vec<Mount>,
+);
+
+/// Lower a whole [`Entrypoint`] with nothing in scope, as `curios-module`'s own stage tests do.
 pub fn into_core(
     entrypoint: &Entrypoint,
     loader: &RootSource,
     syntax: &SyntaxRegistry,
-) -> Result<(curios_core::Program, Rc<Minted>, ForeignStore, Vec<Mount>), Error> {
+) -> Result<LoweredFixture, Error> {
     let (unit, entry) = lower_unit(&UnitSource::entry(entrypoint, loader), &[], syntax, None)?;
 
     Ok((

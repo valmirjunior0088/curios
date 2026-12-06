@@ -158,8 +158,8 @@ fn reports_a_solved_goal() {
     assert!(matches!(
         &error,
         Error::Goal { scope, goal, solution: Some(solution) }
-            if **goal == nat() && **solution == nat_lit(7)
-                && *scope == vec![(Term::free_var(&x), nat())]
+            if *goal.held() == nat() && *solution.held() == nat_lit(7)
+                && *scope == vec![(Term::free_var(&x).into(), nat().into())]
     ));
 }
 
@@ -173,7 +173,7 @@ fn reports_an_unsolved_goal_as_undetermined() {
 
     assert!(matches!(
         &error,
-        Error::Goal { scope, goal, solution: None } if **goal == nat() && scope.is_empty()
+        Error::Goal { scope, goal, solution: None } if *goal.held() == nat() && scope.is_empty()
     ));
 }
 
@@ -294,7 +294,8 @@ fn a_budget_spent_under_a_binder_is_reported_over_a_term_that_prints() {
         panic!("a spent budget: {refused:?}");
     };
     assert_eq!(
-        **term, function,
+        *term.held(),
+        function,
         "the report names the function, which holds no loose index"
     );
 }

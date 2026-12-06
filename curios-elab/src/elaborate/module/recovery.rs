@@ -4,11 +4,12 @@
 //!
 //! **What is undone** is everything another item could read: the item's declarations, its registry entries, its witness-table entries (each key poisoned in its place), the parked work it raised, the terms it recorded for the erasure obligations, its universe constraints, and every speculative scope its unwinding left open; and the written sites it opened, which the record of the attempt that stands reads its binders and their classes off, each opened at a type of its own attempt's state. **What is left** is what nothing reads: term metavariables it minted, which only its own terms mention and no module walk reaches; the universe metas beside them; its totality verdict, which is recorded on the success path alone; and the caches, cleared wholesale as for a redefinition.
 //!
-//! **A void attempt is undone as a refused item is, and poisons nothing.** An attempt that read a declaration not yet elaborated concluded nothing ([`Context::need`]), so it leaves no refusal, no poisoned key and no dependent to withhold: its declaration goes back to what the unit seeded — its lowered registry entries, no binding, no table entry, a witness still declared under the key it is spelled at — and is attempted again once what it needed has elaborated.
+//! **A void attempt is undone as a refused item is, and poisons nothing.** An attempt that read a declaration not yet elaborated concluded nothing ([`Context::need`]), so it leaves no refusal, no poisoned key and no dependent to withhold: its declaration goes back to what the unit seeded — a concept's edges as lowered, no registry entry of a family or a record, no binding, no table entry, a witness still declared under the key it is spelled at — and is attempted again once what it needed has elaborated.
 
 use {
     crate::{Attempted, Context, Error, GoalSite},
     curios_core::{Definitions, Entrypoint, Global, Item},
+    curios_surface::Lowered,
     std::collections::{BTreeSet, HashMap},
 };
 
@@ -29,7 +30,7 @@ impl Poison {
     }
 
     /// Poison every name `item` declares.
-    pub fn declare(&mut self, item: &Item) {
+    pub fn declare(&mut self, item: &Item<Lowered>) {
         self.names.extend(item.declared_names());
     }
 
@@ -38,7 +39,7 @@ impl Poison {
     }
 
     /// Whether `item`, as lowered, declares or reaches a poisoned name — the test before it is elaborated. Free when nothing is poisoned, which is every run that refuses nothing.
-    pub fn reaches(&self, definitions: &Definitions, item: &Item) -> bool {
+    pub fn reaches(&self, definitions: &Definitions<Lowered>, item: &Item<Lowered>) -> bool {
         if self.names.is_empty() {
             return false;
         }
@@ -55,19 +56,19 @@ impl Poison {
     }
 
     /// Whether the entry reaches a poisoned name, through its body or its annotation.
-    pub fn reaches_entry(&self, entry: &Entrypoint) -> bool {
+    pub fn reaches_entry(&self, entry: &Entrypoint<Lowered>) -> bool {
         !self.names.is_empty() && self.any(&entry.reaches())
     }
 }
 
-/// Take a withheld item out, as [`withdraw`] takes a refused one: it never elaborates, so what is taken is what the unit seeded for it.
+/// Take a withheld item out, as [`withdraw`] takes a refused one: it never elaborates, so what is taken is what the unit seeded for it, a concept's edges and a witness's declared key.
 ///
 /// **A withheld witness poisons the key it is spelled at.** It registers nothing, so no table entry stands under its name to poison in its place, and every consumer would report `no witness of C(T) found`: a second record for one mistake, at a declaration with nothing wrong with it. The key is known all the same, since a witness is declared under the key its signature spells before anything elaborates, and [`withdraw`] poisons that.
-pub fn withhold(context: &mut Context, item: &Item) {
+pub fn withhold(context: &mut Context, item: &Item<Lowered>) {
     withdraw(context, &item.declared_names());
 }
 
-/// Take `declared` out of every store another item could read: the witness table, poisoning each key a witness held; the witnesses the unit declares and has not elaborated, poisoning the key each was spelled at; the registries; and the declarations. Asked for a refused item and for a withheld one, whose registry entries were seeded before any item elaborated.
+/// Take `declared` out of every store another item could read: the witness table, poisoning each key a witness held; the witnesses the unit declares and has not elaborated, poisoning the key each was spelled at; the registries; and the declarations. Asked for a refused item, whose entries its own elaboration registered, and for a withheld one, of which the unit seeded a concept's edges alone.
 pub fn withdraw(context: &mut Context, declared: &[Global]) {
     for name in declared {
         for (concept, key) in context.remove_witness(name) {
@@ -128,7 +129,12 @@ impl ItemMark {
     }
 
     /// Undo an attempt that read something unfinished: what [`ItemMark::undo`] takes back, with nothing poisoned and the declarations left as `module` seeded them, for the attempt to be made again.
-    pub fn void(self, context: &mut Context, definitions: &Definitions, declared: &[Global]) {
+    pub fn void(
+        self,
+        context: &mut Context,
+        definitions: &Definitions<Lowered>,
+        declared: &[Global],
+    ) {
         self.unwind(context);
         for name in declared {
             context.remove_witness(name);
@@ -137,21 +143,11 @@ impl ItemMark {
             context.remove_concept(name);
             context.forget(name);
         }
-        // As `module` seeded them: the entry each lowered former carries.
+        // As `module` seeded them: the edges each lowered concept carries, a family's entry and a record's being registered by the attempt that elaborates them.
         let seeded = definitions
             .nominals()
             .filter(|(name, _)| declared.contains(name));
         for (name, nominal) in seeded {
-            if let Some(declaration) = nominal.inductive() {
-                context
-                    .register_induct(name, declaration.clone())
-                    .expect("the entry was just taken out");
-            }
-            if let Some(record) = nominal.record() {
-                context
-                    .register_struct(name, record.clone())
-                    .expect("the entry was just taken out");
-            }
             if let Some(concept) = nominal.concept() {
                 context
                     .register_concept(name, concept.clone())

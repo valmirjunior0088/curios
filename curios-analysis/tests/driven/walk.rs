@@ -8,13 +8,12 @@ use {
         positivity_vectors, test_support::*, variance_vectors,
     },
     curios_cert::{Certifier, Error},
-    curios_common::{InfixOp, Plicity, Qualifier},
+    curios_common::{Plicity, Qualifier},
     curios_core::{
-        Apply, Argument, Arm, Bang, Build, Carrier, Cases, Field, Free, Global, Guard, InductArm,
-        InductType, Infix, Instance, Intrinsic, Keyed, Keys, Level, Many, Match, Matrix, Metavar,
-        MetavarId, MetavarOrigin, MetavarSpine, Nat, One, Pattern, Proj, Row, Scope, Struct,
-        StructType, Subterm, Term, Totality, Transient, Tuple, Two, UniverseContext, Universes,
-        Variant, WrittenAt,
+        Apply, Argument, Build, Carrier, Cases, Field, Free, Global, InductArm, InductType,
+        Instance, Intrinsic, Keyed, Keys, Level, Many, Match, Metavar, MetavarId, MetavarOrigin,
+        MetavarSpine, Nat, One, Proj, Scope, Struct, StructType, Subterm, Term, Totality, Tuple,
+        Two, UniverseContext, Universes, Variant,
     },
     curios_num::Natural,
     std::{collections::BTreeMap, slice, sync::Arc},
@@ -132,7 +131,6 @@ const FORMS: &[&str] = &[
     "a leaf",
     "a metavariable",
     "an instance of a declaration",
-    "a transient",
     "an intrinsic",
     "a foreign call",
     "a lambda",
@@ -155,28 +153,12 @@ const FORMS: &[&str] = &[
     "a group",
 ];
 
-/// The forms a specimen stands for. Wildcard-free at every level a child can hang from, so a new former — a `Subterm` variant, a `Cases` kind, a carrier, a match result, an instance head, a transient — is a compile error here, and the arm it forces is where its specimen is owed.
+/// The forms a specimen stands for. Wildcard-free at every level a child can hang from, so a new former — a `Subterm` variant, a `Cases` kind, a carrier, a match result, an instance head — is a compile error here, and the arm it forces is where its specimen is owed.
 fn forms(term: &Term) -> Vec<&'static str> {
     match &**term {
         Subterm::Sort(_) | Subterm::Var(_) => vec!["a leaf"],
         Subterm::Metavar(_) => vec!["a metavariable"],
         Subterm::Instance(_) => vec!["an instance of a declaration"],
-        Subterm::Transient(transient) => vec![match transient {
-            Transient::Infix(_)
-            | Transient::Bang(_)
-            | Transient::Ascribed(_)
-            | Transient::Matrix(_)
-            | Transient::Proj(_)
-            | Transient::Tuple(_)
-            | Transient::Struct(_) => "a transient",
-            Transient::NumLit(_)
-            | Transient::Derive
-            | Transient::Name(_)
-            | Transient::Method(_)
-            | Transient::Hole(_)
-            | Transient::Goal(_)
-            | Transient::Sort(_) => "a leaf",
-        }],
         Subterm::Intrinsic(_) => vec!["an intrinsic"],
         Subterm::Foreign(_) => vec!["a foreign call"],
         Subterm::Func(_) => vec!["a lambda"],
@@ -248,45 +230,6 @@ fn the_walk_reaches_every_child_position_but_the_three_it_documents() {
                 origin: MetavarOrigin::Hole,
             })
             .into()
-        }),
-        Specimen::of(&mut markers, |markers| {
-            Subterm::Transient(Transient::Infix(Infix {
-                op: InfixOp::Add,
-                left: markers.visited(),
-                right: markers.visited(),
-            }))
-            .into()
-        }),
-        Specimen::of(&mut markers, |markers| {
-            Subterm::Transient(Transient::Bang(Bang {
-                action: markers.visited(),
-                continuation: markers.visited(),
-            }))
-            .into()
-        }),
-        Specimen::of(&mut markers, |markers| {
-            Term::ascribed(markers.visited(), markers.visited())
-        }),
-        Specimen::of(&mut markers, |markers| {
-            Term::matrix(Matrix {
-                head: markers.visited(),
-                arms: vec![Arm {
-                    alternatives: vec![
-                        Row::new(
-                            Pattern::Binder,
-                            vec![Guard::Holds(Scope::constant(Many(1), markers.visited()))],
-                            Scope::constant(Many(1), markers.visited()),
-                            WrittenAt::default(),
-                        ),
-                        Row::new(
-                            Pattern::Binder,
-                            Vec::new(),
-                            Scope::constant(Many(1), markers.visited()),
-                            WrittenAt::default(),
-                        ),
-                    ],
-                }],
-            })
         }),
         Specimen::of(&mut markers, |markers| {
             Term::intrinsic(Intrinsic::ListType(markers.visited()))

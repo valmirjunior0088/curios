@@ -10,15 +10,19 @@ use {
     },
     crate::{
         BytesSegment, CoreForm, CoreIntrinsic, CoreText, CoreValue, Frame, IntrinsicForm, Literal,
-        NumLit, Rendered, Writer, intrinsic_form, states, sub, written_intrinsic,
+        NumLit, Numeral, Printable, Rendered, Writer, intrinsic_form, states, sub,
+        written_intrinsic,
     },
     curios_common::Span,
-    curios_core::{Build, Intrinsic, Nat, Subterm, Term},
+    curios_core::{Build, Intrinsic, Nat, Term},
     curios_num::{Binary, Floating, Rounding},
 };
 
 /// `intrinsic` as Curios/Core.
-pub fn intrinsic_written<D: Rendered>(intrinsic: Intrinsic, frame: Frame<'_, D>) -> crate::Term<D> {
+pub fn intrinsic_written<T: Printable, D: Rendered>(
+    intrinsic: Intrinsic<T>,
+    frame: Frame<'_, D>,
+) -> crate::Term<D> {
     if let Some(leave) = frame.reader() {
         return reader_intrinsic(intrinsic, frame, leave);
     }
@@ -26,7 +30,7 @@ pub fn intrinsic_written<D: Rendered>(intrinsic: Intrinsic, frame: Frame<'_, D>)
         Intrinsic::Bool(value) => tree(crate::Subterm::Literal(Literal::Bool(value))),
         Intrinsic::Nat(nat) => nat_written(nat, frame),
         Intrinsic::Byte(byte) => called("Byte", vec![value(numeral(byte))]),
-        Intrinsic::Int(integer) => written_numeral(curios_core::Numeral::Integer(integer)),
+        Intrinsic::Int(integer) => written_numeral(Numeral::Integer(integer)),
         Intrinsic::Flt(flt) => flt_written(flt),
         Intrinsic::Bytes(bytes) => bracketed_packed(bytes.as_bytes()),
         Intrinsic::Handle(handle) => called("Handle", vec![value(numeral(handle))]),
@@ -604,11 +608,11 @@ pub fn intrinsic_written<D: Rendered>(intrinsic: Intrinsic, frame: Frame<'_, D>)
 }
 
 /// A `Nat`: a numeral where it is one, and its variant over the term it offsets otherwise.
-fn nat_written<D: Rendered>(nat: Nat, frame: Frame<'_, D>) -> crate::Term<D> {
+fn nat_written<T: Printable, D: Rendered>(nat: Nat<T>, frame: Frame<'_, D>) -> crate::Term<D> {
     match nat {
         Nat::Zero => numeral(0u32),
-        Nat::Succ(offset, tail) => match &*tail {
-            Subterm::Intrinsic(Intrinsic::Nat(Nat::Zero)) => numeral(offset),
+        Nat::Succ(offset, tail) => match tail.as_intrinsic() {
+            Some(Intrinsic::Nat(Nat::Zero)) => numeral(offset),
             _ => called(
                 "Nat",
                 vec![value(super::called(
@@ -639,7 +643,7 @@ fn bracketed_packed<D: Rendered>(bytes: &[u8]) -> crate::Term<D> {
 }
 
 /// A list of term operands between brackets.
-fn listed_terms<D: Rendered>(terms: Vec<Term>, frame: Frame<'_, D>) -> CoreValue<D> {
+fn listed_terms<T: Printable, D: Rendered>(terms: Vec<T>, frame: Frame<'_, D>) -> CoreValue<D> {
     bracketed(
         terms
             .into_iter()
@@ -662,8 +666,8 @@ fn called<D: Rendered>(name: &str, operands: Vec<CoreValue<D>>) -> crate::Term<D
 }
 
 /// How the reader's spelling writes an intrinsic's pieces: each operand as its tree, and each declaration of `/sys` by the path the reader reaches it by.
-impl<D: Rendered> Writer<Term, D> for Frame<'_, D> {
-    fn operand(&self, operand: Term) -> Option<crate::Term<D>> {
+impl<T: Printable, D: Rendered> Writer<T, D> for Frame<'_, D> {
+    fn operand(&self, operand: T) -> Option<crate::Term<D>> {
         Some(sub(operand, *self))
     }
 
@@ -673,8 +677,8 @@ impl<D: Rendered> Writer<Term, D> for Frame<'_, D> {
 }
 
 /// An intrinsic as a reader writes it, read off the one table of how one is written ([`intrinsic_form`]): a type former or a constant by the path under `/sys` its declaration stands at, spelled as the reader reaches it; an operation as its call or its operator; a literal as itself; a handle the host minted, which no source spells, by its token.
-fn reader_intrinsic<D: Rendered>(
-    intrinsic: Intrinsic,
+fn reader_intrinsic<T: Printable, D: Rendered>(
+    intrinsic: Intrinsic<T>,
     frame: Frame<'_, D>,
     leave: D::Leave,
 ) -> crate::Term<D> {
@@ -1365,7 +1369,7 @@ fn rounding(value: &CoreValue) -> Result<Rounding, ReadError> {
 fn unsigned(value: &CoreValue) -> Option<curios_num::Natural> {
     match value_term(value).ok()?.as_subterm() {
         crate::Subterm::NumLit(NumLit {
-            value: curios_core::Numeral::Natural(natural),
+            value: Numeral::Natural(natural),
             ..
         }) => Some(natural.clone()),
         _ => None,
@@ -1394,7 +1398,7 @@ fn nat_read(value: &CoreValue, reader: &mut Reader<'_>) -> Result<Nat, ReadError
 fn flt_read(value: &CoreValue) -> Result<Floating, ReadError> {
     match value_term(value)?.as_subterm() {
         crate::Subterm::NumLit(NumLit {
-            value: curios_core::Numeral::Natural(natural),
+            value: Numeral::Natural(natural),
             ..
         }) => u64::try_from(natural)
             .map(Floating::from_bits)

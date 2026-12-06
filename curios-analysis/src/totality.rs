@@ -1276,9 +1276,6 @@ impl<D: Driver> Walk<'_, D> {
                 self.walks(params.iter().chain(fields))
             }
 
-            // The early-mention net walks *written* (lowered, pre-elaboration) terms, so transients are legitimate here; their children may name definitions.
-            Subterm::Transient(transient) => self.walks(transient.subterms()),
-
             Subterm::Intrinsic(intrinsic) => {
                 // A list operation applies its function operand to each element of its list, so a parameter standing there is applied, as a summary states it, to something below the list.
                 let elementwise = match intrinsic {

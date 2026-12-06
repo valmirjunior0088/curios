@@ -27,6 +27,7 @@ use {
     },
     curios_common::{Candidates, Facet, recurse},
     curios_core::{Declarations, Definitions, Global, Item, Nominal, Places, Trace},
+    curios_surface::Lowered,
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashMap},
@@ -79,7 +80,7 @@ pub struct Over<'a> {
 #[derive(Clone, Copy)]
 pub struct Publisher<'a> {
     over: Option<Over<'a>>,
-    definitions: &'a Definitions,
+    definitions: &'a Definitions<Lowered>,
     declarations: &'a Declarations,
 }
 
@@ -178,7 +179,7 @@ struct Reached {
 
 /// The walk over one unit's declarations.
 pub struct Demand<'a> {
-    definitions: &'a Definitions,
+    definitions: &'a Definitions<Lowered>,
     /// The names `module` declares as witnesses, read off its items once for every question the walk asks of one.
     witnesses: BTreeSet<Global>,
     /// The declarations `module`'s items make, by which a name is asked for.
@@ -232,7 +233,7 @@ impl<'a> Demand<'a> {
 
     /// The walk over `module`, whose items make `declarations`: holding every declaration where the unit is compiled whole, and none until it is told what an edit reached ([`Demand::reach`]) where it is compiled `over` a baseline.
     pub fn new(
-        definitions: &'a Definitions,
+        definitions: &'a Definitions<Lowered>,
         declarations: &'a Declarations,
         poison: Poison,
         survivors: Survivors,
@@ -268,8 +269,8 @@ impl<'a> Demand<'a> {
         }
     }
 
-    /// The items of every declaration the walk holds, in the order the declarations are written: whose lowered entries the context registers and whose witnesses it declares, before anything is asked for.
-    pub fn held_items(&self) -> impl Iterator<Item = &'a Item> + '_ {
+    /// The items of every declaration the walk holds, in the order the declarations are written: whose concepts the context registers and whose witnesses it declares, before anything is asked for.
+    pub fn held_items(&self) -> impl Iterator<Item = &'a Item<Lowered>> + '_ {
         let (definitions, declarations) = (self.definitions, self.declarations);
         self.held
             .keys()

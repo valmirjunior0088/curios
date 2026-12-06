@@ -1,6 +1,10 @@
 //! `pub use` and the facades it builds: transitive chains, globs, and the constructor namespaces that may not be re-exported.
 
-use {crate::into_core::test_support::*, curios_surface::Faithful};
+use {
+    crate::into_core::test_support::*,
+    curios_surface::{Lowered, Spellable, Spelling},
+    std::rc::Rc,
+};
 
 #[test]
 fn rejects_unresolved_qualifier_in_term() {
@@ -109,7 +113,7 @@ fn pub_use_exposes_qualifier() {
         ),
         (
             vec![(global_name("/Foo/Bar/f"), written_type(0), written_type(1))],
-            curios_core::Term::written(global_name("/Foo/Bar/f")),
+            Lowered::written(global_name("/Foo/Bar/f")),
         ),
     );
 }
@@ -153,7 +157,7 @@ fn use_of_pub_use_path_resolves_through_alias() {
         ),
         (
             vec![(global_name("/Foo/Bar/f"), written_type(0), written_type(1))],
-            curios_core::Term::written(global_name("/Foo/Bar/f")),
+            Lowered::written(global_name("/Foo/Bar/f")),
         ),
     );
 }
@@ -179,7 +183,7 @@ fn chained_pub_use_re_exports_transitively() {
         ),
         (
             vec![(global_name("/A/X/f"), written_type(0), written_type(1))],
-            curios_core::Term::written(global_name("/A/X/f")),
+            Lowered::written(global_name("/A/X/f")),
         ),
     );
 }
@@ -206,7 +210,7 @@ fn chained_re_export_resolves_out_of_order() {
         ),
         (
             vec![(global_name("/C/x"), written_type(0), written_type(1))],
-            curios_core::Term::written(global_name("/C/x")),
+            Lowered::written(global_name("/C/x")),
         ),
     );
 }
@@ -274,7 +278,7 @@ fn deep_facade_traversal_through_re_exported_module() {
         ),
         (
             vec![(global_name("/B/M/x"), written_type(0), written_type(1))],
-            curios_core::Term::written(global_name("/B/M/x")),
+            Lowered::written(global_name("/B/M/x")),
         ),
     );
 }
@@ -301,7 +305,7 @@ fn re_exports_from_own_private_child() {
                 written_type(0),
                 written_type(1)
             )],
-            curios_core::Term::written(global_name("/Facade/Impl/helper")),
+            Lowered::written(global_name("/Facade/Impl/helper")),
         ),
     );
 }
@@ -346,7 +350,9 @@ fn re_exports_inductive_constructor_by_name() {
 
     // Asserted on the printed term, not on `Debug`: a qualifier's `Debug` shows its segments, deliberately, so that `/Foo/bar` and a single segment spelled `Foo/bar` never look alike in a dump.
     assert!(
-        term.faithful(syntax()).to_string().contains("Foo/U/A"),
+        term.spelled(&Rc::new(Spelling::new(syntax())))
+            .to_string()
+            .contains("Foo/U/A"),
         "unexpected term: {term:?}"
     );
 }
@@ -369,7 +375,9 @@ fn re_exports_inductive_constructors_by_glob() {
 
     // Asserted on the printed term, not on `Debug`: a qualifier's `Debug` shows its segments, deliberately, so that `/Foo/bar` and a single segment spelled `Foo/bar` never look alike in a dump.
     assert!(
-        term.faithful(syntax()).to_string().contains("Foo/U/A"),
+        term.spelled(&Rc::new(Spelling::new(syntax())))
+            .to_string()
+            .contains("Foo/U/A"),
         "unexpected term: {term:?}"
     );
 }
@@ -467,7 +475,9 @@ fn private_inductive_with_public_representation_can_export_constructor_facade() 
 
     // Asserted on the printed term, not on `Debug`: a qualifier's `Debug` shows its segments, deliberately, so that `/Foo/bar` and a single segment spelled `Foo/bar` never look alike in a dump.
     assert!(
-        term.faithful(syntax()).to_string().contains("Foo/U/A"),
+        term.spelled(&Rc::new(Spelling::new(syntax())))
+            .to_string()
+            .contains("Foo/U/A"),
         "unexpected term: {term:?}"
     );
 }

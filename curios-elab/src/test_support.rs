@@ -6,6 +6,7 @@ use {
     crate::*,
     curios_common::SyntaxRegistry,
     curios_core::{Build, Free, Term},
+    curios_surface::Lowered,
 };
 
 /// `term`, read over the units `established` holds, as a report spells it for a reader standing at the top of the declaration it belongs to: each witness resolution would put back there left as an open slot, each method projected off one called as a program calls it (`written`). What a report settles where it is made, a test that prints a finished declaration settles here.
@@ -13,7 +14,7 @@ pub fn written_for_reader(
     established: &Established<'_>,
     syntax: SyntaxRegistry,
     term: &Term,
-) -> Term {
+) -> Lowered {
     let mut context = Context::with_default_budget(syntax);
     context.read_through(established);
 

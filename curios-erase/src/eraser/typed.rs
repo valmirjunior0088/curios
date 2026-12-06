@@ -230,9 +230,6 @@ impl Eraser<'_> {
             curios_core::Subterm::Metavar(_) => {
                 unreachable!("metavariable survived zonking into erasure")
             }
-            curios_core::Subterm::Transient(_) => {
-                unreachable!("transient node survived elaboration into erasure")
-            }
         }
     }
 

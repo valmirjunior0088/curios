@@ -9,14 +9,15 @@ use {
     curios_common::Plicity,
     curios_core::{
         Build, CalleeId, Entry, Free, Global, Mention, Metavar, MetavarOrigin, MetavarSpine,
-        Method, Subterm, Term, Transient,
+        Subterm, Term,
     },
+    curios_surface::{Lowered, Method, Node, Transient},
 };
 
 pub fn elaborate_metavar(
     context: &mut Context,
-    metavar: &Metavar,
-    term: &Term,
+    metavar: &Metavar<Lowered>,
+    term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     let id = metavar.id;
@@ -37,7 +38,7 @@ pub fn elaborate_metavar(
                 expect_as(context, term, &result, &expectation)?;
 
                 let Some(spine) = restored else {
-                    return Ok((term.clone(), expected));
+                    return Ok((occurrence(term), expected));
                 };
                 let rebuilt = Term::metavar_birthed(id, metavar.origin.clone(), spine);
                 let rebuilt = match term.extent() {
@@ -70,7 +71,7 @@ pub fn elaborate_metavar(
         }
         // A hole in synthesis position has no type to offer — unless it was already born in a checking position, in which case report that type.
         Mode::Infer => match context.metavar_entry(id) {
-            Some(entry) => Ok((term.clone(), entry.result().clone())),
+            Some(entry) => Ok((occurrence(term), entry.result().clone())),
             // A written goal, though, must survive to zonk's report rather than die here: a fresh silent hole stands in as its type (a hole so only the goal itself reports; the report then shows the stand-in — `?N` — if nothing ever pins it). Birth mirrors the checking arm, with the stand-in as `result`.
             None if matches!(metavar.origin, MetavarOrigin::Goal) => {
                 let sort = context.universes_mut().fresh_sort();
@@ -92,6 +93,12 @@ pub fn elaborate_metavar(
     }
 }
 
+/// A metavariable met where it is read, as the term it is. Lowering writes a hole bare and an attempt mints it bare, so a spine one carries is one elaboration wrote, in a term it reads again, and no form of lowering's stands in it.
+fn occurrence(term: &Lowered) -> Term {
+    term.core()
+        .expect("a metavariable's spine holds what elaboration wrote")
+}
+
 /// Whether a reduced term is headed by an unsolved metavariable — including a stuck application of one — and so may yet be solved to any rigid shape. An expectation of that kind may be solved to the reference's own hidden-headed function type, so insertion must not fire on it.
 pub fn flexible(context: &Context, term: &Term) -> bool {
     match &**term {
@@ -104,16 +111,16 @@ pub fn flexible(context: &Context, term: &Term) -> bool {
 /// Whether `term`, a bare variable whose type leads with a hidden binder, waits at `expected`: an expectation stuck on an unsolved metavariable under an elimination — a match on one, a projection of one, a recursive call on one — has not decided whether that binder is inserted, so the check parks until a solution decides it, as a lambda, a tuple or a numeral waits on the same reading ([`stuck_on_metavar`]). A flexible expectation is not one: the turnaround solves it to the reference's own type.
 pub fn waits_as_reference(
     context: &mut Context,
-    term: &Term,
+    term: &Lowered,
     expected: &Term,
 ) -> Result<bool, Error> {
     let type_ = match &**term {
-        Subterm::Var(var) => var
+        Node::Core(Subterm::Var(var)) => var
             .as_free()
             .and_then(|free| context.assumption(free))
             .cloned(),
-        Subterm::Transient(Transient::Name(name)) => context.declared_type(name).cloned(),
-        Subterm::Transient(Transient::Method(method)) => method_type(context, method),
+        Node::Transient(Transient::Name(name)) => context.declared_type(name).cloned(),
+        Node::Transient(Transient::Method(method)) => method_type(context, method),
         _ => return Ok(false),
     };
     let Some(type_) = type_ else {
@@ -139,16 +146,15 @@ pub fn waits_as_reference(
 /// Fires only for `Var`/`Proj` heads, and only where a hidden-headed function type could never convert anyway: against a ground explicit-arrow expectation, and against a *rigid non-arrow* expectation — plicity is part of function identity, so both configurations are guaranteed plicity mismatches, and inserting can only rescue programs that were errors. An expectation stuck on a metavariable must not fire, since it may still come to the reference's own polymorphic type: a flexible one is solved to it by the turnaround, and a bare variable at one stuck under an elimination has parked before reaching here ([`waits_as_reference`]); the expected-not-hidden gate likewise preserves polymorphic-value assignment (`let f : (@z : A) -> … = …` keeps its implicit). It is purely additive: when it does not fire, or the inserted shape does not convert, the check proceeds as it would without it.
 pub fn insert_implicits_on_check(
     context: &mut Context,
-    term: &Term,
+    term: &Lowered,
     rebuilt: Term,
     type_: Term,
     expected: &Term,
 ) -> Result<(Term, Term), Error> {
     if !matches!(
         &**term,
-        Subterm::Var(_)
-            | Subterm::Transient(Transient::Name(_) | Transient::Method(_))
-            | Subterm::Proj(_)
+        Node::Core(Subterm::Var(_) | Subterm::Proj(_))
+            | Node::Transient(Transient::Name(_) | Transient::Method(_))
     ) {
         return Ok((rebuilt, type_));
     }
@@ -175,12 +181,14 @@ pub fn insert_implicits_on_check(
 
     let ift = ift.clone();
     let func_label = match &**term {
-        Subterm::Var(var) => match var.as_free() {
+        Node::Core(Subterm::Var(var)) => match var.as_free() {
             Some(free) => CalleeId::Function(Mention::Local(*free)),
             None => CalleeId::Anonymous,
         },
-        Subterm::Instance(instance) => CalleeId::Function(Mention::Declaration(instance.name)),
-        Subterm::Transient(Transient::Method(Method { concept, field })) => CalleeId::Method {
+        Node::Core(Subterm::Instance(instance)) => {
+            CalleeId::Function(Mention::Declaration(instance.name))
+        }
+        Node::Transient(Transient::Method(Method { concept, field })) => CalleeId::Method {
             concept: *concept,
             field: field.clone(),
         },
@@ -240,7 +248,7 @@ pub fn insert_implicits_on_check(
     // A method's η-form is opened at the arguments rather than applied to them, as its call is ([`method_call`]).
     let opened = head_args.iter().map(|(_, arg)| arg).collect::<Vec<_>>();
     let body = match &**term {
-        Subterm::Transient(Transient::Method(_)) => method_call(context, &rebuilt, &opened),
+        Node::Transient(Transient::Method(_)) => method_call(context, &rebuilt, &opened),
         _ => None,
     }
     .unwrap_or_else(|| Term::apply_marked(rebuilt, head_args));
@@ -283,7 +291,6 @@ pub fn trivially_inhabited(
     type_: &Term,
 ) -> Result<(Term, Option<Term>), Error> {
     let truth = context.syntax().proof.true_type.qualifier();
-    let qed = context.syntax().proof.true_qed.qualifier();
 
     let reduced = reduce_with(context, type_)?;
     let Subterm::InductType(induct) = &*reduced else {
@@ -294,10 +301,12 @@ pub fn trivially_inhabited(
         return Ok((reduced, None));
     }
 
-    // Referenced as elaboration writes any occurrence of it, so it stands at the instance elaboration chooses.
-    let qed = Global::Authored(qed);
-    let (head, _) = reference(context, qed, None)?
-        .ok_or_else(|| context.unbound_variable(Term::written(qed)))?;
+    Ok((reduced, Some(true_qed(context)?)))
+}
 
-    Ok((reduced, Some(Term::apply(head, Vec::<Term>::new()))))
+/// `True/qed()`, referenced as elaboration writes any occurrence of it, so it stands at the instance elaboration chooses.
+pub fn true_qed(context: &mut Context) -> Result<Term, Error> {
+    let qed = Global::Authored(context.syntax().proof.true_qed.qualifier());
+    let (head, _) = reference(context, qed, None)?.ok_or_else(|| context.unbound_name(qed))?;
+    Ok(Term::apply(head, Vec::<Term>::new()))
 }

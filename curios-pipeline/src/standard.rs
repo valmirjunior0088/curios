@@ -467,7 +467,11 @@ impl<'a> Fold<'a> {
         entrypoint: &curios_surface::Entrypoint,
         loader: &RootSource,
         progress: P,
-        then: impl FnOnce(&[&Unit], &PreparedText, &curios_core::Entrypoint) -> T,
+        then: impl FnOnce(
+            &[&Unit],
+            &PreparedText,
+            &curios_core::Entrypoint<curios_surface::Lowered>,
+        ) -> T,
     ) -> Result<T, CompileError>
     where
         P: FnMut(Progress<'_>),

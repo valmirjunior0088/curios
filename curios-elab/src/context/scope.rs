@@ -109,7 +109,10 @@ impl<'s> Context<'s> {
 
     /// Say that the arm whose frame is being elaborated is never taken: its case is of type `case` and its scrutinee of type `scrutinee`, one family at indices that clash. The reason stands for that frame and every frame inside it, and an error raised there is reported with it: by the arm where the error propagates ([`Error::in_dead_arm`](crate::Error::in_dead_arm)), and by the record of an implicit minted there where one nothing solved is reported once the arm has closed.
     pub(crate) fn rule_out_arm(&mut self, case: Term, scrutinee: Term) -> Rc<DeadArm> {
-        let dead = Rc::new(DeadArm::Indices { case, scrutinee });
+        let dead = Rc::new(DeadArm::Indices {
+            case: case.into(),
+            scrutinee: scrutinee.into(),
+        });
         self.typing.frames.rule_out(Rc::clone(&dead));
 
         dead

@@ -21,16 +21,16 @@ pub struct InductParam<T = Term> {
     payload: Scope<Many, Telescope<Vec<T>, T>>,
 }
 
-impl InductParam {
+impl<T: Shaped> InductParam<T> {
     /// The case whose payload is `payload`, in which `params` stand for the family's parameters.
-    pub fn over(params: &[&Free], payload: Telescope<Vec<Term>>) -> Self {
+    pub fn over(params: &[&Free], payload: Telescope<Vec<T>, T>) -> Self {
         Self {
             payload: Scope::close(Many(params.len()), params, payload),
         }
     }
 
     /// The payload, under the family's parameters.
-    pub fn payload(&self) -> &Scope<Many, Telescope<Vec<Term>>> {
+    pub fn payload(&self) -> &Scope<Many, Telescope<Vec<T>, T>> {
         &self.payload
     }
 
@@ -46,7 +46,7 @@ impl InductParam {
     /// Where `rewrite` hands back a payload under another count of parameters.
     pub fn rewritten(
         &self,
-        rewrite: impl FnOnce(&Scope<Many, Telescope<Vec<Term>>>) -> Scope<Many, Telescope<Vec<Term>>>,
+        rewrite: impl FnOnce(&Scope<Many, Telescope<Vec<T>, T>>) -> Scope<Many, Telescope<Vec<T>, T>>,
     ) -> Self {
         let payload = rewrite(&self.payload);
         assert_eq!(
@@ -62,8 +62,8 @@ impl InductParam {
     pub fn try_rewritten<E>(
         &self,
         rewrite: impl FnOnce(
-            &Scope<Many, Telescope<Vec<Term>>>,
-        ) -> Result<Scope<Many, Telescope<Vec<Term>>>, E>,
+            &Scope<Many, Telescope<Vec<T>, T>>,
+        ) -> Result<Scope<Many, Telescope<Vec<T>, T>>, E>,
     ) -> Result<Self, E> {
         let payload = rewrite(&self.payload)?;
         assert_eq!(
@@ -76,7 +76,7 @@ impl InductParam {
     }
 
     /// The payload at `params`, the family's parameters as an occurrence states them.
-    pub fn open(&self, params: &[Term]) -> Telescope<Vec<Term>> {
+    pub fn open(&self, params: &[T]) -> Telescope<Vec<T>, T> {
         self.payload.open(&params.iter().collect::<Vec<_>>())
     }
 
@@ -126,11 +126,11 @@ pub struct RepeatedCase {
     pub position: usize,
 }
 
-impl TryFrom<Vec<(Atom, InductParam)>> for Constructors {
+impl<T: Shaped> TryFrom<Vec<(Atom, InductParam<T>)>> for Constructors<T> {
     type Error = RepeatedCase;
 
     /// The cases `cases` states, in its order, or the first of them whose tag a case before it has.
-    fn try_from(cases: Vec<(Atom, InductParam)>) -> Result<Self, RepeatedCase> {
+    fn try_from(cases: Vec<(Atom, InductParam<T>)>) -> Result<Self, RepeatedCase> {
         let mut positions = HashMap::with_capacity(cases.len());
         for (position, (tag, _)) in cases.iter().enumerate() {
             if positions.insert(tag.clone(), position).is_some() {
@@ -148,11 +148,11 @@ impl TryFrom<Vec<(Atom, InductParam)>> for Constructors {
     }
 }
 
-impl Constructors {
+impl<T: Shaped> Constructors<T> {
     /// These cases with each payload `rewrite` makes of it, under the tags they have.
     fn rewritten<E>(
         &self,
-        mut rewrite: impl FnMut(&InductParam) -> Result<InductParam, E>,
+        mut rewrite: impl FnMut(&InductParam<T>) -> Result<InductParam<T>, E>,
     ) -> Result<Self, E> {
         let cases = self
             .cases
@@ -180,7 +180,7 @@ impl Constructors {
     }
 
     /// The cases, in declaration order.
-    pub fn as_slice(&self) -> &[(Atom, InductParam)] {
+    pub fn as_slice(&self) -> &[(Atom, InductParam<T>)] {
         &self.cases
     }
 }
@@ -301,7 +301,7 @@ impl<T: Shaped> InductDecl<T> {
     }
 }
 
-impl InductDecl {
+impl<T: Build> InductDecl<T> {
     /// The entry of a family over `arity`, whose cases are `constructors` and which lands in `result_sort` under `universe_context`, its representation `module`'s or, where `rep_public`, everyone's: neither of its vectors computed yet.
     ///
     /// # Panics
@@ -309,9 +309,9 @@ impl InductDecl {
     /// Where a case is held under another count of parameters than `arity` states: a case reads its family's parameters and no others, which this door holds and every other keeps.
     pub fn new(
         universe_context: UniverseContext,
-        arity: Telescope<Telescope<()>>,
-        constructors: Constructors,
-        result_sort: Term,
+        arity: Telescope<Telescope<(), T>, T>,
+        constructors: Constructors<T>,
+        result_sort: T,
         module: Qualifier,
         rep_public: bool,
     ) -> Self {
@@ -329,20 +329,6 @@ impl InductDecl {
         }
     }
 
-    /// Every part of this entry, each borrowed: for a reader that classifies each part, which a part added to the entry does not compile without.
-    pub fn parts(&self) -> InductParts<'_> {
-        InductParts {
-            universe_context: &self.universe_context,
-            arity: &self.arity,
-            constructors: &self.constructors,
-            result_sort: &self.result_sort,
-            module: self.module,
-            rep_public: self.rep_public,
-            polarities: &self.polarities,
-            variances: &self.variances,
-        }
-    }
-
     /// This entry under `universe_context`.
     pub fn with_universe_context(self, universe_context: UniverseContext) -> Self {
         Self {
@@ -356,14 +342,14 @@ impl InductDecl {
     /// # Panics
     ///
     /// Where a case is held under another count of parameters than `arity` states ([`Self::new`]).
-    pub fn with_arity(self, arity: Telescope<Telescope<()>>) -> Self {
+    pub fn with_arity(self, arity: Telescope<Telescope<(), T>, T>) -> Self {
         held_under(&self.constructors, arity.len());
 
         Self { arity, ..self }
     }
 
     /// This entry with its cases `rewrite` makes of each, which keeps each one's parameters ([`InductParam::rewritten`]).
-    pub fn with_cases(self, mut rewrite: impl FnMut(&InductParam) -> InductParam) -> Self {
+    pub fn with_cases(self, mut rewrite: impl FnMut(&InductParam<T>) -> InductParam<T>) -> Self {
         let Ok(rewritten) =
             self.try_with_cases(|case| Ok::<_, std::convert::Infallible>(rewrite(case)));
 
@@ -373,7 +359,7 @@ impl InductDecl {
     /// [`Self::with_cases`] by a rewrite that can refuse.
     pub fn try_with_cases<E>(
         self,
-        rewrite: impl FnMut(&InductParam) -> Result<InductParam, E>,
+        rewrite: impl FnMut(&InductParam<T>) -> Result<InductParam<T>, E>,
     ) -> Result<Self, E> {
         let constructors = self.constructors.rewritten(rewrite)?;
         held_under(&constructors, self.arity.len());
@@ -385,7 +371,7 @@ impl InductDecl {
     }
 
     /// This entry landing in `result_sort`.
-    pub fn with_result_sort(self, result_sort: Term) -> Self {
+    pub fn with_result_sort(self, result_sort: T) -> Self {
         Self {
             result_sort,
             ..self
@@ -412,22 +398,8 @@ impl InductDecl {
         self.arity.len()
     }
 
-    /// This declaration at one assignment of the sorts it leaves to a caller: every telescope it holds read at `qualities`, its level parameters its own still, and no sort left. What the certifier judges the entry at, and what erasure registers its row at, one assignment at a time.
-    pub fn at_qualities(&self, qualities: &[Quality]) -> Self {
-        let mut universe_context = self.universe_context.clone();
-        universe_context.quality_count = 0;
-        let arity = instantiate_qualities(&self.arity, qualities);
-        let result_sort = instantiate_qualities(&self.result_sort, qualities);
-
-        self.clone()
-            .with_arity(arity)
-            .with_result_sort(result_sort)
-            .with_cases(|case| case.rewritten(|payload| instantiate_qualities(payload, qualities)))
-            .with_universe_context(universe_context)
-    }
-
     /// This family's index telescope at `params` — the domains its index targets must inhabit.
-    pub fn indices_at(&self, params: &[Term]) -> Telescope<()> {
+    pub fn indices_at(&self, params: &[T]) -> Telescope<(), T> {
         self.arity.open(&params.iter().collect::<Vec<_>>())
     }
 
@@ -459,24 +431,8 @@ impl InductDecl {
             .unwrap_or(Variance::Invariant)
     }
 
-    /// This declaration with every term hash-consed against `sharing`. See [`Definitions::shared`](crate::Definitions::shared).
-    pub fn shared(&self, sharing: &Sharing) -> Self {
-        self.traverse(&mut sharing.visit())
-    }
-
-    /// This declaration with every term it holds rebuilt by `visit`: its arity, its result sort, and each case's payload under the parameters it is held under.
-    pub fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
-        let arity = self.arity.traverse(visit);
-        let result_sort = self.result_sort.traverse(visit);
-
-        self.clone()
-            .with_arity(arity)
-            .with_result_sort(result_sort)
-            .with_cases(|case| case.rewritten(|payload| payload.traverse(visit)))
-    }
-
     /// `tag`'s payload at the given type parameters: `success` at `[Nat, Bytes]` is `(Nat) -> []`.
-    pub fn instantiate(&self, tag: &Atom, params: &[Term]) -> Option<Telescope<Vec<Term>>> {
+    pub fn instantiate(&self, tag: &Atom, params: &[T]) -> Option<Telescope<Vec<T>, T>> {
         Some(self.constructor(tag)?.open(params))
     }
 
@@ -493,11 +449,11 @@ impl InductDecl {
     }
 
     /// `case`'s whole signature, as its value constructor is declared over: the family's parameters at the arity's types, under [`Self::parameter_marks`] and the arity's labels, then the case's payload, ending in its index targets.
-    pub fn signature(&self, case: &InductParam) -> Telescope<Vec<Term>> {
+    pub fn signature(&self, case: &InductParam<T>) -> Telescope<Vec<T>, T> {
         let (params, _) = opened(&self.arity, 0);
         let variables = params
             .iter()
-            .map(|(_, binder, _, _)| Term::free_var(binder))
+            .map(|(_, binder, _, _)| T::free_var(binder))
             .collect::<Vec<_>>();
         let (payload, targets) = opened(&case.open(&variables), params.len() as u64);
         let proofs = params
@@ -519,14 +475,14 @@ impl InductDecl {
     }
 
     /// `tag`'s signature entry, or `None` if it is not a case of this inductive.
-    pub fn constructor(&self, tag: &Atom) -> Option<&InductParam> {
+    pub fn constructor(&self, tag: &Atom) -> Option<&InductParam<T>> {
         let position = self.constructors.position(tag)?;
 
         Some(&self.constructors[position].1)
     }
 
     /// Every constructor signature, in declaration order.
-    pub fn signatures(&self) -> impl Iterator<Item = &InductParam> {
+    pub fn signatures(&self) -> impl Iterator<Item = &InductParam<T>> {
         self.constructors.iter().map(|(_, param)| param)
     }
 
@@ -553,6 +509,52 @@ impl InductDecl {
     /// `tag`'s position in [`Self::constructor_order`] — the runtime tag `erase_variant` gives a value constructed with it.
     pub fn constructor_index(&self, tag: &Atom) -> Option<usize> {
         self.constructors.position(tag)
+    }
+
+    /// This declaration with every term it holds rebuilt by `visit`: its arity, its result sort, and each case's payload under the parameters it is held under.
+    pub fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
+        let arity = self.arity.traverse(visit);
+        let result_sort = self.result_sort.traverse(visit);
+
+        self.clone()
+            .with_arity(arity)
+            .with_result_sort(result_sort)
+            .with_cases(|case| case.rewritten(|payload| payload.traverse(visit)))
+    }
+}
+
+impl InductDecl {
+    /// Every part of this entry, each borrowed: for a reader that classifies each part, which a part added to the entry does not compile without.
+    pub fn parts(&self) -> InductParts<'_> {
+        InductParts {
+            universe_context: &self.universe_context,
+            arity: &self.arity,
+            constructors: &self.constructors,
+            result_sort: &self.result_sort,
+            module: self.module,
+            rep_public: self.rep_public,
+            polarities: &self.polarities,
+            variances: &self.variances,
+        }
+    }
+
+    /// This declaration at one assignment of the sorts it leaves to a caller: every telescope it holds read at `qualities`, its level parameters its own still, and no sort left. What the certifier judges the entry at, and what erasure registers its row at, one assignment at a time.
+    pub fn at_qualities(&self, qualities: &[Quality]) -> Self {
+        let mut universe_context = self.universe_context.clone();
+        universe_context.quality_count = 0;
+        let arity = instantiate_qualities(&self.arity, qualities);
+        let result_sort = instantiate_qualities(&self.result_sort, qualities);
+
+        self.clone()
+            .with_arity(arity)
+            .with_result_sort(result_sort)
+            .with_cases(|case| case.rewritten(|payload| instantiate_qualities(payload, qualities)))
+            .with_universe_context(universe_context)
+    }
+
+    /// This declaration with every term hash-consed against `sharing`. See [`Definitions::shared`](crate::Definitions::shared).
+    pub fn shared(&self, sharing: &Sharing) -> Self {
+        self.traverse(&mut sharing.visit())
     }
 }
 
@@ -639,7 +641,10 @@ impl<'d> InductInstance<'d> {
 }
 
 /// `telescope`'s entries opened at locals numbered from `from`, each keeping its hint and its written place, beside its mark and whether it binds a proof, and what the entries end in.
-fn opened<B: Bound>(telescope: &Telescope<B>, from: u64) -> (Vec<(Plicity, Free, Term, bool)>, B) {
+fn opened<T: Build, B: Bound<T>>(
+    telescope: &Telescope<B, T>,
+    from: u64,
+) -> (Vec<(Plicity, Free, T, bool)>, B) {
     let mut entries = Vec::new();
     let mut cursor = telescope.cursor();
     while let Some(Entry {
@@ -652,7 +657,7 @@ fn opened<B: Bound>(telescope: &Telescope<B>, from: u64) -> (Vec<(Plicity, Free,
             None => Free::local(index, hint),
         };
         let proof = cursor.binds_proof();
-        cursor.advance(Term::free_var(&binder));
+        cursor.advance(T::free_var(&binder));
         entries.push((mark, binder, domain, proof));
     }
     let body = cursor
@@ -675,7 +680,7 @@ pub struct InductParts<'a> {
 }
 
 /// Holds every case of `constructors` to being under `params` parameters ([`InductDecl::new`]).
-fn held_under(constructors: &Constructors, params: usize) {
+fn held_under<T: Shaped>(constructors: &Constructors<T>, params: usize) {
     assert!(
         constructors
             .iter()

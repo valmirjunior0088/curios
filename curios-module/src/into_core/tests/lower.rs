@@ -1,14 +1,15 @@
 //! Goals, `!`, a match as the matrix it is written as, its guards, and the packed runs constant atoms fold into.
 
-use {crate::into_core::test_support::*, curios_core::Build};
+use {
+    crate::into_core::test_support::*,
+    curios_core::Build,
+    curios_surface::{HoleKey, Lowered, LoweredGuard, LoweredPattern, Node, Transient},
+};
 
 #[test]
 fn a_goal_lowers_to_a_goal_under_a_key_of_its_own() {
     // A written `?` is keyed as a desugared hole is, and stays a goal, which elaboration opens to a metavariable zonk reports.
-    assert_eq!(
-        run("?"),
-        curios_core::Term::lowered_goal(curios_core::HoleKey(0))
-    );
+    assert_eq!(run("?"), Lowered::lowered_goal(HoleKey(0)));
 }
 
 #[test]
@@ -17,9 +18,9 @@ fn distinct_goals_get_distinct_keys() {
     let term = run("(?, ?)");
     assert_eq!(
         term,
-        curios_core::Term::tuple([
-            curios_core::Term::lowered_goal(curios_core::HoleKey(0)),
-            curios_core::Term::lowered_goal(curios_core::HoleKey(1)),
+        Lowered::tuple([
+            Lowered::lowered_goal(HoleKey(0)),
+            Lowered::lowered_goal(HoleKey(1)),
         ]),
     );
 }
@@ -27,22 +28,22 @@ fn distinct_goals_get_distinct_keys() {
 #[test]
 fn bang_lowers_to_the_bang_transient() {
     // A written function body is a region root: `x!` hoists to it as a `Bang` transient holding the action and the continuation over a gensym'd binder. `elaborate_bang` later replaces the node with the `/std/ops/Monad/bind` application, inserting the witness slot and implicits during core elaboration.
-    let expected = curios_core::Term::bang(
+    let expected = Lowered::bang(
         // `x` resolves to nothing, so it lowers to a binder identity that core will report as unbound — never to a global that a same-named root-level definition could satisfy.
-        curios_core::Term::var(curios_core::Var::free(curios_core::Free::local(
+        Lowered::var(curios_core::Var::free(curios_core::Free::local(
             0,
             Some("x"),
         ))),
-        curios_core::Term::func(
+        Lowered::func(
             [(
                 curios_core::Free::local(1, None),
-                curios_core::Term::lowered_hole(curios_core::HoleKey(0)),
+                Lowered::lowered_hole(HoleKey(0)),
             )],
-            curios_core::Term::var(curios_core::Var::free(curios_core::Free::local(1, None))),
+            Lowered::var(curios_core::Var::free(curios_core::Free::local(1, None))),
         ),
     );
     let function = run("() => x!");
-    let curios_core::Subterm::Func(function) = &*function else {
+    let Node::Core(curios_core::Subterm::Func(function)) = &*function else {
         panic!("expected a function");
     };
     assert_eq!(*function.telescope.terminal(), expected);
@@ -63,11 +64,11 @@ fn a_named_final_arm_lowers_as_a_row_binding_its_name() {
     // A named final arm after arms that dispatch lowers as the `_` there does, a row that takes nothing apart, binding its name: whether the name is a constructor of what the arms take apart is elaboration's to say, which reads the scrutinee's family.
     let term = run("match m | some(x) => x | rest => 0 end");
 
-    let curios_core::Subterm::Transient(curios_core::Transient::Matrix(matrix)) = &*term else {
+    let Node::Transient(Transient::Matrix(matrix)) = &*term else {
         panic!("expected a matrix at the top, got {term:?}");
     };
     let last = matrix.rows().last().expect("the match has rows");
-    assert!(matches!(last.pattern(), curios_core::Pattern::Binder));
+    assert!(matches!(last.pattern(), LoweredPattern::Binder));
     assert_eq!(last.pattern().binders(), 1);
 }
 
@@ -76,7 +77,7 @@ fn a_match_lowers_to_the_matrix_it_is_written_as() {
     // A match is handed on as its arms, each a pattern and its body as a scope over the names the pattern binds, in the order it writes them, a `_` binding none: elaboration compiles the patterns, where the scrutinee's type is known. A binder beside a concrete pattern is nothing lowering refuses. (Names need not resolve: lowering precedes name resolution.)
     let term = run("match m | some(some(x)) => x | some(_) => 0 | none() => 1 end");
 
-    let curios_core::Subterm::Transient(curios_core::Transient::Matrix(matrix)) = &*term else {
+    let Node::Transient(Transient::Matrix(matrix)) = &*term else {
         panic!("expected a matrix at the top, got {term:?}");
     };
     assert_eq!(
@@ -135,7 +136,7 @@ fn an_arm_lowers_to_a_row_for_each_alternative() {
     // Each alternative is a row of its own arm, the body lowered again under the names it binds, so each is typed apart: `x` alone, the `_` beside it binding nothing.
     let term = run("match m | left(x, _) | right(_, x) => x | none() => 0 end");
 
-    let curios_core::Subterm::Transient(curios_core::Transient::Matrix(matrix)) = &*term else {
+    let Node::Transient(Transient::Matrix(matrix)) = &*term else {
         panic!("expected a matrix at the top, got {term:?}");
     };
     assert_eq!(
@@ -172,7 +173,7 @@ fn a_guard_lowers_to_a_scope_over_the_names_written_before_it() {
     // Each guard is a scope over the names the pattern and the guards before it bind, and the body one over all of them: a bind guard adds its pattern's names for what follows it.
     let term = run("match m | some(x), x > 1, some(y) = f(x), y > x => y | _ => 0 end");
 
-    let curios_core::Subterm::Transient(curios_core::Transient::Matrix(matrix)) = &*term else {
+    let Node::Transient(Transient::Matrix(matrix)) = &*term else {
         panic!("expected a matrix at the top, got {term:?}");
     };
     let row = &matrix.arms[0].alternatives[0];
@@ -183,7 +184,7 @@ fn a_guard_lowers_to_a_scope_over_the_names_written_before_it() {
             .collect::<Vec<_>>(),
         [1, 1, 2],
     );
-    assert!(matches!(row.guards()[1], curios_core::Guard::Binds { .. }));
+    assert!(matches!(row.guards()[1], LoweredGuard::Binds { .. }));
     assert_eq!(row.binders(), 2);
 }
 
@@ -192,17 +193,14 @@ fn a_match_with_no_head_lowers_to_a_matrix_over_the_unit_value() {
     // A match with no head is the match of no columns: its head is `()`, and every row writes `_`, a wildcard, which binds nothing, its guards being all it tests.
     let term = run("match | p => a | some(x) = o => x | _ => 0 end");
 
-    let curios_core::Subterm::Transient(curios_core::Transient::Matrix(matrix)) = &*term else {
+    let Node::Transient(Transient::Matrix(matrix)) = &*term else {
         panic!("expected a matrix at the top, got {term:?}");
     };
-    assert_eq!(
-        matrix.head,
-        curios_core::Term::tuple(Vec::<curios_core::Term>::new())
-    );
+    assert_eq!(matrix.head, Lowered::tuple(Vec::<Lowered>::new()));
     assert!(
         matrix
             .rows()
-            .all(|row| matches!(row.pattern(), curios_core::Pattern::Wildcard(_)))
+            .all(|row| matches!(row.pattern(), LoweredPattern::Wildcard(_)))
     );
     assert_eq!(
         matrix

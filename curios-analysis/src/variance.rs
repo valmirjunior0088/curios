@@ -734,8 +734,7 @@ impl<D: Driver> Walk<'_, D> {
             | Subterm::Proj(_)
             | Subterm::Let(_)
             | Subterm::Foreign(_)
-            | Subterm::Intrinsic(_)
-            | Subterm::Transient(_) => self.children(&term),
+            | Subterm::Intrinsic(_) => self.children(&term),
         }
 
         // Every arm above falls through but the refusal's, which entered nothing, so the path is popped however the walk leaves it.

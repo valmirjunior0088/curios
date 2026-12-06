@@ -9,7 +9,8 @@ use {
     },
     crate::{
         Blank, CoreIntrinsic, CoreText, DecoratorField, Elements, Frame, Label, MatchPattern,
-        MatrixArm, NatLiteral, Nested, Radix, Rendered, Slot, label_terms, numeral_pattern, sub,
+        MatrixArm, NatLiteral, Nested, Numeral, Printable, Radix, Rendered, Slot, label_terms,
+        numeral_pattern, sub,
     },
     curios_common::Plicity,
     curios_core::{
@@ -21,8 +22,8 @@ use {
 };
 
 /// A match: its head and goal, then each arm.
-pub fn match_written<D: Rendered>(
-    Match { head, goal, cases }: Match,
+pub fn match_written<T: Printable, D: Rendered>(
+    Match { head, goal, cases }: Match<T>,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
     // Each part written in the order the reader meets it, the head first, so a node a part shares with a later one is named where the reader reads it.
@@ -48,8 +49,8 @@ pub fn match_written<D: Rendered>(
             .map(|(key, body)| arm(byte_pattern(*key), body.clone(), frame))
             .chain(iter::once_with(|| arm(wildcard(), default, frame)))
             .collect(),
-        Cases::Switch { keys, default } => keys
-            .numerals()
+        Cases::Switch { keys, default } => Numeral::of_keys(&keys)
+            .into_iter()
             .map(|(key, body)| arm(numeral_pattern(key), body.clone(), frame))
             .chain(iter::once_with(|| arm(wildcard(), default, frame)))
             .collect(),
@@ -82,7 +83,7 @@ pub fn match_written<D: Rendered>(
                 let (predecessor, step) = frame.open_one(cons_case);
                 vec![
                     arm(
-                        numeral_pattern(curios_core::Numeral::Natural(Natural::zero())),
+                        numeral_pattern(Numeral::Natural(Natural::zero())),
                         empty_case,
                         frame,
                     ),
@@ -176,14 +177,18 @@ fn cores<'l, D: Rendered, const N: usize>(
 }
 
 /// One arm: its pattern, then its body.
-fn arm<D: Rendered>(pattern: MatchPattern<D>, body: Term, frame: Frame<'_, D>) -> MatrixArm<D> {
+fn arm<T: Printable, D: Rendered>(
+    pattern: MatchPattern<D>,
+    body: T,
+    frame: Frame<'_, D>,
+) -> MatrixArm<D> {
     MatrixArm::of(pattern, sub(body, frame))
 }
 
 /// A family's arm: its constructor's tag over its payload's binders, each under its mark.
-fn constructor_arm<D: Rendered>(
+fn constructor_arm<T: Printable, D: Rendered>(
     tag: &str,
-    induct_arm: InductArm,
+    induct_arm: InductArm<T>,
     frame: Frame<'_, D>,
 ) -> MatrixArm<D> {
     let mut cores = induct_arm
@@ -262,7 +267,7 @@ pub fn match_read(
         [
             MatchPattern::Numeral(zero),
             MatchPattern::Successor { predecessor, step },
-        ] if matches!(&zero.value, curios_core::Numeral::Natural(zero) if zero.is_zero())
+        ] if matches!(&zero.value, Numeral::Natural(zero) if zero.is_zero())
             && step.0 == Natural::one() =>
         {
             let labels = [LabelRead::slot(predecessor)?];
@@ -337,15 +342,15 @@ pub fn match_read(
             }
             // The first key's carrier is the dispatch's, an unsigned numeral a natural's, a signed one an integer's and `#Byte(…)` a byte's, and a key of another carrier is no key of it.
             let keys = match &cases[0].0 {
-                Key::Numeral(curios_core::Numeral::Natural(_)) => {
+                Key::Numeral(Numeral::Natural(_)) => {
                     Keys::Nat(keyed_read(keyed, cases, |key| match key {
-                        Key::Numeral(curios_core::Numeral::Natural(natural)) => Some(natural),
+                        Key::Numeral(Numeral::Natural(natural)) => Some(natural),
                         _ => None,
                     })?)
                 }
-                Key::Numeral(curios_core::Numeral::Integer(_)) => {
+                Key::Numeral(Numeral::Integer(_)) => {
                     Keys::Int(keyed_read(keyed, cases, |key| match key {
-                        Key::Numeral(curios_core::Numeral::Integer(integer)) => Some(integer),
+                        Key::Numeral(Numeral::Integer(integer)) => Some(integer),
                         _ => None,
                     })?)
                 }
@@ -408,7 +413,7 @@ pub fn match_read(
 
 /// A dispatch's key as Curios/Core writes it: a numeral, a natural's or an integer's, or a byte's `#Byte(65)`.
 enum Key {
-    Numeral(curios_core::Numeral),
+    Numeral(Numeral),
     Byte(u8),
 }
 

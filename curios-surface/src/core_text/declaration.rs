@@ -11,31 +11,32 @@ use {
         value_word,
     },
     crate::{
-        CasePayloadParam, CoreHead, CoreText, DecoratorField, Frame, FuncTypeParam, Rendered,
-        Shown, Slot, TopCase, TopConcept, TopInduct, TopStruct, WordAt, member_binder, sub,
+        CasePayloadParam, CoreHead, CoreText, DecoratorField, Frame, FuncTypeParam, Printable,
+        Rendered, Shown, Slot, TopCase, TopConcept, TopInduct, TopStruct, WordAt, member_binder,
+        sub,
     },
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Atom, Bound, Build, Constructors, Cursor, Free, Global, InductDecl, InductParam, Label,
-        Polarity, StructDecl, Telescope, Term, UniverseContext, Variance,
+        Atom, Bound, Constructors, Cursor, Free, Global, InductDecl, InductParam, Label, Polarity,
+        StructDecl, Telescope, Term, UniverseContext, Variance,
     },
 };
 
 /// One binder of a declaration's telescope: its mark, its type, the variable a later type reads it by, whether the rest of its own telescope reads it, and whether it has a hint or is so read.
-pub struct DeclaredBinder {
+pub struct DeclaredBinder<T = Term> {
     pub mark: Plicity,
-    pub type_: Term,
+    pub type_: T,
     pub label: Free,
     /// The label Core keeps for the binder, which a whole write states beside its word.
     pub kept: Option<Label>,
-    pub variable: Term,
+    pub variable: T,
     pub read: bool,
     pub named: bool,
 }
 
-impl DeclaredBinder {
+impl<T: Printable> DeclaredBinder<T> {
     /// Whether this binder is read as a value: in place of a superclass edge's word, which resolution reads it by, its word.
-    fn variable_is(&self, term: &Term) -> bool {
+    fn variable_is(&self, term: &T) -> bool {
         term.mentions_free(&self.label)
     }
 
@@ -64,10 +65,10 @@ impl DeclaredBinder {
 }
 
 /// The entries of a telescope from `cursor` to its end, each opened at the variable of a word of its own.
-pub fn binders<D: Rendered, B: Bound>(
-    cursor: &mut Cursor<'_, B>,
+pub fn binders<T: Printable, D: Rendered, B: Bound<T>>(
+    cursor: &mut Cursor<'_, B, T>,
     frame: Frame<'_, D>,
-) -> Vec<DeclaredBinder> {
+) -> Vec<DeclaredBinder<T>> {
     let mut binders = Vec::new();
     while let Some(curios_core::Entry {
         mark,
@@ -80,7 +81,7 @@ pub fn binders<D: Rendered, B: Bound>(
         let label = frame.label(cursor.label());
         let read = cursor.binder_used();
         let named = hint.is_some() || read;
-        let variable = Term::free_var(&label);
+        let variable = T::free_var(&label);
         cursor.advance(variable.clone());
         binders.push(DeclaredBinder {
             mark,
@@ -113,9 +114,9 @@ fn label_of(name: &Global) -> crate::Label {
 }
 
 /// A family's form: its head, then each case; `end` is the printer's.
-pub fn family_declared<D: Rendered>(
+pub fn family_declared<T: Printable, D: Rendered>(
     name: &Global,
-    entry: &InductDecl,
+    entry: &InductDecl<T>,
     frame: Frame<'_, D>,
 ) -> TopInduct<D> {
     let mut cursor = entry.arity().cursor();
@@ -177,13 +178,13 @@ pub fn family_declared<D: Rendered>(
 }
 
 /// Whether a case whose payload, at the family's parameters, is `payload` reads the family's parameter `param`.
-fn reads(payload: &Telescope<Vec<Term>>, param: &DeclaredBinder) -> bool {
+fn reads<T: Printable>(payload: &Telescope<Vec<T>, T>, param: &DeclaredBinder<T>) -> bool {
     let mut cursor = payload.cursor();
     while let Some(curios_core::Entry { domain: type_, .. }) = cursor.entry() {
         if param.variable_is(&type_) {
             return true;
         }
-        cursor.advance(Term::free_var(&Free::local(u64::MAX, None)));
+        cursor.advance(T::free_var(&Free::local(u64::MAX, None)));
     }
 
     cursor
@@ -192,9 +193,9 @@ fn reads(payload: &Telescope<Vec<Term>>, param: &DeclaredBinder) -> bool {
 }
 
 /// A case: its tag over its payload, read at its family's parameters, then its targets where its family has indices.
-fn case_written<D: Rendered>(
+fn case_written<T: Printable, D: Rendered>(
     tag: &Atom,
-    payload: &Telescope<Vec<Term>>,
+    payload: &Telescope<Vec<T>, T>,
     indexed: bool,
     frame: Frame<'_, D>,
 ) -> TopCase<D> {
@@ -273,7 +274,10 @@ impl<D: Rendered> RecordWritten<D> {
 }
 
 /// A record's form.
-pub fn record_declared<D: Rendered>(record: &StructDecl, frame: Frame<'_, D>) -> RecordWritten<D> {
+pub fn record_declared<T: Printable, D: Rendered>(
+    record: &StructDecl<T>,
+    frame: Frame<'_, D>,
+) -> RecordWritten<D> {
     let mut cursor = record.arity.cursor();
     let params = binders(&mut cursor, frame);
     let fields = cursor

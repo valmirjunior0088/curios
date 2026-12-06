@@ -118,7 +118,7 @@ fn glob_does_not_import_subtree_private_bindings() {
     assert!(
         matches!(
             &**body,
-            curios_core::Subterm::Var(var)
+            curios_surface::Node::Core(curios_core::Subterm::Var(var))
                 if var.as_free().is_some_and(|local| local.hint() == Some("helper"))
         ),
         "the glob leaked a private binding: {body:?}"

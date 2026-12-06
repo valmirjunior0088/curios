@@ -5,9 +5,9 @@ use {
     crate::*,
     curios_analysis::test_support::*,
     curios_core::{
-        Build, CalleeId, Free, Intrinsic, Mention, MetavarId, Nat, NumLit, Term, WitnessOrigin,
-        WitnessRole,
+        Build, CalleeId, Free, Intrinsic, Mention, MetavarId, Nat, Term, WitnessOrigin, WitnessRole,
     },
+    curios_surface::{Lowered, LoweredNumLit, embed},
     std::collections::BTreeSet,
 };
 
@@ -42,11 +42,11 @@ fn park_on(context: &mut Context, ids: &[usize]) {
     let (placeholder, _) = context.fresh_placeholder(expected.clone(), None);
     context.park(
         ParkedWork::Checking {
-            term: literal.clone(),
+            term: embed(&literal),
             expected: Expectation::own(expected),
             placeholder,
         },
-        literal,
+        embed(&literal),
     );
 }
 
@@ -213,26 +213,26 @@ fn a_parked_check_states_what_waits_for_its_choice() {
     let binder = Free::local(0, None);
     let lambda = Term::func([(binder, Term::type_ground())], Term::free_var(&binder));
     let shape = Term::tuple(vec![number.clone()]);
-    let numeral = Term::num_lit_char('a');
+    let numeral = Lowered::num_lit_char('a');
 
     assert!(matches!(
-        Waiting::of(&shape),
-        Some(Waiting::Shape(tuple)) if tuple.fields == [number.clone()]
+        Waiting::of(&embed(&shape)),
+        Some(Waiting::Shape(tuple)) if tuple.fields == [embed(&number)]
     ));
     assert!(matches!(
         Waiting::of(&numeral),
-        Some(Waiting::Numeral(NumLit::Character('a')))
+        Some(Waiting::Numeral(LoweredNumLit::Character('a')))
     ));
     assert!(matches!(
-        Waiting::of(&lambda),
+        Waiting::of(&embed(&lambda)),
         Some(Waiting::Lambda(func)) if func.telescope.len() == 1
     ));
     assert!(
-        Waiting::of(&Term::tuple(Vec::<Term>::new())).is_none(),
+        Waiting::of(&embed(&Term::tuple(Vec::<Term>::new()))).is_none(),
         "an empty tuple is its own type's"
     );
     assert!(
-        Waiting::of(&number).is_none(),
+        Waiting::of(&embed(&number)).is_none(),
         "a realized number is no literal"
     );
 }
@@ -249,7 +249,7 @@ fn a_witness_goal_is_awaited_as_its_slot_is() {
                 goal: Term::type_ground(),
                 provenance: premise(),
             },
-            Term::type_ground(),
+            embed(&Term::type_ground()),
         );
     };
     pose(&mut context, 0);

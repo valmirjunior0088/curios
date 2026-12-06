@@ -5,9 +5,10 @@ use {
     crate::*,
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Build, Free, Struct, StructDecl, StructEntry, StructType, Subterm, Telescope, Term,
-        UniverseContext, Universes,
+        Build, Free, Struct, StructDecl, StructType, Subterm, Telescope, Term, UniverseContext,
+        Universes,
     },
+    curios_surface::{Lowered, StructEntry, embed},
 };
 
 // A structure of the fields `{ @n : Nat, x : Nat }` — a hidden field ahead of a plain one, the least telescope a written position is counted over. A concept's edge ahead of its first method is the same shape.
@@ -49,15 +50,15 @@ fn a_written_position_counts_the_plain_fields() {
     let marked = register_marked(&mut context);
     let value = context.fresh(Some("v"));
     context.assume(&value, &marked);
-    let written = |position| Term::proj_position(Term::free_var(&value), position);
+    let written = |position| Lowered::proj_position(Lowered::free_var(&value), position);
     let slot = |index| Term::proj_struct(Term::free_var(&value), nominal("Marked"), index);
 
     let (elaborated, type_) = elaborate(&mut context, &written(0), Mode::Infer).unwrap();
     assert_eq!((&elaborated, &type_), (&slot(1), &nat()));
-    let (again, _) = elaborate(&mut context, &elaborated, Mode::Infer).unwrap();
+    let (again, _) = elaborate(&mut context, &embed(&elaborated), Mode::Infer).unwrap();
     assert_eq!(again, slot(1));
 
-    let labelled = Term::proj_label(Term::free_var(&value), "n");
+    let labelled = Lowered::proj_label(Lowered::free_var(&value), "n");
     let (elaborated, _) = elaborate(&mut context, &labelled, Mode::Infer).unwrap();
     assert_eq!(elaborated, slot(0));
 
@@ -77,23 +78,23 @@ fn a_slot_is_read_off_a_value_of_what_it_names() {
     context.assume(&value, &marked);
 
     let own = Term::proj_struct(Term::free_var(&value), nominal("Marked"), 1);
-    let (elaborated, _) = elaborate(&mut context, &own, Mode::Infer).unwrap();
+    let (elaborated, _) = elaborate(&mut context, &embed(&own), Mode::Infer).unwrap();
     assert_eq!(elaborated, own);
 
     let tuples = Term::proj(Term::free_var(&value), 1);
     assert!(matches!(
-        elaborate(&mut context, &tuples, Mode::Infer),
+        elaborate(&mut context, &embed(&tuples), Mode::Infer),
         Err(Error::NotASlotOf { named: None, .. })
     ));
     let another = Term::proj_struct(Term::free_var(&value), nominal("Other"), 1);
     assert!(matches!(
-        elaborate(&mut context, &another, Mode::Infer),
+        elaborate(&mut context, &embed(&another), Mode::Infer),
         Err(Error::NotASlotOf { named: Some(named), .. }) if named == nominal("Other")
     ));
     let off_a_tuple =
         Term::proj_struct(Term::tuple([nat_lit(3), nat_lit(5)]), nominal("Marked"), 1);
     assert!(matches!(
-        elaborate(&mut context, &off_a_tuple, Mode::Infer),
+        elaborate(&mut context, &embed(&off_a_tuple), Mode::Infer),
         Err(Error::NotASlotOf { named: Some(named), .. }) if named == nominal("Marked")
     ));
 }
@@ -109,20 +110,15 @@ fn a_structure_value_in_normal_form_is_elaborated_again_unchanged() {
         [nat_lit(3), nat_lit(5)],
     );
 
-    let (elaborated, type_) = elaborate(&mut context, &whole, Mode::Infer).unwrap();
+    let (elaborated, type_) = elaborate(&mut context, &embed(&whole), Mode::Infer).unwrap();
     assert_eq!((&elaborated, &type_), (&whole, &marked));
-    let (again, _) = elaborate(&mut context, &elaborated, Mode::Infer).unwrap();
+    let (again, _) = elaborate(&mut context, &embed(&elaborated), Mode::Infer).unwrap();
     assert_eq!(again, whole);
 
-    let positional = Term::struct_written(
-        nominal("Marked"),
-        Vec::<Term>::new(),
-        None,
-        [
-            (StructEntry::Field(None), nat_lit(3)),
-            (StructEntry::Field(None), nat_lit(5)),
-        ],
-    );
+    let positional = marked_literal([
+        (StructEntry::Field(None), nat_lit(3)),
+        (StructEntry::Field(None), nat_lit(5)),
+    ]);
     assert!(matches!(
         elaborate(&mut context, &positional, Mode::Infer),
         Err(Error::WrongNumberOfFields {
@@ -134,17 +130,22 @@ fn a_structure_value_in_normal_form_is_elaborated_again_unchanged() {
 }
 
 // `Marked { <entries> }`, as lowering hands a written literal over.
-fn marked_literal<const N: usize>(entries: [(StructEntry, Term); N]) -> Term {
-    Term::struct_written(nominal("Marked"), Vec::<Term>::new(), None, entries)
+fn marked_literal<const N: usize>(entries: [(StructEntry, Term); N]) -> Lowered {
+    Lowered::struct_written(
+        nominal("Marked"),
+        Vec::<Lowered>::new(),
+        None,
+        entries.map(|(entry, value)| (entry, embed(&value))),
+    )
 }
 
 // `Marked { ..base, <entries> }`, as lowering hands a written literal with a spread over.
-fn spread_literal<const N: usize>(base: &Free, entries: [(StructEntry, Term); N]) -> Term {
-    Term::struct_written(
+fn spread_literal<const N: usize>(base: &Free, entries: [(StructEntry, Term); N]) -> Lowered {
+    Lowered::struct_written(
         nominal("Marked"),
-        Vec::<Term>::new(),
-        Some(Term::free_var(base)),
-        entries,
+        Vec::<Lowered>::new(),
+        Some(Lowered::free_var(base)),
+        entries.map(|(entry, value)| (entry, embed(&value))),
     )
 }
 

@@ -3,8 +3,9 @@ mod tests;
 
 use {
     super::{
-        Field, Polarity, Quality, Telescope, Term, Traverse, UniverseContext, UniverseError,
-        Universes, Variance, Visitor, instantiate_qualities, instantiate_universes, open_field,
+        Field, Polarity, Quality, Shaped, Telescope, Term, Traverse, UniverseContext,
+        UniverseError, Universes, Variance, Visitor, instantiate_qualities, instantiate_universes,
+        open_field,
     },
     crate::Sharing,
     curios_common::Qualifier,
@@ -33,24 +34,14 @@ pub struct StructDecl<T = Term> {
     pub variances: Vec<Variance>,
 }
 
-impl StructDecl {
+impl<T: Shaped> StructDecl<T> {
     /// How many of this declaration's binders are uniform parameters.
     pub fn param_count(&self) -> usize {
         self.arity.len()
     }
 
-    /// [`InductDecl::at_qualities`](super::InductDecl::at_qualities) for a `struct` registry entry.
-    pub fn at_qualities(&self, qualities: &[Quality]) -> Self {
-        let mut at = self.clone();
-        at.arity = instantiate_qualities(&at.arity, qualities);
-        at.result_sort = instantiate_qualities(&at.result_sort, qualities);
-        at.universe_context.quality_count = 0;
-
-        at
-    }
-
     /// This structure's field telescope, still under its parameter binders. Use [`StructDecl::fields_at`] to read it at known parameters.
-    pub fn fields(&self) -> &Telescope<()> {
+    pub fn fields(&self) -> &Telescope<(), T> {
         let mut telescope = &self.arity;
         loop {
             match telescope {
@@ -78,13 +69,13 @@ impl StructDecl {
             .unwrap_or(Variance::Invariant)
     }
 
-    /// This declaration with every term hash-consed against `sharing`. See [`Definitions::shared`](crate::Definitions::shared).
-    pub fn shared(&self, sharing: &Sharing) -> Self {
-        self.traverse(&mut sharing.visit())
+    /// This structure's field telescope at known parameters: `fields_at([Nat, Bytes])` for `Pair` is `(fst : Nat, snd : Bytes)`. The fields are the arity's terminal, so this opens it rather than peeling a repeated prefix.
+    pub fn fields_at(&self, params: &[T]) -> Telescope<(), T> {
+        self.arity.open(&params.iter().collect::<Vec<_>>())
     }
 
     /// This declaration with every term it holds rebuilt by `visit`: its arity, which its fields end, and its result sort.
-    pub fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
+    pub fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
         Self {
             universe_context: self.universe_context.clone(),
             arity: self.arity.traverse(visit),
@@ -95,10 +86,22 @@ impl StructDecl {
             variances: self.variances.clone(),
         }
     }
+}
 
-    /// This structure's field telescope at known parameters: `fields_at([Nat, Bytes])` for `Pair` is `(fst : Nat, snd : Bytes)`. The fields are the arity's terminal, so this opens it rather than peeling a repeated prefix.
-    pub fn fields_at(&self, params: &[Term]) -> Telescope<()> {
-        self.arity.open(&params.iter().collect::<Vec<_>>())
+impl StructDecl {
+    /// [`InductDecl::at_qualities`](super::InductDecl::at_qualities) for a `struct` registry entry.
+    pub fn at_qualities(&self, qualities: &[Quality]) -> Self {
+        let mut at = self.clone();
+        at.arity = instantiate_qualities(&at.arity, qualities);
+        at.result_sort = instantiate_qualities(&at.result_sort, qualities);
+        at.universe_context.quality_count = 0;
+
+        at
+    }
+
+    /// This declaration with every term hash-consed against `sharing`. See [`Definitions::shared`](crate::Definitions::shared).
+    pub fn shared(&self, sharing: &Sharing) -> Self {
+        self.traverse(&mut sharing.visit())
     }
 
     /// This declaration at `universes`, read a facet at a time.

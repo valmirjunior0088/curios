@@ -3,8 +3,8 @@
 //! Terms, not strings: the report is spelled where it is displayed, for the reader the bound's own spelling is for, so a fact reads as the author would write it.
 
 use {
-    super::{Facts, Origin, Rational, respelled},
-    crate::{Context, reduce_with},
+    super::{Facts, Origin, Rational, Respelling},
+    crate::{Context, Reported, reduce_with},
     curios_algebra::Monomial,
     curios_core::{Build, Free, Intrinsic, LinearViews, Nat, Subterm, Term},
     curios_num::{Integer, Natural},
@@ -14,9 +14,9 @@ use {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Refusal {
     /// The facts it considered, each spelled as the comparison it states, beside where it came from. That a natural is at least zero, and what an operation defines, are left out: they hold of every program, and naming them buries the facts a reader can act on.
-    considered: Vec<(Origin, Term)>,
+    considered: Vec<(Origin, Reported)>,
     /// The propositions in scope it could not read that may bear on the bound: each stating a decision the view does not open, and each it does not read at all that mentions a local the bound does.
-    unread: Vec<(Origin, Term)>,
+    unread: Vec<(Origin, Reported)>,
     /// What the search concluded.
     conclusion: Conclusion,
     /// Whether the bound was an empty proposition, which only a contradiction among the facts proves: a counterexample then shows them all holding, not a goal failing.
@@ -24,9 +24,9 @@ pub struct Refusal {
     /// Whether the counterexample is one no program takes (`refuted`): a report then states it, with the heading above it, as what the search found, each atom read as a number of its own.
     refuted: bool,
     /// Of a bound that is a conjunction, the conjunct the rest of the refusal is about: the first one not proved, at the depth its conjunction nests it.
-    conjunct: Option<Term>,
+    conjunct: Option<Box<Reported>>,
     /// The decision the bound asks for, as the bound spells it, where it is one: what a guard that decides the bound writes.
-    goal: Option<Term>,
+    goal: Option<Box<Reported>>,
 }
 
 /// The search's conclusion, as the report states it.
@@ -36,7 +36,7 @@ pub enum Conclusion {
     #[default]
     Unsearched,
     /// Every atom a value that satisfies the facts and falsifies the goal, written as an integer or a fraction: empty where the search read no atom, as a case no fact speaks of.
-    Counterexample(Vec<(Term, String)>),
+    Counterexample(Vec<(Reported, String)>),
     /// Values that satisfy the facts and falsify the goal, over an unknown that is a product: the search reads a product as an unknown of its own, and a value it gives one may be no product of its factors', so it decided nothing and names no value.
     Undecided,
     /// The search ran out of its cap, a count of derived rows.
@@ -46,7 +46,7 @@ pub enum Conclusion {
     /// A certificate was found and its proof did not check: the procedure's mistake, reported as the refusal it has to be.
     Rejected,
     /// The bound is an equation at a type where no laws of its `==` resolve to prove it by: the laws it wants.
-    Lawless(Term),
+    Lawless(Reported),
 }
 
 /// How a search ended, before it is spelled for the report.
@@ -58,11 +58,11 @@ pub enum SearchOutcome {
 }
 
 impl Refusal {
-    pub fn considered(&self) -> &[(Origin, Term)] {
+    pub fn considered(&self) -> &[(Origin, Reported)] {
         &self.considered
     }
 
-    pub fn unread(&self) -> &[(Origin, Term)] {
+    pub fn unread(&self) -> &[(Origin, Reported)] {
         &self.unread
     }
 
@@ -78,17 +78,17 @@ impl Refusal {
         self.refuted
     }
 
-    pub fn conjunct(&self) -> Option<&Term> {
-        self.conjunct.as_ref()
+    pub fn conjunct(&self) -> Option<&Reported> {
+        self.conjunct.as_deref()
     }
 
-    pub fn goal(&self) -> Option<&Term> {
-        self.goal.as_ref()
+    pub fn goal(&self) -> Option<&Reported> {
+        self.goal.as_deref()
     }
 
     /// This refusal, of a bound that asks for the decision `goal`.
     pub(super) fn of_goal(mut self, goal: Option<Term>) -> Self {
-        self.goal = goal;
+        self.goal = goal.map(|goal| Box::new(goal.into()));
         self
     }
 
@@ -111,19 +111,20 @@ impl Refusal {
     /// A refusal of an equation whose decision proves nothing, no witness resolving at `wanted`, the laws of its `==`.
     pub(super) fn lawless(wanted: Term) -> Self {
         Refusal {
-            conclusion: Conclusion::Lawless(wanted),
+            conclusion: Conclusion::Lawless(wanted.into()),
             ..Refusal::default()
         }
     }
 
     /// This refusal, of the conjunct `conjunct`, as the refusal of a conjunction holding it: a conjunct it already names, nested deeper, is kept.
     pub(super) fn of_conjunct(mut self, conjunct: &Term) -> Self {
-        self.conjunct.get_or_insert_with(|| conjunct.clone());
+        self.conjunct
+            .get_or_insert_with(|| Box::new(conjunct.clone().into()));
         self
     }
 
     /// Every term the refusal spells, for the reader's spelling to cover.
-    pub fn terms(&self) -> impl Iterator<Item = &Term> {
+    pub fn terms(&self) -> impl Iterator<Item = &Reported> {
         let values = match &self.conclusion {
             Conclusion::Counterexample(assignment) => assignment.as_slice(),
             _ => &[],
@@ -138,12 +139,12 @@ impl Refusal {
             .flat_map(|(from, statement)| from.named().into_iter().chain([statement]))
             .chain(values.iter().map(|(atom, _)| atom))
             .chain(wanted)
-            .chain(&self.conjunct)
-            .chain(&self.goal)
+            .chain(self.conjunct.as_deref())
+            .chain(self.goal.as_deref())
     }
 
     /// [`Refusal::terms`], each to be written over.
-    pub fn terms_mut(&mut self) -> impl Iterator<Item = &mut Term> {
+    pub fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
         let Self {
             considered,
             unread,
@@ -152,7 +153,8 @@ impl Refusal {
             goal,
             ..
         } = self;
-        let (values, wanted): (&mut [(Term, String)], Option<&mut Term>) = match conclusion {
+        let (values, wanted): (&mut [(Reported, String)], Option<&mut Reported>) = match conclusion
+        {
             Conclusion::Counterexample(assignment) => (assignment.as_mut_slice(), None),
             Conclusion::Lawless(wanted) => (&mut [], Some(wanted)),
             _ => (&mut [], None),
@@ -163,20 +165,21 @@ impl Refusal {
             .flat_map(|(from, statement)| from.named_mut().into_iter().chain([statement]))
             .chain(values.iter_mut().map(|(atom, _)| atom))
             .chain(wanted)
-            .chain(conjunct)
-            .chain(goal)
+            .chain(conjunct.as_deref_mut())
+            .chain(goal.as_deref_mut())
     }
 
-    /// The refusal with its counterexample's atoms written through `spelled`, each reduct as the operand stated beside it, in one pass ([`respelled`]): an outer reduct is replaced before one inside it, whichever reading found either.
+    /// The refusal with its counterexample's atoms written through `spelled`, each reduct as the operand stated beside it, in one pass ([`Respelling`]): an outer reduct is replaced before one inside it, whichever reading found either.
     pub(super) fn respelled(self, spelled: &[(Term, Term)]) -> Self {
-        self.rewritten(|atom| respelled(spelled, atom))
+        let respelling = Respelling::of(spelled);
+        self.rewritten(|atom| respelling.write(atom))
     }
 
     /// The refusal with each of its counterexample's atoms as `write` writes it.
     pub(super) fn rewritten(mut self, mut write: impl FnMut(&Term) -> Term) -> Self {
         if let Conclusion::Counterexample(values) = &mut self.conclusion {
             for (atom, _) in values {
-                *atom = write(atom);
+                atom.rewrite(&mut write);
             }
         }
         self
@@ -202,7 +205,13 @@ impl Refusal {
         };
         Refusal {
             considered,
-            unread: facts.unread().iter().cloned().chain(passed).collect(),
+            unread: facts
+                .unread()
+                .iter()
+                .cloned()
+                .chain(passed)
+                .map(|(from, statement)| (from, statement.into()))
+                .collect(),
             conclusion: outcome,
             absurd,
             refuted,
@@ -213,9 +222,9 @@ impl Refusal {
 }
 
 /// The facts of `facts` a report names, each with where it came from: those a reader can act on, and a disequality's two cases, each once.
-pub(super) fn considered(facts: &Facts) -> Vec<(Origin, Term)> {
+pub(super) fn considered(facts: &Facts) -> Vec<(Origin, Reported)> {
     // A fact two hypotheses state as one, as a structure update's base and the term it stands for do, is listed once.
-    let mut considered: Vec<(Origin, Term)> = Vec::new();
+    let mut considered: Vec<(Origin, Reported)> = Vec::new();
     // A disequality read as the two cases its sides' order makes is a fact of neither alone, and is named with the scope's.
     let cases = facts
         .splits()
@@ -227,7 +236,7 @@ pub(super) fn considered(facts: &Facts) -> Vec<(Origin, Term)> {
         .iter()
         .filter(|fact| fact.origin.is_reported());
     for fact in scope.chain(cases) {
-        let stated = (fact.origin.clone(), fact.stated.clone());
+        let stated = (fact.origin.clone(), Reported::from(fact.stated.clone()));
         if !considered.contains(&stated) {
             considered.push(stated);
         }
@@ -243,14 +252,14 @@ pub(super) fn considered(facts: &Facts) -> Vec<(Origin, Term)> {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Answer {
     /// The bound holds, by reduction or from the facts in scope, which are named as a refusal names those it considered.
-    Follows(Vec<(Origin, Term)>),
+    Follows(Vec<(Origin, Reported)>),
     /// It does not, and why.
     Refused(Refusal),
 }
 
 impl Answer {
     /// Every term the answer spells, for the reader's spelling to cover.
-    pub fn terms(&self) -> impl Iterator<Item = &Term> {
+    pub fn terms(&self) -> impl Iterator<Item = &Reported> {
         let (facts, refusal) = match self {
             Answer::Follows(facts) => (facts.as_slice(), None),
             Answer::Refused(refusal) => (&[][..], Some(refusal)),
@@ -262,8 +271,8 @@ impl Answer {
     }
 
     /// [`Answer::terms`], each to be written over.
-    pub fn terms_mut(&mut self) -> impl Iterator<Item = &mut Term> {
-        let (facts, refusal): (&mut [(Origin, Term)], _) = match self {
+    pub fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
+        let (facts, refusal): (&mut [(Origin, Reported)], _) = match self {
             Answer::Follows(facts) => (facts.as_mut_slice(), None),
             Answer::Refused(refusal) => (&mut [][..], Some(refusal)),
         };
@@ -308,7 +317,7 @@ fn counterexample(
         values
             .iter()
             .filter(|(atom, _)| !held(atom))
-            .cloned()
+            .map(|(atom, value)| (atom.clone().into(), value.clone()))
             .collect(),
     )
 }

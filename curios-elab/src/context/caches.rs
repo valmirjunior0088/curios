@@ -28,6 +28,7 @@ use {
         UniverseMetaId, UniverseParam, Universes, instantiate_universes, lasting,
         rewrite_universe_qualities, substitute_universe_metas,
     },
+    curios_surface::Lowered,
     std::{
         cell::RefCell,
         collections::{HashMap, HashSet},
@@ -40,7 +41,7 @@ use {
 /// Key of one memoized `elaborate` call: the lowered term, the `Check` expected type (`None` for `Infer`), whether an island's representation-privacy checks were live, and whether reduction was plain. Validity under suppressed privacy is directional — an entry that passed strict checks would be valid under suppression, but not the reverse — so checked and suppressed runs each answer only their own partition. A run under plain reduction, which asks the elaborator's conversion nothing (`Context::plainly`), refuses what a judgment's run accepts by a fold or an equation its conversion decided, so a plain run and a judgment's each answer only their own partition as well.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct ElaborationKey {
-    term: Term,
+    term: Lowered,
     expected: Option<Term>,
     privacy_checked: bool,
     plain: bool,
@@ -48,7 +49,12 @@ struct ElaborationKey {
 
 impl ElaborationKey {
     /// The key of one `elaborate` call as its table holds it, told apart from another by its hash before either term is compared.
-    fn of(term: &Term, expected: Option<&Term>, privacy_checked: bool, plain: bool) -> Keyed<Self> {
+    fn of(
+        term: &Lowered,
+        expected: Option<&Term>,
+        privacy_checked: bool,
+        plain: bool,
+    ) -> Keyed<Self> {
         Keyed::new(Self {
             term: term.clone(),
             expected: expected.cloned(),
@@ -670,7 +676,7 @@ impl Caches {
 
     pub fn elaboration_get(
         &self,
-        term: &Term,
+        term: &Lowered,
         expected: Option<&Term>,
         privacy_checked: bool,
         plain: bool,
@@ -682,7 +688,7 @@ impl Caches {
 
     pub fn elaboration_insert(
         &mut self,
-        term: &Term,
+        term: &Lowered,
         expected: Option<&Term>,
         privacy_checked: bool,
         plain: bool,
@@ -711,7 +717,7 @@ impl Caches {
 
     pub fn oracle_get(
         &self,
-        term: &Term,
+        term: &Lowered,
         expected: Option<&Term>,
         privacy_checked: bool,
         plain: bool,
@@ -724,7 +730,7 @@ impl Caches {
 
     pub fn oracle_insert(
         &mut self,
-        term: &Term,
+        term: &Lowered,
         expected: Option<&Term>,
         privacy_checked: bool,
         plain: bool,

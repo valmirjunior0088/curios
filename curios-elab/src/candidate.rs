@@ -14,6 +14,7 @@ use {
     },
     curios_common::{Blob, Candidates, Digest, Facet},
     curios_core::{Declarations, Declared, Definitions, Global, Item, ItemRun, Places},
+    curios_surface::Lowered,
     std::{cell::RefCell, collections::HashMap, rc::Rc},
 };
 
@@ -28,7 +29,7 @@ pub fn declaration_input(items: impl IntoIterator<Item = Digest>) -> Digest {
 }
 
 /// The digest of the lowered item at `position` of `lowered`, as a cabinet keeps it: the blob it was read from, where it was, and its archive otherwise.
-pub fn lowered_digest(lowered: &Definitions, position: usize) -> Result<Digest, String> {
+pub fn lowered_digest(lowered: &Definitions<Lowered>, position: usize) -> Result<Digest, String> {
     match lowered.items.part(position) {
         Some(stored) => Ok(stored.digest),
         None => curios_archive::to_bytes(&lowered.items[position]).map(|bytes| Digest::of(&bytes)),
@@ -37,7 +38,7 @@ pub fn lowered_digest(lowered: &Definitions, position: usize) -> Result<Digest, 
 
 /// What a filing completes a unit's elaboration records with: its lowered module and the declarations its items make, the digest of each lowered item and of each elaborated one by its place, its elaborated module with where it holds each name, and its traces.
 pub struct Candidating<'a> {
-    lowered: &'a Definitions,
+    lowered: &'a Definitions<Lowered>,
     declarations: &'a Declarations,
     /// The digest of each lowered item, by its place.
     inputs: HashMap<usize, Digest>,
@@ -53,7 +54,7 @@ pub struct Candidating<'a> {
 impl<'a> Candidating<'a> {
     /// What a filing completes the records of the unit lowered to `lowered`, whose items make `declarations` and digest to `inputs`, and elaborated to `module`, held where `places` says, whose items are named `items`, and whose declarations asked `traces`: `inputs` and `items` each by the place of its item.
     pub fn new(
-        lowered: &'a Definitions,
+        lowered: &'a Definitions<Lowered>,
         declarations: &'a Declarations,
         inputs: impl IntoIterator<Item = (usize, Digest)>,
         definitions: &'a Definitions,

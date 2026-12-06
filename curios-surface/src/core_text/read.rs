@@ -15,7 +15,7 @@ use {
     },
     crate::{
         Apply, Binder, Blank, CoreForm, CoreText, CoreValue, Decorated, DecoratorField, FormScope,
-        Literal, NumLit, Operand, Slot, Subterm, Term, TupleType,
+        Literal, NumLit, Numeral, Operand, Slot, Subterm, Term, TupleType,
     },
     curios_abi::ForeignFunction,
     curios_common::{Plicity, Qualifier, Span, recurse},
@@ -500,7 +500,7 @@ pub fn value_number(value: &CoreValue) -> Result<u64, ReadError> {
 pub fn term_number(term: &Term<CoreText>) -> Option<u64> {
     match term.as_subterm() {
         Subterm::NumLit(NumLit {
-            value: curios_core::Numeral::Natural(natural),
+            value: Numeral::Natural(natural),
             ..
         }) => u64::try_from(natural).ok(),
         _ => None,
@@ -657,7 +657,7 @@ fn form_read(
         }
         Subterm::Literal(Literal::Bytes(segments)) => packed_read(segments),
         Subterm::NumLit(NumLit {
-            value: curios_core::Numeral::Natural(natural),
+            value: Numeral::Natural(natural),
             ..
         }) => Ok(curios_core::Term::intrinsic(Intrinsic::Nat(Nat::new(
             natural.clone(),
@@ -681,7 +681,7 @@ fn form_read(
         Subterm::Match(elimination) => match_read(elimination, fields, reader),
         Subterm::Let(block) => let_read(block, reader),
         Subterm::NumLit(NumLit {
-            value: curios_core::Numeral::Integer(integer),
+            value: Numeral::Integer(integer),
             ..
         }) => Ok(curios_core::Term::intrinsic(Intrinsic::Int(
             integer.clone(),

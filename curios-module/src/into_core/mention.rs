@@ -17,7 +17,7 @@ use {
     super::{Head, Headed, outside_files},
     crate::PreparedText,
     curios_common::{Qualifier, Source, Span},
-    curios_surface::Mints,
+    curios_surface::{Lowered, Method, Mints, Node, Transient},
     std::{
         cmp::Reverse,
         collections::{BTreeSet, HashSet},
@@ -49,7 +49,7 @@ pub struct Brought {
 pub struct Text<'a> {
     unit: &'a PreparedText,
     /// The term the program closes with, where this is its text.
-    entry: Option<&'a curios_core::Entrypoint>,
+    entry: Option<&'a curios_core::Entrypoint<Lowered>>,
     key: (curios_core::Anchor, u32),
     span: Span,
     /// The definitions whose names are written in it, each with where, in the order they are written.
@@ -62,7 +62,7 @@ impl PreparedText {
     /// **Read off the declarations written in those sources**, and no other's: each file `lies` holds of gives its module's body and the ones its text writes inline, by its heads, and a module no file backs — a program's own, or one supplied as a tree — gives its body wherever it is asked, its texts then held to `lies` one by one. Each body's declarations are found by the body (`Bodies`), each one's labels by the names its items declare.
     pub fn texts<'a>(
         &'a self,
-        entry: Option<&'a curios_core::Entrypoint>,
+        entry: Option<&'a curios_core::Entrypoint<Lowered>>,
         lies: impl Fn(&Source) -> bool,
     ) -> Vec<Text<'a>> {
         curios_tracing::profile!("texts");
@@ -350,25 +350,16 @@ impl Text<'_> {
     }
 
     /// Hand `met` every lowered node written in this text with the extent it was written at, read off the lowered items of the declaration written here or the term a program closes with. A node is walked once however many terms share it, and met at each occurrence: an occurrence holds the place, and the node what stands under it.
-    fn each_placed(&self, mut met: impl FnMut(&curios_core::Term, curios_core::Extent)) {
+    fn each_placed(&self, mut met: impl FnMut(&Lowered, curios_core::Extent)) {
         let mut walked = HashSet::new();
-        let mut read = |term: &curios_core::Term| {
-            term.walk(
-                &mut walked,
-                |walked, node| {
-                    if let Some(extent) = node.extent()
-                        && (extent.anchor, extent.stamp) == self.key
-                    {
-                        met(node, extent);
-                    }
-
-                    match walked.insert(node.identity()) {
-                        true => curios_core::Enter::Descend,
-                        false => curios_core::Enter::Skip(()),
-                    }
-                },
-                |_, _, _| (),
-            );
+        let mut read = |term: &Lowered| {
+            term.each_occurrence(&mut walked, &mut |node| {
+                if let Some(extent) = node.extent()
+                    && (extent.anchor, extent.stamp) == self.key
+                {
+                    met(node, extent);
+                }
+            });
         };
         match self.key.0.anchored() {
             curios_core::Anchored::Entry => self.entry.iter().for_each(|entry| read(&entry.body)),
@@ -459,16 +450,15 @@ impl Text<'_> {
 }
 
 /// The name `node` writes: a declaration's, or a method's path, its concept's extended by the field's label.
-fn written_name(node: &curios_core::Term) -> Option<curios_core::Global> {
+fn written_name(node: &Lowered) -> Option<curios_core::Global> {
     match &**node {
-        curios_core::Subterm::Transient(curios_core::Transient::Name(name))
-        | curios_core::Subterm::Instance(curios_core::Instance { name, .. }) => Some(*name),
-        curios_core::Subterm::Transient(curios_core::Transient::Method(curios_core::Method {
-            concept,
-            field,
-        })) => Some(curios_core::Global::Authored(
-            concept.qualifier()?.with(field),
-        )),
+        Node::Transient(Transient::Name(name))
+        | Node::Core(curios_core::Subterm::Instance(curios_core::Instance { name, .. })) => {
+            Some(*name)
+        }
+        Node::Transient(Transient::Method(Method { concept, field })) => Some(
+            curios_core::Global::Authored(concept.qualifier()?.with(field)),
+        ),
         _ => None,
     }
 }

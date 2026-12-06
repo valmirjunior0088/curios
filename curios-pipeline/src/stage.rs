@@ -4,7 +4,7 @@ use {
     crate::CompileError,
     curios_common::SyntaxRegistry,
     curios_module::SYNTAX,
-    curios_surface::{Entrypoint, FormScope, Spellable, Spelling},
+    curios_surface::{Entrypoint, FormScope, Lowered, Spellable, Spelling},
     curios_unit::Predecessors,
     std::{fmt, rc::Rc},
 };
@@ -14,11 +14,11 @@ use {
 /// The rungs end at the emitted module, the last representation the compiler controls: what Binaryen makes of it is the browser target's `.wasm`, inspected there by hand.
 pub enum Stage<'a> {
     Text(&'a Entrypoint),
-    /// Core as `curios_module::into_core` produced it: syntax that nothing has checked. It carries term and universe metavariables — the universes' seeds travel beside it, in what the lowering hands elaboration — and unresolved `Transient` nodes (`Infix`, `NumLit`), and the entries its items hold are unelaborated. Useful for debugging the lowering; not a typed program.
-    Core(&'a curios_core::Program, DumpScope<'a>),
+    /// The lowered module, as `curios_module::into_core` produced it: syntax that nothing has checked. Its terms are the lowered ones ([`Lowered`]), which hold Core's forms beside the lowering's own — a name as written, an operator, a literal, a match's matrix, a hole, a written sort — and the entries its items hold are unelaborated. Useful for debugging the lowering; not a typed program.
+    Core(&'a curios_core::Program<Lowered>, DumpScope<'a>),
     /// Core after elaboration and zonking, which is the program every later stage consumes. Metavariable-free by construction — each item is zonked strictly where it is published, which errors on an unsolved hole — with universes validated, positivity checked, totality recorded, and both erasure obligations gated. It carries the entry's own items only; the prelude is scope every later stage is seeded from, not a run of items in front of them.
     ///
-    /// The difference from [`Stage::Core`] is the absence of `Metavar` and every `Transient`, which is exactly what the independent certifier requires of an input: this is the stage `curios_cert::certify_definitions` takes, and [`Stage::Core`] is not.
+    /// Where [`Stage::Core`] holds the lowered term, this holds Core's own, which has no form of the lowering's and no metavariable left: this is the stage `curios_cert::certify_definitions` takes, and [`Stage::Core`] is no input of its type.
     CoreElab(&'a curios_core::Program, DumpScope<'a>),
     Anf(&'a curios_anf::Module),
     AnfOptm(&'a curios_anf::Module),
@@ -182,7 +182,10 @@ impl fmt::Display for Stage<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Stage::Text(entrypoint) => write!(f, "{}", entrypoint.printed(&SYNTAX)),
-            Stage::Core(program, scope) | Stage::CoreElab(program, scope) => {
+            Stage::Core(program, scope) => {
+                write!(f, "{}", program.spelled(&Rc::new(scope.spelling())))
+            }
+            Stage::CoreElab(program, scope) => {
                 write!(f, "{}", program.spelled(&Rc::new(scope.spelling())))
             }
             Stage::Anf(module) => write!(f, "{module}"),

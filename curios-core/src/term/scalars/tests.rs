@@ -15,7 +15,6 @@ fn round_trips_every_field() {
         reach: 123_456,
         newest_local: Some(41),
         has_metavar: false,
-        has_transient: true,
         has_universe_meta: true,
         has_universe_data: false,
         has_universes: true,
@@ -28,7 +27,6 @@ fn round_trips_every_field() {
     assert_eq!(read.reach, 123_456);
     assert_eq!(read.newest_local, Some(41));
     assert!(!read.has_metavar);
-    assert!(read.has_transient);
     assert!(read.has_universe_meta);
     assert!(!read.has_universe_data);
     assert!(read.has_universes);
@@ -44,7 +42,6 @@ fn zero_values_read_back_as_filled() {
         reach: 0,
         newest_local: None,
         has_metavar: true,
-        has_transient: false,
         has_universe_meta: false,
         has_universe_data: true,
         has_universes: false,
@@ -57,7 +54,6 @@ fn zero_values_read_back_as_filled() {
     assert_eq!(read.reach, 0);
     assert_eq!(read.newest_local, None);
     assert!(read.has_metavar);
-    assert!(!read.has_transient);
     assert!(!read.has_universe_meta);
     assert!(read.has_universe_data);
     assert!(!read.has_universes);
@@ -74,7 +70,6 @@ fn the_widest_reach_reads_back_beside_every_flag() {
         reach: widest_reach,
         newest_local: Some(41),
         has_metavar: true,
-        has_transient: true,
         has_universe_meta: true,
         has_universe_data: true,
         has_universes: true,
@@ -85,7 +80,7 @@ fn the_widest_reach_reads_back_beside_every_flag() {
     let read = cache.get().unwrap();
     assert_eq!(read.reach, widest_reach);
     assert_eq!(read.newest_local, Some(41));
-    assert!(read.has_metavar && read.has_transient);
+    assert!(read.has_metavar);
     assert!(read.has_universe_meta && read.has_universe_data);
     assert!(read.has_universes && read.has_group);
 }
@@ -102,7 +97,6 @@ fn a_reach_at_the_packed_width_is_refused() {
         reach,
         newest_local: None,
         has_metavar: false,
-        has_transient: false,
         has_universe_meta: false,
         has_universe_data: false,
         has_universes: false,
@@ -121,7 +115,6 @@ fn a_newest_local_past_its_width_reads_back_as_newer_than_any() {
             reach: (1 << REACH_BITS) - 1,
             newest_local,
             has_metavar: true,
-            has_transient: true,
             has_universe_meta: true,
             has_universe_data: true,
             has_universes: true,

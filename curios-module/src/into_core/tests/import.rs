@@ -1,6 +1,10 @@
 //! A `use` by path, brace group or glob: what it imports and re-exports, what it refuses, and where an unknown name is reported.
 
-use {crate::into_core::test_support::*, crate::*, curios_surface::Entrypoint};
+use {
+    crate::into_core::test_support::*,
+    crate::*,
+    curios_surface::{Entrypoint, Lowered},
+};
 
 #[test]
 fn private_use_does_not_expose_qualifier() {
@@ -230,7 +234,7 @@ fn glob_imports_all_public_bindings() {
                 (global_name("/Foo/x"), written_type(0), written_type(1)),
                 (global_name("/Foo/y"), written_type(0), written_type(1)),
             ],
-            curios_core::Term::written(global_name("/Foo/x")),
+            Lowered::written(global_name("/Foo/x")),
         ),
     );
 }

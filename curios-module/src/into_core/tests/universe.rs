@@ -1,8 +1,11 @@
 //! Universe levels and roles the lowering assigns, cumulativity, and the instance a concept's method is called at.
 
 use {
-    crate::into_core::test_support::*, crate::*, curios_common::Qualifier,
-    curios_surface::Entrypoint, std::collections::BTreeMap,
+    crate::into_core::test_support::*,
+    crate::*,
+    curios_common::Qualifier,
+    curios_surface::{Entrypoint, LoweredSort, SortKey},
+    std::collections::BTreeMap,
 };
 
 #[test]
@@ -42,11 +45,8 @@ fn written_types_get_distinct_levels_and_lexical_roles() {
             .map(|sort| (sort.key, sort.role))
             .collect::<Vec<_>>(),
         vec![
-            (
-                curios_core::SortKey(0),
-                curios_core::UniverseRole::Generalizable
-            ),
-            (curios_core::SortKey(0), curios_core::UniverseRole::Flexible),
+            (SortKey(0), curios_core::UniverseRole::Generalizable),
+            (SortKey(0), curios_core::UniverseRole::Flexible),
         ],
     );
     assert!(written.iter().all(|sort| sort.written.is_some()));
@@ -63,7 +63,7 @@ fn each_written_sort_is_one_quality_of_its_declaration() {
         syntax(),
     )
     .unwrap();
-    let sorted = |sorts: Vec<curios_core::LoweredSort>| {
+    let sorted = |sorts: Vec<LoweredSort>| {
         sorts
             .into_iter()
             .filter(|sort| sort.form == curios_core::SortForm::Sort)

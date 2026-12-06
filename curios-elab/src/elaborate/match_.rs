@@ -18,6 +18,7 @@ use {
         StructType, Subterm, Telescope, Term, Two, Universes, goal_at,
     },
     curios_num::{Binary, Natural},
+    curios_surface::{Lowered, Node, embed},
     std::collections::{HashMap, HashSet},
 };
 
@@ -29,7 +30,7 @@ pub struct Scrutinee {
 
 impl Scrutinee {
     /// `head` elaborated as a scrutinee.
-    pub fn read(context: &mut Context, head: &Term) -> Result<Self, Error> {
+    pub fn read(context: &mut Context, head: &Lowered) -> Result<Self, Error> {
         let (head, head_type) = elaborate(context, head, Mode::Infer)?;
 
         // The scrutinee is read with its solved metavariables substituted, and so is the goal an arm is checked at: an arm's goal takes the case where the scrutinee occurs in it (`goal_at`), found by identity, and an operator reaches its concept through a witness metavariable of its own, solved and not yet spliced, so two spellings of one comparison are two terms until both are substituted.
@@ -100,7 +101,7 @@ impl Scrutinee {
         let string = Global::Authored(context.syntax().string.string.qualifier());
         if stuck_on_metavar(context, &self.type_) {
             let text = Term::struct_type(string, Vec::<Term>::new());
-            expect(context, &self.term, &self.type_, &text)?;
+            expect(context, &embed(&self.term), &self.type_, &text)?;
         }
 
         Ok(Self {
@@ -131,7 +132,7 @@ impl Scrutinee {
                 IntrinsicHead::Bytes => Intrinsic::BytesType,
             })
             .into();
-            expect(context, &head, &type_, &carrier)?;
+            expect(context, &embed(&head), &type_, &carrier)?;
 
             return Ok((head, carrier));
         }
@@ -187,7 +188,7 @@ fn refused_scrutinee(context: &mut Context, eliminator: Eliminator, type_: &Term
 }
 
 /// The goal a match's arms inhabit, `written` being the goal lowering minted or a rebuilt match holds: the expected type where the match is checked, which each arm inhabits at its case with the scrutinee standing for it, and where it is inferred the written goal checked as a type, which the arms then solve. A match whose arms answer types that depend on their case is therefore checked, as a `let` or a signature checks it.
-fn resolve_goal(context: &mut Context, written: &Term, mode: &Mode) -> Result<Term, Error> {
+fn resolve_goal(context: &mut Context, written: &Lowered, mode: &Mode) -> Result<Term, Error> {
     match mode {
         Mode::Check(expected) => Ok(zonk_solved_term_metas(context, &expected.type_)),
         Mode::Infer => Ok(check_is_sort(context, written)?.0),
@@ -235,7 +236,7 @@ impl NatSplit {
     pub fn resolve(
         context: &mut Context,
         scrutinee: Scrutinee,
-        goal: &Term,
+        goal: &Lowered,
         mode: &Mode,
     ) -> Result<Self, Error> {
         let (head, _) = scrutinee.of_intrinsic(context, Eliminator::Nat, IntrinsicHead::Nat)?;
@@ -304,9 +305,9 @@ impl NatSplit {
 fn elaborate_nat_match(
     context: &mut Context,
     scrutinee: Scrutinee,
-    goal: &Term,
-    zero_case: &Term,
-    succ_case: &Scope<One>,
+    goal: &Lowered,
+    zero_case: &Lowered,
+    succ_case: &Scope<One, Lowered>,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     let split = NatSplit::resolve(context, scrutinee, goal, &mode)?;
@@ -316,7 +317,7 @@ fn elaborate_nat_match(
 
     let predecessor = context.fresh_from(succ_case.label(0));
     let successor = split.successor(context, &predecessor, |context, expected| {
-        let body = succ_case.open(&[&Term::free_var(&predecessor)]);
+        let body = succ_case.open(&[&Lowered::free_var(&predecessor)]);
 
         check_as(context, &body, mode.at(expected))
     })?;
@@ -350,7 +351,7 @@ impl SequenceSplit {
         context: &mut Context,
         sequence: Sequence,
         scrutinee: Scrutinee,
-        goal: &Term,
+        goal: &Lowered,
         mode: &Mode,
     ) -> Result<Self, Error> {
         let (head, head_type, atoms) = match sequence {
@@ -363,10 +364,10 @@ impl SequenceSplit {
                 // A type nothing has decided yet is held to a list, as [`Scrutinee::of_intrinsic`] holds one to its carrier, of an element type left to what pins it.
                 let head_type = match stuck_on_metavar(context, &head_type) {
                     true => {
-                        let slot = Term::hole(context.mint_metavar());
+                        let slot = Lowered::hole(context.mint_metavar());
                         let element = check_is_sort(context, &slot)?.0;
                         let list: Term = Subterm::Intrinsic(Intrinsic::ListType(element)).into();
-                        expect(context, &head, &head_type, &list)?;
+                        expect(context, &embed(&head), &head_type, &list)?;
 
                         list
                     }
@@ -499,9 +500,9 @@ impl SequenceSplit {
 fn elaborate_list_match(
     context: &mut Context,
     scrutinee: Scrutinee,
-    goal: &Term,
-    empty_case: &Term,
-    cons_case: &Scope<Two>,
+    goal: &Lowered,
+    empty_case: &Lowered,
+    cons_case: &Scope<Two, Lowered>,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     elaborate_sequence_match(
@@ -517,8 +518,8 @@ fn elaborate_list_match(
 fn elaborate_bytes_match(
     context: &mut Context,
     scrutinee: Scrutinee,
-    goal: &Term,
-    cases: (&Term, &Scope<Two>),
+    goal: &Lowered,
+    cases: (&Lowered, &Scope<Two, Lowered>),
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     elaborate_sequence_match(context, Sequence::Bytes, scrutinee, goal, cases, mode)
@@ -529,8 +530,8 @@ fn elaborate_sequence_match(
     context: &mut Context,
     sequence: Sequence,
     scrutinee: Scrutinee,
-    goal: &Term,
-    (empty_case, cons_case): (&Term, &Scope<Two>),
+    goal: &Lowered,
+    (empty_case, cons_case): (&Lowered, &Scope<Two, Lowered>),
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     let split = SequenceSplit::resolve(context, sequence, scrutinee, goal, &mode)?;
@@ -544,7 +545,7 @@ fn elaborate_sequence_match(
     ];
     let cons = split.cons(context, &binders, |context, expected| {
         let [atom, tail] = &binders;
-        let body = cons_case.open(&[&Term::free_var(atom), &Term::free_var(tail)]);
+        let body = cons_case.open(&[&Lowered::free_var(atom), &Lowered::free_var(tail)]);
 
         check_as(context, &body, mode.at(expected))
     })?;
@@ -565,7 +566,7 @@ impl SwitchSplit {
         context: &mut Context,
         scrutinee: Scrutinee,
         carrier: IntrinsicHead,
-        goal: &Term,
+        goal: &Lowered,
         mode: &Mode,
     ) -> Result<Self, Error> {
         let eliminator = match carrier {
@@ -654,9 +655,9 @@ impl SwitchSplit {
 fn elaborate_switch(
     context: &mut Context,
     scrutinee: Scrutinee,
-    goal: &Term,
-    keys: &Keys,
-    default: &Term,
+    goal: &Lowered,
+    keys: &Keys<Lowered>,
+    default: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     let carrier = match keys {
@@ -690,18 +691,25 @@ fn kept_goal(context: &mut Context, goal: &Term, expected: &Term) -> Result<bool
 
 pub fn elaborate_match(
     context: &mut Context,
-    m: &Match,
-    term: &Term,
+    m: &Match<Lowered>,
+    term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     // A rebuilt match coming back through re-elaboration at its goal: the goal *is* the expected type it was elaborated against, so it re-elaborates checked against that goal, where lowering's goal is a hole the mode decides. Checked at another spelling of that type — the one an arm around it specializes now, where its first elaboration met the scrutinee behind a metavariable not yet substituted — it keeps the goal it holds, so elaborating what elaboration built gives it back: conversion compares two goals with no arm's equation, and a rebuilt copy of a recursive member that differed from the member in a goal's spelling would be another term to it.
-    let written = !matches!(&*m.goal, Subterm::Metavar(metavar) if metavar.is_hole());
-    let mode = match (written, mode) {
-        (true, Mode::Infer) => Mode::Check(Expectation::own(m.goal.clone())),
-        (true, Mode::Check(expected))
-            if m.goal != expected.type_ && kept_goal(context, &m.goal, &expected.type_)? =>
+    let stated = match &*m.goal {
+        Node::Core(Subterm::Metavar(metavar)) if metavar.is_hole() => None,
+        _ => Some(
+            m.goal
+                .core()
+                .expect("a goal a match states is the type elaboration checked it at"),
+        ),
+    };
+    let mode = match (stated, mode) {
+        (Some(goal), Mode::Infer) => Mode::Check(Expectation::own(goal)),
+        (Some(goal), Mode::Check(expected))
+            if goal != expected.type_ && kept_goal(context, &goal, &expected.type_)? =>
         {
-            Mode::Check(expected.at(m.goal.clone()))
+            Mode::Check(expected.at(goal))
         }
         (_, mode) => mode,
     };
@@ -715,8 +723,8 @@ pub fn elaborate_match(
 /// Elaborate a match over its elaborated scrutinee, by the eliminator its cases name.
 fn eliminate(
     context: &mut Context,
-    m: &Match,
-    term: &Term,
+    m: &Match<Lowered>,
+    term: &Lowered,
     mode: Mode,
     scrutinee: Scrutinee,
 ) -> Result<(Term, Term), Error> {
@@ -769,10 +777,10 @@ fn eliminate(
 
 struct InductMatchInput<'a> {
     scrutinee: Scrutinee,
-    goal: &'a Term,
-    cases: &'a [(Atom, InductArm)],
-    default: Option<&'a Term>,
-    term: &'a Term,
+    goal: &'a Lowered,
+    cases: &'a [(Atom, InductArm<Lowered>)],
+    default: Option<&'a Lowered>,
+    term: &'a Lowered,
 }
 
 /// A `Bool` elimination with its scrutinee and its result resolved: the two cases.
@@ -785,7 +793,7 @@ impl BoolSplit {
     pub fn resolve(
         context: &mut Context,
         scrutinee: Scrutinee,
-        goal: &Term,
+        goal: &Lowered,
         mode: &Mode,
     ) -> Result<Self, Error> {
         let (head, _) = scrutinee.of_intrinsic(context, Eliminator::Bool, IntrinsicHead::Bool)?;
@@ -838,9 +846,9 @@ impl BoolSplit {
 fn elaborate_bool_match(
     context: &mut Context,
     scrutinee: Scrutinee,
-    goal: &Term,
-    false_case: &Term,
-    true_case: &Term,
+    goal: &Lowered,
+    false_case: &Lowered,
+    true_case: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     let split = BoolSplit::resolve(context, scrutinee, goal, &mode)?;
@@ -918,7 +926,7 @@ impl NominalSplit {
     pub fn resolve(
         context: &mut Context,
         scrutinee: Scrutinee,
-        goal: &Term,
+        goal: &Lowered,
         mode: &Mode,
         vacuous: bool,
     ) -> Result<Self, Error> {
@@ -1308,7 +1316,7 @@ impl NominalSplit {
         cases: Vec<(Atom, InductArm)>,
         default: Option<Term>,
         undecided: bool,
-        term: &Term,
+        term: &Lowered,
     ) -> Result<(Term, Term), Error> {
         if undecided && !hold_prop(context, &self.goal, term.extent())? {
             return Err(eliminated_into_data(context, &self.name, &self.goal));
@@ -1433,7 +1441,7 @@ fn elaborate_induct_match(
             .iter()
             .zip(&fills)
             .filter(|(_, fill)| fill.is_some())
-            .map(|(label, _)| Term::free_var(label))
+            .map(|(label, _)| Lowered::free_var(label))
             .collect::<Vec<_>>();
         let written = written.iter().collect::<Vec<_>>();
         cases_elaborated.push(
@@ -1460,9 +1468,9 @@ pub fn absurd(
     proof: Term,
     empty: Term,
     mode: Mode,
-    term: &Term,
+    term: &Lowered,
 ) -> Result<(Term, Term), Error> {
-    let goal = Term::hole(context.mint_metavar());
+    let goal = Lowered::hole(context.mint_metavar());
 
     elaborate_induct_match(
         context,

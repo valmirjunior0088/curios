@@ -5,7 +5,7 @@
 //! 3. **Global table** — pure lookup by `(concept, tuple of the rigid heads of every parameter)`; a hit instantiates the witness's telescope (fresh metavariables for `@` binders, recursive goals for `use` premises) and unifies its result type against the goal. No projections here.
 //! 4. **Flex head** — any parameter still headed by a metavariable, or reduced as far as one lets it be, parks the goal, woken when a watched metavariable solves.
 //!
-//! A rigid, keyable head with no table entry is asked of the witnesses the unit declares, each known before it elaborates by the key its signature is spelled at ([`Keying`](curios_core::Keying)): where one is spelled there and has not elaborated, the attempt needs it and is void ([`Context::need`]); where none is, the goal has no witness, and says so where it stands.
+//! A rigid, keyable head with no table entry is asked of the witnesses the unit declares, each known before it elaborates by the key its signature is spelled at ([`Keying`](curios_surface::Keying)): where one is spelled there and has not elaborated, the attempt needs it and is void ([`Context::need`]); where none is, the goal has no witness, and says so where it stands.
 //!
 //! **A goal is attempted only while its slot is open.** The slot is a metavariable like any other, so unification may solve it first — against an expected type or an argument's type that names a dictionary, as a type declared under a `use` premise does — and that solution is the answer: a value built under one dictionary is read under the same one. Resolving the goal anyway would write the table's entry over it, which the elaborator would accept and the certifier refuse, the argument's type no longer converting with the parameter's. Every door that commits a resolution asks first: the first attempt and a parked retry.
 //!
@@ -18,14 +18,15 @@ use {
         attempt_discharge, convert_outcome, declared, normalize, pending, reduce_with,
         resolved_for_display,
     },
-    crate::{SlotPositions, is_prop, stuck_on_metavar},
+    crate::{SlotPositions, is_prop, member_applied, stuck_on_metavar},
     curios_common::{Mount, Plicity, Qualifier, Symbol, SyntaxName},
     curios_core::{
         Advance, ArgumentSite, Build, CalleeId, ConceptDecl, Enter, Entry, Extent, Field, Free,
         Global, HeadKey, Instance, Mention, Metavar, MetavarId, Proj, StructType, Subterm, Term,
-        Transient, Traverse, UniverseContext, Universes, Visit, WitnessKey, WitnessOrigin,
-        WitnessRole, project_literal,
+        Traverse, UniverseContext, Universes, Visit, WitnessKey, WitnessOrigin, WitnessRole,
+        project_literal,
     },
+    curios_surface::{Lowered, Node, Transient},
     std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque},
 };
 
@@ -256,7 +257,7 @@ fn diagnose_need(
 
 /// The global `name` is, as a term a report spells by its reader's imports.
 fn global(name: SyntaxName) -> Term {
-    Term::written(Global::Authored(name.qualifier()))
+    Term::instance(Global::Authored(name.qualifier()), Universes::default())
 }
 
 /// When `goal` is the registry's `Add` at `/std/Str`, the two functions that join text, for the report to name: `+` is no operator of text.
@@ -335,7 +336,7 @@ fn diagnose_closing(context: &mut Reporting, goal: &Term, reduct: Option<&Term>)
         .and_then(|closing| HeadKey::of_whnf(&closing))
         .is_some_and(|head| head == test);
     let shown = reduct.unwrap_or(closing);
-    let type_ = Box::new(resolved_for_display(context, shown));
+    let type_ = Box::new(resolved_for_display(context, shown).into());
 
     Some(match tested {
         true => Need::Testing(type_),
@@ -430,7 +431,11 @@ pub fn written_monad(type_: &Term) -> Option<Term> {
     let Subterm::Apply(apply) = &**type_ else {
         return None;
     };
-    named(&apply.head)?;
+    if !matches!(&*apply.head, Subterm::Var(var) if var.as_free().is_some())
+        && !matches!(&*apply.head, Subterm::Instance(_))
+    {
+        return None;
+    }
     let mut explicit: Vec<Term> = apply
         .params()
         .zip(apply.plicities())
@@ -445,20 +450,19 @@ pub fn written_monad(type_: &Term) -> Option<Term> {
 }
 
 /// The name `head` is: a binder, or a declaration as it is written or at the instance elaboration chose.
-fn named(head: &Term) -> Option<Mention> {
+fn named(head: &Lowered) -> Option<Mention> {
     match &**head {
-        Subterm::Var(var) => var.as_free().copied().map(Mention::Local),
-        Subterm::Instance(Instance { name, .. }) | Subterm::Transient(Transient::Name(name)) => {
-            Some(Mention::Declaration(*name))
-        }
+        Node::Core(Subterm::Var(var)) => var.as_free().copied().map(Mention::Local),
+        Node::Core(Subterm::Instance(Instance { name, .. }))
+        | Node::Transient(Transient::Name(name)) => Some(Mention::Declaration(*name)),
         _ => None,
     }
 }
 
 /// The result `action`'s head declares, as written: the head is a name, its declared arrows are opened without reducing anything, and the result mentions none of their binders. `None` otherwise, and the report shows the monad unification solved. Error-path only, since opening the arrows mints binders.
-fn declared_result(context: &mut Context, action: &Term) -> Option<Term> {
+fn declared_result(context: &mut Context, action: &Lowered) -> Option<Term> {
     let mut head = action;
-    while let Subterm::Apply(apply) = &**head {
+    while let Node::Core(Subterm::Apply(apply)) = &**head {
         head = &apply.head;
     }
     let mut result = match named(head)? {
@@ -610,7 +614,7 @@ fn commit_match(context: &mut Context, candidate: &Term, goal: &Term) -> Result<
 pub fn resolve_witness(
     context: &mut Context,
     goal: &Term,
-    origin: &Term,
+    origin: &Lowered,
 ) -> Result<Resolution, Error> {
     let goal_whnf = reduce_with(context, goal)?;
 
@@ -662,11 +666,11 @@ pub fn resolve_witness(
         });
     };
     // Step 2: superclass projections of local binders, breadth-first by depth. The graph is acyclic (checked at registration), so this is finite; two matches at the same minimal depth are ambiguous.
-    let mut frontier: Vec<Node> = Vec::new();
+    let mut frontier: Vec<Reached> = Vec::new();
     for (premise, (name, type_)) in binders.iter().enumerate().rev() {
         let reduced = reduce_with(context, type_)?;
         if as_concept_app(context, &reduced).is_some() {
-            frontier.push(Node {
+            frontier.push(Reached {
                 term: Term::free_var(name),
                 type_: type_.clone(),
                 premise,
@@ -676,7 +680,7 @@ pub fn resolve_witness(
 
     while !frontier.is_empty() {
         let mut next = Vec::new();
-        let mut matched: Vec<Node> = Vec::new();
+        let mut matched: Vec<Reached> = Vec::new();
 
         for node in &frontier {
             for projection in superclass_projections(context, node)? {
@@ -799,16 +803,16 @@ fn key_beneath(context: &mut Context, head: &Term) -> Result<Option<HeadKey>, Er
     })
 }
 
-/// A node of step 2's search: a local `use` premise, or a superclass projection reached from one, with its type and the premise it is reached from among the binders the search read. A node is made with all three in hand, so no reader derives one of them again from the term.
+/// What step 2's search reaches: a local `use` premise, or a superclass projection reached from one, with its type and the premise it is reached from among the binders the search read. A node is made with all three in hand, so no reader derives one of them again from the term.
 #[derive(Clone)]
-struct Node {
+struct Reached {
     term: Term,
     type_: Term,
     premise: usize,
 }
 
 /// The immediate superclass projections of `node`, whose type reduces to a concept application: one per `use`-marked field, at the field's type.
-fn superclass_projections(context: &mut Context, node: &Node) -> Result<Vec<Node>, Error> {
+fn superclass_projections(context: &mut Context, node: &Reached) -> Result<Vec<Reached>, Error> {
     let reduced = reduce_with(context, &node.type_)?;
     let Subterm::StructType(StructType {
         name,
@@ -839,7 +843,7 @@ fn superclass_projections(context: &mut Context, node: &Node) -> Result<Vec<Node
             .clone()
             .field_type_from(&node.term, &Field::Struct(*name, index))
             .expect("a field's position is within its telescope");
-        out.push(Node {
+        out.push(Reached {
             term: Term::proj_struct(node.term.clone(), *name, index),
             type_: field_type,
             premise: node.premise,
@@ -959,7 +963,7 @@ fn instantiate(
     context: &mut Context,
     witness: &Witness,
     goal: &Term,
-    origin: &Term,
+    origin: &Lowered,
 ) -> Result<Resolution, Error> {
     // Hand-paired for the same reason as [`probe_match`]: this is the recursion, one level per nested premise, and this body is large.
     let mark = context.solution_mark();
@@ -1105,7 +1109,7 @@ pub fn attempt_witness_goal(
     slot: MetavarId,
     goal: &Term,
     provenance: WitnessOrigin,
-    origin: &Term,
+    origin: &Lowered,
 ) -> Result<(), Error> {
     if context.metavar_solution(slot).is_some() {
         return Ok(());
@@ -1131,7 +1135,7 @@ pub fn resolve_witness_goal(
     slot: MetavarId,
     goal: &Term,
     provenance: WitnessOrigin,
-    origin: &Term,
+    origin: &Lowered,
 ) -> Result<(), Error> {
     resolve_witness_goal_or(
         context,
@@ -1149,7 +1153,7 @@ pub fn resolve_witness_goal_or(
     slot: MetavarId,
     goal: &Term,
     provenance: WitnessOrigin,
-    origin: &Term,
+    origin: &Lowered,
     missing: impl FnOnce(&mut Context, &WitnessOrigin) -> Error,
 ) -> Result<(), Error> {
     if context.metavar_solution(slot).is_some() {
@@ -1187,7 +1191,7 @@ pub fn retry_witness(
     slot: MetavarId,
     goal: Term,
     provenance: WitnessOrigin,
-    origin: Term,
+    origin: Lowered,
     frames: HeldFrames,
 ) {
     if context.metavar_solution(slot).is_some() {
@@ -1211,7 +1215,7 @@ pub fn answer_witness(
     slot: MetavarId,
     goal: Term,
     provenance: WitnessOrigin,
-    origin: Term,
+    origin: Lowered,
     frames: HeldFrames,
 ) -> Result<(), Error> {
     if context.metavar_solution(slot).is_some() {
@@ -1518,10 +1522,13 @@ pub fn superclass_targets(
         .iter()
         .map(|edge| {
             let reduced = reduce_with(context, edge)?;
-            match &*reduced {
-                Subterm::StructType(reached) if context.concept(&reached.name).is_some() => {
-                    Ok(reached.name)
-                }
+            // A concept of the item being declared is its item's binder there, which the edge applies.
+            let reached = match &*reduced {
+                Subterm::StructType(reached) => Some(reached.name),
+                _ => member_applied(context.group_members(), &reduced).map(|(name, _)| *name),
+            };
+            match reached {
+                Some(reached) if context.concept(&reached).is_some() => Ok(reached),
                 _ => Err(Error::unknown_superclass(*name, edge.clone()).at_opt(edge.extent())),
             }
         })
@@ -1550,7 +1557,10 @@ pub fn check_concept_registry(context: &Context) -> Result<(), Error> {
     for (name, concept) in concepts {
         for target in &concept.supers {
             if context.registered_concept(target).is_none() {
-                return Err(Error::unknown_superclass(*name, Term::written(*target)));
+                return Err(Error::unknown_superclass(
+                    *name,
+                    Term::instance(*target, Universes::default()),
+                ));
             }
         }
     }

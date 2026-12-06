@@ -28,27 +28,28 @@ use {
     curios_common::{Plicity, recurse},
     curios_core::{Build, Intrinsic, Subterm, Term},
     curios_num::{Integer, Natural},
+    curios_surface::{Lowered, embed},
 };
 
 /// What writing a certificate came to.
 pub enum Written {
     /// The proof, not yet checked.
-    Proof(Term),
+    Proof(Lowered),
     /// A name the proof applies is not in scope: inside `/std`, an item compiled before the vocabulary.
     Unwritten,
 }
 
 /// The proof of the disjunction `tree`, from `last`, a proof of its last side written where every other side fails: a split on each other side in turn, left to right, whose arm where the side holds proves the disjunction from it by `or/of_first` and `or/of_second` up the tree, and whose arm where it fails holds the next split, the last of them holding `last`.
-pub fn disjoined(context: &mut Context, tree: &Disjunction, last: Term) -> Term {
+pub fn disjoined(context: &mut Context, tree: &Disjunction, last: Lowered) -> Lowered {
     match tree {
         Disjunction::Side(_) => last,
         Disjunction::Or { left, right, .. } => {
             let (first, second) = (left.decision().clone(), right.decision().clone());
-            let fails = Term::apply(
+            let fails = Lowered::apply(
                 global(context.syntax().entailment.or_second),
                 [
-                    first.clone(),
-                    second.clone(),
+                    embed(&first),
+                    embed(&second),
                     recurse(|| disjoined(context, right, last)),
                 ],
             );
@@ -56,8 +57,8 @@ pub fn disjoined(context: &mut Context, tree: &Disjunction, last: Term) -> Term 
             each_side(
                 context,
                 left,
-                &|proof: Term| {
-                    Term::apply(global(or_first), [first.clone(), second.clone(), proof])
+                &|proof: Lowered| {
+                    Lowered::apply(global(or_first), [embed(&first), embed(&second), proof])
                 },
                 fails,
             )
@@ -69,9 +70,9 @@ pub fn disjoined(context: &mut Context, tree: &Disjunction, last: Term) -> Term 
 fn each_side(
     context: &mut Context,
     tree: &Disjunction,
-    holds: &dyn Fn(Term) -> Term,
-    fails: Term,
-) -> Term {
+    holds: &dyn Fn(Lowered) -> Lowered,
+    fails: Lowered,
+) -> Lowered {
     match tree {
         Disjunction::Side(side) => {
             let qed = qed(context);
@@ -81,17 +82,17 @@ fn each_side(
             let entailment = context.syntax().entailment;
             let (first, second) = (left.decision().clone(), right.decision().clone());
             let (or_first, or_second) = (entailment.or_first, entailment.or_second);
-            let by_second = |proof: Term| {
-                holds(Term::apply(
+            let by_second = |proof: Lowered| {
+                holds(Lowered::apply(
                     global(or_second),
-                    [first.clone(), second.clone(), proof],
+                    [embed(&first), embed(&second), proof],
                 ))
             };
             let fails = recurse(|| each_side(context, right, &by_second, fails));
-            let by_first = |proof: Term| {
-                holds(Term::apply(
+            let by_first = |proof: Lowered| {
+                holds(Lowered::apply(
                     global(or_first),
-                    [first.clone(), second.clone(), proof],
+                    [embed(&first), embed(&second), proof],
                 ))
             };
             recurse(|| each_side(context, left, &by_first, fails))
@@ -154,7 +155,7 @@ impl Case<'_> {
         splits: &[Split],
         certificate: &Certificate,
         arms: &mut Vec<(Term, bool)>,
-    ) -> Option<Term> {
+    ) -> Option<Lowered> {
         match certificate {
             Certificate::Leaf(multipliers) => self.leaf(context, &facts, multipliers, arms),
             Certificate::Common(multipliers) => {
@@ -192,7 +193,7 @@ impl Case<'_> {
         facts: &[Fact],
         multipliers: &[Natural],
         arms: &[(Term, bool)],
-    ) -> Option<Term> {
+    ) -> Option<Lowered> {
         let (weights, goal_weights) = multipliers.split_at(facts.len());
         let used = weighted(facts, weights);
         let negations = weighted(self.negated, goal_weights);
@@ -264,7 +265,7 @@ fn sum(
     carrier: Carrier,
     used: &[(&Fact, &Natural)],
     slack: Integer,
-) -> Option<Term> {
+) -> Option<Lowered> {
     let order = order(context, carrier);
     let scaling = used
         .iter()
@@ -291,13 +292,13 @@ fn sum(
 
     let (_, _, proof) = terms.into_iter().reduce(
         |(left, right, proof), (next_left, next_right, next_proof)| {
-            let summed = Term::apply_marked(
+            let summed = Lowered::apply_marked(
                 global(order.add),
                 [
-                    (Plicity::Implicit, left.clone()),
-                    (Plicity::Implicit, right.clone()),
-                    (Plicity::Implicit, next_left.clone()),
-                    (Plicity::Implicit, next_right.clone()),
+                    (Plicity::Implicit, embed(&left)),
+                    (Plicity::Implicit, embed(&right)),
+                    (Plicity::Implicit, embed(&next_left)),
+                    (Plicity::Implicit, embed(&next_right)),
                     (Plicity::Explicit, proof),
                     (Plicity::Explicit, next_proof),
                 ],
@@ -318,7 +319,7 @@ fn scaled(
     carrier: Carrier,
     fact: &Fact,
     weight: &Natural,
-) -> (Term, Term, Term) {
+) -> (Term, Term, Lowered) {
     let (left, right) = fact.sides_at(carrier);
     if *weight == Natural::from(1u32) {
         return (left, right, fact.proof.clone());
@@ -326,16 +327,16 @@ fn scaled(
 
     let k = literal(carrier, weight.clone());
     let mut arguments = vec![
-        (Plicity::Implicit, left.clone()),
-        (Plicity::Implicit, right.clone()),
-        (Plicity::Explicit, k.clone()),
+        (Plicity::Implicit, embed(&left)),
+        (Plicity::Implicit, embed(&right)),
+        (Plicity::Explicit, embed(&k)),
         (Plicity::Explicit, fact.proof.clone()),
     ];
     // `Int`'s scaling asks that the factor is not negative, which conversion decides of a literal.
     if carrier == Carrier::Integer {
         arguments.push((Plicity::Explicit, qed(context)));
     }
-    let proof = Term::apply_marked(global(order(context, carrier).scale), arguments);
+    let proof = Lowered::apply_marked(global(order(context, carrier).scale), arguments);
     (
         multiply(carrier, left, k.clone()),
         multiply(carrier, right, k),

@@ -1,6 +1,6 @@
 //! Derived witness bodies: the body `satisfy C(T) { .. }` asks the compiler to write.
 //!
-//! Lowering carries the declaration into Core as the same anonymous definition a written witness produces, with [`Transient::Derive`](curios_core::Transient) in body position, so the witness's telescope — its implicit binders and `use` premises — is in scope when the body is checked, and its signature registers in the witness table exactly as a written one does (orphan and duplicate-key refusals need no body). Checking the transient against the concept application is what writes the body: the roster row for the concept produces the Core the lowerer would have produced for the equivalent written witness, and that Core is elaborated under the same expectation, so a derived body is typed, resolved, zonked and certified like any authored one — the certifier never sees the transient.
+//! Lowering carries the declaration into Core as the same anonymous definition a written witness produces, with [`Transient::Derive`](curios_surface::Transient) in body position, so the witness's telescope — its implicit binders and `use` premises — is in scope when the body is checked, and its signature registers in the witness table exactly as a written one does (orphan and duplicate-key refusals need no body). Checking the transient against the concept application is what writes the body: the roster row for the concept produces the Core the lowerer would have produced for the equivalent written witness, and that Core is elaborated under the same expectation, so a derived body is typed, resolved, zonked and certified like any authored one — the certifier never sees the transient.
 //!
 //! **The blessed set is one value.** Which concepts derive, and their specific method and renderer names, are one row of `curios_common::DerivationSyntax` — read here to pick the writer, and read by `curios-module`'s `order_flat_items` to supply the hard edges the transient hides. `Spell` also uses the registry's shared string vocabulary; both its writer and the scheduler receive that same entry.
 //!
@@ -34,10 +34,11 @@ use {
     },
     curios_core::{
         Atom, Bound, Build, CalleeId, Extent, Free, Global, InductDecl, InductParam, InductType,
-        Intrinsic, Mention, MetavarOrigin, Method, Numeral, StructDecl, StructEntry, StructType,
-        Subterm, Telescope, Term, WantedPremise, WitnessOrigin, WitnessRole, str_literal, syn_call,
+        Intrinsic, Mention, MetavarOrigin, StructDecl, StructType, Subterm, Telescope, Term,
+        WantedPremise, WitnessOrigin, WitnessRole,
     },
     curios_num::{Binary, Natural},
+    curios_surface::{Lowered, Method, Numeral, StructEntry, embed, str_literal, syn_call},
     std::rc::Rc,
 };
 
@@ -52,7 +53,7 @@ fn derivation_for<'r>(syntax: &'r SyntaxRegistry, concept: &Global) -> Option<De
 /// Check a `Derive` transient against its expected type, writing the body the declaration asked for.
 pub fn elaborate_derive(
     context: &mut Context,
-    term: &Term,
+    term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     let Mode::Check(expected) = &mode else {
@@ -133,7 +134,7 @@ struct Site<'a> {
 }
 
 impl Site<'_> {
-    fn at(&self, term: Term) -> Term {
+    fn at(&self, term: Lowered) -> Lowered {
         match &self.extent {
             Some(extent) => term.with_extent(*extent),
             None => term,
@@ -249,16 +250,16 @@ fn path(name: &Global, tag: Option<&str>) -> String {
 }
 
 /// A list literal over `items`, its element type a hole the expected type solves — the shape the synthesized test tail already builds.
-fn list(context: &mut Context, items: Vec<Term>) -> Term {
-    Term::intrinsic(Intrinsic::List {
-        element: Term::hole(context.mint_metavar()),
+fn list(context: &mut Context, items: Vec<Lowered>) -> Lowered {
+    Lowered::intrinsic(Intrinsic::List {
+        element: Lowered::hole(context.mint_metavar()),
         items,
     })
 }
 
 /// A match's goal, as the lowerer carries one: a hole the mode decides.
-fn goal(context: &mut Context) -> Term {
-    Term::hole(context.mint_metavar())
+fn goal(context: &mut Context) -> Lowered {
+    Lowered::hole(context.mint_metavar())
 }
 
 /// Where a payload sits, for the provenance a missing witness is reported under and the label a struct field spells with.
@@ -459,10 +460,10 @@ impl Constructor<'_> {
 }
 
 /// The concept's literal of `methods`, written as an author writes one: its plain entries in order, every superclass edge left to resolution.
-fn dictionary<const N: usize>(site: &Site<'_>, methods: [Term; N]) -> Term {
-    Term::struct_written(
+fn dictionary<const N: usize>(site: &Site<'_>, methods: [Lowered; N]) -> Lowered {
+    Lowered::struct_written(
         *site.concept,
-        Vec::<Term>::new(),
+        Vec::<Lowered>::new(),
         None,
         methods
             .into_iter()
@@ -538,7 +539,7 @@ fn witness_goal(
     concept: SyntaxName,
     classified: &Classified,
     premise: Option<&Term>,
-) -> Term {
+) -> Lowered {
     let payload = &classified.payload;
     let role = WitnessRole::Payload {
         label: (!payload.label.is_empty()).then(|| Symbol::new(&payload.label)),
@@ -555,7 +556,7 @@ fn witness_goal(
         role: Some(role),
     };
     // Placed like the application around it: a goal deferred to the module's drain reports at the term it was born from, and that term is the declaration.
-    site.at(Term::metavar_birthed(
+    site.at(Lowered::metavar_birthed(
         context.mint_metavar(),
         MetavarOrigin::Witness(provenance),
         Vec::new(),
@@ -569,17 +570,17 @@ fn lemma_call(
     (lemma, field): (SyntaxName, ConceptField),
     classified: &Classified,
     premise: Option<&Term>,
-    args: Vec<Term>,
-) -> Term {
+    args: Vec<Lowered>,
+) -> Lowered {
     let goal = witness_goal(context, site, field.concept, classified, premise);
     let arguments = concept_parameters(context, field)
         .into_iter()
-        .map(|mark| (mark, Term::hole(context.mint_metavar())))
+        .map(|mark| (mark, Lowered::hole(context.mint_metavar())))
         .chain(std::iter::once((Plicity::Witness, goal)))
         .chain(args.into_iter().map(|arg| (Plicity::Explicit, arg)))
         .collect::<Vec<_>>();
-    site.at(Term::apply_marked(
-        Term::written(Global::Authored(lemma.qualifier())),
+    site.at(Lowered::apply_marked(
+        Lowered::written(Global::Authored(lemma.qualifier())),
         arguments,
     ))
 }
@@ -605,17 +606,17 @@ fn witness_call(
     field: ConceptField,
     classified: &Classified,
     premise: Option<&Term>,
-    args: Vec<Term>,
-) -> Term {
+    args: Vec<Lowered>,
+) -> Lowered {
     let goal = witness_goal(context, site, field.concept, classified, premise);
-    let method = Term::registered_method(field);
+    let method = Lowered::registered_method(field);
     let arguments = concept_parameters(context, field)
         .into_iter()
-        .map(|mark| (mark, Term::hole(context.mint_metavar())))
+        .map(|mark| (mark, Lowered::hole(context.mint_metavar())))
         .chain(std::iter::once((Plicity::Witness, goal)))
         .chain(args.into_iter().map(|arg| (Plicity::Explicit, arg)))
         .collect::<Vec<_>>();
-    site.at(Term::apply_marked(method, arguments))
+    site.at(Lowered::apply_marked(method, arguments))
 }
 
 /// The `Spell` witness record: `spell` as a one-parameter function over the derived rendering.
@@ -626,22 +627,22 @@ fn spell_body(
     row: SpellDerivation,
     string: &StringSyntax,
     proof: &ProofSyntax,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     let value = context.fresh(None);
 
     // The spelling of one classified payload read through `read`.
-    let spell = |context: &mut Context, classified: &Classified, read: Term| match &classified.part
-    {
-        Part::Proof => str_literal(string, proof, b"?"),
-        Part::Value { premise } => witness_call(
-            context,
-            site,
-            row.spell,
-            classified,
-            premise.as_ref(),
-            vec![read],
-        ),
-    };
+    let spell =
+        |context: &mut Context, classified: &Classified, read: Lowered| match &classified.part {
+            Part::Proof => str_literal(string, proof, b"?"),
+            Part::Value { premise } => witness_call(
+                context,
+                site,
+                row.spell,
+                classified,
+                premise.as_ref(),
+                vec![read],
+            ),
+        };
 
     let rendered = match subject {
         Subject::Struct { name, decl, params } => {
@@ -650,7 +651,7 @@ fn spell_body(
                 .iter()
                 .map(|classified| {
                     let read =
-                        Term::proj_struct(Term::free_var(&value), *name, classified.position);
+                        Lowered::proj_struct(Lowered::free_var(&value), *name, classified.position);
                     let spelled = spell(context, classified, read);
                     let label = &classified.payload.label;
                     // A hidden field is written under its mark: `@label = value` where it has a label, `@value` where it has none.
@@ -659,7 +660,7 @@ fn spell_body(
                         (true, true) => (String::new(), syn_call(row.hidden, [spelled])),
                         (false, _) => (label.clone(), spelled),
                     };
-                    Term::tuple([str_literal(string, proof, label.as_bytes()), spelled])
+                    Lowered::tuple([str_literal(string, proof, label.as_bytes()), spelled])
                 })
                 .collect::<Vec<_>>();
             let items = list(context, entries);
@@ -680,7 +681,7 @@ fn spell_body(
                 let pieces = parts
                     .iter()
                     .map(|classified| {
-                        let read = Term::free_var(&binders[classified.position]);
+                        let read = Lowered::free_var(&binders[classified.position]);
                         let spelled = spell(context, classified, read);
                         match classified.hidden {
                             true => syn_call(row.hidden, [spelled]),
@@ -703,9 +704,9 @@ fn spell_body(
             }
 
             let goal = goal(context);
-            site.at(Term::induct_match_marked(
+            site.at(Lowered::induct_match_marked(
                 subject.name(),
-                Term::free_var(&value),
+                Lowered::free_var(&value),
                 goal,
                 arms,
                 None,
@@ -713,7 +714,7 @@ fn spell_body(
         }
     };
 
-    let method = Term::func([(value, Term::hole(context.mint_metavar()))], rendered);
+    let method = Lowered::func([(value, Lowered::hole(context.mint_metavar()))], rendered);
     Ok(site.at(dictionary(site, [method])))
 }
 
@@ -727,11 +728,11 @@ fn hash_body(
     site: &Site<'_>,
     subject: &Subject,
     row: HashDerivation,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     let value = context.fresh(None);
     let encoded = encoding(context, site, subject, row, &value)?;
 
-    let method = Term::func([(value, Term::hole(context.mint_metavar()))], encoded);
+    let method = Lowered::func([(value, Lowered::hole(context.mint_metavar()))], encoded);
     Ok(site.at(dictionary(site, [method])))
 }
 
@@ -742,25 +743,25 @@ fn encoding(
     subject: &Subject,
     row: HashDerivation,
     value: &Free,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     let several = match subject {
         Subject::Struct { .. } => false,
         Subject::Induct { decl, .. } => decl.constructors().len() > 1,
     };
 
     // The encoding of one classified payload read through `read`, or nothing where the payload is a proof.
-    let encode = |context: &mut Context, classified: &Classified, read: Term| match &classified.part
-    {
-        Part::Proof => None,
-        Part::Value { premise } => Some(witness_call(
-            context,
-            site,
-            row.hash,
-            classified,
-            premise.as_ref(),
-            vec![read],
-        )),
-    };
+    let encode =
+        |context: &mut Context, classified: &Classified, read: Lowered| match &classified.part {
+            Part::Proof => None,
+            Part::Value { premise } => Some(witness_call(
+                context,
+                site,
+                row.hash,
+                classified,
+                premise.as_ref(),
+                vec![read],
+            )),
+        };
 
     Ok(match subject {
         Subject::Struct { name, decl, params } => {
@@ -768,7 +769,8 @@ fn encoding(
             let pieces = parts
                 .iter()
                 .filter_map(|classified| {
-                    let read = Term::proj_struct(Term::free_var(value), *name, classified.position);
+                    let read =
+                        Lowered::proj_struct(Lowered::free_var(value), *name, classified.position);
                     encode(context, classified, read)
                 })
                 .collect::<Vec<_>>();
@@ -788,7 +790,7 @@ fn encoding(
                 let pieces = parts
                     .iter()
                     .filter_map(|classified| {
-                        let read = Term::free_var(&binders[classified.position]);
+                        let read = Lowered::free_var(&binders[classified.position]);
                         encode(context, classified, read)
                     })
                     .collect::<Vec<_>>();
@@ -805,9 +807,9 @@ fn encoding(
             }
 
             let goal = goal(context);
-            site.at(Term::induct_match_marked(
+            site.at(Lowered::induct_match_marked(
                 subject.name(),
-                Term::free_var(value),
+                Lowered::free_var(value),
                 goal,
                 arms,
                 None,
@@ -821,8 +823,8 @@ fn joined(
     site: &Site<'_>,
     row: HashDerivation,
     position: Option<usize>,
-    pieces: Vec<Term>,
-) -> Term {
+    pieces: Vec<Lowered>,
+) -> Lowered {
     let last = pieces.len().saturating_sub(1);
     let parts = pieces
         .into_iter()
@@ -833,7 +835,7 @@ fn joined(
         });
     let mut operands = position
         .map(|position| {
-            let numeral = Term::num_lit(Numeral::Natural(Natural::from(position)));
+            let numeral = Lowered::num_lit(Numeral::Natural(Natural::from(position)));
             site.at(syn_call(row.position, [numeral]))
         })
         .into_iter()
@@ -841,9 +843,9 @@ fn joined(
         .collect::<Vec<_>>();
 
     match operands.len() {
-        0 => site.at(Term::intrinsic(Intrinsic::Bytes(Binary::empty()))),
+        0 => site.at(Lowered::intrinsic(Intrinsic::Bytes(Binary::empty()))),
         1 => operands.remove(0),
-        _ => site.at(Term::intrinsic(Intrinsic::bytes_concat(operands))),
+        _ => site.at(Lowered::intrinsic(Intrinsic::BytesConcat { operands })),
     }
 }
 
@@ -859,7 +861,7 @@ fn key_body(
     row: KeyDerivation,
     ord: OrdDerivation,
     hash: HashDerivation,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     // Ahead of the superclasses, which are held to the comparison a derivation writes: that one is elaborated, and would meet such a payload as a mismatch.
     comparable(context, site, subject)?;
     if let Some(concept) = departing(context, site, subject, ord, hash)? {
@@ -883,8 +885,8 @@ fn key_body(
         )?,
     };
 
-    let mono = Term::func(
-        [left, right].map(|binder| (binder, Term::hole(context.mint_metavar()))),
+    let mono = Lowered::func(
+        [left, right].map(|binder| (binder, Lowered::hole(context.mint_metavar()))),
         proof,
     );
     Ok(site.at(dictionary(site, [mono])))
@@ -897,9 +899,9 @@ fn paired(
     family: Family<'_>,
     (key, ord, hash): (KeyDerivation, OrdDerivation, HashDerivation),
     [left, right]: [&Free; 2],
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     let (_, decl, _) = family;
-    let arm = |constructor: &Constructor<'_>, tag: &Atom, binders: &[Free], body: Term| {
+    let arm = |constructor: &Constructor<'_>, tag: &Atom, binders: &[Free], body: Lowered| {
         (
             tag.clone(),
             constructor
@@ -917,9 +919,10 @@ fn paired(
         let lefts = agreed.binders(context);
         let rights = agreed.binders(context);
         let parts = agreed.parts(context, site, &lefts, left)?;
-        let sides: [Side<'_>; 2] = [&|position| Term::free_var(&lefts[position]), &|position| {
-            Term::free_var(&rights[position])
-        }];
+        let sides: [Side<'_>; 2] = [
+            &|position| Lowered::free_var(&lefts[position]),
+            &|position| Lowered::free_var(&rights[position]),
+        ];
         let mut ordered =
             Some(Pieces::new(ord, &parts).in_order(context, site, (key, hash), sides));
 
@@ -934,9 +937,9 @@ fn paired(
             let payloads = apart.binders(context);
             facing.push(arm(&apart, other, &payloads, reflexive(context, site)));
         }
-        let inner = site.at(Term::induct_match_marked(
+        let inner = site.at(Lowered::induct_match_marked(
             *family.0,
-            Term::free_var(right),
+            Lowered::free_var(right),
             goal(context),
             facing,
             None,
@@ -944,9 +947,9 @@ fn paired(
         arms.push(arm(&agreed, tag, &lefts, inner));
     }
 
-    Ok(site.at(Term::induct_match_marked(
+    Ok(site.at(Lowered::induct_match_marked(
         *family.0,
-        Term::free_var(left),
+        Lowered::free_var(left),
         goal(context),
         arms,
         None,
@@ -970,7 +973,10 @@ fn departing(
         context,
         site,
         &[value],
-        Term::apply(Term::registered_method(hash.hash), [Term::free_var(&value)]),
+        Lowered::apply(
+            Lowered::registered_method(hash.hash),
+            [Lowered::free_var(&value)],
+        ),
     )?;
     let written = encoding(context, site, subject, hash, &value)?;
     let written = operation(context, site, &[value], written)?;
@@ -1106,9 +1112,9 @@ fn order_departs(
         context,
         site,
         &[left, right],
-        Term::apply(
-            Term::registered_method(row.ord),
-            [Term::free_var(&left), Term::free_var(&right)],
+        Lowered::apply(
+            Lowered::registered_method(row.ord),
+            [Lowered::free_var(&left), Lowered::free_var(&right)],
         ),
     )?;
     let written = order(context, site, subject, row, &left, &right)?;
@@ -1136,9 +1142,9 @@ fn departing_order(
             context,
             site,
             &[left, right],
-            Term::apply(
-                Term::registered_method(method),
-                [Term::free_var(&left), Term::free_var(&right)],
+            Lowered::apply(
+                Lowered::registered_method(method),
+                [Lowered::free_var(&left), Lowered::free_var(&right)],
             ),
         )?;
         let written = order(context, site, subject, row, &left, &right)?;
@@ -1167,10 +1173,10 @@ fn operation(
     context: &mut Context,
     site: &Site<'_>,
     binders: &[Free],
-    body: Term,
+    body: Lowered,
 ) -> Result<Operation, Error> {
-    let function = Term::func(
-        binders.iter().map(|binder| (*binder, site.key.clone())),
+    let function = Lowered::func(
+        binders.iter().map(|binder| (*binder, embed(site.key))),
         body,
     );
     let (function, type_) = elaborate(context, &function, Mode::Infer)?;
@@ -1199,16 +1205,16 @@ fn eql_body(
     site: &Site<'_>,
     subject: &Subject,
     row: EqlSyntax,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     comparable(context, site, subject)?;
 
     let left = context.fresh(None);
     let right = context.fresh(None);
     let compared = compare(context, site, subject, row, &left, &right)?;
-    let eql = Term::func(
+    let eql = Lowered::func(
         [
-            (left, Term::hole(context.mint_metavar())),
-            (right, Term::hole(context.mint_metavar())),
+            (left, Lowered::hole(context.mint_metavar())),
+            (right, Lowered::hole(context.mint_metavar())),
         ],
         compared,
     );
@@ -1224,7 +1230,7 @@ fn eql_lawful_body(
     site: &Site<'_>,
     subject: &Subject,
     row: EqlSyntax,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     comparable(context, site, subject)?;
 
     let left = context.fresh(None);
@@ -1233,9 +1239,9 @@ fn eql_lawful_body(
         context,
         site,
         &[left, right],
-        Term::apply(
-            Term::registered_method(row.eql),
-            [Term::free_var(&left), Term::free_var(&right)],
+        Lowered::apply(
+            Lowered::registered_method(row.eql),
+            [Lowered::free_var(&left), Lowered::free_var(&right)],
         ),
     )?;
     let written = compare(context, site, subject, row, &left, &right)?;
@@ -1256,14 +1262,14 @@ fn eql_lawful_body(
 struct Compared<'c> {
     row: EqlSyntax,
     values: Vec<(&'c Classified, Option<&'c Term>)>,
-    reads: &'c dyn Fn(usize) -> (Term, Term),
+    reads: &'c dyn Fn(usize) -> (Lowered, Lowered),
 }
 
 impl<'c> Compared<'c> {
     fn new(
         row: EqlSyntax,
         parts: &'c [Classified],
-        reads: &'c dyn Fn(usize) -> (Term, Term),
+        reads: &'c dyn Fn(usize) -> (Lowered, Lowered),
     ) -> Self {
         let values = parts
             .iter()
@@ -1277,7 +1283,7 @@ impl<'c> Compared<'c> {
     }
 
     /// The two terms the value at `index` is compared at.
-    fn pair(&self, index: usize) -> (Term, Term) {
+    fn pair(&self, index: usize) -> (Lowered, Lowered) {
         (self.reads)(self.values[index].0.position)
     }
 
@@ -1288,33 +1294,33 @@ impl<'c> Compared<'c> {
         site: &Site<'_>,
         field: ConceptField,
         index: usize,
-        args: Vec<Term>,
-    ) -> Term {
+        args: Vec<Lowered>,
+    ) -> Lowered {
         let (classified, premise) = self.values[index];
         witness_call(context, site, field, classified, premise, args)
     }
 
     /// The comparison of the value at `index`, as `eql` writes it.
-    fn comparison(&self, context: &mut Context, site: &Site<'_>, index: usize) -> Term {
+    fn comparison(&self, context: &mut Context, site: &Site<'_>, index: usize) -> Lowered {
         let (this, that) = self.pair(index);
         self.applied(context, site, self.row.eql, index, vec![this, that])
     }
 
     /// The first `count` comparisons joined under `&&`, the leftmost innermost, `count` at least one: the spelling [`Compared::joined`] gives the whole, which the laws' proofs take apart and put together a conjunct at a time.
-    fn conjunction(&self, context: &mut Context, site: &Site<'_>, count: usize) -> Term {
+    fn conjunction(&self, context: &mut Context, site: &Site<'_>, count: usize) -> Lowered {
         let mut joined = self.comparison(context, site, 0);
         for index in 1..count {
             let next = self.comparison(context, site, index);
-            joined = site.at(Term::infix(InfixOp::And, joined, next));
+            joined = site.at(Lowered::infix(InfixOp::And, joined, next));
         }
 
         joined
     }
 
     /// Every comparison joined, `true` where there is nothing to compare.
-    fn joined(&self, context: &mut Context, site: &Site<'_>) -> Term {
+    fn joined(&self, context: &mut Context, site: &Site<'_>) -> Lowered {
         match self.values.len() {
-            0 => Term::intrinsic(Intrinsic::Bool(true)),
+            0 => Lowered::intrinsic(Intrinsic::Bool(true)),
             count => self.conjunction(context, site, count),
         }
     }
@@ -1328,14 +1334,14 @@ fn compare(
     row: EqlSyntax,
     left: &Free,
     right: &Free,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     match subject {
         Subject::Struct { name, decl, params } => {
             let parts = struct_parts(context, site, name, decl, params, left)?;
             let reads = |index: usize| {
                 (
-                    Term::proj_struct(Term::free_var(left), *name, index),
-                    Term::proj_struct(Term::free_var(right), *name, index),
+                    Lowered::proj_struct(Lowered::free_var(left), *name, index),
+                    Lowered::proj_struct(Lowered::free_var(right), *name, index),
                 )
             };
 
@@ -1355,24 +1361,24 @@ fn compare(
                 let parts = constructor.parts(context, site, &lefts, left)?;
                 let reads = |position: usize| {
                     (
-                        Term::free_var(&lefts[position]),
-                        Term::free_var(&rights[position]),
+                        Lowered::free_var(&lefts[position]),
+                        Lowered::free_var(&rights[position]),
                     )
                 };
                 let compared = Compared::new(row, &parts, &reads).joined(context, site);
                 let plicities = constructor.plicities();
 
                 // The inner match names the one constructor the outer arm already committed to; every other tag is the default.
-                let inner = site.at(Term::induct_match_marked(
+                let inner = site.at(Lowered::induct_match_marked(
                     subject.name(),
-                    Term::free_var(right),
+                    Lowered::free_var(right),
                     goal(context),
                     [(
                         tag.clone(),
                         plicities.iter().copied().zip(rights).collect::<Vec<_>>(),
                         compared,
                     )],
-                    Some(Term::intrinsic(Intrinsic::Bool(false))),
+                    Some(Lowered::intrinsic(Intrinsic::Bool(false))),
                 ));
                 arms.push((
                     tag.clone(),
@@ -1382,9 +1388,9 @@ fn compare(
             }
 
             let goal = goal(context);
-            Ok(site.at(Term::induct_match_marked(
+            Ok(site.at(Lowered::induct_match_marked(
                 subject.name(),
-                Term::free_var(left),
+                Lowered::free_var(left),
                 goal,
                 arms,
                 None,
@@ -1403,7 +1409,7 @@ fn equal_where_eql(
     site: &Site<'_>,
     subject: &Subject,
     row: EqlSyntax,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     let left = context.fresh(None);
     let right = context.fresh(None);
     let held = context.fresh(None);
@@ -1434,8 +1440,8 @@ fn equal_where_eql(
                         true => {
                             let reads = |position: usize| {
                                 (
-                                    Term::free_var(&lefts[position]),
-                                    Term::free_var(&rights[position]),
+                                    Lowered::free_var(&lefts[position]),
+                                    Lowered::free_var(&rights[position]),
                                 )
                             };
                             equated(context, site, &Compared::new(row, &parts, &reads), &held)
@@ -1453,9 +1459,9 @@ fn equal_where_eql(
                     ));
                 }
 
-                let inner = site.at(Term::induct_match_marked(
+                let inner = site.at(Lowered::induct_match_marked(
                     subject.name(),
-                    Term::free_var(&right),
+                    Lowered::free_var(&right),
                     goal(context),
                     facing,
                     None,
@@ -1472,9 +1478,9 @@ fn equal_where_eql(
             }
 
             let goal = goal(context);
-            site.at(Term::induct_match_marked(
+            site.at(Lowered::induct_match_marked(
                 subject.name(),
-                Term::free_var(&left),
+                Lowered::free_var(&left),
                 goal,
                 arms,
                 None,
@@ -1485,37 +1491,42 @@ fn equal_where_eql(
             let parts = struct_parts(context, site, name, decl, params, &left)?;
             let reads = |index: usize| {
                 (
-                    Term::proj_struct(Term::free_var(&left), *name, index),
-                    Term::proj_struct(Term::free_var(&right), *name, index),
+                    Lowered::proj_struct(Lowered::free_var(&left), *name, index),
+                    Lowered::proj_struct(Lowered::free_var(&right), *name, index),
                 )
             };
             equated(context, site, &Compared::new(row, &parts, &reads), &held)
         }
     };
 
-    Ok(Term::func(
+    Ok(Lowered::func(
         [
-            (left, Term::hole(context.mint_metavar())),
-            (right, Term::hole(context.mint_metavar())),
-            (held, Term::hole(context.mint_metavar())),
+            (left, Lowered::hole(context.mint_metavar())),
+            (right, Lowered::hole(context.mint_metavar())),
+            (held, Lowered::hole(context.mint_metavar())),
         ],
         proof,
     ))
 }
 
 /// The zero-arm match on `held`: the arm of two constructors `eql` holds apart, where the hypothesis reduces to a proposition with no proof.
-fn refuted(context: &mut Context, site: &Site<'_>, held: &Free) -> Term {
-    site.at(Term::induct_match_marked(
+fn refuted(context: &mut Context, site: &Site<'_>, held: &Free) -> Lowered {
+    site.at(Lowered::induct_match_marked(
         Global::Authored(context.syntax().proof.false_type.qualifier()),
-        Term::free_var(held),
+        Lowered::free_var(held),
         goal(context),
-        Vec::<(Atom, Vec<(Plicity, Free)>, Term)>::new(),
+        Vec::<(Atom, Vec<(Plicity, Free)>, Lowered)>::new(),
         None,
     ))
 }
 
 /// A proof that the two sides `compared` reads are one value, from `held`, a proof that every comparison holds: each part's equation ([`equations`]) matched in turn ([`matched`]).
-fn equated(context: &mut Context, site: &Site<'_>, compared: &Compared<'_>, held: &Free) -> Term {
+fn equated(
+    context: &mut Context,
+    site: &Site<'_>,
+    compared: &Compared<'_>,
+    held: &Free,
+) -> Lowered {
     let equal = equations(context, site, compared, held);
 
     matched_all(context, site, equal)
@@ -1525,8 +1536,8 @@ fn equated(context: &mut Context, site: &Site<'_>, compared: &Compared<'_>, held
 fn matched_all(
     context: &mut Context,
     site: &Site<'_>,
-    (bound, equations): (Vec<(Free, Term)>, Vec<Term>),
-) -> Term {
+    (bound, equations): (Vec<(Free, Lowered)>, Vec<Lowered>),
+) -> Lowered {
     let closing = reflexive(context, site);
     let proof = matched(context, site, equations, closing);
 
@@ -1541,7 +1552,7 @@ fn equations(
     site: &Site<'_>,
     compared: &Compared<'_>,
     held: &Free,
-) -> (Vec<(Free, Term)>, Vec<Term>) {
+) -> (Vec<(Free, Lowered)>, Vec<Lowered>) {
     let row = compared.row;
     let conjunction = context.syntax().conjunction;
     let count = compared.values.len();
@@ -1550,7 +1561,7 @@ fn equations(
     let mut prefixes = vec![*held];
     let mut bound = Vec::new();
     for length in (1..count).rev() {
-        let longer = Term::free_var(&prefixes[prefixes.len() - 1]);
+        let longer = Lowered::free_var(&prefixes[prefixes.len() - 1]);
         let shorter = compared.conjunction(context, site, length);
         let last = compared.comparison(context, site, length);
         let binder = context.fresh(None);
@@ -1563,7 +1574,7 @@ fn equations(
 
     let equations = (0..count)
         .map(|index| {
-            let prefix = Term::free_var(&prefixes[count - index - 1]);
+            let prefix = Lowered::free_var(&prefixes[count - index - 1]);
             let evidence = match index {
                 0 => prefix,
                 _ => {
@@ -1587,20 +1598,25 @@ fn equations(
 }
 
 /// `body` under the proofs `bound` binds, outermost first, each at a type its value gives.
-fn bound_around(context: &mut Context, bound: Vec<(Free, Term)>, body: Term) -> Term {
+fn bound_around(context: &mut Context, bound: Vec<(Free, Lowered)>, body: Lowered) -> Lowered {
     bound.into_iter().rev().fold(body, |body, (binder, value)| {
-        Term::let_(&binder, Term::hole(context.mint_metavar()), value, body)
+        Lowered::let_(&binder, Lowered::hole(context.mint_metavar()), value, body)
     })
 }
 
 /// **Each equation is matched to `refl()` in turn, and `closing` closes.** Matching a part's equation solves the second side's part to the first's, so the parts after it, whose types may name it, stand at one type, and once every part is solved the two sides are one term, which `closing` is checked at. A proof part needs no equation: two proofs of one proposition are one.
-fn matched(context: &mut Context, site: &Site<'_>, equations: Vec<Term>, closing: Term) -> Term {
+fn matched(
+    context: &mut Context,
+    site: &Site<'_>,
+    equations: Vec<Lowered>,
+    closing: Lowered,
+) -> Lowered {
     let same = context.syntax().equality.refl;
     let mut proof = closing;
     for equation in equations.into_iter().rev() {
         // The constructor's one payload is hidden, the value both sides are.
         let payload = context.fresh(None);
-        proof = site.at(Term::induct_match_marked(
+        proof = site.at(Lowered::induct_match_marked(
             Global::Authored(context.syntax().equality.family.qualifier()),
             equation,
             goal(context),
@@ -1617,7 +1633,7 @@ fn matched(context: &mut Context, site: &Site<'_>, equations: Vec<Term>, closing
 }
 
 /// `Eq/refl()`: what a proof that two values are one closes on, once every part's equation is matched.
-fn reflexive(context: &Context, site: &Site<'_>) -> Term {
+fn reflexive(context: &Context, site: &Site<'_>) -> Lowered {
     site.at(syn_call(context.syntax().equality.refl, []))
 }
 
@@ -1627,14 +1643,14 @@ fn eql_to_itself(
     site: &Site<'_>,
     subject: &Subject,
     row: EqlSyntax,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     let value = context.fresh(None);
 
     let proof = match subject {
         Subject::Struct { name, decl, params } => {
             let parts = struct_parts(context, site, name, decl, params, &value)?;
             let reads = |index: usize| {
-                let field = Term::proj_struct(Term::free_var(&value), *name, index);
+                let field = Lowered::proj_struct(Lowered::free_var(&value), *name, index);
                 (field.clone(), field)
             };
 
@@ -1652,7 +1668,7 @@ fn eql_to_itself(
                 let binders = constructor.binders(context);
                 let parts = constructor.parts(context, site, &binders, &value)?;
                 let reads = |position: usize| {
-                    let payload = Term::free_var(&binders[position]);
+                    let payload = Lowered::free_var(&binders[position]);
                     (payload.clone(), payload)
                 };
                 let proved = held_of_itself(context, site, &Compared::new(row, &parts, &reads));
@@ -1668,9 +1684,9 @@ fn eql_to_itself(
             }
 
             let goal = goal(context);
-            site.at(Term::induct_match_marked(
+            site.at(Lowered::induct_match_marked(
                 subject.name(),
-                Term::free_var(&value),
+                Lowered::free_var(&value),
                 goal,
                 arms,
                 None,
@@ -1678,14 +1694,14 @@ fn eql_to_itself(
         }
     };
 
-    Ok(Term::func(
-        [(value, Term::hole(context.mint_metavar()))],
+    Ok(Lowered::func(
+        [(value, Lowered::hole(context.mint_metavar()))],
         proof,
     ))
 }
 
 /// A proof that every comparison of `compared` holds where both sides are one term: each part's by the concept's own law at that part, joined a conjunct at a time as `eql` joins the comparisons, and `True/qed()` where there is nothing to compare.
-fn held_of_itself(context: &mut Context, site: &Site<'_>, compared: &Compared<'_>) -> Term {
+fn held_of_itself(context: &mut Context, site: &Site<'_>, compared: &Compared<'_>) -> Lowered {
     let row = compared.row;
     let syntax = context.syntax();
     let count = compared.values.len();
@@ -1717,19 +1733,19 @@ fn cmp_body(
     site: &Site<'_>,
     row: CmpDerivation,
     ord: OrdDerivation,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     let read = |context: &mut Context, read: SyntaxName| {
         let left = context.fresh(None);
         let right = context.fresh(None);
-        let answer = site.at(Term::apply(
-            Term::registered_method(ord.ord),
-            [Term::free_var(&left), Term::free_var(&right)],
+        let answer = site.at(Lowered::apply(
+            Lowered::registered_method(ord.ord),
+            [Lowered::free_var(&left), Lowered::free_var(&right)],
         ));
 
-        Term::func(
+        Lowered::func(
             [
-                (left, Term::hole(context.mint_metavar())),
-                (right, Term::hole(context.mint_metavar())),
+                (left, Lowered::hole(context.mint_metavar())),
+                (right, Lowered::hole(context.mint_metavar())),
             ],
             site.at(syn_call(read, [answer])),
         )
@@ -1748,16 +1764,16 @@ fn ord_body(
     site: &Site<'_>,
     subject: &Subject,
     row: OrdDerivation,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     comparable(context, site, subject)?;
 
     let left = context.fresh(None);
     let right = context.fresh(None);
     let ordered = order(context, site, subject, row, &left, &right)?;
-    let ord = Term::func(
+    let ord = Lowered::func(
         [
-            (left, Term::hole(context.mint_metavar())),
-            (right, Term::hole(context.mint_metavar())),
+            (left, Lowered::hole(context.mint_metavar())),
+            (right, Lowered::hole(context.mint_metavar())),
         ],
         ordered,
     );
@@ -1773,7 +1789,7 @@ fn ord_lawful_body(
     site: &Site<'_>,
     subject: &Subject,
     row: OrdDerivation,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     comparable(context, site, subject)?;
 
     if let Some(concept) = departing_order(context, site, subject, row)? {
@@ -1789,28 +1805,28 @@ fn ord_lawful_body(
 }
 
 /// The proof that `<` or `<=` is what `ord` answers, over the two values the law takes: a derived `Cmp` reads `lt` and `le` off `ord` through `is_lt` and `is_le`, so each side of the law is one term.
-fn agreed(context: &mut Context, site: &Site<'_>) -> Term {
+fn agreed(context: &mut Context, site: &Site<'_>) -> Lowered {
     let same = reflexive(context, site);
     ignoring(context, 2, same)
 }
 
 /// One side of a comparison: the term a payload or a field is read as, by its position.
-type Side<'a> = &'a dyn Fn(usize) -> Term;
+type Side<'a> = &'a dyn Fn(usize) -> Lowered;
 
 /// An inductive a derivation is eliminating, at the key's parameters.
 type Family<'a> = (&'a Global, &'a InductDecl, &'a [Term]);
 
 /// The side that reads a struct's fields off `value`.
-fn projected<'a>(value: &'a Free, name: &'a Global) -> impl Fn(usize) -> Term + 'a {
-    move |index| Term::proj_struct(Term::free_var(value), *name, index)
+fn projected<'a>(value: &'a Free, name: &'a Global) -> impl Fn(usize) -> Lowered + 'a {
+    move |index| Lowered::proj_struct(Lowered::free_var(value), *name, index)
 }
 
 /// A function of `count` arguments it does not read, answering `body`: the tie a step's law hands the proof of its second half, where a payload's own law needs none.
-fn ignoring(context: &mut Context, count: usize, body: Term) -> Term {
+fn ignoring(context: &mut Context, count: usize, body: Lowered) -> Lowered {
     let binders = (0..count)
-        .map(|_| (context.fresh(None), Term::hole(context.mint_metavar())))
+        .map(|_| (context.fresh(None), Lowered::hole(context.mint_metavar())))
         .collect::<Vec<_>>();
-    Term::func(binders, body)
+    Lowered::func(binders, body)
 }
 
 /// The answers `ord` folds for one constructor or one struct: the parts that are values, in order. A proof takes no part.
@@ -1839,14 +1855,14 @@ impl<'c> Pieces<'c> {
         site: &Site<'_>,
         field: ConceptField,
         index: usize,
-        args: Vec<Term>,
-    ) -> Term {
+        args: Vec<Lowered>,
+    ) -> Lowered {
         let (classified, premise) = self.values[index];
         witness_call(context, site, field, classified, premise, args)
     }
 
     /// The value at `index` as each of `sides` reads it.
-    fn read<const N: usize>(&self, index: usize, sides: [Side<'_>; N]) -> [Term; N] {
+    fn read<const N: usize>(&self, index: usize, sides: [Side<'_>; N]) -> [Lowered; N] {
         let position = self.values[index].0.position;
         sides.map(|side| side(position))
     }
@@ -1858,7 +1874,7 @@ impl<'c> Pieces<'c> {
         site: &Site<'_>,
         index: usize,
         sides: [Side<'_>; 2],
-    ) -> Term {
+    ) -> Lowered {
         let operands = self.read(index, sides).to_vec();
         self.applied(context, site, self.row.ord, index, operands)
     }
@@ -1872,7 +1888,7 @@ impl<'c> Pieces<'c> {
         site: &Site<'_>,
         count: usize,
         sides: [Side<'_>; 2],
-    ) -> Term {
+    ) -> Lowered {
         let OrdDerivation { lt, eq, gt, .. } = self.row;
         let mut folded = None;
         for index in 0..count {
@@ -1883,7 +1899,7 @@ impl<'c> Pieces<'c> {
                     let arms = [(lt, syn_call(lt, [])), (eq, answer), (gt, syn_call(gt, []))].map(
                         |(name, body)| (Atom::from(name.qualifier().last()), Vec::new(), body),
                     );
-                    site.at(Term::induct_match_marked(
+                    site.at(Lowered::induct_match_marked(
                         Global::Authored(lt.qualifier().without_last()),
                         before,
                         goal(context),
@@ -1898,7 +1914,7 @@ impl<'c> Pieces<'c> {
     }
 
     /// The whole comparison.
-    fn compared(&self, context: &mut Context, site: &Site<'_>, sides: [Side<'_>; 2]) -> Term {
+    fn compared(&self, context: &mut Context, site: &Site<'_>, sides: [Side<'_>; 2]) -> Lowered {
         self.folded(context, site, self.values.len(), sides)
     }
 
@@ -1911,7 +1927,7 @@ impl<'c> Pieces<'c> {
         site: &Site<'_>,
         (key, hash): (KeyDerivation, HashDerivation),
         sides: [Side<'_>; 2],
-    ) -> Term {
+    ) -> Lowered {
         let count = self.values.len();
         if count == 0 {
             return reflexive(context, site);
@@ -1968,7 +1984,7 @@ impl<'c> Pieces<'c> {
     /// A proof that the comparison with its sides swapped is the comparison flipped: the first value's own law, and for each value after it the step's law over the proof so far and that value's own, and `Eq/refl()` where there is nothing to compare.
     ///
     /// **A step's answers are written.** The step's law takes the fold so far and the value's answer, each way round, as arguments: left to inference, one that stands under `Ordering/flip` is solved as the comparison unfolded, a recursion written out that the totality check follows no witness into, and a family nested through a container's witness would have no law.
-    fn flipped(&self, context: &mut Context, site: &Site<'_>, sides: [Side<'_>; 2]) -> Term {
+    fn flipped(&self, context: &mut Context, site: &Site<'_>, sides: [Side<'_>; 2]) -> Lowered {
         let laws = self.row.laws;
         let count = self.values.len();
         if count == 0 {
@@ -1992,7 +2008,7 @@ impl<'c> Pieces<'c> {
     /// A proof that the comparison's answers at the three sides chain: the first value's answers, by the law every order has, and for each value after it the step's law over the proof so far and that value's, its answers written as [`Pieces::flipped`]'s are, and `True/qed()` where there is nothing to compare, three `eq`s chaining by reduction.
     ///
     /// A value's part is that law at its three sides and nothing else: the law takes no bound, so a law that recurses through its witness applies it at parameters alone.
-    fn chained(&self, context: &mut Context, site: &Site<'_>, sides: [Side<'_>; 3]) -> Term {
+    fn chained(&self, context: &mut Context, site: &Site<'_>, sides: [Side<'_>; 3]) -> Lowered {
         let row = self.row;
         let count = self.values.len();
         if count == 0 {
@@ -2030,7 +2046,7 @@ impl<'c> Pieces<'c> {
         site: &Site<'_>,
         sides: [Side<'_>; 2],
         held: &Free,
-    ) -> (Vec<(Free, Term)>, Vec<Term>) {
+    ) -> (Vec<(Free, Lowered)>, Vec<Lowered>) {
         let laws = self.row.laws;
         let count = self.values.len();
 
@@ -2038,7 +2054,7 @@ impl<'c> Pieces<'c> {
         let mut prefixes = vec![*held];
         let mut bound = Vec::new();
         for length in (1..count).rev() {
-            let longer = Term::free_var(&prefixes[prefixes.len() - 1]);
+            let longer = Lowered::free_var(&prefixes[prefixes.len() - 1]);
             let before = self.folded(context, site, length, sides);
             let last = self.piece(context, site, length, sides);
             let binder = context.fresh(None);
@@ -2051,7 +2067,7 @@ impl<'c> Pieces<'c> {
 
         let equations = (0..count)
             .map(|index| {
-                let prefix = Term::free_var(&prefixes[count - index - 1]);
+                let prefix = Lowered::free_var(&prefixes[count - index - 1]);
                 let evidence = match index {
                     0 => prefix,
                     _ => {
@@ -2083,7 +2099,7 @@ fn order(
     row: OrdDerivation,
     left: &Free,
     right: &Free,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     match subject {
         Subject::Struct { name, decl, params } => {
             let parts = struct_parts(context, site, name, decl, params, left)?;
@@ -2106,7 +2122,7 @@ fn ordinal(
     site: &Site<'_>,
     (name, decl, params): Family<'_>,
     value: &Free,
-) -> Term {
+) -> Lowered {
     let mut arms = Vec::new();
     for (index, (tag, signature)) in decl.constructors().iter().enumerate() {
         let constructor = Constructor {
@@ -2123,14 +2139,14 @@ fn ordinal(
                 .into_iter()
                 .zip(binders)
                 .collect::<Vec<_>>(),
-            Term::num_lit(Numeral::Natural(Natural::from(index))),
+            Lowered::num_lit(Numeral::Natural(Natural::from(index))),
         ));
     }
 
     let goal = goal(context);
-    site.at(Term::induct_match_marked(
+    site.at(Lowered::induct_match_marked(
         *name,
-        Term::free_var(value),
+        Lowered::free_var(value),
         goal,
         arms,
         None,
@@ -2145,7 +2161,7 @@ fn lockstep(
     row: OrdDerivation,
     left: &Free,
     right: &Free,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     let mut arms = Vec::new();
     for (tag, signature) in decl.constructors() {
         let constructor = Constructor {
@@ -2157,16 +2173,17 @@ fn lockstep(
         let lefts = constructor.binders(context);
         let rights = constructor.binders(context);
         let parts = constructor.parts(context, site, &lefts, left)?;
-        let sides: [Side<'_>; 2] = [&|position| Term::free_var(&lefts[position]), &|position| {
-            Term::free_var(&rights[position])
-        }];
+        let sides: [Side<'_>; 2] = [
+            &|position| Lowered::free_var(&lefts[position]),
+            &|position| Lowered::free_var(&rights[position]),
+        ];
         let compared = Pieces::new(row, &parts).compared(context, site, sides);
         let plicities = constructor.plicities();
 
         // The default is unreachable — `by_tag` consults this term only where the ordinals already agreed, so the right is at the same constructor — but a one-arm match still owes one.
-        let inner = site.at(Term::induct_match_marked(
+        let inner = site.at(Lowered::induct_match_marked(
             *name,
-            Term::free_var(right),
+            Lowered::free_var(right),
             goal(context),
             [(
                 tag.clone(),
@@ -2177,9 +2194,9 @@ fn lockstep(
                     .collect::<Vec<_>>(),
                 compared,
             )],
-            Some(Term::apply(
-                Term::written(Global::Authored(row.eq.qualifier())),
-                Vec::<Term>::new(),
+            Some(Lowered::apply(
+                Lowered::written(Global::Authored(row.eq.qualifier())),
+                Vec::<Lowered>::new(),
             )),
         ));
         arms.push((
@@ -2190,9 +2207,9 @@ fn lockstep(
     }
 
     let goal = goal(context);
-    Ok(site.at(Term::induct_match_marked(
+    Ok(site.at(Lowered::induct_match_marked(
         *name,
-        Term::free_var(left),
+        Lowered::free_var(left),
         goal,
         arms,
         None,
@@ -2222,10 +2239,10 @@ fn facing<const N: usize>(
     (name, decl, params): Family<'_>,
     row: OrdDerivation,
     (values, ties): ([&Free; N], &[&Free]),
-    at: &mut dyn FnMut(&mut Context, &Pieces<'_>, [Side<'_>; N]) -> Term,
-) -> Result<Term, Error> {
+    at: &mut dyn FnMut(&mut Context, &Pieces<'_>, [Side<'_>; N]) -> Lowered,
+) -> Result<Lowered, Error> {
     let constructor = |tag, signature| constructor_of((name, decl, params), tag, signature);
-    let arm = |constructor: &Constructor<'_>, tag: &Atom, binders: &[Free], body: Term| {
+    let arm = |constructor: &Constructor<'_>, tag: &Atom, binders: &[Free], body: Lowered| {
         (
             tag.clone(),
             constructor
@@ -2244,7 +2261,7 @@ fn facing<const N: usize>(
         let parts = agreed.parts(context, site, &bound[0], values[0])?;
         let readers = bound
             .each_ref()
-            .map(|binders| move |position: usize| Term::free_var(&binders[position]));
+            .map(|binders| move |position: usize| Lowered::free_var(&binders[position]));
         let sides = readers.each_ref().map(|reader| reader as Side<'_>);
         let mut body = at(context, &Pieces::new(row, &parts), sides);
 
@@ -2257,18 +2274,18 @@ fn facing<const N: usize>(
                 }
                 let apart = constructor(other, other_signature);
                 let payloads = apart.binders(context);
-                let closed = site.at(Term::induct_match_marked(
+                let closed = site.at(Lowered::induct_match_marked(
                     Global::Authored(context.syntax().equality.family.qualifier()),
-                    Term::free_var(tie),
+                    Lowered::free_var(tie),
                     goal(context),
-                    Vec::<(Atom, Vec<(Plicity, Free)>, Term)>::new(),
+                    Vec::<(Atom, Vec<(Plicity, Free)>, Lowered)>::new(),
                     None,
                 ));
                 facing.push(arm(&apart, other, &payloads, closed));
             }
-            body = site.at(Term::induct_match_marked(
+            body = site.at(Lowered::induct_match_marked(
                 *name,
-                Term::free_var(value),
+                Lowered::free_var(value),
                 goal(context),
                 facing,
                 None,
@@ -2278,9 +2295,9 @@ fn facing<const N: usize>(
     }
 
     let goal = goal(context);
-    Ok(site.at(Term::induct_match_marked(
+    Ok(site.at(Lowered::induct_match_marked(
         *name,
-        Term::free_var(values[0]),
+        Lowered::free_var(values[0]),
         goal,
         arms,
         None,
@@ -2295,7 +2312,7 @@ fn flipped_with_operands(
     site: &Site<'_>,
     subject: &Subject,
     row: OrdDerivation,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     let left = context.fresh(None);
     let right = context.fresh(None);
 
@@ -2316,13 +2333,13 @@ fn flipped_with_operands(
                 ([&left, &right], &[&tie]),
                 &mut |context, pieces, sides| pieces.flipped(context, site, sides),
             )?;
-            let tied = Term::func([(tie, Term::hole(context.mint_metavar()))], payloads);
+            let tied = Lowered::func([(tie, Lowered::hole(context.mint_metavar()))], payloads);
             site.at(syn_call(row.laws.by_tag_flips, [tied]))
         }
     };
 
-    Ok(Term::func(
-        [left, right].map(|binder| (binder, Term::hole(context.mint_metavar()))),
+    Ok(Lowered::func(
+        [left, right].map(|binder| (binder, Lowered::hole(context.mint_metavar()))),
         proof,
     ))
 }
@@ -2335,7 +2352,7 @@ fn carried_across(
     site: &Site<'_>,
     subject: &Subject,
     row: OrdDerivation,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     let first = context.fresh(None);
     let middle = context.fresh(None);
     let last = context.fresh(None);
@@ -2363,8 +2380,8 @@ fn carried_across(
                 ([&first, &middle, &last], &[&ties[0], &ties[1]]),
                 &mut |context, pieces, sides| pieces.chained(context, site, sides),
             )?;
-            let tied = Term::func(
-                ties.map(|tie| (tie, Term::hole(context.mint_metavar()))),
+            let tied = Lowered::func(
+                ties.map(|tie| (tie, Lowered::hole(context.mint_metavar()))),
                 payloads,
             );
             site.at(syn_call(row.laws.by_tag_chains, [tied]))
@@ -2377,14 +2394,16 @@ fn carried_across(
     ];
     let proof = site.at(syn_call(
         row.laws.chains_le,
-        compared
-            .into_iter()
-            .chain([chained, Term::free_var(&below), Term::free_var(&above)]),
+        compared.into_iter().chain([
+            chained,
+            Lowered::free_var(&below),
+            Lowered::free_var(&above),
+        ]),
     ));
 
-    Ok(Term::func(
+    Ok(Lowered::func(
         [first, middle, last, below, above]
-            .map(|binder| (binder, Term::hole(context.mint_metavar()))),
+            .map(|binder| (binder, Lowered::hole(context.mint_metavar()))),
         proof,
     ))
 }
@@ -2397,7 +2416,7 @@ fn equal_where_tied(
     site: &Site<'_>,
     subject: &Subject,
     row: OrdDerivation,
-) -> Result<Term, Error> {
+) -> Result<Lowered, Error> {
     let left = context.fresh(None);
     let right = context.fresh(None);
     let held = context.fresh(None);
@@ -2416,7 +2435,7 @@ fn equal_where_tied(
             let same = lockstep(context, site, family, row, &left, &right)?;
             let positions = site.at(syn_call(
                 row.laws.by_tag_tied,
-                [left_tag, right_tag, same, Term::free_var(&held)],
+                [left_tag, right_tag, same, Lowered::free_var(&held)],
             ));
             let tie = context.fresh(None);
             let payloads = facing(
@@ -2432,17 +2451,17 @@ fn equal_where_tied(
                     bound_around(context, bound, proof)
                 },
             )?;
-            Term::let_(
+            Lowered::let_(
                 &tie,
-                Term::hole(context.mint_metavar()),
+                Lowered::hole(context.mint_metavar()),
                 positions,
                 payloads,
             )
         }
     };
 
-    Ok(Term::func(
-        [left, right, held].map(|binder| (binder, Term::hole(context.mint_metavar()))),
+    Ok(Lowered::func(
+        [left, right, held].map(|binder| (binder, Lowered::hole(context.mint_metavar()))),
         proof,
     ))
 }

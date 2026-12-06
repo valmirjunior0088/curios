@@ -34,7 +34,7 @@ use {
         Cache, CompileError, EntryTail, Fold, Progress, prelude_documentation, spelling_at,
         spelling_for,
     },
-    curios_surface::{ReaderPosition, Spellable, Spelling, carrier_former, spell},
+    curios_surface::{Lowered, ReaderPosition, Spellable, Spelling, carrier_former, spell},
     curios_unit::Unit,
     curios_verdict::Verdicts,
     std::{
@@ -610,7 +610,12 @@ impl Reading {
     }
 
     /// What the file asked about writes in the subject `text` is the lowering of, compiled against `scope`, with the term its program closes with where it is one: each of its texts with the names and terms it writes, and what each declaration they name is answered with, made once whatever the number of its occurrences — its type spelled for each text's reader where a unit in scope declares it.
-    pub fn read(&self, scope: &[&Unit], text: &PreparedText, entry: Option<&Entrypoint>) -> Placed {
+    pub fn read(
+        &self,
+        scope: &[&Unit],
+        text: &PreparedText,
+        entry: Option<&Entrypoint<Lowered>>,
+    ) -> Placed {
         curios_tracing::profile!("placed");
         let saying = Saying::over(scope, text);
         let mut declarations = BTreeMap::new();
@@ -1062,7 +1067,7 @@ impl Witnessed {
 }
 
 /// What the lowering says of a declaration: all a [`Described`] says but its type and how it was asked for.
-struct Lowered {
+struct Outline {
     name: Global,
     declared: Declared,
     public: Option<bool>,
@@ -1145,7 +1150,7 @@ pub fn described_in_text(prelude: &[&Unit], unit: &Unit, asked: &Global) -> Opti
     let name = *asked;
     let place = unit.places().place(&name)?;
     let declared = unit.core().items.declared_at(&name, place);
-    let said = Lowered {
+    let said = Outline {
         name,
         declared,
         public: None,
@@ -1271,7 +1276,7 @@ fn said_by(
     asked: &Global,
     scope: &[&Unit],
     own: &PreparedText,
-) -> Option<Result<Described, (Lowered, Vec<Lexicon>)>> {
+) -> Option<Result<Described, (Outline, Vec<Lexicon>)>> {
     let (said, unit) = said_of(&Saying::over(scope, own), resolved(scope, own, asked))?;
 
     Some(match unit {
@@ -1834,12 +1839,12 @@ fn texts<'s>(scope: &[&'s Unit]) -> Vec<&'s PreparedText> {
 }
 
 /// What the lowering says of `name`: what it is declared as and where, whether it is written `pub`, its members and the witnesses in scope it takes part in — by the subject's own lowering, then the units in scope, as `saying` reads them — beside the unit in scope that declares it, none for the subject's own. `None` for a name no lowered item declares.
-fn said_of<'s>(saying: &Saying<'s>, name: Global) -> Option<(Lowered, Option<&'s Unit>)> {
+fn said_of<'s>(saying: &Saying<'s>, name: Global) -> Option<(Outline, Option<&'s Unit>)> {
     let found = found(saying.scope, saying.own, &name)?;
     let witnesses = witnesses(saying, &found, &name);
 
     Some((
-        Lowered {
+        Outline {
             name,
             declared: found.declared,
             public: name
@@ -1892,17 +1897,14 @@ fn witnesses(saying: &Saying<'_>, found: &Found<'_>, name: &Global) -> Option<Ve
     let head = match found.declared {
         Declared::Concept => None,
         Declared::Inductive | Declared::Struct => Some(HeadKey::Nominal(*name)),
-        Declared::Type => Some(found.lowered.lowered(name).and_then(|item| {
-            let definition = item
-                .definitions()
-                .into_iter()
-                .find(|definition| definition.name == *name)?;
-            definition
-                .type_
-                .ends_in_sort()
-                .then(|| HeadKey::of_whnf(&definition.body))
-                .flatten()
-        })?),
+        Declared::Type => {
+            let texts = scope
+                .iter()
+                .filter_map(|unit| unit.text())
+                .collect::<Vec<_>>();
+
+            Some(found.lowered.head_spelled(&texts, name)?)
+        }
         _ => return None,
     };
     let heads = |key: &WitnessKey| {
@@ -2000,7 +2002,7 @@ fn absolute(spellings: &Spellings, global: &Global) -> String {
 /// `said` of the declaration `asked` names, with its type spelled for a reader standing at it ([`spelling_at`]), over `definitions`, the module of the unit that declares it, kept under `kept` where it keeps one, and `scope`, and its totality as `certification`, that unit's record, files it. The type is a definition's, or a constructor's as its family's entry makes it, and none where the module holds no definition under the name.
 fn spelled(
     asked: &Global,
-    said: Lowered,
+    said: Outline,
     definitions: &Definitions,
     kept: Option<(&Lexicon, &Places)>,
     scope: &[&Lexicon],

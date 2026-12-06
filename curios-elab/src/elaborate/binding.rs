@@ -13,17 +13,21 @@ use {
     },
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol, recurse},
     curios_core::{
-        Advance, ArgumentSite, Bang, Bound, Build, CalleeId, Entry, Extent, Field, Free, Func,
-        Global, HeadKey, Infix, Instance, Intrinsic, Label, Let, MetavarId, Names, Nat, NumLit,
-        Numeral, Probe, Proj, Rec, RecGroup, Subterm, Telescope, Term, Transient, WitnessKey,
-        WitnessOrigin, WitnessRole, method_labels,
+        Advance, ArgumentSite, Bound, Build, CalleeId, Entry, Extent, Field, Free, Func, Global,
+        HeadKey, Instance, Intrinsic, Label, Let, MetavarId, Names, Nat, Probe, Proj, Rec,
+        RecGroup, Subterm, Telescope, Term, WitnessKey, WitnessOrigin, WitnessRole, method_labels,
     },
     curios_num::{Floating, Integer, Rounding},
+    curios_surface::{Bang, Lowered, LoweredInfix, LoweredNumLit, Node, Numeral, Transient, embed},
     std::collections::BTreeMap,
 };
 
 /// Elaborate a local `let` block. The bindings are a flat `Vec` in one node, so this loops over them — elaborating each binding's type/body, minting its binder, and defining it in a single frame — rather than recursing once per binding, which a long straight-line sequence of `let`s would overflow the stack with. The tail continues with one ordinary (recursive) `elaborate`, its depth bounded by how often `let` and `rec` alternate, not by chain length. Rebuilding is one `Term::let_block`, which closes the bindings back into a single flat `Let` in one pass. The whole block is one source term with one extent, stamped by `elaborate`'s wrapper — no per-binding extent bookkeeping.
-pub fn elaborate_let(context: &mut Context, let_: &Let, mode: Mode) -> Result<(Term, Term), Error> {
+pub fn elaborate_let(
+    context: &mut Context,
+    let_: &Let<Lowered>,
+    mode: Mode,
+) -> Result<(Term, Term), Error> {
     curios_tracing::profile!("binding::elaborate_let");
     // The type a `!` in this block reads its region off, where the block is checked: what a binding of the region's monad is an action of.
     let region = match &mode {
@@ -31,7 +35,7 @@ pub fn elaborate_let(context: &mut Context, let_: &Let, mode: Mode) -> Result<(T
         Mode::Infer => None,
     };
     context.with_frame(|context| {
-        let mut label_terms = Vec::<Term>::with_capacity(let_.bindings().len());
+        let mut label_terms = Vec::<Lowered>::with_capacity(let_.bindings().len());
         let mut triples = Vec::<(Free, Term, Term)>::with_capacity(let_.bindings().len());
         let mut computes = Vec::<bool>::with_capacity(let_.bindings().len());
 
@@ -46,7 +50,7 @@ pub fn elaborate_let(context: &mut Context, let_: &Let, mode: Mode) -> Result<(T
 
             // A silent hole as the annotation is the lowering of a typeless local `let x = e`: infer the body's type instead of checking the body against the hole. This is what lets a lambda/tuple/atom body — which `check` against an unsolved hole would reject — be bound without an annotation. A written goal `let x : ? = e` is a bare metavariable too but not a hole (`MetavarOrigin` states the rule): it takes the annotation path below, as every other annotation site does, so the goal term is elaborated, solved by the check and reported by zonk. Otherwise check the body against the (possibly partial) annotation.
             let (type_elaborated, body_elaborated) = match &*type_ {
-                Subterm::Metavar(metavar) if metavar.is_hole() => {
+                Node::Core(Subterm::Metavar(metavar)) if metavar.is_hole() => {
                     let (body_elaborated, inferred) = elaborate(context, &body, Mode::Infer)?;
                     (inferred, body_elaborated)
                 }
@@ -72,7 +76,7 @@ pub fn elaborate_let(context: &mut Context, let_: &Let, mode: Mode) -> Result<(T
                 false => context.define_assuming(&label, &type_elaborated, &body_elaborated, None),
             }
 
-            label_terms.push(Term::free_var(&label));
+            label_terms.push(Lowered::free_var(&label));
             triples.push((label, type_elaborated, body_elaborated));
             computes.push(computed);
         }
@@ -127,7 +131,11 @@ fn binds_a_value(context: &mut Context, type_: &Term) -> bool {
 }
 
 /// Elaborate a local `rec` group and its tail. The group's mutually-recursive bindings are one node, so this handles them at once; the tail recurses through one ordinary `elaborate`, bounded by `let`/`rec` alternation.
-pub fn elaborate_rec(context: &mut Context, rec: &Rec, mode: Mode) -> Result<(Term, Term), Error> {
+pub fn elaborate_rec(
+    context: &mut Context,
+    rec: &Rec<Lowered>,
+    mode: Mode,
+) -> Result<(Term, Term), Error> {
     // What a member's site is classed against, as a `let`'s binder's is ([`elaborate_let`]).
     let region = match &mode {
         Mode::Check(expected) => Some(expected.type_.clone()),
@@ -142,7 +150,7 @@ pub fn elaborate_rec(context: &mut Context, rec: &Rec, mode: Mode) -> Result<(Te
             .map(|label| context.fresh_from(label))
             .collect::<Vec<_>>();
 
-        let label_terms = labels.iter().map(Term::free_var).collect::<Vec<_>>();
+        let label_terms = labels.iter().map(Lowered::free_var).collect::<Vec<_>>();
         let label_refs = label_terms.iter().collect::<Vec<_>>();
 
         let items = group
@@ -329,8 +337,8 @@ fn restriction_leaving(
 
 pub fn elaborate_func(
     context: &mut Context,
-    func: &Func,
-    term: &Term,
+    func: &Func<Lowered>,
+    term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     let telescope = &func.telescope;
@@ -347,7 +355,7 @@ pub fn elaborate_func(
 /// Park a whole *checking problem*: a checked-only introduction form met an expected type whose structure is still an unsolved metavariable — possibly pinned by a constraint parked moments ago. A fresh placeholder metavariable stands in the rebuilt tree; once the expected type's metas solve, the problem re-checks standing on the frames it holds and the placeholder is solved with the rebuilt term (the spine machinery splices it wherever the occurrence travelled).
 pub fn park_checking(
     context: &mut Context,
-    term: &Term,
+    term: &Lowered,
     expected: &Expectation,
 ) -> Result<(Term, Term), Error> {
     let (placeholder, stand_in) = context.fresh_placeholder(expected.type_.clone(), term.extent());
@@ -363,11 +371,11 @@ pub fn park_checking(
     Ok((stand_in, expected.type_.clone()))
 }
 
-/// Resolve a polymorphic numeric literal ([`NumLit`]) to a concrete scalar intrinsic. In `Check` mode the expected type pins the choice. One still stuck on an unsolved metavariable that a term awaits parks the literal: what that term has yet to read may give the type, and where nothing does, the term's completion gives the numerals it awaits their shape default together ([`Context::complete`], [`numeral_default`]). Where no term awaits the type, and in `Infer` mode, the literal takes its shape default at once, so the next line reads a type. Decimal literals never reach here; they parse straight to `Flt`.
+/// Resolve a polymorphic numeric literal ([`LoweredNumLit`]) to a concrete scalar intrinsic. In `Check` mode the expected type pins the choice. One still stuck on an unsolved metavariable that a term awaits parks the literal: what that term has yet to read may give the type, and where nothing does, the term's completion gives the numerals it awaits their shape default together ([`Context::complete`], [`numeral_default`]). Where no term awaits the type, and in `Infer` mode, the literal takes its shape default at once, so the next line reads a type. Decimal literals never reach here; they parse straight to `Flt`.
 pub fn elaborate_num_lit(
     context: &mut Context,
-    num_lit: &NumLit,
-    term: &Term,
+    num_lit: &LoweredNumLit,
+    term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     let int_type: Term = Subterm::Intrinsic(Intrinsic::IntType).into();
@@ -378,8 +386,10 @@ pub fn elaborate_num_lit(
         // Inferred, a numeral is the value its variant states at the carrier the variant names, which is its default: nothing is realized, so nothing can be refused.
         Mode::Infer => {
             return match num_lit {
-                NumLit::Number(numeral) => Ok((Term::intrinsic(defaulted(numeral)), default_type)),
-                NumLit::Character(character) => {
+                LoweredNumLit::Number(numeral) => {
+                    Ok((Term::intrinsic(defaulted(numeral)), default_type))
+                }
+                LoweredNumLit::Character(character) => {
                     let value = character_value(context, *character);
                     elaborate(context, &value, mode)
                 }
@@ -404,7 +414,7 @@ pub fn elaborate_num_lit(
     let intrinsic = match (realize(num_lit, &target)?, num_lit) {
         (Some(intrinsic), _) => intrinsic,
         // A concrete expected type that is non-numeric — or `Nat` for a negative literal — has no realization: report against the literal's own shape, through the rendering every mismatch gets. Built from the raw expected term, the report would name the placeholder an operator's operand type arrives through rather than its solution: `"a" + 1` would refuse `1` against `?`.
-        (None, NumLit::Number(numeral)) => {
+        (None, LoweredNumLit::Number(numeral)) => {
             let inferred = if numeral.is_negative() {
                 int_type
             } else {
@@ -414,7 +424,7 @@ pub fn elaborate_num_lit(
                 .checked_as(expected.site.as_ref()));
         }
         // Everything else — the `Char` default, an expected `/std/Char`, an unsolved metavariable, or a genuine mismatch — is answered by the certified value itself: elaborating it infers the `Char` struct type, solves a waiting metavariable to it, and reports any mismatch against the type the literal has.
-        (None, NumLit::Character(character)) => {
+        (None, LoweredNumLit::Character(character)) => {
             let value = character_value(context, *character);
             return elaborate(context, &value, mode);
         }
@@ -436,9 +446,9 @@ fn defaulted(numeral: &Numeral) -> Intrinsic {
 /// What a literal realizes as at `carrier`: the carrier's value it spells, `None` where the carrier takes no literal of its kind, and a refusal where it spells a value past the carrier's range. The one table a literal term is realized by at its expected type and a literal pattern at its column's.
 ///
 /// A numeral realizes at a `Nat` and a `Byte` unless it is negative, at a `Bool` as `0` or `1`, since a bit is a `Bool` in this language, and at an `Int` and a `Flt` with either sign; a character realizes as its code point at a `Nat`, a `Byte` and an `Int`.
-pub fn realize(num_lit: &NumLit, carrier: &Subterm) -> Result<Option<Intrinsic>, Error> {
+pub fn realize(num_lit: &LoweredNumLit, carrier: &Subterm) -> Result<Option<Intrinsic>, Error> {
     Ok(Some(match num_lit {
-        NumLit::Number(numeral) => match carrier {
+        LoweredNumLit::Number(numeral) => match carrier {
             Subterm::Intrinsic(Intrinsic::NatType) if !numeral.is_negative() => {
                 Intrinsic::Nat(Nat::new(numeral.magnitude()))
             }
@@ -475,7 +485,7 @@ pub fn realize(num_lit: &NumLit, carrier: &Subterm) -> Result<Option<Intrinsic>,
             }
             _ => return Ok(None),
         },
-        NumLit::Character(character) => {
+        LoweredNumLit::Character(character) => {
             let code = *character as u32;
             match carrier {
                 Subterm::Intrinsic(Intrinsic::NatType) => Intrinsic::Nat(Nat::new(code)),
@@ -496,8 +506,8 @@ pub fn realize(num_lit: &NumLit, carrier: &Subterm) -> Result<Option<Intrinsic>,
 }
 
 /// The truth value a literal realizes as at a `Bool`: `0` and `1` its `false` and `true`, since a bit is a `Bool` in this language; `None` for a negative numeral and a character, which a `Bool` takes none of; and a refusal past `1`. What a literal term realizes as where a `Bool` is expected ([`realize`]) and what a literal pattern at a `Bool`'s column is a case of.
-pub fn realize_truth(num_lit: &NumLit) -> Result<Option<bool>, Error> {
-    let NumLit::Number(numeral) = num_lit else {
+pub fn realize_truth(num_lit: &LoweredNumLit) -> Result<Option<bool>, Error> {
+    let LoweredNumLit::Number(numeral) = num_lit else {
         return Ok(None);
     };
     if numeral.is_negative() {
@@ -515,16 +525,16 @@ pub fn realize_truth(num_lit: &NumLit) -> Result<Option<bool>, Error> {
 }
 
 /// The certified `/std/Char` value a character literal denotes: the code point beside the one inhabitant of `True`. `Char`'s `Valid` is decided and a Rust `char` is already a Unicode scalar, so `qed` checks against `Valid(code)` by reduction — the compiler decides nothing about the code point.
-fn character_value(context: &Context, character: char) -> Term {
+fn character_value(context: &Context, character: char) -> Lowered {
     let syntax = context.syntax();
-    let code: Term = Subterm::Intrinsic(Intrinsic::Nat(Nat::new(character as u32))).into();
-    let valid = Term::apply(
-        Term::written(Global::Authored(syntax.proof.true_qed.qualifier())),
-        Vec::<Term>::new(),
+    let code = embed(&Term::intrinsic(Intrinsic::Nat(Nat::new(character as u32))));
+    let valid = Lowered::apply(
+        Lowered::written(Global::Authored(syntax.proof.true_qed.qualifier())),
+        Vec::<Lowered>::new(),
     );
-    Term::struct_(
+    Lowered::struct_(
         Global::Authored(syntax.character.character.qualifier()),
-        Vec::<Term>::new(),
+        Vec::<Lowered>::new(),
         [code, valid],
     )
 }
@@ -532,14 +542,14 @@ fn character_value(context: &Context, character: char) -> Term {
 /// The shape default numerals that wait on one type take together, a type each of them realizes at: `Int` where one is signed, since a written sign rules out `Nat`; `Nat` where one is an unsigned number; and the certified `/std/Char` only where every one is a character, a character realizing at `Nat` and `Int` as its code point. A numeral alone is the case of one.
 pub fn numeral_default<'a>(
     context: &Context,
-    literals: impl IntoIterator<Item = &'a NumLit>,
+    literals: impl IntoIterator<Item = &'a LoweredNumLit>,
 ) -> Term {
     let (mut signed, mut number) = (false, false);
     for literal in literals {
         match literal {
-            NumLit::Number(numeral) if numeral.is_signed() => signed = true,
-            NumLit::Number(_) => number = true,
-            NumLit::Character(_) => {}
+            LoweredNumLit::Number(numeral) if numeral.is_signed() => signed = true,
+            LoweredNumLit::Number(_) => number = true,
+            LoweredNumLit::Character(_) => {}
         }
     }
 
@@ -555,7 +565,7 @@ pub fn numeral_default<'a>(
 
 /// The concept method an infix operator dispatches through, resolved against the concept's own declaration.
 ///
-/// What the operator *returns* is read here rather than restated beside [`InfixOp`]: the method's type at the operand type `?T` comes out of the concept's lowered field telescope, so `eql(A, A) -> Bool` and `add(A, A) -> A` are told apart by what the concept declares and not by a Rust-side list of which operators yield `Bool`.
+/// What the operator *returns* is read here rather than restated beside [`InfixOp`]: the method's type at the operand type `?T` comes out of the field telescope of the concept's record, so `eql(A, A) -> Bool` and `add(A, A) -> A` are told apart by what the concept declares and not by a Rust-side list of which operators yield `Bool`.
 struct InfixMethod {
     /// The witness metavariable slot, filled by [`resolve_witness_goal`] once the operand type is pinned.
     slot: MetavarId,
@@ -580,14 +590,14 @@ impl InfixMethod {
     ///
     /// A concept method is not required to be exactly binary. `Div` states the domain its carrier's division is defined on and takes a proof of it, so `a / b` has a third slot to fill — filled here the way an omitted argument is filled at any other application, which is what routes it through the same discharge. Opening the telescope at two values regardless would panic on the arity the moment a declaration carried a third binder.
     ///
-    /// Each argument comes back beside the mark its *slot* declares, not beside the mark its origin suggests. The rebuilt application is re-elaborated — by erasure's re-derivation, by zonking, by archive restoration — and the arity check at that point counts written arguments against explicit slots, so an inserted proof passed off as explicit is an arity error at every later pass. This is [`elaborate_func_check`]'s idempotence requirement on the application side.
+    /// Each argument comes back beside the mark its *slot* declares, not beside the mark its origin suggests. The rebuilt application is read by its marks again: the certifier holds each argument to the mark its slot declares, and the elaborator, where a term it built is embedded and elaborated again, counts written arguments against explicit slots, so an inserted proof passed off as explicit is refused by both. This is [`elaborate_func_check`]'s idempotence requirement on the application side.
     fn arguments(
         &self,
         context: &mut Context,
         op: InfixOp,
         left: &Term,
         right: &Term,
-        origin: &Term,
+        origin: &Lowered,
     ) -> Result<(Vec<(Plicity, Term)>, Term), Error> {
         let mut cursor = self.signature.cursor();
         let mut positions = SlotPositions::default();
@@ -661,7 +671,7 @@ fn infix_method(
     concept_name: &Global,
     field_name: &str,
     operand_type: &Term,
-    term: &Term,
+    term: &Lowered,
 ) -> Result<Option<InfixMethod>, Error> {
     // A concept's labels and scheme are its record's.
     if context.concept(concept_name).is_none() {
@@ -692,7 +702,7 @@ fn infix_method(
     let (slot, witness) =
         context.fresh_witness_metavar(goal.clone(), term.extent(), provenance.clone());
 
-    // The method's type at `?T`, read out of the concept's lowered structure through the one operation that answers this — opened at the goal's own universes and parameter, so this and `elaborate_proj` agree by construction rather than by two derivations staying in step.
+    // The method's type at `?T`, read out of the concept's record through the one operation that answers this — opened at the goal's own universes and parameter, so this and `elaborate_proj` agree by construction rather than by two derivations staying in step.
     let arity = struct_decl
         .universe_context
         .read_at(&struct_decl.arity, &universes)?;
@@ -718,7 +728,7 @@ fn infix_method(
 pub fn elaborate_bang(
     context: &mut Context,
     bang: &Bang,
-    term: &Term,
+    term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     if !context.sequences() {
@@ -754,17 +764,18 @@ pub fn elaborate_bang(
     };
     let witness = sequencing_witness(context, &monad, region, term)?;
     let bind = context.syntax().monad.bind;
-    let head = Term::registered_method(bind);
-    let arguments = [(Plicity::Implicit, monad)]
+    // The call is read as one written out: the monad and the witness found for it stand in it as the terms they are.
+    let head = Lowered::registered_method(bind);
+    let arguments = [(Plicity::Implicit, embed(&monad))]
         .into_iter()
-        .chain(witness.map(|witness| (Plicity::Witness, witness)))
+        .chain(witness.map(|witness| (Plicity::Witness, embed(&witness))))
         .chain([
             (Plicity::Explicit, action),
             (Plicity::Explicit, bang.continuation.clone()),
         ]);
-    let app = Term::apply_marked(head, arguments);
+    let app = Lowered::apply_marked(head, arguments);
     let app = match term.extent() {
-        Some(extent) => Term::placed(extent, app),
+        Some(extent) => Lowered::placed(extent, app),
         None => app,
     };
     let bound = CalleeId::Method {
@@ -799,7 +810,7 @@ fn sequencing_witness(
     context: &mut Context,
     monad: &Term,
     region: Term,
-    term: &Term,
+    term: &Lowered,
 ) -> Result<Option<Term>, Error> {
     let bind = context.syntax().monad.bind;
     let concept_name = Global::Authored(bind.concept.qualifier());
@@ -909,11 +920,11 @@ fn abstracted_monad(
 }
 
 /// `action` wrapped in `/std/ops/Monad/Lift`'s `lift`, whose `use` slot resolves the declared embedding into the region or reports the missing edge; the wrapper takes the action's own extent, or `fallback`, so the report anchors where the action was written.
-fn lift_wrapped(context: &Context, action: &Term, fallback: Option<Extent>) -> Term {
-    let lift = Term::registered_method(context.syntax().lift.lift);
-    let wrapped = Term::apply(lift, vec![action.clone()]);
+fn lift_wrapped(context: &Context, action: &Lowered, fallback: Option<Extent>) -> Lowered {
+    let lift = Lowered::registered_method(context.syntax().lift.lift);
+    let wrapped = Lowered::apply(lift, vec![action.clone()]);
     match action.extent().or(fallback) {
-        Some(extent) => Term::placed(extent, wrapped),
+        Some(extent) => Lowered::placed(extent, wrapped),
         None => wrapped,
     }
 }
@@ -921,8 +932,8 @@ fn lift_wrapped(context: &Context, action: &Term, fallback: Option<Extent>) -> T
 /// Record what an auto-lift names as written, for the report on a missing embedding — see [`EmbeddingSite`]. A region that applies no name records no spelling of its own, a nominal region, `Job(A)`, being spelled by its reduced form already, and the site is recorded all the same, for what it ran the action for.
 fn note_embedding_site(
     context: &mut Context,
-    wrapped: &Term,
-    action: &Term,
+    wrapped: &Lowered,
+    action: &Lowered,
     region: &Term,
     sequenced: bool,
 ) {
@@ -942,14 +953,13 @@ fn note_embedding_site(
 /// Auto-lift on a checked tail, the region-end twin of [`elaborate_bang`]'s wrap: a term whose named head is declared in a monad other than the region's, checked where the region's monad is rigid, is wrapped in `lift` before it elaborates, so the declared edge carries it or the missing edge is reported — `Some(wrapped)` to elaborate in the tail's place. It fires only where both heads are registered monads, so a mismatch between two data types stays the ordinary mismatch, and it abstains exactly where the `!` oracle does: a flexible region, an unreadable head, or equal keys. The monad gate is read before the head, since most checked nodes sit under a data type and settle on one table lookup.
 pub fn lift_on_check(
     context: &mut Context,
-    term: &Term,
+    term: &Lowered,
     expected: &Term,
-) -> Result<Option<Term>, Error> {
+) -> Result<Option<Lowered>, Error> {
     if !matches!(
         &**term,
-        Subterm::Var(_)
-            | Subterm::Transient(Transient::Name(_) | Transient::Method(_))
-            | Subterm::Apply(_)
+        Node::Core(Subterm::Var(_) | Subterm::Apply(_))
+            | Node::Transient(Transient::Name(_) | Transient::Method(_))
     ) {
         return Ok(None);
     }
@@ -1037,14 +1047,17 @@ pub fn region_flex(context: &Context, whnf: &Term) -> bool {
 }
 
 /// The action's monad head, read without elaborating: peel the explicit application spine to a named head, read the head's *declared* type from the assumption store, and key the syntactic result behind its telescope. `None` on anything unreadable — an unnamed or computed head, a spine whose explicit-argument count differs from the declared telescope's, a result computed from an argument that is not [`settled`] — so the oracle never wraps on a guess: reads only, no elaboration, and a wrong abstention costs a message, never a solution.
-fn action_result_shape(context: &mut Context, action: &Term) -> Result<Option<MonadShape>, Error> {
+fn action_result_shape(
+    context: &mut Context,
+    action: &Lowered,
+) -> Result<Option<MonadShape>, Error> {
     let mut head = action;
-    let mut explicit: Vec<Term> = Vec::new();
+    let mut explicit: Vec<Lowered> = Vec::new();
     loop {
         match &**head {
             // The spine is peeled from the outside in, so an inner application's arguments go before the ones already collected.
-            Subterm::Apply(apply) => {
-                let mut here: Vec<Term> = apply
+            Node::Core(Subterm::Apply(apply)) => {
+                let mut here: Vec<Lowered> = apply
                     .params()
                     .zip(apply.plicities())
                     .filter(|(_, plicity)| matches!(plicity, Plicity::Explicit))
@@ -1054,7 +1067,7 @@ fn action_result_shape(context: &mut Context, action: &Term) -> Result<Option<Mo
                 explicit = here;
                 head = &apply.head;
             }
-            Subterm::Var(var) => {
+            Node::Core(Subterm::Var(var)) => {
                 let Some(declared) = var
                     .as_free()
                     .and_then(|name| context.assumption(name))
@@ -1064,14 +1077,14 @@ fn action_result_shape(context: &mut Context, action: &Term) -> Result<Option<Mo
                 };
                 return declared_result_shape(context, &declared, &explicit);
             }
-            Subterm::Transient(Transient::Name(name))
-            | Subterm::Instance(Instance { name, .. }) => {
+            Node::Transient(Transient::Name(name))
+            | Node::Core(Subterm::Instance(Instance { name, .. })) => {
                 let Some(declared) = context.written_assumption(name).cloned() else {
                     return Ok(None);
                 };
                 return declared_result_shape(context, &declared, &explicit);
             }
-            Subterm::Transient(Transient::Method(method)) => {
+            Node::Transient(Transient::Method(method)) => {
                 let Some(declared) = method_type(context, method) else {
                     return Ok(None);
                 };
@@ -1086,7 +1099,7 @@ fn action_result_shape(context: &mut Context, action: &Term) -> Result<Option<Mo
 fn declared_result_shape(
     context: &mut Context,
     declared: &Term,
-    args: &[Term],
+    args: &[Lowered],
 ) -> Result<Option<MonadShape>, Error> {
     // The declared type is peeled arrow by arrow until the spine's arguments are spent, each arrow's explicit binders opened at their arguments as far as those are settled: a concept method wrapper is curried — `(@S: Type, use w: Read(S)) -> (S, Nat) -> Io(Chunk)` — so its explicit binders sit behind an arrow of hidden ones. An arrow with more explicit binders than arguments remain is a partial application, which is a function and not an action, and abstains. A zero-argument action (`Io/yield`) has the carrier itself as its declared type.
     let Some(mut whnf) = reduce_with(context, declared).probed()? else {
@@ -1182,7 +1195,7 @@ fn declared_result_shape(
 }
 
 /// What `arg`, read before it is elaborated, is read in as where it is settled — a literal, or a closed call written whole: no index loose, no local, no metavariable, no level one and no elaboration-only node but a written name. It is read in as what elaboration makes of it, where that holds no metavariable or level one either. Elaborated as an oracle elaborates a candidate and undone after: nothing parks inside an oracle, so elaborating such a term writes solutions and level constraints alone, which the rollback takes back.
-fn settled(context: &mut Context, arg: &Term) -> Result<Option<Term>, Error> {
+fn settled(context: &mut Context, arg: &Lowered) -> Result<Option<Term>, Error> {
     if !arg.closed()
         || arg.has_local_free()
         || arg.has_metavar()
@@ -1204,13 +1217,12 @@ fn settled(context: &mut Context, arg: &Term) -> Result<Option<Term>, Error> {
 }
 
 /// Whether `term` holds an elaboration-only node other than a written name.
-fn writes_beyond_names(term: &Term) -> bool {
+fn writes_beyond_names(term: &Lowered) -> bool {
     match &**term {
-        Subterm::Transient(Transient::Name(_) | Transient::Method(_)) => false,
-        Subterm::Transient(_) => true,
-        subterm => {
-            Bound::has_transient(term)
-                && recurse(|| subterm.any_child_term(&mut writes_beyond_names))
+        Node::Transient(Transient::Name(_) | Transient::Method(_)) => false,
+        Node::Transient(_) => true,
+        Node::Core(_) => {
+            term.has_transient() && recurse(|| term.any_child_term(&mut writes_beyond_names))
         }
     }
 }
@@ -1220,7 +1232,7 @@ fn binder_key(
     context: &mut Context,
     base: &Free,
     explicit_binders: &[Term],
-    args: &[Term],
+    args: &[Lowered],
 ) -> Result<Option<HeadKey>, Error> {
     let is_base = |term: &Term| matches!(&**term, Subterm::Var(var) if var.as_free() == Some(base));
 
@@ -1260,13 +1272,13 @@ fn binder_key(
     Ok(None)
 }
 
-/// Elaborate an infix operator ([`Infix`]) as a concept method call. Both operands are checked at a fresh operand-type metavar `?T`, which the operator awaits as a call awaits its implicits: an expected result type pins it for an operator whose method returns its operand type, an operand that is no literal pins it from its own type, and a literal read while it is open waits for it. So `1 + flt` resolves to `Flt` whichever side the literal is on, and literals nothing pins take their default together where the operator completes.
+/// Elaborate an infix operator ([`LoweredInfix`]) as a concept method call. Both operands are checked at a fresh operand-type metavar `?T`, which the operator awaits as a call awaits its implicits: an expected result type pins it for an operator whose method returns its operand type, an operand that is no literal pins it from its own type, and a literal read while it is open waits for it. So `1 + flt` resolves to `Flt` whichever side the literal is on, and literals nothing pins take their default together where the operator completes.
 ///
 /// Dispatch is then **one path**: every operator desugars to a projection of a witness of its `/std/ops` concept ([`SyntaxRegistry::operator_method`](curios_common::SyntaxRegistry::operator_method)) — `a + b` ≙ `Add/add(a, b)`, intrinsics included, resolved by the same engine that fills `use` slots (so `no witness of Add(Point)` is the single error vocabulary, and what an operator means at a type is entirely a question of which witnesses exist). There are no carved-out operators: `&&`/`||` project `And`/`Or`, and `!=` projects `Eql`'s `eql` and negates it, written as the intrinsic `xor(·, true)` that `Bool/not` unfolds to, so the term names no declaration a scheduler would have to order the operator's item after, and conversion reads it as the comparison's negation. Every result type is read from the declaration. The node never survives elaboration; witness projections over the statically-known intrinsic witnesses collapse back to bare `Intrinsic` code in the backend (`And(Bool)`/`Or(Bool)` collapse to `BoolAnd`/`BoolOr` exactly as `Eql(Bool)` collapses to `BoolEql` — see the codegen parity tests).
 pub fn elaborate_infix(
     context: &mut Context,
-    infix: &Infix,
-    term: &Term,
+    infix: &LoweredInfix,
+    term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     // `?T`: the operand type shared by both sides.
@@ -1365,9 +1377,9 @@ pub fn elaborate_infix(
 /// The rebuilt lambda carries the *complete canonical* telescope — inserted binders included, each under its slot's mark — so it re-checks against the same type consuming every binder directly and inserting nothing (idempotence, required for caching, parked-work replay, zonk, and archive restoration). Each rebuilt domain is the *expected* domain rather than the written hole, so re-closing it captures any free names it mentions — keeping nested lambda domains de-Bruijn-correct for `zonk`/`erase`.
 pub fn elaborate_func_check(
     context: &mut Context,
-    telescope: &Telescope<Term>,
+    telescope: &Telescope<Lowered, Lowered>,
     written_plicities: &[Plicity],
-    term: &Term,
+    term: &Lowered,
     expectation: Expectation,
 ) -> Result<(Term, Term), Error> {
     let reduced_expected = reduce_with(context, &expectation.type_)?;
@@ -1392,7 +1404,7 @@ pub fn elaborate_func_check(
     }
 
     // Where the binder at `member` was written, when the lowering located it: its annotation's place, read off the unopened telescope.
-    fn written_at(telescope: &Telescope<Term>, member: usize) -> Option<Extent> {
+    fn written_at(telescope: &Telescope<Lowered, Lowered>, member: usize) -> Option<Extent> {
         let mut link = telescope;
         for _ in 0..member {
             match link {
@@ -1484,9 +1496,9 @@ pub fn elaborate_func_check(
 /// Synthesize a function type from a lambda's own domain annotations — the mirror of `elaborate_func_type`. Without an expected type no binders can be inserted, so the lambda's written plicity sequence is already canonical: the walk keeps each written mark, entering a `use` binder into the witness scope for later domains and the body, and the synthesized `FuncType`/rebuilt `Func` both carry exactly that sequence. A domain that stays an unconstrained hole (the bare `(x) => …` sugar, or `(x : _)`) offers nothing to synthesize from, so inference fails — unless `settle` carries the lambda term: the term that awaits its type has read its parts, so no structure is coming from the expectation, so the hole is replaced by a metavariable named after its binder ([`MetavarOrigin::Domain`](curios_core::MetavarOrigin)), pinned by the body or by whatever the settled type later unifies with, and reported by zonk as the parameter whose type was never determined when nothing ever pins it. The rebuilt lambda and its type share the same closed domains, so both stay de-Bruijn-correct.
 pub fn elaborate_func_infer(
     context: &mut Context,
-    telescope: &Telescope<Term>,
+    telescope: &Telescope<Lowered, Lowered>,
     plicities: &[Plicity],
-    settle: Option<&Term>,
+    settle: Option<&Lowered>,
 ) -> Result<(Term, Term), Error> {
     // The settle scope is captured before the walk assumes a single binder: every domain metavariable is born at the settling expectation's own frame, never under the lambda's, which is what the embedded-metavariable exemption in `solve` needs to commit the settled type.
     let scope = settle.map(|_| context.domain_scope());
@@ -1494,9 +1506,9 @@ pub fn elaborate_func_infer(
     // One walk, each domain opened once at the binders before it, rather than a recursion reopening the rest per binder.
     fn walk(
         context: &mut Context,
-        telescope: &Telescope<Term>,
+        telescope: &Telescope<Lowered, Lowered>,
         plicities: &[Plicity],
-        settle: Option<(&Term, &DomainScope)>,
+        settle: Option<(&Lowered, &DomainScope)>,
         domains: &mut Vec<(Plicity, Free, Term)>,
     ) -> Result<(Term, Term), Error> {
         let mut cursor = telescope.cursor();

@@ -41,7 +41,7 @@ mod tests;
 
 use {
     crate::{
-        Context, Error, Expectation, Mode, Resolution, elaborate, is_prop, named_members,
+        Context, Error, Expectation, Mode, Reported, Resolution, elaborate, is_prop, named_members,
         reduce_with, resolve_witness, same_uncommitted, trivially_inhabited, unfolded_with,
         zonk_solved_term_metas,
     },
@@ -51,6 +51,7 @@ use {
     curios_core::{
         Build, Cases, Exhaustion, Global, LinearViews, Match, Names, Probe, Subterm, Term,
     },
+    curios_surface::{Lowered, embed},
 };
 
 /// What the procedure concluded about a bound.
@@ -116,7 +117,7 @@ pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Ent
     if let Ok(Entailed::Refused(refusal)) = &mut entailed {
         // A fact and an atom are written as the statement they were read from states them, where a metavariable elaboration has since solved may still stand — an operator's witness in a local definition's annotation among them: substituted, as it is in the bound the report names above it.
         for term in refusal.terms_mut() {
-            *term = zonk_solved_term_metas(context, term);
+            term.rewrite(|held| zonk_solved_term_metas(context, held));
         }
         context.rollback_solutions(mark);
     }
@@ -177,7 +178,7 @@ fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entai
 }
 
 /// The facts in scope a report names beside a bound that holds, each with where it came from: what the procedure reads of the hypotheses, their proof fields and the live guards, as a refusal names the facts it considered ([`considered`]).
-pub fn facts_in_scope(context: &mut Context) -> Result<Vec<(Origin, Term)>, Error> {
+pub fn facts_in_scope(context: &mut Context) -> Result<Vec<(Origin, Reported)>, Error> {
     curios_tracing::profile!("entailment::facts_in_scope");
     let facts = context.with_entailing(|context| {
         let mut views = LinearViews::default();
@@ -186,7 +187,10 @@ pub fn facts_in_scope(context: &mut Context) -> Result<Vec<(Origin, Term)>, Erro
     })?;
     Ok(considered(&facts)
         .into_iter()
-        .map(|(from, statement)| (from, zonk_solved_term_metas(context, &statement)))
+        .map(|(from, mut statement)| {
+            statement.rewrite(|held| zonk_solved_term_metas(context, held));
+            (from, statement)
+        })
         .collect())
 }
 
@@ -270,7 +274,8 @@ fn conjoined(
                 }
             }
             let joined = [first.clone(), second.clone()].into_iter().chain(proofs);
-            match check(context, &Term::apply(global(both), joined), bound)? {
+            let joined = joined.map(|part| embed(&part)).collect::<Vec<_>>();
+            match check(context, &Lowered::apply(global(both), joined), bound)? {
                 Some(proof) => proof,
                 None => return Ok(Entailed::Refused(Refusal::rejected())),
             }
@@ -302,16 +307,16 @@ fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option
     }
     // The decision, written as a program writes it and elaborated as one, its witness the one the sides' type resolves.
     let holds = context.syntax().proof.holds;
-    let decision = Term::infix(InfixOp::Eql, left.clone(), right.clone());
-    let Some(decided) = stated(context, &Term::apply(global(holds), [decision]))? else {
+    let decision = Lowered::infix(InfixOp::Eql, embed(left), embed(right));
+    let Some(decided) = stated(context, &Lowered::apply(global(holds), [decision]))? else {
         return Ok(None);
     };
     // Its laws, elaborated as a program writes them, so the dictionary they are of is the one `==` resolves. They are asked for before the decision is proved: without them a proof of it crosses to nothing, and the crossing written would be refused as the procedure's mistake.
     let laws = global(context.syntax().eql.lawful.eq.concept);
-    let Some(laws) = stated(context, &Term::apply(laws, [carrier.clone()]))? else {
+    let Some(laws) = stated(context, &Lowered::apply(laws, [embed(carrier)]))? else {
         return Ok(None);
     };
-    if !resolves(context, &laws, carrier)? {
+    if !resolves(context, &laws, &embed(carrier))? {
         return Ok(Some(Entailed::Refused(Refusal::lawless(laws))));
     }
     let (reduct, inhabitant) = trivially_inhabited(context, &decided)?;
@@ -322,7 +327,7 @@ fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option
             Entailed::Refused(refusal) => return Ok(Some(Entailed::Refused(refusal))),
         },
     };
-    let crossed = crossed(context, carrier, left, right, proof);
+    let crossed = crossed(context, carrier, left, right, embed(&proof));
     Ok(Some(match check(context, &crossed, bound)? {
         Some(proof) => {
             context.credit(&proof);
@@ -337,7 +342,7 @@ fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option
 /// **Undecided is not resolved.** A goal or a premise that would wait is refused there, and a witness found with a bound of its own that would is handed back with that bound open, so a question that declined to park anything has not been answered. What it waits on is the statement's or the scope's, and the bound refused for it is asked again once that is solved.
 ///
 /// **A refused declaration's witness is not a missing one.** Where the witness, or one it rests on at whatever depth, was itself refused, the bound is that refusal's dependent and raises [`Error::Poisoned`], as a program that names the witness's method does.
-fn resolves(context: &mut Context, goal: &Term, origin: &Term) -> Result<bool, Error> {
+fn resolves(context: &mut Context, goal: &Term, origin: &Lowered) -> Result<bool, Error> {
     context.asking(|context| {
         let found = match resolve_witness(context, goal, origin) {
             Ok(Resolution::Poisoned) => return Err(Error::Poisoned),
@@ -350,13 +355,19 @@ fn resolves(context: &mut Context, goal: &Term, origin: &Term) -> Result<bool, E
 }
 
 /// The equation `left = right` at `carrier`, from `proof` that `left == right` holds: the law of `Eql/Lawful` applied as a program applies it, the one crossing the procedure writes, for an equation it proves ([`equated`]) and for a decided equality a fact states ([`Reader`]). The call names the type, so the law's witness slot is resolved where it is born: a candidate is checked where nothing waits, and a slot left to the first argument would. Where it may be written is [`crossing_in_scope`]'s.
-fn crossed(context: &Context, carrier: &Term, left: &Term, right: &Term, proof: Term) -> Term {
-    Term::apply_marked(
-        Term::registered_method(context.syntax().eql.lawful.eq),
+fn crossed(
+    context: &Context,
+    carrier: &Term,
+    left: &Term,
+    right: &Term,
+    proof: Lowered,
+) -> Lowered {
+    Lowered::apply_marked(
+        Lowered::registered_method(context.syntax().eql.lawful.eq),
         [
-            (Plicity::Implicit, carrier.clone()),
-            (Plicity::Explicit, left.clone()),
-            (Plicity::Explicit, right.clone()),
+            (Plicity::Implicit, embed(carrier)),
+            (Plicity::Explicit, embed(left)),
+            (Plicity::Explicit, embed(right)),
             (Plicity::Explicit, proof),
         ],
     )
@@ -368,7 +379,7 @@ fn crossing_in_scope(context: &Context) -> bool {
 }
 
 /// `written`, a proposition as a program writes it, elaborated as one under the refinements live now: `None` where it does not elaborate, an `==` at a type with no witness among them. What it solved is kept where it elaborates and undone where it does not, as [`check`] keeps a candidate's.
-fn stated(context: &mut Context, written: &Term) -> Result<Option<Term>, Error> {
+fn stated(context: &mut Context, written: &Lowered) -> Result<Option<Term>, Error> {
     let mark = context.solution_mark();
     let result = context.with_oracle(|context| elaborate(context, written, Mode::Infer));
     let verdict = result
@@ -546,25 +557,17 @@ fn linear(
     };
     let candidate = match written {
         // In one spelling: the operands a proof names come from the bound and the hypotheses as stated, where an operator's witness may still stand as the metavariable its resolution solved, and from the reducts the facts were read through, where it is the witness. A fold pairs by identity — Euclid's recombination pairs a quotient with a remainder of one dividend — so a proof naming one call both ways would not check.
-        Written::Proof(candidate) => named_members(
-            context,
-            &zonk_solved_term_metas(context, &facts.respell(&candidate)),
-        ),
+        Written::Proof(candidate) => {
+            let respelling = facts.respelling();
+            candidate.map_core(|operand| {
+                let spelled = zonk_solved_term_metas(context, &respelling.write(operand));
+                embed(&named_members(context, &spelled))
+            })
+        }
         Written::Unwritten => return refused(context, &views, SearchOutcome::Unwritten),
     };
     // What a written proof costs its checkers grows with its size: the nodes of each proof, as written and before either checks it.
-    curios_tracing::sample!("entailment::written", {
-        let mut nodes = 0usize;
-        candidate.walk(
-            &mut nodes,
-            |nodes, _| {
-                *nodes += 1;
-                curios_core::Enter::Descend
-            },
-            |_, _, _| (),
-        );
-        nodes
-    });
+    curios_tracing::sample!("entailment::written", candidate.distinct_nodes());
     match check(context, &candidate, bound)? {
         Some(proof) => Ok(Entailed::Proved(proof)),
         // A certificate whose proof does not check is the procedure's mistake, surfaced as the refusal it has to be and named as what it is.
@@ -635,7 +638,7 @@ fn arms_of(facts: &Facts) -> Vec<Arms> {
 /// Elaborate `candidate` against `bound` as written code is, under the refinements live now, keeping what it solved when it checks and undoing it when it does not.
 ///
 /// Inside the oracle package: parking is suppressed, so a candidate that would wait on a metavariable is a mismatch rather than a leak, and representation privacy is not re-adjudicated for the operands a candidate carries over from the bound and the facts, which elaboration already judged. The fields a fact projects are read only where the item may open them ([`Reader`]).
-fn check(context: &mut Context, candidate: &Term, bound: &Term) -> Result<Option<Term>, Error> {
+fn check(context: &mut Context, candidate: &Lowered, bound: &Term) -> Result<Option<Term>, Error> {
     curios_tracing::profile!("entailment::check");
     let mark = context.solution_mark();
     let result = context
@@ -677,6 +680,6 @@ fn in_scope(context: &Context, names: &[SyntaxName]) -> bool {
 }
 
 /// A reference to the global `name` spells.
-fn global(name: SyntaxName) -> Term {
-    Term::written(Global::Authored(name.qualifier()))
+fn global(name: SyntaxName) -> Lowered {
+    Lowered::written(Global::Authored(name.qualifier()))
 }

@@ -9,7 +9,7 @@ use {
     },
     curios_package::STDIN_MOUNT,
     curios_pipeline::{Cache, Checked, CompileError, Earlier, EntryTail, Findings, Fold, Progress},
-    curios_surface::{Entrypoint, WrittenIn},
+    curios_surface::{Entrypoint, Lowered, WrittenIn},
     curios_unit::Unit,
     curios_verdict::Verdicts,
     std::{
@@ -164,11 +164,12 @@ fn diagnosed_reading(
     // The subject's lowering, as the fold makes or restores it, read for what `file` writes.
     let reading = file.map(Reading::of);
     let placed = RefCell::new(None);
-    let read = |scope: &[&Unit], text: &PreparedText, entry: Option<&curios_core::Entrypoint>| {
-        if let Some(reading) = &reading {
-            *placed.borrow_mut() = Some(reading.read(scope, text, entry));
-        }
-    };
+    let read =
+        |scope: &[&Unit], text: &PreparedText, entry: Option<&curios_core::Entrypoint<Lowered>>| {
+            if let Some(reading) = &reading {
+                *placed.borrow_mut() = Some(reading.read(scope, text, entry));
+            }
+        };
     // What elaboration established of the subject's own declarations, told once it has, completing what the lowering answered of them.
     let elaborated = |scope: &[&Unit],
                       text: &PreparedText,

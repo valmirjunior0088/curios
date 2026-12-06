@@ -7,7 +7,8 @@ use {
     curios_cert::{Accepted, Globals, Rechecked, certify_definitions},
     curios_common::{Qualifier, Report, RootSyntax, Source, digest},
     curios_core::{
-        Anchors, Definitions, Global, Item, Sharing, method_labels, validate_stored_identities,
+        Anchors, Build, Definitions, Global, Item, Sharing, method_labels,
+        validate_stored_identities,
     },
     curios_document::Documentation,
     curios_elab::{
@@ -15,7 +16,7 @@ use {
     },
     curios_erase::{ErasedUnit, Erasures, erase_unit},
     curios_module::{PreparedText, RootSource, SYNTAX, UnitSource, document_unit, prepare_prelude},
-    curios_surface::Spelling,
+    curios_surface::{Lowered, Spelling},
     curios_unit::{Indexed, Record, Unit, framed, packed, recorded},
     std::{
         collections::BTreeSet,
@@ -124,9 +125,9 @@ fn lowered<'a>(root: &str, unit: &'a Unit) -> &'a PreparedText {
 }
 
 /// What a refusal says of `module`, a root's lowered or elaborated module, as `format` renders it, spelled against the roots before it: each one's lexicon is made here, where a root is refused, since a build that refuses stops.
-fn reported(
-    format: impl FnOnce(&Reading<'_>) -> String,
-    definitions: &Definitions,
+fn reported<T: Build + 'static>(
+    format: impl FnOnce(&Reading<'_, T>) -> String,
+    definitions: &Definitions<T>,
     predecessors: &[&Definitions],
     anchors: &Anchors,
 ) -> String {
@@ -400,7 +401,7 @@ fn write_documentation(directory: &Path, records: &Vec<Documentation>) {
 /// Check every registered syntax target against the lowered prelude, over the **union** of its roots, each `(prefix, definitions)`: a target under none of them, nor under `/test`, is refused, and every one under them is declared there.
 ///
 /// The union rather than each root in turn, because the registry spans them: `/sys` holds the intrinsic preconditions and `/std` everything the compiler emits by name, so either half alone would report the other's slots as absent. A target under `/test`, which a test compilation alone links, is no root's: `curios-pipeline` holds it where `/test` is compiled. One under none of the three is a name the fill misplaced, which no compilation would declare, so it is refused here rather than at the first program that reaches it.
-fn validate_syntax_targets(roots: &[(&str, &curios_core::Definitions)]) {
+fn validate_syntax_targets(roots: &[(&str, &Definitions<Lowered>)]) {
     let names = roots
         .iter()
         .flat_map(|(_, definitions)| definitions.items.iter())

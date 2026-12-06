@@ -1,6 +1,10 @@
 //! Declaring, constructing and matching an inductive family, indexed or not, and the arms inversion prunes.
 
-use {super::test_support::*, curios_surface::Entrypoint};
+use {
+    super::test_support::*,
+    curios_core::{Bound, Subterm, Term},
+    curios_surface::Entrypoint,
+};
 
 #[test]
 fn a_goal_mentioning_a_type_param_lowers() {
@@ -583,4 +587,30 @@ fn a_familys_implicit_parameters_still_take_a_call_of_their_own() {
         error.contains("written: 2\n│  `Eq` takes 0 arguments"),
         "unexpected error: {error}"
     );
+}
+
+/// Whether `term` holds a lambda applied, anywhere in it.
+fn applies_a_lambda(term: &Term) -> bool {
+    matches!(&**term, Subterm::Apply(apply) if matches!(&*apply.head, Subterm::Func(_)))
+        || (**term).any_term(&mut |held| applies_a_lambda(held))
+}
+
+/// A member of a nominal item called in full is stored as its node where a parameter of its family is among the arguments, bound around the case that writes the call: no term of the unit applies the lambda the family is short of its indices.
+#[test]
+fn a_member_called_under_its_familys_parameter_is_stored_as_its_node() {
+    let unit = unit_of(
+        "use /std/{List}
+
+pub induct Among(@T: Type): (T, List(T)) -> pub Prop
+| here(@x: T, @l: List(T)): (x, [x, ..l])
+| there(@x: T, @y: T, @l: List(T), rest: Among()(x, l)): (x, [y, ..l])
+end
+",
+    );
+
+    let mut applied = false;
+    for item in unit.core().items.iter() {
+        item.each_term(|term| applied |= applies_a_lambda(term));
+    }
+    assert!(!applied, "a term of the unit applies a lambda");
 }

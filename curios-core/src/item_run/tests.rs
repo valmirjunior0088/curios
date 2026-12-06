@@ -71,7 +71,7 @@ fn a_part_of_another_kind_than_its_outline_states_is_refused() {
     for item in &items {
         outlines.push(item.declared(), true);
     }
-    let stored =
+    let stored: Items =
         Items::parted(outlines, parts(&items, Bytes::from(run))).expect("a part for each item");
 
     let _ = &stored[0];

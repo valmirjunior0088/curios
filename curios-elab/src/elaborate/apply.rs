@@ -10,13 +10,16 @@ use {
     curios_common::{Plicity, Symbol},
     curios_core::{
         Advance, Apply, ArgumentSite, Build, CalleeId, Entry, Free, FuncType, Level, MetavarId,
-        Method, One, Probe, Scope, Sort, Subterm, Telescope, Term, Transient, WitnessOrigin,
-        WitnessRole,
+        One, Probe, Scope, Sort, Subterm, Telescope, Term, WitnessOrigin, WitnessRole,
     },
+    curios_surface::{Lowered, Method, Node, Transient},
     std::collections::BTreeSet,
 };
 
-pub fn elaborate_func_type(context: &mut Context, ft: &FuncType) -> Result<(Term, Term), Error> {
+pub fn elaborate_func_type(
+    context: &mut Context,
+    ft: &FuncType<Lowered>,
+) -> Result<(Term, Term), Error> {
     let (rebuilt, sort, _) = elaborate_func_type_sized(context, ft)?;
     Ok((rebuilt, sort.term()))
 }
@@ -24,7 +27,7 @@ pub fn elaborate_func_type(context: &mut Context, ft: &FuncType) -> Result<(Term
 /// [`elaborate_func_type`], with the level typing read each domain at handed back beside the type and its sort, in order: what a struct's parameters are sized by, its former's type being a function type over them.
 pub fn elaborate_func_type_sized(
     context: &mut Context,
-    ft: &FuncType,
+    ft: &FuncType<Lowered>,
 ) -> Result<(Term, Sort, Vec<Level>), Error> {
     // One walk, each domain opened once at the binders before it, rather than a recursion reopening the rest per binder.
     let mut domains: Vec<(Plicity, Free, Term)> = Vec::new();
@@ -150,7 +153,7 @@ pub fn insert_implicit_argument(
     type_: &Term,
     label: Option<&str>,
     func: &CalleeId,
-    origin: &Term,
+    origin: &Lowered,
     position: usize,
 ) -> Result<Term, Error> {
     // An obligation already decided in the goal's favour is filled here, because *here* is where the facts that decide it are in scope: a scrutinee refinement lives only inside its arm, so an index guarded by `i < len(b)` has its bound established in the arm the call sits in, and the inhabitant written here sits inside that arm. One that follows from the facts in scope is proved here for the same reason ([`crate::entail`]). A bound not yet decided because its subject still waits on a metavariable — one a later argument or the expectation pins — is parked instead, and filled once the subject is known ([`attempt_discharge`]); one waiting only on a recursive member's slot is asked of that procedure first ([`waits_past_its_group`]).
@@ -223,10 +226,10 @@ pub fn insert_witness_argument(
     context: &mut Context,
     type_: &Term,
     func: &CalleeId,
-    origin: &Term,
+    origin: &Lowered,
     position: usize,
     named: bool,
-    served: Option<&Term>,
+    served: Option<&Lowered>,
 ) -> Result<Term, Error> {
     let role = match served {
         Some(_) => WitnessRole::Argument(position),
@@ -329,7 +332,7 @@ pub fn retry_discharge(
     slot: MetavarId,
     bound: Term,
     at: BoundAt,
-    origin: Term,
+    origin: Lowered,
     frames: HeldFrames,
 ) -> Result<(), Error> {
     let waiting = context
@@ -384,8 +387,8 @@ fn bound_site(context: &Context, provenance: &ArgumentSite) -> ErasedSite {
 
 pub fn elaborate_apply(
     context: &mut Context,
-    apply: &Apply,
-    term: &Term,
+    apply: &Apply<Lowered>,
+    term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     curios_tracing::profile!("apply::elaborate_apply");
@@ -395,7 +398,7 @@ pub fn elaborate_apply(
     //
     // Through the spine, not just at its top: a curried call — `Fmt/print(fmt)(a)(b)`, and every partial application — heads the outer apply with another *apply*, so reading only the outermost node would report `<function>` for exactly the calls a reader most needs named. The innermost reference is the one the program wrote.
     let func_label = match &**head {
-        Subterm::Transient(Transient::Method(Method { concept, field })) => CalleeId::Method {
+        Node::Transient(Transient::Method(Method { concept, field })) => CalleeId::Method {
             concept: *concept,
             field: field.clone(),
         },
@@ -403,7 +406,7 @@ pub fn elaborate_apply(
             .head_name()
             .map_or(CalleeId::Anonymous, CalleeId::Function),
     };
-    let method = matches!(&**head, Subterm::Transient(Transient::Method(_)));
+    let method = matches!(&**head, Node::Transient(Transient::Method(_)));
 
     let (head, written_type) = elaborate(context, head, Mode::Infer)?;
     // The holes the head's spine leaves open are this call's to await, as the implicits it inserts are: `Eq()(5, b)` reads its arguments against the type the head's own call left open.
@@ -496,8 +499,9 @@ pub fn elaborate_apply(
         let arg = match fill {
             Fill::Written(member) => {
                 let written = arguments[member].term.clone();
-                let blocked =
-                    !context.parking_suppressed() && matches!(&*written, Subterm::Func(_)) && {
+                let blocked = !context.parking_suppressed()
+                    && matches!(&*written, Node::Core(Subterm::Func(_)))
+                    && {
                         let result_metavars = result_metavars_from(context, &link.opened());
                         blocked_on_metavar(
                             context,
@@ -579,8 +583,8 @@ pub fn elaborate_apply(
 }
 
 /// Whether a written hidden member is the placeholder `_`: a silent hole nothing has birthed, which is what lowering writes for it. A birthed one is a term the compiler supplies — the monad a bind is built at, a parked argument's stand-in — and is an argument like any other; a written `?` is a goal.
-pub fn is_placeholder(context: &Context, term: &Term) -> bool {
-    matches!(&**term, Subterm::Metavar(metavar) if metavar.is_hole() && context.metavar_entry(metavar.id).is_none())
+pub fn is_placeholder(context: &Context, term: &Lowered) -> bool {
+    matches!(&**term, Node::Core(Subterm::Metavar(metavar)) if metavar.is_hole() && context.metavar_entry(metavar.id).is_none())
 }
 
 /// For a plain argument just checked, the next explicit parameter of function type, if any: the slot a lambda handed in here was likely meant for.

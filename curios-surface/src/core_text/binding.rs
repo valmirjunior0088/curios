@@ -6,9 +6,9 @@ use {
     super::{LabelRead, ReadError, Reader, Refusal, core_read, stated_proofs, tree, word_value},
     crate::{
         CoreText, DecoratorField, Frame, Label, LetBinding, LetGroup, LetSignature, Pattern,
-        Rendered, Slot, WordAt, label_terms, sub,
+        Printable, Rendered, Slot, WordAt, label_terms, sub,
     },
-    curios_core::{Bound, Free, Let, Many, Rec, RecGroup, Scope, Subterm, Term},
+    curios_core::{Free, Let, Many, Rec, RecGroup, Scope, Subterm, Term},
 };
 
 /// One binding of a block or a group: its word, or `_` where it has none, under what the decorator states of its label, its type and its value.
@@ -29,7 +29,10 @@ fn binding<D: Rendered>(
 }
 
 /// A block: each binding under the ones before it, then its tail. The printer writes a tail that is a block of its own between parentheses, since a run of statements reads as one block.
-pub fn let_written<D: Rendered>(block: Let, frame: Frame<'_, D>) -> crate::Term<D> {
+pub fn let_written<T: Printable, D: Rendered>(
+    block: Let<T>,
+    frame: Frame<'_, D>,
+) -> crate::Term<D> {
     let (bindings, tail) = block.into_parts();
     let mut cores = tail.label_iter().map(|label| frame.label_fields(label));
     let labels = frame.labels(tail.label_iter());
@@ -57,7 +60,10 @@ pub fn let_written<D: Rendered>(block: Let, frame: Frame<'_, D>) -> crate::Term<
 }
 
 /// A group: each member under every member's name, then its tail; a group of one member under `#{node = Rec}`, which a block of that one binding would otherwise be.
-pub fn rec_written<D: Rendered>(block: Rec, frame: Frame<'_, D>) -> crate::Term<D> {
+pub fn rec_written<T: Printable, D: Rendered>(
+    block: Rec<T>,
+    frame: Frame<'_, D>,
+) -> crate::Term<D> {
     let (group, tail) = block.into_parts();
     let mut cores = tail.label_iter().map(|label| frame.label_fields(label));
     let labels = frame.labels(tail.label_iter());

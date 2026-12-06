@@ -605,8 +605,8 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
             None => Err(Error::Undeclared(instance.name)),
         },
 
-        // Elaboration-only syntax. Reaching a metavariable or any transient means a term arrived here before elaboration was finished with it.
-        Subterm::Metavar(_) | Subterm::Transient(_) => Err(Error::NotCore(term.clone())),
+        // Elaboration's own node: reaching a metavariable means a term arrived here before elaboration was finished with it.
+        Subterm::Metavar(_) => Err(Error::NotCore(term.clone())),
     }
 }
 

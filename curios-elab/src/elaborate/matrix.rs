@@ -27,12 +27,15 @@ use {
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
-        Arm, Atom, Build, Elements, Ending, FieldLabel, Free, Global, Guard, InductArm, Intrinsic,
-        IntrinsicHead, Keyed, Keys, Label, Many, Matrix, Mention, Nat, NumLit, Numeral, Pattern,
-        Row, Scope, Slot, StructType, Subterm, Telescope, Term, TupleType, WrittenAt, WrittenPlace,
+        Atom, Build, Free, Global, InductArm, Intrinsic, IntrinsicHead, Keyed, Keys, Label, Many,
+        Mention, Nat, Scope, StructType, Subterm, Telescope, Term, TupleType,
     },
     curios_num::{Integer, Natural},
-    curios_surface::written_pattern,
+    curios_surface::{
+        Arm, Ending, FieldLabel, Lowered, LoweredElements, LoweredGuard, LoweredNumLit,
+        LoweredPattern, LoweredSlot, Matrix, Numeral, Row, WrittenAt, WrittenPlace,
+        written_pattern,
+    },
     std::{
         collections::{BTreeMap, BTreeSet},
         rc::Rc,
@@ -44,7 +47,7 @@ use {
 pub fn elaborate_matrix(
     context: &mut Context,
     matrix: &Matrix,
-    term: &Term,
+    term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     let written = matrix.rows().collect::<Vec<_>>();
@@ -100,11 +103,11 @@ enum Apart<'m> {
 /// A tuple pattern, or a struct pattern: the head it is written with, the structure the head resolved to, and its fields.
 #[derive(Clone, Copy)]
 enum Fields<'m> {
-    Tuple(&'m [(Option<FieldLabel>, Pattern)]),
+    Tuple(&'m [(Option<FieldLabel>, LoweredPattern)]),
     Struct {
         head: &'m str,
         structure: &'m Mention,
-        fields: &'m [(Plicity, Option<FieldLabel>, Pattern)],
+        fields: &'m [(Plicity, Option<FieldLabel>, LoweredPattern)],
     },
 }
 
@@ -122,7 +125,7 @@ enum Case<'m> {
 struct Variant<'m> {
     tag: &'m Atom,
     at: &'m WrittenAt,
-    args: &'m [(Plicity, Pattern)],
+    args: &'m [(Plicity, LoweredPattern)],
 }
 
 /// A number a row writes, a literal or a successor, less as many successors of its value as the splits around it peeled ([`Number::peel`]).
@@ -135,14 +138,14 @@ enum Number<'m> {
 /// A literal, a numeral with its sign or a character, as it is written, less `peeled` successors of its value.
 #[derive(Clone, Copy)]
 struct Literal<'m> {
-    written: &'m NumLit,
+    written: &'m LoweredNumLit,
     peeled: usize,
 }
 
 /// `predecessor + step`, less `peeled` successors: always short of the whole step, since one peeled to its step is its predecessor's binder.
 #[derive(Clone, Copy)]
 struct Successor<'m> {
-    predecessor: Slot,
+    predecessor: LoweredSlot,
     step: &'m Natural,
     peeled: usize,
 }
@@ -163,22 +166,22 @@ enum Scalar<'m> {
 /// A run a row writes at a column of a sequence: a run pattern; what is left of one once a split has read elements off its front, which is a run of its own; a string pattern, the closed run of its bytes; or what is left of one.
 #[derive(Clone, Copy)]
 enum Run<'m> {
-    Written(Sequence, &'m Elements),
-    Remains(Sequence, &'m [Pattern], Ending),
+    Written(Sequence, &'m LoweredElements),
+    Remains(Sequence, &'m [LoweredPattern], Ending),
     Str(&'m str),
     Text(&'m [u8]),
 }
 
 impl<'m> Shape<'m> {
     /// What `pattern` writes at its column.
-    fn of(pattern: &'m Pattern) -> Shape<'m> {
+    fn of(pattern: &'m LoweredPattern) -> Shape<'m> {
         let case = |case| Shape::Apart(Apart::Case(case));
 
         match pattern {
-            Pattern::Binder => Shape::Binder,
-            Pattern::Wildcard(written) => Shape::Wildcard(*written),
-            Pattern::Tuple(fields) => Shape::Apart(Apart::Fields(Fields::Tuple(fields))),
-            Pattern::Struct {
+            LoweredPattern::Binder => Shape::Binder,
+            LoweredPattern::Wildcard(written) => Shape::Wildcard(*written),
+            LoweredPattern::Tuple(fields) => Shape::Apart(Apart::Fields(Fields::Tuple(fields))),
+            LoweredPattern::Struct {
                 head,
                 structure,
                 fields,
@@ -187,22 +190,28 @@ impl<'m> Shape<'m> {
                 structure,
                 fields,
             })),
-            Pattern::Variant { tag, at, args } => case(Case::Variant(Variant { tag, at, args })),
-            Pattern::Bool(value) => case(Case::Truth(*value)),
-            Pattern::Literal(written) => case(Case::Number(Number::Literal(Literal {
+            LoweredPattern::Variant { tag, at, args } => {
+                case(Case::Variant(Variant { tag, at, args }))
+            }
+            LoweredPattern::Bool(value) => case(Case::Truth(*value)),
+            LoweredPattern::Literal(written) => case(Case::Number(Number::Literal(Literal {
                 written,
                 peeled: 0,
             }))),
-            Pattern::Succ { predecessor, step } => {
+            LoweredPattern::Succ { predecessor, step } => {
                 case(Case::Number(Number::Successor(Successor {
                     predecessor: *predecessor,
                     step,
                     peeled: 0,
                 })))
             }
-            Pattern::Str(value) => case(Case::Run(Run::Str(value))),
-            Pattern::List(elements) => case(Case::Run(Run::Written(Sequence::List, elements))),
-            Pattern::Bytes(elements) => case(Case::Run(Run::Written(Sequence::Bytes, elements))),
+            LoweredPattern::Str(value) => case(Case::Run(Run::Str(value))),
+            LoweredPattern::List(elements) => {
+                case(Case::Run(Run::Written(Sequence::List, elements)))
+            }
+            LoweredPattern::Bytes(elements) => {
+                case(Case::Run(Run::Written(Sequence::Bytes, elements)))
+            }
         }
     }
 
@@ -249,7 +258,7 @@ impl Apart<'_> {
 
 impl<'m> Fields<'m> {
     /// The pattern of each field, in the order written.
-    fn patterns(self) -> Vec<&'m Pattern> {
+    fn patterns(self) -> Vec<&'m LoweredPattern> {
         match self {
             Fields::Tuple(fields) => fields.iter().map(|(_, field)| field).collect(),
             Fields::Struct { fields, .. } => fields.iter().map(|(_, _, field)| field).collect(),
@@ -305,11 +314,11 @@ impl<'m> Number<'m> {
     fn written(self) -> WrittenLiteral {
         match self {
             Number::Literal(Literal {
-                written: NumLit::Number(Numeral::Integer(_)),
+                written: LoweredNumLit::Number(Numeral::Integer(_)),
                 ..
             }) => WrittenLiteral::Signed,
             Number::Literal(Literal {
-                written: NumLit::Character(_),
+                written: LoweredNumLit::Character(_),
                 ..
             }) => WrittenLiteral::Character,
             Number::Literal(_) => WrittenLiteral::Numeral,
@@ -322,9 +331,9 @@ impl<'m> Literal<'m> {
     /// The key the literal is at its column. A column reads a key only once its rows have been realized at its type, a signed numeral being no natural's ([`Compiler::numbers`]), so an unsigned numeral's key is the natural it spells and a character's its code point.
     fn key(self) -> Key<'m> {
         let written = match self.written {
-            NumLit::Number(Numeral::Integer(integer)) => return Key::Signed(integer),
-            NumLit::Number(Numeral::Natural(natural)) => natural.clone(),
-            NumLit::Character(character) => Natural::from(*character as u32),
+            LoweredNumLit::Number(Numeral::Integer(integer)) => return Key::Signed(integer),
+            LoweredNumLit::Number(Numeral::Natural(natural)) => natural.clone(),
+            LoweredNumLit::Character(character) => Natural::from(*character as u32),
         };
 
         Key::Unsigned(written.monus(&Natural::from(self.peeled)))
@@ -355,7 +364,7 @@ impl<'m> Run<'m> {
     }
 
     /// The run's first element beside what follows it, or nothing where it is empty.
-    fn split(self) -> Option<(&'m Pattern, Shape<'m>)> {
+    fn split(self) -> Option<(&'m LoweredPattern, Shape<'m>)> {
         // A string is the closed run of its bytes, each a byte's literal.
         let text = |bytes: &'m [u8]| {
             bytes.split_first().map(|(first, then)| {
@@ -378,7 +387,7 @@ impl<'m> Run<'m> {
     }
 
     /// What a run leaves past an element: its elements after it and its end, or its rest itself where no element is left of an open one.
-    fn after(sequence: Sequence, then: &'m [Pattern], ending: Ending) -> Shape<'m> {
+    fn after(sequence: Sequence, then: &'m [LoweredPattern], ending: Ending) -> Shape<'m> {
         match (then, ending) {
             ([], Ending::Open(rest)) => Shape::of(slot_pattern(rest)),
             _ => Shape::Apart(Apart::Case(Case::Run(Run::Remains(sequence, then, ending)))),
@@ -387,15 +396,15 @@ impl<'m> Run<'m> {
 }
 
 /// The pattern of a byte's literal `byte`, as a string pattern's run reads each of its bytes.
-fn byte_pattern(byte: u8) -> &'static Pattern {
-    static BYTES: OnceLock<Vec<Pattern>> = OnceLock::new();
+fn byte_pattern(byte: u8) -> &'static LoweredPattern {
+    static BYTES: OnceLock<Vec<LoweredPattern>> = OnceLock::new();
 
     &BYTES.get_or_init(|| {
         (0..=u8::MAX)
             .map(|byte| {
-                Pattern::Literal(NumLit::Number(Numeral::Natural(Natural::from(u32::from(
-                    byte,
-                )))))
+                LoweredPattern::Literal(LoweredNumLit::Number(Numeral::Natural(Natural::from(
+                    u32::from(byte),
+                ))))
             })
             .collect()
     })[usize::from(byte)]
@@ -438,7 +447,7 @@ impl DispatchKey for Natural {
     fn spelled(&self, literal: Literal<'_>) -> String {
         match literal {
             Literal {
-                written: NumLit::Character(character),
+                written: LoweredNumLit::Character(character),
                 peeled: 0,
             } => format!("{character:?}"),
             _ => self.to_string(),
@@ -553,13 +562,13 @@ fn states_no_case(cells: &[Cell<'_>]) -> bool {
 }
 
 /// The pattern a part a case always holds is read as at a column of its own, a predecessor or an open run's rest: a binder, or `_`.
-fn slot_pattern(slot: Slot) -> &'static Pattern {
-    const BINDER: &Pattern = &Pattern::Binder;
-    const WILDCARD: &Pattern = &Pattern::WILDCARD;
+fn slot_pattern(slot: LoweredSlot) -> &'static LoweredPattern {
+    const BINDER: &LoweredPattern = &LoweredPattern::Binder;
+    const WILDCARD: &LoweredPattern = &LoweredPattern::WILDCARD;
 
     match slot {
-        Slot::Binder => BINDER,
-        Slot::Wildcard => WILDCARD,
+        LoweredSlot::Binder => BINDER,
+        LoweredSlot::Wildcard => WILDCARD,
     }
 }
 
@@ -597,7 +606,7 @@ fn narrowed<'m, A, B>(
 /// One column: the term it is, and the place of the value it holds in the pattern the match's scrutinee is being read as ([`Compiler::seen`]).
 #[derive(Clone)]
 struct Column {
-    term: Term,
+    term: Lowered,
     seen: usize,
 }
 
@@ -609,11 +618,11 @@ struct Line<'m> {
     /// What it writes at each column left.
     cells: Vec<Cell<'m>>,
     /// What each of the binders the row's pattern writes stands for, once its pattern is read. Its bind guards' binders are bound where those guards run.
-    taken: Vec<Option<Term>>,
+    taken: Vec<Option<Lowered>>,
     /// Whether the row's guards are still to run, where it is the candidate a leaf takes.
     guarded: bool,
     /// The binders bound ahead of the body, each to what it stands for, in the order they were read: the first is outermost.
-    lets: Vec<(Free, Term)>,
+    lets: Vec<(Free, Lowered)>,
     /// The binders of the cases the row states, in the order it states them: what the binders of its own walk are replaced by where a leaf holds its instance.
     cases: Vec<Free>,
 }
@@ -665,7 +674,7 @@ enum NatCase<'m> {
 #[derive(Clone, Copy)]
 enum SequenceCase<'m> {
     Empty,
-    Cons(&'m Pattern, Shape<'m>),
+    Cons(&'m LoweredPattern, Shape<'m>),
 }
 
 /// Where the compiler stands: where no dispatch of the matrix stands above, the match's own place or a guard's case at a leaf there, read at its mode; or beneath a case of the outermost dispatch, at the type the case is typed at.
@@ -703,7 +712,7 @@ enum Unfailing<'m> {
 
 impl<'m> Unfailing<'m> {
     /// `pattern` as a pattern that takes nothing apart, or nothing where it takes something apart.
-    fn of(pattern: &'m Pattern) -> Option<Self> {
+    fn of(pattern: &'m LoweredPattern) -> Option<Self> {
         match Shape::of(pattern) {
             Shape::Binder => Some(Unfailing::Binder),
             Shape::Wildcard(_) => Some(Unfailing::Wildcard),
@@ -728,7 +737,7 @@ struct Compiler<'m> {
     /// Which arm each row is an alternative of.
     arm_of: Vec<usize>,
     /// The match as it is written, which a report of one of its dispatches is placed at.
-    term: &'m Term,
+    term: &'m Lowered,
     /// Each row's binders, as its body's telescope labels them: the name each is written with, and where the lowering wrote it among its declaration's binders, or `None` for a body built without labels.
     labels: Vec<Vec<Option<Label>>>,
     /// How the match is read where it stands, which a row's own walk reads its outermost case under.
@@ -1137,7 +1146,7 @@ impl<'m> Compiler<'m> {
             Error::MatrixLiteralColumn {
                 pattern,
                 literal,
-                scrutinee: Box::new(resolved_for_display(reporting, &type_)),
+                scrutinee: Box::new(resolved_for_display(reporting, &type_).into()),
                 instead,
             }
         })
@@ -1362,13 +1371,13 @@ impl<'m> Compiler<'m> {
     ) -> Result<(Term, Term), Error> {
         let row = line.row;
         let stray = self.stray(&at, row);
-        if let [Guard::Holds(condition)] = self.row(row).guards()
+        if let [LoweredGuard::Holds(condition)] = self.row(row).guards()
             && stray.is_none()
         {
             let condition = Self::opened_at(condition, &line);
             line.guarded = false;
             let scrutinee = Scrutinee::read(context, &condition)?;
-            let goal = Term::hole(context.mint_metavar());
+            let goal = Lowered::hole(context.mint_metavar());
             let mode = at.mode();
 
             return context.awaiting(|context| {
@@ -1520,7 +1529,7 @@ impl<'m> Compiler<'m> {
         context: &mut Context,
         row: usize,
         pattern: &Unfailing<'m>,
-    ) -> Result<Term, Error> {
+    ) -> Result<Lowered, Error> {
         let head = &self.matrix.head;
         let mut line = self.line(row);
         line.cells.clear();
@@ -1536,7 +1545,7 @@ impl<'m> Compiler<'m> {
         line: &mut Line<'m>,
         pattern: &Unfailing<'m>,
         mut place: usize,
-        value: Term,
+        value: Lowered,
     ) -> Result<(), Error> {
         match pattern {
             Unfailing::Binder => self.bind(context, line, place, value),
@@ -1637,7 +1646,7 @@ impl<'m> Compiler<'m> {
         }
 
         let scrutinee = Scrutinee::read(context, &column.term)?;
-        let goal = Term::hole(context.mint_metavar());
+        let goal = Lowered::hole(context.mint_metavar());
         let term = self.term;
         let mode = at.mode();
 
@@ -1823,7 +1832,7 @@ impl<'m> Compiler<'m> {
         places: &[usize],
     ) -> (Vec<Free>, Vec<Column>, Vec<Line<'m>>) {
         let column = |binders: &[Free], slot: usize| Column {
-            term: Term::free_var(&binders[slot]),
+            term: Lowered::free_var(&binders[slot]),
             seen: places[slot],
         };
         let writing = group
@@ -1919,7 +1928,7 @@ impl<'m> Compiler<'m> {
             let binder = match cell {
                 Some((Shape::Binder, place)) => {
                     let name = self.name(context, line, place);
-                    line.taken[place] = Some(Term::free_var(&name));
+                    line.taken[place] = Some(Lowered::free_var(&name));
 
                     name
                 }
@@ -1975,7 +1984,7 @@ impl<'m> Compiler<'m> {
                 Some((Scalar::Number(number), place)) => {
                     let realized = match number {
                         Number::Literal(Literal {
-                            written: NumLit::Number(Numeral::Integer(_)),
+                            written: LoweredNumLit::Number(Numeral::Integer(_)),
                             ..
                         })
                         | Number::Successor(_) => None,
@@ -2035,7 +2044,7 @@ impl<'m> Compiler<'m> {
         }
 
         let scrutinee = Scrutinee::read(context, &column.term)?;
-        let goal = Term::hole(context.mint_metavar());
+        let goal = Lowered::hole(context.mint_metavar());
         let mode = at.mode();
 
         context.awaiting(|context| {
@@ -2101,14 +2110,14 @@ impl<'m> Compiler<'m> {
         let dispatches = rows.iter().any(|(written, _)| match written {
             Some((
                 Number::Literal(Literal {
-                    written: NumLit::Number(numeral),
+                    written: LoweredNumLit::Number(numeral),
                     ..
                 }),
                 _,
             )) => !numeral.magnitude().is_zero(),
             Some((
                 Number::Literal(Literal {
-                    written: NumLit::Character(_),
+                    written: LoweredNumLit::Character(_),
                     ..
                 }),
                 _,
@@ -2159,11 +2168,11 @@ impl<'m> Compiler<'m> {
                 // At an integer's column, the key a reader means is the value with its sign.
                 let instead = match number {
                     Number::Literal(Literal {
-                        written: NumLit::Number(numeral),
+                        written: LoweredNumLit::Number(numeral),
                         ..
                     }) if integer => Some(format!("+{}", numeral.magnitude())),
                     Number::Literal(Literal {
-                        written: NumLit::Character(character),
+                        written: LoweredNumLit::Character(character),
                         ..
                     }) if integer => Some(format!("+{}", u32::from(*character))),
                     _ => None,
@@ -2245,7 +2254,7 @@ impl<'m> Compiler<'m> {
         // A case no row reaches is closed by the facts or refused, a row that writes `0` alone leaving every successor to no arm, the least of them `1`, which its report names.
         let unreached = successors.is_empty();
 
-        let goal = Term::hole(context.mint_metavar());
+        let goal = Lowered::hole(context.mint_metavar());
         let mode = at.mode();
 
         context.awaiting(|context| {
@@ -2359,7 +2368,7 @@ impl<'m> Compiler<'m> {
             Some(scrutinee) => scrutinee,
             None => Scrutinee::read(context, &column.term)?,
         };
-        let goal = Term::hole(context.mint_metavar());
+        let goal = Lowered::hole(context.mint_metavar());
         let mode = at.mode();
 
         context.awaiting(|context| {
@@ -2407,7 +2416,7 @@ impl<'m> Compiler<'m> {
         let column = columns.remove(0);
         let rest = columns;
 
-        let reads = |parts: &[(Read<'m>, String, &'m Pattern)]| {
+        let reads = |parts: &[(Read<'m>, String, &'m LoweredPattern)]| {
             parts.iter().map(|(read, ..)| *read).collect::<Vec<_>>()
         };
         let head = match first {
@@ -2493,7 +2502,7 @@ impl<'m> Compiler<'m> {
     }
 
     /// A row with every column read, as the term it comes to where it stands: its body over what its binders stand for, under the binders bound ahead of it.
-    fn body_of(&self, context: &mut Context, line: Line<'m>) -> Term {
+    fn body_of(&self, context: &mut Context, line: Line<'m>) -> Lowered {
         let values = line
             .taken
             .iter()
@@ -2509,16 +2518,16 @@ impl<'m> Compiler<'m> {
     }
 
     /// `body` under what a row binds ahead of it: each name to what it stands for, the first outermost.
-    fn bound_ahead(context: &mut Context, lets: Vec<(Free, Term)>, body: Term) -> Term {
+    fn bound_ahead(context: &mut Context, lets: Vec<(Free, Lowered)>, body: Lowered) -> Lowered {
         lets.into_iter().rev().fold(body, |tail, (name, value)| {
-            let hole = Term::hole(context.mint_metavar());
+            let hole = Lowered::hole(context.mint_metavar());
 
-            Term::let_(&name, hole, value, tail)
+            Lowered::let_(&name, hole, value, tail)
         })
     }
 
     /// A row with guards as what it comes to over `failed`, a binder of what a value takes where one of them fails: each guard a `Bool` match or a match over its value, the row's body past the last, and `failed` wherever one fails — under what the row binds ahead of it, as [`Compiler::body_of`] writes a body. It is checked in place, where the row stands, `failed` assumed at the type the leaf answers ([`Compiler::in_place`]), so the region a `!` sequences in is the match's own: read as a function of `failed`, the row would stand in a function's body, which a `!` may sequence in where the match itself may not.
-    fn failing(&mut self, context: &mut Context, line: Line<'m>) -> (Free, Term) {
+    fn failing(&mut self, context: &mut Context, line: Line<'m>) -> (Free, Lowered) {
         let failed = context.fresh(None);
         let mut values = line
             .taken
@@ -2529,7 +2538,13 @@ impl<'m> Compiler<'m> {
                     .expect("a row's every binder is read ahead of its guards")
             })
             .collect::<Vec<_>>();
-        let passing = self.passing(context, line.row, 0, &mut values, &Term::free_var(&failed));
+        let passing = self.passing(
+            context,
+            line.row,
+            0,
+            &mut values,
+            &Lowered::free_var(&failed),
+        );
 
         (failed, Self::bound_ahead(context, line.lets, passing))
     }
@@ -2538,7 +2553,7 @@ impl<'m> Compiler<'m> {
     fn in_place(
         context: &mut Context,
         failed: &Free,
-        chain: &Term,
+        chain: &Lowered,
         type_: &Term,
     ) -> Result<Term, Error> {
         let body = context.with_frame(|context| {
@@ -2556,38 +2571,38 @@ impl<'m> Compiler<'m> {
         context: &mut Context,
         row: usize,
         index: usize,
-        values: &mut Vec<Term>,
-        failed: &Term,
-    ) -> Term {
+        values: &mut Vec<Lowered>,
+        failed: &Lowered,
+    ) -> Lowered {
         let written = self.row(row);
         let Some(guard) = written.guards().get(index) else {
             return opened(written.body(), values);
         };
 
         match guard {
-            Guard::Holds(condition) => {
+            LoweredGuard::Holds(condition) => {
                 let condition = opened(condition, values);
                 let passed = self.passing(context, row, index + 1, values, failed);
 
-                Term::bool_match(
+                Lowered::bool_match(
                     condition,
-                    Term::hole(context.mint_metavar()),
+                    Lowered::hole(context.mint_metavar()),
                     failed.clone(),
                     passed,
                 )
             }
-            Guard::Binds { pattern, value } => {
+            LoweredGuard::Binds { pattern, value } => {
                 let value = opened(value, values);
                 let first = values.len();
                 let names = (first..first + pattern.binders())
                     .map(|place| context.fresh_written(self.labels[row][place].as_ref()))
                     .collect::<Vec<_>>();
-                values.extend(names.iter().map(Term::free_var));
+                values.extend(names.iter().map(Lowered::free_var));
                 let passed = self.passing(context, row, index + 1, values, failed);
                 values.truncate(first);
                 // A value the pattern refuses takes the `_`, and learns nothing of the pattern.
 
-                Term::matrix(Matrix {
+                Lowered::matrix(Matrix {
                     head: value,
                     arms: vec![
                         Arm {
@@ -2604,7 +2619,7 @@ impl<'m> Compiler<'m> {
                         },
                         Arm {
                             alternatives: vec![Row::new(
-                                Pattern::WILDCARD,
+                                LoweredPattern::WILDCARD,
                                 Vec::new(),
                                 Scope::constant(Many(0), failed.clone()),
                                 WrittenAt::default(),
@@ -2617,7 +2632,7 @@ impl<'m> Compiler<'m> {
     }
 
     /// A guard of the row `line` is, under the binders its pattern writes, opened where the row stands: each binder in place of what it stands for there.
-    fn opened_at(guard: &Scope<Many>, line: &Line<'m>) -> Term {
+    fn opened_at(guard: &Scope<Many, Lowered>, line: &Line<'m>) -> Lowered {
         let values = line
             .taken
             .iter()
@@ -2627,8 +2642,11 @@ impl<'m> Compiler<'m> {
                     .expect("a row's every binder is read ahead of its guards")
             })
             .collect::<Vec<_>>();
+        // Each name bound ahead of the row in place of what it stands for: the guard closed over them and opened at their values.
+        let (names, bound): (Vec<_>, Vec<_>) =
+            line.lets.iter().map(|(name, value)| (name, value)).unzip();
 
-        opened(guard, &values).substitute(&line.lets)
+        Scope::close(Many(names.len()), &names, opened(guard, &values)).open(&bound)
     }
 
     /// The row at `row` elaborated by its own walk beneath `outermost`: its cases entered alone, standing on the frames held where the match is entered.
@@ -2652,7 +2670,7 @@ impl<'m> Compiler<'m> {
         &mut self,
         context: &mut Context,
         outermost: &Rc<Outermost<'m>>,
-        mut columns: Vec<Term>,
+        mut columns: Vec<Lowered>,
         mut line: Line<'m>,
         stated: Option<Expectation>,
     ) -> Result<Walked, Error> {
@@ -2730,7 +2748,7 @@ impl<'m> Compiler<'m> {
         let mut walked = None;
         let mut arm = |compiler: &mut Self,
                        context: &mut Context,
-                       columns: Vec<Term>,
+                       columns: Vec<Lowered>,
                        line: Line<'m>,
                        expected: Term| {
             let reached = recurse(|| {
@@ -2747,11 +2765,11 @@ impl<'m> Compiler<'m> {
                            context: &mut Context,
                            line: &mut Line<'m>,
                            cells: Vec<Cell<'m>>,
-                           columns: Vec<Term>| {
+                           columns: Vec<Lowered>| {
             let (binders, slots) = compiler.alone(context, line, cells);
             let mut parts = slots
                 .into_iter()
-                .map(|slot| Term::free_var(&binders[slot]))
+                .map(|slot| Lowered::free_var(&binders[slot]))
                 .collect::<Vec<_>>();
             parts.extend(columns);
 
@@ -2840,13 +2858,13 @@ impl<'m> Compiler<'m> {
     fn own(
         &self,
         context: &mut Context,
-        column: &Term,
+        column: &Lowered,
         case: Case<'m>,
         row: usize,
         mode: Mode,
     ) -> Result<Entered<'m>, Error> {
         let scrutinee = Scrutinee::read(context, column)?;
-        let goal = Term::hole(context.mint_metavar());
+        let goal = Lowered::hole(context.mint_metavar());
 
         Ok(match case {
             Case::Variant(variant) => {
@@ -2903,7 +2921,7 @@ impl<'m> Compiler<'m> {
                     }
                     // A `0` written alone is induction's zero case, as a column whose rows write no literal past it reads it; a byte has no successor, so its `0` is a literal's case.
                     let zero = literal.peeled == 0
-                        && matches!(literal.written, NumLit::Number(Numeral::Natural(natural)) if natural.is_zero());
+                        && matches!(literal.written, LoweredNumLit::Number(Numeral::Natural(natural)) if natural.is_zero());
                     if zero && !scrutinee.is_byte() {
                         let split = NatSplit::resolve(context, scrutinee, &goal, &mode)?;
 
@@ -2993,7 +3011,7 @@ impl<'m> Compiler<'m> {
             .then(|| K::missing(context, &scrutinee, |key| groups.contains_key(key)));
 
         let scrutinee = K::viewed(context, scrutinee);
-        let goal = Term::hole(context.mint_metavar());
+        let goal = Lowered::hole(context.mint_metavar());
         let mode = at.mode();
 
         context.awaiting(|context| {
@@ -3037,7 +3055,7 @@ impl<'m> Compiler<'m> {
     }
 
     /// The body of the row at `row`, under its binders.
-    fn body(&self, row: usize) -> &'m Scope<Many> {
+    fn body(&self, row: usize) -> &'m Scope<Many, Lowered> {
         self.row(row).body()
     }
 
@@ -3047,7 +3065,7 @@ impl<'m> Compiler<'m> {
     }
 
     /// A name a row writes at a column the tree reads, bound to the column. The row that cannot fail is read apart, once the rows before it are ([`Compiler::unfailing`]), so nothing is bound for it here.
-    fn named(&self, context: &mut Context, line: &mut Line<'m>, place: usize, value: Term) {
+    fn named(&self, context: &mut Context, line: &mut Line<'m>, place: usize, value: Lowered) {
         if self
             .fallthrough
             .as_ref()
@@ -3060,12 +3078,12 @@ impl<'m> Compiler<'m> {
     }
 
     /// Bind the binder at `place` to `value` ahead of the row's body.
-    fn bind(&self, context: &mut Context, line: &mut Line<'m>, place: usize, value: Term) {
+    fn bind(&self, context: &mut Context, line: &mut Line<'m>, place: usize, value: Lowered) {
         let label = self.labels[line.row][place].as_ref();
         let name = context.fresh_written(label);
         // The `let` it is bound by is the matrix's, and a pattern's binder a slot, which a lint asks only whether it binds `{}`.
         context.note_pattern_site(label.and_then(Label::written));
-        line.taken[place] = Some(Term::free_var(&name));
+        line.taken[place] = Some(Lowered::free_var(&name));
         line.lets.push((name, value));
     }
 }
@@ -3091,14 +3109,14 @@ fn labels(row: &Row) -> Vec<Option<Label>> {
 }
 
 /// `scope`, a row's guard or body under the binders written before it, opened at `values`.
-fn opened(scope: &Scope<Many>, values: &[Term]) -> Term {
+fn opened(scope: &Scope<Many, Lowered>, values: &[Lowered]) -> Lowered {
     scope.open(&values.iter().collect::<Vec<_>>())
 }
 
 /// Hold a struct pattern's head, written `head` and resolved to `structure`, to the structure the type of `column` is.
 fn held_to_structure(
     context: &mut Context,
-    column: &Term,
+    column: &Lowered,
     head: &str,
     structure: &Mention,
 ) -> Result<(), Error> {
@@ -3117,7 +3135,7 @@ fn held_to_structure(
             Err(pending(context, [&type_], move |reporting, [type_]| {
                 Error::MatrixStructHead {
                     head,
-                    scrutinee: Box::new(resolved_for_display(reporting, &type_)),
+                    scrutinee: Box::new(resolved_for_display(reporting, &type_).into()),
                 }
             }))
         }
@@ -3125,7 +3143,7 @@ fn held_to_structure(
 }
 
 /// Hold a tuple pattern of `written` fields to the tuple the type of `column` is, which has as many: a tuple's arity is part of its type, so a pattern narrower than its tuple would drop a field no reader sees dropped, and `()` matches the value of `{}` alone.
-fn held_to_arity(context: &mut Context, column: &Term, written: usize) -> Result<(), Error> {
+fn held_to_arity(context: &mut Context, column: &Lowered, written: usize) -> Result<(), Error> {
     let (_, type_) = elaborate(context, column, Mode::Infer)?;
     let type_ = reduce_with(context, &type_)?;
     match &*type_ {
@@ -3133,7 +3151,7 @@ fn held_to_arity(context: &mut Context, column: &Term, written: usize) -> Result
         _ => Err(pending(context, [&type_], move |reporting, [type_]| {
             Error::MatrixTupleArity {
                 written,
-                scrutinee: Box::new(resolved_for_display(reporting, &type_)),
+                scrutinee: Box::new(resolved_for_display(reporting, &type_).into()),
             }
         })),
     }
@@ -3151,10 +3169,10 @@ enum Read<'m> {
 
 impl Read<'_> {
     /// The field this reads out of `value`, at `index` among the fields written.
-    fn of(self, value: &Term, index: usize) -> Term {
+    fn of(self, value: &Lowered, index: usize) -> Lowered {
         match self {
             Read::Tuple(label) => projection(value, label, index),
-            Read::Slot(structure, slot) => Term::proj_struct(value.clone(), structure, slot),
+            Read::Slot(structure, slot) => Lowered::proj_struct(value.clone(), structure, slot),
         }
     }
 }
@@ -3163,7 +3181,7 @@ impl Read<'_> {
 fn parts<'m>(
     context: &Context,
     fields: Fields<'m>,
-) -> Result<Vec<(Read<'m>, String, &'m Pattern)>, Error> {
+) -> Result<Vec<(Read<'m>, String, &'m LoweredPattern)>, Error> {
     let spelled = |mark: Plicity, label: Option<&str>| match (mark, label) {
         (Plicity::Explicit, None) => String::new(),
         (Plicity::Explicit, Some(label)) => format!("{label} = "),
@@ -3217,7 +3235,7 @@ fn parts<'m>(
     }
 }
 
-fn projection(value: &Term, label: Option<&str>, index: usize) -> Term {
+fn projection(value: &Lowered, label: Option<&str>, index: usize) -> Lowered {
     if let Some(TupleLiteral { fields, names }) = tuple_literal(value) {
         let at = match label {
             Some(label) => names.iter().position(|name| name.as_deref() == Some(label)),
@@ -3229,8 +3247,8 @@ fn projection(value: &Term, label: Option<&str>, index: usize) -> Term {
     }
 
     match label {
-        Some(label) => Term::proj_label(value.clone(), label.to_string()),
-        None => Term::proj_position(value.clone(), index),
+        Some(label) => Lowered::proj_label(value.clone(), label.to_string()),
+        None => Lowered::proj_position(value.clone(), index),
     }
 }
 
@@ -3260,32 +3278,32 @@ fn payload_cells<'m>(
 /// The empty proposition a contradiction proves, as it is referenced and as it reduces.
 fn empty(context: &mut Context) -> Result<(Term, Term), Error> {
     let empty = Global::Authored(context.syntax().proof.false_type.qualifier());
-    let (stated, _) = reference(context, empty, None)?
-        .ok_or_else(|| context.unbound_variable(Term::written(empty)))?;
+    let (stated, _) =
+        reference(context, empty, None)?.ok_or_else(|| context.unbound_name(empty))?;
     let reduced = reduce_with(context, &stated)?;
 
     Ok((stated, reduced))
 }
 
 /// How many dispatches a pattern is refuted at: one for each constructor and each carrier leaf it writes, at any depth. A pattern refuted at none takes nothing apart that could fail.
-fn refutations(pattern: &Pattern) -> usize {
+fn refutations(pattern: &LoweredPattern) -> usize {
     match pattern {
-        Pattern::Binder | Pattern::Wildcard(_) => 0,
-        Pattern::Variant { args, .. } => {
+        LoweredPattern::Binder | LoweredPattern::Wildcard(_) => 0,
+        LoweredPattern::Variant { args, .. } => {
             1 + args.iter().map(|(_, arg)| refutations(arg)).sum::<usize>()
         }
-        Pattern::Tuple(fields) => fields.iter().map(|(_, field)| refutations(field)).sum(),
-        Pattern::Struct { fields, .. } => {
+        LoweredPattern::Tuple(fields) => fields.iter().map(|(_, field)| refutations(field)).sum(),
+        LoweredPattern::Struct { fields, .. } => {
             fields.iter().map(|(_, _, field)| refutations(field)).sum()
         }
-        Pattern::Bool(_) | Pattern::Succ { .. } | Pattern::Literal(_) => 1,
+        LoweredPattern::Bool(_) | LoweredPattern::Succ { .. } | LoweredPattern::Literal(_) => 1,
         // A split for each byte, and one for the end.
-        Pattern::Str(value) => value.len() + 1,
+        LoweredPattern::Str(value) => value.len() + 1,
         // A split for each element, and one for a closed run's end.
-        Pattern::List(elements) | Pattern::Bytes(elements) => {
+        LoweredPattern::List(elements) | LoweredPattern::Bytes(elements) => {
             let ends = match elements {
-                Elements::Closed(_) => 1,
-                Elements::Open { .. } => 0,
+                LoweredElements::Closed(_) => 1,
+                LoweredElements::Open { .. } => 0,
             };
 
             ends + elements
@@ -3298,8 +3316,8 @@ fn refutations(pattern: &Pattern) -> usize {
 
 /// Each payload a constructor pattern writes, beside where it stands: a plain one by how many plain ones are written ahead of it, and a hidden one by that and by how many hidden ones are written ahead of it since the last plain one. A payload two rows write is at one place in both, whichever hidden payloads either leaves out.
 fn payload_places(
-    args: &[(Plicity, Pattern)],
-) -> impl Iterator<Item = ((usize, Option<usize>), &Pattern)> {
+    args: &[(Plicity, LoweredPattern)],
+) -> impl Iterator<Item = ((usize, Option<usize>), &LoweredPattern)> {
     let mut plain = 0;
     let mut hidden = 0;
 
@@ -3323,13 +3341,13 @@ fn payload_places(
 }
 
 /// Whether every value `this` matches is one `that` matches: `this` is a case of `that`. Two rows that reach one leaf agree wherever both write a case, so what is asked is whether `that` writes a case anywhere `this` writes a binder.
-fn instance(context: &Context, this: &Pattern, that: &Pattern) -> bool {
+fn instance(context: &Context, this: &LoweredPattern, that: &LoweredPattern) -> bool {
     match (this, that) {
-        (_, Pattern::Binder | Pattern::Wildcard(_)) => true,
-        (Pattern::Binder | Pattern::Wildcard(_), that) => refutations(that) == 0,
+        (_, LoweredPattern::Binder | LoweredPattern::Wildcard(_)) => true,
+        (LoweredPattern::Binder | LoweredPattern::Wildcard(_), that) => refutations(that) == 0,
         (
-            Pattern::Variant { tag, args, .. },
-            Pattern::Variant {
+            LoweredPattern::Variant { tag, args, .. },
+            LoweredPattern::Variant {
                 tag: other_tag,
                 args: others,
                 ..
@@ -3341,21 +3359,21 @@ fn instance(context: &Context, this: &Pattern, that: &Pattern) -> bool {
             tag == other_tag
                 && payload_places(others).all(|(place, other)| match written.get(&place) {
                     Some(pattern) => instance(context, pattern, other),
-                    None => instance(context, &Pattern::WILDCARD, other),
+                    None => instance(context, &LoweredPattern::WILDCARD, other),
                 })
         }
-        (Pattern::Tuple(fields), Pattern::Tuple(others)) => fields
+        (LoweredPattern::Tuple(fields), LoweredPattern::Tuple(others)) => fields
             .iter()
             .zip(others)
             .all(|((_, field), (_, other))| instance(context, field, other)),
         // A field one row reads and another leaves out is a binder where it is left out: the two read the value's fields by slot.
         (
-            Pattern::Struct {
+            LoweredPattern::Struct {
                 head,
                 structure,
                 fields,
             },
-            Pattern::Struct {
+            LoweredPattern::Struct {
                 head: other_head,
                 structure: other_structure,
                 fields: others,
@@ -3378,14 +3396,14 @@ fn instance(context: &Context, this: &Pattern, that: &Pattern) -> bool {
                 let field = these
                     .iter()
                     .find(|(this, ..)| this == read)
-                    .map_or(&Pattern::WILDCARD, |(_, _, field)| *field);
+                    .map_or(&LoweredPattern::WILDCARD, |(_, _, field)| *field);
                 instance(context, field, other)
             })
         }
-        (Pattern::Tuple(_) | Pattern::Struct { .. }, _) => false,
+        (LoweredPattern::Tuple(_) | LoweredPattern::Struct { .. }, _) => false,
         (
-            Pattern::List(elements) | Pattern::Bytes(elements),
-            Pattern::List(others) | Pattern::Bytes(others),
+            LoweredPattern::List(elements) | LoweredPattern::Bytes(elements),
+            LoweredPattern::List(others) | LoweredPattern::Bytes(others),
         ) => {
             // Element by element where both write one; past the end of either, `that` takes what is left only through an open rest of its own.
             let (mut these, mut those) = (elements.elements(), others.elements());

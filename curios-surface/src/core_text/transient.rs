@@ -1,41 +1,41 @@
-//! The forms only lowering writes, as a reader is shown them: each in the program's spelling it was read from, which a shown tree holds under its leave. Curios/Core spells Core alone, and a whole write is of elaborated Core, which holds none of them, so Curios/Core's own tree is never handed one.
+//! The forms only lowering writes, as a reader is shown them: each in the program's spelling it was read from, which a shown tree holds under its leave. Curios/Core spells Core alone, and a whole write is of Core, whose term holds none of them, so Curios/Core's own tree is never handed one.
 //!
 //! An operator is its operator, a numeral elaboration has not settled its numeral, a `!` site the rest of its region called over the action's result, `k(action!)`, an ascription the term and its type bracketed, the body a derived witness asks for `derive`, a hole `_`, a goal `?`, a written sort its word, a name resolution has not settled the name, and a concept's method named by its path that path. A match before its patterns are compiled is the match it was written as, each pattern over the names its row's body binds, and a match over `()` whose rows write `_`, every one but the last guarded, the match with no head it was lowered from. The written states are the forms they were written as: a projection by its label or its place, a tuple under its labels, a structure's literal with its spread and its entries.
 
 use {
     super::{call, nominal_arguments, tree, word, written_numeral},
     crate::{
-        Alternative, Frame, MatrixArm, ProofLiteral, Rendered, StructLit, StructLitEntry,
-        TupleField, name_of, sub, written_pattern,
+        Alternative, Ascribed, Bang, FieldLabel, Frame, Lowered, LoweredGuard, LoweredInfix,
+        LoweredNumLit, Matrix, MatrixArm, Method, Node, ProofLiteral, Rendered, Row, StructEntry,
+        StructLit, StructLitEntry, Transient, TupleField, WrittenField, WrittenProj, WrittenStruct,
+        WrittenTuple, name_of, sub, written_pattern,
     },
     curios_common::Plicity,
-    curios_core::{
-        Ascribed, Bang, Build, Global, Infix, Many, Matrix, Method, NumLit, Row, Scope, SortForm,
-        StructEntry, Subterm, Term, Transient, WrittenField, WrittenProj, WrittenStruct,
-        WrittenTuple,
-    },
+    curios_core::{Build, Global, Many, Scope, SortForm, Subterm},
 };
 
 /// A form only lowering writes, as a reader is shown it.
 pub fn transient_written<D: Rendered>(transient: Transient, frame: Frame<'_, D>) -> crate::Term<D> {
     let Some(leave) = D::leave() else {
         unreachable!(
-            "Curios/Core's own tree is written of elaborated Core, which holds no form only lowering writes"
+            "Curios/Core's own tree is written of Core, whose term holds no form only lowering writes"
         );
     };
     match transient {
-        Transient::Infix(Infix { op, left, right }) => tree(crate::Subterm::Infix(D::sugar(
-            leave,
-            crate::Infix {
-                op,
-                left: sub(left, frame),
-                right: sub(right, frame),
-            },
-        ))),
-        Transient::NumLit(NumLit::Number(value)) => written_numeral(value),
-        Transient::NumLit(NumLit::Character(character)) => tree(crate::Subterm::ProofLiteral(
-            D::sugar(leave, ProofLiteral::Char(character.into())),
-        )),
+        Transient::Infix(LoweredInfix { op, left, right }) => {
+            tree(crate::Subterm::Infix(D::sugar(
+                leave,
+                crate::Infix {
+                    op,
+                    left: sub(left, frame),
+                    right: sub(right, frame),
+                },
+            )))
+        }
+        Transient::NumLit(LoweredNumLit::Number(value)) => written_numeral(value),
+        Transient::NumLit(LoweredNumLit::Character(character)) => tree(
+            crate::Subterm::ProofLiteral(D::sugar(leave, ProofLiteral::Char(character.into()))),
+        ),
         // The rest of the region called over the action's result, as the `!` it is: `k(action!)`.
         Transient::Bang(Bang {
             action,
@@ -77,7 +77,7 @@ fn matrix_written<D: Rendered>(
     frame: Frame<'_, D>,
     leave: D::Leave,
 ) -> crate::Term<D> {
-    let unheaded = matches!(&*head, Subterm::Tuple(tuple) if tuple.fields.is_empty());
+    let unheaded = matches!(&*head, Node::Core(Subterm::Tuple(tuple)) if tuple.fields.is_empty());
     let arms = arms
         .iter()
         .map(|arm| {
@@ -127,7 +127,7 @@ fn matrix_written<D: Rendered>(
 
 /// The labels of a row's binders, as a reader is shown them: each binder's word where its label hints one or `scope` reads it, `_` otherwise.
 fn row_binders<D: Rendered>(
-    scope: &Scope<Many>,
+    scope: &Scope<Many, Lowered>,
     labels: &[curios_core::Free],
     frame: Frame<'_, D>,
 ) -> Vec<crate::Slot<D>> {
@@ -152,8 +152,8 @@ fn row_read_back<D: Rendered>(
 ) -> (crate::MatchPattern<D>, Vec<crate::Guard<D>>, crate::Term<D>) {
     let labels = frame.labels(row.body().label_iter());
     let mut names = row_binders(row.body(), &labels, frame).into_iter();
-    let opened = labels.iter().map(Term::free_var).collect::<Vec<_>>();
-    let at = |scope: &Scope<Many>, place: usize| {
+    let opened = labels.iter().map(Lowered::free_var).collect::<Vec<_>>();
+    let at = |scope: &Scope<Many, Lowered>, place: usize| {
         sub(
             scope.open(&opened[..place].iter().collect::<Vec<_>>()),
             frame,
@@ -167,8 +167,8 @@ fn row_read_back<D: Rendered>(
         .guards()
         .iter()
         .map(|guard| match guard {
-            curios_core::Guard::Holds(condition) => crate::Guard::Holds(at(condition, place)),
-            curios_core::Guard::Binds { pattern, value } => {
+            LoweredGuard::Holds(condition) => crate::Guard::Holds(at(condition, place)),
+            LoweredGuard::Binds { pattern, value } => {
                 let value = at(value, place);
                 place += pattern.binders();
 
@@ -240,7 +240,7 @@ fn written_literal<D: Rendered>(
     };
     let marks = frame.spelling.nominal_marks(&name, params.len());
     let params = (!params.is_empty()).then(|| nominal_arguments(params, marks, 0, frame));
-    let field = |label: Option<curios_core::FieldLabel>, value: Term| TupleField {
+    let field = |label: Option<FieldLabel>, value: Lowered| TupleField {
         label: label.map(|label| D::sugar(leave, crate::Label::from(label.as_str()))),
         func_params: None,
         value: sub(value, frame),

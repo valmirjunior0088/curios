@@ -1,4 +1,4 @@
-//! The translation of a Core term back to the surface tree: what a report's term is printed through.
+//! The translation of a lowered term back to the surface tree: what a report's term is printed through.
 //!
 //! The inverse of lowering and elaboration, for a reader standing at one place. A term a report shows is translated here and printed by `print_term`, the printer that formats source, so what a reader is shown is a form the grammar produces: a match as its patterns, a projection by its label, a witness as resolution would restore it. `curios-core`'s own printer prints what is read about the compiler, a dump and a certifier's refusal, and the term a translation declines.
 //!
@@ -10,29 +10,28 @@
 
 use {
     super::{
-        ELIDED_LITERAL_CHARACTERS, IntrinsicForm, LiteralEntry, Minting, Spelling, intrinsic_form,
-        intrinsic_global,
+        ELIDED_LITERAL_CHARACTERS, IntrinsicForm, IntrinsicOperand, LiteralEntry, Minting,
+        Spelling, intrinsic_form, intrinsic_global,
     },
     crate::{
-        Alternative, Apply, Argument, Blank, BytesSegment, Dialect, Elements, Field, Func,
-        FuncParam, FuncType, FuncTypeParam, Guard, HeadlessMatch, Infix, Label, Let, LetBinding,
-        LetGroup, LetSignature, ListEntry, Literal, Match, MatchPattern, MatchPatternField,
-        MatrixArm, Name, NatLiteral, Nested, NumLit, Pattern, Program, Proj, ProofLiteral, Radix,
-        Slot, StrLit, StructLit, StructLitEntry, StructMatchPattern, Subterm, Term, Tuple,
-        TupleField, TupleType, TupleTypeParam, WordAt, member_binder,
+        Alternative, Apply, Argument, Arm, Blank, BytesSegment, Dialect, Elements, Field,
+        FieldLabel, Func, FuncParam, FuncType, FuncTypeParam, Guard, HeadlessMatch, Infix, Label,
+        Let, LetBinding, LetGroup, LetSignature, ListEntry, Literal, Lowered, LoweredElements,
+        LoweredGuard, LoweredInfix, LoweredNumLit, LoweredPattern, LoweredSlot, Match,
+        MatchPattern, MatchPatternField, Matrix, MatrixArm, Method, Name, NatLiteral, Nested, Node,
+        NumLit, Numeral, Pattern, Printable, Program, Proj, ProofLiteral, Radix, Row, Slot, StrLit,
+        StructEntry, StructLit, StructLitEntry, StructMatchPattern, Subterm, Term, Transient,
+        Tuple, TupleField, TupleType, TupleTypeParam, WordAt, WrittenField, WrittenProj,
+        WrittenStruct, WrittenTuple, member_binder,
     },
     curios_common::{InfixOp, Plicity, Qualifier, recurse},
-    curios_core::{Bound, Build},
+    curios_core::{Bound, Build, Shaped},
     curios_num::{Floating, Natural},
     std::{cell::Cell, rc::Rc},
 };
 
 /// `term` as a reader standing where `spelling` does writes it, its binders labelled through `mint`, or `None` where it cannot be written.
-pub fn from_core(
-    term: &curios_core::Term,
-    spelling: &Rc<Spelling>,
-    mint: &Minting,
-) -> Option<Term> {
+pub fn from_core(term: &Lowered, spelling: &Rc<Spelling>, mint: &Minting) -> Option<Term> {
     // A level is no part of what a program writes, so a render asked to show the instances is the compiler's own: the report that asks has found two terms no source tells apart.
     if !spelling.erases_universes() {
         return None;
@@ -91,12 +90,12 @@ pub trait Writer<T, D: Dialect = Program> {
     fn sys(&self, path: &str) -> Option<Term<D>>;
 }
 
-impl Writer<curios_core::Term> for Frame<'_> {
-    fn operand(&self, operand: curios_core::Term) -> Option<Term> {
+impl Writer<Lowered> for Frame<'_> {
+    fn operand(&self, operand: Lowered) -> Option<Term> {
         sub(operand, *self)
     }
 
-    fn held(&self, mark: Plicity, operand: &curios_core::Term) -> Option<()> {
+    fn held(&self, mark: Plicity, operand: &Lowered) -> Option<()> {
         restorable(mark, operand).then_some(())
     }
 
@@ -128,11 +127,7 @@ fn chain<'a>(first: Option<&'a WitnessNode<'a>>) -> impl Iterator<Item = &'a Wit
 }
 
 /// [`tree`] under the reader's witness binders, outermost first, each node on this stack while the rest of the walk borrows it. A term that refers to one of them is declined, as one referring to a binder the walk opens is: the grammar writes no name beside the witness mark.
-fn within_reader(
-    term: curios_core::Term,
-    frame: Frame,
-    binders: &[curios_core::Free],
-) -> Option<Term> {
+fn within_reader(term: Lowered, frame: Frame, binders: &[curios_core::Free]) -> Option<Term> {
     match binders.split_first() {
         None => sub(term, frame),
         Some((label, rest)) => {
@@ -145,16 +140,16 @@ fn within_reader(
 }
 
 /// A child of the tree, standing where its type is expected, or `None` past what a report prints: the one place the walk is bounded, and the one place its depth is guarded.
-fn sub(term: curios_core::Term, frame: Frame) -> Option<Term> {
+fn sub(term: Lowered, frame: Frame) -> Option<Term> {
     placed(term, frame, false)
 }
 
 /// [`sub`] for a child no expected type reaches: the head of a call or of a projection, a scrutinee.
-fn unchecked(term: curios_core::Term, frame: Frame) -> Option<Term> {
+fn unchecked(term: Lowered, frame: Frame) -> Option<Term> {
     placed(term, frame, true)
 }
 
-fn placed(term: curios_core::Term, frame: Frame, inferred: bool) -> Option<Term> {
+fn placed(term: Lowered, frame: Frame, inferred: bool) -> Option<Term> {
     if frame.mint.elides(&term) {
         return None;
     }
@@ -186,7 +181,7 @@ fn global(name: &curios_core::Global, frame: Frame) -> Option<Term> {
 }
 
 /// A numeral nobody wrote, at its natural width.
-fn numeral<D: Dialect>(value: curios_core::Numeral) -> Term<D> {
+fn numeral<D: Dialect>(value: Numeral) -> Term<D> {
     Subterm::NumLit(NumLit {
         value,
         radix: Radix::Dec(0),
@@ -195,7 +190,7 @@ fn numeral<D: Dialect>(value: curios_core::Numeral) -> Term<D> {
 }
 
 /// A key as the pattern a reader writes it as: the numeral nobody wrote that spells it, at its natural width.
-pub fn numeral_pattern<D: Dialect>(value: curios_core::Numeral) -> MatchPattern<D> {
+pub fn numeral_pattern<D: Dialect>(value: Numeral) -> MatchPattern<D> {
     MatchPattern::Numeral(NumLit {
         value,
         radix: Radix::Dec(0),
@@ -203,20 +198,23 @@ pub fn numeral_pattern<D: Dialect>(value: curios_core::Numeral) -> MatchPattern<
 }
 
 /// `xor(a == b, true)` as the `a != b` a reader writes: `!=` elaborates to the negation of `==`, so where the negated operand is an equality, written by the operator or reduced to the comparison it dispatches to, `!=` is what elaborates to this term again. `None` for any other negation, which is the call it is.
-fn written_disequality(intrinsic: &curios_core::Intrinsic, frame: Frame) -> Option<Term> {
+fn written_disequality(intrinsic: &curios_core::Intrinsic<Lowered>, frame: Frame) -> Option<Term> {
     let curios_core::Intrinsic::BoolXor(compared, negation) = intrinsic else {
         return None;
     };
-    if negation.as_bool() != Some(true) {
+    if !matches!(
+        negation.as_intrinsic(),
+        Some(curios_core::Intrinsic::Bool(true))
+    ) {
         return None;
     }
     let (left, right) = match &**compared {
-        curios_core::Subterm::Transient(curios_core::Transient::Infix(curios_core::Infix {
+        Node::Transient(Transient::Infix(LoweredInfix {
             op: InfixOp::Eql,
             left,
             right,
         })) => (left.clone(), right.clone()),
-        curios_core::Subterm::Intrinsic(equality) => {
+        Node::Core(curios_core::Subterm::Intrinsic(equality)) => {
             match intrinsic_form(equality.clone(), frame.spelling.keeps_grouping(), |proof| {
                 states(frame.spelling, proof)
             }) {
@@ -247,33 +245,25 @@ fn placeholder<D: Dialect>(leave: D::Leave) -> Term<D> {
     Subterm::Held(D::sugar(leave, ())).into()
 }
 
-/// One node of the tree: every Core form as the surface writes it.
-fn tree(term: curios_core::Term, frame: Frame) -> Option<Term> {
-    Some(match curios_core::Term::unwrap_or_clone(term) {
+/// One node of the tree: one of Core's shapes, or a form only lowering writes, as the surface writes it.
+fn tree(term: Lowered, frame: Frame) -> Option<Term> {
+    match term.into_node() {
+        Node::Core(subterm) => written_shape(subterm, frame),
+        Node::Transient(transient) => written_transient(transient, frame),
+    }
+}
+
+/// One of Core's shapes as the surface writes it.
+fn written_shape(subterm: curios_core::Subterm<Lowered>, frame: Frame) -> Option<Term> {
+    Some(match subterm {
         // A level is implicit in the surface and settles by where the word stands, so a sort is its word.
         curios_core::Subterm::Sort(curios_core::Sort { quality, .. }) => match quality {
             curios_core::Quality::Type => Subterm::Type.into(),
             curios_core::Quality::Prop => Subterm::Prop.into(),
             curios_core::Quality::Param(_) | curios_core::Quality::Meta(_) => Subterm::Sort.into(),
         },
-        curios_core::Subterm::Transient(curios_core::Transient::Sort(sort)) => match sort.form {
-            curios_core::SortForm::Type => Subterm::Type.into(),
-            curios_core::SortForm::Prop => Subterm::Prop.into(),
-            curios_core::SortForm::Sort => Subterm::Sort.into(),
-        },
-        // An instance is the name it is of, since no source states the levels, and a written name is the name.
-        curios_core::Subterm::Instance(curios_core::Instance { name, .. })
-        | curios_core::Subterm::Transient(curios_core::Transient::Name(name)) => {
-            global(&name, frame)?
-        }
-        // A method named by its path is that path: its concept's, extended by the field's label.
-        curios_core::Subterm::Transient(curios_core::Transient::Method(curios_core::Method {
-            concept,
-            field,
-        })) => global(
-            &curios_core::Global::Authored(concept.qualifier()?.with(&field)),
-            frame,
-        )?,
+        // An instance is the name it is of, since no source states the levels.
+        curios_core::Subterm::Instance(curios_core::Instance { name, .. }) => global(&name, frame)?,
         curios_core::Subterm::Intrinsic(intrinsic) => {
             if let Some(written) = written_disequality(&intrinsic, frame) {
                 return Some(written);
@@ -360,7 +350,7 @@ fn tree(term: curios_core::Term, frame: Frame) -> Option<Term> {
                     func_params: None,
                     type_: sub(type_, frame)?,
                 });
-                cursor.advance(curios_core::Term::free_var(&label));
+                cursor.advance(Lowered::free_var(&label));
             }
             frame.mint.note_tuple_labels(&labels);
 
@@ -368,22 +358,6 @@ fn tree(term: curios_core::Term, frame: Frame) -> Option<Term> {
         }
         curios_core::Subterm::Tuple(curios_core::Tuple { fields }) => {
             labelled_tuple(fields, std::iter::repeat(None), frame)?
-        }
-        curios_core::Subterm::Transient(curios_core::Transient::Tuple(
-            curios_core::WrittenTuple { fields, names },
-        )) => labelled_tuple(fields, names, frame)?,
-        curios_core::Subterm::Transient(curios_core::Transient::Proj(
-            curios_core::WrittenProj { head, field },
-        )) => Subterm::Proj(Proj {
-            head: unchecked(head, frame)?,
-            field: match field {
-                curios_core::WrittenField::Label(label) => Field::Label(label.as_str().into()),
-                curios_core::WrittenField::Position(index) => Field::Index(index),
-            },
-        })
-        .into(),
-        curios_core::Subterm::Transient(curios_core::Transient::Struct(literal)) => {
-            written_literal(literal, frame)?
         }
         curios_core::Subterm::Proj(curios_core::Proj { head, field }) => {
             let field = written_field(&field, frame)?;
@@ -470,10 +444,7 @@ fn tree(term: curios_core::Term, frame: Frame) -> Option<Term> {
         curios_core::Subterm::Let(block) => {
             let (bindings, tail) = (block.bindings(), block.tail());
             let labels = frame.mint.scope_labels(tail);
-            let terms = labels
-                .iter()
-                .map(curios_core::Term::free_var)
-                .collect::<Vec<_>>();
+            let terms = labels.iter().map(Lowered::free_var).collect::<Vec<_>>();
             let refs = terms.iter().collect::<Vec<_>>();
             let mut groups = Vec::with_capacity(bindings.len());
             for (index, binding) in bindings.iter().enumerate() {
@@ -501,10 +472,7 @@ fn tree(term: curios_core::Term, frame: Frame) -> Option<Term> {
         curios_core::Subterm::Rec(block) => {
             let (group, tail) = (block.group(), block.tail());
             let labels = frame.mint.scope_labels(tail);
-            let terms = labels
-                .iter()
-                .map(curios_core::Term::free_var)
-                .collect::<Vec<_>>();
+            let terms = labels.iter().map(Lowered::free_var).collect::<Vec<_>>();
             let refs = terms.iter().collect::<Vec<_>>();
             let members = group
                 .iter()
@@ -536,49 +504,63 @@ fn tree(term: curios_core::Term, frame: Frame) -> Option<Term> {
             }
             named(&frame.word(name))
         }
-        curios_core::Subterm::Transient(curios_core::Transient::NumLit(
-            curios_core::NumLit::Number(value),
-        )) => numeral(value),
-        curios_core::Subterm::Transient(curios_core::Transient::NumLit(
-            curios_core::NumLit::Character(character),
-        )) => Subterm::ProofLiteral(ProofLiteral::Char(character.into())).into(),
-        curios_core::Subterm::Transient(curios_core::Transient::Infix(curios_core::Infix {
-            op,
-            left,
-            right,
-        })) => infix((), op, sub(left, frame)?, sub(right, frame)?),
-        curios_core::Subterm::Transient(curios_core::Transient::Derive) => {
-            Subterm::Derive(()).into()
+        // A goal is what a program writes for a term it leaves open, whatever elaboration knows of it.
+        curios_core::Subterm::Metavar(_) => Subterm::Goal(()).into(),
+    })
+}
+
+/// A form only lowering writes as the surface writes it: the form it was lowered from.
+fn written_transient(transient: Transient, frame: Frame) -> Option<Term> {
+    Some(match transient {
+        Transient::Sort(sort) => match sort.form {
+            curios_core::SortForm::Type => Subterm::Type.into(),
+            curios_core::SortForm::Prop => Subterm::Prop.into(),
+            curios_core::SortForm::Sort => Subterm::Sort.into(),
+        },
+        Transient::Name(name) => global(&name, frame)?,
+        // A method named by its path is that path: its concept's, extended by the field's label.
+        Transient::Method(Method { concept, field }) => global(
+            &curios_core::Global::Authored(concept.qualifier()?.with(&field)),
+            frame,
+        )?,
+        Transient::Tuple(WrittenTuple { fields, names }) => labelled_tuple(fields, names, frame)?,
+        Transient::Proj(WrittenProj { head, field }) => Subterm::Proj(Proj {
+            head: unchecked(head, frame)?,
+            field: match field {
+                WrittenField::Label(label) => Field::Label(label.as_str().into()),
+                WrittenField::Position(index) => Field::Index(index),
+            },
+        })
+        .into(),
+        Transient::Struct(literal) => written_literal(literal, frame)?,
+        Transient::NumLit(LoweredNumLit::Number(value)) => numeral(value),
+        Transient::NumLit(LoweredNumLit::Character(character)) => {
+            Subterm::ProofLiteral(ProofLiteral::Char(character.into())).into()
         }
+        Transient::Infix(LoweredInfix { op, left, right }) => {
+            infix((), op, sub(left, frame)?, sub(right, frame)?)
+        }
+        Transient::Derive => Subterm::Derive(()).into(),
         // A sequencing site holds its continuation hoisted and an ascription a type beside a term: no source spells either.
-        curios_core::Subterm::Transient(
-            curios_core::Transient::Bang(_) | curios_core::Transient::Ascribed(_),
-        ) => {
+        Transient::Bang(_) | Transient::Ascribed(_) => {
             return None;
         }
-        curios_core::Subterm::Transient(curios_core::Transient::Matrix(matrix)) => {
-            written_matrix(matrix, frame)?
-        }
-        // A goal is what a program writes for a term it leaves open, whatever elaboration knows of it.
-        curios_core::Subterm::Metavar(_)
-        | curios_core::Subterm::Transient(curios_core::Transient::Goal(_)) => {
-            Subterm::Goal(()).into()
-        }
-        curios_core::Subterm::Transient(curios_core::Transient::Hole(_)) => {
-            Subterm::Hole(()).into()
-        }
+        Transient::Matrix(matrix) => written_matrix(matrix, frame)?,
+        Transient::Goal(_) => Subterm::Goal(()).into(),
+        Transient::Hole(_) => Subterm::Hole(()).into(),
     })
 }
 
 /// A match whose patterns are not yet compiled, as the `match` it was lowered from: each arm as its alternatives, each pattern over the names its own row's body binds, beside the guards and the body the first row's opening reads back as — the ones the arm was written with. A match over `()` whose rows write `_`, every one but the last guarded, reads back as the match with no head it was lowered from.
-fn written_matrix(matrix: curios_core::Matrix, frame: Frame) -> Option<Term> {
-    let curios_core::Matrix { head, arms } = matrix;
+fn written_matrix(matrix: Matrix, frame: Frame) -> Option<Term> {
+    let Matrix { head, arms } = matrix;
 
-    let unheaded = matches!(&*head, curios_core::Subterm::Tuple(tuple) if tuple.fields.is_empty());
+    let unheaded =
+        matches!(&*head, Node::Core(curios_core::Subterm::Tuple(tuple)) if tuple.fields.is_empty());
     let head = unchecked(head, frame)?;
     let arms = arms
         .into_iter()
-        .map(|curios_core::Arm { alternatives }| {
+        .map(|Arm { alternatives }| {
             let mut opening = None;
             let mut alternatives = alternatives
                 .iter()
@@ -613,7 +595,7 @@ fn written_matrix(matrix: curios_core::Matrix, frame: Frame) -> Option<Term> {
 }
 
 /// A row as a program writes it: its pattern over the names its body binds, each guard over the names written before it, and the body under them all. Every binder is opened once, under one label, so a guard and the body read one name alike.
-fn written_row(row: &curios_core::Row, frame: Frame) -> Option<(MatchPattern, Vec<Guard>, Term)> {
+fn written_row(row: &Row, frame: Frame) -> Option<(MatchPattern, Vec<Guard>, Term)> {
     let scope = row.body();
     let labels = frame.mint.scope_labels(scope);
     let names = labels
@@ -626,11 +608,8 @@ fn written_row(row: &curios_core::Row, frame: Frame) -> Option<(MatchPattern, Ve
             },
         )
         .collect::<Vec<_>>();
-    let opened = labels
-        .iter()
-        .map(curios_core::Term::free_var)
-        .collect::<Vec<_>>();
-    let at = |scope: &curios_core::Scope<curios_core::Many>, place: usize| {
+    let opened = labels.iter().map(Lowered::free_var).collect::<Vec<_>>();
+    let at = |scope: &curios_core::Scope<curios_core::Many, Lowered>, place: usize| {
         sub(
             scope.open(&opened[..place].iter().collect::<Vec<_>>()),
             frame,
@@ -644,8 +623,8 @@ fn written_row(row: &curios_core::Row, frame: Frame) -> Option<(MatchPattern, Ve
     let mut read = Vec::with_capacity(row.guards().len());
     for guard in row.guards() {
         read.push(match guard {
-            curios_core::Guard::Holds(condition) => Guard::Holds(at(condition, place)?),
-            curios_core::Guard::Binds { pattern, value } => {
+            LoweredGuard::Holds(condition) => Guard::Holds(at(condition, place)?),
+            LoweredGuard::Binds { pattern, value } => {
                 let value = at(value, place)?;
                 place += pattern.binders();
 
@@ -666,27 +645,27 @@ fn written_row(row: &curios_core::Row, frame: Frame) -> Option<(MatchPattern, Ve
 /// A row's pattern as a program writes it, under `leave`: each binder under the next of `names`, `_` where nothing names it, and a wildcard as `_`. What a report names an arm by, and what a reader is shown of a match not yet compiled.
 pub fn written_pattern<D: Dialect>(
     leave: D::Leave,
-    pattern: &curios_core::Pattern,
+    pattern: &LoweredPattern,
     names: &mut dyn Iterator<Item = Slot<D>>,
 ) -> MatchPattern<D> {
     match pattern {
-        curios_core::Pattern::Binder => next_name(names).into(),
-        curios_core::Pattern::Wildcard(_) => MatchPattern::Wildcard(Blank::default()),
-        curios_core::Pattern::Variant { tag, args, .. } => MatchPattern::Variant {
+        LoweredPattern::Binder => next_name(names).into(),
+        LoweredPattern::Wildcard(_) => MatchPattern::Wildcard(Blank::default()),
+        LoweredPattern::Variant { tag, args, .. } => MatchPattern::Variant {
             tag: tag.as_string().into(),
             args: args
                 .iter()
                 .map(|(plicity, arg)| (*plicity, written_nested(leave, arg, names)))
                 .collect(),
         },
-        curios_core::Pattern::Tuple(fields) => MatchPattern::Tuple(D::sugar(
+        LoweredPattern::Tuple(fields) => MatchPattern::Tuple(D::sugar(
             leave,
             fields
                 .iter()
                 .map(|(label, field)| written_pattern_field(leave, label.as_ref(), field, names))
                 .collect(),
         )),
-        curios_core::Pattern::Struct { head, fields, .. } => MatchPattern::Struct(D::sugar(
+        LoweredPattern::Struct { head, fields, .. } => MatchPattern::Struct(D::sugar(
             leave,
             StructMatchPattern {
                 head: name_of(head),
@@ -701,27 +680,25 @@ pub fn written_pattern<D: Dialect>(
                     .collect(),
             },
         )),
-        curios_core::Pattern::Bool(value) => MatchPattern::Bool(*value),
-        curios_core::Pattern::Succ { predecessor, step } => MatchPattern::Successor {
+        LoweredPattern::Bool(value) => MatchPattern::Bool(*value),
+        LoweredPattern::Succ { predecessor, step } => MatchPattern::Successor {
             predecessor: written_slot(*predecessor, names),
             step: NatLiteral(step.clone(), Radix::Dec(0)),
         },
-        curios_core::Pattern::Literal(curios_core::NumLit::Number(value)) => {
-            MatchPattern::Numeral(NumLit {
-                value: value.clone(),
-                radix: Radix::Dec(0),
-            })
-        }
-        curios_core::Pattern::Literal(curios_core::NumLit::Character(character)) => {
+        LoweredPattern::Literal(LoweredNumLit::Number(value)) => MatchPattern::Numeral(NumLit {
+            value: value.clone(),
+            radix: Radix::Dec(0),
+        }),
+        LoweredPattern::Literal(LoweredNumLit::Character(character)) => {
             MatchPattern::Char(D::sugar(leave, (*character).into()))
         }
-        curios_core::Pattern::Str(value) => {
+        LoweredPattern::Str(value) => {
             MatchPattern::Str(D::sugar(leave, StrLit::line(value.clone())))
         }
-        curios_core::Pattern::List(elements) => {
+        LoweredPattern::List(elements) => {
             MatchPattern::List(written_elements(leave, elements, names))
         }
-        curios_core::Pattern::Bytes(elements) => {
+        LoweredPattern::Bytes(elements) => {
             MatchPattern::Bytes(written_elements(leave, elements, names))
         }
     }
@@ -730,7 +707,7 @@ pub fn written_pattern<D: Dialect>(
 /// A pattern where it nests in another, as [`written_pattern`] writes it.
 fn written_nested<D: Dialect>(
     leave: D::Leave,
-    pattern: &curios_core::Pattern,
+    pattern: &LoweredPattern,
     names: &mut dyn Iterator<Item = Slot<D>>,
 ) -> Nested<D> {
     Nested::of(D::sugar(
@@ -742,17 +719,17 @@ fn written_nested<D: Dialect>(
 /// A run's elements as [`written_pattern`] writes each, then its rest where it is open, in the order its binders are counted.
 fn written_elements<D: Dialect>(
     leave: D::Leave,
-    elements: &curios_core::Elements,
+    elements: &LoweredElements,
     names: &mut dyn Iterator<Item = Slot<D>>,
 ) -> Elements<D> {
     match elements {
-        curios_core::Elements::Closed(elements) => Elements::Closed(
+        LoweredElements::Closed(elements) => Elements::Closed(
             elements
                 .iter()
                 .map(|element| written_nested(leave, element, names))
                 .collect(),
         ),
-        curios_core::Elements::Open { first, then, rest } => {
+        LoweredElements::Open { first, then, rest } => {
             let first = written_nested(leave, first, names);
             let then = then
                 .iter()
@@ -767,12 +744,12 @@ fn written_elements<D: Dialect>(
 
 /// A successor's predecessor or an open run's rest: the next of `names` where it is a binder, and `_` where it is a wildcard.
 fn written_slot<D: Dialect>(
-    slot: curios_core::Slot,
+    slot: LoweredSlot,
     names: &mut dyn Iterator<Item = Slot<D>>,
 ) -> Slot<D> {
     match slot {
-        curios_core::Slot::Binder => next_name(names),
-        curios_core::Slot::Wildcard => Slot::Wildcard(Blank::default()),
+        LoweredSlot::Binder => next_name(names),
+        LoweredSlot::Wildcard => Slot::Wildcard(Blank::default()),
     }
 }
 
@@ -786,8 +763,8 @@ fn next_name<D: Dialect>(names: &mut dyn Iterator<Item = Slot<D>>) -> Slot<D> {
 /// One field of a tuple's or a structure's pattern as a program writes it, under the label it is written with.
 fn written_pattern_field<D: Dialect>(
     leave: D::Leave,
-    label: Option<&curios_core::FieldLabel>,
-    field: &curios_core::Pattern,
+    label: Option<&FieldLabel>,
+    field: &LoweredPattern,
     names: &mut dyn Iterator<Item = Slot<D>>,
 ) -> MatchPatternField<D> {
     MatchPatternField {
@@ -817,7 +794,7 @@ fn marked<T, D: Dialect>(
 
 /// A function type's parameters from `cursor` on, each written into `params` in order, then its output: every entry type under the binders before it, and a witness binder's node in scope for everything after it.
 fn parameter_types(
-    mut cursor: curios_core::Cursor<'_, curios_core::Term>,
+    mut cursor: curios_core::Cursor<'_, Lowered, Lowered>,
     marks: &[Plicity],
     frame: Frame,
     params: &mut Vec<Option<FuncTypeParam>>,
@@ -840,7 +817,7 @@ fn parameter_types(
     let written = sub(type_.clone(), frame)?;
     let slot = params.len();
     params.push(None);
-    cursor.advance(curios_core::Term::free_var(&label));
+    cursor.advance(Lowered::free_var(&label));
 
     let (output, named) = match plicity == Plicity::Witness {
         true => {
@@ -868,7 +845,7 @@ fn parameter_types(
 ///
 /// `annotated` writes each parameter's type beside it: what a lambda needs where no expected type states them. The grammar writes none beside a witness, so a lambda taking one is written only where its type is expected.
 fn lambda_parameters(
-    mut cursor: curios_core::Cursor<'_, curios_core::Term>,
+    mut cursor: curios_core::Cursor<'_, Lowered, Lowered>,
     marks: &[Plicity],
     frame: Frame,
     annotated: bool,
@@ -897,7 +874,7 @@ fn lambda_parameters(
     };
     let slot = params.len();
     params.push(None);
-    cursor.advance(curios_core::Term::free_var(&label));
+    cursor.advance(Lowered::free_var(&label));
 
     let (body, named) = match plicity == Plicity::Witness {
         true => {
@@ -928,7 +905,10 @@ fn lambda_parameters(
 }
 
 /// A call's arguments as a reader writes them, each under its mark: a hidden argument elaboration fills where the reader stands ([`restorable`]) is left out where nothing hidden is written after it in its run, and holds its place as `use _` or `@_` where something is, since hidden members are written in order from the first of their run and a later one written past a slot left out would be read at that slot.
-fn call_arguments(arguments: Vec<curios_core::Argument>, frame: Frame) -> Option<Vec<Argument>> {
+fn call_arguments(
+    arguments: Vec<curios_core::Argument<Lowered>>,
+    frame: Frame,
+) -> Option<Vec<Argument>> {
     let members = arguments
         .into_iter()
         .map(|argument| (argument.plicity, argument.term))
@@ -971,7 +951,7 @@ fn hidden_run<T, D: Dialect>(
 
 /// A nominal type's arguments from position `offset` of its declaration on, each marked as the declaration marks it, and a place held for elaboration to fill left out ([`call_arguments`]).
 fn nominal_arguments(
-    group: Vec<curios_core::Term>,
+    group: Vec<Lowered>,
     marks: Option<&[Plicity]>,
     offset: usize,
     frame: Frame,
@@ -990,9 +970,9 @@ fn nominal_arguments(
 }
 
 /// Whether a program writes the former a lambda eta-expands: its bare name, where the binders took every argument, or an indexed family at its parameters, which takes its indices in a call of their own. A family at some of its parameters is no call the grammar has — `Result(Error)` for `(A) => Result(Error, A)` — and the lambda is written as it stands. `terminal` is the lambda's body, read through the lambdas a family's other call nests in it.
-fn writable_former(former: &curios_core::FormerEta, terminal: &curios_core::Term) -> bool {
+fn writable_former(former: &curios_core::FormerEta<Lowered>, terminal: &Lowered) -> bool {
     let mut terminal = terminal;
-    while let curios_core::Subterm::Func(curios_core::Func { telescope }) = &**terminal {
+    while let Some(curios_core::Subterm::Func(curios_core::Func { telescope })) = terminal.shape() {
         terminal = telescope.terminal();
     }
     match former {
@@ -1000,8 +980,8 @@ fn writable_former(former: &curios_core::FormerEta, terminal: &curios_core::Term
         curios_core::FormerEta::Nominal(_, prefix, _) => {
             prefix.is_empty()
                 || matches!(
-                    &**terminal,
-                    curios_core::Subterm::InductType(curios_core::InductType { params, indices, .. })
+                    terminal.shape(),
+                    Some(curios_core::Subterm::InductType(curios_core::InductType { params, indices, .. }))
                         if !indices.is_empty() && prefix.len() == params.len()
                 )
         }
@@ -1009,7 +989,7 @@ fn writable_former(former: &curios_core::FormerEta, terminal: &curios_core::Term
 }
 
 /// A type former a lambda eta-expands: the name alone where the binders took every argument, the application to what they left otherwise, each argument under the mark the declaration gives it.
-fn written_former(former: curios_core::FormerEta, frame: Frame) -> Option<Term> {
+fn written_former(former: curios_core::FormerEta<Lowered>, frame: Frame) -> Option<Term> {
     match former {
         curios_core::FormerEta::Intrinsic(path) => {
             global(&intrinsic_global(frame.spelling.sys(), path), frame)
@@ -1027,7 +1007,7 @@ fn written_former(former: curios_core::FormerEta, frame: Frame) -> Option<Term> 
 
 /// A tuple over `fields`, each under the label `names` gives it in turn where it gives one.
 fn labelled_tuple(
-    fields: Vec<curios_core::Term>,
+    fields: Vec<Lowered>,
     names: impl IntoIterator<Item = Option<String>>,
     frame: Frame,
 ) -> Option<Term> {
@@ -1104,19 +1084,19 @@ pub fn written_intrinsic<T, D: Dialect>(
             infix(leave, op, writer.operand(left)?, writer.operand(right)?)
         }
         IntrinsicForm::Bool(value) => Subterm::Literal(Literal::Bool(value)).into(),
-        IntrinsicForm::Nat(value) => numeral(curios_core::Numeral::Natural(value)),
+        IntrinsicForm::Nat(value) => numeral(Numeral::Natural(value)),
         IntrinsicForm::NatAbove { tail, floor } => infix(
             leave,
             InfixOp::Add,
             writer.operand(tail)?,
-            numeral(curios_core::Numeral::Natural(floor)),
+            numeral(Numeral::Natural(floor)),
         ),
         IntrinsicForm::Byte(value) => Subterm::NumLit(NumLit {
-            value: curios_core::Numeral::Natural(Natural::from(value)),
+            value: Numeral::Natural(Natural::from(value)),
             radix: Radix::Hex(2),
         })
         .into(),
-        IntrinsicForm::Int(value) => numeral(curios_core::Numeral::Integer(value)),
+        IntrinsicForm::Int(value) => numeral(Numeral::Integer(value)),
         IntrinsicForm::Flt(value) => written_flt(value, writer)?,
         IntrinsicForm::Bytes(entries) => {
             let segments = entries
@@ -1165,7 +1145,7 @@ fn written_segment<T, D: Dialect>(
 fn written_byte<D: Dialect>(byte: u8) -> BytesSegment<D> {
     BytesSegment::Atom(
         Subterm::NumLit(NumLit {
-            value: curios_core::Numeral::Natural(Natural::from(byte)),
+            value: Numeral::Natural(Natural::from(byte)),
             radix: Radix::Hex(0),
         })
         .into(),
@@ -1197,25 +1177,24 @@ fn written_flt<T, D: Dialect>(value: Floating, writer: &impl Writer<T, D>) -> Op
 }
 
 /// Whether a reader of `spelling` must write `proof`, the proof an intrinsic holds of its bound, to write the intrinsic: where the spelling states proofs (axis (i)) and the proof is no place left to elaboration. One is a held place, which a proof elaboration proves again where the reader stands was settled into, or the slot of an argument left out that elaboration never filled, which the program left to it as the operator and the bare call do; a goal the program wrote there is stated, as it was written.
-pub fn states(spelling: &Spelling, proof: &curios_core::Term) -> bool {
-    let left = matches!(
-        &**proof,
-        curios_core::Subterm::Metavar(curios_core::Metavar {
-            origin: curios_core::MetavarOrigin::Hole | curios_core::MetavarOrigin::Implicit(_),
-            ..
-        }) | curios_core::Subterm::Transient(curios_core::Transient::Hole(_))
-    );
+pub fn states<T: Printable>(spelling: &Spelling, proof: &T) -> bool {
+    let left = proof.is_lowered_hole()
+        || matches!(
+            proof.shape(),
+            Some(curios_core::Subterm::Metavar(curios_core::Metavar {
+                origin: curios_core::MetavarOrigin::Hole | curios_core::MetavarOrigin::Implicit(_),
+                ..
+            }))
+        );
 
     spelling.states_proofs() && !left
 }
 
 /// Whether `member`, standing at a hidden position under `mark`, is a place held for elaboration to fill. At a `use` position it is an open witness slot, which is what a witness resolution puts back where the reader stands was settled into before the term reached here, and what a goal still open is; at an `@` position it is a hole, which is what `@_` lowers to and what a proof elaboration fills again where the reader stands was settled into.
-fn restorable(mark: Plicity, member: &curios_core::Term) -> bool {
+fn restorable(mark: Plicity, member: &Lowered) -> bool {
     let origin = match &**member {
-        curios_core::Subterm::Metavar(curios_core::Metavar { origin, .. }) => origin,
-        curios_core::Subterm::Transient(curios_core::Transient::Hole(_)) => {
-            &curios_core::MetavarOrigin::Hole
-        }
+        Node::Core(curios_core::Subterm::Metavar(curios_core::Metavar { origin, .. })) => origin,
+        Node::Transient(Transient::Hole(_)) => &curios_core::MetavarOrigin::Hole,
         _ => return false,
     };
     matches!(
@@ -1226,8 +1205,8 @@ fn restorable(mark: Plicity, member: &curios_core::Term) -> bool {
 }
 
 /// A structure's literal as it was written: its head, its spread, and each entry as it was written. One whose head was applied holds the arguments with no mark, which is no form to write back.
-fn written_literal(literal: curios_core::WrittenStruct, frame: Frame) -> Option<Term> {
-    let curios_core::WrittenStruct {
+fn written_literal(literal: WrittenStruct, frame: Frame) -> Option<Term> {
+    let WrittenStruct {
         name,
         params,
         spread,
@@ -1247,18 +1226,16 @@ fn written_literal(literal: curios_core::WrittenStruct, frame: Frame) -> Option<
         .into_iter()
         .map(|(entry, value)| {
             let value = sub(value, frame)?;
-            let labelled = |label: Option<curios_core::FieldLabel>| TupleField {
+            let labelled = |label: Option<FieldLabel>| TupleField {
                 label: label.as_ref().map(|label| Label::from(label.as_str())),
                 func_params: None,
                 value: value.clone(),
             };
 
             Some(match entry {
-                curios_core::StructEntry::Field(label) => StructLitEntry::Field(labelled(label)),
-                curios_core::StructEntry::Implicit(label) => {
-                    StructLitEntry::Implicit(labelled(label))
-                }
-                curios_core::StructEntry::Use => StructLitEntry::Use(value),
+                StructEntry::Field(label) => StructLitEntry::Field(labelled(label)),
+                StructEntry::Implicit(label) => StructLitEntry::Implicit(labelled(label)),
+                StructEntry::Use => StructLitEntry::Use(value),
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -1275,7 +1252,7 @@ fn written_literal(literal: curios_core::WrittenStruct, frame: Frame) -> Option<
 }
 
 /// A structure's literal: its head, then every field under the mark its declaration gives it — a plain field in its place, an `@` field under its mark and its name, a `use` field as a call's witness argument is written — except a certified string, which is the literal it stands for.
-fn written_struct(literal: curios_core::Struct, frame: Frame) -> Option<Term> {
+fn written_struct(literal: curios_core::Struct<Lowered>, frame: Frame) -> Option<Term> {
     let curios_core::Struct {
         name,
         params,
@@ -1358,14 +1335,14 @@ fn written_struct(literal: curios_core::Struct, frame: Frame) -> Option<Term> {
 /// A certified string as the literal it stands for, `"body"` in place of the structure over its bytes and the proof certifying them. The outer `None` is a structure that is no such string: another declaration's, or a `Str` whose bytes are not one constant or are not text. The inner one is a string a report quotes a prefix of and counts the rest, which no literal spells.
 fn string_literal(
     name: &curios_core::Global,
-    fields: &[curios_core::Term],
+    fields: &[Lowered],
     frame: Frame,
 ) -> Option<Option<Term>> {
     if frame.spelling.string_declaration() != Some(name) {
         return None;
     }
-    let curios_core::Subterm::Intrinsic(curios_core::Intrinsic::Bytes(packed)) =
-        &**fields.first()?
+    let Some(curios_core::Subterm::Intrinsic(curios_core::Intrinsic::Bytes(packed))) =
+        fields.first()?.shape()
     else {
         return None;
     };
@@ -1380,7 +1357,7 @@ fn string_literal(
 }
 
 /// What a binder a scope opened is written as: its name, or `_` where the compiler minted it with none and `body` never refers to it.
-fn binder(label: &curios_core::Free, body: &curios_core::Term, frame: Frame) -> Slot {
+fn binder(label: &curios_core::Free, body: &Lowered, frame: Frame) -> Slot {
     match label.hint().is_some() || body.mentions_free(label) {
         true => Slot::Binder(Label::from(frame.word(label)).into()),
         false => Slot::Wildcard(Blank::default()),
@@ -1388,16 +1365,12 @@ fn binder(label: &curios_core::Free, body: &curios_core::Term, frame: Frame) -> 
 }
 
 /// An elimination as the `match` that lowers to it: each case as the pattern a program writes it by. Its goal is what the position it stands in supplies, so it is not written.
-fn written_match(elimination: curios_core::Match, frame: Frame) -> Option<Term> {
+fn written_match(elimination: curios_core::Match<Lowered>, frame: Frame) -> Option<Term> {
     use curios_core::{Carrier, Cases, Keys};
 
     let curios_core::Match { head, cases, .. } = elimination;
-    let open = |labels: &[curios_core::Free]| {
-        labels
-            .iter()
-            .map(curios_core::Term::free_var)
-            .collect::<Vec<_>>()
-    };
+    let open =
+        |labels: &[curios_core::Free]| labels.iter().map(Lowered::free_var).collect::<Vec<_>>();
 
     let head = unchecked(head, frame)?;
     let arms = match cases {
@@ -1416,7 +1389,7 @@ fn written_match(elimination: curios_core::Match, frame: Frame) -> Option<Term> 
                 Keys::Nat(_) | Keys::Int(_) => Radix::Dec(0),
             };
             let mut arms = Vec::new();
-            for (value, body) in keys.numerals() {
+            for (value, body) in Numeral::of_keys(&keys) {
                 arms.push(MatrixArm::of(
                     MatchPattern::Numeral(NumLit { value, radix }),
                     sub(body.clone(), frame)?,
@@ -1483,7 +1456,7 @@ fn written_match(elimination: curios_core::Match, frame: Frame) -> Option<Term> 
 
                 vec![
                     MatrixArm::of(
-                        numeral_pattern(curios_core::Numeral::Natural(Natural::zero())),
+                        numeral_pattern(Numeral::Natural(Natural::zero())),
                         sub(empty_case, frame)?,
                     ),
                     MatrixArm::of(succ, sub(body, frame)?),

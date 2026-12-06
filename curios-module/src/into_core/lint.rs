@@ -7,6 +7,7 @@
 use {
     super::{FlatItem, LoweredItem, ModuleInfo, PublicInterface, Scoped, owner_of},
     curios_common::{Mount, Qualifier, Span},
+    curios_surface::Lowered,
     std::collections::{BTreeSet, HashMap, HashSet},
 };
 
@@ -15,7 +16,7 @@ pub struct Declarations<'a> {
     pub items: &'a [FlatItem],
     /// What was taken of each item where it was lowered — see [`LoweredItem`].
     pub facts: &'a [&'a LoweredItem],
-    pub entry: Option<&'a curios_core::Entrypoint>,
+    pub entry: Option<&'a curios_core::Entrypoint<Lowered>>,
     pub table: &'a Scoped<'a, ModuleInfo>,
     pub public: &'a Scoped<'a, PublicInterface>,
     /// The prefixes this unit claims — where the walk over public modules starts.

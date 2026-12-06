@@ -6,16 +6,16 @@ use {
     super::{Mentions, Union},
     crate::{
         Apply, Argument, Bound, Carrier, Cases, Foreign, Free, Func, FuncType, Global, InductType,
-        Instance, Intrinsic, Let, LetBinding, Level, Match, Mention, Metavar, Method, Nat, Proj,
-        Quality, Rec, RecGroup, Shaped, Sort, Struct, StructType, Term, Transient, Traverse, Tuple,
-        TupleType, UniverseMetaId, Var, Variant, Visitor,
+        Instance, Intrinsic, Let, LetBinding, Level, Match, Mention, Metavar, Nat, Proj, Quality,
+        Rec, RecGroup, Shaped, Sort, Struct, StructType, Term, Traverse, Tuple, TupleType,
+        UniverseMetaId, Var, Variant, Visitor,
     },
     curios_common::SyntaxRegistry,
     curios_num::{Floating, Integer},
     std::sync::Arc,
 };
 
-/// The actual node of the core term language — one variant per term former. [`Term`] wraps a `Subterm` in an `Rc` with cached hash/reach and an optional extent, and `Deref`s here, so pattern matches are written against `Subterm` while construction goes through `Term`'s smart constructors. The final variant groups the elaboration-transient constructors under [`Transient`]: born in `into_core`, consumed by `elaborate`, never seen by reduce/convert/zonk/erase.
+/// The actual node of the core term language — one variant per term former. [`Term`] wraps a `Subterm` in an `Rc` with cached hash/reach and an optional extent, and `Deref`s here, so pattern matches are written against `Subterm` while construction goes through `Term`'s smart constructors.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub enum Subterm<T: Shaped = Term> {
@@ -38,8 +38,6 @@ pub enum Subterm<T: Shaped = Term> {
     Instance(Instance),
     Var(Var),
     Metavar(Metavar<T>),
-    /// The elaboration-transient constructors, grouped so post-elaboration consumers dismiss the class with one arm.
-    Transient(Transient<T>),
 }
 
 /// One step a call's path takes toward its root ([`Subterm::inward`]).
@@ -121,40 +119,6 @@ impl Subterm {
         }
     }
 
-    pub(super) fn any_direct_universe_meta(
-        &self,
-        pred: &mut impl FnMut(UniverseMetaId) -> bool,
-    ) -> bool {
-        let mut level_matches = |level: &Level| level.metas().any(&mut *pred);
-        match self {
-            Subterm::Sort(Sort { level, .. }) => level_matches(level),
-            Subterm::Instance(Instance { universes, .. }) => {
-                universes.levels.iter().any(&mut level_matches)
-            }
-            Subterm::InductType(InductType { universes, .. })
-            | Subterm::Variant(Variant { universes, .. })
-            | Subterm::StructType(StructType { universes, .. })
-            | Subterm::Struct(Struct { universes, .. }) => {
-                universes.levels.iter().any(level_matches)
-            }
-            // A group binds no universe, so a `Rec` node holds no context of its own: the levels its members spell are the enclosing declaration's, and the walk meets them in the member terms its scopes hold.
-            Subterm::Intrinsic(_)
-            | Subterm::Foreign(_)
-            | Subterm::FuncType(_)
-            | Subterm::Func(_)
-            | Subterm::Apply(_)
-            | Subterm::TupleType(_)
-            | Subterm::Tuple(_)
-            | Subterm::Match(_)
-            | Subterm::Proj(_)
-            | Subterm::Let(_)
-            | Subterm::Rec(_)
-            | Subterm::Var(_)
-            | Subterm::Metavar(_)
-            | Subterm::Transient(_) => false,
-        }
-    }
-
     pub fn as_nat(&self) -> Option<Nat> {
         match self {
             Subterm::Intrinsic(Intrinsic::Nat(nat)) => Some(nat.clone()),
@@ -211,8 +175,7 @@ impl Subterm {
             | Subterm::Rec(_)
             | Subterm::Instance(_)
             | Subterm::Var(_)
-            | Subterm::Metavar(_)
-            | Subterm::Transient(_) => false,
+            | Subterm::Metavar(_) => false,
         }
     }
 
@@ -237,8 +200,7 @@ impl Subterm {
             | Subterm::Rec(_)
             | Subterm::Instance(_)
             | Subterm::Var(_)
-            | Subterm::Metavar(_)
-            | Subterm::Transient(_) => false,
+            | Subterm::Metavar(_) => false,
         }
     }
 
@@ -261,8 +223,7 @@ impl Subterm {
             | Subterm::Rec(_)
             | Subterm::Instance(_)
             | Subterm::Var(_)
-            | Subterm::Metavar(_)
-            | Subterm::Transient(_) => false,
+            | Subterm::Metavar(_) => false,
         }
     }
 
@@ -291,21 +252,43 @@ impl Subterm {
             | Subterm::Rec(_)
             | Subterm::Instance(_)
             | Subterm::Var(_)
-            | Subterm::Metavar(_)
-            | Subterm::Transient(_) => false,
-        }
-    }
-
-    /// Whether a `Derive` transient occurs in this subterm: the mark of a derived witness body, which will reference its derivation's vocabulary without spelling it. The lowering's unused-declaration lint learns the references from the transient, since no `Var` carries them before elaboration writes the body.
-    pub fn has_derive(&self) -> bool {
-        match self {
-            Subterm::Transient(Transient::Derive) => true,
-            _ => self.any_child_term(&mut |t| t.has_derive()),
+            | Subterm::Metavar(_) => false,
         }
     }
 }
 
 impl<T: Shaped> Subterm<T> {
+    /// Whether a universe metavariable the node itself states — in a sort's level or a reference's levels, none of its children's — satisfies `pred`.
+    pub fn any_direct_universe_meta(&self, pred: &mut impl FnMut(UniverseMetaId) -> bool) -> bool {
+        let mut level_matches = |level: &Level| level.metas().any(&mut *pred);
+        match self {
+            Subterm::Sort(Sort { level, .. }) => level_matches(level),
+            Subterm::Instance(Instance { universes, .. }) => {
+                universes.levels.iter().any(&mut level_matches)
+            }
+            Subterm::InductType(InductType { universes, .. })
+            | Subterm::Variant(Variant { universes, .. })
+            | Subterm::StructType(StructType { universes, .. })
+            | Subterm::Struct(Struct { universes, .. }) => {
+                universes.levels.iter().any(level_matches)
+            }
+            // A group binds no universe, so a `Rec` node holds no context of its own: the levels its members spell are the enclosing declaration's, and the walk meets them in the member terms its scopes hold.
+            Subterm::Intrinsic(_)
+            | Subterm::Foreign(_)
+            | Subterm::FuncType(_)
+            | Subterm::Func(_)
+            | Subterm::Apply(_)
+            | Subterm::TupleType(_)
+            | Subterm::Tuple(_)
+            | Subterm::Match(_)
+            | Subterm::Proj(_)
+            | Subterm::Let(_)
+            | Subterm::Rec(_)
+            | Subterm::Var(_)
+            | Subterm::Metavar(_) => false,
+        }
+    }
+
     /// The newest binder occurring free in this subterm, by its index, or `None` where it holds no free variable — the uncached spelling of [`Term::newest_local`], which supplies the per-node memoization.
     pub(crate) fn newest_local(&self) -> Option<u64> {
         match self {
@@ -374,10 +357,6 @@ impl<T: Shaped> Subterm<T> {
             Subterm::Sort(_) | Subterm::Var(_) => false,
             // A head is this node's own data, as `Var`'s identity is, so an instance has no child term for a predicate to reach.
             Subterm::Instance(_) => false,
-            Subterm::Transient(transient) => {
-                let mut children = transient.subterms();
-                children.any(&mut *pred)
-            }
             Subterm::Intrinsic(intrinsic) => intrinsic.any_term(pred),
             Subterm::Foreign(Foreign {
                 arguments: args, ..
@@ -456,15 +435,6 @@ impl<T: Shaped> Subterm<T> {
         }
     }
 
-    /// Whether any elaboration-transient node occurs in this subterm — the uncached spelling of [`Term::has_transient`], which supplies the per-node memoization.
-    pub(crate) fn has_transient(&self) -> bool {
-        match self {
-            Subterm::Transient(_) => true,
-            Subterm::Metavar(Metavar { spine, .. }) => spine.has_transient(),
-            _ => self.any_child_term(&mut |t| t.has_transient()),
-        }
-    }
-
     pub(crate) fn has_universe_meta(&self) -> bool {
         let level_has_meta = |level: &Level| level.metas().next().is_some();
         match self {
@@ -490,11 +460,8 @@ impl<T: Shaped> Subterm<T> {
         {
             return Mentions::single(Mention::Local(*name));
         }
-        // Neither an instance nor a written name has child terms to union, and a method named by its path reads its concept.
-        if let Subterm::Instance(Instance { name, .. })
-        | Subterm::Transient(Transient::Name(name))
-        | Subterm::Transient(Transient::Method(Method { concept: name, .. })) = self
-        {
+        // An instance has no child terms to union.
+        if let Subterm::Instance(Instance { name, .. }) = self {
             return Mentions::single(Mention::Declaration(*name));
         }
         if let Subterm::Metavar(Metavar { spine, .. }) = self {
@@ -537,7 +504,6 @@ where
             Subterm::Func(Func { telescope }) => Subterm::Func(Func {
                 telescope: telescope.traverse(visit),
             }),
-            Subterm::Transient(transient) => Subterm::Transient(transient.traverse(visit)),
             Subterm::Apply(Apply { head, arguments }) => Subterm::Apply(Apply {
                 head: visit.term(head),
                 arguments: arguments
@@ -709,7 +675,6 @@ impl<T: Shaped> Bound<T> for Subterm<T> {
     fn reach(&self) -> usize {
         match self {
             Subterm::Sort(_) => 0,
-            Subterm::Transient(transient) => transient.reach(),
             Subterm::Metavar(Metavar { spine, .. }) => spine.reach(),
             // A global binds nothing a scope could reach.
             Subterm::Instance(_) => 0,
@@ -795,10 +760,6 @@ impl<T: Shaped> Bound<T> for Subterm<T> {
 
     fn has_metavar(&self) -> bool {
         Subterm::has_metavar(self)
-    }
-
-    fn has_transient(&self) -> bool {
-        Subterm::has_transient(self)
     }
 
     fn has_universe_meta(&self) -> bool {

@@ -160,7 +160,7 @@ pub struct ArgumentSite {
     pub position: usize,
 }
 
-/// A free variable's identity: a binder some scope opened. A declaration is no variable — a term names one by its instance ([`Instance`](crate::Instance)) or, before elaboration, as it is written ([`Transient::Name`](crate::Transient::Name)) — so a name a term mentions is a [`Mention`], of which a free variable is one kind.
+/// A free variable's identity: a binder some scope opened. A declaration is no variable — a term names one by its instance ([`Instance`](crate::Instance)) — so a name a term mentions is a [`Mention`], of which a free variable is one kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
 pub struct Free(Mint);

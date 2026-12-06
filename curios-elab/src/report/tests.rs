@@ -2,6 +2,7 @@ use {
     crate::*,
     curios_analysis::test_support::*,
     curios_core::{Build, Free, Intrinsic, Nat, Subterm, Term},
+    curios_surface::embed,
 };
 
 fn nat(value: usize) -> Term {
@@ -51,7 +52,7 @@ fn a_mismatch_thrown_away_spends_and_mints_nothing() {
 
     let raised = mismatch(
         &mut context,
-        &side,
+        &embed(&side),
         &side,
         &Term::intrinsic(Intrinsic::BoolType),
         None,
@@ -68,7 +69,7 @@ fn a_mismatch_shown_builds_its_report_where_it_is_shown() {
     let side = under_a_binder();
     let raised = mismatch(
         &mut context,
-        &side,
+        &embed(&side),
         &side,
         &Term::intrinsic(Intrinsic::BoolType),
         None,
@@ -82,7 +83,7 @@ fn a_mismatch_shown_builds_its_report_where_it_is_shown() {
 
     assert!(context.consumed().units() > spent);
     assert!(next_identity(&mut context) > before.map(|index| index + 1));
-    assert_eq!(*inferred, returning(nat(5)));
+    assert_eq!(*inferred.held(), returning(nat(5)));
 }
 
 /// Blanking a stranded region's metavariables for its report costs the type's graph, not its tree, and keeps the graph.

@@ -1,8 +1,8 @@
 //! Numeric literals: polymorphic numerals, signs and the non-finite values, radixes and padded widths, and a float that overflows.
 
 use {
-    crate::parse::test_support::*, crate::*, curios_common::Sign, curios_core::Numeral,
-    curios_module::SYNTAX, curios_num::Floating,
+    crate::parse::test_support::*, crate::*, curios_common::Sign, curios_module::SYNTAX,
+    curios_num::Floating,
 };
 
 #[test]

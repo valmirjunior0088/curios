@@ -7,15 +7,16 @@ use {
     curios_common::Plicity,
     curios_core::{
         Advance, Bound, Build, Entry, Extent, Field, Global, InductType, Level, Proj, Quality,
-        Sort, StructType, Subterm, Telescope, Term, Transient, Tuple, TupleType, Variant,
-        WrittenField, WrittenProj, WrittenTuple, instantiate_universes, stamp_declaration_instance,
+        Sort, StructType, Subterm, Telescope, Term, Tuple, TupleType, Variant,
+        instantiate_universes, stamp_declaration_instance,
     },
+    curios_surface::{Lowered, Node, Transient, WrittenField, WrittenProj, WrittenTuple},
     std::collections::BTreeSet,
 };
 
 pub fn elaborate_tuple_type(
     context: &mut Context,
-    tt: &TupleType,
+    tt: &TupleType<Lowered>,
     extent: Option<Extent>,
 ) -> Result<(Term, Term), Error> {
     curios_tracing::profile!("aggregate::elaborate_tuple_type");
@@ -77,15 +78,15 @@ pub fn elaborate_tuple_type(
 /// A tuple as a literal holds it: its fields, and the label each is written with, `names` being empty where none is.
 #[derive(Debug, Clone, Copy)]
 pub struct TupleLiteral<'t> {
-    pub fields: &'t [Term],
+    pub fields: &'t [Lowered],
     pub names: &'t [Option<String>],
 }
 
 /// `term` read as a tuple literal, in the normal form or as written with labels, and `None` for any other term: what every reader asking whether a term is a tuple literal asks.
-pub fn tuple_literal(term: &Term) -> Option<TupleLiteral<'_>> {
+pub fn tuple_literal(term: &Lowered) -> Option<TupleLiteral<'_>> {
     match &**term {
-        Subterm::Tuple(Tuple { fields }) => Some(TupleLiteral { fields, names: &[] }),
-        Subterm::Transient(Transient::Tuple(WrittenTuple { fields, names })) => {
+        Node::Core(Subterm::Tuple(Tuple { fields })) => Some(TupleLiteral { fields, names: &[] }),
+        Node::Transient(Transient::Tuple(WrittenTuple { fields, names })) => {
             Some(TupleLiteral { fields, names })
         }
         _ => None,
@@ -95,9 +96,9 @@ pub fn tuple_literal(term: &Term) -> Option<TupleLiteral<'_>> {
 /// A tuple of `fields`, written with `names` where it was written with labels and with none otherwise: checked against the expected type's, and rebuilt without them.
 pub fn elaborate_tuple(
     context: &mut Context,
-    fields: &[Term],
+    fields: &[Lowered],
     names: &[Option<String>],
-    term: &Term,
+    term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     curios_tracing::profile!("aggregate::elaborate_tuple");
@@ -175,7 +176,7 @@ pub fn elaborate_tuple(
 }
 
 /// A projection of a slot: elaborated again, as Core is wherever it is handed back, and held to what its head's type is, as the certifier holds it.
-pub fn elaborate_proj(context: &mut Context, proj: &Proj) -> Result<(Term, Term), Error> {
+pub fn elaborate_proj(context: &mut Context, proj: &Proj<Lowered>) -> Result<(Term, Term), Error> {
     let Proj { head, field } = proj;
 
     projected(context, head, Sought::Slot(field))
@@ -210,7 +211,7 @@ impl Sought<'_> {
 }
 
 /// `head` elaborated and read for what `sought` asks of its type.
-fn projected(context: &mut Context, head: &Term, sought: Sought) -> Result<(Term, Term), Error> {
+fn projected(context: &mut Context, head: &Lowered, sought: Sought) -> Result<(Term, Term), Error> {
     let (head, head_type) = elaborate(context, head, Mode::Infer)?;
     let head_type = reduce_with(context, &head_type)?;
 
@@ -366,7 +367,7 @@ fn slot(
 pub fn check_args_against<B: Bound>(
     context: &mut Context,
     signature: Telescope<B>,
-    args: &[Term],
+    args: &[Lowered],
 ) -> Result<(Vec<Term>, B), Error> {
     assert_eq!(
         signature.len(),
@@ -380,7 +381,7 @@ pub fn check_args_against<B: Bound>(
 /// Type an intrinsic inductive type against its registry entry: the parameters are checked pointwise (dependently) through the declaration's arity, then the indices through the telescope that arity terminates in, and the whole node is a `Type`. `extent` is where the node is written, which a fresh instance of the family's scheme is an occurrence at.
 pub fn elaborate_induct_type(
     context: &mut Context,
-    ut: &InductType,
+    ut: &InductType<Lowered>,
     extent: Option<Extent>,
 ) -> Result<(Term, Term), Error> {
     let InductType {
@@ -443,7 +444,7 @@ pub fn elaborate_induct_type(
 /// Type an intrinsic constructor value against its registry signature: the instantiated parameters and the payload are checked through the case's whole signature ([`InductDecl::signature`](curios_core::InductDecl::signature)), whose terminal gives the constructed `InductType`. `extent` is where the node is written, as [`elaborate_induct_type`] takes it.
 pub fn elaborate_variant(
     context: &mut Context,
-    uc: &Variant,
+    uc: &Variant<Lowered>,
     extent: Option<Extent>,
 ) -> Result<(Term, Term), Error> {
     let Variant {
@@ -494,7 +495,7 @@ pub fn elaborate_variant(
         (signature, written_universes.clone())
     };
 
-    let args: Vec<Term> = params.iter().chain(payload.iter()).cloned().collect();
+    let args: Vec<Lowered> = params.iter().chain(payload.iter()).cloned().collect();
 
     if args.len() != signature.len() {
         return Err(Error::wrong_number_of_arguments(

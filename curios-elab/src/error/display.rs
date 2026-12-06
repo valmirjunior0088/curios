@@ -8,8 +8,8 @@ mod tests;
 use {
     super::{
         BinderSite, Callee, CycleMember, DeadArm, Declined, ErasedSite, Error, FieldReading,
-        GoalReport, Need, PatternShape, RecordKeyword, ShapeDiagnosis, Underivable, Watched,
-        WrittenLiteral,
+        GoalReport, Need, PatternShape, RecordKeyword, Reported, ShapeDiagnosis, Underivable,
+        Watched, WrittenLiteral,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{DeclaredPart, Erased, MemberLabel, Obtaining},
@@ -18,7 +18,7 @@ use {
         Anchors, ArgumentSite, CalleeId, Free, Global, HeadKey, Intrinsic, Level, Mention, Quality,
         ReduceError, Sort, Subterm, Term, UniverseMetaId, WitnessKey, WitnessRole,
     },
-    curios_surface::{FaithfulUniverse, Spellable, Spelling},
+    curios_surface::{FaithfulUniverse, Lowered, Node, Spellable, Spelling},
     std::{collections::HashMap, fmt, rc::Rc},
 };
 
@@ -48,7 +48,7 @@ fn spent(f: &mut Said, refusal: &ReduceError) {
 /// A mismatch's two sides, what was found before what was expected, the found side named `side`.
 ///
 /// Reports erase universe instances and splice nested concatenations, which reads better everywhere except here: when the instances or the grouping *are* the disagreement, both sides render as one string and the message states nothing. Detected on the rendering rather than on the terms, so it covers every axis that could collapse two sides into one spelling and not merely the ones that are known to. Grouping is tried first because it changes nothing where no nesting is present, whereas two polymorphic instances always differ once their levels are shown, so trying the universes first would answer with two metavariable ids where the nesting was the difference.
-fn sides(f: &mut Said, spelling: &Rc<Spelling>, side: &str, found: &Term, expected: &Term) {
+fn sides(f: &mut Said, spelling: &Rc<Spelling>, side: &str, found: &Reported, expected: &Reported) {
     let plain = (
         found.spelled(spelling).to_string(),
         expected.spelled(spelling).to_string(),
@@ -152,14 +152,17 @@ pub fn goal_said(report: &GoalReport, spelling: &Rc<Spelling>) -> Said {
             .clone()
             .with_pretty_names(report.rename_map(spelling)),
     );
-    let clause = |term: &Term| {
+    let clause = |term: &Lowered| {
         term.spelled(&spelling)
             .within(MAX_LINE_WIDTH)
             .to_string()
             .replace('\n', "\n  ")
     };
-    let goal = clause(&report.goal);
-    let solution = report.solution.as_ref().map(clause);
+    let goal = clause(report.goal.written());
+    let solution = report
+        .solution
+        .as_ref()
+        .map(|solution| clause(solution.written()));
     let narrow = |term: &String| !term.contains('\n');
 
     // Each of the two is said in the line where it fits one, and as a fact where it does not.
@@ -173,11 +176,12 @@ pub fn goal_said(report: &GoalReport, spelling: &Rc<Spelling>) -> Said {
     };
     for (name, type_) in &report.scope {
         // A binder no source spells is `_`, unless a term shown beside it mentions it, which the printer names there: its own line then takes that name, so the two read as one binder.
-        let shown = match unnameable_binder(name).filter(|binder| !report.mentions(binder)) {
+        let unnameable = unnameable_binder(name.held()).filter(|binder| !report.mentions(binder));
+        let shown = match unnameable {
             Some(_) => "_".to_string(),
-            None => clause(name),
+            None => clause(name.written()),
         };
-        said.stating(format_args!("{shown} : {}", clause(type_)));
+        said.stating(format_args!("{shown} : {}", clause(type_.written())));
     }
     if typed {
         said.stating(format_args!("? : {goal}"));
@@ -193,8 +197,8 @@ pub fn goal_said(report: &GoalReport, spelling: &Rc<Spelling>) -> Said {
     for (this, that) in &report.obligations {
         said.stating(format_args!(
             "? such that {} \u{2261} {}",
-            clause(this),
-            clause(that)
+            clause(this.written()),
+            clause(that.written())
         ));
     }
     for candidate in &report.candidates {
@@ -343,14 +347,19 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
 }
 
 /// What a report says beside a bound that holds: the facts in scope it follows from, under the heading a refusal that wrote a proof gives them. A bound that holds by reduction alone, with no fact in scope, says nothing beside the fit that proves it.
-fn follows(said: &mut Said, facts: &[(Origin, Term)], spelling: &Rc<Spelling>) {
+fn follows(said: &mut Said, facts: &[(Origin, Reported)], spelling: &Rc<Spelling>) {
     if !facts.is_empty() {
         facts_said(said, "it follows from the facts in scope:", facts, spelling);
     }
 }
 
 /// One fact: `heading`, and each of `facts` on a line beneath it.
-fn facts_said(said: &mut Said, heading: &str, facts: &[(Origin, Term)], spelling: &Rc<Spelling>) {
+fn facts_said(
+    said: &mut Said,
+    heading: &str,
+    facts: &[(Origin, Reported)],
+    spelling: &Rc<Spelling>,
+) {
     said.stating(heading);
     for (from, statement) in facts {
         said.text(format_args!("\n  {}", fact_said(from, statement, spelling)));
@@ -358,7 +367,7 @@ fn facts_said(said: &mut Said, heading: &str, facts: &[(Origin, Term)], spelling
 }
 
 /// A fact as a report names it: where it came from, and what it states. A guard read as it was written states itself, and its line names it once.
-fn fact_said(from: &Origin, statement: &Term, spelling: &Rc<Spelling>) -> String {
+fn fact_said(from: &Origin, statement: &Reported, spelling: &Rc<Spelling>) -> String {
     let origin = match from {
         Origin::Hypothesis(name) => format!("a hypothesis, `{}`", name.spelled(spelling)),
         Origin::Field(name, label) => {
@@ -389,14 +398,14 @@ fn fact_said(from: &Origin, statement: &Term, spelling: &Rc<Spelling>) -> String
 }
 
 /// A comparison of the order written the other way round, `b > a` for `a < b`: how a guard written as `>` reads as the fact it states.
-fn mirrored(statement: &Term, spelling: &Rc<Spelling>) -> Option<String> {
-    let (relation, left, right) = match &**statement {
-        Subterm::Intrinsic(Intrinsic::NatLt(left, right) | Intrinsic::IntLt(left, right)) => {
-            (">", left, right)
-        }
-        Subterm::Intrinsic(Intrinsic::NatLe(left, right) | Intrinsic::IntLe(left, right)) => {
-            (">=", left, right)
-        }
+fn mirrored(statement: &Reported, spelling: &Rc<Spelling>) -> Option<String> {
+    let (relation, left, right) = match &**statement.written() {
+        Node::Core(Subterm::Intrinsic(
+            Intrinsic::NatLt(left, right) | Intrinsic::IntLt(left, right),
+        )) => (">", left, right),
+        Node::Core(Subterm::Intrinsic(
+            Intrinsic::NatLe(left, right) | Intrinsic::IntLe(left, right),
+        )) => (">=", left, right),
         _ => return None,
     };
     Some(format!(
@@ -763,7 +772,7 @@ impl Displayed<'_> {
             }
         };
         // A term of one type where a carrier's was wanted is a type mismatch, said as one.
-        let carried = |f: &mut Said, head_type: &Term, expected: &str| {
+        let carried = |f: &mut Said, head_type: &Reported, expected: &str| {
             f.text("type mismatch");
             f.stating(format_args!(
                 "inferred: {}",
@@ -817,10 +826,10 @@ impl Displayed<'_> {
                 f.text(tag);
                 sides(f, spelling, side, inferred, expected);
                 // The collision every beginner meets once: a type handed over where a value of it belonged — `Eq/cong(f, Eq()(a, b))` with the statement in the proof's seat. The mismatch line already says `Prop` against `Eq()(…)`, but only to a reader who knows a proposition is a type and a proof is its inhabitant, which is the very thing they have not learned yet. One sentence names the level confusion; the `Type` twin is the same mistake with a type where a value belonged.
-                let inferred_is_sort = matches!(&***inferred, Subterm::Sort(_));
-                let expected_is_sort = matches!(&***expected, Subterm::Sort(_));
+                let inferred_is_sort = matches!(&**inferred.held(), Subterm::Sort(_));
+                let expected_is_sort = matches!(&**expected.held(), Subterm::Sort(_));
                 if !terms && inferred_is_sort && !expected_is_sort {
-                    let (what, held) = match &***inferred {
+                    let (what, held) = match &**inferred.held() {
                         Subterm::Sort(Sort {
                             quality: Quality::Prop,
                             level: _,
@@ -946,7 +955,7 @@ impl Displayed<'_> {
             Error::NotAFunction { head_type, reduced } => {
                 f.text("not a function");
                 // A reduct headed by a former is what the type is, and says why it takes no argument: the format a call ran out of reduces to `Io({})`. One stuck on its argument is the unfolded definition, and the written type is then what the reader can act on.
-                match readable(reduced) {
+                match readable(reduced.held()) {
                     true => f.stating(format_args!(
                         "applied: a term of type {}, which takes no argument",
                         Code(reduced.spelled(spelling))
@@ -1741,7 +1750,7 @@ impl Displayed<'_> {
             }
             // A scrutinee whose type nothing has settled where the pattern reads it is no tuple of another arity: what is missing is its type, which an annotation where the value is bound gives.
             Error::MatrixTupleArity { written, scrutinee }
-                if matches!(&***scrutinee, Subterm::Metavar(_)) =>
+                if matches!(&**scrutinee.held(), Subterm::Metavar(_)) =>
             {
                 f.text("undetermined type");
                 f.stating(format_args!(
@@ -1763,7 +1772,7 @@ impl Displayed<'_> {
                     "scrutinee: {}",
                     Code(scrutinee.spelled(spelling))
                 ));
-                if *written > 0 && matches!(&***scrutinee, Subterm::TupleType(_)) {
+                if *written > 0 && matches!(&**scrutinee.held(), Subterm::TupleType(_)) {
                     f.stating("write a pattern for every field, `_` for one it does not read");
                 }
             }
@@ -2166,7 +2175,8 @@ impl Displayed<'_> {
                     matches!(member, CycleMember::Former(_) | CycleMember::Concept(_))
                 });
                 let concepts = holds(|member| matches!(member, CycleMember::Concept(_)));
-                let witnesses = holds(|member| matches!(member, CycleMember::Witness { .. }));
+                let witnesses =
+                    holds(|member| matches!(member, CycleMember::WrittenWitness { .. }));
                 f.text("declaration cycle");
                 match named.split_last() {
                     Some((last, rest)) if !rest.is_empty() => {
@@ -2372,7 +2382,7 @@ impl Displayed<'_> {
                             Code(type_.spelled(spelling))
                         ));
                         // A function is a call not finished: the arguments it still takes are what is missing.
-                        if matches!(&***type_, Subterm::FuncType(_)) {
+                        if matches!(&**type_.held(), Subterm::FuncType(_)) {
                             f.stating("it is a function still to be called with what it takes");
                         }
                     }
@@ -2587,10 +2597,7 @@ impl Displayed<'_> {
                 f.stating("a global witness keys on its concept's parameter heads");
                 f.stating("supply a parameterless concept through a local `use` binder");
             }
-            Error::WitnessNotAConcept {
-                found,
-                written: false,
-            } => {
+            Error::WitnessNotAConcept { found } => {
                 f.text("not a concept");
                 f.stating("this witness witnesses no concept");
                 f.stating(format_args!(
@@ -2598,14 +2605,11 @@ impl Displayed<'_> {
                     found.spelled(spelling)
                 ));
             }
-            Error::WitnessNotAConcept {
-                found,
-                written: true,
-            } => {
+            Error::WitnessHeadNotAConcept { written } => {
                 f.text("not a concept");
                 f.stating(format_args!(
                     "{} applies a head that is no concept",
-                    Code(found.spelled(spelling))
+                    Code(written.spelled(spelling))
                 ));
                 f.stating(
                     "a `satisfy` names the concept it witnesses, `satisfy Show(Point) { ... }`",
@@ -2705,6 +2709,13 @@ impl Displayed<'_> {
                         reached(&folded.definition, spelling)
                     )),
                 }
+            }
+            Error::BeingDeclared { member, error } => {
+                Displayed(error, Rc::clone(spelling), anchors).say(f);
+                f.stating(format_args!(
+                    "`{}` is being declared here, and its cases and fields are read once it is declared",
+                    spelling.label(member)
+                ));
             }
             Error::InAlternative { written, error } => {
                 Displayed(error, Rc::clone(spelling), anchors).say(f);

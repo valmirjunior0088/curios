@@ -9,7 +9,7 @@ fn a_binder_hinted_like_a_shortened_global_is_suffixed() {
     assert_eq!(shorten.get(&global).as_deref(), Some("helper"));
 
     let binder = Free::local(0, Some("helper"));
-    let names = DisplayNames {
+    let names = DisplayNames::<Term> {
         terms: Vec::new(),
         mentioned: BTreeSet::from([Mention::Declaration(global), Mention::Local(binder)]),
     };
@@ -138,7 +138,7 @@ fn unnamed_binders_take_the_printers_spellings() {
     let free = (0..12)
         .map(|index| Free::local(index, None))
         .collect::<Vec<_>>();
-    let names = DisplayNames {
+    let names = DisplayNames::<Term> {
         terms: Vec::new(),
         mentioned: bound
             .iter()

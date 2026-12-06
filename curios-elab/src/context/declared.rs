@@ -13,7 +13,7 @@ use {
 /// A witness the unit declares, as it is known before it elaborates.
 #[derive(Debug)]
 pub struct Declared {
-    /// The concept and the key its signature is spelled at ([`Keying`](curios_core::Keying)). `None` where the spelling decides neither: no question is answered by it, and its registration refuses it.
+    /// The concept and the key its signature is spelled at ([`Keying`](curios_surface::Keying)). `None` where the spelling decides neither: no question is answered by it, and its registration refuses it.
     pub spelled: Option<(Global, WitnessKey)>,
     /// The module declaring it, the coordinate a report names an anonymous witness by.
     pub module: Qualifier,

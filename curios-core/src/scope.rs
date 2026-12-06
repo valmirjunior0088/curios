@@ -224,9 +224,6 @@ pub trait Bound<T: Shaped = Term>:
     /// Whether an elaboration metavariable occurs in this value.
     fn has_metavar(&self) -> bool;
 
-    /// Whether any elaboration-transient node survives in this value — the sibling of [`Bound::has_metavar`], asked by the same zonk-evidence boundary.
-    fn has_transient(&self) -> bool;
-
     /// Whether a level in this value holds a universe metavariable: the third answer the zonk-evidence boundary asks, since a level stands in a term's node and in no metavariable of its own.
     fn has_universe_meta(&self) -> bool;
 
@@ -306,11 +303,17 @@ pub trait Shaped: Bound<Self> {
     /// `value` with its outermost `count` loose bound indices replaced by what `term` hands out for each ([`Bound::instantiate_by`]).
     fn instantiated<B: Bound<Self>>(value: &B, count: usize, term: impl FnMut(usize) -> Self) -> B;
 
+    /// Whether the loose bound index `index` occurs in `value` ([`Scope::uses`]).
+    fn has_loose<B: Bound<Self>>(value: &B, index: usize) -> bool;
+
     /// The node as one of Core's shapes over this term, where it is one.
     fn shape(&self) -> Option<&Subterm<Self>>;
 
     /// Whether this type, read as written and unfolding nothing, ends in a sort past every function's telescope ([`Term::ends_in_sort`]).
     fn ends_in_sort(&self) -> bool;
+
+    /// The top-level names the term reaches: the declarations it references, and the nominal ones it holds a type or a value of, which no reference records ([`Term::reaches`]).
+    fn reaches(&self) -> BTreeSet<Global>;
 }
 
 impl<T: Shaped, U: Shaped> Traverse<T, U> for Vec<T> {
@@ -339,10 +342,6 @@ impl<T: Shaped> Bound<T> for Vec<T> {
         self.iter().any(Bound::has_metavar)
     }
 
-    fn has_transient(&self) -> bool {
-        self.iter().any(Bound::has_transient)
-    }
-
     fn has_universe_meta(&self) -> bool {
         self.iter().any(Bound::has_universe_meta)
     }
@@ -368,10 +367,6 @@ impl<T: Shaped> Bound<T> for () {
     }
 
     fn has_metavar(&self) -> bool {
-        false
-    }
-
-    fn has_transient(&self) -> bool {
         false
     }
 
@@ -719,8 +714,8 @@ impl<A: Arity, B> Scope<A, B> {
     /// Rebuild this scope with `f` applied to its body, preserving arity and binder names. The body keeps its de Bruijn structure, so `f` must be a transformation that does not disturb loose indices — e.g. zonking, which only replaces closed metavariable nodes by closed solutions, or a canonicalization, which replaces a node by a structurally equal one.
     ///
     /// Rewriting here rather than opening and re-closing is what keeps a term's memoized derivations: `open` and `close` each rebuild every node they touch, so the round trip discards all of them to arrive where this arrives without moving.
-    pub fn map_body(&self, f: impl FnOnce(&B) -> B) -> Self {
-        Self {
+    pub fn map_body<C>(&self, f: impl FnOnce(&B) -> C) -> Scope<A, C> {
+        Scope {
             arity: self.arity,
             labels: self.labels.clone(),
             body: f(&self.body).into(),
@@ -821,19 +816,13 @@ impl<A: Arity, B> Scope<A, B> {
     }
 }
 
-impl<A: Arity, B: Bound> Scope<A, B> {
-    /// Whether the binder at position `index` (0 = first/outermost label) is referenced anywhere in the body. A bound var refers to this binder iff its de Bruijn index equals `index` plus the number of binders entered since — which `Visit` tracks as `depth`.
-    ///
-    /// A read riding on a pruning visit: a subterm whose `reach` is within the depth it stands at holds no index that could be this binder's, the closed type a `let` states among them, and a node more than one owner holds is read once per depth. Rebuilding every occurrence to read it cost a shared body its tree.
-    pub fn uses(&self, index: usize) -> bool {
-        let mut used = false;
-        self.body.traverse(&mut Visit::pruning(|depth, var: &Var| {
-            if var.as_bound() == Some(index + depth) {
-                used = true;
-            }
-            None
-        }));
-        used
+impl<A: Arity, B> Scope<A, B> {
+    /// Whether the binder at position `index` (0 = first/outermost label) is referenced anywhere in the body: whether the loose index `index` occurs there ([`Shaped::has_loose`]).
+    pub fn uses<T: Shaped>(&self, index: usize) -> bool
+    where
+        B: Bound<T>,
+    {
+        T::has_loose(&*self.body, index)
     }
 }
 
@@ -895,10 +884,6 @@ impl<T: Shaped, A: Arity + Eq + Hash + fmt::Debug, B: Bound<T>> Bound<T> for Sco
 
     fn has_metavar(&self) -> bool {
         self.body.has_metavar()
-    }
-
-    fn has_transient(&self) -> bool {
-        self.body.has_transient()
     }
 
     fn has_universe_meta(&self) -> bool {

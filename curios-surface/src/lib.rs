@@ -32,7 +32,19 @@ pub use term::{
 };
 
 mod lowered;
-pub use lowered::{Lowered, Node, embed};
+pub use lowered::{
+    ArchivedArm, ArchivedAscribed, ArchivedBang, ArchivedFieldLabel, ArchivedHoleKey,
+    ArchivedLowered, ArchivedLoweredElements, ArchivedLoweredGuard, ArchivedLoweredInfix,
+    ArchivedLoweredNumLit, ArchivedLoweredPattern, ArchivedLoweredSlot, ArchivedLoweredSort,
+    ArchivedMatrix, ArchivedMethod, ArchivedNode, ArchivedNumeral, ArchivedRow, ArchivedSortKey,
+    ArchivedSortPlace, ArchivedStructEntry, ArchivedTransient, ArchivedWrittenAt,
+    ArchivedWrittenField, ArchivedWrittenPlace, ArchivedWrittenProj, ArchivedWrittenStruct,
+    ArchivedWrittenTuple, Arm, Ascribed, Bang, Ending, FieldLabel, HoleKey, KeyedAs, Keying,
+    Lowered, LoweredElements, LoweredGuard, LoweredInfix, LoweredNumLit, LoweredPattern,
+    LoweredSlot, LoweredSort, Matrix, Method, Node, Numeral, Rewrite, Row, SortKey, SortPlace,
+    StructEntry, Transient, WrittenAt, WrittenField, WrittenPlace, WrittenProj, WrittenStruct,
+    WrittenTuple, embed, str_literal, syn_call,
+};
 
 mod minted;
 pub use minted::{
@@ -59,7 +71,7 @@ pub use spelling::{
 
 mod core_text;
 use core_text::*;
-pub use core_text::{ReadError, Refusal, to_core, to_core_at};
+pub use core_text::{Printable, ReadError, Refusal, to_core, to_core_at};
 
 mod format;
 pub use format::{

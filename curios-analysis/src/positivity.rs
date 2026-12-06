@@ -1468,8 +1468,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             | Subterm::Proj(_)
             | Subterm::Let(_)
             | Subterm::Rec(_)
-            | Subterm::Metavar(_)
-            | Subterm::Transient(_) => self.opaque(&term),
+            | Subterm::Metavar(_) => self.opaque(&term),
         }
 
         // Every arm above falls through — the match holds no early return — so the path is popped however the walk leaves it.

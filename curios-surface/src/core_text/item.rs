@@ -416,7 +416,7 @@ fn concept_read(
 ) -> Result<Nominal, ReadError> {
     let record = concept_entry_read(concept, name, scheme, fields, reader)?;
     let mut declaration = ConceptDecl {
-        supers: concept_supers_read_off(*name, &record),
+        supers: concept_supers_read_off(&record),
     };
     if let Some(value) = fields.take("concept") {
         let mut own = super::value_fields(value)?;

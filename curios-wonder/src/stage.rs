@@ -9,7 +9,7 @@ use {
         overlaid, tested_last,
     },
     curios_common::{MAX_LINE_WIDTH, Qualifier, Source, SourceName},
-    curios_core::{Anchors, Definitions, Global, Item},
+    curios_core::{Anchors, Build, Definitions, Global, Item},
     curios_cps::held,
     curios_emit::emitted_functions,
     curios_module::{Overlay, PreparedText, RootSource, SYNTAX, read_module},
@@ -647,7 +647,11 @@ fn elaborated_part(
 }
 
 /// Every name the items of `definitions` written in the text `name` was written in declare, by `anchors`: a declaration's part of its module, a type's constructors and methods with it.
-fn part_of(definitions: &Definitions, anchors: &Anchors, name: &Global) -> BTreeSet<Global> {
+fn part_of<T: Build>(
+    definitions: &Definitions<T>,
+    anchors: &Anchors,
+    name: &Global,
+) -> BTreeSet<Global> {
     let text = anchors.text_key(name);
 
     definitions

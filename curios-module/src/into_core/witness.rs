@@ -12,7 +12,7 @@ use {
     super::{FlatItem, FlatLet},
     crate::PreparedText,
     curios_common::{Plicity, Qualifier},
-    curios_surface::Minted,
+    curios_surface::{KeyedAs, Keying, Lowered, Minted},
     std::{
         cell::RefCell,
         collections::{BTreeMap, HashSet},
@@ -20,7 +20,7 @@ use {
 };
 
 /// A name's declaration as a key reads it: its kind, and its body where it is a `let`'s.
-pub type Keyed<'a> = (curios_core::Declared, Option<&'a curios_core::Term>);
+pub type Keyed<'a> = (curios_core::Declared, Option<&'a Lowered>);
 
 /// How `item` declares each of its names, as a key reads it: a `let` with its body, a group's members without theirs.
 pub fn keyed_of(item: &FlatItem) -> Vec<(curios_core::Global, Keyed<'_>)> {
@@ -51,10 +51,10 @@ pub fn keyed_of(item: &FlatItem) -> Vec<(curios_core::Global, Keyed<'_>)> {
 }
 
 /// What a declaration is, as far as a key reads it: a type former, a definition with its body, or anything a key is not read through.
-fn written(declared: Option<Keyed<'_>>) -> curios_core::Written {
+fn written(declared: Option<Keyed<'_>>) -> KeyedAs {
     match declared {
-        Some((declared, body)) => curios_core::Written::of(declared, body),
-        None => curios_core::Written::Opaque,
+        Some((declared, body)) => KeyedAs::of(declared, body),
+        None => KeyedAs::Opaque,
     }
 }
 
@@ -115,7 +115,7 @@ pub fn witness_names(
             None => scope.iter().rev().find_map(|earlier| declared(earlier)),
         }
     };
-    let spelled = curios_core::Keying {
+    let spelled = Keying {
         written: &read,
         marks: &marks,
     };

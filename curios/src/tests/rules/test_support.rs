@@ -4,8 +4,8 @@ use {
     crate::test_support::*,
     curios_cert::Refusal,
     curios_common::{Qualifier, Variants},
-    curios_core::{Global, Polarity, Term, WitnessKey},
-    curios_elab::{DEFAULT_BUDGET, Folded},
+    curios_core::{Global, Polarity, WitnessKey},
+    curios_elab::{DEFAULT_BUDGET, Folded, Reported},
     curios_module::{RootSource, SYNTAX},
     curios_pipeline::{EntryTail, Examined, Refused, test_support::*},
     curios_surface::{Entrypoint, Spellable, Spelling},
@@ -153,8 +153,8 @@ pub fn global(path: &str) -> Global {
     ))
 }
 
-/// `term`, a term an elaborator's error holds, as a rule's test pins it: every global by its absolute path, an intrinsic by its surface name, no universe instance and no metavariable's number, so the pin reads the term and not the order elaboration met its levels in, and on one line, each run of whitespace a space.
-pub fn pinned(term: &Term) -> String {
+/// `term`, a term an elaborator's error shows, as a rule's test pins it: as its report writes it, every global by its absolute path, an intrinsic by its surface name, no universe instance and no metavariable's number, so the pin reads the term and not the order elaboration met its levels in, and on one line, each run of whitespace a space.
+pub fn pinned(term: &Reported) -> String {
     on_one_line(term, Spelling::new(&SYNTAX).with_erased_universes())
 }
 
@@ -164,7 +164,7 @@ pub fn pinned_key(key: &WitnessKey) -> String {
 }
 
 /// `term` as [`pinned`] writes it with its universe instances shown, each level metavariable a bare `?u`: for a test whose claim is the instance a term stands at.
-pub fn pinned_with_instances(term: &Term) -> String {
+pub fn pinned_with_instances(term: &Reported) -> String {
     let spelled = on_one_line(term, Spelling::new(&SYNTAX));
     let mut pinned = String::with_capacity(spelled.len());
     let mut rest = spelled.as_str();
@@ -177,8 +177,8 @@ pub fn pinned_with_instances(term: &Term) -> String {
     pinned
 }
 
-/// `term` under `spelling` with every metavariable a bare `?`, on one line, each run of whitespace a space.
-fn on_one_line(term: &Term, spelling: Spelling) -> String {
+/// `term` as its report writes it under `spelling`, with every metavariable a bare `?`, on one line, each run of whitespace a space.
+fn on_one_line(term: &Reported, spelling: Spelling) -> String {
     term.spelled(&Rc::new(spelling.with_anonymous_metavars()))
         .to_string()
         .split_whitespace()
@@ -186,18 +186,27 @@ fn on_one_line(term: &Term, spelling: Spelling) -> String {
         .join(" ")
 }
 
-/// The folded definition `error` names, wherever it stands among what wraps the refusal, the wrappers `curios_elab::Error::raised` reads past.
-fn folded(error: &curios_elab::Error) -> Option<&Folded> {
-    match error {
-        curios_elab::Error::KeptFolded { folded, .. } => Some(folded),
+/// `error` and what it wraps, outermost first, down to the refusal `curios_elab::Error::raised` reads: each wrapper that says where or how the refusal was raised.
+fn layers(error: &curios_elab::Error) -> impl Iterator<Item = &curios_elab::Error> {
+    std::iter::successors(Some(error), |error| match error {
         curios_elab::Error::Located { error, .. }
         | curios_elab::Error::InDeclaration { error, .. }
         | curios_elab::Error::InDeadArm { error, .. }
         | curios_elab::Error::InAlternative { error, .. }
         | curios_elab::Error::CheckedAs { error, .. }
-        | curios_elab::Error::InScope { error, .. } => folded(error),
+        | curios_elab::Error::KeptFolded { error, .. }
+        | curios_elab::Error::BeingDeclared { error, .. }
+        | curios_elab::Error::InScope { error, .. } => Some(&**error),
         _ => None,
-    }
+    })
+}
+
+/// The folded definition `error` names, wherever it stands among what wraps the refusal.
+fn folded(error: &curios_elab::Error) -> Option<&Folded> {
+    layers(error).find_map(|layer| match layer {
+        curios_elab::Error::KeptFolded { folded, .. } => Some(folded),
+        _ => None,
+    })
 }
 
 /// Where a refusal raised in `name` stands: the declaration it names, written as its name prints, a witness's included, or `entry` for the term a program closes with.
@@ -265,6 +274,18 @@ impl Refusals {
                 })
                 .collect::<Vec<_>>()
                 .join(", ")
+        );
+
+        self
+    }
+
+    /// The elaborator's refusal says a member of the item it was raised in is being declared there: what a refusal carries where it found no cases or fields of a member its own item reads (`curios_elab::Error::BeingDeclared`), read as the data it is and not off the report that says it.
+    pub fn of_a_member_being_declared(&self) -> &Self {
+        assert!(
+            self.elaborated()
+                .flat_map(layers)
+                .any(|layer| matches!(layer, curios_elab::Error::BeingDeclared { .. })),
+            "no refusal of the elaborator's says a member is being declared:\n{self}"
         );
 
         self

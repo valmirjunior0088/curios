@@ -92,10 +92,10 @@ use {
     curios_analysis::Erased,
     curios_common::SyntaxRegistry,
     curios_core::{
-        Bound, Declarations, DefinitionKind, Extent, Free, Global, Imports, Item, MetavarSpine,
-        Nominal, Obtains, Subterm, Term, Transient, WrittenBinder,
+        Bound, Build, Declarations, DefinitionKind, Extent, Free, Global, Imports, Item,
+        MetavarSpine, Nominal, Obtains, Subterm, Term, Universes, WrittenBinder,
     },
-    curios_surface::Mints,
+    curios_surface::{Lowered, Mints},
     std::{
         collections::{BTreeSet, HashMap},
         mem,
@@ -186,7 +186,7 @@ pub struct Context<'s> {
 /// What an auto-lift site names as written: the action, and the region's monad — its type without the value slot, as a report shows a monad, where the region applies a name; a nominal region, `Job(A)`, is spelled by its reduced form already. A missing embedding is reported through these rather than through the monads unification solved, which are reduced and so spell a type alias by its representation: `Of(Str, (input, offset) => Boundary(input, offset))` where the program wrote `Parse(Str, …)`. The action's monad is read off its head's declaration only when a report asks, since reading it opens the declaration's arrows.
 #[derive(Debug, Clone)]
 pub struct EmbeddingSite {
-    pub action: Term,
+    pub action: Lowered,
     pub region: Option<Term>,
     /// Whether a `!` runs the action there, or the action is what the region returns: what the report of a missing edge says it was needed for.
     pub sequenced: bool,
@@ -372,7 +372,7 @@ impl<'s> Context<'s> {
         self.begin_state();
     }
 
-    /// Whether this elaborator judged the family `name`: the registries hold it, and it is no declaration of the attempt under way, whose entries stand there as lowered from before the unit's first item and are judged once the attempt publishes them with their vectors. A declaration reaching one stored after it outside its group is refused as a cycle before anything reads it.
+    /// Whether this elaborator judged the family `name`: the registries hold it, and it is no declaration of the attempt under way, whose entries are registered where their item is whole and judged once the attempt publishes them with their vectors. A declaration reaching one stored after it outside its group is refused as a cycle before anything reads it.
     pub(crate) fn judged(&self, name: &Global) -> bool {
         (self.induct_decl(name).is_some() || self.struct_decl(name).is_some())
             && !self.underway.needs.attempts(name)
@@ -395,7 +395,6 @@ impl<'s> Context<'s> {
     pub(crate) fn unbound_variable(&self, term: Term) -> Error {
         let declared = match &*term {
             Subterm::Instance(instance) => Some(&instance.name),
-            Subterm::Transient(Transient::Name(name)) => Some(name),
             _ => None,
         };
         if declared.is_some_and(|name| {
@@ -414,6 +413,11 @@ impl<'s> Context<'s> {
         };
 
         Error::unbound_variable(term, why)
+    }
+
+    /// [`Context::unbound_variable`] of the declaration `name`, written by its name where nothing declares it.
+    pub(crate) fn unbound_name(&self, name: Global) -> Error {
+        self.unbound_variable(Term::instance(name, Universes::default()))
     }
 
     /// Elaborate in `state` from here on, and hand back the state the context elaborated in until now.

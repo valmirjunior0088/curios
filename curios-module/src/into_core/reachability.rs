@@ -7,6 +7,7 @@ use {
         Gone, LoweredItem, PublicInterface, Records, Table, kept, unused_declaration, unused_module,
     },
     curios_common::{Mount, Persistent, Qualifier, Sorted, Span},
+    curios_surface::Lowered,
     std::{
         collections::{BTreeSet, HashMap, HashSet},
         rc::Rc,
@@ -31,7 +32,7 @@ pub struct Reachability {
 /// A unit's items as the lint reads them, by place: what each declares and what was taken of it where it was lowered.
 #[derive(Clone, Copy)]
 pub struct Items<'u> {
-    pub items: &'u curios_core::Items,
+    pub items: &'u curios_core::Items<Lowered>,
     pub places: &'u curios_core::Places,
     pub records: &'u Records,
 }
@@ -132,7 +133,9 @@ fn open_modules(public: &Table<PublicInterface>, own: &[Mount]) -> BTreeSet<Qual
 }
 
 /// The names `entry`'s terms name.
-pub fn entry_names(entry: Option<&curios_core::Entrypoint>) -> BTreeSet<curios_core::Global> {
+pub fn entry_names(
+    entry: Option<&curios_core::Entrypoint<Lowered>>,
+) -> BTreeSet<curios_core::Global> {
     entry
         .map(curios_core::Entrypoint::reaches)
         .unwrap_or_default()

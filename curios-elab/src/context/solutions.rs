@@ -9,9 +9,10 @@ use {
     crate::{DeadArm, Expectation, Problem, Refusal, TupleLiteral, Unreached, tuple_literal},
     curios_common::Entropy,
     curios_core::{
-        ArgumentSite, Bound, Extent, Free, Func, Metavar, MetavarId, MetavarOrigin, NumLit,
-        Subterm, Term, Transient, WitnessOrigin,
+        ArgumentSite, Bound, Extent, Free, Func, Metavar, MetavarId, MetavarOrigin, Subterm, Term,
+        WitnessOrigin,
     },
+    curios_surface::{Lowered, LoweredNumLit, Node, Transient},
     std::{
         cmp::Reverse,
         collections::{BTreeMap, BTreeSet, HashMap},
@@ -163,7 +164,7 @@ pub enum ParkedWork {
     },
     /// A whole checking problem: a form met an expected type whose structure is still an unsolved metavariable. The `placeholder` metavariable stands in for the rebuilt term in the tree and is solved with it once the check can run — the spine machinery then splices it everywhere the occurrence travelled. The term is elaborated once: whatever runs the check — a wake's retry, a term's completion, the drain — holds the problem out of the store while it does.
     Checking {
-        term: Term,
+        term: Lowered,
         expected: Expectation,
         placeholder: MetavarId,
     },
@@ -193,7 +194,7 @@ pub enum BoundAt {
 pub struct ParkedProblem {
     pub work: ParkedWork,
     /// The term being checked at park time; its extent anchors the eventual error if the problem never resolves.
-    pub origin: Term,
+    pub origin: Lowered,
     pub frames: HeldFrames,
     /// The unsolved metavariables whose solutions could unblock this — solving any of them is the wake signal.
     pub watching: BTreeSet<MetavarId>,
@@ -300,7 +301,7 @@ pub struct ParkedConversion {
     pub problem: Problem,
     /// The slot of the callee whose type the conversion holds a term to, where it holds one.
     pub site: Option<ArgumentSite>,
-    pub origin: Term,
+    pub origin: Lowered,
     pub frames: HeldFrames,
 }
 
@@ -310,22 +311,22 @@ pub enum Waiting<'a> {
     /// A tuple literal with a field, as written with labels or in the normal form, which gives the metavariable it waits on its shape: a non-dependent product of one open type a field.
     Shape(TupleLiteral<'a>),
     /// A numeral: those that wait on one metavariable take their default together.
-    Numeral(&'a NumLit),
+    Numeral(&'a LoweredNumLit),
     /// A lambda, which is checked: at the type its annotations state where every domain is written, and otherwise, after the spines, at the function type its expectation has come to or at the one its annotations and body state.
-    Lambda(&'a Func),
+    Lambda(&'a Func<Lowered>),
 }
 
 impl<'a> Waiting<'a> {
     /// What waits in a check of `term`, or `None` where a completing term has no choice for it.
-    pub fn of(term: &'a Term) -> Option<Self> {
+    pub fn of(term: &'a Lowered) -> Option<Self> {
         if let Some(literal) = tuple_literal(term)
             && !literal.fields.is_empty()
         {
             return Some(Waiting::Shape(literal));
         }
         match &**term {
-            Subterm::Transient(Transient::NumLit(literal)) => Some(Waiting::Numeral(literal)),
-            Subterm::Func(func) => Some(Waiting::Lambda(func)),
+            Node::Transient(Transient::NumLit(literal)) => Some(Waiting::Numeral(literal)),
+            Node::Core(Subterm::Func(func)) => Some(Waiting::Lambda(func)),
             _ => None,
         }
     }
@@ -334,7 +335,7 @@ impl<'a> Waiting<'a> {
 /// A parked check with a choice a completing term may take for it ([`Waiting::of`]): the term as written, the type it waits at, the placeholder that stands for it and the frames it holds.
 #[derive(Debug, Clone)]
 pub struct ParkedChoice {
-    pub written: Term,
+    pub written: Lowered,
     pub expected: Expectation,
     pub placeholder: MetavarId,
     pub frames: HeldFrames,
@@ -987,7 +988,7 @@ impl Solutions {
     /// Park work with the frames it holds, recomputing the watch set from the work's currently unsolved metavariables.
     ///
     /// **A refused bound watches its scope as well.** The search that refused it read the scope its hole was born in, so a metavariable solved there may let the next search prove it. Those are watched and not held together: a discharge fills its own hole alone, so no solution comes through it, and held together they would be awaited by whatever awaits any of them.
-    pub fn park(&mut self, work: ParkedWork, origin: Term, frames: HeldFrames) {
+    pub fn park(&mut self, work: ParkedWork, origin: Lowered, frames: HeldFrames) {
         let mut watching = match &work {
             // Its type as well as its sides: a goal postponed because the type it is compared at is unsolved wakes when that type is.
             ParkedWork::Conversion { problem: goal, .. } => self.unsolved_in(goal.terms()),
@@ -1048,11 +1049,11 @@ impl Solutions {
     }
 
     /// The numerals parked on each bare metavariable, by the metavariable they wait on now: what a report made before their term completes shows that metavariable as ([`numeral_default`](crate::numeral_default)).
-    pub fn waiting_numerals(&self) -> BTreeMap<MetavarId, Vec<NumLit>> {
-        let mut waiting = BTreeMap::<MetavarId, Vec<NumLit>>::new();
+    pub fn waiting_numerals(&self) -> BTreeMap<MetavarId, Vec<LoweredNumLit>> {
+        let mut waiting = BTreeMap::<MetavarId, Vec<LoweredNumLit>>::new();
         for parked in self.parked.problems() {
             if let ParkedWork::Checking { term, expected, .. } = &parked.work
-                && let Subterm::Transient(Transient::NumLit(literal)) = &**term
+                && let Node::Transient(Transient::NumLit(literal)) = &**term
                 && matches!(&*expected.type_, Subterm::Metavar(_))
                 && let [id] = parked.watching.iter().copied().collect::<Vec<_>>()[..]
             {

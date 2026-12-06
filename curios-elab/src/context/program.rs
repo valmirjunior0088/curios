@@ -53,7 +53,7 @@ impl<'s> Program<'s> {
         self.scope = Some(scope);
     }
 
-    /// Record a new inductive declaration's metadata. Called once per `induct` declaration as a module is seeded into the context. Errs with `DuplicateInduct` (leaving the existing entry untouched) if `name` is already registered — the registry is shared across every root elaborated into this context, so a collision is rejected rather than silently overwriting a prior root's declaration. Mid-elaboration rebuilds of an already-registered entry go through [`Program::update_induct`] instead.
+    /// Record a new inductive declaration's metadata. Called once per `induct` declaration, where its item is elaborated whole or a kept one is published. Errs with `DuplicateInduct` (leaving the existing entry untouched) if `name` is already registered — the registry is shared across every root elaborated into this context, so a collision is rejected rather than silently overwriting a prior root's declaration. A registered entry is rebuilt through [`Program::update_induct`] instead.
     pub fn register_induct(&mut self, name: &Global, induct_decl: InductDecl) -> Result<(), Error> {
         if self.induct_decl(name).is_some() {
             return Err(Error::duplicate_induct(*name));
@@ -62,7 +62,7 @@ impl<'s> Program<'s> {
         Ok(())
     }
 
-    /// Overwrite an already-registered inductive's metadata with a rebuilt telescope — called mid-elaboration by `share_former_telescope` and `elaborate_induct_constructors` to refine the same declaration's own entry, not to register a new one, so unlike [`Program::register_induct`] this always overwrites. Panics if `name` has no prior entry — every caller is expected to have checked [`Program::induct_decl`] first (a construction bug otherwise, not a user-facing case).
+    /// Overwrite an already-registered inductive's metadata with the entry rebuilt — called as its declaration finishes, where the entry is stamped at its item's universes, given its vectors and published, to refine the same declaration's own entry, not to register a new one, so unlike [`Program::register_induct`] this always overwrites. Panics if `name` has no prior entry — every caller is expected to have checked [`Program::induct_decl`] first (a construction bug otherwise, not a user-facing case).
     pub fn update_induct(&mut self, name: &Global, induct_decl: InductDecl) {
         assert!(
             self.induct_decls.contains_key(name),
@@ -84,7 +84,7 @@ impl<'s> Program<'s> {
         self.induct_decls.remove(name);
     }
 
-    /// Record a new struct declaration's metadata. Called once per `struct` declaration as a module is seeded into the context (elaboration or erasure). Errs with `DuplicateStruct` (leaving the existing entry untouched) if `name` is already registered — the registry is shared across every root elaborated into this context, so a collision is rejected rather than silently overwriting a prior root's declaration. Mid-elaboration rebuilds of an already-registered entry go through [`Program::update_struct`] instead.
+    /// Record a new struct declaration's metadata. Called once per record a `struct` or a `concept` declares, where its item is elaborated whole or a kept one is published. Errs with `DuplicateStruct` (leaving the existing entry untouched) if `name` is already registered — the registry is shared across every root elaborated into this context, so a collision is rejected rather than silently overwriting a prior root's declaration. A registered entry is rebuilt through [`Program::update_struct`] instead.
     pub fn register_struct(&mut self, name: &Global, struct_decl: StructDecl) -> Result<(), Error> {
         if self.struct_decl(name).is_some() {
             return Err(Error::duplicate_struct(*name));
@@ -93,7 +93,7 @@ impl<'s> Program<'s> {
         Ok(())
     }
 
-    /// Overwrite an already-registered struct's metadata with rebuilt field types — called mid-elaboration by `elaborate_struct` to refine the same declaration's own entry, not to register a new one, so unlike [`Program::register_struct`] this always overwrites. Panics if `name` has no prior entry — every caller is expected to have checked [`Program::struct_decl`] first (a construction bug otherwise, not a user-facing case).
+    /// Overwrite an already-registered struct's metadata with the entry rebuilt — called as its declaration finishes, where the entry is stamped at its item's universes, given its vectors and published, to refine the same declaration's own entry, not to register a new one, so unlike [`Program::register_struct`] this always overwrites. Panics if `name` has no prior entry — every caller is expected to have checked [`Program::struct_decl`] first (a construction bug otherwise, not a user-facing case).
     pub fn update_struct(&mut self, name: &Global, struct_decl: StructDecl) {
         assert!(
             self.struct_decls.contains_key(name),

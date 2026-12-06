@@ -18,7 +18,7 @@ pub use binding::{is_monad, monad_shape, numeral_default, region_flex};
 
 mod metavar;
 use metavar::*;
-pub use metavar::{reduces_to_false, trivially_inhabited, waits_as_reference};
+pub use metavar::{reduces_to_false, trivially_inhabited, true_qed, waits_as_reference};
 
 mod intrinsic;
 use intrinsic::*;
@@ -43,11 +43,11 @@ use {
     super::{Context, Error, Occurrence, check, check_is_sort, elaborate_derive, expect_as},
     curios_common::{Plicity, recurse},
     curios_core::{
-        ArgumentSite, Ascribed, Bound, Build, Entry, Extent, Func, FuncType, Global, Method, Sort,
-        Subterm, Term, Transient, Tuple, Universes, WrittenTuple, foreign_operands,
-        foreign_produced, former_spelling, instantiate_universes, method_spelling,
+        ArgumentSite, Bound, Build, Entry, Extent, Func, FuncType, Global, Subterm, Term, Tuple,
+        Universes, foreign_operands, foreign_produced, former_spelling, instantiate_universes,
+        method_spelling,
     },
-    curios_surface::intrinsic_former,
+    curios_surface::{Ascribed, Lowered, Method, Node, Transient, WrittenTuple, intrinsic_former},
     std::sync::Arc,
 };
 
@@ -106,7 +106,7 @@ impl Expectation {
     }
 }
 
-pub fn elaborate(context: &mut Context, term: &Term, mode: Mode) -> Result<(Term, Term), Error> {
+pub fn elaborate(context: &mut Context, term: &Lowered, mode: Mode) -> Result<(Term, Term), Error> {
     // Guarded by [`recurse`]: a child position is elaborated by descending into it, so the cycle `elaborate → elaborate_apply → check → elaborate` costs native frames per link of a right-nested argument spine. Nothing in the corpus produces a deep one — a string literal's proof is constant-size — but depth is a function of the input rather than of anything anyone wrote, and this is what makes that affordable rather than fatal.
     recurse(|| {
         // Route through the elaboration cache: ground, local-free subterms — which the lowerer emits as `Rc`-shared DAGs — elaborate once per distinct node instead of once per occurrence. Placing stays outside it, since extents are excluded from `Term` equality: occurrences differing only in extent share one un-stamped entry and restamp per occurrence.
@@ -135,7 +135,7 @@ pub fn elaborate(context: &mut Context, term: &Term, mode: Mode) -> Result<(Term
 fn elaborate_ascribed(
     context: &mut Context,
     ascribed: &Ascribed,
-    term: &Term,
+    term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     let (type_, _) = check_is_sort(context, &ascribed.type_)?;
@@ -150,8 +150,8 @@ fn elaborate_ascribed(
 /// Synthesize a lambda no expectation reached, for the term that awaits its type and has read its parts ([`Context::complete`](super::Context)): the infer walk with each unannotated domain admitted as a metavariable named after its binder, pinned by the body or by whatever the settled type later unifies with, rather than refused, and the body read with no expectation, as its annotations leave it. Only a completion may ask for it — while the expectation could still gain structure, committing the lambda's written shape would guess. Deliberately outside the elaboration cache: admitting the holes is a side effect, and a cached settle result under an `Infer` key would let a plain inference of the same lambda succeed where it must refuse. The extent restamp and checked-record mirror [`elaborate`]'s tail, so the settled node reaches the module exactly as an ordinarily elaborated one does.
 pub fn elaborate_func_settle(
     context: &mut Context,
-    func: &Func,
-    term: &Term,
+    func: &Func<Lowered>,
+    term: &Lowered,
 ) -> Result<(Term, Term), Error> {
     let (rebuilt, type_) =
         elaborate_func_infer(context, &func.telescope, &func.plicities(), Some(term))
@@ -166,7 +166,7 @@ pub fn elaborate_func_settle(
 
 fn elaborate_subterm(
     context: &mut Context,
-    term: &Term,
+    term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     // A checked node declared in another monad than the region's is lifted before it elaborates, as a `!` action is — a region's tail is the second place an embedding is written, and the same declared edge carries it.
@@ -191,16 +191,16 @@ fn elaborate_subterm(
 
     // Synthesizable nodes compute their type and hit the `expect` turnaround in `Check` mode; naturally-checked nodes (and the mode-propagating `Let`/`Rec`) consume `mode` directly and return early. Every arm returns the rebuilt term — binders re-closed, lambda domains solved.
     let (rebuilt, type_) = match &**term {
-        Subterm::Sort(Sort { level, .. }) => (
-            term.clone(),
-            Term::type_at(level.succ().map_err(Error::from)?),
+        Node::Core(Subterm::Sort(sort)) => (
+            Term::from(Subterm::Sort(sort.clone())),
+            Term::type_at(sort.level.succ().map_err(Error::from)?),
         ),
         // A host call, elaborated through the same walk an intrinsic is: each operand against what `foreign_operands` demands of it, and the result — unit, a bare value, or a named record, inside `Io` — read off the same row. The arity is an invariant of construction (the prelude builds the argument list from the same signature).
-        Subterm::Foreign(curios_core::Foreign {
+        Node::Core(Subterm::Foreign(curios_core::Foreign {
             function,
             declared,
             arguments: args,
-        }) => {
+        })) => {
             let syntax = context.syntax();
             let demands = foreign_operands(function, &syntax);
 
@@ -229,15 +229,17 @@ fn elaborate_subterm(
                 type_,
             )
         }
-        Subterm::Instance(instance) => {
+        Node::Core(Subterm::Instance(instance)) => {
             let type_ = context
                 .instantiate_declaration_at(&instance.name, &instance.universes, term.extent())?
-                .ok_or_else(|| context.unbound_variable(term.clone()))?;
-            (term.clone(), type_)
+                .ok_or_else(|| {
+                    context.unbound_variable(Term::from(Subterm::Instance(instance.clone())))
+                })?;
+            (Term::from(Subterm::Instance(instance.clone())), type_)
         }
-        Subterm::Transient(Transient::Name(name)) => {
+        Node::Transient(Transient::Name(name)) => {
             let Some((written, type_)) = reference(context, *name, term.extent())? else {
-                return Err(context.unbound_variable(term.clone()));
+                return Err(context.unbound_name(*name));
             };
             // The occurrence's extent moves onto what replaces it.
             let rebuilt = match term.extent() {
@@ -246,9 +248,9 @@ fn elaborate_subterm(
             };
             (rebuilt, type_)
         }
-        Subterm::Transient(Transient::Method(method)) => {
+        Node::Transient(Transient::Method(method)) => {
             let Some((form, type_)) = method_form(context, method, term.extent())? else {
-                return Err(context.unbound_variable(Term::written(method.concept)));
+                return Err(context.unbound_name(method.concept));
             };
             let rebuilt = match term.extent() {
                 Some(extent) => form.with_extent(extent),
@@ -256,60 +258,65 @@ fn elaborate_subterm(
             };
             (rebuilt, type_)
         }
-        Subterm::Intrinsic(intrinsic) => {
+        Node::Core(Subterm::Intrinsic(intrinsic)) => {
             return context.awaiting(|context| elaborate_intrinsic(context, term, intrinsic, mode));
         }
-        Subterm::Match(m) => return elaborate_match(context, m, term, mode),
-        Subterm::FuncType(ft) => elaborate_func_type(context, ft)?,
-        Subterm::Apply(apply) => {
+        Node::Core(Subterm::Match(m)) => return elaborate_match(context, m, term, mode),
+        Node::Core(Subterm::FuncType(ft)) => elaborate_func_type(context, ft)?,
+        Node::Core(Subterm::Apply(apply)) => {
             return context.awaiting(|context| elaborate_apply(context, apply, term, mode));
         }
-        Subterm::TupleType(tt) => elaborate_tuple_type(context, tt, term.extent())?,
-        Subterm::Proj(proj) => elaborate_proj(context, proj)?,
-        Subterm::Transient(Transient::Proj(proj)) => elaborate_written_proj(context, proj)?,
-        Subterm::Let(let_) => return elaborate_let(context, let_, mode),
-        Subterm::Rec(rec) => return elaborate_rec(context, rec, mode),
+        Node::Core(Subterm::TupleType(tt)) => elaborate_tuple_type(context, tt, term.extent())?,
+        Node::Core(Subterm::Proj(proj)) => elaborate_proj(context, proj)?,
+        Node::Transient(Transient::Proj(proj)) => elaborate_written_proj(context, proj)?,
+        Node::Core(Subterm::Let(let_)) => return elaborate_let(context, let_, mode),
+        Node::Core(Subterm::Rec(rec)) => return elaborate_rec(context, rec, mode),
         // A binder, which no instance is chosen for: only a declaration is generalized.
-        Subterm::Var(var) => match var.as_free().and_then(|free| context.assumption(free)) {
-            Some(type_) => (term.clone(), type_.clone()),
-            None => return Err(context.unbound_variable(term.clone())),
-        },
-        Subterm::Func(func) => return elaborate_func(context, func, term, mode),
-        Subterm::Tuple(Tuple { fields }) => {
+        Node::Core(Subterm::Var(var)) => {
+            let rebuilt = Term::from(Subterm::Var(var.clone()));
+            match var.as_free().and_then(|free| context.assumption(free)) {
+                Some(type_) => (rebuilt, type_.clone()),
+                None => return Err(context.unbound_variable(rebuilt)),
+            }
+        }
+        Node::Core(Subterm::Func(func)) => return elaborate_func(context, func, term, mode),
+        Node::Core(Subterm::Tuple(Tuple { fields })) => {
             return elaborate_tuple(context, fields, &[], term, mode);
         }
-        Subterm::Transient(Transient::Tuple(WrittenTuple { fields, names })) => {
+        Node::Transient(Transient::Tuple(WrittenTuple { fields, names })) => {
             return elaborate_tuple(context, fields, names, term, mode);
         }
-        Subterm::Transient(Transient::Infix(infix)) => {
+        Node::Transient(Transient::Infix(infix)) => {
             return context.awaiting(|context| elaborate_infix(context, infix, term, mode));
         }
-        Subterm::Transient(Transient::NumLit(num_lit)) => {
+        Node::Transient(Transient::NumLit(num_lit)) => {
             return elaborate_num_lit(context, num_lit, term, mode);
         }
-        Subterm::Transient(Transient::Bang(bang)) => {
+        Node::Transient(Transient::Bang(bang)) => {
             return elaborate_bang(context, bang, term, mode);
         }
-        Subterm::Transient(Transient::Derive) => return elaborate_derive(context, term, mode),
-        Subterm::Transient(Transient::Ascribed(ascribed)) => {
+        Node::Transient(Transient::Derive) => return elaborate_derive(context, term, mode),
+        Node::Transient(Transient::Ascribed(ascribed)) => {
             return elaborate_ascribed(context, ascribed, term, mode);
         }
-        Subterm::Transient(Transient::Matrix(matrix)) => {
+        Node::Transient(Transient::Matrix(matrix)) => {
             return elaborate_matrix(context, matrix, term, mode);
         }
-        Subterm::Transient(Transient::Hole(_) | Transient::Goal(_) | Transient::Sort(_)) => {
+        Node::Transient(Transient::Hole(_) | Transient::Goal(_) | Transient::Sort(_)) => {
             unreachable!(
                 "a hole, a goal or a sort lowering keyed is minted where its attempt opens, before elaboration reads it"
             )
         }
-        Subterm::Metavar(metavar) => return elaborate_metavar(context, metavar, term, mode),
-        Subterm::InductType(ut) => elaborate_induct_type(context, ut, term.extent())?,
-        Subterm::Variant(uc) => elaborate_variant(context, uc, term.extent())?,
-        Subterm::StructType(st) => elaborate_struct_type(context, st, term)?,
-        Subterm::Struct(s) => {
+        Node::Core(Subterm::Metavar(metavar)) => {
+            return elaborate_metavar(context, metavar, term, mode);
+        }
+        Node::Core(Subterm::InductType(ut)) => elaborate_induct_type(context, ut, term.extent())?,
+        Node::Core(Subterm::Variant(uc)) => elaborate_variant(context, uc, term.extent())?,
+        Node::Core(Subterm::StructType(st)) => elaborate_struct_type(context, st, term)?,
+        Node::Core(Subterm::Struct(s)) => {
             context.awaiting(|context| elaborate_struct(context, s, term, &mode))?
         }
-        Subterm::Transient(Transient::Struct(literal)) => {
+        Node::Transient(Transient::Struct(literal)) => {
             context.awaiting(|context| elaborate_written_struct(context, literal, term, &mode))?
         }
     };
@@ -325,23 +332,23 @@ fn elaborate_subterm(
 }
 
 /// An intrinsic type former written by its name and applied in full, every argument explicit, or a closed one written bare, as the node it is ([`intrinsic_former`]): what elaboration reads in its place. Read before it is elaborated, so its operands are checked against the node's own signature and no level of its name's instance is minted: `/sys/List/List.{c}(Nat)` stands at `Type c` where `ListType(Nat)` stands at its operand's level, and an instance minted and then dropped would leave its levels to close on nothing. `None` for any other term.
-fn written_intrinsic_former(sys: &str, term: &Term) -> Option<Term> {
+fn written_intrinsic_former(sys: &str, term: &Lowered) -> Option<Lowered> {
     let (head, operands) = match &**term {
-        Subterm::Transient(Transient::Name(name)) => (name, Vec::new()),
-        Subterm::Apply(apply)
+        Node::Transient(Transient::Name(name)) => (name, Vec::new()),
+        Node::Core(Subterm::Apply(apply))
             if apply
                 .arguments
                 .iter()
                 .all(|argument| argument.plicity == Plicity::Explicit) =>
         {
-            let Subterm::Transient(Transient::Name(name)) = &*apply.head else {
+            let Node::Transient(Transient::Name(name)) = &*apply.head else {
                 return None;
             };
             (name, apply.params().cloned().collect())
         }
         _ => return None,
     };
-    let node = Term::intrinsic(intrinsic_former(sys, head, &operands)?);
+    let node = Lowered::intrinsic(intrinsic_former(sys, head, &operands)?);
 
     Some(match term.extent() {
         Some(extent) => node.with_extent(extent),

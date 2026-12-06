@@ -17,6 +17,7 @@ use {
     },
     crate::PreparedText,
     curios_common::{Blob, Digest, Filed, Ordered, Persistent, Qualifier, Sorted, SourceName},
+    curios_surface::Lowered,
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashSet},
@@ -237,7 +238,7 @@ pub struct Lookup {
     pub path: Qualifier,
 }
 
-/// What a door answered of a name a declaration's lowering resolved through its scope, which is everything the lowering reads of the name: the declaration it names, or a concept's method — a binding of the namespace a concept declares, which lowers to the method and names no declaration of its own ([`curios_core::Term::method`]).
+/// What a door answered of a name a declaration's lowering resolved through its scope, which is everything the lowering reads of the name: the declaration it names, or a concept's method — a binding of the namespace a concept declares, which lowers to the method and names no declaration of its own ([`Lowered::method`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[curios_archive::archived]
 pub enum Found {
@@ -770,7 +771,7 @@ impl<'a> Baseline<'a> {
                     let written = rec
                         .exports()
                         .iter()
-                        .map(|definition| curios_core::Term::written(definition.name))
+                        .map(|definition| Lowered::written(definition.name))
                         .collect::<Vec<_>>();
                     FlatItem::Rec(
                         rec.opened(&written)
@@ -817,7 +818,7 @@ impl<'a> Baseline<'a> {
 }
 
 /// One definition of a kept item as the walk holds one it lowered: a witness under the next name of its module, as a lowering gives it before its signature is read.
-fn kept_let(definition: &curios_core::Definition, context: &Context) -> FlatLet {
+fn kept_let(definition: &curios_core::Definition<Lowered>, context: &Context) -> FlatLet {
     // A kept witness keeps the name the baseline gives it, which naming changes where its place or its key may have moved; it still takes its place among its module's, which a witness lowered after it counts.
     if matches!(definition.kind, curios_core::DefinitionKind::Witness) {
         context.fresh_witness();
@@ -834,7 +835,11 @@ fn kept_let(definition: &curios_core::Definition, context: &Context) -> FlatLet 
 }
 
 /// Take the entry `entry` the baseline lowered under `name` into `lowered`'s registries.
-fn keep_entry(name: curios_core::Global, entry: &curios_core::Nominal, lowered: &mut Lowering) {
+fn keep_entry(
+    name: curios_core::Global,
+    entry: &curios_core::Nominal<Lowered>,
+    lowered: &mut Lowering,
+) {
     match entry {
         curios_core::Nominal::Inductive(declaration) => {
             lowered.induct_decls.insert(name, declaration.clone());

@@ -39,14 +39,6 @@ impl<'a> Predecessors<'a> {
         self.units.iter().filter_map(|unit| unit.text()).collect()
     }
 
-    /// The lowered module of each predecessor written as a program: the items its sources declare, in the order they declare them, which is the order a test program runs its tests in.
-    pub fn lowered(&self) -> Vec<&'a Definitions> {
-        self.units
-            .iter()
-            .filter_map(|unit| unit.text().map(PreparedText::core))
-            .collect()
-    }
-
     /// The elaborated module of each predecessor, for the certifier's environment and for a report that spells a predecessor's name.
     pub fn cores(&self) -> Vec<&'a Definitions> {
         self.units.iter().map(|unit| unit.core()).collect()

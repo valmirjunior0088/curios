@@ -60,13 +60,133 @@ mod tuple;
 use tuple::*;
 
 use {
-    crate::Rendered,
-    curios_core::{Subterm, Term},
+    crate::{IntrinsicOperand, Lowered, Node, Rendered, Transient, embed},
+    curios_core::{Build, Free, Sharing, Subterm, Term},
 };
 
-/// `term` as the shown tree a print lays out under `frame`, with no bound on its descent: [`sub`] is the guarded door every child goes through.
-pub fn core_written<D: Rendered>(term: Term, frame: Frame<'_, D>) -> crate::Term<D> {
-    match Term::unwrap_or_clone(term) {
+/// A term a print writes: Core's, or the lowered one. One writer writes both, each node by the form of its shape, so a Core term is written as the term it is, no copy made of it, and a lowered term beside it, a form only lowering writes where the tree written is a shown one.
+pub trait Printable: Build + IntrinsicOperand {
+    /// The node taken out of its handle where no other occurrence holds it, and copied otherwise: one of Core's shapes over the term, or, of a lowered term alone, the form only lowering writes that it is.
+    fn into_shape(self) -> Result<Subterm<Self>, Transient>;
+
+    /// The node's identity: one for every occurrence of one node, and for no other node while this term lives.
+    fn identity(&self) -> usize;
+
+    /// How many distinct nodes the term's graph holds.
+    fn distinct_nodes(&self) -> usize;
+
+    /// Whether the node holds a child term.
+    fn has_children(&self) -> bool;
+
+    /// Whether `name` occurs free in the term.
+    fn mentions_free(&self, name: &Free) -> bool;
+
+    /// The identity of the node `sharing` holds equal to this one, this one where it held none: how a whole write knows a node it met before, a child a binder's opening copied being the node it copies. A lowered term is written whole nowhere, and is known by its own node.
+    fn canonical(&self, sharing: &Sharing) -> usize;
+
+    /// Whether the term is a hole lowering wrote, which a lowered term alone is: a place left to elaboration, as an unsolved metavariable is one in either term.
+    fn is_lowered_hole(&self) -> bool;
+
+    /// This term as a lowered one: what the translation to a program's tree reads.
+    fn lowered(&self) -> Lowered;
+
+    /// The Core term `term` as this term.
+    fn of_core(term: &Term) -> Self;
+}
+
+impl Printable for Term {
+    fn into_shape(self) -> Result<Subterm<Term>, Transient> {
+        Ok(Term::unwrap_or_clone(self))
+    }
+
+    fn identity(&self) -> usize {
+        Term::identity(self)
+    }
+
+    fn distinct_nodes(&self) -> usize {
+        Term::distinct_nodes(self)
+    }
+
+    fn has_children(&self) -> bool {
+        self.as_ref().any_child_term(&mut |_| true)
+    }
+
+    fn mentions_free(&self, name: &Free) -> bool {
+        Term::mentions_free(self, name)
+    }
+
+    fn canonical(&self, sharing: &Sharing) -> usize {
+        sharing.share(self).identity()
+    }
+
+    fn is_lowered_hole(&self) -> bool {
+        false
+    }
+
+    fn lowered(&self) -> Lowered {
+        embed(self)
+    }
+
+    fn of_core(term: &Term) -> Self {
+        term.clone()
+    }
+}
+
+impl Printable for Lowered {
+    fn into_shape(self) -> Result<Subterm<Lowered>, Transient> {
+        match self.into_node() {
+            Node::Core(subterm) => Ok(subterm),
+            Node::Transient(transient) => Err(transient),
+        }
+    }
+
+    fn identity(&self) -> usize {
+        Lowered::identity(self)
+    }
+
+    fn distinct_nodes(&self) -> usize {
+        Lowered::distinct_nodes(self)
+    }
+
+    fn has_children(&self) -> bool {
+        self.any_child_term(&mut |_| true)
+    }
+
+    fn mentions_free(&self, name: &Free) -> bool {
+        Lowered::mentions_free(self, name)
+    }
+
+    fn canonical(&self, _: &Sharing) -> usize {
+        Lowered::identity(self)
+    }
+
+    fn is_lowered_hole(&self) -> bool {
+        matches!(&**self, Node::Transient(Transient::Hole(_)))
+    }
+
+    fn lowered(&self) -> Lowered {
+        self.clone()
+    }
+
+    fn of_core(term: &Term) -> Self {
+        embed(term)
+    }
+}
+
+/// `term` as the tree a print lays out under `frame`, with no bound on its descent: [`sub`] is the guarded door every child goes through.
+pub fn core_written<T: Printable, D: Rendered>(term: T, frame: Frame<'_, D>) -> crate::Term<D> {
+    match term.into_shape() {
+        Ok(subterm) => shape_written(subterm, frame),
+        Err(transient) => transient_written(transient, frame),
+    }
+}
+
+/// One of Core's shapes, over the term a print writes, as the tree its form is.
+pub fn shape_written<T: Printable, D: Rendered>(
+    subterm: Subterm<T>,
+    frame: Frame<'_, D>,
+) -> crate::Term<D> {
+    match subterm {
         Subterm::Sort(sort) => sort_written(sort, frame),
         Subterm::Intrinsic(intrinsic) => intrinsic_written(intrinsic, frame),
         Subterm::Foreign(foreign) => foreign_written(foreign, frame),
@@ -86,6 +206,5 @@ pub fn core_written<D: Rendered>(term: Term, frame: Frame<'_, D>) -> crate::Term
         Subterm::Instance(instance) => instance_written(instance, frame),
         Subterm::Var(var) => var_written(var, frame),
         Subterm::Metavar(metavar) => metavar_written(metavar, frame),
-        Subterm::Transient(transient) => transient_written(transient, frame),
     }
 }

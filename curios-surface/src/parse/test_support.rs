@@ -5,7 +5,6 @@
 use {
     crate::*,
     curios_common::{Sign, Source},
-    curios_core::Numeral,
     curios_num::Integer,
 };
 
