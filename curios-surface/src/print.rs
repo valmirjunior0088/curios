@@ -23,7 +23,7 @@ use {
         StructLitEntry, StructMatchPattern, StructPattern, Subterm, Term, TopCase, TopConcept,
         TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse, TopWitness,
         Tuple, TupleField, TuplePattern, TupleType, TupleTypeParam, UseGroup, VariantPattern,
-        WitnessField, blank_written, intrinsic_form, intrinsic_path,
+        WitnessField, intrinsic_form, intrinsic_path,
     },
     crate::{
         ELIDED, Entrypoint, FlatMatch, Module, Writer, level_parts_text, op_precedence,
@@ -1010,29 +1010,21 @@ impl<D: Layout> TreePrinter<D> {
         flat([print_plicity(argument.plicity), self.term(argument.term)])
     }
 
-    /// One Π-binder, as in a function type: `@?label : type` (the label optional).
+    /// One Π-binder, as in a function type: its mark, then the member as it is written.
     fn func_type_param(self, param: FuncTypeParam<D>) -> Printer {
-        let blank = blank_written::<D>(param.plicity, &param.core);
-        self.telescope_member(param, blank)
-    }
-
-    /// One Π-binder under its mark, `_` in the place of a name nothing reads where `blank` says.
-    fn telescope_member(self, param: FuncTypeParam<D>, blank: bool) -> Printer {
         flat([
             print_plicity(param.plicity),
-            self.member(param.core, param.label, blank, param.type_),
+            self.member(param.binder, param.type_),
         ])
     }
 
-    /// A member's word and its type, `label: type`: its word under what Curios/Core's decorator states of its binder, `_` in its place where `blank` says a member nothing names is written so, and the type alone otherwise.
-    fn member(self, core: D::Fields, label: Option<Label>, blank: bool, type_: Term<D>) -> Printer {
+    /// A member as it is written: what stands in its name's place and its type, `label: type` or `_: type`, or its type alone.
+    fn member(self, binder: Option<Slot<D>>, type_: Term<D>) -> Printer {
         let typed = self.term(type_);
-        let word = match (label, blank) {
-            (Some(label), _) => label.to_string(),
-            (None, true) => "_".to_string(),
-            (None, false) => return typed,
-        };
-        flat([D::bound(self, core, pure(word)), pure(": "), typed])
+        match binder {
+            Some(slot) => flat([self.slot(slot), pure(": "), typed]),
+            None => typed,
+        }
     }
 
     /// One member of a definition telescope (`let`, `satisfy`): its mark, then the binder with its type, or a premise's type alone.
@@ -1097,10 +1089,9 @@ impl<D: Layout> TreePrinter<D> {
         flat([print_plicity(plicity), bound])
     }
 
-    /// One entry of a family's index telescope: `label : type`, its word under what Curios/Core's decorator states of its binder, or the type alone.
-    fn index(self, (core, label, ty): InductIndex<D>) -> Printer {
-        let blank = blank_written::<D>(Plicity::Explicit, &core);
-        self.member(core, label, blank, ty)
+    /// One entry of a family's index telescope, as it is written: `label : type`, `_ : type`, or the type alone.
+    fn index(self, (binder, ty): InductIndex<D>) -> Printer {
+        self.member(binder, ty)
     }
 
     /// A Σ-type / struct field: positional, `label : type`, or the signature sugar `label(params) -> type` re-sugared from the retained parameter list.
@@ -1119,10 +1110,20 @@ impl<D: Layout> TreePrinter<D> {
                 pure(" -> "),
                 self.term(param.type_),
             ]),
-            (label, _) => {
-                let blank = blank_written::<D>(Plicity::Explicit, &param.core);
-                self.member(param.core, label, blank, param.type_)
-            }
+            (Some(label), None) => flat([
+                D::bound(self, param.core, pure(label.to_string())),
+                pure(": "),
+                self.term(param.type_),
+            ]),
+            // What Curios/Core's decorator states of an unlabelled field's binder stands before a word, which `_` is there and nowhere else, as the parser reads it.
+            (None, _) => match param.core == D::Fields::default() {
+                true => self.term(param.type_),
+                false => flat([
+                    D::bound(self, param.core, pure("_")),
+                    pure(": "),
+                    self.term(param.type_),
+                ]),
+            },
         }
     }
 
@@ -1628,10 +1629,9 @@ impl<D: Layout> TreePrinter<D> {
         let items = payload
             .into_iter()
             .map(|param| {
-                let blank = blank_written::<D>(param.plicity, &param.core);
                 flat([
                     print_plicity(param.plicity),
-                    self.member(param.core, param.label, blank, param.type_),
+                    self.member(param.binder, param.type_),
                 ])
             })
             .collect();
@@ -1672,15 +1672,10 @@ impl<D: Layout> TreePrinter<D> {
             return pure("");
         }
 
-        // A declaration's head names its plain and `@` parameters, so `_` holds the place of a name nothing reads under either mark.
         group(telescope(
             params
                 .into_iter()
-                .map(|param| {
-                    let blank = param.plicity != Plicity::Witness
-                        || blank_written::<D>(param.plicity, &param.core);
-                    self.telescope_member(param, blank)
-                })
+                .map(|param| self.func_type_param(param))
                 .collect(),
         ))
     }

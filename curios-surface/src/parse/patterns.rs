@@ -36,10 +36,9 @@ pub fn parse_func_type_param<'a, D: Grammar>(
                     .boxed(),
             };
             member.map(move |read| {
-                read.map(|(core, label, type_)| FuncTypeParam {
+                read.map(|(binder, type_)| FuncTypeParam {
                     plicity,
-                    core,
-                    label,
+                    binder,
                     type_,
                 })
             })

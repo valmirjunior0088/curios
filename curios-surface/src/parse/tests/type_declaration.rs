@@ -210,7 +210,7 @@ fn function_field_sugar_in_types() {
     assert_eq!(fields[0].label.as_deref(), Some("len"));
     let params = fields[0].func_params.as_ref().unwrap();
     assert_eq!(params.len(), 1);
-    assert_eq!(params[0].label.as_deref(), Some("s"));
+    assert_eq!(params[0].label().map(|label| label.as_str()), Some("s"));
     assert!(matches!(fields[0].type_.as_subterm(), Subterm::Name(_)));
     assert!(matches!(
         fields[0].desugared_type().as_subterm(),

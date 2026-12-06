@@ -201,7 +201,7 @@ fn an_intrinsic_reads_its_variant_and_operands() {
 fn a_witness_binder_takes_its_word_in_core_text_alone() {
     match core("(use d: Show(A)) -> P(d)").as_subterm() {
         Subterm::FuncType(FuncType { params, .. }) => {
-            assert_eq!(params[0].label.as_deref(), Some("d"))
+            assert_eq!(params[0].label().map(|label| label.as_str()), Some("d"))
         }
         other => panic!("expected a function type, got {other:?}"),
     }

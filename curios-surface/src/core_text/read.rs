@@ -304,6 +304,17 @@ impl<'t> LabelRead<'t> {
             Slot::Wildcard(blank) => Self::blank(blank),
         }
     }
+
+    /// A member's binder: the binder or `_` written before its `:`, or no word under no decorator where the member is written as its type alone, which stands at `span`.
+    pub fn member(
+        binder: Option<&'t Slot<CoreText>>,
+        span: Option<&'t Span>,
+    ) -> Result<Self, ReadError> {
+        match binder {
+            Some(slot) => Self::slot(slot),
+            None => Self::of(&[], None, span),
+        }
+    }
 }
 
 /// Whether each of `labels` binds a proof, where one of them states that it does: what a node read over them states of its binders, which Core's own closing leaves unstated.

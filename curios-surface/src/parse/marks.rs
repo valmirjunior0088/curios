@@ -5,8 +5,8 @@
 //! **A refused form is read, held, and raised once the site is known.** `(@A, use Show(A), x)` opens a function type and a lambda alike, and only the arrow after it says which, so neither grammar may refuse a member where it stands: whichever is tried first would commit a refusal of a program that is valid as the other. A member parser therefore answers with a [`Read`] — the member, or the report [`refused`] builds over the text the form covers — and the site hands its list to [`members`] past the token that discriminates it. A site nothing else can be read as — a declaration's parameters, a payload, a field, a constructor pattern — raises where the mark stands.
 
 use {
-    super::{Grammar, parse_bound_word, parse_identifier, parse_keyword, parse_literal},
-    crate::{Label, Term, parse_term},
+    super::{Grammar, parse_bound_word, parse_identifier, parse_keyword, parse_literal, slot_of},
+    crate::{Slot, Term, parse_term},
     curios_common::{Keyword, Plicity},
     curios_parse::{
         Mark, Parsed, Parser, ParserError, ParserState, commit, fail, look_ahead, pure, raise,
@@ -202,43 +202,43 @@ pub fn parse_premise<'a, D: Grammar>(start: Mark) -> impl Parser<'a, Read<Term<D
 /// What follows `use` where the site declares and its binder may be read by a later member: in Curios/Core the word it binds, under what its decorator states of the binder, and its type, `use d: Show(A)`, or its type alone; in a program its type alone, as [`parse_premise`] reads it.
 pub fn parse_named_premise<'a, D: Grammar>(
     start: Mark,
-) -> impl Parser<'a, Read<(D::Fields, Option<Label>, Term<D>)>> {
+) -> impl Parser<'a, Read<(Option<Slot<D>>, Term<D>)>> {
     move |state: ParserState<'a>| {
-        let premise = parse_premise::<D>(start.clone())
-            .map(|read| read.map(|type_| (D::Fields::default(), None, type_)));
+        let premise = parse_premise::<D>(start.clone()).map(|read| read.map(|type_| (None, type_)));
         match D::NAMES_WITNESSES {
-            true => parse_named_member.map(Ok).or(premise).parse(state),
+            true => parse_named_member
+                .map(|(slot, type_)| Ok((Some(slot), type_)))
+                .or(premise)
+                .parse(state),
             false => premise.parse(state),
         }
     }
 }
 
-/// A plain or `@` member where the site declares and a name is optional: `label: type`, its word under what Curios/Core's decorator states of its binder, or the type alone. A hidden member is written under its name, so one written as its type alone is read and its report held, the list being a lambda's as readily until its arrow. A decorator no word follows is a decorated type's, read as one.
+/// A plain or `@` member where the site declares and a name is optional: `word: type`, as [`parse_named_member`] reads it, or the type alone. A hidden member is written under its name, so one written as its type alone is read and its report held, the list being a lambda's as readily until its arrow. A decorator no word follows is a decorated type's, read as one.
 pub fn parse_declared_member<'a, D: Grammar>(
     start: Mark,
     plicity: Plicity,
-) -> impl Parser<'a, Read<(D::Fields, Option<Label>, Term<D>)>> {
+) -> impl Parser<'a, Read<(Option<Slot<D>>, Term<D>)>> {
     move |state: ParserState<'a>| {
         parse_named_member
-            .map(Ok)
+            .map(|(slot, type_)| Ok((Some(slot), type_)))
             .or(parse_term::<D>.flat_map(move |type_| match plicity {
                 Plicity::Implicit => refused(&start, IMPLICIT_MEMBER_IS_NAMED).boxed(),
-                Plicity::Explicit | Plicity::Witness => {
-                    pure(Ok((D::Fields::default(), None, type_))).boxed()
-                }
+                Plicity::Explicit | Plicity::Witness => pure(Ok((None, type_))).boxed(),
             }))
             .parse(state)
     }
 }
 
-/// A member written with a word before its colon, `label: type`, under what Curios/Core's decorator states of its binder, where its site would read its type alone as well: `_` in the word's place names nothing.
-fn parse_named_member<'a, D: Grammar>(
+/// A member written with a word before its colon, `word: type`: the name its binder takes, or `_` where nothing reads one, under what Curios/Core's decorator states of the binder.
+pub fn parse_named_member<'a, D: Grammar>(
     state: ParserState<'a>,
-) -> Parsed<'a, (D::Fields, Option<Label>, Term<D>)> {
+) -> Parsed<'a, (Slot<D>, Term<D>)> {
     D::parse_fields
         .and(parse_bound_word)
         .and(parse_term::<D>)
-        .map(|((core, label), type_)| (core, label, type_))
+        .map(|((core, word), type_)| (slot_of(core, word), type_))
         .parse(state)
 }
 

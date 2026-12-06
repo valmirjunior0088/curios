@@ -625,7 +625,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         let binders = self.mint_placed(
             params
                 .iter()
-                .map(|param| telescope_label(param.plicity, param.label.as_ref())),
+                .map(|param| telescope_label(param.plicity, param.label())),
             curios_core::Binds::Parameter,
         );
         self.func_type_over(params, &binders, output)

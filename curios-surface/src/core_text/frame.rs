@@ -4,7 +4,7 @@ use {
     crate::{
         Blank, CoreForm, CoreValue, Decorated, DecoratorField, ELIDED_LITERAL_CHARACTERS,
         FuncParam, FuncTypeParam, Literal, Minting, Name, Occurrence, Operand, Pattern,
-        ProofLiteral, Radix, Rendered, Shown, Slot, Spelling, StrLit, core_written,
+        ProofLiteral, Radix, Rendered, Shown, Slot, Spelling, StrLit, core_written, member_binder,
     },
     curios_common::{Plicity, Qualifier, is_identifier_char, recurse},
     curios_core::{
@@ -418,17 +418,15 @@ pub fn parameter_types<D: Rendered>(
     let slot = params.len();
     params.push(FuncTypeParam {
         plicity,
-        core,
-        label: None,
+        binder: None,
         type_: typed,
     });
     cursor.advance(Term::free_var(&label));
 
     let output = parameter_types(cursor, plicities, frame, params);
 
-    if named {
-        params[slot].label = Some(frame.spelling.label(&label).into());
-    }
+    let word = named.then(|| frame.spelling.label(&label).into());
+    params[slot].binder = member_binder(plicity, core, word);
     output
 }
 

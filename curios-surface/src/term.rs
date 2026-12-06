@@ -107,20 +107,30 @@ impl FromStr for Term {
     }
 }
 
-/// One Π-binder as written: its mark, an optional binder name, and the domain type. A `use` member is the type alone — the parser never writes a name beside the witness mark — a plain member is named or not, `n: Nat`, `Nat`, and an `@` member is written under its name, `@n: Nat`, or under `_` where nothing names it, `@_: Holds(0 < n)`.
+/// One Π-binder as written: its mark, what stands in the place of its name, and the domain type. A plain member is its type alone, `Nat`, or written under a name, `n: Nat`; an `@` member is written under its name, `@n: Nat`; `_` holds the place of a name nothing reads, `_: Nat`, `@_: Holds(0 < n)`; and a `use` member is the type alone in a program, where the parser never writes a name beside the witness mark.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FuncTypeParam<D: Dialect = Program> {
     pub plicity: Plicity,
-    /// What the decorator before the binder's word states of the label Core keeps for it: Curios/Core's, and nothing in a program. Written only before a word, so a member with none states nothing here.
-    pub core: D::Fields,
-    /// The binder's word, carrying the span of the word alone, so the binder is answered where it is written; `None` where nothing names the member, whether it is written `_` or as its type alone.
-    pub label: Option<Label>,
+    /// What stands before the member's `:`: the word naming its binder, or `_` where nothing reads one, each under what Curios/Core's decorator states of the label Core keeps for the binder, and nothing in a program; `None` where the member is written as its type alone.
+    pub binder: Option<Slot<D>>,
     pub type_: Term<D>,
 }
 
-/// Whether a member nothing names is written `_: type` where its site would read the type alone: under `@`, which a name follows, and under a decorator, which stands before a word. The printer writes it here alone and the type alone anywhere else; a site that names every member, a declaration's head, writes `_` under any mark a name follows.
-pub fn blank_written<D: Dialect>(plicity: Plicity, core: &D::Fields) -> bool {
-    plicity == Plicity::Implicit || *core != D::Fields::default()
+impl<D: Dialect> FuncTypeParam<D> {
+    /// The name this member binds, where it is written under one.
+    pub fn label(&self) -> Option<&Label> {
+        self.binder.as_ref().and_then(Slot::label)
+    }
+}
+
+/// What a member Core holds is written under, where its site reads its type alone as well: its name where it has one; `_` where it has none and a word is written all the same, after `@`, which a name follows, and under a decorator, which stands before a word; and nothing, the member being its type alone, otherwise.
+pub fn member_binder<D: Dialect>(
+    plicity: Plicity,
+    core: D::Fields,
+    label: Option<Label>,
+) -> Option<Slot<D>> {
+    let worded = label.is_some() || plicity == Plicity::Implicit || core != D::Fields::default();
+    worded.then(|| Slot::of(core, label))
 }
 
 /// One Σ-type / struct-declaration field as written: an optional label and the field type. Shared by tuple types and `struct` declarations (the `TopStruct` fields reuse this grammar).
@@ -353,6 +363,22 @@ impl<D: Dialect> Slot<D> {
         match label {
             Some(label) => Slot::Binder(Binder { core, label }),
             None => Slot::Wildcard(Blank { core, span: None }),
+        }
+    }
+
+    /// The name this slot binds, or none where it is `_`.
+    pub fn label(&self) -> Option<&Label> {
+        match self {
+            Slot::Binder(binder) => Some(&binder.label),
+            Slot::Wildcard(_) => None,
+        }
+    }
+
+    /// What Curios/Core's decorator states of the label Core keeps for the binder this slot stands at, and the name it binds, or none where it is `_`.
+    pub fn into_parts(self) -> (D::Fields, Option<Label>) {
+        match self {
+            Slot::Binder(binder) => (binder.core, Some(binder.label)),
+            Slot::Wildcard(blank) => (blank.core, None),
         }
     }
 }
@@ -727,27 +753,24 @@ pub struct LambdaSignature<D: Dialect = Program> {
     pub body: Term<D>,
 }
 
-/// The function-definition sugar's telescope as the parameters of the Π-type it declares. A plain-name parameter names its Π-binder, so a later domain or the output may depend on it. `_` names nothing, a compound pattern has no single name to give the binder and a premise has none at all, so each lowers anonymously (`None`) — already a fully legal Π-binder shape (e.g. an unlabeled `(T) -> R` parameter). Shared by a `let`'s signature and a `test`'s, which is the same sugar with its output fixed.
+/// What a parameter's pattern writes in the place of its Π-binder's name: the binder or `_` it is, and nothing where it takes its argument apart.
+fn pattern_slot(pattern: &Pattern) -> Option<Slot> {
+    match pattern {
+        Pattern::Binder(binder) => Some(Slot::Binder(binder.clone())),
+        Pattern::Wildcard(blank) => Some(Slot::Wildcard(blank.clone())),
+        Pattern::Tuple(_) | Pattern::Struct { .. } | Pattern::Variant { .. } => None,
+    }
+}
+
+/// The function-definition sugar's telescope as the parameters of the Π-type it declares. A plain-name parameter names its Π-binder, so a later domain or the output may depend on it, and `_` holds the place of its name there as here. A compound pattern has no single name to give the binder and a premise has none at all, so each is its type alone — already a fully legal Π-binder shape (e.g. an unlabeled `(T) -> R` parameter). Shared by a `let`'s signature and a `test`'s, which is the same sugar with its output fixed.
 pub fn func_sugar_type_params(params: &[FuncSugarParam]) -> Vec<FuncTypeParam> {
     params
         .iter()
         .map(|param| FuncTypeParam {
             plicity: param.plicity(),
-            core: (),
-            label: match param {
-                FuncSugarParam::Bound {
-                    binder: Pattern::Binder(binder),
-                    ..
-                } => Some(binder.label.clone()),
-                FuncSugarParam::Bound {
-                    binder:
-                        Pattern::Wildcard(_)
-                        | Pattern::Tuple(_)
-                        | Pattern::Struct { .. }
-                        | Pattern::Variant { .. },
-                    ..
-                }
-                | FuncSugarParam::Premise(_) => None,
+            binder: match param {
+                FuncSugarParam::Bound { binder, .. } => pattern_slot(binder),
+                FuncSugarParam::Premise(_) => None,
             },
             type_: param.type_().clone(),
         })
@@ -805,14 +828,7 @@ impl LetSignature {
                     .iter()
                     .map(|param| FuncTypeParam {
                         plicity: param.plicity,
-                        core: (),
-                        label: match &param.pattern {
-                            Pattern::Binder(binder) => Some(binder.label.clone()),
-                            Pattern::Wildcard(_)
-                            | Pattern::Tuple(_)
-                            | Pattern::Struct { .. }
-                            | Pattern::Variant { .. } => None,
-                        },
+                        binder: pattern_slot(&param.pattern),
                         type_: param
                             .annotation
                             .clone()

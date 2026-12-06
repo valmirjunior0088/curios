@@ -12,7 +12,7 @@ use {
     },
     crate::{
         CasePayloadParam, CoreHead, CoreText, DecoratorField, Frame, FuncTypeParam, Rendered,
-        Shown, TopCase, TopConcept, TopInduct, TopStruct, WordAt, sub,
+        Shown, Slot, TopCase, TopConcept, TopInduct, TopStruct, WordAt, member_binder, sub,
     },
     curios_common::{Plicity, Qualifier},
     curios_core::{
@@ -49,12 +49,15 @@ impl DeclaredBinder {
         (self.named || read).then(|| frame.spelling.label(&self.label).into())
     }
 
-    /// This binder under its mark: by its word where it has a hint or `read` says something reads it, and with no name otherwise.
+    /// This binder under its mark, as a declaration's head writes it: by its word where it has a hint or `read` says something reads it, and under `_` otherwise, a head naming each plain and `@` parameter; a premise nothing names is its type alone.
     pub fn written<D: Rendered>(&self, read: bool, frame: Frame<'_, D>) -> FuncTypeParam<D> {
+        let (core, word) = (self.core(frame), self.word(read, frame));
         FuncTypeParam {
             plicity: self.mark,
-            core: self.core(frame),
-            label: self.word(read, frame),
+            binder: match self.mark {
+                Plicity::Witness => member_binder(self.mark, core, word),
+                Plicity::Explicit | Plicity::Implicit => Some(Slot::of(core, word)),
+            },
             type_: sub(self.type_.clone(), frame),
         }
     }
@@ -146,8 +149,7 @@ pub fn family_declared<D: Rendered>(
         .iter()
         .map(|index| {
             (
-                index.core(frame),
-                index.word(false, frame),
+                member_binder(index.mark, index.core(frame), index.word(false, frame)),
                 sub(index.type_.clone(), frame),
             )
         })
@@ -201,8 +203,7 @@ fn case_written<D: Rendered>(
         .iter()
         .map(|binder| CasePayloadParam {
             plicity: binder.mark,
-            core: binder.core(frame),
-            label: binder.word(false, frame),
+            binder: member_binder(binder.mark, binder.core(frame), binder.word(false, frame)),
             type_: sub(binder.type_.clone(), frame),
         })
         .collect();
@@ -382,8 +383,8 @@ pub fn family_entry_read(
     let indices = family
         .indices
         .iter()
-        .map(|(core, label, type_)| {
-            let label = LabelRead::of(core, label.as_deref(), type_.span())?;
+        .map(|(binder, type_)| {
+            let label = LabelRead::member(binder.as_ref(), type_.span())?;
             Ok((Plicity::Explicit, label, type_))
         })
         .collect::<Result<Vec<TelescopeEntry<'_>>, ReadError>>()?;
@@ -440,7 +441,7 @@ fn case_read(
         .payload
         .iter()
         .map(|param| {
-            let label = LabelRead::of(&param.core, param.label.as_deref(), param.type_.span())?;
+            let label = LabelRead::member(param.binder.as_ref(), param.type_.span())?;
             Ok((param.plicity, label, &param.type_))
         })
         .collect::<Result<Vec<TelescopeEntry<'_>>, ReadError>>()?;

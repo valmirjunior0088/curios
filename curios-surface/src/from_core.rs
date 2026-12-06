@@ -19,7 +19,7 @@ use {
         LetGroup, LetSignature, ListEntry, Literal, Match, MatchPattern, MatchPatternField,
         MatrixArm, Name, NatLiteral, Nested, NumLit, Pattern, Program, Proj, ProofLiteral, Radix,
         Slot, StrLit, StructLit, StructLitEntry, StructMatchPattern, Subterm, Term, Tuple,
-        TupleField, TupleType, TupleTypeParam, WordAt,
+        TupleField, TupleType, TupleTypeParam, WordAt, member_binder,
     },
     curios_common::{InfixOp, Plicity, Qualifier, recurse},
     curios_core::{Bound, Build},
@@ -858,8 +858,7 @@ fn parameter_types(
 
     params[slot] = Some(FuncTypeParam {
         plicity,
-        core: (),
-        label: named.then(|| frame.word(&label).into()),
+        binder: member_binder(plicity, (), named.then(|| frame.word(&label).into())),
         type_: written,
     });
     Some(output)

@@ -143,7 +143,7 @@ pub fn function_read(
 pub fn parameter_entry(
     param: &crate::FuncTypeParam<CoreText>,
 ) -> Result<TelescopeEntry<'_>, ReadError> {
-    let label = LabelRead::of(&param.core, param.label.as_deref(), param.type_.span())?;
+    let label = LabelRead::member(param.binder.as_ref(), param.type_.span())?;
 
     Ok((param.plicity, label, &param.type_))
 }

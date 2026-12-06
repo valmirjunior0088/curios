@@ -1,7 +1,7 @@
 use {
     super::{
         Argument, CoreFile, Dialect, FuncParam, FuncSugarParam, FuncTypeParam, ITEM_HEADS,
-        Intrinsic, Label, LetSignature, Name, Program, Subterm, Term, Tuple, TupleType,
+        Intrinsic, Label, LetSignature, Name, Program, Slot, Subterm, Term, Tuple, TupleType,
         TupleTypeParam, WordAt, WrittenIn, parse_body, parse_file_head, parse_optional_term,
         parse_program_end, parse_top_item, signature_type,
     },
@@ -135,15 +135,20 @@ pub struct TopForeign<D: Dialect = Program> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CasePayloadParam<D: Dialect = Program> {
     pub plicity: Plicity,
-    /// What the decorator before the binder's word states of the label Core keeps for it, as [`FuncTypeParam::core`](crate::FuncTypeParam) does: Curios/Core's, and nothing in a program.
-    pub core: D::Fields,
-    /// The binder's word, carrying the span of the word alone, as [`FuncTypeParam::label`](crate::FuncTypeParam) does.
-    pub label: Option<Label>,
+    /// What stands before the member's `:`, as [`FuncTypeParam::binder`](crate::FuncTypeParam) does, or `None` where the member is written as its type alone.
+    pub binder: Option<Slot<D>>,
     pub type_: Term<D>,
 }
 
-/// One entry of an `induct` head's index telescope: what the decorator before its word states of the label Core keeps for its binder (Curios/Core's, and nothing in a program, as [`FuncTypeParam::core`](crate::FuncTypeParam) is), its word where it has one, carrying the span of the word alone, and its type.
-pub type InductIndex<D = Program> = (<D as Dialect>::Fields, Option<Label>, Term<D>);
+impl<D: Dialect> CasePayloadParam<D> {
+    /// The name this member binds, where it is written under one.
+    pub fn label(&self) -> Option<&Label> {
+        self.binder.as_ref().and_then(Slot::label)
+    }
+}
+
+/// One entry of an `induct` head's index telescope: what stands before its `:`, as [`FuncTypeParam::binder`](crate::FuncTypeParam) does, or `None` where the entry is its type alone, and its type.
+pub type InductIndex<D = Program> = (Option<Slot<D>>, Term<D>);
 
 /// One value constructor of an `induct` declaration: a tag label, its payload telescope (see [`CasePayloadParam`]), and — for an indexed family — the `target` pinning which indices this constructor produces.
 #[derive(Debug, Clone, PartialEq)]
@@ -207,7 +212,7 @@ pub struct ConceptField<D: Dialect = Program> {
     pub doc: Option<Doc>,
     /// Plain for a method, `use` for a superclass edge, which is the field telescope's witness member.
     pub plicity: Plicity,
-    /// What the decorator before the field's word states of the label Core keeps for its binder, as [`FuncTypeParam::core`](crate::FuncTypeParam) does: Curios/Core's, and nothing in a program.
+    /// What the decorator before the field's word states of the label Core keeps for its binder, as a member's [`Slot`] holds it: Curios/Core's, and nothing in a program.
     pub core: D::Fields,
     /// The method's name, carrying the span of the word alone, as [`TopCase::label`] does and for the same reasons — a field is reached as a path segment (`Show/show`). A superclass edge has none in a program, which reaches it by resolution, and the word a later field reads it by in Curios/Core, where a binder is a variable.
     pub label: Option<Label>,

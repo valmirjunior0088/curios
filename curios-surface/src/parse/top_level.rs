@@ -2,16 +2,15 @@ use {
     super::{
         CONCEPT_FIELD_TAKES_NO_IMPLICIT, Grammar, HIDDEN_FIELD_IS_NAMED, INDEX_TAKES_NO_MARK,
         PAYLOAD_TAKES_NO_USE, STRUCT_FIELD_TAKES_NO_USE, members, name_from_segments,
-        parse_apply_argument, parse_bound_word, parse_declared_member, parse_field_equals,
-        parse_field_member, parse_func_pattern_param, parse_func_sugar_param,
-        parse_func_type_param, parse_identifier, parse_keyword, parse_keyword_at,
-        parse_let_signature, parse_literal, parse_mark, parse_name, parse_named_premise,
-        parse_prop, parse_terminator, parse_type, parse_word_raw, parse_written_word, raised,
-        sugar,
+        parse_apply_argument, parse_declared_member, parse_field_equals, parse_field_member,
+        parse_func_pattern_param, parse_func_sugar_param, parse_func_type_param, parse_identifier,
+        parse_keyword, parse_keyword_at, parse_let_signature, parse_literal, parse_mark,
+        parse_name, parse_named_member, parse_named_premise, parse_prop, parse_terminator,
+        parse_type, parse_word_raw, parse_written_word, raised, sugar,
     },
     crate::{
         CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Doc, FuncTypeParam, GroupItem,
-        InductIndex, Label, Module, Name, Program, StructField, Term, TopCase, TopConcept,
+        InductIndex, Label, Module, Name, Program, Slot, StructField, Term, TopCase, TopConcept,
         TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse, TopWitness,
         UseGroup, WitnessField, WordAt, one_of, parse_body, parse_declared_label, parse_doc,
         parse_identifier_raw, parse_term, parse_whitespace, reserved_keyword, text_after,
@@ -564,10 +563,9 @@ pub fn parse_induct_payload_field<'a, D: Grammar>(
             Plicity::Witness => commit(fail_from(&start, PAYLOAD_TAKES_NO_USE)).boxed(),
             // A payload is no other grammar's, so a member its rule refuses is raised where it stands.
             Plicity::Explicit | Plicity::Implicit => raised(parse_declared_member(start, plicity))
-                .map(move |(core, label, type_)| CasePayloadParam {
+                .map(move |(binder, type_)| CasePayloadParam {
                     plicity,
-                    core,
-                    label,
+                    binder,
                     type_,
                 })
                 .boxed(),
@@ -640,20 +638,16 @@ pub fn parse_induct_param<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, 
         .flat_map(|(start, plicity)| match plicity {
             // A declaration's parameter list is no other grammar's, so a refused premise is raised where it stands.
             Plicity::Witness => raised(parse_named_premise(start))
-                .map(|(core, label, type_)| FuncTypeParam {
+                .map(|(binder, type_)| FuncTypeParam {
                     plicity: Plicity::Witness,
-                    core,
-                    label,
+                    binder,
                     type_,
                 })
                 .boxed(),
-            Plicity::Explicit | Plicity::Implicit => D::parse_fields
-                .and(parse_bound_word)
-                .and(parse_term::<D>)
-                .map(move |((core, label), type_)| FuncTypeParam {
+            Plicity::Explicit | Plicity::Implicit => parse_named_member
+                .map(move |(slot, type_)| FuncTypeParam {
                     plicity,
-                    core,
-                    label,
+                    binder: Some(slot),
                     type_,
                 })
                 .boxed(),
@@ -954,13 +948,16 @@ pub fn parse_concept_field<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a,
         .and(parse_mark)
         .flat_map(|(start, plicity)| match plicity {
             Plicity::Witness => raised(parse_named_premise(start))
-                .map(|(core, label, type_)| ConceptField {
-                    doc: None,
-                    plicity: Plicity::Witness,
-                    core,
-                    label,
-                    func_params: None,
-                    type_,
+                .map(|(binder, type_)| {
+                    let (core, label) = binder.map(Slot::into_parts).unwrap_or_default();
+                    ConceptField {
+                        doc: None,
+                        plicity: Plicity::Witness,
+                        core,
+                        label,
+                        func_params: None,
+                        type_,
+                    }
                 })
                 .boxed(),
             Plicity::Implicit => commit(fail_from(&start, CONCEPT_FIELD_TAKES_NO_IMPLICIT)).boxed(),

@@ -2,11 +2,14 @@
 
 use {crate::*, curios_common::Plicity, curios_module::SYNTAX};
 
-/// Every form a signature takes — a function type, a definition telescope, a payload, a type parameter — parses and prints back as written: a plain member named, or as its type alone where nothing after it reads the name, an `@` member under its name, `_` where a binder is read by nothing, a structure's field under a name of its own, and a `use` premise as its type.
+/// Every form a signature takes — a function type, a definition telescope, a payload, an index, a type parameter — parses and prints back as written: a plain member named, or as its type alone where nothing after it reads the name, an `@` member under its name, `_` where a binder is read by nothing, under either mark, a structure's field under a name of its own, and a `use` premise as its type.
 #[test]
 fn a_signature_member_is_a_type_under_its_mark() {
     for source in [
         "(n : Nat, Nat, @m : Nat, @_ : Holds(0 < n), use Show(Nat)) -> Nat",
+        "(_ : Nat, Nat) -> Nat",
+        "induct Pos : Type | at(_ : Nat, Nat) end u",
+        "induct Fin : (_ : Nat, Nat) -> Type | zero() : (1, 2) end u",
         "let f(n : Nat, _ : Nat, @m : Nat, @_ : Holds(0 < n), use Show(Nat)) -> Nat => n; f",
         "satisfy (@A : Type, @_ : Holds(0 < 1), use Show(A)) -> Show(List(A)) { show = f } u",
         "induct Pos : Type | at(n : Nat, Nat, @m : Nat, @_ : Holds(0 < n)) end u",
@@ -29,7 +32,7 @@ fn a_signature_member_is_a_type_under_its_mark() {
     }
 }
 
-/// A member nothing names holds no name, whether its site writes `_` in the name's place or its type alone.
+/// A member nothing names holds no name: `_` written in the name's place is held as the wildcard it is, under either mark, and a member written as its type alone holds nothing there.
 #[test]
 fn a_member_nothing_names_holds_no_name() {
     let term = "(@_ : Holds(0 < 1), _ : Nat, Nat) -> Nat"
@@ -39,9 +42,12 @@ fn a_member_nothing_names_holds_no_name() {
         panic!("a function type reads as one: {term:?}");
     };
     assert!(
-        params.iter().all(|param| param.label.is_none()),
+        params.iter().all(|param| param.label().is_none()),
         "{params:?}"
     );
+    assert!(matches!(params[0].binder, Some(Slot::Wildcard(_))));
+    assert!(matches!(params[1].binder, Some(Slot::Wildcard(_))));
+    assert_eq!(params[2].binder, None);
 }
 
 /// A definition's premise has no binder in the tree and its plain and `@` members each have one: a `_` the author wrote is a binder that binds nothing.

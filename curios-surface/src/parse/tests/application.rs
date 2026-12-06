@@ -23,8 +23,7 @@ fn let_func_and_apply() {
                             Subterm::FuncType(FuncType {
                                 params: vec![FuncTypeParam {
                                     plicity: Plicity::Explicit,
-                                    core: (),
-                                    label: Some("x".into()),
+                                    binder: Some(Slot::of((), Some("x".into()))),
                                     type_: Subterm::Type.into(),
                                 }],
                                 output: Subterm::Type.into(),

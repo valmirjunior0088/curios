@@ -67,7 +67,10 @@ fn out_stays_a_valid_parameter_name() {
     let concept = &concepts[0];
 
     assert_eq!(concept.params.len(), 1);
-    assert_eq!(concept.params[0].label.as_deref(), Some("out"));
+    assert_eq!(
+        concept.params[0].label().map(|label| label.as_str()),
+        Some("out")
+    );
 }
 
 #[test]
@@ -233,11 +236,11 @@ fn a_declaration_parameter_may_be_a_use_premise() {
 
     assert_eq!(params.len(), 3);
     assert_eq!(params[0].plicity, Plicity::Explicit);
-    assert_eq!(params[0].label.as_deref(), Some("K"));
+    assert_eq!(params[0].label().map(|label| label.as_str()), Some("K"));
     assert_eq!(params[1].plicity, Plicity::Witness);
-    assert_eq!(params[1].label, None);
+    assert_eq!(params[1].binder, None);
     assert_eq!(params[2].plicity, Plicity::Implicit);
-    assert_eq!(params[2].label.as_deref(), Some("V"));
+    assert_eq!(params[2].label().map(|label| label.as_str()), Some("V"));
     assert_eq!(
         entrypoint.printed(&SYNTAX).to_string(),
         "struct Slot(K: Type, use Key(K), @V: Type): Type {\n    key: K,\n}\nu"

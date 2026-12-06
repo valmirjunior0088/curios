@@ -71,8 +71,7 @@ pub fn fn_over(domains: Vec<Term>, output: Term) -> Term {
             .into_iter()
             .map(|domain| FuncTypeParam {
                 plicity: Plicity::Explicit,
-                core: (),
-                label: None,
+                binder: None,
                 type_: domain,
             })
             .collect(),

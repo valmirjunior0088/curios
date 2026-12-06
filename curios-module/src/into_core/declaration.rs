@@ -10,8 +10,8 @@ use {
     curios_common::{Plicity, Span},
     curios_core::Build,
     curios_surface::{
-        FuncSignature, LetSignature, StructLit, StructLitEntry, Subterm, Term, TopItem, TupleField,
-        WordAt, func_sugar_type_params,
+        FuncSignature, LetSignature, Slot, StructLit, StructLitEntry, Subterm, Term, TopItem,
+        TupleField, WordAt, func_sugar_type_params,
     },
     std::{collections::BTreeSet, sync::Arc},
 };
@@ -142,9 +142,12 @@ pub(super) fn lower_declaration(
                     let head_binders = lower.mint_placed(
                         u.params
                             .iter()
-                            .map(|param| telescope_label(param.plicity, param.label.as_ref()))
-                            .chain(u.indices.iter().map(|(_, word, _)| {
-                                telescope_label(Plicity::Explicit, word.as_ref())
+                            .map(|param| telescope_label(param.plicity, param.label()))
+                            .chain(u.indices.iter().map(|(binder, _)| {
+                                telescope_label(
+                                    Plicity::Explicit,
+                                    binder.as_ref().and_then(Slot::label),
+                                )
                             })),
                         curios_core::Binds::Parameter,
                     );
@@ -167,7 +170,7 @@ pub(super) fn lower_declaration(
                         .indices
                         .iter()
                         .enumerate()
-                        .map(|(i, (_, _, t))| {
+                        .map(|(i, (_, t))| {
                             let seen = u.params.len() + i;
                             let ty = head_prefixes.under(seen, || lower.input_type(t))?;
                             lower.stated(index_binders[i].1, &ty);
@@ -182,9 +185,9 @@ pub(super) fn lower_declaration(
                         .iter()
                         .map(|c| {
                             let payload_binders = lower.mint_placed(
-                                c.payload.iter().map(|param| {
-                                    telescope_label(param.plicity, param.label.as_ref())
-                                }),
+                                c.payload
+                                    .iter()
+                                    .map(|param| telescope_label(param.plicity, param.label())),
                                 curios_core::Binds::Parameter,
                             );
                             let scope = [param_binders, &payload_binders].concat();
@@ -290,7 +293,7 @@ pub(super) fn lower_declaration(
                 let param_binders = lower.mint_placed(
                     s.params
                         .iter()
-                        .map(|param| telescope_label(param.plicity, param.label.as_ref())),
+                        .map(|param| telescope_label(param.plicity, param.label())),
                     curios_core::Binds::Parameter,
                 );
                 let mut prefixes = lower.prefixes(&param_binders);
@@ -391,7 +394,7 @@ pub(super) fn lower_declaration(
                     concept
                         .params
                         .iter()
-                        .map(|param| telescope_label(param.plicity, param.label.as_ref())),
+                        .map(|param| telescope_label(param.plicity, param.label())),
                     curios_core::Binds::Parameter,
                 );
                 let mut prefixes = lower.prefixes(&param_binders);
