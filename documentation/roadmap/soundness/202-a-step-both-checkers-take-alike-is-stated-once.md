@@ -6,7 +6,7 @@
 
 ## What is wrong today
 
-At `2f19613d0`:
+At `128c6060d`:
 
 - **A literal's projection.** `slot_of` (`curios-cert/src/certifier/whnf.rs`) is `project_literal` (`curios-core/src/reduce.rs`), which the closed machine and the elaborator call, answering `None` where the original hands the term back.
 - **A function's eta.** `step_func` (`curios-cert/src/certifier/whnf.rs`) contracts by `eta_head`'s text (`curios-core/src/reduce.rs`), written again beside its charge.
