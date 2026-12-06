@@ -92,7 +92,7 @@ let boxed(rows: List(List(Tile)), w: Nat, h: Nat) -> List(List(Tile)) =>
 -- `top`'s rows spliced into `base`'s from column `x` and row `y`, each row of `base` keeping its length.
 let overlaid(base: List(List(Tile)), top: List(List(Tile)), x: Nat, y: Nat) -> List(List(Tile)) =>
     List/map(
-        List/zip(List/range(0, List/length(base)), base),
+        List/indexed(base),
         (r: {Nat, List(Tile)}) =>
             match y <= r.0
             | false => r.1

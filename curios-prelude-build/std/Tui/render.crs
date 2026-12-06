@@ -39,7 +39,7 @@ let paint(pen: Pen, x: Nat, y: Nat, tile: Tile, before: Option(Tile)) -> Pen =>
     end;
 
 let paint_row(@w: Nat, pen: Pen, y: Nat, row: Vec(Tile, w), before: Option(Vec(Tile, w))) -> Pen =>
-    let tiles = List/zip(List/range(0, w), row.list);
+    let tiles = List/indexed(row.list);
     let previous =
         match before
         | some(b) => List/map(b.list, Option/some)
@@ -63,7 +63,7 @@ pub let render(
         match synchronized | true => b | false => 0x[] end;
     let clear =
         match previous | some(_) => 0x[] | none() => ansi/clear end;
-    let rows = List/zip(List/range(0, h), next.list);
+    let rows = List/indexed(next.list);
     let before =
         match previous
         | some(p) => List/map(p.list, Option/some)

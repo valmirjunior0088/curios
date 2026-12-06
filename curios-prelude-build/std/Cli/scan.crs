@@ -54,7 +54,7 @@ let claims_of(f: Field, i: Nat) -> List({Str, Claim}) =>
         as([..List/map(names, (n) => Str/concat("--", n)), ..short], Claim/valued(i))
     | choice(_, alternatives, _) =>
         List/map(
-            List/zip(List/range(0, List/length(alternatives)), alternatives),
+            List/indexed(alternatives),
             (entry) => (Str/concat("--", entry.1.long), Claim/alternative(i, entry.0)))
     end;
 
@@ -66,9 +66,7 @@ let claims(fields: List(Field), version: Option(Str)) -> Map(Str, Claim) =>
         | none() => []
         | some(_) => [("--version", Claim/version())]
         end,
-        ..List/concat_map(
-            List/zip(List/range(0, List/length(fields)), fields),
-            (entry) => claims_of(entry.1, entry.0))]);
+        ..List/concat_map(List/indexed(fields), (entry) => claims_of(entry.1, entry.0))]);
 
 -- `s` recorded against the option at `i`.
 let seen(raw: Raw, i: Nat, s: Seen) -> Raw =>

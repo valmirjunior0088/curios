@@ -127,6 +127,12 @@ pub let zip(@A: Type, @B: Type, a: List(A), b: List(B)) -> List({A, B}) =>
     | _ => []
     end;
 
+--- Each element beside its position, counted from zero.
+pub let indexed(@T: Type, l: List(T)) -> List({Nat, T}) =>
+    let go(rest: List(T), i: Nat) -> List({Nat, T}) =>
+        match rest | [] => [] | [h, ..t] => [(i, h), ..go(t, i + 1)] end;
+    go(l, 0);
+
 --- The elements in reverse order.
 pub let reverse(@T: Type, l: List(T)) -> List(T) =>
     fold(l, [], (x, acc) => [x, ..acc]);

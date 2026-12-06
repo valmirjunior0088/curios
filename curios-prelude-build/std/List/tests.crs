@@ -38,6 +38,8 @@ test builders_reshape_a_list =>
         Test/equal(evens, [4]),
         Test/equal(odds, [3, 1, 1, 5]),
         Test/equal(List/zip(l, ["a", "b"]), [(3, "a"), (1, "b")]),
+        Test/equal(List/indexed(["a", "b", "c"]), [(0, "a"), (1, "b"), (2, "c")]),
+        Test/equal(List/indexed(List/drop(l, 5)), []),
         Test/equal(xs, [1, 2]),
         Test/equal(ys, ["a", "b"]),
         Test/equal(List/range(2, 5), [2, 3, 4]),
