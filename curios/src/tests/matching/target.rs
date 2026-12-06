@@ -119,18 +119,18 @@ fn effectful_match_scrutinee_runs_once() {
 
 // Whether a match with no head evaluates its guards lazily has no test at this layer: a condition is a `Bool`, no function returning one performs an effect, and evaluating a *pure* condition twice, or not at all, is unobservable by any means the language offers. What is observable is the emitted shape, and that is `tests::codegen`'s to state.
 
-// A headed inductive match with a `| _ =>` catch-all: enumerated constructors take their arm, everything else the default. rand-tainted so it runs as wasm.
+// A headed inductive match with a `| _ =>` catch-all: enumerated constructors take their arm, everything else the default. Tainted by the host's argument count so it runs as wasm.
 #[test]
 fn inductive_match_catch_all_covers_unenumerated_constructors() {
     let source = r#"
-        use /std/{Option, Nat, Bytes, rand}
+        use /std/{Option, Nat, List, Proc}
         let f(o : Option(Nat)) -> Nat =>
             match o
             | some(x) => x + 10
             | _ => 99
             end;
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             /std/print(Nat/to_str((f(Option/some(5)) + f(Option/none())) + z));
         entry()
         "#;

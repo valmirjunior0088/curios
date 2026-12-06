@@ -170,7 +170,7 @@ fn folds_constant_arg_through_let_function() {
 fn nested_local_rec_runs_correctly() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Bytes, Io}
+        use /std/{Nat, Str, List, Io}
         let f(n : Nat) -> Nat =>
             (() => let go(i : Nat) -> Nat =>
                 match i
@@ -179,7 +179,7 @@ fn nested_local_rec_runs_correctly() {
                 end;
              go(n))();
         let entry() -> /std/Io({}) =>
-            /std/print(Nat/to_str(f(Bytes/length(/std/rand/bytes(4)!))));
+            /std/print(Nat/to_str(f(List/length(/std/Proc/args()!) + 4)));
         entry()
         "#),
         b"4"
@@ -191,7 +191,7 @@ fn nested_local_rec_runs_correctly() {
 fn local_rec_calls_enclosing_rec_member() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Bytes, Io}
+        use /std/{Nat, Str, List, Io}
         let f(n : Nat) -> Nat =>
             (() => let go(i : Nat) -> Nat =>
                 match i
@@ -200,7 +200,7 @@ fn local_rec_calls_enclosing_rec_member() {
                 end;
              go(n))();
         let entry() -> /std/Io({}) =>
-            /std/print(Nat/to_str(f(Bytes/length(/std/rand/bytes(3)!))));
+            /std/print(Nat/to_str(f(List/length(/std/Proc/args()!) + 3)));
         entry()
         "#),
         b"0"
@@ -212,12 +212,12 @@ fn local_rec_calls_enclosing_rec_member() {
 fn self_referential_value_rec_never_forced_compiles_and_runs() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Bytes, Io}
+        use /std/{Nat, Str, List, Io}
         let make(n : Nat) -> Nat =>
             let loop : Nat = loop;
             n;
         let entry() -> /std/Io({}) =>
-            /std/print(Nat/to_str(make(Bytes/length(/std/rand/bytes(5)!))));
+            /std/print(Nat/to_str(make(List/length(/std/Proc/args()!) + 5)));
         entry()
         "#),
         b"5"
@@ -229,9 +229,9 @@ fn self_referential_value_rec_never_forced_compiles_and_runs() {
 fn recursive_group_signature_reduces_concrete_type_family() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Bytes, Io}
+        use /std/{Nat, Str, List, Io}
         let entry() -> /std/Io({}) =>
-            let taint = Bytes/length(/std/rand/bytes(3)!);
+            let taint = List/length(/std/Proc/args()!) + 3;
             let T(n : Nat) -> Type =>
                 match n
                 | 0 => Nat

@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn a_value_whose_guards_fail_goes_on_to_the_arms_after_it() {
     let source = r#"
-        use /std/{Nat, Option, Bytes, rand}
+        use /std/{Nat, Option, List, Proc}
         let size(o: Option(Nat)) -> Nat =>
             match o
             | some(n), n > 9 => 2
@@ -14,7 +14,7 @@ fn a_value_whose_guards_fail_goes_on_to_the_arms_after_it() {
             | _ => 0
             end;
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             let a = size(Option/some(10 + z));
             let b = size(Option/some(3 + z));
             let c = size(Option/some(z));
@@ -31,14 +31,14 @@ fn a_value_whose_guards_fail_goes_on_to_the_arms_after_it() {
 #[test]
 fn a_bind_guard_binds_for_the_guards_after_it_and_the_body() {
     let source = r#"
-        use /std/{Nat, Option, Bytes, rand}
+        use /std/{Nat, Option, List, Proc}
         let inner(o: Option(Option(Nat))) -> Nat =>
             match o
             | some(held), some(n) = held, n > 1 => n
             | _ => 0
             end;
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             let a = inner(Option/some(Option/some(7 + z)));
             let b = inner(Option/some(Option/some(z)));
             let c = inner(Option/some(Option/none()));
@@ -182,7 +182,7 @@ fn a_bind_guard_that_cannot_fail_is_refused() {
 #[test]
 fn guards_run_at_every_level_of_a_recursion() {
     let source = r#"
-        use /std/{Bool, List, Nat, Str, Bytes, rand}
+        use /std/{Bool, List, Nat, Str, Proc}
         let count(n: Nat) -> Nat =>
             match n
             | 0 => 0
@@ -214,7 +214,7 @@ fn guards_run_at_every_level_of_a_recursion() {
             | k + 1 => shares(k) + 10 / k
             end;
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             /std/print(Str/join(" ", [
                 Nat/to_str(count(6 + z)),
                 Nat/to_str(capped(10 + z)),
@@ -231,7 +231,7 @@ fn guards_run_at_every_level_of_a_recursion() {
 #[test]
 fn a_guard_may_call_the_recursion_its_arm_stands_in() {
     let source = r#"
-        use /std/{Bool, Nat, Str, Bytes, rand}
+        use /std/{Bool, Nat, Str, List, Proc}
         let even(n: Nat) -> Bool =>
             match n
             | 0 => true
@@ -240,7 +240,7 @@ fn a_guard_may_call_the_recursion_its_arm_stands_in() {
             end;
         let shown(b: Bool) -> Str => match b | true => "even" | false => "odd" end;
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             /std/print(Str/join(" ", [shown(even(7 + z)), shown(even(4 + z)), shown(even(z))]));
         entry()
         "#;
@@ -252,7 +252,7 @@ fn a_guard_may_call_the_recursion_its_arm_stands_in() {
 #[test]
 fn a_bind_guard_takes_a_recursive_call_apart() {
     let source = r#"
-        use /std/{List, Nat, Option, Str, Bytes, rand}
+        use /std/{List, Nat, Option, Str, Proc}
         let last_big(l: List(Nat)) -> Option(Nat) =>
             match l
             | [] => Option/none()
@@ -262,7 +262,7 @@ fn a_bind_guard_takes_a_recursive_call_apart() {
             end;
         let shown(o: Option(Nat)) -> Str => match o | some(v) => Nat/to_str(v) | none() => "-" end;
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             /std/print(Str/join(" ", [
                 shown(last_big([5 + z, 1, 3, 0])),
                 shown(last_big([1 + z, 2])),
@@ -277,7 +277,7 @@ fn a_bind_guard_takes_a_recursive_call_apart() {
 #[test]
 fn a_chain_failing_at_a_level_falls_through_the_arms_after_it() {
     let source = r#"
-        use /std/{Nat, Str, Bytes, rand}
+        use /std/{Nat, Str, List, Proc}
         let ramp(n: Nat) -> Nat =>
             match n
             | 0 => 0
@@ -291,7 +291,7 @@ fn a_chain_failing_at_a_level_falls_through_the_arms_after_it() {
             | _ => 7
             end;
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             /std/print(Str/join(" ", [
                 Nat/to_str(ramp(6 + z)),
                 Nat/to_str(ramp(7 + z)),
@@ -310,7 +310,7 @@ fn a_chain_failing_at_a_level_falls_through_the_arms_after_it() {
 #[test]
 fn guards_read_a_recursive_call_projected_applied_and_over_bytes() {
     let source = r#"
-        use /std/{Byte, List, Nat, Str, Bytes, rand}
+        use /std/{Byte, List, Nat, Str, Bytes, Proc}
         let tally(l: List(Nat)) -> {Nat, Nat} =>
             match l
             | [] => (0, 0)
@@ -330,13 +330,13 @@ fn guards_read_a_recursive_call_projected_applied_and_over_bytes() {
             | 0x[_, ..t] => high(t)
             end;
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             let (count, total) = tally([1 + z, 5, 3, 7, 2]);
             /std/print(Str/join(" ", [
                 Nat/to_str(count),
                 Nat/to_str(total),
                 Nat/to_str(skip([3 + z, 20, 1])(0)),
-                Nat/to_str(high(0x[0x80, 0x01, 0xFF, ..rand/bytes(0)!]))]));
+                Nat/to_str(high(0x[0x80, 0x01, 0xFF, ..Bytes/of_nat(z)]))]));
         entry()
         "#;
 
@@ -348,7 +348,7 @@ fn guards_read_a_recursive_call_projected_applied_and_over_bytes() {
 #[test]
 fn a_guard_holds_a_match_and_reads_the_columns_beside_one() {
     let source = r#"
-        use /std/{Bool, List, Nat, Str, Bytes, rand}
+        use /std/{Bool, List, Nat, Str, Proc}
         let even(n: Nat) -> Bool => match n | 0 => true | k + 1 => even(k) == false end;
         let evens(l: List(Nat)) -> Nat =>
             match l
@@ -370,7 +370,7 @@ fn a_guard_holds_a_match_and_reads_the_columns_beside_one() {
             | _ => 1
             end;
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             /std/print(Str/join(" ", [
                 Nat/to_str(evens([1 + z, 2, 3, 4, 6])),
                 Nat/to_str(over([1 + z, 5, 3, 9], 2)),

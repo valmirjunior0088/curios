@@ -19,13 +19,13 @@ fn a_condition_guard_may_stand_before_a_bind_guard() {
     assert_eq!(run(source), b"26");
 }
 
-// Exercised as emitted wasm rather than folded: `rand/bytes(0)` is length 0 so `z` is a runtime-opaque 0, and `n` is a runtime 2. The first arm whose guard holds is taken — `n <= 0` and `n <= 1` fail, `n <= 2` selects `300`, and the default, which would also take it, is never reached.
+// Exercised as emitted wasm rather than folded: the host answers no arguments, so `z` is a zero only the run knows, and `n` is a runtime 2. The first arm whose guard holds is taken — `n <= 0` and `n <= 1` fail, `n <= 2` selects `300`, and the default, which would also take it, is never reached.
 #[test]
 fn the_first_arm_whose_guards_pass_is_taken() {
     let source = r#"
-        use /std/{Nat, Bytes, rand}
+        use /std/{Nat, List, Proc}
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             let n = Nat/add(z, 2);
             let result =
                 match
@@ -45,9 +45,9 @@ fn the_first_arm_whose_guards_pass_is_taken() {
 #[test]
 fn a_match_with_no_head_of_only_a_default_takes_it() {
     let source = r#"
-        use /std/{Nat, Bytes, rand}
+        use /std/{Nat, List, Proc}
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             let result =
                 match
                 | _ => Nat/add(z, 42)
@@ -63,7 +63,7 @@ fn a_match_with_no_head_of_only_a_default_takes_it() {
 #[test]
 fn a_match_with_no_head_reads_its_arms_from_the_top() {
     let source = r#"
-        use /std/{Nat, Option, Bytes, rand}
+        use /std/{Nat, Option, List, Proc}
         let pick(x: Nat, o: Option(Nat)) -> Nat =>
             match
             | x == 0 => 0
@@ -71,7 +71,7 @@ fn a_match_with_no_head_reads_its_arms_from_the_top() {
             | _ => 10 / x
             end;
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             let a = pick(z, Option/some(1));
             let b = pick(2 + z, Option/some(1));
             let c = pick(5 + z, Option/none());
@@ -87,14 +87,14 @@ fn a_match_with_no_head_reads_its_arms_from_the_top() {
 #[test]
 fn a_bind_guard_binds_where_its_pattern_matches_and_falls_through_where_it_misses() {
     let source = r#"
-        use /std/{Option, Nat, Bytes, rand}
+        use /std/{Option, Nat, List, Proc}
         let f(o : Option(Nat)) -> Nat =>
             match
             | some(x) = o => x + 10
             | _ => 99
             end;
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             /std/print(Nat/to_str((f(Option/some(5)) + f(Option/none())) + z));
         entry()
         "#;
@@ -106,14 +106,14 @@ fn a_bind_guard_binds_where_its_pattern_matches_and_falls_through_where_it_misse
 #[test]
 fn a_bind_guard_refutable_at_two_places_shares_one_fallthrough() {
     let source = r#"
-        use /std/{Option, List, Nat, Bytes, rand}
+        use /std/{Option, List, Nat, Proc}
         let f(o : Option(List(Nat))) -> Nat =>
             match
             | some([h, ..t]) = o => h + 1
             | _ => 99
             end;
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             let a = f(Option/some([5, 6, 7]));
             let b = f(Option/some([]));
             let c = f(Option/none());

@@ -181,9 +181,9 @@ fn an_immediate_leaf_tree_builds_and_sums_at_runtime() {
 fn a_nan_default_on_a_runtime_option_converges() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Flt, Str, Bytes, Option}
+        use /std/{Nat, Flt, Str, List, Option}
         let entry() -> /std/Io({}) =>
-            let taint = Bytes/length(/std/rand/bytes(3)!);
+            let taint = List/length(/std/Proc/args()!) + 3;
             let f(s : Str) -> Option(Flt) =>
                 let n = Nat/of_str(s)!;
                 Option/some(Nat/to_flt(n));

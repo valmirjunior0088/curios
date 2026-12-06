@@ -125,9 +125,9 @@ fn nested_nat_zero_pattern_lowers_without_synthetic_indirection() {
 #[test]
 fn nested_nat_literal_dispatch_selects_matching_case() {
     let source = r#"
-        use /std/{Option, Nat, Bytes, rand}
+        use /std/{Option, Nat, List, Proc}
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             let n = Nat/add(z, 5);
             let hit =
                 match Option/some(n)
@@ -144,9 +144,9 @@ fn nested_nat_literal_dispatch_selects_matching_case() {
 #[test]
 fn nested_nat_literal_dispatch_falls_through_to_default() {
     let source = r#"
-        use /std/{Option, Nat, Bytes, rand}
+        use /std/{Option, Nat, List, Proc}
         let entry() -> /std/Io({}) =>
-            let z = Bytes/length(rand/bytes(0)!);
+            let z = List/length(Proc/args()!);
             let n = Nat/add(z, 6);
             let miss =
                 match Option/some(n)
