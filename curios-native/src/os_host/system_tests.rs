@@ -6,13 +6,12 @@ use {
     std::os::unix::{self, fs::PermissionsExt},
 };
 
-/// Randomness answers exactly the bytes asked for, and a request no memory can hold refuses the call rather than abort the process.
+/// Randomness answers a word, and another word the next time: two draws agree with a chance of one in 2⁶⁴.
 #[test]
-fn randomness_answers_exactly_what_was_asked_or_refuses() {
+fn randomness_answers_a_word_and_another_the_next_time() {
     let host = OsHost::with_args(vec![]);
 
-    assert_eq!(host.rand_bytes(32).map(|bytes| bytes.len()), Ok(32));
-    assert!(host.rand_bytes(u64::MAX).is_err());
+    assert_ne!(host.rand_word().unwrap(), host.rand_word().unwrap());
 }
 
 /// A name that is empty or holds `=` or NUL names no variable, so it is absent without the environment being asked how the platform reads such a name.

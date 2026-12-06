@@ -89,8 +89,8 @@ macro_rules! for_each_host_op {
             /// A handle that is ready once the monotonic clock `clock_mono` reads is at `secs` seconds and `nanos` nanoseconds or past them: what a description suspends on to wait until a deadline. Nanoseconds past a second carry into the seconds. A deadline already past is ready at once, and one past what the host's clock can hold is never ready.
             ClockDeadline: fn clock_deadline(secs: i64, nanos: u64) -> Handle { module: Io }
 
-            /// Exactly `n` random bytes. A host that cannot find the memory or the entropy for them refuses the call, naming why, rather than answer fewer.
-            RandBytes: fn rand_bytes(n: u64) -> Result<Box<[u8]>, Refusal> { module: rand }
+            /// Sixty-four random bits, as the number they spell: a reply of one size, so no count is asked that a host could answer short of. A host that cannot find the entropy for them refuses the call, naming why.
+            RandWord: fn rand_word() -> Result<u64, Refusal> { module: rand }
 
             /// The process arguments, each an opaque byte string. A host that runs a program with no arguments it could call the program's refuses the call, naming why, rather than answer an empty list a program would read as a fact.
             ProcArgs: fn proc_args() -> Result<Vec<Box<[u8]>>, Refusal> { module: Proc }

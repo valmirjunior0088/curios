@@ -1,10 +1,25 @@
 -- `/std/rand`: what the operating system's generator answers.
 use /std/{Bytes, Nat, Bool, List, Io, Test, rand}
 
--- `bytes` answers as many bytes as it is asked for.
+-- `bytes` answers as many bytes as it is asked for: none, fewer than a word's, a word's, and a count no whole number of words makes.
 test bytes_answers_as_many_as_it_is_asked_for =>
-    let drawn = rand/bytes(8)!;
-    Test/equal(Bytes/length(drawn), 8);
+    let none = rand/bytes(0)!;
+    let few = rand/bytes(3)!;
+    let word = rand/bytes(8)!;
+    let many = rand/bytes(21)!;
+    Test/equal(
+        [
+            Bytes/length(none.bytes),
+            Bytes/length(few.bytes),
+            Bytes/length(word.bytes),
+            Bytes/length(many.bytes)],
+        [0, 3, 8, 21]);
+
+-- The two halves of sixteen bytes differ, which they fail to with a chance of one in `2^64`: a draw past one word draws each of its words, not the first one again.
+test a_draw_past_one_word_draws_each_word =>
+    let drawn = rand/bytes(16)!;
+    let halves = (Bytes/slice(drawn.bytes, 0, 8), Bytes/slice(drawn.bytes, 8, 8));
+    Test/assert("the second word is not the first", halves.0 != halves.1);
 
 -- `below` answers every number under its bound and none past it: over six hundred draws of a die each face turns up, which misses one with a chance below one in `10^40`.
 test below_answers_every_number_under_its_bound_and_none_past_it =>

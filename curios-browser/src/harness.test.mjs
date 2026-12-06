@@ -658,16 +658,19 @@ main()
   );
 });
 
-test("random bytes are exactly as many as were asked for, past one Web Crypto call", async () => {
+test("a random word is drawn anew each time, and random bytes are as many as were asked for", async () => {
   const { stdout } = await execute(`
 use /std/{Bytes, Nat, print}
 let main() -> /std/Io({}) =>
-    let b = /std/rand/bytes(70000)!;
-    print(Nat/to_str(Bytes/length(b)));
+    let first = /std/rand/bytes(8)!;
+    let second = /std/rand/bytes(8)!;
+    let many = /std/rand/bytes(21)!;
+    let _ = print(Nat/to_str(Bytes/length(many.bytes)))!;
+    print(match first.bytes == second.bytes | true => " again" | false => " anew" end);
 main()
 `);
 
-  assert.equal(stdout, "70000");
+  assert.equal(stdout, "21 anew");
 });
 
 test("a recursion a million calls deep finishes on V8's stack, its frames past the budget on the heap", async () => {
@@ -681,7 +684,8 @@ let ping(n: Nat) -> Nat =>
 and pong(n: Nat) -> Nat =>
     match n | 0 => 1 | m + 1 => (ping(m) * 5 + 2) % 1000003 end;
 let main() -> /std/Io({}) =>
-    let n = Bytes/length(/std/rand/bytes(1)!) * 1000000;
+    let drawn = /std/rand/bytes(1)!;
+    let n = Bytes/length(drawn.bytes) * 1000000;
     let nested = Str/concat(Str/repeat("[", n / 10), Str/repeat("]", n / 10));
     let encoded = match Json/decode(nested) | success(json) => Str/length(Json/encode(json)) | failure(_) => 0 end;
     let _ = print(Nat/to_str(step(n)))!;

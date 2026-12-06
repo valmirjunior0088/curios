@@ -1600,18 +1600,8 @@ impl HostOps for OsHost {
         mint(OsResource::Deadline(at))
     }
 
-    fn rand_bytes(&self, count: u64) -> Result<Box<[u8]>, Refusal> {
-        // Reserved rather than allocated, so a request for more memory than the host has refuses the call rather than aborting the process.
-        let unreserved = || Refusal(format!("{count} random bytes do not fit in memory"));
-        let length = usize::try_from(count).map_err(|_| unreserved())?;
-        let mut buffer = Vec::new();
-
-        buffer.try_reserve_exact(length).map_err(|_| unreserved())?;
-        buffer.resize(length, 0);
-        getrandom::fill(&mut buffer)
-            .map_err(|error| Refusal(format!("the system gave no randomness: {error}")))?;
-
-        Ok(buffer.into_boxed_slice())
+    fn rand_word(&self) -> Result<u64, Refusal> {
+        getrandom::u64().map_err(|error| Refusal(format!("the system gave no randomness: {error}")))
     }
 
     fn proc_args(&self) -> Result<Vec<Box<[u8]>>, Refusal> {

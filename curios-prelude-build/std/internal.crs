@@ -31,7 +31,7 @@ let temporary_directory() -> Io(Path) =>
 pub let temporary_path(prefix: Str) -> Io(Path) =>
     let directory = temporary_directory()!;
     let drawn = rand/bytes(8)!;
-    Io/pure(Path/join(directory, Path/of_str(Str/concat(prefix, Show/show(drawn)))));
+    Io/pure(Path/join(directory, Path/of_str(Str/concat(prefix, Show/show(drawn.bytes)))));
 
 --- What a wait waits on: handles a host makes ready and latches the program trips, and what releases what the wait made for itself, whether the wait ends or is cancelled.
 pub struct Waiting: pub Type {

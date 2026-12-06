@@ -21,47 +21,43 @@ pub let of_bytes(b: Bytes, @sixteen: Holds(Bytes/length(b) == 16)) -> Uuid =>
 pub let to_bytes(u: Uuid) -> Bytes =>
     u.bytes;
 
--- The byte of `b` at `i`, or `0` past its end: what a UUID is made of where `b` holds fewer bytes than were drawn.
-let byte_at(b: Bytes, i: Nat) -> Byte =>
-    match Bytes/try_get(b, i) | some(byte) => byte | none() => 0 end;
-
 -- `byte` with its high bits `high` in place of its own, as many of them as `mask` clears: a version's nibble or a variant's two bits.
 let marked(byte: Byte, mask: Byte, high: Byte) -> Byte =>
     Byte/or(Byte/and(byte, mask), high);
 
 -- The sixteen bytes of `drawn` as a UUID of version `version`, its version's nibble and its variant's bits, `10`, set.
-let versioned(drawn: Bytes, version: Byte) -> Uuid =>
+let versioned(drawn: Bytes, version: Byte, @sixteen: Holds(Bytes/length(drawn) == 16)) -> Uuid =>
     Uuid {
         bytes =
             0x[
-                byte_at(drawn, 0),
-                byte_at(drawn, 1),
-                byte_at(drawn, 2),
-                byte_at(drawn, 3),
-                byte_at(drawn, 4),
-                byte_at(drawn, 5),
-                marked(byte_at(drawn, 6), 0x0F, version),
-                byte_at(drawn, 7),
-                marked(byte_at(drawn, 8), 0x3F, 0x80),
-                byte_at(drawn, 9),
-                byte_at(drawn, 10),
-                byte_at(drawn, 11),
-                byte_at(drawn, 12),
-                byte_at(drawn, 13),
-                byte_at(drawn, 14),
-                byte_at(drawn, 15)] };
+                Bytes/get(drawn, 0),
+                Bytes/get(drawn, 1),
+                Bytes/get(drawn, 2),
+                Bytes/get(drawn, 3),
+                Bytes/get(drawn, 4),
+                Bytes/get(drawn, 5),
+                marked(Bytes/get(drawn, 6), 0x0F, version),
+                Bytes/get(drawn, 7),
+                marked(Bytes/get(drawn, 8), 0x3F, 0x80),
+                Bytes/get(drawn, 9),
+                Bytes/get(drawn, 10),
+                Bytes/get(drawn, 11),
+                Bytes/get(drawn, 12),
+                Bytes/get(drawn, 13),
+                Bytes/get(drawn, 14),
+                Bytes/get(drawn, 15)] };
 
 --- A random UUID, version 4 (RFC 9562 §5.4): 122 random bits beside its version and variant.
 pub let random() -> Io(Uuid) =>
     let drawn = rand/bytes(16)!;
-    Io/pure(versioned(drawn, 0x40));
+    Io/pure(versioned(drawn.bytes, 0x40));
 
 -- The byte of `n` at `place`, counted from its least significant.
 let byte_of(n: Nat, place: Nat) -> Byte =>
     Nat/to_byte(n / Nat/pow(256, place) % 256);
 
--- The UUID of version 7 `nanos` nanoseconds after 1970 makes of `drawn`: the milliseconds in the first 48 bits, the fraction of the millisecond in twelve, and the 62 bits after the variant drawn. A moment before 1970 is read as 1970, which RFC 9562's unsigned timestamp has no earlier moment than.
-let at_time(nanos: Int, drawn: Bytes) -> Uuid =>
+-- The UUID of version 7 `nanos` nanoseconds after 1970 makes of the eight bytes `drawn`: the milliseconds in the first 48 bits, the fraction of the millisecond in twelve, and the 62 bits after the variant drawn. A moment before 1970 is read as 1970, which RFC 9562's unsigned timestamp has no earlier moment than.
+let at_time(nanos: Int, drawn: Bytes, @eight: Holds(Bytes/length(drawn) == 8)) -> Uuid =>
     let since = Int/to_nat(Int/max(nanos, +0));
     let millis = since / 1000000 % Nat/pow(2, 48);
     let fraction = since % 1000000 * 4096 / 1000000;
@@ -76,20 +72,20 @@ let at_time(nanos: Int, drawn: Bytes) -> Uuid =>
                 byte_of(millis, 0),
                 marked(byte_of(fraction, 1), 0x0F, 0x70),
                 byte_of(fraction, 0),
-                marked(byte_at(drawn, 0), 0x3F, 0x80),
-                byte_at(drawn, 1),
-                byte_at(drawn, 2),
-                byte_at(drawn, 3),
-                byte_at(drawn, 4),
-                byte_at(drawn, 5),
-                byte_at(drawn, 6),
-                byte_at(drawn, 7)] };
+                marked(Bytes/get(drawn, 0), 0x3F, 0x80),
+                Bytes/get(drawn, 1),
+                Bytes/get(drawn, 2),
+                Bytes/get(drawn, 3),
+                Bytes/get(drawn, 4),
+                Bytes/get(drawn, 5),
+                Bytes/get(drawn, 6),
+                Bytes/get(drawn, 7)] };
 
 --- A UUID ordered by when it was made, version 7 (RFC 9562 §5.7): the milliseconds since 1970 in its first 48 bits, the fraction of the millisecond in the twelve after its version, read off the nanosecond clock as §6.2's third method reads it, and 62 random bits after its variant, so the UUIDs a program makes sort by when it made them to about a quarter of a microsecond, as far as the wall clock moves forward. A clock before 1970 is read as 1970.
 pub let now() -> Io(Uuid) =>
     let at = Timestamp/now()!;
     let drawn = rand/bytes(8)!;
-    Io/pure(at_time(Timestamp/to_unix_nanos(at), drawn));
+    Io/pure(at_time(Timestamp/to_unix_nanos(at), drawn.bytes));
 
 --- The canonical text (RFC 9562 §4): 32 lowercase hexadecimal digits in groups of eight, four, four, four and twelve, a hyphen between each, `919108f7-52d1-4320-9bac-f847db4148a8`.
 pub let to_str(u: Uuid) -> Str =>

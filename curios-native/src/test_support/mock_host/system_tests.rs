@@ -274,13 +274,18 @@ fn a_lookup_and_a_variable_are_refused_as_the_native_host_refuses_them() {
     assert_eq!(host.proc_env(Box::default()), None);
 }
 
-/// Randomness answers exactly the bytes asked for.
+/// Randomness answers a word and then another, and the same words in every run, so a program's draws under the scripted host repeat.
 #[test]
-fn randomness_answers_exactly_what_was_asked() {
-    let (host, _io) = MockHost::builder().build();
+fn randomness_answers_the_same_words_in_every_run() {
+    let draws = || {
+        let (host, _io) = MockHost::builder().build();
 
-    assert_eq!(host.rand_bytes(0).map(|bytes| bytes.len()), Ok(0));
-    assert_eq!(host.rand_bytes(32).map(|bytes| bytes.len()), Ok(32));
+        [host.rand_word().unwrap(), host.rand_word().unwrap()]
+    };
+
+    let [first, second] = draws();
+    assert_ne!(first, second);
+    assert_eq!(draws(), [first, second]);
 }
 
 /// Both clocks answer whole seconds beside the nanoseconds within one.

@@ -27,7 +27,7 @@ fn write(root: &Path, path: &str, contents: &str) {
 
 /// The six-outcome package: every rung the report can print, declared in the library, beside an executable with no tests of its own.
 ///
-/// **The trapping row needs a narrowing that still refuses, and a value the folder cannot see.** `Nat` is unbounded at run time, so the only narrowing that refuses is the host wire's: the row hands `2⁷⁰` to `/std/rand/bytes`, whose count crosses as an `i64`, and the refusal fires before the host is called. The operand is tainted by an unset environment variable the way `numeric::test_support::table` taints its rows, since a closed computation never traps (`numeric::unbounded::a_closed_computation_folds_at_the_theory_s_width`); an unset variable rather than stdin because the harness inherits the test runner's stdin, and a read on a terminal would hang.
+/// **The trapping row needs a narrowing that still refuses, and a value the folder cannot see.** `Nat` is unbounded at run time, so the only narrowing that refuses is the host wire's: the row asks `/std/Io/read` for `2⁷⁰` bytes of standard input, a count that crosses as an `i64`, and the refusal fires before the host is called, so nothing is read. The operand is tainted by an unset environment variable the way `numeric::test_support::table` taints its rows, since a closed computation never traps (`numeric::unbounded::a_closed_computation_folds_at_the_theory_s_width`); an unset variable rather than stdin because the harness inherits the test runner's stdin, and a read on a terminal would hang.
 fn project(name: &str) -> Temporary {
     let root = temporary(name);
     write(
@@ -42,7 +42,7 @@ fn project(name: &str) -> Temporary {
     write(
         &root,
         "lib.crs",
-        r#"use /std/{Nat, Str, Bool, Bytes, Option, Io, Eq, Test}
+        r#"use /std/{Nat, Str, Bool, Bytes, Option, Io, Try, Eq, Test}
 
 pub let double(n: Nat) -> Nat => n * 2;
 
@@ -56,7 +56,7 @@ test equality_fails =>
     let _ = /std/print_err("comparing\n")!; Test/equal(double(2), 5);
 
 test overflow_traps =>
-    let v = /std/Proc/env("CURIOS_UNSET_OVERFLOW")!; let _ = /std/rand/bytes(Nat/shl(1, 70) + Bytes/length(Option/unwrap_or(v, 0x[])))!; Test/assert("it holds", true);
+    let v = /std/Proc/env("CURIOS_UNSET_OVERFLOW")!; let _ = Try/run(Io/read(/std/Proc/stdin, Nat/shl(1, 70) + Bytes/length(Option/unwrap_or(v, 0x[]))))!; Test/assert("it holds", true);
 
 test exits_seven =>
     let _ = /std/Proc/exit(@{}, 7)!; Test/assert("it holds", true);

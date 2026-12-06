@@ -628,7 +628,7 @@ pub struct MockHost {
     clock: Mutex<i128>,
     /// Which standard streams the program closed, by their place among input, output and error: a closed one names nothing, as the native host answers it.
     closed: Mutex<[bool; 3]>,
-    /// Deterministic xorshift64 state backing `rand_bytes`.
+    /// Deterministic xorshift64 state backing `rand_word`.
     rng: Mutex<u64>,
     /// Scripted process arguments served by `proc_args`.
     args: Vec<Vec<u8>>,
@@ -1371,21 +1371,17 @@ impl HostOps for MockHost {
         reading(*clock).ok_or_else(|| past_the_wire("the monotonic clock"))
     }
 
-    fn rand_bytes(&self, count: u64) -> Result<Box<[u8]>, Refusal> {
+    fn rand_word(&self) -> Result<u64, Refusal> {
         let mut state = self.rng.lock().unwrap();
-        let mut output = Vec::with_capacity(count as usize);
 
-        for _ in 0..count {
-            // xorshift64: deterministic and reproducible across runs.
-            let mut x = *state;
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            *state = x;
-            output.push((x >> 24) as u8);
-        }
+        // xorshift64: deterministic and reproducible across runs.
+        let mut x = *state;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        *state = x;
 
-        Ok(output.into_boxed_slice())
+        Ok(x)
     }
 
     fn proc_args(&self) -> Result<Vec<Box<[u8]>>, Refusal> {

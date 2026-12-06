@@ -292,24 +292,8 @@ export async function run(config) {
 
       return new Made({ ready: () => performance.now() >= at, at });
     },
-    // Exactly `count` bytes, or a refusal where this host cannot hold that many — never fewer.
-    rand_bytes: (count) => {
-      const length = BigInt.asUintN(64, count);
-      let bytes;
-
-      try {
-        bytes = new Uint8Array(Number(length));
-      } catch {
-        throw new Error(`rand_bytes: this host cannot hold ${length} bytes`);
-      }
-
-      // Web Crypto caps one `getRandomValues` at 65536 bytes (a `QuotaExceededError` past it), so a larger request is filled a slice at a time; the native host has no such ceiling, and `rand_bytes` promises none.
-      for (let offset = 0; offset < bytes.length; offset += 65536) {
-        crypto.getRandomValues(bytes.subarray(offset, offset + 65536));
-      }
-
-      return encodeBytes(bytes);
-    },
+    // Sixty-four random bits: a `Nat`, so a `BigInt`.
+    rand_word: () => crypto.getRandomValues(new BigUint64Array(1))[0],
     // The arguments a page passes. The playground has none it could truthfully call a program's, so there the call is refused, as the row's reply lets a host, rather than answered with an empty list a program would read as a fact.
     proc_args: () => {
       if (config.args === undefined) {

@@ -55,7 +55,7 @@ fn an_export_answers_a_declaration_named_from_its_own_package() {
 
     for (claim, expected) in [
         ("/crypto/digest/sha256", "write `digest/sha256`"),
-        ("/std/rand/rand_bytes", "is no declaration of `/crypto`"),
+        ("/std/rand/rand_word", "is no declaration of `/crypto`"),
         ("/other/give", "is no declaration of `/crypto`"),
         ("/cryptography/give", "is no declaration of `/crypto`"),
         ("digest//sha256", "it is empty"),
