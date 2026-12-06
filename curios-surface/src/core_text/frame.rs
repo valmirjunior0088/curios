@@ -411,12 +411,10 @@ pub fn parameter_types<D: Rendered>(
     };
     let typed = sub(ty.clone(), frame);
     let slot = params.len();
-    // What a decorator states of a binder stands before a word, so an unnamed one that states something is written as `_`, which reads back as no hint.
-    let word = (!named && !core.is_empty()).then(|| "_".into());
     params.push(FuncTypeParam {
         plicity,
         core,
-        label: word,
+        label: None,
         type_: typed,
     });
     cursor.advance(Term::free_var(&label));

@@ -107,15 +107,20 @@ impl FromStr for Term {
     }
 }
 
-/// One Π-binder as written: its mark, an optional binder name, and the domain type. A `use` member is the type alone — the parser never writes a name beside the witness mark — a plain member is named or not, `n: Nat`, `Nat`, and an `@` member is written under its name, `@n: Nat`, `@_: Holds(0 < n)`, one with no name being what a report's tree holds and the printer writes under `_`.
+/// One Π-binder as written: its mark, an optional binder name, and the domain type. A `use` member is the type alone — the parser never writes a name beside the witness mark — a plain member is named or not, `n: Nat`, `Nat`, and an `@` member is written under its name, `@n: Nat`, or under `_` where nothing names it, `@_: Holds(0 < n)`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FuncTypeParam<D: Dialect = Program> {
     pub plicity: Plicity,
     /// What the decorator before the binder's word states of the label Core keeps for it: Curios/Core's, and nothing in a program. Written only before a word, so a member with none states nothing here.
     pub core: D::Fields,
-    /// The binder's word, carrying the span of the word alone, so the binder is answered where it is written.
+    /// The binder's word, carrying the span of the word alone, so the binder is answered where it is written; `None` where nothing names the member, whether it is written `_` or as its type alone.
     pub label: Option<Label>,
     pub type_: Term<D>,
+}
+
+/// Whether a member nothing names is written `_: type` where its site would read the type alone: under `@`, which a name follows, and under a decorator, which stands before a word. The printer writes it here alone and the type alone anywhere else; a site that names every member, a declaration's head, writes `_` under any mark a name follows.
+pub fn blank_written<D: Dialect>(plicity: Plicity, core: &D::Fields) -> bool {
+    plicity == Plicity::Implicit || *core != D::Fields::default()
 }
 
 /// One Σ-type / struct-declaration field as written: an optional label and the field type. Shared by tuple types and `struct` declarations (the `TopStruct` fields reuse this grammar).

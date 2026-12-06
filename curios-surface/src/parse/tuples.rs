@@ -81,8 +81,9 @@ pub fn parse_field_member<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, 
             .and_drop(parse_literal(":"))
             .and(commit(parse_term::<D>))
             .map(|(binder, type_): (Binder<D>, Term<D>)| TupleTypeParam {
+                // What Curios/Core's decorator states of an unlabelled field's binder stands before a word, which `_` is there and nowhere else: `_` alone is refused above.
+                label: (binder.label.as_str() != "_").then_some(binder.label),
                 core: binder.core,
-                label: Some(binder.label),
                 func_params: None,
                 type_,
             }))

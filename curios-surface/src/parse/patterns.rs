@@ -1,10 +1,10 @@
 use {
     super::{
-        BINDER_FOLLOWS_IMPLICIT, Grammar, IMPLICIT_MEMBER_IS_NAMED, PARAMETER_IS_A_PATTERN,
-        PATTERN_TAKES_NO_USE, Read, begins_a_name, digit_led, member_ends, members,
-        parse_binder_label, parse_block_str, parse_keyword, parse_label, parse_line_str,
-        parse_literal, parse_mark, parse_name, parse_named_premise, parse_nat_digits, parse_number,
-        parse_place, parse_qualified_name, parse_quoted_char, parse_result_type, parse_word_raw,
+        BINDER_FOLLOWS_IMPLICIT, Grammar, PARAMETER_IS_A_PATTERN, PATTERN_TAKES_NO_USE, Read,
+        begins_a_name, digit_led, member_ends, members, parse_binder_label, parse_block_str,
+        parse_declared_member, parse_keyword, parse_label, parse_line_str, parse_literal,
+        parse_mark, parse_name, parse_named_premise, parse_nat_digits, parse_number, parse_place,
+        parse_qualified_name, parse_quoted_char, parse_result_type, parse_word_raw,
         parse_written_word, refused, require_space, unbindable,
     },
     crate::{
@@ -21,53 +21,27 @@ use {
     std::iter,
 };
 
-// What a plain or `@` member is where the site declares and a name is optional: `label: type`, its word under what Curios/Core's decorator states of its binder, or the type alone. A decorator no word follows is a decorated type's, read as one.
-fn parse_declared_member<'a, D: Grammar>(
-    state: ParserState<'a>,
-) -> Parsed<'a, (D::Fields, Option<Label>, Term<D>)> {
-    D::parse_fields
-        .and(parse_written_word)
-        .and_drop(parse_literal(":"))
-        .and(parse_term::<D>)
-        .map(|((core, label), type_)| (core, Some(label), type_))
-        .or(parse_term::<D>.map(|type_| (D::Fields::default(), None, type_)))
-        .parse(state)
-}
-
 // One Π-binder: `use Concept(args)`, under no mark `label: type` or the type alone, or under `@` `label: type`. A word no term can read, written with its type, is read and its report held ([`parse_unreadable_binder`]): the list is a lambda's as readily until the arrow after it says it is a function type's, which raises it.
 pub fn parse_func_type_param<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, Read<FuncTypeParam<D>>> {
     mark()
         .and(parse_mark)
-        .flat_map(|(start, plicity)| match plicity {
-            Plicity::Witness => parse_named_premise(start)
-                .map(|read| {
-                    read.map(|(core, label, type_)| FuncTypeParam {
-                        plicity: Plicity::Witness,
-                        core,
-                        label,
-                        type_,
-                    })
+        .flat_map(|(start, plicity)| {
+            let member = match plicity {
+                Plicity::Witness => parse_named_premise(start).boxed(),
+                Plicity::Explicit | Plicity::Implicit => parse_unreadable_binder::<_, D>
+                    .or(parse_declared_member(start, plicity))
+                    .boxed(),
+            };
+            member.map(move |read| {
+                read.map(|(core, label, type_)| FuncTypeParam {
+                    plicity,
+                    core,
+                    label,
+                    type_,
                 })
-                .boxed(),
-            Plicity::Explicit | Plicity::Implicit => parse_unreadable_binder::<_, D>
-                // A hidden member is written under its name, so one written as its type alone is read and its report held, the list being a lambda's as readily until its arrow.
-                .or(parse_declared_member.flat_map(move |(core, label, type_)| {
-                    match (plicity, &label) {
-                        (Plicity::Implicit, None) => {
-                            refused(&start, IMPLICIT_MEMBER_IS_NAMED).boxed()
-                        }
-                        _ => pure(Ok(FuncTypeParam {
-                            plicity,
-                            core,
-                            label,
-                            type_,
-                        }))
-                        .boxed(),
-                    }
-                }))
-                .boxed(),
+            })
         })
         .parse(state)
 }

@@ -11,6 +11,8 @@ fn a_signature_member_is_a_type_under_its_mark() {
         "satisfy (@A : Type, @_ : Holds(0 < 1), use Show(A)) -> Show(List(A)) { show = f } u",
         "induct Pos : Type | at(n : Nat, Nat, @m : Nat, @_ : Holds(0 < n)) end u",
         "struct Slot(K : Type, @V : Type, use Key(K)) : Type { key : K } u",
+        "struct Slot(_ : Type, @_ : Type) : Type { key : Nat } u",
+        "induct Fin : (Nat) -> Type | zero() : (1) end u",
         "struct At : Type { n : Nat, @ok : Holds(0 < n), @pos : Holds(0 < n) } u",
         "concept Fm(A : Type) : Type { use Show(A), fm(@B : Type, use Show(B), A, B) -> Str } u",
     ] {
@@ -25,6 +27,21 @@ fn a_signature_member_is_a_type_under_its_mark() {
             "round-trip failed for {source:?}"
         );
     }
+}
+
+/// A member nothing names holds no name, whether its site writes `_` in the name's place or its type alone.
+#[test]
+fn a_member_nothing_names_holds_no_name() {
+    let term = "(@_ : Holds(0 < 1), _ : Nat, Nat) -> Nat"
+        .parse::<Term>()
+        .unwrap();
+    let Subterm::FuncType(FuncType { params, .. }) = &*term else {
+        panic!("a function type reads as one: {term:?}");
+    };
+    assert!(
+        params.iter().all(|param| param.label.is_none()),
+        "{params:?}"
+    );
 }
 
 /// A definition's premise has no binder in the tree and its plain and `@` members each have one: a `_` the author wrote is a binder that binds nothing.

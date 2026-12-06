@@ -44,15 +44,12 @@ impl DeclaredBinder {
         frame.label_fields(self.kept.as_ref())
     }
 
-    /// The word this binder is written by where it has a hint or `read` says something reads it, `_` where nothing does and its decorator states something, which stands before a word and reads back as no hint, and none where it is written as its type alone.
+    /// The word this binder is written by where it has a hint or `read` says something reads it, and none where nothing names it.
     fn word<D: Rendered>(&self, read: bool, frame: Frame<'_, D>) -> Option<crate::Label> {
-        match self.named || read {
-            true => Some(frame.spelling.label(&self.label).into()),
-            false => (!self.core(frame).is_empty()).then(|| "_".into()),
-        }
+        (self.named || read).then(|| frame.spelling.label(&self.label).into())
     }
 
-    /// This binder under its mark: by its word where it has a hint or `read` says something reads it, and as its type alone otherwise.
+    /// This binder under its mark: by its word where it has a hint or `read` says something reads it, and with no name otherwise.
     pub fn written<D: Rendered>(&self, read: bool, frame: Frame<'_, D>) -> FuncTypeParam<D> {
         FuncTypeParam {
             plicity: self.mark,

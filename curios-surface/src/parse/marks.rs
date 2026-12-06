@@ -203,15 +203,39 @@ pub fn parse_named_premise<'a, D: Grammar>(
         let premise = parse_premise::<D>(start.clone())
             .map(|read| read.map(|type_| (D::Fields::default(), None, type_)));
         match D::NAMES_WITNESSES {
-            true => D::parse_fields
-                .and(parse_bound_word)
-                .and(parse_term::<D>)
-                .map(|((core, label), type_)| Ok((core, Some(label), type_)))
-                .or(premise)
-                .parse(state),
+            true => parse_named_member.map(Ok).or(premise).parse(state),
             false => premise.parse(state),
         }
     }
+}
+
+/// A plain or `@` member where the site declares and a name is optional: `label: type`, its word under what Curios/Core's decorator states of its binder, or the type alone. A hidden member is written under its name, so one written as its type alone is read and its report held, the list being a lambda's as readily until its arrow. A decorator no word follows is a decorated type's, read as one.
+pub fn parse_declared_member<'a, D: Grammar>(
+    start: Mark,
+    plicity: Plicity,
+) -> impl Parser<'a, Read<(D::Fields, Option<Label>, Term<D>)>> {
+    move |state: ParserState<'a>| {
+        parse_named_member
+            .map(Ok)
+            .or(parse_term::<D>.flat_map(move |type_| match plicity {
+                Plicity::Implicit => refused(&start, IMPLICIT_MEMBER_IS_NAMED).boxed(),
+                Plicity::Explicit | Plicity::Witness => {
+                    pure(Ok((D::Fields::default(), None, type_))).boxed()
+                }
+            }))
+            .parse(state)
+    }
+}
+
+/// A member written with a word before its colon, `label: type`, under what Curios/Core's decorator states of its binder, where its site would read its type alone as well: `_` in the word's place names nothing.
+fn parse_named_member<'a, D: Grammar>(
+    state: ParserState<'a>,
+) -> Parsed<'a, (D::Fields, Option<Label>, Term<D>)> {
+    D::parse_fields
+        .and(parse_bound_word)
+        .and(parse_term::<D>)
+        .map(|((core, label), type_)| (core, label, type_))
+        .parse(state)
 }
 
 /// What follows `use` where the site binds: `_`, the member's place. A name or a type there is read whole and reported; `start` is where the mark was written.

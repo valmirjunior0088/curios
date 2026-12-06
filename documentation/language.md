@@ -244,7 +244,7 @@ Why: [`Prop` is strict, proof-irrelevant, and definitionally K](design/theory/pr
 
 A function type is a parenthesized parameter list, `->` and its result. The list may be empty: `() -> T` is a function of no parameters, called `f()`.
 
-A parameter is plain, implicit (`@`) or a witness (`use`), and its type follows the mark. A plain parameter is written `name: type`, or as its type alone. An implicit one is written with its name, `@name: type`, and `_` holds the place of a name nothing reads, `@_: type`. A witness parameter is its type alone, `use Show(A)`: a witness is never named.
+A parameter is plain, implicit (`@`) or a witness (`use`), and its type follows the mark. A plain parameter is written `name: type`, or as its type alone. An implicit one is written with its name, `@name: type`. `_` holds the place of a name nothing reads, `_: type` and `@_: type`. A witness parameter is its type alone, `use Show(A)`: a witness is never named.
 
 ```text
 (Nat) -> Nat
@@ -1049,7 +1049,7 @@ pub induct Option(A: Type): pub Type
 end
 ```
 
-Parameters follow the name, each named, and a list holds at least one: a family with none has no list, `induct Empty: Type`. A parameter marked `@` is implicit at the type, and every plain or `@` parameter is implicit at the constructors. A parameter `use Concept(args)` is a premise the family is declared under, a witness slot of the type and of every constructor ([A type declared under a premise](#a-type-declared-under-a-premise)).
+Parameters follow the name, each named, `_` holding the place of a name nothing reads, and a list holds at least one: a family with none has no list, `induct Empty: Type`. A parameter marked `@` is implicit at the type, and every plain or `@` parameter is implicit at the constructors. A parameter `use Concept(args)` is a premise the family is declared under, a witness slot of the type and of every constructor ([A type declared under a premise](#a-type-declared-under-a-premise)).
 
 The result is a sort, or an index telescope and a sort:
 

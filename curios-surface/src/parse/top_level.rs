@@ -1,8 +1,8 @@
 use {
     super::{
-        CONCEPT_FIELD_TAKES_NO_IMPLICIT, Grammar, HIDDEN_FIELD_IS_NAMED, IMPLICIT_MEMBER_IS_NAMED,
-        INDEX_TAKES_NO_MARK, PAYLOAD_TAKES_NO_USE, STRUCT_FIELD_TAKES_NO_USE, members,
-        name_from_segments, parse_apply_argument, parse_bound_word, parse_field_equals,
+        CONCEPT_FIELD_TAKES_NO_IMPLICIT, Grammar, HIDDEN_FIELD_IS_NAMED, INDEX_TAKES_NO_MARK,
+        PAYLOAD_TAKES_NO_USE, STRUCT_FIELD_TAKES_NO_USE, members, name_from_segments,
+        parse_apply_argument, parse_bound_word, parse_declared_member, parse_field_equals,
         parse_field_member, parse_func_pattern_param, parse_func_sugar_param,
         parse_func_type_param, parse_identifier, parse_keyword, parse_keyword_at,
         parse_let_signature, parse_literal, parse_mark, parse_name, parse_named_premise,
@@ -561,23 +561,13 @@ pub fn parse_induct_payload_field<'a, D: Grammar>(
         .and(parse_mark)
         .flat_map(|(start, plicity)| match plicity {
             Plicity::Witness => commit(fail_from(&start, PAYLOAD_TAKES_NO_USE)).boxed(),
-            Plicity::Explicit | Plicity::Implicit => D::parse_fields
-                .and(parse_bound_word)
-                .and(parse_term::<D>)
-                .map(|((core, name), type_)| (core, Some(name), type_))
-                .or(parse_term::<D>.map(|type_| (D::Fields::default(), None, type_)))
-                // A hidden member is written under its name: a payload is no other grammar's, so its type alone is refused where it stands.
-                .flat_map(move |(core, label, type_)| match (plicity, &label) {
-                    (Plicity::Implicit, None) => {
-                        commit(fail_from(&start, IMPLICIT_MEMBER_IS_NAMED)).boxed()
-                    }
-                    _ => pure(CasePayloadParam {
-                        plicity,
-                        core,
-                        label,
-                        type_,
-                    })
-                    .boxed(),
+            // A payload is no other grammar's, so a member its rule refuses is raised where it stands.
+            Plicity::Explicit | Plicity::Implicit => raised(parse_declared_member(start, plicity))
+                .map(move |(core, label, type_)| CasePayloadParam {
+                    plicity,
+                    core,
+                    label,
+                    type_,
                 })
                 .boxed(),
         })
@@ -642,7 +632,7 @@ pub fn parse_top_induct_case<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'
         .parse(state)
 }
 
-// A declaration's parameter: `name : type`, `@name : type` to make it implicit at the type-constructor function (it is implicit at the value constructors either way — the mark's only job is the type constructor, where unmarked parameters are written out), or `use Concept(args)`, a premise the type names the dictionary of. A plain or `@` parameter is always named: the declaration's own types are what mention it.
+// A declaration's parameter: `name : type`, `@name : type` to make it implicit at the type-constructor function (it is implicit at the value constructors either way — the mark's only job is the type constructor, where unmarked parameters are written out), or `use Concept(args)`, a premise the type names the dictionary of. A plain or `@` parameter is always named, `_` holding the place of a name nothing reads: the declaration's own types are what mention it.
 pub fn parse_induct_param<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, FuncTypeParam<D>> {
     mark()
         .and(parse_mark)
@@ -659,10 +649,10 @@ pub fn parse_induct_param<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, 
             Plicity::Explicit | Plicity::Implicit => D::parse_fields
                 .and(parse_bound_word)
                 .and(parse_term::<D>)
-                .map(move |((core, name), type_)| FuncTypeParam {
+                .map(move |((core, label), type_)| FuncTypeParam {
                     plicity,
                     core,
-                    label: Some(name),
+                    label,
                     type_,
                 })
                 .boxed(),
@@ -688,12 +678,7 @@ pub fn parse_induct_index<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, 
     mark()
         .and(parse_mark)
         .flat_map(|(start, plicity)| match plicity {
-            Plicity::Explicit => D::parse_fields
-                .and(parse_bound_word)
-                .and(parse_term::<D>)
-                .map(|((core, name), ty)| (core, Some(name), ty))
-                .or(parse_term::<D>.map(|ty| (D::Fields::default(), None, ty)))
-                .boxed(),
+            Plicity::Explicit => raised(parse_declared_member(start, plicity)).boxed(),
             Plicity::Implicit | Plicity::Witness => {
                 commit(fail_from(&start, INDEX_TAKES_NO_MARK)).boxed()
             }

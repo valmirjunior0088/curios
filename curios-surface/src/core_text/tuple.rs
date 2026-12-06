@@ -35,14 +35,9 @@ pub fn tuple_type_written<D: Rendered>(
             None => false,
         };
         let type_ = sub(type_, frame);
-        // What a decorator states of a field's binder stands before a label, so an unlabelled one that states something is written as `_`, which reads back as no hint.
-        let word = match named {
-            true => Some(frame.spelling.label(&label)),
-            false => (!core.is_empty()).then(|| "_".to_string()),
-        };
         fields.push(TupleTypeParam {
             core,
-            label: word.map(crate::Label::from),
+            label: named.then(|| crate::Label::from(frame.spelling.label(&label))),
             func_params: None,
             type_,
         });
