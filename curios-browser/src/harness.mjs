@@ -340,7 +340,8 @@ export async function run(config) {
     proc_cwd: deniedBytes,
     // WASI has no process creation and neither does the playground. A spawn answers the child and its three streams, so its denial pads four handles.
     proc_spawn: () => [status.PERMISSION_DENIED, null, null, null, null],
-    proc_wait: () => [status.PERMISSION_DENIED, 0n, 0n],
+    // An exit code is a `Byte`, which crosses as a plain number.
+    proc_wait: () => [status.PERMISSION_DENIED, 0, 0n],
     proc_kill: denied,
     // The row diverges, so this never returns: the signal unwinds the guest, and a code outside a byte is a module this compiler did not emit.
     proc_exit: (code) => {

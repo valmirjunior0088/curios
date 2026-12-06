@@ -224,6 +224,7 @@ fn written(
     match value {
         WireValue::Nat(value) => value.lower(caller, slot),
         WireValue::Int(value) => value.lower(caller, slot),
+        WireValue::Byte(value) => value.lower(caller, slot),
         WireValue::Bytes(bytes) => bytes.lower(caller, slot),
         WireValue::Handle(Some(handle)) => handle.lower(caller, slot),
         WireValue::Handle(None) => {

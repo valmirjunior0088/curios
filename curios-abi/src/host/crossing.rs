@@ -94,6 +94,7 @@ impl<T: WireOperand<Wire: Held>> WireOperand for Option<T> {
 pub enum WireValue {
     Nat(u64),
     Int(i64),
+    Byte(u8),
     Bytes(Box<[u8]>),
     /// A handle, or null where the reply carries none.
     Handle(Option<Handle>),
@@ -348,13 +349,13 @@ impl WirePayload for FileStat {
     }
 }
 
-/// An exit crosses as the pair `(code, signal)`, the field that does not apply zero: `signal` is nonzero exactly when a signal ended the child.
+/// An exit crosses as the pair `(code, signal)`, the field that does not apply zero: `signal` is nonzero exactly when a signal ended the child. The code crosses as the byte it is, the status every host hands a parent whole.
 impl WirePayload for ChildExit {
     type Label = ();
 
     fn slots() -> PayloadSlots<()> {
         PayloadSlots::Fields(
-            ("code", WireType::Nat),
+            ("code", WireType::Byte),
             ("signal", WireType::Nat),
             Vec::new(),
         )
@@ -362,17 +363,17 @@ impl WirePayload for ChildExit {
 
     fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
         let (code, signal) = match self {
-            ChildExit::Code(code) => (u64::from(code), 0),
+            ChildExit::Code(code) => (code, 0),
             ChildExit::Signal(signal) => (0, u64::from(signal.get())),
         };
 
-        [WireValue::Nat(code), WireValue::Nat(signal)]
+        [WireValue::Byte(code), WireValue::Nat(signal)]
             .into_iter()
             .try_for_each(write)
     }
 
     fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        [WireValue::Nat(0), WireValue::Nat(0)]
+        [WireValue::Byte(0), WireValue::Nat(0)]
             .into_iter()
             .try_for_each(write)
     }

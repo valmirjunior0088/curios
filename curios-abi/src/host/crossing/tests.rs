@@ -81,7 +81,7 @@ fn an_absence_crosses_as_not_found() {
     );
 }
 
-/// The pair `(code, signal)` has one field that applies, and the other crosses as zero.
+/// The pair `(code, signal)` has one field that applies, and the other crosses as zero: the code as the byte it is, and a failure's padding a byte too.
 #[test]
 fn a_child_exit_fills_the_field_that_applies() {
     assert_eq!(
@@ -89,7 +89,7 @@ fn a_child_exit_fills_the_field_that_applies() {
         (
             vec![
                 WireValue::Nat(StatusCodes::OK),
-                WireValue::Nat(3),
+                WireValue::Byte(3),
                 WireValue::Nat(0)
             ],
             Encoded::Reply
@@ -102,8 +102,19 @@ fn a_child_exit_fills_the_field_that_applies() {
         (
             vec![
                 WireValue::Nat(StatusCodes::OK),
-                WireValue::Nat(0),
+                WireValue::Byte(0),
                 WireValue::Nat(9)
+            ],
+            Encoded::Reply
+        )
+    );
+    assert_eq!(
+        crossed(Err::<ChildExit, _>(Failure::WouldBlock)),
+        (
+            vec![
+                WireValue::Nat(StatusCodes::WOULD_BLOCK),
+                WireValue::Byte(0),
+                WireValue::Nat(0)
             ],
             Encoded::Reply
         )

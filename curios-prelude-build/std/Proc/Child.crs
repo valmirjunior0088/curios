@@ -1,4 +1,4 @@
-use /std/{Bool, Bytes, Nat, List, Option, Result, Path, Try, Io, Proc}
+use /std/{Bool, Byte, Bytes, Nat, List, Option, Result, Path, Try, Io, Proc}
 use /std/internal/{Handle, Status, invalid}
 
 --- A running child, and whichever of its streams were piped.
@@ -121,10 +121,10 @@ pub let kill(c: Child) -> Io({}) =>
     close_pipes(c);
 
 --- How this child ended: `ok` beside its exit code and the signal that ended it, or the status of the failure.
-foreign proc_wait(Handle) -> {status: Nat, code: Nat, signal: Nat};
+foreign proc_wait(Handle) -> {status: Nat, code: Byte, signal: Nat};
 
 --- How the child of `h` ended, once its handle is readable: asked again where the host still answers that it runs, since readiness is advisory.
-let exit_reply(h: Handle) -> Io({{status: Nat, code: Nat, signal: Nat}, Status/Settled}) =>
+let exit_reply(h: Handle) -> Io({{status: Nat, code: Byte, signal: Nat}, Status/Settled}) =>
     let () = Handle/wait(h, Handle/Interest/readable)!;
     Handle/retried(
         h,
