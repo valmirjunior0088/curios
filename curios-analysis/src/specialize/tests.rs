@@ -3,7 +3,7 @@
 use {
     super::*,
     crate::test_support::*,
-    curios_core::{Intrinsic, Nat},
+    curios_core::{Build, Intrinsic, Nat},
 };
 
 fn nat(value: usize) -> Term {

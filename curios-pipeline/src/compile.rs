@@ -12,8 +12,8 @@ use {
         About, Candidates, Kind, Location, Qualifier, Report, Said, Style, SyntaxRegistry, recurse,
     },
     curios_core::{
-        Anchors, Arm, Func, Global, Intrinsic, Let, Lint, Matrix, Program, Rec, Subterm, Term,
-        Transient,
+        Anchors, Arm, Build, Func, Global, Intrinsic, Let, Lint, Matrix, Program, Rec, Subterm,
+        Term, Transient,
     },
     curios_elab::{
         Context, Established, FinalizedProgram, Observed, ReaderWrites, Reading, Tail, Traces,

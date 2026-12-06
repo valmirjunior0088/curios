@@ -6,7 +6,7 @@
 
 use {
     super::super::{ReduceError, Reducer},
-    crate::{Cost, Intrinsic, Subterm, Term},
+    crate::{Build, Cost, Intrinsic, Subterm, Term},
     curios_algebra::{SignBit, SignForm, SignMagnitude},
     curios_common::recurse,
 };

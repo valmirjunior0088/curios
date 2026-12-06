@@ -10,7 +10,7 @@ use {
     curios_cert::{Certifier, Error},
     curios_common::{InfixOp, Plicity, Qualifier},
     curios_core::{
-        Apply, Argument, Arm, Bang, Carrier, Cases, Field, Free, Global, Guard, InductArm,
+        Apply, Argument, Arm, Bang, Build, Carrier, Cases, Field, Free, Global, Guard, InductArm,
         InductType, Infix, Instance, Intrinsic, Keyed, Keys, Level, Many, Match, Matrix, Metavar,
         MetavarId, MetavarOrigin, MetavarSpine, Nat, One, Pattern, Proj, Row, Scope, Struct,
         StructType, Subterm, Term, Totality, Transient, Tuple, Two, UniverseContext, Universes,

@@ -11,7 +11,7 @@ use {
     curios_cert::Certifier,
     curios_common::Qualifier,
     curios_core::{
-        DefinitionKind, Free, Global, Intrinsic, Nat, RecGroup, Reducer, Subterm, Term,
+        Build, DefinitionKind, Free, Global, Intrinsic, Nat, RecGroup, Reducer, Subterm, Term,
         UniverseContext, Universes,
     },
 };

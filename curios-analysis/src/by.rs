@@ -1,6 +1,6 @@
 //! What a pair is compared by, which both checkers pose their goals with and the shared chain hands its operands back with.
 
-use curios_core::Term;
+use curios_core::{Build, Term};
 
 /// What a pair is compared by: what its position says of the type its two sides have.
 ///

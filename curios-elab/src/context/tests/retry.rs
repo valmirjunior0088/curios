@@ -3,7 +3,7 @@
 use {
     crate::context::test_support::*,
     crate::*,
-    curios_core::{Free, Intrinsic, MetavarId, Nat, Term},
+    curios_core::{Build, Free, Intrinsic, MetavarId, Nat, Term},
 };
 
 fn bool_type() -> Term {

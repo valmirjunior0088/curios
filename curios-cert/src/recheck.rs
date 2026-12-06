@@ -99,11 +99,11 @@ use {
     },
     curios_common::{Candidates, Facet, SyntaxRegistry, grown},
     curios_core::{
-        Abroad, Applications, Bound, Certification, Certified, Changes, Concluded, Definition,
-        Definitions, Entrypoint, Global, HeldReads, InductDecl, Item, ItemRun, Level, MetavarId,
-        Notation, Obtains, Places, Polarity, Program, ReadRecord, ReadTable, Reads, Sharing,
-        StructDecl, Term, Totality, Variance, free_locals_of, open_positions_of, open_quality,
-        rewrite_universe_levels, universe_metas,
+        Abroad, Applications, Bound, Build, Certification, Certified, Changes, Concluded,
+        Definition, Definitions, Entrypoint, Global, HeldReads, InductDecl, Item, ItemRun, Level,
+        MetavarId, Notation, Obtains, Places, Polarity, Program, ReadRecord, ReadTable, Reads,
+        Sharing, StructDecl, Term, Totality, Variance, free_locals_of, open_positions_of,
+        open_quality, rewrite_universe_levels, universe_metas,
     },
     std::{
         cell::{OnceCell, RefCell},

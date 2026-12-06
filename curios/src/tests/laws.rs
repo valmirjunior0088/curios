@@ -15,7 +15,7 @@
 use {
     crate::test_support::*,
     curios_common::{Plicity, Qualifier},
-    curios_core::{Definition, Entry, Free, Global, Item, Subterm, Term},
+    curios_core::{Build, Definition, Entry, Free, Global, Item, Subterm, Term},
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_pipeline::test_support::*,

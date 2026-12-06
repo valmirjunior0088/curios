@@ -5,7 +5,7 @@ use {
     crate::{Context, is_prop_to, reduce_forced, sort_of_under},
     curios_common::recurse,
     curios_core::{
-        Cost, FuncType, Global, ReduceError, StructType, Subterm, Telescope, Term, TupleType,
+        Build, Cost, FuncType, Global, ReduceError, StructType, Subterm, Telescope, Term, TupleType,
     },
 };
 

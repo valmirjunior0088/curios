@@ -4,8 +4,8 @@
 
 use {
     super::{
-        Atoms, Bytes, Declaration, Element, Extremum, Intrinsic, Nat, Operands, Sequence, Subterm,
-        Term, Words, int_cancellation, int_monomial, int_negate, int_preimage,
+        Atoms, Build, Bytes, Declaration, Element, Extremum, Intrinsic, Nat, Operands, Sequence,
+        Subterm, Term, Words, int_cancellation, int_monomial, int_negate, int_preimage,
         int_rebuild_cancelled, is_bytes_word, list_element, same_atom,
     },
     curios_algebra::{

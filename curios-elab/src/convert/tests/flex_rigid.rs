@@ -5,8 +5,8 @@ use {
     crate::*,
     curios_common::Qualifier,
     curios_core::{
-        CalleeId, DefinitionKind, Global, Intrinsic, Level, Mention, MetavarId, MetavarOrigin,
-        Subterm, Term, Universes, WitnessOrigin, WitnessRole,
+        Build, CalleeId, DefinitionKind, Global, Intrinsic, Level, Mention, MetavarId,
+        MetavarOrigin, Subterm, Term, Universes, WitnessOrigin, WitnessRole,
     },
 };
 

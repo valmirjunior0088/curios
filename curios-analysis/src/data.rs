@@ -9,8 +9,8 @@
 use {
     crate::{Declarations, Driver, binders, forceable, labelled},
     curios_core::{
-        Advance, Entry, Free, FuncType, Global, InductType, Intrinsic, StructType, Subterm, Term,
-        TupleType,
+        Advance, Build, Entry, Free, FuncType, Global, InductType, Intrinsic, StructType, Subterm,
+        Term, TupleType,
     },
     std::{
         collections::{BTreeMap, BTreeSet},

@@ -3,7 +3,7 @@
 use {
     crate::*,
     curios_analysis::test_support::*,
-    curios_core::{Intrinsic, Nat, Term},
+    curios_core::{Build, Intrinsic, Nat, Term},
 };
 
 #[test]

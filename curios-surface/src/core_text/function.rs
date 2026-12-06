@@ -13,7 +13,7 @@ use {
     },
     curios_common::Plicity,
     curios_core::{
-        Apply, Bound, Foreign, FormerEta, Free, Func, FuncType, Subterm, Telescope, Term,
+        Apply, Bound, Build, Foreign, FormerEta, Free, Func, FuncType, Subterm, Telescope, Term,
         Universes, former_eta,
     },
 };

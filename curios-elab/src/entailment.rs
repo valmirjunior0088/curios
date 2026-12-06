@@ -48,7 +48,9 @@ use {
     curios_algebra::{LinearForm, Monomial},
     curios_analysis::Classes,
     curios_common::{InfixOp, Plicity, SyntaxName},
-    curios_core::{Cases, Exhaustion, Global, LinearViews, Match, Names, Probe, Subterm, Term},
+    curios_core::{
+        Build, Cases, Exhaustion, Global, LinearViews, Match, Names, Probe, Subterm, Term,
+    },
 };
 
 /// What the procedure concluded about a bound.

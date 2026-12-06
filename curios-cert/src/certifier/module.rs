@@ -24,7 +24,7 @@ use {
     crate::bears_proof,
     curios_analysis::{blocker, known_to_terminate, yields_a_sort_where},
     curios_core::{
-        Bound, DefinitionKind, Entry, Free, Global, InductDecl, Quality, RecGroup, Reducer,
+        Bound, Build, DefinitionKind, Entry, Free, Global, InductDecl, Quality, RecGroup, Reducer,
         StructDecl, Subterm, Telescope, Term, Totality, UniverseContext, instantiate_qualities,
     },
 };

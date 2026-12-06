@@ -10,6 +10,7 @@ use {
     super::{Eraser, Outcome},
     crate::{Error, advance_assumed, emitted, inferred, reduced},
     curios_cert::Reader,
+    curios_core::Build,
 };
 
 impl Eraser<'_> {

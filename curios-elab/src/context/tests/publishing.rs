@@ -4,8 +4,9 @@ use {
     crate::{context::test_support::*, *},
     curios_common::Qualifier,
     curios_core::{
-        Atom, Constructors, Definition, DefinitionKind, Definitions, Free, Global, InductDecl,
-        InductParam, Intrinsic, Item, Nominal, Nominals, RecItem, Telescope, Term, UniverseContext,
+        Atom, Build, Constructors, Definition, DefinitionKind, Definitions, Free, Global,
+        InductDecl, InductParam, Intrinsic, Item, Nominal, Nominals, RecItem, Telescope, Term,
+        UniverseContext,
     },
 };
 

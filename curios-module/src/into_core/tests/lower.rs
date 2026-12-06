@@ -1,6 +1,6 @@
 //! Goals, `!`, a match as the matrix it is written as, its guards, and the packed runs constant atoms fold into.
 
-use crate::into_core::test_support::*;
+use {crate::into_core::test_support::*, curios_core::Build};
 
 #[test]
 fn a_goal_lowers_to_a_goal_under_a_key_of_its_own() {

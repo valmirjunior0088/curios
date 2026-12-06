@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_analysis::test_support::*,
     curios_core::{
-        Anchor, Anchored, Entrypoint, Exhaustion, Extent, HoleKey, Intrinsic, MetavarId,
+        Anchor, Anchored, Build, Entrypoint, Exhaustion, Extent, HoleKey, Intrinsic, MetavarId,
         MetavarOrigin, Numeral, StructType, Subterm, Term, Universes,
     },
     curios_num::{Floating, Integer, Natural},

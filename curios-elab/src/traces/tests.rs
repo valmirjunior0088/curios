@@ -1,6 +1,10 @@
 //! Who asked what, read backwards off a unit's traces.
 
-use {super::*, curios_common::Qualifier, curios_core::MetavarOrigin};
+use {
+    super::*,
+    curios_common::Qualifier,
+    curios_core::{Build, MetavarOrigin},
+};
 
 fn named(segments: &[&str]) -> Global {
     Global::Authored(Qualifier::from(segments.iter().copied()))

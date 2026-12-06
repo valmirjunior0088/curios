@@ -7,7 +7,7 @@ use {
     },
     curios_cert::Error,
     curios_common::{About, Mount, Qualifier, RootKind, Source, Style},
-    curios_core::{Anchors, Entrypoint, Global, Intrinsic, Program, Term, Universes},
+    curios_core::{Anchors, Build, Entrypoint, Global, Intrinsic, Program, Term, Universes},
     curios_elab::DEFAULT_BUDGET,
     curios_module::SYNTAX,
     curios_prelude::with_prelude,

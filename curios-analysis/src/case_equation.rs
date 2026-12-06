@@ -11,8 +11,8 @@ use {
     curios_algebra::{Carrier, Operation},
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
-        Apply, Atom, Bound, Cases, Cost, Declaration, Free, Func, Global, Instance, Intrinsic,
-        Keys, LinearViews, Nat, ReduceError, Reducer, Subterm, Telescope, Term, Variant,
+        Apply, Atom, Bound, Build, Cases, Cost, Declaration, Free, Func, Global, Instance,
+        Intrinsic, Keys, LinearViews, Nat, ReduceError, Reducer, Subterm, Telescope, Term, Variant,
         bool_value, int_has_stuck_product, is_bool_connective, value_former,
     },
     curios_num::Integer,

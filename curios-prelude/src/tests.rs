@@ -6,7 +6,7 @@ use {
     crate::*,
     curios_abi::HostOp,
     curios_common::{Qualifier, Report, Source},
-    curios_core::{Bound, Global, Nominal, Term},
+    curios_core::{Bound, Build, Global, Nominal, Term},
     curios_core::{Definitions, Item},
     curios_module::{SYNTAX, prepare_prelude},
     curios_prelude_build::{std_directory, std_source, sys_module, sys_source},

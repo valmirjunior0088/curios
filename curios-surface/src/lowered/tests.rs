@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    curios_core::{Apply, Argument, HoleKey},
+    curios_core::{Apply, Argument, Build, HoleKey},
 };
 
 #[test]

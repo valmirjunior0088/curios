@@ -21,8 +21,8 @@ use {
     curios_analysis::{Invert, invert_indices},
     curios_common::Plicity,
     curios_core::{
-        Apply, Entry, Entrypoint, Free, Global, InductType, Item, StructEntry, StructType, Subterm,
-        Term,
+        Apply, Build, Entry, Entrypoint, Free, Global, InductType, Item, StructEntry, StructType,
+        Subterm, Term,
     },
     std::collections::{BTreeMap, BTreeSet},
 };

@@ -35,7 +35,7 @@ pub use truth::*;
 use {
     super::{ReduceError, Reducer},
     crate::{
-        Aligned, Bytes, Cost, Declaration, Element, Extremum, FUSION_CAP, FreeMonoid, Func,
+        Aligned, Build, Bytes, Cost, Declaration, Element, Extremum, FUSION_CAP, FreeMonoid, Func,
         Intrinsic, Layer, LinearViews, Nat, Operands, Probe, Subterm, Telescope, Term, Words,
         int_cancel_common, int_distributes, int_footprint, int_multiply, int_negate, int_of_nat,
         int_preimage, int_sum, int_terms, normalize_concat, peel_bytes, peel_first_atom,

@@ -37,7 +37,7 @@ use {
         ReduceError, Reducer, Scope, Sharing, Subterm, Telescope, Term, Universes, eta_head,
         instantiate_universes, project_literal, reduce_intrinsic, switch_arm,
     },
-    crate::Foreign,
+    crate::{Build, Foreign},
     curios_common::Plicity,
     std::{collections::HashMap, mem},
 };

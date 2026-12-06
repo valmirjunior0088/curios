@@ -9,6 +9,7 @@ use {
     crate::{Error, Sorts, emitted, reduced, refine},
     curios_analysis::{case_target_indices, pinned_by_targets},
     curios_cert::Reader,
+    curios_core::Build,
     curios_num::{Binary, Natural},
     std::collections::HashMap,
 };

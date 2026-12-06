@@ -29,8 +29,9 @@ use {
     curios_algebra::Deduction,
     curios_common::recurse,
     curios_core::{
-        Bound, Entry, Field, Free, Global, Names, Nat, Proj, Quality, Sort, StructType, Subterm,
-        Telescope, Term, TupleType, Universes, leading_element, peel_intrinsic, word_contents,
+        Bound, Build, Entry, Field, Free, Global, Names, Nat, Proj, Quality, Sort, StructType,
+        Subterm, Telescope, Term, TupleType, Universes, leading_element, peel_intrinsic,
+        word_contents,
     },
     std::{
         collections::{BTreeSet, HashMap},

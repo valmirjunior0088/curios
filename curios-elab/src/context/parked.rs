@@ -6,7 +6,7 @@ use {
         AwaitId, Context, Error, HeldFrames, ParkedChoice, ParkedConversion, ParkedProblem,
         ParkedWork, ReaderScope, Scoped,
     },
-    curios_core::{Bound, Extent, Mention, MetavarId, MetavarOrigin, NumLit, Term},
+    curios_core::{Bound, Build, Extent, Mention, MetavarId, MetavarOrigin, NumLit, Term},
     std::collections::{BTreeMap, BTreeSet},
 };
 

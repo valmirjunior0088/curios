@@ -27,7 +27,7 @@ use {
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
-        Arm, Atom, Elements, Ending, FieldLabel, Free, Global, Guard, InductArm, Intrinsic,
+        Arm, Atom, Build, Elements, Ending, FieldLabel, Free, Global, Guard, InductArm, Intrinsic,
         IntrinsicHead, Keyed, Keys, Label, Many, Matrix, Mention, Nat, NumLit, Numeral, Pattern,
         Row, Scope, Slot, StructType, Subterm, Telescope, Term, TupleType, WrittenAt, WrittenPlace,
     },

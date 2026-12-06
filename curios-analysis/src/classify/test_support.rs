@@ -3,7 +3,7 @@
 //! `pub(super)` rather than private: consumed by the suite beside it, and nothing outside this module.
 
 use curios_core::{
-    Cost, Free, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, reduce_intrinsic,
+    Build, Cost, Free, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, reduce_intrinsic,
 };
 
 /// A binder no fixture spells: the suite names its symbols by small indices, so one minted far above them aliases none, and a process-wide counter keeps two openings in one test apart.

@@ -76,10 +76,10 @@ use {
     },
     curios_common::{Plicity, SyntaxRegistry, variants},
     curios_core::{
-        Advance, Applications, Atom, Consumption, Cost, Exhaustion, Free, Global, InductDecl,
-        Level, LevelHead, Names, Notation, Obtains, Polarity, Quality, Reads, ReduceError, Reducer,
-        StructDecl, Term, Totality, UniverseConstraint, UniverseContext, UniverseError, Universes,
-        Variance, instantiate_qualities,
+        Advance, Applications, Atom, Build, Consumption, Cost, Exhaustion, Free, Global,
+        InductDecl, Level, LevelHead, Names, Notation, Obtains, Polarity, Quality, Reads,
+        ReduceError, Reducer, StructDecl, Term, Totality, UniverseConstraint, UniverseContext,
+        UniverseError, Universes, Variance, instantiate_qualities,
     },
     std::{collections::HashMap, fmt, rc::Rc},
 };

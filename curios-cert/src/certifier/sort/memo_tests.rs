@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
     curios_analysis::{Erased, test_support::*},
     curios_common::fill,
-    curios_core::{Level, Term, UniverseContext},
+    curios_core::{Build, Level, Term, UniverseContext},
 };
 
 /// A record of two fields at one type, `depth` deep over `base`, written with each level's type named where it is met again: a graph of `depth + 1` nodes whose tree has `2^depth` fields.

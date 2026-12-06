@@ -23,7 +23,7 @@ use {
     curios_analysis::{Classification, HeldHeads},
     curios_common::{Entropy, Keyed},
     curios_core::{
-        AsideAnswers, Bound, ClosedMemo, Free, Global, Level, LevelHead, Mention, Quality,
+        AsideAnswers, Bound, Build, ClosedMemo, Free, Global, Level, LevelHead, Mention, Quality,
         QualityMetaId, QualityParam, RecGroup, Sharing, Sort, Term, UniverseContext,
         UniverseMetaId, UniverseParam, Universes, instantiate_universes, lasting,
         rewrite_universe_qualities, substitute_universe_metas,

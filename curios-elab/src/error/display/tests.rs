@@ -6,7 +6,7 @@ use {
     super::*,
     curios_analysis::test_support::*,
     curios_common::Qualifier,
-    curios_core::{Cost, Free, Global, Intrinsic, Level, Term, WitnessRole},
+    curios_core::{Build, Cost, Free, Global, Intrinsic, Level, Term, WitnessRole},
 };
 
 fn family(name: &str, universes: Vec<Level>) -> Term {

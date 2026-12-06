@@ -9,8 +9,8 @@ use {
     super::{Applied, Call},
     crate::Driver,
     curios_core::{
-        Advance, Applications, CallMatrix, Entry, Free, Func, Global, Inward, PartApplications,
-        RecGroup, Size, Struct, Subterm, Term, Tuple,
+        Advance, Applications, Build, CallMatrix, Entry, Free, Func, Global, Inward,
+        PartApplications, RecGroup, Size, Struct, Subterm, Term, Tuple,
     },
     std::{collections::VecDeque, mem},
 };

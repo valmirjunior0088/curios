@@ -7,8 +7,8 @@ use {
     super::probe_level_fallback,
     crate::{Binders, Context, Opened, probe_open_sort, reduce, reduce_forced, synth_neutral},
     curios_core::{
-        Bound, FuncType, InductType, Instance, Intrinsic, Level, Produced, Quality, ReduceError,
-        Sort, StructType, Subterm, Term, TupleType, instantiate_universes,
+        Bound, Build, FuncType, InductType, Instance, Intrinsic, Level, Produced, Quality,
+        ReduceError, Sort, StructType, Subterm, Term, TupleType, instantiate_universes,
     },
 };
 

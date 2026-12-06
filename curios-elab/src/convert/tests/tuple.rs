@@ -6,9 +6,9 @@ use {
     curios_analysis::By,
     curios_common::Qualifier,
     curios_core::{
-        Cases, Constructors, DefinitionKind, Exhaustion, Free, Global, InductDecl, Intrinsic,
-        Match, MetavarId, StructDecl, StructType, Subterm, Telescope, Term, UniverseContext,
-        Universes,
+        Build, Cases, Constructors, DefinitionKind, Exhaustion, Free, Global, InductDecl,
+        Intrinsic, Match, MetavarId, StructDecl, StructType, Subterm, Telescope, Term,
+        UniverseContext, Universes,
     },
 };
 

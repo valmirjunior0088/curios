@@ -1,6 +1,6 @@
 //! Local and module bindings, and the type a let is pinned through.
 
-use crate::into_core::test_support::*;
+use {crate::into_core::test_support::*, curios_core::Build};
 
 #[test]
 fn single_let_binding() {

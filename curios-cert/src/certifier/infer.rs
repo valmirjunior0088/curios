@@ -32,10 +32,10 @@ use {
     curios_analysis::{Segment, call_path, catch_all_tests},
     curios_common::recurse,
     curios_core::{
-        Bound, Carrier, Cases, Cost, Entry, Field, Foreign, Free, Func, FuncType, InductType,
-        Intrinsic, LetBinding, Lockstep, Many, Nat, Produced, Proj, Quality, Reducer, Scope, Step,
-        Struct, StructType, Subterm, Telescope, Term, Totality, Tuple, TupleType, Variant,
-        foreign_operands, foreign_signature, goal_at,
+        Bound, Build, Carrier, Cases, Cost, Entry, Field, Foreign, Free, Func, FuncType,
+        InductType, Intrinsic, LetBinding, Lockstep, Many, Nat, Produced, Proj, Quality, Reducer,
+        Scope, Step, Struct, StructType, Subterm, Telescope, Term, Totality, Tuple, TupleType,
+        Variant, foreign_operands, foreign_signature, goal_at,
     },
     curios_num::{Binary, Natural},
 };

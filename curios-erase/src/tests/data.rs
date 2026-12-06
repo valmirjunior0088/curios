@@ -3,6 +3,7 @@
 use {
     crate::{test_support::*, *},
     curios_common::{Plicity, Qualifier},
+    curios_core::Build,
     curios_num::Integer,
     std::collections::BTreeMap,
 };

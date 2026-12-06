@@ -20,7 +20,7 @@
 
 use {
     super::Intrinsic,
-    crate::{Global, Nat, Subterm, Term, Universes},
+    crate::{Build, Global, Nat, Subterm, Term, Universes},
     curios_common::{SyntaxName, SyntaxRegistry},
     curios_num::{Floating, Integer},
 };

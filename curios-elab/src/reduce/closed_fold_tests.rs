@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::test_support::*,
     crate::*,
-    curios_core::{Free, Intrinsic, Nat, Subterm, Term},
+    curios_core::{Build, Free, Intrinsic, Nat, Subterm, Term},
     curios_num::{Binary, Floating, Integer, Rounding},
 };
 

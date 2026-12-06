@@ -6,9 +6,9 @@ use {
     curios_analysis::test_support::*,
     curios_common::Qualifier,
     curios_core::{
-        Apply, Atom, Bound, Cost, DefinitionKind, Exhaustion, Free, Global, InductDecl, Intrinsic,
-        Level, MetavarId, MetavarOrigin, Nat, RecGroup, Subterm, Telescope, Term, UniverseContext,
-        UniverseParam, Universes, looks,
+        Apply, Atom, Bound, Build, Cost, DefinitionKind, Exhaustion, Free, Global, InductDecl,
+        Intrinsic, Level, MetavarId, MetavarOrigin, Nat, RecGroup, Subterm, Telescope, Term,
+        UniverseContext, UniverseParam, Universes, looks,
     },
 };
 

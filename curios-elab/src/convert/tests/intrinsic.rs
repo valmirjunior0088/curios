@@ -4,7 +4,7 @@ use {
     crate::convert::test_support::*,
     crate::*,
     curios_core::{
-        Free, Intrinsic, Level, MetavarId, MetavarOrigin, Nat, Subterm, Term, UniverseRole,
+        Build, Free, Intrinsic, Level, MetavarId, MetavarOrigin, Nat, Subterm, Term, UniverseRole,
         Variance,
     },
     curios_num::Binary,

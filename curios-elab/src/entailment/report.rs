@@ -6,7 +6,7 @@ use {
     super::{Facts, Origin, Rational, respelled},
     crate::{Context, reduce_with},
     curios_algebra::Monomial,
-    curios_core::{Free, Intrinsic, LinearViews, Nat, Subterm, Term},
+    curios_core::{Build, Free, Intrinsic, LinearViews, Nat, Subterm, Term},
     curios_num::{Integer, Natural},
 };
 

@@ -10,7 +10,7 @@ mod tests;
 use {
     crate::Verdicts,
     curios_common::{Source, test_support::Temporary},
-    curios_core::{Intrinsic, Term},
+    curios_core::{Build, Intrinsic, Term},
     curios_elab::DEFAULT_BUDGET,
     curios_module::{RootSource, SYNTAX, UnitSource},
     curios_package::Cabinet,

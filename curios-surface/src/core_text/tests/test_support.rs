@@ -4,7 +4,7 @@ use {
     crate::{CoreText, ReadError, Refusal, Spellable, Spelling, core_text::*, parse_whole_term},
     curios_common::{Qualifier, Source},
     curios_core::{
-        Atom, Constructors, Definition, Definitions, Free, Global, InductDecl, InductParam,
+        Atom, Build, Constructors, Definition, Definitions, Free, Global, InductDecl, InductParam,
         Intrinsic, Item, Nominal, Nominals, Telescope, Term, UniverseContext,
     },
     curios_module::SYNTAX,

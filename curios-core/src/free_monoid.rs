@@ -7,7 +7,7 @@
 //! **What belongs on the carrier and what does not.** A reader folds into [`FreeMonoid`] exactly when it needs nothing the carrier does not already hold. The spine walk, the joined walk and the one-generator read all qualify, and are methods here. The two that do not are `reduce::intrinsic`'s `bytes_shape`/`list_shape`, which answer different types and differ in fallibility, and its `bytes_piece`/`list_piece`, which must restate a `List`'s element type — a term the `List` variant does not carry. The criterion settles the question in advance rather than per pair.
 
 use {
-    super::{Intrinsic, Nat, Subterm, Term},
+    super::{Build, Intrinsic, Nat, Subterm, Term},
     curios_algebra::{Concatenated, Joining, Span, join, locate, total},
     curios_num::Binary,
 };

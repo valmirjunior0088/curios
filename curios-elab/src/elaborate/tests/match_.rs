@@ -5,8 +5,8 @@ use {
     crate::*,
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Atom, Cases, Free, InductArm, InductDecl, Many, Match, Scope, Subterm, Telescope, Term,
-        UniverseContext,
+        Atom, Build, Cases, Free, InductArm, InductDecl, Many, Match, Scope, Subterm, Telescope,
+        Term, UniverseContext,
     },
 };
 

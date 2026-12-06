@@ -4,8 +4,8 @@ use {
     super::test_support::*,
     crate::*,
     curios_core::{
-        DefinitionKind, Intrinsic, Level, MetavarId, Quality, QualityMetaId, QualityParam, Term,
-        UniverseContext, UniverseMetaId, UniverseParam, Universes,
+        Build, DefinitionKind, Intrinsic, Level, MetavarId, Quality, QualityMetaId, QualityParam,
+        Term, UniverseContext, UniverseMetaId, UniverseParam, Universes,
     },
 };
 

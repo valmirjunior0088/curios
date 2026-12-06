@@ -7,6 +7,7 @@ use {
     curios_analysis::test_support::*,
     curios_cert::{Globals, certify_definitions},
     curios_common::{Lineage, Plicity, Qualifier},
+    curios_core::Build,
     curios_elab::DEFAULT_BUDGET,
     std::sync::Arc,
 };

@@ -21,10 +21,10 @@ use {
     crate::{SlotPositions, is_prop, stuck_on_metavar},
     curios_common::{Mount, Plicity, Qualifier, Symbol, SyntaxName},
     curios_core::{
-        Advance, ArgumentSite, CalleeId, ConceptDecl, Enter, Entry, Extent, Field, Free, Global,
-        HeadKey, Instance, Mention, Metavar, MetavarId, Proj, StructType, Subterm, Term, Transient,
-        Traverse, UniverseContext, Universes, Visit, WitnessKey, WitnessOrigin, WitnessRole,
-        project_literal,
+        Advance, ArgumentSite, Build, CalleeId, ConceptDecl, Enter, Entry, Extent, Field, Free,
+        Global, HeadKey, Instance, Mention, Metavar, MetavarId, Proj, StructType, Subterm, Term,
+        Transient, Traverse, UniverseContext, Universes, Visit, WitnessKey, WitnessOrigin,
+        WitnessRole, project_literal,
     },
     std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque},
 };

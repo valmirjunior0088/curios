@@ -10,8 +10,8 @@ use {
     curios_analysis::test_support::*,
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        ArgumentSite, CalleeId, Declarations, Definition, DefinitionKind, Definitions, Global,
-        HeadKey, Intrinsic, Item, Term, UniverseContext, WitnessKey,
+        ArgumentSite, Build, CalleeId, Declarations, Definition, DefinitionKind, Definitions,
+        Global, HeadKey, Intrinsic, Item, Term, UniverseContext, WitnessKey,
     },
     std::collections::BTreeSet,
 };

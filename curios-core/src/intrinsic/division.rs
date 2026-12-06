@@ -4,7 +4,7 @@
 
 use {
     super::Intrinsic,
-    crate::{Nat, Term},
+    crate::{Build, Nat, Term},
     curios_algebra::{Carrier, Half},
     curios_num::{Integer, Natural},
 };

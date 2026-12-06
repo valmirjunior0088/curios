@@ -43,7 +43,7 @@ use {
     super::{Context, Error, Occurrence, check, check_is_sort, elaborate_derive, expect_as},
     curios_common::{Plicity, recurse},
     curios_core::{
-        ArgumentSite, Ascribed, Bound, Entry, Extent, Func, FuncType, Global, Method, Sort,
+        ArgumentSite, Ascribed, Bound, Build, Entry, Extent, Func, FuncType, Global, Method, Sort,
         Subterm, Term, Transient, Tuple, Universes, WrittenTuple, foreign_operands,
         foreign_produced, former_spelling, instantiate_universes, method_spelling,
     },

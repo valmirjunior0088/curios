@@ -5,8 +5,8 @@
 use {
     super::Context,
     curios_core::{
-        Bound, Entrypoint, Extent, HoleKey, Item, Level, LoweredSort, MetavarId, SortForm, SortKey,
-        Subterm, Term, Transient, UniverseConstraintOrigin, Visit,
+        Bound, Build, Entrypoint, Extent, HoleKey, Item, Level, LoweredSort, MetavarId, SortForm,
+        SortKey, Subterm, Term, Transient, UniverseConstraintOrigin, Visit,
     },
     std::{
         cell::RefCell,

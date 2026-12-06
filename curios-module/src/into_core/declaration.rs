@@ -8,6 +8,7 @@ use {
     crate::Error,
     curios_abi::ForeignFunction,
     curios_common::{Plicity, Span},
+    curios_core::Build,
     curios_surface::{
         LetSignature, StructLit, StructLitEntry, Subterm, Term, TopItem, TupleField, WordAt,
         func_sugar_type_params,

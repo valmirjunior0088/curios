@@ -3,7 +3,7 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_core::{Intrinsic, MetavarId, MetavarOrigin, MetavarSpine, Subterm, Term},
+    curios_core::{Build, Intrinsic, MetavarId, MetavarOrigin, MetavarSpine, Subterm, Term},
 };
 
 /// A metavariable born under binders the candidate's metavariable lacks is re-expressed over the candidate's own: `?0 ≟ (x : ?1(z, w)) -> Nat` solves, `?1` is solved to a stand-in over `?0`'s binder `z` applied to `y` — `z` spelled in `?1`'s birth names — and `w`, which no entry of `?0`'s spine reaches, is pruned, since no solution of `?1` using it could be one `?0` takes. Mutation-checked: refusing every binder `?0` lacks leaves `?0` unsolved.

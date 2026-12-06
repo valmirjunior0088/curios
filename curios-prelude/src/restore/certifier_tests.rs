@@ -5,8 +5,8 @@ use {
     crate::test_support::*,
     curios_cert::{Refusal, certify_definitions, infer, test_support::*},
     curios_core::{
-        Definitions, Entry, Exhaustion, Free, FuncType, Intrinsic, Item, Nat, Quality, Reducer,
-        Subterm, Telescope, Term, instantiate_qualities,
+        Build, Definitions, Entry, Exhaustion, Free, FuncType, Intrinsic, Item, Nat, Quality,
+        Reducer, Subterm, Telescope, Term, instantiate_qualities,
     },
     curios_elab::DEFAULT_BUDGET,
     curios_module::SYNTAX,

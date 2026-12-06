@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Free, Struct, StructDecl, StructEntry, StructType, Subterm, Telescope, Term,
+        Build, Free, Struct, StructDecl, StructEntry, StructType, Subterm, Telescope, Term,
         UniverseContext, Universes,
     },
 };

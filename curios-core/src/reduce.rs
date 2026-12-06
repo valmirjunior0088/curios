@@ -2,7 +2,8 @@ mod intrinsic;
 pub use intrinsic::*;
 
 use super::{
-    Apply, Category, Cost, Field, Free, Func, Intrinsic, Keys, Nat, Subterm, Term, UniverseError,
+    Apply, Build, Category, Cost, Field, Free, Func, Intrinsic, Keys, Nat, Subterm, Term,
+    UniverseError,
 };
 
 /// The failure mode of type-level evaluation: the declaration's step budget ran out (`Exhausted`), or a universe instance did not fit its scheme. A partial intrinsic folded outside its domain is no failure: its bound is false there, so only a hypothesis stating the impossible reaches it, and the fold leaves it stuck. It is deliberately free of any elaboration vocabulary — a reducer reports what the *term* did, and the driver that owns the user-facing diagnostic decides how to phrase it.

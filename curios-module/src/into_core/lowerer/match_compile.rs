@@ -2,6 +2,7 @@ use {
     super::{Binder, Lowerer, RegionFrame, bindable},
     crate::Error,
     curios_common::{Said, Span},
+    curios_core::Build,
     curios_surface::{
         Alternative, Elements, Guard, HeadlessArm, HeadlessMatch, Label, Match, MatchPattern,
         MatchPatternField, MatrixArm, Subterm, Term,

@@ -8,8 +8,8 @@
 
 use {
     super::{
-        Atoms, Division, Footprint, Intrinsic, Nat, PowerQuotient, ReduceError, Reducer, Subterm,
-        Term, image_bound, product_bound, same_atom, sum_bound,
+        Atoms, Build, Division, Footprint, Intrinsic, Nat, PowerQuotient, ReduceError, Reducer,
+        Subterm, Term, image_bound, product_bound, same_atom, sum_bound,
     },
     curios_algebra::{
         Cancelled, Carrier, Combination, Deduction, Half, Progress, Recombination, Summand, Wanted,

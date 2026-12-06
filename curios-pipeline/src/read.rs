@@ -11,8 +11,8 @@ use {
     curios_cert::{Rechecked, Refusal, certify_definitions},
     curios_common::{Mount, Qualifier, Report, RootKind, Said, Source, Span, SyntaxRegistry},
     curios_core::{
-        Anchor, Anchored, Anchors, Definitions, Entrypoint, Global, Intrinsic, Places, Program,
-        Term,
+        Anchor, Anchored, Anchors, Build, Definitions, Entrypoint, Global, Intrinsic, Places,
+        Program, Term,
     },
     curios_erase::{Erasures, erase_unit},
     curios_module::Compiled,

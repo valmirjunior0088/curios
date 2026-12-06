@@ -11,7 +11,7 @@ use {
     crate::{Error, advance_assumed, inferred, reduced},
     curios_cert::Reader,
     curios_common::recurse,
-    curios_core::Bound,
+    curios_core::{Bound, Build},
 };
 
 impl Eraser<'_> {

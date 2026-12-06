@@ -7,6 +7,7 @@ use {
     crate::{Error, Sorts, emitted},
     curios_cert::Reader,
     curios_common::SyntaxName,
+    curios_core::Build,
     curios_num::Natural,
 };
 

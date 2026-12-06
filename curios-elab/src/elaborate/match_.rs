@@ -13,9 +13,9 @@ use {
     curios_analysis::{Invert, catch_all_tests, retyped, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
     curios_core::{
-        Advance, Atom, Carrier, Cases, Entry, Free, Global, InductArm, InductDecl, InductType,
-        Intrinsic, IntrinsicHead, Keys, Many, Match, Nat, One, Quality, Scope, StructType, Subterm,
-        Telescope, Term, Two, Universes, goal_at,
+        Advance, Atom, Build, Carrier, Cases, Entry, Free, Global, InductArm, InductDecl,
+        InductType, Intrinsic, IntrinsicHead, Keys, Many, Match, Nat, One, Quality, Scope,
+        StructType, Subterm, Telescope, Term, Two, Universes, goal_at,
     },
     curios_num::{Binary, Natural},
     std::collections::{HashMap, HashSet},

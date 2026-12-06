@@ -5,7 +5,7 @@ use {
     curios_analysis::test_support::*,
     curios_common::Qualifier,
     curios_core::{
-        DefinitionKind, Free, Global, Intrinsic, Level, Nat, Quality, Sort, Term, Universes,
+        Build, DefinitionKind, Free, Global, Intrinsic, Level, Nat, Quality, Sort, Term, Universes,
     },
 };
 

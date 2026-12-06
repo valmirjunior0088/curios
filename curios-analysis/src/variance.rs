@@ -17,9 +17,9 @@ use {
     },
     curios_common::recurse,
     curios_core::{
-        Advance, Bound, Entry, Func, FuncType, Global, InductType, Instance, Level, LevelHead,
-        RecGroup, Sort, Struct, StructType, Subterm, Telescope, Term, TupleType, UniverseParam,
-        Universes, Variance, Variant, lasting, universe_metas, universe_params,
+        Advance, Bound, Build, Entry, Func, FuncType, Global, InductType, Instance, Level,
+        LevelHead, RecGroup, Sort, Struct, StructType, Subterm, Telescope, Term, TupleType,
+        UniverseParam, Universes, Variance, Variant, lasting, universe_metas, universe_params,
     },
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},

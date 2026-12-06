@@ -6,8 +6,8 @@ use {
     curios_analysis::test_support::*,
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Atom, DefinitionKind, Free, InductDecl, Intrinsic, Level, ReduceError, Subterm, Telescope,
-        Term, UniverseContext, UniverseMetaId, UniverseRole,
+        Atom, Build, DefinitionKind, Free, InductDecl, Intrinsic, Level, ReduceError, Subterm,
+        Telescope, Term, UniverseContext, UniverseMetaId, UniverseRole,
     },
     curios_num::{Binary, Integer},
 };

@@ -3,7 +3,7 @@
 //! Filed among the rules because it attacks the walk every rule's verdict passes through, rather than any one rule.
 
 use {
-    curios_core::{Definitions, Item, Program, Term},
+    curios_core::{Build, Definitions, Item, Program, Term},
     curios_elab::DEFAULT_BUDGET,
     curios_module::{RootSource, SYNTAX},
     curios_pipeline::test_support::*,

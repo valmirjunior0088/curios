@@ -6,7 +6,7 @@ use {
     curios_analysis::By,
     curios_common::Qualifier,
     curios_core::{
-        Constructors, InductDecl, Intrinsic, Level, MetavarId, MetavarOrigin, ReduceError,
+        Build, Constructors, InductDecl, Intrinsic, Level, MetavarId, MetavarOrigin, ReduceError,
         StructDecl, Telescope, Term, UniverseContext, Variance,
     },
     std::collections::BTreeSet,

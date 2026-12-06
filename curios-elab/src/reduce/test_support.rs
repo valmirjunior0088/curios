@@ -6,7 +6,7 @@ use {
     crate::*,
     curios_analysis::test_support::*,
     curios_common::Qualifier,
-    curios_core::{Global, Intrinsic, Nat, Term},
+    curios_core::{Build, Global, Intrinsic, Nat, Term},
 };
 
 /// A declaration's name, from the path a test writes. Fixture-only.

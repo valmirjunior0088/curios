@@ -9,11 +9,11 @@ use {
     },
     curios_common::recurse,
     curios_core::{
-        Apply, Argument, Bound, Carrier, Cases, ConceptDecl, Definition, Definitions, Entrypoint,
-        Func, FuncType, Global, InductDecl, InductType, Instance, Intrinsic, Item, Let, LetBinding,
-        Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, NodeMemo, Nominal, Nominals, Proj,
-        Rec, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
-        Universes, Var, Variant, Visit,
+        Apply, Argument, Bound, Build, Carrier, Cases, ConceptDecl, Definition, Definitions,
+        Entrypoint, Func, FuncType, Global, InductDecl, InductType, Instance, Intrinsic, Item, Let,
+        LetBinding, Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, NodeMemo, Nominal,
+        Nominals, Proj, Rec, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple,
+        TupleType, Universes, Var, Variant, Visit,
     },
     std::{
         cell::RefCell,

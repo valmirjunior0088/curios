@@ -1,7 +1,7 @@
 use {
     super::{
-        Atoms, Declaration, Division, Footprint, Intrinsic, ReduceError, Reducer, Subterm, Term,
-        int_monomial, product_bound, same_atom, sum_bound,
+        Atoms, Build, Declaration, Division, Footprint, Intrinsic, ReduceError, Reducer, Subterm,
+        Term, int_monomial, product_bound, same_atom, sum_bound,
     },
     curios_algebra::{
         Cancelled, Carrier, Combination, Deduction, Half, Monomial, Operation, Progress,

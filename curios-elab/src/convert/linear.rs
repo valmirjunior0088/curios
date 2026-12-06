@@ -13,7 +13,8 @@ use {
     crate::{Context, zonk_solved_term_metas},
     curios_algebra::{Atom, Carrier, LinearForm, Monomial, Operation, Part},
     curios_core::{
-        Intrinsic, LinearViews, Nat, Probe, Produced, ReduceError, Subterm, Term, int_normalize,
+        Build, Intrinsic, LinearViews, Nat, Probe, Produced, ReduceError, Subterm, Term,
+        int_normalize,
     },
     curios_num::Integer,
     std::cmp::Ordering,

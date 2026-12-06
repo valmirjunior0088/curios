@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_core::{Free, Intrinsic, MetavarId, MetavarOrigin, Term},
+    curios_core::{Build, Free, Intrinsic, MetavarId, MetavarOrigin, Term},
 };
 
 /// What every fixture here reduces under: `small(x) = x < 10` and `n: Nat`.

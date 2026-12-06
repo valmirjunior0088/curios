@@ -11,7 +11,7 @@ use {
     super::Context,
     crate::{DefinedGroup, EveryPosition},
     curios_core::{
-        Apply, Enter, Func, Global, RecGroup, Subterm, Term, Traverse, Universes, Visit,
+        Apply, Build, Enter, Func, Global, RecGroup, Subterm, Term, Traverse, Universes, Visit,
     },
     std::{collections::HashSet, rc::Rc},
 };

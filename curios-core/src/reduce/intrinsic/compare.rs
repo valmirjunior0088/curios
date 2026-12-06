@@ -9,7 +9,7 @@ use {
         compare_int_among, lattice_verdict, nat_bound, nat_dominators, nat_least, nat_modular,
         sum_bound,
     },
-    crate::{Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, same_atom},
+    crate::{Build, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, same_atom},
     curios_algebra::{Carrier, Comparison, Side},
     curios_common::Keyed,
     curios_num::Natural,

@@ -15,8 +15,8 @@ use {
     },
     curios_common::{InfixOp, Plicity},
     curios_core::{
-        Level, LevelHead, Quality, QualityMetaId, QualityParam, Sort, Term, UniverseConstraint,
-        UniverseContext, UniverseMetaId, UniverseParam, Universes,
+        Build, Level, LevelHead, Quality, QualityMetaId, QualityParam, Sort, Term,
+        UniverseConstraint, UniverseContext, UniverseMetaId, UniverseParam, Universes,
     },
 };
 

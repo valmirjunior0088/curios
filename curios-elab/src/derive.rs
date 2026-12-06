@@ -33,7 +33,7 @@ use {
         SyntaxName, SyntaxRegistry,
     },
     curios_core::{
-        Atom, Bound, CalleeId, Extent, Free, Global, InductDecl, InductParam, InductType,
+        Atom, Bound, Build, CalleeId, Extent, Free, Global, InductDecl, InductParam, InductType,
         Intrinsic, Mention, MetavarOrigin, Method, Numeral, StructDecl, StructEntry, StructType,
         Subterm, Telescope, Term, WantedPremise, WitnessOrigin, WitnessRole, str_literal, syn_call,
     },

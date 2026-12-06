@@ -22,8 +22,9 @@ use {
     },
     curios_common::recurse,
     curios_core::{
-        Advance, Applications, ClosedMemo, Cost, Free, Global, InductDecl, Intrinsic, Obtains,
-        Polarity, Probe, RecGroup, ReduceError, Reducer, StructDecl, Subterm, Term, Variance,
+        Advance, Applications, Build, ClosedMemo, Cost, Free, Global, InductDecl, Intrinsic,
+        Obtains, Polarity, Probe, RecGroup, ReduceError, Reducer, StructDecl, Subterm, Term,
+        Variance,
     },
     std::{mem, ops::Deref, rc::Rc},
 };

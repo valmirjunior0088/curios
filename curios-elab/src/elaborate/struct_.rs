@@ -10,7 +10,7 @@ use {
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
-        ArgumentSite, CalleeId, Entry, Extent, Global, Mention, Probe, Struct, StructDecl,
+        ArgumentSite, Build, CalleeId, Entry, Extent, Global, Mention, Probe, Struct, StructDecl,
         StructEntry, StructType, Subterm, Telescope, Term, UniverseContext, Universes,
         WitnessOrigin, WitnessRole, WrittenStruct, instantiate_universes,
     },

@@ -4,7 +4,9 @@ use {
     crate::convert::test_support::*,
     crate::*,
     curios_analysis::By,
-    curios_core::{DefinitionKind, Intrinsic, MetavarId, MetavarOrigin, Subterm, Term, Universes},
+    curios_core::{
+        Build, DefinitionKind, Intrinsic, MetavarId, MetavarOrigin, Subterm, Term, Universes,
+    },
 };
 
 #[test]

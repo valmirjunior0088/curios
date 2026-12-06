@@ -3,7 +3,7 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_core::{Level, MetavarId, Quality, Sort, Subterm, Term},
+    curios_core::{Build, Level, MetavarId, Quality, Sort, Subterm, Term},
     std::collections::BTreeSet,
 };
 

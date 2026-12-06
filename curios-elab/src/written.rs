@@ -15,11 +15,11 @@ use {
     },
     curios_common::{Plicity, recurse},
     curios_core::{
-        Apply, Argument, Arity, Atom, Bound, CalleeId, Carrier, Cases, Entry, Field, FieldLabel,
-        Free, Func, FuncType, Global, InductArm, InductType, Infix, Instance, Intrinsic, Let,
-        LetBinding, Match, Mention, Method, Nat, Operand, Proj, Rec, Scope, Struct, StructType,
-        Subterm, Telescope, Term, Transient, Traverse, TupleType, Two, Visit, WitnessOrigin,
-        WrittenAt, WrittenField, WrittenProj, method_labels,
+        Apply, Argument, Arity, Atom, Bound, Build, CalleeId, Carrier, Cases, Entry, Field,
+        FieldLabel, Free, Func, FuncType, Global, InductArm, InductType, Infix, Instance,
+        Intrinsic, Let, LetBinding, Match, Mention, Method, Nat, Operand, Proj, Rec, Scope, Struct,
+        StructType, Subterm, Telescope, Term, Transient, Traverse, TupleType, Two, Visit,
+        WitnessOrigin, WrittenAt, WrittenField, WrittenProj, method_labels,
     },
     curios_num::Binary,
     std::{

@@ -9,8 +9,8 @@ pub use signature::*;
 
 use {
     super::{Free, Nat, Shaped, Subterm, Term, Universes, Visitor},
-    crate::Global,
     crate::Sort,
+    crate::{Build, Global},
     curios_abi::{ForeignFunction, ResultShape, WireResults, WireReturn, WireType},
     curios_common::SyntaxRegistry,
     curios_num::{Binary, Floating, Integer, Rounding},

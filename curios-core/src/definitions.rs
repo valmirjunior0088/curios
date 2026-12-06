@@ -8,12 +8,12 @@
 
 use {
     super::{
-        Applications, Arity, Atom, Bound, ConceptDecl, Cursor, Enter, Entry, Free, Func, FuncType,
-        Global, GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks, Members,
-        Mentions, Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope,
-        Shaped, Sharing, StructDecl, StructType, Subterm, Symbols, Telescope, Term, Transient,
-        Traverse, UniverseContext, UniverseError, UniverseParam, Universes, Variance, Visitor,
-        WitnessId, foreign_produced, wire_term,
+        Applications, Arity, Atom, Bound, Build, ConceptDecl, Cursor, Enter, Entry, Free, Func,
+        FuncType, Global, GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks,
+        Members, Mentions, Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable,
+        RecGroup, Scope, Shaped, Sharing, StructDecl, StructType, Subterm, Symbols, Telescope,
+        Term, Transient, Traverse, UniverseContext, UniverseError, UniverseParam, Universes,
+        Variance, Visitor, WitnessId, foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
     curios_common::{

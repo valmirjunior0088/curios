@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_analysis::test_support::*,
     curios_core::{
-        CalleeId, Free, Intrinsic, Mention, MetavarId, Nat, NumLit, Term, WitnessOrigin,
+        Build, CalleeId, Free, Intrinsic, Mention, MetavarId, Nat, NumLit, Term, WitnessOrigin,
         WitnessRole,
     },
     std::collections::BTreeSet,

@@ -4,7 +4,9 @@
 
 use {
     super::dual_comparison,
-    crate::{Declaration, Intrinsic, Nat, Subterm, Term, int_is_minus_one, int_is_zero, same_atom},
+    crate::{
+        Build, Declaration, Intrinsic, Nat, Subterm, Term, int_is_minus_one, int_is_zero, same_atom,
+    },
     curios_algebra::{BooleanPair, Carrier, Connected, Nested, Operation, Pair, Reduct},
     curios_num::Integer,
 };

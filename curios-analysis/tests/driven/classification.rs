@@ -9,8 +9,8 @@ use {
     curios_cert::{Certifier, convert},
     curios_common::Qualifier,
     curios_core::{
-        Cases, Exhaustion, Free, Global, Intrinsic, Keyed, Keys, Level, Match, Nat, ReduceError,
-        Reducer, Subterm, Term, Totality,
+        Build, Cases, Exhaustion, Free, Global, Intrinsic, Keyed, Keys, Level, Match, Nat,
+        ReduceError, Reducer, Subterm, Term, Totality,
     },
     curios_num::{Integer, Natural, Rounding},
 };

@@ -8,7 +8,7 @@ use {
     },
     curios_common::{Plicity, Qualifier, is_identifier_char, recurse},
     curios_core::{
-        Argument, Cursor, Free, Global, Intrinsic, Label, One, Scope, Subterm, Term, Two,
+        Argument, Build, Cursor, Free, Global, Intrinsic, Label, One, Scope, Subterm, Term, Two,
     },
     curios_num::Natural,
     std::{marker::PhantomData, rc::Rc},

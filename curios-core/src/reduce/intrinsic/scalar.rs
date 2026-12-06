@@ -5,7 +5,7 @@
 use {
     super::{nat_bound, operand_bound},
     crate::{
-        Cost, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, int_exact_quotient,
+        Build, Cost, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, int_exact_quotient,
         int_from_linear, int_is_zero, int_linear, int_sum, int_terms, same_atom,
     },
     curios_algebra::{

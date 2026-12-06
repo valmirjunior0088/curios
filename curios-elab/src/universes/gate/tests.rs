@@ -1,6 +1,6 @@
 use {
     super::*,
-    curios_core::{Intrinsic, Level, Term, UniverseParam},
+    curios_core::{Build, Intrinsic, Level, Term, UniverseParam},
 };
 
 #[test]

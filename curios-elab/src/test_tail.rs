@@ -2,7 +2,7 @@
 
 use {
     crate::Context,
-    curios_core::{Global, Intrinsic, Term, syn_call},
+    curios_core::{Build, Global, Intrinsic, Term, syn_call},
 };
 
 /// The synthesized tail of a unit compiled as its own test program: `/test/main([thunk, …])` over `tests` in the order they come, which is the order the runner runs them in and indexes them by, each the declaration itself, which is already the `() -> Test({})` thunk its lowering built. The list's element type is one fresh hole minted here, solved bidirectionally from `/test/main`'s parameter exactly as a written literal's would be.

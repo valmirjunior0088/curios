@@ -18,7 +18,7 @@ use {
     },
     curios_analysis::blocker,
     curios_core::{
-        Apply, ArgumentSite, Bound, Free, Global, Intrinsic, Metavar, MetavarOrigin, Method,
+        Apply, ArgumentSite, Bound, Build, Free, Global, Intrinsic, Metavar, MetavarOrigin, Method,
         Quality, Sort, Subterm, Term, Totality, Transient, Traverse, Visit,
     },
     std::{
@@ -46,12 +46,12 @@ impl<'s> DerefMut for Reporting<'_, 's> {
 }
 
 /// How a pending report is built, out of what its raise held.
-type Build = Box<dyn for<'r, 's> FnOnce(&mut Reporting<'r, 's>) -> Error>;
+type Deferred = Box<dyn for<'r, 's> FnOnce(&mut Reporting<'r, 's>) -> Error>;
 
 /// A report its raise did not build: what it shows, held as reading the context gave it, the frames it was raised on, and how it is built, standing on those frames, where it is reported (`Error::shown`).
 pub struct Pending {
     frames: HeldFrames,
-    build: Build,
+    build: Deferred,
 }
 
 impl fmt::Debug for Pending {

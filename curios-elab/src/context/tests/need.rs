@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_common::Qualifier,
     curios_core::{
-        ConceptDecl, Constructors, DefinitionKind, Global, HeadKey, InductDecl, StructDecl,
+        Build, ConceptDecl, Constructors, DefinitionKind, Global, HeadKey, InductDecl, StructDecl,
         Telescope, Term, UniverseContext, Universes, WitnessKey,
     },
     std::collections::BTreeSet,

@@ -8,8 +8,8 @@ use {
     },
     curios_common::Plicity,
     curios_core::{
-        CalleeId, Entry, Free, Global, Mention, Metavar, MetavarOrigin, MetavarSpine, Method,
-        Subterm, Term, Transient,
+        Build, CalleeId, Entry, Free, Global, Mention, Metavar, MetavarOrigin, MetavarSpine,
+        Method, Subterm, Term, Transient,
     },
 };
 

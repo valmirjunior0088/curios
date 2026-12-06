@@ -49,10 +49,10 @@ use {
     crate::{Driver, relevance},
     curios_common::recurse,
     curios_core::{
-        Advance, Applications, Arity, Bound, CallMatrix, Carrier, Cases, Field, FieldApplications,
-        Foreign, Free, Func, FuncType, Global, InductType, Intrinsic, Many, Match, Names, One,
-        PartApplications, Probe, Proj, RecGroup, Scope, Size, Struct, StructType, Subterm,
-        Telescope, Term, Totality, Tuple, TupleType, Two, Variant,
+        Advance, Applications, Arity, Bound, Build, CallMatrix, Carrier, Cases, Field,
+        FieldApplications, Foreign, Free, Func, FuncType, Global, InductType, Intrinsic, Many,
+        Match, Names, One, PartApplications, Probe, Proj, RecGroup, Scope, Size, Struct,
+        StructType, Subterm, Telescope, Term, Totality, Tuple, TupleType, Two, Variant,
     },
     curios_num::Natural,
     std::{

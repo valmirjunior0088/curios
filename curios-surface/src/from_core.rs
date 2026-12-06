@@ -22,7 +22,7 @@ use {
         WordAt,
     },
     curios_common::{InfixOp, Plicity, Qualifier, recurse},
-    curios_core::Bound,
+    curios_core::{Bound, Build},
     curios_num::{Floating, Natural},
     std::{cell::Cell, rc::Rc},
 };

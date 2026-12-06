@@ -34,7 +34,7 @@ use {
     },
     curios_common::recurse,
     curios_core::{
-        Advance, Atom, Bound, Carrier, Cases, Entry, Free, FuncType, Global, InductDecl,
+        Advance, Atom, Bound, Build, Carrier, Cases, Entry, Free, FuncType, Global, InductDecl,
         InductType, Intrinsic, Match, Mention, Polarity, Quality, RecGroup, Sort, StructDecl,
         StructType, Subterm, Telescope, Term, TupleType,
     },

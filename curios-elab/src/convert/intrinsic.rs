@@ -13,7 +13,7 @@ use {
         connectives_agree, connectives_agree_classed, convert_classed, convert_intrinsics,
     },
     curios_common::SyntaxRegistry,
-    curios_core::{Cost, Free, Intrinsic, Produced, ReduceError, Reducer, Subterm, Term},
+    curios_core::{Build, Cost, Free, Intrinsic, Produced, ReduceError, Reducer, Subterm, Term},
     curios_num::Binary,
 };
 

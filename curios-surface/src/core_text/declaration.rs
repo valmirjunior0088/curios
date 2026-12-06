@@ -16,8 +16,8 @@ use {
     },
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Atom, Bound, Constructors, Cursor, Free, Global, InductDecl, InductParam, Label, Polarity,
-        StructDecl, Telescope, Term, UniverseContext, Variance,
+        Atom, Bound, Build, Constructors, Cursor, Free, Global, InductDecl, InductParam, Label,
+        Polarity, StructDecl, Telescope, Term, UniverseContext, Variance,
     },
 };
 

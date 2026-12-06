@@ -4,9 +4,9 @@
 
 use {
     super::{
-        Apply, Ascribed, Bang, Declared, Func, Global, HoleKey, Infix, Intrinsic, Level,
-        LoweredSort, Matrix, NumLit, Numeral, StructEntry, StructType, Subterm, Term, Transient,
-        Universes, WrittenStruct, WrittenTuple,
+        Apply, Ascribed, Bang, Build, Declared, Func, Global, HoleKey, Infix, Intrinsic,
+        LoweredSort, Matrix, NumLit, Numeral, StructEntry, Subterm, Term, Transient, WrittenStruct,
+        WrittenTuple,
     },
     curios_common::{InfixOp, ProofSyntax, StringSyntax, SyntaxName},
     curios_num::Binary,
@@ -148,28 +148,7 @@ impl Term {
         })))
     }
 
-    /// Build a [`StructType`] normal form — what the generated type-former's body reduces to. Users never write one directly; see the type's docs.
-    pub fn struct_type<I, P>(name: Global, params: I) -> Self
-    where
-        I: IntoIterator<Item = P>,
-        P: Into<Term>,
-    {
-        Self::struct_type_at(name, Vec::<Level>::new(), params)
-    }
-
-    pub fn struct_type_at<I, P>(name: Global, universes: impl Into<Universes>, params: I) -> Self
-    where
-        I: IntoIterator<Item = P>,
-        P: Into<Term>,
-    {
-        Self::from(Subterm::StructType(StructType {
-            name,
-            universes: universes.into(),
-            params: params.into_iter().map(|p| p.into()).collect(),
-        }))
-    }
-
-    /// A tuple literal with the field names it was written with: a [`WrittenTuple`] where one is, which elaboration checks against the expected tuple type's labels and rebuilds without them, and otherwise the [`Term::tuple`] it already is, so syntactic equality never splits on how the literal was spelled.
+    /// A tuple literal with the field names it was written with: a [`WrittenTuple`] where one is, which elaboration checks against the expected tuple type's labels and rebuilds without them, and otherwise the [`Build::tuple`] it already is, so syntactic equality never splits on how the literal was spelled.
     pub fn tuple_named<I, T>(fields: I) -> Self
     where
         I: IntoIterator<Item = (Option<String>, T)>,

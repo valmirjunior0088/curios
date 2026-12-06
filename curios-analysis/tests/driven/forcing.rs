@@ -5,8 +5,8 @@ use {
     curios_analysis::{Invert, another_case, invert_indices, solve_indices},
     curios_common::Qualifier,
     curios_core::{
-        Free, Global, Intrinsic, Level, Nat, StructDecl, StructType, Subterm, Telescope, Term,
-        UniverseContext, Universes,
+        Build, Free, Global, Intrinsic, Level, Nat, StructDecl, StructType, Subterm, Telescope,
+        Term, UniverseContext, Universes,
     },
     std::slice,
 };

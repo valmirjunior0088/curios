@@ -14,9 +14,9 @@ use {
     crate::{Driver, forceable},
     curios_common::recurse,
     curios_core::{
-        Advance, Atom, Bound, Carrier, Cases, Entry, Exhaustion, Field, Free, Func, FuncType,
-        Global, InductArm, InductDecl, Instance, LetBinding, Match, Obtains, Quality, RecGroup,
-        Subterm, Telescope, Term, TupleType,
+        Advance, Atom, Bound, Build, Carrier, Cases, Entry, Exhaustion, Field, Free, Func,
+        FuncType, Global, InductArm, InductDecl, Instance, LetBinding, Match, Obtains, Quality,
+        RecGroup, Subterm, Telescope, Term, TupleType,
     },
     std::collections::{HashMap, HashSet},
 };

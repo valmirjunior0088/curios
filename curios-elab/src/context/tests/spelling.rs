@@ -5,7 +5,7 @@
 use {
     crate::*,
     curios_analysis::test_support::*,
-    curios_core::{Free, Intrinsic, MetavarId, MetavarOrigin, Nat, Term},
+    curios_core::{Build, Free, Intrinsic, MetavarId, MetavarOrigin, Nat, Term},
 };
 
 fn context() -> Context<'static> {

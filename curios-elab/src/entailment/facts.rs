@@ -36,8 +36,8 @@ use {
     },
     curios_common::{OrderSyntax, Plicity, SyntaxName, recurse},
     curios_core::{
-        Aligned, Apply, Cases, Entry, Extremum, Free, Global, InductType, Instance, Intrinsic,
-        LinearViews, Match, Nat, Probe, Proj, StructType, Subterm, Term, TupleType,
+        Aligned, Apply, Build, Cases, Entry, Extremum, Free, Global, InductType, Instance,
+        Intrinsic, LinearViews, Match, Nat, Probe, Proj, StructType, Subterm, Term, TupleType,
         instantiate_universes,
     },
     curios_num::{Integer, Natural},

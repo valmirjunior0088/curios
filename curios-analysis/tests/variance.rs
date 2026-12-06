@@ -7,8 +7,9 @@ use {
     curios_cert::Certifier,
     curios_common::Qualifier,
     curios_core::{
-        Atom, Constructors, Free, Global, InductDecl, InductParam, Intrinsic, Level, LevelHead,
-        StructDecl, Telescope, Term, UniverseContext, UniverseMetaId, UniverseParam, Variance,
+        Atom, Build, Constructors, Free, Global, InductDecl, InductParam, Intrinsic, Level,
+        LevelHead, StructDecl, Telescope, Term, UniverseContext, UniverseMetaId, UniverseParam,
+        Variance,
     },
     std::collections::BTreeMap,
 };

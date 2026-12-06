@@ -9,7 +9,7 @@ use {
     },
     curios_cert::Reader,
     curios_common::recurse,
-    curios_core::Bound,
+    curios_core::{Bound, Build},
     std::{
         collections::{BTreeMap, BTreeSet},
         sync::Arc,

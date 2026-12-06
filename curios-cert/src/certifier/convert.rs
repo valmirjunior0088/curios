@@ -35,10 +35,10 @@ use {
     },
     curios_common::recurse,
     curios_core::{
-        Apply, Atom, Bound, Carrier, Cases, Cost, Cursor, Entry, FuncType, Global, InductType,
-        Instance, Inward, Lockstep, Match, Operand, Paired, Probe, Proj, Quality, ReduceError,
-        Reducer, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Universes,
-        Variant, instantiate_universes, keys_paired, paired,
+        Apply, Atom, Bound, Build, Carrier, Cases, Cost, Cursor, Entry, FuncType, Global,
+        InductType, Instance, Inward, Lockstep, Match, Operand, Paired, Probe, Proj, Quality,
+        ReduceError, Reducer, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType,
+        Universes, Variant, instantiate_universes, keys_paired, paired,
     },
 };
 

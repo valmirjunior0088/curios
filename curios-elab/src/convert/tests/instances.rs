@@ -5,9 +5,9 @@ use {
     crate::*,
     curios_common::Qualifier,
     curios_core::{
-        Constructors, DefinitionKind, Free, InductDecl, Intrinsic, Level, Quality, QualityParam,
-        Telescope, Term, UniverseConstraint, UniverseContext, UniverseParam, UniverseRole,
-        Universes, Variance,
+        Build, Constructors, DefinitionKind, Free, InductDecl, Intrinsic, Level, Quality,
+        QualityParam, Telescope, Term, UniverseConstraint, UniverseContext, UniverseParam,
+        UniverseRole, Universes, Variance,
     },
 };
 

@@ -13,7 +13,7 @@ use {
         NumLit, Rendered, Writer, intrinsic_form, states, sub, written_intrinsic,
     },
     curios_common::Span,
-    curios_core::{Intrinsic, Nat, Subterm, Term},
+    curios_core::{Build, Intrinsic, Nat, Subterm, Term},
     curios_num::{Binary, Floating, Rounding},
 };
 

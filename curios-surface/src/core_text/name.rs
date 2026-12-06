@@ -12,8 +12,9 @@ use {
     crate::{Apply, CoreText, CoreValue, Frame, Minting, Rendered, sub},
     curios_common::{InfixOp, Plicity, Span, Symbol},
     curios_core::{
-        ArgumentSite, Binding, CalleeId, Free, Global, Instance, Mention, Metavar, MetavarId,
-        MetavarOrigin, Subterm, Term, Universes, Var, WantedPremise, WitnessOrigin, WitnessRole,
+        ArgumentSite, Binding, Build, CalleeId, Free, Global, Instance, Mention, Metavar,
+        MetavarId, MetavarOrigin, Subterm, Term, Universes, Var, WantedPremise, WitnessOrigin,
+        WitnessRole,
     },
     std::rc::Rc,
 };

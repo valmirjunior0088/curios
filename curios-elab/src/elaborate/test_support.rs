@@ -5,7 +5,7 @@ use {
     curios_analysis::test_support::*,
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Atom, Global, InductDecl, Intrinsic, Nat, Subterm, Telescope, Term, UniverseContext,
+        Atom, Build, Global, InductDecl, Intrinsic, Nat, Subterm, Telescope, Term, UniverseContext,
     },
 };
 

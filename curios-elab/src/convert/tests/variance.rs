@@ -6,7 +6,7 @@ use {
     curios_analysis::{By, test_support::*},
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Atom, Definition, DefinitionKind, Free, InductDecl, Level, Telescope, Term,
+        Atom, Build, Definition, DefinitionKind, Free, InductDecl, Level, Telescope, Term,
         UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam, UniverseRole,
         Variance,
     },

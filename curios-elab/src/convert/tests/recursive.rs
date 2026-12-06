@@ -5,8 +5,8 @@ use {
     crate::*,
     curios_analysis::{By, test_support::*},
     curios_core::{
-        Exhaustion, Free, Intrinsic, Level, MetavarId, Subterm, Telescope, Term, UniverseMetaId,
-        UniverseRole,
+        Build, Exhaustion, Free, Intrinsic, Level, MetavarId, Subterm, Telescope, Term,
+        UniverseMetaId, UniverseRole,
     },
 };
 

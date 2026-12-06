@@ -8,6 +8,7 @@ use {
     super::Eraser,
     crate::{Error, Sorts, inferred, reduced},
     curios_cert::Reader,
+    curios_core::Build,
 };
 
 /// What a latch's poll answers: `/std/Option`'s family, with `some` where the latch is tripped and `none` where it is not.

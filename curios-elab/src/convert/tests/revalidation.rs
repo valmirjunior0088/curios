@@ -3,7 +3,7 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_core::{Intrinsic, MetavarId, MetavarOrigin, Nat, Subterm, Term},
+    curios_core::{Build, Intrinsic, MetavarId, MetavarOrigin, Nat, Subterm, Term},
 };
 
 #[test]

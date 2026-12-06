@@ -8,7 +8,8 @@ use {
     curios_cert::{Certifier, test_support::*},
     curios_common::Qualifier,
     curios_core::{
-        Free, Global, Intrinsic, Level, Polarity, Telescope, Term, UniverseContext, Universes,
+        Build, Free, Global, Intrinsic, Level, Polarity, Telescope, Term, UniverseContext,
+        Universes,
     },
     std::collections::BTreeMap,
 };

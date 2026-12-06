@@ -6,7 +6,7 @@ use {
     curios_analysis::By,
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Atom, Constructors, InductDecl, Intrinsic, Level, MetavarId, Telescope, Term,
+        Atom, Build, Constructors, InductDecl, Intrinsic, Level, MetavarId, Telescope, Term,
         UniverseContext,
     },
 };

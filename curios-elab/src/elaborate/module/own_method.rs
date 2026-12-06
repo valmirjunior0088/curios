@@ -4,7 +4,7 @@
 
 use {
     crate::{Context, declared},
-    curios_core::{Advance, Entry, Func, Global, Struct, Subterm, Term, Universes},
+    curios_core::{Advance, Build, Entry, Func, Global, Struct, Subterm, Term, Universes},
 };
 
 /// `body`, the zonked body of the witness `name`, with every read of one of its own methods that does not itself mention `name` replaced by that method's term.

@@ -6,7 +6,7 @@ use {
     super::test_support::*,
     crate::test_support::*,
     crate::*,
-    curios_core::{Intrinsic, Nat, Subterm, Term, Var},
+    curios_core::{Build, Intrinsic, Nat, Subterm, Term, Var},
     curios_num::{Floating, Integer},
 };
 

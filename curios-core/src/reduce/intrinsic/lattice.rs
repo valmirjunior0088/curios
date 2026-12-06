@@ -8,7 +8,7 @@
 
 use {
     super::{Asked, compare_int, compare_nat, operand_bound},
-    crate::{Cost, Extremum, Offset, ReduceError, Reducer, Subterm, Term},
+    crate::{Build, Cost, Extremum, Offset, ReduceError, Reducer, Subterm, Term},
     curios_algebra::{Carrier, Comparison, Kept, Lattice},
     curios_num::{Integer, Natural},
 };

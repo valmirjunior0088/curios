@@ -11,6 +11,7 @@ use {
     curios_analysis::test_support::*,
     curios_cert::{Globals, certify_definitions, certify_program},
     curios_common::Qualifier,
+    curios_core::Build,
     curios_elab::DEFAULT_BUDGET,
 };
 

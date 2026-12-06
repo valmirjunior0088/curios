@@ -20,7 +20,7 @@ use {
     },
     curios_abi::ForeignFunction,
     curios_common::{Plicity, Qualifier, Span, recurse},
-    curios_core::{Free, Global, Intrinsic, Nat, Quality, QualityParam},
+    curios_core::{Build, Free, Global, Intrinsic, Nat, Quality, QualityParam},
     std::{
         collections::{HashMap, hash_map::Entry},
         fmt,

@@ -5,8 +5,8 @@
 use {
     super::{int_literal_division, operand_bound, shift_bound, sum_bound},
     crate::{
-        Cost, Declaration, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, int_preimage,
-        same_atom,
+        Build, Cost, Declaration, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term,
+        int_preimage, same_atom,
     },
     curios_algebra::{
         Carrier, Divided, FloorSplit, Half, Modular, Observed, Operation, cofactor, euclid_split,

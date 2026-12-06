@@ -10,7 +10,8 @@ use {
     curios_analysis::{reads_one_of, records_case_equation},
     curios_common::Plicity,
     curios_core::{
-        Advance, DefinitionKind, Free, Global, Label, Mention, RecGroup, Subterm, Term, Universes,
+        Advance, Build, DefinitionKind, Free, Global, Label, Mention, RecGroup, Subterm, Term,
+        Universes,
     },
     std::{collections::HashMap, rc::Rc},
 };

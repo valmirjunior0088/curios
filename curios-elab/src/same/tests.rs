@@ -4,8 +4,8 @@ use {
     crate::*,
     curios_common::Qualifier,
     curios_core::{
-        Definition, DefinitionKind, Global, Intrinsic, Item, Level, Nat, Sharing, Term, Totality,
-        UniverseConstraint, UniverseContext, UniverseParam,
+        Build, Definition, DefinitionKind, Global, Intrinsic, Item, Level, Nat, Sharing, Term,
+        Totality, UniverseConstraint, UniverseContext, UniverseParam,
     },
 };
 

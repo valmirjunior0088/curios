@@ -3,7 +3,7 @@ use {
     crate::*,
     curios_analysis::test_support::*,
     curios_common::Qualifier,
-    curios_core::{DefinitionKind, Intrinsic, Trace, UniverseContext, Universes},
+    curios_core::{Build, DefinitionKind, Intrinsic, Trace, UniverseContext, Universes},
     std::rc::Rc,
 };
 

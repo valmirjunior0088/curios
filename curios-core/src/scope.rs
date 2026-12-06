@@ -380,24 +380,6 @@ impl<T: Shaped> Bound<T> for () {
     }
 }
 
-/// [`Bound::capture`] over `count` binders, `place` answering a name's index among them and `oldest` the oldest of them ([`oldest_local`]): for a caller that closes terms over the prefixes of one list, which looks a name's place up once for all of them where a capture would search each prefix at each occurrence.
-pub fn capture_placed<B: Bound>(
-    value: &B,
-    count: usize,
-    oldest: u64,
-    place: impl Fn(&Free) -> Option<usize>,
-) -> B {
-    value.traverse(&mut Visit::capturing(oldest, |depth, var| {
-        var.as_free()
-            .and_then(|name| place(name).map(|index| Subterm::Var(Var::bound(depth + index))))
-            .or_else(|| {
-                var.as_bound()
-                    .filter(|&index| index >= depth)
-                    .map(|index| Subterm::Var(Var::bound(index + count)))
-            })
-    }))
-}
-
 /// The oldest of `binders`, which a capture passes over a subterm holding only older locals by; past every local where there is none.
 pub fn oldest_local(binders: &[&Free]) -> u64 {
     binders
@@ -1187,7 +1169,7 @@ where
     F: FnMut(usize, &Var) -> Option<Subterm>,
 {
     /// `capture`'s visit: memoized on node identity and binder depth together, since its effect depends on the depth and a depth-blind memo would hand a second occurrence the wrong indices — see [`Memo`] for when that is legal. `oldest` is the oldest binder being captured, which is what lets it pass over a subterm that holds only older locals.
-    fn capturing(oldest: u64, visit: F) -> Self {
+    pub(crate) fn capturing(oldest: u64, visit: F) -> Self {
         Self {
             term_depth: 0,
             visit,

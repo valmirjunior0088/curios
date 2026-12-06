@@ -3,7 +3,9 @@
 use {
     crate::*,
     curios_analysis::test_support::*,
-    curios_core::{Free, Intrinsic, Level, MetavarId, Nat, Sort, Subterm, Term, UniverseMetaId},
+    curios_core::{
+        Build, Free, Intrinsic, Level, MetavarId, Nat, Sort, Subterm, Term, UniverseMetaId,
+    },
 };
 
 /// A pair of `base` with itself, sixty levels deep: a value no reduction looks inside.

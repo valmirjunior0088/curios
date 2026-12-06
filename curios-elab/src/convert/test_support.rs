@@ -7,7 +7,7 @@ use {
     curios_analysis::{By, test_support::*},
     curios_common::Qualifier,
     curios_core::{
-        Atom, Constructors, Free, Global, InductDecl, InductParam, Intrinsic, Level, Nat,
+        Atom, Build, Constructors, Free, Global, InductDecl, InductParam, Intrinsic, Level, Nat,
         ReduceError, StructDecl, StructType, Subterm, Telescope, Term, UniverseContext,
         UniverseParam, Universes, Variance,
     },

@@ -4,7 +4,7 @@ use {
         Traverse, UniverseContext, UniverseError, Universes, Variance, Visitor,
         instantiate_qualities, instantiate_universes,
     },
-    crate::Sharing,
+    crate::{Build, Sharing},
     curios_common::{Plicity, Qualifier},
     std::{collections::HashMap, fmt, ops::Deref, sync::OnceLock},
 };

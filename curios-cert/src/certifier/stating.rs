@@ -15,7 +15,7 @@ use {
     super::Certifier,
     crate::{at_sorts, bears_proof},
     curios_core::{
-        Bound, Definition, Entry, Entrypoint, Free, InductDecl, Item, Nominal, ProofBinders,
+        Bound, Build, Definition, Entry, Entrypoint, Free, InductDecl, Item, Nominal, ProofBinders,
         Quality, Telescope, Term, UniverseContext,
     },
     std::convert::Infallible,

@@ -21,8 +21,8 @@ use {
     },
     curios_common::{Class, Code, Plicity, Qualifier, Report, Said, Source, Span, identity},
     curios_core::{
-        Anchors, Binds, Certification, Declared, Definitions, Entrypoint, Free, Global, HeadKey,
-        Imports, Item, Lexicon, Places, Spellings, StructDecl, Term, Totality, UnitPaths,
+        Anchors, Binds, Build, Certification, Declared, Definitions, Entrypoint, Free, Global,
+        HeadKey, Imports, Item, Lexicon, Places, Spellings, StructDecl, Term, Totality, UnitPaths,
         Unresolved, WitnessKey, WrittenBinder,
     },
     curios_document::{Documentation, Kind, Member, ModuleDocumentation},

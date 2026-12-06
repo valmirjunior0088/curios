@@ -8,7 +8,7 @@ use {
     crate::{Context, Error, Published, zonk_solved_term_metas},
     curios_analysis::{Declarations, VarianceVectors, held_by, held_levels, variance_vectors},
     curios_core::{
-        Bound, Entry, Families, Func, FuncType, Global, InductDecl, Level, LevelHead,
+        Bound, Build, Entry, Families, Func, FuncType, Global, InductDecl, Level, LevelHead,
         ParameterField, Proj, RecGroup, Struct, StructDecl, Subterm, Term, Totality, Tuple,
         UniverseContext, UniverseMetaId, UniverseParam, Variance, rewrite_universe_levels,
         universe_params,

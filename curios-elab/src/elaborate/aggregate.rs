@@ -6,9 +6,9 @@ use {
     },
     curios_common::Plicity,
     curios_core::{
-        Advance, Bound, Entry, Extent, Field, Global, InductType, Level, Proj, Quality, Sort,
-        StructType, Subterm, Telescope, Term, Transient, Tuple, TupleType, Variant, WrittenField,
-        WrittenProj, WrittenTuple, instantiate_universes, stamp_declaration_instance,
+        Advance, Bound, Build, Entry, Extent, Field, Global, InductType, Level, Proj, Quality,
+        Sort, StructType, Subterm, Telescope, Term, Transient, Tuple, TupleType, Variant,
+        WrittenField, WrittenProj, WrittenTuple, instantiate_universes, stamp_declaration_instance,
     },
     std::collections::BTreeSet,
 };

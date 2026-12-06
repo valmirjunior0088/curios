@@ -6,6 +6,7 @@ use {
     super::{Eraser, Outcome},
     crate::Error,
     curios_cert::Reader,
+    curios_core::Build,
 };
 
 /// One classified member of a recursive group, pre-bound for mutual visibility before any body is erased.

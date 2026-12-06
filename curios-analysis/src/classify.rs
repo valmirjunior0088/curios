@@ -30,8 +30,8 @@ use {
     curios_algebra::{Carrier, Family, Operation, declares},
     curios_common::{Ordered, Persistent, recurse},
     curios_core::{
-        Cost, Declaration, Free, Intrinsic, Nat, Probe, ReduceError, Reducer, Subterm, Term, Var,
-        Visit, int_normalize, int_stuck_product, reduce_intrinsic, value_former,
+        Build, Cost, Declaration, Free, Intrinsic, Nat, Probe, ReduceError, Reducer, Subterm, Term,
+        Var, Visit, int_normalize, int_stuck_product, reduce_intrinsic, value_former,
     },
     curios_num::{Integer, Natural},
     std::{

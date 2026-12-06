@@ -5,9 +5,10 @@ use {
     crate::*,
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        CalleeId, ConceptDecl, DefinitionKind, Free, Global, HeadKey, Intrinsic, Level, MetavarId,
-        Minted, Mints, Nat, One, Scope, StructDecl, Telescope, Term, UniverseConstraintOrigin,
-        UniverseContext, UniverseMetaId, UniverseRole, Universes, WitnessKey, WitnessOrigin,
+        Build, CalleeId, ConceptDecl, DefinitionKind, Free, Global, HeadKey, Intrinsic, Level,
+        MetavarId, Minted, Mints, Nat, One, Scope, StructDecl, Telescope, Term,
+        UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseRole, Universes,
+        WitnessKey, WitnessOrigin,
     },
     std::{collections::BTreeSet, rc::Rc},
 };

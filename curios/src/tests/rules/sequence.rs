@@ -5,7 +5,7 @@ use {
     crate::test_support::*,
     curios_cert::Refusal,
     curios_common::Qualifier,
-    curios_core::{Global, Intrinsic, Item, Nat, Subterm, Term},
+    curios_core::{Build, Global, Intrinsic, Item, Nat, Subterm, Term},
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_num::Binary,

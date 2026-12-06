@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
     curios_analysis::Segment,
     curios_common::fill,
-    curios_core::{Subterm, Term, Totality},
+    curios_core::{Build, Subterm, Term, Totality},
 };
 
 /// A proposition with one proof, which the fixtures below that state a proof declare.

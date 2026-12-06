@@ -17,8 +17,8 @@ use {
     curios_abi::ForeignFunction,
     curios_common::{Qualifier, Span, SyntaxRegistry},
     curios_core::{
-        ConceptDecl, Definition, DefinitionKind, Definitions, Entrypoint, Global, Item, Nominal,
-        Nominals, RecItem, Term, UniverseContext,
+        Build, ConceptDecl, Definition, DefinitionKind, Definitions, Entrypoint, Global, Item,
+        Nominal, Nominals, RecItem, Term, UniverseContext,
     },
     std::{rc::Rc, sync::Arc},
 };

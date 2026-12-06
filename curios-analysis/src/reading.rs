@@ -4,7 +4,7 @@
 
 use {
     crate::{Driver, group_totality},
-    curios_core::{Arity, Carrier, Cases, Match, Rec, RecGroup, Scope, Term},
+    curios_core::{Arity, Build, Carrier, Cases, Match, Rec, RecGroup, Scope, Term},
 };
 
 /// `rec`'s tail opened over its members: a binder operation, which mints nothing and unfolds no fixed point. Forcing keeps a block whole only where its own tail is the stuck form, since a tail that reaches a call that sticks is that call, and a reader that meets one reads it by this, so a member's call in the tail meets the member as a folded call does, and a stuck `match` there is read as one.

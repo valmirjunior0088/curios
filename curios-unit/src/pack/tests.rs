@@ -1,7 +1,7 @@
 use {
     super::*,
     curios_common::Qualifier,
-    curios_core::{Definition, DefinitionKind, Global, Item, Term, UniverseContext},
+    curios_core::{Build, Definition, DefinitionKind, Global, Item, Term, UniverseContext},
     std::io::Cursor,
 };
 

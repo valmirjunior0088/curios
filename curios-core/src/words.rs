@@ -5,7 +5,7 @@
 //! **Symbols are compared as written.** A list element may be a type, where a level is part of the value, so an element, a symbolic byte, a chunk and a window's base are one symbol only where they are one term. **Numbers take the numeric identity:** a window's offset and length and a position are `Nat`s, compared by the carrier's cancellation, which reads every summand as written ([`Nat::same`]) and summed as the fold sums them ([`Nat::sum`]), Euclid's recombination included.
 
 use {
-    super::{Intrinsic, Nat, Subterm, Term},
+    super::{Build, Intrinsic, Nat, Subterm, Term},
     curios_algebra::{Alphabet, Packed, Run, Segment, Window, Word},
     curios_num::Binary,
 };

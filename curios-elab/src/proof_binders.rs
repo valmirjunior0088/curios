@@ -11,8 +11,8 @@
 use {
     crate::{Context, Error, Opened, Published, is_proof_in, sort_of},
     curios_core::{
-        Advance, Bound, Definition, DefinitionKind, Entry, Free, Item, ProofBinders, Quality,
-        Subterm, Telescope, Term,
+        Advance, Bound, Build, Definition, DefinitionKind, Entry, Free, Item, ProofBinders,
+        Quality, Subterm, Telescope, Term,
     },
 };
 

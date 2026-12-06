@@ -4,8 +4,8 @@
 
 use {
     crate::{
-        ArgumentSite, Atom, Bound, CalleeId, Extent, Free, Global, Intrinsic, Label, Level, Many,
-        Matrix, Mentions, MetavarSpine, Nat, One, Quality, Scope, Shaped, SortForm, Subterm,
+        ArgumentSite, Atom, Bound, Build, CalleeId, Extent, Free, Global, Intrinsic, Label, Level,
+        Many, Matrix, Mentions, MetavarSpine, Nat, One, Quality, Scope, Shaped, SortForm, Subterm,
         Telescope, Term, Traverse, Two, UniverseRole, Universes, Visitor, WrittenSort,
     },
     curios_abi::ForeignFunction,
@@ -1237,7 +1237,7 @@ impl<T: Shaped> Bound<T> for RecGroup<T> {
 
 /// A block of mutually recursive bindings with a tail in scope of the shared group.
 ///
-/// This is the *only* recursion form. A demanded member occurrence is this same node with a tail that selects one member — see [`Term::rec_proj`] — rather than a form of its own, so the rule that checks a group is the rule that checks an occurrence of it. A self-describing occurrence node is rejected for what it costs: a node well-formed standing alone is one no scope gates, and a certifier could type one from the group it carried without ever checking that group.
+/// This is the *only* recursion form. A demanded member occurrence is this same node with a tail that selects one member — see [`Build::rec_proj`] — rather than a form of its own, so the rule that checks a group is the rule that checks an occurrence of it. A self-describing occurrence node is rejected for what it costs: a node well-formed standing alone is one no scope gates, and a certifier could type one from the group it carried without ever checking that group.
 ///
 /// The tail binds one binder per member, held by [`Rec::new`] as [`Let::new`] holds a block's.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1273,7 +1273,7 @@ impl<T: Shaped> Rec<T> {
 }
 
 impl Rec {
-    /// The member index this block's tail selects, when it selects one rather than computing something of its own — see [`Term::rec_proj`].
+    /// The member index this block's tail selects, when it selects one rather than computing something of its own — see [`Build::rec_proj`].
     pub fn as_proj(&self) -> Option<usize> {
         let Subterm::Var(var) = &**self.tail.body() else {
             return None;

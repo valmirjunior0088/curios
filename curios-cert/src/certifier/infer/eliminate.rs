@@ -41,8 +41,8 @@ use {
         Invert, another_case, relevance, scrutinee_solution, solve_indices, wholly_pinned,
     },
     curios_core::{
-        Atom, Bound, Entry, Exhaustion, Free, InductArm, InductType, Probe, ReduceError, Reducer,
-        Subterm, Telescope, Term, Variant, goal_at,
+        Atom, Bound, Build, Entry, Exhaustion, Free, InductArm, InductType, Probe, ReduceError,
+        Reducer, Subterm, Telescope, Term, Variant, goal_at,
     },
 };
 

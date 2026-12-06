@@ -9,7 +9,7 @@ use {
     },
     curios_common::{Candidates, SyntaxRegistry, fill, grown},
     curios_core::{
-        Certification, Definitions, Entry, Entrypoint, Free, Global, Item, Obtains, Places,
+        Build, Certification, Definitions, Entry, Entrypoint, Free, Global, Item, Obtains, Places,
         Subterm, Term, Universes,
     },
     curios_surface::{CoreFile, FormScope, ReadError, to_core, to_core_at},

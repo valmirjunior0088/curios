@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::test_support::*,
-    curios_core::{Free, Term},
+    curios_core::{Build, Free, Term},
 };
 
 /// A declaration's binders are opened at identities of its own: the counter the certifier mints them from starts over where the budget is restored, so how many binders the walk opened before a declaration decides nothing of it. The carriers' algebra ranks an atom by a hash that takes a local's identity in, and under a counter that ran on the certifier answered one term two ways by what it had judged before. A binder still open keeps its identity, and the counter starts over past it.

@@ -6,7 +6,7 @@ use {
     curios_analysis::test_support::*,
     curios_common::Qualifier,
     curios_core::{
-        Constructors, Exhaustion, Free, InductDecl, Intrinsic, Level, MetavarId, Quality,
+        Build, Constructors, Exhaustion, Free, InductDecl, Intrinsic, Level, MetavarId, Quality,
         Telescope, Term, UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam,
         UniverseRole, Universes, Variance,
     },

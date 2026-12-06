@@ -9,8 +9,9 @@ use {
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
-        Advance, Apply, ArgumentSite, CalleeId, Entry, Free, FuncType, Level, MetavarId, Method,
-        One, Probe, Scope, Sort, Subterm, Telescope, Term, Transient, WitnessOrigin, WitnessRole,
+        Advance, Apply, ArgumentSite, Build, CalleeId, Entry, Free, FuncType, Level, MetavarId,
+        Method, One, Probe, Scope, Sort, Subterm, Telescope, Term, Transient, WitnessOrigin,
+        WitnessRole,
     },
     std::collections::BTreeSet,
 };

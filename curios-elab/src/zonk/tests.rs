@@ -3,8 +3,9 @@ use {
     curios_analysis::test_support::*,
     curios_common::Qualifier,
     curios_core::{
-        Anchor, Anchored, Cost, Definition, DefinitionKind, Definitions, Extent, Free, Global,
-        Intrinsic, Item, MetavarId, Nat, Subterm, Term, Tuple, UniverseContext, test_support::*,
+        Anchor, Anchored, Build, Cost, Definition, DefinitionKind, Definitions, Extent, Free,
+        Global, Intrinsic, Item, MetavarId, Nat, Subterm, Term, Tuple, UniverseContext,
+        test_support::*,
     },
 };
 

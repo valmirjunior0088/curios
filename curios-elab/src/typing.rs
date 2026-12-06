@@ -21,9 +21,9 @@ use {
         records_case_equation, scrutinee_solution, solve_indices,
     },
     curios_core::{
-        Advance, ArgumentSite, Atom, Bound, CalleeId, Enter, Entry, Extent, Free, Func, FuncType,
-        Global, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Quality, ReduceError, Sort,
-        Subterm, Telescope, Term, Transient, Traverse, Universes, Visit,
+        Advance, ArgumentSite, Atom, Bound, Build, CalleeId, Enter, Entry, Extent, Free, Func,
+        FuncType, Global, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Quality,
+        ReduceError, Sort, Subterm, Telescope, Term, Transient, Traverse, Universes, Visit,
     },
     std::{
         cell::RefCell,

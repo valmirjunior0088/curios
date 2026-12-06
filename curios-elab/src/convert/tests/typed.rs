@@ -6,8 +6,8 @@ use {
     curios_analysis::By,
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Atom, Cases, Constructors, Free, Global, InductDecl, Intrinsic, Level, Match, MetavarId,
-        StructDecl, Subterm, Telescope, Term, UniverseContext, Universes,
+        Atom, Build, Cases, Constructors, Free, Global, InductDecl, Intrinsic, Level, Match,
+        MetavarId, StructDecl, Subterm, Telescope, Term, UniverseContext, Universes,
     },
 };
 

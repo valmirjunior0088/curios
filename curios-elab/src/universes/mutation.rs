@@ -9,8 +9,8 @@ use {
     crate::{Occurrence, UniverseSolver, UniverseStateToken},
     curios_common::Entropy,
     curios_core::{
-        Extent, Level, Quality, Term, UniverseConstraintOrigin, UniverseContext, UniverseError,
-        UniverseRole, Universes,
+        Build, Extent, Level, Quality, Term, UniverseConstraintOrigin, UniverseContext,
+        UniverseError, UniverseRole, Universes,
     },
 };
 

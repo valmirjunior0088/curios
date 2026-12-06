@@ -4,8 +4,8 @@ use {
     curios_cert::{Certifier, carries_information},
     curios_common::Qualifier,
     curios_core::{
-        Constructors, Free, Global, InductDecl, Intrinsic, Level, MetavarId, Subterm, Telescope,
-        Term, UniverseContext,
+        Build, Constructors, Free, Global, InductDecl, Intrinsic, Level, MetavarId, Subterm,
+        Telescope, Term, UniverseContext,
     },
 };
 

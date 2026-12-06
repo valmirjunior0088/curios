@@ -7,7 +7,7 @@ use {
         obtained_from_no_value,
     },
     curios_cert::{Certifier, test_support::*},
-    curios_core::{Free, Func, Subterm, Term},
+    curios_core::{Build, Free, Func, Subterm, Term},
 };
 
 /// A family with no case, one holding a natural, one whose only case needs one of itself, a proposition with no case and one with a case, a family at an index, and one holding a value of the family with no case.

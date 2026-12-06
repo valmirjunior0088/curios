@@ -36,7 +36,7 @@ use {
     },
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
-        Advance, Applications, Apply, Argument, Atom, Bound, Carrier, Cases, ClosedHost,
+        Advance, Applications, Apply, Argument, Atom, Bound, Build, Carrier, Cases, ClosedHost,
         ClosedMemo, Cost, Demand, Entry, Free, FreeMonoid, Func, FuncType, Global, InductDecl,
         InductType, Instance, Intrinsic, Layer, Let, Match, Metavar, Obtains, Operand, Polarity,
         Probe, Proj, Quality, Rec, RecGroup, ReduceError, Reducer, Sort, Struct, StructDecl,

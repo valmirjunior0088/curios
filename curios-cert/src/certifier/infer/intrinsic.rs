@@ -7,7 +7,7 @@
 use {
     super::{check, infer},
     crate::{Certifier, Error, sort_of_intrinsic},
-    curios_core::{Intrinsic, Operand, Produced, Reducer, Subterm, Term},
+    curios_core::{Build, Intrinsic, Operand, Produced, Reducer, Subterm, Term},
 };
 
 /// The type of `intrinsic`, having checked every operand against the type this operation demands of it.

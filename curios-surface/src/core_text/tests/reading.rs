@@ -8,9 +8,9 @@ use {
     },
     curios_common::{Qualifier, Source},
     curios_core::{
-        Arm, Atom, CalleeId, Cases, Definition, DefinitionKind, Definitions, Elements, Field, Free,
-        Global, Guard, HeadKey, Intrinsic, Item, Level, Many, Match, Matrix, MetavarId,
-        MetavarOrigin, Nat, Nominal, Nominals, NumLit, Numeral, Pattern, Proj, Quality,
+        Arm, Atom, Build, CalleeId, Cases, Definition, DefinitionKind, Definitions, Elements,
+        Field, Free, Global, Guard, HeadKey, Intrinsic, Item, Level, Many, Match, Matrix,
+        MetavarId, MetavarOrigin, Nat, Nominal, Nominals, NumLit, Numeral, Pattern, Proj, Quality,
         QualityParam, RecItem, Row, Scope, Slot, Sort, StructDecl, Subterm, Telescope, Term,
         UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey, WitnessOrigin,
         WrittenAt,

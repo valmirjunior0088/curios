@@ -3,7 +3,7 @@
 //! A concept lowers to a representation-public nominal structure, whose [`StructDecl`] entry drives literals and projections; this entry adds what resolution needs on top: what each superclass edge reaches. Its scheme, its parameters and its fields' labels are its record's, stated once there, a superclass field's label empty. Resolution itself — witness keys, head keys, and the instance search — is elaboration machinery and lives in `curios-elab`.
 
 use {
-    super::{Entry, Field, Free, Global, Proj, StructDecl, Subterm, Telescope, Term},
+    super::{Build, Entry, Field, Free, Global, Proj, StructDecl, Subterm, Telescope, Term},
     curios_common::Plicity,
 };
 

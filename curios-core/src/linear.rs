@@ -31,7 +31,7 @@ use {
     super::{
         Atoms, Intrinsic, Nat, Operands, Subterm, Term, int_from_linear, int_monomial, int_terms,
     },
-    crate::Declaration,
+    crate::{Build, Declaration},
     curios_algebra::{Atom, Carrier, Combination, LinearForm, Monomial, Operation, Part, Summand},
     curios_num::{Integer, Natural},
 };

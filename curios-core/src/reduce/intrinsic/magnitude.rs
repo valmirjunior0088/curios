@@ -11,8 +11,9 @@
 use {
     super::{compare_int, image_bound},
     crate::{
-        Cost, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, int_footprint, int_from_linear,
-        int_has_stuck_product, int_linear, int_negate, int_normalize, int_preimage, int_terms,
+        Build, Cost, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, int_footprint,
+        int_from_linear, int_has_stuck_product, int_linear, int_negate, int_normalize,
+        int_preimage, int_terms,
     },
     curios_algebra::{Comparison, Scale, signed_cofactor},
     curios_num::Integer,

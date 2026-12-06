@@ -6,6 +6,7 @@ use {
     crate::Error,
     curios_abi::ForeignFunction,
     curios_common::{Plicity, Qualifier, Span, recurse},
+    curios_core::Build,
     curios_num::Binary,
     curios_surface::{
         Apply, BytesSegment, Field, FuncParam, FuncTypeParam, Intrinsic, Label, Let, LetBinding,

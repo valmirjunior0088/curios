@@ -6,7 +6,7 @@ use {
     curios_analysis::reached_as_reduced,
     curios_cert::{Certifier, test_support::*},
     curios_common::{Qualifier, fill},
-    curios_core::{Free, Global, Intrinsic, Term, UniverseContext},
+    curios_core::{Build, Free, Global, Intrinsic, Term, UniverseContext},
     std::sync::Arc,
 };
 

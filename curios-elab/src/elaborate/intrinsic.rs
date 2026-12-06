@@ -4,7 +4,7 @@ use {
         Context, ErasedSite, Error, blocked_on_metavar, check_is_sort, exhausted_bound, expect_as,
         reduce_with, sort_term,
     },
-    curios_core::{Intrinsic, Operand, Produced, Subterm, Term, Var, Visit},
+    curios_core::{Build, Intrinsic, Operand, Produced, Subterm, Term, Var, Visit},
     std::collections::BTreeSet,
 };
 

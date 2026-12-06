@@ -11,8 +11,8 @@ use {
         metavar_spines, read_by_value, zonk_solved_term_metas,
     },
     curios_core::{
-        ArgumentSite, Bound, Extent, Free, Global, Mention, Metavar, MetavarId, MetavarOrigin,
-        MetavarSpine, Names, Subterm, Term, WitnessOrigin,
+        ArgumentSite, Bound, Build, Extent, Free, Global, Mention, Metavar, MetavarId,
+        MetavarOrigin, MetavarSpine, Names, Subterm, Term, WitnessOrigin,
     },
     curios_surface::Faithful,
     std::collections::{BTreeMap, BTreeSet},

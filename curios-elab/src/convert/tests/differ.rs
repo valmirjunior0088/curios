@@ -2,7 +2,9 @@
 
 use {
     crate::{convert::test_support::*, *},
-    curios_core::{Intrinsic, Level, MetavarId, Subterm, Term, UniverseMetaId, UniverseRole},
+    curios_core::{
+        Build, Intrinsic, Level, MetavarId, Subterm, Term, UniverseMetaId, UniverseRole,
+    },
 };
 
 /// The level `meta` stands for now.

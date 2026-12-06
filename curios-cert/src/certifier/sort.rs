@@ -26,8 +26,8 @@ use {
     super::{ByValue, Certifier, Counted, Error, infer_type, unfold_rec},
     curios_common::recurse,
     curios_core::{
-        Advance, Bound, Entry, Field, Free, FuncType, Instance, Intrinsic, Level, Match, Produced,
-        Proj, Quality, Reducer, StructType, Subterm, Telescope, Term, TupleType,
+        Advance, Bound, Build, Entry, Field, Free, FuncType, Instance, Intrinsic, Level, Match,
+        Produced, Proj, Quality, Reducer, StructType, Subterm, Telescope, Term, TupleType,
         instantiate_universes,
     },
 };

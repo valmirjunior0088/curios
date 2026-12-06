@@ -7,8 +7,8 @@
 use {
     super::as_index,
     crate::{
-        Cost, FreeMonoid, Intrinsic, Nat, Piece, ReduceError, Reducer, Sequence, Subterm, Term,
-        Words,
+        Build, Cost, FreeMonoid, Intrinsic, Nat, Piece, ReduceError, Reducer, Sequence, Subterm,
+        Term, Words,
     },
     curios_algebra::{Alphabet, Seam, seam_window},
     curios_num::Binary,

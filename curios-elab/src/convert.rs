@@ -41,12 +41,12 @@ use {
     curios_analysis::{By, ClassAsked, ClassFound, Classes, foreign_congruence},
     curios_common::{Keyed, Plicity, recurse},
     curios_core::{
-        Advance, Apply, ArgumentSite, Atom, Bound, CalleeId, Carrier, Cases, Cost, Cursor, Entry,
-        Exhaustion, Extent, Families, Free, Func, FuncType, Global, InductInstance, InductType,
-        Instance, Intrinsic, Level, Lockstep, Match, Mentions, Metavar, MetavarId, MetavarOrigin,
-        Paired, Probe, Proj, Quality, Rec, ReduceError, Scope, Sort, Step, Struct, StructType,
-        Subterm, Telescope, Term, Tuple, TupleType, Two, UniverseConstraintOrigin, UniverseError,
-        Universes, Variance, Variant, keys_paired, paired,
+        Advance, Apply, ArgumentSite, Atom, Bound, Build, CalleeId, Carrier, Cases, Cost, Cursor,
+        Entry, Exhaustion, Extent, Families, Free, Func, FuncType, Global, InductInstance,
+        InductType, Instance, Intrinsic, Level, Lockstep, Match, Mentions, Metavar, MetavarId,
+        MetavarOrigin, Paired, Probe, Proj, Quality, Rec, ReduceError, Scope, Sort, Step, Struct,
+        StructType, Subterm, Telescope, Term, Tuple, TupleType, Two, UniverseConstraintOrigin,
+        UniverseError, Universes, Variance, Variant, keys_paired, paired,
     },
     curios_surface::Faithful,
     std::{

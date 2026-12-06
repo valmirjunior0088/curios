@@ -11,7 +11,7 @@ use {
     crate::{CoreText, Frame, Rendered, TupleField, TupleTypeParam, sub},
     curios_common::Plicity,
     curios_core::{
-        Field, Proj, Subterm, Telescope, Term, Tuple, TupleType, WrittenField, WrittenProj,
+        Build, Field, Proj, Subterm, Telescope, Term, Tuple, TupleType, WrittenField, WrittenProj,
         WrittenTuple,
     },
     std::iter,

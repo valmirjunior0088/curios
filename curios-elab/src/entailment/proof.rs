@@ -26,7 +26,7 @@ use {
     crate::{Context, answered_guard},
     curios_algebra::{Carrier, Operation},
     curios_common::{Plicity, recurse},
-    curios_core::{Intrinsic, Subterm, Term},
+    curios_core::{Build, Intrinsic, Subterm, Term},
     curios_num::{Integer, Natural},
 };
 

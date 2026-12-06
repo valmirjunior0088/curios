@@ -3,7 +3,7 @@ use {
     curios_analysis::test_support::*,
     curios_common::Qualifier,
     curios_core::{
-        DefinitionKind, Free, Global, Intrinsic, Level, Nat, RecGroup, Subterm, Term,
+        Build, DefinitionKind, Free, Global, Intrinsic, Level, Nat, RecGroup, Subterm, Term,
         UniverseContext, UniverseParam, Universes, instantiate_universes,
     },
     std::rc::Rc,

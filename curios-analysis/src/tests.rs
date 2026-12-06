@@ -2,7 +2,7 @@
 
 use {
     crate::*,
-    curios_core::{Cost, Free, Intrinsic, ReduceError, Reducer, Subterm, Term},
+    curios_core::{Build, Cost, Free, Intrinsic, ReduceError, Reducer, Subterm, Term},
 };
 
 /// A reducer that reduces nothing and spends nothing, so a walk meets the term as it was built.

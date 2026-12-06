@@ -15,9 +15,9 @@ use {
     },
     curios_common::Plicity,
     curios_core::{
-        Arm, Ascribed, Atom, Bang, Elements, FieldLabel, Global, HoleKey, Infix, LoweredSort, Many,
-        Matrix, Method, NumLit, Pattern, Row, Scope, Slot, SortForm, SortKey, SortPlace, Subterm,
-        Term, Transient, UniverseRole, WrittenAt,
+        Arm, Ascribed, Atom, Bang, Build, Elements, FieldLabel, Global, HoleKey, Infix,
+        LoweredSort, Many, Matrix, Method, NumLit, Pattern, Row, Scope, Slot, SortForm, SortKey,
+        SortPlace, Subterm, Term, Transient, UniverseRole, WrittenAt,
     },
 };
 
