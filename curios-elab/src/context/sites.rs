@@ -209,7 +209,7 @@ impl Context<'_> {
             .collect()
     }
 
-    /// The binder lints of the declaration declaring `names`, decided as its record is filed: the sites its lowering found no written name reads ([`curios_core::Mints::unread`]), less every binder a proof it wrote read, worded by the class each site's openings decide now; and beside them the lints its lowering decided ([`curios_core::Mints::lints`]), which nothing elaboration writes moves. Asked before the declaration's trace is taken, since what deciding a class reads is the declaration's too.
+    /// The binder lints of the declaration declaring `names`, decided as its record is filed: the sites its lowering found no written name reads ([`curios_surface::Mints::unread`]), less every binder a proof it wrote read, worded by the class each site's openings decide now; and beside them the lints its lowering decided ([`curios_surface::Mints::lints`]), which nothing elaboration writes moves. Asked before the declaration's trace is taken, since what deciding a class reads is the declaration's too.
     /// The type each written binder of a definition `names` names was opened at, its first opening where it was opened more than once: what its declaration's record holds of it ([`Concluded::binders`](crate::Concluded::binders)). Read before [`Context::lints_in`] takes the sites.
     pub(crate) fn binders_in(&mut self, names: &[Global]) -> Vec<(WrittenBinder, Term)> {
         let opened = self

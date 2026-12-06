@@ -2,8 +2,7 @@
 
 use {
     curios_common::{Qualifier, RootKind},
-    curios_core::test_support::*,
-    curios_module::{RootSource, SYNTAX},
+    curios_module::{RootSource, SYNTAX, test_support::*},
     curios_surface::Entrypoint,
 };
 

@@ -28,7 +28,7 @@ curios-common = { workspace = true }
 toml = { workspace = true }
 
 [dev-dependencies]
-# `curios_core::test_support`'s builders, which the `/sys` roster's suite builds its fixtures with.
-curios-core = { workspace = true, features = ["test-support"] }
+# `curios_module::test_support::unresolved`, the refusal the roster's suite reads off what a lowering filed as resolving to nothing.
+curios-module = { workspace = true, features = ["test-support"] }
 # The temporary directories the images' suite writes its workspaces in.
 curios-common = { workspace = true, features = ["test-support"] }

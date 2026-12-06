@@ -132,12 +132,10 @@ pub use machine::{
 mod names;
 pub use names::{
     ArchivedArgumentSite, ArchivedAtom, ArchivedCalleeId, ArchivedFree, ArchivedGlobal,
-    ArchivedHiding, ArchivedImport, ArchivedImports, ArchivedImportsEntry, ArchivedInScope,
-    ArchivedLineName, ArchivedLineNamed, ArchivedLineRole, ArchivedMention, ArchivedMint,
-    ArchivedMinted, ArchivedMints, ArchivedStoredMints, ArgumentSite, Atom, ByDeclarationProxy,
-    CalleeId, Faithful, Free, Global, Hiding, Import, Imported, Imports, ImportsEntry, InScope,
-    LineName, LineNamed, LineRole, Mention, Mint, Minted, Mints, ModuleExport, Paths, Spellings,
-    StoredMints, UnitPaths, WritablePath,
+    ArchivedImport, ArchivedImports, ArchivedImportsEntry, ArchivedInScope, ArchivedLineName,
+    ArchivedLineNamed, ArchivedLineRole, ArchivedMention, ArchivedMint, ArgumentSite, Atom,
+    CalleeId, Faithful, Free, Global, Import, Imported, Imports, ImportsEntry, InScope, LineName,
+    LineNamed, LineRole, Mention, Mint, ModuleExport, Paths, Spellings, UnitPaths, WritablePath,
 };
 
 mod lint;

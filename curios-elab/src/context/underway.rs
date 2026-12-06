@@ -9,9 +9,8 @@ use {
     },
     crate::{Resolved, SettledPlace, Traces},
     curios_common::Qualifier,
-    curios_core::{
-        Declarations, Definitions, Extent, Free, Global, Imports, Lint, Minted, Sharing,
-    },
+    curios_core::{Declarations, Definitions, Extent, Free, Global, Imports, Lint, Sharing},
+    curios_surface::Minted,
     std::{collections::BTreeSet, fmt, rc::Rc},
 };
 

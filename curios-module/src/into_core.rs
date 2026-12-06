@@ -79,8 +79,8 @@ use {
     },
     curios_document::Documentation,
     curios_surface::{
-        Apply, Argument, Entrypoint, GroupItem, Label, Module, Name, Subterm, Term, TopItem,
-        UseGroup, spell,
+        Apply, Argument, Entrypoint, GroupItem, Label, Minted, Module, Name, Subterm, Term,
+        TopItem, UseGroup, spell,
     },
     std::{
         cell::{Cell, OnceCell, RefCell},
@@ -628,7 +628,7 @@ pub struct PreparedText {
     revision: Option<Revision>,
     /// What this unit's lowering minted, which its elaboration's counters start above, with the names of each declaration that resolved to nothing. A count within the unit: nothing here resumes above a predecessor. Shared with the elaboration that seeds from it.
     #[archived_with(curios_archive::Shared)]
-    minted: Rc<curios_core::Minted>,
+    minted: Rc<Minted>,
     /// Every binding a `use` brought into scope, with the spelling a reader wrote it under and, per definition, the ones in scope where it was written — see `Context::imports`. What a goal report's candidate pool reaches beyond the names the program already mentions, and half of what a report spells a name by ([`PreparedText::spellings`]).
     ///
     /// **Stored apart from the unit**, each body's imports and each module's offer a blob ([`PreparedText::imports_recorded`]): they are read by the unit's own reports and its documentation, and by nothing compiled after it.
@@ -636,7 +636,7 @@ pub struct PreparedText {
     imports: Recorded<curios_core::Imports>,
     /// The mounts this unit may name: the ones it declared a dependency on, or every open one in scope where it declared none, and its own. What its references were guarded by, and what drops a path it may not write from the table a report spells by.
     visible: Vec<Mount>,
-    /// Every lint resolution alone decides — an import nothing resolved through, a declaration nothing reaches — worded here: what the unit's lints are gathered from where the unit is made, beside the binder lints elaboration decides from the sites each declaration's mints hold ([`curios_core::Mints::unread`]). Held by a unit lowered in this process alone: a unit stores the lints gathered of it, and a lowering over it reads its baseline half's.
+    /// Every lint resolution alone decides — an import nothing resolved through, a declaration nothing reaches — worded here: what the unit's lints are gathered from where the unit is made, beside the binder lints elaboration decides from the sites each declaration's mints hold ([`curios_surface::Mints::unread`]). Held by a unit lowered in this process alone: a unit stores the lints gathered of it, and a lowering over it reads its baseline half's.
     #[archived_skip]
     lints: Vec<curios_core::Lint>,
     /// The prefix of every mount some reference of this unit was *written* under — see `Context::note_written`.
@@ -1030,7 +1030,7 @@ impl PreparedText {
     }
 
     /// What this unit's lowering minted — see the field.
-    pub fn minted(&self) -> &Rc<curios_core::Minted> {
+    pub fn minted(&self) -> &Rc<Minted> {
         &self.minted
     }
 
@@ -2073,8 +2073,8 @@ pub fn into_core_entry(
 struct Shared {
     declaring: Declaring,
     universe_role: Cell<curios_core::UniverseRole>,
-    // What each source declaration lowered so far minted, with the names it lowered to — see `curios_core::Minted`.
-    minted: RefCell<curios_core::Minted>,
+    // What each source declaration lowered so far minted, with the names it lowered to — see `Minted`.
+    minted: RefCell<Minted>,
     // One ordinal counter per declaring module. A `satisfy` declaration is anonymous, so its identity is minted rather than written — and it is scoped to the module that declares it, because an ordinal alone would mean something only in the compilation that handed it out.
     witnesses: RefCell<BTreeMap<Qualifier, u32>>,
     // Every binding a `use` brought into some lexical scope of this unit, with the path the reader wrote it under, and per definition the ones in scope where it was written — see `curios_core::Imports`. Core keeps the canonical name, and only this stage knows the spelling that resolves at the use site, which is what a goal report's candidate must be pasteable under.
@@ -3126,10 +3126,10 @@ pub fn prepare_prelude(
     into_core_unit(&UnitSource::mounted(input), predecessors, syntax)
 }
 
-/// The entry program lowered: its module and the term it closes with, what its lowering minted, which elaboration's counters start above, its `foreign` rows, and its lints. A name that resolved to nothing is among what its declaration minted (`curios_core::Mints::unbound`).
+/// The entry program lowered: its module and the term it closes with, what its lowering minted, which elaboration's counters start above, its `foreign` rows, and its lints. A name that resolved to nothing is among what its declaration minted (`curios_surface::Mints::unbound`).
 pub struct LoweredEntry {
     pub program: curios_core::Program,
-    pub minted: Rc<curios_core::Minted>,
+    pub minted: Rc<Minted>,
     pub foreigns: ForeignStore,
     /// How the entry's names can be written, where — see [`EntryNames`].
     pub names: EntryNames,

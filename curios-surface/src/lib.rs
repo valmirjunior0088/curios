@@ -32,6 +32,12 @@ pub use term::{
 mod lowered;
 pub use lowered::{Lowered, Node, embed};
 
+mod minted;
+pub use minted::{
+    ArchivedHiding, ArchivedMinted, ArchivedMints, ArchivedStoredMints, ByDeclarationProxy, Hiding,
+    Minted, Mints, StoredMints,
+};
+
 mod spell;
 pub use spell::spell;
 use spell::*;

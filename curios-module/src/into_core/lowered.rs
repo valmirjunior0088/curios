@@ -254,7 +254,7 @@ impl Found {
     }
 }
 
-/// What the walk of a path reached at a segment before the name's last ([`curios_core::Mints::modules`], [`curios_core::Mints::named`]): a module a `mod` line declares, or the namespace a declaration declares — a family's, which holds its constructors, or a concept's, which holds its methods.
+/// What the walk of a path reached at a segment before the name's last ([`curios_surface::Mints::modules`], [`curios_surface::Mints::named`]): a module a `mod` line declares, or the namespace a declaration declares — a family's, which holds its constructors, or a concept's, which holds its methods.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[curios_archive::archived]
 pub enum Reached {

@@ -1,6 +1,6 @@
 //! A written site no written name reads: one value, recorded by the lowering, the one stage that resolves every written name, and read by elaboration, which decides the binder lints from it beside what the proofs it writes read, as an [`Unresolved`](crate::Unresolved) is made by the one stage and reported by the other.
 //!
-//! **Each declaration's own** ([`Mints::unread`](crate::Mints::unread)): a written binder's place means something within its declaration alone, so the lowering hands each declaration's sites beside what it minted, and a declaration a recompile keeps keeps them with what it minted.
+//! **Each declaration's own** (`curios-surface`'s `Mints::unread`): a written binder's place means something within its declaration alone, so the lowering hands each declaration's sites beside what it minted, and a declaration a recompile keeps keeps them with what it minted.
 //!
 //! **A site stands in a text of its unit, as a lowered term's position does** ([`Extent`]): in the declaration it is written in. So a site holds no source, and one a recompile keeps is placed in the text its file is read as now.
 

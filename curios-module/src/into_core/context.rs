@@ -5,7 +5,7 @@ use {
     },
     crate::{Error, OrderedMap},
     curios_common::{Entropy, Mount, Qualifier, Span, SyntaxRegistry, nearest},
-    curios_surface::{Label, Name},
+    curios_surface::{Hiding, Label, Minted, Mints, Name},
     std::{
         cell::{Cell, RefCell},
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -364,7 +364,7 @@ impl FlatItem {
     }
 
     /// The item, a group closed over locals its declaration's lowering never minted, as `minted` records it.
-    pub fn into_core(self, minted: &curios_core::Minted) -> curios_core::Item {
+    pub fn into_core(self, minted: &Minted) -> curios_core::Item {
         match self {
             FlatItem::Let(let_) => curios_core::Item::Let(Box::new(let_.into_core())),
             FlatItem::Kept(rec) => curios_core::Item::Rec(rec),
@@ -657,7 +657,7 @@ pub struct Declaring {
     // Every written binder of the declaration being lowered that states no type where its form takes one. The declaration's, as its written binders are.
     untyped: RefCell<Vec<curios_core::WrittenBinder>>,
     // Every use of a written binder of the declaration being lowered that hides what the module's scope binds under its name. The declaration's, as its written binders are.
-    hides: RefCell<Vec<curios_core::Hiding>>,
+    hides: RefCell<Vec<Hiding>>,
     // Where each bare name of the declaration being lowered is written that the module's scope resolved. The declaration's, as its hiding uses are.
     bare: RefCell<Vec<curios_core::Extent>>,
     // Every name the declaration being lowered resolved into a node rather than a term, where it is written. The declaration's, as its written binders are.
@@ -885,16 +885,16 @@ impl<'a> Context<'a> {
     }
 
     /// Record `hiding`, a use of a written binder of the declaration being lowered that hides what the module's scope binds under its name, beside what it minted.
-    pub fn hiding(&self, hiding: curios_core::Hiding) {
+    pub fn hiding(&self, hiding: Hiding) {
         self.shared.declaring.hides.borrow_mut().push(hiding);
     }
 
-    /// Record that the declaration being lowered names `name` at `at` by a node no lowered term holds the place of ([`curios_core::Mints::named`]).
+    /// Record that the declaration being lowered names `name` at `at` by a node no lowered term holds the place of ([`Mints::named`]).
     pub fn named(&self, at: curios_core::Extent, name: curios_core::Global) {
         self.shared.declaring.named.borrow_mut().push((at, name));
     }
 
-    /// Record `lint`, which the lowering decided of the declaration being lowered ([`curios_core::Mints::lints`]).
+    /// Record `lint`, which the lowering decided of the declaration being lowered ([`Mints::lints`]).
     pub fn lint(&self, lint: curios_core::Lint) {
         self.shared.declaring.lints.borrow_mut().push(lint);
     }
@@ -917,7 +917,7 @@ impl<'a> Context<'a> {
         }
     }
 
-    // Record where the declaration being lowered writes the bare name `name`, which the module's scope resolved ([`curios_core::Mints::bare`]), where what a resolution reads is recorded.
+    // Record where the declaration being lowered writes the bare name `name`, which the module's scope resolved ([`Mints::bare`]), where what a resolution reads is recorded.
     fn note_bare(&self, name: &Name) {
         if self.shared.anchoring.quiet.get() {
             return;
@@ -1093,8 +1093,8 @@ impl<'a> Context<'a> {
     }
 
     /// What has been minted since [`Context::begin_declaration`].
-    pub fn mints(&self) -> curios_core::Mints {
-        curios_core::Mints {
+    pub fn mints(&self) -> Mints {
+        Mints {
             binders: self.shared.declaring.binders.count(),
             unbound: self.shared.declaring.unbound.borrow().clone(),
             unread: self.shared.declaring.unread.borrow().clone(),
@@ -1240,7 +1240,7 @@ impl<'a> Context<'a> {
 
     /// Mint a binder identity, rendering as `hint`.
     ///
-    /// Every binder a lowered term closes over comes from here, including the continuation binders `!` desugaring introduces. `curios-elab` mints more while elaborating and starts its counter above this declaration's count ([`curios_core::Mints::binders`]), so the two sources share one identity space per declaration without colliding.
+    /// Every binder a lowered term closes over comes from here, including the continuation binders `!` desugaring introduces. `curios-elab` mints more while elaborating and starts its counter above this declaration's count ([`Mints::binders`]), so the two sources share one identity space per declaration without colliding.
     pub fn fresh_binder(&self, hint: Option<&str>) -> curios_core::Free {
         curios_core::Free::local(self.shared.declaring.binders.fresh(), hint)
     }

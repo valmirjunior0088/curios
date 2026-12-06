@@ -12,6 +12,7 @@ use {
     super::{FlatItem, FlatLet},
     crate::PreparedText,
     curios_common::{Plicity, Qualifier},
+    curios_surface::Minted,
     std::{
         cell::RefCell,
         collections::{BTreeMap, HashSet},
@@ -169,7 +170,7 @@ fn module_of(witness: &FlatLet) -> Qualifier {
 /// The tables a unit's lowering keys by a declaration's name, each as it stands once every item is lowered.
 pub struct Named<'a> {
     pub items: &'a mut [FlatItem],
-    pub minted: &'a mut curios_core::Minted,
+    pub minted: &'a mut Minted,
     pub imports: &'a mut curios_core::Imports,
 }
 

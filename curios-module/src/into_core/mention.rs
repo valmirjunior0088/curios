@@ -17,6 +17,7 @@ use {
     super::{Head, Headed, outside_files},
     crate::PreparedText,
     curios_common::{Qualifier, Source, Span},
+    curios_surface::Mints,
     std::{
         cmp::Reverse,
         collections::{BTreeSet, HashSet},
@@ -228,7 +229,7 @@ impl Text<'_> {
         }
     }
 
-    /// Every name this text writes, in the order they are written: the definitions it declares, and each use of a declaration the lowering resolved, read off the lowered items of the declaration written here and the names it resolved into a node no term places ([`curios_core::Mints::named`]). A use may stand inside a definition's name, as the concept a `satisfy` names stands in the head that declares its witness.
+    /// Every name this text writes, in the order they are written: the definitions it declares, and each use of a declaration the lowering resolved, read off the lowered items of the declaration written here and the names it resolved into a node no term places ([`Mints::named`]). A use may stand inside a definition's name, as the concept a `satisfy` names stands in the head that declares its witness.
     pub fn mentions(&self) -> Vec<Mention> {
         let mut written = BTreeSet::new();
         self.each_placed(|node, extent| {
@@ -271,7 +272,7 @@ impl Text<'_> {
         mentions
     }
 
-    /// Each bare name this text writes that resolved through a binding a `use` line brought into its body's scope, with the line, in the order they are written: of the bare names its lowering wrote that the module's scope resolved ([`curios_core::Mints::bare`]), each one a line's imports hold the binding of in scope where the text is written ([`curios_core::Imports::bringing`]), a name a declaration of the module binds having none. None on a `use` or a `mod` line, which is the line.
+    /// Each bare name this text writes that resolved through a binding a `use` line brought into its body's scope, with the line, in the order they are written: of the bare names its lowering wrote that the module's scope resolved ([`Mints::bare`]), each one a line's imports hold the binding of in scope where the text is written ([`curios_core::Imports::bringing`]), a name a declaration of the module binds having none. None on a `use` or a `mod` line, which is the line.
     pub fn brought(&self) -> Vec<Brought> {
         let anchors = self.unit.anchors();
         let owner = self.owner();
@@ -297,7 +298,7 @@ impl Text<'_> {
         brought
     }
 
-    /// Where every contextual word that opened a member this text writes stands, in the order they are written ([`curios_core::Mints::words`]).
+    /// Where every contextual word that opened a member this text writes stands, in the order they are written ([`Mints::words`]).
     pub fn words(&self) -> Vec<Span> {
         let mut words = self
             .mints()
@@ -312,7 +313,7 @@ impl Text<'_> {
         words
     }
 
-    /// Every segment of a path this text writes that reaches a module, where it is written and the module, in the order they are written ([`curios_core::Mints::modules`]).
+    /// Every segment of a path this text writes that reaches a module, where it is written and the module, in the order they are written ([`Mints::modules`]).
     pub fn modules(&self) -> Vec<(Span, Qualifier)> {
         let lines = self
             .lines()
@@ -387,12 +388,12 @@ impl Text<'_> {
     }
 
     /// What the lowering minted for the declarations written here, or for the term a program closes with: once each, though a declaration's names share it.
-    fn mints(&self) -> Vec<&curios_core::Mints> {
+    fn mints(&self) -> Vec<&Mints> {
         let minted = self.unit.minted();
         match self.key.0.anchored() {
             curios_core::Anchored::Entry => vec![&minted.entry],
             curios_core::Anchored::Declaration(_) | curios_core::Anchored::Unnamed(_) => {
-                let mut mints = Vec::<&curios_core::Mints>::new();
+                let mut mints = Vec::<&Mints>::new();
                 for (name, _) in &self.labels {
                     let of = minted.of(name);
                     if !mints.iter().any(|seen| ptr::eq(*seen, of)) {
@@ -405,7 +406,7 @@ impl Text<'_> {
         }
     }
 
-    /// Where each written binder of the declarations written here, or of the term a program closes with, stands ([`curios_core::Mints::written`]): none on a `use` or a `mod` line, which binds nothing.
+    /// Where each written binder of the declarations written here, or of the term a program closes with, stands ([`Mints::written`]): none on a `use` or a `mod` line, which binds nothing.
     pub fn binders(
         &self,
     ) -> Vec<(
@@ -419,7 +420,7 @@ impl Text<'_> {
             .collect()
     }
 
-    /// The written binders of the declarations written here that state no type where their form takes one ([`curios_core::Mints::untyped`]).
+    /// The written binders of the declarations written here that state no type where their form takes one ([`Mints::untyped`]).
     pub fn untyped(&self) -> Vec<curios_core::WrittenBinder> {
         self.mints()
             .into_iter()

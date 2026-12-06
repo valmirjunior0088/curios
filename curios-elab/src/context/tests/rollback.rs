@@ -6,10 +6,10 @@ use {
     curios_common::{Plicity, Qualifier},
     curios_core::{
         Build, CalleeId, ConceptDecl, DefinitionKind, Free, Global, HeadKey, Intrinsic, Level,
-        MetavarId, Minted, Mints, Nat, One, Scope, StructDecl, Telescope, Term,
-        UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseRole, Universes,
-        WitnessKey, WitnessOrigin,
+        MetavarId, Nat, One, Scope, StructDecl, Telescope, Term, UniverseConstraintOrigin,
+        UniverseContext, UniverseMetaId, UniverseRole, Universes, WitnessKey, WitnessOrigin,
     },
+    curios_surface::{Minted, Mints},
     std::{collections::BTreeSet, rc::Rc},
 };
 

@@ -32,10 +32,11 @@ use {
     curios_core::{
         Advance, Bound, Build, Declarations, Definition, DefinitionKind, Definitions, Entry,
         Entrypoint, Free, FuncType, Global, InductParam, Intrinsic, Item, Items, Label, Level,
-        Made, Minted, Names, Nominal, Nominals, Obtains, Order, Places, Quality, RecItem, Revised,
-        Sort, StructDecl, Subterm, Telescope, Term, Totality, Transient, UniverseConstraintOrigin,
+        Made, Names, Nominal, Nominals, Obtains, Order, Places, Quality, RecItem, Revised, Sort,
+        StructDecl, Subterm, Telescope, Term, Totality, Transient, UniverseConstraintOrigin,
         UniverseContext, Universes, Visit, stamp_declaration_instance,
     },
+    curios_surface::Minted,
     std::{collections::BTreeSet, rc::Rc},
 };
 

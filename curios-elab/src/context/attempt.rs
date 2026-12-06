@@ -1,12 +1,13 @@
 //! What one attempt at a declaration solves.
 //!
-//! A declaration is elaborated in a state no other declaration wrote: its metavariables with their solutions, its universe levels with the solver that settles them, and what it noted of the goals it wrote, each counting from zero, the first of them minted for what its lowering left open, and its binder identities counting from what the declaration's own lowering minted (`curios_core::Minted`). What a declaration elaborates to then follows nothing of the declarations elaborated before it — neither how many there were nor what they left solved — and every other declaration is read as it was published, which holds none of these. The context elaborates in one [`Attempt`] at a time. An [`Attempted`] is one set aside, with the binder identities it minted beside it: the one a declaration wrote goals in is kept past the declaration, since the goals are known in it alone.
+//! A declaration is elaborated in a state no other declaration wrote: its metavariables with their solutions, its universe levels with the solver that settles them, and what it noted of the goals it wrote, each counting from zero, the first of them minted for what its lowering left open, and its binder identities counting from what the declaration's own lowering minted (`curios_surface::Minted`). What a declaration elaborates to then follows nothing of the declarations elaborated before it — neither how many there were nor what they left solved — and every other declaration is read as it was published, which holds none of these. The context elaborates in one [`Attempt`] at a time. An [`Attempted`] is one set aside, with the binder identities it minted beside it: the one a declaration wrote goals in is kept past the declaration, since the goals are known in it alone.
 
 use {
     super::Solutions,
     crate::UniverseSolver,
     curios_common::Entropy,
-    curios_core::{Extent, MetavarId, Mints, Term},
+    curios_core::{Extent, MetavarId, Term},
+    curios_surface::Mints,
     std::collections::{BTreeMap, BTreeSet},
 };
 

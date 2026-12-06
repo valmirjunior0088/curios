@@ -2,11 +2,10 @@
 
 use {
     super::lower_unit,
-    crate::*,
+    crate::{test_support::*, *},
     curios_abi::ForeignStore,
     curios_common::{Mount, Qualifier, SyntaxRegistry, test_support::*},
-    curios_core::test_support::*,
-    curios_surface::Entrypoint,
+    curios_surface::{Entrypoint, Minted},
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashSet},
@@ -304,15 +303,7 @@ pub fn into_core(
     entrypoint: &Entrypoint,
     loader: &RootSource,
     syntax: &SyntaxRegistry,
-) -> Result<
-    (
-        curios_core::Program,
-        Rc<curios_core::Minted>,
-        ForeignStore,
-        Vec<Mount>,
-    ),
-    Error,
-> {
+) -> Result<(curios_core::Program, Rc<Minted>, ForeignStore, Vec<Mount>), Error> {
     let (unit, entry) = lower_unit(&UnitSource::entry(entrypoint, loader), &[], syntax, None)?;
 
     Ok((

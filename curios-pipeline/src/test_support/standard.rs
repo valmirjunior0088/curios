@@ -3,12 +3,13 @@
 use {
     crate::*,
     curios_common::Candidates,
-    curios_core::{Definitions, Global, Minted, Mints},
+    curios_core::{Definitions, Global},
     curios_elab::{
         Context, DEFAULT_BUDGET, Error, Established, Recompile, Recompiled,
         elaborate_and_zonk_unit, elaborate_and_zonk_unit_over,
     },
     curios_module::{PreparedText, SYNTAX, UnitSource, into_core_unit},
+    curios_surface::{Minted, Mints},
     curios_unit::{Predecessors, Unit},
     std::{collections::BTreeSet, rc::Rc},
 };

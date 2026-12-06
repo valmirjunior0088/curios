@@ -3,7 +3,8 @@
 use {
     crate::{Answered, Context, Question},
     curios_common::Qualifier,
-    curios_core::{Consumption, Cost, Global, Minted, ReduceError, Trace},
+    curios_core::{Consumption, Cost, Global, ReduceError, Trace},
+    curios_surface::Minted,
     std::rc::Rc,
 };
 

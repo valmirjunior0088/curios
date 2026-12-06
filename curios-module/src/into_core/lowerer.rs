@@ -9,10 +9,10 @@ use {
     curios_core::Build,
     curios_num::Binary,
     curios_surface::{
-        Apply, BytesSegment, Field, FuncParam, FuncTypeParam, Intrinsic, Label, Let, LetBinding,
-        LetGroup, LetSignature, ListEntry, Literal, Name, NumLit, Pattern, PatternField,
-        ProofLiteral, StructLit, StructLitEntry, Subterm, Term, TupleField, TuplePattern,
-        func_sugar_params, func_sugar_type_params,
+        Apply, BytesSegment, Field, FuncParam, FuncTypeParam, Hiding, Intrinsic, Label, Let,
+        LetBinding, LetGroup, LetSignature, ListEntry, Literal, Name, NumLit, Pattern,
+        PatternField, ProofLiteral, StructLit, StructLitEntry, Subterm, Term, TupleField,
+        TuplePattern, func_sugar_params, func_sugar_type_params,
     },
     std::{
         cell::{Cell, RefCell},
@@ -187,7 +187,7 @@ struct Candidate {
     linted: bool,
     /// What it binds, which a place answers it as.
     binds: curios_core::Binds,
-    /// Whether it is written as a name that states no type where its form takes one: a lambda's parameter or a `let`'s binder with no annotation ([`curios_core::Mints::untyped`]).
+    /// Whether it is written as a name that states no type where its form takes one: a lambda's parameter or a `let`'s binder with no annotation ([`curios_surface::Mints::untyped`]).
     untyped: bool,
 }
 
@@ -732,7 +732,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         };
         let at = name.span().and_then(|span| self.context.extent(span));
         if let (Some(at), Some(bound)) = (at, self.context.extent(&candidate.span)) {
-            self.context.hiding(curios_core::Hiding {
+            self.context.hiding(Hiding {
                 at,
                 bound,
                 hides: curios_core::Global::Authored(hidden),

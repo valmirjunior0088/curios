@@ -12,13 +12,13 @@ use {
     },
     curios_core::{
         Anchors, ArgumentSite, Atom, CalleeId, Definition, DefinitionKind, Definitions, Exhaustion,
-        Extent, Free, Global, Hiding, Item, Level, Lexicon, Mention, Minted, Nominal, Places,
-        Polarity, ReduceError, Spellings, Subterm, Term, UniverseConstraintOrigin, UniverseError,
-        Unresolved, WitnessKey, WitnessRole,
+        Extent, Free, Global, Item, Level, Lexicon, Mention, Nominal, Places, Polarity,
+        ReduceError, Spellings, Subterm, Term, UniverseConstraintOrigin, UniverseError, Unresolved,
+        WitnessKey, WitnessRole,
     },
     curios_surface::{
-        DisplayNames, FaithfulUniverse, Islands, ReaderNames, ReaderPosition, Rename, Spellable,
-        Spelling, build_rename,
+        DisplayNames, FaithfulUniverse, Hiding, Islands, Minted, ReaderNames, ReaderPosition,
+        Rename, Spellable, Spelling, build_rename,
     },
     std::{collections::BTreeMap, fmt, rc::Rc},
 };
@@ -1118,7 +1118,7 @@ pub enum Error {
     },
     /// A `Derive` transient met anywhere but as a witness body checked against its concept application — unreachable from the surface, where only the witness lowering mints one.
     DeriveOutsideWitness,
-    /// A variable nothing binds. `why` is what the lowering filed for a name it could not resolve, which lowers to such a binder: the declaration's own record of it (`curios_core::Mints::unbound`), read where the error is raised, since a binder's identity means something within its declaration alone. `None` for a binder no lowering filed a reason for, one a term built by hand names.
+    /// A variable nothing binds. `why` is what the lowering filed for a name it could not resolve, which lowers to such a binder: the declaration's own record of it (`curios_surface::Mints::unbound`), read where the error is raised, since a binder's identity means something within its declaration alone. `None` for a binder no lowering filed a reason for, one a term built by hand names.
     UnboundVariable {
         term: Box<Term>,
         why: Option<Box<Unresolved>>,

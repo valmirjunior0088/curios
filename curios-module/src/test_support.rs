@@ -1,11 +1,15 @@
-//! The fixtures another crate's suites lower a source through: the registry of compiler-known names the lowering's suites declare as source, whose spellings are load-bearing where a suite writes the declarations they name — the lowering's `unused_declaration` among them.
+//! The fixtures another crate's suites lower a source through: the registry of compiler-known names the lowering's suites declare as source, whose spellings are load-bearing where a suite writes the declarations they name — the lowering's `unused_declaration` among them — and the refusal a lowering's unresolved names make ([`unresolved`]).
 
-use curios_common::{
-    CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
-    EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
-    KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax,
-    OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax,
-    SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
+use {
+    curios_common::{
+        CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
+        EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
+        KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax,
+        OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax,
+        SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
+    },
+    curios_surface::Minted,
+    std::collections::HashSet,
 };
 
 pub const fn registry_name(segments: &'static [&'static str]) -> SyntaxName {
@@ -191,3 +195,21 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         },
     },
 };
+
+/// The names a lowering filed as resolving to nothing, as the refusal they are: each rendered as elaboration reports it, a line apart, declaration by declaration in the order of their names, the entry's last. `Ok` where it filed none.
+pub fn unresolved(minted: &Minted) -> Result<(), String> {
+    let mut seen = HashSet::new();
+    let filed = minted
+        .each()
+        .map(|(_, mints)| mints)
+        .filter(|mints| seen.insert(std::ptr::from_ref(*mints)))
+        .chain([&minted.entry])
+        .flat_map(|mints| mints.unbound.values())
+        .map(ToString::to_string)
+        .collect::<Vec<_>>();
+
+    match filed.is_empty() {
+        true => Ok(()),
+        false => Err(filed.join("\n")),
+    }
+}

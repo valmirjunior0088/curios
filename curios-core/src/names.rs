@@ -4,23 +4,17 @@
 //!
 //! The rule holds because the *capability* is absent, not because every site remembers it. A spelling carrying structured facts is an undocumented wire format between stages, each fact recovered by a hand-rolled parser whose correctness rests on an invariant stated nowhere near the parse; `README.md` records what that cost. The types below unmerge the facts: [`Free`] discriminates global from local, [`Global`] discriminates an authored path from an anonymous witness, and [`Mint`] separates a binder's identity from its display hint. No path leads from a `Free` to a `&str` except through the printer, so reintroducing behavior-from-spelling means adding a method to a name type — which cannot happen by accident and appears in review as what it is. That is the property to preserve when extending this vocabulary.
 //!
-//! **A minted identity is private to the declaration that minted it.** A local's index and a metavariable's id are positions in counters that start at zero for each source declaration ([`Minted`]); and the place a witness whose signature spells no key is lowered under counts within the module that declares it ([`WitnessId`]). So none may outlive the compilation that assigned it: a scope remembers a binder's hint and never its identity (`Label`), a stored term carries no local and no metavariable (`validate_stored_identities`), and the certifier refuses a module mentioning a local it was not handed (`free_locals_of`). What crosses from one compilation to another is a [`Global`], whose meaning is its path.
+//! **A minted identity is private to the declaration that minted it.** A local's index and a metavariable's id are positions in counters that start at zero for each source declaration (`curios-surface`'s `Minted`); and the place a witness whose signature spells no key is lowered under counts within the module that declares it ([`WitnessId`]). So none may outlive the compilation that assigned it: a scope remembers a binder's hint and never its identity (`Label`), a stored term carries no local and no metavariable (`validate_stored_identities`), and the certifier refuses a module mentioning a local it was not handed (`free_locals_of`). What crosses from one compilation to another is a [`Global`], whose meaning is its path.
 
 #[cfg(test)]
 mod tests;
 
 use {
-    crate::{Binds, Extent, Lint, Unread, Unresolved, WitnessId, WitnessKey, WrittenBinder},
+    crate::{Extent, WitnessId, WitnessKey},
     curios_common::{
         Blob, Digest, Filed, InKeyOrder, InfixOp, Plicity, Qualifier, Records, Sorted, Symbol, name,
     },
-    std::{
-        borrow::Borrow,
-        cmp::Ordering,
-        collections::{BTreeMap, HashMap},
-        fmt, hash,
-        rc::Rc,
-    },
+    std::{cmp::Ordering, fmt, hash, rc::Rc},
 };
 
 name!(Atom; archive);
@@ -166,214 +160,6 @@ pub struct ArgumentSite {
     pub position: usize,
 }
 
-/// What the lowering of one source declaration minted and found, within the declaration: the binder identities it minted, which the elaborator's counter starts above so nothing it mints is an identity a lowered term already holds, and the sites and facts elaboration reads beside it. Its holes and sorts it mints none of: each is a transient whose metavariable, level or quality elaboration mints ([`Transient::Hole`](crate::Transient::Hole), [`Transient::Sort`](crate::Transient::Sort)).
-#[derive(Debug, Clone, Default, PartialEq)]
-#[curios_archive::archived]
-pub struct Mints {
-    /// Binder identities. A lowered scope is closed before the elaborator sees it, so the ones that survive into a lowered term are the unbound names — each lowered to a free local that elaboration must report rather than find bound.
-    pub binders: u64,
-    /// Why each of those names resolved to nothing, by the binder it lowered to: what elaboration reports where it meets the binder ([`Unresolved`]). Held here, with the counter the binder was minted from, because a binder's index means something within its declaration alone: a table of the unit's would have two declarations answer for one another's names. Empty for every declaration of a unit that compiles.
-    pub unbound: BTreeMap<Free, Unresolved>,
-    /// Every written site of the declaration no written name reads, each by the definition it is written in ([`Unread`]): what elaboration decides the binder lints from where it files the declaration's record, beside what the proofs it wrote read. Held here, as `unbound` is, because a written binder's place means something within its declaration alone.
-    pub unread: Vec<Unread>,
-    /// Where each written binder of the declaration stands, read or not, and what it binds ([`Binds`]): what a place answers it is bound at, and answers it as. Held here, as `unread` is, because a written binder's place means something within its declaration alone.
-    pub written: Vec<(WrittenBinder, Extent, Binds)>,
-    /// Each written binder of the declaration that states no type where its form takes one: a lambda's parameter or a `let`'s binder written as a name with no annotation. What a type hint stands beside, where a reader could write the type the binder was opened at. Held here, as `written` is.
-    pub untyped: Vec<WrittenBinder>,
-    /// Every use of a written binder that hides what the module's scope binds under its name ([`Hiding`]): what a mismatch at the use names beside its report. Held here, as `written` is.
-    pub hides: Vec<Hiding>,
-    /// Where each bare name of the declaration is written that the module's scope resolved, whatever binds it there: what a place's answer at the name states the `use` line of, where one brought the binding ([`Imports::bringing`]). Held here, as `hides` is: the name's place and never the line's, so a declaration kept while a line above it is edited holds what a whole lowering of it holds, and every bare name the scope answered, so a lowering is a function of its text and the names it resolved.
-    pub bare: Vec<Extent>,
-    /// Every name the lowering resolved into a node rather than into a term, where it is written: a literal's or a structure pattern's head, which no lowered term holds at its place. What a place's answer reads beside the names its terms write. Held here, as `written` is.
-    pub named: Vec<(Extent, Global)>,
-    /// Every segment of a path that reaches a module a `mod` line declares, where it is written, with the module: what a place's answer reads of a module. A segment reaching a declaration's namespace — a family's constructors, a concept's methods — is a name of the declaration (`named`). Held here, as `written` is.
-    pub modules: Vec<(Extent, Qualifier)>,
-    /// Every contextual word that opened a member of the declaration, where it is written: `and` before a group's later member, `test`, `concept` or `satisfy` at an item's head, which a question about a file classes as the language's. Held here, as `modules` is, since no lowered term stands where a word is written.
-    pub words: Vec<Extent>,
-    /// The lints the lowering decided of the declaration, whose last fact is the text as written: a final arm's binder that renames the name its match's head is (`renaming-binder`). Held here, beside the sites elaboration decides the rest from, as the declaration's record of what its lowering found.
-    pub lints: Vec<Lint>,
-}
-
-impl Mints {
-    /// These mints with every written site of a definition `names` maps re-keyed to the name it maps it to: a witness's, whose name is given anew by every lowering.
-    pub fn renamed(&self, names: &BTreeMap<Global, Global>) -> Self {
-        Self {
-            unread: self.unread.iter().map(|site| site.renamed(names)).collect(),
-            written: self
-                .written
-                .iter()
-                .map(|(binder, at, binds)| (binder.renamed(names), *at, *binds))
-                .collect(),
-            untyped: self
-                .untyped
-                .iter()
-                .map(|binder| binder.renamed(names))
-                .collect(),
-            named: self
-                .named
-                .iter()
-                .map(|(at, named)| (*at, names.get(named).copied().unwrap_or(*named)))
-                .collect(),
-            ..self.clone()
-        }
-    }
-}
-
-/// A use of a written binder that hides what the module's scope binds under its name: where the use stands, where the binder does, and the declaration the module's scope binds there, which the use does not reach.
-#[derive(Debug, Clone, PartialEq)]
-#[curios_archive::archived]
-pub struct Hiding {
-    pub at: Extent,
-    pub bound: Extent,
-    pub hides: Global,
-}
-
-/// What one unit's lowering minted, declaration by declaration — the whole of what the lowering hands elaboration beside the module.
-///
-/// **Within the declaration, never across declarations.** Every counter starts at zero for each source declaration, and the items one declaration lowers to — a type former with its constructors, a concept with its method wrappers — share its identities and its keys, a written type copied into several of them being one sort. So what a declaration's lowered form holds depends on nothing written before it, and neither does what its elaboration mints above it: an edit to one declaration renumbers no other. No stored term carries a local, a metavariable or a universe metavariable (`validate_stored_identities`, `validate_universes`), so nothing another declaration or a predecessor minted can meet a declaration's walk.
-///
-/// **Beside the module, never on it.** What it holds is read where elaboration begins a declaration's attempt and where it reports and lints the declaration, and means nothing to any stage after it; carried on the [`Definitions`](crate::Definitions) every stage shares, it would be a field each later one had to prove empty, and one the certifier could reach.
-///
-/// **By name, persistent**, so what a unit lowered over a baseline minted is the baseline's with the names of what it lowered again placed again; the names of one declaration share its entry.
-#[derive(Debug, Clone, Default, PartialEq)]
-#[curios_archive::archived]
-pub struct Minted {
-    /// What the declaration each top-level name was lowered from minted.
-    #[archived_with(ByDeclaration)]
-    pub from: Sorted<Global, Rc<Mints>>,
-    /// What the entry minted, the term a program closes with.
-    pub entry: Mints,
-}
-
-impl Minted {
-    /// What the declaration `name` was lowered from minted. A name no lowering recorded — a module built by hand — minted nothing.
-    pub fn of(&self, name: &Global) -> &Mints {
-        static NOTHING: Mints = Mints {
-            binders: 0,
-            unbound: BTreeMap::new(),
-            unread: Vec::new(),
-            written: Vec::new(),
-            untyped: Vec::new(),
-            hides: Vec::new(),
-            bare: Vec::new(),
-            named: Vec::new(),
-            modules: Vec::new(),
-            words: Vec::new(),
-            lints: Vec::new(),
-        };
-
-        self.from.get(name).map_or(&NOTHING, Rc::as_ref)
-    }
-
-    /// The entry the declaration `name` was lowered from shares among its names, where a lowering recorded one.
-    pub fn shared(&self, name: &Global) -> Option<&Rc<Mints>> {
-        self.from.get(name)
-    }
-
-    /// Record that a declaration lowered to `names` minted `mints`.
-    pub fn declare(&mut self, mints: &Rc<Mints>, names: impl IntoIterator<Item = Global>) {
-        for name in names {
-            self.from.insert(name, Rc::clone(mints));
-        }
-    }
-
-    /// Record what each name `names` maps was lowered from under the name it maps it to instead, every written site re-keyed through the whole map.
-    ///
-    /// **The names of one declaration share its entry, so they are renamed together**: two witnesses declared as one group each hold the other's sites, and an entry re-keyed for one name at a time would leave the other under the name it no longer has. Each entry is re-keyed once, and every name holding it, renamed or not, holds the result. Every renamed name is taken out before any is placed, since a witness may take the name another held.
-    pub fn rename(&mut self, names: &BTreeMap<Global, Global>) {
-        let held = names
-            .keys()
-            .filter_map(|name| self.from.remove(name).map(|mints| (*name, mints)))
-            .collect::<Vec<_>>();
-        let mut entries: Vec<(Rc<Mints>, Rc<Mints>)> = Vec::new();
-        for (_, mints) in &held {
-            if !entries.iter().any(|(was, _)| Rc::ptr_eq(was, mints)) {
-                entries.push((Rc::clone(mints), Rc::new(mints.renamed(names))));
-            }
-        }
-        let now = |mints: &Rc<Mints>| {
-            entries
-                .iter()
-                .find(|(was, _)| Rc::ptr_eq(was, mints))
-                .map(|(_, now)| Rc::clone(now))
-        };
-        let kept = self
-            .from
-            .iter()
-            .filter_map(|(name, mints)| now(mints).map(|now| (*name, now)))
-            .collect::<Vec<_>>();
-        for (name, now) in kept {
-            self.from.insert(name, now);
-        }
-        for (name, mints) in held {
-            let entry = now(&mints).expect("every held entry is re-keyed");
-            self.from.insert(names[&name], entry);
-        }
-    }
-
-    /// Forget what `name` was lowered from.
-    pub fn forget(&mut self, name: &Global) {
-        self.from.remove(name);
-    }
-
-    /// Every name a lowering recorded, with what its declaration minted, in the names' order.
-    pub fn each(&self) -> impl Iterator<Item = (&Global, &Mints)> {
-        self.from.iter().map(|(name, mints)| (name, &**mints))
-    }
-}
-
-/// [`Minted`]'s table as it is stored: each declaration's entry once, in the order its first name has among the names, and each name with the entry of its declaration by that order.
-#[curios_archive::archived]
-pub struct StoredMints {
-    declarations: Vec<Mints>,
-    from: Vec<(Global, u32)>,
-}
-
-/// How [`Minted`]'s table is archived: as a [`StoredMints`], one entry for each declaration however many names share it, restored shared again.
-pub struct ByDeclarationProxy;
-
-/// The field adapter: `#[archived_with(ByDeclaration)]`.
-pub type ByDeclaration = curios_archive::Via<ByDeclarationProxy>;
-
-impl curios_archive::Proxy<Sorted<Global, Rc<Mints>>> for ByDeclarationProxy {
-    type Archivable = StoredMints;
-
-    fn to_archivable(from: &Sorted<Global, Rc<Mints>>) -> impl Borrow<StoredMints> {
-        let mut stored = StoredMints {
-            declarations: Vec::new(),
-            from: Vec::with_capacity(from.len()),
-        };
-        let mut ordinals = HashMap::new();
-        for (name, mints) in from.iter() {
-            let ordinal = *ordinals.entry(Rc::as_ptr(mints)).or_insert_with(|| {
-                stored.declarations.push((**mints).clone());
-                u32::try_from(stored.declarations.len() - 1)
-                    .expect("a unit's declarations are counted in a u32")
-            });
-            stored.from.push((*name, ordinal));
-        }
-
-        stored
-    }
-
-    fn from_archivable(stored: StoredMints) -> Result<Sorted<Global, Rc<Mints>>, String> {
-        let declarations = stored
-            .declarations
-            .into_iter()
-            .map(Rc::new)
-            .collect::<Vec<_>>();
-        let mut from = Sorted::new();
-        for (name, ordinal) in stored.from {
-            let mints = declarations
-                .get(ordinal as usize)
-                .ok_or("a name of a declaration no table holds")?;
-            from.insert(name, Rc::clone(mints));
-        }
-
-        Ok(from)
-    }
-}
-
 /// A free variable's identity: a binder some scope opened. A declaration is no variable — a term names one by its instance ([`Instance`](crate::Instance)) or, before elaboration, as it is written ([`Transient::Name`](crate::Transient::Name)) — so a name a term mentions is a [`Mention`], of which a free variable is one kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[curios_archive::archived(derive(PartialEq, Eq, PartialOrd, Ord, Hash))]
@@ -382,7 +168,7 @@ pub struct Free(Mint);
 impl Free {
     /// A local binder with identity `index`, rendering as `hint`.
     ///
-    /// An index means something within the declaration that minted it and nowhere else: the lowering and the elaborator share one space per declaration, the elaborator's counter starting above the lowering's count ([`Mints::binders`]). Of the terms that are stored, the types a declaration's record keeps of its written places and its written binders alone carry one. There it is the local's place in the order the type's locals first appear in it, which tells two of one hint apart within that type and means nothing outside it.
+    /// An index means something within the declaration that minted it and nowhere else: the lowering and the elaborator share one space per declaration, the elaborator's counter starting above the lowering's count (`curios-surface`'s `Mints::binders`). Of the terms that are stored, the types a declaration's record keeps of its written places and its written binders alone carry one. There it is the local's place in the order the type's locals first appear in it, which tells two of one hint apart within that type and means nothing outside it.
     pub fn local(index: u64, hint: Option<&str>) -> Self {
         Free(Mint::new(index, hint))
     }

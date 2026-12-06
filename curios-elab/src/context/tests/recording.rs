@@ -2,7 +2,8 @@
 
 use {
     crate::{context::test_support::*, *},
-    curios_core::{Anchor, Anchored, Build, Extent, Free, Minted, Mints, Term},
+    curios_core::{Anchor, Anchored, Build, Extent, Free, Term},
+    curios_surface::{Minted, Mints},
     std::rc::Rc,
 };
 
