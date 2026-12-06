@@ -28,6 +28,17 @@ pub let at_least(a: Int) -> Holds(a <= Nat/to_int(abs(a))) =>
 pub let at_least_negated(a: Int) -> Holds(+0 - a <= Nat/to_int(abs(a))) =>
     match Int/view(a) | nonneg(_) | neg(_) => True/qed() end;
 
+--- The magnitude of an integer that is not zero is above zero.
+pub let positive(a: Int, p: Int/NonZero(a)) -> Holds(0 < abs(a)) =>
+    match Int/view(a)
+    | nonneg(n) =>
+        match n
+        | 0 => match p end
+        | _ + 1 => True/qed()
+        end
+    | neg(_) => True/qed()
+    end;
+
 -- By [`Int/view`] of each operand.
 --- The magnitude of a product is the product of the magnitudes.
 ---

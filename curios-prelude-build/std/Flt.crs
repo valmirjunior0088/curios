@@ -265,7 +265,7 @@ pub let scale(f: Flt, n: Int) -> Flt =>
 --- IEEE's `logB` (§5.3.3): the exponent of `f`'s leading bit, `⌊log₂|f|⌋`, subnormals included. A zero, an infinity or a NaN has none, which the bound excludes.
 pub let log_b(f: Flt, @ok: FiniteNonZero(f)) -> Int =>
     let finite = finite_of_non_zero(f, @ok);
-    exponent(f, @finite) + Nat/to_int(exact/bit_length(Int/abs(mantissa(f, @finite)))) - +1;
+    exponent(f, @finite) + Nat/to_int(Nat/bit_length(Int/abs(mantissa(f, @finite)))) - +1;
 
 --- `log_b(f)`, or `none` for a zero, an infinity or a NaN.
 pub let try_log_b(f: Flt) -> Option(Int) =>

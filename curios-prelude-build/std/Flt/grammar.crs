@@ -23,7 +23,7 @@ pub let Ratio: Type =
 pub let of_decimal_in(r: Rounding, negative: Bool, d: Nat, e: Int, digits: Nat) -> Flt =>
     match
     | d == 0 => match negative | true => -0.0 | false => +0.0 end
-    | e >= +0 && (exact/bit_length(d) >= 1025 || e >= +309) => clamped(r, negative, false)
+    | e >= +0 && (Nat/bit_length(d) >= 1025 || e >= +309) => clamped(r, negative, false)
     | e < +0 && Nat/to_int(digits) + e <= -324 => clamped(r, negative, true)
     | _ =>
         let spelled: Ratio =
@@ -33,8 +33,8 @@ pub let of_decimal_in(r: Rounding, negative: Bool, d: Nat, e: Int, digits: Nat) 
             end;
         let whole: Holds(0 < spelled.denominator) = spelled.positive;
         let sh =
-            Nat/to_int(54 + exact/bit_length(spelled.denominator))
-                - Nat/to_int(exact/bit_length(spelled.numerator));
+            Nat/to_int(54 + Nat/bit_length(spelled.denominator))
+                - Nat/to_int(Nat/bit_length(spelled.numerator));
         let aligned: Ratio =
             match sh >= +0
             | true =>

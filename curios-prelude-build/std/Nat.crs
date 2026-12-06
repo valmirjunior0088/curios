@@ -37,7 +37,7 @@ pub use pow/{let pow}
 pub mod shl
 pub use shl/{let shl}
 
---- The exponent of the highest power of two not above a number, with the bounds that make it that.
+--- The exponent of the highest power of two not above a positive number, with the bounds that make it that.
 pub mod log2
 pub use log2/{let log2}
 
@@ -160,6 +160,10 @@ pub let gcd(a: Nat, b: Nat) -> Nat =>
 pub let lcm(a: Nat, b: Nat) -> Nat =>
     match gcd(a, b) | 0 => 0 | g + 1 => a * b / (g + 1) end;
 
+--- The least `k` with `n < 2^k`: `n`'s length in bits, and none for zero.
+pub let bit_length(n: Nat) -> Nat =>
+    match n | 0 => 0 | _ => log2(n) + 1 end;
+
 --- The floor of the square root. General recursion, so a type may not mention it.
 ---
 --- Newton's iteration from a power of two above the root, so the cost grows with the root's bit width rather than the root: counting up would take `2⁶⁴` steps for a 128-bit `n`.
@@ -171,7 +175,7 @@ pub let sqrt(n: Nat) -> Nat =>
             let y = (x + n / (xp + 1)) / 2;
             match y < x | true => go(y) | false => x end
         end;
-    go(shl(1, log2(n) / 2 + 1));
+    go(shl(1, (bit_length(n) + 1) / 2));
 
 --- Whether `n` is even.
 pub let is_even(n: Nat) -> Bool =>

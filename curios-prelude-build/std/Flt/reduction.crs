@@ -149,8 +149,8 @@ let negative_product(factors: List(Term)) -> Bool =>
             match t | infinite(n) | number(_, n) => acc != n | _ => acc end);
 
 --- The power of two a nonzero `d`'s leading bit stands at.
-pub let scale_of(d: Dyadic) -> Int =>
-    d.exponent + Nat/to_int(Nat/log2(Int/abs(d.mantissa)));
+pub let scale_of(d: Dyadic, @ok: Int/NonZero(d.mantissa)) -> Int =>
+    d.exponent + Nat/to_int(Nat/log2(Int/abs(d.mantissa), @Int/abs/positive(d.mantissa, ok)));
 
 --- The product of `factors` as `(pr, sf)`, `pr · 2^sf` the product and `pr` rounded once in `r` from between one and two in magnitude, so that neither overflows nor underflows (§9.4 `scaledProd`): a NaN factor's NaN, the default NaN for an invalid factor or an infinity against a zero, and a signed infinity or zero where one stands, each with a scale of zero.
 pub let scaled(r: Rounding, factors: List(Term)) -> {Flt, Int} =>
@@ -161,12 +161,13 @@ pub let scaled(r: Rounding, factors: List(Term)) -> {Flt, Int} =>
     | any_infinity(factors) => (
         match negative | true => -inf.0 | false => +inf.0 end,
         +0)
-    | any_zero(factors) => (
-        match negative | true => -0.0 | false => +0.0 end,
-        +0)
-    -- No NaN, invalid factor, infinity or zero: every factor is a nonzero number.
+    -- No NaN, invalid factor or infinity: every factor is a number, and their product is zero where one of them is.
     | _ =>
         let p = number_product(factors);
-        let sf = scale_of(p);
-        (Dyadic/to_flt(r, Dyadic { ..p, exponent = p.exponent - sf }), sf)
+        match p.mantissa
+        | +0 => (match negative | true => -0.0 | false => +0.0 end, +0)
+        | _ =>
+            let sf = scale_of(p);
+            (Dyadic/to_flt(r, Dyadic { ..p, exponent = p.exponent - sf }), sf)
+        end
     end;

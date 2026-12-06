@@ -1274,16 +1274,34 @@ fn a_refusal_names_a_hypothesis_its_arm_retypes_once() {
 #[test]
 fn a_counterexample_spells_an_atom_as_the_bound_states_it() {
     for body in [
-        "let needs(n: Nat, @_: Holds(0 < Nat/log2(n))) -> Nat => n;\nlet row(n: Nat) -> Nat => needs(n);",
-        "let row(n: Nat) -> Holds(0 < Nat/log2(n)) => prove();",
+        "let needs(n: Nat, @_: Holds(0 < Nat/bit_length(n))) -> Nat => n;\nlet row(n: Nat) -> Nat => needs(n);",
+        "let row(n: Nat) -> Holds(0 < Nat/bit_length(n)) => prove();",
     ] {
         let refused = typecheck(&format!("{HEADER}\n{body}\nIo/pure(())"))
             .expect_err("the control is refused");
         assert!(
-            refused.contains("it fails at `Nat/log2(n) = 0`"),
+            refused.contains("it fails at `Nat/bit_length(n) = 0`"),
             "{body:?} reported {refused}"
         );
     }
+}
+
+/// A function with no answer at a value states its domain, and a call outside it is refused where it is written: zero has no logarithm, so `Nat/log2(0)` names the bound nothing discharged, where `Nat/bit_length`, total with nothing chosen, is taken at zero.
+#[test]
+fn a_logarithm_of_zero_is_refused_where_it_is_written() {
+    let refused = typecheck(&format!(
+        "{HEADER}\nlet row: Nat = Nat/log2(0);\nIo/pure(())"
+    ))
+    .expect_err("zero has no logarithm");
+    assert!(
+        refused.contains("of `Nat/log2` was not discharged"),
+        "{refused}"
+    );
+
+    typecheck(&format!(
+        "{HEADER}\nlet row: Nat = Nat/bit_length(0);\nIo/pure(())"
+    ))
+    .expect("a length in bits is total");
 }
 
 /// A fact a local definition's annotation states is named with its operators as written: the annotation's witnesses are metavariables elaboration solved after the statement was read, and the report reads it with their solutions in place, as it reads a counterexample's atoms.

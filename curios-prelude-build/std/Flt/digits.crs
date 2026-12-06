@@ -267,7 +267,7 @@ pub let significant(r: Rounding, d: Dyadic, n: Nat) -> Str =>
     let negative = d.mantissa < +0;
     let magnitude = Int/abs(d.mantissa);
     let sign = match negative | true => "-" | false => "+" end;
-    let p = d.exponent + Nat/to_int(exact/bit_length(magnitude)) - +1;
+    let p = d.exponent + Nat/to_int(Nat/bit_length(magnitude)) - +1;
     let scaled = p * +30103;
     let log10 =
         match scaled >= +0
