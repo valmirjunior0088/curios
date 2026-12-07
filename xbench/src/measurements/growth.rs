@@ -1,5 +1,8 @@
 //! What each stage does as a program grows, counted.
 
+#[cfg(test)]
+mod tests;
+
 use {
     crate::{Phase, phase, read_span},
     curios::{TALLIES, optimize, test_support::*},
@@ -9,22 +12,123 @@ use {
     curios_pipeline::compile_with_prelude,
     curios_profile::Summary,
     curios_surface::Entrypoint,
+    std::{array, fmt},
 };
 
-/// The stages a compile passes, in order, each named as the measurement reads it and found by the span its owner opens over it, with the group that span declares: the entrypoint's parse, its lowering, elaboration, the certifier's judgment, erasure, the ANF optimizer, the CPS lowering and its optimizer, emission, Binaryen and Cranelift. What a compile does before its text stage, the fold's preamble, is no stage: no pass runs there.
-const STAGES: [(&str, &str, Option<&str>); 11] = [
-    ("parse", "parse", Some("entrypoint")),
-    ("lower", "into_core_unit", None),
-    ("elaborate", "elaborate_and_zonk", None),
-    ("certify", "recheck", None),
-    ("erase", "erase_unit", None),
-    ("anf-optm", "anf_optimize", None),
-    ("cps", "lower_to_cps", None),
-    ("cps-optm", "cps_optimize", None),
-    ("emit", "into_wasm", None),
-    ("binaryen", "binaryen_optimize", None),
-    ("cranelift", "cranelift_compile", None),
+/// What a stage's work is counted by.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Count {
+    /// The looks its walks take at the nodes of a term, the tally the program hands the recorder ([`TALLIES`]).
+    Looks,
+    /// Nothing yet: a stage of ours whose walks read no term, whose count is the roadmap's "Parsing and the stages past erasure count their work".
+    Pending,
+    /// Nothing: a stage of Binaryen's or Cranelift's, which no guarantee of the pipeline rests on.
+    Foreign,
+}
+
+/// A stage a compile passes: named as the measurement reads it, found by the span its owner opens over it with the group that span declares, and counted as `count` states.
+#[derive(Clone, Copy)]
+struct Stage {
+    label: &'static str,
+    span: &'static str,
+    group: Option<&'static str>,
+    count: Count,
+}
+
+impl Stage {
+    const fn counted(label: &'static str, span: &'static str) -> Self {
+        Self {
+            label,
+            span,
+            group: None,
+            count: Count::Looks,
+        }
+    }
+
+    const fn pending(label: &'static str, span: &'static str) -> Self {
+        Self {
+            count: Count::Pending,
+            ..Self::counted(label, span)
+        }
+    }
+
+    const fn foreign(label: &'static str, span: &'static str) -> Self {
+        Self {
+            count: Count::Foreign,
+            ..Self::counted(label, span)
+        }
+    }
+
+    /// This stage, found by the group its span declares too.
+    const fn in_group(self, group: &'static str) -> Self {
+        Self {
+            group: Some(group),
+            ..self
+        }
+    }
+}
+
+/// The stages a compile passes, in order: the entrypoint's parse, its lowering, elaboration, the certifier's judgment, erasure, the ANF optimizer, the CPS lowering and its optimizer, emission, Binaryen and Cranelift. What a compile does before its text stage, the fold's preamble, is no stage: no pass runs there.
+const STAGES: [Stage; 11] = [
+    Stage::pending("parse", "parse").in_group("entrypoint"),
+    Stage::counted("lower", "into_core_unit"),
+    Stage::counted("elaborate", "elaborate_and_zonk"),
+    Stage::counted("certify", "recheck"),
+    Stage::counted("erase", "erase_unit"),
+    Stage::pending("anf-optm", "anf_optimize"),
+    Stage::pending("cps", "lower_to_cps"),
+    Stage::pending("cps-optm", "cps_optimize"),
+    Stage::pending("emit", "into_wasm"),
+    Stage::foreign("binaryen", "binaryen_optimize"),
+    Stage::foreign("cranelift", "cranelift_compile"),
 ];
+
+/// What is stated of the growths, by the label of the stage each statement is of: those that read no growth in a stage counting their work.
+struct Stated<'a> {
+    flat: &'a [(Growth, &'a str)],
+}
+
+/// What is stated of the growths of [`Growth::ALL`].
+const STATED: Stated<'static> = Stated {
+    flat: &[
+        // Each pair of parentheses is gone once the text is lowered, and so is any difference between the sizes past it.
+        (Growth::Parentheses, "lower"),
+        (Growth::Parentheses, "elaborate"),
+        (Growth::Parentheses, "certify"),
+        (Growth::Parentheses, "erase"),
+        // A string literal is one node however long it is.
+        (Growth::StringLiteral, "lower"),
+        (Growth::StringLiteral, "erase"),
+        // An arrow is a type, and erasure writes none.
+        (Growth::Arrow, "erase"),
+    ],
+};
+
+/// Why a growth fails the measurement at a stage that counts its work, by the stage's label.
+#[derive(Debug, PartialEq)]
+enum Failure {
+    /// The stage opened no span at one of the sizes: its work is read under a name nothing opens.
+    NotFound(&'static str),
+    /// The stage read no growth, and none is stated.
+    Flat(&'static str),
+    /// The stage is stated flat and grows, at this slope.
+    Grows(&'static str, f64),
+    /// The stage grows past [`HELD_SLOPE`], at this slope.
+    Past(&'static str, f64),
+}
+
+impl fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotFound(stage) => write!(formatter, "{stage} opened no span"),
+            Self::Flat(stage) => write!(formatter, "{stage} read no growth, and none is stated"),
+            Self::Grows(stage, slope) => {
+                write!(formatter, "{stage} is stated flat, and grows {slope:.2}")
+            }
+            Self::Past(stage, slope) => write!(formatter, "looks at {stage} grow {slope:.2}"),
+        }
+    }
+}
 
 /// One compile of `source`, from its parse to Cranelift's machine code, as a phase.
 fn compiled(source: &str) -> Phase<()> {
@@ -40,36 +144,33 @@ fn compiled(source: &str) -> Phase<()> {
 }
 
 /// The span `compiled` folded for `stage`, where the compile reached it.
-fn span<'a>(
-    compiled: &'a Phase<()>,
-    (_, name, group): (&str, &str, Option<&str>),
-) -> Option<&'a Summary> {
+fn span<'a>(compiled: &'a Phase<()>, stage: &Stage) -> Option<&'a Summary> {
     compiled
         .profile
         .summaries
         .iter()
-        .find(|summary| summary.name == name && summary.group.as_deref() == group)
+        .find(|summary| summary.name == stage.span && summary.group.as_deref() == stage.group)
 }
 
-/// What `compiled`'s walks looked at in each stage, in [`STAGES`]' order: what the stage's span added to the look count, nought where the compile never reached it.
-fn looks_by_stage(compiled: &Phase<()>) -> [u64; 11] {
+/// What `compiled`'s walks looked at in each stage, in [`STAGES`]' order: what the stage's span added to the look count, `None` where the compile opened no span of it.
+fn looks_by_stage(compiled: &Phase<()>) -> [Option<u64>; 11] {
     let [look] = TALLIES else {
         panic!("the program hands the recorder one tally, its look count")
     };
 
     STAGES.map(|stage| {
-        span(compiled, stage)
-            .and_then(|summary| {
-                summary
-                    .tallies
-                    .iter()
-                    .find(|tallied| tallied.name == look.name)
-            })
-            .map_or(0, |tallied| tallied.added)
+        span(compiled, &stage).map(|summary| {
+            summary
+                .tallies
+                .iter()
+                .find(|tallied| tallied.name == look.name)
+                .expect("a span a phase folds carries the tallies the phase hands the recorder")
+                .added
+        })
     })
 }
 
-/// How a column grows across three sizes each double the last: the second difference over the first, so what every compile pays whatever its size cancels. Two is linear, four quadratic. `None` where the column does not grow, a stage the growth never reaches.
+/// How a column grows across three sizes each double the last: the second difference over the first, so what every compile pays whatever its size cancels. Two is linear, four quadratic. `None` where the column does not grow.
 fn slope(small: u64, middle: u64, large: u64) -> Option<f64> {
     let first = middle.checked_sub(small)?;
     let second = large.checked_sub(middle)?;
@@ -77,14 +178,30 @@ fn slope(small: u64, middle: u64, large: u64) -> Option<f64> {
     (first > 0 && first * 50 >= small.max(1)).then(|| second as f64 / first as f64)
 }
 
-/// The steepest slope of the looks over [`STAGES`] across three sizes, with the stage it is at.
-fn steepest(looks: &[[u64; 11]; 3]) -> Option<(f64, &'static str)> {
-    (0..STAGES.len())
-        .filter_map(|stage| {
-            let [small, middle, large] = looks.map(|looks| looks[stage]);
-            slope(small, middle, large).map(|slope| (slope, STAGES[stage].0))
+/// The steepest slope a growth's looks may show in a stage: two is linear and four quadratic, so three tells them apart with room on both sides, for a logarithm's factor.
+const HELD_SLOPE: f64 = 3.0;
+
+/// What fails `growth`, read off its looks in each of [`STAGES`] at its three sizes against what `stated` says of it: each stage that counts its work is found at every size, and grows under [`HELD_SLOPE`] but where it is stated flat, where it reads no growth. A stage no count reaches is not judged.
+fn judged(growth: Growth, looks: &[[Option<u64>; 3]; 11], stated: &Stated) -> Vec<Failure> {
+    STAGES
+        .iter()
+        .zip(looks)
+        .filter(|(stage, _)| stage.count == Count::Looks)
+        .filter_map(|(stage, sizes)| {
+            let [Some(small), Some(middle), Some(large)] = *sizes else {
+                return Some(Failure::NotFound(stage.label));
+            };
+            let flat = stated.flat.contains(&(growth, stage.label));
+            match (slope(small, middle, large), flat) {
+                (None, true) => None,
+                (None, false) => Some(Failure::Flat(stage.label)),
+                (Some(slope), true) => Some(Failure::Grows(stage.label, slope)),
+                (Some(slope), false) => {
+                    (slope > HELD_SLOPE).then_some(Failure::Past(stage.label, slope))
+                }
+            }
         })
-        .max_by(|left, right| left.0.total_cmp(&right.0))
+        .collect()
 }
 
 /// The size each growth is counted at, doubled twice: large enough that its own work outgrows the prelude's and a quadratic term shows past the linear one, small enough that a growth whose stage is quadratic or worse today is counted in seconds.
@@ -123,20 +240,17 @@ fn base(growth: Growth) -> usize {
     }
 }
 
-/// The steepest slope a growth's looks may show in a stage: two is linear and four quadratic, so three tells them apart with room on both sides, for a logarithm's factor.
-const HELD_SLOPE: f64 = 3.0;
-
 /// How each stage's work grows as a program grows along each axis an author grows one: every growth compiled at three sizes, each double the last, each compile a phase from its parse to Cranelift's machine code, `<growth>/x<k>` at the `k`-fold size, and each stage read off the span its owner opens over it ([`STAGES`]), `<growth>/<stage>/x<k>`: its time, its calls, what it allocated and the bytes it took, and its looks, each sized by the growth's `n`.
 ///
 /// `cargo xbench measure growth_slopes` takes it.
 ///
-/// A slope is read off the figures, never filed: the second difference over the first across the three sizes, so what every compile pays whatever its size cancels, two linear and four quadratic. Looks alone repeat from run to run, so the measurement's own assert holds them alone to [`HELD_SLOPE`], in every stage of every growth, a test of the suite holding them taking most of a minute; allocations and bytes move with the keys a run draws and times with the machine, and are read with their spans in the record, never bounded.
+/// A slope is read off the figures, never filed: the second difference over the first across the three sizes, so what every compile pays whatever its size cancels, two linear and four quadratic. Looks alone repeat from run to run, so the measurement's own assert holds them alone ([`judged`]), a test of the suite holding them taking most of a minute: each stage counting its work — the lowering, elaboration, the certifier's judgment and erasure — is found in every growth, and grows in each under [`HELD_SLOPE`] but where a growth is stated flat at it ([`STATED`]). Parsing and the stages past erasure read no term, so no look counts their work, and Binaryen's and Cranelift's is held to nothing ([`Count`]). Allocations and bytes move with the keys a run draws and times with the machine, and are read with their spans in the record, never bounded.
 ///
 /// # Its records
 ///
 /// `cargo xbench report growth_slopes` reads them: each figure's readings by group, and what each sitting was taken under.
 pub fn growth_slopes() {
-    let mut grew = Vec::new();
+    let mut failed = Vec::new();
 
     for growth in Growth::ALL {
         let base = base(growth);
@@ -148,10 +262,10 @@ pub fn growth_slopes() {
         for ((multiple, size), compile) in [1, 2, 4].into_iter().zip(sizes).zip(&compiles) {
             let size = Some(size as u64);
             compile.read(&format!("{growth:?}/x{multiple}"), size);
-            for stage in STAGES {
+            for stage in &STAGES {
                 if let Some(summary) = span(compile, stage) {
                     read_span(
-                        &format!("{growth:?}/{}/x{multiple}", stage.0),
+                        &format!("{growth:?}/{}/x{multiple}", stage.label),
                         summary,
                         size,
                     );
@@ -159,12 +273,18 @@ pub fn growth_slopes() {
             }
         }
 
-        if let Some((slope, stage)) = steepest(&compiles.each_ref().map(looks_by_stage))
-            && slope > HELD_SLOPE
-        {
-            grew.push(format!("{growth:?}: looks at {stage} grow {slope:.2}"));
-        }
+        let by_size = compiles.each_ref().map(looks_by_stage);
+        let looks = array::from_fn(|stage| by_size.map(|looks| looks[stage]));
+        failed.extend(
+            judged(growth, &looks, &STATED)
+                .into_iter()
+                .map(|failure| format!("{growth:?}: {failure}")),
+        );
     }
 
-    assert!(grew.is_empty(), "held growths that grew: {grew:#?}");
+    assert!(
+        failed.is_empty(),
+        "growths that failed:\n{}",
+        failed.join("\n")
+    );
 }
