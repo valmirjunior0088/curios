@@ -38,7 +38,7 @@ let padded_length(
             end
     end;
 
--- The elements at exactly `m`, which is where a frame's index is re-established after a list has carried it.
+-- The elements at exactly `m`, cut or padded with `fill`: what a box makes of a run along each of its axes, and the one place a count is given to a list.
 let resize(@T: Type, fill: T, m: Nat, l: List(T)) -> Vec(T, m) =>
     Vec { list = padded(fill, m)(l), @counted = padded_length(fill, m)(l) };
 
@@ -48,46 +48,74 @@ let drop_upto(@T: Type, l: List(T), k: Nat) -> List(T) =>
     | j + 1 => match drop_upto(l, j) | [] => [] | [_, ..rest] => rest end
     end;
 
--- What a run of tiles keeps of its wide glyphs: a wide glyph keeps its second column and that column its glyph, and a cut that parted the two shows a blank where either stood. Every tile answers one, so the run keeps its length.
-let mended(row: List(Tile)) -> List(Tile) =>
-    let blank: Tile = Tile/blank;
-    let start: {done: List(Tile), waiting: Option(Tile)} = (done = [], waiting = Option/none());
-    let settled =
-        List/fold(row, start, (tile, acc) =>
-            let done =
-                match acc.waiting
-                | some(_) => [blank, ..acc.done]
-                | none() => acc.done
-                end;
-            match tile
-            | continuation() =>
-                match acc.waiting
-                | some(wide) => (done = [tile, wide, ..acc.done], waiting = Option/none())
-                | none() => (done = [blank, ..acc.done], waiting = Option/none())
+-- What a run of tiles keeps of its wide glyphs, read after `waiting`, a wide glyph whose second column has not come: a wide glyph keeps its second column and that column its glyph, and a cut that parted the two shows a blank where either stood.
+let mended_after(waiting: Option(Tile), row: List(Tile)) -> List(Tile) =>
+    match row
+    | [] => match waiting | some(_) => [Tile/blank] | none() => [] end
+    | [tile, ..rest] =>
+        match tile
+        | continuation() =>
+            match waiting
+            | some(wide) => [wide, tile, ..mended_after(Option/none(), rest)]
+            | none() => [Tile/blank, ..mended_after(Option/none(), rest)]
+            end
+        | glyph(g, _) =>
+            match Glyph/width(g) == 2
+            | true =>
+                match waiting
+                | some(_) => [Tile/blank, ..mended_after(Option/some(tile), rest)]
+                | none() => mended_after(Option/some(tile), rest)
                 end
-            | glyph(g, _) =>
-                match Glyph/width(g) == 2
-                | true => (done = done, waiting = Option/some(tile))
-                | false => (done = [tile, ..done], waiting = Option/none())
+            | false =>
+                match waiting
+                | some(_) => [Tile/blank, tile, ..mended_after(Option/none(), rest)]
+                | none() => [tile, ..mended_after(Option/none(), rest)]
                 end
-            end);
-    List/reverse(
-        match settled.waiting
-        | some(_) => [blank, ..settled.done]
-        | none() => settled.done
-        end);
+            end
+        end
+    end;
+
+-- How many tiles a wide glyph that waits for its second column still owes the run: the one it is shown as, whether that column comes or not.
+let owed(waiting: Option(Tile)) -> Nat =>
+    match waiting | some(_) => 1 | none() => 0 end;
+
+-- Every tile answers one, the waiting one among them, so a mended run keeps its length.
+let mended_length(
+    waiting: Option(Tile),
+    row: List(Tile),
+) -> Vec/Counted(mended_after(waiting, row), List/length(row) + owed(waiting)) =>
+    match row
+    | [] => match waiting | some(_) => prove() | none() => prove() end
+    | [tile, ..rest] =>
+        match tile
+        | continuation() =>
+            let shorter = mended_length(Option/none(), rest);
+            match waiting | some(_) => prove() | none() => prove() end
+        | glyph(g, _) =>
+            match Glyph/width(g) == 2
+            | true =>
+                let shorter = mended_length(Option/some(tile), rest);
+                match waiting | some(_) => prove() | none() => prove() end
+            | false =>
+                let shorter = mended_length(Option/none(), rest);
+                match waiting | some(_) => prove() | none() => prove() end
+            end
+        end
+    end;
 
 -- A row of exactly `w` tiles from `tiles`, cut or padded with blanks, its wide glyphs mended where the cut parted one.
-let row(w: Nat, tiles: List(Tile)) -> List(Tile) =>
-    mended(padded(Tile/blank, w)(tiles));
-
--- `row`, its length carried in its type.
-let row_of(w: Nat, tiles: List(Tile)) -> Vec(Tile, w) =>
-    resize(Tile/blank, w, row(w, tiles));
+let row(w: Nat, tiles: List(Tile)) -> Vec(Tile, w) =>
+    let cut = resize(Tile/blank, w, tiles);
+    let kept = mended_length(Option/none(), cut.list);
+    Vec { list = mended_after(Option/none(), cut.list) };
 
 -- `rows` at exactly `w` by `h`: each row cut or padded, and rows of blanks beneath where they fall short.
-let boxed(rows: List(List(Tile)), w: Nat, h: Nat) -> List(List(Tile)) =>
-    padded(row(w, []), h)(List/map(rows, (r) => row(w, r)));
+let boxed(rows: List(List(Tile)), w: Nat, h: Nat) -> Frame(w, h) =>
+    resize(row(w, []), h, List/map(rows, (r) => row(w, r)));
+
+-- The rows of `frame` as the lists a view laid out among others is joined by.
+let listed(@w: Nat, @h: Nat, frame: Frame(w, h)) -> List(List(Tile)) =>
+    List/map(frame.list, (r) => r.list);
 
 -- `top`'s rows spliced into `base`'s from column `x` and row `y`, each row of `base` keeping its length.
 let overlaid(base: List(List(Tile)), top: List(List(Tile)), x: Nat, y: Nat) -> List(List(Tile)) =>
@@ -100,12 +128,14 @@ let overlaid(base: List(List(Tile)), top: List(List(Tile)), x: Nat, y: Nat) -> L
                 match List/try_get(top, r.0 - y)
                 | none() => r.1
                 | some(patch) =>
-                    row(
-                        List/length(r.1),
-                        List/flatten([
-                            List/take(r.1, x),
-                            patch,
-                            drop_upto(r.1, x + List/length(patch))]))
+                    let spliced =
+                        row(
+                            List/length(r.1),
+                            List/flatten([
+                                List/take(r.1, x),
+                                patch,
+                                drop_upto(r.1, x + List/length(patch))]));
+                    spliced.list
                 end
             end);
 
@@ -120,35 +150,38 @@ let restyled(f: (Style) -> Style, tile: Tile) -> Tile =>
 let drawn(v: View) -> List(List(Tile)) =>
     match v
     | filled(g, style, fw, fh) =>
-        List/replicate(fh, row(fw, List/flatten(List/replicate(fw, Tile/of_glyph(g, style)))))
+        let run = row(fw, List/flatten(List/replicate(fw, Tile/of_glyph(g, style))));
+        List/replicate(fh, run.list)
     | line(style, l) =>
-        [row(Line/width(l), List/flatten(List/map(l.glyphs, (g) => Tile/of_glyph(g, style))))]
+        let written =
+            row(Line/width(l), List/flatten(List/map(l.glyphs, (g) => Tile/of_glyph(g, style))));
+        [written.list]
     | beside(left, right) =>
         let tall = View/height(v);
-        List/map(
-            List/zip(
+        let paired =
+            Vec/zip(
                 boxed(drawn(left), View/width(left), tall),
-                boxed(drawn(right), View/width(right), tall)),
-            (r) => [..r.0, ..r.1])
+                boxed(drawn(right), View/width(right), tall));
+        List/map(paired.list, (r) => [..r.0.list, ..r.1.list])
     | above(top, bottom) =>
         let wide = View/width(v);
         [
-            ..boxed(drawn(top), wide, View/height(top)),
-            ..boxed(drawn(bottom), wide, View/height(bottom))]
-    | sized(inner, fw, fh) => boxed(drawn(inner), fw, fh)
+            ..listed(boxed(drawn(top), wide, View/height(top))),
+            ..listed(boxed(drawn(bottom), wide, View/height(bottom)))]
+    | sized(inner, fw, fh) => listed(boxed(drawn(inner), fw, fh))
     | crop(inner, x, y) => List/map(drop_upto(drawn(inner), y), (r) => drop_upto(r, x))
     | over(base, top, x, y) => overlaid(drawn(base), drawn(top), x, y)
     | styled(f, inner) => List/map(drawn(inner), (r) => List/map(r, (tile) => restyled(f, tile)))
     | with_cursor(inner, _) => drawn(inner)
     end;
 
---- `s` drawn: the tiles every reading of a view agrees on.
+--- `s` drawn: the tiles every reading of a view agrees on. The view `s` fits is boxed once, at the size `s` is typed by.
 pub let of_view(@w: Nat, @h: Nat, s: View/Sized(w, h)) -> Frame(w, h) =>
-    resize(row_of(w, []), h, List/map(drawn(View/shown(s)), (r) => row_of(w, r)));
+    boxed(drawn(View/content(s)), w, h);
 
 --- `w` by `h` of blanks.
 pub let blank(w: Nat, h: Nat) -> Frame(w, h) =>
-    resize(row_of(w, []), h, []);
+    boxed([], w, h);
 
 --- The frame as text, one string per row. A continuation contributes nothing, so a wide glyph reads back as itself.
 pub let to_lines(@w: Nat, @h: Nat, frame: Frame(w, h)) -> List(Str) =>

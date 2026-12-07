@@ -63,18 +63,22 @@ pub let blank(w: Nat, h: Nat) -> View =>
 pub let text(style: Style, s: Str) -> View =>
     View/line(style, Line/of_str(s));
 
---- A view of exactly `w` by `h`, built by `fit`: what a pane answers for the room it is given.
+--- A view of exactly `w` by `h`, built by `fit`: what a pane answers for the room it is given. It holds the view it fits, which is shown cropped or padded to that size.
 pub struct Sized(w: Nat, h: Nat): Type {
-    view: View,
+    content: View,
 }
 
 --- `v` at `w` by `h`, cropped where it overflows and padded with blanks where it falls short.
 pub let fit(v: View, w: Nat, h: Nat) -> Sized(w, h) =>
-    Sized(w, h) { view = View/sized(v, w, h) };
+    Sized(w, h) { content = v };
 
---- What `s` shows.
+--- What `s` shows: the view it fits, at its size.
 pub let shown(@w: Nat, @h: Nat, s: Sized(w, h)) -> View =>
-    s.view;
+    View/sized(s.content, w, h);
+
+--- The view `s` fits, as it was handed to `fit`: what a frame of `w` by `h` is drawn from.
+pub let content(@w: Nat, @h: Nat, s: Sized(w, h)) -> View =>
+    s.content;
 
 -- `p`, moved by `dx` and `dy`.
 let shifted(p: Point, dx: Nat, dy: Nat) -> Point =>
