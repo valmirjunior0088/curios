@@ -21,9 +21,6 @@ Settled by the user on 2026-12-07, and stated by [`/std` is laid out by purity, 
 
 Read off `curios document --std` at `2d232f577`, 189 pages, and the sources it documents.
 
-- **A conversion's name does not say what it answers.** Thirty-eight `of_` and `to_` functions answer an `Option` or a `Result` under the plain name. Twenty read text: the `of_str` of `Bool`, `Int`, `Nat`, `Uuid`, `Html/Name`, `http/Method`, `http/Field/Name`, `http/Field/Value` and `http/Url`, a `Result`, and of `time`'s `Date`, `DateTime`, `Duration`, `Offset`, `OffsetDateTime`, `Time` and `Timestamp`, with `Flt/of_str` and `of_hex_str` and `Flt/rounded`'s two. Eighteen do not: `Char/of_nat`, `of_ascii`, `to_ascii` and `of_hex_digit`, `Str/of_bytes`, `Path/to_str`, `Json/Number/of_flt` and `to_int`, `Flt/to_decimal`, `Tui/Mode/of_number`, `Tui/Glyph/of_cluster`, `http/Field/Value/of_bytes`, `to_str` and `of_timestamp`, `http/Framing/of_request` and `of_reply`, `http/Request/of_bytes` and `http/Response/of_bytes`. Four private functions have the same shape: `Uuid`'s `of_digits`, `http/Field/Value`'s `of_utc`, and `Flt/grammar`'s `of_str_in` and `of_hex_str_in`. Eighteen others spell `try_`, among them `time/Month/try_of_nat`, the shape `Char/of_nat` has under the plain name. `Char/of_hex_digit` reads a character into a number, where `Char/hex_digit` builds the character from one.
-- **A constructor that takes its proof is spelled four ways**: `of` (`time/Date/of`, `time/Time/of`, `http/Field/of`, `http/Status/of`), `of_T` (`Tui/Glyph/of_char`, `tcp/Port/of_nat`), `lit` (`http/Url/lit`, `http/Field/Value/lit`), the proof-taking twin of a text read that answers an `Option`, and `declare` (`Cli/declare`), which builds a `Cli` from its parts as `Date/of` builds a date.
-- **A conversion's module cannot be predicted.** `/sys` places `Nat/to_byte`, `Nat/to_int`, `Nat/to_flt` and `Int/to_flt` with what they read, "beside the carriers they convert from" (`curios-prelude-build/src/sys_module.rs`), where `Byte/to_nat`, `Int/to_nat`, `Flt/to_nat`, `Flt/rounded/of_nat` and every `of_str` stand with the narrower type, and there is no `Byte/of_nat`, `Int/of_nat` or `Flt/of_nat`. `curios-surface/src/spelling.rs` and `curios-anf/src/print.rs` spell the four where `/sys` places them.
 - **A search in text takes a character, and a piece of text is another word.** `Str/contains(s, target: Char)` and `Str/index_of(s, target: Char)` take a character; a piece of text is `Str/has_substr` and `Str/index_of_substr`, `has` being the decision's word for a key.
 - **`join` takes its parts second**: `Str/join(sep, parts)` and `Bytes/join(sep, parts)`, where `split(s, sep)`, which they invert, takes its text first.
 - **A shift of `Bytes` moves bytes beside a `not` and an `and` that move bits.** `Bytes/shl`, `shr`, `rotl` and `rotr` take the names `Byte`, `Nat` and `Int` shift bits under, toward a high end a run of bytes does not have, and no program calls them.
@@ -38,8 +35,6 @@ Read off `curios document --std` at `2d232f577`, 189 pages, and the sources it d
 
 Each decided by the user on 2026-12-07.
 
-- **The thirty-eight take `try_`**, and so do the four private functions of their shape; `http/Url/lit` and `http/Field/Value/lit` become their types' `of_str`; `Char/hex_digit` becomes `Char/of_hex_digit` and `Char/of_hex_digit` `Char/try_to_hex_digit`; `Cli/declare` becomes `Cli/of`.
-- **`/sys` places its four conversions with the narrower type**: `Byte/of_nat`, `Int/of_nat`, `Flt/of_nat` and `Flt/of_int`, the default rounding's beside `Flt/rounded`'s.
 - **`Str/contains(s, piece: Str)` and `Str/index_of(s, piece: Str)`**, a character searched as `Str/of_char(c)`; `has_substr` and `index_of_substr` leave, and `find` keeps its predicate over characters.
 - **`Str/join(parts, sep)` and `Bytes/join(parts, sep)`.**
 - **The four `Bytes` shifts leave**, and `curios/src/tests/numeric/packed_word.rs` writes its rotation from `drop` and `slice`.
@@ -78,7 +73,6 @@ Where Curios differs: the plain form takes a proof that erases, so the form that
 
 Each leaves `/std` building and its tests passing, and a sweep names the tracked files it rewrites.
 
-1. **The conversions.** `/sys`'s four with the narrower type, in `curios-prelude-build/src/sys_module.rs`, `curios-surface/src/spelling.rs` and `curios-anf/src/print.rs`; the thirty-eight `try_`; `lit` as `of_str`; `Cli/of`; the hex digits. Check: the test of a conversion's answer.
 2. **The spellings.** The search in text, `join`'s order, the `Bytes` shifts, `Date/diff`, `List/find_index`'s bound.
 3. **One path, and the page.** `Cli/Parsed`, `http`'s builders, `Str/utf8`, `time`'s `whole`, `tcp/resolve`. Check: the one-path test.
 4. **Written once.** `Parse/str`'s digits; `committed` out of `Parse/Error`; `List/first`, `Vec/get`, `Bytes/is_empty` and `Str/of_list`, with their callers.
