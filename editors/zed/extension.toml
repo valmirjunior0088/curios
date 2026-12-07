@@ -8,12 +8,12 @@ repository = "https://github.com/valmirjunior0088/curios"
 
 [grammars.curios]
 repository = "https://github.com/valmirjunior0088/curios"
-rev = "716cefce69968d3460d40e65c30181319f6d20e7"
+rev = "4d58ae6764e25887401f28df8b4779f387f34a5f"
 path = "editors/tree-sitter/curios"
 
 [grammars.curios_core]
 repository = "https://github.com/valmirjunior0088/curios"
-rev = "bb5d3f5868f63f54d48ff6dc85df4c467365d197"
+rev = "53974a420b49df89543685d8748427506ae773bd"
 path = "editors/tree-sitter/curios-core"
 
 [language_servers.curios]
