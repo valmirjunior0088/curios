@@ -5,7 +5,7 @@ use /std/ops/{Monad}
 let execute() -> Try(Io, Str, {}) =>
     let response =
         Try/map_failure(
-            http/perform(http/get(http/Url/of_str("https://example.com/"))),
+            http/perform(http/Request/get(http/Url/of_str("https://example.com/"))),
             (_) => "https://example.com/ is not reached")!;
     match response.status.code
     | 200 => Monad/lift(Fmt/print("https://example.com/ answers %\n")(200))

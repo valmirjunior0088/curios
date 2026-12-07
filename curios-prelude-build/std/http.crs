@@ -45,7 +45,7 @@ pub use Url/{let Url}
 
 --- What is sent, as data, and the bytes it goes out as.
 pub mod Request
-pub use Request/{let Request, get, post}
+pub use Request/{let Request}
 
 --- What comes back, as data, with the readers and makers an exchange ends in.
 pub mod Response
