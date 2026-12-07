@@ -1,6 +1,6 @@
 //! The term lowering writes and elaboration reads: a node that is one of Core's shapes over lowered children or a transient, a form only lowering writes, under a handle of its own, so what lowering writes is no term of the trusted base. Every shape is Core's, walked by Core's walks ([`Traverse`]), and the handle is this crate's.
 //!
-//! **A handle as Core's term is.** A lowered term is an `Rc`-shared node with the derivations a node is asked for — the scalars Core's term keeps ([`Scalars`]) and the names it mentions — each filled on first demand, and an extent per occurrence, which identity ignores: hash and equality read the node alone. A transient's derivations are read off its children, as a shape's are.
+//! **A handle as Core's term is.** A lowered term is an `Rc`-shared node with the derivations a node is asked for — the scalars Core's term keeps ([`Scalars`]) and the names it mentions — each filled on first demand, and an extent per occurrence, which identity ignores: hash and equality read the node alone. A transient's derivations are read off its children, as a shape's are. Every read of a node but its printing is a look of Core's count ([`curios_core::looks`]), as a read of Core's term's is, so what lowering and elaboration look at in what lowering writes is counted with the rest.
 //!
 //! **Core enters by a walk that embeds it** ([`embed`]), where elaboration hands a term it built back to itself: a node more than one owner holds is embedded once, so a term that shares its nodes is embedded in its own size and not its tree's. An embedded node keeps the term it embeds, and read back ([`Lowered::core`]) it is that term and no copy of it: what elaboration embeds and reads again shares what it shared. A metavariable's spine holds terms of Core in a lowered term too ([`MetavarSpine`]), so an embedding hands it on as it stands, shared with the scope the metavariable was born under.
 
@@ -36,7 +36,7 @@ use {
     curios_core::{
         Apply, Bound, Extent, Free, FuncType, Global, Instance, Item, Mention, Mentions,
         MetavarSpine, Quality, QualityMetaId, ReadItem, Scalars, Shaped, Sort, Storable, Subterm,
-        Term, Traverse, UniverseMetaId, Var, Visitor,
+        Term, Traverse, UniverseMetaId, Var, Visitor, looked,
     },
     std::{
         cell::OnceCell,
@@ -159,6 +159,8 @@ impl Lowered {
 
     /// The node, taken out of the handle where no other occurrence holds it, and copied otherwise.
     pub fn into_node(self) -> Node {
+        looked();
+
         match Rc::try_unwrap(self.inner) {
             // Swapped out rather than moved out: a type that drops itself cannot have a field moved away, and the husk left behind is childless.
             Ok(mut shared) => mem::replace(&mut shared.node, Node::Transient(Transient::Derive)),
@@ -168,7 +170,7 @@ impl Lowered {
 
     /// Whether `pred` holds of a direct child term: a shape's, or a transient's, a scope's body read closed over its binders.
     pub fn any_child_term<F: FnMut(&Lowered) -> bool>(&self, pred: &mut F) -> bool {
-        match &self.inner.node {
+        match self.look() {
             Node::Core(subterm) => subterm.any_child_term(pred),
             Node::Transient(transient) => transient.subterms().any(pred),
         }
@@ -177,7 +179,7 @@ impl Lowered {
     /// Whether a transient stands in this term: what the walk that opens a declaration's holes and sorts asks before it reads a subterm, and passes over it where none does.
     pub fn has_transient(&self) -> bool {
         *self.inner.transient.get_or_init(|| {
-            recurse(|| match &self.inner.node {
+            recurse(|| match self.look() {
                 Node::Core(subterm) => subterm.any_child_term(&mut |child| child.has_transient()),
                 Node::Transient(_) => true,
             })
@@ -186,7 +188,7 @@ impl Lowered {
 
     /// The name at the head of an application spine, descending through curried heads: the declaration it references, written or at an instance, or the free variable it is. A bare name reports itself; anything else is `None`.
     pub fn head_name(&self) -> Option<Mention> {
-        match &self.inner.node {
+        match self.look() {
             Node::Core(Subterm::Apply(Apply { head, .. })) => head.head_name(),
             Node::Core(Subterm::Instance(Instance { name, .. }))
             | Node::Transient(Transient::Name(name)) => Some(Mention::Declaration(*name)),
@@ -249,7 +251,7 @@ impl Lowered {
             return false;
         }
 
-        found(&self.inner.node)
+        found(self.look())
             || recurse(|| self.any_child_term(&mut |child| child.any_universe_node(walked, found)))
     }
 
@@ -276,9 +278,16 @@ impl Lowered {
         }
     }
 
+    /// This term's node, as one look.
+    fn look(&self) -> &Node {
+        looked();
+
+        &self.inner.node
+    }
+
     fn scalars(&self) -> Scalars {
         *self.inner.scalars.get_or_init(|| {
-            recurse(|| match &self.inner.node {
+            recurse(|| match self.look() {
                 Node::Core(subterm) => Scalars::of(subterm),
                 Node::Transient(transient) => transient_scalars(transient),
             })
@@ -321,7 +330,7 @@ impl Deref for Lowered {
     type Target = Node;
 
     fn deref(&self) -> &Node {
-        &self.inner.node
+        self.look()
     }
 }
 
@@ -337,7 +346,7 @@ impl PartialEq for Lowered {
     fn eq(&self, other: &Self) -> bool {
         Rc::ptr_eq(&self.inner, &other.inner)
             || (self.scalars().hash == other.scalars().hash
-                && recurse(|| self.inner.node == other.inner.node))
+                && recurse(|| self.look() == other.look()))
     }
 }
 
@@ -379,7 +388,7 @@ impl Bound<Lowered> for Lowered {
         self.inner
             .mentions
             .get_or_init(|| {
-                recurse(|| match &self.inner.node {
+                recurse(|| match self.look() {
                     Node::Core(subterm) => subterm.mentions(),
                     Node::Transient(Transient::Name(name))
                     | Node::Transient(Transient::Method(Method { concept: name, .. })) => {
@@ -480,7 +489,7 @@ impl Shaped for Lowered {
     }
 
     fn shape(&self) -> Option<&Subterm<Lowered>> {
-        match &self.inner.node {
+        match self.look() {
             Node::Core(subterm) => Some(subterm),
             Node::Transient(_) => None,
         }
@@ -584,7 +593,7 @@ where
         if let Some((_, rebuilt)) = self.rebuilt.get(&key) {
             return term.at(&rebuilt.inner);
         }
-        let rebuilt = recurse(|| match &term.inner.node {
+        let rebuilt = recurse(|| match term.look() {
             Node::Core(subterm) => Lowered::from(subterm.traverse(self)),
             Node::Transient(transient) => Lowered::from(transient.traverse(self)),
         });
@@ -631,7 +640,7 @@ struct Disembed;
 impl Visitor<Lowered, Term> for Disembed {
     fn term(&mut self, term: &Lowered) -> Term {
         let made = term.inner.core.get_or_init(|| {
-            let Node::Core(subterm) = &term.inner.node else {
+            let Node::Core(subterm) = term.look() else {
                 unreachable!("a term no transient stands in is one of Core's shapes at every node")
             };
 
@@ -684,7 +693,7 @@ impl<F: FnMut(&Lowered) -> Option<Lowered>> Visitor<Lowered> for Rewrite<F> {
         }
         let rewritten = match (self.rewrite)(term) {
             Some(replaced) => replaced,
-            None => recurse(|| match &term.inner.node {
+            None => recurse(|| match term.look() {
                 Node::Core(subterm) => Lowered::from(subterm.traverse(self)),
                 Node::Transient(transient) => Lowered::from(transient.traverse(self)),
             }),
@@ -735,7 +744,7 @@ impl Visitor<Lowered> for Loose {
             return term.clone();
         }
         if self.read.insert((term.identity(), self.depth)) {
-            recurse(|| match &term.inner.node {
+            recurse(|| match term.look() {
                 Node::Core(subterm) => drop(subterm.traverse(self)),
                 Node::Transient(transient) => drop(transient.traverse(self)),
             });

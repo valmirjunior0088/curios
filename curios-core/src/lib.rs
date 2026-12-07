@@ -181,7 +181,7 @@ pub use term::{
     MentionCache, Mentions, MentionsIter, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names,
     Paired, Proj, Ranked, Rec, RecGroup, RecMemberScopes, ScalarCache, Scalars, Sort, SpineEntries,
     Struct, StructType, Subterm, Term, Tuple, TupleType, Variant, WantedPremise, WitnessOrigin,
-    WitnessRole, former_eta, goal_at, keys_paired, looks, paired,
+    WitnessRole, former_eta, goal_at, keys_paired, looked, looks, paired,
 };
 
 mod walk;

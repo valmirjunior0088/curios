@@ -458,7 +458,7 @@ impl Term {
     }
 
     pub fn unwrap_or_clone(this: Self) -> Subterm {
-        Self::looked();
+        looked();
 
         match Rc::try_unwrap(this.inner) {
             // Swapped out rather than moved out: [`Node`] dismantles itself on drop, and a type with a `Drop` impl cannot have a field moved away. The husk left behind is childless, so dropping it is free.
@@ -1393,20 +1393,20 @@ thread_local! {
 
 /// How many times a term has handed out its node on this thread, never decreasing: what a piece of work looked at is the difference of a reading after it and one before.
 ///
-/// The count of what walks cost, as budget units are the count of what reduction builds: a walk has to look at a node to see its children, and every way a node is read — [`Deref`], [`AsRef`], [`Term::unwrap_or_clone`] and this module's own derivations and comparisons — is counted. A walk that visits a shared node once per path shows as looks outgrowing the nodes there are to look at, on any machine, where a wall clock needs a quiet one. Counted in every build, a thread-local increment a look. Read without resetting, so every reader of it — a checker's sample at a declaration's close, a recorder at a span's boundary, a measurement around what it measures — reads the one count, and none takes from another.
+/// The count of what walks cost, as budget units are the count of what reduction builds: a walk has to look at a node to see its children, and every way a node is read — [`Deref`], [`AsRef`], [`Term::unwrap_or_clone`] and this module's own derivations and comparisons — is counted, as is every read of a node of the term lowering writes before elaboration, which shares this count through [`looked`]. A walk that visits a shared node once per path shows as looks outgrowing the nodes there are to look at, on any machine, where a wall clock needs a quiet one. Counted in every build, a thread-local increment a look. Read without resetting, so every reader of it — a checker's sample at a declaration's close, a recorder at a span's boundary, a measurement around what it measures — reads the one count, and none takes from another.
 pub fn looks() -> u64 {
     LOOKS.with(Cell::get)
 }
 
-impl Term {
-    /// Count one look at a node.
-    fn looked() {
-        LOOKS.with(|looks| looks.set(looks.get() + 1));
-    }
+/// Count one look at a node: what a term that hands out its node calls at each read, so [`looks`] counts it.
+pub fn looked() {
+    LOOKS.with(|looks| looks.set(looks.get() + 1));
+}
 
+impl Term {
     /// This term's node, as one look.
     fn look(&self) -> &Subterm {
-        Self::looked();
+        looked();
 
         &self.inner.subterm
     }
