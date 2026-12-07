@@ -10,7 +10,7 @@ The attribute macro behind `curios-archive`: `#[archived]`, which derives rkyv's
 
 ### No dependencies, by token concatenation
 
-**Decision.** The crate depends on nothing, neither `syn` nor `quote`: it prepends attributes and walks the item's token trees only far enough to recognise the two field markers — `#`, a bracket group, and one of two idents.
+**Decision.** The crate depends on nothing, neither `syn` nor `quote`: it prepends attributes and walks the item's token trees only far enough to recognise the three field markers — `#`, a bracket group, and one of three idents.
 
 **Rationale.** Recognising a marker needs no grammar, so the field adapters are read without a parser dependency.
 
