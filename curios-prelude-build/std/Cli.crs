@@ -30,8 +30,8 @@ pub struct Value: pub Type {
     --- The placeholder help shows for it.
     metavar: Str,
     read: (Bytes) -> Result(Str, A),
-    --- Prints a value: what help shows a default with.
-    show: (A) -> Str,
+    --- The text of a value, where it has one: what help shows a default with. A default it has no text for is a problem of the declaration that holds it.
+    show: (A) -> Option(Str),
     --- The texts it takes where they are a closed set, which help lists; empty otherwise.
     choices: List(Str),
 }
@@ -45,7 +45,7 @@ let decoded(b: Bytes) -> Result(Str, Str) =>
 
 --- Text, as written.
 pub let str: Value =
-    Value { A = Str, metavar = "S", read = decoded, show = (s) => s, choices = [] };
+    Value { A = Str, metavar = "S", read = decoded, show = (s) => Option/some(s), choices = [] };
 
 --- A natural number in decimal.
 pub let nat: Value =
@@ -59,7 +59,7 @@ pub let nat: Value =
                 | some(n) => Result/success(n)
                 | none() => Result/failure(Fmt/render("expected a natural number, found '%'")(s))
                 end,
-        show = Nat/to_str,
+        show = (n) => Option/some(Nat/to_str(n)),
         choices = [] };
 
 --- An integer in decimal, with an optional sign.
@@ -74,7 +74,7 @@ pub let int: Value =
                 | some(n) => Result/success(n)
                 | none() => Result/failure(Fmt/render("expected an integer, found '%'")(s))
                 end,
-        show = Show/show,
+        show = (n) => Option/some(Show/show(n)),
         choices = [] };
 
 --- A floating-point number.
@@ -89,7 +89,7 @@ pub let flt: Value =
                 | some(x) => Result/success(x)
                 | none() => Result/failure(Fmt/render("expected a number, found '%'")(s))
                 end,
-        show = Show/show,
+        show = (x) => Option/some(Show/show(x)),
         choices = [] };
 
 --- A path, as the bytes it arrived as: a name the system holds need not be text.
@@ -98,7 +98,7 @@ pub let path: Value =
         A = Path,
         metavar = "PATH",
         read = (b) => Result/success(Path/of_bytes(b)),
-        show = (p) => Str/of_bytes_lossy(Path/to_bytes(p)),
+        show = (p) => Option/some(Str/of_bytes_lossy(Path/to_bytes(p))),
         choices = [] };
 
 --- A reader of a program's own type: `read` turns the text into a value or says why it cannot, and `show` writes a value back, as help shows a default. Bytes that are no text are refused before `read` is asked.
@@ -110,10 +110,10 @@ pub let reader(@A: Type, metavar: Str, read: (Str) -> Result(Str, A), show: (A) 
             (b) =>
                 let s = decoded(b)!;
                 read(s),
-        show = show,
+        show = (a) => Option/some(show(a)),
         choices = [] };
 
---- One of a closed set of values, each read from its name: help lists the names, and shows a value by the name of the first one `==` to it.
+--- One of a closed set of values, each read from its name: help lists the names, and shows a value by the name of the first one `==` to it. A value none of them is `==` to has no text, so a declaration whose default is one is refused.
 pub let one_of(@A: Type, use Eql(A), metavar: Str, named: List({Str, A})) -> Value =>
     let names = List/map(named, (entry: {Str, A}) => entry.0);
     Value {
@@ -130,10 +130,9 @@ pub let one_of(@A: Type, use Eql(A), metavar: Str, named: List({Str, A})) -> Val
                 end,
         show =
             (a) =>
-                match List/find(named, (entry: {Str, A}) => entry.1 == a)
-                | some(entry) => entry.0
-                | none() => ""
-                end,
+                Option/map(
+                    List/find(named, (entry: {Str, A}) => entry.1 == a),
+                    (entry: {Str, A}) => entry.0),
         choices = names };
 
 --- Whether an option must be given, may be absent, or stands for `a` where it is absent.
@@ -301,6 +300,8 @@ pub induct Problem: pub Type
 | duplicate_slot(Str)
 --- Two commands of one group answer to this word.
 | duplicate_command(Str)
+--- The option of this name stands for a default its reader has no text for, which help could not show.
+| unshown_default(Str)
 --- A problem of the command of this name, beneath the one it is reported in.
 | within(command: Str, problem: Problem)
 end
@@ -312,6 +313,7 @@ let described(p: Problem) -> Str =>
     | duplicate_name(n) => Fmt/render("duplicate name %")(text_of(n))
     | duplicate_slot(n) => Fmt/render("two arguments read by #")(n)
     | duplicate_command(n) => Fmt/render("duplicate command #")(n)
+    | unshown_default(n) => Fmt/render("the default of # has no text to show")(n)
     | within(c, inner) => Fmt/render("in command #: %")(c)(described(inner))
     end;
 

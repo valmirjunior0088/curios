@@ -65,6 +65,17 @@ test a_name_no_line_can_write_is_refused =>
                 Option/none()),
             "invalid name \"A=B\"")]);
 
+-- A default none of a `one_of`'s names stands for has no text help could show, so the option is refused by its name; one a name stands for is well formed.
+test a_default_its_reader_cannot_show_is_refused =>
+    let level = Cli/one_of("LEVEL", [("quiet", 0), ("loud", 1)]);
+    Test/all([
+        Test/equal(
+            problems(leaf([Cli/default("level", level, 2, "How loud")], []), Option/none()),
+            "the default of \"level\" has no text to show"),
+        Test/equal(
+            problems(leaf([Cli/default("level", level, 1, "How loud")], []), Option/none()),
+            "well formed")]);
+
 -- A group refuses two commands of one name and an invalid command beneath it, which is reported within the command that holds it.
 test a_group_is_refused_for_what_is_beneath_it =>
     Test/all([

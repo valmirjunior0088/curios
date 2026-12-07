@@ -70,7 +70,7 @@ let duplicates(names: List(Str)) -> List(Str) =>
         end
     end;
 
--- What is wrong with one option's own names.
+-- What is wrong with one option's own names, and with a default its reader cannot show.
 let field_problems(f: Field) -> List(Problem) =>
     let longs =
         match f.kind
@@ -89,6 +89,10 @@ let field_problems(f: Field) -> List(Problem) =>
         end,
         ..match f.env
         | some(n), Bool/not(variable(n)) => [Problem/invalid_name(n)]
+        | _ => []
+        end,
+        ..match f.kind
+        | option(v, default(a)), Option/is_none(v.show(a)) => [Problem/unshown_default(f.long)]
         | _ => []
         end];
 

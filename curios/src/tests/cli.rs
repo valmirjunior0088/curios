@@ -101,6 +101,33 @@ fn a_duplicate_name_is_refused_where_it_is_written_by_its_problem() {
     assert!(!refused.contains("supply it explicitly"), "{refused}");
 }
 
+/// A default its reader has no text for is refused where the declaration is written, by the problem `checked` would report: `one_of` shows a value by the name that stands for it, and a default none of its names stands for is one help could not show.
+#[test]
+fn a_default_its_reader_cannot_show_is_refused_where_it_is_written() {
+    let refused = error(
+        r#"
+        use /std/{Cli, Option, print}
+
+        let unshown: Cli =
+            Cli/declare(
+                Cli/leaf(
+                    "serve",
+                    "Serve",
+                    [Cli/default("level", Cli/one_of("LEVEL", [("quiet", 0), ("loud", 1)]), 2, "How loud")],
+                    Cli/positionals([])),
+                Option/none());
+
+        Cli/main(unshown, (_) => print("unreachable"))
+        "#,
+    );
+
+    assert!(
+        refused
+            .contains(r#"which reduces to `Cli/Refused([Cli/Problem/unshown_default("level")])`"#),
+        "{refused}"
+    );
+}
+
 /// A problem beneath a group refuses the group where it is written, within the command that holds it: a command beside the one a line chooses is checked as much as that one.
 #[test]
 fn a_problem_beneath_a_group_refuses_the_group_where_it_is_written() {

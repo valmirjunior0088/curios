@@ -88,7 +88,7 @@ let notes(f: Field) -> List(Str) =>
         | option(v, presence) =>
             [
                 ..match presence
-                | default(a) => [Fmt/render("[default: %]")(v.show(a))]
+                | default(a), some(text) = v.show(a) => [Fmt/render("[default: %]")(text)]
                 | _ => []
                 end,
                 ..match v.choices
