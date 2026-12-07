@@ -4,6 +4,7 @@ use /std/Bool/{Holds}
 
 --- Items of any type, one selected when there are any, and the first one shown: when the selection leaves the visible rows, they scroll just enough to bring it back, and a move within them leaves them still.
 pub struct Listing(A: Type): pub Type {
+    --- The items, in the order they are shown.
     items: List(A),
     --- The selected item, none where there are no items.
     cursor: Option({i: Nat, ok: Holds(i < List/length(items))}),

@@ -54,6 +54,7 @@ pub let unique(@a: Nat, @b: Nat, g: Gcd(a, b)) -> Eq()(g.value, Nat/gcd(a, b)) =
         of(a, b).greatest(g.value, g.left, g.right),
         g.greatest(Nat/gcd(a, b), of(a, b).left, of(a, b).right));
 
+--- The greatest common divisor is the same either way round.
 pub let symmetric(a: Nat, b: Nat) -> Eq()(Nat/gcd(a, b), Nat/gcd(b, a)) =>
     let g = of(a, b);
     unique(

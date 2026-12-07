@@ -52,12 +52,15 @@ pub let Held(s: Slot) -> Type =>
 pub let option_slots(fields: List(Field)) -> List(Slot) =>
     List/map(fields, (f) => Slot/option(f.long, f.kind));
 
+--- The slots of the positionals every line gives, in order.
 pub let required_slots(ps: List(Positional)) -> List(Slot) =>
     List/map(ps, (p) => Slot/required(p.name, p.v));
 
+--- The slots of the positionals a line may give, in order.
 pub let optional_slots(ps: List(Positional)) -> List(Slot) =>
     List/map(ps, (p) => Slot/optional(p.name, p.v));
 
+--- The slot of the positional that takes the rest of the line, where there is one.
 pub let rest_slots(p: Option(Positional)) -> List(Slot) =>
     match p | none() => [] | some(r) => [Slot/rest(r.name, r.v)] end;
 
@@ -85,6 +88,7 @@ pub induct Values: (List(Slot)) -> pub Type
     [s, ..rest])
 end
 
+--- The values of `x`, then those of `y`: the values of `a`'s slots followed by `b`'s.
 pub let appended(
     @a: List(Slot),
     @b: List(Slot),
@@ -192,8 +196,11 @@ pub let get(
 
 --- A slot a read as the program runs found, the value a parse filled it with, and the texts the line gave it.
 pub struct Entry: pub Type {
+    --- The slot found.
     slot: Slot,
+    --- What the parse filled it with.
     value: Held(slot),
+    --- The texts the line gave it.
     given: List(Bytes),
 }
 
@@ -347,8 +354,11 @@ let command(
 
 --- What runs where the line chose the command of the group `c` named `name`: `run`, handed that command's parse.
 pub struct Handler(c: Command): pub Type {
+    --- The name of the command it runs for.
     name: Str,
+    --- Why `c` has a command of that name.
     @known: HasCommand(c, name),
+    --- What runs, handed the command's parse.
     run: (Parsed(Named(c, name, @known))) -> Io({}),
 }
 

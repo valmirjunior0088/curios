@@ -44,9 +44,13 @@ end
 pub struct Config: pub Type {
     --- From 1 through 4294967295.
     baud: Nat,
+    --- How many bits of data each character holds.
     data_bits: DataBits,
+    --- The parity bit each character is framed with.
     parity: Parity,
+    --- How many stop bits end each character.
     stop_bits: StopBits,
+    --- How the wire is paced.
     flow: Flow,
 }
 

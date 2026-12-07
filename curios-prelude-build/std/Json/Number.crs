@@ -11,8 +11,11 @@ pub let canonical(mantissa: Int, exponent: Int) -> Bool =>
 
 --- An exact decimal number, `mantissa · 10^exponent`, held one way, so `1`, `1.0` and `10e-1` are one number: what RFC 8259 §6 makes a JSON number, a decimal numeral of any size and precision.
 pub struct Number: pub Type {
+    --- The digits, as one integer.
     mantissa: Int,
+    --- The power of ten the mantissa is scaled by.
     exponent: Int,
+    --- Why the two are the one way the number is held.
     @canonical: Holds(canonical(mantissa, exponent)),
 }
 

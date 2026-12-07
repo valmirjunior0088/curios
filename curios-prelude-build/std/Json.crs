@@ -13,7 +13,9 @@ pub use Number/{let Number}
 use /std/{Bool, Str, List, Spell}
 use /std/ops/{Eql}
 
+--- A JSON value (RFC 8259): what a document holds, read exactly as it is written.
 pub induct Json: pub Type
+--- `null`.
 | null()
 --- `true` or `false`.
 | bool(Bool)

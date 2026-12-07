@@ -4,7 +4,9 @@ use /std/time/{Date, Time, DateTime, Offset, Timestamp, iso8601, whole}
 
 --- A date and a time of day at an offset from UTC: RFC 3339's `date-time`, a moment that keeps the offset it was written with.
 pub struct OffsetDateTime: pub Type {
+    --- The date and the time of day, as written at the offset.
     date_time: DateTime,
+    --- How far from UTC they are written.
     offset: Offset,
 }
 

@@ -12,6 +12,7 @@ use /std/Bool/{True, Holds}
 pub concept Ord(A: Type): pub Type {
     use Eql(A),
     use Cmp(A),
+    --- Where the first stands beside the second.
     ord(A, A) -> Ordering,
 }
 

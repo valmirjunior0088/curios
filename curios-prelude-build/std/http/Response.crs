@@ -7,8 +7,11 @@ use /std/Bool/{Holds}
 ---
 --- A reply holds content only where its status carries any, so one built with a body on a 1xx, 204, 205 or 304 status is refused where it is built, and every reply is one `render` can write.
 pub struct Response: pub Type {
+    --- The status the reply answers with.
     status: Status,
+    --- The header fields, in order.
     headers: List(Field),
+    --- The content.
     body: Bytes,
     --- Why the body is one the status carries.
     @bodied: Holds(Status/carries_content(status.code) || Bytes/is_empty(body)),
@@ -158,8 +161,11 @@ pub let not_found: Response =
 
 --- A reply's head as it is read: its status, the version it states and its headers.
 pub struct Head: pub Type {
+    --- The status the reply answers with.
     status: Status,
+    --- The version the status line states.
     version: Version,
+    --- The header fields, in order.
     headers: List(Field),
 }
 

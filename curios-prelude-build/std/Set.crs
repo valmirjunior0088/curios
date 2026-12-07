@@ -18,6 +18,7 @@ pub struct Set(K: Type, use Hash/Key(K)): Type {
     map: Map(K, {}),
 }
 
+--- The set with no element.
 pub let empty(@K: Type, use Hash/Key(K)) -> Set(K) =>
     Set { map = Map/empty() };
 

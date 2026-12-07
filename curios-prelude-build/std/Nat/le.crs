@@ -3,12 +3,15 @@ pub use /sys/Nat/{le}
 use /std/{Nat, Eq}
 use /std/Bool/{True, Holds}
 
+--- Every natural is no greater than itself.
 pub let refl(n: Nat) -> Holds(n <= n) =>
     True/qed();
 
+--- Adding to a natural gives one no less: `a <= a + k`.
 pub let add_r(a: Nat, k: Nat) -> Holds(a <= a + k) =>
     True/qed();
 
+--- A strict bound is a loose one: `a < b` gives `a <= b`.
 pub let of_lt(a: Nat, b: Nat, p: Holds(a < b)) -> Holds(a <= b) =>
     match a
     | 0 => True/qed()
@@ -20,6 +23,7 @@ pub let of_lt(a: Nat, b: Nat, p: Holds(a < b)) -> Holds(a <= b) =>
     end;
 
 -- How a proof the elaborator writes from the facts in scope reads an equation: as this bound and the one [`Eq/sym`] turns it into.
+--- Equal naturals are each no greater than the other: `a = b` gives `a <= b`.
 pub let of_eq(@a: Nat, @b: Nat, e: Eq()(a, b)) -> Holds(a <= b) =>
     Eq/subst((x: Nat) => Holds(a <= x), e, refl(a));
 
@@ -38,6 +42,7 @@ pub let trans(@a: Nat, @b: Nat, @c: Nat, p: Holds(a <= b), q: Holds(b <= c)) -> 
         end
     end;
 
+--- Adding on the left keeps a bound: `a <= b` gives `n + a <= n + b`.
 pub let add_mono_l(n: Nat, @a: Nat, @b: Nat, p: Holds(a <= b)) -> Holds(n + a <= n + b) =>
     p;
 
@@ -54,6 +59,7 @@ pub let add(
     trans(@a + c, @b + c, @b + d, p, q);
 
 -- The successor case is one application of [`add_mono_l`]: `(a + 1) * k` is `k + a * k`, which is what that step has to produce.
+--- Multiplying on the right keeps a bound: `a <= b` gives `a * k <= b * k`.
 pub let mul_mono_r(@a: Nat, @b: Nat, k: Nat, p: Holds(a <= b)) -> Holds(a * k <= b * k) =>
     match a
     | 0 => True/qed()

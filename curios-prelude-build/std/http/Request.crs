@@ -6,10 +6,13 @@ use /std/Bool/{Holds}
 
 --- What is sent: the method, where to, the headers and the body.
 pub struct Request: pub Type {
+    --- What is asked of the target.
     method: Method,
     --- Where to: its scheme decides the connection, and its host and port the `Host` header.
     url: Url,
+    --- The header fields, in order.
     headers: List(Field),
+    --- The content.
     body: Bytes,
 }
 
@@ -93,11 +96,13 @@ pub let render(r: Request) -> Bytes =>
 
 --- A request's head as it is read.
 pub struct Head: pub Type {
+    --- What is asked of the target.
     method: Method,
     --- The target as the request line spells it.
     target: Str,
     --- The version it states.
     version: Version,
+    --- The header fields, in order.
     headers: List(Field),
 }
 

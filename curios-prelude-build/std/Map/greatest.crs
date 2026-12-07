@@ -16,6 +16,7 @@ pub let Above(@K: Type, use Hash/Key(K), @V: Type, found: Option({K, V}), x: K) 
     | some(entry) => Holds(Ord/le_by((a: K, b: K) => Ord/ord(a, b))(x, entry.0))
     end;
 
+--- The entry `greatest` finds, where it finds one, has a key of `m`.
 pub let among(
     @K: Type,
     use Hash/Key(K),

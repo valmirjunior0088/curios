@@ -6,7 +6,9 @@ use /std/Bool/{Holds}
 
 --- What is at a path.
 pub induct Kind: pub Type
+--- A regular file.
 | file()
+--- A directory.
 | directory()
 --- A symbolic link.
 | symlink()
@@ -44,6 +46,7 @@ let kind_of(code: Nat) -> Option(Kind) =>
 
 --- What `stat` reports.
 pub struct Metadata: pub Type {
+    --- What is at the path.
     kind: Kind,
     --- The size in bytes.
     size: Nat,

@@ -14,5 +14,6 @@ let lowered(b: Int, n: Nat) -> Eq()(min(b + Int/of_nat(n), b), b) =>
 pub let of_le(a: Int, b: Int, p: Holds(a <= b)) -> Eq()(min(a, b), a) =>
     raised(a, Int/to_nat(b - a, @p));
 
+--- The lesser of two is the second where it is no greater: [`of_le`] with its operands the other way.
 pub let of_ge(a: Int, b: Int, p: Holds(b <= a)) -> Eq()(min(a, b), b) =>
     lowered(b, Int/to_nat(a - b, @p));

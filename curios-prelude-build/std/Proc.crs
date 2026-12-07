@@ -21,6 +21,7 @@ end
 
 --- A program to run, and how to run it: what a child is started from.
 pub struct Proc: pub Type {
+    --- The program run: a path, or a name looked up in the search path.
     program: Path,
     --- The arguments, as the bytes the child receives.
     args: List(Bytes),
@@ -28,8 +29,11 @@ pub struct Proc: pub Type {
     cwd: Option(Path),
     --- Entries laid over the inherited environment, each a name and its value as the bytes the child receives.
     env: List({Bytes, Bytes}),
+    --- How the child's standard input is wired.
     stdin: Stdio,
+    --- How the child's standard output is wired.
     stdout: Stdio,
+    --- How the child's standard error is wired.
     stderr: Stdio,
 }
 

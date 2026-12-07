@@ -3,7 +3,9 @@ use /std/ops/{Eql}
 
 --- The terminal's size in cells: `w` columns by `h` rows, as a view's size is.
 pub struct Size: pub Type {
+    --- The width, in columns.
     w: Nat,
+    --- The height, in rows.
     h: Nat,
 }
 

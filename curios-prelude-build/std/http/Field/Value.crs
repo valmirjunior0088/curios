@@ -53,7 +53,9 @@ pub let try_to_str(v: Value) -> Option(Str) =>
 
 --- One octet a value may hold.
 pub struct Octet: pub Type {
+    --- The octet.
     byte: Byte,
+    --- Why a value may hold it.
     @clean: Holds(admits(byte)),
 }
 

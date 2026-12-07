@@ -42,10 +42,13 @@ pub let Valid(year: Int, month: Month, day: Nat) -> Prop =>
 
 --- A calendar date, in the proleptic Gregorian calendar with a year 0, as ISO 8601 counts years.
 pub struct Date: pub Type {
+    --- The year: `0` is 1 BC, and `-1` 2 BC.
     year: Int,
+    --- The month.
     month: Month,
     --- The day of the month, from 1.
     day: Nat,
+    --- Why the month of that year has that day.
     @ok: Valid(year, month, day),
 }
 

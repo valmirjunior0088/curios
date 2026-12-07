@@ -4,7 +4,9 @@ use /std/time/{Date, Time, iso8601, whole}
 
 --- A date and a time of day, at no offset: a civil date-time, as TOML's local date-time and java.time's `LocalDateTime` are. It names no moment by itself; `OffsetDateTime` places one on the timeline.
 pub struct DateTime: pub Type {
+    --- The date.
     date: Date,
+    --- The time of day.
     time: Time,
 }
 

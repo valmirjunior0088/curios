@@ -7,10 +7,15 @@ use /std/ops/{Eql}
 
 --- A code and the modifiers held with it — Shift, Alt, Ctrl and Super — as the kitty keyboard protocol reports them, the lock keys left out.
 pub struct Key: pub Type {
+    --- The character or the named key.
     code: Code,
+    --- Whether Shift is held.
     shift: Bool,
+    --- Whether Alt is held.
     alt: Bool,
+    --- Whether Ctrl is held.
     ctrl: Bool,
+    --- Whether Super is held.
     super: Bool,
 }
 

@@ -7,6 +7,7 @@ use /std/Bool/{True, Holds}
 ---
 --- `ordered` says it of adjacent elements; the two agree where `le` is transitive (`of_ordered`), and this is the one a proof reads an element and a later one from.
 pub induct Pairwise(@T: Type, le: (T, T) -> Bool): (List(T)) -> pub Prop
+--- The empty list, which has no two elements.
 | empty(): ([])
 --- An element in `le` to everything after it, ahead of a list that is pairwise.
 | cons(

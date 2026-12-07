@@ -21,6 +21,7 @@ pub let is_name(s: Str) -> Bool =>
 
 --- An element's name or an attribute's: text that reads back as one name, so nothing placed in one is read as markup. A literal's is decided where it is written, and text met at run time is read by `try_of_str`.
 pub struct Name: pub Type {
+    --- The name, as written.
     text: Str,
     --- Why the text is a name.
     @named: Holds(is_name(text)),

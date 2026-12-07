@@ -3,12 +3,19 @@ use /std/ops/{Eql}
 
 --- The request's method.
 pub induct Method: pub Type
+--- `GET`: the target's current representation.
 | get()
+--- `HEAD`: what `GET` answers, without its content.
 | head()
+--- `POST`: the content handed to the target to process.
 | post()
+--- `PUT`: the target's state replaced by the content.
 | put()
+--- `DELETE`: the target removed.
 | delete()
+--- `PATCH`: the target changed as the content describes (RFC 5789).
 | patch()
+--- `OPTIONS`: what the target supports.
 | options()
 end
 

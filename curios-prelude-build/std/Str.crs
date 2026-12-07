@@ -41,6 +41,7 @@ use /std/Bool/{True, Holds}
 
 --- Text: bytes certified as UTF-8.
 pub struct Str: pub Type {
+    --- The UTF-8 encoding of the text.
     bytes: Bytes,
     --- Why they are well-formed UTF-8.
     @valid: Valid(bytes),

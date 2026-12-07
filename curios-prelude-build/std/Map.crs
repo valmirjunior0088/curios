@@ -37,6 +37,7 @@ pub struct Map(K: Type, use Hash/Key(K), V: Type): Type {
     @sound: Node/Sound(root),
 }
 
+--- The map with no entry.
 pub let empty(@K: Type, use Hash/Key(K), @V: Type) -> Map(K, V) =>
     Map { root = Node/empty(), @sound = True/qed() };
 

@@ -22,6 +22,7 @@ end
 
 pub use Permutation/*
 
+--- Every list is a rearrangement of itself.
 pub let refl(@T: Type, l: List(T)) -> Permutation()(l, l) =>
     match l
     | [] => Permutation/nil()

@@ -6,19 +6,33 @@ use /std/Bool/{Holds}
 pub induct Code: pub Type
 --- A character key.
 | char(Char)
+--- Enter.
 | enter()
+--- Escape.
 | escape()
+--- Backspace.
 | backspace()
+--- Tab.
 | tab()
+--- Delete.
 | delete()
+--- Insert.
 | insert()
+--- The up arrow.
 | up()
+--- The down arrow.
 | down()
+--- The left arrow.
 | left()
+--- The right arrow.
 | right()
+--- Home.
 | home()
+--- End.
 | end_key()
+--- Page Up.
 | page_up()
+--- Page Down.
 | page_down()
 --- A function key, by its number: F1 to F35, the keys the protocol names.
 | f(n: Nat, @from: Holds(1 <= n), @to: Holds(n <= 35))

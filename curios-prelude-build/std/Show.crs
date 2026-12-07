@@ -2,6 +2,7 @@ use /std/{Str}
 
 --- A value's rendering for a reader.
 pub concept Show(A: Type): pub Type {
+    --- The value's rendering.
     show(A) -> Str,
 }
 

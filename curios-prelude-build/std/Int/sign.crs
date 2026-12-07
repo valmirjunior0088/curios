@@ -12,22 +12,26 @@ pub let of_pos(a: Int, p: Holds(+0 < a)) -> Eq()(sign(a), +1) =>
     | neg(_) => match p end
     end;
 
+--- A negative integer's sign is `-1`.
 pub let of_neg(a: Int, p: Holds(a < +0)) -> Eq()(sign(a), -1) =>
     match Int/view(a)
     | nonneg(_) => match p end
     | neg(_) => Eq/refl()
     end;
 
+--- A sign is no less than `-1`.
 pub let at_least(a: Int) -> Holds(-1 <= sign(a)) =>
     match Int/view(a)
     | nonneg(0) | nonneg(_ + 1) | neg(_) => True/qed()
     end;
 
+--- A sign is no greater than `+1`.
 pub let at_most(a: Int) -> Holds(sign(a) <= +1) =>
     match Int/view(a)
     | nonneg(0) | nonneg(_ + 1) | neg(_) => True/qed()
     end;
 
+--- An integer no greater than zero has a sign no greater than zero.
 pub let of_not_pos(a: Int, p: Holds(a <= +0)) -> Holds(sign(a) <= +0) =>
     match Int/view(a)
     | nonneg(0) => True/qed()
@@ -35,12 +39,14 @@ pub let of_not_pos(a: Int, p: Holds(a <= +0)) -> Holds(sign(a) <= +0) =>
     | neg(_) => True/qed()
     end;
 
+--- An integer no less than zero has a sign no less than zero.
 pub let of_not_neg(a: Int, p: Holds(+0 <= a)) -> Holds(+0 <= sign(a)) =>
     match Int/view(a)
     | nonneg(0) | nonneg(_ + 1) => True/qed()
     | neg(_) => match p end
     end;
 
+--- A product's sign is the product of its factors' signs.
 pub let of_mul(a: Int, b: Int) -> Eq()(sign(a * b), sign(a) * sign(b)) =>
     match (Int/view(a), Int/view(b))
     | (nonneg(0), _)
@@ -52,6 +58,7 @@ pub let of_mul(a: Int, b: Int) -> Eq()(sign(a * b), sign(a) * sign(b)) =>
     | (neg(_), neg(_)) => Eq/refl()
     end;
 
+--- A sign is its own sign.
 pub let of_sign(a: Int) -> Eq()(sign(sign(a)), sign(a)) =>
     match Int/view(a)
     | nonneg(m) => match m | 0 | _ + 1 => Eq/refl() end

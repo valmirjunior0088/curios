@@ -9,6 +9,7 @@ pub let of_le(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(max(a, b), b) =>
     let raised = Nat/le/add_sub_cancel(a, b, p);
     Eq/trans(Eq/sym(Eq/cong((x) => max(a, x), raised)), raised);
 
+--- The greater of two is the first where the second is no greater: [`of_le`] with its operands the other way.
 pub let of_ge(a: Nat, b: Nat, p: Holds(b <= a)) -> Eq()(max(a, b), a) =>
     let raised = Nat/le/add_sub_cancel(b, a, p);
     Eq/trans(Eq/sym(Eq/cong((x) => max(x, b), raised)), raised);

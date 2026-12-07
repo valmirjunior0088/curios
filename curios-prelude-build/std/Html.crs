@@ -18,6 +18,7 @@ pub induct Html: pub Type
 | void(Name, List(Attr))
 --- Text, written escaped so nothing in it reads as markup.
 | text(Str)
+--- A comment, written `<!-- -->`; a `--` in it is written `- -`, so it cannot end the comment.
 | comment(Str)
 --- A run of trees standing where one does.
 | fragment(List(Html))

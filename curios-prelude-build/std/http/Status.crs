@@ -15,6 +15,7 @@ pub let carries_content(code: Nat) -> Bool =>
 ---
 --- The version is no part of it: a reply is written as HTTP/1.1, and one that is read was framed by the version it stated.
 pub struct Status: pub Type {
+    --- The three-digit code: `200`, `404`.
     code: Nat,
     --- Why the code is three digits.
     @three: Holds(100 <= code && code <= 999),

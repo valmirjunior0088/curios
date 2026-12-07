@@ -3,15 +3,25 @@ use /std/ops/{Eql}
 
 --- Which of IEEE 754's ten classes a float falls in (§5.7.2): the kind of NaN, and for everything else its sign and whether it is an infinity, normal, subnormal or zero.
 pub induct Class: pub Type
+--- A NaN whose use in an operation signals invalid.
 | signaling_nan()
+--- A NaN that passes through an operation quietly.
 | quiet_nan()
+--- Negative infinity.
 | negative_infinity()
+--- A negative number at full precision.
 | negative_normal()
+--- A negative number below the least normal, at reduced precision.
 | negative_subnormal()
+--- Zero with its sign bit set.
 | negative_zero()
+--- Zero with its sign bit clear.
 | positive_zero()
+--- A positive number below the least normal, at reduced precision.
 | positive_subnormal()
+--- A positive number at full precision.
 | positive_normal()
+--- Positive infinity.
 | positive_infinity()
 end
 

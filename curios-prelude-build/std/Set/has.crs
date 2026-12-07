@@ -14,9 +14,11 @@ let held(
 ) -> Eq()(Option/is_some(x), Option/is_some(y)) =>
     Eq/cong((m: Option(A)) => Option/is_some(m), e);
 
+--- The empty set has no element.
 pub let of_empty(@K: Type, use Hash/Key(K), k: K) -> Eq()(has(Set/empty(), k), false) =>
     Eq/refl();
 
+--- `Set/insert` makes `k` an element.
 pub let of_insert(
     @K: Type,
     use Hash/Key(K),
@@ -36,6 +38,7 @@ pub let of_insert_other(
 ) -> Eq()(has(Set/insert(s, k), other), has(s, other)) =>
     held(Map/try_get/of_insert_other(s.map, k, (), other, apart));
 
+--- `Set/remove` leaves `k` no element.
 pub let of_remove(
     @K: Type,
     use Hash/Key(K),

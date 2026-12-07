@@ -4,6 +4,7 @@ use /std/Tui/{Glyph}
 
 --- A row of glyphs: text as a terminal draws it.
 pub struct Line: pub Type {
+    --- The glyphs, left to right.
     glyphs: List(Glyph),
 }
 

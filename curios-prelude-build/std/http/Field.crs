@@ -13,7 +13,9 @@ use /std/Bool/{Holds}
 
 --- One field line of a message: its name and its value, each what a line can carry, so a message's fields are written as they are held.
 pub struct Field: pub Type {
+    --- The field's name.
     name: Name,
+    --- The field's value.
     value: Value,
 }
 

@@ -172,6 +172,7 @@ end
 ---
 --- The lower bound is the chunk's own, stated in its type, so a witness for a stream of its own proves every chunk it hands out holds a byte — `Bool/holds` decides it of a length the witness cannot see. The upper bound is the witness's promise, which the host's rows hold `Handle` to.
 pub concept Read(S: Type): pub Type {
+    --- At most `n` bytes of the stream, or its end.
     read(s: S, n: Nat, @positive: Holds(0 < n)) -> Try(Io, Error, Chunk),
 }
 
@@ -189,6 +190,7 @@ pub use Write/*
 
 --- What a stream's sending half is ended through, on its own: the reader at the other end reads the end of the stream, and whatever it sends back is still read. Ending it is not closing it, which the scope the stream was opened into does.
 pub concept Finish(S: Type): pub Type {
+    --- End the sending half, after what the stream still holds is handed on.
     finish(S) -> Try(Io, Error, {}),
 }
 
@@ -196,6 +198,7 @@ pub use Finish/*
 
 --- What a resource is closed through before the scope it was opened into closes it. Closing one already closed does nothing, so the scope's own close after an early one is harmless.
 pub concept Close(S: Type): pub Type {
+    --- Close the resource now.
     close(S) -> Io({}),
 }
 

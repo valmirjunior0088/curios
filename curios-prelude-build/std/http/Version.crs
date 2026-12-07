@@ -4,6 +4,7 @@ use /std/Bool/{Holds}
 
 --- The version an HTTP/1 message states: its minor number, one digit (RFC 9112 §2.3). The major number is 1, the only one this library speaks.
 pub struct Version: pub Type {
+    --- The minor number: `1` of HTTP/1.1.
     minor: Nat,
     --- Why the minor number is one digit.
     @digit: Holds(minor <= 9),

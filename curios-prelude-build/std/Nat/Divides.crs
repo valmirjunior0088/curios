@@ -9,6 +9,7 @@ end
 
 pub use Divides/*
 
+--- Every number divides itself.
 pub let refl(d: Nat) -> Divides(d, d) =>
     Divides/intro(1, Eq/refl());
 
@@ -18,6 +19,7 @@ pub let trans(@a: Nat, @b: Nat, @c: Nat, p: Divides(a, b), q: Divides(b, c)) -> 
     | (intro(k, e), intro(m, f)) => Divides/intro(m * k, Eq/subst((x: Nat) => Eq()(c, m * x), e, f))
     end;
 
+--- Every number divides zero.
 pub let zero(d: Nat) -> Divides(d, 0) =>
     Divides/intro(0, Eq/refl());
 

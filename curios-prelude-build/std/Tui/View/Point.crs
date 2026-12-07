@@ -2,6 +2,8 @@ use /std/{Nat}
 
 --- A column and a row of a view, counted from its upper-left corner.
 pub struct Point: pub Type {
+    --- The column.
     x: Nat,
+    --- The row.
     y: Nat,
 }

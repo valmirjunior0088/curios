@@ -13,6 +13,7 @@ pub induct Step(St: Type, R: Type, A: Type): pub Type
 | more(St, Bytes)
 --- The piece, and the bytes after it.
 | took(A, Bytes)
+--- The bytes are not the piece, and why.
 | refused(R)
 end
 

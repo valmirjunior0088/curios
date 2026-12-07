@@ -3,17 +3,29 @@ use /std/ops/{Cmp, Ord, Eql}
 
 --- A month of the year, declared in calendar order, so the order `Ord` derives is the calendar's.
 pub induct Month: pub Type
+--- January, month 1.
 | january()
+--- February, month 2.
 | february()
+--- March, month 3.
 | march()
+--- April, month 4.
 | april()
+--- May, month 5.
 | may()
+--- June, month 6.
 | june()
+--- July, month 7.
 | july()
+--- August, month 8.
 | august()
+--- September, month 9.
 | september()
+--- October, month 10.
 | october()
+--- November, month 11.
 | november()
+--- December, month 12.
 | december()
 end
 

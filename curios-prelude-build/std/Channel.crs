@@ -10,15 +10,21 @@ use /std/Bool/{Holds}
 
 --- The outcome of one push that does not wait: `full` passes once a take makes room, and `closed` never does.
 pub induct Push: pub Type
+--- The value went in.
 | taken()
+--- The channel is open and holds as many values as it may.
 | full()
+--- The channel is finished, and takes no more.
 | closed()
 end
 
 --- The outcome of one take that does not wait: `empty` passes once a push brings a value, and `ended` never does.
 pub induct Take(A: Sort): pub Type
+--- The next value, taken out.
 | item(A)
+--- The channel is open and holds nothing.
 | empty()
+--- The channel is finished, and everything it held is taken.
 | ended()
 end
 

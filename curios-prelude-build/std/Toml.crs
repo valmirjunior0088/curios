@@ -28,6 +28,7 @@ use /std/{Int, Flt, Bool, Str, List, Map, Eq, Spell, prove}
 use /std/ops/{Eql}
 use /std/time/{Date, Time, DateTime, OffsetDateTime, rfc3339}
 
+--- A TOML value (v1.0.0): a document is a table of them.
 pub induct Toml: pub Type
 --- A string.
 | str(Str)

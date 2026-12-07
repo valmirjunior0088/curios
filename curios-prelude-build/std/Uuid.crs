@@ -8,6 +8,7 @@ use /std/Bool/{Holds}
 
 --- A universally unique identifier (RFC 9562): sixteen bytes, laid out as the RFC lays them out, of any version and variant.
 pub struct Uuid: pub Type {
+    --- The bytes, in the RFC's order.
     bytes: Bytes,
     --- That there are sixteen.
     @sixteen: Holds(Bytes/length(bytes) == 16),

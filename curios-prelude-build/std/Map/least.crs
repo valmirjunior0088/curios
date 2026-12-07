@@ -19,6 +19,7 @@ pub let Below(@K: Type, use Hash/Key(K), @V: Type, found: Option({K, V}), x: K) 
     | some(entry) => Holds(Ord/le_by((a: K, b: K) => Ord/ord(a, b))(entry.0, x))
     end;
 
+--- The entry `least` finds, where it finds one, has a key of `m`.
 pub let among(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V)) -> Among(least(m), Map/keys(m)) =>
     Eq/subst(
         (l: List(K)) => Among(Node/least(m.root), l),

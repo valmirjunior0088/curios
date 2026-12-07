@@ -13,6 +13,7 @@ pub let try(a: Nat, b: Nat) -> Option(Coprime(a, b)) =>
     | false => Option/none()
     end;
 
+--- Coprime either way round.
 pub let symmetric(@a: Nat, @b: Nat, c: Coprime(a, b)) -> Coprime(b, a) =>
     Eq/trans(Gcd/symmetric(b, a), c);
 

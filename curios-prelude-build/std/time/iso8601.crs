@@ -106,6 +106,7 @@ let month_and_day(year: Int) -> Parse(Str, Date) =>
     | none() => Parse/fail("invalid date")
     end;
 
+--- A date: the year, then the month and the day after a `-` each.
 pub let date() -> Parse(Str, Date) =>
     let y = year()!;
     date_after(y);

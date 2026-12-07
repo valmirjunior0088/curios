@@ -4,12 +4,19 @@ use /std/Bool/{False}
 
 --- A day of the week, Monday first, as ISO 8601 numbers them.
 pub induct Weekday: pub Type
+--- Monday, day 1.
 | monday()
+--- Tuesday, day 2.
 | tuesday()
+--- Wednesday, day 3.
 | wednesday()
+--- Thursday, day 4.
 | thursday()
+--- Friday, day 5.
 | friday()
+--- Saturday, day 6.
 | saturday()
+--- Sunday, day 7.
 | sunday()
 end
 

@@ -14,6 +14,7 @@ let floor_mul(x: Nat, y: Nat) -> Holds(+0 <= Int/of_nat(x) * Int/of_nat(y)) =>
 let positive(m: Nat, y: Nat) -> Holds(Int/lt(+0, Int/of_nat(m + 1) + Int/of_nat(y))) =>
     True/qed();
 
+--- Every integer is no greater than itself.
 pub let refl(n: Int) -> Holds(n <= n) =>
     True/qed();
 
@@ -54,6 +55,7 @@ pub let add_mono_l(n: Int, @a: Int, @b: Int, p: Holds(a <= b)) -> Holds(n + a <=
     p;
 
 -- How a proof the elaborator writes from the facts in scope reads an equation: as this bound and the one [`Eq/sym`] turns it into.
+--- Equal integers are each no greater than the other: `a = b` gives `a <= b`.
 pub let of_eq(@a: Int, @b: Int, e: Eq()(a, b)) -> Holds(a <= b) =>
     Eq/subst((x: Int) => Holds(a <= x), e, refl(a));
 

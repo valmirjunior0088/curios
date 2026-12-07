@@ -4,13 +4,21 @@ use /std/Tui/{Color}
 
 --- Two colours and six attributes. Every style is a struct update from `plain`.
 pub struct Style: pub Type {
+    --- The colour of the glyphs.
     fg: Color,
+    --- The colour behind them.
     bg: Color,
+    --- Drawn bold.
     bold: Bool,
+    --- Drawn faint.
     dim: Bool,
+    --- Drawn italic.
     italic: Bool,
+    --- Drawn underlined.
     underline: Bool,
+    --- Drawn with the two colours swapped.
     reverse: Bool,
+    --- Drawn struck through.
     strike: Bool,
 }
 

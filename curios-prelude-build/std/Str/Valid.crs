@@ -78,6 +78,7 @@ let append(
 pub let try(s: Scan, b: Bytes) -> Option(from(s, b)) =>
     Bool/holds(at_lead(scan_from(s, b)));
 
+--- Two well-formed runs of UTF-8, one after the other, are well-formed.
 pub let concat(@a: Bytes, @b: Bytes, va: Valid(a), vb: Valid(b)) -> Valid(0x[..a, ..b]) =>
     Eq/subst(
         (sc: Scan) => Holds(at_lead(sc)),

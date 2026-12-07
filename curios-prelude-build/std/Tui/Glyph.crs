@@ -35,6 +35,7 @@ pub let text(g: Glyph) -> Str =>
 pub let width(g: Glyph) -> Nat =>
     match g.wide | true => 2 | false => 1 end;
 
+--- A space, one column wide.
 pub let space: Glyph =
     Glyph { chars = [' '], wide = false };
 

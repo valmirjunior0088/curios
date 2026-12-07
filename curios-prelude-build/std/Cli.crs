@@ -27,6 +27,7 @@ pub struct Value: pub Type {
     A: Type,
     --- The placeholder help shows for it.
     metavar: Str,
+    --- The value an argument's bytes give, or why they give none.
     read: (Bytes) -> Result(Str, A),
     --- The text of a value, where it has one: what help shows a default with. A default it has no text for is a problem of the declaration that holds it.
     show: (A) -> Option(Str),
@@ -145,7 +146,9 @@ end
 
 --- One flag of a choice.
 pub struct Alternative(A: Type): pub Type {
+    --- The flag's name, given as `--long`.
     long: Str,
+    --- What help says of it.
     help: Str,
     --- The value the flag stands for.
     value: A,
@@ -169,15 +172,19 @@ end
 
 --- One option a command takes. A choice is given by its alternatives' names, and its own long name is the one it is read by.
 pub struct Field: pub Type {
+    --- The name it is given and read by, as `--long`.
     long: Str,
+    --- The letter it is given by as `-s`, where it has one.
     short: Option(Char),
     --- The other long names it answers to.
     aliases: List(Str),
+    --- What help says of it.
     help: Str,
     --- The environment variable read where the command line does not give the option, by the reader the line's value for it takes: a flag's and a toggle's as one of `y`, `yes`, `t`, `true`, `on`, `1` or `n`, `no`, `f`, `false`, `off`, `0`, in any case. An empty variable is unset, and one its reader refuses is refused by its name, `$NAME`.
     env: Option(Str),
     --- Whether help leaves it out.
     hidden: Bool,
+    --- What it is, and so how it is read.
     kind: Kind,
 }
 
@@ -233,6 +240,7 @@ pub let choice(
 pub struct Positional: pub Type {
     --- What help shows it as and `get` reads it by.
     name: Str,
+    --- What help says of it.
     help: Str,
     --- How its text is read.
     v: Value,
@@ -244,7 +252,9 @@ pub let positional(name: Str, v: Value, help: Str) -> Positional =>
 
 --- What a command reads by place, in the one order a line can give them: the required, then the optional, then the rest.
 pub struct Positionals: pub Type {
+    --- The ones every line gives.
     required: List(Positional),
+    --- The ones a line may give, after the required.
     optional: List(Positional),
     --- The one that takes every positional after the others.
     rest: Option(Positional),
@@ -332,6 +342,7 @@ pub let WellFormed(command: Command, version: Option(Str)) -> Prop =>
 
 --- A command line a program reads.
 pub struct Cli: pub Type {
+    --- The command the line is read by.
     command: Command,
     --- What `--version` answers with, where the program has one.
     version: Option(Str),
