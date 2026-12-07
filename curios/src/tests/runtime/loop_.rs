@@ -413,7 +413,7 @@ fn a_recursion_as_deep_as_its_data_runs() {
     );
 }
 
-/// A sequence built under its own recursion is a loop: the rebase threads what each step puts around the recursion's answer, `[h, ..take(t, k)]`'s `h` among them, through an accumulator, as it threads `count(t) + 1`'s `1`. A program's stack holds the depth either way, so each builder's worker is looked for by name in the optimized program, beside the answers at depth.
+/// A sequence built under its own recursion is a loop: the rebase threads what each step puts around the recursion's answer, `[h, ..take_while(t, pred)]`'s `h` among them, through an accumulator, as it threads `count(t) + 1`'s `1`. A program's stack holds the depth either way, so each builder's worker is looked for by name in the optimized program, beside the answers at depth.
 #[test]
 fn a_sequence_built_under_its_recursion_is_a_loop() {
     let source = r#"
@@ -422,7 +422,7 @@ fn a_sequence_built_under_its_recursion_is_a_loop() {
             match n | 0 => "" | k + 1 => Str/concat("ab", twice(k)) end;
         let entry() -> /std/Io({}) =>
             let numbers = List/range(0, 100000);
-            let pairs = List/zip(numbers, List/take(numbers, 100000));
+            let pairs = List/zip(numbers, numbers);
             let below = List/take_while(numbers, (n: Nat) => n < 100000);
             let same = List/eql(numbers, below);
             let bytes = Bytes/of_nat(List/length(pairs));
@@ -438,7 +438,6 @@ fn a_sequence_built_under_its_recursion_is_a_loop() {
 
     let cps_optm = cps_optm(source);
     for worker in [
-        "/std/List/take@w(",
         "/std/List/take_while@w(",
         "/std/List/zip@w(",
         "$go@w(",

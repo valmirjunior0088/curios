@@ -8,27 +8,23 @@ use {
 
 /// A signature that instantiates `/std/List/zip` twice: the declared result type spells the global at the levels of `A` and `B`, while `zip_len`'s instantiated result — captured into `Eq/trans`'s solved middle term — carries an inlined copy of the same group at the levels of `a`'s and `b`'s `List` types, related to the former only by cumulativity. `same` is an identity whose universe instance is what pulls the two spellings apart.
 const TWO_INSTANCES_OF_ZIP: &str = r#"
-    use /std/{Nat, List, Eq, Io}
-    use /std/Bool/{True, False, Holds}
+    use /std/{Nat, List, Eq, Io, prove}
+    use /std/Bool/{False, Holds}
     let same(@T: Type, l: List(T)) -> List(T) => l;
-    let zero_not_succ(@n: Nat, e: Eq()(0, n + 1)) -> False =>
-        Eq/subst((m: Nat) => Holds(Nat/eql(0, m)), e, True/qed());
-    let succ_cancel(@a: Nat, @b: Nat, e: Eq()(a + 1, b + 1)) -> Eq()(a, b) =>
-        Eq/cong((w: Nat) => w - 1, e);
-    pub let zip_len(@A: Type, @B: Type, a: List(A), b: List(B), p: Eq()(List/length(b), List/length(a)))
+    pub let zip_len(@A: Type, @B: Type, a: List(A), b: List(B), @agree: Holds(List/length(a) == List/length(b)))
         -> Eq()(List/length(List/zip(a, b)), List/length(a)) =>
         match a
-        | [] => Eq/refl()
+        | [] => match b | [] => Eq/refl() | [_, .._] => match prove(@False) end end
         | [x, ..xs] =>
             match b
-            | [] => match zero_not_succ(p) end
-            | [_, ..ys] => Eq/cong((y: Nat) => y + 1, zip_len(xs, ys, succ_cancel(p)))
+            | [] => match prove(@False) end
+            | [_, ..ys] => Eq/cong((y: Nat) => y + 1, zip_len(xs, ys))
             end
         end;
     pub let use_call(@A: Type, @B: Type, n: Nat, a: List(A), b: List(B),
-                     ca: Eq()(List/length(same(a)), n), cb: Eq()(List/length(b), n))
+                     ca: Eq()(List/length(same(a)), n), @agree: Holds(List/length(same(a)) == List/length(b)))
         -> Eq()(List/length(List/zip(same(a), b)), n) =>
-        Eq/trans(zip_len(same(a), b, Eq/trans(cb, Eq/sym(ca))), ca);
+        Eq/trans(zip_len(same(a), b), ca);
     Io/pure(())
     "#;
 
@@ -77,7 +73,7 @@ fn a_solution_naming_its_own_group_is_stamped_with_the_groups_instance() {
     }
 }
 
-// `use_call`'s two spellings of `zip` are two instances of one recursive group, and both checkers accept the program. A member of a group known to terminate is compared, as its group's projection is, at the levels its unfolding holds, and `zip`'s holds none of its own: what it answers is pairs of what it is handed. So the instance of `zip` the result names leaves its callers no level to choose, and the signature keeps the two levels its writer chose, `A`'s and `B`'s, which is what the count pins. Every other level is an occurrence's at a position its family or member is irrelevant in, and finalization settles each at the level its argument or its floor gives it (`UniverseSolver::finalize`): `List(A)` at `A`'s, `Eq()(List/length(b), n)` at zero, and `zip`'s at its floors.
+// `use_call`'s two spellings of `zip` are two instances of one recursive group, and both checkers accept the program. A member of a group known to terminate is compared, as its group's projection is, at the levels its unfolding holds, and `zip`'s holds none of its own: what it answers is pairs of what it is handed. So the instance of `zip` the result names leaves its callers no level to choose, and the signature keeps the two levels its writer chose, `A`'s and `B`'s, which is what the count pins. Every other level is an occurrence's at a position its family or member is irrelevant in, and finalization settles each at the level its argument or its floor gives it (`UniverseSolver::finalize`): `List(A)` at `A`'s, `Eq()(List/length(same(a)), n)` at zero, and `zip`'s at its floors.
 #[test]
 fn a_signature_instantiating_one_recursive_definition_twice_keeps_only_its_writers_levels() {
     typecheck_within(DEFAULT_BUDGET, TWO_INSTANCES_OF_ZIP)

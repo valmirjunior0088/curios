@@ -24,6 +24,13 @@ let stroke(from: Option(Nat), to: Option(Nat), row: Nat) -> Str =>
         end
     end;
 
+-- Each of `levels` beside the one its line arrives from: `before` for the first, and for every other the level ahead of it.
+let arriving(before: Option(Nat), levels: List(Option(Nat))) -> List({Option(Nat), Option(Nat)}) =>
+    match levels
+    | [] => []
+    | [to, ..more] => [(before, to), ..arriving(to, more)]
+    end;
+
 --- The last of `points` that fit its width as a line of box-drawing strokes in `style`, one reading a column from the left, on a scale from `lo` at the bottom row to `hi` at the top. A reading past either end is drawn at that end, and one that is no number leaves its column blank, the line starting flat after it.
 ---
 --- A `lo` above `hi` draws the line upside down. Where the two are equal no reading has a place between them: one above goes to the top row, one below to the bottom, and one equal to them is blank.
@@ -31,8 +38,7 @@ pub let wave(style: Style, points: List(Flt), lo: Flt, hi: Flt) -> Pane =>
     (w, h) =>
         let levels =
             List/map(List/drop(points, List/length(points) - w), (p) => level(p, lo, hi, h));
-        let previous: List(Option(Nat)) = [Option/none(), ..levels];
-        let strokes = List/zip(previous, levels);
+        let strokes = arriving(Option/none(), levels);
         Pane/stack(
             style,
             List/map(

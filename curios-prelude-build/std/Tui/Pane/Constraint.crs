@@ -1,4 +1,4 @@
-use /std/{Nat, Bool, List}
+use /std/{Nat, Bool, List, Vec}
 use /std/Bool/{Holds}
 
 --- How a part claims its share of an axis.
@@ -27,8 +27,24 @@ let claimed(avail: Nat, c: Constraint) -> Nat =>
 let weight(c: Constraint) -> Nat =>
     match c | min(_) => 1 | fill(k) => k | _ => 0 end;
 
---- `avail` shared among `cs` in one deterministic pass: lengths, floors and percentages claim first, the rest is shared among the floors and the fills by weight, and the rounding's shortfall goes to the last of those. Claims that overrun the axis are answered as written, and the view cuts them where it ends.
-pub let distribute(cs: List(Constraint), avail: Nat) -> List(Nat) =>
+-- The shares of `cs`, one a part, settled from the last part back, so the first weighted one met is the last, which takes `shortfall`: beside whether a weighted part stands among them.
+let settled(
+    cs: List(Constraint),
+    share: (Constraint) -> Nat,
+    shortfall: Nat,
+) -> {given: Bool, out: Vec(Nat, List/length(cs))} =>
+    match cs
+    | [] => (given = false, out = Vec/nil())
+    | [c, ..more] =>
+        let after = settled(more, share, shortfall);
+        match after.given || weight(c) == 0
+        | true => (given = after.given, out = Vec/cons(share(c), after.out))
+        | false => (given = true, out = Vec/cons(share(c) + shortfall, after.out))
+        end
+    end;
+
+--- `avail` shared among `cs` in one deterministic pass, a share for each: lengths, floors and percentages claim first, the rest is shared among the floors and the fills by weight, and the rounding's shortfall goes to the last of those. Claims that overrun the axis are answered as written, and the view cuts them where it ends.
+pub let distribute(cs: List(Constraint), avail: Nat) -> Vec(Nat, List/length(cs)) =>
     let total(ns: List(Nat)) -> Nat => List/fold(ns, 0, (n, sum) => n + sum);
     let fixed = total(List/map(cs, (c) => claimed(avail, c)));
     let weights = total(List/map(cs, weight));
@@ -39,14 +55,4 @@ pub let distribute(cs: List(Constraint), avail: Nat) -> List(Nat) =>
         | some(_) => claimed(avail, c) + spare * weight(c) / weights
         end;
     let shortfall = avail - total(List/map(cs, share));
-    -- From the last part back, so the first weighted one met is the last, which takes the shortfall.
-    let settled =
-        List/fold(
-            List/reverse(cs),
-            (given = false, out = []),
-            (c, acc) =>
-                match acc.given || weight(c) == 0
-                | true => (given = acc.given, out = [share(c), ..acc.out])
-                | false => (given = true, out = [share(c) + shortfall, ..acc.out])
-                end);
-    settled.out;
+    settled(cs, share, shortfall).out;

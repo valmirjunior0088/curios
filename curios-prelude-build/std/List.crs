@@ -41,7 +41,7 @@ pub use ord/{let ord}
 
 use /std/{Nat, Bool, Bytes, Option, Str, Eq, Show, Spell, Fmt, Hash, prove}
 use /std/ops/{Eql, Monad}
-use /std/Bool/{True, Holds}
+use /std/Bool/{True, False, Holds}
 
 --- The element at `i`, or `none` past the end.
 pub let try_get(@T: Type, a: List(T), i: Nat) -> Option(T) =>
@@ -113,18 +113,22 @@ pub let drop_while(@T: Type, l: List(T), pred: (T) -> Bool) -> List(T) =>
     | _ => l
     end;
 
---- The first `n` elements, or all of them when there are fewer.
-pub let take(@T: Type, l: List(T), n: Nat) -> List(T) =>
-    match n
-    | 0 => []
-    | k + 1 => match l | [] => [] | [h, ..t] => [h, ..take(t, k)] end
-    end;
+--- The first `n` elements, under the evidence that there are as many.
+pub let take(@T: Type, l: List(T), n: Nat, @ok: Holds(n <= length(l))) -> List(T) =>
+    slice(@T, l, 0, n);
 
---- Pairs, position by position, as long as the shorter list.
-pub let zip(@A: Type, @B: Type, a: List(A), b: List(B)) -> List({A, B}) =>
+--- Pairs, position by position, of two lists of one length.
+pub let zip(
+    @A: Type,
+    @B: Type,
+    a: List(A),
+    b: List(B),
+    @same: Holds(length(a) == length(b)),
+) -> List({A, B}) =>
     match (a, b)
     | ([x, ..xs], [y, ..ys]) => [(x, y), ..zip(xs, ys)]
-    | _ => []
+    | ([], []) => []
+    | ([], [_, .._]) | ([_, .._], []) => match prove(@False) end
     end;
 
 --- Each element beside its position, counted from zero.

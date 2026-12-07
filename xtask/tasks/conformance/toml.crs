@@ -44,8 +44,10 @@ let agree(value: Toml, expected: Json) -> Bool =>
                 | none() => false
                 end)
     | (arr(items), arr(wanted)) =>
-        List/length(items) == List/length(wanted)
-            && List/all(List/zip(items, wanted), (pair: {Toml, Json}) => agree(pair.0, pair.1))
+        match List/length(items) == List/length(wanted)
+        | true => List/all(List/zip(items, wanted), (pair: {Toml, Json}) => agree(pair.0, pair.1))
+        | false => false
+        end
     | (_, obj(members)) =>
         match (member(members, "type"), member(members, "value"))
         | (some(kind), some(text)) => List/length(members) == 2 && scalar(value, kind, text)

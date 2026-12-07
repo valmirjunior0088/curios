@@ -73,7 +73,13 @@ pub let view(@A: Type, l: Listing(A), show: (A) -> Str, style: Style, highlight:
         let chosen = index(l);
         let first =
             match chosen | some(i) => kept(l.first, i, h) | none() => l.first end;
-        let shown = List/take(List/drop_while(List/indexed(l.items), (e) => e.0 < first), h);
+        let below = List/drop_while(List/indexed(l.items), (e) => e.0 < first);
+        -- As many rows as the height shows, and every one left where there are fewer.
+        let shown =
+            match h <= List/length(below)
+            | true => List/take(below, h)
+            | false => below
+            end;
         let row(entry: {Nat, A}) -> View =>
             let s =
                 match chosen == Option/some(entry.0)

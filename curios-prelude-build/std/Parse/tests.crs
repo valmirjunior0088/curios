@@ -143,3 +143,11 @@ test eof_accepts_only_the_end_of_the_input =>
         | failure(_) => "rejected"
         end;
     Test/equal([one(0x[0x41]), one(0x[0x41, 0x42]), one(0x[])], ["ok:65", "rejected", "rejected"]);
+
+-- A count of bytes is taken whole or not at all: a field cut short of its length declines, consuming nothing, and reads as no shorter field.
+test a_take_of_more_than_remains_declines =>
+    let taken(n: Nat, input: Bytes) -> Str =>
+        shown(Parse/run(Parse/bytes/take(n), input), (b) => Nat/to_str(Bytes/length(b)));
+    Test/equal(
+        [taken(2, 0x[0x1, 0x2]), taken(4, 0x[0x1, 0x2])],
+        ["2", "unexpected end of input at byte 0"]);

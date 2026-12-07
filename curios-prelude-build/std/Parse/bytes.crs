@@ -133,7 +133,7 @@ pub let rest() -> Parse(Bytes, Bytes) =>
                 At { offset = Bytes/length(input), holds = Nat/le/refl(Bytes/length(input)) },
                 Bytes/drop(input, at.offset, @at.holds))) };
 
---- The next `n` bytes, or everything that remains when fewer are left.
+--- The next `n` bytes; declines where fewer are left, consuming nothing: `rest` is the parser that takes what remains.
 pub let take(n: Nat) -> Parse(Bytes, Bytes) =>
     Of {
         run(input, at) =>
@@ -142,5 +142,5 @@ pub let take(n: Nat) -> Parse(Bytes, Bytes) =>
                 Result/success((
                     At { offset = at.offset + n, holds = within },
                     Bytes/slice(input, at.offset, n, @within)))
-            | none() => rest().run(input, at)
+            | none() => Result/failure(Error/declined("unexpected end of input", at.offset))
             end };

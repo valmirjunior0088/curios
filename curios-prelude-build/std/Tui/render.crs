@@ -39,16 +39,15 @@ let paint(pen: Pen, x: Nat, y: Nat, tile: Tile, before: Option(Tile)) -> Pen =>
     end;
 
 let paint_row(@w: Nat, pen: Pen, y: Nat, row: Vec(Tile, w), before: Option(Vec(Tile, w))) -> Pen =>
-    let tiles = List/indexed(row.list);
-    let previous =
+    let previous: Vec(Option(Tile), w) =
         match before
-        | some(b) => List/map(b.list, Option/some)
-        | none() => List/replicate(w, Option/none())
+        | some(b) => Vec/map(b, Option/some)
+        | none() => Vec/replicate(w, Option/none())
         end;
     List/fold(
-        List/zip(tiles, previous),
+        List/indexed(Vec/zip(row, previous).list),
         pen,
-        (entry, acc) => paint(acc, entry.0.0, y, entry.0.1, entry.1));
+        (entry, acc) => paint(acc, entry.0, y, entry.1.0, entry.1.1));
 
 --- The bytes that take the terminal from `previous` to `next`: tiles written only where they differ, inside one synchronized update where `synchronized` says the terminal shows one whole, and the cursor placed at `cursor` where it stands within the frame, and hidden otherwise. With no previous frame the screen is cleared and every tile written.
 pub let render(
@@ -63,11 +62,10 @@ pub let render(
         match synchronized | true => b | false => 0x[] end;
     let clear =
         match previous | some(_) => 0x[] | none() => ansi/clear end;
-    let rows = List/indexed(next.list);
-    let before =
+    let before: Vec(Option(Vec(Tile, w)), h) =
         match previous
-        | some(p) => List/map(p.list, Option/some)
-        | none() => List/replicate(h, Option/none())
+        | some(p) => Vec/map(p, Option/some)
+        | none() => Vec/replicate(h, Option/none())
         end;
     let start =
         Pen {
@@ -76,9 +74,9 @@ pub let render(
             at = Option/none() };
     let painted =
         List/fold(
-            List/zip(rows, before),
+            List/indexed(Vec/zip(next, before).list),
             start,
-            (entry, acc) => paint_row(acc, entry.0.0, entry.0.1, entry.1));
+            (entry, acc) => paint_row(acc, entry.0, entry.1.0, entry.1.1));
     let place =
         match cursor
         | some(c), c.x < w && c.y < h => 0x[..ansi/move_to(c.x, c.y), ..ansi/cursor_show]

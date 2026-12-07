@@ -128,13 +128,16 @@ let overlaid(base: List(List(Tile)), top: List(List(Tile)), x: Nat, y: Nat) -> L
                 match List/try_get(top, r.0 - y)
                 | none() => r.1
                 | some(patch) =>
+                    -- The row up to the column the patch starts at, and the whole of it where the patch starts past its end.
+                    let before =
+                        match x <= List/length(r.1)
+                        | true => List/take(r.1, x)
+                        | false => r.1
+                        end;
                     let spliced =
                         row(
                             List/length(r.1),
-                            List/flatten([
-                                List/take(r.1, x),
-                                patch,
-                                drop_upto(r.1, x + List/length(patch))]));
+                            List/flatten([before, patch, drop_upto(r.1, x + List/length(patch))]));
                     spliced.list
                 end
             end);

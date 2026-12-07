@@ -1355,6 +1355,33 @@ fn a_port_past_sixteen_bits_is_refused_where_it_is_written() {
     .expect("the last port is one, and the number after it is none");
 }
 
+/// A list hands over what it was asked for or the call is refused where it is written: `List/take` of more than a list holds and `List/zip` of two lengths each name the bound nothing discharged, where one answered the whole list and the other dropped what the longer one held past the shorter; each is taken within its bound.
+#[test]
+fn a_take_past_the_end_and_a_zip_of_two_lengths_are_refused_where_they_are_written() {
+    let taken = typecheck(&format!(
+        "{HEADER}\nlet row: List(Nat) = List/take([1, 2, 3], 10);\nIo/pure(())"
+    ))
+    .expect_err("a list of three holds no ten");
+    assert!(
+        taken.contains("of `List/take` was not discharged"),
+        "{taken}"
+    );
+
+    let zipped = typecheck(&format!(
+        "{HEADER}\nlet row: List({{Nat, Str}}) = List/zip([1, 2, 3], [\"a\", \"b\"]);\nIo/pure(())"
+    ))
+    .expect_err("three and two pair at no one length");
+    assert!(
+        zipped.contains("of `List/zip` was not discharged"),
+        "{zipped}"
+    );
+
+    typecheck(&format!(
+        "{HEADER}\nlet row: List(Nat) = List/take([1, 2, 3], 3);\nlet pairs: List({{Nat, Str}}) = List/zip([1, 2], [\"a\", \"b\"]);\nIo/pure(())"
+    ))
+    .expect("each is within its bound");
+}
+
 /// A fact a local definition's annotation states is named with its operators as written: the annotation's witnesses are metavariables elaboration solved after the statement was read, and the report reads it with their solutions in place, as it reads a counterexample's atoms.
 #[test]
 fn a_fact_a_local_definition_states_is_named_with_its_operators() {
