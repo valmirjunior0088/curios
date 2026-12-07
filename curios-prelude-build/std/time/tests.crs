@@ -41,12 +41,12 @@ test every_month_has_its_length =>
             Date/days_in_month(+2023, m) + Date/days_in_month(+2024, m)),
         [62, 57, 62, 60, 62, 60, 62, 62, 60, 62, 60, 62]);
 
--- Days added and counted between: across a month, a year and the epoch, below zero where the second date is the earlier.
+-- Days added and counted between: across a month, a year and the epoch, below zero where the first date is the earlier.
 test days_are_added_and_counted_between_dates =>
     Test/all([
         Test/equal(Date/to_days(Date/add_days(Date/of_days(+19781), +1)), +19782),
-        Test/equal(Date/days_between(Date/of_days(+0), Date/of_days(-365)), -365),
-        Test/equal(Date/days_between(Date/of_days(-1), Date/of_days(+59)), +60)]);
+        Test/equal(Date/diff(Date/of_days(-365), Date/of_days(+0)), -365),
+        Test/equal(Date/diff(Date/of_days(+59), Date/of_days(-1)), +60)]);
 
 -- A moment crosses to its date and time at an offset and back, a leap second counted as the next minute's first, and two offsets of one moment compare by the moment first.
 test a_moment_crosses_to_its_calendar_at_an_offset_and_back =>

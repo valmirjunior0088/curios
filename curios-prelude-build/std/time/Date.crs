@@ -195,9 +195,9 @@ pub let to_days(d: Date) -> Int =>
 pub let add_days(d: Date, n: Int) -> Date =>
     of_days(to_days(d) + n);
 
---- How many days after `a` the date `b` is, below zero where `b` is the earlier.
-pub let days_between(a: Date, b: Date) -> Int =>
-    to_days(b) - to_days(a);
+--- How many days after `b` the date `a` is: below zero where `a` is the earlier.
+pub let diff(a: Date, b: Date) -> Int =>
+    to_days(a) - to_days(b);
 
 --- The day of the week: 1970-01-01 was a Thursday.
 pub let weekday(d: Date) -> Weekday =>
