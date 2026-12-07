@@ -29,7 +29,7 @@ satisfy Spell(Glyph) {
 
 --- The cluster the glyph draws, as text.
 pub let text(g: Glyph) -> Str =>
-    Str/flatten(List/map(g.chars, Str/of_char));
+    Str/of_list(g.chars);
 
 --- How many columns the glyph takes: one, or two.
 pub let width(g: Glyph) -> Nat =>

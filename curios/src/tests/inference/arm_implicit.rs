@@ -45,7 +45,7 @@ fn an_implicit_solves_through_a_binding_whose_value_discharges_a_bound_in_an_arm
             let t = of_list(codes(s));
             resize(w, t.1);
 
-        /std/print(Str/flatten(List/map(to_list(padded("hi", 4)), Str/of_char)))
+        /std/print(Str/of_list(to_list(padded("hi", 4))))
         "#),
         b"hi.."
     );

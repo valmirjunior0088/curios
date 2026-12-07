@@ -120,4 +120,4 @@ pub let normalized(s: Str, form: Form) -> Str =>
                         last = Option/none() },
                     (pair, state) => step(state, pair.0, pair.1)))
         end;
-    Str/flatten(List/map(characters, Str/of_char));
+    Str/of_list(characters);

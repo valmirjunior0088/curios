@@ -198,7 +198,7 @@ pub let line(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Io, Error, Option(By
             got,
             (found: Bytes) => Option/some(found),
             (last: Bytes) =>
-                match Bytes/length(last) == 0
+                match Bytes/is_empty(last)
                 | true => Option/none()
                 | false => Option/some(last)
                 end);

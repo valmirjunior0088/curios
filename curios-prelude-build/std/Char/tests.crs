@@ -4,8 +4,7 @@ use /std/{Str, Char, List, Bool, Option, Test}
 -- Each conversion flips a letter at either end of the alphabet, and leaves the characters just outside it, the other case and a letter past ASCII as they are.
 test ascii_case_flips_letters_and_nothing_beside_them =>
     let cases = ['@', 'A', 'Z', '[', '`', 'a', 'z', '{', 'é'];
-    let spelled(convert: (Char) -> Char) -> Str =>
-        Str/flatten(List/map(cases, (c) => Str/of_char(convert(c))));
+    let spelled(convert: (Char) -> Char) -> Str => Str/of_list(List/map(cases, convert));
     Test/all([
         Test/equal(spelled(Char/to_ascii_lower), "@az[`az{é"),
         Test/equal(spelled(Char/to_ascii_upper), "@AZ[`AZ{é")]);

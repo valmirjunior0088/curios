@@ -11,7 +11,7 @@ pub struct Response: pub Type {
     headers: List(Field),
     body: Bytes,
     --- Why the body is one the status carries.
-    @bodied: Holds(Status/carries_content(status.code) || Bytes/length(body) == 0),
+    @bodied: Holds(Status/carries_content(status.code) || Bytes/is_empty(body)),
 }
 
 satisfy Eql(Response) {
@@ -88,7 +88,7 @@ pub let of(
     body: Bytes,
     @_: Holds(100 <= code && code <= 999),
     @_: Holds(Bytes/all(Str/to_bytes(kind), Field/Value/admits)),
-    @_: Holds(Status/carries_content(code) || Bytes/length(body) == 0),
+    @_: Holds(Status/carries_content(code) || Bytes/is_empty(body)),
 ) -> Response =>
     Response { status = Status/of(code), headers = [Field/of("content-type", kind)], body = body };
 
@@ -191,7 +191,7 @@ pub let framing(method: Method, head: Head) -> Result(Refusal, Framing) =>
 
 --- The reply `head` and `body` make. A 205 reply that carries content is malformed, since its server sends none (RFC 9110 §15.3.6), and a 1xx, 204 or 304 reply has no body to be given.
 pub let from_head(head: Head, body: Bytes) -> Result(Refusal, Response) =>
-    match Status/carries_content(head.status.code) || Bytes/length(body) == 0
+    match Status/carries_content(head.status.code) || Bytes/is_empty(body)
     | true => Result/success(Response { status = head.status, headers = head.headers, body = body })
     | false => Result/failure(Refusal/malformed("a reply of this status carries no content"))
     end;

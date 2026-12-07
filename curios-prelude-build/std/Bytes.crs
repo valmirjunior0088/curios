@@ -15,6 +15,10 @@ use /std/{List, Nat, Byte, Bool, Option, Eq, Char, Str, Show, Spell, Fmt, Hash, 
 use /std/ops/{Eql}
 use /std/Bool/{True, False, Holds}
 
+--- Whether `b` holds no bytes.
+pub let is_empty(b: Bytes) -> Bool =>
+    length(b) == 0;
+
 --- The byte at `i`, or `none` past the end.
 pub let try_get(b: Bytes, i: Nat) -> Option(Byte) =>
     match i < length(b)

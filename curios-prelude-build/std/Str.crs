@@ -453,6 +453,10 @@ let leading(
 pub let to_list(s: Str) -> List(Char) =>
     fold(s, [], (c, acc) => [..acc, c]);
 
+--- The text `chars` spell, in order: what `to_list` reads back.
+pub let of_list(chars: List(Char)) -> Str =>
+    flatten(List/map(chars, of_char));
+
 -- `count_scalars` splits at the seam of a concatenation whose first half reads to the end, from whatever state the reading starts in — the strengthening `length/concat` needs to descend a byte, where the state has moved.
 let count_concat(
     a: Bytes,
@@ -476,7 +480,7 @@ let count_concat(
 
 --- Whether there are no characters.
 pub let is_empty(s: Str) -> Bool =>
-    Bytes/length(to_bytes(s)) == 0;
+    Bytes/is_empty(to_bytes(s));
 
 --- Where the first character `pred` accepts is, or `none`.
 pub let find_index(s: Str, pred: (Char) -> Bool) -> Option(At(s)) =>

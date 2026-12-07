@@ -76,7 +76,7 @@ let comma() -> Parse(Str, {}) =>
 let whole(list: Parse(Str, List(Char))) -> Parse(Str, Str) =>
     let items = list!;
     let () = Parse/eof()!;
-    Parse/pure(Str/flatten(List/map(items, Str/of_char)));
+    Parse/pure(Str/of_list(items));
 
 let read(list: Parse(Str, List(Char)), input: Str) -> Str =>
     shown(Parse/run(whole(list), input), (s) => Str/flatten(["[", s, "]"]));

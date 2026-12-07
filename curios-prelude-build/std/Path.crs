@@ -25,7 +25,7 @@ pub let try_to_str(p: Path) -> Result(Nat, Str) =>
 
 --- Whether the path has no bytes.
 pub let is_empty(p: Path) -> Bool =>
-    Bytes/length(p.0) == 0;
+    Bytes/is_empty(p.0);
 
 let separator: Byte =
     '/';
@@ -71,7 +71,7 @@ pub let parent(p: Path) -> Option(Path) =>
         let above = Bytes/join(before, 0x[separator]);
         Option/some(
             Path {
-                match Bytes/length(above) == 0
+                match Bytes/is_empty(above)
                 | true => 0x[separator]
                 | false => above
                 end })

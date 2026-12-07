@@ -94,7 +94,7 @@ test to_list_yields_the_scalars_and_of_char_encodes_one =>
         Str/join(
             [
                 Nat/to_str(List/length(chars)),
-                Str/flatten(List/map(chars, Str/of_char)),
+                Str/of_list(chars),
                 Bool/to_str(Str/of_char('€') == "€")],
             " "),
         "3 a€😀 true");

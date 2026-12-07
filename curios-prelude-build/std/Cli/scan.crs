@@ -161,7 +161,7 @@ let cluster(
             match claim
             | valued(_) =>
                 let attached =
-                    match Bytes/length(rest) == 0
+                    match Bytes/is_empty(rest)
                     | true => Option/none()
                     | false => Option/some(rest)
                     end;
