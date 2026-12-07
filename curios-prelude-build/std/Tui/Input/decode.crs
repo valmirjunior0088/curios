@@ -1,6 +1,6 @@
-use /std/{Nat, Str, Char, Byte, Bytes, Bool, List, Option, Tty}
+use /std/{Nat, Str, Char, Byte, Bytes, Bool, List, Option, Tty, prove}
 use /std/Tui/{Key, Input, Reply, Mode}
-use /std/Bool/{Holds}
+use /std/Bool/{False, Holds}
 
 let at(b: Bytes, i: Nat) -> Option(Nat) =>
     Option/map(Bytes/try_get(b, i), Byte/to_nat);
@@ -19,8 +19,8 @@ let modified(code: Key/Code, m: Nat) -> Key =>
 let low(code: Nat, @below: Holds(code < 0xD800)) -> Char =>
     Char { code = code, @valid = Char/Valid/below_surrogates(code, below) };
 
--- The key a control byte is. It is a byte's, which is what puts the letter or the sign it stands beside below the surrogates.
-let control(n: Nat, @byte: Holds(n <= 255)) -> Key =>
+-- The key a control byte is: one below the space, or the delete. The four past `^Z` stand beside the signs `\`, `]`, `^` and `_`, and no byte past them is a control, so no other has a key here.
+let control(n: Nat, @ok: Holds(n < ' ' || n == '\u{7F}')) -> Key =>
     match n
     | 0x0D => Key/plain(Key/Code/enter())
     | 0x09 => Key/plain(Key/Code/tab())
@@ -28,7 +28,8 @@ let control(n: Nat, @byte: Holds(n <= 255)) -> Key =>
     | 0x1B => Key/plain(Key/Code/escape())
     | 0 => Key/with_ctrl(Key/Code/char(' '))
     | _, n <= '\u{1A}' => Key/with_ctrl(Key/Code/char(low(n + 0x60)))
-    | _ => Key/with_ctrl(Key/Code/char(low(n + 0x40)))
+    | _, n < ' ' => Key/with_ctrl(Key/Code/char(low(n + 0x40)))
+    | _ => match prove(@False) end
     end;
 
 -- The key a `~` sequence names by its first parameter: the editing keys, and the function keys as VT220 numbers them.

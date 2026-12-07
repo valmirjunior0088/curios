@@ -1,5 +1,6 @@
-use /std/{Nat, Option, Hash, Spell}
+use /std/{Nat, Option, Hash, Spell, prove}
 use /std/ops/{Cmp, Ord, Eql}
+use /std/Bool/{False}
 
 --- A day of the week, Monday first, as ISO 8601 numbers them.
 pub induct Weekday: pub Type
@@ -79,5 +80,6 @@ pub let of_days_from_monday(n: Nat) -> Weekday =>
     | 3 => Weekday/thursday()
     | 4 => Weekday/friday()
     | 5 => Weekday/saturday()
-    | _ => Weekday/sunday()
+    | 6 => Weekday/sunday()
+    | _ => match prove(@False) end
     end;

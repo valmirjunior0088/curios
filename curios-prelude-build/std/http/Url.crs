@@ -183,9 +183,13 @@ let without_dots(path: Str) -> Str =>
             | _ => walk(more, [..kept, s])
             end
         end;
-    let segments =
-        match Str/split(path, "/") | [_, ..rest] => rest | [] => [] end;
-    Str/concat("/", Str/join("/", walk(segments, [])));
+    -- The segments are what follows the root's `/`, where the path opens with one.
+    let below_root =
+        match Str/strip_prefix(path, "/")
+        | some(rest) => rest
+        | none() => path
+        end;
+    Str/concat("/", Str/join("/", walk(Str/split(below_root, "/"), [])));
 
 -- `reference` beside the last segment of `base`, as RFC 3986 §5.2.3 merges a relative path.
 let merged(base: Str, reference: Str) -> Str =>

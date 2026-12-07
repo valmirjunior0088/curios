@@ -63,15 +63,18 @@ pub let truncate(l: Line, w: Nat) -> Line =>
 -- The words of `glyphs`, split at each space.
 let words(glyphs: List(Glyph)) -> List(List(Glyph)) =>
     let none: List(Glyph) = [];
-    List/fold(
-        List/reverse(glyphs),
-        [none],
-        (g, acc) =>
-            match Glyph/text(g)
-            | " " => [none, ..acc]
-            | _ =>
-                match acc | [] => [[g]] | [word, ..rest] => [[g, ..word], ..rest] end
-            end);
+    let done: List(List(Glyph)) = [];
+    -- Read from the end, the word in hand beside the words after it: a space closes the one in hand and opens another.
+    let split =
+        List/fold(
+            List/reverse(glyphs),
+            (word = none, after = done),
+            (g, acc) =>
+                match Glyph/text(g)
+                | " " => (word = none, after = [acc.word, ..acc.after])
+                | _ => (word = [g, ..acc.word], after = acc.after)
+                end);
+    [split.word, ..split.after];
 
 --- `l` as lines no wider than `w`, broken at spaces; a word wider than `w` is a line of its own, which a view crops.
 pub let wrap(l: Line, w: Nat) -> List(Line) =>

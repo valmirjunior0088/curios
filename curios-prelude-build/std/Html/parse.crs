@@ -72,9 +72,15 @@ let decode_piece(piece: Str) -> Str =>
 
 --- `s` with its character references decoded — the five markup needs, `nbsp`, and numbers in decimal or hex; one that names nothing known is kept as written.
 pub let unescape(s: Str) -> Str =>
-    match Str/split(s, "&")
-    | [] => s
-    | [first, ..rest] => Str/concat(first, Str/flatten(List/map(rest, decode_piece)))
+    -- What follows an `&`, read a reference at a time ahead of `done`, the pieces read so far, last first.
+    let references(rest: Str, done: List(Str)) -> List(Str) =>
+        match Str/split_once(rest, "&")
+        | some((piece, more)) => references(more, [decode_piece(piece), ..done])
+        | none() => [decode_piece(rest), ..done]
+        end;
+    match Str/split_once(s, "&")
+    | some((text, rest)) => Str/flatten([text, ..List/reverse(references(rest, []))])
+    | none() => s
     end;
 
 let quoted(quote: Char) -> Parse(Str, Str) =>
