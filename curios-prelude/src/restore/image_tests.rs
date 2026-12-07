@@ -1,4 +1,4 @@
-//! What the stored images hold of themselves: each archive validating, a truncated one refused, each image's record of what it read and what precedes it, the digests a record sits ahead of, the record a root's establishing walk filed, what the stored image costs, and what `/std`'s documentation record says of its names: a conversion answering what its name says.
+//! What the stored images hold of themselves: each archive validating, a truncated one refused, each image's record of what it read and what precedes it, the digests a record sits ahead of, the record a root's establishing walk filed, what the stored image costs, and what `/std`'s documentation record says of its names: a conversion answering what its name says, and each declaration standing at one path.
 
 use {
     super::*,
@@ -7,7 +7,7 @@ use {
     curios_document::{Declaration, Kind, Marked},
     curios_prelude_build::std_directory,
     curios_unit::{Record, segments},
-    std::collections::BTreeSet,
+    std::collections::{BTreeMap, BTreeSet},
 };
 
 /// Each lowered item a restored unit of the prelude keeps as it was stored archives again to the bytes it was stored as, which a filing hands on as they are ([`curios_module::PreparedText::items_blobs`]).
@@ -171,6 +171,38 @@ fn a_conversion_answers_an_option_or_a_result_exactly_where_its_name_says_try() 
         misnamed.is_empty(),
         "named against what they answer: {misnamed:?}"
     );
+}
+
+/// A declaration of `/std` is listed on one page of its record: a module that re-exports another's declaration lists it beside its own, so a declaration on two pages is read at two paths. The one exception is a namesake, the declaration a module of its name opens on: `pub use X/{let X}` makes it and its module one place, which its module's page and its parent's both list. A witness has no name, and no path to read it at.
+#[test]
+fn a_declaration_of_std_is_listed_on_one_page() {
+    let records = documentation();
+    let std = records.last().expect("the prelude ends in /std");
+    let mut pages = BTreeMap::<String, (String, BTreeSet<Qualifier>)>::new();
+    for module in &std.modules {
+        for declaration in module
+            .declarations()
+            .filter(|declaration| !declaration.name.is_empty())
+        {
+            pages
+                .entry(declaration.named.join())
+                .or_insert_with(|| (declaration.name.clone(), BTreeSet::new()))
+                .1
+                .insert(module.path);
+        }
+    }
+    let twice: Vec<_> = pages
+        .into_iter()
+        .filter(|(_, (name, listed))| {
+            let namesake = listed.len() == 2
+                && listed
+                    .iter()
+                    .any(|page| page.last() == name && listed.contains(&page.without_last()));
+            listed.len() > 1 && !namesake
+        })
+        .collect();
+
+    assert!(twice.is_empty(), "listed on two pages: {twice:?}");
 }
 
 /// No byte of the prelude's images holds the directory they were built in: what an image keeps of a source is its name, so one tree built in two directories is one image, and a compiler carries no directory of the machine that built it.
