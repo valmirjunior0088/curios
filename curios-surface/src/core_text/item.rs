@@ -8,7 +8,7 @@ use {
     super::{
         Fields, ReadError, Reader, Refusal, concept_entry_read, core_read, family_entry_read,
         malformed, record_entry_read, universe_context_read, value_bool, value_global, value_list,
-        value_module, value_term, value_text, value_variant, value_word,
+        value_term, value_text, value_variant, value_word,
     },
     crate::{
         CoreFile, CoreHead, CoreItem, CoreNominals, CoreText, CoreValue, FormScope, LetSignature,
@@ -143,7 +143,6 @@ fn foreign_definition_read(
         fields.finish()?;
         return Ok(None);
     }
-    let island = island_read(&mut fields, &row.core.name)?;
     fields.finish()?;
     let scope = reader.scope("a foreign row's form", span)?;
     let function = reader
@@ -153,7 +152,6 @@ fn foreign_definition_read(
 
     Ok(Some(Definition::foreign(
         row.core.name,
-        island,
         function,
         &scope.syntax,
     )))
@@ -162,9 +160,7 @@ fn foreign_definition_read(
 /// The definition a test's form implies, `test /t => value`, made against the scope's test family.
 fn test_read(test: &TopTest<CoreText>, reader: &mut Reader<'_>) -> Result<Definition, ReadError> {
     let span = test.label.span();
-    let mut fields = Fields::of(&test.core.fields, span)?;
-    let island = island_read(&mut fields, &test.core.name)?;
-    fields.finish()?;
+    Fields::of(&test.core.fields, span)?.finish()?;
     let scope = reader.scope("a test's form", span)?;
     let family = Global::Authored(scope.syntax.test.test_type.qualifier());
     let declaration = scope
@@ -174,24 +170,7 @@ fn test_read(test: &TopTest<CoreText>, reader: &mut Reader<'_>) -> Result<Defini
         .ok_or_else(|| ReadError::at(Refusal::Undeclared(family.faithful().to_string()), span))?;
     let value = core_read(&test.body, reader)?;
 
-    Ok(Definition::test(
-        test.core.name,
-        island,
-        value,
-        family,
-        declaration,
-    ))
-}
-
-/// The module a definition's decorator places it in: its name's parent where it states none.
-fn island_read(fields: &mut Fields<'_>, name: &Global) -> Result<Qualifier, ReadError> {
-    match fields.take("island") {
-        Some(value) => value_module(value),
-        None => Ok(match name {
-            Global::Authored(path) => path.without_last(),
-            Global::Witness(id) => *id.module(),
-        }),
-    }
+    Ok(Definition::test(test.core.name, value, family, declaration))
 }
 
 /// What a group's member makes: its definition, and the node its item is where the decorator states one.
@@ -280,9 +259,8 @@ fn nominals_read(nominals: &CoreNominals, reader: &mut Reader<'_>) -> Result<Nom
                     form.label.span(),
                     index,
                     &mut scheme,
-                    |name, scheme, fields| {
-                        family_entry_read(form, name, scheme, fields, reader)
-                            .map(Nominal::Inductive)
+                    |scheme, fields| {
+                        family_entry_read(form, scheme, fields, reader).map(Nominal::Inductive)
                     },
                 )
             })
@@ -296,8 +274,8 @@ fn nominals_read(nominals: &CoreNominals, reader: &mut Reader<'_>) -> Result<Nom
                     form.label.span(),
                     index,
                     &mut scheme,
-                    |name, scheme, fields| {
-                        record_entry_read(form, name, scheme, fields, reader).map(Nominal::Struct)
+                    |scheme, fields| {
+                        record_entry_read(form, scheme, fields, reader).map(Nominal::Struct)
                     },
                 )
             })
@@ -311,7 +289,7 @@ fn nominals_read(nominals: &CoreNominals, reader: &mut Reader<'_>) -> Result<Nom
                     form.label.span(),
                     index,
                     &mut scheme,
-                    |name, scheme, fields| concept_read(form, name, scheme, fields, reader),
+                    |scheme, fields| concept_read(form, scheme, fields, reader),
                 )
             })
             .collect::<Result<Vec<_>, _>>()?,
@@ -326,11 +304,11 @@ fn entry_read(
     span: Option<&Span>,
     index: usize,
     scheme: &mut Option<UniverseContext>,
-    read: impl FnOnce(&Global, &UniverseContext, &mut Fields<'_>) -> Result<Nominal, ReadError>,
+    read: impl FnOnce(&UniverseContext, &mut Fields<'_>) -> Result<Nominal, ReadError>,
 ) -> Result<(Global, Nominal), ReadError> {
     let mut fields = Fields::of(&core.fields, span)?;
     let scheme = group_scheme(&mut fields, index, scheme)?;
-    let entry = read(&core.name, &scheme, &mut fields)?;
+    let entry = read(&scheme, &mut fields)?;
     fields.finish()?;
 
     Ok((core.name, entry))
@@ -356,7 +334,6 @@ fn member_read(
     };
     let context = group_scheme(&mut fields, index, scheme)?;
     let kind = fields.take("kind").map(kind_read).transpose()?;
-    let island = island_read(&mut fields, &name)?;
     let proof = fields
         .take("proof")
         .map(value_bool)
@@ -374,7 +351,6 @@ fn member_read(
         name,
         kind: kind.unwrap_or(DefinitionKind::Authored),
         universe_context: context,
-        island,
         proof,
         value_sort,
         type_: core_read(type_, reader)?,
@@ -409,12 +385,11 @@ fn group_scheme(
 /// A concept's entry from its form: its record, and its superclass edges read off the record where its `concept` decorator states none.
 fn concept_read(
     concept: &TopConcept<CoreText>,
-    name: &Global,
     scheme: &UniverseContext,
     fields: &mut Fields<'_>,
     reader: &mut Reader<'_>,
 ) -> Result<Nominal, ReadError> {
-    let record = concept_entry_read(concept, name, scheme, fields, reader)?;
+    let record = concept_entry_read(concept, scheme, fields, reader)?;
     let mut declaration = ConceptDecl {
         supers: concept_supers_read_off(&record),
     };

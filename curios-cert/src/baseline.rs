@@ -12,7 +12,7 @@
 
 use {
     super::{Globals, Held, held, induct_alike, struct_alike},
-    curios_common::{Digest, Qualifier, digest},
+    curios_common::{Digest, digest},
     curios_core::{
         Applications, Certification, Concluded, Definition, DefinitionKind, Definitions, Global,
         InductDecl, Item, ItemRun, Nominal, Nominals, Obtains, Places, Polarity, Reads,
@@ -142,7 +142,6 @@ fn definition_alike(this: &Definition, that: &Definition) -> bool {
         type_,
         body,
         kind,
-        island: _,
         proof: _,
         value_sort: _,
     } = this;
@@ -191,7 +190,6 @@ fn member_alike(this: &RecDefinition, that: &RecDefinition) -> bool {
     let RecDefinition {
         name,
         kind,
-        island: _,
         proof: _,
     } = this;
 
@@ -290,12 +288,10 @@ impl Readable<'_> {
                 shared.arity().clone(),
                 shared.constructors().clone(),
                 shared.result_sort().clone(),
-                Qualifier::default(),
                 false,
             )
         });
         let record = self.record.map(|declaration| StructDecl {
-            module: Qualifier::default(),
             rep_public: false,
             polarities: Vec::new(),
             variances: Vec::new(),

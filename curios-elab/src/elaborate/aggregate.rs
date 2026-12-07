@@ -237,11 +237,7 @@ fn project(
             };
 
             // The use-site module is the enclosing item's qualifier prefix (`Context::island`, set per item by `elaborate_definitions_suffix`). A private representation is transparent within its declaring module's subtree, so the check is containment, not equality: the declaring module and its descendants may open it, its ancestors and siblings may not.
-            if !struct_decl.rep_public
-                && context
-                    .island()
-                    .is_some_and(|island| !island.is_within(&struct_decl.module))
-            {
+            if context.closed_representation(name, struct_decl.rep_public) {
                 return Err(Error::private_field(*name, sought.named()));
             }
 
@@ -456,24 +452,17 @@ pub fn elaborate_variant(
     } = uc;
 
     // The facets a construction reads — who may construct, and its one constructor — and none of the family's other cases.
-    let Some((rep_public, module, universe_context, signature)) =
-        context.induct_decl(name).map(|decl| {
-            (
-                decl.rep_public(),
-                decl.module(),
-                decl.universe_context().clone(),
-                decl.constructor(tag).map(|case| decl.signature(case)),
-            )
-        })
-    else {
+    let Some((rep_public, universe_context, signature)) = context.induct_decl(name).map(|decl| {
+        (
+            decl.rep_public(),
+            decl.universe_context().clone(),
+            decl.constructor(tag).map(|case| decl.signature(case)),
+        )
+    }) else {
         return Err(Error::unknown_declaration(*name));
     };
 
-    if !rep_public
-        && context
-            .island()
-            .is_some_and(|island| !island.is_within(&module))
-    {
+    if context.closed_representation(name, rep_public) {
         return Err(Error::private_representation(*name));
     }
 

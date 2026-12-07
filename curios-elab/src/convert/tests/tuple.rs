@@ -260,7 +260,6 @@ fn any_two_terms_converge_at_a_struct_with_one_inhabitant() {
                     universe_context: UniverseContext::empty(),
                     arity: Telescope::build([(n, parameter)], Telescope::build(fields, ())),
                     result_sort: Term::type_ground(),
-                    module: Qualifier::empty(),
                     rep_public: true,
                     polarities: Vec::new(),
                     variances: Vec::new(),
@@ -333,7 +332,6 @@ fn a_goals_type_is_read_forced() {
                     universe_context: UniverseContext::empty(),
                     arity: Telescope::build([(n, nat_type())], Telescope::build([(a, unit())], ())),
                     result_sort: Term::type_ground(),
-                    module: Qualifier::empty(),
                     rep_public: true,
                     polarities: Vec::new(),
                     variances: Vec::new(),
@@ -434,7 +432,6 @@ fn two_calls_of_one_definition_convert_by_their_spines_whatever_spells_them() {
                     Telescope::done(Telescope::done(())),
                     Constructors::default(),
                     sort,
-                    Qualifier::empty(),
                     true,
                 ),
             )

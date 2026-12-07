@@ -19,7 +19,6 @@ fn stated(body: usize, proof: bool) -> Item {
         name: name(),
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),
-        island: Qualifier::empty(),
         proof,
         value_sort: None,
         type_: Term::intrinsic(Intrinsic::NatType),
@@ -37,7 +36,13 @@ fn total() -> Classified {
 
 /// Whether what `made` unfolds to is what `held` does, and whether its signature is, both concluded total.
 fn unfolds_alike(made: &Item, held: &Item) -> (bool, bool) {
-    let same = Same::of((made, &total()), (held, &total()), 0);
+    let total = total();
+    let compared = |item| Compared {
+        item,
+        classified: &total,
+        island: Qualifier::empty(),
+    };
+    let same = Same::of(compared(made), compared(held), 0);
 
     (
         same.answers(&Question::Body(name())),
@@ -99,8 +104,14 @@ fn a_signature_digests_as_it_is_compared() {
             .placed_alone(&name())
             .expect("the item declares the name");
 
-        item_part_digest(item, place, &total(), &Question::Signature(name()))
-            .expect("a signature digests")
+        item_part_digest(
+            item,
+            place,
+            &total(),
+            Qualifier::empty(),
+            &Question::Signature(name()),
+        )
+        .expect("a signature digests")
     };
     let alike = |made: &Item, held: &Item| unfolds_alike(made, held).1;
 

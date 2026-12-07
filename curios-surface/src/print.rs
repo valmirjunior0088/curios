@@ -2164,7 +2164,6 @@ impl<D: CoreWritten> TreePrinter<D> {
                 entries.into_iter().map(|value| self.value(value)).collect(),
                 "]",
             ),
-            CoreValue::Root => pure("/"),
             CoreValue::Text(text) => print_string_literal(&text),
             CoreValue::Variant { name, fields } => listed_block(
                 format!("{name} {{"),

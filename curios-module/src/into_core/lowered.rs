@@ -828,7 +828,8 @@ fn kept_let(definition: &curios_core::Definition<Lowered>, context: &Context) ->
         kind: definition.kind.clone(),
         // What is read of where it was written was taken where it was lowered.
         span: None,
-        island: definition.island,
+        // A kept declaration is met where its module's walk stands.
+        island: context.island(),
         type_: definition.type_.clone(),
         body: definition.body.clone(),
     }

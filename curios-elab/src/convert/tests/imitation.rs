@@ -4,7 +4,6 @@ use {
     crate::convert::test_support::*,
     crate::*,
     curios_analysis::By,
-    curios_common::Qualifier,
     curios_core::{
         Build, Constructors, InductDecl, Intrinsic, Level, MetavarId, MetavarOrigin, ReduceError,
         StructDecl, Telescope, Term, UniverseContext, Variance,
@@ -25,7 +24,6 @@ fn register_list(context: &mut Context) {
                 Telescope::build([(elem, Term::type_ground())], Telescope::done(())),
                 Constructors::default(),
                 Term::type_ground(),
-                Qualifier::empty(),
                 true,
             ),
         )
@@ -47,7 +45,6 @@ fn register_vec(context: &mut Context) {
                 ),
                 Constructors::default(),
                 Term::type_ground(),
-                Qualifier::empty(),
                 true,
             ),
         )
@@ -68,7 +65,6 @@ fn register_pair(context: &mut Context) {
                     Telescope::done(()),
                 ),
                 result_sort: Term::type_ground(),
-                module: Qualifier::empty(),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),

@@ -179,7 +179,7 @@ impl<'s> Program<'s> {
         }
     }
 
-    /// The witness registered under `(concept, key)`, if any: the unit's own, or the one a unit in scope declares there, made of its definition's own type, universe context and module.
+    /// The witness registered under `(concept, key)`, if any: the unit's own, or the one a unit in scope declares there, made of its definition's own type and universe context and the module its unit declares it in.
     pub fn witness(&self, concept: &Global, key: &WitnessKey) -> Option<Witness> {
         if let Some(witness) = self.witness_table.get(&(*concept, *key)) {
             return Some(witness.clone());
@@ -190,7 +190,7 @@ impl<'s> Program<'s> {
 
         Some(Witness {
             name,
-            module: defined.island,
+            module: scope.island(&name)?,
             universe_context: defined.universe_context.clone(),
             signature: defined.type_.clone(),
         })
@@ -202,6 +202,11 @@ impl<'s> Program<'s> {
             Some(witness) => Some(witness.name),
             None => self.scope?.witness(concept, key),
         }
+    }
+
+    /// The module `name` is declared in, where a unit in scope declares it (`Established::island`).
+    pub fn island_in_scope(&self, name: &Global) -> Option<Qualifier> {
+        self.scope?.island(name)
     }
 
     /// Whether a witness is registered under `(concept, key)`, the unit's own or a unit's in scope.

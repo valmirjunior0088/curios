@@ -2672,7 +2672,7 @@ fn into_core_unit_within(
         (None, _) => Some(Rc::new(aliases(
             flat_items
                 .iter()
-                .map(|item| item.declared().map(|(name, _, _)| name).collect())
+                .map(|item| item.declared().map(|(name, _)| name).collect())
                 .zip(facts.iter().copied()),
         ))),
         (Some(baseline), false) => Some(Rc::clone(baseline.unit().aliases())),
@@ -2696,8 +2696,8 @@ fn into_core_unit_within(
                 let formers = made
                     .iter()
                     .flat_map(|index| flat_items[*index].declared())
-                    .filter(|(_, declared, _)| declared.is_former())
-                    .map(|(name, _, _)| name)
+                    .filter(|(_, declared)| declared.is_former())
+                    .map(|(name, _)| name)
                     .chain(
                         gone.iter()
                             .flat_map(|gone| &gone.names)
@@ -2734,7 +2734,7 @@ fn into_core_unit_within(
                 .zip(&facts)
                 .flat_map(|(item, lowered)| {
                     item.declared()
-                        .map(|(name, _, _)| name)
+                        .map(|(name, _)| name)
                         .zip(&lowered.definitions)
                 })
                 .collect::<Vec<_>>(),
@@ -2745,7 +2745,7 @@ fn into_core_unit_within(
                 .flat_map(|index| {
                     flat_items[*index]
                         .declared()
-                        .map(|(name, _, _)| name)
+                        .map(|(name, _)| name)
                         .zip(&facts[*index].definitions)
                 })
                 .collect::<Vec<_>>(),
@@ -2787,7 +2787,7 @@ fn into_core_unit_within(
         {
             continue;
         }
-        for ((name, _, _), declared) in item.declared().zip(&lowered.definitions) {
+        for ((name, _), declared) in item.declared().zip(&lowered.definitions) {
             if let Some(label) = declared.label {
                 shared.anchoring.name(name, label);
             }

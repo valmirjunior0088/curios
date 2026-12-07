@@ -14,7 +14,7 @@ use {
     },
     curios_common::{Blob, Candidates, Digest, Facet},
     curios_core::{Declarations, Declared, Definitions, Global, Item, ItemRun, Places},
-    curios_surface::Lowered,
+    curios_surface::{Lowered, Minted},
     std::{cell::RefCell, collections::HashMap, rc::Rc},
 };
 
@@ -36,10 +36,17 @@ pub fn lowered_digest(lowered: &Definitions<Lowered>, position: usize) -> Result
     }
 }
 
-/// What a filing completes a unit's elaboration records with: its lowered module and the declarations its items make, the digest of each lowered item and of each elaborated one by its place, its elaborated module with where it holds each name, and its traces.
+/// A unit as its lowering handed it to elaboration: the lowered module, the declarations its items make, and what the lowering recorded of each declaration, the module it is declared in among it.
+#[derive(Clone, Copy)]
+pub struct LoweredUnit<'a> {
+    pub definitions: &'a Definitions<Lowered>,
+    pub declarations: &'a Declarations,
+    pub minted: &'a Minted,
+}
+
+/// What a filing completes a unit's elaboration records with: the unit as lowered, the digest of each lowered item and of each elaborated one by its place, its elaborated module with where it holds each name, and its traces.
 pub struct Candidating<'a> {
-    lowered: &'a Definitions<Lowered>,
-    declarations: &'a Declarations,
+    lowered: LoweredUnit<'a>,
     /// The digest of each lowered item, by its place.
     inputs: HashMap<usize, Digest>,
     definitions: &'a Definitions,
@@ -52,10 +59,9 @@ pub struct Candidating<'a> {
 }
 
 impl<'a> Candidating<'a> {
-    /// What a filing completes the records of the unit lowered to `lowered`, whose items make `declarations` and digest to `inputs`, and elaborated to `module`, held where `places` says, whose items are named `items`, and whose declarations asked `traces`: `inputs` and `items` each by the place of its item.
+    /// What a filing completes the records of the unit lowered to `lowered`, whose items digest to `inputs`, and elaborated to `module`, held where `places` says, whose items are named `items`, and whose declarations asked `traces`: `inputs` and `items` each by the place of its item.
     pub fn new(
-        lowered: &'a Definitions<Lowered>,
-        declarations: &'a Declarations,
+        lowered: LoweredUnit<'a>,
         inputs: impl IntoIterator<Item = (usize, Digest)>,
         definitions: &'a Definitions,
         places: &'a Places,
@@ -64,7 +70,6 @@ impl<'a> Candidating<'a> {
     ) -> Self {
         Self {
             lowered,
-            declarations,
             inputs: inputs.into_iter().collect(),
             definitions,
             places,
@@ -77,9 +82,16 @@ impl<'a> Candidating<'a> {
     /// Complete the record of each declaration that no filing has: what the declaration made and read, or nothing for one no record can be completed of — a witness, or one that read a part that will not digest, or of another unit that the unit records nothing of.
     pub fn complete(&self) -> Result<(), String> {
         curios_tracing::profile!("elaborations::complete");
-        for declaration in self.declarations.each() {
+        for declaration in self.lowered.declarations.each() {
             // Asked of what each place declares, which a stored module knows without its item: a filing over a cabinet completes what its edit made and restores nothing else.
-            let Some(first) = self.lowered.items.names(declaration).first().copied() else {
+            let Some(first) = self
+                .lowered
+                .definitions
+                .items
+                .names(declaration)
+                .first()
+                .copied()
+            else {
                 continue;
             };
             let Some(held) = self.traces.held(&first) else {
@@ -96,13 +108,14 @@ impl<'a> Candidating<'a> {
 
     /// What `declaration`, whose trace is `held`, made and read: `None` where no record of it can be completed.
     fn made(&self, declaration: usize, held: &TraceRecord) -> Result<Option<Made>, String> {
-        let positions = self.declarations.items(declaration);
+        let positions = self.lowered.declarations.items(declaration);
         let names = positions
             .iter()
-            .flat_map(|position| self.lowered.items.names(*position))
+            .flat_map(|position| self.lowered.definitions.items.names(*position))
             .collect::<Vec<_>>();
         if positions.iter().any(|position| {
             self.lowered
+                .definitions
                 .items
                 .declared(*position)
                 .iter()
@@ -114,6 +127,7 @@ impl<'a> Candidating<'a> {
         for position in positions.iter() {
             let made = self
                 .lowered
+                .definitions
                 .items
                 .names(*position)
                 .first()
@@ -172,6 +186,7 @@ impl<'a> Candidating<'a> {
                 self.definitions,
                 self.places,
                 |name| self.traces.classified(name),
+                |name| self.lowered.minted.island(name),
                 question,
             )
             .ok()

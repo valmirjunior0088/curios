@@ -247,9 +247,13 @@ fn a_declaration_of_a_pure_module_reaches_no_foreign_declaration() {
 
     let mut crossings = Vec::new();
     for item in &std.core().items {
+        let minted = std
+            .text()
+            .expect("the library is a unit a program wrote")
+            .minted();
         let pure = item.definitions().first().is_some_and(|definition| {
             matches!(
-                definition.island.segments(),
+                minted.island(&definition.name).segments(),
                 [std, root, ..] if std == "std" && purity(root) == Purity::Pure
             )
         });

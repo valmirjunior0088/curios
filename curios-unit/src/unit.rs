@@ -10,7 +10,9 @@ use {
     curios_cert::{Accepted, Filed},
     curios_common::{Blob, Digest, Mount, Recorded},
     curios_core::{Anchors, Certification, Definitions, ItemRun, Lexicon, Lint, Places},
-    curios_elab::{Candidating, Classifications, Observed, Readers, Traces},
+    curios_elab::{
+        Candidating, Classifications, LoweredUnit, Observed, Preceding, Readers, Traces,
+    },
     curios_erase::ErasedUnit,
     curios_module::{PackageRoot, PreparedText},
     std::{borrow::Cow, cell::OnceCell, collections::BTreeSet, rc::Rc},
@@ -279,8 +281,11 @@ impl Produced {
     ) -> Result<(), String> {
         let lowered = text.core();
         let candidating = Candidating::new(
-            lowered,
-            text.declarations(),
+            LoweredUnit {
+                definitions: lowered,
+                declarations: text.declarations(),
+                minted: text.minted(),
+            },
             lowered
                 .items
                 .places()
@@ -520,6 +525,17 @@ impl Unit {
     /// What elaboration concluded of each of this unit's definitions besides their terms: what a unit compiled after this one reads of its elaboration, with no record of it restored. See the field.
     pub fn classifications(&self) -> &Classifications {
         self.unit.classifications()
+    }
+
+    /// This unit as the scope of a unit compiled after it reads one (`curios_elab::Established::placed`): its elaborated module beside the places it keeps for it, the prefixes it claims, what its elaboration concluded of its definitions and what its lowering recorded of each declaration, where a program wrote it.
+    pub fn preceding(&self) -> Preceding<'_> {
+        Preceding {
+            definitions: self.core(),
+            places: self.places(),
+            mounts: self.mounts(),
+            classifications: self.classifications(),
+            minted: self.text().map(|text| &**text.minted()),
+        }
     }
 
     /// Who asked what, of this unit's traces. See the field.

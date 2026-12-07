@@ -10,7 +10,6 @@ fn definition(name: &str, universe_context: UniverseContext) -> Definition {
         name: global,
         kind: DefinitionKind::Authored,
         universe_context,
-        island: Qualifier::empty(),
         proof: false,
         value_sort: None,
         type_: Term::type_ground(),
@@ -90,7 +89,6 @@ fn every_local_a_term_mentions_is_found() {
         name: Global::Authored(Qualifier::from(["held"])),
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),
-        island: Qualifier::default(),
         proof: false,
         value_sort: None,
         type_: Term::intrinsic(crate::Intrinsic::NatType),
@@ -115,7 +113,6 @@ fn stored(body: Term) -> Definitions {
             name: Global::Authored(Qualifier::from(["held"])),
             kind: DefinitionKind::Authored,
             universe_context: UniverseContext::empty(),
-            island: Qualifier::default(),
             proof: false,
             value_sort: None,
             type_: Term::intrinsic(crate::Intrinsic::NatType),
@@ -306,7 +303,6 @@ fn record(universe_context: UniverseContext) -> Nominal {
             (),
         )),
         result_sort: Term::type_ground(),
-        module: Qualifier::empty(),
         rep_public: true,
         polarities: Vec::new(),
         variances: Vec::new(),
@@ -514,7 +510,6 @@ fn bits() -> (Item, InductDecl) {
         ),
         Constructors::try_from(vec![case("zero", 0), case("one", 1), case("two", 2)]).unwrap(),
         Term::type_ground(),
-        Qualifier::empty(),
         false,
     );
     let item = Item::Nominal(Nominals::new(vec![(
@@ -529,7 +524,7 @@ fn bits() -> (Item, InductDecl) {
 #[test]
 fn an_item_makes_one_constructor_as_its_family_makes_each() {
     let (item, declaration) = bits();
-    let every = Made::constructors(Qualifier::from(["Bits"]), Qualifier::empty(), &declaration);
+    let every = Made::constructors(Qualifier::from(["Bits"]), &declaration);
 
     assert_eq!(every.len(), 3);
     for made in &every {

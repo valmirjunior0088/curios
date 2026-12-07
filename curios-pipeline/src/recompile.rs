@@ -115,6 +115,10 @@ pub fn compile_lowered_over(
         places: baseline.places(),
         traces: baseline.traces(),
         readers: baseline.readers(),
+        minted: baseline
+            .text()
+            .expect("a baseline is a unit a program wrote")
+            .minted(),
         declarations: lowered.declarations(),
         relowered: &relowered,
         dropped: &dropped,

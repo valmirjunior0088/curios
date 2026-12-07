@@ -92,7 +92,6 @@ fn both_checkers_decide_non_informativeness_alike() {
         Telescope::done(Telescope::done(())),
         Constructors::default(),
         Term::prop(),
-        Qualifier::from(["Held"]),
         true,
     );
     context

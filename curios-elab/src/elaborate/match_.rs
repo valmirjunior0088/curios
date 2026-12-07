@@ -960,18 +960,14 @@ impl NominalSplit {
         let Some(family) = context.induct_decl(&name) else {
             return Err(Error::unknown_declaration(name));
         };
-        let (rep_public, module) = (family.rep_public(), family.module());
+        let rep_public = family.rep_public();
         // The family's constraints instantiated where the scrutinee stands, once: every later read of the family is of the constructors the arms name, at these universes.
         context
             .induct_facet(&name, &universes, |_| Ok(()))
             .expect("a family the registry holds is read at an occurrence's universes")?;
 
         // Opacity covers every eliminator, including defaults and vacuous or inversion-discharged matches. Check before coverage or index refinement can reveal representation facts.
-        if !rep_public
-            && context
-                .island()
-                .is_some_and(|island| !island.is_within(&module))
-        {
+        if context.closed_representation(&name, rep_public) {
             return Err(Error::private_representation(name));
         }
 

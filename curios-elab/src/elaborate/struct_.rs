@@ -44,7 +44,6 @@ fn instantiate_struct_decl(
             universe_context: UniverseContext::empty(),
             arity,
             result_sort,
-            module: struct_decl.module,
             rep_public: struct_decl.rep_public,
             polarities: struct_decl.polarities,
             variances: struct_decl.variances,
@@ -371,11 +370,7 @@ fn literal_head(
         instantiate_struct_decl(context, struct_decl, universes, occurrence)?;
 
     // Construction privacy: a private-representation struct may be built only within its declaring module's subtree. Checked here (alongside projection privacy in `elaborate_proj`) via `island`, set per item by `elaborate_definitions_suffix`.
-    if !struct_decl.rep_public
-        && context
-            .island()
-            .is_some_and(|island| !island.is_within(&struct_decl.module))
-    {
+    if context.closed_representation(name, struct_decl.rep_public) {
         return Err(Error::private_representation(*name));
     }
 

@@ -162,8 +162,8 @@ pub struct ReaderNames {
     memo: RefCell<Asked>,
 }
 
-/// The module the definition a global names sits in, asked for by the global ([`Definition::island`]): what a reader standing in it reaches a name from.
-pub type Islands = Box<dyn Fn(&Global) -> Option<Qualifier>>;
+/// The module the definition a global names is declared in, asked for by the global ([`Minted::island`](crate::Minted::island)): what a reader standing in it reaches a name from.
+pub type Islands = Box<dyn Fn(&Global) -> Qualifier>;
 
 /// The spellings a render already asked for, keyed by the definition the reader stands in and the global spelled, shortest first — none where the reader can reach it by none.
 type Asked = HashMap<(Option<Global>, Global), Rc<[String]>>;
@@ -187,7 +187,7 @@ impl ReaderNames {
                 let island = reader
                     .owner
                     .as_ref()
-                    .and_then(|owner| (self.islands)(owner))
+                    .map(|owner| (self.islands)(owner))
                     .unwrap_or_else(Qualifier::empty);
                 let spellings: Rc<[String]> =
                     spellings_reaching(&self.spellings, &island, reader.owner.as_ref(), global)
@@ -2266,16 +2266,11 @@ fn items_written<T: Printable, D: Rendered>(
                 // A foreign row is stated by its form, which implies the definition that calls it: one written beside it where it is not that one.
                 if let Some(function) = foreign_row(definition) {
                     let made = spelling.form_scope.as_ref().map(|scope| {
-                        Definition::foreign(
-                            definition.name,
-                            definition.island,
-                            Arc::clone(&function),
-                            &scope.syntax,
-                        )
+                        Definition::foreign(definition.name, Arc::clone(&function), &scope.syntax)
                     });
                     let implied = made.is_some_and(|made| **definition == held_as(&made));
                     each(CoreItem::Foreign(foreign_declared(
-                        definition, &function, implied, spelling,
+                        definition, &function, spelling,
                     )))?;
                     if implied {
                         continue;
@@ -2348,7 +2343,6 @@ fn held_as<T: Printable>(made: &Definition) -> Definition<T> {
         name: made.name,
         kind: made.kind.clone(),
         universe_context: made.universe_context.clone(),
-        island: made.island,
         proof: made.proof,
         value_sort: made.value_sort.as_ref().map(T::of_core),
         type_: T::of_core(&made.type_),
@@ -2369,19 +2363,15 @@ fn foreign_row<T: Printable>(definition: &Definition<T>) -> Option<Arc<ForeignFu
     }
 }
 
-/// A foreign row in its form, `foreign /f(Bytes) -> Bytes`: the row's name where it is not its declaration's path, and where the definition it implies is the one the module holds, that definition's island where it is not its name's parent.
+/// A foreign row in its form, `foreign /f(Bytes) -> Bytes`: the row's name where it is not its declaration's path.
 fn foreign_declared<T: Printable, D: Rendered>(
     definition: &Definition<T>,
     function: &ForeignFunction,
-    implied: bool,
     spelling: &Rc<Spelling>,
 ) -> TopForeign<D> {
     let mut fields = Vec::<Decoration<D>>::new();
     if definition.name.qualifier().map(Qualifier::join).as_deref() != Some(function.name.as_str()) {
         fields.push(("name", text_value(function.name.as_str())));
-    }
-    if implied {
-        fields.extend(island_field(definition, spelling));
     }
 
     TopForeign {
@@ -2414,13 +2404,7 @@ fn test_declared<T: Printable, D: Rendered>(
         return None;
     }
     let value = telescope.terminal().clone();
-    let made = Definition::test(
-        definition.name,
-        definition.island,
-        value.clone(),
-        family,
-        declaration,
-    );
+    let made = Definition::test(definition.name, value.clone(), family, declaration);
     if made != *definition {
         return None;
     }
@@ -2428,10 +2412,7 @@ fn test_declared<T: Printable, D: Rendered>(
     Some(TopTest {
         word: WordAt::default(),
         core: CoreHead {
-            fields: decorated_fields(
-                spelling,
-                island_field(definition, spelling).into_iter().collect(),
-            ),
+            fields: decorated_fields(spelling, Vec::new()),
             name: definition.name,
         },
         label: declared_label(&definition.name),
@@ -2458,16 +2439,6 @@ fn declared_label(name: &Global) -> crate::Label {
     })
 }
 
-/// A definition's island, where it is not its name's parent.
-fn island_field<T: Printable, D: Rendered>(
-    definition: &Definition<T>,
-    spelling: &Spelling,
-) -> Option<Decoration<D>> {
-    let parent = definition.name.qualifier().map(Qualifier::without_last);
-    (parent.as_ref() != Some(&definition.island))
-        .then(|| ("island", module_written(&definition.island, spelling)))
-}
-
 /// One definition of an item, as Curios/Core declares it: with what its item holds beside it, and its place in a group where it is a member of one, with the group's size.
 struct Member<'a, T> {
     definition: &'a Definition<T>,
@@ -2483,9 +2454,7 @@ impl<T: Printable> Member<'_, T> {
     fn written<D: Rendered>(self, spelling: &Rc<Spelling>) -> TopLet<D> {
         let definition = self.definition;
         let mut fields = definition_fields(
-            &definition.name,
             &definition.kind,
-            &definition.island,
             self.proof,
             self.value_sort,
             self.universe_context.and_then(universe_context_written),
@@ -2533,7 +2502,7 @@ fn joined<D: Rendered>(nominals: CoreNominals<D>, more: CoreNominals<D>) -> Core
     }
 }
 
-/// The nominal declaration `name`, of `island`, whose entry is `nominal`, in its form, stating `scheme` where it is its group's first: its binders' words read off the terms it writes, so none reads like a name they mention.
+/// The nominal declaration `name`, whose entry is `nominal`, in its form, stating `scheme` where it is its group's first: its binders' words read off the terms it writes, so none reads like a name they mention.
 fn nominal_written<T: Printable, D: Rendered>(
     name: Global,
     nominal: &Nominal<T>,
@@ -2573,7 +2542,7 @@ fn nominal_declared<T: Printable, D: Rendered>(
     if let Some(context) = scheme.and_then(universe_context_written) {
         fields.push(("universe_context", context));
     }
-    fields.extend(entry_fields(name, nominal, frame));
+    fields.extend(entry_fields(nominal, frame));
 
     let fields = decorated_fields(frame.spelling, fields);
     match &mut form {
@@ -2609,28 +2578,18 @@ fn declaration_terms<T: Printable>(nominal: &Nominal<T>) -> Vec<T> {
     terms
 }
 
-/// What a nominal declaration's entry holds beside what its form spells and its scheme: the module its representation belongs to where it is not its name's parent, and the polarities and the variances its elaboration filed; and a concept's superclass edges where they are not read off its record.
+/// What a nominal declaration's entry holds beside what its form spells and its scheme: the polarities and the variances its elaboration filed; and a concept's superclass edges where they are not read off its record.
 fn entry_fields<T: Printable, D: Rendered>(
-    name: Global,
     nominal: &Nominal<T>,
     frame: Frame<'_, D>,
 ) -> Vec<Decoration<D>> {
-    let (module, polarities, variances) = match nominal {
-        Nominal::Inductive(declaration) => (
-            declaration.module(),
-            declaration.polarities(),
-            declaration.variances(),
-        ),
-        Nominal::Struct(record) | Nominal::Concept { record, .. } => (
-            record.module,
-            record.polarities.as_slice(),
-            record.variances.as_slice(),
-        ),
+    let (polarities, variances) = match nominal {
+        Nominal::Inductive(declaration) => (declaration.polarities(), declaration.variances()),
+        Nominal::Struct(record) | Nominal::Concept { record, .. } => {
+            (record.polarities.as_slice(), record.variances.as_slice())
+        }
     };
     let mut fields = Vec::<Decoration<D>>::new();
-    if Some(module) != name.qualifier().map(Qualifier::without_last) {
-        fields.push(("module", module_written(&module, frame.spelling)));
-    }
     let listed = |values: Vec<String>| bracketed(values.into_iter().map(word_value).collect());
     if !polarities.is_empty() {
         fields.push((
@@ -2676,14 +2635,6 @@ fn entry_fields<T: Printable, D: Rendered>(
     fields
 }
 
-/// A module as a decorator names it: by its path, and the root, which no path names, as the slash every absolute path leads with.
-fn module_written<D: Rendered>(module: &Qualifier, spelling: &Spelling) -> CoreValue<D> {
-    match module.is_root() {
-        true => CoreValue::Root,
-        false => word_value(spelling.symbol(&Global::Authored(*module))),
-    }
-}
-
 /// The concepts a record's superclass edges reach, read off each edge's type, as a concept's are where its fields elaborate: the structure each edge's type is, whatever its parameters and the fields before it are opened at.
 pub fn concept_supers_read_off<T: Printable>(record: &StructDecl<T>) -> Vec<Global> {
     let mut opened = 0;
@@ -2711,11 +2662,9 @@ pub fn concept_supers_read_off<T: Printable>(record: &StructDecl<T>) -> Vec<Glob
     supers
 }
 
-/// The fields a declaration's decorator sets: its scheme where it has one, its kind where it is not one a declaration writes, its island where it is not its name's parent, or a constructor's family's module, its proof mark and the sort its value inhabits where it states them. A former's entry is no decorator's: it is the declaration's own form.
+/// The fields a declaration's decorator sets: its scheme where it has one, its kind where it is not one a declaration writes, its proof mark and the sort its value inhabits where it states them. A former's entry is no decorator's: it is the declaration's own form.
 fn definition_fields<T: Printable, D: Rendered>(
-    name: &Global,
     kind: &DefinitionKind,
-    island: &Qualifier,
     proof: bool,
     value_sort: Option<&T>,
     universe_context: Option<CoreValue<D>>,
@@ -2729,11 +2678,6 @@ fn definition_fields<T: Printable, D: Rendered>(
         DefinitionKind::Authored => {}
         DefinitionKind::Witness => fields.push(("kind", word_value("Witness"))),
         DefinitionKind::Test => fields.push(("kind", word_value("Test"))),
-    }
-    // A definition's island defaults to its name's parent.
-    let parent = name.qualifier().map(Qualifier::without_last);
-    if parent.as_ref() != Some(island) {
-        fields.push(("island", module_written(island, spelling)));
     }
     if proof {
         fields.push((

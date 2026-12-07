@@ -19,6 +19,14 @@ use {
     },
 };
 
+/// One side of a comparison ([`Same::of`]): the item, what its elaboration concluded of the definition compared, and the module the definition is declared in, which no item states (`curios_surface::Mints::island`).
+#[derive(Clone, Copy)]
+pub struct Compared<'a> {
+    pub item: &'a Item,
+    pub classified: &'a Classified,
+    pub island: Qualifier,
+}
+
 /// Which parts of one name elaborated again came out as the baseline holds them: what a kept declaration's question about the name is answered by.
 #[derive(Clone, Copy, Default)]
 pub struct Same {
@@ -36,27 +44,30 @@ pub struct Same {
 }
 
 impl Same {
-    /// The parts of the definition at `member` of `made` that are those of `held`, the baseline's item under the same name, each beside what its elaboration concluded of the definition ([`Classified`]). The registry entries the name keys are the caller's to compare ([`Same::keying`]).
-    pub fn of(made: (&Item, &Classified), held: (&Item, &Classified), member: usize) -> Self {
-        let ((made, made_classified), (held, held_classified)) = (made, held);
+    /// The parts of the definition at `member` of `made` that are those of `held`, the baseline's item under the same name, each beside what its elaboration concluded of the definition ([`Classified`]) and where the definition is declared. The registry entries the name keys are the caller's to compare ([`Same::keying`]).
+    pub fn of(made: Compared<'_>, held: Compared<'_>, member: usize) -> Self {
+        // What is compared beside the items: each part an item does not hold, and of what the name is, where it stands.
         let classified = Self {
-            totality: made_classified.totality == held_classified.totality,
+            kind: made.island == held.island,
+            totality: made.classified.totality == held.classified.totality,
             // A field's vector, and the field of a binder the value is, are read as a question about the definition's vectors, so all three are this one part.
-            variances: made_classified.vectors == held_classified.vectors,
-            applications: made_classified.applications == held_classified.applications,
-            obtains: made_classified.obtains == held_classified.obtains,
+            variances: made.classified.vectors == held.classified.vectors,
+            applications: made.classified.applications == held.classified.applications,
+            obtains: made.classified.obtains == held.classified.obtains,
             ..Self::default()
         };
-        match (made, held) {
+        match (made.item, held.item) {
             (Item::Let(made), Item::Let(held)) => Self::of_definition(made, held, classified),
             (Item::Rec(made), Item::Rec(held)) => Self::of_member(made, held, member, classified),
-            (Item::Nominal(_), Item::Nominal(_)) => Self::of_former(made, held, member, classified),
+            (Item::Nominal(_), Item::Nominal(_)) => {
+                Self::of_former(made.item, held.item, member, classified)
+            }
             _ => Self::default(),
         }
     }
 
     fn of_definition(made: &Definition, held: &Definition, classified: Self) -> Self {
-        let kind = made.name == held.name && made.kind == held.kind && made.island == held.island;
+        let kind = classified.kind && made.name == held.name && made.kind == held.kind;
         let signature = kind
             && made.universe_context == held.universe_context
             && spelled_alike(&made.type_, &held.type_);
@@ -88,8 +99,7 @@ impl Same {
         else {
             return Self::default();
         };
-        let kind =
-            mine.name == theirs.name && mine.kind == theirs.kind && mine.island == theirs.island;
+        let kind = classified.kind && mine.name == theirs.name && mine.kind == theirs.kind;
         let group = kind && groups_alike(made, held);
         let totality = classified.totality;
 
@@ -115,8 +125,7 @@ impl Same {
         ) else {
             return Self::default();
         };
-        let kind =
-            mine.name == theirs.name && mine.made == theirs.made && mine.island == theirs.island;
+        let kind = classified.kind && mine.name == theirs.name && mine.made == theirs.made;
         let signature = kind
             && mine.universe_context == theirs.universe_context
             && spelled_alike(&mine.type_, &theirs.type_);
@@ -204,13 +213,14 @@ impl Same {
     }
 }
 
-/// The digest of the part of a declaration `question` asks, where `module` holds the declaration at the place `places` keeps for it and `classified` answers what elaboration concluded of the definition it names: what a unit records of a part it read of another unit, and what the part is asked again by, once the unit it was read from is no longer the one in scope. `Ok(None)` where the name declares no such part, which is an answer as any other is; `Err` where the part will not archive.
+/// The digest of the part of a declaration `question` asks, where `module` holds the declaration at the place `places` keeps for it, `classified` answers what elaboration concluded of the definition it names and `island` the module it is declared in: what a unit records of a part it read of another unit, and what the part is asked again by, once the unit it was read from is no longer the one in scope. `Ok(None)` where the name declares no such part, which is an answer as any other is; `Err` where the part will not archive.
 ///
 /// **Two parts digest alike exactly where [`Same`] calls them one.** A part is consed alone ([`Sharing`]), which leaves one node for each structure under its binders' names and no position on any, then archived and digested, so what `spelled_alike` compares is what the bytes spell; a universe scheme is its inequalities alone ([`UniverseContext`]), so its bytes are what its equality reads. Each part holds what [`Same`] reads of it and nothing else: a signature its kind, a body its signature, and a group's member the group whole.
 pub fn part_digest<'c>(
     definitions: &Definitions,
     places: &Places,
     classified: impl FnOnce(&Global) -> Option<&'c Classified>,
+    island: impl FnOnce(&Global) -> Qualifier,
     question: &Question,
 ) -> Result<Option<String>, String> {
     let Some((name, place)) = question
@@ -226,16 +236,16 @@ pub fn part_digest<'c>(
         &definitions.items[place.item()],
         place,
         classified,
+        island(name),
         question,
     )
 }
 
-/// The declaration a question asks of, as a digest reads it: its name and what it is, as written or as made, where it sits, whether it is a proof, and its parts.
+/// The declaration a question asks of, as a digest reads it: its name and what it is, as written or as made, whether it is a proof, and its parts.
 struct Asked<'a> {
     name: Global,
     written: Option<&'a DefinitionKind>,
     made: Option<MadeKind>,
-    island: Qualifier,
     proof: bool,
     parts: Holding<'a>,
 }
@@ -276,11 +286,12 @@ impl<'a> Plain<'a> {
     }
 }
 
-/// [`part_digest`] of the part `question` asks of the declaration `item` holds at `place`, beside what its elaboration concluded of the definition `classified`: what a walk asks of an item it holds in hand, before any module places it.
+/// [`part_digest`] of the part `question` asks of the declaration `item` holds at `place`, beside what its elaboration concluded of the definition `classified` and the module it is declared in, `island`: what a walk asks of an item it holds in hand, before any module places it.
 pub fn item_part_digest(
     item: &Item,
     place: Place,
     classified: &Classified,
+    island: Qualifier,
     question: &Question,
 ) -> Result<Option<String>, String> {
     let sharing = Sharing::new();
@@ -295,7 +306,6 @@ pub fn item_part_digest(
                 name: definition.name,
                 written: Some(&definition.kind),
                 made: None,
-                island: definition.island,
                 proof: definition.proof,
                 parts: Holding::Whole(Plain::of(definition)),
             }
@@ -308,7 +318,6 @@ pub fn item_part_digest(
                 name: definition.name,
                 written: Some(&definition.kind),
                 made: None,
-                island: definition.island,
                 proof: definition.proof,
                 parts: Holding::Group(rec),
             }
@@ -323,7 +332,6 @@ pub fn item_part_digest(
                 name: made.name,
                 written: None,
                 made: Some(made.made.clone()),
-                island: made.island,
                 proof: false,
                 parts: Holding::Whole(Plain::made(&made)),
             }
@@ -333,12 +341,11 @@ pub fn item_part_digest(
         name,
         written: held,
         made: made_as,
-        island,
         proof,
         parts,
     } = asked;
 
-    // What the name is declared as: a definition what it was written as, and a made name what it is made as. A former's entry is a part of its own.
+    // What the name is declared as, and where: a definition what it was written as, and a made name what it is made as. A former's entry is a part of its own.
     let kind = (name, held.cloned(), made_as, island);
     let signature = || match parts {
         Holding::Whole(definition) => {
@@ -459,7 +466,6 @@ pub fn entries_alike<D>(
 
 pub fn inducts_alike(this: &InductDecl, that: &InductDecl) -> bool {
     this.universe_context() == that.universe_context()
-        && this.module() == that.module()
         && this.rep_public() == that.rep_public()
         && this.polarities() == that.polarities()
         && this.variances() == that.variances()
@@ -487,7 +493,6 @@ pub fn inducts_alike(this: &InductDecl, that: &InductDecl) -> bool {
 
 pub fn structs_alike(this: &StructDecl, that: &StructDecl) -> bool {
     this.universe_context == that.universe_context
-        && this.module == that.module
         && this.rep_public == that.rep_public
         && this.polarities == that.polarities
         && this.variances == that.variances

@@ -141,10 +141,7 @@ impl DumpScope<'_> {
     /// What a dump of Core is written under: Curios/Core proper, as a text of its own, a test's and a foreign row's forms made against the units before it.
     pub fn spelling(&self) -> Spelling {
         let units = self.predecessors.placed();
-        let scope = FormScope::over(
-            *self.syntax,
-            units.iter().map(|(definitions, ..)| *definitions),
-        );
+        let scope = FormScope::over(*self.syntax, units.iter().map(|unit| unit.definitions));
 
         Spelling::core_text(self.syntax)
             .with_form_scope(Rc::new(scope))

@@ -401,7 +401,6 @@ fn a_proofs_match_stands_while_the_instance_it_states_is_open() {
                 .try_into()
                 .unwrap(),
                 Term::prop(),
-                Qualifier::empty(),
                 true,
             ),
         )

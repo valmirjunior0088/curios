@@ -778,14 +778,6 @@ impl<T: Shaped> Nominal<T> {
         }
     }
 
-    /// The module the declaration sits in.
-    pub fn module(&self) -> Qualifier {
-        match self {
-            Nominal::Inductive(declaration) => declaration.module(),
-            Nominal::Struct(record) | Nominal::Concept { record, .. } => record.module,
-        }
-    }
-
     /// The inductive family's entry, where the declaration is one.
     pub fn inductive(&self) -> Option<&InductDecl<T>> {
         match self {
@@ -850,8 +842,6 @@ pub struct Definition<T = Term> {
     pub name: Global,
     pub kind: DefinitionKind,
     pub universe_context: UniverseContext,
-    /// This definition's declaring module — `name`'s qualifier prefix, precomputed once by `into_core` (before `name` was flattened) rather than re-derived from it later. Stamped into `Context::island` per item by `elaborate_definitions_suffix` for the representation-privacy checks, which test subtree containment against it rather than equality; the same value `InductDecl::module` and `StructDecl::module` carry for type declarations. Islands are surface-elaboration state: erasure re-derives types with privacy suppressed and never stamps them.
-    pub island: Qualifier,
     /// Whether this definition is a proof a declaration wrote: one introduced as [`DefinitionKind::Authored`] whose type is a proposition, or a function into one. Its body is then read by its own check and by nothing after it: a judgment that asks what the name unfolds to is answered with nothing, in both checkers, so the name stands for a constant of its type. No judgment reads a proof's value, which is what a binder's mark rests on too ([`Scope::binds_proof`](super::Scope::binds_proof)), so a body withheld refuses nothing a body unfolded would admit, and what a later declaration reads of this one is its type.
     ///
     /// Stated by each checker of its own run, as the definition's item is published, with its binders' marks, and `false` until then: `curios-elab` states it for the module it elaborates, and the certifier states it again by its own reading, reading none a module arrives with, in the module it hands back, which is the one a unit stores. A constructor of a proposition is the compiler's own term and stays what it unfolds to.
@@ -870,8 +860,6 @@ pub struct Made<T = Term> {
     pub name: Global,
     pub made: MadeKind,
     pub universe_context: UniverseContext,
-    /// The module its maker sits in, which it shares.
-    pub island: Qualifier,
     /// The sort its value inhabits where it takes nothing and its type is a sort ([`Definition::value_sort`]): a former's of a declaration with no parameter, which is the declaration's result sort.
     pub value_sort: Option<T>,
     pub type_: T,
@@ -892,7 +880,7 @@ impl<T: Build> Made<T> {
     /// The former of the nominal declaration `name` whose entry is `nominal`, spelled from the entry ([`former_spelling`]): declared at its parameters, then for a family its indices, ending in its sort, and unfolding to the nominal type over them at the declaration's own levels; where it takes nothing, its value inhabits the declaration's result sort.
     ///
     /// **The one spelling of a former from an entry.** A former says nothing its entry does not: an item holds the entry alone, and every reader of the former's name reads what this makes of it.
-    pub fn former(name: Global, island: Qualifier, nominal: &Nominal<T>) -> Self {
+    pub fn former(name: Global, nominal: &Nominal<T>) -> Self {
         let (universe_context, arity, result_sort) = match nominal {
             Nominal::Inductive(declaration) => (
                 declaration.universe_context(),
@@ -912,7 +900,6 @@ impl<T: Build> Made<T> {
             name,
             made: MadeKind::Former(nominal.declared()),
             universe_context: universe_context.clone(),
-            island,
             value_sort,
             type_,
             body,
@@ -920,15 +907,11 @@ impl<T: Build> Made<T> {
     }
 
     /// The value constructors of the family `owner` whose entry is `declaration`, one to a case in declaration order, each made by [`Made::constructor`].
-    pub fn constructors(
-        owner: Qualifier,
-        island: Qualifier,
-        declaration: &InductDecl<T>,
-    ) -> Vec<Self> {
+    pub fn constructors(owner: Qualifier, declaration: &InductDecl<T>) -> Vec<Self> {
         declaration
             .constructors()
             .iter()
-            .map(|(tag, case)| Self::constructor(owner, island, declaration, tag, case))
+            .map(|(tag, case)| Self::constructor(owner, declaration, tag, case))
             .collect()
     }
 
@@ -937,7 +920,6 @@ impl<T: Build> Made<T> {
     /// **The one spelling of a constructor from its family's entry.** A constructor says nothing its family's entry does not, so a family's declaration states its constructors: elaboration makes each one by this, from the entry as elaborated, and a reader of Curios/Core makes it by this too. It makes one case alone, so a reader of one constructor pays for that case and never for every case its family has, as a declaration is read a fact at a time.
     pub fn constructor(
         owner: Qualifier,
-        island: Qualifier,
         declaration: &InductDecl<T>,
         tag: &Atom,
         case: &InductParam<T>,
@@ -966,7 +948,6 @@ impl<T: Build> Made<T> {
                 tag: tag.clone(),
             },
             universe_context: declaration.universe_context().clone(),
-            island,
             value_sort: None,
             type_: T::from(Subterm::FuncType(FuncType {
                 telescope: Telescope::build_marked(binders.clone(), type_).with_proofs(&proofs),
@@ -1021,7 +1002,6 @@ pub struct ParameterField {
 pub struct RecDefinition {
     pub name: Global,
     pub kind: DefinitionKind,
-    pub island: Qualifier,
     /// Per member, as [`Definition::proof`] is: a group may hold a lemma beside the function it is about, and the function still unfolds.
     pub proof: bool,
 }
@@ -1088,7 +1068,6 @@ impl<T: Shaped> RecItem<T> {
             .map(|(_, definition)| RecDefinition {
                 name: definition.name,
                 kind: definition.kind,
-                island: definition.island,
                 proof: definition.proof,
             })
             .collect();
@@ -1111,20 +1090,12 @@ impl<T: Shaped> RecItem<T> {
                 name: definition.name,
                 kind: definition.kind.clone(),
                 universe_context: self.universe_context.clone(),
-                island: definition.island,
                 proof: definition.proof,
                 value_sort: None,
                 type_: member.type_.open(&name_refs),
                 body: member.body.open(&name_refs),
             })
             .collect()
-    }
-
-    pub fn island(&self) -> Qualifier {
-        self.definitions
-            .first()
-            .map(|definition| definition.island)
-            .unwrap_or_default()
     }
 }
 
@@ -1265,13 +1236,7 @@ impl<T: Build> Definition<T> {
     /// The definition a `test` declares under `name` with `value` its body: run where it is selected, so a function of nothing answering `value`, at the test family `family`'s type over the unit type at the least instance its entry `declaration` takes, `() -> Test({})`.
     ///
     /// **The one spelling of a test's definition.** Elaboration closes a test's type at that instance, every level the unit type sets at its least and every sort a type, and a reader of Curios/Core makes a `test` form's definition so.
-    pub fn test(
-        name: Global,
-        island: Qualifier,
-        value: T,
-        family: Global,
-        declaration: &InductDecl,
-    ) -> Self {
+    pub fn test(name: Global, value: T, family: Global, declaration: &InductDecl) -> Self {
         let context = declaration.universe_context();
         let universes = Universes {
             levels: vec![Level::zero(); context.parameter_count],
@@ -1284,7 +1249,6 @@ impl<T: Build> Definition<T> {
             name,
             kind: DefinitionKind::Test,
             universe_context: UniverseContext::empty(),
-            island,
             proof: false,
             value_sort: None,
             type_: T::func_type_marked(none.clone(), tested),
@@ -1307,12 +1271,7 @@ impl Definition {
     /// The definition a `foreign` row declares under `name`, made from the row: a function of its wire parameters, each explicit and hintless, ahead of which a row that does not return takes the type it yields, hidden, at a level of the definition's own; answering the row's call over them, at the type the row produces ([`foreign_produced`]).
     ///
     /// **The one spelling of a foreign row's definition.** The lowering writes a `foreign` declaration's definition so, and a reader of Curios/Core makes it so from the row a `foreign` form states.
-    pub fn foreign(
-        name: Global,
-        island: Qualifier,
-        function: Arc<ForeignFunction>,
-        syntax: &SyntaxRegistry,
-    ) -> Self {
+    pub fn foreign(name: Global, function: Arc<ForeignFunction>, syntax: &SyntaxRegistry) -> Self {
         let yields = function.diverges();
         let universe_context = UniverseContext {
             parameter_count: usize::from(yields),
@@ -1347,7 +1306,6 @@ impl Definition {
             name,
             kind: DefinitionKind::Authored,
             universe_context,
-            island,
             proof: false,
             value_sort: None,
             type_: Term::func_type_marked(telescope.clone(), produced),
@@ -1385,7 +1343,7 @@ pub enum Item<T = Term> {
     Nominal(Nominals<T>),
 }
 
-/// A nominal declaration as an item holds it: each name it declares a former under, with that name's entry, in declaration order — one for a lone declaration, several for a group, of one kind. It holds nothing else: its formers and their constructors are made of the entries where they are read ([`Made`]), its island is its entries' module, and its scheme the one its entries share, as a group's members share theirs. Why is the crate `README.md`'s "A nominal declaration is held as its entries".
+/// A nominal declaration as an item holds it: each name it declares a former under, with that name's entry, in declaration order — one for a lone declaration, several for a group, of one kind. It holds nothing else: its formers and their constructors are made of the entries where they are read ([`Made`]), and its scheme is the one its entries share, as a group's members share theirs. Why is the crate `README.md`'s "A nominal declaration is held as its entries".
 #[derive(Debug, Clone, PartialEq)]
 #[curios_archive::archived]
 pub struct Nominals<T = Term> {
@@ -1396,11 +1354,6 @@ impl<T: Shaped> Nominals<T> {
     /// Each name the declaration declares a former under, with its entry, in declaration order.
     pub fn entries(&self) -> &[(Global, Rc<Nominal<T>>)] {
         &self.entries
-    }
-
-    /// The module the declaration sits in: its entries'.
-    pub fn island(&self) -> Qualifier {
-        self.entries[0].1.module()
     }
 
     /// The scheme the declaration is generalized under, which its entries share.
@@ -1510,19 +1463,19 @@ impl<T: Shaped> Item<T> {
     ///
     /// An authored declaration is named by its path. A witness has no authored path — that is the point of `satisfy` — so it is named by the module it was declared in, which is the coordinate a reader can actually act on.
     pub fn describe(&self) -> String {
-        let described = |name: &Global, island: Qualifier| match name.qualifier() {
-            Some(path) => path.join(),
-            None => match island.is_root() {
+        let described = |name: &Global| match name {
+            Global::Authored(path) => path.join(),
+            Global::Witness(id) => match id.module().is_root() {
                 true => "the witness in the entry module".to_string(),
-                false => format!("the witness in '{}'", island.join()),
+                false => format!("the witness in '{}'", id.module().join()),
             },
         };
         match self {
-            Item::Let(definition) => described(&definition.name, definition.island),
+            Item::Let(definition) => described(&definition.name),
             Item::Rec(rec) => rec
                 .exports()
                 .iter()
-                .map(|member| described(&member.name, member.island))
+                .map(|member| described(&member.name))
                 .collect::<Vec<_>>()
                 .join(", "),
             Item::Nominal(nominals) => nominals
@@ -1587,17 +1540,16 @@ impl<T: Shaped> Item<T> {
         own.into_iter().chain(constructors).collect()
     }
 
-    /// Each family this item declares: the path its former is named by, the module it sits in, and its entry.
-    fn families(&self) -> Vec<(Qualifier, Qualifier, &InductDecl<T>)> {
+    /// Each family this item declares: the path its former is named by, and its entry.
+    fn families(&self) -> Vec<(Qualifier, &InductDecl<T>)> {
         let Item::Nominal(nominals) = self else {
             return Vec::new();
         };
-        let island = nominals.island();
         nominals
             .entries()
             .iter()
             .filter_map(|(name, entry)| match name {
-                Global::Authored(owner) => Some((*owner, island, entry.inductive()?)),
+                Global::Authored(owner) => Some((*owner, entry.inductive()?)),
                 Global::Witness(_) => None,
             })
             .collect()
@@ -1607,7 +1559,7 @@ impl<T: Shaped> Item<T> {
     fn constructor_names(&self) -> Vec<Global> {
         self.families()
             .into_iter()
-            .flat_map(|(owner, _, declaration)| {
+            .flat_map(|(owner, declaration)| {
                 declaration
                     .constructors()
                     .iter()
@@ -1622,7 +1574,7 @@ impl<T: Build> Item<T> {
     pub fn constructors(&self) -> Vec<Made<T>> {
         self.families()
             .into_iter()
-            .flat_map(|(owner, island, declaration)| Made::constructors(owner, island, declaration))
+            .flat_map(|(owner, declaration)| Made::constructors(owner, declaration))
             .collect()
     }
 
@@ -1631,11 +1583,10 @@ impl<T: Build> Item<T> {
         let Item::Nominal(nominals) = self else {
             return Vec::new();
         };
-        let island = nominals.island();
         nominals
             .entries()
             .iter()
-            .map(|(name, entry)| Made::former(*name, island, entry))
+            .map(|(name, entry)| Made::former(*name, entry))
             .collect()
     }
 
@@ -1644,7 +1595,7 @@ impl<T: Build> Item<T> {
         if let Item::Nominal(nominals) = self
             && let Some((_, entry)) = nominals.entries().iter().find(|(held, _)| held == name)
         {
-            return Some(Made::former(*name, nominals.island(), entry));
+            return Some(Made::former(*name, entry));
         }
         self.constructor(name)
     }
@@ -1655,14 +1606,14 @@ impl<T: Build> Item<T> {
             return None;
         };
         let owner = path.without_last();
-        let (_, island, declaration) = self
+        let (_, declaration) = self
             .families()
             .into_iter()
-            .find(|(family, _, _)| *family == owner)?;
+            .find(|(family, _)| *family == owner)?;
         let tag = Atom::from(path.last());
         let case = declaration.constructor(&tag)?;
 
-        Some(Made::constructor(owner, island, declaration, &tag, case))
+        Some(Made::constructor(owner, declaration, &tag, case))
     }
 
     /// The entries this item holds, each under the name that declares it, in declaration order: none for an item of definitions.
@@ -1711,7 +1662,6 @@ impl<T: Build> Item<T> {
                 name: definition.name,
                 kind: definition.kind.clone(),
                 universe_context: definition.universe_context.clone(),
-                island: definition.island,
                 proof: definition.proof,
                 value_sort: definition
                     .value_sort
@@ -1727,7 +1677,6 @@ impl<T: Build> Item<T> {
                     .map(|member| RecDefinition {
                         name: member.name,
                         kind: member.kind.clone(),
-                        island: member.island,
                         proof: member.proof,
                     })
                     .collect(),
@@ -1955,19 +1904,6 @@ impl<T: Build> Definitions<T> {
             plicities: Rc::new(plicities),
             members: Rc::new(members),
         }
-    }
-
-    /// The module the definition `name` names sits in ([`Definition::island`]), where `places` holds it: the one item is read.
-    pub fn island_of(&self, places: &Places, name: &Global) -> Option<Qualifier> {
-        let place = places.place(name)?;
-
-        let item = &self.items[place.item()];
-
-        item.definitions()
-            .into_iter()
-            .find(|definition| definition.name == *name)
-            .map(|definition| definition.island)
-            .or_else(|| item.made(name).map(|made| made.island))
     }
 
     /// What this unit's structures and constructors are written by ([`Members`]): each structure's fields under their marks and labels, a concept's record among them, and the marks each constructor is called by.

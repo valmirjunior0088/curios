@@ -4,7 +4,7 @@ use {
     crate::{Answered, Context, Question},
     curios_common::Qualifier,
     curios_core::{Consumption, Cost, Global, ReduceError, Trace},
-    curios_surface::Minted,
+    curios_surface::{Minted, island_as_named},
     std::rc::Rc,
 };
 
@@ -58,6 +58,32 @@ impl<'s> Context<'s> {
     /// The module whose item is currently being elaborated (the qualifier prefix of its name; empty for the root), or `None` when no surface item is being elaborated — which suppresses the representation-privacy checks (see the field's invariant).
     pub(crate) fn island(&self) -> Option<&Qualifier> {
         self.underway.posture.island()
+    }
+
+    /// The module `name` is declared in, its island: what the unit's lowering recorded of a name of its own ([`Minted::island`]), what the unit in scope that declares it recorded of it, and where the name itself stands for one no lowering recorded ([`island_as_named`]). Asked of another declaration it is a read of what that declaration is ([`Question::Kind`]), which states where it stands.
+    pub(crate) fn island_of(&self, name: &Global) -> Qualifier {
+        self.asks(name, Question::Kind);
+        match self.underway.minted.shared(name) {
+            Some(mints) => mints.island,
+            None => self
+                .typing
+                .program
+                .island_in_scope(name)
+                .unwrap_or_else(|| island_as_named(name)),
+        }
+    }
+
+    /// The module `name`, which the unit being elaborated declares, is declared in: what [`Context::island_of`] answers, with nothing asked. Where a declaration stands is its own to know, and the walk reads it of a declaration it is about to elaborate.
+    pub(crate) fn own_island(&self, name: &Global) -> Qualifier {
+        self.underway.minted.island(name)
+    }
+
+    /// Whether the representation of the nominal declaration `name` is closed to the declaration under way: private, `rep_public` being whether it is exported, and declared in a module the declaration under way does not stand within. A private representation is its module's and that module's submodules'. Never closed to a judgment that stands nowhere, which re-derives what elaboration already admitted ([`Context::with_suppressed_privacy`]).
+    pub(crate) fn closed_representation(&self, name: &Global, rep_public: bool) -> bool {
+        !rep_public
+            && self
+                .island()
+                .is_some_and(|island| !island.is_within(&self.island_of(name)))
     }
 
     /// Set the current module before elaborating an item (see `elaborate_definitions_suffix`).

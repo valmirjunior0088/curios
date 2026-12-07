@@ -4,7 +4,7 @@ use {
     crate::convert::test_support::*,
     crate::*,
     curios_analysis::{By, test_support::*},
-    curios_common::{Plicity, Qualifier},
+    curios_common::Plicity,
     curios_core::{
         Atom, Build, Definition, DefinitionKind, Free, InductDecl, Level, Telescope, Term,
         UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam, UniverseRole,
@@ -51,7 +51,6 @@ fn declare_held(context: &mut Context) {
                 .try_into()
                 .unwrap(),
                 Term::type_at(level()),
-                Qualifier::empty(),
                 true,
             ),
         )
@@ -75,7 +74,6 @@ fn define_pick(context: &mut Context, variance: Variance) {
             quality_count: 0,
             constraints: Vec::new(),
         },
-        island: Qualifier::empty(),
         proof: false,
         value_sort: None,
         type_: Term::func_type([(carrier, sort.clone())], nat_type()),
@@ -448,7 +446,6 @@ fn define_records(context: &mut Context) {
             name: nominal(name),
             kind: DefinitionKind::Authored,
             universe_context: scheme.clone(),
-            island: Qualifier::empty(),
             proof: false,
             value_sort: None,
             type_,

@@ -235,7 +235,6 @@ fn a_witness_whose_bound_waits_is_declined_inside_an_oracle_and_parks_outside_it
                 universe_context: UniverseContext::default(),
                 arity: Telescope::build([(parameter, Term::type_ground())], Telescope::done(())),
                 result_sort: Term::type_ground(),
-                module: Qualifier::default(),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),

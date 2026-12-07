@@ -7,15 +7,14 @@
 use {
     super::{
         Fields, LabelRead, OpenedEntry, ReadError, Reader, Refusal, TelescopeEntry, core_read,
-        malformed, parameter_entry, proving_telescope, telescope_read, value_list, value_module,
-        value_word,
+        malformed, parameter_entry, proving_telescope, telescope_read, value_list, value_word,
     },
     crate::{
         CasePayloadParam, CoreHead, CoreText, DecoratorField, Frame, FuncTypeParam, Printable,
         Rendered, Shown, Slot, TopCase, TopConcept, TopInduct, TopStruct, WordAt, member_binder,
         sub,
     },
-    curios_common::{Plicity, Qualifier},
+    curios_common::Plicity,
     curios_core::{
         Atom, Bound, Constructors, Cursor, Free, Global, InductDecl, InductParam, Label, Polarity,
         StructDecl, Telescope, Term, UniverseContext, Variance,
@@ -320,16 +319,12 @@ pub fn record_declared<T: Printable, D: Rendered>(
     }
 }
 
-/// The parts of an entry its decorator sets, each in place over its template: the module its representation belongs to, and the polarities and the variances its elaboration filed — what the writer's `entry_fields` writes of an entry beside its form.
+/// The parts of an entry its decorator sets, each in place over its template: the polarities and the variances its elaboration filed — what the writer's `entry_fields` writes of an entry beside its form.
 pub fn entry_fields_read(
     fields: &mut Fields<'_>,
-    module: &mut Qualifier,
     polarities: &mut Vec<Polarity>,
     variances: &mut Vec<Variance>,
 ) -> Result<(), ReadError> {
-    if let Some(value) = fields.take("module") {
-        *module = value_module(value)?;
-    }
     if let Some(value) = fields.take("polarities") {
         *polarities = value_list(value)?
             .iter()
@@ -362,17 +357,9 @@ pub fn entry_fields_read(
     Ok(())
 }
 
-/// The module a declaration's representation belongs to where its decorator states none: its name's parent.
-fn parent(name: &Global) -> Qualifier {
-    name.qualifier()
-        .map(Qualifier::without_last)
-        .unwrap_or_default()
-}
-
 /// A family's entry from its form: its parameters by their words, its indices and the sort it lands in, then each case, which reads the parameters by the head's words and not the indices.
 pub fn family_entry_read(
     family: &TopInduct<CoreText>,
-    name: &Global,
     scheme: &UniverseContext,
     fields: &mut Fields<'_>,
     reader: &mut Reader<'_>,
@@ -417,20 +404,14 @@ pub fn family_entry_read(
         )
     })?;
     let result_sort = core_read(&family.result_sort, reader)?;
-    let mut module = parent(name);
     let (mut polarities, mut variances) = (Vec::new(), Vec::new());
-    entry_fields_read(fields, &mut module, &mut polarities, &mut variances)?;
+    entry_fields_read(fields, &mut polarities, &mut variances)?;
 
-    Ok(InductDecl::new(
-        scheme.clone(),
-        arity,
-        cases,
-        result_sort,
-        module,
-        family.rep_pub,
+    Ok(
+        InductDecl::new(scheme.clone(), arity, cases, result_sort, family.rep_pub)
+            .with_polarities(polarities)
+            .with_variances(variances),
     )
-    .with_polarities(polarities)
-    .with_variances(variances))
 }
 
 /// A case: its payload by its own words, over its family's parameters, which it reads by the head's words, then its targets.
@@ -479,7 +460,6 @@ fn case_read(
 /// A record's entry from a structure's form: its parameters by their words, the sort it lands in, and its fields, each plain or under `@` and by its label where it has one.
 pub fn record_entry_read(
     record: &TopStruct<CoreText>,
-    name: &Global,
     scheme: &UniverseContext,
     fields: &mut Fields<'_>,
     reader: &mut Reader<'_>,
@@ -498,7 +478,7 @@ pub fn record_entry_read(
         .collect::<Result<Vec<_>, _>>()?;
 
     let mut entry = entry_with_fields(&record.params, &record.result_sort, &members, reader)?;
-    entry_template(&mut entry, record.rep_pub, name, scheme, fields)?;
+    entry_template(&mut entry, record.rep_pub, scheme, fields)?;
 
     Ok(entry)
 }
@@ -506,7 +486,6 @@ pub fn record_entry_read(
 /// A record's entry from a concept's form: its fields, each method by its label and each superclass edge under `use` with no word.
 pub fn concept_entry_read(
     concept: &TopConcept<CoreText>,
-    name: &Global,
     scheme: &UniverseContext,
     fields: &mut Fields<'_>,
     reader: &mut Reader<'_>,
@@ -524,28 +503,21 @@ pub fn concept_entry_read(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let mut record = entry_with_fields(&concept.params, &concept.result_sort, &members, reader)?;
-    entry_template(&mut record, concept.rep_pub, name, scheme, fields)?;
+    entry_template(&mut record, concept.rep_pub, scheme, fields)?;
 
     Ok(record)
 }
 
-/// A record's entry at its template — its representation's visibility as the form writes it, its name's parent as its module, no polarities or variances, the scheme its form states — then each part its decorator sets.
+/// A record's entry at its template — its representation's visibility as the form writes it, no polarities or variances, the scheme its form states — then each part its decorator sets.
 fn entry_template(
     record: &mut StructDecl,
     rep_public: bool,
-    name: &Global,
     scheme: &UniverseContext,
     fields: &mut Fields<'_>,
 ) -> Result<(), ReadError> {
     record.rep_public = rep_public;
-    record.module = parent(name);
     record.universe_context = scheme.clone();
-    entry_fields_read(
-        fields,
-        &mut record.module,
-        &mut record.polarities,
-        &mut record.variances,
-    )
+    entry_fields_read(fields, &mut record.polarities, &mut record.variances)
 }
 
 /// A record's entry as its form spells it: its parameters, its fields under them, and the sort it lands in, every other part empty for [`entry_template`] to set.
@@ -568,7 +540,6 @@ fn entry_with_fields(
         universe_context: UniverseContext::empty(),
         arity: proving_telescope(Telescope::build_marked(read, fields_read), &params),
         result_sort: core_read(result_sort, reader)?,
-        module: Qualifier::empty(),
         rep_public: false,
         polarities: Vec::new(),
         variances: Vec::new(),

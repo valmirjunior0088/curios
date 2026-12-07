@@ -20,14 +20,14 @@ use {
         withhold,
     },
     crate::{
-        Answered, Classified, Concluded, Context, Error, Established, Foreign, GoalSite, HeldTrace,
-        Made, Parts, Question, Read, Readers, Same, TraceRecord, Traces, Walked, bytes_of,
-        concepts_alike, declaration_input, entries_alike, found, inducts_alike, item_part_digest,
-        items_of, lowered_digest, part_digest, structs_alike,
+        Answered, Classified, Compared, Concluded, Context, Error, Established, Foreign, GoalSite,
+        HeldTrace, Made, Parts, Question, Read, Readers, Same, TraceRecord, Traces, Walked,
+        bytes_of, concepts_alike, declaration_input, entries_alike, found, inducts_alike,
+        item_part_digest, items_of, lowered_digest, part_digest, structs_alike,
     },
     curios_common::{Candidates, Facet, recurse},
     curios_core::{Declarations, Definitions, Global, Item, Nominal, Places, Trace},
-    curios_surface::Lowered,
+    curios_surface::{Lowered, Minted},
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashMap},
@@ -64,6 +64,8 @@ pub struct Over<'a> {
     pub baseline: &'a Definitions,
     pub places: &'a Places,
     pub traces: &'a Traces,
+    /// What the baseline's lowering recorded of each of its declarations: the module each is declared in.
+    pub minted: &'a Minted,
     /// The names whose lowered item is not the baseline's own: new to the unit, or lowered again (`PreparedText::lowered_anew`).
     pub relowered: &'a BTreeSet<Global>,
     /// The names the baseline declared and the new text's lowering does not (`PreparedText::dropped`).
@@ -1116,8 +1118,16 @@ impl<'a> Demand<'a> {
             let entry = held.nominal(&name);
             let unclassified = Classified::default();
             let same = Same::of(
-                (made, &context.classified(&name)),
-                (held, over.traces.classified(&name).unwrap_or(&unclassified)),
+                Compared {
+                    item: made,
+                    classified: &context.classified(&name),
+                    island: context.own_island(&name),
+                },
+                Compared {
+                    item: held,
+                    classified: over.traces.classified(&name).unwrap_or(&unclassified),
+                    island: over.minted.island(&name),
+                },
                 member,
             )
             .keying(
@@ -1281,12 +1291,19 @@ impl<'a> Demand<'a> {
                         over.baseline,
                         over.places,
                         |name| over.traces.classified(name),
+                        |name| over.minted.island(name),
                         question,
                     ),
                     false => {
                         let item = context.carrying(self.survivors.item(subject)?.clone());
                         let place = item.placed_alone(subject)?;
-                        item_part_digest(&item, place, &context.classified(subject), question)
+                        item_part_digest(
+                            &item,
+                            place,
+                            &context.classified(subject),
+                            context.own_island(subject),
+                            question,
+                        )
                     }
                 }
             }

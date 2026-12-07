@@ -95,7 +95,6 @@ fn item(name: &str) -> Item {
         name: Global::Authored(Qualifier::from([name])),
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),
-        island: Qualifier::empty(),
         proof: false,
         value_sort: None,
         type_: Term::type_ground(),

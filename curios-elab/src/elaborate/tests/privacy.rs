@@ -5,7 +5,8 @@ use {
     crate::*,
     curios_common::Qualifier,
     curios_core::{Atom, Build, Free, InductDecl, Term},
-    curios_surface::{Lowered, embed},
+    curios_surface::{Lowered, Minted, Mints, embed},
+    std::rc::Rc,
 };
 
 // Only the witness lowering mints a `Derive`, always in checked position against a concept application; met in inference, or checked against anything else, the transient has nothing to derive from and refuses rather than passing through.
@@ -35,10 +36,19 @@ fn make_opt_opaque(context: &mut Context) {
         opt.arity().clone(),
         opt.constructors().clone(),
         opt.result_sort().clone(),
-        Qualifier::from(["Owner"]),
         false,
     );
     context.update_induct(&nominal("Opt"), opaque);
+    // Its declaration is written in `Owner`, as its lowering records it.
+    let mut minted = Minted::default();
+    minted.declare(
+        &Rc::new(Mints {
+            island: Qualifier::from(["Owner"]),
+            ..Mints::default()
+        }),
+        [nominal("Opt")],
+    );
+    context.seed(&Rc::new(minted));
 }
 
 #[test]

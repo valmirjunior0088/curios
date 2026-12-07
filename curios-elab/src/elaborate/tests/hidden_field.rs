@@ -3,7 +3,7 @@
 use {
     crate::elaborate::test_support::*,
     crate::*,
-    curios_common::{Plicity, Qualifier},
+    curios_common::Plicity,
     curios_core::{
         Build, Free, Struct, StructDecl, StructType, Subterm, Telescope, Term, UniverseContext,
         Universes,
@@ -28,7 +28,6 @@ fn register_marked(context: &mut Context) -> Term {
                     (),
                 )),
                 result_sort: Term::type_ground(),
-                module: Qualifier::empty(),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),

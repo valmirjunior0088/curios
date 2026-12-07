@@ -18,9 +18,9 @@ use {
     },
     curios_surface::{
         DisplayNames, FaithfulUniverse, Hiding, Islands, Lowered, Minted, ReaderNames,
-        ReaderPosition, Rename, Spellable, Spelled, Spelling, build_rename, embed,
+        ReaderPosition, Rename, Spellable, Spelled, Spelling, build_rename, embed, island_as_named,
     },
-    std::{cell::OnceCell, collections::BTreeMap, fmt, rc::Rc},
+    std::{cell::OnceCell, fmt, rc::Rc},
 };
 
 /// A term a report shows: the term as elaboration holds it, and what it is written as where the report's reader stands, once the report is settled (`Error::settled`). A report that is not settled shows the term as it is held.
@@ -1300,7 +1300,7 @@ pub enum Error {
     DuplicateWitness {
         concept: Global,
         key: WitnessKey,
-        /// The two declaring modules. Witnesses are anonymous, so the module is the coordinate that locates them for a reader — carried from each declaration's `island` rather than recovered by splitting the compiler-minted name.
+        /// The two declaring modules. Witnesses are anonymous, so the module is the coordinate that locates them for a reader — carried from what each declaration's lowering recorded (`curios_surface::Mints::island`) rather than recovered by splitting the compiler-minted name.
         first: Qualifier,
         second: Qualifier,
         /// The witness that stood at the key first: what the report notes beside the one it refuses.
@@ -3184,26 +3184,12 @@ impl<T: Build + 'static> Reading<'_, T> {
             return spelling;
         };
 
-        // A report's reader stands in one of this unit's definitions, and resolution reads that definition's module: read of the one item where the unit keeps where each name is, and of every item otherwise.
-        let islands: Islands = match self.kept {
-            Some((_, places)) => {
-                let definitions = Definitions {
-                    items: self.definitions.items.clone(),
-                };
-                let places = places.clone();
-                Box::new(move |name| definitions.island_of(&places, name))
-            }
-            None => {
-                let islands = self
-                    .definitions
-                    .items
-                    .iter()
-                    .flat_map(Item::definitions)
-                    .map(|definition| (definition.name, definition.island))
-                    .collect::<BTreeMap<_, _>>();
-                Box::new(move |name| islands.get(name).copied())
-            }
-        };
+        // A report's reader stands in one of this unit's definitions, and resolution reads that definition's module: what the unit's lowering recorded of it, or where its name stands for a unit no lowering wrote.
+        let minted = self.minted.cloned();
+        let islands: Islands = Box::new(move |name| match &minted {
+            Some(minted) => minted.island(name),
+            None => island_as_named(name),
+        });
 
         spelling.with_reader_names(Rc::new(ReaderNames::new(Rc::clone(spellings), islands)))
     }

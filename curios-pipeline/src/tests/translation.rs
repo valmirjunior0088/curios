@@ -23,12 +23,7 @@ fn shown(source: &str, name: &str) -> (String, String) {
         let units = predecessors
             .placed()
             .into_iter()
-            .chain([(
-                unit.core(),
-                unit.places(),
-                unit.mounts(),
-                unit.classifications(),
-            )])
+            .chain([unit.preceding()])
             .collect::<Vec<_>>();
         let established = Established::placed(&units);
         let lexicons = predecessors.lexicons();
@@ -43,7 +38,7 @@ fn shown(source: &str, name: &str) -> (String, String) {
             scope: &lexicons,
             syntax: &SYNTAX,
             spellings: Some(&spellings),
-            minted: None,
+            minted: unit.text().map(|text| &**text.minted()),
             anchors: &[],
         };
         let owner = Global::Authored(Qualifier::from(["lib", name]));

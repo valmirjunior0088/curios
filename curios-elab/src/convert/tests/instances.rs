@@ -3,7 +3,6 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_common::Qualifier,
     curios_core::{
         Build, Constructors, DefinitionKind, Free, InductDecl, Intrinsic, Level, Quality,
         QualityParam, Telescope, Term, UniverseConstraint, UniverseContext, UniverseParam,
@@ -101,7 +100,6 @@ fn declare_sorts(context: &mut Context) {
                 ),
                 Constructors::default(),
                 Term::prop_at(level()),
-                Qualifier::empty(),
                 true,
             ),
         )

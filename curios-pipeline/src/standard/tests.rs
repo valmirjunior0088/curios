@@ -430,7 +430,7 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
             scope: &lexicons,
             syntax: &SYNTAX,
             spellings: Some(&spellings),
-            minted: None,
+            minted: std.text().map(|text| &**text.minted()),
             anchors: &[],
         };
         // Made once: the library's own lexicon is what every reader of it is spelled by.
@@ -471,20 +471,7 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
                 })
         };
         // A term as a report raised in `owner` prints it, settled where its reader stands and read back as the tree it parses to: `None` where the translation declines it.
-        let established = Established::placed(&[
-            (
-                sys.core(),
-                sys.places(),
-                sys.mounts(),
-                sys.classifications(),
-            ),
-            (
-                std.core(),
-                std.places(),
-                std.mounts(),
-                std.classifications(),
-            ),
-        ]);
+        let established = Established::placed(&[sys.preceding(), std.preceding()]);
         let written = |term: &Term, owner: Global| {
             let term = &written_for_reader(&established, SYNTAX, term);
             let spelling = unplaced.clone().for_reader(ReaderPosition {

@@ -53,13 +53,6 @@
 #^^^ source.curios.core keyword.control.curios
 >#{
 #^^ source.curios.core meta.decorator.curios punctuation.definition.decorator.begin.curios
->    module = /,
-#^^^^ source.curios.core meta.decorator.curios
-#    ^^^^^^ source.curios.core meta.decorator.curios entity.other.attribute-name.curios
-#          ^ source.curios.core meta.decorator.curios
-#           ^ source.curios.core meta.decorator.curios keyword.operator.assignment.curios
-#            ^^ source.curios.core meta.decorator.curios
-#              ^ source.curios.core meta.decorator.curios punctuation.separator.curios
 >    universe_context = {
 #^^^^ source.curios.core meta.decorator.curios
 #    ^^^^^^^^^^^^^^^^ source.curios.core meta.decorator.curios entity.other.attribute-name.curios

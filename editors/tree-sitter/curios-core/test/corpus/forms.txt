@@ -69,7 +69,7 @@ end
 and induct /Box: pub Type
 | box(x: #{node = InductType} /Wit())
 end
-#{module = /, universe_context = {parameter_count = 1, constraints = [u + 1 <= w]}}
+#{universe_context = {parameter_count = 1, constraints = [u + 1 <= w]}}
 let /p : Prop =
     #{node = InductType}
     /Holds();
@@ -107,9 +107,6 @@ test /held => 1;
               (arguments)))))))
   (group
     (decorator
-      (decorator_field
-        (identifier)
-        (root))
       (decorator_field
         (identifier)
         (decorator_struct

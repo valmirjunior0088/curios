@@ -55,13 +55,7 @@ pub fn compile(out: &Path) -> Vec<PathBuf> {
         std_root,
         std_text,
         // Every root before this one is the compiler's own, of which no read is recorded.
-        &Established::placed(&[(
-            sys.core(),
-            sys.places(),
-            sys.mounts(),
-            sys.classifications(),
-        )])
-        .fixed(&[true]),
+        &Established::placed(&[sys.preceding()]).fixed(&[true]),
         &[&sys],
     );
 

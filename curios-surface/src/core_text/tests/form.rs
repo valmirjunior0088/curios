@@ -248,7 +248,6 @@ fn a_record_is_written_in_its_form() {
             Telescope::build([(fst, Term::free_var(&a)), (snd, Term::free_var(&b))], ()),
         ),
         result_sort: Term::type_ground(),
-        module: Qualifier::empty(),
         rep_public: true,
         polarities: Vec::new(),
         variances: Vec::new(),

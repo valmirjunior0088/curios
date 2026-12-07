@@ -4,12 +4,9 @@
 //!
 //! **A scope is read and never written.** Its units are finished, so an answer holds for as long as the context does, and no cache is held against one. What a context writes — the unit's own declarations, a refused one's undoing — is its own stores', above the scope.
 
-use {
-    curios_common::Qualifier,
-    curios_core::{
-        Applications, FuncType, Global, Obtains, ParameterField, RecGroup, Subterm, Term, Totality,
-        UniverseContext, Variance,
-    },
+use curios_core::{
+    Applications, FuncType, Global, Obtains, ParameterField, RecGroup, Subterm, Term, Totality,
+    UniverseContext, Variance,
 };
 
 /// One recursive group a unit in scope declares: the group, and the names its members are defined under in member order.
@@ -40,8 +37,6 @@ pub struct Defined<'a> {
     pub parameter_field: Option<ParameterField>,
     /// The sort its value inhabits, where its value is a type ([`curios_core::Definition::value_sort`]), and nothing where the definition is a proof — the mark withholds this with the body, and both are read through [`curios_core::Definition::published`].
     pub value_sort: Option<&'a Term>,
-    /// The module declaring it.
-    pub island: Qualifier,
 }
 
 impl<'a> Defined<'a> {

@@ -4,7 +4,7 @@ use {
     crate::convert::{convert_under, test_support::*},
     crate::*,
     curios_analysis::By,
-    curios_common::{Plicity, Qualifier},
+    curios_common::Plicity,
     curios_core::{
         Atom, Build, Constructors, InductDecl, Intrinsic, Level, MetavarId, Telescope, Term,
         UniverseContext,
@@ -111,7 +111,6 @@ fn a_goal_surrendered_under_a_binder_is_retried_under_it() {
                     Telescope::done(Telescope::done(())),
                     constructors,
                     sort,
-                    Qualifier::empty(),
                     true,
                 ),
             )

@@ -67,7 +67,6 @@ fn unit_of_entries(context: &mut Context) -> [Global; 4] {
                 Telescope::done(Telescope::done(())),
                 Constructors::default(),
                 Term::type_ground(),
-                Qualifier::default(),
                 true,
             ),
         )
@@ -79,7 +78,6 @@ fn unit_of_entries(context: &mut Context) -> [Global; 4] {
                 universe_context: UniverseContext::default(),
                 arity: Telescope::done(Telescope::done(())),
                 result_sort: Term::type_ground(),
-                module: Qualifier::default(),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),

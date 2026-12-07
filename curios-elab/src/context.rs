@@ -682,7 +682,6 @@ impl<'s> Context<'s> {
         let witnesses = match item {
             Item::Let(definition) => vec![(
                 definition.name,
-                definition.island,
                 definition.universe_context.clone(),
                 definition.type_.clone(),
             )],
@@ -693,7 +692,6 @@ impl<'s> Context<'s> {
                 .map(|(index, definition)| {
                     (
                         definition.name,
-                        definition.island,
                         rec.universe_context().clone(),
                         rec.group().member_type(index),
                     )
@@ -701,7 +699,7 @@ impl<'s> Context<'s> {
                 .collect(),
             Item::Nominal(_) => Vec::new(),
         };
-        for (name, module, universe_context, signature) in witnesses {
+        for (name, universe_context, signature) in witnesses {
             let Some((concept, key)) = name.witness_key() else {
                 continue;
             };
@@ -711,7 +709,7 @@ impl<'s> Context<'s> {
                 key,
                 Witness {
                     name,
-                    module,
+                    module: self.own_island(&name),
                     universe_context,
                     signature,
                 },

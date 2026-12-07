@@ -1942,11 +1942,7 @@ fn fields(
                 return Ok(Some(Vec::new()));
             };
             // `elaborate_proj`'s own rule: a proof the procedure writes reaches no field its author could not.
-            if !decl.rep_public
-                && context
-                    .island()
-                    .is_some_and(|island| !island.is_within(&decl.module))
-            {
+            if context.closed_representation(family, decl.rep_public) {
                 return Ok(Some(Vec::new()));
             }
             let arity = decl.universe_context.read_at(&decl.arity, universes)?;

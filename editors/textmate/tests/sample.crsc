@@ -6,7 +6,6 @@ and induct /Box: pub Type
 | box(x: #{node = InductType} /Wit())
 end
 #{
-    module = /,
     universe_context = {
         parameter_count = 1,
         constraints = [u + 1 <= w]}}

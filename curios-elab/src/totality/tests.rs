@@ -18,7 +18,6 @@ fn mentioning(path: &str, mentions: &str) -> Item {
         name: name(path),
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),
-        island: Qualifier::empty(),
         proof: false,
         value_sort: None,
         type_: Term::intrinsic(Intrinsic::NatType),

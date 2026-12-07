@@ -5,7 +5,7 @@ use {
         instantiate_qualities, instantiate_universes,
     },
     crate::{Build, Sharing},
-    curios_common::{Plicity, Qualifier},
+    curios_common::Plicity,
     std::{collections::HashMap, fmt, ops::Deref, sync::OnceLock},
 };
 
@@ -249,9 +249,7 @@ pub struct InductDecl<T = Term> {
     constructors: Constructors<T>,
     /// The declared result sort — `Type` or `Prop` — the codomain of the type-constructor's kind. A fully-applied `InductType { name, .. }` has this sort, which `Sort::of` reads to decide propositional irrelevance.
     result_sort: T,
-    /// The exact source module that owns construction and elimination rights. This is finer-grained than the mount that owns the declaration: nested modules under one mount do not share representation access.
-    module: Qualifier,
-    /// Whether construction and elimination are available outside `module`. This metadata is elaboration-only and does not affect erased layouts.
+    /// Whether construction and elimination are available outside the module the family is declared in, which is finer-grained than the mount that owns the declaration: nested modules under one mount do not share representation access. This metadata is elaboration-only and does not affect erased layouts.
     rep_public: bool,
     /// How this inductive uses each of its `params`, one entry per parameter in declaration order — the fact the elaborator's positivity composes through when a recursive occurrence travels via this type. The certifier composes through the vector its own walk filed ([`Certification::polarities`](super::Certification::polarities)), never this one. Computed by `curios-elab` as the declaration is published, once, and carried into the prelude archive so the standard library's are derived once per compiler build. Empty until then; read through [`Self::polarity`], never indexed directly.
     polarities: Vec<Polarity>,
@@ -280,11 +278,6 @@ impl<T: Shaped> InductDecl<T> {
         &self.result_sort
     }
 
-    /// The module whose representation the family is.
-    pub fn module(&self) -> Qualifier {
-        self.module
-    }
-
     /// Whether the family's representation is everyone's.
     pub fn rep_public(&self) -> bool {
         self.rep_public
@@ -302,7 +295,7 @@ impl<T: Shaped> InductDecl<T> {
 }
 
 impl<T: Build> InductDecl<T> {
-    /// The entry of a family over `arity`, whose cases are `constructors` and which lands in `result_sort` under `universe_context`, its representation `module`'s or, where `rep_public`, everyone's: neither of its vectors computed yet.
+    /// The entry of a family over `arity`, whose cases are `constructors` and which lands in `result_sort` under `universe_context`, its representation its module's or, where `rep_public`, everyone's: neither of its vectors computed yet.
     ///
     /// # Panics
     ///
@@ -312,7 +305,6 @@ impl<T: Build> InductDecl<T> {
         arity: Telescope<Telescope<(), T>, T>,
         constructors: Constructors<T>,
         result_sort: T,
-        module: Qualifier,
         rep_public: bool,
     ) -> Self {
         held_under(&constructors, arity.len());
@@ -322,7 +314,6 @@ impl<T: Build> InductDecl<T> {
             arity,
             constructors,
             result_sort,
-            module,
             rep_public,
             polarities: Vec::new(),
             variances: Vec::new(),
@@ -376,11 +367,6 @@ impl<T: Build> InductDecl<T> {
             result_sort,
             ..self
         }
-    }
-
-    /// This entry with its representation `module`'s.
-    pub fn with_module(self, module: Qualifier) -> Self {
-        Self { module, ..self }
     }
 
     /// This entry filing `polarities` as its polarity vector.
@@ -531,7 +517,6 @@ impl InductDecl {
             arity: &self.arity,
             constructors: &self.constructors,
             result_sort: &self.result_sort,
-            module: self.module,
             rep_public: self.rep_public,
             polarities: &self.polarities,
             variances: &self.variances,
@@ -576,7 +561,7 @@ impl InductDecl {
 }
 
 impl<'d> InductInstance<'d> {
-    /// The declaration as declared: what no universe instance changes — its module, its constructors' order, its counts, its vectors.
+    /// The declaration as declared: what no universe instance changes — its constructors' order, its counts, its vectors.
     pub fn declaration(&self) -> &'d InductDecl {
         self.declaration
     }
@@ -673,7 +658,6 @@ pub struct InductParts<'a> {
     pub arity: &'a Telescope<Telescope<()>>,
     pub constructors: &'a Constructors,
     pub result_sort: &'a Term,
-    pub module: Qualifier,
     pub rep_public: bool,
     pub polarities: &'a [Polarity],
     pub variances: &'a [Variance],

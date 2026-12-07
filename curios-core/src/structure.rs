@@ -8,7 +8,6 @@ use {
         open_field,
     },
     crate::Sharing,
-    curios_common::Qualifier,
 };
 
 /// One struct declaration's registry entry: the metadata a `struct` declaration produces alongside its type-former binding.
@@ -24,9 +23,7 @@ pub struct StructDecl<T = Term> {
     pub arity: Telescope<Telescope<(), T>, T>,
     /// The declared result sort — `Type` or `Prop` — the codomain of the type-former's kind. A fully-applied `StructType { name, .. }` has this sort, which `Sort::of` reads to decide propositional irrelevance.
     pub result_sort: T,
-    /// The declaring module's qualifier (e.g. `Foo/Bar`); the root module is the empty qualifier. Compared against the use-site module for the representation-privacy checks.
-    pub module: Qualifier,
-    /// The inner `pub`: whether the representation — construction and projection — is exported.
+    /// The inner `pub`: whether the representation — construction and projection — is exported past the module the record is declared in.
     pub rep_public: bool,
     /// How this struct uses each of its `params`, one entry per parameter in declaration order. See [`InductDecl::polarities`](super::InductDecl).
     pub polarities: Vec<Polarity>,
@@ -80,7 +77,6 @@ impl<T: Shaped> StructDecl<T> {
             universe_context: self.universe_context.clone(),
             arity: self.arity.traverse(visit),
             result_sort: self.result_sort.traverse(visit),
-            module: self.module,
             rep_public: self.rep_public,
             polarities: self.polarities.clone(),
             variances: self.variances.clone(),
@@ -121,7 +117,7 @@ pub struct StructInstance<'d> {
 }
 
 impl<'d> StructInstance<'d> {
-    /// The declaration as declared: what no universe instance changes — its module, its privacy, its counts, its vectors.
+    /// The declaration as declared: what no universe instance changes — its privacy, its counts, its vectors.
     pub fn declaration(&self) -> &'d StructDecl {
         self.declaration
     }

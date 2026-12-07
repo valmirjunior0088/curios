@@ -29,7 +29,6 @@ fn lowered_definitions(body: Term) -> Definitions {
                 name: Global::Authored(Qualifier::from(["held"])),
                 kind: DefinitionKind::Authored,
                 universe_context: UniverseContext::empty(),
-                island: Qualifier::empty(),
                 proof: false,
                 value_sort: None,
                 type_: nat(),

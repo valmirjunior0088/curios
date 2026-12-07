@@ -38,7 +38,6 @@ pub fn declare(certifier: &mut Certifier, path: &str, result_sort: Term) -> Glob
                 )
                 .unwrap(),
                 result_sort,
-                Qualifier::from([path]),
                 true,
             ),
         )
@@ -54,7 +53,6 @@ pub fn no_constructors(result_sort: Term) -> InductDecl {
         Telescope::done(Telescope::done(())),
         Constructors::default(),
         result_sort,
-        Qualifier::from(["T"]),
         true,
     )
 }
@@ -72,7 +70,6 @@ pub fn single_payload(payload_type: Term, result_sort: Term) -> InductDecl {
         )])
         .unwrap(),
         result_sort,
-        Qualifier::from(["T"]),
         true,
     )
 }

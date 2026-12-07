@@ -76,7 +76,6 @@ fn let_item(path: &str, type_: Term, body: Lowered) -> Item<Lowered> {
         name: nominal(path),
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),
-        island: Qualifier::empty(),
         proof: false,
         value_sort: None,
         type_: embed(&type_),
@@ -176,7 +175,6 @@ fn a_withheld_declaring_item_takes_its_registry_entry_out_of_the_module() {
         Telescope::Done(Box::new(Telescope::Done(Box::new(())))),
         Constructors::default(),
         Lowered::type_ground(),
-        Qualifier::empty(),
         true,
     );
     let definitions = definitions(vec![Item::Nominal(Nominals::new(vec![(

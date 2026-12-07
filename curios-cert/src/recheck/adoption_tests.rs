@@ -328,7 +328,7 @@ enum Varied {
 
 /// [`TWO_ENTRIES`]'s module, differing from the unvaried pair in what `varied` names.
 fn two_registry_entries(varied: Varied) -> Definitions {
-    let stamps = "#{module = /elsewhere, polarities = [Mixed]}\n";
+    let stamps = "#{polarities = [Mixed]}\n";
     let (family, record, public) = match varied {
         Varied::Stamps => (stamps, stamps, ""),
         Varied::Variance => ("#{variances = [Irrelevant]}\n", "", "pub "),
@@ -342,7 +342,7 @@ fn two_registry_entries(varied: Varied) -> Definitions {
     core_text_module(&fill!(TWO_ENTRIES, family, record, public, held))
 }
 
-/// A registry entry is the baseline's by what the certifier reads of it: its terms, and the variance vector it carries, which `accept` holds to the vector the walk computes. Elaboration's other stamps take no part — the polarity vector, in whose place a walk holds the one the certifier computed, the owning module and the representation's privacy — so an entry differing from the baseline's in those alone is the baseline's, and one differing in its variance vector or in a field's type is not.
+/// A registry entry is the baseline's by what the certifier reads of it: its terms, and the variance vector it carries, which `accept` holds to the vector the walk computes. Elaboration's other stamps take no part — the polarity vector, in whose place a walk holds the one the certifier computed, and the representation's privacy — so an entry differing from the baseline's in those alone is the baseline's, and one differing in its variance vector or in a field's type is not.
 ///
 /// Mutation-checked against each comparison: taken over the whole entry, the stamped pair is another declaration; with the variance vector left out, the family carrying another is the baseline's; and with the arity left out the record is the baseline's.
 #[test]

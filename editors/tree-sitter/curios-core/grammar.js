@@ -198,7 +198,6 @@ module.exports = grammar(curios, {
         seq(mark(), $._term),
         $.decorator_struct,
         $.value_list,
-        $.root,
         $.string,
         $.block_string,
         $.variant_value,
@@ -281,12 +280,11 @@ module.exports = grammar(curios, {
 
     _constraints: ($) => seq("[", commaList($.constraint), "]"),
 
-    // What a field holds and an intrinsic takes: a struct value, a list, the root module, a text, a variant holding fields, or a term.
+    // What a field holds and an intrinsic takes: a struct value, a list, a text, a variant holding fields, or a term.
     _value: ($) =>
       choice(
         $.decorator_struct,
         $.value_list,
-        $.root,
         $.string,
         $.block_string,
         $.variant_value,
@@ -294,9 +292,6 @@ module.exports = grammar(curios, {
       ),
 
     value_list: ($) => seq("[", commaList($._value), "]"),
-
-    // The root module, which a declaration's island or a nominal's module is where it stands at the top.
-    root: (_) => "/",
 
     // A struct-valued field's value: the fields of it that differ from its template's.
     decorator_struct: ($) => seq("{", commaList($.decorator_field), "}"),

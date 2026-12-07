@@ -9,6 +9,7 @@ use {
         borrow::Borrow,
         collections::{BTreeMap, HashMap},
         rc::Rc,
+        sync::LazyLock,
     },
 };
 
@@ -16,6 +17,8 @@ use {
 #[derive(Debug, Clone, Default, PartialEq)]
 #[curios_archive::archived]
 pub struct Mints {
+    /// The module the declaration is written in, its island: where a reader of the names it declares stands, and whom a private representation it declares is open to, which is every module within this one. The entry's is where the unit's lowering stood at its close, and no reader asks it: an entry declares no name, and its reader stands at the root. Held here because a name does not say it: a constructor is named under its family and a witness by no path, each written where its declaration is, and an elaborated item states none, so no stage after elaboration answers for one.
+    pub island: Qualifier,
     /// Binder identities. A lowered scope is closed before the elaborator sees it, so the ones that survive into a lowered term are the unbound names — each lowered to a free local that elaboration must report rather than find bound.
     pub binders: u64,
     /// Why each of those names resolved to nothing, by the binder it lowered to: what elaboration reports where it meets the binder ([`Unresolved`]). Held here, with the counter the binder was minted from, because a binder's index means something within its declaration alone: a table of the unit's would have two declarations answer for one another's names. Empty for every declaration of a unit that compiles.
@@ -92,23 +95,18 @@ pub struct Minted {
 }
 
 impl Minted {
-    /// What the declaration `name` was lowered from minted. A name no lowering recorded — a module built by hand — minted nothing.
+    /// What the declaration `name` was lowered from minted. A name no lowering recorded — a module built by hand — minted nothing, and its island is asked by [`Minted::island`], never read off this.
     pub fn of(&self, name: &Global) -> &Mints {
-        static NOTHING: Mints = Mints {
-            binders: 0,
-            unbound: BTreeMap::new(),
-            unread: Vec::new(),
-            written: Vec::new(),
-            untyped: Vec::new(),
-            hides: Vec::new(),
-            bare: Vec::new(),
-            named: Vec::new(),
-            modules: Vec::new(),
-            words: Vec::new(),
-            lints: Vec::new(),
-        };
+        static NOTHING: LazyLock<Mints> = LazyLock::new(Mints::default);
 
         self.from.get(name).map_or(&NOTHING, Rc::as_ref)
+    }
+
+    /// The module `name` is declared in: the one the declaration it was lowered from is written in ([`Mints::island`]), or, for a name no lowering recorded, where the name itself stands ([`island_as_named`]).
+    pub fn island(&self, name: &Global) -> Qualifier {
+        self.from
+            .get(name)
+            .map_or_else(|| island_as_named(name), |mints| mints.island)
     }
 
     /// The entry the declaration `name` was lowered from shares among its names, where a lowering recorded one.
@@ -165,6 +163,14 @@ impl Minted {
     /// Every name a lowering recorded, with what its declaration minted, in the names' order.
     pub fn each(&self) -> impl Iterator<Item = (&Global, &Mints)> {
         self.from.iter().map(|(name, mints)| (name, &**mints))
+    }
+}
+
+/// The island of a name no lowering recorded, in a module built by hand or read from Curios/Core, which states none: where the name itself stands, a witness in the module its identity names and any other name in its parent.
+pub fn island_as_named(name: &Global) -> Qualifier {
+    match name {
+        Global::Authored(path) => path.without_last(),
+        Global::Witness(id) => *id.module(),
     }
 }
 

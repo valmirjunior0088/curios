@@ -68,10 +68,6 @@
           "named": true
         },
         {
-          "type": "root",
-          "named": true
-        },
-        {
           "type": "sort",
           "named": true
         },
@@ -761,10 +757,6 @@
           },
           {
             "type": "projection",
-            "named": true
-          },
-          {
-            "type": "root",
             "named": true
           },
           {
@@ -3104,11 +3096,6 @@
     }
   },
   {
-    "type": "root",
-    "named": true,
-    "fields": {}
-  },
-  {
     "type": "sort",
     "named": true,
     "fields": {}
@@ -3794,10 +3781,6 @@
         },
         {
           "type": "projection",
-          "named": true
-        },
-        {
-          "type": "root",
           "named": true
         },
         {

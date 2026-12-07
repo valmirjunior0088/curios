@@ -609,7 +609,7 @@ induct /Tree(A: #{level = u} Type): pub #{level = u} Type
     #{node = InductType, universes = {levels = [u]}} /Tree(A))
 end
 
-#{node = Rec, universe_context = {parameter_count = 1}, kind = Witness, island = /}
+#{node = Rec, universe_context = {parameter_count = 1}, kind = Witness}
 let /witness~/Sized(/Tree): (
     @A: #{level = u} Type,
     use #{node = StructType, universes = {levels = [u]}} /Sized(A)) ->
@@ -705,7 +705,7 @@ concept /Walk(A: #{level = u} Type): #{level = u} Type {
     walk: (A, #NatType) -> #NatType,
 }
 
-#{node = Rec, kind = Witness, island = /}
+#{node = Rec, kind = Witness}
 let /witness~/Walk(/Chain):
     #{node = StructType, universes = {levels = [0]}}
     /Walk(#{node = InductType} /Chain()) =

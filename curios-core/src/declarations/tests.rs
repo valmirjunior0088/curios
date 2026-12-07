@@ -11,7 +11,6 @@ fn written(path: &[&str]) -> Item {
         name,
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),
-        island: Qualifier::empty(),
         proof: false,
         value_sort: None,
         type_: Term::type_ground(),
@@ -38,7 +37,6 @@ fn family(owner: &str, tags: &[&str]) -> Item {
         ),
         Constructors::try_from(tags.iter().map(case).collect::<Vec<_>>()).unwrap(),
         Term::type_ground(),
-        Qualifier::empty(),
         false,
     );
 

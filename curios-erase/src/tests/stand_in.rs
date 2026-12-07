@@ -5,7 +5,6 @@ use {
     crate::*,
     curios_analysis::test_support::*,
     curios_cert::{Globals, certify_definitions},
-    curios_common::Qualifier,
     curios_core::Build,
     curios_elab::DEFAULT_BUDGET,
     std::collections::BTreeMap,
@@ -173,7 +172,6 @@ fn top_induct() -> curios_core::InductDecl {
         .try_into()
         .unwrap(),
         curios_core::Term::prop(),
-        Qualifier::empty(),
         true,
     )
 }

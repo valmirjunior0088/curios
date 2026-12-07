@@ -91,7 +91,6 @@ pub fn register(
                 Telescope::done(indices),
                 constructors.try_into().unwrap(),
                 sort,
-                Qualifier::empty(),
                 true,
             ),
         )
@@ -109,7 +108,6 @@ pub fn declare_struct(context: &mut Context, path: &str, fields: Telescope<()>) 
                 universe_context: UniverseContext::empty(),
                 arity: Telescope::done(fields),
                 result_sort: Term::type_ground(),
-                module: Qualifier::empty(),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),
@@ -134,7 +132,6 @@ pub fn declare_proposition(context: &mut Context, path: &str) -> Term {
                 Telescope::done(Telescope::done(())),
                 Constructors::default(),
                 Term::prop(),
-                Qualifier::empty(),
                 true,
             ),
         )
@@ -160,7 +157,6 @@ pub fn declare_wrap(context: &mut Context, variance: Variance) {
                 Telescope::build([(carrier, sort.clone())], Telescope::done(())),
                 Constructors::default(),
                 sort,
-                Qualifier::empty(),
                 true,
             )
             .with_variances(vec![variance]),

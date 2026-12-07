@@ -56,7 +56,7 @@ pub fn unused_declarations(declarations: &Declarations<'_>) -> Vec<curios_core::
         root(&curios_core::Global::Authored(target), &mut pending);
     }
     for (node, item) in items.iter().enumerate() {
-        if item.declared().any(|(name, declared, _)| {
+        if item.declared().any(|(name, declared)| {
             matches!(
                 declared,
                 curios_core::Declared::Witness | curios_core::Declared::Test
@@ -87,16 +87,16 @@ pub fn unused_declarations(declarations: &Declarations<'_>) -> Vec<curios_core::
         .enumerate()
         .filter(|(node, _)| !reached.contains(node))
         .flat_map(|(_, (item, lowered))| item.declared().zip(&lowered.definitions))
-        .filter(|((_, declared, _), _)| is_reportable(*declared))
-        .filter_map(|((name, _, _), declared)| Some((name, declared.label.as_ref()?)))
+        .filter(|((_, declared), _)| is_reportable(*declared))
+        .filter_map(|((name, _), declared)| Some((name, declared.label.as_ref()?)))
         .collect::<Vec<_>>();
     let live = items
         .iter()
         .enumerate()
         .filter(|(node, _)| reached.contains(node))
         .flat_map(|(_, item)| item.declared())
-        .filter(|(_, declared, _)| is_reportable(*declared))
-        .filter_map(|(name, _, _)| name.qualifier().cloned())
+        .filter(|(_, declared)| is_reportable(*declared))
+        .filter_map(|(name, _)| name.qualifier().cloned())
         .collect::<Vec<_>>();
 
     // A private module every reportable declaration of which is dead is reported once, and its subtree is folded into it. Ancestors first, so a dead module inside a dead module is folded too.

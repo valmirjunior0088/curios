@@ -409,8 +409,6 @@ pub enum CoreValue<D: Dialect = CoreText> {
     Fields(Vec<DecoratorField<D>>),
     /// `[value, …]`: a list.
     List(Vec<CoreValue<D>>),
-    /// `/`, the root module.
-    Root,
     /// `"…"`: a text, as Core holds a binder's or a field's name, or a host's function.
     Text(StrLit),
     /// `Implicit { callee = …, position = 0 }`: a variant of Core's that holds fields, each by its label, one Core holds as optional absent where it holds none.

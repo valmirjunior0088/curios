@@ -55,7 +55,6 @@ pub fn register_opt(context: &mut Context) {
                 .try_into()
                 .unwrap(),
                 Term::type_ground(),
-                Qualifier::empty(),
                 true,
             ),
         )

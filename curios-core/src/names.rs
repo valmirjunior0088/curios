@@ -92,7 +92,7 @@ impl hash::Hash for Mint {
 pub enum Global {
     /// A name a programmer wrote, at its resolved module path.
     Authored(Qualifier),
-    /// A `satisfy` declaration. Witnesses are anonymous by design, so this is an identity rather than a manufactured name; the declaring module a diagnostic reports comes from `Definition::island`.
+    /// A `satisfy` declaration. Witnesses are anonymous by design, so this is an identity rather than a manufactured name; the declaring module a diagnostic reports is the identity's own.
     ///
     /// The identity is the declaring module with what the declaration witnesses there, its concept and the key its signature is spelled at — see [`WitnessId`].
     Witness(WitnessId),

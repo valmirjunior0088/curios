@@ -2,7 +2,7 @@
 
 use {
     crate::{test_support::*, *},
-    curios_common::{Plicity, Qualifier},
+    curios_common::Plicity,
     curios_core::Build,
     curios_num::Integer,
     std::collections::BTreeMap,
@@ -80,7 +80,6 @@ fn opt_induct() -> curios_core::InductDecl {
         .try_into()
         .unwrap(),
         curios_core::Term::type_ground(),
-        Qualifier::empty(),
         true,
     )
 }
@@ -159,7 +158,6 @@ fn a_row_is_registered_by_the_item_that_declares_it() {
         name: nominal("Opt"),
         kind: curios_core::DefinitionKind::Authored,
         universe_context: curios_core::UniverseContext::empty(),
-        island: Qualifier::empty(),
         proof: false,
         value_sort: None,
         type_: curios_core::Term::type_ground(),
@@ -557,7 +555,6 @@ fn unary_induct(payload: curios_core::Term) -> curios_core::InductDecl {
         .try_into()
         .unwrap(),
         curios_core::Term::type_ground(),
-        Qualifier::empty(),
         true,
     )
 }

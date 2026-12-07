@@ -37,15 +37,15 @@ fn decorated(term: &Term<CoreText>) -> (Vec<(String, CoreValue)>, &Term<CoreText
 /// A decorator states the fields of the operand an infix operator takes: a call whole, and its head alone where the head is parenthesized.
 #[test]
 fn a_decorator_attaches_to_the_call_and_a_parenthesized_one_to_its_head() {
-    let call = core("#{island = m} f(x)");
+    let call = core("#{held = m} f(x)");
     let (fields, operand) = decorated(&call);
     assert_eq!(
         fields,
-        [("island".to_string(), CoreValue::Term(core_name("m")))]
+        [("held".to_string(), CoreValue::Term(core_name("m")))]
     );
     assert!(matches!(operand.as_subterm(), Subterm::Apply(_)));
 
-    let head = core("(#{island = m} f)(x)");
+    let head = core("(#{held = m} f)(x)");
     match head.as_subterm() {
         Subterm::Apply(apply) => assert_eq!(decorated(&apply.head).1, &core_name("f")),
         other => panic!("expected a call, got {other:?}"),
@@ -99,11 +99,11 @@ fn a_decorator_takes_an_operand_and_nothing_larger() {
     ));
 }
 
-/// A field holds a struct value, a list, the root module, or a term — `{}` being a struct value that states nothing.
+/// A field holds a struct value, a list, or a term — `{}` being a struct value that states nothing.
 #[test]
-fn a_decorator_states_struct_list_and_root_values() {
+fn a_decorator_states_struct_and_list_values() {
     let term = core(
-        "#{universes = {levels = [u + 1]}, variances = [Invariant, Irrelevant], island = /, empty = {}} f",
+        "#{universes = {levels = [u + 1]}, variances = [Invariant, Irrelevant], empty = {}} f",
     );
     let (fields, _) = decorated(&term);
     let values = fields
@@ -121,8 +121,7 @@ fn a_decorator_states_struct_list_and_root_values() {
         CoreValue::List(entries) => assert_eq!(entries.len(), 2),
         other => panic!("expected a list, got {other:?}"),
     }
-    assert_eq!(values[2], CoreValue::Root);
-    assert_eq!(values[3], CoreValue::Fields(Vec::new()));
+    assert_eq!(values[2], CoreValue::Fields(Vec::new()));
 }
 
 /// A witness is named by its identity — its module, its concept, its key's heads and its place where it is not the first — and one spelling no key by its place; a call chain may follow the name.
@@ -245,7 +244,7 @@ fn a_program_reads_no_form_of_core_text() {
     for (source, at) in [
         ("#{a = b}\nlet a : Nat = 1;\n", 0),
         ("let /a : Nat = 1;\n", 4),
-        ("let a : Type =\n    #{island = m} Type;\n", 19),
+        ("let a : Type =\n    #{held = m} Type;\n", 19),
         ("induct /Box: Type\n| box()\nend\n", 7),
     ] {
         let error = source.parse::<Module>().expect_err(source);

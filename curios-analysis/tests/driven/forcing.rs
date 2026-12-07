@@ -34,7 +34,6 @@ fn a_field_at_a_sort_keeps_only_a_value_its_sort_holds() {
                         (),
                     )),
                     result_sort: Term::type_at(Level::constant(declared + 1)),
-                    module: Qualifier::from(["Any"]),
                     rep_public: true,
                     polarities: Vec::new(),
                     variances: Vec::new(),

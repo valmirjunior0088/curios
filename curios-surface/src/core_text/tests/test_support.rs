@@ -87,7 +87,6 @@ pub fn bit() -> InductDecl {
         ),
         Constructors::try_from(vec![case("zero"), case("one")]).unwrap(),
         Term::type_ground(),
-        Qualifier::empty(),
         false,
     )
 }

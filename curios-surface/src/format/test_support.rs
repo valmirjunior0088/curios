@@ -131,7 +131,7 @@ pub const EVERY_FORM: &str = "\
 induct /Box(A: Type): pub Type
 | mk(x: A)
 end
-#{module = /}
+#{polarities = [Pos]}
 and induct /Crate(A: Type): pub Type
 | crate(x: A)
 end
@@ -146,7 +146,7 @@ let /f: (n: #NatType) -> #NatType =
 and /g: #NatType =
     /f(0);
 
-#{module = /, universe_context = {parameter_count = 1, constraints = [u + 1 <= w]}}
+#{universe_context = {parameter_count = 1, constraints = [u + 1 <= w]}}
 let /p: #{level = u} Type =
     (#{universes = {levels = [u]}} /f)(2);
 

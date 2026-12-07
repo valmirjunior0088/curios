@@ -18,11 +18,22 @@ use {
         ConceptDecl, Definitions, Global, InductDecl, Item, Made, Nominal, Place, Places, RecGroup,
         RecItem, Sharing, StructDecl, Term, Totality, WitnessKey,
     },
+    curios_surface::{Minted, island_as_named},
     std::{
         cell::RefCell,
         collections::{HashMap, HashSet},
     },
 };
+
+/// One unit handed to a scope as its unit keeps it ([`Established::placed`]): its elaborated module, the places it keeps for its names, the prefixes it claims, what its elaboration concluded of its definitions, and what its lowering recorded of each declaration, which states the module each is written in. `minted` is `None` for a unit read from Curios/Core, which no lowering wrote.
+#[derive(Clone, Copy)]
+pub struct Preceding<'a> {
+    pub definitions: &'a Definitions,
+    pub places: &'a Places,
+    pub mounts: &'a [Mount],
+    pub classifications: &'a Classifications,
+    pub minted: Option<&'a Minted>,
+}
 
 /// The places of one unit's names: its unit's own, or made here for a module nothing keeps them with.
 #[derive(Debug)]
@@ -50,6 +61,8 @@ struct Standing<'a> {
     places: Placed<'a>,
     /// What its elaboration concluded of each of its definitions besides their terms ([`Classified`](crate::Classified)).
     classifications: &'a Classifications,
+    /// What its lowering recorded of each of its declarations, where one wrote it: the module each is written in ([`Standing::island`]).
+    minted: Option<&'a Minted>,
     /// Which of its items this unit answers for, where it is a baseline ([`Answering`]). `None` for a unit in scope, which answers for every name it holds.
     answering: Option<RefCell<Answering>>,
     /// Whether this unit is other than the one the baseline was compiled after ([`Established::after`]).
@@ -68,6 +81,12 @@ enum Answering {
 }
 
 impl<'a> Standing<'a> {
+    /// The module `name`, which this unit declares, is declared in: what its lowering recorded, or where the name itself stands for a unit no lowering wrote ([`island_as_named`]).
+    fn island(&self, name: &Global) -> Qualifier {
+        self.minted
+            .map_or_else(|| island_as_named(name), |minted| minted.island(name))
+    }
+
     fn places(&self) -> &Places {
         match &self.places {
             Placed::Kept(places) => places,
@@ -166,7 +185,6 @@ impl<'a> Standing<'a> {
                         .published()
                         .1
                         .filter(|_| !totality.is_unfounded()),
-                    island: definition.island,
                 })
             }
             Place::Member { group, member } => {
@@ -190,7 +208,6 @@ impl<'a> Standing<'a> {
                     field_variances,
                     parameter_field,
                     value_sort: None,
-                    island: definition.island,
                 })
             }
             // A former or a family's constructor, as its entry makes it: total by construction.
@@ -212,7 +229,6 @@ impl<'a> Standing<'a> {
                     field_variances,
                     parameter_field,
                     value_sort: made.value_sort.as_ref(),
-                    island: made.island,
                 })
             }
         }
@@ -306,6 +322,7 @@ impl<'a> Established<'a> {
                     consed: Consed::default(),
                     places: Placed::Made(Places::of(definitions)),
                     classifications,
+                    minted: None,
                     answering: None,
                     moved: false,
                     fixed: false,
@@ -322,29 +339,23 @@ impl<'a> Established<'a> {
     }
 
     /// Everything `units` established, in dependency order, as scope: each module read by the places its unit keeps for it, beside the prefixes its unit claims and what its elaboration concluded of its definitions.
-    pub fn placed(
-        units: &[(
-            &'a Definitions,
-            &'a Places,
-            &'a [Mount],
-            &'a Classifications,
-        )],
-    ) -> Self {
+    pub fn placed(units: &[Preceding<'a>]) -> Self {
         Self {
             units: units
                 .iter()
-                .map(|(definitions, places, _, classifications)| Standing {
-                    definitions,
+                .map(|unit| Standing {
+                    definitions: unit.definitions,
                     consed: Consed::default(),
-                    places: Placed::Kept(places),
-                    classifications,
+                    places: Placed::Kept(unit.places),
+                    classifications: unit.classifications,
+                    minted: unit.minted,
                     answering: None,
                     moved: false,
                     fixed: false,
                 })
                 .collect(),
-            modules: units.iter().map(|(definitions, ..)| *definitions).collect(),
-            mounts: units.iter().map(|(_, _, mounts, _)| *mounts).collect(),
+            modules: units.iter().map(|unit| unit.definitions).collect(),
+            mounts: units.iter().map(|unit| unit.mounts).collect(),
             moved: false,
             published: Sharing::new(),
         }
@@ -395,6 +406,8 @@ impl<'a> Established<'a> {
             consed: Consed::default(),
             places: Placed::Kept(places),
             classifications,
+            // Never asked of a baseline: the unit being compiled answers for its own names by what its own lowering recorded.
+            minted: None,
             answering: Some(RefCell::new(Answering::Kept(HashSet::new()))),
             moved: false,
             fixed: false,
@@ -470,8 +483,14 @@ impl<'a> Established<'a> {
             unit.definitions,
             unit.places(),
             |name| unit.classifications.classified(name),
+            |name| unit.island(name),
             question,
         )
+    }
+
+    /// The module `name` is declared in, where a unit in scope declares it ([`Standing::island`]).
+    pub(crate) fn island(&self, name: &Global) -> Option<Qualifier> {
+        self.declaring(name).map(|unit| unit.island(name))
     }
 
     /// Refuse a scope two of whose units declare a witness at one concept and one key.

@@ -247,7 +247,6 @@ pub(super) fn lower_declaration(
                             curios_core::Constructors::try_from(constructors)
                                 .expect("discovery refuses a repeated case"),
                             result_sort,
-                            context.island(),
                             u.rep_pub,
                         ),
                     );
@@ -286,9 +285,6 @@ pub(super) fn lower_declaration(
                 let name = curios_core::Global::Authored(context.prefixed(&s.label));
                 context.record_import_scope(Some(&name));
                 let lower = Lowerer::new(context, Some(name));
-
-                // Declaring module: the type-former's qualifier prefix — identical to core's per-item `island` — for the representation-privacy checks.
-                let module = context.prefixed(&s.label).without_last();
 
                 let param_binders = lower.mint_placed(
                     s.params
@@ -353,7 +349,6 @@ pub(super) fn lower_declaration(
                             curios_core::Telescope::build_marked(field_tys, ()),
                         ),
                         result_sort,
-                        module,
                         rep_public: s.rep_pub,
                         // Positivity has not run yet: `curios-elab` computes each declaration's parameter polarities after elaboration and writes them back here.
                         polarities: Vec::new(),
@@ -386,7 +381,6 @@ pub(super) fn lower_declaration(
             let mut nominals = Vec::with_capacity(group.len());
             for concept in group {
                 let name = curios_core::Global::Authored(context.prefixed(&concept.label));
-                let module = context.prefixed(&concept.label).without_last();
 
                 context.record_import_scope(Some(&name));
                 let lower = Lowerer::new(context, Some(name));
@@ -451,7 +445,6 @@ pub(super) fn lower_declaration(
                         universe_context: curios_core::UniverseContext::empty(),
                         arity,
                         result_sort,
-                        module,
                         rep_public: concept.rep_pub,
                         // Positivity has not run yet: `curios-elab` computes each declaration's parameter polarities after elaboration and writes them back here.
                         polarities: Vec::new(),

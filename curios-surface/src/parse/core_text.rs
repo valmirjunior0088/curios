@@ -255,10 +255,6 @@ fn parse_value<'a>(state: ParserState<'a>) -> Parsed<'a, CoreValue> {
                     .and_drop(parse_literal("]")),
             ))
             .map(CoreValue::List))
-        .or(take_exact("/")
-            .and_drop(not_ahead_identifier)
-            .and_drop(parse_whitespace)
-            .map(|()| CoreValue::Root))
         // The block form is tried first, since its opener begins with the one-line form's.
         .or(parse_block_str.or(parse_line_str).map(CoreValue::Text))
         .or(parse_variant_value)
@@ -283,16 +279,6 @@ fn parse_struct_value<'a>(state: ParserState<'a>) -> Parsed<'a, Vec<DecoratorFie
             parse_literal("}").or(parse_label.and_drop(field_equals).map(|_| ())),
         ))
         .and_keep(commit(parse_fields_until("}")))
-        .parse(state)
-}
-
-/// Where no identifier character follows.
-fn not_ahead_identifier<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
-    look_ahead(take_while(is_identifier_char))
-        .flat_map(|word| match word.is_empty() {
-            true => pure(()).boxed(),
-            false => fail("a path continues").boxed(),
-        })
         .parse(state)
 }
 

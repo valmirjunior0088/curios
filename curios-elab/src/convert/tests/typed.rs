@@ -332,7 +332,6 @@ fn a_struct_field_at_the_unit_type_converges_unread() {
                     (),
                 )),
                 result_sort: Term::type_ground(),
-                module: Qualifier::empty(),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),
@@ -369,7 +368,6 @@ fn a_struct_field_at_a_proposition_is_not_read() {
                 Telescope::done(Telescope::done(())),
                 Constructors::default(),
                 Term::prop(),
-                Qualifier::empty(),
                 true,
             ),
         )
@@ -388,7 +386,6 @@ fn a_struct_field_at_a_proposition_is_not_read() {
                     (),
                 )),
                 result_sort: Term::type_ground(),
-                module: Qualifier::empty(),
                 rep_public: true,
                 polarities: Vec::new(),
                 variances: Vec::new(),
@@ -433,7 +430,6 @@ fn a_constructor_payload_at_a_proposition_is_not_read() {
                 Telescope::done(Telescope::done(())),
                 Constructors::default(),
                 Term::prop(),
-                Qualifier::empty(),
                 true,
             ),
         )
@@ -462,7 +458,6 @@ fn a_constructor_payload_at_a_proposition_is_not_read() {
                 .try_into()
                 .unwrap(),
                 Term::type_ground(),
-                Qualifier::empty(),
                 true,
             ),
         )
@@ -526,7 +521,6 @@ fn a_constructor_payload_at_the_unit_type_converges_unread() {
                 .try_into()
                 .unwrap(),
                 Term::type_ground(),
-                Qualifier::empty(),
                 true,
             ),
         )

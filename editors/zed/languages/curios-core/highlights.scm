@@ -102,7 +102,6 @@
 (variant_value name: (identifier) @attribute)
 (intrinsic) @function.builtin
 (witness_name) @constant
-(root) @punctuation
 
 ; A level's parameter is a variable of its declaration, and `max` the one function a level applies.
 (level (identifier) @variable)

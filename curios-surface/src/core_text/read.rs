@@ -18,7 +18,7 @@ use {
         Literal, NumLit, Numeral, Operand, Slot, Subterm, Term, TupleType,
     },
     curios_abi::ForeignFunction,
-    curios_common::{Plicity, Qualifier, Span, recurse},
+    curios_common::{Plicity, Span, recurse},
     curios_core::{Build, Free, Global, Intrinsic, Nat, Quality, QualityParam},
     std::{
         collections::{HashMap, hash_map::Entry},
@@ -403,7 +403,7 @@ pub fn value_span(value: &CoreValue) -> Option<&Span> {
         CoreValue::Level(parts) | CoreValue::Constraint { lower: parts, .. } => {
             parts.first().and_then(|part| part.span.as_ref())
         }
-        CoreValue::Fields(_) | CoreValue::List(_) | CoreValue::Root | CoreValue::Text(_) => None,
+        CoreValue::Fields(_) | CoreValue::List(_) | CoreValue::Text(_) => None,
     }
 }
 
@@ -542,18 +542,6 @@ pub fn term_global(term: &Term<CoreText>) -> Option<Global> {
         Subterm::Name(name) if name.is_abs() => Some(Global::Authored(*name.qualifier())),
         Subterm::Form(CoreForm::Witness(id)) => Some(Global::Witness(*id)),
         _ => None,
-    }
-}
-
-/// The module a field names: by its path, or the root, `/`.
-pub fn value_module(value: &CoreValue) -> Result<Qualifier, ReadError> {
-    match value {
-        CoreValue::Root => Ok(Qualifier::empty()),
-        CoreValue::Term(term) => match term.as_subterm() {
-            Subterm::Name(name) if name.is_abs() => Ok(*name.qualifier()),
-            _ => Err(malformed("a module's absolute path", value)),
-        },
-        _ => Err(malformed("a module's absolute path", value)),
     }
 }
 

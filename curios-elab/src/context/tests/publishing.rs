@@ -19,7 +19,6 @@ fn member(path: &str, type_: Term, body: Term) -> Definition {
         name: name(path),
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),
-        island: Qualifier::empty(),
         proof: false,
         value_sort: None,
         type_,
@@ -113,7 +112,6 @@ fn family() -> Item {
         Constructors::try_from(vec![(Atom::from("case"), InductParam::over(&[], payload))])
             .expect("one case has one tag"),
         Term::type_ground(),
-        Qualifier::empty(),
         false,
     );
 

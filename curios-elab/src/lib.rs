@@ -75,7 +75,7 @@ use entailment::*;
 pub use entailment::{Answer, Conclusion, Origin, Refusal};
 
 mod established;
-pub use established::Established;
+pub use established::{Established, Preceding};
 
 mod lints;
 pub use lints::binder_lints;
@@ -94,7 +94,7 @@ use same::*;
 
 mod candidate;
 use candidate::*;
-pub use candidate::{Candidating, declaration_input, lowered_digest};
+pub use candidate::{Candidating, LoweredUnit, declaration_input, lowered_digest};
 
 mod elaborate;
 use elaborate::*;

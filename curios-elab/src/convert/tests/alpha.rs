@@ -4,7 +4,7 @@ use {
     crate::convert::test_support::*,
     crate::*,
     curios_analysis::test_support::*,
-    curios_common::{Plicity, Qualifier},
+    curios_common::Plicity,
     curios_core::{
         Atom, Build, DefinitionKind, Free, InductDecl, Intrinsic, Level, ReduceError, Subterm,
         Telescope, Term, UniverseContext, UniverseMetaId, UniverseRole,
@@ -94,7 +94,6 @@ fn value_conversion_does_not_identify_distinct_type_payloads() {
         .try_into()
         .unwrap(),
         Term::type_at(three),
-        Qualifier::from(["E"]),
         true,
     );
 

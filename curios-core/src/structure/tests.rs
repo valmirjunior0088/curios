@@ -30,7 +30,6 @@ fn dependent() -> (StructDecl, Global) {
         universe_context: UniverseContext::empty(),
         arity: Telescope::build([(a, Term::type_ground()), (b, Term::type_ground())], fields),
         result_sort: Term::type_ground(),
-        module: Qualifier::default(),
         rep_public: true,
         polarities: Vec::new(),
         variances: Vec::new(),

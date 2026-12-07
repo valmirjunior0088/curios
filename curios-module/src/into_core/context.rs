@@ -207,7 +207,6 @@ pub struct FlatLet {
 impl FlatLet {
     pub fn into_core(self) -> curios_core::Definition<Lowered> {
         curios_core::Definition {
-            island: self.island,
             name: self.name,
             kind: self.kind,
             universe_context: curios_core::UniverseContext::empty(),
@@ -242,7 +241,7 @@ pub struct FlatNominal {
 impl FlatNominal {
     /// Its former, as its entry makes it ([`curios_core::Made::former`]).
     pub fn former(&self) -> curios_core::Made<Lowered> {
-        curios_core::Made::former(self.name, self.entry.module(), &self.entry)
+        curios_core::Made::former(self.name, &self.entry)
     }
 }
 
@@ -275,7 +274,7 @@ impl FlatItem {
         });
 
         self.declared()
-            .map(|(name, _, _)| name)
+            .map(|(name, _)| name)
             .chain(constructors)
             .collect()
     }
@@ -315,10 +314,8 @@ impl FlatItem {
         }
     }
 
-    /// Each definition of the item, or each name its declaration declares a former under: its name, what it is declared as and the module declaring it.
-    pub fn declared(
-        &self,
-    ) -> impl Iterator<Item = (curios_core::Global, curios_core::Declared, Qualifier)> {
+    /// Each definition of the item, or each name its declaration declares a former under: its name and what it is declared as.
+    pub fn declared(&self) -> impl Iterator<Item = (curios_core::Global, curios_core::Declared)> {
         let kept = match self {
             FlatItem::Kept(rec) => Some(rec),
             FlatItem::Let(_) | FlatItem::Rec(_) | FlatItem::Nominal(_) => None,
@@ -329,25 +326,19 @@ impl FlatItem {
                 .enumerate()
                 .map(move |(member, definition)| {
                     let type_ = rec.group().member_type(member);
-                    (
-                        definition.name,
-                        definition.kind.declared(&type_),
-                        definition.island,
-                    )
+                    (definition.name, definition.kind.declared(&type_))
                 })
         });
 
         self.lets()
             .iter()
-            .map(|let_| (let_.name, let_.kind.declared(&let_.type_), let_.island))
+            .map(|let_| (let_.name, let_.kind.declared(&let_.type_)))
             .chain(kept)
-            .chain(self.nominals().iter().map(|nominal| {
-                (
-                    nominal.name,
-                    nominal.entry.declared(),
-                    nominal.entry.module(),
-                )
-            }))
+            .chain(
+                self.nominals()
+                    .iter()
+                    .map(|nominal| (nominal.name, nominal.entry.declared())),
+            )
     }
 
     /// Every declaration this item names — the reachability prune's edges (see [`FlatItem::names`]). Locals are dropped: an item's binders are its own business, and reachability is a question about definitions.
@@ -1098,6 +1089,7 @@ impl<'a> Context<'a> {
     /// What has been minted since [`Context::begin_declaration`].
     pub fn mints(&self) -> Mints {
         Mints {
+            island: self.island(),
             binders: self.shared.declaring.binders.count(),
             unbound: self.shared.declaring.unbound.borrow().clone(),
             unread: self.shared.declaring.unread.borrow().clone(),

@@ -2,9 +2,8 @@
 
 use {
     crate::Unit,
-    curios_common::Mount,
     curios_core::{Anchors, Certification, Definitions, Lexicon, Places},
-    curios_elab::Classifications,
+    curios_elab::Preceding,
     curios_erase::ErasedUnit,
     curios_module::PreparedText,
 };
@@ -44,26 +43,9 @@ impl<'a> Predecessors<'a> {
         self.units.iter().map(|unit| unit.core()).collect()
     }
 
-    /// The elaborated module of each predecessor beside the places its unit keeps for it, the prefixes it claims and what its elaboration concluded of its definitions, for `curios-elab`'s `Established`: a scope read by name, with nothing keyed for the compile.
-    pub fn placed(
-        &self,
-    ) -> Vec<(
-        &'a Definitions,
-        &'a Places,
-        &'a [Mount],
-        &'a Classifications,
-    )> {
-        self.units
-            .iter()
-            .map(|unit| {
-                (
-                    unit.core(),
-                    unit.places(),
-                    unit.mounts(),
-                    unit.classifications(),
-                )
-            })
-            .collect()
+    /// Each predecessor as a scope reads one ([`Unit::preceding`]), for `curios-elab`'s `Established`: a scope read by name, with nothing keyed for the compile.
+    pub fn placed(&self) -> Vec<Preceding<'a>> {
+        self.units.iter().map(|unit| unit.preceding()).collect()
     }
 
     /// What a report spells each predecessor's names by, beside [`Predecessors::cores`]: the lexicon each keeps, made the first time a report is made over it.

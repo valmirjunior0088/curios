@@ -159,6 +159,10 @@ pub fn elaborated_over(
             places: std.places(),
             traces: std.traces(),
             readers: std.readers(),
+            minted: std
+                .text()
+                .expect("the prelude is a unit a program wrote")
+                .minted(),
             declarations: lowered.declarations(),
             relowered,
             dropped: &dropped,

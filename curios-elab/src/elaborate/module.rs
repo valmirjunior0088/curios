@@ -250,7 +250,6 @@ fn elaborate_family(
         arity,
         constructors,
         result_sort,
-        lowered.module(),
         lowered.rep_public(),
     ))
 }
@@ -407,7 +406,6 @@ fn elaborate_record(
         universe_context: lowered.universe_context.clone(),
         arity,
         result_sort,
-        module: lowered.module,
         rep_public: lowered.rep_public,
         polarities: lowered.polarities.clone(),
         variances: lowered.variances.clone(),
@@ -503,12 +501,13 @@ fn elaborate_module_let(
 
     // A witness declaration registers into the program-wide table as soon as its signature is known — *before* its body elaborates, so a recursive witness (a `Show(Tree)` whose fields show subtrees) can resolve through its own entry.
     if context.is_witness_declaration(&def.name) {
+        let module = context.own_island(&def.name);
         register_witness(
             context,
             &def.name,
             &type_,
             def.universe_context.clone(),
-            &def.island,
+            &module,
         )
         .map_err(|error| error.at_opt(def.type_.extent()))?;
     }
@@ -578,7 +577,6 @@ fn elaborate_module_let(
             name: def.name,
             kind: def.kind.clone(),
             universe_context: universe_context.clone(),
-            island: def.island,
             proof: def.proof,
             value_sort: None,
             type_: type_.clone(),
@@ -621,7 +619,6 @@ fn elaborate_module_let(
         name: def.name,
         kind: def.kind.clone(),
         universe_context,
-        island: def.island,
         proof: def.proof,
         // Stated where the item is published, over its final terms.
         value_sort: None,
@@ -654,11 +651,11 @@ fn registered(context: &Context, name: &Global) -> Option<Nominal> {
     })
 }
 
-/// The former `name`, of a nominal item of `island`, as the entry the registry holds for it now makes it ([`Made::former`]).
-fn spelled(context: &Context, name: &Global, island: Qualifier) -> Made {
+/// The former `name`, of a nominal item, as the entry the registry holds for it now makes it ([`Made::former`]).
+fn spelled(context: &Context, name: &Global) -> Made {
     let entry = registered(context, name).expect("a member of a nominal item declares an entry");
 
-    Made::former(*name, island, &entry)
+    Made::former(*name, &entry)
 }
 
 /// Type-check a nominal declaration — a family, a record or a concept, alone or in a group of one kind — by its entries alone, and return the item holding them as they came out.
@@ -673,7 +670,6 @@ fn elaborate_module_nominal(
         .iter()
         .map(|(name, _)| *name)
         .collect::<Vec<_>>();
-    let island = nominals.island();
     // Where what the item records begins, so what it names of its members can be restated once they are declared.
     let solved_from = context.solutions_committed();
     let checked_from = context.checked_mark();
@@ -718,7 +714,7 @@ fn elaborate_module_nominal(
     let formers = names
         .iter()
         .zip(&entries)
-        .map(|(name, entry)| Made::former(*name, island, entry).body)
+        .map(|(name, entry)| Made::former(*name, entry).body)
         .collect::<Vec<_>>();
     let (local_refs, former_refs) = (
         locals.iter().collect::<Vec<_>>(),
@@ -783,7 +779,7 @@ fn elaborate_module_nominal(
     // Each former as its finished entry makes it, at the item's universes: what the item recorded while its members were locals names each by it from here on, and it is total by construction.
     let formers = names
         .iter()
-        .map(|name| spelled(context, name, island))
+        .map(|name| spelled(context, name))
         .collect::<Vec<_>>();
     let declared = formers
         .iter()
@@ -824,15 +820,13 @@ fn elaborate_entries(
     nominals: &Nominals<Lowered>,
     locals: &[Free],
 ) -> Result<(Vec<Term>, Vec<Nominal>), Error> {
-    let island = nominals.island();
     // Each member's signature, in the order they are written: a domain reads the members written before it, and the item is refused where one does ([`indexed_by_its_group`]).
     let mut signatures = Vec::with_capacity(locals.len());
     for ((name, lowered), local) in nominals.entries().iter().zip(locals) {
         let outer_site = context.set_checked_site(*name);
         // A member's type is that member's own: a proof written in it credits the member's binders, not those of the member the item was entered at.
         context.enter_declaration(Some(*name));
-        let (type_, levels) =
-            check_former_type(context, &Made::former(*name, island, lowered).type_)?;
+        let (type_, levels) = check_former_type(context, &Made::former(*name, lowered).type_)?;
         // In scope from its own signature on, at the type it elaborated to, as a group's member is.
         context.assume(local, &type_);
         context.restore_checked_site(outer_site);
@@ -1079,7 +1073,6 @@ fn elaborate_module_rec(
             name: def.name,
             kind: def.kind.clone(),
             universe_context: universe_context.clone(),
-            island: def.island,
             proof: def.proof,
             value_sort: None,
             type_,
@@ -1411,12 +1404,13 @@ fn elaborate_members(
     // A `satisfy … and …` group registers every member's signature before any body elaborates, as `elaborate_module_let` does for one witness: the bodies resolve through one another's entries, and through their own.
     for (def, type_) in defs.iter().zip(&types) {
         if context.is_witness_declaration(&def.name) {
+            let module = context.own_island(&def.name);
             register_witness(
                 context,
                 &def.name,
                 type_,
                 def.universe_context.clone(),
-                &def.island,
+                &module,
             )
             .map_err(|error| error.at_opt(def.type_.extent()))?;
         }
@@ -1596,15 +1590,13 @@ fn cycles(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
 /// **An item that wrote a goal is held.** Its goals are found here and reported once every declaration of the unit has finished, in the state it elaborated in, which is the only one that knows them ([`Holding`]). It is published by its types alone ([`Context::publish_held`]), so the declarations that read it elaborate and report their own.
 fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<Elaborated, Error> {
     curios_tracing::profile!("elaborate_module_item");
-    let item_module = match item {
-        Item::Let(definition) => definition.island,
-        Item::Rec(rec) => rec.island(),
-        Item::Nominal(nominals) => nominals.island(),
-    };
-    context.set_island(item_module);
-
     let declared = item.declared_names();
     let owner = declared.first();
+    // An item stands where its declaration is written, which every name it declares shares.
+    if let Some(name) = owner {
+        context.set_island(context.own_island(name));
+    }
+
     // One span per top-level item, aggregated per item rather than across all of them: the fixed prelude is over a thousand declarations whose costs differ by three orders of magnitude, and a single averaged row cannot say which one a pass is actually spending on.
     curios_tracing::profile!("declaration", group = %item.keyed());
 
@@ -1755,6 +1747,7 @@ fn alone(context: &Context, item: &Item) -> Definitions {
 
 /// Each witness declared among `items`, under the concept and the key its name states ([`WitnessId`](curios_core::WitnessId)), at the place `declarations` gives its name. The lowering read both off how the signature is spelled, over every item of the unit, so a whole compile and a recompile hold one key.
 fn declared_witnesses(
+    context: &Context,
     items: &[&Item<Lowered>],
     declarations: &Declarations,
 ) -> Vec<(Global, Declared)> {
@@ -1765,7 +1758,7 @@ fn declared_witnesses(
         .map(|definition| {
             let declared = Declared {
                 spelled: definition.name.witness_key(),
-                module: definition.island,
+                module: context.own_island(&definition.name),
                 position: declarations
                     .item(&definition.name)
                     .expect("a name an item declares is placed"),
@@ -1866,7 +1859,7 @@ fn elaborate_definitions_suffix<'s>(
     check_concept_registry(context)?;
 
     // Where each name of the unit is written, and which of them the walk holds: what an item reads of a declaration that has not elaborated is then a need, never an absence. Every witness among them goes in under the key its name states, which is what a question about its concept is answered by until it elaborates.
-    for (name, declared) in declared_witnesses(&held_items, declarations) {
+    for (name, declared) in declared_witnesses(context, &held_items, declarations) {
         context.declare_witness(name, declared);
     }
     context.begin_unit(declarations.clone(), demand.held_names());
@@ -2334,6 +2327,8 @@ pub struct Recompile<'a> {
     pub places: &'a Places,
     pub traces: &'a Traces,
     pub readers: &'a Readers,
+    /// What the baseline's lowering recorded of each of its declarations.
+    pub minted: &'a Minted,
     /// The declarations the new text's lowered items make.
     pub declarations: &'a Declarations,
     /// The names whose lowered item is not the baseline's own: new to the unit, or lowered again.
@@ -2412,6 +2407,7 @@ fn elaborate_and_zonk_over<'s>(
             baseline: recompile.baseline,
             places: recompile.places,
             traces: recompile.traces,
+            minted: recompile.minted,
             relowered: recompile.relowered,
             dropped: recompile.dropped,
             readers: recompile.readers,

@@ -49,7 +49,7 @@ pub use lowered::{
 mod minted;
 pub use minted::{
     ArchivedHiding, ArchivedMinted, ArchivedMints, ArchivedStoredMints, ByDeclarationProxy, Hiding,
-    Minted, Mints, StoredMints,
+    Minted, Mints, StoredMints, island_as_named,
 };
 
 mod spell;

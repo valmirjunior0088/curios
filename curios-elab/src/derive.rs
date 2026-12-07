@@ -29,8 +29,8 @@ use {
     curios_analysis::Invert,
     curios_common::{
         CmpDerivation, ConceptField, Derivation, EqlSyntax, HashDerivation, InfixOp, KeyDerivation,
-        OrdDerivation, Plicity, ProofSyntax, Qualifier, SpellDerivation, StringSyntax, Symbol,
-        SyntaxName, SyntaxRegistry,
+        OrdDerivation, Plicity, ProofSyntax, SpellDerivation, StringSyntax, Symbol, SyntaxName,
+        SyntaxRegistry,
     },
     curios_core::{
         Atom, Bound, Build, CalleeId, Extent, Free, Global, InductDecl, InductParam, InductType,
@@ -74,11 +74,7 @@ pub fn elaborate_derive(
         .struct_decl(name)
         .cloned()
         .expect("a registered concept has a backing struct declaration");
-    if !record.rep_public
-        && context
-            .island()
-            .is_some_and(|island| !island.is_within(&record.module))
-    {
+    if context.closed_representation(name, record.rep_public) {
         return Err(Error::private_representation(*name).at_opt(term.extent()));
     }
 
@@ -185,7 +181,7 @@ fn subject(context: &mut Context, site: &Site<'_>) -> Result<Subject, Error> {
                 .check_instance(universes)
                 .and_then(|()| decl.at(universes).whole())
                 .map_err(Error::from)?;
-            transparent(context, site, name, &decl.module(), decl.rep_public())?;
+            transparent(context, site, name, decl.rep_public())?;
             Ok(Subject::Induct {
                 name: *name,
                 decl,
@@ -208,7 +204,7 @@ fn subject(context: &mut Context, site: &Site<'_>) -> Result<Subject, Error> {
                 .check_instance(universes)
                 .and_then(|()| decl.at(universes).whole())
                 .map_err(Error::from)?;
-            transparent(context, site, name, &decl.module, decl.rep_public)?;
+            transparent(context, site, name, decl.rep_public)?;
             Ok(Subject::Struct {
                 name: *name,
                 decl,
@@ -224,14 +220,9 @@ fn transparent(
     context: &Context,
     site: &Site<'_>,
     name: &Global,
-    module: &Qualifier,
     rep_public: bool,
 ) -> Result<(), Error> {
-    if !rep_public
-        && context
-            .island()
-            .is_some_and(|island| !island.is_within(module))
-    {
+    if context.closed_representation(name, rep_public) {
         return Err(Error::private_representation(*name).at_opt(site.extent));
     }
     Ok(())

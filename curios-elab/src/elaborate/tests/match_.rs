@@ -3,7 +3,7 @@
 use {
     crate::elaborate::test_support::*,
     crate::*,
-    curios_common::{Plicity, Qualifier},
+    curios_common::Plicity,
     curios_core::{
         Atom, Build, Cases, Free, InductArm, InductDecl, Many, Match, Scope, Subterm, Telescope,
         Term, UniverseContext,
@@ -66,7 +66,6 @@ fn register_tagged(context: &mut Context) {
                 .try_into()
                 .unwrap(),
                 Term::type_ground(),
-                Qualifier::empty(),
                 true,
             ),
         )
@@ -235,7 +234,6 @@ fn register_flag(context: &mut Context) {
                 .try_into()
                 .unwrap(),
                 Term::type_ground(),
-                Qualifier::empty(),
                 true,
             ),
         )

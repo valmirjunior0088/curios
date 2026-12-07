@@ -76,7 +76,6 @@ fn family(
         )])
         .unwrap(),
         Term::type_ground(),
-        Qualifier::default(),
         true,
     )
 }
@@ -192,7 +191,6 @@ fn a_level_an_index_type_mentions_is_invariant() {
         ),
         Constructors::default(),
         Term::type_ground(),
-        Qualifier::default(),
         true,
     );
 
@@ -232,7 +230,6 @@ fn a_structs_field_is_read() {
         universe_context: scheme(1),
         arity,
         result_sort: Term::type_ground(),
-        module: Qualifier::default(),
         rep_public: true,
         polarities: Vec::new(),
         variances: Vec::new(),

@@ -3115,10 +3115,6 @@
         },
         {
           "type": "SYMBOL",
-          "name": "root"
-        },
-        {
-          "type": "SYMBOL",
           "name": "string"
         },
         {
@@ -5778,10 +5774,6 @@
         },
         {
           "type": "SYMBOL",
-          "name": "root"
-        },
-        {
-          "type": "SYMBOL",
           "name": "string"
         },
         {
@@ -5860,10 +5852,6 @@
           "value": "]"
         }
       ]
-    },
-    "root": {
-      "type": "STRING",
-      "value": "/"
     },
     "decorator_struct": {
       "type": "SEQ",
