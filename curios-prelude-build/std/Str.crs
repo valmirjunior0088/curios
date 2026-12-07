@@ -516,7 +516,7 @@ pub let contains(s: Str, piece: Str) -> Bool =>
     Option/is_some(first_occurrence(s, piece));
 
 --- `parts` with `sep` between each pair.
-pub let join(sep: Str, parts: List(Str)) -> Str =>
+pub let join(parts: List(Str), sep: Str) -> Str =>
     List/balanced(
         List/length(parts),
         "",

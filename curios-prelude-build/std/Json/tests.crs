@@ -19,39 +19,45 @@ let decoded_str(input: Str) -> Str =>
 -- Each rejection is pinned to its reason. The backslash commits the escape parser, so a malformed escape reports itself rather than ending the string segment and failing on a closing quote that is not there — `many0(or(escape, segment))` once reported every one of these as `unexpected byte`.
 test unicode_escapes_require_well_formed_surrogate_pairs =>
     Test/equal(
-        Str/join("|", [
-            decoded_str("\"\\uD83D\\uDE00\""),
-            decoded_str("\"\\uD83D\""),
-            decoded_str("\"\\uD83D\\u0041\""),
-            decoded_str("\"\\uDE00\""),
-            decoded_str("\"a\\qb\"")]),
+        Str/join(
+            [
+                decoded_str("\"\\uD83D\\uDE00\""),
+                decoded_str("\"\\uD83D\""),
+                decoded_str("\"\\uD83D\\u0041\""),
+                decoded_str("\"\\uDE00\""),
+                decoded_str("\"a\\qb\"")],
+            "|"),
         "😀|expected low surrogate|invalid low surrogate|invalid Unicode scalar|unknown escape");
 
 -- A string is read as the text it is: characters of two, three and four bytes stand between the quotes as written, and the pieces on either side of an escape join with the character it names.
 test a_string_holds_multi_byte_characters_as_written =>
     Test/equal(
-        Str/join("|", [
-            decoded_str("\"é→𝄞\""),
-            decoded_str("\"é\\n→\\u00e9𝄞\""),
-            decoded("[\"ü\", {\"é\": \"→\"}]")]),
+        Str/join(
+            [
+                decoded_str("\"é→𝄞\""),
+                decoded_str("\"é\\n→\\u00e9𝄞\""),
+                decoded("[\"ü\", {\"é\": \"→\"}]")],
+            "|"),
         "é→𝄞|é\n→é𝄞|[\"ü\",{\"é\":\"→\"}]");
 
 -- Each refusal is the reason at the point the input stopped being JSON, not the bracket an outer parser failed on afterwards. A comma commits to the element after it and a key to its colon, the byte after an opening bracket decides between the close and the elements, and the primitives name what they expected — `sep_by0`'s backtracking once reported every malformed input as `unexpected byte`, and a bad literal as `unexpected literal`.
 test structural_refusals_name_what_was_expected =>
     Test/equal(
-        Str/join("|", [
-            decoded("[]"),
-            decoded("{}"),
-            decoded("[true, [null], {\"a\": []}]"),
-            decoded("[1,]"),
-            decoded("[x]"),
-            decoded("[1 2]"),
-            decoded("{\"a\" 1}"),
-            decoded("{\"a\": 1,}"),
-            decoded("{,}"),
-            decoded("tru"),
-            decoded("["),
-            decoded("")]),
+        Str/join(
+            [
+                decoded("[]"),
+                decoded("{}"),
+                decoded("[true, [null], {\"a\": []}]"),
+                decoded("[1,]"),
+                decoded("[x]"),
+                decoded("[1 2]"),
+                decoded("{\"a\" 1}"),
+                decoded("{\"a\": 1,}"),
+                decoded("{,}"),
+                decoded("tru"),
+                decoded("["),
+                decoded("")],
+            "|"),
         Str/flatten(["[]|{}|[true,[null],{\"a\":[]}]|expected value|expected value|",
             "expected ',' or ']'|expected ':'|expected '\"'|expected '\"'|",
             "expected \"true\"|unexpected end of input|unexpected end of input"]));
@@ -59,26 +65,30 @@ test structural_refusals_name_what_was_expected =>
 -- A control character stands in a string only escaped: raw, it is refused where it stands rather than at the closing quote the string never reached, and its escape reads. U+007F is no control character to the grammar.
 test a_raw_control_character_in_a_string_is_refused =>
     Test/equal(
-        Str/join("|", [
-            decoded("\"a\tb\""),
-            decoded("\"a\nb\""),
-            decoded("\"a\u{0}b\""),
-            decoded("\"a\\tb\""),
-            decoded_str("\"a\u{7F}b\"")]),
+        Str/join(
+            [
+                decoded("\"a\tb\""),
+                decoded("\"a\nb\""),
+                decoded("\"a\u{0}b\""),
+                decoded("\"a\\tb\""),
+                decoded_str("\"a\u{7F}b\"")],
+            "|"),
         "unescaped control character|unescaped control character|unescaped control character|\"a\\tb\"|a\u{7F}b");
 
 -- A document is the whole input: a value followed by anything is refused, not read as its prefix. The last two rows are the control — trivia on either side of a document is still trivia, since the value parsers consume only what precedes them.
 test a_document_is_refused_when_anything_follows_the_value =>
     Test/equal(
-        Str/join("|", [
-            decoded("nulll"),
-            decoded("truex"),
-            decoded("1 garbage"),
-            decoded("[1,2] junk"),
-            decoded("{} }}}"),
-            decoded("\"a\"\"b\""),
-            decoded("  { \"a\" : 1 }  \n"),
-            decoded("[]")]),
+        Str/join(
+            [
+                decoded("nulll"),
+                decoded("truex"),
+                decoded("1 garbage"),
+                decoded("[1,2] junk"),
+                decoded("{} }}}"),
+                decoded("\"a\"\"b\""),
+                decoded("  { \"a\" : 1 }  \n"),
+                decoded("[]")],
+            "|"),
         Str/flatten(["expected end of input|expected end of input|expected end of input|",
             "expected end of input|expected end of input|expected end of input|", "{\"a\":1}|[]"]));
 
@@ -97,14 +107,16 @@ test a_float_is_a_number_by_its_shortest_digits =>
         | none() => "no number"
         end;
     Test/equal(
-        Str/join("|", [
-            of_flt(+1.5),
-            of_flt(-0.0),
-            of_flt(+0.1),
-            of_flt(-1.0e21),
-            of_flt(+inf.0),
-            of_flt(-inf.0),
-            of_flt(+nan.0)]),
+        Str/join(
+            [
+                of_flt(+1.5),
+                of_flt(-0.0),
+                of_flt(+0.1),
+                of_flt(-1.0e21),
+                of_flt(+inf.0),
+                of_flt(-inf.0),
+                of_flt(+nan.0)],
+            "|"),
         "1.5|0|0.1|-1e21|no number|no number|no number");
 
 -- A float comes back from its number the float it was, the largest and the smallest among them, since its number is the shortest digits that read back as it.
@@ -141,11 +153,13 @@ test a_number_is_written_as_javascript_writes_it =>
 -- A number is read exactly at any size: an integer past `2^53` and one past 64 bits are themselves, `0.1` is the decimal and not the float nearest it, `1e400` is read past binary64's range, and `1.0`, `10e-1` and `1` are one number.
 test a_number_is_read_exactly_at_any_size =>
     Test/equal(
-        Str/join("|", [
-            decoded("[9007199254740993, 12345678901234567891]"),
-            decoded("0.1"),
-            decoded("1e400"),
-            decoded("[1.0, 10e-1, 1]")]),
+        Str/join(
+            [
+                decoded("[9007199254740993, 12345678901234567891]"),
+                decoded("0.1"),
+                decoded("1e400"),
+                decoded("[1.0, 10e-1, 1]")],
+            "|"),
         "[9007199254740993,12345678901234567891]|0.1|1e400|[1,1,1]");
 
 -- Two documents that write one number two ways are one value.
@@ -178,21 +192,23 @@ test a_number_converts_to_an_integer_and_a_float =>
 -- RFC 8259 §6's number rule at its edges: an integer part is `0` or opens with another digit, a point owes a digit and so does an exponent, and no sign but a minus opens a number.
 test a_number_is_read_by_the_grammars_own_rule =>
     Test/equal(
-        Str/join("|", [
-            decoded("0"),
-            decoded("-0"),
-            decoded("1E+2"),
-            decoded("0.5"),
-            decoded("01"),
-            decoded("-01"),
-            decoded("00"),
-            decoded("1."),
-            decoded("1.e5"),
-            decoded(".5"),
-            decoded("-.5"),
-            decoded("+1"),
-            decoded("1e"),
-            decoded("-")]),
+        Str/join(
+            [
+                decoded("0"),
+                decoded("-0"),
+                decoded("1E+2"),
+                decoded("0.5"),
+                decoded("01"),
+                decoded("-01"),
+                decoded("00"),
+                decoded("1."),
+                decoded("1.e5"),
+                decoded(".5"),
+                decoded("-.5"),
+                decoded("+1"),
+                decoded("1e"),
+                decoded("-")],
+            "|"),
         Str/flatten([
             "0|0|100|0.5|expected end of input|expected end of input|expected end of input|",
             "expected digit|expected digit|expected value|expected number|expected value|",
@@ -281,21 +297,23 @@ test every_number_the_grammar_spells_is_read =>
 -- JSONTestSuite's `i_number_*` cases, which a parser is free to decide: every one is read exactly, past binary64's range or below it, and an integer past `2^53` as itself.
 test every_number_a_parser_may_decide_is_read_exactly =>
     Test/equal(
-        Str/join("|", [
-            decoded("[123.456e-789]"),
-            decoded("[123e-10000000]"),
-            decoded("[-1e-400]"),
-            decoded(
-                "[0.4e00669999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999969999999006]"),
-            decoded("[-1e+9999]"),
-            decoded("[1.5e+9999]"),
-            decoded("[-123123e100000]"),
-            decoded("[123123e100000]"),
-            decoded("1e400"),
-            decoded("-1e400"),
-            decoded("[100000000000000000000]"),
-            Bool/to_str(reads("[-123123123123123123123123123123]")),
-            Bool/to_str(reads("[-237462374673276894279832749832423479823246327846]"))]),
+        Str/join(
+            [
+                decoded("[123.456e-789]"),
+                decoded("[123e-10000000]"),
+                decoded("[-1e-400]"),
+                decoded(
+                    "[0.4e00669999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999969999999006]"),
+                decoded("[-1e+9999]"),
+                decoded("[1.5e+9999]"),
+                decoded("[-123123e100000]"),
+                decoded("[123123e100000]"),
+                decoded("1e400"),
+                decoded("-1e400"),
+                decoded("[100000000000000000000]"),
+                Bool/to_str(reads("[-123123123123123123123123123123]")),
+                Bool/to_str(reads("[-237462374673276894279832749832423479823246327846]"))],
+            "|"),
         Str/flatten(["[1.23456e-787]|[1.23e-9999998]|[-1e-400]|",
             "[4e669999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999969999999005]|",
             "[-1e9999]|[1.5e9999]|[-1.23123e100005]|[1.23123e100005]|1e400|-1e400|",

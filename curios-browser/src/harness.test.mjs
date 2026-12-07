@@ -71,7 +71,7 @@ use /std/{Bytes, List, Nat, Str, print}
 foreign split(Bytes) -> {head: Bytes, count: Nat, rest: List(Bytes)};
 let main() -> /std/Io({}) =>
     let r = split(0x[1, 2, 3])!;
-    print(Str/flatten([Nat/to_str(Bytes/to_nat(r.head)), " ", Nat/to_str(r.count), " ", Str/join(",", List/map(r.rest, (b) => Nat/to_str(Bytes/to_nat(b))))]));
+    print(Str/flatten([Nat/to_str(Bytes/to_nat(r.head)), " ", Nat/to_str(r.count), " ", Str/join(List/map(r.rest, (b) => Nat/to_str(Bytes/to_nat(b))), ",")]));
 main()
 `;
 
@@ -98,7 +98,7 @@ use /std/{Nat, Str, List, print}
 foreign lists() -> List(Nat);
 let main() -> /std/Io({}) =>
     let l = lists()!;
-    print(Str/join(",", List/map(l, Nat/to_str)));
+    print(Str/join(List/map(l, Nat/to_str), ","));
 main()
 `;
 
@@ -177,7 +177,7 @@ let main() -> /std/Io({}) =>
     let rest = Try/run(Io/read(stdin, 4))!;
     let h = token()!;
     let unknown = Try/run(Io/read(h, 4))!;
-    print(Str/join(" ", [match w | success(_) => "wrote" | failure(f) => Show/show(f) end, said(out), said(rest), said(unknown)]));
+    print(Str/join([match w | success(_) => "wrote" | failure(f) => Show/show(f) end, said(out), said(rest), said(unknown)], " "));
 main()
 `;
 

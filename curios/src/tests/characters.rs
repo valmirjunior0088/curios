@@ -156,7 +156,7 @@ fn a_character_case_joins_successor_peeling() {
             | p + 1 => p
             | _ => 1
             end;
-        /std/print(Str/join(" ", List/map([f(97), f(0), f(5)], Nat/to_str)))
+        /std/print(Str/join(List/map([f(97), f(0), f(5)], Nat/to_str), " "))
         "#;
 
     assert_eq!(run(source), b"0 1 4");

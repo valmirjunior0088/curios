@@ -68,7 +68,7 @@ pub let parent(p: Path) -> Option(Path) =>
     match before
     | [] => Option/none()
     | _ =>
-        let above = Bytes/join(0x[separator], before);
+        let above = Bytes/join(before, 0x[separator]);
         Option/some(
             Path {
                 match Bytes/length(above) == 0

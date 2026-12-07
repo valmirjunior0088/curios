@@ -8,13 +8,15 @@ test next_steps_over_codepoints_of_every_width =>
     let second = Str/At/next(s, first.past);
     let third = Str/At/next(s, second.past);
     Test/equal(
-        Str/join(",", [
-            Nat/to_str(Str/length(s)),
-            Nat/to_str(Char/to_nat(first.char)),
-            Nat/to_str(Char/to_nat(second.char)),
-            Nat/to_str(Char/to_nat(third.char)),
-            Nat/to_str(Str/At/to_offset(third.past)),
-            Bool/to_str(Option/is_none(Str/At/try_next(s, third.past)))]),
+        Str/join(
+            [
+                Nat/to_str(Str/length(s)),
+                Nat/to_str(Char/to_nat(first.char)),
+                Nat/to_str(Char/to_nat(second.char)),
+                Nat/to_str(Char/to_nat(third.char)),
+                Nat/to_str(Str/At/to_offset(third.past)),
+                Bool/to_str(Option/is_none(Str/At/try_next(s, third.past)))],
+            ","),
         "3,97,8364,128512,8,true");
 
 -- A position steps back over one character of any width: from the end of `a€😀`, `prev` reads the same three scalars in reverse and lands on each one's first byte, and there is nothing before the start.
@@ -24,14 +26,16 @@ test prev_steps_back_over_codepoints_of_every_width =>
     let second = Str/At/prev(s, third.past);
     let first = Str/At/prev(s, second.past);
     Test/equal(
-        Str/join(",", [
-            Nat/to_str(Char/to_nat(third.char)),
-            Nat/to_str(Str/At/to_offset(third.past)),
-            Nat/to_str(Char/to_nat(second.char)),
-            Nat/to_str(Str/At/to_offset(second.past)),
-            Nat/to_str(Char/to_nat(first.char)),
-            Nat/to_str(Str/At/to_offset(first.past)),
-            Bool/to_str(Option/is_none(Str/At/try_prev(s, first.past)))]),
+        Str/join(
+            [
+                Nat/to_str(Char/to_nat(third.char)),
+                Nat/to_str(Str/At/to_offset(third.past)),
+                Nat/to_str(Char/to_nat(second.char)),
+                Nat/to_str(Str/At/to_offset(second.past)),
+                Nat/to_str(Char/to_nat(first.char)),
+                Nat/to_str(Str/At/to_offset(first.past)),
+                Bool/to_str(Option/is_none(Str/At/try_prev(s, first.past)))],
+            ","),
         "128512,4,8364,1,97,0,true");
 
 -- A braced escape names a scalar no keyboard types: `"e\u{301}"` is two scalars, the `e` and the combining acute accent, and reads back as the accented letter it composes. `\u` without a brace is the two characters it always was.
@@ -39,20 +43,24 @@ test a_braced_escape_names_a_scalar =>
     let s = "é";
     let accent = Str/At/next(s, Str/At/next(s, Str/At/start(s)).past);
     Test/equal(
-        Str/join(",", [
-            Nat/to_str(Str/length(s)),
-            Nat/to_str(Char/to_nat(accent.char)),
-            "e\\u",
-            Str/of_char('😀')]),
+        Str/join(
+            [
+                Nat/to_str(Str/length(s)),
+                Nat/to_str(Char/to_nat(accent.char)),
+                "e\\u",
+                Str/of_char('😀')],
+            ","),
         "2,769,e\\u,😀");
 
 -- A cut between two positions is whole characters, since a position is where one begins: offsets 1 and 4 of `a€😀` hold the whole 3-byte euro sign, and offset 2, inside it, is no position at all.
 test between_cuts_on_codepoint_boundaries =>
     let s = "a€😀";
     Test/equal(
-        Str/join(",", [
-            Str/between(s, Str/At/of_offset(s, 1), Str/At/of_offset(s, 4)),
-            Bool/to_str(Option/is_none(Str/At/try_of_offset(s, 2)))]),
+        Str/join(
+            [
+                Str/between(s, Str/At/of_offset(s, 1), Str/At/of_offset(s, 4)),
+                Bool/to_str(Option/is_none(Str/At/try_of_offset(s, 2)))],
+            ","),
         "€,true");
 
 -- An interior cut over a mixed-width string: past the leading `a` and before the trailing `b`, the three scalars of widths 2, 3 and 4 are one piece.
@@ -79,24 +87,26 @@ test trim_all_whitespace_is_empty =>
 test logical_operations_use_certified_chars =>
     let s = "a€😀";
     Test/equal(
-        Str/join("|", [
-            Str/fold(s, "", (c, acc) => Str/concat(acc, Show/show(c))),
-            Show/show(Str/At/next(s, Str/At/of_offset(s, 1)).char),
-            Nat/to_str(
-                Option/unwrap_or(
-                    Option/map(Str/index_of(s, "€"), (at) => Str/At/to_offset(at)),
-                    99)),
-            Nat/to_str(
-                Option/unwrap_or(
-                    Option/map(
-                        Str/find_index(s, (c) => c > '\u{FFFF}'),
-                        (at) => Str/At/to_offset(at)),
-                    99)),
-            Show/show('😀'),
-            Bool/to_str(Str/eql_ignoring_ascii_case("AbÉ", "aBÉ")),
-            Bool/to_str(Str/eql_ignoring_ascii_case("É", "é")),
-            Nat/to_str(Str/length(s)),
-            Str/between(s, Str/At/of_offset(s, 1), Str/At/of_offset(s, 4))]),
+        Str/join(
+            [
+                Str/fold(s, "", (c, acc) => Str/concat(acc, Show/show(c))),
+                Show/show(Str/At/next(s, Str/At/of_offset(s, 1)).char),
+                Nat/to_str(
+                    Option/unwrap_or(
+                        Option/map(Str/index_of(s, "€"), (at) => Str/At/to_offset(at)),
+                        99)),
+                Nat/to_str(
+                    Option/unwrap_or(
+                        Option/map(
+                            Str/find_index(s, (c) => c > '\u{FFFF}'),
+                            (at) => Str/At/to_offset(at)),
+                        99)),
+                Show/show('😀'),
+                Bool/to_str(Str/eql_ignoring_ascii_case("AbÉ", "aBÉ")),
+                Bool/to_str(Str/eql_ignoring_ascii_case("É", "é")),
+                Nat/to_str(Str/length(s)),
+                Str/between(s, Str/At/of_offset(s, 1), Str/At/of_offset(s, 4))],
+            "|"),
         "a€😀|€|1|4|😀|true|false|3|€");
 
 -- A text in upper case is each character's full mapping in order: a letter past ASCII is raised, `ß` and `ﬃ` lengthen the text, and what has no case stays.

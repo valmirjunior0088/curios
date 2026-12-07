@@ -14,7 +14,7 @@ fn a_run_matches_the_lists_it_spells() {
             | [_, _] => 2
             | [_, _, .._] => 3
             end;
-        /std/print(Str/join(" ", List/map([shape([]), shape([7]), shape([7, 8]), shape([7, 8, 9])], Nat/to_str)))
+        /std/print(Str/join(List/map([shape([]), shape([7]), shape([7, 8]), shape([7, 8, 9])], Nat/to_str), " "))
         "#;
 
     assert_eq!(run(source), b"0 1 2 3");
@@ -31,7 +31,7 @@ fn an_element_is_taken_apart_as_a_payload_is() {
             | [none(), ..rest] => present(rest)
             | [some(value), ..rest] => [value, ..present(rest)]
             end;
-        /std/print(Str/join(" ", List/map(present([Option/some(1), Option/none(), Option/some(3)]), Nat/to_str)))
+        /std/print(Str/join(List/map(present([Option/some(1), Option/none(), Option/some(3)]), Nat/to_str), " "))
         "#;
 
     assert_eq!(run(source), b"1 3");
@@ -179,7 +179,7 @@ fn a_run_takes_guards_alternatives_and_a_bind() {
             | [last, .._] = List/reverse(l) => last
             | _ => 0
             end;
-        /std/print(Str/join(" ", List/map([gap([2, 7]), gap([7, 2]), gap([5]), gap([]), ending([1, 2, 3])], Nat/to_str)))
+        /std/print(Str/join(List/map([gap([2, 7]), gap([7, 2]), gap([5]), gap([]), ending([1, 2, 3])], Nat/to_str), " "))
         "#;
 
     assert_eq!(run(source), b"5 7 5 0 3");

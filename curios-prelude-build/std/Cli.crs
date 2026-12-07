@@ -126,7 +126,7 @@ pub let one_of(@A: Type, use Eql(A), metavar: Str, named: List({Str, A})) -> Val
                 | some(entry) => Result/success(entry.1)
                 | none() =>
                     Result/failure(
-                        Fmt/render("expected one of %, found '%'")(Str/join(", ", names))(s))
+                        Fmt/render("expected one of %, found '%'")(Str/join(names, ", "))(s))
                 end,
         show =
             (a) =>
@@ -457,6 +457,6 @@ pub let try_main(
     | [p, ..more] =>
         let () =
             Fmt/print_err("error: invalid command line declaration: %\n")(
-                Str/join("; ", List/map([p, ..more], described)))!;
+                Str/join(List/map([p, ..more], described), "; "))!;
         Proc/exit(1)
     end;

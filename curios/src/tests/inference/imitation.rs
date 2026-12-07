@@ -34,12 +34,12 @@ fn a_function_an_argument_states_is_not_taken_from_an_imitation() {
         let after(@M: (Type) -> Type, p: Two(Holder(M), M(Nat))) -> Nat => p.a.n;
         let one: (Two(Two(Nat, Bool), Holder((X: Type) => Two(X, Bool)))) -> Nat = before;
         let other: (Two(Holder((X: Type) => Two(X, Bool)), Two(Nat, Bool))) -> Nat = after;
-        print(Str/join(" ", [
+        print(Str/join([
             Nat/to_str(first(x, h)),
             Nat/to_str(second(h, x)),
             Nat/to_str(one(Two { a = x, b = h })),
             Nat/to_str(other(Two { a = h, b = x })),
-        ]))
+        ], " "))
         "#,
     );
 
@@ -105,11 +105,11 @@ fn two_imitations_that_give_an_implicit_one_function_agree() {
     let source = program(
         r#"
         let both(@M: (Type) -> Type, @A: Type, @B: Type, x: M(A), y: M(B)) -> Nat => 3;
-        print(Str/join(" ", [
+        print(Str/join([
             Nat/to_str(both(x, y)),
             Nat/to_str(both(y, x)),
             Nat/to_str(both(@(X: Type) => Two(X, Bool), x, z)),
-        ]))
+        ], " "))
         "#,
     );
 

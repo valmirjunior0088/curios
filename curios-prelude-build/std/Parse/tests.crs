@@ -84,25 +84,29 @@ let read(list: Parse(Str, List(Char)), input: Str) -> Str =>
 -- A separator owes the element after it, so a dangling one is refused at the element it lacks rather than handed back for whatever follows to trip on. A `_trailing` list lets a last separator close it, and a `sep_by1` owes its first element too.
 test a_separator_owes_the_element_after_it =>
     Test/equal(
-        Str/join("|", [
-            read(Parse/sep_by0(digit(), comma()), "1,2"),
-            read(Parse/sep_by0(digit(), comma()), ""),
-            read(Parse/sep_by0(digit(), comma()), "1,2,"),
-            read(Parse/sep_by0_trailing(digit(), comma()), "1,2,"),
-            read(Parse/sep_by0_trailing(digit(), comma()), ""),
-            read(Parse/sep_by1(digit(), comma()), ""),
-            read(Parse/sep_by1_trailing(digit(), comma()), "1,"),
-            read(Parse/sep_by1_trailing(digit(), comma()), ",")]),
+        Str/join(
+            [
+                read(Parse/sep_by0(digit(), comma()), "1,2"),
+                read(Parse/sep_by0(digit(), comma()), ""),
+                read(Parse/sep_by0(digit(), comma()), "1,2,"),
+                read(Parse/sep_by0_trailing(digit(), comma()), "1,2,"),
+                read(Parse/sep_by0_trailing(digit(), comma()), ""),
+                read(Parse/sep_by1(digit(), comma()), ""),
+                read(Parse/sep_by1_trailing(digit(), comma()), "1,"),
+                read(Parse/sep_by1_trailing(digit(), comma()), ",")],
+            "|"),
         "[12]|[]|expected a digit at byte 4|[12]|[]|expected a digit at byte 0|[1]|expected a digit at byte 0");
 
 -- `many1` owes its first value where `many0` answers an empty list.
 test many1_owes_its_first_value =>
     Test/equal(
-        Str/join("|", [
-            read(Parse/many0(digit()), "12"),
-            read(Parse/many0(digit()), ""),
-            read(Parse/many1(digit()), "12"),
-            read(Parse/many1(digit()), "")]),
+        Str/join(
+            [
+                read(Parse/many0(digit()), "12"),
+                read(Parse/many0(digit()), ""),
+                read(Parse/many1(digit()), "12"),
+                read(Parse/many1(digit()), "")],
+            "|"),
         "[12]|[]|[12]|expected a digit at byte 0");
 
 -- Of two alternatives that decline at one offset, the first's refusal is reported: it is the reading the choice led with.
@@ -123,11 +127,13 @@ test until_reads_the_piece_before_a_literal =>
     let read(lit: Str, input: Str) -> Str =>
         shown(Parse/run(cut(lit), input), ((before, rest)) => Str/flatten([before, "|", rest]));
     Test/equal(
-        Str/join(" / ", [
-            read("-->", "é → ü-->𝄞"),
-            read("-->", "no end -- > here"),
-            read("→", "→x"),
-            read("-->", "")]),
+        Str/join(
+            [
+                read("-->", "é → ü-->𝄞"),
+                read("-->", "no end -- > here"),
+                read("→", "→x"),
+                read("-->", "")],
+            " / "),
         "é → ü|-->𝄞 / no end -- > here| / |→x / |");
 
 let one_byte() -> Parse(Bytes, Byte) =>

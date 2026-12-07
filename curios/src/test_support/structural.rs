@@ -318,7 +318,7 @@ pub const KNOWN_PARAMETER_SEED: &str = r#"
         e * +0.5 + e * +0.25 + +1.0;
     let entry() -> /std/Io({}) =>
         let taint = List/length(Proc/args()!);
-        /std/print(Str/join(" | ", [Flt/to_str(spin(Flt/of_nat(taint) * +0.001, taint + 10)), Flt/to_str(spin(+0.002, taint + 20))]));
+        /std/print(Str/join([Flt/to_str(spin(Flt/of_nat(taint) * +0.001, taint + 10)), Flt/to_str(spin(+0.002, taint + 20))], " | "));
     entry()
     "#;
 
@@ -344,7 +344,7 @@ pub const CALL_RESULT_SEED: &str = r#"
         let taint = List/length(Proc/args()!);
         let seed = base(Flt/of_nat(taint) * +0.001);
         let other = base(Flt/of_nat(taint) * +0.002);
-        /std/print(Str/join(" | ", [Flt/to_str(go(seed, taint + 10)), Flt/to_str(other)]));
+        /std/print(Str/join([Flt/to_str(go(seed, taint + 10)), Flt/to_str(other)], " | "));
     entry()
     "#;
 
@@ -374,7 +374,7 @@ pub const PAIR_STEP: &str = r#"
         let t = Flt/of_nat(taint);
         let r = run(Vec2 { x = t, y = t * +0.5 }, Vec2 { x = +1.0, y = t }, taint + 10);
         let s = step(Vec2 { x = t * +2.0, y = t }, Vec2 { x = t, y = t }, t);
-        /std/print(Str/join(" | ", [Flt/to_str(r.x), Flt/to_str(r.y), Flt/to_str(s.x)]));
+        /std/print(Str/join([Flt/to_str(r.x), Flt/to_str(r.y), Flt/to_str(s.x)], " | "));
     entry()
     "#;
 
@@ -397,7 +397,7 @@ pub const CAPTURED_FLOAT: &str = r#"
         let warp = (n : Nat) => inner(seed, n);
         let fs : List((Nat) -> Flt) = [warp, (m : Nat) => seed * Flt/of_nat(m)];
         let f = match List/try_get(fs, taint % 2) | some(g) => g | none() => warp end;
-        /std/print(Str/join(" | ", [Flt/to_str(f(taint + 10)), Flt/to_str(outer(seed, taint + 20))]));
+        /std/print(Str/join([Flt/to_str(f(taint + 10)), Flt/to_str(outer(seed, taint + 20))], " | "));
     entry()
     "#;
 
@@ -420,7 +420,7 @@ pub const STATED_SEEDS: &str = r#"
         let fs : List((Flt) -> Flt) = [warp, (y : Flt) => y * +2.0];
         let f = match List/try_get(fs, taint % 2) | some(g) => g | none() => warp end;
         let seeded = f(Flt/of_nat(taint));
-        /std/print(Str/join(" | ", [Flt/to_str(seeded), Flt/to_str(spin(seeded, taint + 20))]));
+        /std/print(Str/join([Flt/to_str(seeded), Flt/to_str(spin(seeded, taint + 20))], " | "));
     entry()
     "#;
 
@@ -450,7 +450,7 @@ pub const SHARED_PAYLOAD: &str = r#"
         end;
     let entry() -> /std/Io({}) =>
         let taint = List/length(Proc/args()!);
-        /std/print(Str/join(" | ", [told(taint + 1), told(taint), told(taint + 3)]));
+        /std/print(Str/join([told(taint + 1), told(taint), told(taint + 3)], " | "));
     entry()
     "#;
 
@@ -491,7 +491,7 @@ pub const COMPUTED_TYPE: &str = r#"
         tell(v);
     let entry() -> /std/Io({}) =>
         let taint = List/length(Proc/args()!);
-        /std/print(Str/join(" | ", [told(taint % 2 == 0, taint + 2), told(taint % 2 == 1, taint + 3)]));
+        /std/print(Str/join([told(taint % 2 == 0, taint + 2), told(taint % 2 == 1, taint + 3)], " | "));
     entry()
     "#;
 

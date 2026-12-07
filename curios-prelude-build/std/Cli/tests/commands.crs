@@ -31,22 +31,21 @@ let read(argv: List(Str)) -> Io(Str) =>
                 Cli/on("add", (a) =>
                     Box/set(
                         said,
-                        Str/join(" ", [
-                            dry, "add",
-                            Bool/to_str(Cli/get(a, "dev")),
-                            Cli/get(a, "name")]))),
+                        Str/join(
+                            [dry, "add", Bool/to_str(Cli/get(a, "dev")), Cli/get(a, "name")],
+                            " "))),
                 Cli/on("registry", (r) =>
                     Cli/dispatch(r, [
                         Cli/on("list", (_) =>
                             Box/set(said, Str/concat(dry, " registry list")))]))])!;
         Box/get(said)
-    | help(path) => Io/pure(Str/concat("help ", Str/join(" ", path)))
+    | help(path) => Io/pure(Str/concat("help ", Str/join(path, " ")))
     | version(text) => Io/pure(Str/concat("version ", text))
     | refused(path, f) =>
         Io/pure(
             Str/flatten([
                 "refused in ",
-                Str/join(" ", path),
+                Str/join(path, " "),
                 ": ",
                 match f
                 | unknown_command(w, near, known) =>
@@ -54,8 +53,8 @@ let read(argv: List(Str)) -> Io(Str) =>
                         "unknown ", w,
                         match near | some(n) => Str/concat(" near ", n) | none() => "" end,
                         " of ",
-                        Str/join(",", known)])
-                | missing_command(known) => Str/concat("missing of ", Str/join(",", known))
+                        Str/join(known, ",")])
+                | missing_command(known) => Str/concat("missing of ", Str/join(known, ","))
                 | unknown_option(t, _) => Str/concat("unknown option ", t)
                 | _ => "other"
                 end]))

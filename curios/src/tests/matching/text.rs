@@ -14,7 +14,7 @@ fn a_char_is_dispatched_on_its_characters() {
             | 'é' => 2
             | _ => 3
             end;
-        /std/print(Str/join(" ", List/map([spacing(' '), spacing('\t'), spacing('\n'), spacing('é'), spacing('x')], Nat/to_str)))
+        /std/print(Str/join(List/map([spacing(' '), spacing('\t'), spacing('\n'), spacing('é'), spacing('x')], Nat/to_str), " "))
         "#;
 
     assert_eq!(run(source), b"0 0 1 2 3");
@@ -39,7 +39,7 @@ fn a_string_is_dispatched_on_its_strings() {
               """ => 6
             | _ => 7
             end;
-        /std/print(Str/join(" ", List/map(["", "a", "ab", "abc", "b", "é", "two\nlines", "abcd", "c"], (s) => Nat/to_str(command(s)))))
+        /std/print(Str/join(List/map(["", "a", "ab", "abc", "b", "é", "two\nlines", "abcd", "c"], (s) => Nat/to_str(command(s))), " "))
         "#;
 
     assert_eq!(run(source), b"0 1 2 3 4 5 6 7 7");
@@ -68,9 +68,9 @@ fn a_string_pattern_nests_where_a_pattern_does() {
             | ("x", n) => 2 + n
             | (_, n) => n
             end;
-        /std/print(Str/join(" ", List/map(
+        /std/print(Str/join(List/map(
             [flag(Option/some("--help")), flag(Option/some("-h")), flag(Option/none()), verb(["run", "a", "b"]), verb(["test"]), verb(["test", "a"]), pair(("x", 0)), pair(("x", 5)), pair(("y", 9))],
-            Nat/to_str)))
+            Nat/to_str), " "))
         "#;
 
     assert_eq!(run(source), b"1 2 0 12 20 0 1 7 9");

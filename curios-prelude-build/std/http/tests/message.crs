@@ -145,12 +145,14 @@ test a_json_body_that_is_not_text_is_refused_where_it_stops =>
         | failure(why) => Parse/Error/to_str(why)
         end;
     Test/equal(
-        Str/join("|", [
-            answer(0x['[', '1', '2', '3', 0xE5, ']']),
-            answer(0x['[', '1', 'e', '1', 0xE5, ']']),
-            answer(0x['[', '0', 0xE5, ']', '\n']),
-            answer(0x['[', '1', 'e', 0xE5, ']']),
-            answer(Str/to_bytes("[1, 2]"))]),
+        Str/join(
+            [
+                answer(0x['[', '1', '2', '3', 0xE5, ']']),
+                answer(0x['[', '1', 'e', '1', 0xE5, ']']),
+                answer(0x['[', '0', 0xE5, ']', '\n']),
+                answer(0x['[', '1', 'e', 0xE5, ']']),
+                answer(Str/to_bytes("[1, 2]"))],
+            "|"),
         Str/flatten(["a JSON body is text at byte 4|a JSON body is text at byte 4|",
             "a JSON body is text at byte 2|a JSON body is text at byte 3|read"]));
 

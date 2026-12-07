@@ -282,7 +282,7 @@ pub let all(b: Bytes, pred: (Byte) -> Bool) -> Bool =>
     match b | 0x[] => true | 0x[h, ..t] => pred(h) && all(t, pred) end;
 
 --- `parts` with `sep` between each pair.
-pub let join(sep: Bytes, parts: List(Bytes)) -> Bytes =>
+pub let join(parts: List(Bytes), sep: Bytes) -> Bytes =>
     List/balanced(
         List/length(parts),
         0x[],
@@ -339,7 +339,7 @@ satisfy Show(Bytes) {
 satisfy Spell(Bytes) {
     spell(b) =>
         let parts = fold(b, [], (byte, acc) => [..acc, Nat/to_str(Byte/to_nat(byte))]);
-        Fmt/render("0x[%]")(Str/join(", ", parts)),
+        Fmt/render("0x[%]")(Str/join(parts, ", ")),
 }
 
 --- The identity encoding.

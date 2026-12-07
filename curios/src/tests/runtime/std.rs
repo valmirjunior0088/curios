@@ -57,14 +57,14 @@ fn a_timestamp_reads_the_wall_clock_into_one_count_and_shows_in_utc() {
         let entry() -> /std/Io({}) =>
             let a = Timestamp/now()!;
             let b = Timestamp/now()!;
-            /std/print(Str/join(" ", [
+            /std/print(Str/join([
                 Int/to_str(Duration/to_secs(Timestamp/diff(b, a))),
                 Show/show(a),
                 Show/show(Timestamp/of_unix_nanos(1000000001500000000)),
                 Show/show(Timestamp/of_unix_nanos(-500000000)),
                 Bool/to_str(a < b),
                 Bool/to_str(a == Timestamp/of_unix_nanos(1000000100000000500))
-            ]));
+            ], " "));
         entry()
         "#,
         system,

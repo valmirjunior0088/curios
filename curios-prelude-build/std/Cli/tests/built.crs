@@ -18,7 +18,7 @@ let shown(@A: Type, o: Option(A), show: (A) -> Str) -> Str =>
 
 -- A list as one word, `-` where it is empty, as `shown` writes an absent value.
 let listed(texts: List(Str)) -> Str =>
-    match texts | [] => "-" | [_, .._] => Str/join(",", texts) end;
+    match texts | [] => "-" | [_, .._] => Str/join(texts, ",") end;
 
 -- What each read answers, a word each, for the line `argv` against `built(flags)`.
 let read(flags: List(Str), argv: List(Str)) -> Str =>
@@ -26,12 +26,14 @@ let read(flags: List(Str), argv: List(Str)) -> Str =>
     | success(cli) =>
         match Cli/parse(cli, List/map(argv, Str/to_bytes), Map/empty())
         | parsed(p) =>
-            Str/join(" ", [
-                shown(Cli/read_flag(p, "fast"), Bool/to_str),
-                shown(Cli/read_count(p, "verbose"), Nat/to_str),
-                shown(Cli/read(p, "level", Cli/nat), Nat/to_str),
-                listed(Cli/read_many(p, "tag", Cli/str)),
-                shown(Cli/read(p, "input", Cli/str), (s) => s)])
+            Str/join(
+                [
+                    shown(Cli/read_flag(p, "fast"), Bool/to_str),
+                    shown(Cli/read_count(p, "verbose"), Nat/to_str),
+                    shown(Cli/read(p, "level", Cli/nat), Nat/to_str),
+                    listed(Cli/read_many(p, "tag", Cli/str)),
+                    shown(Cli/read(p, "input", Cli/str), (s) => s)],
+                " ")
         | _ => "not parsed"
         end
     | failure(_) => "refused"
@@ -66,10 +68,12 @@ test a_value_is_read_by_the_callers_reader =>
                 [Str/to_bytes("--level"), Str/to_bytes("7"), Str/to_bytes("in")],
                 Map/empty())
             | parsed(p) =>
-                Str/join(" ", [
-                    shown(Cli/read(p, "level", Cli/str), (s) => s),
-                    shown(Cli/read_count(p, "level"), Nat/to_str),
-                    shown(Cli/read_flag(p, "verbose"), Bool/to_str)])
+                Str/join(
+                    [
+                        shown(Cli/read(p, "level", Cli/str), (s) => s),
+                        shown(Cli/read_count(p, "level"), Nat/to_str),
+                        shown(Cli/read_flag(p, "verbose"), Bool/to_str)],
+                    " ")
             | _ => "not parsed"
             end
         | failure(_) => "refused"

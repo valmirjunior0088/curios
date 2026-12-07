@@ -146,7 +146,7 @@ fn opens_are_refused_by_name() {
         let program() -> Io({}) =>
             let missing = Try/run(Try/scope((scope) => Serial/open(scope, elsewhere, Serial/config(9600))))!;
             let stalled = Try/run(Try/scope((scope) => Serial/open(scope, elsewhere, Serial/config(0))))!;
-            /std/print(Str/join(" ", [shown(missing), shown(stalled)]));
+            /std/print(Str/join([shown(missing), shown(stalled)], " "));
         program()
         "#;
 
@@ -173,7 +173,7 @@ fn list_names_the_devices_the_host_has_and_is_empty_without_any() {
         use /std/{Str, List, Show, Try, Io, Serial}
         let entry() -> /std/Io({}) =>
             match Try/run(Serial/list())!
-            | success(ports) => /std/print(Str/join(",", List/map(ports, (p) => Show/show(p))))
+            | success(ports) => /std/print(Str/join(List/map(ports, (p) => Show/show(p)), ","))
             | failure(e) => /std/print(Show/show(e))
             end;
         entry()

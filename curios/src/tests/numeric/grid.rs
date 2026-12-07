@@ -26,7 +26,7 @@ let row(pair: Str) -> Str =>
     let n = Int/abs(x);
     let m = Int/abs(y);
     let k = Nat/and(m, 63);
-    Str/join(" ", [
+    Str/join([
         Int/to_str(x + y),
         Int/to_str(x - y),
         Int/to_str(x * y),
@@ -50,7 +50,7 @@ let row(pair: Str) -> Str =>
         match n | 0 => "-" | np + 1 => Nat/to_str(Nat/odd_part(np + 1)) end,
         bits(Flt/of_int(x)),
         Int/to_str(Option/unwrap_or(Flt/try_to_int(Flt/of_int(x)), +0)),
-    ]);
+    ], " ");
 
 let entry() -> /std/Io({}) =>
     let standard_input = /std/Io/Reader/new(/std/Proc/stdin)!;
@@ -58,7 +58,7 @@ let entry() -> /std/Io({}) =>
     match input
     | some(bytes) =>
         match Str/try_of_bytes(bytes)
-        | success(s) => print(Str/join("\n", List/map(Str/split(Str/trim(s), ";"), row)))
+        | success(s) => print(Str/join(List/map(Str/split(Str/trim(s), ";"), row), "\n"))
         | failure(_) => print("invalid utf-8")
         end
     | none() => print("no input")

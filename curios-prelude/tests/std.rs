@@ -447,7 +447,7 @@ const PROPERTIES: [&str; 2] = [
     "use /std/{Spell}\nuse /std/Char/{GraphemeBreak, IndicConjunctBreak, EastAsianWidth}",
     r#"
     let answer(c: Char) -> Str =>
-        Str/join(" ", [
+        Str/join([
             Spell/spell(GraphemeBreak/of_char(c)),
             Spell/spell(IndicConjunctBreak/of_char(c)),
             Spell/spell(EastAsianWidth/of_char(c)),
@@ -458,7 +458,7 @@ const PROPERTIES: [&str; 2] = [
             Spell/spell(Char/is_lower(c)),
             Spell/spell(Char/is_upper(c)),
             Spell/spell(Char/is_alpha(c)),
-            Spell/spell(Char/is_whitespace(c))]);
+            Spell/spell(Char/is_whitespace(c))], " ");
     "#,
 ];
 
@@ -499,13 +499,13 @@ const MAPPINGS: [&str; 2] = [
     "use /std/{List}",
     r#"
     let spelled(s: Str) -> Str =>
-        Str/join(",", List/map(Str/to_list(s), (m) => Nat/to_str(Char/to_nat(m))));
+        Str/join(List/map(Str/to_list(s), (m) => Nat/to_str(Char/to_nat(m))), ",");
 
     let answer(c: Char) -> Str =>
-        Str/join(" ", [
+        Str/join([
             spelled(Char/to_upper(c)),
             spelled(Char/to_lower(c)),
-            spelled(Char/to_casefold(c))]);
+            spelled(Char/to_casefold(c))], " ");
     "#,
 ];
 

@@ -78,7 +78,7 @@ pub let message(e: Error) -> Str =>
 pub let to_str(e: Error) -> Str =>
     match e
     | syntax(p) => Parse/Error/to_str(p)
-    | rule(path, r) => Fmt/render("% at key %")(rule_message(r))(Str/join(".", path))
+    | rule(path, r) => Fmt/render("% at key %")(rule_message(r))(Str/join(path, "."))
     end;
 
 --- Shown as `to_str` spells it.

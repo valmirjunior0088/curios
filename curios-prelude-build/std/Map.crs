@@ -232,12 +232,12 @@ satisfy (
 satisfy (@K: Type, use Hash/Key(K), @V: Type, use Show(K), use Show(V)) -> Show(Map(K, V)) {
     show(m) =>
         Fmt/render("{%}")(
-            Str/join(", ", List/map(to_list(m), ((k, v)) => Fmt/render("%: %")(k)(v)))),
+            Str/join(List/map(to_list(m), ((k, v)) => Fmt/render("%: %")(k)(v)), ", ")),
 }
 
 --- As `Map/of_list` over the entries.
 satisfy (@K: Type, use Hash/Key(K), @V: Type, use Spell(K), use Spell(V)) -> Spell(Map(K, V)) {
     spell(m) =>
         Fmt/render("Map/of_list([%])")(
-            Str/join(", ", List/map(to_list(m), ((k, v)) => Fmt/render("(#, #)")(k)(v)))),
+            Str/join(List/map(to_list(m), ((k, v)) => Fmt/render("(#, #)")(k)(v)), ", ")),
 }

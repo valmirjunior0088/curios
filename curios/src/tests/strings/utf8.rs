@@ -670,7 +670,7 @@ fn try_of_bytes_stops_where_rust_says_valid_text_ends() {
         use /std/{Str, Nat, Bytes, List}
         let stops(bytes : Bytes) -> Str =>
             match Str/try_of_bytes(bytes) | success(_) => "text" | failure(at) => Nat/to_str(at) end;
-        /std/print(Str/join(",", List/map([${literals}], stops)))
+        /std/print(Str/join(List/map([${literals}], stops), ","))
         "#,
         literals
     );

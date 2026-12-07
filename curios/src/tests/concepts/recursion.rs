@@ -390,7 +390,7 @@ fn a_written_key_recurses_through_its_own_entry_over_its_superclasses() {
             (Tree/node(Tree/leaf(1), Tree/leaf(0)), "3"),
             (Tree/node(Tree/leaf(0), Tree/leaf(9)), "2"),
             (Tree/leaf(5), "1")]);
-        print(Str/join(" ", Map/values(m)))
+        print(Str/join(Map/values(m), " "))
         "#;
 
     assert_eq!(run(source), b"1 2 3");

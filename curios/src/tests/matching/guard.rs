@@ -215,12 +215,12 @@ fn guards_run_at_every_level_of_a_recursion() {
             end;
         let entry() -> /std/Io({}) =>
             let z = List/length(Proc/args()!);
-            /std/print(Str/join(" ", [
+            /std/print(Str/join([
                 Nat/to_str(count(6 + z)),
                 Nat/to_str(capped(10 + z)),
                 Nat/to_str(based(true, 3 + z) + based(false, 2 + z)),
                 Nat/to_str(big([1 + z, 5, 3])),
-                Nat/to_str(shares(4 + z))]));
+                Nat/to_str(shares(4 + z))], " "));
         entry()
         "#;
 
@@ -241,7 +241,7 @@ fn a_guard_may_call_the_recursion_its_arm_stands_in() {
         let shown(b: Bool) -> Str => match b | true => "even" | false => "odd" end;
         let entry() -> /std/Io({}) =>
             let z = List/length(Proc/args()!);
-            /std/print(Str/join(" ", [shown(even(7 + z)), shown(even(4 + z)), shown(even(z))]));
+            /std/print(Str/join([shown(even(7 + z)), shown(even(4 + z)), shown(even(z))], " "));
         entry()
         "#;
 
@@ -263,10 +263,10 @@ fn a_bind_guard_takes_a_recursive_call_apart() {
         let shown(o: Option(Nat)) -> Str => match o | some(v) => Nat/to_str(v) | none() => "-" end;
         let entry() -> /std/Io({}) =>
             let z = List/length(Proc/args()!);
-            /std/print(Str/join(" ", [
+            /std/print(Str/join([
                 shown(last_big([5 + z, 1, 3, 0])),
                 shown(last_big([1 + z, 2])),
-                shown(last_big([4 + z]))]));
+                shown(last_big([4 + z]))], " "));
         entry()
         "#;
 
@@ -292,13 +292,13 @@ fn a_chain_failing_at_a_level_falls_through_the_arms_after_it() {
             end;
         let entry() -> /std/Io({}) =>
             let z = List/length(Proc/args()!);
-            /std/print(Str/join(" ", [
+            /std/print(Str/join([
                 Nat/to_str(ramp(6 + z)),
                 Nat/to_str(ramp(7 + z)),
                 Nat/to_str(ramp(9 + z)),
                 Nat/to_str(late(z)),
                 Nat/to_str(late(3 + z)),
-                Nat/to_str(late(5 + z))]));
+                Nat/to_str(late(5 + z))], " "));
         entry()
         "#;
 
@@ -332,11 +332,11 @@ fn guards_read_a_recursive_call_projected_applied_and_over_bytes() {
         let entry() -> /std/Io({}) =>
             let z = List/length(Proc/args()!);
             let (count, total) = tally([1 + z, 5, 3, 7, 2]);
-            /std/print(Str/join(" ", [
+            /std/print(Str/join([
                 Nat/to_str(count),
                 Nat/to_str(total),
                 Nat/to_str(skip([3 + z, 20, 1])(0)),
-                Nat/to_str(high(0x[0x80, 0x01, 0xFF, ..Bytes/of_nat(z)]))]));
+                Nat/to_str(high(0x[0x80, 0x01, 0xFF, ..Bytes/of_nat(z)]))], " "));
         entry()
         "#;
 
@@ -371,13 +371,13 @@ fn a_guard_holds_a_match_and_reads_the_columns_beside_one() {
             end;
         let entry() -> /std/Io({}) =>
             let z = List/length(Proc/args()!);
-            /std/print(Str/join(" ", [
+            /std/print(Str/join([
                 Nat/to_str(evens([1 + z, 2, 3, 4, 6])),
                 Nat/to_str(over([1 + z, 5, 3, 9], 2)),
                 Nat/to_str(stray([1 + z, 2, 3], 0)),
                 Nat/to_str(stray([1 + z, 2, 3], 7)),
                 Nat/to_str(stray([1 + z, 2, 3], 2)),
-                Nat/to_str(stray([], 9 + z))]));
+                Nat/to_str(stray([], 9 + z))], " "));
         entry()
         "#;
 
@@ -524,7 +524,7 @@ fn a_guarded_arm_is_read_in_a_region_whose_type_holds_a_sealed_method() {
             end;
         let read(p: Parse(Str, Nat), s: Str) -> Str =>
             match Parse/run(p, s) | success(n) => Nat/to_str(n) | failure(_) => "refused" end;
-        /std/print(Str/join(" ", [read(two_guards(), "4"), read(walked(), "/"), read(walked(), "7"), read(walked(), "x")]))
+        /std/print(Str/join([read(two_guards(), "4"), read(walked(), "/"), read(walked(), "7"), read(walked(), "x")], " "))
         "#;
 
     assert_eq!(run(source), b"1 2 3 4");

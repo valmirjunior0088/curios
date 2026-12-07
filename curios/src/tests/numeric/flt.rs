@@ -22,7 +22,7 @@ fn codec_round_trips_on_runtime_values() {
                 +7.141006123456789e-33, +7.734096123456789e-28, +1.7387574123456789e-25,
                 +2.718281828459045, -0.0, +0.0, -1.5e-310,
             ];
-            /std/print(Str/join("|", List/map(values, (x) => check(x * one))));
+            /std/print(Str/join(List/map(values, (x) => check(x * one)), "|"));
         entry()
         "#;
     let expected = std::iter::repeat_n("ok", 18).collect::<Vec<_>>().join("|");
@@ -82,14 +82,14 @@ fn floats_compare_as_ieee_with_no_laws_and_no_order() {
             struct Reading: pub Type { at: Flt }
             satisfy Eql(Reading) { .. }
             let all(a: Flt, b: Flt) -> Str =>
-                Str/join(" ", [
+                Str/join([
                     Bool/to_str(a == b),
                     Bool/to_str(a != b),
                     Bool/to_str(a < b),
                     Bool/to_str(a <= b),
                     Bool/to_str(a > b),
                     Bool/to_str(a >= b),
-                ]);
+                ], " ");
             ${last}
             "#,
             last
@@ -98,7 +98,7 @@ fn floats_compare_as_ieee_with_no_laws_and_no_order() {
 
     assert_eq!(
         run(&program(
-            r#"print(Str/join(", ", [
+            r#"print(Str/join([
                 all(+nan.0, 1.0),
                 all(1.0, +nan.0),
                 all(+nan.0, +nan.0),
@@ -106,7 +106,7 @@ fn floats_compare_as_ieee_with_no_laws_and_no_order() {
                 all(1.0, 2.0),
                 Bool/to_str(Reading { at = -0.0 } == Reading { at = +0.0 }),
                 Bool/to_str(Reading { at = +nan.0 } == Reading { at = +nan.0 }),
-            ]))"#
+            ], ", "))"#
         )),
         b"false true false false false false, false true false false false false, false true false false false false, true false false true false true, false true true true false false, true, false"
     );
@@ -116,7 +116,7 @@ fn floats_compare_as_ieee_with_no_laws_and_no_order() {
             "wanted: `Eql/Lawful(Flt)`",
         ),
         (
-            "print(Str/join(\" \", List/map(List/sort([2.0, 1.0]), Flt/to_str)))",
+            "print(Str/join(List/map(List/sort([2.0, 1.0]), Flt/to_str), \" \"))",
             "wanted: `/std/ops/Ord(Flt)`",
         ),
         (

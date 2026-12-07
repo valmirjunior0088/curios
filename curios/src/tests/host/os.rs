@@ -86,7 +86,7 @@ fn a_real_child_given_an_empty_directory_fails_as_the_system_fails_it() {
             let here = Proc/status(echo)!;
             let nowhere = Try/run(Proc/status(Proc { ..echo, cwd = Option/some(Path/of_str("")) }))!;
             let shown = match nowhere | success(e) => Show/show(e) | failure(e) => Show/show(e) end;
-            File/write_all(Path/of_str("${path}"), Str/to_bytes(Str/join(" ", [Show/show(here), shown])));
+            File/write_all(Path/of_str("${path}"), Str/to_bytes(Str/join([Show/show(here), shown], " ")));
         let main() -> Io({}) =>
             let r = Try/run(program())!;
             match r
@@ -297,7 +297,7 @@ fn a_walk_lists_a_link_and_never_follows_it() {
     let written = linked(
         "walk-links",
         r#"let walked = fs/walk(tree)!;
-            let () = File/write_all(report, Str/to_bytes(Str/join(",", List/map(walked, (p: Path) => Show/show(p)))))!;
+            let () = File/write_all(report, Str/to_bytes(Str/join(List/map(walked, (p: Path) => Show/show(p)), ",")))!;
             Try/pure(())"#,
     );
 
@@ -313,7 +313,7 @@ fn removing_a_tree_removes_a_link_in_it_and_not_what_it_names() {
             let answered = match removed | success(_) => "removed" | failure(e) => Show/show(e) end;
             let there = fs/exists(tree)!;
             let kept = fs/walk(outside)!;
-            File/write_all(report, Str/to_bytes(Str/join(" ", [answered, Show/show(there), ..List/map(kept, (p: Path) => Show/show(p))])))"#,
+            File/write_all(report, Str/to_bytes(Str/join([answered, Show/show(there), ..List/map(kept, (p: Path) => Show/show(p))], " ")))"#,
     );
 
     assert_eq!(written, "removed false outside/kept");

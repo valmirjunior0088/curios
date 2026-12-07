@@ -375,7 +375,7 @@ fn a_halving_walk_descends_on_its_span_halved_and_stands_in_a_type() {
 
         let _in_a_type: Eq()(Str/repeat("ab", 2), "abab") = Eq/refl();
         let _summed: Eq()(List/balanced(5, 0, (i, _) => i + 1, (l, r) => l + r), 15) = Eq/refl();
-        let _joined: Eq()(Str/join(",", ["a", "b", "c", "d", "e"]), "a,b,c,d,e") = Eq/refl();
+        let _joined: Eq()(Str/join(["a", "b", "c", "d", "e"], ","), "a,b,c,d,e") = Eq/refl();
 
         /std/print(Str/repeat("ab", 3))
         "#;

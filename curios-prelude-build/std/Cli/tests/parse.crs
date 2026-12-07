@@ -31,11 +31,13 @@ let why(f: Cli/Failure) -> Str =>
 let read(argv: List(Str)) -> Str =>
     match Cli/parse(serve, List/map(argv, Str/to_bytes), Map/empty())
     | parsed(p) =>
-        Str/join(" ", [
-            Bool/to_str(Cli/get(p, "verbose")),
-            Nat/to_str(Cli/get(p, "port")),
-            Str/join(",", Cli/get(p, "header")),
-            Cli/get(p, "root")])
+        Str/join(
+            [
+                Bool/to_str(Cli/get(p, "verbose")),
+                Nat/to_str(Cli/get(p, "port")),
+                Str/join(Cli/get(p, "header"), ","),
+                Cli/get(p, "root")],
+            " ")
     | help(_) => "help"
     | version(text) => Str/concat("version ", text)
     | refused(_, f) => why(f)

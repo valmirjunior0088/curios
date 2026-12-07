@@ -104,7 +104,7 @@ let execute() -> Try(Io, Str, {}) =>
     let () = Monad/lift(Fmt/print("% cases\n")(List/length(cases)))!;
     match List/length(wrong)
     | 0 => Try/pure(())
-    | count => Try/raise(Str/join("\n", [Fmt/render("% answered otherwise:")(count), ..wrong]))
+    | count => Try/raise(Str/join([Fmt/render("% answered otherwise:")(count), ..wrong], "\n"))
     end;
 
 execute()

@@ -90,11 +90,11 @@ fn a_function_under_a_key_alone_sorts_its_keys_and_states_their_order() {
             List/sort/sorted(keys);
         /std/print(
             Str/join(
-                " ",
                 [
-                    Str/join(",", sorted(["b", "a", "ab"])),
-                    Str/join(",", List/map(sorted([256, 1, 65536, 0]), Nat/to_str)),
-                    Str/join(",", List/map(sorted([+2, -3, +0, -1]), Int/to_str))]))
+                    Str/join(sorted(["b", "a", "ab"]), ","),
+                    Str/join(List/map(sorted([256, 1, 65536, 0]), Nat/to_str), ","),
+                    Str/join(List/map(sorted([+2, -3, +0, -1]), Int/to_str), ",")],
+                " "))
         "#;
 
     assert_eq!(run(source), b"a,ab,b 0,1,256,65536 -3,-1,+0,+2");

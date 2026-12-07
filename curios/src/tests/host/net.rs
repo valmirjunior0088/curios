@@ -484,7 +484,7 @@ fn a_foreign_record_may_answer_references_in_any_slot() {
             /std/print(Str/flatten([
                 Nat/to_str(Bytes/to_nat(r.head)), " ",
                 Nat/to_str(r.count), " ",
-                Str/join(",", List/map(r.rest, (b) => Nat/to_str(Bytes/to_nat(b)))),
+                Str/join(List/map(r.rest, (b) => Nat/to_str(Bytes/to_nat(b))), ","),
             ]));
         entry()
         "#;

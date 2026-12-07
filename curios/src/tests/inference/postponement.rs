@@ -46,7 +46,7 @@ fn a_list_of_tuples_settles_before_the_lambda_that_projects_them() {
     let source = r#"
         use /std/{Nat, List, Str}
         let sums: List(Nat) = List/map([(1, 2), (3, 4)], ((a, b)) => a + b);
-        /std/print(Str/join(", ", List/map(sums, Nat/to_str)))
+        /std/print(Str/join(List/map(sums, Nat/to_str), ", "))
         "#;
 
     assert_eq!(run(source), b"3, 7");
@@ -178,7 +178,7 @@ fn a_destructuring_reads_the_product_its_heads_tuple_arms_gave() {
         let joined(raw: List(Str)) -> Str =>
             let p = match raw | [] => ([], 0) | [_, .._] => ([], 1) end;
             let (xs, n) = p;
-            Str/flatten([Nat/to_str(n), "|", Str/join(",", xs)]);
+            Str/flatten([Nat/to_str(n), "|", Str/join(xs, ",")]);
         /std/print(joined(["a"]))
         "#;
 
@@ -232,10 +232,10 @@ fn a_written_argument_solves_what_its_calls_type_leaves_open() {
         let held(@A : Type, @a : A, b : Boxed()(a)) -> A =>
             match b | box(z) => z end;
 
-        /std/print(Str/join(" ", [
+        /std/print(Str/join([
             Nat/to_str(List/length(literal(1, 2))),
             Nat/to_str(List/length(held(computed(5)))),
-        ]))
+        ], " "))
         "#;
 
     assert_eq!(run(source), b"1 2");

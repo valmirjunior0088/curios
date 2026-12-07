@@ -195,7 +195,7 @@ fn lines_read_across_the_chunks_a_stream_arrives_in() {
             let c = Try/run(Io/Reader/until(input, ','))!;
             let d = Try/run(Io/Reader/line(input))!;
             let e = Try/run(Io/Reader/line(input))!;
-            print(Str/join("|", [line(a), line(b), field(c), line(d), line(e)]));
+            print(Str/join([line(a), line(b), field(c), line(d), line(e)], "|"));
         program()
     "#;
 

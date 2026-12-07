@@ -13,8 +13,8 @@ fn a_bool_is_taken_apart_by_its_numerals() {
         let T(c: Bool) -> Type => match c | true => Nat | false => Str end;
         let pick(b: Bool, c: Bool) -> T(c) => match (b, c) | (0, 0) => "zero" | (_, 1) => 7 | (1, 0) => "one" end;
         let known(b: Bool) -> Eq()(b, Bool/not(Bool/not(b))) => match b | 0 => Eq/refl() | 1 => Eq/refl() end;
-        let () = /std/print(Str/join(" ", List/map([bit(false), bit(true), mixed(false), mixed(true), both(false, false), both(false, true), both(true, true), both(true, false)], Nat/to_str)))!;
-        /std/print(Str/join(" ", ["", pick(false, false), Nat/to_str(pick(false, true)), pick(true, false)]))
+        let () = /std/print(Str/join(List/map([bit(false), bit(true), mixed(false), mixed(true), both(false, false), both(false, true), both(true, true), both(true, false)], Nat/to_str), " "))!;
+        /std/print(Str/join(["", pick(false, false), Nat/to_str(pick(false, true)), pick(true, false)], " "))
         "#;
 
     assert_eq!(run(source), b"0 1 10 11 1 2 2 3 zero 7 one");
@@ -74,8 +74,8 @@ fn an_int_is_taken_apart_by_its_signed_keys() {
         let known(i: Int) -> Nat => match i | -1 => at(i, @Eq/refl()) | _ => 0 end;
         let need(i: Int, @ok: Int/NonZero(i)) -> Nat => Int/abs(i);
         let past(i: Int) -> Nat => match i | +0 => 0 | _ => need(i) end;
-        let () = /std/print(Str/join(" ", List/map([-1, +0, +2, +7], name)))!;
-        /std/print(Str/join(" ", ["", Nat/to_str(known(-1)), Nat/to_str(known(+3)), Nat/to_str(past(-5))]))
+        let () = /std/print(Str/join(List/map([-1, +0, +2, +7], name), " "))!;
+        /std/print(Str/join(["", Nat/to_str(known(-1)), Nat/to_str(known(+3)), Nat/to_str(past(-5))], " "))
         "#;
 
     assert_eq!(run(source), b"minus one zero two other 1 0 5");

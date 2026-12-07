@@ -14,7 +14,7 @@ fn a_byte_is_dispatched_on_its_literals() {
             | 'a' => 2
             | _ => 3
             end;
-        /std/print(Str/join(" ", List/map([kind(0), kind(10), kind(97), kind(200)], Nat/to_str)))
+        /std/print(Str/join(List/map([kind(0), kind(10), kind(97), kind(200)], Nat/to_str), " "))
         "#;
 
     assert_eq!(run(source), b"0 1 2 3");
@@ -87,7 +87,7 @@ fn a_bytes_arm_knows_the_byte_it_took() {
         let known(b: Byte) -> Nat => match b | 0x41 => at(b, @Eq/refl()) | _ => 0 end;
         let need(b: Byte, @ok: Holds(b != 0x41)) -> Nat => 2;
         let past(b: Byte) -> Nat => match b | 0x41 => 0 | _ => need(b) end;
-        /std/print(Str/join(" ", [Nat/to_str(known(0x41)), Nat/to_str(known(0x42)), Nat/to_str(past(0x42))]))
+        /std/print(Str/join([Nat/to_str(known(0x41)), Nat/to_str(known(0x42)), Nat/to_str(past(0x42))], " "))
         "#;
 
     assert_eq!(run(source), b"1 0 2");

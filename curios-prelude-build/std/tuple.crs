@@ -8,7 +8,7 @@ satisfy Program({}) {
 }
 
 let parens(parts: List(Str)) -> Str =>
-    Fmt/render("(%)")(Str/join(", ", parts));
+    Fmt/render("(%)")(Str/join(parts, ", "));
 
 -- `Ordering/then` with its second answer computed only where the first is `eq`. It is written with an arm for each answer, as that step is, so conversion holds the two one and the step's laws are this one's.
 let then(first: Ordering, rest: ({}) -> Ordering) -> Ordering =>

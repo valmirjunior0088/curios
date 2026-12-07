@@ -203,7 +203,7 @@ test("the program's name is the page's, and its arguments each arg= of the query
     "app/exe.crs": `let main() -> /std/Io({}) =>
     let name = /std/Proc/program()!;
     let args = /std/Proc/args()!;
-    let _ = /std/Try/run(/std/Io/write(/std/Proc/stdout, /std/Bytes/join(0x[124], [name, ..args])))!;
+    let _ = /std/Try/run(/std/Io/write(/std/Proc/stdout, /std/Bytes/join([name, ..args], 0x[124])))!;
     /std/Io/pure(());
 main()
 `,

@@ -3,10 +3,10 @@ use /std/{Nat, Str, List, Test}
 use /std/Tui/{Style, Frame, View, Pane}
 
 let shown(@w: Nat, @h: Nat, v: View/Sized(w, h)) -> Str =>
-    Str/join("/", Frame/to_lines(Frame/of_view(v)));
+    Str/join(Frame/to_lines(Frame/of_view(v)), "/");
 
 let shares(cs: List(Pane/Constraint), avail: Nat) -> Str =>
-    Str/join(",", List/map(Pane/Constraint/distribute(cs, avail).list, Nat/to_str));
+    Str/join(List/map(Pane/Constraint/distribute(cs, avail).list, Nat/to_str), ",");
 
 -- Each pane is painted as its name, fitted to the size the split gave it, so the view reads back as which pane landed where.
 let named(name: Str) -> Pane =>
@@ -15,9 +15,11 @@ let named(name: Str) -> Pane =>
 -- A length takes what it claims, and a floor takes its own and then a share of what is left, as a fill of weight one does.
 test a_length_is_taken_as_written_and_a_floor_grows =>
     Test/equal(
-        Str/join(" ", [
-            shares([Pane/Constraint/length(2), Pane/Constraint/length(3)], 10),
-            shares([Pane/Constraint/length(2), Pane/Constraint/min(3)], 10)]),
+        Str/join(
+            [
+                shares([Pane/Constraint/length(2), Pane/Constraint/length(3)], 10),
+                shares([Pane/Constraint/length(2), Pane/Constraint/min(3)], 10)],
+            " "),
         "2,3 2,8");
 
 -- A percentage is of the whole axis, and the fill takes what it leaves.
@@ -27,11 +29,13 @@ test a_percentage_is_of_the_whole_axis =>
 -- Fills share the spare by weight, and the rounding shortfall goes to the last of them.
 test fills_share_by_weight_and_the_last_absorbs_the_rounding =>
     Test/equal(
-        Str/join(" ", [
-            shares([Pane/Constraint/fill(1), Pane/Constraint/fill(3)], 8),
-            shares(
-                [Pane/Constraint/fill(1), Pane/Constraint/fill(1), Pane/Constraint/fill(1)],
-                10)]),
+        Str/join(
+            [
+                shares([Pane/Constraint/fill(1), Pane/Constraint/fill(3)], 8),
+                shares(
+                    [Pane/Constraint/fill(1), Pane/Constraint/fill(1), Pane/Constraint/fill(1)],
+                    10)],
+            " "),
         "2,6 3,3,4");
 
 -- An over-committed axis answers the claims as written; the view cuts the result where the axis ends.

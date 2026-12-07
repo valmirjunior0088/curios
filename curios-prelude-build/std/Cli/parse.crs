@@ -168,13 +168,13 @@ let read_field(
                         Failure/bad_value(
                             var,
                             Fmt/render("expected one of %, found '%'")(
-                                Str/join(", ", List/map(alternatives, (a) => a.long)))(
+                                Str/join(List/map(alternatives, (a) => a.long), ", "))(
                                 Str/of_bytes_lossy(text))))
                 end
             | none() =>
                 absent(
                     presence,
-                    Str/join(" | ", List/map(alternatives, (a) => Str/concat("--", a.long))))
+                    Str/join(List/map(alternatives, (a) => Str/concat("--", a.long)), " | "))
             end
         | [a] => Result/success(present(presence, a.value))
         | [_, _, .._] =>

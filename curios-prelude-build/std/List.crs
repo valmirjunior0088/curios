@@ -285,11 +285,11 @@ satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(List(A)) {
 }
 
 satisfy (@A: Type, use Show(A)) -> Show(List(A)) {
-    show(l) => Fmt/render("[%]")(Str/join(", ", map(l, (x) => Show/show(x)))),
+    show(l) => Fmt/render("[%]")(Str/join(map(l, (x) => Show/show(x)), ", ")),
 }
 
 satisfy (@A: Type, use Spell(A)) -> Spell(List(A)) {
-    spell(l) => Fmt/render("[%]")(Str/join(", ", map(l, (x) => Spell/spell(x)))),
+    spell(l) => Fmt/render("[%]")(Str/join(map(l, (x) => Spell/spell(x)), ", ")),
 }
 
 satisfy Monad(List) {

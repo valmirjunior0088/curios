@@ -413,13 +413,13 @@ fn a_premise_over_a_stuck_key_waits_for_the_argument_that_gives_it() {
         let on_shelf(@b: Bool, use Key(Pick(b)), at: Shelf(b), key: Pick(b)) -> Bool =>
             Key/same(key, key);
         let shelved: Shelf(true, use never) = [1, 2];
-        print(Str/join(" ", [
+        print(Str/join([
             Bool/to_str(same_at(Flag/flag(true), 2)),
             Bool/to_str(same_at(@true, Flag/flag(true), 2)),
             Bool/to_str(same_after(Flag/flag(true), 2)),
             Bool/to_str(on_shelf(shelved, 2)),
             Bool/to_str(on_shelf(@true, shelved, 2)),
-        ]))
+        ], " "))
         "#;
 
     assert_eq!(run(source), b"true true true true true");
@@ -457,7 +457,7 @@ fn a_call_runs_under_the_dictionary_an_argument_names_wherever_its_key_is_fixed(
         let bare: Slot(Nat, use never, Str) = Slot { key = 2, value = "two" };
         let chain: Chain(Nat, use never, Str) = Chain/link(2, "two", Chain/done());
         let two: Nat = 2;
-        print(Str/join(" ", [
+        print(Str/join([
             Bool/to_str(holds(bare, 2)),
             Bool/to_str(holds(@Nat, bare, 2)),
             Bool/to_str(holds_at(Nat, bare, 2)),
@@ -467,7 +467,7 @@ fn a_call_runs_under_the_dictionary_an_argument_names_wherever_its_key_is_fixed(
             Bool/to_str(holds_at(Nat, plain, 2)),
             Bool/to_str(holds_after(two, plain)),
             Bool/to_str(holds_at(Nat, use never, bare, 2)),
-        ]))
+        ], " "))
         "#;
 
     assert_eq!(

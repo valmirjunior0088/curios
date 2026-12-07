@@ -16,9 +16,9 @@ fn derived_hash_writes_the_position_and_delimits_every_payload_but_the_last() {
         let dots(b: Bytes) -> Str =>
             Bytes/fold(b, "", (byte, acc) =>
                 Str/concat(Str/concat(acc, "."), Nat/to_str(Byte/to_nat(byte))));
-        print(Str/join(" ", [
+        print(Str/join([
             dots(Hash/hash(Tree/leaf(7))),
-            dots(Hash/hash(Tree/node(Tree/leaf(1), Tree/leaf(2))))]))
+            dots(Hash/hash(Tree/node(Tree/leaf(1), Tree/leaf(2))))], " "))
         "#;
 
     assert_eq!(run(source), b".128.135 .129.128.129.0.1.128.130");
@@ -55,10 +55,10 @@ fn a_derived_encoding_orders_as_the_derived_order_does() {
         let shown(o: Ordering) -> Str => match o | lt() => "lt" | eq() => "eq" | gt() => "gt" end;
         let both(a: Pair, b: Pair) -> Str =>
             Str/concat(shown(Ord/ord(a, b)), shown(Bytes/ord(Hash/hash(a), Hash/hash(b))));
-        print(Str/join(" ", [
+        print(Str/join([
             both(Pair { s = "b", n = 1 }, Pair { s = "ab", n = 1 }),
             both(Pair { s = "a", n = 5 }, Pair { s = "a\u{0}", n = 0 }),
-            both(Pair { s = "a", n = 1 }, Pair { s = "a", n = 2 })]))
+            both(Pair { s = "a", n = 1 }, Pair { s = "a", n = 2 })], " "))
         "#;
 
     assert_eq!(run(source), b"gtgt ltlt ltlt");

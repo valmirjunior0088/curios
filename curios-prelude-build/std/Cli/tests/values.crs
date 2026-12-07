@@ -50,29 +50,31 @@ let format(f: Format) -> Str =>
     match f | json() => "json" | text() => "text" end;
 
 let listed(items: List(Str)) -> Str =>
-    match items | [] => "-" | _ => Str/join(",", items) end;
+    match items | [] => "-" | _ => Str/join(items, ",") end;
 
 -- Every slot of a parse, one word each.
 let read(argv: List(Str), env: Map(Str, Str)) -> Str =>
     match Cli/parse(tool, List/map(argv, Str/to_bytes), Map/map(env, Str/to_bytes))
     | parsed(p) =>
-        Str/join(" ", [
-            Bool/to_str(Cli/get(p, "verbose")),
-            Nat/to_str(Cli/get(p, "quiet")),
-            Bool/to_str(Cli/get(p, "color")),
-            Nat/to_str(Cli/get(p, "port")),
-            Option/unwrap_or(Cli/get(p, "tag"), "-"),
-            listed(Cli/get(p, "header")),
-            format(Cli/get(p, "format")),
-            Cli/get(p, "root"),
-            match Cli/get(p, "shift")
-            | some(n) => Int/to_str(n)
-            | none() => "-"
-            end,
-            listed(Cli/get(p, "extra"))])
+        Str/join(
+            [
+                Bool/to_str(Cli/get(p, "verbose")),
+                Nat/to_str(Cli/get(p, "quiet")),
+                Bool/to_str(Cli/get(p, "color")),
+                Nat/to_str(Cli/get(p, "port")),
+                Option/unwrap_or(Cli/get(p, "tag"), "-"),
+                listed(Cli/get(p, "header")),
+                format(Cli/get(p, "format")),
+                Cli/get(p, "root"),
+                match Cli/get(p, "shift")
+                | some(n) => Int/to_str(n)
+                | none() => "-"
+                end,
+                listed(Cli/get(p, "extra"))],
+            " ")
     | refused(_, f) =>
         match f
-        | conflict(names) => Str/concat("conflict ", Str/join(" ", names))
+        | conflict(names) => Str/concat("conflict ", Str/join(names, " "))
         | bad_value(name, _) => Str/concat("bad ", name)
         | _ => "refused"
         end

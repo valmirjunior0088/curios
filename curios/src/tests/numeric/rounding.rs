@@ -139,7 +139,7 @@ fn every_direction_executes_as_the_model_rounds() {
                 Rounding/toward_positive(),
                 Rounding/toward_negative(),
             ], direction);
-            let _ = Try/run(Io/write(Proc/stdout, Bytes/join(0x[], List/map(results, Flt/to_le_bytes))))!;
+            let _ = Try/run(Io/write(Proc/stdout, Bytes/join(List/map(results, Flt/to_le_bytes), 0x[])))!;
             Io/pure(());
         entry()
         "#,
@@ -227,7 +227,7 @@ fn the_exact_rounding_executes_as_the_model_rounds() {
                 Rounding/toward_positive(),
                 Rounding/toward_negative(),
             ], direction);
-            let _ = Try/run(Io/write(Proc/stdout, Bytes/join(0x[], List/map(results, Flt/to_le_bytes))))!;
+            let _ = Try/run(Io/write(Proc/stdout, Bytes/join(List/map(results, Flt/to_le_bytes), 0x[])))!;
             Io/pure(());
         entry()
         "#,

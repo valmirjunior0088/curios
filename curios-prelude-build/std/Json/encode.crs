@@ -73,11 +73,11 @@ pub let encode(v: Json) -> Str =>
     | bool(b) => Bool/to_str(b)
     | num(n) => encode_num(n)
     | str(s) => encode_str(s)
-    | arr(xs) => Fmt/render("[%]")(Str/join(",", List/map(xs, encode)))
+    | arr(xs) => Fmt/render("[%]")(Str/join(List/map(xs, encode), ","))
     | obj(ps) =>
         Fmt/render("{%}")(
             Str/join(
-                ",",
                 List/map(ps, (pair: {Str, Json}) =>
-                    Fmt/render("%:%")(encode_str(pair.0))(encode(pair.1)))))
+                    Fmt/render("%:%")(encode_str(pair.0))(encode(pair.1))),
+                ","))
     end;

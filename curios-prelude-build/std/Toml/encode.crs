@@ -85,7 +85,7 @@ let value_str(v: Toml) -> Str =>
     | arr(items) =>
         let start: List(Str) = [];
         let parts = List/fold(items, start, (item, parts) => [..parts, value_str(item)]);
-        Fmt/render("[%]")(Str/join(", ", parts))
+        Fmt/render("[%]")(Str/join(parts, ", "))
     | table(m) =>
         match List/length(Map/to_list(m)) == 0
         | true => "{}"
@@ -97,7 +97,7 @@ and pairs_str(entries: List({Str, Toml})) -> Str =>
     let parts =
         List/fold(entries, start, (entry, parts) =>
             [..parts, Fmt/render("% = %")(spell_key(entry.0))(value_str(entry.1))]);
-    Str/join(", ", parts);
+    Str/join(parts, ", ");
 
 let encode_table(prefix: List(Str), m: Map(Str, Toml)) -> Str =>
     let entries = Map/to_list(m);
@@ -116,7 +116,7 @@ let encode_table(prefix: List(Str), m: Map(Str, Toml)) -> Str =>
                 [
                     ..blocks,
                     Fmt/render("[%]\n%")(
-                        Str/join(".", [..prefix, k]))(
+                        Str/join([..prefix, k], "."))(
                         encode_table([..prefix, k], sub))]
             | _ => blocks
             end);

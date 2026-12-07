@@ -75,7 +75,7 @@ fn a_flattening_writes_every_element_where_it_stands() {
                     end
                 | none() => 0
                 end;
-            /std/print(Str/join(" ", List/map(shapes(n), Nat/to_str)));
+            /std/print(Str/join(List/map(shapes(n), Nat/to_str), " "));
 
         entry()
         "#,
@@ -139,7 +139,7 @@ fn a_read_in_a_loop_answers_whatever_shape_each_turn_hands_it() {
             let parts = [leaf, joined, ..viewed, joined, leaf];
             let n = Bytes/length(leaf);
             let grown = [..List/range(0, n), ..List/range(n, 2 * n), ..List/range(0, 3)];
-            /std/print(Str/join(" ", List/map([heads(parts, 0), weigh_all(parts, 0), sum(grown, 0)], Nat/to_str)));
+            /std/print(Str/join(List/map([heads(parts, 0), weigh_all(parts, 0), sum(grown, 0)], Nat/to_str), " "));
 
         entry()
         "#,

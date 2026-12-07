@@ -178,7 +178,7 @@ fn a_file_opened_to_create_refuses_a_path_something_is_at() {
         let entry() -> /std/Io({}) =>
             let first = made()!;
             let second = made()!;
-            /std/print(Str/join(" ", [first, second]));
+            /std/print(Str/join([first, second], " "));
         entry()
         "#;
 

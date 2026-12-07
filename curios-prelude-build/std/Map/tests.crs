@@ -20,14 +20,14 @@ test roundtrips_prefix_related_keys =>
         Map/of_list([("", "nil"), ("ab", "AB"), ("a", "A"), ("abc", "ABC"), ("b", "B")]);
     let at(k: Str) -> Str => Option/unwrap_or(Map/try_get(m, k), "?");
     Test/equal(
-        Str/join(",", [at(""), at("a"), at("ab"), at("abc"), at("b"), at("c")]),
+        Str/join([at(""), at("a"), at("ab"), at("abc"), at("b"), at("c")], ","),
         "nil,A,AB,ABC,B,?");
 
 -- An integer below zero encodes as a complement, so a negative key, its negation and zero are three entries, and a key never inserted is absent.
 test integer_keys_keep_their_signs_apart =>
     let m: Map(Int, Str) = Map/of_list([(-2, "minus two"), (+0, "zero"), (+2, "two")]);
     let at(k: Int) -> Str => Option/unwrap_or(Map/try_get(m, k), "?");
-    Test/equal(Str/join(",", [at(-2), at(+0), at(+2), at(-1)]), "minus two,zero,two,?");
+    Test/equal(Str/join([at(-2), at(+0), at(+2), at(-1)], ","), "minus two,zero,two,?");
 
 -- A digest's eight bytes at the empty run, whose three lanes each stand at their seed, at a short text and at eight bytes of ones. Pinned, and not stable: a digest may change between compiler versions, and this is where a change shows.
 test a_digest_is_eight_bytes_of_its_three_lanes =>
@@ -322,7 +322,7 @@ test remove_collapses_and_is_the_identity_on_an_absent_key =>
 -- Iteration order is a property of the canonical shape, not of insertion order: a branch's twigs hold the keys in the order of their digits, and the digit saying a byte is there sorts a prefix before its extensions.
 test iterates_in_lexicographic_key_order =>
     let m: Map(Str, Nat) = Map/of_list([("b", 0), ("abc", 0), ("", 0), ("a", 0), ("ab", 0)]);
-    Test/equal(Str/join(",", Map/keys(m)), ",a,ab,abc,b");
+    Test/equal(Str/join(Map/keys(m), ","), ",a,ab,abc,b");
 
 -- Canonicity, observed through the API: the same entry set reached by two insertion histories — one of them through a later-deleted key — is the same map.
 test entries_agree_across_insertion_orders =>
@@ -350,14 +350,16 @@ test holds_many_keys_with_shared_prefixes =>
     let d: Map(Str, Str) = drop_even(300, m);
     let at(n: Nat) -> Str => Option/unwrap_or(Map/try_get(d, Nat/to_str(n)), "?");
     Test/equal(
-        Str/join(",", [
-            Nat/to_str(Map/length(m)),
-            Nat/to_str(Map/length(d)),
-            at(2),
-            at(3),
-            at(255),
-            at(256),
-            at(257)]),
+        Str/join(
+            [
+                Nat/to_str(Map/length(m)),
+                Nat/to_str(Map/length(d)),
+                at(2),
+                at(3),
+                at(255),
+                at(256),
+                at(257)],
+            ","),
         "300,150,?,3,255,?,257");
 
 -- `update` is the one rewriting entry point: the function sees the current value or `none`, and answers the value to keep or `none` to remove. `map` and `filter` walk the entries, `union` is right-biased, and `get_or` reads with a default.

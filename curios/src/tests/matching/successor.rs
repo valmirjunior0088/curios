@@ -17,7 +17,7 @@ fn a_successor_pattern_takes_its_step_apart() {
 
         let law(k: Nat) -> Eq()(half(k + 2), 1 + half(k)) => Eq/refl();
 
-        /std/print(Str/join(" ", List/map([half(0), half(1), half(2), half(7), half(10)], Nat/to_str)))
+        /std/print(Str/join(List/map([half(0), half(1), half(2), half(7), half(10)], Nat/to_str), " "))
         "#;
 
     assert_eq!(run(source), b"0 0 1 3 5");
@@ -56,7 +56,7 @@ fn a_nested_successor_pattern_takes_its_step_apart() {
             | none() => 2
             end;
 
-        /std/print(Str/join(" ", List/map([f(Option/some(0)), f(Option/some(2)), f(Option/some(10)), f(Option/none())], Nat/to_str)))
+        /std/print(Str/join(List/map([f(Option/some(0)), f(Option/some(2)), f(Option/some(10)), f(Option/none())], Nat/to_str), " "))
         "#;
 
     assert_eq!(run(source), b"0 1 7 2");
@@ -75,7 +75,7 @@ fn a_successor_row_reached_at_several_places_takes_its_step_apart() {
             | (_, _) => 2
             end;
 
-        /std/print(Str/join(" ", List/map([f(true, 0), f(true, 1), f(false, 0), f(true, 5), f(false, 7)], Nat/to_str)))
+        /std/print(Str/join(List/map([f(true, 0), f(true, 1), f(false, 0), f(true, 5), f(false, 7)], Nat/to_str), " "))
         "#;
 
     assert_eq!(run(source), b"1 2 2 13 15");
@@ -154,7 +154,7 @@ fn literals_beside_a_step_answer_as_stated() {
             r#"
             use /std/{List, Nat, Str}
             let f(n: Nat) -> Nat => match n ${arms} end;
-            /std/print(Str/join(" ", List/map([${calls}], Nat/to_str)))
+            /std/print(Str/join(List/map([${calls}], Nat/to_str), " "))
             "#,
             arms,
             calls
@@ -200,7 +200,7 @@ fn literals_beside_a_nested_step_answer_as_stated() {
             | none() => 99
             end;
 
-        /std/print(Str/join(" ", List/map([f(Option/some(0)), f(Option/some(1)), f(Option/some(6)), f(Option/none())], Nat/to_str)))
+        /std/print(Str/join(List/map([f(Option/some(0)), f(Option/some(1)), f(Option/some(6)), f(Option/none())], Nat/to_str), " "))
         "#;
 
     assert_eq!(run(source), b"10 11 4 99");
@@ -220,7 +220,7 @@ fn a_literal_row_reached_at_several_places_meets_a_step() {
             | (_, _) => 2
             end;
 
-        /std/print(Str/join(" ", List/map([f(true, 0), f(false, 0), f(true, 7), f(false, 7), f(true, 9), f(false, 1)], Nat/to_str)))
+        /std/print(Str/join(List/map([f(true, 0), f(false, 0), f(true, 7), f(false, 7), f(true, 9), f(false, 1)], Nat/to_str), " "))
         "#;
 
     assert_eq!(run(source), b"1 2 70 70 7 2");

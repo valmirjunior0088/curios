@@ -445,7 +445,7 @@ fn a_lists_unknown_tail_is_solved_to_what_the_other_side_has_left() {
                 List/map(
                     [longer_prefix(1, 2, [3]), two_tails(1, [2], [3]), literal(1, 2)],
                     (l : List(Nat)) => Nat/to_str(List/length(l)));
-            let _ = /std/print(Str/join(" ", lengths))!;
+            let _ = /std/print(Str/join(lengths, " "))!;
             /std/Io/pure(());
         entry()
         "#;

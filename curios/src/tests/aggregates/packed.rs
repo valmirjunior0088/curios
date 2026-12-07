@@ -119,9 +119,9 @@ fn a_packed_concatenation_is_its_parts_across_the_immediate_envelope() {
             match input
             | some(bytes) =>
                 /std/print(
-                    Str/join(" ", [
+                    Str/join([
                         Bool/to_str(prefixes(bytes, Bytes/length(bytes))),
-                        Bool/to_str(led(bytes))]))
+                        Bool/to_str(led(bytes))], " "))
             | none() => /std/print("no input")
             end;
         entry()

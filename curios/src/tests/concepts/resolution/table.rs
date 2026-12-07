@@ -277,7 +277,7 @@ fn a_method_passed_as_a_value_is_its_field_of_the_witness_its_use_resolves() {
     let source = r#"
         use /std/{Nat, Str, Show, List}
         let shown: List(Str) = List/map([1, 2, 3], Show/show);
-        /std/print(Str/join(", ", shown))
+        /std/print(Str/join(shown, ", "))
         "#;
 
     assert_eq!(run(source), b"1, 2, 3");

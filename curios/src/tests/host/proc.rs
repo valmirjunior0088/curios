@@ -67,7 +67,7 @@ fn args_answer_an_empty_argument_and_one_of_every_byte() {
         use /std/{Bytes, Io, List, Nat, Proc, Str, Try, print}
         let entry() -> Io({}) =>
             let arguments = Proc/args()!;
-            let () = print(Str/join(",", List/map(arguments, (b) => Nat/to_str(Bytes/length(b)))))!;
+            let () = print(Str/join(List/map(arguments, (b) => Nat/to_str(Bytes/length(b))), ","))!;
             let _ = Try/run(Io/write(Proc/stdout, Bytes/flatten(arguments)))!;
             Io/pure(());
         entry()
@@ -283,7 +283,7 @@ fn status_reports_a_signal_and_an_unknown_program_is_not_found() {
             let crashed = Proc/status(Proc/new("crash", []))!;
             let missing = Try/run(Proc/status(Proc { ..Proc/new("missing", []), cwd = Option/some(Path/of_str("/tmp")) }))!;
             let shown = match missing | success(e) => Show/show(e) | failure(e) => Show/show(e) end;
-            Try/pure(Str/join(" ", [Show/show(crashed), shown]))
+            Try/pure(Str/join([Show/show(crashed), shown], " "))
         "#,
     );
 
@@ -306,7 +306,7 @@ fn a_childs_exit_code_is_a_byte() {
         r#"
             let exit = Proc/status(Proc/new("fail", []))!;
             let code: /std/Byte = match exit | exited(code) => code | signaled(_) => 0 end;
-            Try/pure(Str/join(" ", [Show/show(exit), Nat/to_str(/std/Byte/to_nat(code))]))
+            Try/pure(Str/join([Show/show(exit), Nat/to_str(/std/Byte/to_nat(code))], " "))
         "#,
     );
 
@@ -325,7 +325,7 @@ fn a_child_given_an_empty_directory_is_not_started_in_the_parents() {
             let here = Proc/status(Proc/new("greet", []))!;
             let nowhere = Try/run(Proc/status(Proc { ..Proc/new("greet", []), cwd = Option/some(Path/of_str("")) }))!;
             let shown = match nowhere | success(e) => Show/show(e) | failure(e) => Show/show(e) end;
-            Try/pure(Str/join(" ", [Show/show(here), shown]))
+            Try/pure(Str/join([Show/show(here), shown], " "))
         "#,
     );
 

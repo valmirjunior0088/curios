@@ -23,7 +23,7 @@ fn a_struct_derives_its_key_and_a_map_walks_its_keys_in_their_order() {
             (Pair { s = "ab", n = 1 }, "3"),
             (Pair { s = "a", n = 2 }, "2"),
             (Pair { s = "a", n = 1 }, "1")]);
-        print(Str/join(" ", Map/values(m)))
+        print(Str/join(Map/values(m), " "))
         "#;
 
     assert_eq!(run(source), b"1 2 3 4");
@@ -49,7 +49,7 @@ fn an_inductive_derives_its_key_its_constructors_first_and_then_their_payloads()
             (Shape/dot(), "1"),
             (Shape/line(1), "2"),
             (Shape/square(0, 9), "4")]);
-        print(Str/join(" ", Map/values(m)))
+        print(Str/join(Map/values(m), " "))
         "#;
 
     assert_eq!(run(source), b"1 2 3 4 5");
@@ -70,7 +70,7 @@ fn a_key_derives_under_a_premise_on_its_payloads_type() {
         satisfy (@A: Type, use Hash(A)) -> Hash(Box(A)) { .. }
         satisfy (@A: Type, use Hash/Key(A)) -> Hash/Key(Box(A)) { .. }
         let m = Map/of_list([(Box/wrap("b"), "2"), (Box/wrap("a"), "1")]);
-        print(Str/join(" ", Map/values(m)))
+        print(Str/join(Map/values(m), " "))
         "#;
 
     assert_eq!(run(source), b"1 2");
@@ -94,7 +94,7 @@ fn an_inductive_that_holds_itself_derives_its_key() {
             (Tree/node(Tree/leaf(1), Tree/leaf(0)), "3"),
             (Tree/node(Tree/leaf(0), Tree/leaf(9)), "2"),
             (Tree/leaf(5), "1")]);
-        print(Str/join(" ", Map/values(m)))
+        print(Str/join(Map/values(m), " "))
         "#;
 
     assert_eq!(run(source), b"1 2 3");
@@ -126,7 +126,7 @@ fn a_family_holding_itself_through_another_keys_type_derives_its_key() {
             (Tree/node(Box/wrap(Tree/leaf(1))), "3"),
             (Tree/node(Box/wrap(Tree/leaf(0))), "2"),
             (Tree/leaf(5), "1")]);
-        print(Str/join(" ", Map/values(m)))
+        print(Str/join(Map/values(m), " "))
         "#;
 
     assert_eq!(run(source), b"1 2 3");
@@ -155,7 +155,7 @@ fn the_families_of_a_mutual_group_derive_their_keys() {
             (Tree/node(Forest/cons(Tree/leaf(0), Forest/cons(Tree/leaf(9), Forest/nil()))), "3"),
             (Tree/node(Forest/nil()), "2"),
             (Tree/leaf(5), "1")]);
-        print(Str/join(" ", Map/values(m)))
+        print(Str/join(Map/values(m), " "))
         "#;
 
     assert_eq!(run(source), b"1 2 3 4");
@@ -308,7 +308,7 @@ fn a_family_that_holds_itself_under_a_premise_derives_its_key() {
         "| stop(A) | next(T(A))",
         r#"
         let m = Map/of_list([(T/next(T/stop(0)), "2"), (T/stop(5), "1")]);
-        print(Str/join(" ", Map/values(m)))
+        print(Str/join(Map/values(m), " "))
         "#,
     );
     assert_eq!(run(&walked), b"1 2");
@@ -378,7 +378,7 @@ fn a_written_encoding_that_writes_the_derived_one_keys_a_derived_key() {
         }
         satisfy Hash/Key(Point) { .. }
         let m = Map/of_list([(Point { x = 1, y = 0 }, "2"), (Point { x = 0, y = 7 }, "1")]);
-        print(Str/join(" ", Map/values(m)))
+        print(Str/join(Map/values(m), " "))
         "#;
 
     assert_eq!(run(source), b"1 2");

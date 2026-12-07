@@ -47,7 +47,7 @@ test try_of_bytes_answers_where_text_stops =>
         | failure(at) => Nat/to_str(at)
         end;
     let around(bad: Bytes) -> Str =>
-        Str/join(",", [stops(bad), stops(0x['a', ..bad, 'b']), stops(0x[0xC3, 0xA9, 'b', ..bad])]);
+        Str/join([stops(bad), stops(0x['a', ..bad, 'b']), stops(0x[0xC3, 0xA9, 'b', ..bad])], ",");
     let truncated = around(0x[0xE2, 0x82]);
     let overlong_two = around(0x[0xC0, 0xAF]);
     let overlong_three = around(0x[0xE0, 0x80, 0x80]);
@@ -58,8 +58,10 @@ test try_of_bytes_answers_where_text_stops =>
     let one_past = stops(0x[0xF0, 0x9F, 0x98, 0x80, 0x80]);
     let whole = stops(0x['a', 0xC3, 0xA9]);
     Test/equal(
-        Str/join("|", [truncated, overlong_two, overlong_three, surrogate, past_the_last,
-            continuation, cut_short, one_past, whole]),
+        Str/join(
+            [truncated, overlong_two, overlong_three, surrogate, past_the_last, continuation,
+                cut_short, one_past, whole],
+            "|"),
         "0,1,3|0,1,3|0,1,3|0,1,3|0,1,3|0,1,3|1|4|text");
 
 -- The surrogate range and everything above `U+10FFFF` are excluded, and the scalars either side of each boundary are admitted.
@@ -70,7 +72,7 @@ test char_try_of_nat_accepts_exact_unicode_scalar_boundaries =>
         | none() => "x"
         end;
     Test/equal(
-        Str/join(",", List/map([0, 0xD7FF, 0xD800, 0xDFFF, 0xE000, 0x10FFFF, 0x110000], render)),
+        Str/join(List/map([0, 0xD7FF, 0xD800, 0xDFFF, 0xE000, 0x10FFFF, 0x110000], render), ","),
         "0,55295,x,x,57344,1114111,x");
 
 -- Unicode's own example of maximal subparts (Table 3-8): a four-byte character cut short by a three-byte one, which a two-byte one cuts short, which `b` cuts short, then a lone continuation, and two more: each run that begins a character and is cut short is one U+FFFD, and each byte that begins none is one.

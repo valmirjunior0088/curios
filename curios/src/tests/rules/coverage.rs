@@ -382,7 +382,7 @@ fn a_character_and_its_code_point_are_one_case() {
             | _ => 0
             end;
 
-        /std/print(Str/join(" ", List/map([f(97), f(98), f(0)], Nat/to_str)))
+        /std/print(Str/join(List/map([f(97), f(98), f(0)], Nat/to_str), " "))
         "#,
         b"1 2 0",
     )
@@ -429,7 +429,7 @@ fn a_default_named_as_a_constructor_is_refused() {
             | none => none.1
             end;
 
-        /std/print(Str/join(" ", List/map([f(Option/some(1)), f(Option/none()), g(Option/some(1)), g(Option/none()), h(0), h(2), k(0), k(3), both(Option/some(8), 9), both(Option/none(), 9)], Nat/to_str)))
+        /std/print(Str/join(List/map([f(Option/some(1)), f(Option/none()), g(Option/some(1)), g(Option/none()), h(0), h(2), k(0), k(3), both(Option/some(8), 9), both(Option/none(), 9)], Nat/to_str), " "))
         "#,
         b"1 0 2 7 0 6 5 4 8 9",
     )

@@ -2,7 +2,7 @@ use /std/{Str, Nat, Bool, List, Option, Cli, Fmt}
 use /std/Cli/{Command, Field, Positional, Positionals, Failure}
 
 let words(parts: List(Str)) -> Str =>
-    Str/join(" ", List/filter(parts, (part) => part != ""));
+    Str/join(List/filter(parts, (part) => part != ""), " ");
 
 let bracket(s: Str) -> Str =>
     match s | "" => "" | _ => Fmt/render("[%]")(s) end;
@@ -38,7 +38,7 @@ let field_synopsis(f: Field) -> Str =>
         match presence | required() => given | _ => bracket(given) end
     | many(v) => Str/concat(bracket(Fmt/render("% <%>")(long)(v.metavar)), "...")
     | choice(_, alternatives, presence) =>
-        let spelled = Str/join(" | ", List/map(alternatives, (a) => Str/concat("--", a.long)));
+        let spelled = Str/join(List/map(alternatives, (a) => Str/concat("--", a.long)), " | ");
         match presence
         | required() => Fmt/render("(%)")(spelled)
         | _ => bracket(spelled)
@@ -67,7 +67,7 @@ let synopsis(c: Command) -> List(Str) =>
 
 --- The usage line of the command `path` names.
 pub let usage(c: Command, path: List(Str)) -> Str =>
-    Str/concat("Usage: ", words([Str/join(" ", path), ..synopsis(at(c, path))]));
+    Str/concat("Usage: ", words([Str/join(path, " "), ..synopsis(at(c, path))]));
 
 let section(heading: Str, rows: List({Str, Str})) -> Str =>
     match rows
@@ -93,12 +93,12 @@ let notes(f: Field) -> List(Str) =>
                 end,
                 ..match v.choices
                 | [] => []
-                | _ => [Fmt/render("[possible values: %]")(Str/join(", ", v.choices))]
+                | _ => [Fmt/render("[possible values: %]")(Str/join(v.choices, ", "))]
                 end]
         | many(v) =>
             match v.choices
             | [] => []
-            | _ => [Fmt/render("[possible values: %]")(Str/join(", ", v.choices))]
+            | _ => [Fmt/render("[possible values: %]")(Str/join(v.choices, ", "))]
             end
         | _ => []
         end,
@@ -111,7 +111,7 @@ let notes(f: Field) -> List(Str) =>
         | _ =>
             [
                 Fmt/render("[aliases: %]")(
-                    Str/join(", ", List/map(f.aliases, (n) => Str/concat("--", n))))]
+                    Str/join(List/map(f.aliases, (n) => Str/concat("--", n)), ", "))]
         end];
 
 let field_rows(f: Field) -> List({Str, Str}) =>
@@ -184,14 +184,14 @@ let complaint(f: Failure) -> Str =>
     | missing_required(n) => Fmt/render("the argument '%' is required")(n)
     | unexpected(t) => Fmt/render("unexpected argument '%'")(t)
     | bad_value(n, r) => Fmt/render("invalid value for '%': %")(n)(r)
-    | conflict(names) => Str/concat("conflicting arguments: ", Str/join(", ", names))
+    | conflict(names) => Str/concat("conflicting arguments: ", Str/join(names, ", "))
     | unknown_command(n, near, known) =>
         Fmt/render("unrecognized subcommand '%'%\n  available: %")(
             n)(
             tip(near, "subcommand"))(
-            Str/join(", ", known))
+            Str/join(known, ", "))
     | missing_command(known) =>
-        Str/flatten(["a subcommand is required\n  available: ", Str/join(", ", known)])
+        Str/flatten(["a subcommand is required\n  available: ", Str/join(known, ", ")])
     end;
 
 --- A refusal: what the line got wrong, the usage line of the command `path` names, and where help is.

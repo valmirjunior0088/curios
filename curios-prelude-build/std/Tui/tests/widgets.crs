@@ -3,7 +3,7 @@ use /std/{Nat, Bool, Str, Char, Option, Test}
 use /std/Tui/{Style, Frame, View, Pane, Key, Listing, Field, Focus}
 
 let shown(@w: Nat, @h: Nat, v: View/Sized(w, h)) -> Str =>
-    Str/join("/", Frame/to_lines(Frame/of_view(v)));
+    Str/join(Frame/to_lines(Frame/of_view(v)), "/");
 
 let named(name: Str) -> Pane =>
     (w, h) => View/fit(View/text(Style/plain, name), w, h);
@@ -15,9 +15,11 @@ test a_border_holds_its_pane_inside_a_box =>
 -- A paragraph wraps at spaces, breaks at its line breaks, and fits its pane.
 test a_paragraph_wraps_breaks_and_fits =>
     Test/equal(
-        Str/join(" ", [
-            shown(Pane/paragraph(Style/plain, "aa bb cc")(5, 3)),
-            shown(Pane/paragraph(Style/plain, "aa\nbb")(3, 2))]),
+        Str/join(
+            [
+                shown(Pane/paragraph(Style/plain, "aa bb cc")(5, 3)),
+                shown(Pane/paragraph(Style/plain, "aa\nbb")(3, 2))],
+            " "),
         "aa bb/cc   /      aa /bb ");
 
 -- `k` pressed with no modifier.
@@ -158,7 +160,7 @@ test a_window_shows_part_of_a_larger_view =>
             View/above(View/shown(named("abcd")(4, 1)), View/shown(named("efgh")(4, 1))),
             View/shown(named("ijkl")(4, 1)));
     Test/equal(
-        Str/join(" ", [shown(Pane/window(big, 1, 1)(2, 2)), shown(Pane/window(big, 3, 2)(2, 2))]),
+        Str/join([shown(Pane/window(big, 1, 1)(2, 2)), shown(Pane/window(big, 3, 2)(2, 2))], " "),
         "fg/jk l /  ");
 
 -- A wave is one reading a column joined by strokes: a reading past the scale stands at its edge, one that is no number leaves its column blank, and the readings shown are the last that fit, from the left.

@@ -71,7 +71,7 @@ fn a_derived_witness_reports_nothing_where_a_helper_its_derivation_writes_is_ref
         let path = directory.join("Spell.crs");
         let written = fs::read_to_string(&path).expect("an authored source");
         let text = written.replacen(
-            "    Fmt/render(\"%(%)\")(head)(Str/join(\", \", args));",
+            "    Fmt/render(\"%(%)\")(head)(Str/join(args, \", \"));",
             "    0;",
             1,
         );

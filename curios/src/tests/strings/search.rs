@@ -52,7 +52,7 @@ fn a_search_answers_where_rust_finds() {
                 ",",
                 offset(Str/find_index(text, (c) => Char/to_nat(c) > 0x7F)),
                 ",",
-                Str/join(",", List/map(${needles}, (needle) => offset(Str/index_of(text, needle)))),
+                Str/join(List/map(${needles}, (needle) => offset(Str/index_of(text, needle))), ","),
                 ";",
             ]);
 
@@ -95,7 +95,7 @@ fn text_cuts_where_rust_cuts_it() {
         let piece(found: Option(Str)) -> Str =>
             match found | some(s) => Str/concat(s, "|") | none() => "-|" end;
         let pieces(parts: List(Str)) -> Str =>
-            Str/concat(Str/join("/", parts), "|");
+            Str/concat(Str/join(parts, "/"), "|");
         let cuts(text: Str, needle: Str) -> Str =>
             Str/flatten([
                 match Str/split_once(text, needle) | some((a, b)) => Str/flatten([a, "/", b, "|"]) | none() => "-|" end,

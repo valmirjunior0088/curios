@@ -10,7 +10,7 @@ pub use Spell/*
 
 --- How a constructor application spells: the head, then its arguments in parentheses.
 pub let call(head: Str, args: List(Str)) -> Str =>
-    Fmt/render("%(%)")(head)(Str/join(", ", args));
+    Fmt/render("%(%)")(head)(Str/join(args, ", "));
 
 --- How a hidden member spells: under its mark, as a call or a literal writes it where it writes it at all.
 pub let hidden(value: Str) -> Str =>
@@ -28,5 +28,5 @@ pub let record(head: Str, fields: List({Str, Str})) -> Str =>
             end);
     match entries
     | [] => Str/concat(head, " {}")
-    | _ => Fmt/render("% { % }")(head)(Str/join(", ", entries))
+    | _ => Fmt/render("% { % }")(head)(Str/join(entries, ", "))
     end;

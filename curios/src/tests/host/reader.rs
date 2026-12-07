@@ -24,8 +24,8 @@ fn reads(tail: &str) -> String {
             let g = Io/Reader/line(input)!;
             Try/pure(
                 Str/join(
-                    "|",
-                    [line(a), line(b), text(c.bytes), text(d.bytes), line(e), text(f), line(g)]));
+                    [line(a), line(b), text(c.bytes), text(d.bytes), line(e), text(f), line(g)],
+                    "|"));
         let said(outcome: Result(Io/Error, Str)) -> Io({}) =>
             match outcome | success(read) => print(read) | failure(why) => print(Show/show(why)) end;
         let main() -> Io({}) =>
@@ -205,7 +205,7 @@ fn a_line_is_read_as_text_or_refused_where_it_is_none() {
             let b = Try/run(Io/Reader/line_text(input))!;
             let c = Try/run(Io/Reader/line_text(input))!;
             let d = Try/run(Io/Reader/line_text(input))!;
-            print(Str/join("|", [said(a), said(b), said(c), said(d)]));
+            print(Str/join([said(a), said(b), said(c), said(d)], "|"));
         entry()
         "#,
         system,

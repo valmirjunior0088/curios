@@ -7,12 +7,12 @@ use {crate::test_support::*, curios_common::fill};
 fn strings_compare_by_code_point_and_bytes_and_booleans_bytewise() {
     let source = r#"
         use /std/{Str, Bytes, Bool}
-        /std/print(Str/join(",", [
+        /std/print(Str/join([
             Bool/to_str("a" < "b"), Bool/to_str("b" < "a"), Bool/to_str("z" < "é"),
             Bool/to_str("ab" < "abc"), Bool/to_str("" <= "a"), Bool/to_str("abc" >= "abd"),
             Bool/to_str(0x[1, 2] < 0x[1, 3]), Bool/to_str(0x[1, 2, 0] > 0x[1, 2]),
             Bool/to_str(false < true), Bool/to_str(true <= false)
-        ]))
+        ], ","))
         "#;
 
     assert_eq!(
@@ -35,12 +35,12 @@ fn a_type_compares_without_an_order() {
                 le(a, b) => a.rank <= b.rank,
             }
             let all(a: Task, b: Task) -> Str =>
-                Str/join(" ", [
+                Str/join([
                     Bool/to_str(a < b),
                     Bool/to_str(a <= b),
                     Bool/to_str(a > b),
                     Bool/to_str(a >= b),
-                ]);
+                ], " ");
             let first = Task { rank = 1, id = 9 };
             let tied = Task { rank = 1, id = 0 };
             let second = Task { rank = 2, id = 0 };
@@ -52,7 +52,7 @@ fn a_type_compares_without_an_order() {
 
     assert_eq!(
         run(&program(
-            r#"print(Str/join(", ", [all(first, second), all(second, first), all(first, tied)]))"#
+            r#"print(Str/join([all(first, second), all(second, first), all(first, tied)], ", "))"#
         )),
         b"true true false false, false false true true, false true false true"
     );
@@ -89,7 +89,7 @@ fn an_order_without_laws_compares_and_sorts_by_but_neither_sorts_nor_keys() {
 
     assert_eq!(
         run(&program(
-            r#"print(Str/join(" ", List/map(List/sort_by(tasks, (a: Task, b: Task) => Ord/ord(a, b)), (t: Task) => Nat/to_str(t.id))))"#
+            r#"print(Str/join(List/map(List/sort_by(tasks, (a: Task, b: Task) => Ord/ord(a, b)), (t: Task) => Nat/to_str(t.id)), " "))"#
         )),
         b"9 0"
     );
@@ -111,7 +111,7 @@ fn lists_options_and_results_order_through_ord() {
         use /std/{Str, Nat, List, Option, Result, Ordering, Show, Bool} use /std/ops/{Ord}
         let none: Option(Nat) = Option/none();
         let bad: Result(Str, Nat) = Result/failure("e");
-        /std/print(Str/join(",", [
+        /std/print(Str/join([
             Show/show(Ord/ord([1, 2], [1, 3])),
             Show/show(Ord/ord([1, 2], [1, 2])),
             Show/show(Ord/ord([1], [1, 0])),
@@ -122,7 +122,7 @@ fn lists_options_and_results_order_through_ord() {
             Show/show(Ord/ord(Result/failure("a"), bad)),
             Bool/to_str([1, 2] < [2]),
             Bool/to_str(Option/some(1) >= none)
-        ]))
+        ], ","))
         "#;
 
     assert_eq!(run(source), b"lt,eq,lt,gt,lt,gt,lt,lt,true,true");
@@ -136,7 +136,7 @@ fn maps_compare_and_show_by_their_entries() {
         let a: Map(Str, Nat) = Map/of_list([("x", 1), ("y", 2)]);
         let b: Map(Str, Nat) = Map/of_list([("y", 2), ("x", 1)]);
         let c: Map(Str, Nat) = Map/of_list([("x", 1), ("y", 3)]);
-        /std/print(Str/join(" ", [Bool/to_str(a == b), Bool/to_str(a == c), Bool/to_str(a != c), Show/show(a)]))
+        /std/print(Str/join([Bool/to_str(a == b), Bool/to_str(a == c), Bool/to_str(a != c), Show/show(a)], " "))
         "#;
 
     assert_eq!(run(source), b"true false true {x: 1, y: 2}");

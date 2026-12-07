@@ -102,7 +102,7 @@ fn a_choice_in_a_settled_lambdas_body_takes_the_type_a_lambda_beside_it_gives() 
         let matched = and(
             Show/show(first((x: Bool) => match x | true => 0 | false => 1 end, (y: Bool) => b)(c)),
             Show/show(second((y: Bool) => b, (x: Bool) => match x | true => 0 | false => 1 end)(c)));
-        print(Str/join(" ", [numeral, tuple, list, curried, call, matched]))
+        print(Str/join([numeral, tuple, list, curried, call, matched], " "))
         "#,
     );
 

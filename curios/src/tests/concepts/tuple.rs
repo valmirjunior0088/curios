@@ -14,7 +14,7 @@ fn a_tuple_shows_as_its_literal() {
             Show/show((1, (2, 3))),
             Show/show((1, 2, 3, 4, 5, 6, 7, 8)),
         ];
-        /std/print(Str/join(" ", parts))
+        /std/print(Str/join(parts, " "))
         "#;
 
     assert_eq!(
@@ -61,7 +61,7 @@ fn equality_is_componentwise() {
             Show/show(a != b),
             Show/show(u == u),
         ];
-        /std/print(Str/join(" ", parts))
+        /std/print(Str/join(parts, " "))
         "#;
 
     assert_eq!(run(source), b"true false true true");
@@ -80,7 +80,7 @@ fn ordering_is_lexicographic() {
             Show/show(Ord/ord(r, q)),
             Show/show(Ord/ord(p, p)),
         ];
-        /std/print(Str/join(" ", parts))
+        /std/print(Str/join(parts, " "))
         "#;
 
     assert_eq!(run(source), b"lt gt eq");

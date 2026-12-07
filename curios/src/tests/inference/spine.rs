@@ -50,12 +50,12 @@ fn an_implicit_only_a_spine_gives_is_taken_where_the_call_completes() {
         let given: Wrap(true) = [1];
         let types: Wide(true) = [Nat];
         let many: Listed(true) = [[1]];
-        print(Str/join(" ", [
+        print(Str/join([
             Bool/to_str(wrapped(given)),
             Bool/to_str(wide(types)),
             Bool/to_str(listed(many)),
             Nat/to_str(lone(first)),
-        ]))
+        ], " "))
         "#,
     );
 

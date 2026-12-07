@@ -128,7 +128,7 @@ fn a_projection_of_a_let_bound_scrutinee_is_refined_through_its_definition() {
             | _ => 1
             end;
 
-        /std/print(Str/join(" ", List/map([pair(0, (m) => (3, m)), character(0, (m) => 'a'), string(0, (m) => "b")], Nat/to_str)))
+        /std/print(Str/join(List/map([pair(0, (m) => (3, m)), character(0, (m) => 'a'), string(0, (m) => "b")], Nat/to_str), " "))
         "#;
     assert_eq!(run(source), b"0 0 1");
 }
