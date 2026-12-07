@@ -126,17 +126,6 @@ pub use Parsed/*
 let values(@c: Command, p: Parsed(c)) -> Values(Slots(c)) =>
     match p | leaf(v) | group(v, _) => v end;
 
---- The type `get` answers for `name` among `spec`.
-pub let Lookup(spec: List(Slot), name: Str) -> Type =>
-    match spec
-    | [] => {}
-    | [s, ..rest] =>
-        match label(s) == name
-        | true => Held(s)
-        | false => Lookup(rest, name)
-        end
-    end;
-
 --- That no option or positional, or no command, is named `name`: what a read of a name the declaration lacks reduces to, with the name there nearest to it, as the line's own refusal names one, and the names there are. Nothing proves it, so the read is refused where it is written.
 pub induct Unknown: (name: Str, nearest: Option(Str), names: List(Str)) -> pub Prop
 end
@@ -162,12 +151,27 @@ let present(@spec: List(Slot), name: Str, @ok: Has(spec, name)) -> Present(spec,
     | false => match ok end
     end;
 
+-- What the first of `spec` named `name` is held at, the search handed down the list: no slot is left unsearched under the proof that one is so named.
+let Found(spec: List(Slot), name: Str, @ok: Present(spec, name)) -> Type =>
+    match spec
+    | [] => match ok end
+    | [s, ..rest] =>
+        match label(s) == name
+        | true => Held(s)
+        | false => Found(rest, name, @ok)
+        end
+    end;
+
+--- The type `get` answers for `name` among `spec`, which holds one so named: what the first of them is held at.
+pub let Lookup(spec: List(Slot), name: Str, @ok: Has(spec, name)) -> Type =>
+    Found(spec, name, @present(name, @ok));
+
 let walk(
     @spec: List(Slot),
     v: Values(spec),
     name: Str,
     @ok: Present(spec, name),
-) -> Lookup(spec, name) =>
+) -> Found(spec, name, @ok) =>
     match v
     | nil() => match ok end
     | cons(@s, @rest, head, _, tail) =>
@@ -183,7 +187,7 @@ pub let get(
     p: Parsed(c),
     name: Str,
     @ok: Has(Slots(c), name),
-) -> Lookup(Slots(c), name) =>
+) -> Lookup(Slots(c), name, @ok) =>
     walk(values(p), name, @present(name, @ok));
 
 --- A slot a read as the program runs found, the value a parse filled it with, and the texts the line gave it.
@@ -281,16 +285,20 @@ let present_in(
     | false => match ok end
     end;
 
---- The first of `commands` named `name`.
-pub let NamedIn(commands: List(Command), name: Str) -> Command =>
+-- The first of `commands` named `name`, the search handed down the list: no command is left unsearched under the proof that one is so named.
+let FoundIn(commands: List(Command), name: Str, @ok: PresentIn(commands, name)) -> Command =>
     match commands
-    | [] => Command/leaf(name, "", [], Cli/positionals([]))
+    | [] => match ok end
     | [c, ..rest] =>
         match /std/Cli/name(c) == name
         | true => c
-        | false => NamedIn(rest, name)
+        | false => FoundIn(rest, name, @ok)
         end
     end;
+
+--- The first of `commands` named `name`, which holds one so named.
+pub let NamedIn(commands: List(Command), name: Str, @ok: HasIn(commands, name)) -> Command =>
+    FoundIn(commands, name, @present_in(name, @ok));
 
 --- That `c` is a group with a command named `name`.
 pub let HasCommand(c: Command, name: Str) -> Prop =>
@@ -299,11 +307,11 @@ pub let HasCommand(c: Command, name: Str) -> Prop =>
     | group(_, _, _, commands) => HasIn(commands, name)
     end;
 
---- The command of `c` named `name`.
-pub let Named(c: Command, name: Str) -> Command =>
+--- The command named `name` of `c`, a group that holds one so named.
+pub let Named(c: Command, name: Str, @ok: HasCommand(c, name)) -> Command =>
     match c
-    | leaf(_, _, _, _) => c
-    | group(_, _, _, commands) => NamedIn(commands, name)
+    | leaf(_, _, _, _) => match ok end
+    | group(_, _, _, commands) => NamedIn(commands, name, @ok)
     end;
 
 let pick(
@@ -311,7 +319,7 @@ let pick(
     chosen: Chosen(commands),
     name: Str,
     @ok: PresentIn(commands, name),
-) -> Option(Parsed(NamedIn(commands, name))) =>
+) -> Option(Parsed(FoundIn(commands, name, @ok))) =>
     match chosen
     | here(@c, @_, parsed) =>
         match /std/Cli/name(c) == name
@@ -331,7 +339,7 @@ let command(
     p: Parsed(c),
     name: Str,
     @ok: HasCommand(c, name),
-) -> Option(Parsed(Named(c, name))) =>
+) -> Option(Parsed(Named(c, name, @ok))) =>
     match p
     | leaf(_) => match ok end
     | group(_, chosen) => pick(chosen, name, @present_in(name, @ok))
@@ -341,7 +349,7 @@ let command(
 pub struct Handler(c: Command): pub Type {
     name: Str,
     @known: HasCommand(c, name),
-    run: (Parsed(Named(c, name))) -> Io({}),
+    run: (Parsed(Named(c, name, @known))) -> Io({}),
 }
 
 --- The handler of the command of `c` named `name`: `run`, handed that command's parse where the line chose it. A name the group lacks is refused where it is written, as `get` refuses one.
@@ -349,7 +357,7 @@ pub let on(
     @c: Command,
     name: Str,
     @known: HasCommand(c, name),
-    run: (Parsed(Named(c, name))) -> Io({}),
+    run: (Parsed(Named(c, name, @known))) -> Io({}),
 ) -> Handler(c) =>
     Handler { name = name, @known = known, run = run };
 

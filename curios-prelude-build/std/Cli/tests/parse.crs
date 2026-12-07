@@ -48,6 +48,12 @@ test an_option_takes_the_next_token_or_the_one_glued_to_it =>
         Test/equal(read(["-p9090", "/srv"]), "false 9090  /srv"),
         Test/equal(read(["-vp", "9090", "/srv"]), "true 9090  /srv")]);
 
+-- A glued value is everything after the first `=` of its token, so a value that holds one keeps it, and one that is one is given.
+test a_glued_value_is_everything_after_the_first_equals_sign =>
+    Test/all([
+        Test/equal(read(["--header=a=b", "/srv"]), "false 8080 a=b /srv"),
+        Test/equal(read(["--header==", "/srv"]), "false 8080 = /srv")]);
+
 -- A value-taking option owns its next token, whatever it looks like.
 test an_option_owns_its_next_token_whatever_it_looks_like =>
     Test/equal(read(["--header", "--port", "/srv"]), "false 8080 --port /srv");

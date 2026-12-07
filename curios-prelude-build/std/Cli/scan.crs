@@ -9,18 +9,18 @@ pub induct Seen: pub Type
 | negated()
 --- A name given with this value, as the bytes the line holds.
 | value(bytes: Bytes)
---- The alternative of a choice at this index.
-| picked(index: Nat)
+--- The alternative of a choice this long name names.
+| picked(long: Str)
 end
 
--- How a name on the line reads: a built-in, or one of the options at its index.
+-- How a name on the line reads: a built-in, or one of the options at its index, an alternative by the long name its choice declares it under.
 induct Claim: Type
 | help()
 | version()
 | switch(field: Nat)
 | negation(field: Nat)
 | valued(field: Nat)
-| alternative(field: Nat, index: Nat)
+| alternative(field: Nat, long: Str)
 end
 
 --- What a scan of a command's tokens found: each option's occurrences by its index, newest first, the positionals in order, what a group hands its command, and what was asked or refused.
@@ -53,9 +53,7 @@ let claims_of(f: Field, i: Nat) -> List({Str, Claim}) =>
     | option(_, _) | many(_) =>
         as([..List/map(names, (n) => Str/concat("--", n)), ..short], Claim/valued(i))
     | choice(_, alternatives, _) =>
-        List/map(
-            List/indexed(alternatives),
-            (entry) => (Str/concat("--", entry.1.long), Claim/alternative(i, entry.0)))
+        List/map(alternatives, (a) => (Str/concat("--", a.long), Claim/alternative(i, a.long)))
     end;
 
 let claims(fields: List(Field), version: Option(Str)) -> Map(Str, Claim) =>
@@ -90,7 +88,7 @@ let flagged(raw: Raw, claim: Claim) -> Raw =>
     | version() => Raw { ..raw, version = true }
     | switch(i) => seen(raw, i, Seen/given())
     | negation(i) => seen(raw, i, Seen/negated())
-    | alternative(i, k) => seen(raw, i, Seen/picked(k))
+    | alternative(i, long) => seen(raw, i, Seen/picked(long))
     | valued(_) => raw
     end;
 
@@ -206,10 +204,10 @@ let step(
         | token == 0x['-', '-'] => step(lookup, raw, true, more, group)
         | some(long) = Bytes/strip_prefix(token, 0x['-', '-']) =>
             let (name, attached) =
-                match Bytes/split(long, '=')
-                | [n, v, ..vs] => (n, Option/some(Bytes/join(0x['='], [v, ..vs])))
-                | [n] => (n, Option/none())
-                | [] => (0x[], Option/none())
+                match Bytes/index_of(long, '=')
+                | none() => (long, Option/none())
+                | some(cut) =>
+                    (Bytes/slice(long, 0, cut.at), Option/some(Bytes/drop(long, cut.at + 1)))
                 end;
             let unknown(near: Option(Str)) -> Raw =>
                 step(
@@ -256,30 +254,47 @@ pub let line(fields: List(Field), version: Option(Str), tokens: List(Bytes), gro
         tokens,
         group);
 
--- How many single-character edits turn `a` into `b`: each row the distances of a longer prefix of `a` to every prefix of `b`.
+-- A row of the edit distance: how far a prefix of the one text is from each prefix of the other that holds a character, each cell beside the character its prefix ends at, and the last of them, which is how far the prefix is from the other text whole. `corner` is how far it is from the empty prefix, the count of its own characters, and `last` is `corner` where the other text is empty.
+struct Row: Type {
+    cells: List({Char, Nat}),
+    corner: Nat,
+    last: Nat,
+}
+
+-- The cells after `left` of the row one character `c` longer, over `above`, the cells of the row before from the same place on: `diagonal` is the cell before `above`'s first, and `left` the cell before the first answered. Answered beside the last cell written, `left` where none is.
+let advance(
+    above: List({Char, Nat}),
+    c: Char,
+    diagonal: Nat,
+    left: Nat,
+) -> {List({Char, Nat}), Nat} =>
+    match above
+    | [] => ([], left)
+    | [(d, up), ..more] =>
+        let here =
+            Nat/min(
+                Nat/min(up + 1, left + 1),
+                diagonal + match c == d | true => 0 | false => 1 end);
+        let (rest, last) = advance(more, c, up, here);
+        ([(d, here), ..rest], last)
+    end;
+
+-- How many single-character edits turn `a` into `b`: each row the distances of a longer prefix of `a` to every prefix of `b`, the first the empty prefix's, as far from each prefix of `b` as that prefix is long.
 let distance(a: Str, b: Str) -> Nat =>
     let bs = Str/to_list(b);
-    let advance(prev: List(Nat), rest: List(Char), c: Char, left: Nat) -> List(Nat) =>
-        match prev
-        | [diagonal, ..above] =>
-            match (above, rest)
-            | ([up, .._], [d, ..more]) =>
-                let here =
-                    Nat/min(
-                        Nat/min(up + 1, left + 1),
-                        diagonal + match c == d | true => 0 | false => 1 end);
-                [here, ..advance(above, more, c, here)]
-            | _ => []
-            end
-        | [] => []
-        end;
-    let last =
+    let first =
+        Row {
+            cells = List/map(List/indexed(bs), (entry) => (entry.1, entry.0 + 1)),
+            corner = 0,
+            last = List/length(bs) };
+    let reached =
         List/fold(
             Str/to_list(a),
-            (List/range(0, List/length(bs) + 1), 1),
-            (c, state: {List(Nat), Nat}) =>
-                ([state.1, ..advance(state.0, bs, c, state.1)], state.1 + 1));
-    Option/unwrap_or(List/last(last.0), 0);
+            first,
+            (c, row: Row) =>
+                let (cells, last) = advance(row.cells, c, row.corner, row.corner + 1);
+                Row { cells = cells, corner = row.corner + 1, last = last });
+    reached.last;
 
 --- The name of `known` nearest to `word`, where one is within two edits and closer than the word is long.
 pub let closest(word: Str, known: List(Str)) -> Option(Str) =>

@@ -76,13 +76,14 @@ let switched(seen: List(Seen)) -> Option(Bool) =>
             | _ => held
             end);
 
-let picks(seen: List(Seen)) -> List(Nat) =>
+-- The long names of the alternatives the line picked, each once, in the order the line last gave each.
+let picks(seen: List(Seen)) -> List(Str) =>
     List/fold(
         List/reverse(seen),
         [],
         (s, held) =>
             match s
-            | picked(k), Bool/not(List/contains(held, k)) => [k, ..held]
+            | picked(long), Bool/not(List/contains(held, long)) => [long, ..held]
             | _ => held
             end);
 
@@ -155,8 +156,8 @@ let read_field(
         | _ => readings(v, name, given_values(seen))
         end
     | choice(_, alternatives, presence) =>
-        let spelled = List/map(alternatives, (a) => Str/concat("--", a.long));
-        match picks(seen)
+        let named = picks(seen);
+        match List/filter(alternatives, (a) => List/contains(named, a.long))
         | [] =>
             match set
             | some((var, text)) =>
@@ -170,20 +171,14 @@ let read_field(
                                 Str/join(", ", List/map(alternatives, (a) => a.long)))(
                                 Str/of_bytes_lossy(text))))
                 end
-            | none() => absent(presence, Str/join(" | ", spelled))
+            | none() =>
+                absent(
+                    presence,
+                    Str/join(" | ", List/map(alternatives, (a) => Str/concat("--", a.long))))
             end
-        | [k] =>
-            match List/try_get(alternatives, k)
-            | some(a) => Result/success(present(presence, a.value))
-            | none() => absent(presence, Str/join(" | ", spelled))
-            end
+        | [a] => Result/success(present(presence, a.value))
         | [_, _, .._] =>
-            Result/failure(
-                Failure/conflict(
-                    List/concat_map(
-                        picks(seen),
-                        (i) =>
-                            match List/try_get(spelled, i) | some(s) => [s] | none() => [] end)))
+            Result/failure(Failure/conflict(List/map(named, (long) => Str/concat("--", long))))
         end
     end;
 
@@ -197,14 +192,7 @@ let given_texts(f: Field, seen: List(Seen), env: Map(Str, Bytes)) -> List(Bytes)
             | none() => []
             end
         | many(_) => given_values(seen)
-        | choice(_, alternatives, _) =>
-            List/concat_map(
-                picks(seen),
-                (i) =>
-                    match List/try_get(alternatives, i)
-                    | some(a) => [Str/to_bytes(a.long)]
-                    | none() => []
-                    end)
+        | choice(_, _, _) => List/map(picks(seen), Str/to_bytes)
         | flag() | count() | toggle(_) => []
         end;
     match f.kind
