@@ -43,7 +43,7 @@ fn list_map_fills_every_slot() {
         use /std/{Str, Nat, List, Option, Io}
         let xs : List(Nat) = List/map([10, 20, 30], (n) => Nat/add(n, 1));
         let entry() -> /std/Io({}) =>
-            let _ = /std/print(Nat/to_str(Nat/add(Option/unwrap_or(List/try_get(xs, 0), 0), Option/unwrap_or(List/try_get(xs, 2), 0))))!;
+            let _ = /std/print(Nat/to_str(Nat/add(Option/unwrap_or(List/first(xs), 0), Option/unwrap_or(List/try_get(xs, 2), 0))))!;
             /std/Io/pure(());
         entry()
         "#;

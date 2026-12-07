@@ -47,7 +47,7 @@ let total(c: Chain, acc: Nat) -> Nat =>
 
 let entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
-    let input = /std/List/try_get(arguments, 0);
+    let input = /std/List/first(arguments);
     match input
     | some(bytes) =>
         match Str/try_of_bytes(bytes)
@@ -145,7 +145,7 @@ let walk(n: Nat, i: Nat, x: Nat, m: Map(Bytes, Nat)) -> Map(Bytes, Nat) =>
 
 let entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
-    let input = /std/List/try_get(arguments, 0);
+    let input = /std/List/first(arguments);
     match input
     | some(bytes) =>
         match Str/try_of_bytes(bytes)
@@ -206,7 +206,7 @@ let walk(n: Nat, i: Nat, x: Nat, m: Map(Bytes, Nat)) -> Map(Bytes, Nat) =>
 
 let entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
-    let input = /std/List/try_get(arguments, 0);
+    let input = /std/List/first(arguments);
     match input
     | some(bytes) =>
         match Str/try_of_bytes(bytes)

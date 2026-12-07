@@ -95,7 +95,7 @@ let judged(root: Path, name: Str) -> Try(Io, Str, Option(Str)) =>
 let execute() -> Try(Io, Str, {}) =>
     let arguments = Proc/args()!;
     let given =
-        Option/to_result(List/try_get(arguments, 0), "the corpus's directory is the one argument")!;
+        Option/to_result(List/first(arguments), "the corpus's directory is the one argument")!;
     let root = Path/of_bytes(given);
     let listed = Option/to_result(text(root, "files-toml-1.0.0")!, "toml-test's list is not text")!;
     let cases = List/filter(Str/split(listed, "\n"), (line: Str) => Str/ends_with(line, ".toml"));

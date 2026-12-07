@@ -142,7 +142,7 @@ fn an_unread_construction_in_an_exit_arm_leaves_the_loop_its_window() {
             end;
         let entry() -> /std/Io({}) =>
             let arguments = Proc/args()!;
-            let bytes = Option/unwrap_or(List/try_get(arguments, 0), 0x[]);
+            let bytes = Option/unwrap_or(List/first(arguments), 0x[]);
             /std/print(Nat/to_str(walk(bytes, 0)));
         entry()
         "#;
@@ -196,7 +196,7 @@ fn a_walk_through_a_step_its_decoder_calls_twice_keeps_its_window() {
             decode(b, acc, (n, rest) => sum(rest, acc + n));
         let entry() -> /std/Io({}) =>
             let arguments = Proc/args()!;
-            let bytes = Option/unwrap_or(List/try_get(arguments, 0), 0x[]);
+            let bytes = Option/unwrap_or(List/first(arguments), 0x[]);
             /std/print(Nat/to_str(sum(bytes, 0)));
         entry()
         "#;

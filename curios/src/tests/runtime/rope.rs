@@ -67,7 +67,7 @@ fn a_flattening_writes_every_element_where_it_stands() {
         let entry() -> /std/Io({}) =>
             let arguments = /std/Proc/args()!;
             let n =
-                match List/try_get(arguments, 0)
+                match List/first(arguments)
                 | some(bytes) =>
                     match Str/try_of_bytes(bytes)
                     | success(s) => match Nat/try_of_str(s) | some(v) => v | none() => 0 end
@@ -132,7 +132,7 @@ fn a_read_in_a_loop_answers_whatever_shape_each_turn_hands_it() {
 
         let entry() -> /std/Io({}) =>
             let arguments = Proc/args()!;
-            let leaf = match List/try_get(arguments, 0) | some(b) => b | none() => 0x[] end;
+            let leaf = match List/first(arguments) | some(b) => b | none() => 0x[] end;
             let joined = 0x[..leaf, ..Str/to_bytes("-mid-"), ..leaf];
             let text = Str/concat(Nat/to_str(List/length(arguments)), "\nalpha\nbeta gamma\ndelta");
             let viewed = List/map(Str/lines(text), Str/to_bytes);
@@ -184,7 +184,7 @@ fn a_run_built_from_a_window_and_read_once_holds_no_room() {
         let entry() -> /std/Io({}) =>
             let arguments = /std/Proc/args()!;
             let mib =
-                match List/try_get(arguments, 0)
+                match List/first(arguments)
                 | some(bytes) =>
                     match Str/try_of_bytes(bytes)
                     | success(s) => match Nat/try_of_str(s) | some(v) => v | none() => 0 end

@@ -21,7 +21,7 @@ let judged(name: Str, read: Bool) -> Option(Str) =>
 let execute() -> Try(Io, Str, {}) =>
     let arguments = Proc/args()!;
     let given =
-        Option/to_result(List/try_get(arguments, 0), "the corpus's directory is the one argument")!;
+        Option/to_result(List/first(arguments), "the corpus's directory is the one argument")!;
     let directory = Path/of_bytes(given);
     let names =
         Try/map_failure(fs/list(directory), (_) => "the corpus's directory cannot be listed")!;

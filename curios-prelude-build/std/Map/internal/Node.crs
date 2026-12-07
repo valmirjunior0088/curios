@@ -129,7 +129,7 @@ pub let find(@K: Type, use Hash/Key(K), @V: Type, t: Node(K, V), k: Bytes) -> Op
         end
     | branch(at, tw) =>
         let s = small(k, at);
-        find(List/get(tw.list, digit(k, at)), k)
+        find(Vec/get(tw, digit(k, at)), k)
     end;
 
 --- The keys under a node, its twigs' in order.
@@ -1274,7 +1274,7 @@ pub let keyed_twig(
     sound: Sound(Node/branch(at, tw)),
     k: Bytes,
     @s: Holds(digit(k, at) < 16),
-) -> Twig(List/get(tw.list, digit(k, at)), at, digit(k, at), first_in(tw.list)) =>
+) -> Twig(Vec/get(tw, digit(k, at)), at, digit(k, at), first_in(tw.list)) =>
     Eq/subst(
         (m: Node(K, V)) => Twig(m, at, digit(k, at), first_in(tw.list)),
         Eq/sym(picked(tw.list, digit(k, at), @prove())),
@@ -1308,9 +1308,9 @@ pub let branch_replacing(
     @s: Holds(digit(k, at) < 16),
     n: Node(K, V),
     x: Option(V),
-    full: Holds(filled(List/get(tw.list, digit(k, at)))),
-    stands: Stands(n, List/get(tw.list, digit(k, at))),
-    answers: Answers(n, List/get(tw.list, digit(k, at)), k, x),
+    full: Holds(filled(Vec/get(tw, digit(k, at)))),
+    stands: Stands(n, Vec/get(tw, digit(k, at))),
+    answers: Answers(n, Vec/get(tw, digit(k, at)), k, x),
 ) -> Replacing(Node/branch(at, Vec/set(tw, digit(k, at), n)), Node/branch(at, tw), k, x) =>
     let l = tw.list;
     let i = digit(k, at);
@@ -1350,7 +1350,7 @@ pub let branch_kept(
     i: Nat,
     @ok: Holds(i < 16),
     n: Node(K, V),
-    same: Eq()(List/get(tw.list, i), n),
+    same: Eq()(Vec/get(tw, i), n),
 ) -> Eq()(Node/branch(at, Vec/set(tw, i, n)), Node/branch(at, tw)) =>
     let kept: Eq()(List/set(tw.list, i, n), tw.list) =
         Eq/subst(
@@ -1416,7 +1416,7 @@ let vacant_inserted(
     v: V,
     same: Eq()(Hash/hash(key), k),
     @s: Holds(digit(k, at) < 16),
-    gap: Eq()(List/get(tw.list, digit(k, at)), Node/empty()),
+    gap: Eq()(Vec/get(tw, digit(k, at)), Node/empty()),
 ) -> Inserted(K, V, Node/branch(at, tw), k, v) =>
     let l = tw.list;
     let i = digit(k, at);
@@ -1498,8 +1498,8 @@ let wedged_inserted(
     n2: Node(K, V),
     c: Nat,
     d: Nat,
-    back: Eq()(n2, List/get(tw.list, digit(k, at))),
-    wedging: Wedging(List/get(tw.list, digit(k, at)), k, c, d),
+    back: Eq()(n2, Vec/get(tw, digit(k, at))),
+    wedging: Wedging(Vec/get(tw, digit(k, at)), k, c, d),
     below: Holds(at < c),
 ) -> Inserted(K, V, Node/branch(at, tw), k, v) =>
     let Wedging { full, apart, small_d = small_d } = wedging;
@@ -1578,8 +1578,8 @@ let parted_above(
     n2: Node(K, V),
     c: Nat,
     d: Nat,
-    back: Eq()(n2, List/get(tw.list, digit(k, at))),
-    wedging: Wedging(List/get(tw.list, digit(k, at)), k, c, d),
+    back: Eq()(n2, Vec/get(tw, digit(k, at))),
+    wedging: Wedging(Vec/get(tw, digit(k, at)), k, c, d),
     above: Holds(c <= at),
 ) -> Inserted(K, V, Node/branch(at, tw), k, v) =>
     let Wedging { full, apart, at_d = at_d, small_d = small_d } = wedging;
@@ -1640,12 +1640,12 @@ pub let insert(
         let s = small(k, at);
         let twig = keyed_twig(at, tw, sound, k, @s);
         match insert(
-            List/get(tw.list, i),
+            Vec/get(tw, i),
             key,
             k,
             v,
             @same,
-            @twig_sound(List/get(tw.list, i), at, i, first_in(tw.list), twig))
+            @twig_sound(Vec/get(tw, i), at, i, first_in(tw.list), twig))
         | vacant(gap) => vacant_inserted(at, tw, sound, key, k, v, same, @s, gap)
         | added(n2, @stands, @answers, @full) =>
             let r =
@@ -2030,12 +2030,8 @@ let absent_removed(
     k: Bytes,
     @s: Holds(digit(k, at) < 16),
     n2: Node(K, V),
-    back: Eq()(n2, List/get(tw.list, digit(k, at))),
-    answers: Answers(
-        List/get(tw.list, digit(k, at)),
-        List/get(tw.list, digit(k, at)),
-        k,
-        Option/none()),
+    back: Eq()(n2, Vec/get(tw, digit(k, at))),
+    answers: Answers(Vec/get(tw, digit(k, at)), Vec/get(tw, digit(k, at)), k, Option/none()),
 ) -> Removed(K, V, Node/branch(at, tw), k) =>
     let l = tw.list;
     let i = digit(k, at);
@@ -2078,7 +2074,7 @@ let emptied_removed(
     sound: Sound(Node/branch(at, tw)),
     k: Bytes,
     @s: Holds(digit(k, at) < 16),
-    nothing: Gone(List/get(tw.list, digit(k, at)), k),
+    nothing: Gone(Vec/get(tw, digit(k, at)), k),
 ) -> Removed(K, V, Node/branch(at, tw), k) =>
     let l = tw.list;
     let i = digit(k, at);
@@ -2159,10 +2155,7 @@ pub let remove(
         let i = digit(k, at);
         let s = small(k, at);
         let twig = keyed_twig(at, tw, sound, k, @s);
-        match remove(
-            List/get(tw.list, i),
-            k,
-            @twig_sound(List/get(tw.list, i), at, i, first_in(tw.list), twig))
+        match remove(Vec/get(tw, i), k, @twig_sound(Vec/get(tw, i), at, i, first_in(tw.list), twig))
         | absent(n2, @back, answers) => absent_removed(at, tw, k, @s, n2, back, answers)
         | gone(nothing) => emptied_removed(at, tw, sound, k, @s, nothing)
         | kept(n2, @stands, @answers, @full) =>
@@ -2538,7 +2531,7 @@ pub let mapped_find(
         match Hash/hash(k0) == k | true | false => Eq/refl() end
     | branch(at, tw) =>
         let s = small(k, at);
-        mapped_find(List/get(tw.list, digit(k, at)), f, k)
+        mapped_find(Vec/get(tw, digit(k, at)), f, k)
     end;
 
 --- A key under a twig standing at the digit `d` has that digit at the branch's position.
@@ -3249,7 +3242,7 @@ pub let found_entry(
             Eq/subst(
                 (n: Node(K, V)) => Member()((x, v), entries(n)),
                 picked(tw.list, d, @prove()),
-                found_entry(List/get(tw.list, d), x, v, h)))
+                found_entry(Vec/get(tw, d), x, v, h)))
     end;
 
 -- A key a node finds what `o` is at, `o` something, is one of its keys.

@@ -177,7 +177,7 @@ and all_in(trees: List(Html), pred: (Html) -> Bool) -> List(Html) =>
 
 --- The first of `h` and the trees beneath it that `pred` accepts.
 pub let find(h: Html, pred: (Html) -> Bool) -> Option(Html) =>
-    List/try_get(all(h, pred), 0);
+    List/first(all(h, pred));
 
 --- The elements called `name` in `h` and beneath it, in document order.
 pub let named(h: Html, name: Str) -> List(Html) =>
@@ -185,4 +185,4 @@ pub let named(h: Html, name: Str) -> List(Html) =>
 
 --- The text of the first `title` element in `h`, trimmed, or `none`.
 pub let title_of(h: Html) -> Option(Str) =>
-    Option/map(List/try_get(named(h, "title"), 0), (t) => Str/trim(text_of(t)));
+    Option/map(List/first(named(h, "title")), (t) => Str/trim(text_of(t)));

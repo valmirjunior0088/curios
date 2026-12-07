@@ -43,6 +43,10 @@ pub let nil(@T: Type) -> Vec(T, 0) =>
 pub let cons(@T: Type, @n: Nat, x: T, v: Vec(T, n)) -> Vec(T, n + 1) =>
     Vec { list = [x, ..v.list] };
 
+--- The element at `i`, under the evidence that `i < n`.
+pub let get(@T: Type, @n: Nat, v: Vec(T, n), i: Nat, @ok: Holds(i < n)) -> T =>
+    List/get(v.list, i);
+
 --- `v` with `x` at `i`, under the evidence that `i < n`: the count carries over, since an update keeps the length.
 pub let set(@T: Type, @n: Nat, v: Vec(T, n), i: Nat, x: T, @ok: Holds(i < n)) -> Vec(T, n) =>
     Vec { list = List/set(@T, v.list, i, x) };
@@ -79,7 +83,7 @@ pub let replicate(@T: Type, n: Nat, x: T) -> Vec(T, n) =>
 pub let zip(@A: Type, @B: Type, @n: Nat, v: Vec(A, n), w: Vec(B, n)) -> Vec({A, B}, n) =>
     match n
     | 0 => nil()
-    | _ + 1 => cons((List/get(v.list, 0), List/get(w.list, 0)), zip(rest(v), rest(w)))
+    | _ + 1 => cons((get(v, 0), get(w, 0)), zip(rest(v), rest(w)))
     end;
 
 satisfy (@T: Type, @n: Nat, use Eql(T)) -> Eql(Vec(T, n)) {

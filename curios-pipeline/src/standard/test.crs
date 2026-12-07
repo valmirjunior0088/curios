@@ -29,5 +29,5 @@ let selected(tests: List(() -> Test({})), raw: Option(Bytes)) -> Test({}) =>
 --- Run the test the runner selected, its index in `tests` the program's first argument, and hand the runner each check it found failed, in order: a test that held reports nothing.
 pub let main(tests: List(() -> Test({}))) -> Io({}) =>
     let arguments = Proc/args()!;
-    let failures = Test/run(selected(tests, List/try_get(arguments, 0)))!;
+    let failures = Test/run(selected(tests, List/first(arguments)))!;
     List/each(failures, (failure) => report(Str/to_bytes(Spell/spell(failure))));

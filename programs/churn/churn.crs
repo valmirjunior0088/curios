@@ -38,7 +38,7 @@ let walk(n: Nat, p: Nat, x: Nat, r: Churn) -> Churn =>
 
 let execute() -> Try(Io, Str, {}) =>
     let arguments = Proc/args()!;
-    let bytes = Option/to_result(List/try_get(arguments, 0), "no input")!;
+    let bytes = Option/to_result(List/first(arguments), "no input")!;
     let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;
     let n = Option/to_result(Nat/try_of_str(Str/trim(s)), "bad input")!;
     let r = walk(n, 0, (n + 1) % 65537, Churn { a = 1, b = 2, c = 3, d = 4, e = 5, f = 6 });

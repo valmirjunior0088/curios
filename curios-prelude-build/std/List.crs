@@ -106,6 +106,10 @@ pub let index_of(
 ) -> Option({at: Nat, within: Holds(at < length(l))}) =>
     find_index(l, (y) => y == x);
 
+--- The first element, or `none` of an empty list.
+pub let first(@T: Type, l: List(T)) -> Option(T) =>
+    match l | [] => Option/none() | [h, .._] => Option/some(h) end;
+
 --- The last element, or `none` of an empty list.
 pub let last(@T: Type, l: List(T)) -> Option(T) =>
     match l

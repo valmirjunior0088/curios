@@ -271,7 +271,7 @@ fn a_map_something_else_still_holds_answers_as_if_copied() {
         // Held by a list.
         r#"
         let walk(n: Nat, ms: List(Map(Nat, Nat)), acc: Nat) -> Nat =>
-            match List/try_get(ms, 0)
+            match List/first(ms)
             | none() => acc
             | some(m) =>
                 match n
@@ -322,7 +322,7 @@ fn a_map_a_box_holds_answers_as_if_copied() {
         use /std/{Str, Nat, Map, List, Option, Result, Try, Io, Proc, Fmt, Box}
         let execute() -> Try(Io, Str, {}) =>
             let arguments = Proc/args()!;
-            let bytes = Option/to_result(List/try_get(arguments, 0), "no input")!;
+            let bytes = Option/to_result(List/first(arguments), "no input")!;
             let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;
             let n = Option/to_result(Nat/try_of_str(Str/trim(s)), "bad input")!;
             let held = Box/new(Map/insert(Map/insert(Map/empty(), n, 1), n + 1, 2))!;

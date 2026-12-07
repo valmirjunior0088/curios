@@ -4,13 +4,13 @@ use /std/{Vec, List, Nat, Str, Bool, Test}
 -- The bound is decided, so a literal index inside the length discharges by reduction, and the vector's own count is what carries that bound onto the list underneath.
 test a_literal_index_inside_the_length_reads_the_list_under_the_vectors_count =>
     let v: Vec(Nat, 3) = Vec/cons(10, Vec/cons(20, Vec/cons(30, Vec/nil())));
-    Test/equal([List/get(v.list, 0), List/get(v.list, 1), List/get(v.list, 2)], [10, 20, 30]);
+    Test/equal([Vec/get(v, 0), Vec/get(v, 1), Vec/get(v, 2)], [10, 20, 30]);
 
 -- An update keeps the count, so it answers a vector of the same length, and the one written reads back.
 test set_writes_an_element_at_the_same_length =>
     let v: Vec(Nat, 3) = Vec/cons(10, Vec/cons(20, Vec/cons(30, Vec/nil())));
     let w: Vec(Nat, 3) = Vec/set(v, 1, 25);
-    Test/all([Test/equal(w.list, [10, 25, 30]), Test/equal(List/get(w.list, 1), 25)]);
+    Test/all([Test/equal(w.list, [10, 25, 30]), Test/equal(Vec/get(w, 1), 25)]);
 
 -- A list is already counted by `List/length`, so `of_list` keeps the list it was given and takes that length as the index.
 test of_list_keeps_its_list_at_the_lists_own_length =>
@@ -31,7 +31,7 @@ test a_vector_compares_as_its_list_and_a_nonempty_index_is_total =>
     let w: Vec(Nat, 2) = Vec/cons(1, Vec/cons(3, Vec/nil()));
     Test/all([
         Test/equal(v.list, [1, 2]),
-        Test/equal(List/get(v.list, 0), 1),
+        Test/equal(Vec/get(v, 0), 1),
         Test/equal(Vec/rest(v).list, [2]),
         Test/assert("a vector equals itself", v == v),
         Test/assert("vectors apart are not equal", Bool/not(v == w)),

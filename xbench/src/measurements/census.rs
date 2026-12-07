@@ -1278,7 +1278,7 @@ use /std/{Str, Nat, Map, Toml, Option, Result, Io}
 
 let entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
-    let input = /std/List/try_get(arguments, 0);
+    let input = /std/List/first(arguments);
     match input
     | some(bytes) =>
         match Str/try_of_bytes(bytes)

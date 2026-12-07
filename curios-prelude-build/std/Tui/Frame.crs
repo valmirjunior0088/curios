@@ -203,5 +203,5 @@ pub let get(
     @ok_x: Holds(x < w),
     @ok_y: Holds(y < h),
 ) -> Tile =>
-    let row = List/get(frame.list, y);
-    List/get(row.list, x);
+    let row = Vec/get(frame, y);
+    Vec/get(row, x);

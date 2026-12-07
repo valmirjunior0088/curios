@@ -18,7 +18,7 @@ fn the_first_argument_is_the_word_after_the_programs_name() {
     let (system, io) = MockHost::builder().args(["prog", "hello", "world"]).build();
     run_text(r#"
 let entry() -> /std/Io({}) =>
-    let _ = /std/Try/run(std/Io/write(std/Proc/stdout, /std/Option/unwrap_or(/std/List/try_get(/std/Proc/args()!, 0), 0x[])))!;
+    let _ = /std/Try/run(std/Io/write(std/Proc/stdout, /std/Option/unwrap_or(/std/List/first(/std/Proc/args()!), 0x[])))!;
     /std/Io/pure(());
 entry()
 "#,

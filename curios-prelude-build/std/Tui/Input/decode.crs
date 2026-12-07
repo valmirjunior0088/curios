@@ -181,7 +181,7 @@ let sequence(b: Bytes, i: Nat) -> Option(Sequence) =>
 
 -- The first sub-parameter of the parameter at `k`, or `none` where the parameter is empty or absent.
 let parameter(p: Sequence, k: Nat) -> Option(Nat) =>
-    Option/flatten(Option/bind(List/try_get(p.params, k), (subs) => List/try_get(subs, 0)));
+    Option/flatten(Option/bind(List/try_get(p.params, k), (subs) => List/first(subs)));
 
 induct Step: Type
 | input(Input, Nat)

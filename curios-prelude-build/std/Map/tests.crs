@@ -274,7 +274,7 @@ let ends(@K: Type, use Hash/Key(K), keys: List(K)) -> List(Option(K)) =>
 -- The first and the last of `keys` sorted.
 let sorted_ends(@K: Type, use Ord(K), use Ord/Lawful(K), keys: List(K)) -> List(Option(K)) =>
     let sorted = List/sort(keys);
-    [List/try_get(sorted, 0), List/last(sorted)];
+    [List/first(sorted), List/last(sorted)];
 
 -- The least and the greatest key of a map are the first and the last of its keys sorted, at every key type, and the empty map has neither.
 test the_least_and_the_greatest_key_are_the_ends_of_the_sorted_keys =>
