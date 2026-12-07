@@ -173,7 +173,7 @@ fn a_guard_over_a_let_meets_itself_spelled_over_the_value() {
     );
 }
 
-// Both sides of the guard spelled over a `let`: the arm's own, and the one inside `outside`, which is how `/std/Str/step` binds the byte it reads and how a proof walking its guards names it. Each side's `let` is met the way the certifier meets it — the definition's by substitution, the arm's by the equation's recorded certifier spelling — so they meet.
+// Both sides of the guard spelled over a `let`: the arm's own, and the one inside `outside`, which is how `/std/Str/utf8/step` binds the byte it reads and how a proof walking its guards names it. Each side's `let` is met the way the certifier meets it — the definition's by substitution, the arm's by the equation's recorded certifier spelling — so they meet.
 #[test]
 fn a_guard_over_a_let_meets_a_definition_that_binds_its_own() {
     assert_eq!(

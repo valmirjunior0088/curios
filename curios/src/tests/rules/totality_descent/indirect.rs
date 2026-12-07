@@ -69,7 +69,7 @@ fn the_library_recursion_on_a_bound_computes_at_a_dependent_family() {
 fn a_hand_written_convoy_keeps_its_descent_visible() {
     let source = r#"
         use /std/{Nat, Byte, Bytes, Eq, Str}
-        use /std/Str/{Scan, step}
+        use /std/Str/utf8/{Scan, step}
 
         induct Utf8: (Scan, Bytes) -> Prop
         | stop(): (Scan/lead(), 0x[])
@@ -92,7 +92,7 @@ fn a_hand_written_convoy_keeps_its_descent_visible() {
 fn a_let_alias_keeps_its_descent_visible() {
     let source = r#"
         use /std/{Nat, Byte, Bytes, Eq, Str}
-        use /std/Str/{Scan, step}
+        use /std/Str/utf8/{Scan, step}
 
         induct Utf8: (Scan, Bytes) -> Prop
         | stop(): (Scan/lead(), 0x[])
@@ -115,7 +115,7 @@ fn a_let_alias_keeps_its_descent_visible() {
 fn a_proof_over_a_dependent_hypothesis_descends() {
     let source = r#"
         use /std/{Nat, Byte, Bytes, Eq, Str}
-        use /std/Str/{Scan, step}
+        use /std/Str/utf8/{Scan, step}
 
         induct Utf8: (Scan, Bytes) -> Prop
         | stop(): (Scan/lead(), 0x[])

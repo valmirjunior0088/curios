@@ -1,6 +1,25 @@
 use /std/{Byte, Bytes, Bool, Char, Eq, Nat, prove}
-use /std/Str/{Class, Scan}
 use /std/Bool/{True, Holds}
+
+--- What a byte begins, as UTF-8 reads it.
+pub induct Class: pub Type
+--- A character of one byte.
+| ascii()
+--- The first of a character whose remaining `count` bytes must each lie between `lo` and `hi`.
+| lead(count: Nat, lo: Nat, hi: Nat, payload: Nat)
+--- A byte no character may begin with.
+| bad()
+end
+
+--- How far through a character a walk over bytes has come.
+pub induct Scan: pub Type
+--- Between characters, where a new one may begin.
+| lead()
+--- Inside a character, with `remaining` bytes still owed, each between `lo` and `hi`.
+| cont(remaining: Nat, lo: Nat, hi: Nat)
+--- Past a byte the encoding does not admit, which nothing recovers from.
+| bad()
+end
 
 --- What `c` begins.
 pub let classify(c: Byte) -> Class =>

@@ -203,7 +203,7 @@ let scalar(bytes: Bytes, i: Nat, more: Nat) -> Step =>
     | none() => Step/cut()
     | some(within) =>
         let piece = Bytes/slice(bytes, i, more + 1, @within);
-        match Str/Valid/try(Str/Scan/lead(), piece)
+        match Str/Valid/try(Str/utf8/Scan/lead(), piece)
         | none() => Step/skip(i + 1)
         | some(valid) =>
             let s = Str { bytes = piece, @valid = valid };
@@ -355,7 +355,7 @@ pub let decode(bytes: Bytes) -> {inputs: List(Input), replies: List(Reply), rest
                 | n == '\u{1B}' => escape(bytes, i)
                 | n < ' ' || n == '\u{7F}' => pressed(control(n), i + 1)
                 | _ =>
-                    match Str/classify(head)
+                    match Str/utf8/classify(head)
                     | ascii() => scalar(bytes, i, 0)
                     | lead(more, _, _, _) => scalar(bytes, i, more)
                     | bad() => Step/skip(i + 1)

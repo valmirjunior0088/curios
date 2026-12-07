@@ -1,9 +1,8 @@
 mod tests
 
--- How UTF-8 reads bytes: what a byte begins, how far through a character a walk has come, and the ranges a character in flight can still end in.
-mod utf8
-pub use utf8/{classify, step, scan_from, count_scalars}
-use utf8/{begins_scalars_of, two, three, four}
+--- How UTF-8 reads bytes: what a byte begins, how far through a character a walk has come, and the ranges a character in flight can still end in. `Valid`, which `Str` carries, is stated through it.
+pub mod utf8
+use utf8/{Scan, classify, step, scan_from, count_scalars, begins_scalars_of, two, three, four}
 
 --- That bytes are well-formed UTF-8, which is what `Str` carries: what that rests on, from any scan state, and what the operations carry it through.
 pub mod Valid
@@ -39,26 +38,6 @@ use /std/{Char, Nat, Byte, Bytes, Bool, List, Option, Result, Eq, Show, Spell, O
     prove}
 use /std/ops/{Cmp, Ord, Eql}
 use /std/Bool/{True, Holds}
-
---- What a byte begins, as UTF-8 reads it.
-pub induct Class: pub Type
---- A character of one byte.
-| ascii()
---- The first of a character whose remaining `count` bytes must each lie between `lo` and `hi`.
-| lead(count: Nat, lo: Nat, hi: Nat, payload: Nat)
---- A byte no character may begin with.
-| bad()
-end
-
---- How far through a character a walk over bytes has come.
-pub induct Scan: pub Type
---- Between characters, where a new one may begin.
-| lead()
---- Inside a character, with `remaining` bytes still owed, each between `lo` and `hi`.
-| cont(remaining: Nat, lo: Nat, hi: Nat)
---- Past a byte the encoding does not admit, which nothing recovers from.
-| bad()
-end
 
 --- Text: bytes certified as UTF-8.
 pub struct Str: pub Type {

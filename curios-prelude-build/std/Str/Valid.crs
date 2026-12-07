@@ -1,5 +1,5 @@
-use /std/Str/{Class, Scan}
-use /std/Str/utf8/{classify, step, scan_from, begins_scalars_of, continues, two, three, four}
+use /std/Str/utf8/{Class, Scan, classify, step, scan_from, begins_scalars_of, continues, two, three,
+    four}
 use /std/{Bool, Byte, Bytes, Char, Eq, Nat, Option, Str, prove}
 use /std/Bool/{True, False, Holds}
 

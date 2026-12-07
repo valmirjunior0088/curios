@@ -30,7 +30,7 @@ fn a_default_arm_is_allowed_on_an_indexed_family() {
 fn a_hypothesis_typed_by_the_scrutinee_needs_no_convoy() {
     let source = r#"
         use /std/{Nat, Byte, Bytes, Eq, Str}
-        use /std/Str/{Scan, step}
+        use /std/Str/utf8/{Scan, step}
 
         induct Utf8: (Scan, Bytes) -> Prop
         | stop(): (Scan/lead(), 0x[])
