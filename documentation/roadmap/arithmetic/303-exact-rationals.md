@@ -92,9 +92,9 @@ Verified against a correctly rounded reference in every direction over a generat
 
 ## Stage 3 — exact decimals
 
-`Rat/of_str : Str -> Option(Rat)` parses an optional sign, digits, an optional fraction and an optional signed exponent exactly: the coefficient is the `Int` its digits spell with the point removed, a fraction of `f` digits lowers the written exponent by `f`, and the resulting decimal exponent `k` contributes `5ᵏ` to the numerator and `k` to the binary exponent when `k ≥ 0`, or the odd denominator `5⁻ᵏ` and `k` to the binary exponent when it is not, with one `of_scaled_ratio` to finish. No `Flt` takes part.
+`Rat/try_of_str : Str -> Option(Rat)` parses an optional sign, digits, an optional fraction and an optional signed exponent exactly: the coefficient is the `Int` its digits spell with the point removed, a fraction of `f` digits lowers the written exponent by `f`, and the resulting decimal exponent `k` contributes `5ᵏ` to the numerator and `k` to the binary exponent when `k ≥ 0`, or the odd denominator `5⁻ᵏ` and `k` to the binary exponent when it is not, with one `of_scaled_ratio` to finish. No `Flt` takes part.
 
-Presentation distinguishes the exact from the general: `to_decimal : Rat -> Option(Str)` succeeds exactly when the reduced odd denominator is a power of five and never rounds, and `to_str : Rat -> Str` is total, spelling `n/d` for `Show`. A rounded formatter takes an explicit precision and direction and is a separate specification.
+Presentation distinguishes the exact from the general: `try_to_decimal : Rat -> Option(Str)` succeeds exactly when the reduced odd denominator is a power of five and never rounds, and `to_str : Rat -> Str` is total, spelling `n/d` for `Show`. A rounded formatter takes an explicit precision and direction and is a separate specification.
 
 `/std/Toml` keeps storing `Int` and `Flt` and depends on none of this; a profile storing exact values is a separate decision.
 
@@ -106,7 +106,7 @@ Presentation distinguishes the exact from the general: `to_decimal : Rat -> Opti
 
 **The field.** Under `NonZero` premises: the reciprocal is nonzero and an involution; left and right inverses; quotient reconstruction; division by one and by itself; the reciprocal of a product; division cancellation; sign and absolute value; and the order under a positive or a negative divisor. Equalities conclude through canonical uniqueness, never by opening a certificate.
 
-**Decimals.** Parsing denotes the written integer times the power of ten; `of_str(to_decimal(x))` is `some(x)` whenever `to_decimal` succeeds; termination is exactly the power-of-five denominator; zero has one spelling.
+**Decimals.** Parsing denotes the written integer times the power of ten; `try_of_str(s)` is `some(x)` wherever `try_to_decimal(x)` is `some(s)`; termination is exactly the power-of-five denominator; zero has one spelling.
 
 ## Stage 5 — the binary64 boundary's theorems
 
