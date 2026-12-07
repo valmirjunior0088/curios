@@ -11,6 +11,7 @@ fn against(body: &str) -> String {
     error(&fill!(
         r#"
         use /std/{Cli, Bool, Option, Io, print}
+        use /std/Cli/{Parsed}
 
         let deps: Cli =
             Cli/of(
@@ -32,14 +33,14 @@ fn against(body: &str) -> String {
 #[test]
 fn a_misspelled_name_is_refused_rather_than_answered() {
     let refused = against(
-        r#"pub let read(p: Cli/Parsed(deps.command)) -> Io({}) =>
-            Cli/dispatch(p, [Cli/on("add", (a) => let _port = Cli/get(a, "prot"); Io/pure(()))]);"#,
+        r#"pub let read(p: Parsed(deps.command)) -> Io({}) =>
+            Parsed/dispatch(p, [Parsed/on("add", (a) => let _port = Parsed/get(a, "prot"); Io/pure(()))]);"#,
     );
 
     assert!(
-        refused.contains("Cli/Has(")
+        refused.contains("Parsed/Has(")
             && refused.contains(
-                r#"which reduces to `Cli/Unknown("prot", Option/some("port"), ["port"])`"#
+                r#"which reduces to `Parsed/Unknown("prot", Option/some("port"), ["port"])`"#
             ),
         "the refusal names the bound nothing discharged and what it came to:\n{refused}"
     );
@@ -49,14 +50,15 @@ fn a_misspelled_name_is_refused_rather_than_answered() {
 #[test]
 fn a_misspelled_command_is_refused_rather_than_answered() {
     let refused = against(
-        r#"pub let read(p: Cli/Parsed(deps.command)) -> Io({}) =>
-            Cli/dispatch(p, [Cli/on("ad", (_) => Io/pure(())), Cli/on("add", (_) => Io/pure(()))]);"#,
+        r#"pub let read(p: Parsed(deps.command)) -> Io({}) =>
+            Parsed/dispatch(p, [Parsed/on("ad", (_) => Io/pure(())), Parsed/on("add", (_) => Io/pure(()))]);"#,
     );
 
     assert!(
-        refused.contains("Cli/HasCommand(")
-            && refused
-                .contains(r#"which reduces to `Cli/Unknown("ad", Option/some("add"), ["add"])`"#),
+        refused.contains("Parsed/HasCommand(")
+            && refused.contains(
+                r#"which reduces to `Parsed/Unknown("ad", Option/some("add"), ["add"])`"#
+            ),
         "{refused}"
     );
 }
@@ -65,11 +67,11 @@ fn a_misspelled_command_is_refused_rather_than_answered() {
 #[test]
 fn a_dispatch_that_leaves_a_command_out_is_refused_naming_it() {
     let refused =
-        against(r#"pub let read(p: Cli/Parsed(deps.command)) -> Io({}) => Cli/dispatch(p, []);"#);
+        against(r#"pub let read(p: Parsed(deps.command)) -> Io({}) => Parsed/dispatch(p, []);"#);
 
     assert!(
-        refused.contains("Cli/Covered(")
-            && refused.contains(r#"which reduces to `Cli/Uncovered(["add"])`"#),
+        refused.contains("Parsed/Covered(")
+            && refused.contains(r#"which reduces to `Parsed/Uncovered(["add"])`"#),
         "{refused}"
     );
 }
@@ -190,6 +192,7 @@ fn serve() -> Compiled {
     compile(
         r#"
         use /std/{Cli, Nat, Str, Option, print}
+        use /std/Cli/{Parsed}
 
         let serve: Cli =
             Cli/of(
@@ -203,8 +206,8 @@ fn serve() -> Compiled {
                 Option/some("0.1.0"));
 
         Cli/main(serve, (p) =>
-            let port = Cli/get(p, "port");
-            let root = Cli/get(p, "root");
+            let port = Parsed/get(p, "port");
+            let root = Parsed/get(p, "root");
             print(Str/flatten(["serving ", root, " on ", Nat/to_str(port), "\n"])))
         "#,
     )
@@ -322,6 +325,7 @@ fn deps() -> Compiled {
     compile(
         r#"
         use /std/{Cli, Str, Option, Io, print}
+        use /std/Cli/{Parsed}
 
         let deps: Cli =
             Cli/of(
@@ -338,10 +342,10 @@ fn deps() -> Compiled {
                 Option/some("0.1.0"));
 
         Cli/main(deps, (p) =>
-            Cli/dispatch(p, [
-                Cli/on("registry", (r) =>
-                    Cli/dispatch(r, [
-                        Cli/on("add", (a) => print(Str/flatten(["adding ", Cli/get(a, "name"), "\n"])))]))]))
+            Parsed/dispatch(p, [
+                Parsed/on("registry", (r) =>
+                    Parsed/dispatch(r, [
+                        Parsed/on("add", (a) => print(Str/flatten(["adding ", Parsed/get(a, "name"), "\n"])))]))]))
         "#,
     )
     .expect("the entry compiles")

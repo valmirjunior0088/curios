@@ -1,5 +1,6 @@
 -- How a group chooses its command: its own options before the word, the command the word names after it, and the handler of the command the line chose run on its parse.
 use /std/{Cli, Str, Bool, Option, List, Map, Box, Io, Test}
+use /std/Cli/{Parsed}
 
 let deps: Cli =
     Cli/of(
@@ -25,18 +26,18 @@ let read(argv: List(Str)) -> Io(Str) =>
     match Cli/parse(deps, List/map(argv, Str/to_bytes), Map/empty())
     | parsed(p) =>
         let said = Box/new(@Str, "none")!;
-        let dry = Bool/to_str(Cli/get(p, "dry"));
+        let dry = Bool/to_str(Parsed/get(p, "dry"));
         let () =
-            Cli/dispatch(p, [
-                Cli/on("add", (a) =>
+            Parsed/dispatch(p, [
+                Parsed/on("add", (a) =>
                     Box/set(
                         said,
                         Str/join(
-                            [dry, "add", Bool/to_str(Cli/get(a, "dev")), Cli/get(a, "name")],
+                            [dry, "add", Bool/to_str(Parsed/get(a, "dev")), Parsed/get(a, "name")],
                             " "))),
-                Cli/on("registry", (r) =>
-                    Cli/dispatch(r, [
-                        Cli/on("list", (_) =>
+                Parsed/on("registry", (r) =>
+                    Parsed/dispatch(r, [
+                        Parsed/on("list", (_) =>
                             Box/set(said, Str/concat(dry, " registry list")))]))])!;
         Box/get(said)
     | help(path) => Io/pure(Str/concat("help ", Str/join(path, " ")))

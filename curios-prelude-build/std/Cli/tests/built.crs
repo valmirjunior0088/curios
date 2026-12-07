@@ -1,5 +1,6 @@
 -- A command built as the program runs, read as it runs: its names are its caller's, so no read of one is decided as the program is checked, and each answers an `Option`.
 use /std/{Cli, Str, Nat, Bool, List, Option, Map, Test}
+use /std/Cli/{Parsed}
 
 -- A command whose flags its caller names, beside a count, an optional option, a `many` and a positional.
 let built(flags: List(Str)) -> Cli/Command =>
@@ -28,11 +29,11 @@ let read(flags: List(Str), argv: List(Str)) -> Str =>
         | parsed(p) =>
             Str/join(
                 [
-                    shown(Cli/read_flag(p, "fast"), Bool/to_str),
-                    shown(Cli/read_count(p, "verbose"), Nat/to_str),
-                    shown(Cli/read(p, "level", Cli/nat), Nat/to_str),
-                    listed(Cli/read_many(p, "tag", Cli/str)),
-                    shown(Cli/read(p, "input", Cli/str), (s) => s)],
+                    shown(Parsed/read_flag(p, "fast"), Bool/to_str),
+                    shown(Parsed/read_count(p, "verbose"), Nat/to_str),
+                    shown(Parsed/read(p, "level", Cli/nat), Nat/to_str),
+                    listed(Parsed/read_many(p, "tag", Cli/str)),
+                    shown(Parsed/read(p, "input", Cli/str), (s) => s)],
                 " ")
         | _ => "not parsed"
         end
@@ -70,9 +71,9 @@ test a_value_is_read_by_the_callers_reader =>
             | parsed(p) =>
                 Str/join(
                     [
-                        shown(Cli/read(p, "level", Cli/str), (s) => s),
-                        shown(Cli/read_count(p, "level"), Nat/to_str),
-                        shown(Cli/read_flag(p, "verbose"), Bool/to_str)],
+                        shown(Parsed/read(p, "level", Cli/str), (s) => s),
+                        shown(Parsed/read_count(p, "level"), Nat/to_str),
+                        shown(Parsed/read_flag(p, "verbose"), Bool/to_str)],
                     " ")
             | _ => "not parsed"
             end

@@ -14,9 +14,7 @@ mod parse
 
 --- What a line parses into: the slots a command's options and positionals fill, the values they hold, the reads of them by name, decided as the program is checked or, for a command built as it runs, as it runs, and the handlers a group's commands dispatch to.
 pub mod Parsed
-pub use Parsed/{let Parsed, Slot, Held, Carrier, option_slots, slots, Slots, Values, Chosen, Lookup,
-    Has, Unknown, get, Entry, read_flag, read_count, read, read_many, HasIn, NamedIn, HasCommand,
-    Named, Handler, on, Uncovered, Covered, dispatch}
+pub use Parsed/{let Parsed}
 
 use /std/{Str, Bytes, Nat, Int, Flt, Bool, Char, List, Option, Result, Map, Io, Show, Fmt, Proc,
     Path, print, print_err}

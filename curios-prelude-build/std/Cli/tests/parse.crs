@@ -1,5 +1,6 @@
 -- The token grammar, row by row: one declaration, many lines, each read to one string whichever way it went.
 use /std/{Cli, Str, Nat, Bool, Option, List, Map, Test}
+use /std/Cli/{Parsed}
 
 let serve: Cli =
     Cli/of(
@@ -33,10 +34,10 @@ let read(argv: List(Str)) -> Str =>
     | parsed(p) =>
         Str/join(
             [
-                Bool/to_str(Cli/get(p, "verbose")),
-                Nat/to_str(Cli/get(p, "port")),
-                Str/join(Cli/get(p, "header"), ","),
-                Cli/get(p, "root")],
+                Bool/to_str(Parsed/get(p, "verbose")),
+                Nat/to_str(Parsed/get(p, "port")),
+                Str/join(Parsed/get(p, "header"), ","),
+                Parsed/get(p, "root")],
             " ")
     | help(_) => "help"
     | version(text) => Str/concat("version ", text)

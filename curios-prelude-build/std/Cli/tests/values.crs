@@ -1,5 +1,6 @@
 -- What each kind of argument reads into, read back by name at the type the declaration decides, and what stands for one the line leaves out.
 use /std/{Cli, Str, Nat, Int, Bool, Option, List, Map, Path, Test}
+use /std/Cli/{Parsed}
 
 induct Format: Type
 | json()
@@ -58,19 +59,19 @@ let read(argv: List(Str), env: Map(Str, Str)) -> Str =>
     | parsed(p) =>
         Str/join(
             [
-                Bool/to_str(Cli/get(p, "verbose")),
-                Nat/to_str(Cli/get(p, "quiet")),
-                Bool/to_str(Cli/get(p, "color")),
-                Nat/to_str(Cli/get(p, "port")),
-                Option/unwrap_or(Cli/get(p, "tag"), "-"),
-                listed(Cli/get(p, "header")),
-                format(Cli/get(p, "format")),
-                Cli/get(p, "root"),
-                match Cli/get(p, "shift")
+                Bool/to_str(Parsed/get(p, "verbose")),
+                Nat/to_str(Parsed/get(p, "quiet")),
+                Bool/to_str(Parsed/get(p, "color")),
+                Nat/to_str(Parsed/get(p, "port")),
+                Option/unwrap_or(Parsed/get(p, "tag"), "-"),
+                listed(Parsed/get(p, "header")),
+                format(Parsed/get(p, "format")),
+                Parsed/get(p, "root"),
+                match Parsed/get(p, "shift")
                 | some(n) => Int/to_str(n)
                 | none() => "-"
                 end,
-                listed(Cli/get(p, "extra"))],
+                listed(Parsed/get(p, "extra"))],
             " ")
     | refused(_, f) =>
         match f
@@ -162,7 +163,7 @@ test a_path_takes_bytes_that_are_no_text_where_text_refuses_them =>
     let name = 0x[0x66, 0xFF];
     let taken =
         match Cli/parse(copy, [name], Map/empty())
-        | parsed(p) => Path/to_bytes(Cli/get(p, "from")) == name
+        | parsed(p) => Path/to_bytes(Parsed/get(p, "from")) == name
         | _ => false
         end;
     let refused =
