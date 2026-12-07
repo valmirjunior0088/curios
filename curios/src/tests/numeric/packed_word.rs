@@ -1,4 +1,4 @@
-//! The packed carrier's shared vocabulary: the `/sys` fill and pointwise combinations, and the `/std` shifts and rotations derived over them.
+//! The packed carrier's shared vocabulary: the `/sys` fill and pointwise combinations, the `/std` `not` derived over them, and a rotation written over `drop` and `slice`.
 
 use super::test_support::*;
 
@@ -15,12 +15,12 @@ fn the_packed_bitwise_operations_agree_between_the_folder_and_the_backend() {
 
 /// The derived vocabulary: `not` over the fill, and a rotation over `drop` and `slice`.
 ///
-/// **The count is tainted here, where the operands were tainted above.** A rotation takes its count modulo the width, so a count the folder cannot read exercises `Nat/rem`'s own bound under a guard rather than over a literal, which is the half of these definitions the constant-folded spelling never reaches. Whole bytes move: `rotl` by one puts the last byte first.
+/// **The count is tainted here, where the operands were tainted above.** A rotation takes its count modulo the width, so a count the folder cannot read exercises `Nat/rem`'s own bound under a guard rather than over a literal, which is the half of such a definition the constant-folded spelling never reaches; the rotation is a lambda applied to its operand, so the guard reads a width the elaborator does not see as a literal. Whole bytes move: rotating by one toward the high end puts the last byte first.
 #[test]
-fn the_derived_shifts_and_rotations_agree_between_the_folder_and_the_backend() {
+fn the_derived_not_and_a_rotation_agree_between_the_folder_and_the_backend() {
     let outputs = folded_matches_runtime(&[
         "Nat/to_str(Byte/to_nat(Option/unwrap_or(Bytes/try_get(/std/Bytes/not(0x[240, 15]), 0), 0)))",
-        "Nat/to_str(Byte/to_nat(Option/unwrap_or(Bytes/try_get(/std/Bytes/rotl(0x[1, 2, 3], 1 + n), 0), 0)))",
+        "Nat/to_str(Byte/to_nat(Option/unwrap_or(Bytes/try_get(((b: Bytes) => match 0 < Bytes/length(b) | true => let keep = Bytes/length(b) - (1 + n) % Bytes/length(b); 0x[..Bytes/drop(b, keep), ..Bytes/slice(b, 0, keep)] | false => b end)(0x[1, 2, 3]), 0), 0)))",
     ]);
 
     assert_eq!(outputs, [b"15".to_vec(), b"3".to_vec()]);
