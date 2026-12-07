@@ -78,7 +78,7 @@ pub let text(r: Response) -> Result(Nat, Str) =>
 pub let json(r: Response) -> Result(Parse/Error, Json) =>
     match Str/try_of_bytes(r.body)
     | success(text) => Json/decode(text)
-    | failure(at) => Result/failure(Parse/Error/declined("a JSON body is text", at))
+    | failure(at) => Result/failure(Parse/Error { message = "a JSON body is text", offset = at })
     end;
 
 --- A reply with `code`, its usual reason, `Content-Type` set to `kind`, and `body`. A status that carries no content takes no body but the empty one.

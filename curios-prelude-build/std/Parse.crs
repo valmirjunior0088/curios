@@ -29,9 +29,23 @@ pub struct At(P: (Bytes, Nat) -> Prop, input: Bytes): Type {
     holds: P(input, offset),
 }
 
+-- A refusal as the combinators carry it: the `Error` `run` answers, and whether the input was recognized as the shape the parser was reading, so an enclosing `or` reports the refusal rather than trying an alternative.
+struct Refusal: Type {
+    error: Error,
+    committed: Bool,
+}
+
+-- A refusal at `offset`, open to an alternative.
+let declined(message: Str, offset: Nat) -> Refusal =>
+    Refusal { error = Error { message = message, offset = offset }, committed = false };
+
+-- Of two refusals, the one that got further into the input, or the first on a tie. An `or` reports it when neither alternative committed: the one that got further matched more of the input, and on a tie the alternative written first is the reading the grammar leads with.
+let further(e: Refusal, f: Refusal) -> Refusal =>
+    match e.error.offset < f.error.offset | true => f | false => e end;
+
 --- A parser reading an `I` whose positions carry `P`: from a position to a position and a value, or a refusal. Every position it passes on carries `P`, so a primitive relies on what its carrier's positions guarantee instead of checking again. `Parse(I, A)` names it by its carrier alone, the spelling everything but a primitive uses.
 pub struct Of(I: Type, P: (Bytes, Nat) -> Prop, A: Type): Type {
-    run(input: Bytes, at: At(P, input)) -> Result(Error, {At(P, input), A}),
+    run(input: Bytes, at: At(P, input)) -> Result(Refusal, {At(P, input), A}),
 }
 
 --- A parser reading an `I` into an `A` — `Parse(Bytes, A)` over bytes, `Parse(Str, A)` over text. The combinators below are written once for both.
@@ -46,7 +60,7 @@ pub let Pos(I: Type, use Input(I), input: Bytes) -> Type =>
 pub let run(@I: Type, use Input(I), @A: Type, p: Parse(I, A), input: I) -> Result(Error, A) =>
     match p.run(Input/bytes(input), At { offset = 0, holds = Input/start(input) })
     | success((_, a)) => Result/success(a)
-    | failure(refusal) => Result/failure(refusal)
+    | failure(refusal) => Result/failure(refusal.error)
     end;
 
 --- `a`, consuming nothing, at any carrier's positions: what `pure` and the `Monad` witness share.
@@ -75,7 +89,7 @@ pub let pure(@I: Type, use Input(I), @A: Type, a: A) -> Parse(I, A) =>
 
 --- Decline with `msg`, consuming nothing.
 pub let fail(@I: Type, use Input(I), @A: Type, msg: Str) -> Parse(I, A) =>
-    Of { run(_, at) => Result/failure(Error/declined(msg, at.offset)) };
+    Of { run(_, at) => Result/failure(declined(msg, at.offset)) };
 
 --- `f` on the value.
 pub let map(
@@ -119,7 +133,7 @@ pub let or(@I: Type, use Input(I), @A: Type, p: Parse(I, A), q: Parse(I, A)) -> 
                     | failure(f) =>
                         match f.committed
                         | true => Result/failure(f)
-                        | false => Result/failure(Error/further(e, f))
+                        | false => Result/failure(further(e, f))
                         end
                     end
                 end
@@ -131,7 +145,8 @@ pub let commit(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, A) 
         run(input, at) =>
             match p.run(input, at)
             | success(pair) => Result/success(pair)
-            | failure(refusal) => Result/failure(Error/commit(refusal))
+            | failure(refusal) =>
+                Result/failure(Refusal { error = refusal.error, committed = true })
             end };
 
 --- `p`, declining with `msg` where it started in place of its own reason. A committed refusal is reported as it is.
@@ -143,7 +158,7 @@ pub let label(@I: Type, use Input(I), @A: Type, p: Parse(I, A), msg: Str) -> Par
             | failure(e) =>
                 match e.committed
                 | true => Result/failure(e)
-                | false => Result/failure(Error/declined(msg, at.offset))
+                | false => Result/failure(declined(msg, at.offset))
                 end
             end };
 
@@ -185,7 +200,7 @@ pub let eof(@I: Type, use Input(I)) -> Parse(I, {}) =>
     Of {
         run(input, at) =>
             match at.offset < Bytes/length(input)
-            | true => Result/failure(Error/declined("expected end of input", at.offset))
+            | true => Result/failure(declined("expected end of input", at.offset))
             | false => Result/success((at, ()))
             end };
 
@@ -193,7 +208,7 @@ pub let eof(@I: Type, use Input(I)) -> Parse(I, {}) =>
 pub let many0(@I: Type, use Input(I), @A: Type, p: Parse(I, A)) -> Parse(I, List(A)) =>
     Of {
         run(input, at) =>
-            let go(acc: List(A), cur: Pos(I, input)) -> Result(Error, {Pos(I, input), List(A)}) =>
+            let go(acc: List(A), cur: Pos(I, input)) -> Result(Refusal, {Pos(I, input), List(A)}) =>
                 match p.run(input, cur)
                 | failure(e) =>
                     match e.committed
@@ -239,7 +254,7 @@ let separated(
                 let go(
                     acc: List(A),
                     cur: Pos(I, input),
-                ) -> Result(Error, {Pos(I, input), List(A)}) =>
+                ) -> Result(Refusal, {Pos(I, input), List(A)}) =>
                     match sep.run(input, cur)
                     | failure(e) =>
                         match e.committed
