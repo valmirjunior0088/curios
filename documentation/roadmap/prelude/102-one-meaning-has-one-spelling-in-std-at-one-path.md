@@ -2,7 +2,7 @@
 
 **Adopted, and refined.** A reader of `/std` predicts a function's name, its module and what it answers from the one read before it, finds each declaration at one path, and meets on a subject's page what a program calls. The user adopted it on 2026-12-06: every program written over `/std` learns its names, each day adds programs over the names that move, and no stability is promised yet, so a rename costs one sweep now and a second library once one is.
 
-**Its next step is a delivery, stage 4.** Its refinement settled every point with the user on 2026-12-06 and 2026-12-07.
+**Its next step is a delivery, stage 5.** Its refinement settled every point with the user on 2026-12-06 and 2026-12-07.
 
 ## The rule
 
@@ -21,17 +21,12 @@ Settled by the user on 2026-12-07, and stated by [`/std` is laid out by purity, 
 
 Read off `curios document --std` at `2d232f577`, 189 pages, and the sources it documents.
 
-- **A subject's page opens on machinery.** `Parse/Error` holds `committed`, a combinator's bookkeeping, beside the message and the offset `Parse/run` answers.
-- **`/std` writes out what it and its programs read again.** `Json/decode` and `Toml/strings` each declare a `hex_digit()` parser and a reader of a fixed count of them, and `time/iso8601` a `digit()` and a `digits(count)`, where `Parse/str` has none of them. The tree writes `List/try_get(l, 0)` 62 times beside `List/last`, `List/get(v.list, i)` 39 times beside `Vec/set`, `Bytes/length(b) == 0` 10 times beside `Str/is_empty`, and a flatten of `Str/of_char` 5 times where `Str/of_list`, the rule's partner of `Str/to_list`, is absent.
 - **202 public names say nothing**: 48 declarations, most of them lemmas, with `Map/empty`, `Set/empty`, `Path/to_bytes`, `time/Instant/now`, `Tui/Glyph/space`, the types `Json` and `Toml` and four of `Cli/Parsed`'s slot functions among them; 66 constructors, among them those of `time/Month`, `time/Weekday`, `Flt/Class`, `Tui/Key/Code` and `http/Method`; five members of concepts, `Io/Read`'s `read`, `Io/Finish`'s `finish`, `Io/Close`'s `close`, `ops/Ord`'s `ord` and `Show`'s `show`; and 83 fields of open structures, `time/Date`'s `year`, `Tui/Key`'s `ctrl` and `Proc`'s `stdin` among them.
 
 ## Settled
 
 Each decided by the user on 2026-12-07.
 
-- **`committed` and `Parse/Error/commit` leave `Error`**, the combinators carrying commitment beside the refusal.
-- **`Parse/str/digit()`, `digits(count)`, `hex_digit()` and `hex_digits(count)` join**, and the codecs' copies go, JSON's `hex4()` and TOML's `hex_digits` among them; each codec's `scalar` stays its own, its message being the codec's.
-- **`List/first`, `Vec/get`, `Bytes/is_empty` and `Str/of_list` join**, their callers reading them.
 - **The 202 names are documented**, constructors, fields and members of concepts included.
 
 ## Weighed and left
@@ -61,7 +56,6 @@ Where Curios differs: the plain form takes a proof that erases, so the form that
 
 Each leaves `/std` building and its tests passing, and a sweep names the tracked files it rewrites.
 
-4. **Written once.** `Parse/str`'s digits; `committed` out of `Parse/Error`; `List/first`, `Vec/get`, `Bytes/is_empty` and `Str/of_list`, with their callers.
 5. **Documented.** The 202 names. Check: the documentation test.
 
 ## Verification and retirement
