@@ -1,5 +1,6 @@
 use /std/{Bytes, Byte, Str, Nat, Bool, List, Option, Result, Spell, Fmt}
 use /std/ops/{Eql}
+use /std/tcp/{Port}
 use /std/http/{Method, Url, Field, Version, Limits, Refusal, Framing, read, syntax}
 use /std/Bool/{Holds}
 
@@ -47,16 +48,16 @@ pub let header(r: Request, name: Str) -> Option(Field/Value) =>
     Field/find(r.headers, name);
 
 let host_header(u: Url) -> Str =>
-    match u.port == Url/Scheme/default_port(u.scheme)
-    | true => u.host
-    | false => Fmt/render("%:%")(u.host)(u.port)
+    match Url/port(u) == Url/Scheme/default_port(Url/scheme(u))
+    | true => Url/host(u)
+    | false => Fmt/render("%:%")(Url/host(u))(Port/to_nat(Url/port(u)))
     end;
 
 --- The request target: the path, and the query after it when there is one.
 pub let target(u: Url) -> Str =>
-    match u.query
-    | some(q) => Fmt/render("%?%")(u.path)(q)
-    | none() => u.path
+    match Url/query(u)
+    | some(q) => Fmt/render("%?%")(Url/path(u))(q)
+    | none() => Url/path(u)
     end;
 
 --- Whether a request's renderer writes the field named `name` itself: `host`, the framing fields and `connection`. A caller's own field of one of these names is not sent.
@@ -76,14 +77,14 @@ let length_line(r: Request) -> Bytes =>
     | false => 0x[]
     end;
 
---- The request as the bytes sent on the wire: the request line as HTTP/1.1, `host`, `connection: close` since a client keeps no connection, the length where there is a body or the method always states one, the headers the renderer does not own, then the body. The target and the host are percent-encoded wherever the wire cannot carry an octet of them, so every request can be sent and nothing is refused.
+--- The request as the bytes sent on the wire: the request line as HTTP/1.1, `host`, `connection: close` since a client keeps no connection, the length where there is a body or the method always states one, the headers the renderer does not own, then the body. The target and the host are written as the URL holds them, a `Url` holding no octet the wire cannot carry, so every request can be sent and nothing is refused.
 pub let render(r: Request) -> Bytes =>
     0x[
         ..Str/to_bytes(Method/to_str(r.method)),
         ' ',
-        ..Url/escaped(target(r.url)).bytes,
+        ..Str/to_bytes(target(r.url)),
         ..Str/to_bytes(" HTTP/1.1\r\n"),
-        ..Field/line_of(Field/Name/host, Url/escaped(host_header(r.url)).bytes),
+        ..Field/line_of(Field/Name/host, Str/to_bytes(host_header(r.url))),
         ..Field/line_of(Field/Name/connection, Str/to_bytes("close")),
         ..length_line(r),
         ..Field/lines(r.headers, owned),

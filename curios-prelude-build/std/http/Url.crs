@@ -5,13 +5,14 @@ pub use Scheme/{let Scheme}
 use /std/{Bytes, Byte, Char, Str, Nat, Bool, List, Option, Result, Parse, Spell, Fmt}
 use /std/ops/{Eql}
 use /std/http/{Field}
+use /std/tcp/{Port}
 use /std/Bool/{True, False, Holds}
 
---- Where a request goes. A fragment is the client's and is dropped.
-pub struct Url: pub Type {
+--- Where a request goes. A fragment is the client's and is dropped. Its representation is sealed, so a URL is one `of_str` or `lit` read, `resolve` resolved or `with_query` rebuilt: it names a host, its port is one, and no part of it holds a space, a control octet or an octet past ASCII, so it is written as it is held.
+pub struct Url: Type {
     scheme: Scheme,
     host: Str,
-    port: Nat,
+    port: Port,
     path: Str,
     --- As written after `?`, where there is one.
     query: Option(Str),
@@ -25,9 +26,25 @@ satisfy Eql/Lawful(Url) {
     ..
 }
 
-satisfy Spell(Url) {
-    ..
-}
+--- The scheme of `u`.
+pub let scheme(u: Url) -> Scheme =>
+    u.scheme;
+
+--- The host of `u`, as it was written.
+pub let host(u: Url) -> Str =>
+    u.host;
+
+--- The port of `u`: the one written, or its scheme's where none was.
+pub let port(u: Url) -> Port =>
+    u.port;
+
+--- The path of `u`, `/` where none was written.
+pub let path(u: Url) -> Str =>
+    u.path;
+
+--- The query of `u` as written after `?`, where there is one.
+pub let query(u: Url) -> Option(Str) =>
+    u.query;
 
 let until(stops: List(Char)) -> (Char) -> Bool =>
     (c) => Bool/not(List/any(stops, (stop) => c == stop));
@@ -45,7 +62,7 @@ let part(s: Str) -> Parse(Str, Str) =>
             "a URL holds no space, control octet or octet past ASCII, each of which is written percent-encoded")
     end;
 
-let scheme() -> Parse(Str, Scheme) =>
+let scheme_part() -> Parse(Str, Scheme) =>
     let name = Parse/str/take_while(until([':']))!;
     let () = Parse/str/literal("://")!;
     match
@@ -62,7 +79,7 @@ let ends_authority(next: Option(Char)) -> Bool =>
     end;
 
 -- The port after a `:`: its digits up to where the authority ends. None is the scheme's, as RFC 3986 §3.2.3 reads an empty port, and a number no port holds is refused here rather than at the connection.
-let port_number(s: Scheme) -> Parse(Str, Nat) =>
+let port_number(s: Scheme) -> Parse(Str, Port) =>
     let _ = Parse/str/expect(':')!;
     let digits = Parse/str/take_while(Char/is_ascii_digit)!;
     let next = Parse/str/peek()!;
@@ -70,21 +87,21 @@ let port_number(s: Scheme) -> Parse(Str, Nat) =>
     | Bool/not(ends_authority(next)) => Parse/fail("a port is a number")
     | Str/is_empty(digits) => Parse/pure(Scheme/default_port(s))
     | some(n) = Nat/of_str(digits) =>
-        match n <= 65535
-        | true => Parse/pure(n)
-        | false => Parse/fail("a port is at most 65535")
+        match Port/try_of_nat(n)
+        | some(written) => Parse/pure(written)
+        | none() => Parse/fail("a port is at most 65535")
         end
     | _ => Parse/fail("a port is a number")
     end;
 
-let port_of(s: Scheme) -> Parse(Str, Nat) =>
+let port_part(s: Scheme) -> Parse(Str, Port) =>
     let next = Parse/str/peek()!;
     match next
     | some(c), Char/to_nat(c) == ':' => port_number(s)
     | _ => Parse/pure(Scheme/default_port(s))
     end;
 
-let path() -> Parse(Str, Str) =>
+let path_part() -> Parse(Str, Str) =>
     let written = Parse/str/take_while(until(['?', '#']))!;
     let s = part(written)!;
     match Str/is_empty(s)
@@ -98,7 +115,7 @@ let query_text() -> Parse(Str, Option(Str)) =>
     let s = part(written)!;
     Parse/pure(Option/some(s));
 
-let query() -> Parse(Str, Option(Str)) =>
+let query_part() -> Parse(Str, Option(Str)) =>
     let next = Parse/str/peek()!;
     match next
     | some(c), Char/to_nat(c) == '?' => query_text()
@@ -106,16 +123,16 @@ let query() -> Parse(Str, Option(Str)) =>
     end;
 
 let url() -> Parse(Str, Url) =>
-    let s = scheme()!;
+    let s = scheme_part()!;
     let h = Parse/str/take_while(until([':', '/', '?', '#']))!;
-    let host = part(h)!;
-    let p = port_of(s)!;
-    let pa = path()!;
-    let q = query()!;
+    let named = part(h)!;
+    let p = port_part(s)!;
+    let pa = path_part()!;
+    let q = query_part()!;
     let _ = Parse/str/rest()!;
-    match Str/is_empty(host)
+    match Str/is_empty(named)
     | true => Parse/fail("a URL names a host")
-    | false => Parse/pure(Url { scheme = s, host = host, port = p, path = pa, query = q })
+    | false => Parse/pure(Url { scheme = s, host = named, port = p, path = pa, query = q })
     end;
 
 --- `s` read as a URL, or why it is not: a scheme other than `http` and `https`, a missing host, or a port that is no number of at most 65535. A port left empty, as in `http://h:/`, is the scheme's.
@@ -137,18 +154,27 @@ pub let lit(s: Str, @ok: Valid(s)) -> Url =>
     | failure(_) => match ok end
     end;
 
-let port_str(u: Url) -> Str =>
-    match u.port == Scheme/default_port(u.scheme)
+let port_str(s: Scheme, p: Port) -> Str =>
+    match p == Scheme/default_port(s)
     | true => ""
-    | false => Str/concat(":", Nat/to_str(u.port))
+    | false => Str/concat(":", Nat/to_str(Port/to_nat(p)))
     end;
 
 let query_str(q: Option(Str)) -> Str =>
     match q | some(s) => Str/concat("?", s) | none() => "" end;
 
+-- The text of a URL of these parts, which `of_str` reads back where each is a URL's.
+let written(s: Scheme, named: Str, p: Port, pa: Str, q: Option(Str)) -> Str =>
+    Str/flatten([Scheme/to_str(s), "://", named, port_str(s, p), pa, query_str(q)]);
+
 --- The URL as text.
 pub let to_str(u: Url) -> Str =>
-    Str/flatten([Scheme/to_str(u.scheme), "://", u.host, port_str(u), u.path, query_str(u.query)]);
+    written(u.scheme, u.host, u.port, u.path, u.query);
+
+--- Spelled as the literal that reads it.
+satisfy Spell(Url) {
+    spell(u) => Fmt/render("Url/lit(#)")(to_str(u)),
+}
 
 -- Whether `r` opens with a scheme (RFC 3986 §3.1): a letter, then letters, digits, `+`, `-` and `.`, up to a `:`. A reference that does is a URL of its own.
 let has_scheme(r: Str) -> Bool =>
@@ -212,18 +238,19 @@ pub let resolve(base: Url, reference: Str) -> Result(Parse/Error, Url) =>
             | some((p, q)) => (p, Option/some(q))
             | none() => (r, Option/none())
             end;
-        let path =
+        let resolved =
             match
             | Str/is_empty(p) => base.path
             | Str/starts_with(p, "/") => without_dots(p)
             | _ => without_dots(merged(base.path, p))
             end;
-        let query =
+        let asked =
             match q
             | none(), Str/is_empty(p) => base.query
             | _ => q
             end;
-        of_str(to_str(Url { ..base, path = path, query = query }))
+        -- The path and the query a reference wrote are text no reading has held to a URL's parts yet, so what they resolve to is read whole.
+        of_str(written(base.scheme, base.host, base.port, resolved, asked))
     end;
 
 -- The sixteen hexadecimal digits, uppercase, each an octet a value may hold.
@@ -268,7 +295,7 @@ let escaped_bytes(b: Bytes) -> Field/Value =>
         end
     end;
 
---- `s` as the wire carries it, a value a field may hold: every octet that is not visible ASCII is written as `%XX`. Text that `of_str` read comes out unchanged, and text that reached a `Url` another way still cannot end a line.
+--- `s` as a value a field may hold: every octet that is not visible ASCII is written as `%XX`, so a URL's text, which holds none, comes out as it is.
 pub let escaped(s: Str) -> Field/Value =>
     escaped_bytes(Str/to_bytes(s));
 
@@ -278,7 +305,7 @@ pub let to_value(u: Url) -> Field/Value =>
 
 --- The path's segments, for a server to match on: `/a/b/` is `["a", "b"]`.
 pub let segments(u: Url) -> List(Str) =>
-    List/filter(Str/split(u.path, "/"), (s) => Bool/not(Str/is_empty(s)));
+    List/filter(Str/split(u.path, "/"), (segment) => Bool/not(Str/is_empty(segment)));
 
 --- The hexadecimal digit of the nibble `n`, uppercase as a percent-encoding is written.
 let hex_digit(n: Nat, @ok: Holds(n < 16)) -> Str =>
@@ -347,6 +374,7 @@ pub let query_pairs(u: Url) -> Option(List({Str, Str})) =>
                 Option/some((n, v)))
     end;
 
+-- An encoded name or value holds unreserved characters and `%XX` alone, so the query built of them is one `of_str` reads as it is.
 --- `u` with `pairs` as its query, each name and value encoded.
 pub let with_query(u: Url, pairs: List({Str, Str})) -> Url =>
     match pairs

@@ -3,7 +3,7 @@ mod tests
 use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Try, Io}
 use /std/Io/{Reader}
 use /std/time/{Duration}
-use /std/tcp/{Port, Socket}
+use /std/tcp/{Socket}
 use /std/http/{Error, Method, Url, Request, Response, Limits, read, stream, Field}
 
 --- How a client performs an exchange.
@@ -72,16 +72,10 @@ let exchange(c: Client, request: Request) -> Try(Io, Error, Response) =>
     let read =
         Try/map_failure(
             Try/scope((scope) =>
-                -- A number past every port names nothing a socket reaches: the failure of a name that resolves to nothing.
-                let port =
-                    match Port/try_of_nat(u.port)
-                    | some(port) => Try/pure(port)
-                    | none() => Try/raise(Io/Error/not_found())
-                    end!;
                 let s =
-                    match u.scheme
-                    | http() => Socket/connect(scope, u.host, port)
-                    | https() => Socket/connect_tls(scope, u.host, port)
+                    match Url/scheme(u)
+                    | http() => Socket/connect(scope, Url/host(u), Url/port(u))
+                    | https() => Socket/connect_tls(scope, Url/host(u), Url/port(u))
                     end!;
                 let wrote = Try/run(Io/write(s, Request/render(request)))!;
                 let r = Reader/new(s)!;
@@ -112,7 +106,8 @@ let redirect_of(request: Request, response: Response) -> Option(Url) =>
 
 -- Whether `a` and `b` are one origin: RFC 6454's scheme, host and port.
 let same_origin(a: Url, b: Url) -> Bool =>
-    a.scheme == b.scheme && Str/eql_ignoring_ascii_case(a.host, b.host) && a.port == b.port;
+    Url/scheme(a) == Url/scheme(b) && Str/eql_ignoring_ascii_case(Url/host(a), Url/host(b))
+        && Url/port(a) == Url/port(b);
 
 -- Whether `f` speaks for the user to the origin it was written for, which another origin is not to be handed.
 let credential(f: Field) -> Bool =>

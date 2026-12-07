@@ -39,6 +39,14 @@ fn a_message_no_wire_carries_is_refused_where_it_is_written() {
     let capital = refusal(&format!(r#"Request/with_header({get}, "X-A", "one")"#));
     assert!(capital.contains(r#"is_name("X-A")"#), "{capital}");
 
+    // A `Url` is built by what reads one: its record written by hand, over one that read, is refused as its module's own, so no part of a URL reaches a renderer unread.
+    let built =
+        refusal(r#"Request/get(Url { ..Url/lit("http://h/"), path = "/a b\r\nX-Injected: two" })"#);
+    assert!(
+        built.contains("is private to its declaring module"),
+        "{built}"
+    );
+
     for refused in [
         format!(r#"Request/with_header({get}, "x-a", "one\r\nX-Injected: two")"#),
         r#"Response/of(204, "text/plain", Str/to_bytes("oops"))"#.to_string(),
@@ -60,10 +68,10 @@ const SERVER: &str = r#"
         let said =
             Response/of_text(
                 200,
-                Str/flatten([Show/show(r.method), " ", r.url.path, " ", Nat/to_str(Bytes/length(r.body))]));
+                Str/flatten([Show/show(r.method), " ", Url/path(r.url), " ", Nat/to_str(Bytes/length(r.body))]));
         match
-        | r.url.path == "/fail" => Try/raise(Io/Error/connection_refused())
-        | r.url.path == "/dated" =>
+        | Url/path(r.url) == "/fail" => Try/raise(Io/Error/connection_refused())
+        | Url/path(r.url) == "/dated" =>
             Try/pure(Response/with_header(said, "date", "Tue, 15 Nov 1994 08:12:31 GMT"))
         | _ => Try/pure(said)
         end;
