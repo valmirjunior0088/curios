@@ -107,6 +107,20 @@ test a_float_is_a_number_by_its_shortest_digits =>
             of_flt(+nan.0)]),
         "1.5|0|0.1|-1e21|no number|no number|no number");
 
+-- A float comes back from its number the float it was, the largest and the smallest among them, since its number is the shortest digits that read back as it.
+test a_float_comes_back_from_its_number =>
+    let back(f: Flt) -> Bool =>
+        match Json/Number/of_flt(f)
+        | some(n) => Flt/identical(Json/Number/to_flt(n), f)
+        | none() => false
+        end;
+    Test/all([
+        Test/assert("a tenth", back(+0.1)),
+        Test/assert("a third", back(+1.0 / +3.0)),
+        Test/assert("a negative", back(-2.5e-7)),
+        Test/assert("the largest", back(+1.7976931348623157e308)),
+        Test/assert("the smallest", back(+4.9e-324))]);
+
 -- A number is written as JavaScript lays its digits out: positional from `1e-6` up to below `1e21`, and past those one digit, a point before the rest and the exponent.
 test a_number_is_written_as_javascript_writes_it =>
     let written(m: Int, e: Int) -> Str => Json/encode(Json/num(Json/Number/of(m, e)));

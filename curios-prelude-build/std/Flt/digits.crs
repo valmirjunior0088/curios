@@ -229,16 +229,25 @@ pub let layout(ds: List(Nat), k: Int) -> Str =>
         end
     end;
 
-pub let render(f_mant: Nat, exp_field: Nat, even: Bool) -> Str =>
+-- The shortest digits that tell a float apart, most significant first, and how many places into them the decimal point stands: what `layout` lays out.
+pub let Shortest: Type =
+    {digits: List(Nat), point: Int};
+
+--- The shortest digits that tell apart the float of significand `f_mant` and exponent field `exp_field`, and where the decimal point stands among them.
+pub let shortest(f_mant: Nat, exp_field: Nat, even: Bool) -> Shortest =>
     let start = setup(f_mant, exp_field);
     let up = scale_up(start.r + start.mp, start.s, +0, @start.scale);
     let down = scale_down(start.r, start.mp, start.mm, up.s, up.k, @start.above, @start.below);
     let digits = generate(down.r, up.s, down.mp, down.mm, even, @up.positive, @down.below);
     let (norm, carry) = normalize(digits);
     match carry
-    | true => layout([1, ..norm], down.k + 1)
-    | false => layout(norm, down.k)
+    | true => (digits = [1, ..norm], point = down.k + 1)
+    | false => (digits = norm, point = down.k)
     end;
+
+pub let render(f_mant: Nat, exp_field: Nat, even: Bool) -> Str =>
+    let found = shortest(f_mant, exp_field, even);
+    layout(found.digits, found.point);
 
 --- `m · 2^e / 10^k` rounded to an integer in the direction `r`, of `negative`'s sign.
 pub let decimal_digits(r: Rounding, negative: Bool, m: Nat, e: Int, k: Int) -> Nat =>

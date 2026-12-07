@@ -40,23 +40,18 @@ pub let of(mantissa: Int, exponent: Int) -> Number =>
 pub let of_int(i: Int) -> Number =>
     of(i, +0);
 
--- `Flt/to_str` writes the shortest digits positionally, `+2.5`, `-0.001`, a large float with every zero written out, so its text is read back as a mantissa and the count of its fraction's digits.
---- The number of the shortest decimal that reads back as `f`, as `Flt/to_str` writes it, `-0.0` being zero; `none` for an infinity or a NaN, which no number is.
+--- The number of the shortest decimal that reads back as `f`, the one `Flt/to_decimal` answers, `-0.0` being zero; `none` for an infinity or a NaN, which no number is.
 pub let of_flt(f: Flt) -> Option(Number) =>
-    match Flt/is_finite(f)
-    | false => Option/none()
-    | true =>
-        let written = Flt/to_str(f);
-        let (negative, unsigned) =
-            match Str/strip_prefix(written, "-")
-            | some(rest) => (true, rest)
-            | none() => (false, Option/unwrap_or(Str/strip_prefix(written, "+"), written))
-            end;
-        let (whole, fraction) = Option/unwrap_or(Str/split_once(unsigned, "."), (unsigned, ""));
-        let magnitude = Nat/to_int(Option/unwrap_or(Nat/of_str(Str/concat(whole, fraction)), 0));
+    match Flt/to_decimal(f)
+    | none() => Option/none()
+    | some(decimal) =>
+        let magnitude = Nat/to_int(decimal.digits);
         let mantissa =
-            match negative | true => +0 - magnitude | false => magnitude end;
-        Option/some(of(mantissa, +0 - Nat/to_int(Str/length(fraction))))
+            match decimal.negative
+            | true => +0 - magnitude
+            | false => magnitude
+            end;
+        Option/some(of(mantissa, decimal.exponent))
     end;
 
 --- The float nearest `n`, correctly rounded as `Flt/of_decimal` rounds: an infinity past binary64's range and a zero of its sign below it.

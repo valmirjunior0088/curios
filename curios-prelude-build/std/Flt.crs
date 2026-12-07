@@ -39,7 +39,7 @@ mod reduction
 
 --- The shortest digits that read back as a float, and the digits a precision keeps, laid out as text.
 mod digits
-use digits/{pow2, render, to_str_significant_in}
+use digits/{pow2, render, shortest, to_str_significant_in}
 
 --- The text a float is read from: the grammar `of_str`, `of_decimal` and `of_hex_str` read.
 mod grammar
@@ -454,25 +454,41 @@ pub let total_key_inj(a: Flt, b: Flt, e: Eq()(total_key(a), total_key(b))) -> Eq
         end;
     eq_of_le_bytes(a, b, Bytes/to_nat_inj(to_le_bytes(a), to_le_bytes(b), Eq/refl(), bits));
 
---- The shortest decimal that reads back as `f`, always signed: `+2.5`, `-0`, `+inf`, `-inf`. A NaN writes its sign, its kind and its payload where that is not the kind's own — `+nan`, `-snan`, `+nan(0x5)` — so every NaN reads back as the pattern it is.
-pub let to_str(f: Flt) -> Str =>
+-- The three fields of a float's pattern: its sign bit, its eleven exponent bits and its fifty-two mantissa bits.
+let Fields: Type =
+    {negative: Bool, exponent: Nat, mantissa: Nat};
+
+let fields(f: Flt) -> Fields =>
     let b = to_le_bytes(f);
     -- `to_le_bytes`'s length reduces to eight, so every index below discharges its bound by reduction.
     let at(i: Nat, @ok: Holds(i < 8)) -> Nat => Byte/to_nat(Bytes/get(b, i, @ok));
     let b6 = at(6);
     let b7 = at(7);
-    let exp_field = b7 % 0x80 * 16 + b6 / 0x10;
     let place = (acc: Nat, v: Nat) => Nat/shl(acc, 8) + v;
-    let mant_field =
-        place(
-            place(place(place(place(place(b6 % 0x10, at(5)), at(4)), at(3)), at(2)), at(1)),
-            at(0));
-    let sign = match b7 >= 0x80 | true => "-" | false => "+" end;
-    match exp_field
-    | 0x7FF, mant_field == 0 => Str/concat(sign, "inf")
+    (
+        negative = b7 >= 0x80,
+        exponent = b7 % 0x80 * 16 + b6 / 0x10,
+        mantissa =
+            place(
+                place(place(place(place(place(b6 % 0x10, at(5)), at(4)), at(3)), at(2)), at(1)),
+                at(0)));
+
+-- The significand the fields of a finite float spell: the mantissa, under its hidden bit where the float is normal.
+let significand(parts: Fields) -> Nat =>
+    match parts.exponent == 0
+    | true => parts.mantissa
+    | false => parts.mantissa + pow2(52)
+    end;
+
+--- The shortest decimal that reads back as `f`, always signed: `+2.5`, `-0`, `+inf`, `-inf`. A NaN writes its sign, its kind and its payload where that is not the kind's own — `+nan`, `-snan`, `+nan(0x5)` — so every NaN reads back as the pattern it is.
+pub let to_str(f: Flt) -> Str =>
+    let parts = fields(f);
+    let sign = match parts.negative | true => "-" | false => "+" end;
+    match parts.exponent
+    | 0x7FF, parts.mantissa == 0 => Str/concat(sign, "inf")
     | 0x7FF =>
-        let quiet = mant_field >= pow2(51);
-        let payload = mant_field % pow2(51);
+        let quiet = parts.mantissa >= pow2(51);
+        let payload = parts.mantissa % pow2(51);
         -- The least payload each kind carries, which goes unwritten: none for a quiet NaN, one for a signaling one, whose payload cannot be zero.
         let unwritten = match quiet | true => 0 | false => 1 end;
         let kind = match quiet | true => "nan" | false => "snan" end;
@@ -482,15 +498,25 @@ pub let to_str(f: Flt) -> Str =>
             | false => Fmt/render("(0x%)")(hex_str(payload))
             end;
         Str/flatten([sign, kind, suffix])
-    | 0, mant_field == 0 => Str/concat(sign, "0")
+    | 0, parts.mantissa == 0 => Str/concat(sign, "0")
     | _ =>
-        let f_mant =
-            match exp_field == 0
-            | true => mant_field
-            | false => mant_field + pow2(52)
-            end;
-        let even = Nat/is_even(f_mant);
-        Str/concat(sign, render(f_mant, exp_field, even))
+        let f_mant = significand(parts);
+        Str/concat(sign, render(f_mant, parts.exponent, Nat/is_even(f_mant)))
+    end;
+
+--- The shortest decimal that reads back as `f`, as the number `to_str` writes: `digits` times ten to the `exponent`, negated where `negative`, and a zero of either sign no digits at exponent zero. `none` for an infinity or a NaN, which no decimal is.
+pub let to_decimal(f: Flt) -> Option({negative: Bool, digits: Nat, exponent: Int}) =>
+    let parts = fields(f);
+    match parts.exponent
+    | 0x7FF => Option/none()
+    | 0, parts.mantissa == 0 => Option/some((negative = parts.negative, digits = 0, exponent = +0))
+    | _ =>
+        let f_mant = significand(parts);
+        let found = shortest(f_mant, parts.exponent, Nat/is_even(f_mant));
+        Option/some((
+            negative = parts.negative,
+            digits = List/fold(found.digits, 0, (digit, held) => held * 10 + digit),
+            exponent = found.point - Nat/to_int(List/length(found.digits))))
     end;
 
 --- Ten to the power `n`, as a float.
