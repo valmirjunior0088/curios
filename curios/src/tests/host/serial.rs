@@ -13,9 +13,9 @@ fn an_open_asks_the_host_for_the_configured_speed_and_frame() {
         let custom: Serial/Config =
             Serial/Config {
                 baud = 9600,
-                data_bits = 7,
+                data_bits = Serial/DataBits/seven(),
                 parity = Serial/Parity/even(),
-                stop_bits = 2,
+                stop_bits = Serial/StopBits/two(),
                 flow = Serial/Flow/hardware(),
             };
         let open_close(c: Serial/Config) -> Try(Io, Io/Error, {}) =>
@@ -135,7 +135,7 @@ fn the_lines_are_driven_in_order_and_a_discard_drops_the_boot_banner() {
     );
 }
 
-// An unscripted device is `not_found`, and a frame or a speed outside the row's ranges is `other(22)` before any device is looked for.
+// An unscripted device is `not_found`, and a speed outside the row's range is `other(22)` before any device is looked for. A frame outside the row's is no `Serial/Config`: five data bits are refused where they are written.
 #[test]
 fn opens_are_refused_by_name() {
     let source = r#"
@@ -145,9 +145,8 @@ fn opens_are_refused_by_name() {
             match r | success(_) => "ok" | failure(e) => Show/show(e) end;
         let program() -> Io({}) =>
             let missing = Try/run(Try/scope((scope) => Serial/open(scope, elsewhere, Serial/config(9600))))!;
-            let framed = Try/run(Try/scope((scope) => Serial/open(scope, elsewhere, Serial/Config { ..Serial/config(9600), data_bits = 5 })))!;
             let stalled = Try/run(Try/scope((scope) => Serial/open(scope, elsewhere, Serial/config(0))))!;
-            /std/print(Str/join(" ", [shown(missing), shown(framed), shown(stalled)]));
+            /std/print(Str/join(" ", [shown(missing), shown(stalled)]));
         program()
         "#;
 
@@ -155,7 +154,16 @@ fn opens_are_refused_by_name() {
         .serial([("/dev/ttyUSB0", Vec::<&str>::new())])
         .build();
     run_text(source, system).expect("expected result");
-    assert_eq!(io.output(), b"not_found other(22) other(22)");
+    assert_eq!(io.output(), b"not_found other(22)");
+
+    let framed = error(
+        r#"
+        use /std/{Io, Serial}
+        let framed: Serial/Config = Serial/Config { ..Serial/config(9600), data_bits = 5 };
+        Io/pure(())
+        "#,
+    );
+    assert!(framed.contains("Serial/DataBits"), "{framed}");
 }
 
 // `list` names the devices the host has by the paths it gives them, in byte order, and a host with none has an empty list rather than a failure.

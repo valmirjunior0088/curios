@@ -24,15 +24,29 @@ pub induct Flow: pub Type
 | hardware()
 end
 
---- How a port is opened: its speed and its frame. The host refuses a value outside the ranges its fields state as `other(22)`, before it touches the device.
+--- How many bits of data a character is framed with.
+pub induct DataBits: pub Type
+--- Seven bits.
+| seven()
+--- Eight bits.
+| eight()
+end
+
+--- How many stop bits end a character.
+pub induct StopBits: pub Type
+--- One bit.
+| one()
+--- Two bits.
+| two()
+end
+
+--- How a port is opened: its speed and its frame. The speed is the device's to take: the host refuses one outside the range its field states as `other(22)`, before it touches the device.
 pub struct Config: pub Type {
     --- From 1 through 4294967295.
     baud: Nat,
-    --- 7 or 8.
-    data_bits: Nat,
+    data_bits: DataBits,
     parity: Parity,
-    --- 1 or 2.
-    stop_bits: Nat,
+    stop_bits: StopBits,
     flow: Flow,
 }
 
@@ -40,10 +54,16 @@ pub struct Config: pub Type {
 pub let config(baud: Nat) -> Config =>
     Config {
         baud = baud,
-        data_bits = 8,
+        data_bits = DataBits/eight(),
         parity = Parity/none(),
-        stop_bits = 1,
+        stop_bits = StopBits/one(),
         flow = Flow/none() };
+
+let of_data_bits(bits: DataBits) -> Nat =>
+    match bits | seven() => 7 | eight() => 8 end;
+
+let of_stop_bits(bits: StopBits) -> Nat =>
+    match bits | one() => 1 | two() => 2 end;
 
 let of_parity(parity: Parity) -> Nat =>
     match parity
@@ -69,9 +89,9 @@ pub let open(s: Io/Scope, path: Path, c: Config) -> Try(Io, Io/Error, Serial) =>
         serial_open(
             Path/to_bytes(path),
             c.baud,
-            c.data_bits,
+            of_data_bits(c.data_bits),
             of_parity(c.parity),
-            c.stop_bits,
+            of_stop_bits(c.stop_bits),
             of_flow(c.flow))!;
     let () = Status/succeeded(reply.status)!;
     let port = Serial { reply.handle };
