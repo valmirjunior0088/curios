@@ -78,10 +78,18 @@ Curios/Core: the term representation both checkers build on — what a term *is*
 
 **Rationale.** What a fold computes is arithmetic on the representation, which is Core's; how far an operand reduces first is a strategy, and each checker has its own.
 
-### An untrusted module lives here for its consumers, and the printer does not
+### Core's shapes are generic over the term they hold, and Core's term holds nothing lowering writes
 
-**Decision.** `builders` lives in this crate, though it is not trusted, because neither the surface lowering nor the elaborator, which both build terms with it, owns what a term is. A term is written by `curios-surface`. This crate keeps what a unit's names are spelled by, `lexicon`, which is data kept with the unit, and `Notation`, the hook a crate below the surface writes a term or a level through, handed the surface's printer by whoever reports.
+**Decision.** Every shape a term is made of (`Subterm`, `term/shape.rs`), a scope and a telescope, and the items a module holds — `Definitions`, `Items`, `Item`, `Definition`, `Made`, `RecItem`, `InductDecl`, `StructDecl`, `ConceptDecl` and their parts — take the term they hold as a parameter, `Term` where none is stated, as `Intrinsic<T = Term>` does. What a shape asks of its term is stated once (`Shaped`), as are the walks over any term a shape holds (`Bound`, `Visitor`) and the constructors of every term built from Core's node (`Build`, `term/build.rs`), which the judgments build with. `Term` is a handle over `Subterm<Term>` with no variant for anything lowering writes, and everything that gives a term meaning — reduction, typing, conversion and the caches they read — is stated at `Term` alone. The term lowering writes for elaboration is `curios-surface`'s, over these shapes ([its README](../curios-surface/README.md#the-lowered-term-is-cores-shapes-over-a-handle-of-its-own)). A metavariable is Core's, as Lean's `Expr`, Agda's internal syntax, Idris 2's `TT` and Rocq's `EConstr` hold theirs, and the certifier refuses one where it meets it.
 
-**Rationale.** A builder cannot admit a bad program: no judgment calls one. Core is written by one printer, beside the reader of what it writes, and a refusal the certifier reports is written by the printer its reporter hands it under the reporter's policy.
+**Rationale.** Elaboration hands its own output back to itself — a candidate it re-validates, a suggestion, a derived witness's body, a match it rebuilt — so its input and its output share every construct's shape: one shape generic over what it holds serves both terms, and Core's term keeps no form that only elaboration reads, for which every stage after it would carry an arm. GHC types its syntax tree by the pass and desugars into a Core of its own (Najd and Peyton Jones, *Trees that Grow*); Idris 2 and Rocq elaborate a type of their own into the kernel's; none of them shares its kernel's shapes with its elaborator's input, and none elaborates its own output as Curios does.
+
+**Rejected.** A phase parameter on Core's term, `Subterm<P>` with a variant uninhabited at Core, as Dhall indexes its expression by what an import is: every match on Core keeps a dead arm, which Rust asks for behind a reference, and the parameter is a type whose only job is to forbid a use. A lowered term with every shape written again, as Idris 2's `RawImp` beside `TT`: two representations of every construct. A generic builder with a wrapper for each term, every signature written twice.
+
+### What a unit's names are spelled by lives here, and the printer does not
+
+**Decision.** This crate keeps what a unit's names are spelled by, `lexicon`, which is data kept with the unit, and `Notation`, the hook a crate below the surface writes a term or a level through, handed the surface's printer by whoever reports. A term is written by `curios-surface`.
+
+**Rationale.** Core is written by one printer, beside the reader of what it writes, and a refusal the certifier reports is written by the printer its reporter hands it under the reporter's policy.
 
 **Rejected.** The printer here, behind `Term`'s `Display`: a second printer of Core beside the surface's, writing a syntax nothing reads back.
