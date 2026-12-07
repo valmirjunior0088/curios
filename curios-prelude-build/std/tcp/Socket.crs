@@ -1,5 +1,5 @@
-use /std/{Bytes, Str, Nat, Bool, Try, Io}
-use /std/tcp/{resolve, Socket, owned}
+use /std/{Bytes, Str, Bool, Try, Io}
+use /std/tcp/{resolve, Port, Socket, owned}
 use /std/internal/{Handle, Status}
 
 satisfy Io/Read(Socket) {
@@ -78,11 +78,11 @@ let connect_addr(s: Io/Scope, host: Str, addr: Bytes, tls: Bool) -> Try(Io, Io/E
     Try/pure(Socket { h });
 
 --- A connection to `host` at `port`, in the clear, opened into `s`. When `s` ends the connection is closed, and where `s` finished, what it holds of the writes it accepted is handed on and its sending half ended first, a courtesy whose failure is no one's: a body that must know its last writes left flushes them itself.
-pub let connect(s: Io/Scope, host: Str, port: Nat) -> Try(Io, Io/Error, Socket) =>
+pub let connect(s: Io/Scope, host: Str, port: Port) -> Try(Io, Io/Error, Socket) =>
     let addr = resolve(host, port)!;
     connect_addr(s, host, addr, false);
 
 --- A connection to `host` at `port` under TLS, the certificate checked against `host`, opened into `s` as `connect` opens one.
-pub let connect_tls(s: Io/Scope, host: Str, port: Nat) -> Try(Io, Io/Error, Socket) =>
+pub let connect_tls(s: Io/Scope, host: Str, port: Port) -> Try(Io, Io/Error, Socket) =>
     let addr = resolve(host, port)!;
     connect_addr(s, host, addr, true);

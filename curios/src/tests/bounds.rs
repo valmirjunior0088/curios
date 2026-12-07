@@ -1332,6 +1332,29 @@ fn a_name_holding_markup_is_refused_where_it_is_written() {
     );
 }
 
+/// A port is a number its sixteen bits hold, and one past them is refused where it is written: `Port/of_nat(70000)` names the bound nothing discharged, where it once reached the host and failed as a name that resolves to nothing. A number met as the program runs is decided by `try_of_nat`, which answers none past the last port.
+#[test]
+fn a_port_past_sixteen_bits_is_refused_where_it_is_written() {
+    let program = |body: &str| {
+        fill!(
+            "use /std/{Option, Io}\nuse /std/tcp/{Port}\nuse /std/Bool/{True, Holds}\n${body}\nIo/pure(())",
+            body
+        )
+    };
+
+    let refused = typecheck(&program("let port: Port = Port/of_nat(70000);"))
+        .expect_err("no port is past sixteen bits");
+    assert!(
+        refused.contains("of `Port/of_nat` was not discharged"),
+        "{refused}"
+    );
+
+    typecheck(&program(
+        "let last: Port = Port/of_nat(65535);\nlet _past: Holds(Option/is_none(Port/try_of_nat(65536))) = True/qed();\nlet _within: Holds(Option/is_some(Port/try_of_nat(65535))) = True/qed();",
+    ))
+    .expect("the last port is one, and the number after it is none");
+}
+
 /// A fact a local definition's annotation states is named with its operators as written: the annotation's witnesses are metavariables elaboration solved after the statement was read, and the report reads it with their solutions in place, as it reads a counterexample's atoms.
 #[test]
 fn a_fact_a_local_definition_states_is_named_with_its_operators() {

@@ -1,0 +1,38 @@
+use /std/{Nat, Bool, Option, Spell, Fmt}
+use /std/ops/{Eql}
+use /std/Bool/{Holds}
+
+--- A TCP port: a number below 65536, which is every number a port's sixteen bits hold. Its representation is sealed, so a port is one `of_nat` took under its evidence or `try_of_nat` decided.
+pub struct Port: Type {
+    number: Nat,
+    --- Why the number is a port.
+    @below: Holds(number < 65536),
+}
+
+satisfy Eql(Port) {
+    ..
+}
+
+satisfy Eql/Lawful(Port) {
+    ..
+}
+
+--- Spelled as the call that builds it.
+satisfy Spell(Port) {
+    spell(p) => Fmt/render("Port/of_nat(#)")(p.number),
+}
+
+--- The port `n`, under the evidence that it is one: a literal's is discharged where it is written.
+pub let of_nat(n: Nat, @ok: Holds(n < 65536)) -> Port =>
+    Port { number = n };
+
+--- The port `n`, or `none` where `n` is past every port.
+pub let try_of_nat(n: Nat) -> Option(Port) =>
+    match Bool/holds(n < 65536)
+    | some(ok) => Option/some(of_nat(n, @ok))
+    | none() => Option/none()
+    end;
+
+--- The number of `p`.
+pub let to_nat(p: Port) -> Nat =>
+    p.number;

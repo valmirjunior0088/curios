@@ -22,7 +22,7 @@ fn a_read_waits_and_resumes_across_a_chunk_boundary() {
             let r = Io/Reader/new(c)!;
             Io/Reader/rest(r);
         let program() -> Io({}) =>
-            let r = Try/run(Try/scope((s) => Try/bind(Socket/connect(s, "example.com", 80), exchange)))!;
+            let r = Try/run(Try/scope((s) => Try/bind(Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80)), exchange)))!;
             match r
             | success(response) => Io/bind(Try/run(Io/write(Proc/stdout, response)), (_) => Io/pure(()))
             | failure(e) => /std/print(Show/show(e))

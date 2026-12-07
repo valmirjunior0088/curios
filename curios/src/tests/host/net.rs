@@ -21,7 +21,7 @@ const EXCHANGE: &str = r#"
         let r = Io/Reader/new(c)!;
         Io/Reader/rest(r);
     let program() -> Io({}) =>
-        let r = Try/run(Try/scope((s) => Try/bind(Socket/connect(s, "example.com", 80), exchange)))!;
+        let r = Try/run(Try/scope((s) => Try/bind(Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80)), exchange)))!;
         match r
         | success(response) => Io/bind(Try/run(Io/write(Proc/stdout, response)), (_) => Io/pure(()))
         | failure(e) => /std/print(Show/show(e))
@@ -143,7 +143,8 @@ fn read_one_chunk(open: &str) -> String {
 // `connect` opens the socket into the scope, which closes it as it ends; `Io/read` pulls the scripted bytes off it inside the scope.
 #[test]
 fn connect_opens_a_connected_socket_into_its_scope() {
-    let source = read_one_chunk(r#"Socket/connect(scope, "db.internal", 5432)"#);
+    let source =
+        read_one_chunk(r#"Socket/connect(scope, "db.internal", /std/tcp/Port/of_nat(5432))"#);
 
     let (system, io) = MockHost::builder()
         .net([("db.internal:5432", "PONG")])
@@ -155,7 +156,8 @@ fn connect_opens_a_connected_socket_into_its_scope() {
 // TLS client: `connect_tls` files the session on the connected socket before the body runs. The mock host serves the scripted endpoint cleartext (no real handshake under test), so the upgrade is a no-op identity and the round-trip still succeeds — exercising the wiring, types, and intrinsic threading end to end through codegen.
 #[test]
 fn connect_tls_upgrades_and_reads() {
-    let source = read_one_chunk(r#"Socket/connect_tls(scope, "secure.example", 443)"#);
+    let source =
+        read_one_chunk(r#"Socket/connect_tls(scope, "secure.example", /std/tcp/Port/of_nat(443))"#);
 
     let (system, io) = MockHost::builder()
         .net([("secure.example:443", "SECURE-PONG")])
@@ -194,7 +196,10 @@ fn echo_server(listener: &str, prefix: &str) -> String {
 // Server network IO: `serve` binds a listener, pulls the scripted inbound connection, and runs the handler per connection — which reads the request off the socket and writes a response the host captures. The exhausted inbound queue then fails the next `accept`, ending the loop and closing the bracketed listener.
 #[test]
 fn serve_handles_a_scripted_inbound_connection() {
-    let source = echo_server(r#"Listener/serve("0.0.0.0", 8080, handler)"#, "echo: ");
+    let source = echo_server(
+        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler)"#,
+        "echo: ",
+    );
 
     let (system, io) = MockHost::builder().inbound(["ping"]).build();
     run_text(&source, system).expect("expected result");
@@ -204,7 +209,10 @@ fn serve_handles_a_scripted_inbound_connection() {
 // A server stops only where its listener fails, and `serve` answers why: the scripted host's accept fails once its connections are spent, and the server that answered the one it had raises that failure, where it once answered that it finished.
 #[test]
 fn serve_raises_the_failure_its_accept_stopped_on() {
-    let source = echo_server(r#"Listener/serve("0.0.0.0", 8080, handler)"#, "echo: ");
+    let source = echo_server(
+        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler)"#,
+        "echo: ",
+    );
 
     let (system, io) = MockHost::builder().inbound(["ping"]).build();
     run_text(&source, system).expect("expected result");
@@ -215,7 +223,10 @@ fn serve_raises_the_failure_its_accept_stopped_on() {
 // A served connection is finished before it is closed: the handler's reply is written, the sending half ended, and only then the handle closed.
 #[test]
 fn serve_finishes_a_connection_before_it_closes_it() {
-    let source = echo_server(r#"Listener/serve("0.0.0.0", 8080, handler)"#, "echo: ");
+    let source = echo_server(
+        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler)"#,
+        "echo: ",
+    );
 
     let (system, io) = MockHost::builder().inbound(["ping"]).build();
     run_text(&source, system).expect("expected result");
@@ -234,7 +245,7 @@ fn serve_finishes_a_connection_before_it_closes_it() {
 #[test]
 fn serve_tls_handles_a_scripted_inbound_connection() {
     let source = echo_server(
-        r#"Listener/serve_tls("0.0.0.0", 8443, Str/to_bytes("CERT"), Str/to_bytes("KEY"), handler)"#,
+        r#"Listener/serve_tls("0.0.0.0", /std/tcp/Port/of_nat(8443), Str/to_bytes("CERT"), Str/to_bytes("KEY"), handler)"#,
         "tls: ",
     );
 
@@ -251,7 +262,7 @@ fn listen_and_accept_serve_one_connection_by_hand() {
         use /std/tcp/{Listener, Socket}
         let session() -> Try(Io, Io/Error, {}) =>
             Try/scope((s) =>
-                let l = Listener/listen(s, "0.0.0.0", 8080)!;
+                let l = Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080))!;
                 let c = Listener/accept(s, l)!;
                 let r = Io/read(c, 64)!;
                 let reply =

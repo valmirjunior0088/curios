@@ -188,11 +188,11 @@ fn a_serial_drain_s_failure_is_the_error_it_names() {
 
 #[test]
 fn a_network_row_s_failure_is_the_error_it_names() {
-    let connect = r#"let _ = tcp/Socket/connect(s, "h", 80)!; Try/pure(())"#;
+    let connect = r#"let _ = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Try/pure(())"#;
 
     each_fails(vec![
         (
-            r#"let _ = tcp/resolve("h", 80)!; Try/pure(())"#,
+            r#"let _ = tcp/resolve("h", /std/tcp/Port/of_nat(80))!; Try/pure(())"#,
             denying(bare(), HostOp::DnsLookup),
         ),
         (connect, denying(bare(), HostOp::SocketOpen)),
@@ -202,25 +202,25 @@ fn a_network_row_s_failure_is_the_error_it_names() {
             denying(with_peer(true), HostOp::SocketFinishConnect),
         ),
         (
-            r#"let _ = tcp/Socket/connect_tls(s, "h", 80)!; Try/pure(())"#,
+            r#"let _ = tcp/Socket/connect_tls(s, "h", /std/tcp/Port/of_nat(80))!; Try/pure(())"#,
             denying(with_peer(false), HostOp::TlsStart),
         ),
         (
-            r#"let _ = tcp/Listener/listen(s, "h", 80)!; Try/pure(())"#,
+            r#"let _ = tcp/Listener/listen(s, "h", /std/tcp/Port/of_nat(80))!; Try/pure(())"#,
             denying(bare(), HostOp::SocketListen),
         ),
         (
-            r#"let l = tcp/Listener/listen(s, "h", 80)!;
+            r#"let l = tcp/Listener/listen(s, "h", /std/tcp/Port/of_nat(80))!;
                    let _ = tcp/Listener/accept(s, l)!;
                    Try/pure(())"#,
             denying(bare(), HostOp::SocketAccept),
         ),
         (
-            r#"tcp/Listener/serve_tls("h", 80, 0x[], 0x[], (_) => Io/pure(()))"#,
+            r#"tcp/Listener/serve_tls("h", /std/tcp/Port/of_nat(80), 0x[], 0x[], (_) => Io/pure(()))"#,
             denying(bare(), HostOp::TlsServerConfig),
         ),
         (
-            r#"let c = tcp/Socket/connect(s, "h", 80)!; Io/finish(c)"#,
+            r#"let c = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Io/finish(c)"#,
             denying(with_peer(false), HostOp::HandleFinish),
         ),
     ]);
@@ -248,7 +248,7 @@ impl HostFront for Unresolved {
 fn a_name_resolving_to_no_address_is_not_found() {
     assert_eq!(
         exit_code(
-            r#"let _ = tcp/Socket/connect(s, "h", 80)!; Try/pure(())"#,
+            r#"let _ = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Try/pure(())"#,
             Unresolved { behind: bare() },
         ),
         2
@@ -274,7 +274,7 @@ fn a_process_row_s_failure_is_the_error_it_names() {
 fn the_failures_std_absorbs_by_design_are_absorbed() {
     assert_eq!(
         exit_code(
-            r#"let _ = tcp/Socket/connect(s, "h", 80)!; Try/pure(())"#,
+            r#"let _ = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Try/pure(())"#,
             denying(with_peer(false), HostOp::HandleFinish),
         ),
         0

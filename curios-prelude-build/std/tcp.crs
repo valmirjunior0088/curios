@@ -1,3 +1,7 @@
+--- A port: a number its sixteen bits hold.
+pub mod Port
+pub use Port/{let Port}
+
 --- A host and a port as the address the socket operations take.
 pub mod resolve
 pub use resolve/{let resolve}

@@ -1,12 +1,13 @@
-use /std/{Str, Nat, Bytes, Try, Io}
+use /std/{Str, Bytes, Try, Io}
+use /std/tcp/{Port}
 use /std/internal/{Status}
 
 --- Look this host and port up: `ok` beside every address found, or the status of the failure. The host answers it later, so the call suspends while the lookup runs.
 foreign dns_lookup(Bytes, Nat) -> {status: Nat, addresses: List(Bytes)};
 
 --- The first address `host` resolves to, with `port`, as the socket operations take it. The lookup waits by suspending. A name that resolves to no address names nothing a socket can reach, and is `not_found`, as a name that resolves to nothing at all is.
-pub let resolve(host: Str, port: Nat) -> Try(Io, Io/Error, Bytes) =>
-    let reply = dns_lookup(Str/to_bytes(host), port)!;
+pub let resolve(host: Str, port: Port) -> Try(Io, Io/Error, Bytes) =>
+    let reply = dns_lookup(Str/to_bytes(host), Port/to_nat(port))!;
     let () = Status/succeeded(reply.status)!;
     match reply.addresses
     | [a, .._] => Try/pure(a)

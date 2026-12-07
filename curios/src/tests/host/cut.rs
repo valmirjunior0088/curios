@@ -113,7 +113,7 @@ fn a_terminal_is_closed() {
 fn a_connection_is_closed() {
     swept(
         "use /std/tcp/{Socket}",
-        &opening(r#"Socket/connect(s, "example.com", 80)"#),
+        &opening(r#"Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))"#),
         || MockHost::builder().net([("example.com:80", "pong")]),
         true,
     );
@@ -124,7 +124,7 @@ fn a_connection_is_closed() {
 fn a_connection_that_waits_at_each_step_is_closed() {
     swept(
         "use /std/tcp/{Socket}",
-        &opening(r#"Socket/connect(s, "example.com", 80)"#),
+        &opening(r#"Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80))"#),
         || {
             MockHost::builder()
                 .net([("example.com:80", "pong")])
@@ -142,7 +142,7 @@ const CONNECTION_CUT: &str = r#"
     use /std/tcp/{Socket}
     let connected() -> Io({}) =>
         Io/bind(
-            Try/run(Try/scope((s) => Try/bind(Socket/connect(s, "example.com", 80), (_) => Try/pure(())))),
+            Try/run(Try/scope((s) => Try/bind(Socket/connect(s, "example.com", /std/tcp/Port/of_nat(80)), (_) => Try/pure(())))),
             (_) => Io/pure(()));
     let cutter(k: Nat) -> Io({}) =>
         match k
@@ -189,7 +189,7 @@ fn a_connection_whose_courtesy_is_cut_is_still_closed() {
 fn a_tls_connection_is_closed() {
     swept(
         "use /std/tcp/{Socket}",
-        &opening(r#"Socket/connect_tls(s, "secure.example", 443)"#),
+        &opening(r#"Socket/connect_tls(s, "secure.example", /std/tcp/Port/of_nat(443))"#),
         || MockHost::builder().net([("secure.example:443", "pong")]),
         true,
     );
@@ -199,7 +199,7 @@ fn a_tls_connection_is_closed() {
 fn a_listener_is_closed() {
     swept(
         "use /std/tcp/{Listener}",
-        &opening(r#"Listener/listen(s, "0.0.0.0", 8080)"#),
+        &opening(r#"Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080))"#),
         MockHost::builder,
         true,
     );
@@ -209,7 +209,9 @@ fn a_listener_is_closed() {
 fn an_accepted_connection_is_closed() {
     swept(
         "use /std/tcp/{Listener}",
-        &opening(r#"Try/bind(Listener/listen(s, "0.0.0.0", 8080), (l) => Listener/accept(s, l))"#),
+        &opening(
+            r#"Try/bind(Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080)), (l) => Listener/accept(s, l))"#,
+        ),
         || MockHost::builder().inbound(["ping"]),
         true,
     );
@@ -220,7 +222,7 @@ fn an_accepted_connection_is_closed() {
 fn served_connections_are_closed() {
     swept(
         "use /std/tcp/{Listener}",
-        r#"Listener/serve("0.0.0.0", 8080, (_) => Io/bind(Io/yield(), (()) => Io/yield()))"#,
+        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), (_) => Io/bind(Io/yield(), (()) => Io/yield()))"#,
         || MockHost::builder().inbound(["ping", "pong"]),
         true,
     );
@@ -234,7 +236,7 @@ const SERVER_CUT: &str = r#"
     let handler(c: Socket) -> Io({}) =>
         Io/sleep(Duration/of_secs(3600));
     let served() -> Io({}) =>
-        Io/bind(Try/run(Listener/serve("0.0.0.0", 8080, handler)), (_) => Io/pure(()));
+        Io/bind(Try/run(Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler)), (_) => Io/pure(()));
     let cutter(k: Nat) -> Io({}) =>
         match k
         | 0 => Io/pure(())
@@ -270,7 +272,7 @@ fn served_tls_connections_and_their_configuration_are_closed() {
         "use /std/{Str}\n        use /std/tcp/{Listener}",
         r#"Listener/serve_tls(
                 "0.0.0.0",
-                8443,
+                /std/tcp/Port/of_nat(8443),
                 Str/to_bytes("CERT"),
                 Str/to_bytes("KEY"),
                 (_) => Io/bind(Io/yield(), (()) => Io/yield()))"#,

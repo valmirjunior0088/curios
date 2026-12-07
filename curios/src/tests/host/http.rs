@@ -69,7 +69,7 @@ const SERVER: &str = r#"
         end;
     let session() -> Try(Io, Io/Error, {}) =>
         Try/scope((s) =>
-            let l = Listener/listen(s, "0.0.0.0", 8080)!;
+            let l = Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080))!;
             let c = Listener/accept(s, l)!;
             let _ = Server/answer(Server/default, Url/Scheme/http(), handler)(c)!;
             Io/close(c));
