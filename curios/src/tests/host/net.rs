@@ -201,6 +201,17 @@ fn serve_handles_a_scripted_inbound_connection() {
     assert_eq!(io.captures(), vec![b"echo: ping".to_vec()]);
 }
 
+// A server stops only where its listener fails, and `serve` answers why: the scripted host's accept fails once its connections are spent, and the server that answered the one it had raises that failure, where it once answered that it finished.
+#[test]
+fn serve_raises_the_failure_its_accept_stopped_on() {
+    let source = echo_server(r#"Listener/serve("0.0.0.0", 8080, handler)"#, "echo: ");
+
+    let (system, io) = MockHost::builder().inbound(["ping"]).build();
+    run_text(&source, system).expect("expected result");
+    assert_eq!(io.captures(), vec![b"echo: ping".to_vec()]);
+    assert_eq!(io.output(), b"not_found");
+}
+
 // A served connection is finished before it is closed: the handler's reply is written, the sending half ended, and only then the handle closed.
 #[test]
 fn serve_finishes_a_connection_before_it_closes_it() {

@@ -239,10 +239,14 @@ let arrived(s: Session) -> Try(Io, Io/Error, Option(List(Input))) =>
                         ((): {}, held: Bytes) => Reader/Step/took(Input/flush(held).inputs, 0x[]),
                         ());
                 let flushed = flushing!;
-                Try/pure(
-                    Option/some([
-                        ..decoded,
-                        ..match flushed | success(last) => last | failure(_) => [] end]))
+                match flushed
+                | success(last) => Try/pure(Option/some([..decoded, ..last]))
+                | failure(failed((), why)) =>
+                    let () = kept_pending(s, decoded)!;
+                    Try/raise(why)
+                -- The input ended, or the take was refused, which this one never is: neither holds a key, so what was decoded is the burst.
+                | failure(ended(())) | failure(refused(())) => Try/pure(Option/some(decoded))
+                end
             end
         end
     end;
