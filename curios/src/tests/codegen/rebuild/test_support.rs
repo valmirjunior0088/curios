@@ -19,7 +19,7 @@ pub fn program(definitions: &str, result: &str) -> String {
         ${definitions}
         let execute() -> Try(Io, Str, {}) =>
             let arguments = Proc/args()!;
-            let bytes = Option/to_result(List/try_get(arguments, 1), "no input")!;
+            let bytes = Option/to_result(List/try_get(arguments, 0), "no input")!;
             let s = Result/map_failure(Str/of_bytes(bytes), (_) => "invalid utf-8")!;
             let n = Option/to_result(Nat/of_str(Str/trim(s)), "bad input")!;
             let _ = Fmt/print("%\n")(${result})!;

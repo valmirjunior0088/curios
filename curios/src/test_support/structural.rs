@@ -786,7 +786,7 @@ pub fn run_raw(source: &str, args: &[&str]) -> Vec<u8> {
         .expect("raw module validates and Cranelift-compiles without Binaryen");
     let compiled = Compiled::of(code, foreigns);
 
-    let (system, io) = MockHost::builder().args(args).build();
+    let (system, io) = MockHost::builder().args(named(args)).build();
     compiled
         .run(system, ForeignBindings::empty())
         .expect("raw module executes");
@@ -798,7 +798,7 @@ pub fn run_binaryen(source: &str, args: &[&str]) -> Vec<u8> {
     let (module, foreigns) = compile_raw_program(source);
     let compiled = to_compiled(&module, foreigns).expect("binaryen path compiles");
 
-    let (system, io) = MockHost::builder().args(args).build();
+    let (system, io) = MockHost::builder().args(named(args)).build();
     compiled
         .run(system, ForeignBindings::empty())
         .expect("optimized module executes");

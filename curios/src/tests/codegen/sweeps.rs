@@ -17,7 +17,9 @@ fn answers(source: &str, expected: [&str; 4]) {
         let code = curios_cranelift::compile(&bytes).expect("the module validates and compiles");
         let compiled = Compiled::of(code, foreigns.clone());
         for (n, expected) in [0, 1, 4, 8].into_iter().zip(expected) {
-            let (host, io) = MockHost::builder().args(vec!["argument"; n]).build();
+            let (host, io) = MockHost::builder()
+                .args(named(&vec!["argument"; n]))
+                .build();
             assert_eq!(compiled.run(host, ForeignBindings::empty()), Ok(0));
             assert_eq!(io.output(), expected.as_bytes(), "{n} host arguments");
             assert!(io.errors().is_empty());

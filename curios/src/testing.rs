@@ -424,7 +424,7 @@ impl Tested<Cwasm> {
         Ok(Some(TestRun {
             compiled,
             bindings,
-            // argv[0] is the entry as `run` passes it: the path's bytes, since `/std/Proc/args` promises opaque byte strings.
+            // argv[0] is the entry as `run` passes it: the path's bytes, since `/std/Proc/program` answers the bytes it is handed.
             argv0: subject.entry.as_os_str().as_encoded_bytes().to_vec(),
         }))
     }
@@ -465,7 +465,7 @@ pub struct TestRun {
 }
 
 impl TestRun {
-    /// Run the test at `index` in the schedule under the host `host` makes of the program's arguments, `[argv0, index]`, which is how `/test/main` is told which to run. A test that returns hands back what it reported, each record one check that failed, which [`Outcome::of`] reads; a trap is the error.
+    /// Run the test at `index` in the schedule under the host `host` makes of the program's name and its one argument, `[argv0, index]`, which is how `/test/main` is told which to run. A test that returns hands back what it reported, each record one check that failed, which [`Outcome::of`] reads; a trap is the error.
     pub fn run<H: HostOps + Send + Sync + 'static>(
         &self,
         index: usize,

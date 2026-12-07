@@ -62,7 +62,7 @@ fn try_runs_a_fallible_action_and_fails_with_the_error_shown() {
 
 #[test]
 fn an_index_argument_selects_one_test() {
-    // The runner's protocol: argv[1] names the test to run, which reports what it found and writes nothing of it, since whoever selected it names it, says how it ended and presents what it found. An index the program does not hold is reported as a failure naming it, so a run that reports nothing is one that held.
+    // The runner's protocol: the program's first argument names the test to run, which reports what it found and writes nothing of it, since whoever selected it names it, says how it ended and presents what it found. An index the program does not hold is reported as a failure naming it, so a run that reports nothing is one that held.
     let (module, foreigns) = test_program(
         r#"
         use /std/{Nat, Test}

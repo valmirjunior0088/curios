@@ -1,9 +1,9 @@
 use {
     crate::{Direction, lookup_address, names_a_variable, serial_frame, serial_speed},
     curios_abi::{
-        Answer, ChildExit, ChildHandles, ClockReading, ClosedCode, ErrnoCodes, Failure, FileKind,
-        FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity,
-        Settled, StdioMode, Termination, TtySize,
+        Answer, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, ErrnoCodes,
+        Failure, FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp,
+        SerialParity, Settled, StdioMode, Termination, TtySize,
     },
     std::{
         collections::{BTreeSet, HashMap, VecDeque},
@@ -630,7 +630,7 @@ pub struct MockHost {
     closed: Mutex<[bool; 3]>,
     /// Deterministic xorshift64 state backing `rand_word`.
     rng: Mutex<u64>,
-    /// Scripted process arguments served by `proc_args`.
+    /// The scripted process arguments, the program's name first: what `proc_args` answers as a name and the arguments after it, and refuses where the list is empty.
     args: Vec<Vec<u8>>,
     /// Scripted environment served by `proc_env`: name → value.
     env: HashMap<Vec<u8>, Vec<u8>>,
@@ -739,6 +739,9 @@ const ENXIO: u32 = 6;
 
 /// The path a process opens its controlling terminal by.
 const CONTROLLING_TERMINAL: &[u8] = b"/dev/tty";
+
+/// The name a program runs under where its host is told no arguments: a name and nothing after it, so a program that reads its arguments reads none.
+const PROGRAM: &[u8] = b"program";
 
 impl MockHost {
     /// Start seeding a host. Chain the `stdin_lines`/`files`/`net`/… setters, then `build` for the `(host, io)` pair.
@@ -1384,8 +1387,16 @@ impl HostOps for MockHost {
         Ok(x)
     }
 
-    fn proc_args(&self) -> Result<Vec<Box<[u8]>>, Refusal> {
-        Ok(self.args.iter().map(|arg| arg.as_slice().into()).collect())
+    fn proc_args(&self) -> Result<CommandLine, Refusal> {
+        let (program, arguments) = self
+            .args
+            .split_first()
+            .ok_or_else(|| Refusal("the program was scripted under no name".to_string()))?;
+
+        Ok(CommandLine {
+            program: program.as_slice().into(),
+            arguments: arguments.iter().map(|arg| arg.as_slice().into()).collect(),
+        })
     }
 
     fn proc_env(&self, name: Box<[u8]>) -> Option<Box<[u8]>> {
@@ -1791,7 +1802,7 @@ pub struct MockHostBuilder {
     pending_finishes: u64,
     clock_wall_seq: VecDeque<(i64, u64)>,
     clock_mono_seq: VecDeque<(i64, u64)>,
-    args: Vec<Vec<u8>>,
+    args: Option<Vec<Vec<u8>>>,
     env: HashMap<Vec<u8>, Vec<u8>>,
     tty_sizes: VecDeque<(u64, u64)>,
     dirs: BTreeSet<Vec<u8>>,
@@ -2096,9 +2107,9 @@ impl MockHostBuilder {
         self
     }
 
-    /// Set the process arguments served by `proc_args` (`argv[0]` is the program name).
+    /// Set the process arguments `proc_args` answers, the program's name first and its arguments after it. A host that is not told runs its program under the name `program` with no arguments, and one told an empty list has no name and refuses the row.
     pub fn args<A: AsRef<[u8]>, I: IntoIterator<Item = A>>(mut self, args: I) -> Self {
-        self.args = args.into_iter().map(|a| a.as_ref().to_vec()).collect();
+        self.args = Some(args.into_iter().map(|a| a.as_ref().to_vec()).collect());
 
         self
     }
@@ -2175,7 +2186,7 @@ impl MockHostBuilder {
             closed: Mutex::new([false; 3]),
             // A fixed non-zero xorshift64 seed: deterministic across runs.
             rng: Mutex::new(0x2545_F491_4F6C_DD1D),
-            args: self.args,
+            args: self.args.unwrap_or_else(|| vec![PROGRAM.to_vec()]),
             env: self.env,
             raw_modes,
             taken: Mutex::new(Vec::new()),

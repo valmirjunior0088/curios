@@ -347,7 +347,7 @@ fn a_reassociated_product_agrees_with_the_written_one() {
         )
     };
     let answer = |combine: &str| {
-        let (system, io) = MockHost::builder().args(["a", "b", "c"]).build();
+        let (system, io) = MockHost::builder().args(["program", "a", "b", "c"]).build();
         run_text(&program(combine), system).expect("the product runs");
         io.output()
     };

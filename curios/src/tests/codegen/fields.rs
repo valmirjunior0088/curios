@@ -2,7 +2,7 @@
 
 use {
     crate::test_support::*,
-    curios_cps::{FieldGroup, Intrinsic, Node, ValueExpr},
+    curios_cps::{FieldGroup, Intrinsic, Node, NodeId, ValueExpr},
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{ForeignBindings, test_support::*},
@@ -55,29 +55,47 @@ fn a_runtime_dependent_tuple_width_is_split_into_fields() {
         "the tuple parameter travels as its one live field"
     );
 
-    // Owning links include the entry's local continuations but exclude the separately defined library functions: their error handling legitimately reads structural tuples.
-    let mut pending = vec![module.function(module.entry().unwrap()).unwrap().body];
-    let mut nodes = Vec::new();
-    while let Some(id) = pending.pop() {
-        let node = module.node(id).unwrap();
-        match node {
-            Node::LetValue { next, .. } | Node::LetIntrinsic { next, .. } => pending.push(*next),
-            Node::LetFun { body, .. } => pending.push(*body),
-            Node::LetCont {
-                continuations,
-                body,
-            } => {
-                pending.push(*body);
-                pending.extend(
-                    continuations
-                        .iter()
-                        .map(|&id| module.continuation(id).unwrap().body),
-                );
+    // Owning links include a function's local continuations but exclude the functions it defines, which are the library's: their error handling legitimately reads structural tuples.
+    let owned = |body: NodeId| {
+        let mut pending = vec![body];
+        let mut nodes = Vec::new();
+        while let Some(id) = pending.pop() {
+            let node = module.node(id).unwrap();
+            match node {
+                Node::LetValue { next, .. } | Node::LetIntrinsic { next, .. } => {
+                    pending.push(*next);
+                }
+                Node::LetFun { body, .. } => pending.push(*body),
+                Node::LetCont {
+                    continuations,
+                    body,
+                } => {
+                    pending.push(*body);
+                    pending.extend(
+                        continuations
+                            .iter()
+                            .map(|&id| module.continuation(id).unwrap().body),
+                    );
+                }
+                _ => {}
             }
-            _ => {}
+            nodes.push(node);
         }
-        nodes.push(node);
-    }
+        nodes
+    };
+    // The function that owns the loop is the one that enters it, `make` inlined there; the entry's own chain is none of it, and reads the arguments off the record the host answers.
+    let nodes = module
+        .function_ids()
+        .map(|id| owned(module.function(id).unwrap().body))
+        .find(|nodes| {
+            nodes.iter().any(|node| {
+                matches!(
+                    node,
+                    Node::LetCont { continuations, .. } if continuations.contains(&loop_cont)
+                )
+            })
+        })
+        .expect("a function owns the loop");
     assert!(
         nodes.iter().all(|node| !matches!(
             node,
@@ -86,7 +104,7 @@ fn a_runtime_dependent_tuple_width_is_split_into_fields() {
                 ..
             }
         )),
-        "the entry and its loop read fields directly: {module}"
+        "the loop and the function that enters it read fields directly: {module}"
     );
     assert!(
         nodes.iter().all(|node| !matches!(
@@ -99,10 +117,10 @@ fn a_runtime_dependent_tuple_width_is_split_into_fields() {
     let compiled = to_compiled(&wasm, foreigns).expect("the scalarized program compiles");
     for (args, expected) in [
         (&[][..], b"0".as_slice()),
-        (&["program"][..], b"2".as_slice()),
-        (&["program", "argument"][..], b"4".as_slice()),
+        (&["argument"][..], b"2".as_slice()),
+        (&["argument", "argument"][..], b"4".as_slice()),
     ] {
-        let (system, io) = MockHost::builder().args(args.iter().copied()).build();
+        let (system, io) = MockHost::builder().args(named(args)).build();
         assert_eq!(compiled.run(system, ForeignBindings::empty()), Ok(0));
         assert_eq!(io.output(), expected);
     }
@@ -150,7 +168,7 @@ fn an_unread_construction_in_an_exit_arm_leaves_the_loop_its_window() {
 
     let compiled = to_compiled(&wasm, foreigns).expect("the walk compiles to a program");
     for (argument, expected) in [("abc", b"3".as_slice()), ("ab.c", b"2".as_slice())] {
-        let (system, io) = MockHost::builder().args([argument]).build();
+        let (system, io) = MockHost::builder().args(named(&[argument])).build();
         assert_eq!(compiled.run(system, ForeignBindings::empty()), Ok(0));
         assert_eq!(io.output(), expected);
     }
@@ -192,14 +210,14 @@ fn a_walk_through_a_step_its_decoder_calls_twice_keeps_its_window() {
         })
         .expect("the walk compiles");
     let module = captured.expect("the pipeline observes cps-optm");
-    let named = |name: &str| {
+    let continuation = |name: &str| {
         module
             .continuation_ids()
             .find(|&id| module.continuation(id).unwrap().debug_name.as_deref() == Some(name))
     };
-    let walk = named("/sum").expect("the walk is contified");
+    let walk = continuation("/sum").expect("the walk is contified");
     assert!(
-        named("/sum/1").is_some(),
+        continuation("/sum/1").is_some(),
         "the step is a continuation of the walk: {module}"
     );
     assert_eq!(
@@ -210,7 +228,7 @@ fn a_walk_through_a_step_its_decoder_calls_twice_keeps_its_window() {
 
     let compiled = to_compiled(&wasm, foreigns).expect("the walk compiles to a program");
     for (argument, expected) in [("abc", b"294".as_slice()), ("a\u{e9}", b"461".as_slice())] {
-        let (system, io) = MockHost::builder().args([argument]).build();
+        let (system, io) = MockHost::builder().args(named(&[argument])).build();
         assert_eq!(compiled.run(system, ForeignBindings::empty()), Ok(0));
         assert_eq!(io.output(), expected);
     }

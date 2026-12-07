@@ -173,6 +173,26 @@ fn a_spawn_answers_null_for_a_stream_it_did_not_pipe() {
     );
 }
 
+/// A command line crosses its name beside the list of its arguments, an empty argument among them, and the name is no member of the list.
+#[test]
+fn a_command_line_crosses_its_name_beside_its_arguments() {
+    let arguments = vec![Box::from(*b"--port"), Box::default()];
+
+    assert_eq!(
+        crossed(Ok::<_, Refusal>(CommandLine {
+            program: Box::from(*b"serve"),
+            arguments: arguments.clone(),
+        })),
+        (
+            vec![
+                WireValue::Bytes(Box::from(*b"serve")),
+                WireValue::BytesList(arguments)
+            ],
+            Encoded::Reply
+        )
+    );
+}
+
 /// A row with no failure lane answers its value, or refuses the call in its place rather than answer something its host does not have.
 #[test]
 fn a_refusal_stands_in_place_of_any_value() {

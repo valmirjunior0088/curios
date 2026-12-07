@@ -36,7 +36,7 @@ pub const PAGE_FILES: [&str; 3] = [INDEX_HTML, INDEX_JS, INDEX_WASM];
 /// The `id` of the `<pre>` the loader writes the program's output into.
 pub const OUTPUT: &str = "output";
 
-/// The one key the page claims in its URL's query: each `arg=` pair, in order, is one argument of the program after its name, and every other key is a gateway's to read. Rendered into the loader, which decodes the pairs, and read by whatever writes a page's address.
+/// The one key the page claims in its URL's query: each `arg=` pair, in order, is one argument of the program, and every other key is a gateway's to read. Rendered into the loader, which decodes the pairs, and read by whatever writes a page's address.
 pub const ARGUMENT: &str = "arg";
 
 /// The harness, which the loader carries whole.

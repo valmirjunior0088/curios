@@ -30,10 +30,10 @@ fn distinct_families_with_matching_tags_and_widths_compile_and_run() {
     .expect("distinct families keep their constructor vocabulary through specialization");
     for (args, expected) in [
         (&[][..], b"1".as_slice()),
-        (&["program"][..], b"3".as_slice()),
-        (&["program", "argument"][..], b"5".as_slice()),
+        (&["argument"][..], b"3".as_slice()),
+        (&["argument", "argument"][..], b"5".as_slice()),
     ] {
-        let (system, io) = MockHost::builder().args(args.iter().copied()).build();
+        let (system, io) = MockHost::builder().args(named(args)).build();
         assert_eq!(compiled.run(system, ForeignBindings::empty()), Ok(0));
         assert_eq!(io.output(), expected);
     }

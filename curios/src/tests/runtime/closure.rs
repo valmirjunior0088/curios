@@ -251,7 +251,7 @@ fn recursive_group_signature_reduces_concrete_type_family() {
 // The family here is written for the shape rather than borrowed from a library, so no redesign of a library type can retire the fixture by making its vehicle flat.
 #[test]
 fn a_padded_variant_survives_a_split_join_at_run_time() {
-    let (system, io) = MockHost::builder().args([b"program".as_slice()]).build();
+    let (system, io) = MockHost::builder().args(["program", "argument"]).build();
     run_text(
         r#"
         use /std/{Nat, Bool, Str, List, Proc, Io}

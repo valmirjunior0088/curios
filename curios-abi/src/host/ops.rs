@@ -14,9 +14,9 @@
 
 use {
     super::{
-        ChildExit, ChildHandles, ClockReading, Failure, FileStat, Handle, Later, Mode, Refusal,
-        RowReply, SerialFlow, SerialOp, SerialParity, StdioMode, Termination, TtySize, WireOperand,
-        WireReply, WireSignature,
+        ChildExit, ChildHandles, ClockReading, CommandLine, Failure, FileStat, Handle, Later, Mode,
+        Refusal, RowReply, SerialFlow, SerialOp, SerialParity, StdioMode, Termination, TtySize,
+        WireOperand, WireReply, WireSignature,
     },
     std::{any::Any, pin::Pin, sync::LazyLock},
 };
@@ -92,8 +92,8 @@ macro_rules! for_each_host_op {
             /// Sixty-four random bits, as the number they spell: a reply of one size, so no count is asked that a host could answer short of. A host that cannot find the entropy for them refuses the call, naming why.
             RandWord: fn rand_word() -> Result<u64, Refusal> { module: rand }
 
-            /// The process arguments, each an opaque byte string. A host that runs a program with no arguments it could call the program's refuses the call, naming why, rather than answer an empty list a program would read as a fact.
-            ProcArgs: fn proc_args() -> Result<Vec<Box<[u8]>>, Refusal> { module: Proc }
+            /// The name the program was started under, and the arguments after it, each an opaque byte string. A host that runs a program under no name, or with no arguments it could call the program's, refuses the call, naming why, rather than answer a name or a list a program would read as a fact.
+            ProcArgs: fn proc_args() -> Result<CommandLine, Refusal> { module: Proc }
 
             /// Look up the environment variable `name`: its value, possibly empty, or its absence. A name that is empty or holds `=` or NUL names no variable, and is absent.
             ProcEnv: fn proc_env(name: Box<[u8]>) -> Option<Box<[u8]>> { module: Proc, yields: value }

@@ -435,10 +435,9 @@ let refuse(text: Str) -> Io({}) =>
 
 --- The process's command line read against `cli`, beside the environment variables it declares, and what it parsed into handed to `run`. Help and the version are written to standard output; a line refused is reported on standard error with the usage of the command that refused it, and ends the program with 2.
 pub let main(cli: Cli, run: (Parsed(cli.command)) -> Io({})) -> Io({}) =>
-    let raw = Proc/args()!;
-    let dropped = match raw | [] => [] | [_, ..more] => more end;
+    let line = Proc/args()!;
     let env = environment(variables(cli.command))!;
-    match parse(cli, dropped, env)
+    match parse(cli, line, env)
     | parsed(p) => run(p)
     | help(path) => print(help(cli, path))
     | version(text) => print(Str/concat(text, "\n"))

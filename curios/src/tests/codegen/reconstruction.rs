@@ -174,7 +174,7 @@ fn run_both(fixture: &Fixture, cases: &[(&[&str], &str)]) {
         let code = curios_cranelift::compile(&bytes).expect("raw and optimized modules validate");
         let compiled = Compiled::of(code, fixture.foreigns.clone());
         for &(args, expected) in cases {
-            let (host, io) = MockHost::builder().args(args.iter().copied()).build();
+            let (host, io) = MockHost::builder().args(named(args)).build();
             assert_eq!(compiled.run(host, ForeignBindings::empty()), Ok(0));
             assert_eq!(io.output(), expected.as_bytes());
             assert!(io.errors().is_empty());
@@ -191,7 +191,7 @@ fn exact_products_recur_as_loops_before_downstream_optimization() {
     ));
     tail_erased(&fixture);
     loop_cont(&fixture);
-    run_both(&fixture, &[(&[], "200027"), (&["program"], "200029")]);
+    run_both(&fixture, &[(&[], "200027"), (&["argument"], "200029")]);
 }
 
 #[test]
@@ -203,7 +203,7 @@ fn retained_proof_slots_do_not_cost_a_frame_per_step() {
     ));
     tail_erased(&fixture);
     loop_cont(&fixture);
-    run_both(&fixture, &[(&[], "100007"), (&["program"], "100008")]);
+    run_both(&fixture, &[(&[], "100007"), (&["argument"], "100008")]);
 }
 
 #[test]
@@ -223,7 +223,7 @@ fn nested_proof_reconstruction_preserves_both_constructor_outcomes() {
     ));
     tail_erased(&fixture);
     loop_cont(&fixture);
-    run_both(&fixture, &[(&[], "100007/100020"), (&["program"], "none")]);
+    run_both(&fixture, &[(&[], "100007/100020"), (&["argument"], "none")]);
 }
 
 #[test]
@@ -279,7 +279,7 @@ fn an_escaping_walk_with_multiple_callers_keeps_a_tail_recursive_function() {
             f.body
         );
     }
-    run_both(&fixture, &[(&[], "40"), (&["program"], "43")]);
+    run_both(&fixture, &[(&[], "40"), (&["argument"], "43")]);
 }
 
 #[test]
@@ -302,8 +302,8 @@ fn overwriting_an_ordinary_numeric_field_changes_the_answer() {
         &fixture,
         &[
             (&[], "9"),
-            (&["program"], "0"),
-            (&["program", "argument"], "0"),
+            (&["argument"], "0"),
+            (&["argument", "argument"], "0"),
         ],
     );
 }

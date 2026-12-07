@@ -322,7 +322,7 @@ fn a_map_a_box_holds_answers_as_if_copied() {
         use /std/{Str, Nat, Map, List, Option, Result, Try, Io, Proc, Fmt, Box}
         let execute() -> Try(Io, Str, {}) =>
             let arguments = Proc/args()!;
-            let bytes = Option/to_result(List/try_get(arguments, 1), "no input")!;
+            let bytes = Option/to_result(List/try_get(arguments, 0), "no input")!;
             let s = Result/map_failure(Str/of_bytes(bytes), (_) => "invalid utf-8")!;
             let n = Option/to_result(Nat/of_str(Str/trim(s)), "bad input")!;
             let held = Box/new(Map/insert(Map/insert(Map/empty(), n, 1), n + 1, 2))!;

@@ -7,6 +7,7 @@ use {
     curios_native::{Compiled, ForeignBindings, test_support::*},
     curios_pipeline::compile_with_prelude,
     curios_surface::Entrypoint,
+    std::iter,
 };
 
 /// `source` compiled against the prelude and through Binaryen, as the product compiles a program.
@@ -20,6 +21,11 @@ pub fn compiled_of(source: &str) -> Compiled {
             .expect("the workload compiles");
 
     to_compiled(&module, foreigns).expect("the workload compiles")
+}
+
+/// What a scripted host is told so that its program reads `arguments` as its arguments: a name ahead of them, which a host answers apart from them.
+pub fn named<'a>(arguments: &[&'a str]) -> impl Iterator<Item = &'a str> {
+    iter::once("program").chain(arguments.iter().copied())
 }
 
 /// One run, its size handed as the program's one argument: what the program printed.

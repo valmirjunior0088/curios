@@ -5,9 +5,9 @@ use {
         serial_speed,
     },
     curios_abi::{
-        Answer, ChildExit, ChildHandles, ClockReading, Failure, FileKind, FileStat, Handle,
-        HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity, Settled, StdioMode,
-        Termination, TtySize,
+        Answer, ChildExit, ChildHandles, ClockReading, CommandLine, Failure, FileKind, FileStat,
+        Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity, Settled,
+        StdioMode, Termination, TtySize,
     },
     rustix::{
         event::{
@@ -646,7 +646,7 @@ impl Waits {
 pub struct OsHost {
     /// Monotonic origin: `clock_mono` reports elapsed time since this.
     start: std::time::Instant,
-    /// The process arguments served by `proc_args` (argv\[0\] is the program name).
+    /// The process's arguments as the system hands them over, the program's name first: what `proc_args` answers as a name and the arguments after it, and refuses where the list is empty.
     args: Vec<Vec<u8>>,
     /// The pipe the replies it holds for later wake it through, opened by the first `later` that files one, so a program that never waits on a reply holds none; or what the system refused it with.
     wake: OnceLock<Result<WakePipe, rustix::io::Errno>>,
@@ -669,7 +669,7 @@ impl OsHost {
         Self::with_args(env::args_os().map(|arg| arg.into_encoded_bytes()).collect())
     }
 
-    /// Build a host whose `proc_args` are the given byte strings — used by the CLI to forward a program's own arguments instead of the `curios` process's.
+    /// Build a host whose `proc_args` answers the given byte strings, the program's name first and its arguments after it — used by the CLI to forward a program's own arguments instead of the `curios` process's. A host built with none has no name, and refuses the row.
     pub fn with_args(args: Vec<Vec<u8>>) -> Self {
         Self {
             start: std::time::Instant::now(),
@@ -1604,8 +1604,17 @@ impl HostOps for OsHost {
         getrandom::u64().map_err(|error| Refusal(format!("the system gave no randomness: {error}")))
     }
 
-    fn proc_args(&self) -> Result<Vec<Box<[u8]>>, Refusal> {
-        Ok(self.args.iter().map(|arg| arg.as_slice().into()).collect())
+    fn proc_args(&self) -> Result<CommandLine, Refusal> {
+        // A process may be started with no argument at all, its name among them: there is then no name to answer, and none is made up.
+        let (program, arguments) = self
+            .args
+            .split_first()
+            .ok_or_else(|| Refusal("the program was started under no name".to_string()))?;
+
+        Ok(CommandLine {
+            program: program.as_slice().into(),
+            arguments: arguments.iter().map(|arg| arg.as_slice().into()).collect(),
+        })
     }
 
     fn proc_env(&self, name: Box<[u8]>) -> Option<Box<[u8]>> {

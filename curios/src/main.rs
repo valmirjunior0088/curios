@@ -272,7 +272,7 @@ fn dispatch() -> Result<(), Failure> {
             let program = contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?;
             let root = program.home().map(|home| home.root.clone());
 
-            // The program's arguments reach it through the page's address, and its name is its first.
+            // The program's arguments reach it through the page's address, and its name is the page's.
             if target == Target::Browser {
                 let verdicts = program.home().and_then(|home| {
                     let verdicts = contract.access.filed(&home.cabinet)?;
@@ -292,7 +292,7 @@ fn dispatch() -> Result<(), Failure> {
                 return Ok(());
             }
 
-            // argv[0] is how the program was invoked, so a program on standard input passes on the `-` that invoked it rather than the name the compiler reports it by. Every argument crosses as the bytes the OS holds, since `/std/Proc/args` promises opaque byte strings and a path or an argument need not be UTF-8.
+            // argv[0] is how the program was invoked, so a program on standard input passes on the `-` that invoked it rather than the name the compiler reports it by. Each crosses as the bytes the OS holds, since `/std/Proc/program` and `/std/Proc/args` promise opaque byte strings and a path or an argument need not be UTF-8.
             let entry = match program.entry() {
                 Entry::Stdin(_) => Spelling::STDIN.as_bytes().to_vec(),
                 Entry::File(path) => path.as_os_str().as_encoded_bytes().to_vec(),

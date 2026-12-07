@@ -16,7 +16,7 @@ mod listing;
 pub use listing::LISTING_PROGRAM;
 
 mod runs;
-pub use runs::{compiled_of, run_at};
+pub use runs::{compiled_of, named, run_at};
 
 mod churn;
 pub use churn::ROUNDS;

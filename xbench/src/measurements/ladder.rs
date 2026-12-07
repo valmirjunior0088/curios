@@ -270,8 +270,8 @@ let work(mode: Str, n: Nat) -> Nat =>
 
 let entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
-    let mode = /std/List/try_get(arguments, 1);
-    let size = /std/List/try_get(arguments, 2);
+    let mode = /std/List/try_get(arguments, 0);
+    let size = /std/List/try_get(arguments, 1);
     let answer: Str =
         match mode
         | none() => "0"

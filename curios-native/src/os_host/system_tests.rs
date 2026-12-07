@@ -14,6 +14,28 @@ fn randomness_answers_a_word_and_another_the_next_time() {
     assert_ne!(host.rand_word().unwrap(), host.rand_word().unwrap());
 }
 
+/// The first of the byte strings a host is built with is the program's name and the rest its arguments, an empty one among them; a host built with none has no name to answer, and refuses the row rather than make one up.
+#[test]
+fn the_arguments_follow_the_programs_name_and_a_host_with_no_name_refuses() {
+    let host = OsHost::with_args(vec![b"serve".to_vec(), b"--port".to_vec(), Vec::new()]);
+
+    assert_eq!(
+        host.proc_args(),
+        Ok(CommandLine {
+            program: Box::from(*b"serve"),
+            arguments: vec![Box::from(*b"--port"), Box::default()],
+        })
+    );
+    assert_eq!(
+        OsHost::with_args(vec![b"serve".to_vec()]).proc_args(),
+        Ok(CommandLine {
+            program: Box::from(*b"serve"),
+            arguments: Vec::new(),
+        })
+    );
+    assert!(OsHost::with_args(vec![]).proc_args().is_err());
+}
+
 /// A name that is empty or holds `=` or NUL names no variable, so it is absent without the environment being asked how the platform reads such a name.
 #[test]
 fn a_name_no_variable_can_have_is_absent() {

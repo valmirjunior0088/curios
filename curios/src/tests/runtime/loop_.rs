@@ -496,7 +496,7 @@ fn a_numbers_text_holds_no_level_of_the_number_across_the_rest() {
         "#,
     )
     .expect("the text compiles");
-    let (system, io) = MockHost::builder().args(["program"]).build();
+    let (system, io) = MockHost::builder().args(["program", "argument"]).build();
     run_within_heap(&compiled, system, 64 << 20).expect("the text is written within the heap");
 
     assert_eq!(io.output(), b"20001");

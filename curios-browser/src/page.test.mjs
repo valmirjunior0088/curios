@@ -197,12 +197,13 @@ test("an export that is no function is refused before the program runs, naming t
   assert.deepEqual(outcome.err, [refusal]);
 });
 
-test("the program's arguments are its name, then each arg= of the query, percent-decoded to bytes", async (t) => {
+test("the program's name is the page's, and its arguments each arg= of the query, percent-decoded to bytes", async (t) => {
   const root = tree(t, {
     "app/curios.toml": `compiler = "${version}"\nname = "app"\n`,
     "app/exe.crs": `let main() -> /std/Io({}) =>
+    let name = /std/Proc/program()!;
     let args = /std/Proc/args()!;
-    let _ = /std/Try/run(/std/Io/write(/std/Proc/stdout, /std/Bytes/join(0x[124], args)))!;
+    let _ = /std/Try/run(/std/Io/write(/std/Proc/stdout, /std/Bytes/join(0x[124], [name, ..args])))!;
     /std/Io/pure(());
 main()
 `,

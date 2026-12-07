@@ -30,7 +30,7 @@ fn bundle() -> Result<Bundle, Stop> {
 }
 
 fn main() -> ExitCode {
-    // argv crosses to the guest via `/std/Proc/args` as the bytes the OS handed over, argv[0] being this executable; `env::args` would panic on an argument that is not UTF-8, which the row promises to carry.
+    // argv crosses to the guest as the bytes the OS handed over, argv[0], this executable, through `/std/Proc/program` and the rest through `/std/Proc/args`; `env::args` would panic on an argument that is not UTF-8, which the row promises to carry.
     let args = env::args_os().map(OsString::into_encoded_bytes).collect();
 
     let launch = || {

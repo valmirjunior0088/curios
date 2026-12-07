@@ -274,6 +274,30 @@ fn a_lookup_and_a_variable_are_refused_as_the_native_host_refuses_them() {
     assert_eq!(host.proc_env(Box::default()), None);
 }
 
+/// A scripted host that is told nothing runs its program under a name with no arguments; one told its arguments answers the first as the name and the rest after it; and one told an empty list has no name, and refuses the row as the native host does.
+#[test]
+fn the_arguments_follow_the_programs_name_and_a_host_with_no_name_refuses() {
+    let (untold, _io) = MockHost::builder().build();
+    let (told, _io) = MockHost::builder().args(["serve", "--port", ""]).build();
+    let (nameless, _io) = MockHost::builder().args(Vec::<&str>::new()).build();
+
+    assert_eq!(
+        untold.proc_args(),
+        Ok(CommandLine {
+            program: Box::from(*b"program"),
+            arguments: Vec::new(),
+        })
+    );
+    assert_eq!(
+        told.proc_args(),
+        Ok(CommandLine {
+            program: Box::from(*b"serve"),
+            arguments: vec![Box::from(*b"--port"), Box::default()],
+        })
+    );
+    assert!(nameless.proc_args().is_err());
+}
+
 /// Randomness answers a word and then another, and the same words in every run, so a program's draws under the scripted host repeat.
 #[test]
 fn randomness_answers_the_same_words_in_every_run() {

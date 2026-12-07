@@ -15,7 +15,7 @@ fn cut_after(passes: usize) -> Vec<&'static str> {
 /// How many counts of passes a sweep cuts after, from none: more than any action here takes to end by itself.
 const PASSES: usize = 16;
 
-/// A program racing `action`, a `Try(Io, Io/Error, {})` written over the names `imports` bring, against a branch that yields a pass for each argument after the program's name and then answers: it prints `ended` where the action answered first, and `cut` where it was dropped.
+/// A program racing `action`, a `Try(Io, Io/Error, {})` written over the names `imports` bring, against a branch that yields a pass for each of its arguments and then answers: it prints `ended` where the action answered first, and `cut` where it was dropped.
 fn raced(imports: &str, action: &str) -> String {
     fill!(
         r#"
@@ -33,7 +33,7 @@ fn raced(imports: &str, action: &str) -> String {
             let ended =
                 Io/select([
                     Io/bind(Try/run(action()), (_) => Io/pure(true)),
-                    Io/bind(cutter(List/length(arguments) - 1), (()) => Io/pure(false))])!;
+                    Io/bind(cutter(List/length(arguments)), (()) => Io/pure(false))])!;
             print(match ended | true => "ended" | false => "cut" end);
         program()
         "#,
@@ -136,7 +136,7 @@ fn a_connection_that_waits_at_each_step_is_closed() {
     );
 }
 
-/// A connection made in a scope that answers at once, beside a branch that yields a pass for each argument after the program's name and then answers, which drops the scope wherever it waits by then.
+/// A connection made in a scope that answers at once, beside a branch that yields a pass for each of its arguments and then answers, which drops the scope wherever it waits by then.
 const CONNECTION_CUT: &str = r#"
     use /std/{Nat, List, Try, Io, Proc}
     use /std/tcp/{Socket}
@@ -151,7 +151,7 @@ const CONNECTION_CUT: &str = r#"
         end;
     let program() -> Io({}) =>
         let arguments = Proc/args()!;
-        let () = Io/select([connected(), cutter(List/length(arguments) - 1)])!;
+        let () = Io/select([connected(), cutter(List/length(arguments))])!;
         /std/print("cut");
     program()
     "#;
@@ -226,7 +226,7 @@ fn served_connections_are_closed() {
     );
 }
 
-/// A server over `serve` whose handler waits an hour, beside a branch that yields a pass for each argument after the program's name and then answers, which drops the server wherever it waits by then.
+/// A server over `serve` whose handler waits an hour, beside a branch that yields a pass for each of its arguments and then answers, which drops the server wherever it waits by then.
 const SERVER_CUT: &str = r#"
     use /std/{Nat, List, Try, Io, Proc}
     use /std/tcp/{Listener, Socket}
@@ -242,7 +242,7 @@ const SERVER_CUT: &str = r#"
         end;
     let program() -> Io({}) =>
         let arguments = Proc/args()!;
-        let () = Io/select([served(), cutter(List/length(arguments) - 1)])!;
+        let () = Io/select([served(), cutter(List/length(arguments))])!;
         /std/print("cut");
     program()
     "#;

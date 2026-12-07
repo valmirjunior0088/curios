@@ -13,15 +13,14 @@ use {
 #[test]
 fn a_parameter_read_only_to_build_its_own_next_value_is_dead() {
     let source = r#"
-        use /std/{Nat, Bytes, List, Option, Proc}
+        use /std/{Nat, Bytes, Proc}
         let count(b: Bytes, k: Nat, @seen: Bytes) -> Nat =>
             match b
             | 0x[] => k
             | 0x[h, ..t] => count(t, k + 1, @0x[..seen, h])
             end;
         let entry() -> /std/Io({}) =>
-            let arguments = Proc/args()!;
-            let bytes = Option/unwrap_or(List/try_get(arguments, 0), 0x[]);
+            let bytes = Proc/program()!;
             /std/print(Nat/to_str(count(bytes, 0, @0x[])));
         entry()
         "#;
@@ -59,7 +58,9 @@ fn answers(source: &str, expected: [&str; 4]) {
         let code = curios_cranelift::compile(&bytes).expect("the module validates and compiles");
         let compiled = Compiled::of(code, foreigns.clone());
         for (n, expected) in [0, 1, 4, 8].into_iter().zip(expected) {
-            let (host, io) = MockHost::builder().args(vec!["argument"; n]).build();
+            let (host, io) = MockHost::builder()
+                .args(named(&vec!["argument"; n]))
+                .build();
             assert_eq!(compiled.run(host, ForeignBindings::empty()), Ok(0));
             assert_eq!(io.output(), expected.as_bytes(), "{n} host arguments");
             assert!(io.errors().is_empty());

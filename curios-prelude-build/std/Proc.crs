@@ -97,12 +97,18 @@ pub let run(
 pub let status(p: Proc) -> Try(Io, Io/Error, Exit) =>
     Try/scope((s) => Try/bind(Child/spawn(s, p), Child/wait));
 
---- The process's arguments.
-foreign proc_args() -> List(Bytes);
+--- The name the process was started under, and its arguments after it.
+foreign proc_args() -> {program: Bytes, arguments: List(Bytes)};
 
---- The arguments this process was started with, each as the bytes it arrived as.
+--- The arguments this process was started with, each as the bytes it arrived as. The name it was started under is none of them: `program` answers it.
 pub let args() -> Io(List(Bytes)) =>
-    proc_args();
+    let line = proc_args()!;
+    Io/pure(line.arguments);
+
+--- The name this process was started under, as the bytes it arrived as: what a shell wrote ahead of the arguments.
+pub let program() -> Io(Bytes) =>
+    let line = proc_args()!;
+    Io/pure(line.program);
 
 --- The environment variable of this name: `ok` beside its value, or another status where it has none.
 foreign proc_env(Bytes) -> {status: Nat, value: Bytes};

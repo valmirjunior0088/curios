@@ -1,6 +1,6 @@
 //! The semantic Rust types a host operation speaks in — the pure halves, free of any native-platform dependency, that the [`HostOps`](super::HostOps) trait's signatures reference and every host adapter shares.
 //!
-//! [`Termination`] is how a diverging row answers, and [`Failure`] how a fallible one says why it failed. The rest mirror guest-side notions: a [`Handle`] is a standard stream or a reference to what its host opened, a [`Mode`] its [`OpenModeCodes`] tag, and [`ClockReading`], [`TtySize`], [`FileStat`], [`ChildExit`] and [`ChildHandles`] the payloads whose several fields the guest projects by label. How each crosses the wire is its [`WireOperand`](super::WireOperand), [`WirePayload`](super::WirePayload) or [`WireReply`](super::WireReply) impl's to say; the native adapter's own concerns — mapping an `io::Error` to a `Failure`, a wait on the platform's descriptors — live with the adapter (`curios-native`), not here.
+//! [`Termination`] is how a diverging row answers, and [`Failure`] how a fallible one says why it failed. The rest mirror guest-side notions: a [`Handle`] is a standard stream or a reference to what its host opened, a [`Mode`] its [`OpenModeCodes`] tag, and [`ClockReading`], [`TtySize`], [`FileStat`], [`ChildExit`], [`ChildHandles`] and [`CommandLine`] the payloads whose several fields the guest projects by label. How each crosses the wire is its [`WireOperand`](super::WireOperand), [`WirePayload`](super::WirePayload) or [`WireReply`](super::WireReply) impl's to say; the native adapter's own concerns — mapping an `io::Error` to a `Failure`, a wait on the platform's descriptors — live with the adapter (`curios-native`), not here.
 
 use {
     crate::{
@@ -216,6 +216,13 @@ pub struct ChildHandles {
     pub stdin: Option<Handle>,
     pub stdout: Option<Handle>,
     pub stderr: Option<Handle>,
+}
+
+/// What `proc_args` answers: the name the program was started under, and the arguments after it, each the bytes it arrived as. The name is a field of its own and no member of the list, so a host with no name to give has no reply to give either.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandLine {
+    pub program: Box<[u8]>,
+    pub arguments: Vec<Box<[u8]>>,
 }
 
 /// The parity `serial_open` frames a character with, its tags `SerialParityCodes`'s.

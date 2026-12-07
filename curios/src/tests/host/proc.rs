@@ -12,13 +12,13 @@ use {
     std::num::NonZeroU32,
 };
 
+/// The arguments cross as a host-built `List(Bytes)` that starts after the program's name, so the first of them is the first word after it.
 #[test]
-fn args_indexes_the_argv_snapshot() {
-    // argv crosses as a host-built `List(Bytes)`; indexing it round-trips one entry.
+fn the_first_argument_is_the_word_after_the_programs_name() {
     let (system, io) = MockHost::builder().args(["prog", "hello", "world"]).build();
     run_text(r#"
 let entry() -> /std/Io({}) =>
-    let _ = /std/Try/run(std/Io/write(std/Proc/stdout, /std/Option/unwrap_or(/std/List/try_get(/std/Proc/args()!, 1), 0x[])))!;
+    let _ = /std/Try/run(std/Io/write(std/Proc/stdout, /std/Option/unwrap_or(/std/List/try_get(/std/Proc/args()!, 0), 0x[])))!;
     /std/Io/pure(());
 entry()
 "#,
@@ -29,12 +29,38 @@ entry()
     assert_eq!(io.output(), b"hello");
 }
 
+/// The program's name is answered apart from its arguments, as the bytes it arrived as, and is none of them.
+#[test]
+fn the_programs_name_is_answered_apart_from_its_arguments() {
+    let (system, io) = MockHost::builder().args(["prog", "hello"]).build();
+    run_text(
+        r#"
+        use /std/{Bytes, Io, List, Nat, Proc, Try, print}
+        let entry() -> Io({}) =>
+            let name = Proc/program()!;
+            let arguments = Proc/args()!;
+            let _ = Try/run(Io/write(Proc/stdout, name))!;
+            print(Nat/to_str(List/length(arguments)));
+        entry()
+        "#,
+        system,
+    )
+    .expect("expected result");
+
+    assert_eq!(io.output(), b"prog1");
+}
+
 /// A list of byte strings crosses each string whole: one that is empty, one that holds every byte there is, and one after them.
 #[test]
 fn args_answer_an_empty_argument_and_one_of_every_byte() {
     let every: Vec<u8> = (0..=u8::MAX).collect();
     let (system, io) = MockHost::builder()
-        .args([b"".as_slice(), every.as_slice(), b"end".as_slice()])
+        .args([
+            b"prog".as_slice(),
+            b"".as_slice(),
+            every.as_slice(),
+            b"end".as_slice(),
+        ])
         .build();
     run_text(
         r#"

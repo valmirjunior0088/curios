@@ -455,7 +455,7 @@ fn printer(root: &Path) -> std::path::PathBuf {
         r#"use /std/{List, print, print_err}
 let entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
-    match List/try_get(arguments, 1)
+    match List/try_get(arguments, 0)
     | some(_) =>
         let _ = print_err("written\n")!;
         print("after\n")

@@ -83,7 +83,7 @@ class Made {
  * - `bridge`: the bridge module's bytes, from `bridge_bytes`;
  * - `status`, `stdio`, `deadlock`: the wire code table, the numbers the standard streams are and the report of a program suspended on nothing, from the configuration curios-browser renders;
  * - `rows`: from that configuration too — the name the standard library declares each of the host's rows under, beside the host method that answers it;
- * - `args`: optional, the program's arguments, each a `Uint8Array`, its name first, which a page passes and the playground does not;
+ * - `args`: optional, the program's name and then its arguments, each a `Uint8Array`, which a page passes and the playground does not;
  * - `hooks`: optional `{ onStdout?, onStderr?, foreign? }` — `onStdout`/`onStderr` are streaming callbacks, each handed every write to its stream as a `Uint8Array` it owns, which the run then keeps no copy of; `foreign` implements `foreign` declarations, keyed by fully qualified name (e.g. `{ "/frobnicate": fn }`), each held to its row as `checked` states, and answers a row before the host does — at once, or later by a promise, the call suspending while it is pending and the signal the hook was handed aborted where the call is cancelled.
  *
  * Resolves to `{ stdout, stderr, exitCode, trap, returned }`: the output of each stream no hook took, accumulated, the code the program exited with (0 when `main` returns), the trap message if execution failed instead, and whether `main` returned, which an exit, `0` included, a deadlock and a trap do not — what a test program's runner reads a test's records by. What the entry yields is the unit every program yields, which is not read.
@@ -294,7 +294,7 @@ export async function run(config) {
     },
     // Sixty-four random bits: a `Nat`, so a `BigInt`.
     rand_word: () => crypto.getRandomValues(new BigUint64Array(1))[0],
-    // The arguments a page passes. The playground has none it could truthfully call a program's, so there the call is refused, as the row's reply lets a host, rather than answered with an empty list a program would read as a fact.
+    // The name a page runs its program under, and the arguments it passes after it. The playground has none it could truthfully call a program's, so there the call is refused, as the row's reply lets a host, rather than answered with a name and an empty list a program would read as facts; a list that holds no name is refused too.
     proc_args: () => {
       if (config.args === undefined) {
         throw new Error(
@@ -302,13 +302,19 @@ export async function run(config) {
         );
       }
 
-      const list = bridge.list_new(config.args.length);
+      const [program, ...passed] = config.args;
 
-      config.args.forEach((arg, i) => {
+      if (program === undefined) {
+        throw new Error("proc_args: the program was started under no name");
+      }
+
+      const list = bridge.list_new(passed.length);
+
+      passed.forEach((arg, i) => {
         bridge.list_set(list, i, encodeBytes(arg));
       });
 
-      return list;
+      return [encodeBytes(program), list];
     },
     proc_env: () => [status.NOT_FOUND, emptyBytes()],
     // The playground has no terminal to take, give back or measure, so every tty row is denied as `file_open` is.

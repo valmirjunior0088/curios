@@ -8,10 +8,10 @@
 
 use {
     super::{
-        ChildExit, ChildHandles, ClockReading, Failure, FileStat, Handle, Held, Mode, Refusal,
-        SerialFlow, SerialOp, SerialParity, StdioMode, Termination, TtySize, WireBool, WireByte,
-        WireBytes, WireFlt, WireHandle, WireInt, WireList, WireNat, WireOption, WireResults,
-        WireReturn, WireType, Wired,
+        ChildExit, ChildHandles, ClockReading, CommandLine, Failure, FileStat, Handle, Held, Mode,
+        Refusal, SerialFlow, SerialOp, SerialParity, StdioMode, Termination, TtySize, WireBool,
+        WireByte, WireBytes, WireFlt, WireHandle, WireInt, WireList, WireNat, WireOption,
+        WireResults, WireReturn, WireType, Wired,
     },
     crate::StatusCodes,
     std::{
@@ -421,6 +421,37 @@ impl WirePayload for ChildHandles {
             .map(|()| WireValue::Handle(None))
             .into_iter()
             .try_for_each(write)
+    }
+}
+
+/// The name crosses beside the list of the arguments, a slot of its own.
+impl WirePayload for CommandLine {
+    type Label = ();
+
+    fn slots() -> PayloadSlots<()> {
+        PayloadSlots::Fields(
+            ("program", <Box<[u8]>>::WIRE),
+            ("arguments", <Vec<Box<[u8]>>>::WIRE),
+            Vec::new(),
+        )
+    }
+
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        [
+            WireValue::Bytes(self.program),
+            WireValue::BytesList(self.arguments),
+        ]
+        .into_iter()
+        .try_for_each(write)
+    }
+
+    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        [
+            WireValue::Bytes(Box::default()),
+            WireValue::BytesList(Vec::new()),
+        ]
+        .into_iter()
+        .try_for_each(write)
     }
 }
 

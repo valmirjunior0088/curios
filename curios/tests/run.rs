@@ -22,8 +22,7 @@ let render(b: Bytes) -> Str => match Str/of_bytes(b)
     end;
 let entry() -> /std/Io({}) =>
     let args = /std/Proc/args()!;
-    let tail = match args | [] => [] | [_, ..rest] => rest end;
-    /std/print(Str/join("|", List/map(tail, render)));
+    /std/print(Str/join("|", List/map(args, render)));
 entry()
 "#;
 

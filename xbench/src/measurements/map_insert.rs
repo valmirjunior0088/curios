@@ -51,7 +51,7 @@ let walk(n: Nat, x: Nat, s: Nat) -> Nat =>
 
 let entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
-    let input = /std/List/try_get(arguments, 1);
+    let input = /std/List/try_get(arguments, 0);
     match input
     | some(bytes) =>
         match Str/of_bytes(bytes)
@@ -80,7 +80,7 @@ let walk(n: Nat, x: Nat, s: Nat) -> Nat =>
 
 let entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
-    let input = /std/List/try_get(arguments, 1);
+    let input = /std/List/try_get(arguments, 0);
     match input
     | some(bytes) =>
         match Str/of_bytes(bytes)
