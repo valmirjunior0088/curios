@@ -110,3 +110,45 @@ pub let rest() -> Parse(Str, Str) =>
             Result/success((
                 back(at, Str/At/finish(text(at))),
                 Str/after(text(at), position(at)))) };
+
+--- The next character as the decimal digit it writes; declines on any other, consuming nothing.
+pub let digit() -> Parse(Str, Nat) =>
+    Parse/label(
+        Parse/map(char_if(Char/is_ascii_digit), (c) => Char/to_nat(c) - '0'),
+        "expected digit");
+
+-- Exactly `count` decimal digits, read onto `acc`.
+let digits_onto(count: Nat, acc: Nat) -> Parse(Str, Nat) =>
+    match count
+    | 0 => Parse/pure(acc)
+    | pred + 1 =>
+        let d = digit()!;
+        digits_onto(pred, acc * 10 + d)
+    end;
+
+--- Exactly `count` decimal digits, as the number they write.
+pub let digits(count: Nat) -> Parse(Str, Nat) =>
+    digits_onto(count, 0);
+
+--- The next character as the hexadecimal digit it writes, in either case; declines on any other, consuming nothing.
+pub let hex_digit() -> Parse(Str, Nat) =>
+    let next = peek()!;
+    match Option/bind(next, Char/try_to_hex_digit)
+    | some(digit) =>
+        let _ = char()!;
+        Parse/pure(digit.value)
+    | none() => Parse/fail("expected hex digit")
+    end;
+
+-- Exactly `count` hexadecimal digits, read onto `acc`.
+let hex_digits_onto(count: Nat, acc: Nat) -> Parse(Str, Nat) =>
+    match count
+    | 0 => Parse/pure(acc)
+    | pred + 1 =>
+        let d = hex_digit()!;
+        hex_digits_onto(pred, acc * 0x10 + d)
+    end;
+
+--- Exactly `count` hexadecimal digits, in either case, as the number they write.
+pub let hex_digits(count: Nat) -> Parse(Str, Nat) =>
+    hex_digits_onto(count, 0);

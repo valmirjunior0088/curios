@@ -75,20 +75,6 @@ let number() -> Parse(Str, Json) =>
 let is_unescaped(c: Char) -> Bool =>
     match c | '"' | '\\' => false | _ => c >= ' ' end;
 
-let hex_digit() -> Parse(Str, Nat) =>
-    let c = Parse/str/char()!;
-    match Char/try_to_hex_digit(c)
-    | some(digit) => Parse/pure(digit.value)
-    | none() => Parse/fail("invalid hex digit")
-    end;
-
-let hex4() -> Parse(Str, Nat) =>
-    let a = hex_digit()!;
-    let b = hex_digit()!;
-    let c = hex_digit()!;
-    let d = hex_digit()!;
-    Parse/pure(a * 0x1000 + b * 0x100 + c * 0x10 + d);
-
 --- The character `code` is, declining a value that is no Unicode scalar.
 let scalar(code: Nat) -> Parse(Str, Str) =>
     match Char/try_of_nat(code)
@@ -97,13 +83,13 @@ let scalar(code: Nat) -> Parse(Str, Str) =>
     end;
 
 let unicode_escape() -> Parse(Str, Str) =>
-    let hi = hex4()!;
+    let hi = Parse/str/hex_digits(4)!;
     match hi >= 0xD800 && hi <= 0xDBFF
     | false => scalar(hi)
     | true =>
         let _ = Parse/label(Parse/str/expect('\\'), "expected low surrogate")!;
         let _ = Parse/label(Parse/str/expect('u'), "expected low surrogate")!;
-        let lo = hex4()!;
+        let lo = Parse/str/hex_digits(4)!;
         match lo >= 0xDC00 && lo <= 0xDFFF
         | true => scalar(0x10000 + (hi - 0xD800) * 0x400 + (lo - 0xDC00))
         | false => Parse/fail("invalid low surrogate")

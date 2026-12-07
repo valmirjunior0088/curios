@@ -1,26 +1,5 @@
 use /std/{Nat, Bool, Char, Str, Option, Parse}
 
-let hex_digit() -> Parse(Str, Nat) =>
-    let next = Parse/str/peek()!;
-    match next
-    | none() => Parse/fail("unterminated escape")
-    | some(c) =>
-        match Char/try_to_hex_digit(c)
-        | some(digit) =>
-            let _ = Parse/str/char()!;
-            Parse/pure(digit.value)
-        | none() => Parse/fail("invalid hex digit in escape")
-        end
-    end;
-
-let hex_digits(count: Nat, acc: Nat) -> Parse(Str, Nat) =>
-    match count
-    | 0 => Parse/pure(acc)
-    | pred + 1 =>
-        let v = hex_digit()!;
-        hex_digits(pred, acc * 0x10 + v)
-    end;
-
 --- The character `code` is, as the text it is, declining a value that is no Unicode scalar.
 let scalar(code: Nat) -> Parse(Str, Str) =>
     match Char/try_of_nat(code)
@@ -44,10 +23,10 @@ let escape() -> Parse(Str, Str) =>
         | '"' => Parse/pure("\"")
         | '\\' => Parse/pure("\\")
         | 'u' =>
-            let code = hex_digits(4, 0)!;
+            let code = Parse/str/hex_digits(4)!;
             scalar(code)
         | 'U' =>
-            let code = hex_digits(8, 0)!;
+            let code = Parse/str/hex_digits(8)!;
             scalar(code)
         | _ => Parse/fail("unknown escape")
         end
