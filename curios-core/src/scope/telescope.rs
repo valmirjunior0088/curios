@@ -2,8 +2,8 @@
 
 use {
     crate::{
-        Bound, Field, Free, Label, Mentions, MetavarId, One, Proj, Scope, Shaped, Subterm, Term,
-        Traverse, Visitor,
+        Bound, Field, Free, Label, Labelled, Mentions, MetavarId, One, Proj, Scope, Shaped,
+        Subterm, Term, Traverse, Visitor,
     },
     curios_common::Plicity,
     std::{collections::HashMap, fmt, hash::Hash, iter},
@@ -14,13 +14,13 @@ use {
 /// **A member's mark is its entry's.** How a member binds — plain, implicit or witness — is stated here and nowhere beside the telescope, so no walk can pair a member with another's mark. The mark is part of the telescope's identity, compared and hashed with the entry's type: two function types differing in a mark alone are two types. A tuple type and an index telescope are built all-plain ([`Telescope::build`]), since their members are always written.
 ///
 /// **A telescope states its width.** Each `Cons` carries how many entries the telescope it heads holds ([`Width`]), stated as it is built out of the width of the telescope it holds, so [`Telescope::len`] reads it, and no telescope states a width its spine does not have: a `Cons` is built here alone ([`Telescope::cons`]), and a reader elsewhere passes over the count. It stands on the telescope and not on the formers that hold one, so every reader of a width reads it, and no sequence's length is stated beside the sequence.
-#[curios_archive::archived(recursive)]
-pub enum Telescope<B, T = Term> {
+#[curios_archive::archived(recursive(T::Place))]
+pub enum Telescope<B, T: Shaped = Term> {
     Done(Box<B>),
     Cons(
         Plicity,
         T,
-        #[archived_omit_bounds] Scope<One, Telescope<B, T>>,
+        #[archived_omit_bounds] Scope<One, Telescope<B, T>, T::Place>,
         Width,
     ),
 }
@@ -32,10 +32,11 @@ pub struct Width(u32);
 
 impl<T: Shaped, B: Bound<T>> Telescope<B, T> {
     /// Build an all-plain telescope from `(binder, type)` entries in written order: [`Telescope::build_marked`] with every member explicit, which is what a tuple type, an index telescope and a function over written arguments alone are.
-    pub fn build<I, E>(entries: I, body: B) -> Self
+    pub fn build<I, E, N>(entries: I, body: B) -> Self
     where
-        I: IntoIterator<Item = (Free, E)>,
+        I: IntoIterator<Item = (N, E)>,
         E: Into<T>,
+        N: Labelled<T::Place>,
     {
         Self::build_marked(
             entries
@@ -48,19 +49,20 @@ impl<T: Shaped, B: Bound<T>> Telescope<B, T> {
     /// Build a telescope from `(mark, binder, type)` entries in written order — written order mirrors telescope order — closing each entry once over the binders before it and the payload over all of them.
     ///
     /// This is the telescope a right fold reaches by closing each entry's scope over everything after it, reached in one walk per entry. The fold closes everything after an entry at every entry, so it walks the tail once per binder: quadratic in a telescope's length, and cubic in the elaborator's, whose entry types carry metavariable spines as long as the binders before them.
-    pub fn build_marked<I, E>(entries: I, body: B) -> Self
+    pub fn build_marked<I, E, N>(entries: I, body: B) -> Self
     where
-        I: IntoIterator<Item = (Plicity, Free, E)>,
+        I: IntoIterator<Item = (Plicity, N, E)>,
         E: Into<T>,
+        N: Labelled<T::Place>,
     {
         let entries = entries
             .into_iter()
             .map(|(mark, binder, ty)| (mark, binder, ty.into()))
-            .collect::<Vec<(Plicity, Free, T)>>();
+            .collect::<Vec<(Plicity, N, T)>>();
         // Each entry closes over the binders before it, a prefix of one list, so a name's places in it are looked up once for all of them where a capture would search each prefix at each occurrence. Beneath `count` one-binder scopes the nearest binder is index 0, so a name stands for the last of its places before the entry, at that many binders from it.
         let mut places = HashMap::<Free, Vec<usize>>::new();
         for (place, (_, binder, _)) in entries.iter().enumerate() {
-            places.entry(*binder).or_default().push(place);
+            places.entry(binder.local()).or_default().push(place);
         }
         let place = |count: usize| {
             let places = &places;
@@ -73,7 +75,7 @@ impl<T: Shaped, B: Bound<T>> Telescope<B, T> {
         let mut oldest = vec![u64::MAX];
         for (_, binder, _) in &entries {
             let before = *oldest.last().expect("seeded with the oldest of no binder");
-            oldest.push(before.min(binder.index()));
+            oldest.push(before.min(binder.local().index()));
         }
         let closed =
             |value: &T, count: usize| T::captured(value, count, oldest[count], place(count));
@@ -96,7 +98,7 @@ impl<T: Shaped, B: Bound<T>> Telescope<B, T> {
                 ty,
                 Scope {
                     arity: One,
-                    labels: Some(vec![Label::of(*binder)]),
+                    labels: Some(vec![Label::of(binder)]),
                     body: Box::new(telescope),
                 },
             );
@@ -187,13 +189,13 @@ impl<T: Shaped, B: Bound<T>> Telescope<B, T> {
     }
 }
 
-impl<B, T> Telescope<B, T> {
+impl<B, T: Shaped> Telescope<B, T> {
     pub fn done(body: B) -> Self {
         Telescope::Done(body.into())
     }
 
     /// The entry `type_` under `mark` ahead of `rest`, counting one more entry than `rest` holds.
-    pub fn cons(mark: Plicity, type_: T, rest: Scope<One, Telescope<B, T>>) -> Self {
+    pub fn cons(mark: Plicity, type_: T, rest: Scope<One, Telescope<B, T>, T::Place>) -> Self {
         let width = u32::try_from(rest.body.len() + 1).expect("telescope width exhausted");
         Telescope::Cons(mark, type_, rest, Width(width))
     }
@@ -561,16 +563,11 @@ impl<'a, T: Shaped, B: Bound<T>> Cursor<'a, B, T> {
     }
 
     /// What the scope remembers of the binder at this position, for a caller that renders it; `None` at the end, or for a scope built without labels.
-    pub fn label(&self) -> Option<&'a Label> {
+    pub fn label(&self) -> Option<&'a Label<T::Place>> {
         match self.at {
             Telescope::Cons(_, _, rest, ..) => rest.label(0),
             Telescope::Done(_) => None,
         }
-    }
-
-    /// Where the binder at this position sits among its declaration's written binders, when the lowering wrote it — see [`Scope::written`].
-    pub fn written(&self) -> Option<u32> {
-        self.label()?.written()
     }
 
     /// Whether the binder at this position binds a proof — see [`Scope::binds_proof`]; `false` once every entry is passed.
@@ -635,13 +632,13 @@ pub struct Entry<'c, 'a, B: Bound<T>, T: Shaped = Term> {
 
 /// What follows an entry beneath its binder, as the entry's cursor holds it: opened where it is asked for, since opening it costs the remainder's whole size.
 pub struct Link<'c, 'a, B: Bound<T>, T: Shaped = Term> {
-    link: &'a Scope<One, Telescope<B, T>>,
+    link: &'a Scope<One, Telescope<B, T>, T::Place>,
     args: &'c [T],
 }
 
 impl<T: Shaped, B: Bound<T>> Link<'_, '_, B, T> {
     /// The link opened at every argument its cursor was given so far: what a reader takes where a later domain's shape depends on an earlier argument.
-    pub fn opened(&self) -> Scope<One, Telescope<B, T>> {
+    pub fn opened(&self) -> Scope<One, Telescope<B, T>, T::Place> {
         opened_at(self.args, self.link)
     }
 }
@@ -651,7 +648,7 @@ pub trait Advance<T: Shaped = Term> {
     fn hint(&self) -> Option<&str>;
 
     /// What the scope remembers of the binder about to be stepped past — its hint, and where its declaration wrote it — or `None` for a scope built without labels.
-    fn label(&self) -> Option<&Label>;
+    fn label(&self) -> Option<&Label<T::Place>>;
 
     /// Step past the current binder, opening it at `arg`.
     fn advance(&mut self, arg: T);
@@ -664,7 +661,7 @@ pub trait Advance<T: Shaped = Term> {
     }
 
     /// [`Advance::advance_fresh`] handing `fresh` the binder's label whole, so a binder opened from a written one is minted from its hint and its place together, and never from one without the other.
-    fn advance_labelled(&mut self, fresh: impl FnOnce(Option<&Label>) -> Free) -> Free {
+    fn advance_labelled(&mut self, fresh: impl FnOnce(Option<&Label<T::Place>>) -> Free) -> Free {
         let binder = fresh(self.label());
         self.advance(T::binder(&binder));
         binder
@@ -679,7 +676,7 @@ impl<T: Shaped, B: Bound<T>> Advance<T> for Cursor<'_, B, T> {
         }
     }
 
-    fn label(&self) -> Option<&Label> {
+    fn label(&self) -> Option<&Label<T::Place>> {
         Cursor::label(self)
     }
 
@@ -695,7 +692,7 @@ pub struct Lockstep<'a, B: Bound<T>, T: Shaped = Term> {
 }
 
 /// Where a [`Lockstep`] stands: at a pair of entries, past both telescopes with their payloads, or at a length mismatch.
-pub enum Step<'a, B, T = Term> {
+pub enum Step<'a, B, T: Shaped = Term> {
     Entries {
         hint: Option<&'a str>,
         left: T,
@@ -741,7 +738,7 @@ impl<T: Shaped, B: Bound<T>> Advance<T> for Lockstep<'_, B, T> {
         Advance::hint(&self.left)
     }
 
-    fn label(&self) -> Option<&Label> {
+    fn label(&self) -> Option<&Label<T::Place>> {
         Advance::label(&self.left)
     }
 
@@ -758,7 +755,7 @@ impl<B: Bound> Telescope<B> {
     }
 }
 
-impl<B: fmt::Debug, T: fmt::Debug> fmt::Debug for Telescope<B, T> {
+impl<B: fmt::Debug, T: Shaped + fmt::Debug> fmt::Debug for Telescope<B, T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Telescope::Done(body) => f.debug_tuple("Done").field(body).finish(),
@@ -772,7 +769,7 @@ impl<B: fmt::Debug, T: fmt::Debug> fmt::Debug for Telescope<B, T> {
     }
 }
 
-impl<B: Clone, T: Clone> Clone for Telescope<B, T> {
+impl<B: Clone, T: Shaped + Clone> Clone for Telescope<B, T> {
     fn clone(&self) -> Self {
         match self {
             Telescope::Done(body) => Telescope::Done(body.clone()),
@@ -783,7 +780,7 @@ impl<B: Clone, T: Clone> Clone for Telescope<B, T> {
     }
 }
 
-impl<B: PartialEq, T: PartialEq> PartialEq for Telescope<B, T> {
+impl<B: PartialEq, T: Shaped + PartialEq> PartialEq for Telescope<B, T> {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Telescope::Done(a), Telescope::Done(b)) => a == b,
@@ -795,9 +792,9 @@ impl<B: PartialEq, T: PartialEq> PartialEq for Telescope<B, T> {
     }
 }
 
-impl<B: Eq, T: Eq> Eq for Telescope<B, T> {}
+impl<B: Eq, T: Shaped + Eq> Eq for Telescope<B, T> {}
 
-impl<B: Hash, T: Hash> Hash for Telescope<B, T> {
+impl<B: Hash, T: Shaped + Hash> Hash for Telescope<B, T> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         match self {
             Telescope::Done(body) => {
@@ -827,8 +824,13 @@ impl<T: Shaped, U: Shaped, B: Traverse<T, U>> Traverse<T, U> for Telescope<B, T>
         let body = loop {
             match current {
                 Telescope::Cons(mark, ty, rest, ..) => {
-                    entries.push((*mark, visit.term(ty), rest.labels.clone(), rest.arity()));
                     visit.cross(&rest.labels);
+                    entries.push((
+                        *mark,
+                        visit.term(ty),
+                        visit.labels(&rest.labels),
+                        rest.arity(),
+                    ));
                     visit.enter_scope(rest.arity());
                     current = rest.body();
                 }

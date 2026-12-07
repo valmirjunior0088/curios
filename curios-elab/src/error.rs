@@ -2270,7 +2270,11 @@ impl Error {
     }
 
     /// The top-level group `members`, typed `types`, falling into `parts`: each part the positions of its members among `members`, in the order they are written. A member is named as a cycle's is.
-    pub fn group_apart<T>(members: &[Definition<T>], types: &[Term], parts: &[Vec<usize>]) -> Self {
+    pub fn group_apart<T: Shaped>(
+        members: &[Definition<T>],
+        types: &[Term],
+        parts: &[Vec<usize>],
+    ) -> Self {
         Self::GroupApart {
             parts: parts
                 .iter()

@@ -131,7 +131,7 @@ impl From<ConceptField> for Method {
 /// A form only lowering writes, which elaboration consumes: born in `into_core`, eliminated by `elaborate`, and no node of Core's term, so no stage after elaboration is handed one. A metavariable is none of them: conversion parks on one and zonk consumes it, so it is Core's node, elaboration's own.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub enum Transient<T = Lowered> {
+pub enum Transient<T: Shaped = Lowered> {
     /// An unresolved infix operator application; consumed by `elaborate_infix`.
     Infix(LoweredInfix<T>),
     /// A polymorphic numeric literal; consumed by `elaborate_num_lit`.

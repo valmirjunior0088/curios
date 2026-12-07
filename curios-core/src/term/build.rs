@@ -3,10 +3,10 @@
 use {
     crate::{
         Apply, Argument, Atom, Carrier, Cases, Field, Foreign, Free, Func, FuncType, Global,
-        InductArm, InductType, Instance, Intrinsic, Keyed, Keys, Let, LetBinding, Level, Many,
-        Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, One, Proj, Quality, Rec, RecGroup,
-        Scope, Shaped, Sort, Struct, StructType, Subterm, Telescope, Tuple, TupleType, Universes,
-        Var, Variant,
+        InductArm, InductType, Instance, Intrinsic, Keyed, Keys, Labelled, Let, LetBinding, Level,
+        Many, Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, One, Proj, Quality, Rec,
+        RecGroup, Scope, Shaped, Sort, Struct, StructType, Subterm, Telescope, Tuple, TupleType,
+        Universes, Var, Variant,
     },
     curios_abi::ForeignFunction,
     curios_common::Plicity,
@@ -104,9 +104,10 @@ pub trait Build: Shaped + From<Subterm<Self>> {
         }))
     }
 
-    fn func_type<I, T, O>(params: I, output: O) -> Self
+    fn func_type<I, N, T, O>(params: I, output: O) -> Self
     where
-        I: IntoIterator<Item = (Free, T)>,
+        I: IntoIterator<Item = (N, T)>,
+        N: Labelled<Self::Place>,
         T: Into<Self>,
         O: Into<Self>,
     {
@@ -119,9 +120,10 @@ pub trait Build: Shaped + From<Subterm<Self>> {
     }
 
     /// Build a Π-type from `(plicity, label, type)` binders, each entry of its telescope under its mark. The all-explicit shorthand is the crate-internal `func_type`.
-    fn func_type_marked<I, T, O>(params: I, output: O) -> Self
+    fn func_type_marked<I, N, T, O>(params: I, output: O) -> Self
     where
-        I: IntoIterator<Item = (Plicity, Free, T)>,
+        I: IntoIterator<Item = (Plicity, N, T)>,
+        N: Labelled<Self::Place>,
         T: Into<Self>,
         O: Into<Self>,
     {
@@ -131,9 +133,10 @@ pub trait Build: Shaped + From<Subterm<Self>> {
     }
 
     /// Build an all-explicit function literal from `(label, annotation)` parameters, closing the body over the labels via a [`Telescope`]. Every binder is stamped [`Plicity::Explicit`] — use [`Self::func_marked`] for a function containing hidden binders. There is deliberately no unmarked "trust me" constructor for a hidden-binder function.
-    fn func<I, T, B>(params: I, body: B) -> Self
+    fn func<I, N, T, B>(params: I, body: B) -> Self
     where
-        I: IntoIterator<Item = (Free, T)>,
+        I: IntoIterator<Item = (N, T)>,
+        N: Labelled<Self::Place>,
         T: Into<Self>,
         B: Into<Self>,
     {
@@ -146,9 +149,10 @@ pub trait Build: Shaped + From<Subterm<Self>> {
     }
 
     /// Build a function literal from `(plicity, label, annotation)` binders, each entry of its telescope under its mark. The all-explicit shorthand is [`Self::func`].
-    fn func_marked<I, T, B>(params: I, body: B) -> Self
+    fn func_marked<I, N, T, B>(params: I, body: B) -> Self
     where
-        I: IntoIterator<Item = (Plicity, Free, T)>,
+        I: IntoIterator<Item = (Plicity, N, T)>,
+        N: Labelled<Self::Place>,
         T: Into<Self>,
         B: Into<Self>,
     {
@@ -196,9 +200,10 @@ pub trait Build: Shaped + From<Subterm<Self>> {
     }
 
     /// Build a dependent tuple (Σ) type from `(label, type)` fields: each field's type is closed over the labels before it — written order mirrors telescope order.
-    fn tuple_type<I, T>(fields: I) -> Self
+    fn tuple_type<I, N, T>(fields: I) -> Self
     where
-        I: IntoIterator<Item = (Free, T)>,
+        I: IntoIterator<Item = (N, T)>,
+        N: Labelled<Self::Place>,
         T: Into<Self>,
     {
         let telescope = Telescope::build(fields, ());
@@ -476,8 +481,9 @@ pub trait Build: Shaped + From<Subterm<Self>> {
     /// Prepend a single non-recursive binding `binder = body : type_` in front of `tail`. `body` is deliberately *not* closed over `binder` — a `let` is non-recursive; use [`Self::rec`] for self-reference.
     ///
     /// When `tail` is itself a [`Let`] block, the binding is *merged* into it so a run of `let`s becomes one flat block, not a nest: `binder` becomes the block's new outermost binding, every existing binding and the tail step over one more binder (`capture`/reclose shift them by one), and free occurrences of `binder` in them bind to it. Building a block bottom-up — as `into_core` and the elaborator's rebuild both do — therefore yields a single `Let`, and the flatness is what bounds every later walk over it. A `tail` that is not a `Let` (a `!`-bind's `Apply`, a `rec`, a base term) starts a fresh one-binding block, so effect boundaries segment naturally.
-    fn let_<T, B, U>(binder: &Free, type_: T, body: B, tail: U) -> Self
+    fn let_<N, T, B, U>(binder: &N, type_: T, body: B, tail: U) -> Self
     where
+        N: Labelled<Self::Place>,
         T: Into<Self>,
         B: Into<Self>,
         U: Into<Self>,
@@ -485,6 +491,7 @@ pub trait Build: Shaped + From<Subterm<Self>> {
         let type_ = type_.into();
         let body = body.into();
         let tail = tail.into();
+        let local = binder.local();
 
         match tail.shape() {
             Some(Subterm::Let(block)) => {
@@ -495,8 +502,8 @@ pub trait Build: Shaped + From<Subterm<Self>> {
                 for binding in bindings {
                     let (binding_type, binding_value) = binding.into_parts();
                     merged.push(LetBinding::new(
-                        binding_type.capture(&[binder]),
-                        binding_value.capture(&[binder]),
+                        binding_type.capture(&[&local]),
+                        binding_value.capture(&[&local]),
                     ));
                 }
 
@@ -513,7 +520,7 @@ pub trait Build: Shaped + From<Subterm<Self>> {
     /// Build one flat [`Let`] block from `(binder, type, value)` items in binding order: each binding closed over the binders before it, the tail over all of them, and a `Let` tail merged in after them. The block [`Self::let_`] reaches merging the items one at a time from the last — reached in one walk per term.
     ///
     /// Merging a binding re-closes every binding after it, so building `k` of them one at a time walks the block `k` times over: quadratic in bindings whose terms are small, and cubic in the elaborator's rebuild, where each binding's type carries metavariable spines as long as the binders before it.
-    fn let_block(items: Vec<(Free, Self, Self)>, tail: Self) -> Self {
+    fn let_block<N: Labelled<Self::Place>>(items: Vec<(N, Self, Self)>, tail: Self) -> Self {
         if items.is_empty() {
             return tail;
         }
@@ -526,7 +533,7 @@ pub trait Build: Shaped + From<Subterm<Self>> {
         // A binding's index `p` names the `p`-th binder of the block, outermost first, which is the order `capture` numbers a list in. Each binding is closed over a prefix of one list, so a name's place in it is looked up once for all of them: searched per prefix and occurrence, a block would cost its length times its occurrences.
         let mut places = HashMap::new();
         for (place, binder) in binders.iter().enumerate() {
-            places.entry(**binder).or_insert(place);
+            places.entry(binder.local()).or_insert(place);
         }
         let closed = |term: &Self, count: usize, oldest: u64| {
             Self::captured(term, count, oldest, |name| {
@@ -540,7 +547,7 @@ pub trait Build: Shaped + From<Subterm<Self>> {
                 0 => LetBinding::new(type_.clone(), value.clone()),
                 _ => LetBinding::new(closed(type_, index, oldest), closed(value, index, oldest)),
             });
-            oldest = oldest.min(binder.index());
+            oldest = oldest.min(binder.local().index());
         }
 
         // The tail keeps where it was written, as in [`Self::let_`].
@@ -564,9 +571,10 @@ pub trait Build: Shaped + From<Subterm<Self>> {
     }
 
     /// Build a [`Rec`] block from `(label, type, value)` items: every type, every value, and the tail are closed over the full label list, so the items may reference one another (and themselves) by name.
-    fn rec<I, T, U, V>(items: I, tail: V) -> Self
+    fn rec<I, N, T, U, V>(items: I, tail: V) -> Self
     where
-        I: IntoIterator<Item = (Free, T, U)>,
+        I: IntoIterator<Item = (N, T, U)>,
+        N: Labelled<Self::Place> + Clone,
         T: Into<Self>,
         U: Into<Self>,
         V: Into<Self>,

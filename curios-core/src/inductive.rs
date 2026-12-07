@@ -1,7 +1,7 @@
 use {
     super::{
-        Atom, Bound, Entry, Free, Many, Polarity, Quality, Scope, Shaped, Telescope, Term,
-        Traverse, UniverseContext, UniverseError, Universes, Variance, Visitor,
+        Atom, Bound, Entry, Free, Label, Labelled, Many, Polarity, Quality, Scope, Shaped,
+        Telescope, Term, Traverse, UniverseContext, UniverseError, Universes, Variance, Visitor,
         instantiate_qualities, instantiate_universes,
     },
     crate::{Build, Sharing},
@@ -16,21 +16,21 @@ use {
 /// Erasure is sort-driven: `erase` drops a payload field whose type is a proof or a type, by its own reading of the signature. Each payload binder states besides whether it binds a proof ([`Scope::binds_proof`](crate::Scope::binds_proof)), said when the declaration is published: an arm binds under it and the closed machine reads it, and it decides no layout.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
-pub struct InductParam<T = Term> {
+pub struct InductParam<T: Shaped = Term> {
     /// Each payload binder under its mark — the value constructor's calling convention past the family's parameters — ending in the case's index targets, under the family's parameters.
-    payload: Scope<Many, Telescope<Vec<T>, T>>,
+    payload: Scope<Many, Telescope<Vec<T>, T>, T::Place>,
 }
 
 impl<T: Shaped> InductParam<T> {
     /// The case whose payload is `payload`, in which `params` stand for the family's parameters.
-    pub fn over(params: &[&Free], payload: Telescope<Vec<T>, T>) -> Self {
+    pub fn over<N: Labelled<T::Place>>(params: &[&N], payload: Telescope<Vec<T>, T>) -> Self {
         Self {
             payload: Scope::close(Many(params.len()), params, payload),
         }
     }
 
     /// The payload, under the family's parameters.
-    pub fn payload(&self) -> &Scope<Many, Telescope<Vec<T>, T>> {
+    pub fn payload(&self) -> &Scope<Many, Telescope<Vec<T>, T>, T::Place> {
         &self.payload
     }
 
@@ -46,7 +46,9 @@ impl<T: Shaped> InductParam<T> {
     /// Where `rewrite` hands back a payload under another count of parameters.
     pub fn rewritten(
         &self,
-        rewrite: impl FnOnce(&Scope<Many, Telescope<Vec<T>, T>>) -> Scope<Many, Telescope<Vec<T>, T>>,
+        rewrite: impl FnOnce(
+            &Scope<Many, Telescope<Vec<T>, T>, T::Place>,
+        ) -> Scope<Many, Telescope<Vec<T>, T>, T::Place>,
     ) -> Self {
         let payload = rewrite(&self.payload);
         assert_eq!(
@@ -62,8 +64,8 @@ impl<T: Shaped> InductParam<T> {
     pub fn try_rewritten<E>(
         &self,
         rewrite: impl FnOnce(
-            &Scope<Many, Telescope<Vec<T>, T>>,
-        ) -> Result<Scope<Many, Telescope<Vec<T>, T>>, E>,
+            &Scope<Many, Telescope<Vec<T>, T>, T::Place>,
+        ) -> Result<Scope<Many, Telescope<Vec<T>, T>, T::Place>, E>,
     ) -> Result<Self, E> {
         let payload = rewrite(&self.payload)?;
         assert_eq!(
@@ -113,7 +115,7 @@ impl<T: Shaped> InductParam<T> {
 /// The positions are found where the cases are made, and the first time a tag is looked up in cases restored from an archive, and never stored, being read off the cases: a scan for a tag would make every construction and every reader of one case pay the family's width. Nothing reorders or renames a case once the sequence is made, so the positions found stand; equality, and the debug form, are the cases'.
 #[derive(Clone)]
 #[curios_archive::archived]
-pub struct Constructors<T = Term> {
+pub struct Constructors<T: Shaped = Term> {
     cases: Vec<(Atom, InductParam<T>)>,
     #[archived_skip]
     positions: OnceLock<HashMap<Atom, usize>>,
@@ -185,7 +187,7 @@ impl<T: Shaped> Constructors<T> {
     }
 }
 
-impl<T> Deref for Constructors<T> {
+impl<T: Shaped> Deref for Constructors<T> {
     type Target = [(Atom, InductParam<T>)];
 
     fn deref(&self) -> &Self::Target {
@@ -193,7 +195,7 @@ impl<T> Deref for Constructors<T> {
     }
 }
 
-impl<'c, T> IntoIterator for &'c Constructors<T> {
+impl<'c, T: Shaped> IntoIterator for &'c Constructors<T> {
     type Item = &'c (Atom, InductParam<T>);
     type IntoIter = std::slice::Iter<'c, (Atom, InductParam<T>)>;
 
@@ -202,7 +204,7 @@ impl<'c, T> IntoIterator for &'c Constructors<T> {
     }
 }
 
-impl<T> IntoIterator for Constructors<T> {
+impl<T: Shaped> IntoIterator for Constructors<T> {
     type Item = (Atom, InductParam<T>);
     type IntoIter = std::vec::IntoIter<(Atom, InductParam<T>)>;
 
@@ -211,7 +213,7 @@ impl<T> IntoIterator for Constructors<T> {
     }
 }
 
-impl<T> Default for Constructors<T> {
+impl<T: Shaped> Default for Constructors<T> {
     fn default() -> Self {
         Self {
             cases: Vec::new(),
@@ -220,15 +222,15 @@ impl<T> Default for Constructors<T> {
     }
 }
 
-impl<T: PartialEq> PartialEq for Constructors<T> {
+impl<T: Shaped + PartialEq> PartialEq for Constructors<T> {
     fn eq(&self, other: &Self) -> bool {
         self.cases == other.cases
     }
 }
 
-impl<T: Eq> Eq for Constructors<T> {}
+impl<T: Shaped + Eq> Eq for Constructors<T> {}
 
-impl<T: fmt::Debug> fmt::Debug for Constructors<T> {
+impl<T: Shaped + fmt::Debug> fmt::Debug for Constructors<T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.cases.fmt(formatter)
     }
@@ -239,7 +241,7 @@ impl<T: fmt::Debug> fmt::Debug for Constructors<T> {
 /// The elaborator consults this when checking an inductive match: each arm's binders are typed directly from the matching constructor's telescope (instantiated at the scrutinee type's parameters), and the arm's binder count is arity-checked against that telescope statically. `erase` consults it again to type constructor payloads and order runtime tags.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
-pub struct InductDecl<T = Term> {
+pub struct InductDecl<T: Shaped = Term> {
     universe_context: UniverseContext,
     /// The declaration's parameters, terminating in its index telescope: `induct Vec(T : Type) : (n : Nat)` is `(T : Type)` ending in `(n : Nat)` ending in `()`. Each parameter stands under the mark it binds as at the type constructor — the marks the former's own function type carries, stated here for the elaborator, which opens the parameters over the indices and the signatures — and every index is plain. A value constructor takes the parameters hidden ([`Self::parameter_marks`]) and each payload under its case's own mark ([`InductParam`]).
     ///
@@ -439,22 +441,22 @@ impl<T: Build> InductDecl<T> {
         let (params, _) = opened(&self.arity, 0);
         let variables = params
             .iter()
-            .map(|(_, binder, _, _)| T::free_var(binder))
+            .map(|param| T::free_var(&param.binder.0))
             .collect::<Vec<_>>();
         let (payload, targets) = opened(&case.open(&variables), params.len() as u64);
         let proofs = params
             .iter()
             .chain(&payload)
-            .map(|(_, _, _, proof)| *proof)
+            .map(|entry| entry.proof)
             .collect::<Vec<_>>();
         let entries = params
             .into_iter()
             .zip(self.parameter_marks())
-            .map(|((_, binder, domain, _), mark)| (mark, binder, domain))
+            .map(|(param, mark)| (mark, param.binder, param.domain))
             .chain(
                 payload
                     .into_iter()
-                    .map(|(mark, binder, domain, _)| (mark, binder, domain)),
+                    .map(|entry| (entry.mark, entry.binder, entry.domain)),
             );
 
         Telescope::build_marked(entries, targets).with_proofs(&proofs)
@@ -625,11 +627,19 @@ impl<'d> InductInstance<'d> {
     }
 }
 
-/// `telescope`'s entries opened at locals numbered from `from`, each keeping its hint and its written place, beside its mark and whether it binds a proof, and what the entries end in.
+/// One entry of a telescope [`opened`] at a local: the local, keeping the entry's hint, with the place its term keeps of the binder, beside the entry's mark, its type and whether it binds a proof.
+struct OpenedEntry<T: Shaped> {
+    mark: Plicity,
+    binder: (Free, T::Place),
+    domain: T,
+    proof: bool,
+}
+
+/// `telescope`'s entries opened at locals numbered from `from`, and what the entries end in.
 fn opened<T: Build, B: Bound<T>>(
     telescope: &Telescope<B, T>,
     from: u64,
-) -> (Vec<(Plicity, Free, T, bool)>, B) {
+) -> (Vec<OpenedEntry<T>>, B) {
     let mut entries = Vec::new();
     let mut cursor = telescope.cursor();
     while let Some(Entry {
@@ -637,13 +647,16 @@ fn opened<T: Build, B: Bound<T>>(
     }) = cursor.entry()
     {
         let index = from + entries.len() as u64;
-        let binder = match cursor.written() {
-            Some(written) => Free::local_written(index, hint, written),
-            None => Free::local(index, hint),
-        };
+        let binder = Free::local(index, hint);
+        let place = cursor.label().map(Label::place).unwrap_or_default();
         let proof = cursor.binds_proof();
         cursor.advance(T::free_var(&binder));
-        entries.push((mark, binder, domain, proof));
+        entries.push(OpenedEntry {
+            mark,
+            binder: (binder, place),
+            domain,
+            proof,
+        });
     }
     let body = cursor
         .body()

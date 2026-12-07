@@ -4,9 +4,9 @@
 
 use {
     crate::{
-        ArgumentSite, Atom, Bound, Build, CalleeId, Free, Global, Intrinsic, Label, Level, Many,
-        Mentions, MetavarSpine, Nat, One, Quality, Scope, Shaped, Subterm, Telescope, Term,
-        Traverse, Two, Universes, Visitor,
+        ArgumentSite, Atom, Bound, Build, CalleeId, Free, Global, Intrinsic, Label, Labelled,
+        Level, Many, Mentions, MetavarSpine, Nat, One, Quality, Scope, Shaped, Subterm, Telescope,
+        Term, Traverse, Two, Universes, Visitor,
     },
     curios_abi::ForeignFunction,
     curios_common::{Mint, Plicity, Symbol},
@@ -23,7 +23,7 @@ use {
 /// A function type is its telescope: each parameter a type under its mark, the payload the result. The marks are the telescope's own ([`Telescope`]), so they are part of the type's identity with nothing beside it to keep in step. Erasure is sort-driven (a proof or a type erases), so a function type carries no runtime-multiplicity marks of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct FuncType<T = Term> {
+pub struct FuncType<T: Shaped = Term> {
     pub telescope: Telescope<T, T>,
 }
 
@@ -46,7 +46,7 @@ impl<T: Shaped> FuncType<T> {
 /// Erasure ignores the marks; its keep/drop decisions come from the checked function type and sort information.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Func<T = Term> {
+pub struct Func<T: Shaped = Term> {
     pub telescope: Telescope<T, T>,
 }
 
@@ -96,17 +96,17 @@ impl<T: Shaped> Apply<T> {
 /// Unlike binder hints elsewhere, field labels are the target of `.label` resolution during elaboration, so they are part of the type's identity: `Eq`/`Hash` reassert them on top of the label-blind [`Telescope`] identity. Otherwise the reduction memo could hand elaboration a twin type whose labels differ, and a well-typed projection would fail to resolve.
 #[derive(Debug, Clone, Eq)]
 #[curios_archive::archived]
-pub struct TupleType<T = Term> {
+pub struct TupleType<T: Shaped = Term> {
     pub telescope: Telescope<(), T>,
 }
 
-impl<T: PartialEq> PartialEq for TupleType<T> {
+impl<T: Shaped + PartialEq> PartialEq for TupleType<T> {
     fn eq(&self, other: &Self) -> bool {
         self.telescope == other.telescope && self.telescope.labels() == other.telescope.labels()
     }
 }
 
-impl<T: Hash> Hash for TupleType<T> {
+impl<T: Shaped + Hash> Hash for TupleType<T> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.telescope.hash(state);
         self.telescope.labels().hash(state);
@@ -204,7 +204,7 @@ pub struct Struct<T = Term> {
 /// The **goal** is what the arms inhabit: the expected type as it stood in the enclosing context, stated once there and inhabited by each arm under that case's specialization — the scrutinee standing for the case's value and each variable index for the case's target ([`goal_at`]). A hypothesis whose type mentions the scrutinee therefore follows it into each arm with no convoy. Elaboration takes the goal from the expected type in a checked position, and in an inferred one from a fresh metavariable the arms solve, so no match states a result beyond the goal's own spelling. A variable scrutinee is substituted for. Over an expression — written so, or reached by substitution, a `let` value into its tail or an argument into a body — the goal's syntactic occurrences of that expression stand for the case instead: the with-abstraction reading, a fixed operation on the spelling rather than a case equation the reducer may or may not meet, with an occurrence the spelling does not show left to the arm's case equation (see `documentation/design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Match<T = Term> {
+pub struct Match<T: Shaped = Term> {
     pub head: T,
     pub goal: T,
     pub cases: Cases<T>,
@@ -263,20 +263,20 @@ pub fn goal_at(
 /// One enumerated arm of a [`Cases::Induct`]: the arm body closed over its payload binders, plus a plicity vector paralleling those binders one mark per slot. `plicities.len()` equals `body.arity()`. Before elaboration the marks are the written constructor-pattern plicities; after elaboration they are the constructor's canonical payload plicities. Reduction, erasure and conversion open the body positionally and never read the marks; the certifier holds them to the payload's where it types the arm. Kept beside the body (rather than in a second map) and sealed at the crate boundary behind [`InductArm::new`], so the two can never drift apart.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct InductArm<T = Term> {
-    body: Scope<Many, T>,
+pub struct InductArm<T: Shaped = Term> {
+    body: Scope<Many, T, T::Place>,
     plicities: Vec<Plicity>,
 }
 
 impl<T: Shaped> InductArm<T> {
     /// The one construction door outside this crate: one mark per payload binder, asserted here rather than at every use.
-    pub fn new(body: Scope<Many, T>, plicities: Vec<Plicity>) -> Self {
+    pub fn new(body: Scope<Many, T, T::Place>, plicities: Vec<Plicity>) -> Self {
         assert_eq!(plicities.len(), body.arity());
         Self { body, plicities }
     }
 
     /// The arm body, closed over its payload binders.
-    pub fn body(&self) -> &Scope<Many, T> {
+    pub fn body(&self) -> &Scope<Many, T, T::Place> {
         &self.body
     }
 
@@ -306,12 +306,12 @@ impl<T: Shaped> InductArm<T> {
     }
 
     /// What the arm's scope remembers of its payload binders, in order.
-    pub fn label_iter(&self) -> impl Iterator<Item = Option<&Label>> {
+    pub fn label_iter(&self) -> impl Iterator<Item = Option<&Label<T::Place>>> {
         self.body.label_iter()
     }
 
     /// Rebuild the arm with its whole body scope replaced, preserving the plicity vector (the traversal-side reconstruction helper): the body may hold another term, as a walk into one rebuilds it.
-    pub fn with_body<U>(&self, body: Scope<Many, U>) -> InductArm<U> {
+    pub fn with_body<U: Shaped>(&self, body: Scope<Many, U, U::Place>) -> InductArm<U> {
         InductArm {
             body,
             plicities: self.plicities.clone(),
@@ -322,7 +322,7 @@ impl<T: Shaped> InductArm<T> {
 /// The arm payload of a [`Match`] — the only part that differs between the elimination forms (the scrutinee and goal live on `Match` itself). Which variant a match carries decides both its reduction rule and how erasure lowers it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub enum Cases<T = Term> {
+pub enum Cases<T: Shaped = Term> {
     /// Dependent elimination of `Bool`: a false arm and a true arm.
     Bool { false_case: T, true_case: T },
     /// Sparse dispatch on a scalar's values: an arm for each of its [`Keys`], and the catch-all every other value takes.
@@ -546,19 +546,19 @@ fn byte(key: u8) -> Term {
 /// The native free-monoid intrinsic a `Cases::FreeMonoid` eliminates, with its type parameters and its two arms: a case split, which peels one generator and binds what the peel leaves. `Nat` is the free monoid on one (payload-less) generator; `Bytes` carries none; `List` carries its element type. Each variant pairs an identity arm (`empty_case`) with a cons arm whose arity is fixed by the carrier — `Scope<One>` for `Nat` (the predecessor), `Scope<Two>` for `Bytes`/`List` (head, tail). A recursion over the carrier is a call on what the peel left, which totality grades.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub enum Carrier<T = Term> {
+pub enum Carrier<T: Shaped = Term> {
     Nat {
         empty_case: T,
-        cons_case: Scope<One, T>,
+        cons_case: Scope<One, T, T::Place>,
     },
     Bytes {
         empty_case: T,
-        cons_case: Scope<Two, T>,
+        cons_case: Scope<Two, T, T::Place>,
     },
     List {
         elem: T,
         empty_case: T,
-        cons_case: Scope<Two, T>,
+        cons_case: Scope<Two, T, T::Place>,
     },
 }
 
@@ -584,14 +584,14 @@ impl Carrier {
 /// The tail binds one binder per binding, held by [`Let::new`], the one construction door: every builder closes the tail over the binders it builds the bindings from and every rebuild keeps both counts, so a tail counted otherwise is a defect of whatever built it, stopped there rather than carried to a reader that opens the tail over one value per binding.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Let<T = Term> {
+pub struct Let<T: Shaped = Term> {
     bindings: Vec<LetBinding<T>>,
-    tail: Scope<Many, T>,
+    tail: Scope<Many, T, T::Place>,
 }
 
 impl<T: Shaped> Let<T> {
     /// The block of `bindings` and `tail`, whose binders are one per binding.
-    pub fn new(bindings: Vec<LetBinding<T>>, tail: Scope<Many, T>) -> Self {
+    pub fn new(bindings: Vec<LetBinding<T>>, tail: Scope<Many, T, T::Place>) -> Self {
         assert_eq!(
             tail.arity(),
             bindings.len(),
@@ -605,11 +605,11 @@ impl<T: Shaped> Let<T> {
     }
 
     /// The continuation, closed over one binder per binding.
-    pub fn tail(&self) -> &Scope<Many, T> {
+    pub fn tail(&self) -> &Scope<Many, T, T::Place> {
         &self.tail
     }
 
-    pub fn into_parts(self) -> (Vec<LetBinding<T>>, Scope<Many, T>) {
+    pub fn into_parts(self) -> (Vec<LetBinding<T>>, Scope<Many, T, T::Place>) {
         (self.bindings, self.tail)
     }
 }
@@ -645,9 +645,9 @@ impl<T: Shaped> LetBinding<T> {
 /// One member of a recursive group as the knot stores it. Both scopes are closed over the whole group, so any member may reference any other.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct RecMemberScopes<T = Term> {
-    pub type_: Scope<Many, T>,
-    pub body: Scope<Many, T>,
+pub struct RecMemberScopes<T: Shaped = Term> {
+    pub type_: Scope<Many, T, T::Place>,
+    pub body: Scope<Many, T, T::Place>,
 }
 
 /// The shared knot of a mutually-recursive group. Every member type and body is scoped over the full group. `Rc` sharing is an implementation detail; equality and hashing remain structural through the scoped items.
@@ -655,7 +655,7 @@ pub struct RecMemberScopes<T = Term> {
 /// **A group binds no universe.** Its members' level and quality parameters are the enclosing declaration's, positionally, so an instance of that declaration substitutes them with every other level it binds and every reader of a member reads one thing. A group that bound its own would be a second reading of the same index — the one the certifier admitted Hurkens' paradox through, `xboard/src/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers.rs` — since a scope walk shadows what a positional reader substitutes. `check_group` therefore checks a member's terms as written, under the constraints the declaration holding the group assumed.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct RecGroup<T = Term> {
+pub struct RecGroup<T: Shaped = Term> {
     members: Rc<Vec<RecMemberScopes<T>>>,
 }
 
@@ -663,7 +663,7 @@ impl<T: Shaped> RecGroup<T> {
     /// A group of `members`, each a binder with its type and its body, every term closed over every binder in order.
     ///
     /// **The door, and why there is one.** A member scope's arity is a fact about the members the group holds, and `member_type` and `member_body` open a scope over one term per member. Taking the binders here makes the arity *be* the member count rather than a second number to agree with, so the disagreement cannot be written; the traversals that rebuild a group in place go through `RecGroup::from_scopes`, which holds them to it.
-    pub fn closing(members: Vec<(Free, T, T)>) -> Self {
+    pub fn closing<N: Labelled<T::Place>>(members: Vec<(N, T, T)>) -> Self {
         let binders = members
             .iter()
             .map(|(binder, _, _)| binder)
@@ -715,7 +715,10 @@ impl<T: Shaped> RecGroup<T> {
     /// This group with every member's closed scopes rewritten in place.
     ///
     /// The bodies stay closed throughout. Terms under a scope carry loose de Bruijn indices, and two structurally identical such terms — indices included — denote the same thing at the same depth, so canonicalizing them together is sound without opening.
-    pub fn map_members<U: Shaped>(&self, mut map: impl FnMut(&T) -> U) -> RecGroup<U> {
+    pub fn map_members<U: Shaped>(&self, mut map: impl FnMut(&T) -> U) -> RecGroup<U>
+    where
+        U::Place: From<T::Place>,
+    {
         RecGroup::from_scopes(
             self.iter()
                 .map(|member| RecMemberScopes {
@@ -832,14 +835,14 @@ impl<T: Shaped> Bound<T> for RecGroup<T> {
 /// The tail binds one binder per member, held by [`Rec::new`] as [`Let::new`] holds a block's.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Rec<T = Term> {
+pub struct Rec<T: Shaped = Term> {
     group: RecGroup<T>,
-    tail: Scope<Many, T>,
+    tail: Scope<Many, T, T::Place>,
 }
 
 impl<T: Shaped> Rec<T> {
     /// The block of `group` and `tail`, whose binders are one per member.
-    pub fn new(group: RecGroup<T>, tail: Scope<Many, T>) -> Self {
+    pub fn new(group: RecGroup<T>, tail: Scope<Many, T, T::Place>) -> Self {
         assert_eq!(
             tail.arity(),
             group.length(),
@@ -853,11 +856,11 @@ impl<T: Shaped> Rec<T> {
     }
 
     /// The continuation, closed over one binder per member.
-    pub fn tail(&self) -> &Scope<Many, T> {
+    pub fn tail(&self) -> &Scope<Many, T, T::Place> {
         &self.tail
     }
 
-    pub fn into_parts(self) -> (RecGroup<T>, Scope<Many, T>) {
+    pub fn into_parts(self) -> (RecGroup<T>, Scope<Many, T, T::Place>) {
         (self.group, self.tail)
     }
 

@@ -31,7 +31,7 @@ pub fn declare(certifier: &mut Certifier, path: &str, result_sort: Term) -> Glob
                         .map(|tag| {
                             (
                                 Atom::from(tag),
-                                InductParam::over(&[], Telescope::done(Vec::new())),
+                                InductParam::over::<Free>(&[], Telescope::done(Vec::new())),
                             )
                         })
                         .collect::<Vec<_>>(),
@@ -66,7 +66,7 @@ pub fn single_payload(payload_type: Term, result_sort: Term) -> InductDecl {
         Telescope::done(Telescope::done(())),
         Constructors::try_from(vec![(
             Atom::from("c"),
-            InductParam::over(&[], Telescope::build([(binder, payload_type)], Vec::new())),
+            InductParam::over::<Free>(&[], Telescope::build([(binder, payload_type)], Vec::new())),
         )])
         .unwrap(),
         result_sort,

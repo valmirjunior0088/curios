@@ -499,7 +499,7 @@ fn bits() -> (Item, InductDecl) {
 
         (
             Atom::from(tag),
-            InductParam::over(&[], Telescope::build(payload, Vec::new())),
+            InductParam::over::<Free>(&[], Telescope::build(payload, Vec::new())),
         )
     };
     let declaration = InductDecl::new(

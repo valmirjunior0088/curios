@@ -9,13 +9,13 @@ use {
         callee, check, check_is_sort, convert, elaborate, expect, expect_as, is_proof_in,
         metavar_origins, metavar_spines, mismatch, read_by_value, reduce_with,
         resolve_witness_goal, resolve_witness_goal_or, stuck_on_metavar, written_monad,
-        zonk_solved_term_metas,
+        written_place, zonk_solved_term_metas,
     },
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol, recurse},
     curios_core::{
         Advance, ArgumentSite, Bound, Build, CalleeId, Entry, Extent, Field, Free, Func, Global,
-        HeadKey, Instance, Intrinsic, Label, Let, MetavarId, Names, Nat, Probe, Proj, Rec,
-        RecGroup, Subterm, Telescope, Term, WitnessKey, WitnessOrigin, WitnessRole, method_labels,
+        HeadKey, Instance, Intrinsic, Let, MetavarId, Names, Nat, Probe, Proj, Rec, RecGroup,
+        Subterm, Telescope, Term, WitnessKey, WitnessOrigin, WitnessRole, method_labels,
     },
     curios_num::{Floating, Integer, Rounding},
     curios_surface::{Bang, Lowered, LoweredInfix, LoweredNumLit, Node, Numeral, Transient, embed},
@@ -63,7 +63,7 @@ pub fn elaborate_let(
             };
             let written = let_.tail().label(index);
             let label = context.fresh_from(written);
-            let place = written.and_then(Label::written);
+            let place = written_place(written);
             let binding = context.site_binding(place, region.as_ref());
             context.open_site(place, &type_elaborated, binding);
 
@@ -168,7 +168,7 @@ pub fn elaborate_rec(
         for (index, (label, (type_, _))) in labels.iter().zip(&items).enumerate() {
             let type_ = check_is_sort(context, type_)?.0;
             context.assume(label, &type_);
-            let place = rec.tail().label(index).and_then(Label::written);
+            let place = written_place(rec.tail().label(index));
             let binding = context.site_binding(place, region.as_ref());
             context.open_site(place, &type_, binding);
             types_elaborated.push(type_);
@@ -1467,7 +1467,7 @@ pub fn elaborate_func_check(
                         .expect("the alignment matched a written binder to this slot");
                     let w_domain = check_is_sort(context, &w_domain)?.0;
                     expect(context, term, &w_domain, &e_domain)?;
-                    let place = written.written();
+                    let place = written_place(written.label());
                     let name = written.advance_labelled(|label| context.fresh_from(label));
                     context.open_site(place, &w_domain, Binding::Slot);
                     name
@@ -1545,7 +1545,7 @@ pub fn elaborate_func_infer(
             };
 
             let plicity = plicities[domains.len()];
-            let place = cursor.written();
+            let place = written_place(cursor.label());
             let name = cursor.advance_labelled(|label| context.fresh_from(label));
             context.open_site(place, &domain, Binding::Slot);
             if plicity == Plicity::Witness {

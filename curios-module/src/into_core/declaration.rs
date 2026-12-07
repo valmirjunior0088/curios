@@ -161,7 +161,7 @@ pub(super) fn lower_declaration(
                         .map(|(i, param)| {
                             let ty = head_prefixes.under(i, || lower.input_type(&param.type_))?;
                             lower.stated(param_binders[i].1, &ty);
-                            Ok((param.plicity, param_binders[i].1, ty))
+                            Ok((param.plicity, lower.placed(param_binders[i].1), ty))
                         })
                         .collect::<Result<Vec<_>, Error>>()?;
 
@@ -174,7 +174,7 @@ pub(super) fn lower_declaration(
                             let seen = u.params.len() + i;
                             let ty = head_prefixes.under(seen, || lower.input_type(t))?;
                             lower.stated(index_binders[i].1, &ty);
-                            Ok((index_binders[i].1, ty))
+                            Ok((lower.placed(index_binders[i].1), ty))
                         })
                         .collect::<Result<Vec<_>, Error>>()?;
                     drop(head_prefixes);
@@ -201,7 +201,7 @@ pub(super) fn lower_declaration(
                                         lower.input_type(&param.type_)
                                     })?;
                                     lower.stated(payload_binders[i].1, &ty);
-                                    Ok((payload_binders[i].1, ty))
+                                    Ok((lower.placed(payload_binders[i].1), ty))
                                 })
                                 .collect::<Result<Vec<_>, Error>>()?;
 
@@ -222,11 +222,17 @@ pub(super) fn lower_declaration(
                                     .map(|(param, (binder, ty))| (param.plicity, binder, ty)),
                                 target,
                             );
-                            let params = param_binders.iter().map(|(_, id)| id).collect::<Vec<_>>();
+                            let params = param_binders
+                                .iter()
+                                .map(|(_, id)| lower.placed(*id))
+                                .collect::<Vec<_>>();
 
                             Ok((
                                 curios_core::Atom::from(c.label.as_str()),
-                                curios_core::InductParam::over(&params, payload),
+                                curios_core::InductParam::over(
+                                    &params.iter().collect::<Vec<_>>(),
+                                    payload,
+                                ),
                             ))
                         })
                         // Collected in written order: a constructor's position here is the runtime tag `erase` gives it (`InductDecl::constructors`), so the sequence is the declaration's, not a collation of its labels.
@@ -300,7 +306,7 @@ pub(super) fn lower_declaration(
                     .map(|(i, param)| {
                         let ty = prefixes.under(i, || lower.input_type(&param.type_))?;
                         lower.stated(param_binders[i].1, &ty);
-                        Ok((param.plicity, param_binders[i].1, ty))
+                        Ok((param.plicity, lower.placed(param_binders[i].1), ty))
                     })
                     .collect::<Result<Vec<_>, Error>>()?;
                 drop(prefixes);
@@ -332,7 +338,7 @@ pub(super) fn lower_declaration(
                         let ty = prefixes.under(param_binders.len() + i, || {
                             lower.input_type(&field.param.desugared_type())
                         })?;
-                        Ok((field.plicity, field_binders[i].1, ty))
+                        Ok((field.plicity, lower.placed(field_binders[i].1), ty))
                     })
                     .collect::<Result<Vec<_>, Error>>()?;
                 drop(prefixes);
@@ -399,7 +405,7 @@ pub(super) fn lower_declaration(
                     .map(|(i, param)| {
                         let ty = prefixes.under(i, || lower.input_type(&param.type_))?;
                         lower.stated(param_binders[i].1, &ty);
-                        Ok((param.plicity, param_binders[i].1, ty))
+                        Ok((param.plicity, lower.placed(param_binders[i].1), ty))
                     })
                     .collect::<Result<Vec<_>, Error>>()?;
                 drop(prefixes);
@@ -427,7 +433,7 @@ pub(super) fn lower_declaration(
                             true => Plicity::Witness,
                             false => Plicity::Explicit,
                         };
-                        Ok((mark, field_binders[i].1, ty))
+                        Ok((mark, lower.placed(field_binders[i].1), ty))
                     })
                     .collect::<Result<Vec<_>, Error>>()?;
                 drop(prefixes);

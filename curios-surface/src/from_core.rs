@@ -21,8 +21,8 @@ use {
         MatchPattern, MatchPatternField, Matrix, MatrixArm, Method, Name, NatLiteral, Nested, Node,
         NumLit, Numeral, Pattern, Printable, Program, Proj, ProofLiteral, Radix, Row, Slot, StrLit,
         StructEntry, StructLit, StructLitEntry, StructMatchPattern, Subterm, Term, Transient,
-        Tuple, TupleField, TupleType, TupleTypeParam, WordAt, WrittenField, WrittenProj,
-        WrittenStruct, WrittenTuple, member_binder,
+        Tuple, TupleField, TupleType, TupleTypeParam, WordAt, WrittenField, WrittenPlace,
+        WrittenProj, WrittenStruct, WrittenTuple, member_binder,
     },
     curios_common::{InfixOp, Plicity, Qualifier, recurse},
     curios_core::{Bound, Build, Shaped},
@@ -609,7 +609,8 @@ fn written_row(row: &Row, frame: Frame) -> Option<(MatchPattern, Vec<Guard>, Ter
         )
         .collect::<Vec<_>>();
     let opened = labels.iter().map(Lowered::free_var).collect::<Vec<_>>();
-    let at = |scope: &curios_core::Scope<curios_core::Many, Lowered>, place: usize| {
+    let at = |scope: &curios_core::Scope<curios_core::Many, Lowered, WrittenPlace>,
+              place: usize| {
         sub(
             scope.open(&opened[..place].iter().collect::<Vec<_>>()),
             frame,

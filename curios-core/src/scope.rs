@@ -159,7 +159,10 @@ pub trait Visitor<T: Shaped = Term, U: Shaped = T> {
     fn leave_scope(&mut self, amount: usize);
 
     /// The labels of a scope the walk crosses: nothing to a walk that reads none.
-    fn cross(&mut self, _labels: &Option<Vec<Label>>) {}
+    fn cross(&mut self, _labels: &Option<Vec<Label<T::Place>>>) {}
+
+    /// What the term the walk builds keeps of a binder the term it walks keeps `place` of ([`Shaped::Place`]): the place itself for a walk from a term into itself, and what the other term keeps of a binder it was not written with for a walk between two.
+    fn place(&mut self, place: T::Place) -> U::Place;
 
     /// A level a shape holds, through the walk: as it is, to a walk that reads none.
     fn level(&mut self, level: &Level) -> Level {
@@ -188,7 +191,10 @@ pub trait Visitor<T: Shaped = Term, U: Shaped = T> {
     }
 
     /// A scope, its labels crossed and its body walked under its binders.
-    fn scope<A: Arity, B: Traverse<T, U>>(&mut self, scope: &Scope<A, B>) -> Scope<A, B::Into>
+    fn scope<A: Arity, B: Traverse<T, U>>(
+        &mut self,
+        scope: &Scope<A, B, T::Place>,
+    ) -> Scope<A, B::Into, U::Place>
     where
         Self: Sized,
     {
@@ -199,9 +205,19 @@ pub trait Visitor<T: Shaped = Term, U: Shaped = T> {
 
         Scope {
             arity: scope.arity,
-            labels: scope.labels.clone(),
+            labels: self.labels(&scope.labels),
             body,
         }
+    }
+
+    /// The labels of a scope of the term the walk walks, as a scope of the term it builds holds them: each with its hint and its proof mark, at the place [`Visitor::place`] answers.
+    fn labels(&mut self, labels: &Option<Vec<Label<T::Place>>>) -> Option<Vec<Label<U::Place>>> {
+        labels.as_ref().map(|labels| {
+            labels
+                .iter()
+                .map(|label| label.placed(self.place(label.place())))
+                .collect()
+        })
     }
 }
 
@@ -265,6 +281,9 @@ pub trait Bound<T: Shaped = Term>:
 
 /// What Core's shapes and items ask of the term they hold, whichever term it is: the facts a shape states of itself from its children's, beside what [`Bound`] answers of any value; how the term is shifted, captured and instantiated, the walks [`Bound`]'s locally-nameless operations make over a value holding it; and what a node is. Each term states its own walks, since what replaces a variable, and what a walk keeps of the nodes it meets, is the term's: [`Term`]'s are modes of [`Visit`], pruned by reach and memoized on its nodes.
 pub trait Shaped: Bound<Self> {
+    /// What a scope of this term keeps of a binder it closes over, beside the hint and the proof mark every label holds ([`Label`]): nothing for Core's term, and for a term a stage above Core writes, what that stage reads of its binders. No part of a scope's identity, as its label is none.
+    type Place: Copy + Default + Eq + Hash + fmt::Debug;
+
     /// The variable `binder` is, as this term: what a walk hands a reader that opens a binder.
     fn binder(binder: &Free) -> Self;
 
@@ -369,6 +388,21 @@ impl<T: Shaped> Bound<T> for () {
     fn has_universe_meta(&self) -> bool {
         false
     }
+}
+
+/// `value` with each free occurrence of a local of `binders` bound at its place among them, as [`Bound::capture`] binds it, whatever each binder carries beside its local.
+fn captured<T: Shaped, B: Bound<T>, P, N: Labelled<P>>(value: &B, binders: &[&N]) -> B {
+    let oldest = binders
+        .iter()
+        .map(|binder| binder.local().index())
+        .min()
+        .unwrap_or(u64::MAX);
+
+    T::captured(value, binders.len(), oldest, |name| {
+        binders
+            .iter()
+            .position(|candidate| candidate.local() == *name)
+    })
 }
 
 /// The oldest of `binders`, which a capture passes over a subterm holding only older locals by; past every local where there is none.
@@ -600,25 +634,54 @@ pub fn stamp_declaration_instance<B: Bound>(
 
 // === Scope ===================================================================
 
-/// What a scope remembers of one binder it closed over: its display hint, `None` where it was minted hintless, where it sits among its declaration's written binders, when the lowering wrote it, and whether it binds a proof.
+/// What a scope remembers of one binder it closed over: its display hint, `None` where it was minted hintless, the place its term keeps of a binder (`P`, [`Shaped::Place`]: nothing for Core's term), and whether it binds a proof.
 ///
-/// **Never a local's identity.** That is minted by the compilation that closed the scope, and a stored scope keeping it would carry a position into every compilation that restored it. A printer reopening the scope identifies the binder by where the render meets it and by this hint. A written binder's place among its declaration's written binders is kept beside the hint — a function of that declaration's own text, not a counter any compilation shares — so a local opened here can be traced to the binder a lint names.
+/// **Never a local's identity.** That is minted by the compilation that closed the scope, and a stored scope keeping it would carry a position into every compilation that restored it. A printer reopening the scope identifies the binder by where the render meets it and by this hint. What a term above Core keeps of a binder is kept beside the hint, under the same rule: a function of the declaration's own text, never a counter a compilation shares.
 ///
 /// **`proof` is stated when the binder's declaration is published**, of the binder's final type: a proposition, or a function that ultimately answers one. Each checker states it for its own run, and the certifier states it again of every module it judges, so a stored scope says what the certifier stated. It is `false` until then and wherever nothing decided it. It is what the closed machine reads to leave a substituend as it was written, so a `false` that should be `true` costs a reduction and changes no reduct. Like the hint it is no part of a scope's identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Label {
+pub struct Label<P = ()> {
     hint: Option<Symbol>,
-    written: Option<u32>,
+    place: P,
     proof: bool,
 }
 
-impl Label {
+/// A binder a scope closes over: the local the scope captures, and the place its label keeps of the binder ([`Shaped::Place`]). A [`Free`] is one for every term, at the place a binder nothing was kept of has, and a local paired with its place is one.
+pub trait Labelled<P> {
+    /// The local a scope closed over this binder captures.
+    fn local(&self) -> Free;
+
+    /// What the scope's label keeps of this binder.
+    fn place(&self) -> P;
+}
+
+impl<P: Default> Labelled<P> for Free {
+    fn local(&self) -> Free {
+        *self
+    }
+
+    fn place(&self) -> P {
+        P::default()
+    }
+}
+
+impl<P: Copy> Labelled<P> for (Free, P) {
+    fn local(&self) -> Free {
+        self.0
+    }
+
+    fn place(&self) -> P {
+        self.1
+    }
+}
+
+impl<P: Copy> Label<P> {
     /// What a scope closing over `binder` remembers of it.
-    fn of(binder: Free) -> Self {
+    fn of(binder: &impl Labelled<P>) -> Self {
         Label {
-            hint: binder.hint_symbol(),
-            written: binder.written(),
+            hint: binder.local().hint_symbol(),
+            place: binder.place(),
             proof: false,
         }
     }
@@ -653,21 +716,30 @@ impl Label {
         self.hint
     }
 
-    /// Where the binder sits among its declaration's written binders, when the lowering wrote it.
-    pub fn written(&self) -> Option<u32> {
-        self.written
+    /// What the scope's term keeps of the binder.
+    pub fn place(&self) -> P {
+        self.place
+    }
+
+    /// This label as a scope of a term keeping `place` of the binder holds it: its hint and its proof mark, at that place.
+    pub fn placed<Q>(&self, place: Q) -> Label<Q> {
+        Label {
+            hint: self.hint,
+            place,
+            proof: self.proof,
+        }
     }
 }
 
 /// A body abstracted over `A::arity()` binders, locally nameless: the body stores de Bruijn indices, while `labels` remembers a `Label` per binder it was closed over, for printing and for the hints later rebuilds re-mint from (`None` for a `constant` scope that never had binders written). Like a [`Term`]'s extent, `labels` is irrelevant to identity: `Eq`/`Hash` compare arity and body only, so scopes differing solely in binder labels are equal — term equality is α-equivalence. The one place binder *hints* are semantic rather than decoration — tuple-type fields, the target of `.label` resolution — reasserts them in its own node identity (see `TupleType` in `term.rs`). Built by `close` (which captures free occurrences of those identities) and eliminated by `open` (which substitutes terms for the indices); entering a `Scope` is the only place a [`Visit`]'s depth changes, so this type is the unit of binding for the whole crate.
 #[curios_archive::archived]
-pub struct Scope<A: Arity, B = Term> {
+pub struct Scope<A: Arity, B = Term, P = ()> {
     arity: A,
-    labels: Option<Vec<Label>>,
+    labels: Option<Vec<Label<P>>>,
     body: Box<B>,
 }
 
-impl<A: Arity, B> Scope<A, B> {
+impl<A: Arity, B, P: Copy + Default + PartialEq> Scope<A, B, P> {
     pub fn constant(arity: A, body: B) -> Self {
         Self {
             arity,
@@ -677,43 +749,46 @@ impl<A: Arity, B> Scope<A, B> {
     }
 
     /// Whether this scope binds under the names `other` binds under: what tells two texts apart where the two scopes are one as terms, since a scope's equality reads no label.
-    pub fn spelled_as<C>(&self, other: &Scope<A, C>) -> bool {
+    pub fn spelled_as<C>(&self, other: &Scope<A, C, P>) -> bool {
         self.labels == other.labels
     }
-}
 
-impl<A: Arity, B> Scope<A, B> {
-    pub fn close<'a, T: Shaped>(arity: A, binders: A::Params<'a, Free>, body: B) -> Self
+    /// `body` under `binders`, each the local captured and the place this scope's label keeps of it ([`Labelled`]).
+    pub fn close<'a, T: Shaped<Place = P>, N: Labelled<P> + 'a>(
+        arity: A,
+        binders: A::Params<'a, N>,
+        body: B,
+    ) -> Self
     where
         B: Bound<T>,
     {
+        let binders = binders.as_ref();
         assert!(
-            arity.arity() == binders.as_ref().len(),
+            arity.arity() == binders.len(),
             "scope arity mismatch in `close`: expected {}, got {}",
             arity.arity(),
-            binders.as_ref().len()
+            binders.len()
         );
 
         Self {
             arity,
-            labels: Some(
-                binders
-                    .as_ref()
-                    .iter()
-                    .map(|&&name| Label::of(name))
-                    .collect(),
-            ),
-            body: body.capture(binders.as_ref()).into(),
+            labels: Some(binders.iter().map(|binder| Label::of(*binder)).collect()),
+            body: captured(&body, binders).into(),
         }
     }
 
     /// Rebuild this scope with `f` applied to its body, preserving arity and binder names. The body keeps its de Bruijn structure, so `f` must be a transformation that does not disturb loose indices — e.g. zonking, which only replaces closed metavariable nodes by closed solutions, or a canonicalization, which replaces a node by a structurally equal one.
     ///
     /// Rewriting here rather than opening and re-closing is what keeps a term's memoized derivations: `open` and `close` each rebuild every node they touch, so the round trip discards all of them to arrive where this arrives without moving.
-    pub fn map_body<C>(&self, f: impl FnOnce(&B) -> C) -> Scope<A, C> {
+    pub fn map_body<C, Q: From<P>>(&self, f: impl FnOnce(&B) -> C) -> Scope<A, C, Q> {
         Scope {
             arity: self.arity,
-            labels: self.labels.clone(),
+            labels: self.labels.as_ref().map(|labels| {
+                labels
+                    .iter()
+                    .map(|label| label.placed(Q::from(label.place())))
+                    .collect()
+            }),
             body: f(&self.body).into(),
         }
     }
@@ -750,18 +825,13 @@ impl<A: Arity, B> Scope<A, B> {
     }
 
     /// What this scope remembers of the binder at position `index` (0 = first/outermost), for a printer reopening it.
-    pub fn label(&self, index: usize) -> Option<&Label> {
+    pub fn label(&self, index: usize) -> Option<&Label<P>> {
         self.labels.as_deref()?.get(index)
     }
 
     /// What the binder at position `index` was called where it was written — a rendering aid a rebuild carries onto the binder it re-mints, never a way to recognize which binder this is.
     pub fn hint(&self, index: usize) -> Option<&'static str> {
         self.label(index)?.hint()
-    }
-
-    /// Where the binder at position `index` sits among its declaration's written binders, when the lowering wrote it: what the elaborator records of the local it opens from it, so a proof reading the local credits the binder a lint names.
-    pub fn written(&self, index: usize) -> Option<u32> {
-        self.label(index)?.written()
     }
 
     /// Whether the binder at position `index` binds a proof, as its declaration stated when it was published: what the closed machine reads to bind a substituend as it was written.
@@ -778,7 +848,7 @@ impl<A: Arity, B> Scope<A, B> {
         );
         let unlabelled = Label {
             hint: None,
-            written: None,
+            place: P::default(),
             proof: false,
         };
         let labels = proofs
@@ -807,12 +877,12 @@ impl<A: Arity, B> Scope<A, B> {
     }
 
     /// What this scope remembers of each binder in order, `None` where the scope was built without them (`constant`).
-    pub fn label_iter(&self) -> impl Iterator<Item = Option<&Label>> {
+    pub fn label_iter(&self) -> impl Iterator<Item = Option<&Label<P>>> {
         (0..self.arity()).map(move |index| self.label(index))
     }
 }
 
-impl<A: Arity, B> Scope<A, B> {
+impl<A: Arity, B, P> Scope<A, B, P> {
     /// Whether the binder at position `index` (0 = first/outermost label) is referenced anywhere in the body: whether the loose index `index` occurs there ([`Shaped::has_loose`]).
     pub fn uses<T: Shaped>(&self, index: usize) -> bool
     where
@@ -822,31 +892,31 @@ impl<A: Arity, B> Scope<A, B> {
     }
 }
 
-impl<B> Scope<Many, B> {
+impl<B, P: Copy> Scope<Many, B, P> {
     /// Prepend `binders` to the front of this scope, outermost first: `binders[0]` becomes index 0 and every existing binder shifts up by their count.
     ///
     /// Done by one direct `capture` on the body — free occurrences of the binders bind to the new leading indices while every existing bound index shifts past them — rather than an open/close round-trip through names, which would have to reopen inner binders into free occurrences and could not tell them from genuine outer references. Taking the whole list at once is what lets a block of `k` bindings prepend in one walk rather than `k`.
-    pub fn prepend<T: Shaped>(&self, binders: &[&Free]) -> Self
+    pub fn prepend<T: Shaped<Place = P>, N: Labelled<P>>(&self, binders: &[&N]) -> Self
     where
         B: Bound<T>,
     {
         let labels = self.labels.as_ref().map(|labels| {
             binders
                 .iter()
-                .map(|&&binder| Label::of(binder))
+                .map(|binder| Label::of(*binder))
                 .chain(labels.iter().copied())
                 .collect()
         });
 
         Self {
-            arity: Many(self.arity() + binders.len()),
+            arity: Many(self.arity.arity() + binders.len()),
             labels,
-            body: self.body.capture(binders).into(),
+            body: captured(&*self.body, binders).into(),
         }
     }
 }
 
-impl<A: Arity + fmt::Debug, B: fmt::Debug> fmt::Debug for Scope<A, B> {
+impl<A: Arity + fmt::Debug, B: fmt::Debug, P: fmt::Debug> fmt::Debug for Scope<A, B, P> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Scope")
             .field("arity", &self.arity)
@@ -856,16 +926,16 @@ impl<A: Arity + fmt::Debug, B: fmt::Debug> fmt::Debug for Scope<A, B> {
     }
 }
 
-impl<T: Shaped, U: Shaped, A: Arity, B: Traverse<T, U>> Traverse<T, U> for Scope<A, B> {
-    type Into = Scope<A, B::Into>;
+impl<T: Shaped, U: Shaped, A: Arity, B: Traverse<T, U>> Traverse<T, U> for Scope<A, B, T::Place> {
+    type Into = Scope<A, B::Into, U::Place>;
 
-    fn traverse<V: Visitor<T, U>>(&self, visit: &mut V) -> Scope<A, B::Into> {
+    fn traverse<V: Visitor<T, U>>(&self, visit: &mut V) -> Scope<A, B::Into, U::Place> {
         visit.scope(self)
     }
 }
 
 /// A body under binders is a value as its body is, read at the depth its binders add: what a family's case is, its payload under the family's parameters ([`InductParam`](crate::InductParam)).
-impl<T: Shaped, A: Arity + Eq + Hash + fmt::Debug, B: Bound<T>> Bound<T> for Scope<A, B> {
+impl<T: Shaped, A: Arity + Eq + Hash + fmt::Debug, B: Bound<T>> Bound<T> for Scope<A, B, T::Place> {
     fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
         self.body.any_term(pred)
     }
@@ -887,7 +957,7 @@ impl<T: Shaped, A: Arity + Eq + Hash + fmt::Debug, B: Bound<T>> Bound<T> for Sco
     }
 }
 
-impl<A: Arity + Clone, B: Clone> Clone for Scope<A, B> {
+impl<A: Arity + Clone, B: Clone, P: Clone> Clone for Scope<A, B, P> {
     fn clone(&self) -> Self {
         Self {
             arity: self.arity,
@@ -897,15 +967,15 @@ impl<A: Arity + Clone, B: Clone> Clone for Scope<A, B> {
     }
 }
 
-impl<A: Arity + PartialEq, B: PartialEq> PartialEq for Scope<A, B> {
+impl<A: Arity + PartialEq, B: PartialEq, P> PartialEq for Scope<A, B, P> {
     fn eq(&self, other: &Self) -> bool {
         self.arity == other.arity && self.body == other.body
     }
 }
 
-impl<A: Arity + Eq, B: Eq> Eq for Scope<A, B> {}
+impl<A: Arity + Eq, B: Eq, P> Eq for Scope<A, B, P> {}
 
-impl<A: Arity + Hash, B: Hash> Hash for Scope<A, B> {
+impl<A: Arity + Hash, B: Hash, P> Hash for Scope<A, B, P> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.arity.hash(state);
         self.body.hash(state);
@@ -1498,7 +1568,7 @@ where
 
     /// A free local is being adopted: what `binder` is called is part of the spelling of its leaf, as the names a scope binds under are of the node that holds the scope.
     pub(crate) fn name(&mut self, binder: Free) {
-        self.cross(&Some(vec![Label::of(binder)]));
+        self.cross(&Some(vec![Label::of(&binder)]));
     }
 
     /// The canonical node of the input node `at`, where a consing visit's table has met it: handed to every occurrence as it is, since a canonical node sits under no extent and there is none to make an occurrence's own.
@@ -1566,6 +1636,9 @@ where
     fn enter_scope(&mut self, amount: usize) {
         self.term_depth += amount;
     }
+
+    /// Core's term keeps nothing of a binder.
+    fn place(&mut self, (): ()) {}
 
     fn leave_scope(&mut self, amount: usize) {
         self.term_depth -= amount;

@@ -18,7 +18,7 @@ use {
         StructType, Subterm, Telescope, Term, Two, Universes, goal_at,
     },
     curios_num::{Binary, Natural},
-    curios_surface::{Lowered, Node, embed},
+    curios_surface::{Lowered, Node, WrittenPlace, embed},
     std::collections::{HashMap, HashSet},
 };
 
@@ -307,7 +307,7 @@ fn elaborate_nat_match(
     scrutinee: Scrutinee,
     goal: &Lowered,
     zero_case: &Lowered,
-    succ_case: &Scope<One, Lowered>,
+    succ_case: &Scope<One, Lowered, WrittenPlace>,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     let split = NatSplit::resolve(context, scrutinee, goal, &mode)?;
@@ -502,7 +502,7 @@ fn elaborate_list_match(
     scrutinee: Scrutinee,
     goal: &Lowered,
     empty_case: &Lowered,
-    cons_case: &Scope<Two, Lowered>,
+    cons_case: &Scope<Two, Lowered, WrittenPlace>,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     elaborate_sequence_match(
@@ -519,7 +519,7 @@ fn elaborate_bytes_match(
     context: &mut Context,
     scrutinee: Scrutinee,
     goal: &Lowered,
-    cases: (&Lowered, &Scope<Two, Lowered>),
+    cases: (&Lowered, &Scope<Two, Lowered, WrittenPlace>),
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     elaborate_sequence_match(context, Sequence::Bytes, scrutinee, goal, cases, mode)
@@ -531,7 +531,7 @@ fn elaborate_sequence_match(
     sequence: Sequence,
     scrutinee: Scrutinee,
     goal: &Lowered,
-    (empty_case, cons_case): (&Lowered, &Scope<Two, Lowered>),
+    (empty_case, cons_case): (&Lowered, &Scope<Two, Lowered, WrittenPlace>),
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     let split = SequenceSplit::resolve(context, sequence, scrutinee, goal, &mode)?;

@@ -196,20 +196,12 @@ impl<'s> Reader<'s> {
 
     /// A fresh local, under `word` where it has one.
     pub fn fresh(&mut self, word: Option<&str>) -> Free {
-        self.minted_at(word, None)
-    }
-
-    /// A fresh local, under `word` where it has one, at `written` among its declaration's written binders where the text states a place: a scope closing over it remembers both as the binder's label.
-    fn minted_at(&mut self, word: Option<&str>, written: Option<u32>) -> Free {
-        let free = match written {
-            Some(written) => Free::local_written(self.minted, word, written),
-            None => Free::local(self.minted, word),
-        };
+        let free = Free::local(self.minted, word);
         self.minted += 1;
         free
     }
 
-    /// `read` with a binder in scope for each of `labels`, in order, each opened at a local of its own under its word and at the place its decorator states, which `read` is handed to close over: one written `_` binds nothing a later word reads.
+    /// `read` with a binder in scope for each of `labels`, in order, each opened at a local of its own under its word, which `read` is handed to close over: one written `_` binds nothing a later word reads.
     pub fn binding<R>(
         &mut self,
         labels: &[LabelRead<'_>],
@@ -219,7 +211,7 @@ impl<'s> Reader<'s> {
         let frees = labels
             .iter()
             .map(|label| {
-                let free = self.minted_at(label.word, label.written);
+                let free = self.fresh(label.word);
                 if let Some(word) = label.word {
                     self.bound.push((word.to_string(), free));
                 }
@@ -246,11 +238,10 @@ impl<'s> Reader<'s> {
     }
 }
 
-/// A binder's label as the text writes it, each field by the name Core's label gives it: its word, the hint, and what the decorator before the word states of the rest — where the binder sits among its declaration's written binders, and whether it binds a proof.
+/// A binder's label as the text writes it, each field by the name Core's label gives it: its word, the hint, and what the decorator before the word states of the rest — whether it binds a proof.
 #[derive(Debug, Clone, Copy)]
 pub struct LabelRead<'t> {
     pub word: Option<&'t str>,
-    pub written: Option<u32>,
     pub proof: bool,
 }
 
@@ -262,13 +253,6 @@ impl<'t> LabelRead<'t> {
         span: Option<&'t Span>,
     ) -> Result<Self, ReadError> {
         let mut fields = Fields::of(fields, span)?;
-        let written = fields
-            .take("written")
-            .map(|value| {
-                u32::try_from(value_number(value)?)
-                    .map_err(|_| malformed("a place among a declaration's written binders", value))
-            })
-            .transpose()?;
         let proof = fields
             .take("proof")
             .map(value_bool)
@@ -276,11 +260,7 @@ impl<'t> LabelRead<'t> {
             .unwrap_or(false);
         fields.finish()?;
 
-        Ok(Self {
-            word,
-            written,
-            proof,
-        })
+        Ok(Self { word, proof })
     }
 
     /// A pattern's binder, its word under its decorator.

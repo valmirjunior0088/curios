@@ -23,7 +23,8 @@ use {
     },
     curios_num::Binary,
     curios_surface::{
-        FieldLabel, Lowered, Method, Transient, WrittenAt, WrittenField, WrittenProj, embed,
+        FieldLabel, Lowered, Method, Transient, WrittenAt, WrittenField, WrittenPlace, WrittenProj,
+        embed,
     },
     std::{
         collections::HashMap,
@@ -944,7 +945,7 @@ impl Writing {
         (atom_type, sequence, empty): (&Term, &Term, &Term),
         cons: impl FnOnce(&Term, &Term) -> Term,
         (empty_case, cons_case): (&Term, &Scope<Two>),
-    ) -> (Lowered, Scope<Two, Lowered>) {
+    ) -> (Lowered, Scope<Two, Lowered, WrittenPlace>) {
         let empty_case = self.case(context, head, empty, empty_case);
         let cons_case = context.with_frame(|context| {
             let atom = context.fresh(cons_case.first_hint());
@@ -967,7 +968,7 @@ impl Writing {
         value: &Term,
         binders: &[Term],
         arm: &Scope<A>,
-    ) -> Scope<A, Lowered> {
+    ) -> Scope<A, Lowered, WrittenPlace> {
         let before = self.entered.len();
         self.entered.extend(binders.iter().rev().cloned());
         let refined = enter_case(context, head, value);
@@ -1113,6 +1114,11 @@ impl Visitor<Term, Lowered> for Children<'_, '_> {
     /// A spine holds terms of Core in a written term too, so its entries are no children to write.
     fn spine(&mut self, spine: &MetavarSpine) -> MetavarSpine {
         spine.clone()
+    }
+
+    /// A binder of Core's is one no lowering wrote.
+    fn place(&mut self, (): ()) -> WrittenPlace {
+        WrittenPlace::default()
     }
 
     fn enter_scope(&mut self, amount: usize) {

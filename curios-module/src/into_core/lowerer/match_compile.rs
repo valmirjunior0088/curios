@@ -219,13 +219,16 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         binders: &[Binder],
         term: &Term,
         leaf: fn(&Self, &Term) -> Result<Lowered, Error>,
-    ) -> Result<curios_core::Scope<curios_core::Many, Lowered>, Error> {
+    ) -> Result<curios_core::Scope<curios_core::Many, Lowered, WrittenPlace>, Error> {
         let body = self.bound(binders, || leaf(self, term))?;
-        let frees = binders.iter().map(|(_, binder)| binder).collect::<Vec<_>>();
+        let placed = binders
+            .iter()
+            .map(|(_, binder)| self.lowerer.placed(*binder))
+            .collect::<Vec<_>>();
 
         Ok(curios_core::Scope::close(
-            curios_core::Many(frees.len()),
-            &frees,
+            curios_core::Many(placed.len()),
+            &placed.iter().collect::<Vec<_>>(),
             body,
         ))
     }

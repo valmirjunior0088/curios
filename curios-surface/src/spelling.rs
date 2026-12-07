@@ -15,9 +15,9 @@ use {
     curios_core::{
         Arity, Atom, Bound, Build, Cursor, Definition, DefinitionKind, Definitions, Entry, Free,
         Func, Global, HeadKey, InductArm, Instance, Intrinsic, Item, Label, Level, Lexicon, Marks,
-        Members, Mention, Nat, Nominal, Notation, Program, Scope, Sharing, Spellings, StructDecl,
-        Subterm, Symbols, Term, UniverseContext, UniverseError, WitnessKey, inconsistent_sort,
-        suffixes_of,
+        Members, Mention, Nat, Nominal, Notation, Program, Scope, Shaped, Sharing, Spellings,
+        StructDecl, Subterm, Symbols, Term, UniverseContext, UniverseError, WitnessKey,
+        inconsistent_sort, suffixes_of,
     },
     curios_num::{Binary, Floating, Integer, Natural, Rounding},
     curios_print::{Printer, run_printer, run_printer_within},
@@ -1066,7 +1066,7 @@ impl Minting {
     }
 
     /// The label the next binder a render opens is printed under: the identity minted from where the render meets it and the hint its scope remembers — none for a `constant` scope, which never had binders written.
-    pub fn label(&self, label: Option<&Label>) -> Free {
+    pub fn label<P: Copy>(&self, label: Option<&Label<P>>) -> Free {
         let name = self.local(label.and_then(Label::hint_symbol));
         self.record(&name);
         name
@@ -1078,7 +1078,10 @@ impl Minting {
     }
 
     /// Every binder of `scope`, labelled in order.
-    pub fn scope_labels<A: Arity, B>(&self, scope: &Scope<A, B>) -> Vec<Free> {
+    pub fn scope_labels<A: Arity, B, P: Copy + Default + PartialEq>(
+        &self,
+        scope: &Scope<A, B, P>,
+    ) -> Vec<Free> {
         scope.label_iter().map(|label| self.label(label)).collect()
     }
 
@@ -2440,7 +2443,7 @@ fn declared_label(name: &Global) -> crate::Label {
 }
 
 /// One definition of an item, as Curios/Core declares it: with what its item holds beside it, and its place in a group where it is a member of one, with the group's size.
-struct Member<'a, T> {
+struct Member<'a, T: Shaped> {
     definition: &'a Definition<T>,
     proof: bool,
     value_sort: Option<&'a T>,

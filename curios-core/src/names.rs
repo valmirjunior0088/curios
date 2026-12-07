@@ -27,8 +27,6 @@ name!(Atom; archive);
 pub struct Mint {
     index: u64,
     hint: Option<Symbol>,
-    /// Where the binder sits among its declaration's written binders, when the lowering wrote it — diagnostic metadata excluded from identity as the hint is, which the scope closing over the binder remembers so a lint can be credited with a proof's reads.
-    written: Option<u32>,
 }
 
 impl Mint {
@@ -36,7 +34,6 @@ impl Mint {
         Self {
             index,
             hint: hint.map(Symbol::new),
-            written: None,
         }
     }
 
@@ -50,11 +47,6 @@ impl Mint {
     /// The hint as the interned symbol it is kept as, for a scope that remembers it without re-interning its spelling.
     pub(crate) fn hint_symbol(&self) -> Option<Symbol> {
         self.hint
-    }
-
-    /// Where the binder sits among its declaration's written binders, when the lowering wrote it.
-    pub(crate) fn written(&self) -> Option<u32> {
-        self.written
     }
 }
 
@@ -173,24 +165,12 @@ impl Free {
         Free(Mint::new(index, hint))
     }
 
-    /// [`Free::local`] for a binder written in source, at `written` among its declaration's written binders. A local opened from its scope is no such binder: the place stays with the scope, for whoever opens it to read.
-    pub fn local_written(index: u64, hint: Option<&str>, written: u32) -> Self {
-        Free(Mint {
-            written: Some(written),
-            ..Mint::new(index, hint)
-        })
-    }
-
     /// [`Free::local`] for a caller that already holds the hint as a symbol — a printer reopening a scope under the hint it remembers.
     pub fn local_hinted(index: u64, hint: Option<Symbol>) -> Self {
-        Free(Mint {
-            index,
-            hint,
-            written: None,
-        })
+        Free(Mint { index, hint })
     }
 
-    /// This local under the identity `index`, its hint and its written place kept.
+    /// This local under the identity `index`, its hint kept.
     pub fn numbered(&self, index: u64) -> Self {
         Free(Mint { index, ..self.0 })
     }
@@ -215,11 +195,6 @@ impl Free {
     /// [`Free::hint`] as the interned symbol it is kept as.
     pub fn hint_symbol(&self) -> Option<Symbol> {
         self.0.hint_symbol()
-    }
-
-    /// Where this binder sits among its declaration's written binders, when the lowering wrote it.
-    pub(crate) fn written(&self) -> Option<u32> {
-        self.0.written()
     }
 
     /// This binder as the compiler holds it — see [`Global::faithful`]: its hint and index.

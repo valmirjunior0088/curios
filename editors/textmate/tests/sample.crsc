@@ -12,8 +12,8 @@ end
 let /p : Prop =
     #{node = InductType}
     /Holds();
-let /lemma : (#{written = 0} P: Prop, #{proof = true} h: P) -> P =
-    (#{written = 0} P2: Prop, #{written = 1, proof = true} h2: P2) =>
+let /lemma : (P: Prop, #{proof = true} h: P) -> P =
+    (P2: Prop, #{proof = true} h2: P2) =>
         let #{proof = true} k: P2 = h2;
         k;
 test /held => 1;

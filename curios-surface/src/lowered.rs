@@ -395,6 +395,9 @@ impl Bound<Lowered> for Lowered {
 }
 
 impl Shaped for Lowered {
+    /// Where the lowering wrote the binder among its declaration's written binders: what elaboration reads of a binder it opens.
+    type Place = WrittenPlace;
+
     fn binder(binder: &Free) -> Self {
         Lowered::from(Subterm::Var(Var::free(*binder)))
     }
@@ -595,6 +598,11 @@ where
         None
     }
 
+    /// A walk of a lowered term into itself keeps each binder's written place.
+    fn place(&mut self, place: WrittenPlace) -> WrittenPlace {
+        place
+    }
+
     /// The entries are terms of Core, rewritten by Core's walk at the depth this one stands at, so what replaces a variable in one is a term of Core.
     fn spine(&mut self, spine: &MetavarSpine) -> MetavarSpine {
         spine.rebound(self.depth, self.oldest, |depth, var| {
@@ -637,6 +645,9 @@ impl Visitor<Lowered, Term> for Disembed {
     fn var(&mut self, _: &Var) -> Option<Subterm<Term>> {
         None
     }
+
+    /// Core's term keeps nothing of a binder.
+    fn place(&mut self, _: WrittenPlace) {}
 
     /// A spine holds terms of Core in either term.
     fn spine(&mut self, spine: &MetavarSpine) -> MetavarSpine {
@@ -689,6 +700,11 @@ impl<F: FnMut(&Lowered) -> Option<Lowered>> Visitor<Lowered> for Rewrite<F> {
         None
     }
 
+    /// A walk of a lowered term into itself keeps each binder's written place.
+    fn place(&mut self, place: WrittenPlace) -> WrittenPlace {
+        place
+    }
+
     /// A spine holds terms of Core, none of them a node of the term walked.
     fn spine(&mut self, spine: &MetavarSpine) -> MetavarSpine {
         spine.clone()
@@ -729,6 +745,11 @@ impl Visitor<Lowered> for Loose {
 
     fn var(&mut self, _: &Var) -> Option<Subterm<Lowered>> {
         None
+    }
+
+    /// A walk of a lowered term into itself keeps each binder's written place.
+    fn place(&mut self, place: WrittenPlace) -> WrittenPlace {
+        place
     }
 
     /// The entries are terms of Core, each asked the index at the depth this walk stands at.
@@ -778,6 +799,11 @@ impl Visitor<Term, Lowered> for Embed {
     /// A variable is embedded as it stands.
     fn var(&mut self, _: &Var) -> Option<Subterm<Lowered>> {
         None
+    }
+
+    /// A binder of a term elaboration built is one no lowering wrote.
+    fn place(&mut self, (): ()) -> WrittenPlace {
+        WrittenPlace::default()
     }
 
     /// A spine holds terms of Core in either term.

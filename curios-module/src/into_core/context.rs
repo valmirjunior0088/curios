@@ -1232,11 +1232,6 @@ impl<'a> Context<'a> {
         curios_core::Free::local(self.shared.declaring.binders.fresh(), hint)
     }
 
-    /// [`Context::fresh_binder`] for a binder written in source, at `written` among its declaration's written binders — see [`curios_core::Free::local_written`].
-    pub fn fresh_written_binder(&self, hint: Option<&str>, written: u32) -> curios_core::Free {
-        curios_core::Free::local_written(self.shared.declaring.binders.fresh(), hint, written)
-    }
-
     pub fn syntax(&self) -> SyntaxRegistry {
         *self.syntax
     }

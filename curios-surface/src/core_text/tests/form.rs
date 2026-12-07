@@ -266,13 +266,13 @@ fn a_record_is_written_in_its_form() {
     );
 }
 
-/// What Core keeps of a binder beside its hint is written whole before the binder's word, each field by the name the label gives it, and read back onto the label: where the binder sits among its declaration's written binders, and that it binds a proof. A lambda's `h` and a `let`'s `k` state both; a report names each by its word alone.
+/// What Core keeps of a binder beside its hint is written whole before the binder's word, each field by the name the label gives it, and read back onto the label: that it binds a proof. A lambda's `h` and a `let`'s `k` state it; a report names each by its word alone.
 #[test]
 fn a_binders_label_is_written_whole_before_its_word_and_read_back() {
     let (p, h, k) = (
-        Free::local_written(0, Some("P"), 0),
-        Free::local_written(1, Some("h"), 1),
-        Free::local_written(2, Some("k"), 2),
+        Free::local(0, Some("P")),
+        Free::local(1, Some("h")),
+        Free::local(2, Some("k")),
     );
     let Subterm::Let(block) = Term::unwrap_or_clone(Term::let_(
         &k,
@@ -296,7 +296,7 @@ fn a_binders_label_is_written_whole_before_its_word_and_read_back() {
 
     let read = whole_round_trip(
         &term,
-        "(#{written = 0} P: Prop, #{written = 1, proof = true} h: P) =>\n    let #{written = 2, proof = true} k: P = h;\n    k",
+        "(P: Prop, #{proof = true} h: P) =>\n    let #{proof = true} k: P = h;\n    k",
     );
     assert_eq!(read, term);
     assert_eq!(written(&term), "(P: Prop, h: P) => let k: P = h;\n    k");

@@ -751,7 +751,7 @@ impl Declared {
 /// **One fact, held once.** A former among a module's items and its entry in a registry beside them are two facts under one name with nothing holding one to the other; held by the item, a former is what its entry makes, and a name declares at most one. A concept's record is held with it for the same reason: a concept is the superclass edges its fields reach and the record a witness is a value of, whose scheme and labels it reads, and neither is declared alone. Why is the crate `README.md`'s "A nominal declaration is held as its entries".
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
-pub enum Nominal<T = Term> {
+pub enum Nominal<T: Shaped = Term> {
     Inductive(InductDecl<T>),
     Struct(StructDecl<T>),
     Concept {
@@ -838,7 +838,7 @@ impl<T: Build> Nominal<T> {
 /// A standalone top-level `let` uses free `Var`s keyed by `name`. A definition returned by [`RecItem::definitions`] is the opened view of a scoped recursive member and likewise uses the group's export names; the authoritative recursive type and body remain in [`RecItem::group`].
 #[derive(Debug, Clone, PartialEq)]
 #[curios_archive::archived]
-pub struct Definition<T = Term> {
+pub struct Definition<T: Shaped = Term> {
     pub name: Global,
     pub kind: DefinitionKind,
     pub universe_context: UniverseContext,
@@ -856,7 +856,7 @@ pub struct Definition<T = Term> {
 
 /// A name an item declares and holds in none of its definitions, as the item makes it of what it does hold: a family's constructor, made of its family's entry ([`Made::constructors`]). Its type and its value are its maker's, at the maker's own levels, so nothing about it is stated anywhere else, and it is read where it is asked for rather than held.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Made<T = Term> {
+pub struct Made<T: Shaped = Term> {
     pub name: Global,
     pub made: MadeKind,
     pub universe_context: UniverseContext,
@@ -1011,7 +1011,7 @@ pub struct RecDefinition {
 /// One export per member of the group, held by the doors that build one: [`RecItem::new`] closes the group over the members it exports, [`RecItem::with_group`] asserts the count, and [`RecItem::exports_mut`] hands out the exports as a slice, whose length it cannot change.
 #[derive(Debug, Clone, PartialEq)]
 #[curios_archive::archived]
-pub struct RecItem<T = Term> {
+pub struct RecItem<T: Shaped = Term> {
     definitions: Vec<RecDefinition>,
     group: RecGroup<T>,
     /// The universe context every definition of this item was declared under, which is the one its group's members' level and quality parameters mean.
@@ -1337,7 +1337,7 @@ impl<T: Shaped> Definition<T> {
 /// A top-level item: a single `let` definition, a `rec` group of mutually-recursive definitions (which may reference each other by `name`), or a nominal declaration held as its entries. A definition is held by a box: it carries what its declaration publishes beside its terms, and a group carries its members' behind the group it shares, so held inline it would size every item of a module by the widest.
 #[derive(Debug, Clone, PartialEq)]
 #[curios_archive::archived]
-pub enum Item<T = Term> {
+pub enum Item<T: Shaped = Term> {
     Let(Box<Definition<T>>),
     Rec(RecItem<T>),
     Nominal(Nominals<T>),
@@ -1346,7 +1346,7 @@ pub enum Item<T = Term> {
 /// A nominal declaration as an item holds it: each name it declares a former under, with that name's entry, in declaration order — one for a lone declaration, several for a group, of one kind. It holds nothing else: its formers and their constructors are made of the entries where they are read ([`Made`]), and its scheme is the one its entries share, as a group's members share theirs. Why is the crate `README.md`'s "A nominal declaration is held as its entries".
 #[derive(Debug, Clone, PartialEq)]
 #[curios_archive::archived]
-pub struct Nominals<T = Term> {
+pub struct Nominals<T: Shaped = Term> {
     entries: Vec<(Global, Rc<Nominal<T>>)>,
 }
 
@@ -1698,7 +1698,7 @@ impl Item {
 
 /// A program's entrypoint: the expression it closes with, with the type it is judged at. One type rather than two fields, so a type without an entry — a type for no expression — is unspellable rather than asserted away.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Entrypoint<T = Term> {
+pub struct Entrypoint<T: Shaped = Term> {
     pub body: T,
     /// The type the body is judged at. Before elaboration it is what whoever compiles the entry states — the program contract, or the empty proposition for an entry put as a proof — and absent only where nothing is stated, for elaboration to infer. Elaboration writes the type the body was judged at either way, so every stage after it reads the entry's type off the entry, and the certifier refuses a program whose entry states none.
     pub type_: Option<T>,

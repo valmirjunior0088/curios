@@ -13,7 +13,7 @@ use {
         FuncTypeParam, Hiding, Intrinsic, Label, Let, LetBinding, LetGroup, LetSignature,
         ListEntry, Literal, Lowered, LoweredPattern, Matrix, Name, Node, NumLit, Numeral, Pattern,
         PatternField, ProofLiteral, Row, StructEntry, StructLit, StructLitEntry, StructPattern,
-        Subterm, Term, TupleField, TuplePattern, VariantPattern, WrittenAt, embed,
+        Subterm, Term, TupleField, TuplePattern, VariantPattern, WrittenAt, WrittenPlace, embed,
         func_sugar_params, func_sugar_type_params, str_literal,
     },
     std::{
@@ -24,7 +24,10 @@ use {
 };
 
 /// A lowered function's binders: `(plicity, core binder, domain)` per slot, paralleling the surface parameter list.
-type LoweredParams = Vec<(Plicity, curios_core::Free, Lowered)>;
+type LoweredParams = Vec<(Plicity, PlacedBinder, Lowered)>;
+
+/// A binder as a scope closes over it: its identity beside its place among its declaration's written binders, which the scope's label keeps ([`Lowerer::placed`]).
+pub type PlacedBinder = (curios_core::Free, WrittenPlace);
 
 /// A source binder brought into lexical scope: the name it was written as, none where nothing names it, and the identity every reference to it lowers to.
 ///
@@ -168,6 +171,8 @@ pub struct Lowerer<'a, 'b> {
     scope: RefCell<LexicalScope>,
     /// Every written binder, with where it was written, `_` among them, which no reference reaches and a proof the elaborator writes may still read — the candidates for an unread site, read by [`Self::flush`] once the whole declaration is lowered, since a goal anywhere in it or a mention in its declared type is decided after the binder's scope closes.
     candidates: RefCell<Vec<Candidate>>,
+    /// The place of each written binder among [`Self::candidates`], by its identity: what a scope closed over the binder keeps in its label ([`Self::placed`]).
+    places: RefCell<HashMap<curios_core::Free, WrittenPlace>>,
     /// What the module's scope binds under each name a written binder of the declaration hides, asked once a name ([`Self::note_hiding`]): none where it binds nothing there.
     hidden: RefCell<HashMap<String, Option<Qualifier>>>,
     /// Every `let` whose value runs no action, by the places of the binders its pattern writes: an unread `let` where nothing reads any of them ([`Self::flush`]).
@@ -217,6 +222,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             declaration,
             scope: RefCell::default(),
             candidates: RefCell::new(Vec::new()),
+            places: RefCell::new(HashMap::new()),
             hidden: RefCell::new(HashMap::new()),
             lets: RefCell::new(Vec::new()),
             used: RefCell::new(HashSet::new()),
@@ -443,6 +449,12 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         }
     }
 
+    /// `binder` as a scope closes over it, with its place among the declaration's written binders: none for one the lowering minted for no written binder.
+    pub fn placed(&self, binder: curios_core::Free) -> PlacedBinder {
+        let place = self.places.borrow().get(&binder).copied();
+        (binder, place.unwrap_or_default())
+    }
+
     /// [`Self::mint_written`] for a telescope's binders, which no lint reads ([`Candidate::linted`]), each binding what `binds` says: each is kept where it stands, so it is answered where it is bound and read, as a written binder is.
     pub fn mint_placed(
         &self,
@@ -487,7 +499,10 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     }
                 };
                 let written = u32::try_from(place).expect("a declaration's binders fit a u32");
-                let id = self.context.fresh_written_binder(hint, written);
+                let id = self.context.fresh_binder(hint);
+                self.places
+                    .borrow_mut()
+                    .insert(id, WrittenPlace(Some(written)));
                 candidates[place].ids.push(id);
                 (name, id)
             })
@@ -566,7 +581,10 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     }
 
     /// One fresh binder for each operand a call of `function` takes, under its mark and at its type, beside the operands as a call over those binders writes them.
-    fn foreign_telescope(&self, function: &ForeignFunction) -> (LoweredParams, Vec<Lowered>) {
+    fn foreign_telescope(
+        &self,
+        function: &ForeignFunction,
+    ) -> (Vec<(Plicity, curios_core::Free, Lowered)>, Vec<Lowered>) {
         let hintless = || self.mint([None]).remove(0).1;
         let yielded = function.diverges().then(|| {
             let sort = self.context.built_sort(curios_core::SortForm::Type);
@@ -648,7 +666,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         for (index, param) in params.iter().enumerate() {
             let domain = prefixes.under(index, || self.input_type(&param.type_))?;
             self.stated(binders[index].1, &domain);
-            lowered.push((param.plicity, binders[index].1, domain));
+            lowered.push((param.plicity, self.placed(binders[index].1), domain));
         }
         let output = prefixes.under(binders.len(), output)?;
         Ok(Lowered::func_type_marked(lowered, output))
@@ -835,7 +853,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 for (index, param) in tt.fields.iter().enumerate() {
                     let type_ = param.desugared_type();
                     let lowered = prefixes.under(index, || self.term(&type_))?;
-                    fields.push((binders[index].1, lowered));
+                    fields.push((self.placed(binders[index].1), lowered));
                 }
                 Lowered::tuple_type(fields)
             }
@@ -1297,7 +1315,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             // The mark applies to the outer function slot the parameter occupies, whatever the pattern shape: a compound pattern's fresh core binder still claims a slot of the written plicity.
             let leaves = &binders[seen..seen + pattern_labels(pattern).len()];
             match Compound::of(pattern) {
-                None => lowered.push((*plicity, leaves[0].1, domain)),
+                None => lowered.push((*plicity, self.placed(leaves[0].1), domain)),
                 Some(compound) => {
                     let synthetic = self.context.fresh_binder(None);
                     // A structure's held arm holds its shape as it binds its leaves; a tuple's chain reads fields a held shape outside it stands for.
@@ -1305,7 +1323,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         shapes.push((compound, synthetic));
                     }
                     chains.push((compound, synthetic, leaves));
-                    lowered.push((*plicity, synthetic, domain));
+                    lowered.push((*plicity, self.placed(synthetic), domain));
                 }
             }
             seen += leaves.len();
@@ -1694,10 +1712,15 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     type_,
                     value,
                 } => {
-                    bindings.push((binder, type_, value));
+                    bindings.push((self.placed(binder), type_, value));
                     continue;
                 }
-                RegionFrame::Rec(members) => Lowered::rec(members, flush(&mut bindings, body)),
+                RegionFrame::Rec(members) => Lowered::rec(
+                    members
+                        .into_iter()
+                        .map(|(binder, type_, value)| (self.placed(binder), type_, value)),
+                    flush(&mut bindings, body),
+                ),
                 RegionFrame::Bang {
                     binder,
                     action,
@@ -1705,7 +1728,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 } => {
                     let body = flush(&mut bindings, body);
                     let domain = self.context.hole();
-                    let continuation = Lowered::func([(binder, domain)], body);
+                    let continuation = Lowered::func([(self.placed(binder), domain)], body);
                     let bang = Lowered::bang(action, continuation);
                     match span {
                         Some(span) => self.context.placed(&span, bang),
@@ -1719,6 +1742,10 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     bound,
                 } => {
                     let body = flush(&mut bindings, body);
+                    let bound = bound
+                        .iter()
+                        .map(|binder| self.placed(*binder))
+                        .collect::<Vec<_>>();
                     let held = Lowered::matrix(Matrix {
                         head: Lowered::var(curios_core::Var::free(binder)),
                         arms: vec![Arm {

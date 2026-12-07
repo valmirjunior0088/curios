@@ -23,7 +23,8 @@ use {
     crate::{
         BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, PatternShape, Resolved,
         TupleLiteral, Unreached, WrittenLiteral, check, entail, expect_as, pending, reduce_with,
-        resolved_for_display, stuck_on_metavar, tuple_literal, zonk_solved_term_metas,
+        resolved_for_display, stuck_on_metavar, tuple_literal, written_place,
+        zonk_solved_term_metas,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
@@ -622,7 +623,7 @@ struct Line<'m> {
     /// Whether the row's guards are still to run, where it is the candidate a leaf takes.
     guarded: bool,
     /// The binders bound ahead of the body, each to what it stands for, in the order they were read: the first is outermost.
-    lets: Vec<(Free, Lowered)>,
+    lets: Vec<((Free, WrittenPlace), Lowered)>,
     /// The binders of the cases the row states, in the order it states them: what the binders of its own walk are replaced by where a leaf holds its instance.
     cases: Vec<Free>,
 }
@@ -739,7 +740,7 @@ struct Compiler<'m> {
     /// The match as it is written, which a report of one of its dispatches is placed at.
     term: &'m Lowered,
     /// Each row's binders, as its body's telescope labels them: the name each is written with, and where the lowering wrote it among its declaration's binders, or `None` for a body built without labels.
-    labels: Vec<Vec<Option<Label>>>,
+    labels: Vec<Vec<Option<Label<WrittenPlace>>>>,
     /// How the match is read where it stands, which a row's own walk reads its outermost case under.
     mode: Mode,
     /// The frames that stand where the match is entered, which a row's own walk stands on.
@@ -1350,7 +1351,7 @@ impl<'m> Compiler<'m> {
         };
         let Some(places) = self.labels[row]
             .iter()
-            .map(|label| label.as_ref().and_then(Label::written))
+            .map(|label| written_place(label.as_ref()))
             .collect::<Option<Vec<_>>>()
         else {
             return;
@@ -1578,9 +1579,7 @@ impl<'m> Compiler<'m> {
         let binder = label.hint()?.to_string();
         let constructor = split.constructor_named(context, &binder)?;
         // The refusal stands on the binder it is about, and speaks for it: no lint says of it again what to write.
-        let at = label
-            .written()
-            .and_then(|ordinal| context.refused_binder(ordinal));
+        let at = written_place(Some(label)).and_then(|ordinal| context.refused_binder(ordinal));
 
         Some(
             Error::MatrixDefaultNamesAConstructor {
@@ -2518,7 +2517,11 @@ impl<'m> Compiler<'m> {
     }
 
     /// `body` under what a row binds ahead of it: each name to what it stands for, the first outermost.
-    fn bound_ahead(context: &mut Context, lets: Vec<(Free, Lowered)>, body: Lowered) -> Lowered {
+    fn bound_ahead(
+        context: &mut Context,
+        lets: Vec<((Free, WrittenPlace), Lowered)>,
+        body: Lowered,
+    ) -> Lowered {
         lets.into_iter().rev().fold(body, |tail, (name, value)| {
             let hole = Lowered::hole(context.mint_metavar());
 
@@ -2597,7 +2600,7 @@ impl<'m> Compiler<'m> {
                 let names = (first..first + pattern.binders())
                     .map(|place| context.fresh_written(self.labels[row][place].as_ref()))
                     .collect::<Vec<_>>();
-                values.extend(names.iter().map(Lowered::free_var));
+                values.extend(names.iter().map(|(name, _)| Lowered::free_var(name)));
                 let passed = self.passing(context, row, index + 1, values, failed);
                 values.truncate(first);
                 // A value the pattern refuses takes the `_`, and learns nothing of the pattern.
@@ -2632,7 +2635,7 @@ impl<'m> Compiler<'m> {
     }
 
     /// A guard of the row `line` is, under the binders its pattern writes, opened where the row stands: each binder in place of what it stands for there.
-    fn opened_at(guard: &Scope<Many, Lowered>, line: &Line<'m>) -> Lowered {
+    fn opened_at(guard: &Scope<Many, Lowered, WrittenPlace>, line: &Line<'m>) -> Lowered {
         let values = line
             .taken
             .iter()
@@ -3055,7 +3058,7 @@ impl<'m> Compiler<'m> {
     }
 
     /// The body of the row at `row`, under its binders.
-    fn body(&self, row: usize) -> &'m Scope<Many, Lowered> {
+    fn body(&self, row: usize) -> &'m Scope<Many, Lowered, WrittenPlace> {
         self.row(row).body()
     }
 
@@ -3082,8 +3085,8 @@ impl<'m> Compiler<'m> {
         let label = self.labels[line.row][place].as_ref();
         let name = context.fresh_written(label);
         // The `let` it is bound by is the matrix's, and a pattern's binder a slot, which a lint asks only whether it binds `{}`.
-        context.note_pattern_site(label.and_then(Label::written));
-        line.taken[place] = Some(Lowered::free_var(&name));
+        context.note_pattern_site(written_place(label));
+        line.taken[place] = Some(Lowered::free_var(&name.0));
         line.lets.push((name, value));
     }
 }
@@ -3101,15 +3104,12 @@ fn walk_awaited<R>(
 }
 
 /// The labels of a row's binders, off its body's scope.
-fn labels(row: &Row) -> Vec<Option<Label>> {
-    row.body()
-        .label_iter()
-        .map(Option::<&Label>::copied)
-        .collect()
+fn labels(row: &Row) -> Vec<Option<Label<WrittenPlace>>> {
+    row.body().label_iter().map(Option::<&_>::copied).collect()
 }
 
 /// `scope`, a row's guard or body under the binders written before it, opened at `values`.
-fn opened(scope: &Scope<Many, Lowered>, values: &[Lowered]) -> Lowered {
+fn opened(scope: &Scope<Many, Lowered, WrittenPlace>, values: &[Lowered]) -> Lowered {
     scope.open(&values.iter().collect::<Vec<_>>())
 }
 

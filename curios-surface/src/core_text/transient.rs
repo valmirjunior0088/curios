@@ -7,8 +7,8 @@ use {
     crate::{
         Alternative, Ascribed, Bang, FieldLabel, Frame, Lowered, LoweredGuard, LoweredInfix,
         LoweredNumLit, Matrix, MatrixArm, Method, Node, ProofLiteral, Rendered, Row, StructEntry,
-        StructLit, StructLitEntry, Transient, TupleField, WrittenField, WrittenProj, WrittenStruct,
-        WrittenTuple, name_of, sub, written_pattern,
+        StructLit, StructLitEntry, Transient, TupleField, WrittenField, WrittenPlace, WrittenProj,
+        WrittenStruct, WrittenTuple, name_of, sub, written_pattern,
     },
     curios_common::Plicity,
     curios_core::{Build, Global, Many, Scope, SortForm, Subterm},
@@ -127,7 +127,7 @@ fn matrix_written<D: Rendered>(
 
 /// The labels of a row's binders, as a reader is shown them: each binder's word where its label hints one or `scope` reads it, `_` otherwise.
 fn row_binders<D: Rendered>(
-    scope: &Scope<Many, Lowered>,
+    scope: &Scope<Many, Lowered, WrittenPlace>,
     labels: &[curios_core::Free],
     frame: Frame<'_, D>,
 ) -> Vec<crate::Slot<D>> {
@@ -153,7 +153,7 @@ fn row_read_back<D: Rendered>(
     let labels = frame.labels(row.body().label_iter());
     let mut names = row_binders(row.body(), &labels, frame).into_iter();
     let opened = labels.iter().map(Lowered::free_var).collect::<Vec<_>>();
-    let at = |scope: &Scope<Many, Lowered>, place: usize| {
+    let at = |scope: &Scope<Many, Lowered, WrittenPlace>, place: usize| {
         sub(
             scope.open(&opened[..place].iter().collect::<Vec<_>>()),
             frame,

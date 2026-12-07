@@ -109,8 +109,11 @@ fn family() -> Item {
             Vec::<(Free, Term)>::new(),
             Telescope::build(Vec::<(Free, Term)>::new(), ()),
         ),
-        Constructors::try_from(vec![(Atom::from("case"), InductParam::over(&[], payload))])
-            .expect("one case has one tag"),
+        Constructors::try_from(vec![(
+            Atom::from("case"),
+            InductParam::over::<Free>(&[], payload),
+        )])
+        .expect("one case has one tag"),
         Term::type_ground(),
         false,
     );

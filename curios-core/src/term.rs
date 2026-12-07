@@ -1437,6 +1437,8 @@ impl From<Subterm> for Term {
 }
 
 impl Shaped for Term {
+    type Place = ();
+
     fn binder(binder: &Free) -> Self {
         Term::free_var(binder)
     }

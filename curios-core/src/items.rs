@@ -102,7 +102,7 @@ impl Outlines {
     }
 
     /// Whether `item` is the kind of item the outline at `index` states: a group where it states one, and otherwise a definition where the first name it gives the item is no made one, and a declaration where it is. A place is made of the outline ([`crate::Places`]), so an item it agrees with is read at its place with nothing asked of its kind.
-    fn states<T>(&self, index: usize, item: &Item<T>) -> bool {
+    fn states<T: Shaped>(&self, index: usize, item: &Item<T>) -> bool {
         let made = self.declared[self.run(index)]
             .first()
             .is_some_and(|declared| declared.is_made());
@@ -125,7 +125,7 @@ fn first_name<T: Shaped>(item: &Item<T>) -> Option<&Global> {
 }
 
 /// A stored module's items: a cell for each, what each declares, the blob each was stored as, and how an item is read out of its blob.
-struct Stored<T> {
+struct Stored<T: Shaped> {
     cells: Vec<OnceCell<Item<T>>>,
     outlines: Outlines,
     /// The blob each item was stored as: none where they were not handed over, and no item can be read.
@@ -161,7 +161,7 @@ enum ReadRun {
     Restored(ItemRun),
 }
 
-impl<T> Stored<T> {
+impl<T: Shaped> Stored<T> {
     /// The item at `index`, restored the first time it is asked for.
     fn item(&self, index: usize) -> &Item<T> {
         self.cells[index].get_or_init(|| {
@@ -228,14 +228,14 @@ impl Runs {
 }
 
 /// One item of a version [`Items::arranged`] puts in order: one the items hold, at its place among them, or one new to them.
-pub enum Arranged<T = Term> {
+pub enum Arranged<T: Shaped = Term> {
     Held(usize),
     New(Rc<Item<T>>),
 }
 
 /// An item a version holds: one in hand, or a stored module's, read where it is first asked for.
 #[derive(Clone)]
-enum Entry<T> {
+enum Entry<T: Shaped> {
     Made(Rc<Item<T>>),
     Stored(Rc<Stored<T>>, usize),
 }
@@ -296,7 +296,7 @@ impl<T: Shaped> Entry<T> {
 }
 
 #[derive(Clone)]
-enum Held<T> {
+enum Held<T: Shaped> {
     /// Every item, as a module made in this process holds them.
     Made(Vec<Item<T>>),
     /// The items of a module that was stored, shared by every clone of it, so one reading serves them all.
@@ -354,7 +354,7 @@ pub struct Changes {
 
 /// A module's items, in the order it stores them — see the module documentation.
 #[derive(Clone)]
-pub struct Items<T = Term>(Held<T>);
+pub struct Items<T: Shaped = Term>(Held<T>);
 
 impl<T: Storable> Items<T> {
     /// The items of a stored module whose items were each stored as a blob: one for each of `outlines`, the item at a place read out of its part the first time it is asked for. No part is handed over yet where `parts` is empty, and reading an item is then a fault; `Err` is parts that are neither none nor one for each item.
@@ -793,7 +793,7 @@ impl<'a, T: Shaped> IntoIterator for &'a Items<T> {
 }
 
 /// A module's items in order ([`Items::iter`]), each restored as it is reached.
-pub struct Iter<'a, T = Term> {
+pub struct Iter<'a, T: Shaped = Term> {
     items: &'a Items<T>,
     places: ItemPlaces,
 }

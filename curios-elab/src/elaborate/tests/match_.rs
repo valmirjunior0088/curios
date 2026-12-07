@@ -258,7 +258,7 @@ fn inductive_match_default_is_allowed_on_an_indexed_family() {
             family: nominal("Flag"),
             cases: Vec::from([(
                 Atom::from("on"),
-                InductArm::new(Scope::close(Many(0), &[], nat_lit(0)), vec![]),
+                InductArm::new(Scope::close::<Term, Free>(Many(0), &[], nat_lit(0)), vec![]),
             )]),
             default: Some(nat_lit(1)),
             stated: None,

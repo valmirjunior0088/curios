@@ -17,17 +17,17 @@ use {
     curios_common::Plicity,
     curios_core::{
         Atom, Bound, Constructors, Cursor, Free, Global, InductDecl, InductParam, Label, Polarity,
-        StructDecl, Telescope, Term, UniverseContext, Variance,
+        Shaped, StructDecl, Telescope, Term, UniverseContext, Variance,
     },
 };
 
 /// One binder of a declaration's telescope: its mark, its type, the variable a later type reads it by, whether the rest of its own telescope reads it, and whether it has a hint or is so read.
-pub struct DeclaredBinder<T = Term> {
+pub struct DeclaredBinder<T: Shaped = Term> {
     pub mark: Plicity,
     pub type_: T,
     pub label: Free,
     /// The label Core keeps for the binder, which a whole write states beside its word.
-    pub kept: Option<Label>,
+    pub kept: Option<Label<T::Place>>,
     pub variable: T,
     pub read: bool,
     pub named: bool,

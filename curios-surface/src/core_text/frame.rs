@@ -47,17 +47,20 @@ impl<'a, D: Rendered> Frame<'a, D> {
     }
 
     /// The label the next binder this render opens is printed under ([`Minting::label`]).
-    pub fn label(&self, label: Option<&Label>) -> Free {
+    pub fn label<P: Copy>(&self, label: Option<&Label<P>>) -> Free {
         self.mint.label(label)
     }
 
     /// Every binder of a scope, labelled in order.
-    pub fn labels<'b>(&self, binders: impl Iterator<Item = Option<&'b Label>>) -> Vec<Free> {
+    pub fn labels<'b, P: Copy + 'b>(
+        &self,
+        binders: impl Iterator<Item = Option<&'b Label<P>>>,
+    ) -> Vec<Free> {
         binders.map(|label| self.label(label)).collect()
     }
 
     /// Open a one-binder scope under a minted label.
-    pub fn open_one<T: Printable>(&self, scope: Scope<One, T>) -> (Free, T) {
+    pub fn open_one<T: Printable>(&self, scope: Scope<One, T, T::Place>) -> (Free, T) {
         let only = self.label(scope.label(0));
         let body = scope.open(&[&T::free_var(&only)]);
 
@@ -65,7 +68,7 @@ impl<'a, D: Rendered> Frame<'a, D> {
     }
 
     /// Open a two-binder scope under minted labels.
-    pub fn open_two<T: Printable>(&self, scope: Scope<Two, T>) -> ((Free, Free), T) {
+    pub fn open_two<T: Printable>(&self, scope: Scope<Two, T, T::Place>) -> ((Free, Free), T) {
         let fst = self.label(scope.label(0));
         let snd = self.label(scope.label(1));
         let body = scope.open(&[&T::free_var(&fst), &T::free_var(&snd)]);
@@ -294,15 +297,12 @@ impl<D: Rendered> Frame<'_, D> {
         self.reader().is_none()
     }
 
-    /// What a whole write states beside a binder's word of the label Core keeps for it, each field by the name the label gives it: where the binder sits among its declaration's written binders, and that it binds a proof, each where the label says so. Nothing in any other render, which names a binder by its word alone.
-    pub fn label_fields(&self, label: Option<&Label>) -> Vec<DecoratorField<D>> {
+    /// What a whole write states beside a binder's word of the label Core keeps for it, by the name the label gives it: that it binds a proof, each where the label says so. Nothing in any other render, which names a binder by its word alone.
+    pub fn label_fields<P: Copy>(&self, label: Option<&Label<P>>) -> Vec<DecoratorField<D>> {
         let Some(label) = label.filter(|_| self.spelling.writes_whole()) else {
             return Vec::new();
         };
         let mut fields = Vec::new();
-        if let Some(written) = label.written() {
-            fields.push(("written", value(numeral(written))));
-        }
         if label.binds_proof() {
             fields.push((
                 "proof",

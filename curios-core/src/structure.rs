@@ -15,7 +15,7 @@ use {
 /// A struct is a nominal record — there is no value-constructor function and no tag — so this is an [`InductDecl`](super::InductDecl) minus the indices and the per-constructor map, plus the privacy metadata the representation boundary needs. Elaboration consults it to check a struct literal's fields and to type a projection; `erase` consults it to lower the fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
-pub struct StructDecl<T = Term> {
+pub struct StructDecl<T: Shaped = Term> {
     pub universe_context: UniverseContext,
     /// The declaration's parameters, terminating in its field telescope: `struct Pair(A : Type, B : Type) { fst : A, snd : B }` is `(A : Type, B : Type)` ending in `(fst : A, snd : B)` ending in `()`. Each parameter stands under the mark it binds as — the marks the type former's own function type carries, stated here for the elaborator, which opens the parameters over the fields and has no function type to read them from. A `use` parameter joins the witness scope the field types resolve in. The certifier reads no mark of either telescope.
     ///

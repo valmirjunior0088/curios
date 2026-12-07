@@ -18,6 +18,15 @@ use proc_macro::{Delimiter, Group, TokenStream, TokenTree};
 /// pub struct Atom(String);
 /// ```
 ///
+/// # `recursive`
+///
+/// A type that reaches itself says `recursive`, first among its arguments, and takes the bounds rkyv cannot infer for one. Where the field that omits its bounds also holds a type the item's own parameters do not bound — an associated type of one — the keyword names it, and each type named is bounded as archived beside them:
+///
+/// ```text
+/// #[curios_archive::archived(recursive(T::Place))]
+/// pub enum Telescope<B, T: Shaped = Term> { … }
+/// ```
+///
 /// # Field markers
 ///
 /// A field says `#[archived_with(SomeAdapter)]`, `#[archived_skip]`, which leaves it out of the archive and restores its default, or `#[archived_omit_bounds]`, and this rewrites it into the `rkyv(…)` helper. Each is inert: nothing declares them, so a field carrying one outside an `#[archived]` item is an unresolved-attribute error rather than a silently ignored line.
@@ -25,13 +34,12 @@ use proc_macro::{Delimiter, Group, TokenStream, TokenTree};
 /// Recognizing a marker needs no grammar — it is `#`, a bracket group, and one of three idents — so the walk is over token trees and this crate depends on nothing.
 #[proc_macro_attribute]
 pub fn archived(args: TokenStream, item: TokenStream) -> TokenStream {
-    let arguments = args.to_string();
-    let (recursive, arguments) = match take_keyword(arguments.trim(), "recursive") {
-        Some(rest) => (true, rest),
-        None => (false, arguments.trim()),
+    let (recursive, arguments) = match take_recursive(args.clone()) {
+        Some((reached, rest)) => (Some(recursive_bounds(&reached)), rest),
+        None => (None, args.to_string()),
     };
 
-    let clauses = [recursive.then_some(RECURSIVE_BOUNDS), Some(arguments)]
+    let clauses = [recursive.as_deref(), Some(arguments.trim())]
         .into_iter()
         .flatten()
         .filter(|clause| !clause.is_empty())
@@ -121,34 +129,103 @@ fn rewrite_markers(stream: TokenStream) -> TokenStream {
     rewritten.into_iter().collect()
 }
 
-/// The bounds a *recursive* archived type needs, spelled once.
+/// The bounds a *recursive* archived type needs, spelled once, with those of each type of `reached` beside them.
 ///
-/// rkyv cannot infer these for a type that reaches itself, and a copy per type would drift — into two spellings of `SharedContext`, say, the re-export and its defining module — so every recursive type takes them from here.
-const RECURSIVE_BOUNDS: &str = "serialize_bounds(\
-        __S: ::curios_archive::rkyv::ser::Writer \
-            + ::curios_archive::rkyv::ser::Allocator \
-            + ::curios_archive::rkyv::ser::Sharing, \
-        __S::Error: ::curios_archive::rkyv::rancor::Source\
-    ), \
-    deserialize_bounds(\
-        __D: ::curios_archive::rkyv::de::Pooling, \
-        __D::Error: ::curios_archive::rkyv::rancor::Source\
-    ), \
-    bytecheck(bounds(\
-        __C: ::curios_archive::rkyv::validation::ArchiveContext \
-            + ::curios_archive::rkyv::validation::SharedContext, \
-        __C::Error: ::curios_archive::rkyv::rancor::Source\
-    ))";
+/// rkyv cannot infer these for a type that reaches itself, and a copy per type would drift — into two spellings of `SharedContext`, say, the re-export and its defining module — so every recursive type takes them from here. A type the field omitting its bounds holds, and no parameter of the item bounds, is bounded here too: archived, and written, read and checked by what the recursive bounds name.
+fn recursive_bounds(reached: &[String]) -> String {
+    let each = |bound: &dyn Fn(&str) -> String| {
+        reached
+            .iter()
+            .map(|reached| format!(", {}", bound(reached)))
+            .collect::<String>()
+    };
+    let archived =
+        |reached: &str| format!("<{reached} as ::curios_archive::rkyv::Archive>::Archived");
+    let archive = match reached.is_empty() {
+        true => String::new(),
+        false => format!(
+            "archive_bounds({}), ",
+            reached
+                .iter()
+                .map(|reached| format!("{reached}: ::curios_archive::rkyv::Archive"))
+                .collect::<Vec<_>>()
+                .join(", "),
+        ),
+    };
+    let serialize = each(&|reached| format!("{reached}: ::curios_archive::rkyv::Serialize<__S>"));
+    let deserialize = each(&|reached| {
+        format!(
+            "{}: ::curios_archive::rkyv::Deserialize<{reached}, __D>",
+            archived(reached),
+        )
+    });
+    let check = each(&|reached| {
+        format!(
+            "{}: ::curios_archive::rkyv::bytecheck::CheckBytes<__C>",
+            archived(reached),
+        )
+    });
 
-/// Strip a leading bare `keyword` from an argument list, returning what follows.
+    format!(
+        "{archive}serialize_bounds(\
+            __S: ::curios_archive::rkyv::ser::Writer \
+                + ::curios_archive::rkyv::ser::Allocator \
+                + ::curios_archive::rkyv::ser::Sharing, \
+            __S::Error: ::curios_archive::rkyv::rancor::Source{serialize}\
+        ), \
+        deserialize_bounds(\
+            __D: ::curios_archive::rkyv::de::Pooling, \
+            __D::Error: ::curios_archive::rkyv::rancor::Source{deserialize}\
+        ), \
+        bytecheck(bounds(\
+            __C: ::curios_archive::rkyv::validation::ArchiveContext \
+                + ::curios_archive::rkyv::validation::SharedContext, \
+            __C::Error: ::curios_archive::rkyv::rancor::Source{check}\
+        ))"
+    )
+}
+
+/// Strip a leading `recursive` from an argument list, returning the types it names and what follows it.
 ///
-/// Matches only a whole argument — `recursive` and `recursive, …`, never the prefix of a longer name — so a future `recursive_something` passed through to rkyv is untouched.
-fn take_keyword<'a>(arguments: &'a str, keyword: &str) -> Option<&'a str> {
-    let rest = arguments.strip_prefix(keyword)?.trim_start();
+/// Matches only a whole argument — `recursive`, `recursive(…)` and either before a comma, never the prefix of a longer name — so a future `recursive_something` passed through to rkyv is untouched. The types are split at the commas outside angle brackets, which is as much of a type's grammar as telling one from the next needs.
+fn take_recursive(arguments: TokenStream) -> Option<(Vec<String>, String)> {
+    let mut trees = arguments.into_iter().peekable();
+    match trees.next()? {
+        TokenTree::Ident(word) if word.to_string() == "recursive" => {}
+        _ => return None,
+    }
 
-    match rest.strip_prefix(',') {
-        Some(rest) => Some(rest.trim_start()),
-        None if rest.is_empty() => Some(rest),
-        None => None,
+    let mut reached = Vec::new();
+    if let Some(TokenTree::Group(group)) = trees.peek()
+        && group.delimiter() == Delimiter::Parenthesis
+    {
+        let mut depth = 0usize;
+        let mut named = Vec::new();
+        for tree in group.stream() {
+            match &tree {
+                TokenTree::Punct(punct) if punct.as_char() == '<' => depth += 1,
+                TokenTree::Punct(punct) if punct.as_char() == '>' => {
+                    depth = depth.saturating_sub(1)
+                }
+                TokenTree::Punct(punct) if punct.as_char() == ',' && depth == 0 => {
+                    reached.push(named.drain(..).collect::<TokenStream>().to_string());
+                    continue;
+                }
+                _ => {}
+            }
+            named.push(tree);
+        }
+        if !named.is_empty() {
+            reached.push(named.into_iter().collect::<TokenStream>().to_string());
+        }
+        trees.next();
+    }
+
+    match trees.next() {
+        None => Some((reached, String::new())),
+        Some(TokenTree::Punct(punct)) if punct.as_char() == ',' => {
+            Some((reached, trees.collect::<TokenStream>().to_string()))
+        }
+        Some(_) => None,
     }
 }

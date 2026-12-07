@@ -168,8 +168,8 @@ fn decorated<D: Rendered>(
 }
 
 /// What a whole write states of each binder of a scope of `N` binders beside its word, in order.
-fn cores<'l, D: Rendered, const N: usize>(
-    labels: impl Iterator<Item = Option<&'l curios_core::Label>>,
+fn cores<'l, D: Rendered, P: Copy + 'l, const N: usize>(
+    labels: impl Iterator<Item = Option<&'l curios_core::Label<P>>>,
     frame: Frame<'_, D>,
 ) -> [Vec<DecoratorField<D>>; N] {
     let mut labels = labels.map(|label| frame.label_fields(label));

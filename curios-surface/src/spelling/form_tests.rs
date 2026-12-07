@@ -5,7 +5,7 @@ use {
     super::*,
     crate::{
         Arm, ELIDED, LoweredGuard, LoweredNumLit, LoweredPattern, Matrix, Numeral, Row, WrittenAt,
-        embed,
+        WrittenPlace, embed,
     },
     curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
     curios_core::{Many, Scope, Telescope, TupleType, UniverseMetaId, UniverseParam},
@@ -488,10 +488,11 @@ fn a_rows_guards_print_after_its_pattern_and_a_match_over_the_unit_value_prints_
     let numeral = |n: usize| embed(&Term::intrinsic(Intrinsic::Nat(Nat::new(n))));
     let over = |binder: Free, term: Lowered| Scope::close(Many(1), &[&binder], term);
     let nothing = |term: Lowered| Scope::constant(Many(0), term);
-    let row =
-        |pattern: LoweredPattern, guards: Vec<LoweredGuard>, body: Scope<Many, Lowered>| Arm {
-            alternatives: vec![Row::new(pattern, guards, body, WrittenAt::default())],
-        };
+    let row = |pattern: LoweredPattern,
+               guards: Vec<LoweredGuard>,
+               body: Scope<Many, Lowered, WrittenPlace>| Arm {
+        alternatives: vec![Row::new(pattern, guards, body, WrittenAt::default())],
+    };
     let x = Free::local(0, Some("x"));
     let flag = Lowered::intrinsic(Intrinsic::<Lowered>::Bool(true));
     let spelling = Rc::new(Spelling::new(&SYNTAX));

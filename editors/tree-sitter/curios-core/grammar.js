@@ -131,7 +131,7 @@ module.exports = grammar(curios, {
         original,
       ),
 
-    // A binder's word under the decorator stating the rest of the label Core keeps for it: where it sits among its declaration's written binders and whether it binds a proof, `#{written = 1, proof = true} h`.
+    // A binder's word under the decorator stating the rest of the label Core keeps for it: whether it binds a proof, `#{proof = true} h`.
     _binder: ($, original) => seq(optional($.decorator), original),
 
     // A lambda binds a word at a stated type under each mark: Core holds no pattern there and no type left to solve.

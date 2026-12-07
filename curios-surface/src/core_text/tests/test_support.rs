@@ -72,7 +72,7 @@ pub fn bit() -> InductDecl {
     let case = |tag: &str| {
         (
             Atom::from(tag),
-            InductParam::over(
+            InductParam::over::<Free>(
                 &[],
                 Telescope::build(Vec::<(Free, Term)>::new(), Vec::new()),
             ),

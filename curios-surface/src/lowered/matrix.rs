@@ -13,7 +13,7 @@ use {
 /// A match before its patterns are compiled: the scrutinee and the arms in the order they are written. A match with no head is a match over `()` whose rows write `_`. Consumed by `elaborate_matrix`, which compiles the patterns into the single-level [`Match`](curios_core::Match) forms every later stage reads; the node never survives elaboration.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Matrix<T = Lowered> {
+pub struct Matrix<T: Shaped = Lowered> {
     pub head: T,
     pub arms: Vec<Arm<T>>,
 }
@@ -66,17 +66,17 @@ impl<T: Shaped> Matrix<T> {
 /// One arm of a [`Matrix`]: a row for each alternative it writes, in the order it writes them. Each row's body is the arm's body lowered under that alternative's names, so each is typed apart, under its own cases, with the metavariables its own lowering minted.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Arm<T = Lowered> {
+pub struct Arm<T: Shaped = Lowered> {
     pub alternatives: Vec<Row<T>>,
 }
 
 /// One alternative of an [`Arm`]: its pattern, the arm's guards, and the arm's body under the binders the pattern writes and then those its bind guards write, in the order they are written, and where the pattern is written.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Row<T = Lowered> {
+pub struct Row<T: Shaped = Lowered> {
     pattern: LoweredPattern,
     guards: Vec<LoweredGuard<T>>,
-    body: Scope<Many, T>,
+    body: Scope<Many, T, T::Place>,
     at: WrittenAt,
 }
 
@@ -85,7 +85,7 @@ impl<T: Shaped> Row<T> {
     pub fn new(
         pattern: LoweredPattern,
         guards: Vec<LoweredGuard<T>>,
-        body: Scope<Many, T>,
+        body: Scope<Many, T, T::Place>,
         at: WrittenAt,
     ) -> Self {
         let mut written = pattern.binders();
@@ -121,7 +121,7 @@ impl<T: Shaped> Row<T> {
     }
 
     /// The body, under every binder the row writes.
-    pub fn body(&self) -> &Scope<Many, T> {
+    pub fn body(&self) -> &Scope<Many, T, T::Place> {
         &self.body
     }
 
@@ -172,19 +172,19 @@ impl<T: Shaped> Row<T> {
 /// A guard an arm writes after its patterns, each under the binders written before it: the row's pattern's, then those of the bind guards before it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub enum LoweredGuard<T = Lowered> {
+pub enum LoweredGuard<T: Shaped = Lowered> {
     /// A `Bool`, which passes where it is `true`.
-    Holds(Scope<Many, T>),
+    Holds(Scope<Many, T, T::Place>),
     /// A value matched against a pattern, which passes where it matches; the pattern's binders follow the ones written before it.
     Binds {
         pattern: LoweredPattern,
-        value: Scope<Many, T>,
+        value: Scope<Many, T, T::Place>,
     },
 }
 
 impl<T: Shaped> LoweredGuard<T> {
     /// What the guard tests, under the binders written before it: its condition, or the value its pattern matches.
-    pub fn scope(&self) -> &Scope<Many, T> {
+    pub fn scope(&self) -> &Scope<Many, T, T::Place> {
         match self {
             LoweredGuard::Holds(condition) => condition,
             LoweredGuard::Binds { value, .. } => value,
@@ -330,10 +330,17 @@ impl LoweredSlot {
     }
 }
 
-/// Where a written `_` sits among its declaration's written binders, where the lowering wrote one: what elaboration records the class of a pattern's `_` under, for a lint to read, and nothing a pattern means. Ignored by identity as a binder's written place is (`Mint`), so two matches apart only in where their wildcards were written are one, and none a compiler built holds one.
+/// Where a written binder or a written `_` sits among its declaration's written binders, where the lowering wrote one: what a lowered scope's label keeps of the binder it was closed over ([`Lowered`]'s `Shaped::Place`), which elaboration reads off the label it opens, and what elaboration records the class of a pattern's `_` under, for a lint to read. It is nothing a term or a pattern means: ignored by identity, so two terms apart only in where their binders and wildcards were written are one, and none a compiler built holds one.
 #[derive(Debug, Clone, Copy, Default)]
 #[curios_archive::archived]
 pub struct WrittenPlace(pub Option<u32>);
+
+/// A binder of Core's term, of which nothing is kept, is one no lowering wrote.
+impl From<()> for WrittenPlace {
+    fn from((): ()) -> Self {
+        WrittenPlace(None)
+    }
+}
 
 impl PartialEq for WrittenPlace {
     fn eq(&self, _: &Self) -> bool {

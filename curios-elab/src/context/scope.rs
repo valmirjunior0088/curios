@@ -13,6 +13,7 @@ use {
         Advance, Build, DefinitionKind, Free, Global, Label, Mention, RecGroup, Subterm, Term,
         Universes,
     },
+    curios_surface::WrittenPlace,
     std::{collections::HashMap, rc::Rc},
 };
 
@@ -27,9 +28,9 @@ impl<'s> Context<'s> {
     /// A local opened from the scope's binder `label` states, named after its hint, recording where the lowering wrote that binder among its declaration's written binders, where it did: so a place reading the local answers the binder, and a proof that reads it credits the binder a lint names ([`Context::credit`]).
     ///
     /// **The label is taken whole**, so a binder's place reaches the local with its hint and never apart from it. What every walk elaborating written terms under a scope opens its binders by — a function type's, a lambda's, a `let`'s, a match's arms and rows, a declaration's telescope — where a walk that compares, reduces or types under a scope opens them by [`Context::fresh`], recording nothing a proof could credit.
-    pub(crate) fn fresh_from(&mut self, label: Option<&Label>) -> Free {
+    pub(crate) fn fresh_from(&mut self, label: Option<&Label<WrittenPlace>>) -> Free {
         let local = self.fresh(label.and_then(Label::hint));
-        if let Some(written) = label.and_then(Label::written) {
+        if let Some(written) = written_place(label) {
             self.underway
                 .credits
                 .open(local, self.underway.declaration, written);
@@ -37,15 +38,14 @@ impl<'s> Context<'s> {
         local
     }
 
-    /// [`Context::fresh_from`] for a binder a scope is closed over before anything reads it, as the binder of a `let` the matrix compiler writes ahead of a row's body is: the local remembers where the lowering wrote its binder, as a lowered one does, so the scope closed over it does, and the local opened from that scope is the one a proof credits.
-    pub(crate) fn fresh_written(&mut self, label: Option<&Label>) -> Free {
-        let index = self.typing.fresh_names.fresh();
-        let hint = label.and_then(Label::hint);
+    /// [`Context::fresh_from`] for a binder a scope is closed over before anything reads it, as the binder of a `let` the matrix compiler writes ahead of a row's body is: the binder is handed with where the lowering wrote it, as a lowered one is closed over, so the scope closed over it keeps the place, and the local opened from that scope is the one a proof credits.
+    pub(crate) fn fresh_written(
+        &mut self,
+        label: Option<&Label<WrittenPlace>>,
+    ) -> (Free, WrittenPlace) {
+        let local = self.fresh(label.and_then(Label::hint));
 
-        match label.and_then(Label::written) {
-            Some(written) => Free::local_written(index, hint, written),
-            None => Free::local(index, hint),
-        }
+        (local, label.map(Label::place).unwrap_or_default())
     }
 
     /// Whether a `!` may sequence here: in a function's body, where a frame that stands opened one, or in a test's body or a program's final term, each a function of none the runner calls. A top-level value and a witness's value hold none, so a function's body is the one region a `!` sequences in.
@@ -789,4 +789,9 @@ impl<'s> Context<'s> {
             self.with_refinements_withheld_from(frame, f)
         }
     }
+}
+
+/// Where the lowering wrote the binder `label` states among its declaration's written binders, where it wrote one.
+pub fn written_place(label: Option<&Label<WrittenPlace>>) -> Option<u32> {
+    label.and_then(|label| label.place().0)
 }

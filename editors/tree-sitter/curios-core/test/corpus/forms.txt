@@ -203,10 +203,10 @@ let /m/witness~/std/ops/Add(Nat)#1 : (use w: /C()) -> #BoolType = /m/witness~3;
 A binder's word under the decorator stating the rest of its label
 ================================================================================
 
-(#{written = 0} P: Prop, #{written = 1, proof = true} h: P) =>
+(P: Prop, #{proof = true} h: P) =>
     let #{proof = true} k: P = h;
     match k
-    | mk(@#{written = 2} b) => b
+    | mk(@#{proof = true} b) => b
     end
 
 --------------------------------------------------------------------------------
@@ -216,17 +216,10 @@ A binder's word under the decorator stating the rest of its label
     (lambda
       (lambda_parameters
         (lambda_parameter
-          (decorator
-            (decorator_field
-              (identifier)
-              (number)))
           (identifier)
           (sort))
         (lambda_parameter
           (decorator
-            (decorator_field
-              (identifier)
-              (number))
             (decorator_field
               (identifier)
               (boolean)))
@@ -254,7 +247,7 @@ A binder's word under the decorator stating the rest of its label
                 (decorator
                   (decorator_field
                     (identifier)
-                    (number)))
+                    (boolean)))
                 (identifier)))
             (path
               (identifier))))))))

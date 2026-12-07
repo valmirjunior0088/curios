@@ -9,7 +9,7 @@ use {
         MetavarId, Nat, One, Scope, StructDecl, Telescope, Term, UniverseConstraintOrigin,
         UniverseContext, UniverseMetaId, UniverseRole, Universes, WitnessKey, WitnessOrigin,
     },
-    curios_surface::{Minted, Mints, embed},
+    curios_surface::{Lowered, Minted, Mints, WrittenPlace, embed},
     std::{collections::BTreeSet, rc::Rc},
 };
 
@@ -366,9 +366,13 @@ fn a_proof_credits_the_written_binder_a_local_was_opened_from_and_a_rollback_wit
     let mut context = context();
     let declaration = Global::Authored(Qualifier::from(["f"]));
     context.enter_item(Some(declaration));
-    // A scope over a binder the lowering wrote second among the declaration's, whose label carries that place.
-    let written = Free::local_written(0, Some("p"), 2);
-    let scope = Scope::close(One, &[&written], Term::free_var(&written));
+    // A scope over a binder the lowering wrote third among the declaration's, whose label carries that place.
+    let written = Free::local(0, Some("p"));
+    let scope = Scope::close(
+        One,
+        &[&(written, WrittenPlace(Some(2)))],
+        Lowered::free_var(&written),
+    );
     let opened = context.fresh_from(scope.label(0));
     let unrelated = context.fresh(Some("q"));
 

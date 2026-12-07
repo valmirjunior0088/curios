@@ -65,6 +65,7 @@ use underway::*;
 pub use underway::{ReaderWrites, WalkListener, Walked};
 
 mod scope;
+pub use scope::written_place;
 
 mod universes;
 
