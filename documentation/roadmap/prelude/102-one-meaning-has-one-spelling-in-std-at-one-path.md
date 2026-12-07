@@ -1,6 +1,6 @@
 # One meaning has one spelling in `/std`, at one path
 
-**Adopted, and not refined yet.** A reader of `/std` predicts a function's name, its module and what it answers from the one read before it, and finds each declaration at one path, with a subject's page opening on what a program calls. The user adopted it on 2026-12-06: every program written over `/std` learns its names, each day adds programs over the names that move, and no stability is promised yet, so a rename costs one sweep now and a second library once one is. It is taken after [`/std` answers nothing it made up and takes nothing it cannot honour](100-std-answers-nothing-it-made-up-and-takes-nothing-it-cannot-honour.md), which moves the signatures this renames.
+**Adopted, and not refined yet.** A reader of `/std` predicts a function's name, its module and what it answers from the one read before it, and finds each declaration at one path, with a subject's page opening on what a program calls. The user adopted it on 2026-12-06: every program written over `/std` learns its names, each day adds programs over the names that move, and no stability is promised yet, so a rename costs one sweep now and a second library once one is.
 
 **Its next step is refinement**: a spelling for each point of *Open*, put to the user.
 
