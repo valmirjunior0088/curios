@@ -309,7 +309,7 @@ pub let segments(u: Url) -> List(Str) =>
 
 --- The hexadecimal digit of the nibble `n`, uppercase as a percent-encoding is written.
 let hex_digit(n: Nat, @ok: Holds(n < 16)) -> Str =>
-    Str/of_char(Char/to_ascii_upper(Char/hex_digit(n)));
+    Str/of_char(Char/to_ascii_upper(Char/of_hex_digit(n)));
 
 let unreserved(n: Nat) -> Bool =>
     Nat/in_range(n, 'a', 'z') || Nat/in_range(n, 'A', 'Z') || Nat/in_range(n, '0', '9') || n == '-'
@@ -336,9 +336,9 @@ let percent(c: Char) -> Option(Str) =>
 pub let encode(component: Str) -> Str =>
     Str/escape(component, percent);
 
--- The digit `byte` spells, with the evidence that it is below sixteen as `Char/of_hex_digit` answers it: the caller combines two of them into a byte.
+-- The digit `byte` spells, with the evidence that it is below sixteen as `Char/try_to_hex_digit` answers it: the caller combines two of them into a byte.
 let hex_value(byte: Byte) -> Option({value: Nat, below: Holds(value < 16)}) =>
-    Option/bind(Char/of_ascii(byte), Char/of_hex_digit);
+    Option/bind(Char/try_of_ascii(byte), Char/try_to_hex_digit);
 
 let decode_at(rest: Bytes, acc: Bytes) -> Option(Bytes) =>
     match rest
@@ -358,7 +358,7 @@ let decode_at(rest: Bytes, acc: Bytes) -> Option(Bytes) =>
 pub let decode(component: Str) -> Option(Str) =>
     Option/bind(
         decode_at(Str/to_bytes(component), 0x[]),
-        (decoded) => Result/to_option(Str/of_bytes(decoded)));
+        (decoded) => Result/to_option(Str/try_of_bytes(decoded)));
 
 --- The query as decoded pairs: `a=1&b=x+y` is `[("a", "1"), ("b", "x y")]`. A pair without `=` is a name with an empty value and an empty piece — `a=1&&b=2`, or a query that is empty — is no pair, as the form encoding reads them; `none` where a name or a value does not decode, since a query read short of a pair is not the query that was sent.
 pub let query_pairs(u: Url) -> Option(List({Str, Str})) =>

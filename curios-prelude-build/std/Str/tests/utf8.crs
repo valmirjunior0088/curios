@@ -1,29 +1,29 @@
 -- UTF-8 validity, and the scalar boundaries `Char` admits.
 use /std/{Str, Char, Nat, Bool, Bytes, List, Test}
 
--- Whether `of_bytes` refuses these bytes, which is what every rejection below asks.
+-- Whether `try_of_bytes` refuses these bytes, which is what every rejection below asks.
 let rejected(bytes: Bytes) -> Bool =>
-    match Str/of_bytes(bytes)
+    match Str/try_of_bytes(bytes)
     | success(_) => false
     | failure(_) => true
     end;
 
-test of_bytes_accepts_multibyte_utf8 =>
-    match Str/of_bytes(0x[0xC3, 0xA9])
+test try_of_bytes_accepts_multibyte_utf8 =>
+    match Str/try_of_bytes(0x[0xC3, 0xA9])
     | success(s) => Test/equal(s, "é")
     | failure(_) => Test/fail("the bytes of `é` are refused")
     end;
 
--- An invalid lead byte fails `is_utf8`, so `of_bytes` answers `none`.
-test of_bytes_rejects_an_invalid_lead_byte =>
+-- An invalid lead byte fails `is_utf8`, so `try_of_bytes` answers a failure.
+test try_of_bytes_rejects_an_invalid_lead_byte =>
     Test/assert("an invalid lead byte is rejected", rejected(0x[0xFF]));
 
 -- A truncated sequence — a two-byte lead with no continuation — fails the continuation check.
-test of_bytes_rejects_a_truncated_multibyte =>
+test try_of_bytes_rejects_a_truncated_multibyte =>
     Test/assert("a truncated sequence is rejected", rejected(0x[0xC3]));
 
 -- Overlong encodings, a surrogate, a scalar past `U+10FFFF`, a bare continuation byte, and three truncations: every shape the automaton must refuse.
-test of_bytes_rejects_every_invalid_shape =>
+test try_of_bytes_rejects_every_invalid_shape =>
     Test/assert(
         "every invalid shape is rejected",
         List/fold(
@@ -39,10 +39,10 @@ test of_bytes_rejects_every_invalid_shape =>
             true,
             (bytes, ok) => ok && rejected(bytes)));
 
--- Where text stops: `of_bytes` answers the length of the longest valid prefix, which is where the first character that is not text begins, as Rust's `Utf8Error::valid_up_to` does. Each shape — a truncated sequence, two overlong ones, a surrogate, a value past `U+10FFFF` and a stray continuation byte — stands at the start, between two characters and at the end, after a two-byte character; two more cut a four-byte character short and run one byte past it.
-test of_bytes_answers_where_text_stops =>
+-- Where text stops: `try_of_bytes` answers the length of the longest valid prefix, which is where the first character that is not text begins, as Rust's `Utf8Error::valid_up_to` does. Each shape — a truncated sequence, two overlong ones, a surrogate, a value past `U+10FFFF` and a stray continuation byte — stands at the start, between two characters and at the end, after a two-byte character; two more cut a four-byte character short and run one byte past it.
+test try_of_bytes_answers_where_text_stops =>
     let stops(bytes: Bytes) -> Str =>
-        match Str/of_bytes(bytes)
+        match Str/try_of_bytes(bytes)
         | success(_) => "text"
         | failure(at) => Nat/to_str(at)
         end;
@@ -63,9 +63,9 @@ test of_bytes_answers_where_text_stops =>
         "0,1,3|0,1,3|0,1,3|0,1,3|0,1,3|0,1,3|1|4|text");
 
 -- The surrogate range and everything above `U+10FFFF` are excluded, and the scalars either side of each boundary are admitted.
-test char_of_nat_accepts_exact_unicode_scalar_boundaries =>
+test char_try_of_nat_accepts_exact_unicode_scalar_boundaries =>
     let render(n: Nat) -> Str =>
-        match Char/of_nat(n)
+        match Char/try_of_nat(n)
         | some(c) => Nat/to_str(Char/to_nat(c))
         | none() => "x"
         end;

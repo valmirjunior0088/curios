@@ -3,13 +3,13 @@ use /std/{Str, Nat, Option, Result, Test}
 use /std/http/{Method, Url, Request, Response, Limits, Refusal, Field}
 
 let read(s: Str) -> Result(Refusal, Request) =>
-    Request/of_bytes(Limits/server, Url/Scheme/http(), Str/to_bytes(s));
+    Request/try_of_bytes(Limits/server, Url/Scheme/http(), Str/to_bytes(s));
 
 -- What a request that reads is: its method, its URL, and its body as text.
 let seen(s: Str) -> Result(Refusal, {Method, Str, Option(Str)}) =>
     Result/map(
         read(s),
-        (r) => (r.method, Url/to_str(r.url), Result/to_option(Str/of_bytes(r.body))));
+        (r) => (r.method, Url/to_str(r.url), Result/to_option(Str/try_of_bytes(r.body))));
 
 let is(s: Str, method: Method, url: Str, body: Str) -> Test({}) =>
     Test/equal(seen(s), Result/success((method, url, Option/some(body))));
@@ -145,7 +145,7 @@ test a_request_field_line_is_refused_or_read_as_it_is =>
         answers("GET / HTTP/1.1\r\nHost: h\r\nno colon here\r\n\r\n", 400),
         Test/equal(
             Result/map(
-                Request/of_bytes(
+                Request/try_of_bytes(
                     Limits/server,
                     Url/Scheme/http(),
                     0x[
@@ -153,13 +153,13 @@ test a_request_field_line_is_refused_or_read_as_it_is =>
                         0xE9,
                         ..Str/to_bytes(" \r\n\r\n")]),
                 (r) => Request/header(r, "x-a")),
-            Result/success(Field/Value/of_bytes(0x['c', 'a', 'f', 0xE9])))]);
+            Result/success(Field/Value/try_of_bytes(0x['c', 'a', 'f', 0xE9])))]);
 
 -- A request line past its bound is answered 414, a head past its own 431, and content past its own 413, the last before any of it is read.
 test a_request_past_a_bound_is_refused_by_the_bound =>
     let small = Limits { line = 32, head = 64, content = 4, chunk_line = 8 };
     let under(s: Str) -> Option(Nat) =>
-        match Request/of_bytes(small, Url/Scheme/http(), Str/to_bytes(s))
+        match Request/try_of_bytes(small, Url/Scheme/http(), Str/to_bytes(s))
         | success(_) => Option/none()
         | failure(why) => Option/some(Response/of_refusal(why).status.code)
         end;

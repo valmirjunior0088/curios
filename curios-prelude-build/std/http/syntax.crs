@@ -70,7 +70,7 @@ pub let status_line(line: Bytes) -> Result(Refusal, {Version, Status}) =>
     | some(long)
     , octets/at(line, 8, ' ') && octets/at(line, 12, ' ')
     , some(code) = octets/number(Bytes/slice(line, 9, 3))
-    , some(reason) = Field/Value/of_bytes(Bytes/drop(line, 13))
+    , some(reason) = Field/Value/try_of_bytes(Bytes/drop(line, 13))
     , 100 <= code && code <= 999 =>
         Result/success((stated, Status { code = code, reason = reason }))
     | _ => unspelled
@@ -82,7 +82,7 @@ let field(line: Bytes) -> Result(Refusal, Field) =>
     | none() => Result/failure(Refusal/malformed("a field line is a name, a colon and a value"))
     | some(colon) =>
         match Option/bind(
-            Result/to_option(Str/of_bytes(Bytes/slice(line, 0, colon.at))),
+            Result/to_option(Str/try_of_bytes(Bytes/slice(line, 0, colon.at))),
             (name) => Field/read(name, octets/trim(Bytes/drop(line, colon.at + 1))))
         | some(read) => Result/success(read)
         | none() =>
@@ -98,7 +98,7 @@ let indented(line: Bytes) -> Bool =>
 
 -- `f` with the fold `line` read as a space and what follows it, as RFC 9112 §5.2 has a user agent read one.
 let folded(f: Field, line: Bytes) -> Result(Refusal, Field) =>
-    match Field/Value/of_bytes(0x[..f.value.bytes, ' ', ..octets/trim(line)])
+    match Field/Value/try_of_bytes(0x[..f.value.bytes, ' ', ..octets/trim(line)])
     | some(value) => Result/success(Field { name = f.name, value = value })
     | none() => Result/failure(Refusal/malformed("a field's value holds no control octet"))
     end;

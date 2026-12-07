@@ -10,8 +10,8 @@ let bare_ok(s: Str) -> Bool =>
 let short_escape(n: Nat, @_: Holds(n < 0x80)) -> Str =>
     Str/flatten([
         "\\u00",
-        Str/of_char(Char/hex_digit(n / 0x10)),
-        Str/of_char(Char/hex_digit(n % 0x10))]);
+        Str/of_char(Char/of_hex_digit(n / 0x10)),
+        Str/of_char(Char/of_hex_digit(n % 0x10))]);
 
 --- What a character is written as inside a basic string, when it is not written as itself: the quote, the backslash, the control characters and DEL, which TOML escapes.
 let escaped(c: Char) -> Option(Str) =>

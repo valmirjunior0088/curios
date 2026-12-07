@@ -5,7 +5,7 @@ let hex_digit() -> Parse(Str, Nat) =>
     match next
     | none() => Parse/fail("unterminated escape")
     | some(c) =>
-        match Char/of_hex_digit(c)
+        match Char/try_to_hex_digit(c)
         | some(digit) =>
             let _ = Parse/str/char()!;
             Parse/pure(digit.value)
@@ -23,7 +23,7 @@ let hex_digits(count: Nat, acc: Nat) -> Parse(Str, Nat) =>
 
 --- The character `code` is, as the text it is, declining a value that is no Unicode scalar.
 let scalar(code: Nat) -> Parse(Str, Str) =>
-    match Char/of_nat(code)
+    match Char/try_of_nat(code)
     | some(c) => Parse/pure(Str/of_char(c))
     | none() => Parse/fail("invalid Unicode scalar in escape")
     end;

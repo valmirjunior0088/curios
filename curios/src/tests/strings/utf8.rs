@@ -109,7 +109,7 @@ fn char_to_utf8_matches_rust_across_widths_and_boundaries() {
     let source = r#"
         use /std/{Char, Nat, Bytes, Option, List, Io, Try, Proc}
         let encode(n : Nat) -> Bytes =>
-            Char/to_utf8(Option/unwrap_or(Char/of_nat(n), '?'));
+            Char/to_utf8(Option/unwrap_or(Char/try_of_nat(n), '?'));
         let entry() -> /std/Io({}) =>
             let _ = Try/run(Io/write(Proc/stdout, Bytes/flatten(List/map(
                 [0, 0x7F, 0x80, 0x3BB, 0x7FF, 0x800, 0xD7FF, 0xE000, 0xFFFF,
@@ -626,9 +626,9 @@ fn slice_closed_peels_codepoints() {
     assert_eq!(run(source), b"ok");
 }
 
-/// Where `Str/of_bytes` says text stops is where Rust says it does: its failure is `Utf8Error::valid_up_to`, the length of the longest prefix that is valid text. Each ill-formed shape — a truncated sequence, an overlong one of two bytes and of three, a surrogate, a value past `U+10FFFF` and a stray continuation byte — stands at the start, between two characters and at the end, after a character of two bytes; two more cut a four-byte character short and run one byte past it.
+/// Where `Str/try_of_bytes` says text stops is where Rust says it does: its failure is `Utf8Error::valid_up_to`, the length of the longest prefix that is valid text. Each ill-formed shape — a truncated sequence, an overlong one of two bytes and of three, a surrogate, a value past `U+10FFFF` and a stray continuation byte — stands at the start, between two characters and at the end, after a character of two bytes; two more cut a four-byte character short and run one byte past it.
 #[test]
-fn of_bytes_stops_where_rust_says_valid_text_ends() {
+fn try_of_bytes_stops_where_rust_says_valid_text_ends() {
     let shapes: [&[u8]; 6] = [
         &[0xE2, 0x82],
         &[0xC0, 0xAF],
@@ -669,7 +669,7 @@ fn of_bytes_stops_where_rust_says_valid_text_ends() {
         r#"
         use /std/{Str, Nat, Bytes, List}
         let stops(bytes : Bytes) -> Str =>
-            match Str/of_bytes(bytes) | success(_) => "text" | failure(at) => Nat/to_str(at) end;
+            match Str/try_of_bytes(bytes) | success(_) => "text" | failure(at) => Nat/to_str(at) end;
         /std/print(Str/join(",", List/map([${literals}], stops)))
         "#,
         literals

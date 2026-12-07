@@ -7,7 +7,7 @@ let dec_digit(c: Char) -> Option(Nat) =>
     end;
 
 let hex_digit(c: Char) -> Option(Nat) =>
-    Option/map(Char/of_hex_digit(c), (digit) => digit.value);
+    Option/map(Char/try_to_hex_digit(c), (digit) => digit.value);
 
 let oct_digit(c: Char) -> Option(Nat) =>
     match Nat/in_range(c.code, '0', '7')

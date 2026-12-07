@@ -4,7 +4,7 @@
 
 ## What is missing
 
-- **`Bytes` has no text encoding.** `/std` writes one hexadecimal digit at a time (`Char/hex_digit`) and reads one with `Char/of_hex_digit`, which `Json/decode`, `Html/parse`, `Toml`'s escapes and integers, `Flt/grammar`'s `hex_value` over a run of digits and `http/Url`'s percent-decoding call. Nothing writes or reads a byte string as hexadecimal, base32 or base64.
+- **`Bytes` has no text encoding.** `/std` writes one hexadecimal digit at a time (`Char/of_hex_digit`) and reads one with `Char/try_to_hex_digit`, which `Json/decode`, `Html/parse`, `Toml`'s escapes and integers, `Flt/grammar`'s `hex_value` over a run of digits and `http/Url`'s percent-decoding call. Nothing writes or reads a byte string as hexadecimal, base32 or base64.
 
 ## What is known
 
@@ -14,7 +14,7 @@
 
 ## Refinement
 
-- **Where they live.** A lowercase namespace of functions over `Bytes`, reading a digit through `Char/of_hex_digit`.
+- **Where they live.** A lowercase namespace of functions over `Bytes`, reading a digit through `Char/try_to_hex_digit`.
 - **Decoding.** What a decoder refuses — padding, alphabet, the non-canonical encodings RFC 4648 §3.5 names — and whether it answers an `Option` or a refusal with its position.
 
 ## The delivery

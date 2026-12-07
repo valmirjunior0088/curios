@@ -239,7 +239,7 @@ fn child_program(body: &str) -> String {
     fill!(
         r#"
         use /std/{Str, Bytes, Nat, Option, Result, Show, Try, Io, Path, Proc}
-        let text(b: Bytes) -> Str => Result/unwrap_or(Str/of_bytes(b), "?");
+        let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
         let program() -> Try(Io, Io/Error, Str) =>
             Try/scope((scope) => ${body});
         let main() -> Io({}) =>

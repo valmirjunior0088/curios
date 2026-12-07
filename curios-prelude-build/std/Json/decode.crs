@@ -77,7 +77,7 @@ let is_unescaped(c: Char) -> Bool =>
 
 let hex_digit() -> Parse(Str, Nat) =>
     let c = Parse/str/char()!;
-    match Char/of_hex_digit(c)
+    match Char/try_to_hex_digit(c)
     | some(digit) => Parse/pure(digit.value)
     | none() => Parse/fail("invalid hex digit")
     end;
@@ -91,7 +91,7 @@ let hex4() -> Parse(Str, Nat) =>
 
 --- The character `code` is, declining a value that is no Unicode scalar.
 let scalar(code: Nat) -> Parse(Str, Str) =>
-    match Char/of_nat(code)
+    match Char/try_of_nat(code)
     | some(c) => Parse/pure(Str/of_char(c))
     | none() => Parse/fail("invalid Unicode scalar")
     end;

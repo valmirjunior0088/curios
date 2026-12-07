@@ -69,7 +69,7 @@ pub use Char/{let Char}
 
 --- Text as certified UTF-8.
 ---
---- A position is a byte offset proved to fall between characters (`Str/At`), so a slice is always whole characters; a count is in Unicode scalar values. Validity is checked once, when `of_bytes` turns bytes into text and reports where they stop being UTF-8 if they do; every operation preserves it, so nothing checks it again. Strings compare in code-point order.
+--- A position is a byte offset proved to fall between characters (`Str/At`), so a slice is always whole characters; a count is in Unicode scalar values. Validity is checked once, when `Str/try_of_bytes` turns bytes into text and reports where they stop being UTF-8 if they do; every operation preserves it, so nothing checks it again. Strings compare in code-point order.
 pub mod Str
 pub use Str/{let Str}
 

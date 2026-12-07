@@ -43,7 +43,7 @@ use digits/{pow2, render, shortest, to_str_significant_in}
 
 --- The text a float is read from: the grammar `of_str`, `of_decimal` and `of_hex_str` read.
 mod grammar
-use grammar/{of_decimal_in, of_str_in, of_hex_str_in}
+use grammar/{of_decimal_in, try_of_str_in, try_of_hex_str_in}
 
 use /std/{Nat, Byte, Int, Str, Char, Bool, Option, Bytes, List, Ordering, Show, Spell, Fmt, Hash,
     Vec, Eq, prove}
@@ -505,7 +505,7 @@ pub let to_str(f: Flt) -> Str =>
     end;
 
 --- The shortest decimal that reads back as `f`, as the number `to_str` writes: `digits` times ten to the `exponent`, negated where `negative`, and a zero of either sign no digits at exponent zero. `none` for an infinity or a NaN, which no decimal is.
-pub let to_decimal(f: Flt) -> Option({negative: Bool, digits: Nat, exponent: Int}) =>
+pub let try_to_decimal(f: Flt) -> Option({negative: Bool, digits: Nat, exponent: Int}) =>
     let parts = fields(f);
     match parts.exponent
     | 0x7FF => Option/none()
@@ -529,12 +529,12 @@ pub let of_decimal(negative: Bool, d: Nat, e: Int, digits: Nat) -> Flt =>
 
 --- The float a decimal or hex text spells, correctly rounded: an optional sign, then digits with an optional point and an optional `e` exponent, or `0x` and hex digits with an optional point and an optional `p` exponent. An optional sign before `inf`, `infinity`, `nan` or `snan`, in any case, reads as that value of that sign, and a NaN may carry a payload as `nan(0x5)`: every spelling `to_str` and `to_hex_str` write, and what IEEE 754 §5.12.1 requires a reader to accept. `none` for any other text.
 pub let of_str(s: Str) -> Option(Flt) =>
-    of_str_in(Rounding/ties_to_even(), s);
+    try_of_str_in(Rounding/ties_to_even(), s);
 
 --- `n`'s hex digits, most significant first and lowercase, `0` for zero.
 let hex_str(n: Nat) -> Str =>
     let go(n: Nat, acc: Str) -> Str =>
-        let written = Str/concat(Str/of_char(Char/hex_digit(n % 16)), acc);
+        let written = Str/concat(Str/of_char(Char/of_hex_digit(n % 16)), acc);
         match n < 16 | true => written | false => go(n / 16, written) end;
     go(n, "");
 
@@ -576,7 +576,7 @@ let trimmed(n: Nat, count: Nat) -> {Nat, Nat} =>
 
 --- The float hex text spells, `0x` and all: an optional sign, `0x`, hex digits with an optional point, and an optional `p` exponent, rounded once — and the infinities and NaNs by the names `to_hex_str` writes for them. `none` for any other text.
 pub let of_hex_str(s: Str) -> Option(Flt) =>
-    of_hex_str_in(Rounding/ties_to_even(), s);
+    try_of_hex_str_in(Rounding/ties_to_even(), s);
 
 --- `f` written with exactly `n` significant digits, rounded to nearest with ties to even, and laid out as `to_str` lays out digits (§5.12.2). `rounded/to_str_significant` takes the direction.
 pub let to_str_significant(f: Flt, n: Nat, @ok: Holds(0 < n)) -> Str =>

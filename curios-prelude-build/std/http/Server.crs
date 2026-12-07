@@ -29,7 +29,7 @@ let expects_continue(head: Request/Head) -> Bool =>
         && List/any(
             Field/members(head.headers, "Expect"),
             (member) =>
-                match Str/of_bytes(member)
+                match Str/try_of_bytes(member)
                 | success(expectation) => Str/eql_ignoring_ascii_case(expectation, "100-continue")
                 | failure(_) => false
                 end);
@@ -158,7 +158,7 @@ let dated(reply: Response) -> Io(Response) =>
     | some(_) => Io/pure(reply)
     | none() =>
         let now = Timestamp/now()!;
-        Io/pure(stamped(reply, Field/Value/of_timestamp(now)))
+        Io/pure(stamped(reply, Field/Value/try_of_timestamp(now)))
     end;
 
 -- `reply` with `date` as its `Date`. A clock reading no year of four digits names is no reasonable approximation of the time, for which RFC 9110 §6.6.1 asks no `Date`.

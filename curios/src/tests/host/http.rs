@@ -377,7 +377,7 @@ const CLIENT: &str = r#"
     use /std/{Str, Bytes, Nat, Option, Result, Show, Try, http, Io}
     use /std/http/{Method, Url, Request}
     let text(b: Bytes) -> Str =>
-        Result/unwrap_or(Str/of_bytes(b), "not text");
+        Result/unwrap_or(Str/try_of_bytes(b), "not text");
     let told(method: Method, url: Url) -> Io(Str) =>
         let r =
             Try/run(http/perform(Request { method = method, url = url, headers = [], body = 0x[] }))!;

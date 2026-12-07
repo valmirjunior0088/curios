@@ -35,7 +35,7 @@ pub let g(l: List(Point)) -> Nat => match every(l, small) | true => written(l, @
     assert_eq!(typecheck(&source), Ok(()));
 }
 
-/// The shape of `/std/Tui/Glyph/of_cluster`: a structure's hidden proof field states a call with its implicit inferred, and the guard that fills it writes the implicit. Both checkers hold the field filled.
+/// The shape of `/std/Tui/Glyph/try_of_cluster`: a structure's hidden proof field states a call with its implicit inferred, and the guard that fills it writes the implicit. Both checkers hold the field filled.
 #[test]
 fn a_proof_field_is_filled_from_a_guard_that_writes_the_implicit_the_field_infers() {
     let source = fill!(

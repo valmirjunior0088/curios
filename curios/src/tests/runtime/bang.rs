@@ -91,7 +91,7 @@ fn region_mixes_action_types() {
 
         match Parse/run(parser(), /std/Str/to_bytes("AB"))
         | success(s) =>
-            match Str/of_bytes(s)
+            match Str/try_of_bytes(s)
             | success(t) => /std/print(t)
             | failure(_) => /std/print("invalid utf-8")
             end

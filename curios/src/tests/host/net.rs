@@ -294,9 +294,9 @@ const HTTP_GET: &str = r#"
         | success(response) =>
             let ct =
                 Option/unwrap_or(
-                    Option/bind(http/Response/header(response, "Content-Type"), http/Field/Value/to_str),
+                    Option/bind(http/Response/header(response, "Content-Type"), http/Field/Value/try_to_str),
                     "none");
-            let body = Result/unwrap_or(Str/of_bytes(response.body), "bad body");
+            let body = Result/unwrap_or(Str/try_of_bytes(response.body), "bad body");
             /std/print(Str/flatten([Nat/to_str(response.status.code), " ", ct, " ", body]))
         | failure(e) =>
             match e

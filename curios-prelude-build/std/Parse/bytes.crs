@@ -51,7 +51,7 @@ pub let peek() -> Parse(Bytes, Option(Byte)) =>
 
 let byte_spelling(b: Byte) -> Str =>
     let numbered = Str/concat("byte ", Nat/to_str(Byte/to_nat(b)));
-    match Char/of_ascii(b)
+    match Char/try_of_ascii(b)
     | some(c), Nat/in_range(Byte/to_nat(b), '!', '~') => Fmt/render("'%'")(c)
     | _ => numbered
     end;

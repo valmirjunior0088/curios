@@ -50,7 +50,7 @@ let entry() -> /std/Io({}) =>
     let input = /std/List/try_get(arguments, 0);
     match input
     | some(bytes) =>
-        match Str/of_bytes(bytes)
+        match Str/try_of_bytes(bytes)
         | success(s) =>
             match Nat/of_str(Str/trim(s))
             | some(k) =>
@@ -148,7 +148,7 @@ let entry() -> /std/Io({}) =>
     let input = /std/List/try_get(arguments, 0);
     match input
     | some(bytes) =>
-        match Str/of_bytes(bytes)
+        match Str/try_of_bytes(bytes)
         | success(s) =>
             match Nat/of_str(Str/trim(s))
             | some(n) =>
@@ -209,7 +209,7 @@ let entry() -> /std/Io({}) =>
     let input = /std/List/try_get(arguments, 0);
     match input
     | some(bytes) =>
-        match Str/of_bytes(bytes)
+        match Str/try_of_bytes(bytes)
         | success(s) =>
             match Nat/of_str(Str/trim(s))
             | some(n) =>

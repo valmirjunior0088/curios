@@ -31,7 +31,7 @@ test a_path_that_is_not_utf8_is_a_path_like_any_other =>
     let odd = Path/of_bytes(0x[0xFF, 'a']);
     let full = Path/join(p("dir"), odd);
     let decodes =
-        match Path/to_str(odd)
+        match Path/try_to_str(odd)
         | success(_) => "text"
         | failure(_) => "bytes"
         end;

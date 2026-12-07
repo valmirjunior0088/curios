@@ -60,7 +60,7 @@ pub let of_decimal_in(r: Rounding, negative: Bool, d: Nat, e: Int, digits: Nat) 
     end;
 
 --- `of_str` in the direction `r`.
-pub let of_str_in(r: Rounding, s: Str) -> Option(Flt) =>
+pub let try_of_str_in(r: Rounding, s: Str) -> Option(Flt) =>
     Result/to_option(Parse/run(number(r, true), s));
 
 --- An optional sign: whether it is `-`.
@@ -74,7 +74,7 @@ pub let decimal_run() -> Parse(Str, Str) =>
 
 --- A run of hex digits in either case, possibly empty.
 pub let hex_run() -> Parse(Str, Str) =>
-    Parse/str/take_while((c) => Option/is_some(Char/of_hex_digit(c)));
+    Parse/str/take_while((c) => Option/is_some(Char/try_to_hex_digit(c)));
 
 --- `0x`, in either case.
 pub let hex_mark() -> Parse(Str, {}) =>
@@ -209,10 +209,10 @@ pub let hex_value(s: Str) -> Option(Nat) =>
             Option/some(0),
             (c, acc) =>
                 let a = acc!;
-                let digit = Char/of_hex_digit(c)!;
+                let digit = Char/try_to_hex_digit(c)!;
                 Option/some(a * 16 + digit.value))
     end;
 
 --- `of_hex_str` in the direction `r`.
-pub let of_hex_str_in(r: Rounding, s: Str) -> Option(Flt) =>
+pub let try_of_hex_str_in(r: Rounding, s: Str) -> Option(Flt) =>
     Result/to_option(Parse/run(number(r, false), s));

@@ -1281,7 +1281,7 @@ let entry() -> /std/Io({}) =>
     let input = /std/List/try_get(arguments, 0);
     match input
     | some(bytes) =>
-        match Str/of_bytes(bytes)
+        match Str/try_of_bytes(bytes)
         | success(s) =>
             match Toml/decode(s)
             | success(m) => /std/print(Nat/to_str(Map/length(m)))

@@ -153,7 +153,7 @@ fn a_program_s_own_stream_proves_every_chunk_holds_a_byte() {
                 let input = Io/Reader/new(Pieces { [a, b, c, d] })!;
                 let r = Try/run(Io/Reader/until(input, '\n'))!;
                 match r
-                | success(found) => print(Result/unwrap_or(Str/of_bytes(found.bytes), "?"))
+                | success(found) => print(Result/unwrap_or(Str/try_of_bytes(found.bytes), "?"))
                 | failure(_) => print("error")
                 end;
             entry()
@@ -179,13 +179,13 @@ fn lines_read_across_the_chunks_a_stream_arrives_in() {
         use /std/{Str, Bytes, Bool, Option, Result, Try, Io, print, Proc}
         let line(r: Result(Io/Error, Option(Bytes))) -> Str =>
             match r
-            | success(some(b)) => Result/unwrap_or(Str/of_bytes(b), "?")
+            | success(some(b)) => Result/unwrap_or(Str/try_of_bytes(b), "?")
             | success(none()) => "<end>"
             | failure(_) => "<error>"
             end;
         let field(r: Result(Io/Error, {bytes: Bytes, met: Bool})) -> Str =>
             match r
-            | success(found) => Result/unwrap_or(Str/of_bytes(found.bytes), "?")
+            | success(found) => Result/unwrap_or(Str/try_of_bytes(found.bytes), "?")
             | failure(_) => "<error>"
             end;
         let program() -> Io({}) =>

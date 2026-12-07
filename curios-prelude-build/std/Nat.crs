@@ -119,7 +119,7 @@ satisfy Rem(Nat) {
 
 --- The decimal digit of `d` modulo ten.
 let single_digit(d: Nat) -> Str =>
-    Str/of_char(Char/hex_digit(d % 10));
+    Str/of_char(Char/of_hex_digit(d % 10));
 
 --- The decimal digits of `n`.
 pub let to_str(n: Nat) -> Str =>

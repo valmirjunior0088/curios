@@ -41,7 +41,7 @@ pub let of(
 --- The field `name` and `value` make, or `none` where the name is no token or an octet of the value may not stand in one.
 pub let read(name: Str, value: Bytes) -> Option(Field) =>
     let n = Name/of_str(name)!;
-    let v = Value/of_bytes(value)!;
+    let v = Value/try_of_bytes(value)!;
     Option/some(Field { name = n, value = v });
 
 --- The value of the first of `fields` named `name`, compared without case, or `none`.

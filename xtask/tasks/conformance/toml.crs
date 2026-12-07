@@ -62,7 +62,7 @@ let text(root: Path, name: Str) -> Try(Io, Str, Option(Str)) =>
         Try/map_failure(
             File/read_all(Path/join(root, Path/of_str(name))),
             (_) => Str/concat("cannot read ", name))!;
-    Try/pure(Result/to_option(Str/of_bytes(bytes)));
+    Try/pure(Result/to_option(Str/try_of_bytes(bytes)));
 
 --- What is wrong with the case `name` under `root`, or nothing.
 let judged(root: Path, name: Str) -> Try(Io, Str, Option(Str)) =>

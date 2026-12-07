@@ -179,7 +179,7 @@ let entry() -> /std/Io({}) =>
     let input = /std/List/try_get(arguments, 0);
     match input
     | some(bytes) =>
-        match Str/of_bytes(bytes)
+        match Str/try_of_bytes(bytes)
         | success(s) =>
             match Nat/of_str(Str/trim(s))
             | some(r) => /std/print(Str/concat(Nat/to_str(rounds(r, build(65536, []), 0)), "\n"))
@@ -219,7 +219,7 @@ let entry() -> /std/Io({}) =>
     let input = /std/List/try_get(arguments, 0);
     match input
     | some(bytes) =>
-        match Str/of_bytes(bytes)
+        match Str/try_of_bytes(bytes)
         | success(s) =>
             match Nat/of_str(Str/trim(s))
             | some(r) => /std/print(Str/concat(Nat/to_str(rounds(r, build(65536, []), 0)), "\n"))

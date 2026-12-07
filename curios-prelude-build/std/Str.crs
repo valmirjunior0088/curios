@@ -71,7 +71,7 @@ pub struct Str: pub Type {
 pub let to_bytes(s: Str) -> Bytes =>
     s.bytes;
 
--- Each byte is put to `scan_from` by itself rather than to `step`: only bytes that are not text are read here, and a second caller of `step` would keep it from being folded into the scan every `of_bytes` runs.
+-- Each byte is put to `scan_from` by itself rather than to `step`: only bytes that are not text are read here, and a second caller of `step` would keep it from being folded into the scan every `try_of_bytes` runs.
 --- How many of the bytes read so far are text once `rest` has been read from `sc`. On a byte UTF-8 does not admit, or at an end inside a character, it is `last`, the last offset that fell between characters. `read` counts the bytes before `rest`.
 let text_before(sc: Scan, rest: Bytes, read: Nat, last: Nat) -> Nat =>
     match rest
@@ -85,7 +85,7 @@ let text_before(sc: Scan, rest: Bytes, read: Nat, last: Nat) -> Nat =>
     end;
 
 --- The text the bytes encode, or where they stop being text: the length of their longest prefix that is well-formed UTF-8, which is where the first character that is not begins.
-pub let of_bytes(b: Bytes) -> Result(Nat, Str) =>
+pub let try_of_bytes(b: Bytes) -> Result(Nat, Str) =>
     match Valid/try(Scan/lead(), b)
     | some(v) => Result/success(Str { bytes = b })
     | none() => Result/failure(text_before(Scan/lead(), b, 0, 0))
@@ -97,7 +97,7 @@ let replacement: Char =
 
 -- The character the scalar `n` is, or U+FFFD where it is none.
 let scalar(n: Nat) -> Char =>
-    match Char/of_nat(n) | some(c) => c | none() => replacement end;
+    match Char/try_of_nat(n) | some(c) => c | none() => replacement end;
 
 -- A decoding that replaces what is not text after `c` begins a character: its scan, the bits of the character in flight, and the characters read, newest first.
 let begun(c: Byte, read: List(Char)) -> {Scan, Nat, List(Char)} =>
@@ -123,7 +123,7 @@ let replaced(c: Byte, at: {Scan, Nat, List(Char)}) -> {Scan, Nat, List(Char)} =>
 
 --- The text the bytes encode, each maximal ill-formed subsequence replaced by U+FFFD as Unicode's substitution practice and the Encoding Standard's UTF-8 decoder replace it: one for a byte no character begins with, one for a character a byte it cannot hold cuts short, and one for a character the bytes end inside. Well-formed bytes are the text they are.
 pub let of_bytes_lossy(b: Bytes) -> Str =>
-    match of_bytes(b)
+    match try_of_bytes(b)
     | success(s) => s
     | failure(_) =>
         let (scan, _, read) = Bytes/fold(b, (Scan/lead(), 0, []), replaced);

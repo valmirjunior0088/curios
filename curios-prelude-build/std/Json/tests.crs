@@ -92,7 +92,7 @@ let reads(input: Str) -> Bool =>
 -- A float is a number by the shortest digits that read back as it, `-0.0` being zero, and an infinity or a NaN is no number.
 test a_float_is_a_number_by_its_shortest_digits =>
     let of_flt(f: Flt) -> Str =>
-        match Json/Number/of_flt(f)
+        match Json/Number/try_of_flt(f)
         | some(n) => Json/encode(Json/num(n))
         | none() => "no number"
         end;
@@ -110,7 +110,7 @@ test a_float_is_a_number_by_its_shortest_digits =>
 -- A float comes back from its number the float it was, the largest and the smallest among them, since its number is the shortest digits that read back as it.
 test a_float_comes_back_from_its_number =>
     let back(f: Flt) -> Bool =>
-        match Json/Number/of_flt(f)
+        match Json/Number/try_of_flt(f)
         | some(n) => Flt/identical(Json/Number/to_flt(n), f)
         | none() => false
         end;
@@ -166,11 +166,11 @@ test a_number_converts_to_an_integer_and_a_float =>
         end;
     Test/all([
         Test/equal(
-            Json/Number/to_int(number("12345678901234567891")),
+            Json/Number/try_to_int(number("12345678901234567891")),
             Option/some(+12345678901234567891)),
-        Test/equal(Json/Number/to_int(number("1.5e3")), Option/some(+1500)),
-        Test/equal(Json/Number/to_int(number("2.5")), Option/none()),
-        Test/equal(Json/Number/to_int(number("1e1000000000")), Option/none()),
+        Test/equal(Json/Number/try_to_int(number("1.5e3")), Option/some(+1500)),
+        Test/equal(Json/Number/try_to_int(number("2.5")), Option/none()),
+        Test/equal(Json/Number/try_to_int(number("1e1000000000")), Option/none()),
         Test/assert(
             "0.1 is the float nearest it",
             Flt/identical(Json/Number/to_flt(number("0.1")), +0.1))]);

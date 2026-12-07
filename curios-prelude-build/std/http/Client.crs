@@ -100,7 +100,7 @@ let redirect_of(request: Request, response: Response) -> Option(Url) =>
     | false => Option/none()
     | true =>
         Option/bind(
-            Option/bind(Response/header(response, "Location"), Field/Value/to_str),
+            Option/bind(Response/header(response, "Location"), Field/Value/try_to_str),
             (location) => Result/to_option(Url/resolve(request.url, location)))
     end;
 

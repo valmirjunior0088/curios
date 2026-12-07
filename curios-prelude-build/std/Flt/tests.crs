@@ -264,9 +264,9 @@ test of_str_reads_back_what_to_str_writes =>
         ["+inf", "-inf", "+nan", "+inf", "-inf", "+nan", "none", "+0.0025"]);
 
 -- A finite float is the number `to_str` writes: its shortest digits and the power of ten that scales them, a zero no digits under its sign, and an infinity and a NaN no decimal.
-test to_decimal_answers_the_number_to_str_writes =>
+test try_to_decimal_answers_the_number_to_str_writes =>
     let decimal(f: Flt) -> Str =>
-        match Flt/to_decimal(f)
+        match Flt/try_to_decimal(f)
         | some(d) =>
             Str/flatten([
                 match d.negative | true => "-" | false => "+" end,

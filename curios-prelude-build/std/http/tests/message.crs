@@ -25,7 +25,7 @@ test a_method_spells_and_reads =>
         Test/equal(Method/of_str("BREW"), Option/none())]);
 
 let wire(b: Bytes) -> Option(Str) =>
-    Result/to_option(Str/of_bytes(b));
+    Result/to_option(Str/try_of_bytes(b));
 
 -- A request is written with its target, `host`, `connection: close`, and a length only where it has a body or its method always states one; what is written reads back as the request, the fields its renderer wrote beside its own.
 test a_request_is_written_and_reads_back =>
@@ -41,7 +41,7 @@ test a_request_is_written_and_reads_back =>
                 "GET /x?y=1 HTTP/1.1\r\nhost: example.com\r\nconnection: close\r\naccept: text/plain\r\n\r\n")),
         Test/equal(
             Result/map(
-                Request/of_bytes(Limits/server, Url/Scheme/http(), Request/render(r)),
+                Request/try_of_bytes(Limits/server, Url/Scheme/http(), Request/render(r)),
                 (d) =>
                     (
                         (d.method, Url/to_str(d.url)),
@@ -116,7 +116,7 @@ test a_made_reply_reads_back =>
     Test/all([
         Test/equal(
             Result/map(
-                Response/of_bytes(Limits/client, Method/get(), Response/render(r)),
+                Response/try_of_bytes(Limits/client, Method/get(), Response/render(r)),
                 (d) =>
                     (
                         (d.status, Response/text(d)),
@@ -165,10 +165,10 @@ test a_field_met_at_run_time_is_read_or_refused =>
         Test/equal(Field/Name/of_str(""), Option/none()),
         Test/equal(Field/Name/of_str("one\r\nX-Injected"), Option/none()),
         Test/equal(Field/Value/of_str("one\r\nX-Injected: two"), Option/none()),
-        Test/equal(Field/Value/of_bytes(0x['o', 0, 'k']), Option/none()),
+        Test/equal(Field/Value/try_of_bytes(0x['o', 0, 'k']), Option/none()),
         Test/assert(
             "a value holding a byte past ASCII, a tab and a space is a value",
-            Option/is_some(Field/Value/of_bytes(0x['c', 'a', 'f', 0xE9, '\t', ' ']))),
+            Option/is_some(Field/Value/try_of_bytes(0x['c', 'a', 'f', 0xE9, '\t', ' ']))),
         Test/assert(
             "a value of 65536 octets is a value",
             Option/is_some(Field/Value/of_str(Str/repeat("x", 65536)))),
@@ -187,7 +187,7 @@ test a_lists_members_are_read_across_its_lines =>
         Test/equal(
             List/map(
                 Field/members(fields, "Accept"),
-                (member) => Result/to_option(Str/of_bytes(member))),
+                (member) => Result/to_option(Str/try_of_bytes(member))),
             [Option/some("a"), Option/some("b"), Option/some("c;q=\"1,2\"")]),
         Test/equal(Field/members(fields, "Expect"), [])]);
 
@@ -212,9 +212,9 @@ test a_url_reaches_the_wire_as_it_was_read =>
 
 -- The moment `secs` seconds after the epoch as HTTP's `Date` writes it, or why it has none.
 let spelled(secs: Int) -> Str =>
-    match Field/Value/of_timestamp(Timestamp/of_unix_secs(secs))
+    match Field/Value/try_of_timestamp(Timestamp/of_unix_secs(secs))
     | some(value) =>
-        match Field/Value/to_str(value)
+        match Field/Value/try_to_str(value)
         | some(s) => s
         | none() => "not text"
         end

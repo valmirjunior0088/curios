@@ -40,9 +40,9 @@ pub let of(mantissa: Int, exponent: Int) -> Number =>
 pub let of_int(i: Int) -> Number =>
     of(i, +0);
 
---- The number of the shortest decimal that reads back as `f`, the one `Flt/to_decimal` answers, `-0.0` being zero; `none` for an infinity or a NaN, which no number is.
-pub let of_flt(f: Flt) -> Option(Number) =>
-    match Flt/to_decimal(f)
+--- The number of the shortest decimal that reads back as `f`, the one `Flt/try_to_decimal` answers, `-0.0` being zero; `none` for an infinity or a NaN, which no number is.
+pub let try_of_flt(f: Flt) -> Option(Number) =>
+    match Flt/try_to_decimal(f)
     | none() => Option/none()
     | some(decimal) =>
         let magnitude = Int/of_nat(decimal.digits);
@@ -60,7 +60,7 @@ pub let to_flt(n: Number) -> Flt =>
     Flt/of_decimal(n.mantissa < +0, magnitude, n.exponent, Str/length(Nat/to_str(magnitude)));
 
 --- `n` as an integer: `none` where it has a fraction, and where it would have more than 4,300 digits, the bound Python 3.11 puts on converting a decimal to an integer (CVE-2020-10735), since `1e1000000000` is small to hold and enormous to multiply out.
-pub let to_int(n: Number) -> Option(Int) =>
+pub let try_to_int(n: Number) -> Option(Int) =>
     match n.exponent >= +0
     | false => Option/none()
     | true =>

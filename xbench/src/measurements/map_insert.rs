@@ -54,7 +54,7 @@ let entry() -> /std/Io({}) =>
     let input = /std/List/try_get(arguments, 0);
     match input
     | some(bytes) =>
-        match Str/of_bytes(bytes)
+        match Str/try_of_bytes(bytes)
         | success(str) =>
             match Nat/of_str(Str/trim(str))
             | some(n) => /std/print(Str/concat(Nat/to_str(walk(n, (n + 1) % 65537, 0)), "\n"))
@@ -83,7 +83,7 @@ let entry() -> /std/Io({}) =>
     let input = /std/List/try_get(arguments, 0);
     match input
     | some(bytes) =>
-        match Str/of_bytes(bytes)
+        match Str/try_of_bytes(bytes)
         | success(str) =>
             match Nat/of_str(Str/trim(str))
             | some(n) => /std/print(Str/concat(Nat/to_str(walk(n, (n + 1) % 65537, 0)), "\n"))

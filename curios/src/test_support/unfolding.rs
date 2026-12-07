@@ -81,7 +81,7 @@ match input
 | some(bytes) =>
     match Parse/run(top, bytes)
     | success(out) =>
-        match Str/of_bytes(out)
+        match Str/try_of_bytes(out)
         | success(s) => /std/print(s)
         | failure(_) => /std/print("invalid utf-8\n")
         end

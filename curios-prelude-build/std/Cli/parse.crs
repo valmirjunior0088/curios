@@ -40,7 +40,7 @@ let variable(f: Field, env: Map(Str, Bytes)) -> Option({Str, Bytes}) =>
 
 -- A flag's or a toggle's variable, read as clap reads one: these twelve words in any case, and anything else refused.
 let switch(name: Str, value: Bytes) -> Result(Failure, Bool) =>
-    match Str/of_bytes(value)
+    match Str/try_of_bytes(value)
     | failure(_) => Result/failure(Failure/bad_value(name, "not valid UTF-8"))
     | success(text) => switch_word(name, text)
     end;

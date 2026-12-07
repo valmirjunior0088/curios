@@ -279,10 +279,10 @@ let entry() -> /std/Io({}) =>
             match size
             | none() => "0"
             | some(s) =>
-                match Str/of_bytes(m)
+                match Str/try_of_bytes(m)
                 | failure(_) => "0"
                 | success(decoder) =>
-                    match Option/bind(Result/to_option(Str/of_bytes(s)), Nat/of_str)
+                    match Option/bind(Result/to_option(Str/try_of_bytes(s)), Nat/of_str)
                     | none() => "0"
                     | some(n) => Nat/to_str(work(decoder, n))
                     end

@@ -32,7 +32,7 @@ let present(headers: List(Field), name: Str) -> Bool =>
     List/any(headers, (f: Field) => Field/Name/is(f.name, name));
 
 let is_chunked(coding: Bytes) -> Bool =>
-    match Str/of_bytes(coding)
+    match Str/try_of_bytes(coding)
     | success(s) => Str/eql_ignoring_ascii_case(s, "chunked")
     | failure(_) => false
     end;
@@ -75,7 +75,7 @@ let stated(headers: List(Field)) -> Result(Refusal, Option(Nat)) =>
     end;
 
 --- How a request's body is delimited. `Transfer-Encoding` is read ahead of `Content-Length`, and alone where both are there; its codings are `chunked` and nothing else, one that does not end in `chunked` being unframeable and one that has another coding before it not implemented; and in an HTTP/1.0 request it is faulty framing. A request with neither field has no body.
-pub let of_request(version: Version, headers: List(Field)) -> Result(Refusal, Framing) =>
+pub let try_of_request(version: Version, headers: List(Field)) -> Result(Refusal, Framing) =>
     match codings(headers)
     | absent() =>
         let length = stated(headers)!;
@@ -96,7 +96,7 @@ pub let of_request(version: Version, headers: List(Field)) -> Result(Refusal, Fr
     end;
 
 --- How a reply's body is delimited, given the method it answers. A reply to `HEAD` and a 1xx, 204 or 304 reply have no body whatever their fields say. Past those, `Transfer-Encoding` is read as a request's is, any coding but `chunked` being one the client did not say it accepts; then `Content-Length`; and a reply with neither runs to the connection's close.
-pub let of_reply(
+pub let try_of_reply(
     method: Method,
     code: Nat,
     version: Version,

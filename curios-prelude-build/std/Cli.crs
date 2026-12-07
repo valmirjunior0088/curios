@@ -38,7 +38,7 @@ pub struct Value: pub Type {
 
 -- The text the bytes `b` encode, or why a reader of text refuses them.
 let decoded(b: Bytes) -> Result(Str, Str) =>
-    match Str/of_bytes(b)
+    match Str/try_of_bytes(b)
     | success(s) => Result/success(s)
     | failure(_) => Result/failure("not valid UTF-8")
     end;

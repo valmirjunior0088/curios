@@ -96,8 +96,8 @@ pub let to_str(u: Uuid) -> Str =>
             (byte, (text, i)) =>
                 let digits =
                     Str/concat(
-                        Str/of_char(Char/hex_digit(Byte/to_nat(byte) / 16)),
-                        Str/of_char(Char/hex_digit(Byte/to_nat(byte) % 16)));
+                        Str/of_char(Char/of_hex_digit(Byte/to_nat(byte) / 16)),
+                        Str/of_char(Char/of_hex_digit(Byte/to_nat(byte) % 16)));
                 let hyphen =
                     match i == 4 || i == 6 || i == 8 || i == 10
                     | true => "-"
@@ -107,13 +107,13 @@ pub let to_str(u: Uuid) -> Str =>
     written.0;
 
 -- The bytes the hexadecimal digits `digits` spell, two a byte, or `none` where one is no digit or one is left over.
-let of_digits(digits: List(Char)) -> Option(Bytes) =>
+let try_of_digits(digits: List(Char)) -> Option(Bytes) =>
     match digits
     | [] => Option/some(0x[])
     | [high, low, ..rest] =>
-        let h = Char/of_hex_digit(high)!;
-        let l = Char/of_hex_digit(low)!;
-        let after = of_digits(rest)!;
+        let h = Char/try_to_hex_digit(high)!;
+        let l = Char/try_to_hex_digit(low)!;
+        let after = try_of_digits(rest)!;
         Option/some(0x[Byte/of_nat(h.value * 16 + l.value), ..after])
     | _ => Option/none()
     end;
@@ -131,7 +131,7 @@ pub let of_str(s: Str) -> Option(Uuid) =>
     match hyphened(chars, 0)
     | false => Option/none()
     | true =>
-        let b = of_digits(List/filter(chars, (c) => c != '-'))!;
+        let b = try_of_digits(List/filter(chars, (c) => c != '-'))!;
         match Bool/holds(Bytes/length(b) == 16)
         | some(sixteen) => Option/some(Uuid { bytes = b, @sixteen = sixteen })
         | none() => Option/none()

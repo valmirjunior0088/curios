@@ -332,8 +332,8 @@ satisfy Show(Bytes) {
                     let n = Byte/to_nat(byte);
                     [
                         ..acc,
-                        Str/of_char(Char/hex_digit(n / 0x10)),
-                        Str/of_char(Char/hex_digit(n % 0x10))])),
+                        Str/of_char(Char/of_hex_digit(n / 0x10)),
+                        Str/of_char(Char/of_hex_digit(n % 0x10))])),
 }
 
 satisfy Spell(Bytes) {

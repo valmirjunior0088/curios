@@ -70,13 +70,13 @@ pub let with_header(
 pub let ok(r: Response) -> Bool =>
     Nat/in_range(r.status.code, 200, 299);
 
---- The body as text, or where it stops being UTF-8, as `Str/of_bytes` answers.
+--- The body as text, or where it stops being UTF-8, as `Str/try_of_bytes` answers.
 pub let text(r: Response) -> Result(Nat, Str) =>
-    Str/of_bytes(r.body);
+    Str/try_of_bytes(r.body);
 
 --- The body decoded as JSON, or the decoder's refusal. A body that is not UTF-8 is refused where it stops being text.
 pub let json(r: Response) -> Result(Parse/Error, Json) =>
-    match Str/of_bytes(r.body)
+    match Str/try_of_bytes(r.body)
     | success(text) => Json/decode(text)
     | failure(at) => Result/failure(Parse/Error/declined("a JSON body is text", at))
     end;
@@ -187,7 +187,7 @@ pub let head_of(bytes: Bytes) -> Result(Refusal, Head) =>
 
 --- How the body of the reply `head` is delimited, given the method of the request it answers.
 pub let framing(method: Method, head: Head) -> Result(Refusal, Framing) =>
-    Framing/of_reply(method, head.status.code, head.version, head.headers);
+    Framing/try_of_reply(method, head.status.code, head.version, head.headers);
 
 --- The reply `head` and `body` make. A 205 reply that carries content is malformed, since its server sends none (RFC 9110 §15.3.6), and a 1xx, 204 or 304 reply has no body to be given.
 pub let from_head(head: Head, body: Bytes) -> Result(Refusal, Response) =>
@@ -197,14 +197,14 @@ pub let from_head(head: Head, body: Bytes) -> Result(Refusal, Response) =>
     end;
 
 --- A whole reply read from `bytes`, as a client that sent a request of `method` reads it within `limits`: every 1xx reply ahead of the final one passed over (RFC 9110 §15.2), then the head, the framing its fields state, and the body that framing delimits — none in reply to `HEAD` or under a 1xx, 204 or 304 status, the chunks where it is chunked, `Content-Length` octets where the field is there, and everything the peer sent otherwise. A reply that has not all arrived is `incomplete`.
-pub let of_bytes(limits: Limits, method: Method, bytes: Bytes) -> Result(Refusal, Response) =>
+pub let try_of_bytes(limits: Limits, method: Method, bytes: Bytes) -> Result(Refusal, Response) =>
     match read/head(limits, false, read/unsearched, bytes)
     | more(_, _) => Result/failure(Refusal/incomplete())
     | refused(why) => Result/failure(why)
     | took(lines, rest) =>
         let head = head_of(lines)!;
         match head.status.code < 200
-        | true => of_bytes(limits, method, rest)
+        | true => try_of_bytes(limits, method, rest)
         | false =>
             let delimited = framing(method, head)!;
             let (body, _) = read/whole(limits, delimited, rest)!;

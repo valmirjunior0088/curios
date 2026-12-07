@@ -216,7 +216,7 @@ let step(
                     false,
                     more,
                     group);
-            match Str/of_bytes(name)
+            match Str/try_of_bytes(name)
             | failure(_) => unknown(Option/none())
             | success(text) =>
                 let spelled = Str/concat("--", text);

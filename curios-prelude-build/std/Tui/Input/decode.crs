@@ -109,7 +109,7 @@ let kitty(code: Nat) -> Option(Key/Code) =>
     | _, Nat/in_range(code, 57376, 57398) => Option/some(Key/Code/f(code - 57363))
     | _, Nat/in_range(code, 57399, 57408) => Option/some(Key/Code/char(low(code - 57399 + '0')))
     | _, Nat/in_range(code, 0xE000, 0xF8FF) => Option/none()
-    | _ => Option/map(Char/of_nat(code), Key/Code/char)
+    | _ => Option/map(Char/try_of_nat(code), Key/Code/char)
     end;
 
 -- A control sequence as ECMA-48 frames it: its private marker, or 0; its parameters, each its sub-parameters; its last intermediate byte, or 0; its final byte; and where it ends.
@@ -232,7 +232,7 @@ let paste(bytes: Bytes, start: Nat) -> Step =>
     | none() => Step/cut()
     | some(marker) =>
         let before = Bytes/slice(bytes, 0, marker.at);
-        match Str/of_bytes(Bytes/drop(before, start, @marker.onward))
+        match Str/try_of_bytes(Bytes/drop(before, start, @marker.onward))
         | success(s) => Step/input(Input/paste(s), marker.at + 6)
         | failure(_) => Step/skip(marker.at + 6)
         end
@@ -242,7 +242,7 @@ let paste(bytes: Bytes, start: Nat) -> Step =>
 let replied(p: Sequence) -> Step =>
     match
     | p.intermediate == '$' && p.final == 'y' =>
-        match Option/bind(parameter(p, 0), Mode/of_number)
+        match Option/bind(parameter(p, 0), Mode/try_of_number)
         | none() => Step/skip(p.next)
         | some(mode) =>
             match parameter(p, 1)

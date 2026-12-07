@@ -210,7 +210,7 @@ pub let line_text(@S: Type, use Io/Read(S), r: Reader(S)) -> Try(Io, Error, Opti
     match found
     | none() => Try/pure(Option/none())
     | some(bytes) =>
-        match Str/of_bytes(bytes)
+        match Str/try_of_bytes(bytes)
         | success(text) => Try/pure(Option/some(text))
         | failure(valid) => Try/raise(Error/not_text(valid))
         end

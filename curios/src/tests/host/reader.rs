@@ -11,7 +11,7 @@ fn reads(tail: &str) -> String {
     fill!(
         r#"
         use /std/{Str, Bytes, Option, Result, Show, Try, Io, print, Proc}
-        let text(b: Bytes) -> Str => Result/unwrap_or(Str/of_bytes(b), "?");
+        let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
         let line(found: Option(Bytes)) -> Str =>
             match found | some(b) => text(b) | none() => "<end>" end;
         let reads(input: Io/Reader(Proc/Input)) -> Try(Io, Io/Error, Str) =>
@@ -54,7 +54,7 @@ const WIRE: &str = r#"
     satisfy Io/Read(Wire) {
         read(w, n) => next(w),
     }
-    let text(b: Bytes) -> Str => Result/unwrap_or(Str/of_bytes(b), "?");
+    let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
     let line(read: Result(Io/Error, Option(Bytes))) -> Str =>
         match read
         | success(some(b)) => text(b)
@@ -126,7 +126,7 @@ fn a_line_a_deadline_abandons_is_read_whole_by_the_next_read() {
 fn a_refusal_past_the_bound_leaves_the_bytes_held() {
     let source = r#"
         use /std/{Str, Bytes, Option, Result, Show, Try, Io, print, Proc}
-        let text(b: Bytes) -> Str => Result/unwrap_or(Str/of_bytes(b), "?");
+        let text(b: Bytes) -> Str => Result/unwrap_or(Str/try_of_bytes(b), "?");
         let entry() -> /std/Io({}) =>
             let input = Io/Reader/within(Proc/stdin, 4)!;
             let refused = Try/run(Io/Reader/line(input))!;

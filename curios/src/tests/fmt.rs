@@ -27,7 +27,7 @@ fn print_partial_evaluation_reduces_residual() {
         let entry() -> /std/Io({}) =>
             match Try/run(Io/read(Proc/stdin, 1024))!
             | success(bytes(bytes, @_)) =>
-                match Str/of_bytes(bytes)
+                match Str/try_of_bytes(bytes)
                 | success(s) => Fmt/print("% is %")(Str/trim(s))(30)
                 | failure(_) => /std/print("invalid input")
                 end
@@ -74,7 +74,7 @@ fn print_runtime_args_specializes_spine() {
         let entry() -> /std/Io({}) =>
             match Try/run(Io/read(Proc/stdin, 1024))!
             | success(bytes(bytes, @_)) =>
-                match Str/of_bytes(bytes)
+                match Str/try_of_bytes(bytes)
                 | success(s) => Fmt/print("% is %")(Str/trim(s))(30)
                 | failure(_) => /std/print("invalid input")
                 end
@@ -242,7 +242,7 @@ fn a_runtime_format_string_is_refused_by_its_written_type() {
         let entry() -> /std/Io({}) =>
             match Try/run(Io/read(Proc/stdin, 1024))!
             | success(bytes(bytes, @_)) =>
-                match Str/of_bytes(bytes)
+                match Str/try_of_bytes(bytes)
                 | success(s) => Fmt/print(s)(3)
                 | failure(_) => /std/print("invalid input")
                 end

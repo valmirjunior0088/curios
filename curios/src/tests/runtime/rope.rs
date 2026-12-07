@@ -69,7 +69,7 @@ fn a_flattening_writes_every_element_where_it_stands() {
             let n =
                 match List/try_get(arguments, 0)
                 | some(bytes) =>
-                    match Str/of_bytes(bytes)
+                    match Str/try_of_bytes(bytes)
                     | success(s) => match Nat/of_str(s) | some(v) => v | none() => 0 end
                     | failure(_) => 0
                     end
@@ -186,7 +186,7 @@ fn a_run_built_from_a_window_and_read_once_holds_no_room() {
             let mib =
                 match List/try_get(arguments, 0)
                 | some(bytes) =>
-                    match Str/of_bytes(bytes)
+                    match Str/try_of_bytes(bytes)
                     | success(s) => match Nat/of_str(s) | some(v) => v | none() => 0 end
                     | failure(_) => 0
                     end

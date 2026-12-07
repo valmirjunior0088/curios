@@ -43,7 +43,7 @@ pub let number(m: Mode) -> Nat =>
     end;
 
 --- The mode numbered `n`, or `none` for a number that names none of them.
-pub let of_number(n: Nat) -> Option(Mode) =>
+pub let try_of_number(n: Nat) -> Option(Mode) =>
     match n
     | 1049 => Option/some(Mode/alternate_screen())
     | 2004 => Option/some(Mode/bracketed_paste())

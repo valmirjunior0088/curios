@@ -8,7 +8,7 @@ pub let admits(b: Byte) -> Bool =>
     let n = Byte/to_nat(b);
     n == '\t' || n >= ' ' && n != '\u{7F}';
 
---- A field's value: the octets the wire carries, none of them a control octet except tab, so no value can end its line. It is octets rather than text, since a value may hold obs-text; `to_str` reads one that is text. A literal is checked where it is written, and octets met at run time go through `of_bytes`.
+--- A field's value: the octets the wire carries, none of them a control octet except tab, so no value can end its line. It is octets rather than text, since a value may hold obs-text; `try_to_str` reads one that is text. A literal is checked where it is written, and octets met at run time go through `of_bytes`.
 pub struct Value: pub Type {
     --- The octets, as the wire carries them.
     bytes: Bytes,
@@ -37,7 +37,7 @@ pub let lit(s: Str, @_: Holds(Bytes/all(Str/to_bytes(s), admits))) -> Value =>
     Value { bytes = Str/to_bytes(s) };
 
 --- The value `b` holds, or `none` where an octet of it may not stand in one.
-pub let of_bytes(b: Bytes) -> Option(Value) =>
+pub let try_of_bytes(b: Bytes) -> Option(Value) =>
     match Bytes/all(b, admits)
     | true => Option/some(Value { bytes = b })
     | false => Option/none()
@@ -45,11 +45,11 @@ pub let of_bytes(b: Bytes) -> Option(Value) =>
 
 --- The value `s` spells, or `none` where a character of it may not stand in one.
 pub let of_str(s: Str) -> Option(Value) =>
-    of_bytes(Str/to_bytes(s));
+    try_of_bytes(Str/to_bytes(s));
 
 --- The value as text, or `none` unless it is UTF-8.
-pub let to_str(v: Value) -> Option(Str) =>
-    Result/to_option(Str/of_bytes(v.bytes));
+pub let try_to_str(v: Value) -> Option(Str) =>
+    Result/to_option(Str/try_of_bytes(v.bytes));
 
 --- One octet a value may hold.
 pub struct Octet: pub Type {
@@ -145,11 +145,11 @@ let month_admitted(m: Month) -> Holds(Bytes/all(Str/to_bytes(month_name(m)), adm
     end;
 
 --- The moment as a field's value, in the fixed-length form HTTP sends a date in (RFC 9110 §5.6.7), `Sun, 06 Nov 1994 08:49:37 GMT`: its date and time in UTC, or `none` where its year has more digits than the form's four. Every octet is built valid, so dating a message needs no check that could fail.
-pub let of_timestamp(t: Timestamp) -> Option(Value) =>
-    of_utc(OffsetDateTime/of_timestamp(t, Offset/utc).date_time);
+pub let try_of_timestamp(t: Timestamp) -> Option(Value) =>
+    try_of_utc(OffsetDateTime/of_timestamp(t, Offset/utc).date_time);
 
--- Decided over a parameter: over the date `of_timestamp` computes, each reading of the year reduces the calendar walk again, which exhausts the certifier run without its memo.
-let of_utc(at: DateTime) -> Option(Value) =>
+-- Decided over a parameter: over the date `try_of_timestamp` computes, each reading of the year reduces the calendar walk again, which exhausts the certifier run without its memo.
+let try_of_utc(at: DateTime) -> Option(Value) =>
     match rfc3339/four_digits(at.date)
     | some(fits) => Option/some(fixdate(at, @fits))
     | none() => Option/none()

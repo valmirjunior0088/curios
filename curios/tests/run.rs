@@ -16,7 +16,7 @@ use {
 
 const ECHO: &str = r#"
 use /std/{List, Str, Nat, Bytes}
-let render(b: Bytes) -> Str => match Str/of_bytes(b)
+let render(b: Bytes) -> Str => match Str/try_of_bytes(b)
     | success(s) => s
     | failure(_) => Str/concat("bytes:", Nat/to_str(Bytes/to_nat(b)))
     end;

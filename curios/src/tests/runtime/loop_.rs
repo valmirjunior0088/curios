@@ -95,7 +95,7 @@ fn a_collapsed_wrapper_survives_storage_and_retrieval() {
             let input = /std/Result/unwrap_or(/std/Try/run(/std/Io/Reader/line(standard_input))!, /std/Option/none());
             match input
             | some(bytes) =>
-                match Str/of_bytes(bytes)
+                match Str/try_of_bytes(bytes)
                 | success(s) =>
                     match Nat/of_str(Str/trim(s))
                     | some(d) =>
@@ -156,7 +156,7 @@ fn an_immediate_leaf_tree_builds_and_sums_at_runtime() {
             let input = /std/Result/unwrap_or(/std/Try/run(/std/Io/Reader/line(standard_input))!, /std/Option/none());
             match input
             | some(bytes) =>
-                match Str/of_bytes(bytes)
+                match Str/try_of_bytes(bytes)
                 | success(s) =>
                     match Nat/of_str(Str/trim(s))
                     | some(d) => /std/print(Nat/to_str(sum(build(d, 1))))
@@ -275,7 +275,7 @@ fn a_span_builds_its_answer_where_its_walk_stops() {
             let input = /std/Result/unwrap_or(/std/Try/run(/std/Io/Reader/line(standard_input))!, /std/Option/none());
             match input
             | some(bytes) =>
-                match Str/of_bytes(bytes)
+                match Str/try_of_bytes(bytes)
                 | success(s) =>
                     let run = Str/span(s, At/start(s), (c) => Char/to_nat(c) != 10);
                     /std/print(Nat/to_str(run.past.offset))

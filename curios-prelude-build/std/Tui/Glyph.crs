@@ -8,7 +8,7 @@ pub let printable(c: Char) -> Bool =>
     let code = Char/to_nat(c);
     ' ' <= code && (code < '\u{7F}' || '\u{9F}' < code);
 
---- One grapheme cluster as a terminal draws it, one or two columns wide. Every character in it is proved printable, so no glyph reaches a terminal as a control; its width is the one `of_cluster` measured, since only this module builds glyphs.
+--- One grapheme cluster as a terminal draws it, one or two columns wide. Every character in it is proved printable, so no glyph reaches a terminal as a control; its width is the one `try_of_cluster` measured, since only this module builds glyphs.
 pub struct Glyph: Type {
     chars: List(Char),
     wide: Bool,
@@ -89,7 +89,7 @@ pub let picture(c: Char) -> Glyph =>
     end;
 
 --- The glyph `cluster` draws as, or `none` where it draws as nothing or holds a control: one extended grapheme cluster of text, as `Str/graphemes` cuts it.
-pub let of_cluster(cluster: Str) -> Option(Glyph) =>
+pub let try_of_cluster(cluster: Str) -> Option(Glyph) =>
     let chars = Str/to_list(cluster);
     match List/all(chars, printable)
     | false => Option/none()

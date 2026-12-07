@@ -37,7 +37,7 @@ fn an_implicit_solves_through_a_binding_whose_value_discharges_a_bound_in_an_arm
                 | 0x[] => acc
                 | 0x[_, ..t] =>
                     let code = Byte/to_nat(Bytes/get(b, 0, @True/qed()));
-                    go(t, [..acc, Option/unwrap_or(Char/of_nat(code), '?')])
+                    go(t, [..acc, Option/unwrap_or(Char/try_of_nat(code), '?')])
                 end;
             go(Str/to_bytes(s), []);
 
@@ -275,7 +275,7 @@ fn an_implicit_born_under_an_arms_binder_is_re_expressed_over_the_match_to_type_
                 end;
             let out = read!;
             let bytes = out!;
-            Try/pure(Result/unwrap_or(Str/of_bytes(bytes), "?"));
+            Try/pure(Result/unwrap_or(Str/try_of_bytes(bytes), "?"));
 
         let main() -> Io({}) =>
             let r = Try/run(program(Result/success(Str/to_bytes("read"))))!;

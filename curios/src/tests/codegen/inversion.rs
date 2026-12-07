@@ -16,7 +16,7 @@ const PROGRAM: &str = r#"
     let execute() -> Try(Io, Str, {}) =>
         let arguments = Proc/args()!;
         let bytes = Option/to_result(List/try_get(arguments, 0), "no input")!;
-        let s = Result/map_failure(Str/of_bytes(bytes), (_) => "invalid utf-8")!;
+        let s = Result/map_failure(Str/try_of_bytes(bytes), (_) => "invalid utf-8")!;
         let n = Str/length(s);
         let _ = Fmt/print("%\n")(Bytes/to_nat(bytes) % 1000003)!;
         let _ = Fmt/print("%\n")(Flt/to_str(Flt/pow10(n)))!;
@@ -24,7 +24,7 @@ const PROGRAM: &str = r#"
         let fitted = View/fit(cropped, View/width(cropped), View/height(cropped));
         let _ = Fmt/print("%\n")(Str/join("/", Frame/to_lines(Frame/of_view(fitted))))!;
         let escaped = Url/escaped(s);
-        let _ = Fmt/print("%\n")(Option/unwrap_or(Field/Value/to_str(Field/Value/append(escaped, escaped)), ""))!;
+        let _ = Fmt/print("%\n")(Option/unwrap_or(Field/Value/try_to_str(Field/Value/append(escaped, escaped)), ""))!;
         Try/pure(());
     execute()
 "#;

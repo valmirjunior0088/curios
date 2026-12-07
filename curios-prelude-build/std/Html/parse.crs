@@ -38,7 +38,8 @@ let hex_of_str(s: Str) -> Option(Nat) =>
             s,
             Option/some(0),
             (c, acc) =>
-                Option/bind(acc, (n) => Option/map(Char/of_hex_digit(c), (d) => n * 16 + d.value)))
+                Option/bind(acc, (n) =>
+                    Option/map(Char/try_to_hex_digit(c), (d) => n * 16 + d.value)))
     end;
 
 let numeric_reference(digits: Str) -> Option(Str) =>
@@ -47,7 +48,7 @@ let numeric_reference(digits: Str) -> Option(Str) =>
         | some(hex) => hex_of_str(hex)
         | none() => Nat/of_str(digits)
         end;
-    Option/bind(code, (n) => Option/map(Char/of_nat(n), Str/of_char));
+    Option/bind(code, (n) => Option/map(Char/try_of_nat(n), Str/of_char));
 
 --- What the reference `&body;` stands for, or `none` when it names nothing known.
 let reference(body: Str) -> Option(Str) =>

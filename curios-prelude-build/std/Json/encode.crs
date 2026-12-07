@@ -57,8 +57,8 @@ let escaped(c: Char) -> Option(Str) =>
             Option/some(
                 Str/flatten([
                     "\\u00",
-                    Str/of_char(Char/hex_digit(n / 0x10)),
-                    Str/of_char(Char/hex_digit(n % 0x10))]))
+                    Str/of_char(Char/of_hex_digit(n / 0x10)),
+                    Str/of_char(Char/of_hex_digit(n % 0x10))]))
         | false => Option/none()
         end
     end;

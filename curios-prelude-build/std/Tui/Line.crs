@@ -33,7 +33,7 @@ pub let text(l: Line) -> Str =>
 
 -- The glyphs one extended grapheme cluster of text shows as: itself where it draws, each control in it as its picture, and nothing where it draws as nothing.
 let shown(cluster: Str) -> List(Glyph) =>
-    match Glyph/of_cluster(cluster)
+    match Glyph/try_of_cluster(cluster)
     | some(g) => [g]
     | none() =>
         List/filter_map(
