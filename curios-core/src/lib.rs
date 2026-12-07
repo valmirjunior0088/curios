@@ -180,8 +180,8 @@ pub use term::{
     InductType, Instance, Inward, Keyed, Keys, Let, LetBinding, LevelDifferences, Match,
     MentionCache, Mentions, MentionsIter, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names,
     Paired, Proj, Ranked, Rec, RecGroup, RecMemberScopes, ScalarCache, Scalars, Sort, SpineEntries,
-    SpineRanked, Struct, StructType, Subterm, Term, Tuple, TupleType, Variant, WantedPremise,
-    WitnessOrigin, WitnessRole, former_eta, goal_at, keys_paired, looks, paired,
+    Struct, StructType, Subterm, Term, Tuple, TupleType, Variant, WantedPremise, WitnessOrigin,
+    WitnessRole, former_eta, goal_at, keys_paired, looks, paired,
 };
 
 mod walk;

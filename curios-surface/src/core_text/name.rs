@@ -10,7 +10,7 @@ use {
         value_number, value_record, value_term, value_text, value_variant, value_word, verbatim,
         word, word_value,
     },
-    crate::{Apply, CoreText, CoreValue, Frame, Minting, Operand, Printable, Rendered, sub},
+    crate::{Apply, CoreText, CoreValue, Frame, Minting, Operand, Rendered, sub},
     curios_common::{InfixOp, Plicity, Span, Symbol},
     curios_core::{
         ArgumentSite, Binding, Build, CalleeId, Free, Global, Instance, Mention, Metavar,
@@ -86,10 +86,7 @@ pub fn var_written<D: Rendered>(var: Var, frame: Frame<'_, D>) -> crate::Term<D>
 }
 
 /// A metavariable as `?` under what states it, or as a reader is shown it: by its id, or as the bare `?` a program writes where the spelling anonymizes it.
-pub fn metavar_written<T: Printable, D: Rendered>(
-    metavar: Metavar<T>,
-    frame: Frame<'_, D>,
-) -> crate::Term<D> {
+pub fn metavar_written<D: Rendered>(metavar: Metavar, frame: Frame<'_, D>) -> crate::Term<D> {
     if let Some(leave) = frame.reader() {
         return match frame.spelling.anonymizes_metavariables() {
             true => super::tree(crate::Subterm::Goal(D::sugar(leave, ()))),
@@ -117,8 +114,8 @@ pub fn metavar_written<T: Printable, D: Rendered>(
 }
 
 /// A metavariable as a reader is shown it: its id, and its spine after it where an entry is other than a variable, the case worth seeing.
-fn reader_metavar<T: Printable, D: Rendered>(
-    metavar: Metavar<T>,
+fn reader_metavar<D: Rendered>(
+    metavar: Metavar,
     frame: Frame<'_, D>,
     leave: D::Leave,
 ) -> crate::Term<D> {
@@ -126,7 +123,7 @@ fn reader_metavar<T: Printable, D: Rendered>(
         || metavar
             .spine
             .iter()
-            .all(|entry| matches!(entry.shape(), Some(Subterm::Var(_))));
+            .all(|entry| matches!(&**entry, Subterm::Var(_)));
     let spine = match renaming {
         true => Vec::new(),
         false => metavar

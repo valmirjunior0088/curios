@@ -1110,8 +1110,9 @@ impl Visitor<Term, Lowered> for Children<'_, '_> {
         None
     }
 
-    fn spine(&mut self, spine: &MetavarSpine) -> MetavarSpine<Lowered> {
-        spine.walked(|entry| self.term(entry))
+    /// A spine holds terms of Core in a written term too, so its entries are no children to write.
+    fn spine(&mut self, spine: &MetavarSpine) -> MetavarSpine {
+        spine.clone()
     }
 
     fn enter_scope(&mut self, amount: usize) {

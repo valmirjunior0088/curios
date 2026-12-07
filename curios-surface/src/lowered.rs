@@ -2,7 +2,7 @@
 //!
 //! **A handle as Core's term is.** A lowered term is an `Rc`-shared node with the derivations a node is asked for — the scalars Core's term keeps ([`Scalars`]) and the names it mentions — each filled on first demand, and an extent per occurrence, which identity ignores: hash and equality read the node alone. A transient's derivations are read off its children, as a shape's are.
 //!
-//! **Core enters by a walk that embeds it** ([`embed`]), where elaboration hands a term it built back to itself: a node more than one owner holds is embedded once, so a term that shares its nodes is embedded in its own size and not its tree's. An embedded node keeps the term it embeds, and read back ([`Lowered::core`]) it is that term and no copy of it: what elaboration embeds and reads again shares what it shared, a metavariable's spine with the scope it was born under.
+//! **Core enters by a walk that embeds it** ([`embed`]), where elaboration hands a term it built back to itself: a node more than one owner holds is embedded once, so a term that shares its nodes is embedded in its own size and not its tree's. An embedded node keeps the term it embeds, and read back ([`Lowered::core`]) it is that term and no copy of it: what elaboration embeds and reads again shares what it shared. A metavariable's spine holds terms of Core in a lowered term too ([`MetavarSpine`]), so an embedding hands it on as it stands, shared with the scope the metavariable was born under.
 
 mod transient;
 pub use transient::{
@@ -43,7 +43,7 @@ use {
         collections::{BTreeSet, HashMap, HashSet},
         fmt,
         hash::{DefaultHasher, Hash, Hasher},
-        mem,
+        iter, mem,
         ops::Deref,
         rc::Rc,
     },
@@ -214,18 +214,28 @@ impl Lowered {
 
     /// Whether any universe metavariable in this term satisfies `pred`: read past every subterm that holds none, each node once.
     pub fn any_universe_meta(&self, mut pred: impl FnMut(UniverseMetaId) -> bool) -> bool {
-        self.any_universe_node(&mut HashSet::new(), &mut |node| {
-            matches!(node, Node::Core(subterm) if subterm.any_direct_universe_meta(&mut pred))
+        self.any_universe_node(&mut HashSet::new(), &mut |node| match node {
+            Node::Core(Subterm::Metavar(metavar)) => metavar
+                .spine
+                .iter()
+                .any(|entry| entry.any_universe_meta(&mut pred)),
+            Node::Core(subterm) => subterm.any_direct_universe_meta(&mut pred),
+            Node::Transient(_) => false,
         })
     }
 
     /// Whether any quality metavariable one of this term's sorts states satisfies `pred`, read as [`Lowered::any_universe_meta`] reads.
     pub fn any_quality_meta(&self, mut pred: impl FnMut(QualityMetaId) -> bool) -> bool {
-        self.any_universe_node(&mut HashSet::new(), &mut |node| {
-            matches!(
-                node,
-                Node::Core(Subterm::Sort(Sort { quality: Quality::Meta(meta), .. })) if pred(*meta)
-            )
+        self.any_universe_node(&mut HashSet::new(), &mut |node| match node {
+            Node::Core(Subterm::Metavar(metavar)) => metavar
+                .spine
+                .iter()
+                .any(|entry| entry.any_quality_meta(&mut pred)),
+            Node::Core(Subterm::Sort(Sort {
+                quality: Quality::Meta(meta),
+                ..
+            })) => pred(*meta),
+            _ => false,
         })
     }
 
@@ -385,21 +395,20 @@ impl Bound<Lowered> for Lowered {
 }
 
 impl Shaped for Lowered {
-    /// Nothing ranks a lowered term, so a spine of one keeps nothing of its entries' ranks.
-    type SpineRank = ();
-
-    fn rank_changed(_: &mut (), _: i64, _: &Lowered, _: bool) {}
-
     fn binder(binder: &Free) -> Self {
         Lowered::from(Subterm::Var(Var::free(*binder)))
     }
 
-    fn newest_local(&self) -> Option<u64> {
-        self.scalars().newest_local
+    /// A spine holds terms of Core, so none of its entries is a lowered child.
+    fn spine_entries<'a>(_: &'a MetavarSpine) -> impl Iterator<Item = &'a Self>
+    where
+        Self: 'a,
+    {
+        iter::empty()
     }
 
-    fn hash_value(&self) -> u64 {
-        self.scalars().hash
+    fn newest_local(&self) -> Option<u64> {
+        self.scalars().newest_local
     }
 
     fn has_universe_data(&self) -> bool {
@@ -586,8 +595,17 @@ where
         None
     }
 
-    fn spine(&mut self, spine: &MetavarSpine<Lowered>) -> MetavarSpine<Lowered> {
-        spine.walked(|entry| self.term(entry))
+    /// The entries are terms of Core, rewritten by Core's walk at the depth this one stands at, so what replaces a variable in one is a term of Core.
+    fn spine(&mut self, spine: &MetavarSpine) -> MetavarSpine {
+        spine.rebound(self.depth, self.oldest, |depth, var| {
+            (self.var)(depth, var).map(|replaced| {
+                let replaced = replaced
+                    .core()
+                    .expect("what replaces a variable in a metavariable's spine is a term of Core");
+
+                (*replaced).clone()
+            })
+        })
     }
 
     fn enter_scope(&mut self, amount: usize) {
@@ -620,8 +638,9 @@ impl Visitor<Lowered, Term> for Disembed {
         None
     }
 
-    fn spine(&mut self, spine: &MetavarSpine<Lowered>) -> MetavarSpine {
-        spine.walked(|entry| self.term(entry))
+    /// A spine holds terms of Core in either term.
+    fn spine(&mut self, spine: &MetavarSpine) -> MetavarSpine {
+        spine.clone()
     }
 
     /// Reading a term back replaces no variable, so the depth it stands at changes nothing.
@@ -670,8 +689,9 @@ impl<F: FnMut(&Lowered) -> Option<Lowered>> Visitor<Lowered> for Rewrite<F> {
         None
     }
 
-    fn spine(&mut self, spine: &MetavarSpine<Lowered>) -> MetavarSpine<Lowered> {
-        spine.walked(|entry| self.term(entry))
+    /// A spine holds terms of Core, none of them a node of the term walked.
+    fn spine(&mut self, spine: &MetavarSpine) -> MetavarSpine {
+        spine.clone()
     }
 
     /// A node is replaced as it stands, so the depth the walk is at changes nothing.
@@ -711,8 +731,11 @@ impl Visitor<Lowered> for Loose {
         None
     }
 
-    fn spine(&mut self, spine: &MetavarSpine<Lowered>) -> MetavarSpine<Lowered> {
-        spine.walked(|entry| self.term(entry))
+    /// The entries are terms of Core, each asked the index at the depth this walk stands at.
+    fn spine(&mut self, spine: &MetavarSpine) -> MetavarSpine {
+        self.found = self.found || spine.has_loose(self.depth + self.index);
+
+        spine.clone()
     }
 
     fn enter_scope(&mut self, amount: usize) {
@@ -757,8 +780,9 @@ impl Visitor<Term, Lowered> for Embed {
         None
     }
 
-    fn spine(&mut self, spine: &MetavarSpine) -> MetavarSpine<Lowered> {
-        spine.walked(|entry| self.term(entry))
+    /// A spine holds terms of Core in either term.
+    fn spine(&mut self, spine: &MetavarSpine) -> MetavarSpine {
+        spine.clone()
     }
 
     /// An embedding replaces no variable, so the depth it stands at changes nothing.

@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    curios_core::{Apply, Argument, Build},
+    curios_core::{Apply, Argument, Build, Metavar, MetavarId, MetavarOrigin},
 };
 
 #[test]
@@ -32,6 +32,51 @@ fn an_embedding_is_read_back_as_the_term_it_embeds() {
         .expect("no transient stands in an embedding");
 
     assert_eq!(read.identity(), term.identity());
+}
+
+#[test]
+fn an_embedded_metavariable_holds_the_spine_its_term_holds() {
+    let (x, y) = (Free::local(0, Some("x")), Free::local(1, Some("y")));
+    let term = Term::metavar_birthed(
+        MetavarId(0),
+        MetavarOrigin::Hole,
+        MetavarSpine::identity_over([&x, &y]),
+    );
+
+    let lowered = embed(&term);
+    let Node::Core(Subterm::Metavar(Metavar { spine, .. })) = &*lowered else {
+        panic!("a metavariable is embedded as one");
+    };
+
+    assert!(spine.is_identity());
+}
+
+#[test]
+fn the_walks_of_a_scope_reach_a_metavariables_spine_as_cores_do() {
+    let (x, y, z) = (
+        Free::local(0, Some("x")),
+        Free::local(1, Some("y")),
+        Free::local(2, Some("z")),
+    );
+    let term = Term::metavar_birthed(
+        MetavarId(0),
+        MetavarOrigin::Hole,
+        MetavarSpine::from(vec![
+            Term::free_var(&x),
+            Term::apply(Term::free_var(&y), [Term::free_var(&x)]),
+        ]),
+    );
+    let captured = term.capture(&[&x]);
+    let value = Term::free_var(&z);
+
+    assert_eq!(embed(&captured), embed(&term).capture(&[&x]));
+    assert_eq!(
+        embed(&captured.instantiate(&[&value])),
+        embed(&captured).instantiate(&[&embed(&value)]),
+    );
+    assert_eq!(embed(&captured.shift(2)), embed(&captured).shift(2));
+    assert!(Lowered::has_loose(&embed(&captured), 0));
+    assert!(!Lowered::has_loose(&embed(&captured), 1));
 }
 
 #[test]

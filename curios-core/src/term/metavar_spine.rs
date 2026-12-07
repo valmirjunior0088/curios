@@ -5,13 +5,18 @@
 //! **The identity is known as such.** A spine a metavariable is born with names each of its birth binders as itself, and a reader that would apply or invert it reads it as the identity without walking it ([`MetavarSpine::is_identity`]). Any spine a walk rewrote, or one built from a list, is not known to be one, which is the cautious answer: it is read entry by entry.
 //!
 //! Entries stand at their ranks, so two spines of one length that hold the same terms are one spine, whatever built them.
+//!
+//! **Core's in every term.** A spine is the substitution a solution is read through, and a solution is a term of Core, so the entries are terms of Core whichever term the metavariable's node stands in. A term above Core holds the spine as it stands: taking a term of Core in and handing it back copies no entry, and its walks rewrite the entries by Core's ([`MetavarSpine::rebound`]).
 
 #[cfg(test)]
 mod tests;
 
 use {
-    super::{Free, Mention, Mentions, Names, Term, rank::Ranked},
-    crate::Shaped,
+    super::{
+        Free, Mention, Mentions, Names, Subterm, Term,
+        rank::{Ranked, SpineRanked},
+    },
+    crate::{Bound, Build, Shaped, Var, Visit, Visitor},
     curios_common::{Ordered, Sorted, Summary},
     std::{
         borrow::Borrow,
@@ -27,8 +32,8 @@ struct Reaches {
     newest_local: Option<u64>,
 }
 
-impl<T: Shaped> Summary<T> for Reaches {
-    fn of(entry: &T) -> Self {
+impl Summary<Term> for Reaches {
+    fn of(entry: &Term) -> Self {
         Self {
             reach: entry.reach(),
             newest_local: entry.newest_local(),
@@ -56,9 +61,9 @@ struct Facts {
 
 impl Facts {
     /// `entry`'s share of the facts at `rank`: one side of [`Facts::add`] and [`Facts::remove`].
-    fn of<T: Shaped>(rank: i64, entry: &T) -> Self {
+    fn of(rank: i64, entry: &Term) -> Self {
         Self {
-            hash: placed_hash(rank, entry.hash_value()),
+            hash: placed_hash(rank, entry.structural_hash()),
             metavar: usize::from(entry.has_metavar()),
             universe_meta: usize::from(entry.has_universe_meta()),
             universe_data: usize::from(entry.has_universe_data()),
@@ -112,7 +117,7 @@ impl Default for Held {
 }
 
 impl Held {
-    fn add<T: Shaped>(&mut self, entry: &T) {
+    fn add(&mut self, entry: &Term) {
         for name in &entry.mentions() {
             match self.counts.get(name).copied() {
                 Some(count) => self.counts.insert(*name, count + 1),
@@ -124,7 +129,7 @@ impl Held {
         }
     }
 
-    fn remove<T: Shaped>(&mut self, entry: &T) {
+    fn remove(&mut self, entry: &Term) {
         for name in &entry.mentions() {
             match self.counts.get(name).copied() {
                 Some(1) => {
@@ -139,38 +144,15 @@ impl Held {
 }
 
 /// A metavariable's spine. See the module documentation.
-pub struct MetavarSpine<T: Shaped = Term> {
-    entries: Ordered<T, Reaches>,
+#[derive(Clone, Default)]
+pub struct MetavarSpine {
+    entries: Ordered<Term, Reaches>,
     facts: Facts,
     held: Held,
-    /// What the term keeps of the entries' ranks, each placed at its rank ([`Shaped::SpineRank`]): what a metavariable's node is ranked by beside its own identity.
-    ranked: T::SpineRank,
+    /// The summary of the entries' ranks, each placed at its rank: what a metavariable's node is ranked by beside its own identity.
+    ranked: SpineRanked,
     /// Whether each entry is known to be its own birth binder: so for the spine a metavariable is born with, and an empty one; not for one a walk rewrote or one built from a list.
     identity: bool,
-}
-
-impl<T: Shaped> Default for MetavarSpine<T> {
-    fn default() -> Self {
-        Self {
-            entries: Ordered::default(),
-            facts: Facts::default(),
-            held: Held::default(),
-            ranked: T::SpineRank::default(),
-            identity: false,
-        }
-    }
-}
-
-impl<T: Shaped> Clone for MetavarSpine<T> {
-    fn clone(&self) -> Self {
-        Self {
-            entries: self.entries.clone(),
-            facts: self.facts,
-            held: self.held.clone(),
-            ranked: self.ranked.clone(),
-            identity: self.identity,
-        }
-    }
 }
 
 impl MetavarSpine {
@@ -178,9 +160,7 @@ impl MetavarSpine {
     pub(crate) fn ranked(&self) -> &Ranked {
         self.ranked.ranked()
     }
-}
 
-impl<T: Shaped> MetavarSpine<T> {
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -205,7 +185,7 @@ impl<T: Shaped> MetavarSpine<T> {
     }
 
     /// The entries in binding order.
-    pub fn iter(&self) -> impl Iterator<Item = &T> + Clone {
+    pub fn iter(&self) -> impl Iterator<Item = &Term> + Clone {
         self.entries.iter().map(|(_, entry)| entry)
     }
 
@@ -219,25 +199,37 @@ impl<T: Shaped> MetavarSpine<T> {
 
     /// The identity over the binders `self` names, one more bound after them: what a scope keeps beside its locals, so a metavariable born under them takes it as it stands.
     pub fn bound(&mut self, binder: &Free) {
-        self.push(T::binder(binder));
+        self.push(Term::free_var(binder));
     }
 
     /// `entry` after every other. The identity stays one only where the entry is its own binder, which [`MetavarSpine::bound`] says.
-    fn push(&mut self, entry: T) {
+    fn push(&mut self, entry: Term) {
         let rank = self.entries.len() as i64;
         self.facts.add(Facts::of(rank, &entry));
         self.held.add(&entry);
-        T::rank_changed(&mut self.ranked, rank, &entry, true);
+        self.ranked.changed(rank, entry.ranked(), true);
         self.entries.insert(rank, entry);
     }
 
-    /// The same spine over another term, each entry what `entry` makes of it, in binding order: what a walk into another term rebuilds a spine as. Not known to be the identity, the cautious answer.
-    pub fn walked<U: Shaped>(&self, mut entry: impl FnMut(&T) -> U) -> MetavarSpine<U> {
-        let mut spine = MetavarSpine::default();
-        for held in self.iter() {
-            spine.push(entry(held));
-        }
-        spine
+    /// The spine as a walk of a term above Core makes it where it meets one `depth` binders in: each entry with its variables as `var` answers them, asked at the depth each stands at, the walk's and its entry's together, and a spine `var` answers nothing in handed back as it stands. `oldest` is the oldest binder the walk captures, where it is a capture.
+    pub fn rebound(
+        &self,
+        depth: usize,
+        oldest: Option<u64>,
+        var: impl FnMut(usize, &Var) -> Option<Subterm>,
+    ) -> Self {
+        let mut visit = match oldest {
+            Some(oldest) => Visit::capturing(oldest, var),
+            None => Visit::pruning(var),
+        };
+        visit.enter_scope(depth);
+
+        visit.spine(self)
+    }
+
+    /// Whether the loose index `index` occurs in an entry.
+    pub fn has_loose(&self, index: usize) -> bool {
+        self.reach() > index && self.iter().any(|entry| Term::has_loose(entry, index))
     }
 
     /// The spine over `binders`, each standing for itself: the identity a metavariable is born with, built again where a reader has only its binders.
@@ -253,7 +245,7 @@ impl<T: Shaped> MetavarSpine<T> {
     pub(crate) fn rewritten(
         &self,
         passes: impl Fn(usize, Option<u64>) -> bool,
-        mut visit: impl FnMut(&T) -> Option<T>,
+        mut visit: impl FnMut(&Term) -> Option<Term>,
     ) -> Option<Self> {
         let mut replaced = Vec::new();
         let entries = self.entries.rewritten_where(
@@ -276,8 +268,8 @@ impl<T: Shaped> MetavarSpine<T> {
             spine.facts.add(Facts::of(rank, &new));
             spine.held.remove(&old);
             spine.held.add(&new);
-            T::rank_changed(&mut spine.ranked, rank, &old, false);
-            T::rank_changed(&mut spine.ranked, rank, &new, true);
+            spine.ranked.changed(rank, old.ranked(), false);
+            spine.ranked.changed(rank, new.ranked(), true);
         }
 
         Some(spine)
@@ -334,9 +326,9 @@ impl<T: Shaped> MetavarSpine<T> {
     }
 }
 
-impl<T: Shaped> From<Vec<T>> for MetavarSpine<T> {
+impl From<Vec<Term>> for MetavarSpine {
     /// A spine of `entries`, which nothing says is an identity unless it is empty.
-    fn from(entries: Vec<T>) -> Self {
+    fn from(entries: Vec<Term>) -> Self {
         let mut spine = Self::new();
         spine.identity = entries.is_empty();
         for entry in entries {
@@ -346,7 +338,7 @@ impl<T: Shaped> From<Vec<T>> for MetavarSpine<T> {
     }
 }
 
-impl<T: Shaped> PartialEq for MetavarSpine<T> {
+impl PartialEq for MetavarSpine {
     fn eq(&self, other: &Self) -> bool {
         self.len() == other.len()
             && self.facts.hash == other.facts.hash
@@ -354,16 +346,16 @@ impl<T: Shaped> PartialEq for MetavarSpine<T> {
     }
 }
 
-impl<T: Shaped> Eq for MetavarSpine<T> {}
+impl Eq for MetavarSpine {}
 
-impl<T: Shaped> Hash for MetavarSpine<T> {
+impl Hash for MetavarSpine {
     fn hash<H: Hasher>(&self, state: &mut H) {
         state.write_usize(self.len());
         state.write_u64(self.facts.hash);
     }
 }
 
-impl<T: Shaped> fmt::Debug for MetavarSpine<T> {
+impl fmt::Debug for MetavarSpine {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.debug_list().entries(self.iter()).finish()
     }
@@ -374,14 +366,14 @@ pub struct SpineEntries;
 
 pub type AsSpineEntries = curios_archive::Via<SpineEntries>;
 
-impl<T: Shaped> curios_archive::Proxy<MetavarSpine<T>> for SpineEntries {
-    type Archivable = (Vec<T>, bool);
+impl curios_archive::Proxy<MetavarSpine> for SpineEntries {
+    type Archivable = (Vec<Term>, bool);
 
-    fn to_archivable(spine: &MetavarSpine<T>) -> impl Borrow<(Vec<T>, bool)> {
+    fn to_archivable(spine: &MetavarSpine) -> impl Borrow<(Vec<Term>, bool)> {
         (spine.iter().cloned().collect(), spine.identity)
     }
 
-    fn from_archivable((entries, identity): (Vec<T>, bool)) -> Result<MetavarSpine<T>, String> {
+    fn from_archivable((entries, identity): (Vec<Term>, bool)) -> Result<MetavarSpine, String> {
         let mut spine = MetavarSpine::from(entries);
         spine.identity = identity;
 

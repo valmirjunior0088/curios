@@ -16,7 +16,7 @@ use {
 
 pub fn elaborate_metavar(
     context: &mut Context,
-    metavar: &Metavar<Lowered>,
+    metavar: &Metavar,
     term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
@@ -93,10 +93,10 @@ pub fn elaborate_metavar(
     }
 }
 
-/// A metavariable met where it is read, as the term it is. Lowering writes a hole bare and an attempt mints it bare, so a spine one carries is one elaboration wrote, in a term it reads again, and no form of lowering's stands in it.
+/// A metavariable met where it is read, as the term it is: its spine holds terms of Core, so no form of lowering's stands in the node, and one elaboration embedded is read back as the term it was.
 fn occurrence(term: &Lowered) -> Term {
     term.core()
-        .expect("a metavariable's spine holds what elaboration wrote")
+        .expect("a metavariable's spine holds terms of Core")
 }
 
 /// Whether a reduced term is headed by an unsolved metavariable — including a stuck application of one — and so may yet be solved to any rigid shape. An expectation of that kind may be solved to the reference's own hidden-headed function type, so insertion must not fire on it.

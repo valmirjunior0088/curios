@@ -95,7 +95,7 @@ pub trait Build: Shaped + From<Subterm<Self>> {
     fn metavar_birthed(
         id: impl Into<MetavarId>,
         origin: MetavarOrigin,
-        spine: impl Into<MetavarSpine<Self>>,
+        spine: impl Into<MetavarSpine>,
     ) -> Self {
         Self::from(Subterm::Metavar(Metavar {
             id: id.into(),

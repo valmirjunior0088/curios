@@ -37,7 +37,7 @@ pub enum Subterm<T: Shaped = Term> {
     Rec(Rec<T>),
     Instance(Instance),
     Var(Var),
-    Metavar(Metavar<T>),
+    Metavar(Metavar),
 }
 
 /// One step a call's path takes toward its root ([`Subterm::inward`]).
@@ -353,7 +353,7 @@ impl<T: Shaped> Subterm<T> {
     /// Also the descent `positivity` uses for the forms it cannot see through, with a `pred` that always returns `false` so the walk is exhaustive rather than short-circuiting. That reuse is deliberate: it is what keeps the positivity check from silently missing a recursive occurrence when a new term former is added.
     pub fn any_child_term<F: FnMut(&T) -> bool>(&self, pred: &mut F) -> bool {
         match self {
-            Subterm::Metavar(Metavar { spine, .. }) => spine.iter().any(&mut *pred),
+            Subterm::Metavar(Metavar { spine, .. }) => T::spine_entries(spine).any(&mut *pred),
             Subterm::Sort(_) | Subterm::Var(_) => false,
             // A head is this node's own data, as `Var`'s identity is, so an instance has no child term for a predicate to reach.
             Subterm::Instance(_) => false,

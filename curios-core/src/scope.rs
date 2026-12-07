@@ -149,8 +149,8 @@ pub trait Visitor<T: Shaped = Term, U: Shaped = T> {
     /// A variable a shape holds, at the depth the walk stands at: what replaces it, where something does. A walk that replaces variables where it meets them as terms answers nothing here.
     fn var(&mut self, var: &Var) -> Option<Subterm<U>>;
 
-    /// A metavariable's spine, as the walk rebuilds its entries.
-    fn spine(&mut self, spine: &MetavarSpine<T>) -> MetavarSpine<U>;
+    /// A metavariable's spine as the walk makes it: its entries are terms of Core whichever term the walk reads, so a walk into another term hands it on as it stands.
+    fn spine(&mut self, spine: &MetavarSpine) -> MetavarSpine;
 
     /// Stand `amount` binders deeper, for a shape that walks a chain of binders a link at a time rather than a scope at once ([`Visitor::scope`]). Paired with [`Visitor::leave_scope`] in the reverse order the links were entered.
     fn enter_scope(&mut self, amount: usize);
@@ -263,16 +263,18 @@ pub trait Bound<T: Shaped = Term>:
     fn mentions(&self) -> Mentions;
 }
 
-/// What Core's shapes and items ask of the term they hold, whichever term it is: the facts a metavariable's spine keeps of its entries without reading them, beside what [`Bound`] answers of any value; how the term is shifted, captured and instantiated, the walks [`Bound`]'s locally-nameless operations make over a value holding it; and what a node is. Each term states its own walks, since what replaces a variable, and what a walk keeps of the nodes it meets, is the term's: [`Term`]'s are modes of [`Visit`], pruned by reach and memoized on its nodes.
+/// What Core's shapes and items ask of the term they hold, whichever term it is: the facts a shape states of itself from its children's, beside what [`Bound`] answers of any value; how the term is shifted, captured and instantiated, the walks [`Bound`]'s locally-nameless operations make over a value holding it; and what a node is. Each term states its own walks, since what replaces a variable, and what a walk keeps of the nodes it meets, is the term's: [`Term`]'s are modes of [`Visit`], pruned by reach and memoized on its nodes.
 pub trait Shaped: Bound<Self> {
-    /// The entry standing for `binder` itself: what a spine born under it holds at its rank.
+    /// The variable `binder` is, as this term: what a walk hands a reader that opens a binder.
     fn binder(binder: &Free) -> Self;
+
+    /// The entries of `spine` that are children of the node holding it: every one for Core's term, and none for a term above Core, whose node holds terms of Core there and reads what it needs of them off the spine.
+    fn spine_entries<'a>(spine: &'a MetavarSpine) -> impl Iterator<Item = &'a Self>
+    where
+        Self: 'a;
 
     /// The newest binder occurring free in the term, by its index, or `None` where no local does.
     fn newest_local(&self) -> Option<u64>;
-
-    /// The term's structural hash, the one its `Hash` writes: what a spine's own hash sums, placed at each rank.
-    fn hash_value(&self) -> u64;
 
     /// Whether a level or quality is held anywhere in the term, a variable's or a constant's.
     fn has_universe_data(&self) -> bool;
@@ -282,12 +284,6 @@ pub trait Shaped: Bound<Self> {
 
     /// Whether a recursive group occurs in the term.
     fn has_group(&self) -> bool;
-
-    /// What a metavariable's spine keeps of its entries' ranks, kept as it is built and rewritten: a term ranked among the atoms of a reading keeps its entries' summary, and a term nothing ranks keeps nothing.
-    type SpineRank: Clone + Default;
-
-    /// `summary` with `entry`'s rank placed at `rank`, put in or taken out.
-    fn rank_changed(summary: &mut Self::SpineRank, rank: i64, entry: &Self, put_in: bool);
 
     /// `value` with every loose bound index raised by `amount` ([`Bound::shift`]).
     fn shifted<B: Bound<Self>>(value: &B, amount: usize) -> B;

@@ -12,7 +12,7 @@ use mentions::*;
 pub use mentions::{MentionCache, Mentions, MentionsIter, Names};
 
 mod rank;
-pub use rank::{Ranked, SpineRanked};
+pub use rank::Ranked;
 
 mod shape;
 pub use shape::*;
@@ -1441,12 +1441,15 @@ impl Shaped for Term {
         Term::free_var(binder)
     }
 
-    fn newest_local(&self) -> Option<u64> {
-        Term::newest_local(self)
+    fn spine_entries<'a>(spine: &'a MetavarSpine) -> impl Iterator<Item = &'a Self>
+    where
+        Self: 'a,
+    {
+        spine.iter()
     }
 
-    fn hash_value(&self) -> u64 {
-        self.get_or_init_hash()
+    fn newest_local(&self) -> Option<u64> {
+        Term::newest_local(self)
     }
 
     fn has_universe_data(&self) -> bool {
@@ -1459,12 +1462,6 @@ impl Shaped for Term {
 
     fn has_group(&self) -> bool {
         Term::has_group(self)
-    }
-
-    type SpineRank = SpineRanked;
-
-    fn rank_changed(summary: &mut SpineRanked, rank: i64, entry: &Term, put_in: bool) {
-        summary.changed(rank, entry.ranked(), put_in);
     }
 
     fn shifted<B: Bound>(value: &B, amount: usize) -> B {
