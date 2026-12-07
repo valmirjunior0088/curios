@@ -1,4 +1,4 @@
-//! What the stored images hold of themselves: each archive validating, a truncated one refused, each image's record of what it read and what precedes it, the digests a record sits ahead of, the record a root's establishing walk filed, what the stored image costs, and what `/std`'s documentation record says of its names: a conversion answering what its name says, and each declaration standing at one path.
+//! What the stored images hold of themselves: each archive validating, a truncated one refused, each image's record of what it read and what precedes it, the digests a record sits ahead of, the record a root's establishing walk filed, what the stored image costs, and what `/std`'s documentation record says of its names: a conversion answering what its name says, each declaration standing at one path, and every public name documented.
 
 use {
     super::*,
@@ -203,6 +203,38 @@ fn a_declaration_of_std_is_listed_on_one_page() {
         .collect();
 
     assert!(twice.is_empty(), "listed on two pages: {twice:?}");
+}
+
+/// Every public name of `/std` carries its documentation: each declaration its record lists, and each member with a name — a constructor, a field of an open structure, a member of a concept. A witness has no name, and a superclass edge no label, so neither has a place to say anything.
+#[test]
+fn every_public_name_of_std_carries_its_documentation() {
+    let records = documentation();
+    let std = records.last().expect("the prelude ends in /std");
+    let said = |prose: &Option<Vec<String>>| prose.as_ref().is_some_and(|lines| !lines.is_empty());
+    let mut silent = BTreeSet::new();
+    for module in &std.modules {
+        for declaration in module
+            .declarations()
+            .filter(|declaration| !declaration.name.is_empty())
+        {
+            if !said(&declaration.prose) {
+                silent.insert(declaration.named.join());
+            }
+            for member in declaration
+                .members
+                .iter()
+                .filter(|member| !member.name.is_empty() && !said(&member.prose))
+            {
+                silent.insert(format!("{}/{}", declaration.named.join(), member.name));
+            }
+        }
+    }
+
+    assert!(
+        silent.is_empty(),
+        "{} public names say nothing: {silent:#?}",
+        silent.len()
+    );
 }
 
 /// No byte of the prelude's images holds the directory they were built in: what an image keeps of a source is its name, so one tree built in two directories is one image, and a compiler carries no directory of the machine that built it.
