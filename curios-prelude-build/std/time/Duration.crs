@@ -1,6 +1,6 @@
 use /std/{Int, Hash, Spell, Fmt, Str, Option, Show}
 use /std/ops/{Cmp, Ord, Eql, Add, Sub}
-use /std/time/{iso8601}
+use /std/time/{iso8601, whole}
 
 --- A length of time, signed: one count of nanoseconds, so a sum and a difference are the count's own and a length below zero is one too.
 pub struct Duration: Type {
@@ -85,7 +85,7 @@ pub let to_str(d: Duration) -> Str =>
 
 --- The length ISO 8601's extended format writes as `s`, or `none` for text that writes none.
 pub let try_of_str(s: Str) -> Option(Duration) =>
-    iso8601/whole(iso8601/duration(), s);
+    whole(iso8601/duration(), s);
 
 satisfy Show(Duration) {
     show = to_str,

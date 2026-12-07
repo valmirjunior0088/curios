@@ -45,3 +45,15 @@ pub mod iso8601
 
 --- RFC 3339's profile of ISO 8601: four-digit years and whole-minute offsets, the evidence its text needs, and its readers and writers.
 pub mod rfc3339
+
+use /std/{Str, Option, Result, Parse}
+
+-- `p`, and then the end of the input.
+let completely(@A: Type, p: Parse(Str, A)) -> Parse(Str, A) =>
+    let a = p!;
+    let () = Parse/eof()!;
+    Parse/pure(a);
+
+-- What `p` reads of the whole of `s`, or `none` where it reads less or refuses: what each type's `try_of_str` answers.
+let whole(@A: Type, p: Parse(Str, A), s: Str) -> Option(A) =>
+    Result/to_option(Parse/run(completely(p), s));

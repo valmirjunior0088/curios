@@ -191,10 +191,7 @@ fn a_network_row_s_failure_is_the_error_it_names() {
     let connect = r#"let _ = tcp/Socket/connect(s, "h", /std/tcp/Port/of_nat(80))!; Try/pure(())"#;
 
     each_fails(vec![
-        (
-            r#"let _ = tcp/resolve("h", /std/tcp/Port/of_nat(80))!; Try/pure(())"#,
-            denying(bare(), HostOp::DnsLookup),
-        ),
+        (connect, denying(bare(), HostOp::DnsLookup)),
         (connect, denying(bare(), HostOp::SocketOpen)),
         (connect, denying(bare(), HostOp::SocketConnect)),
         (

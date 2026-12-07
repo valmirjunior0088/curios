@@ -1,4 +1,4 @@
-use /std/{Nat, Int, Char, Str, Option, Result, Parse}
+use /std/{Nat, Int, Char, Str, Parse}
 use /std/time/{Date, Time, DateTime, Month, Offset, OffsetDateTime, Duration}
 
 -- One decimal digit.
@@ -301,13 +301,3 @@ pub let duration() -> Parse(Str, Duration) =>
     | some(_) => Parse/pure(Duration/of_nanos(+0 - n))
     | none() => Parse/pure(Duration/of_nanos(n))
     end;
-
--- `p`, and then the end of the input.
-let completely(@A: Type, p: Parse(Str, A)) -> Parse(Str, A) =>
-    let a = p!;
-    let () = Parse/eof()!;
-    Parse/pure(a);
-
---- What `p` reads of the whole of `s`, or `none` where it reads less or refuses.
-pub let whole(@A: Type, p: Parse(Str, A), s: Str) -> Option(A) =>
-    Result/to_option(Parse/run(completely(p), s));

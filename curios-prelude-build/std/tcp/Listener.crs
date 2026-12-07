@@ -1,6 +1,7 @@
 use /std/{Bytes, Str, Bool, Try, Io}
 use /std/Io/{Future}
-use /std/tcp/{resolve, Port, Socket, owned}
+use /std/tcp/{Port, Socket, owned}
+use /std/tcp/resolve/{resolve}
 use /std/internal/{Handle, Status}
 
 --- A bound, listening socket.

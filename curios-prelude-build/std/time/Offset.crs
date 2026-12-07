@@ -1,6 +1,6 @@
 use /std/{Int, Bool, Option, Hash, Spell, Str, Show}
 use /std/ops/{Cmp, Ord, Eql}
-use /std/time/{iso8601}
+use /std/time/{iso8601, whole}
 use /std/Bool/{Holds}
 
 --- An offset from UTC, as RFC 3339's `time-offset` states one and RFC 9557 §2 reads it: either the local offset is unknown and the time is stated in UTC, which `Z` writes (and `-00:00` once did), or so many seconds east of UTC, `+00:00` among them, which makes UTC the time's own reference.
@@ -65,7 +65,7 @@ pub let to_str(o: Offset) -> Str =>
 
 --- The Offset ISO 8601's extended format writes as `s`, or `none` for text that writes none.
 pub let try_of_str(s: Str) -> Option(Offset) =>
-    iso8601/whole(iso8601/offset(), s);
+    whole(iso8601/offset(), s);
 
 satisfy Show(Offset) {
     show = to_str,
