@@ -1,14 +1,13 @@
 # Elaboration hands on no form lowering wrote
 
-**Adopted.** Core's labels hold what lowering writes for elaboration to read: a binder's written place. So `curios-core`, a crate of the trusted base, defines it, and the certifier judges terms a field of whose binders it ignores. It leaves Core, as lowering's forms, its written states, the holes and sorts it writes and an item's island have: what lowering writes is a term of its own above `curios-core`, sharing Core's shapes, and Core is what elaboration hands on and nothing else. The user adopted it on 2026-12-02 for the trusted base it shrinks, and settled its direction, its reach and its design on 2026-12-05. [An independent certifier re-checks what the elaborator accepts](../../design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md) states the tree until this replaces it.
+**Adopted.** What lowering writes for elaboration to read has left Core: its forms, its written states, the holes and sorts it writes, an item's island and a binder's written place are a term of its own above `curios-core`, sharing Core's shapes, and Core is what elaboration hands on and nothing else. One rule of the crossing is left: the certifier reads a member's entry inside the item that declares it, where the elaborator, reading the lowered term, holds the member abstract. The user adopted it on 2026-12-02 for the trusted base it shrinks, and settled its direction, its reach and its design on 2026-12-05. [An independent certifier re-checks what the elaborator accepts](../../design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md) states the tree until this replaces it.
 
-**Its next step is delivery**: stage 6.
+**Its next step is delivery**: stage 7.
 
 ## What is wrong today
 
 Lines and figures are at `abe55fba0`; a code line is one neither blank, comment-only nor in a test.
 
-- **A binder's written place.** `Label::written` (`curios-core/src/scope.rs`) rides every Core binder, copied off the local's identity (`Mint`, `curios-core/src/names.rs`), and Curios/Core spells it `#{written = n}`. Nothing after elaboration reads it.
 - **The certifier reads a member's entry inside the item that declares it.** `check_induct_decl` and `check_struct_decl` (`curios-cert/src/certifier/module.rs`) judge an entry's telescopes once the registries hold every entry, its own among them, so a payload may take apart the family it is a payload of, which is induction-recursion. The elaborator refuses it: inside its item a member is the item's binder at its signature ([A type former applied in full is its node](../../design/theory/a-type-former-applied-in-full-is-its-node.md)), and a read of its cases or its fields there is `Error::BeingDeclared`.
 
 ## What the design keeps
@@ -70,7 +69,6 @@ None shares its kernel term's shapes with its elaborator's input. Curios can, be
 
 ## Stages
 
-6. **The lowered term.** The seam is crossed: lowering writes `Definitions<Lowered>`, elaboration reads it, and no stage after it answers for a form of lowering's. The written place leaves Core's labels and locals, `#{written = n}` with it.
 7. **A nominal cycle's telescopes are judged with its members abstract.** The certifier refuses a telescope of a nominal item that reads the cases or the fields of a member of its cycle, as the elaborator does, and its decision states the rule and what it turns down.
 
 ## Verification and retirement
