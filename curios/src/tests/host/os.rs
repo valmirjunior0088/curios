@@ -110,12 +110,8 @@ const PIPED: &str = r#"
     use /std/time/{Duration}
     let grown(b: Bytes, n: Nat) -> Bytes => match n | 0 => b | m + 1 => grown(0x[..b, ..b], m) end;
     let mebibyte: Bytes = grown(0x[0x61], 20);
-    let started(s: Io/Scope, script: Str, stdin: Proc/Stdio, stdout: Proc/Stdio) -> Try(Io, Io/Error, Proc/Child) =>
+    let started(s: Io/Scope, script: Str, stdin: Proc/Stdio, stdout: Proc/Stdio) -> Try(Io, Io/Error, Proc/Child(stdin, stdout, Proc/Stdio/inherit())) =>
         Proc/Child/spawn(s, Proc { ..Proc/new("/bin/sh", ["-c", script]), stdin = stdin, stdout = stdout });
-    let input(c: Proc/Child) -> Try(Io, Io/Error, Proc/Output) =>
-        match Proc/Child/stdin(c) | some(i) => Try/pure(i) | none() => Try/raise(Io/Error/not_found()) end;
-    let output(c: Proc/Child) -> Try(Io, Io/Error, Proc/Input) =>
-        match Proc/Child/stdout(c) | some(o) => Try/pure(o) | none() => Try/raise(Io/Error/not_found()) end;
     let cut(@A: Type, timed: Option(A)) -> Str => match timed | none() => "cut" | some(_) => "whole" end;
 "#;
 
@@ -154,8 +150,8 @@ fn a_write_a_timeout_cuts_reaches_its_reader_whole() {
         let program() -> Try(Io, Io/Error, {}) =>
             Try/scope((s) =>
                 let c = started(s, "sleep 0.5; cat", Proc/Stdio/piped(), Proc/Stdio/piped())!;
-                let into = input(c)!;
-                let back = output(c)!;
+                let into = Proc/Child/stdin(c);
+                let back = Proc/Child/stdout(c);
                 let echo = Io/Reader/within(back, 2097152)!;
                 let writes() -> Try(Io, Io/Error, Str) =>
                     let timed = Io/timeout(Duration/of_millis(10), Try/run(Io/write(into, mebibyte)))!;
@@ -186,12 +182,12 @@ fn a_copy_a_timeout_cuts_loses_nothing() {
             Try/scope((s) =>
                 let source = started(s, "head -c 1048576 /dev/zero", Proc/Stdio/null(), Proc/Stdio/piped())!;
                 let sink = started(s, "sleep 0.5; wc -c", Proc/Stdio/piped(), Proc/Stdio/piped())!;
-                let from = output(source)!;
-                let into = input(sink)!;
+                let from = Proc/Child/stdout(source);
+                let into = Proc/Child/stdin(sink);
                 let timed = Io/timeout(Duration/of_millis(10), Try/run(Io/copy(from, into)))!;
                 let () = Io/copy(from, into)!;
                 let () = Io/finish(into)!;
-                let back = output(sink)!;
+                let back = Proc/Child/stdout(sink);
                 let counted = Io/Reader/new(back)!;
                 let count = Io/Reader/rest(counted)!;
                 File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(cut(timed)), ..Str/to_bytes("|"), ..count]));
@@ -214,7 +210,7 @@ fn a_drain_that_fails_after_a_cut_write_is_answered_by_the_next_flush() {
         let program() -> Try(Io, Io/Error, {}) =>
             Try/scope((s) =>
                 let c = started(s, "sleep 0.3", Proc/Stdio/piped(), Proc/Stdio/null())!;
-                let into = input(c)!;
+                let into = Proc/Child/stdin(c);
                 let timed = Io/timeout(Duration/of_millis(10), Try/run(Io/write(into, mebibyte)))!;
                 let () = Io/sleep(Duration/of_millis(800))!;
                 let flushed = Try/run(Io/flush(into))!;
@@ -235,7 +231,7 @@ fn a_rest_a_timeout_cuts_loses_nothing() {
         let program() -> Try(Io, Io/Error, {}) =>
             Try/scope((s) =>
                 let c = started(s, "printf abc; sleep 0.3; printf def", Proc/Stdio/null(), Proc/Stdio/piped())!;
-                let out = output(c)!;
+                let out = Proc/Child/stdout(c);
                 let r = Io/Reader/new(out)!;
                 let timed = Io/timeout(Duration/of_millis(100), Try/run(Io/Reader/rest(r)))!;
                 let read = Io/Reader/rest(r)!;

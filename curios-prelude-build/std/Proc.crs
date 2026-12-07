@@ -48,32 +48,25 @@ pub let of_bytes(program: Path, args: List(Bytes)) -> Proc =>
         stdout = Stdio/inherit(),
         stderr = Stdio/inherit() };
 
-let drain(o: Option(Input)) -> Try(Io, Io/Error, Bytes) =>
-    match o | some(o) => read_to_end(o) | none() => Try/pure(0x[]) end;
-
 let fed(i: Output, input: Bytes) -> Try(Io, Io/Error, {}) =>
     let () = Io/write(i, input)!;
     Io/finish(i);
 
 -- A child that stops reading before its input is all written leaves the rest unread, which is its own to answer for: the broken pipe is no failure of the run.
-let feed(i: Option(Output), input: Bytes) -> Try(Io, Io/Error, {}) =>
-    match i
-    | some(i) =>
-        Try/rescue(
-            fed(i, input),
-            (e) => match e | broken_pipe() => Try/pure(()) | _ => Try/raise(e) end)
-    | none() => Try/pure(())
-    end;
+let feed(i: Output, input: Bytes) -> Try(Io, Io/Error, {}) =>
+    Try/rescue(
+        fed(i, input),
+        (e) => match e | broken_pipe() => Try/pure(()) | _ => Try/raise(e) end);
 
--- The input written while both outputs are read, the first failure among the three answering for them and cancelling the others where they wait.
+-- The input written while both outputs are read, the first failure among the three answering for them and cancelling the others where they wait. The child is one whose three streams were piped, so each end is there to write or to read.
 let exchange(
-    c: Child,
+    c: Child(Stdio/piped(), Stdio/piped(), Stdio/piped()),
     input: Bytes,
 ) -> Try(Io, Io/Error, {exit: Exit, stdout: Bytes, stderr: Bytes}) =>
     let ((), (stdout, stderr)) =
         Try/both(
             feed(Child/stdin(c), input),
-            Try/both(drain(Child/stdout(c)), drain(Child/stderr(c))))!;
+            Try/both(read_to_end(Child/stdout(c)), read_to_end(Child/stderr(c))))!;
     let exit = Child/wait(c)!;
     Try/pure((exit = exit, stdout = stdout, stderr = stderr));
 
@@ -95,7 +88,7 @@ pub let run(
 
 --- `p` run with its streams as wired, and how it ended.
 pub let status(p: Proc) -> Try(Io, Io/Error, Exit) =>
-    Try/scope((s) => Try/bind(Child/spawn(s, p), Child/wait));
+    Try/scope((s) => Try/bind(Child/spawn(s, p), (c) => Child/wait(c)));
 
 --- The name the process was started under, and its arguments after it.
 foreign proc_args() -> {program: Bytes, arguments: List(Bytes)};

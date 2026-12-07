@@ -376,18 +376,13 @@ fn a_scope_releases_its_child_and_kills_nothing_that_has_ended() {
     assert!(io.kills().is_empty(), "an ended child is not signaled");
 }
 
-// A child's pipes are streams: `spawn` with piped output hands back a `Proc/Input` that a reader's `rest` drains through the `Read` witness, and `wait` reaps the child afterwards.
+// A child's pipes are streams: `spawn` with piped output hands back a child whose `stdout` is the `Proc/Input` a reader's `rest` drains through the `Read` witness, and `wait` reaps the child afterwards.
 #[test]
 fn a_piped_output_is_read_through_the_stream_witness() {
     let source = child_program(
         r#"
             let child = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
-            let read =
-                match Proc/Child/stdout(child)
-                | some(p) => Try/bind(/std/Io/Reader/new(p), /std/Io/Reader/rest)
-                | none() => Try/pure(0x[])
-                end;
-            let bytes = read!;
+            let bytes = Try/bind(/std/Io/Reader/new(Proc/Child/stdout(child)), /std/Io/Reader/rest)!;
             let exit = Proc/Child/wait(child)!;
             Try/pure(Str/flatten([text(bytes), "|", Show/show(exit)]))
         "#,
@@ -400,16 +395,20 @@ fn a_piped_output_is_read_through_the_stream_witness() {
     assert_eq!(io.output(), b"hello\n|exited(0)");
 }
 
-// A child holds a pipe for exactly the streams its `Proc` piped, whichever of the three they are: an inherited stream and a null one have none.
+// A child holds a pipe for exactly the streams its `Proc` piped, whichever of the three they are, and its type says which: the end of a piped stream is the stream, and an inherited stream's and a null one's are the unit.
 #[test]
 fn a_child_holds_a_pipe_for_exactly_the_streams_it_piped() {
     let source = child_program(
         r#"
-            let held(@A: Type, p: Option(A)) -> Str => match p | some(_) => "pipe" | none() => "none" end;
-            let pipes(c: Proc/Child) -> Str => Str/join(" ", [held(Proc/Child/stdin(c)), held(Proc/Child/stdout(c)), held(Proc/Child/stderr(c))]);
             let c = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdin = Proc/Stdio/piped(), stdout = Proc/Stdio/null() })!;
+            let _: Proc/Output = Proc/Child/stdin(c);
+            let (): {} = Proc/Child/stdout(c);
+            let (): {} = Proc/Child/stderr(c);
             let d = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdin = Proc/Stdio/null(), stdout = Proc/Stdio/piped(), stderr = Proc/Stdio/piped() })!;
-            Try/pure(Str/join(" | ", [pipes(c), pipes(d)]))
+            let (): {} = Proc/Child/stdin(d);
+            let _: Proc/Input = Proc/Child/stdout(d);
+            let _: Proc/Input = Proc/Child/stderr(d);
+            Try/pure("typed")
         "#,
     );
 
@@ -417,5 +416,23 @@ fn a_child_holds_a_pipe_for_exactly_the_streams_it_piped() {
         .children([("greet", "hello\n", "", ChildExit::Code(0))])
         .build();
     run_text(&source, system).expect("expected result");
-    assert_eq!(io.output(), b"pipe none none | none pipe pipe");
+    assert_eq!(io.output(), b"typed");
+}
+
+// The end of a stream a `Proc` did not pipe is no stream: a program that reads it as one is refused where it is written.
+#[test]
+fn an_end_that_was_not_piped_is_refused_as_a_stream() {
+    let refused = error(&child_program(
+        r#"
+            let c = Proc/Child/spawn(scope, Proc/new("greet", []))!;
+            let out: Proc/Input = Proc/Child/stdout(c);
+            let bytes = Try/bind(/std/Io/Reader/new(out), /std/Io/Reader/rest)!;
+            Try/pure(text(bytes))
+        "#,
+    ));
+
+    assert!(
+        refused.contains("inferred: `{}`") && refused.contains("expected: `Proc/Input`"),
+        "{refused}"
+    );
 }

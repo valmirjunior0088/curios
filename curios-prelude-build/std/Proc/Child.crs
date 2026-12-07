@@ -1,12 +1,16 @@
 use /std/{Bool, Byte, Bytes, Nat, List, Option, Result, Path, Try, Io, Proc}
 use /std/internal/{Handle, Status, invalid}
 
---- A running child, and whichever of its streams were piped.
-pub struct Child: Type {
+--- What this process holds of a child's stream wired as `s`: `Piped`, the end of its pipe, where it was piped, and nothing where the child shares this process's stream or reads the null device.
+pub let End(s: Proc/Stdio, Piped: Type) -> Type =>
+    match s | piped() => Piped | inherit() | null() => {} end;
+
+--- A running child, by how its standard input, output and error were each wired: it holds the end of each pipe it was started with, and nothing of a stream that was not piped.
+pub struct Child(input: Proc/Stdio, output: Proc/Stdio, errors: Proc/Stdio): Type {
     handle: Handle,
-    stdin: Option(Proc/Output),
-    stdout: Option(Proc/Input),
-    stderr: Option(Proc/Input),
+    to_stdin: End(input, Proc/Output),
+    from_stdout: End(output, Proc/Input),
+    from_stderr: End(errors, Proc/Input),
 }
 
 let stdio_of(s: Proc/Stdio) -> Nat =>
@@ -33,9 +37,9 @@ let env_checked(env: List({Bytes, Bytes})) -> Result(Io/Error, {}) =>
     | false => Result/failure(invalid)
     end;
 
---- Whether a stream wired as `s` was piped, which is when the host's answer for it names a pipe's end rather than nothing.
-let piped(s: Proc/Stdio) -> Bool =>
-    match s | piped() => true | _ => false end;
+-- What a stream wired as `s` holds of the handle the host answered for it: the end `over` makes of it where the stream was piped, and nothing where it was not, the answer naming no pipe then.
+let end_of(@Piped: Type, s: Proc/Stdio, handle: Handle, over: (Handle) -> Piped) -> End(s, Piped) =>
+    match s | piped() => over(handle) | inherit() | null() => () end;
 
 --- Start a program from its arguments, a working directory or none for this process's, environment entries and a `/sys/stdio_mode` code for each standard stream: `ok` beside the child's handle and a handle for each stream, or the status of the failure.
 foreign proc_spawn(List(Bytes), Option(Bytes), List(Bytes), Nat, Nat, Nat) -> {
@@ -45,8 +49,8 @@ foreign proc_spawn(List(Bytes), Option(Bytes), List(Bytes), Nat, Nat, Nat) -> {
     stdout: Handle,
     stderr: Handle};
 
---- Start `p` into `s`: when `s` ends the child is killed if it still runs, and its handle and pipes are closed, so no child outlives the scope it was started in. The child arrives with a pipe for each stream `p` piped, in the one call that starts it. An environment key that is empty or holds `=` names no variable, and is refused with `EINVAL` before anything starts.
-pub let spawn(s: Io/Scope, p: Proc) -> Try(Io, Io/Error, Child) =>
+--- Start `p` into `s`: when `s` ends the child is killed if it still runs, and its handle and pipes are closed, so no child outlives the scope it was started in. The child arrives with a pipe for each stream `p` piped, in the one call that starts it, and its type says which those are. An environment key that is empty or holds `=` names no variable, and is refused with `EINVAL` before anything starts.
+pub let spawn(s: Io/Scope, p: Proc) -> Try(Io, Io/Error, Child(p.stdin, p.stdout, p.stderr)) =>
     let () = env_checked(p.env)!;
     let reply =
         proc_spawn(
@@ -58,65 +62,100 @@ pub let spawn(s: Io/Scope, p: Proc) -> Try(Io, Io/Error, Child) =>
             stdio_of(p.stderr))!;
     let () = Status/succeeded(reply.status)!;
     let c =
-        Child {
+        Child(p.stdin, p.stdout, p.stderr) {
             handle = reply.child,
-            stdin =
-                match piped(p.stdin)
-                | true => Option/some(Proc/Output { reply.stdin })
-                | false => Option/none()
-                end,
-            stdout =
-                match piped(p.stdout)
-                | true => Option/some(Proc/Input { reply.stdout })
-                | false => Option/none()
-                end,
-            stderr =
-                match piped(p.stderr)
-                | true => Option/some(Proc/Input { reply.stderr })
-                | false => Option/none()
-                end };
+            to_stdin = end_of(p.stdin, reply.stdin, (h) => Proc/Output { h }),
+            from_stdout = end_of(p.stdout, reply.stdout, (h) => Proc/Input { h }),
+            from_stderr = end_of(p.stderr, reply.stderr, (h) => Proc/Input { h }) };
     let () = Io/Scope/defer(s, (_) => release(c))!;
     Try/pure(c);
 
---- What this process writes the child's standard input through, when it was piped.
-pub let stdin(c: Child) -> Option(Proc/Output) =>
-    c.stdin;
+--- What this process writes the child's standard input through: the pipe's end where it was piped, and nothing where it was not.
+pub let stdin(
+    @input: Proc/Stdio,
+    @output: Proc/Stdio,
+    @errors: Proc/Stdio,
+    c: Child(input, output, errors),
+) -> End(input, Proc/Output) =>
+    c.to_stdin;
 
---- What this process reads the child's standard output through, when it was piped.
-pub let stdout(c: Child) -> Option(Proc/Input) =>
-    c.stdout;
+--- What this process reads the child's standard output through: the pipe's end where it was piped, and nothing where it was not.
+pub let stdout(
+    @input: Proc/Stdio,
+    @output: Proc/Stdio,
+    @errors: Proc/Stdio,
+    c: Child(input, output, errors),
+) -> End(output, Proc/Input) =>
+    c.from_stdout;
 
---- What this process reads the child's standard error through, when it was piped.
-pub let stderr(c: Child) -> Option(Proc/Input) =>
-    c.stderr;
+--- What this process reads the child's standard error through: the pipe's end where it was piped, and nothing where it was not.
+pub let stderr(
+    @input: Proc/Stdio,
+    @output: Proc/Stdio,
+    @errors: Proc/Stdio,
+    c: Child(input, output, errors),
+) -> End(errors, Proc/Input) =>
+    c.from_stderr;
 
-let close_input(i: Option(Proc/Output)) -> Io({}) =>
-    match i | some(i) => Io/close(i.0) | none() => Io/pure(()) end;
+-- The end this process writes closed, where the stream wired as `s` has one.
+let close_input(s: Proc/Stdio, held: End(s, Proc/Output)) -> Io({}) =>
+    let close: (End(s, Proc/Output)) -> Io({}) =
+        match s
+        | piped() => (i) => Io/close(i.0)
+        | inherit() | null() => (_) => Io/pure(())
+        end;
+    close(held);
 
-let close_output(o: Option(Proc/Input)) -> Io({}) =>
-    match o | some(o) => Io/close(o.0) | none() => Io/pure(()) end;
+-- The end this process reads closed, where the stream wired as `s` has one.
+let close_output(s: Proc/Stdio, held: End(s, Proc/Input)) -> Io({}) =>
+    let close: (End(s, Proc/Input)) -> Io({}) =
+        match s
+        | piped() => (o) => Io/close(o.0)
+        | inherit() | null() => (_) => Io/pure(())
+        end;
+    close(held);
 
-let close_pipes(c: Child) -> Io({}) =>
-    let () = close_input(c.stdin)!;
-    let () = close_output(c.stdout)!;
-    close_output(c.stderr);
+let close_pipes(
+    @input: Proc/Stdio,
+    @output: Proc/Stdio,
+    @errors: Proc/Stdio,
+    c: Child(input, output, errors),
+) -> Io({}) =>
+    let () = close_input(input, c.to_stdin)!;
+    let () = close_output(output, c.from_stdout)!;
+    close_output(errors, c.from_stderr);
 
 --- End this child: `ok`, or the status of the failure.
 foreign proc_kill(Handle) -> Nat;
 
 --- The child ended if it still runs. A child the host could not signal is left as it is.
-let killed(c: Child) -> Io({}) =>
+let killed(
+    @input: Proc/Stdio,
+    @output: Proc/Stdio,
+    @errors: Proc/Stdio,
+    c: Child(input, output, errors),
+) -> Io({}) =>
     let _ = proc_kill(c.handle)!;
     Io/pure(());
 
 -- End the child if it still runs, then close its handle and its pipes. The kill is the last use of the handle, and the host reaps the process whether or not anything waits for it.
-let release(c: Child) -> Io({}) =>
+let release(
+    @input: Proc/Stdio,
+    @output: Proc/Stdio,
+    @errors: Proc/Stdio,
+    c: Child(input, output, errors),
+) -> Io({}) =>
     let () = killed(c)!;
     let () = Io/close(c.handle)!;
     close_pipes(c);
 
 --- End the child if it still runs, and close its pipes.
-pub let kill(c: Child) -> Io({}) =>
+pub let kill(
+    @input: Proc/Stdio,
+    @output: Proc/Stdio,
+    @errors: Proc/Stdio,
+    c: Child(input, output, errors),
+) -> Io({}) =>
     let () = killed(c)!;
     close_pipes(c);
 
@@ -134,8 +173,13 @@ let exit_reply(h: Handle) -> Io({{status: Nat, code: Byte, signal: Nat}, Status/
         (reply, settled) => Io/pure((reply, settled)));
 
 --- How the child ended, waiting until it does. A piped input is finished first, so a child reading to the end of its input is not left waiting on the parent that waits on it; the outputs are closed with the child, so read what it wrote before waiting for it.
-pub let wait(c: Child) -> Try(Io, Io/Error, Proc/Exit) =>
-    let () = close_input(c.stdin)!;
+pub let wait(
+    @input: Proc/Stdio,
+    @output: Proc/Stdio,
+    @errors: Proc/Stdio,
+    c: Child(input, output, errors),
+) -> Try(Io, Io/Error, Proc/Exit) =>
+    let () = close_input(input, c.to_stdin)!;
     let (reply, settled) = exit_reply(c.handle)!;
     let () = close_pipes(c)!;
     let () = Status/answer(settled)!;

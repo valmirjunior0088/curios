@@ -100,18 +100,24 @@ fn clock_mono_reads_scripted_elapsed() {
 // A handle wrapper is built beneath the module that declares it and nowhere else, so a `Socket`, a child or a stream a program holds came from a connection, a spawn or this process's own standard streams: none is made of a file's handle or a terminal's, by its literal or by a builder its module publishes. A process's `Input` and `Output` have no module of their own, and so nowhere to publish one.
 #[test]
 fn a_handle_wrapper_is_built_only_beneath_its_module() {
+    // Each wrapper's imports, its type, its literal, and the module that would publish a builder of it, where it has one.
     let wrappers = [
-        ("use /std/tcp/{Socket}", "Socket", "Socket { h }", true),
-        ("use /std/{Proc}", "Proc/Input", "Proc/Input { h }", false),
-        ("use /std/{Proc}", "Proc/Output", "Proc/Output { h }", false),
         (
-            "use /std/{Option, Proc}",
-            "Proc/Child",
-            "Proc/Child { handle = h, stdin = Option/none(), stdout = Option/none(), stderr = Option/none() }",
-            true,
+            "use /std/tcp/{Socket}",
+            "Socket",
+            "Socket { h }",
+            Some("Socket"),
+        ),
+        ("use /std/{Proc}", "Proc/Input", "Proc/Input { h }", None),
+        ("use /std/{Proc}", "Proc/Output", "Proc/Output { h }", None),
+        (
+            "use /std/{Proc}",
+            "Proc/Child(Proc/Stdio/inherit(), Proc/Stdio/inherit(), Proc/Stdio/inherit())",
+            "Proc/Child { handle = h, to_stdin = (), from_stdout = (), from_stderr = () }",
+            Some("Proc/Child"),
         ),
     ];
-    for (imports, wrapper, literal, published) in wrappers {
+    for (imports, wrapper, literal, module) in wrappers {
         let forged = |built: &str| {
             error(&format!(
                 "{imports}\nforeign token() -> Handle;\nlet forged() -> /std/Io({wrapper}) => /std/Io/bind(token(), (h) => /std/Io/pure({built}));\n/std/print(\"unreachable\")\n"
@@ -123,8 +129,8 @@ fn a_handle_wrapper_is_built_only_beneath_its_module() {
             written.contains("is private to its declaring module"),
             "{written}"
         );
-        if published {
-            let named = forged(&format!("{wrapper}/of_handle(h)"));
+        if let Some(module) = module {
+            let named = forged(&format!("{module}/of_handle(h)"));
             assert!(named.contains("has no `of_handle`"), "{named}");
         }
     }
