@@ -1,9 +1,10 @@
-//! What the stored images hold of themselves: each archive validating, a truncated one refused, each image's record of what it read and what precedes it, the digests a record sits ahead of, the record a root's establishing walk filed, and what the stored image costs.
+//! What the stored images hold of themselves: each archive validating, a truncated one refused, each image's record of what it read and what precedes it, the digests a record sits ahead of, the record a root's establishing walk filed, what the stored image costs, and what `/std`'s documentation record says of its names: a conversion answering what its name says.
 
 use {
     super::*,
     curios_common::{Qualifier, SourceName, Style, digest},
     curios_core::{Anchors, Global, Item, Size},
+    curios_document::{Declaration, Kind, Marked},
     curios_prelude_build::std_directory,
     curios_unit::{Record, segments},
     std::collections::BTreeSet,
@@ -107,6 +108,69 @@ fn the_std_record_names_every_authored_source_and_no_other() {
         .collect::<BTreeSet<_>>();
 
     assert_eq!(recorded, authored);
+}
+
+/// The type former a definition answers, as its head writes it: the declaration the first name after the head's last `->` outside brackets names. `None` where that is a word of the language, a sort.
+fn answered(declaration: &Declaration) -> Option<&Qualifier> {
+    let text = &declaration.signature.text;
+    let mut depth = 0_usize;
+    let mut arrow = None;
+    for (at, character) in text.char_indices() {
+        match character {
+            '(' | '{' | '[' => depth += 1,
+            ')' | '}' | ']' => depth = depth.saturating_sub(1),
+            '-' if depth == 0 && text[at..].starts_with("->") => arrow = Some(at),
+            _ => {}
+        }
+    }
+    let arrow = arrow?;
+    match &declaration
+        .signature
+        .marks
+        .iter()
+        .find(|mark| mark.start > arrow)?
+        .marked
+    {
+        Marked::Name { referent, .. } => Some(referent),
+        Marked::Word(_) => None,
+    }
+}
+
+/// A conversion of `/std` can fail exactly where its name says `try_`: `of_T` and `to_T` are total or take the proof of their bound, and `try_of_T` and `try_to_T` decide it, answering an `Option`, or a `Result` where the refusal says more. A conversion to the very type it answers, `Result/to_option` or `Option/to_result`, answers it by its name.
+#[test]
+fn a_conversion_answers_an_option_or_a_result_exactly_where_its_name_says_try() {
+    let records = documentation();
+    let std = records.last().expect("the prelude ends in /std");
+    let mut misnamed = BTreeSet::new();
+    for module in &std.modules {
+        for declaration in module
+            .declarations()
+            .filter(|declaration| declaration.kind == Kind::Definition)
+        {
+            let name = declaration.name.as_str();
+            let (tried, plain) = name
+                .strip_prefix("try_")
+                .map_or((false, name), |plain| (true, plain));
+            let Some(target) = plain
+                .strip_prefix("of_")
+                .or_else(|| plain.strip_prefix("to_"))
+            else {
+                continue;
+            };
+            let decides = answered(declaration).is_some_and(|former| {
+                ["Option", "Result"].contains(&former.last())
+                    && !former.last().eq_ignore_ascii_case(target)
+            });
+            if decides != tried {
+                misnamed.insert(format!("{}/{name}", module.path.join()));
+            }
+        }
+    }
+
+    assert!(
+        misnamed.is_empty(),
+        "named against what they answer: {misnamed:?}"
+    );
 }
 
 /// No byte of the prelude's images holds the directory they were built in: what an image keeps of a source is its name, so one tree built in two directories is one image, and a compiler carries no directory of the machine that built it.
