@@ -13,9 +13,11 @@ test predicates_and_searches_answer_over_the_elements =>
         Test/assert("not every element is past one", Bool/not(List/all(l, (x: Nat) => x > 1))),
         Test/assert("four is an element", List/contains(l, 4)),
         Test/assert("two is no element", Bool/not(List/contains(l, 2))),
-        Test/equal(List/index_of(l, 1), Option/some(1)),
-        Test/equal(List/index_of(l, 9), Option/none()),
-        Test/equal(List/find_index(l, (x: Nat) => x > 3), Option/some(2)),
+        Test/equal(Option/map(List/index_of(l, 1), (found) => found.at), Option/some(1)),
+        Test/equal(Option/map(List/index_of(l, 9), (found) => found.at), Option/none()),
+        Test/equal(
+            Option/map(List/find_index(l, (x: Nat) => x > 3), (found) => found.at),
+            Option/some(2)),
         Test/equal(List/find(l, (x: Nat) => x > 3), Option/some(4)),
         Test/equal(List/last(l), Option/some(5)),
         Test/equal(List/last(empty), Option/none())]);

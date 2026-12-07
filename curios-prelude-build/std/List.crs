@@ -66,15 +66,25 @@ pub let find(@T: Type, l: List(T), pred: (T) -> Bool) -> Option(T) =>
         match pred(h) | true => Option/some(h) | false => find(t, pred) end
     end;
 
---- The index of the first element `pred` accepts, or `none`.
-pub let find_index(@T: Type, l: List(T), pred: (T) -> Bool) -> Option(Nat) =>
-    let go(i: Nat, rest: List(T)) -> Option(Nat) =>
-        match rest
-        | [] => Option/none()
-        | [h, ..t] =>
-            match pred(h) | true => Option/some(i) | false => go(i + 1, t) end
-        end;
-    go(0, l);
+--- Where the first element `pred` accepts is, with the proof that it lies within `l`, or `none`.
+pub let find_index(
+    @T: Type,
+    l: List(T),
+    pred: (T) -> Bool,
+) -> Option({at: Nat, within: Holds(at < length(l))}) =>
+    Nat/descend(
+        (i: Nat) => length(l) - i,
+        (_) => Option({at: Nat, within: Holds(at < length(l))}),
+        (i, ih) =>
+            match Bool/holds(i < length(l))
+            | none() => Option/none()
+            | some(inside) =>
+                match pred(get(l, i, @inside))
+                | true => Option/some((at = i, within = inside))
+                | false => ih(i + 1, prove())
+                end
+            end,
+        0);
 
 --- Whether `pred` accepts some element.
 pub let any(@T: Type, l: List(T), pred: (T) -> Bool) -> Bool =>
@@ -87,8 +97,13 @@ pub let any(@T: Type, l: List(T), pred: (T) -> Bool) -> Bool =>
 pub let contains(@T: Type, use Eql(T), l: List(T), x: T) -> Bool =>
     any(l, (y) => y == x);
 
---- The index of the first element `==` to `x`, or `none`.
-pub let index_of(@T: Type, use Eql(T), l: List(T), x: T) -> Option(Nat) =>
+--- Where the first element `==` to `x` is, with the proof that it lies within `l`, or `none`.
+pub let index_of(
+    @T: Type,
+    use Eql(T),
+    l: List(T),
+    x: T,
+) -> Option({at: Nat, within: Holds(at < length(l))}) =>
     find_index(l, (y) => y == x);
 
 --- The last element, or `none` of an empty list.
