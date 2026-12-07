@@ -13,7 +13,7 @@ path = "editors/tree-sitter/curios"
 
 [grammars.curios_core]
 repository = "https://github.com/valmirjunior0088/curios"
-rev = "71e1e505313dbfe9f343775efc5cd46262f28c30"
+rev = "b062ab3aaffbd862c6a6c8ca5a5c1218171d23d3"
 path = "editors/tree-sitter/curios-core"
 
 [language_servers.curios]
