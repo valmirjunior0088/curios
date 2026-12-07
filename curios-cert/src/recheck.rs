@@ -47,6 +47,8 @@ mod intrinsic_tests;
 #[cfg(test)]
 mod kept_call_tests;
 #[cfg(test)]
+mod nominal_tests;
+#[cfg(test)]
 mod occurrence_tests;
 #[cfg(test)]
 mod paradox_tests;
@@ -99,11 +101,11 @@ use {
     },
     curios_common::{Candidates, Facet, SyntaxRegistry, grown},
     curios_core::{
-        Abroad, Applications, Bound, Build, Certification, Certified, Changes, Concluded,
-        Definition, Definitions, Entrypoint, Global, HeldReads, InductDecl, Item, ItemRun, Level,
-        MetavarId, Notation, Obtains, Places, Polarity, Program, ReadRecord, ReadTable, Reads,
-        Sharing, StructDecl, Term, Totality, Variance, free_locals_of, open_positions_of,
-        open_quality, rewrite_universe_levels, universe_metas,
+        Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Concluded,
+        Definition, Definitions, Enter, Entrypoint, Field, Global, HeldReads, InductDecl, Item,
+        ItemRun, Level, Match, MetavarId, Notation, Obtains, Places, Polarity, Program, Proj,
+        ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Totality, Variance,
+        free_locals_of, open_positions_of, open_quality, rewrite_universe_levels, universe_metas,
     },
     std::{
         cell::{OnceCell, RefCell},
@@ -442,12 +444,8 @@ fn universe_escape<B: Bound>(value: &B, parameter_count: usize) -> Option<Error>
 }
 
 /// For each former the item at `place` carries, the first name its domains reach that is declared by that item or by an item reaching it back: what the former is indexed by that does not stand before it.
-fn indexed_by_its_cycle(
-    definitions: &Definitions,
-    place: usize,
-    places: &OnceCell<HashMap<Global, usize>>,
-) -> Vec<(Global, Global)> {
-    let item = &definitions.items[place];
+fn indexed_by_its_cycle(reaching: &Reaching<'_>, place: usize) -> Vec<(Global, Global)> {
+    let item = &reaching.definitions.items[place];
     let own = item.declared_names();
     let mut indexed = Vec::new();
     for (name, nominal) in item.nominals() {
@@ -455,19 +453,233 @@ fn indexed_by_its_cycle(
             .former_domains()
             .into_iter()
             .flat_map(Term::reaches)
-            .find(|reached| {
-                own.contains(reached)
-                    || places
-                        .get_or_init(|| place_of(definitions))
-                        .get(reached)
-                        .is_some_and(|&other| reaches_place(definitions, places, other, place))
-            });
+            .find(|reached| own.contains(reached) || reaching.reaches_back(reached, place));
         if let Some(member) = member {
             indexed.push((*name, member));
         }
     }
 
     indexed
+}
+
+/// For each entry the item at `place` holds, the first name through which what it holds past its former's domains reads the item's entries: a member it takes apart, builds a case or a literal of or projects off, a case of the item it names, or a declaration of another item that reads one of those entries or reaches one that does. A member's former is no read of it: inside its item a member is its signature, and a declaration that names only formers reads nothing the item is making.
+///
+/// Every read of a member's entry while its item is judged is one of these: a node of the term judged, or a node of a declaration that term reaches, through the names that reach it.
+fn reads_its_cycle(reaching: &Reaching<'_>, place: usize) -> Vec<(Global, Global)> {
+    let item = &reaching.definitions.items[place];
+    let entries = Entries::of(item);
+    let mut clean = HashSet::new();
+    let mut reading = Vec::new();
+    for (name, nominal) in item.nominals() {
+        let through = nominal.held_terms().into_iter().find_map(|term| {
+            let read = Read::of(term);
+
+            entries
+                .first_read(&read)
+                .or_else(|| reaching.read_through(&read.names, place, &entries, &mut clean))
+        });
+        if let Some(through) = through {
+            reading.push((*name, through));
+        }
+    }
+
+    reading
+}
+
+/// What a nominal item's entries are read by: its members, which a term reads by taking one apart, building a case or a literal of one or projecting off one, and its cases, which a term reads by naming one.
+struct Entries {
+    members: BTreeSet<Global>,
+    cases: BTreeSet<Global>,
+}
+
+impl Entries {
+    fn of(item: &Item) -> Self {
+        let members = item
+            .nominals()
+            .into_iter()
+            .map(|(name, _)| *name)
+            .collect::<BTreeSet<_>>();
+        let cases = item
+            .declared_names()
+            .into_iter()
+            .filter(|name| !members.contains(name))
+            .collect();
+
+        Self { members, cases }
+    }
+
+    /// The first member whose entry `read` reads, or the first case it names.
+    fn first_read(&self, read: &Read) -> Option<Global> {
+        read.entries
+            .iter()
+            .find(|name| self.members.contains(name))
+            .or_else(|| read.names.iter().find(|name| self.cases.contains(name)))
+            .copied()
+    }
+}
+
+/// What a term, or every term of an item, reads of the declarations it names: those whose registry entry it reads ([`entry_reads`]), and every one it names.
+struct Read {
+    entries: BTreeSet<Global>,
+    names: BTreeSet<Global>,
+}
+
+impl Read {
+    fn of(term: &Term) -> Self {
+        Self {
+            entries: entry_reads(term),
+            names: term.reaches(),
+        }
+    }
+}
+
+/// The declarations whose registry entry `term` reads: the family a match takes apart, the family a case it builds is of, and the structure a literal it builds or a field it projects is of. A former names its declaration and reads nothing of its entry.
+fn entry_reads(term: &Term) -> BTreeSet<Global> {
+    let mut state: (HashSet<Term>, BTreeSet<Global>) = (HashSet::new(), BTreeSet::new());
+    term.walk(
+        &mut state,
+        |state, term| {
+            if !state.0.insert(term.clone()) {
+                return Enter::Skip(());
+            }
+            match &**term {
+                Subterm::Match(Match {
+                    cases: Cases::Induct { family, .. },
+                    ..
+                }) => {
+                    state.1.insert(*family);
+                }
+                Subterm::Variant(node) => {
+                    state.1.insert(node.name);
+                }
+                Subterm::Struct(node) => {
+                    state.1.insert(node.name);
+                }
+                Subterm::Proj(Proj {
+                    field: Field::Struct(name, _),
+                    ..
+                }) => {
+                    state.1.insert(*name);
+                }
+                _ => {}
+            }
+            Enter::Descend
+        },
+        |_, _, _| (),
+    );
+
+    state.1
+}
+
+/// What the items of one module reach of one another, each read once and where a clause asks it: the place of the item that declares each name, and what each item reads and the places of the items it names a declaration of.
+struct Reaching<'d> {
+    definitions: &'d Definitions,
+    places: OnceCell<HashMap<Global, usize>>,
+    reached: RefCell<HashMap<usize, Rc<Reached>>>,
+}
+
+/// What the terms and registry entries of one item read ([`Read`]), and the places of the items it names a declaration of.
+struct Reached {
+    read: Read,
+    places: BTreeSet<usize>,
+}
+
+impl<'d> Reaching<'d> {
+    fn over(definitions: &'d Definitions) -> Self {
+        Self {
+            definitions,
+            places: OnceCell::new(),
+            reached: RefCell::new(HashMap::new()),
+        }
+    }
+
+    /// The place of the item that declares `name`, where the module declares it.
+    fn place(&self, name: &Global) -> Option<usize> {
+        self.places
+            .get_or_init(|| place_of(self.definitions))
+            .get(name)
+            .copied()
+    }
+
+    /// What the item at `place` reads, through what its terms and registry entries name.
+    fn reached(&self, place: usize) -> Rc<Reached> {
+        if let Some(reached) = self.reached.borrow().get(&place) {
+            return Rc::clone(reached);
+        }
+        let item = &self.definitions.items[place];
+        let mut entries = BTreeSet::new();
+        item.each_term(|term| entries.extend(entry_reads(term)));
+        let names = self.definitions.reaches(item);
+        let places = names
+            .iter()
+            .filter_map(|name| self.place(name))
+            .collect::<BTreeSet<_>>();
+        let reached = Rc::new(Reached {
+            read: Read { entries, names },
+            places,
+        });
+        self.reached.borrow_mut().insert(place, Rc::clone(&reached));
+
+        reached
+    }
+
+    /// Whether `name` is declared by an item that reaches the item at `target`.
+    fn reaches_back(&self, name: &Global, target: usize) -> bool {
+        let Some(from) = self.place(name) else {
+            return false;
+        };
+        let mut seen = HashSet::from([from]);
+        let mut stack = vec![from];
+        while let Some(at) = stack.pop() {
+            for &next in &self.reached(at).places {
+                if next == target {
+                    return true;
+                }
+                if seen.insert(next) {
+                    stack.push(next);
+                }
+            }
+        }
+
+        false
+    }
+
+    /// The first of `names`, which a term of the item at `target` names, declared by another item that reads one of `entries`, the target's, or reaches an item that does through items other than the target. `clean` holds the items known to reach none such, which a search that finds none adds to, so a module's items are searched once a target.
+    fn read_through(
+        &self,
+        names: &BTreeSet<Global>,
+        target: usize,
+        entries: &Entries,
+        clean: &mut HashSet<usize>,
+    ) -> Option<Global> {
+        names
+            .iter()
+            .find(|name| {
+                let Some(from) = self.place(name) else {
+                    return false;
+                };
+                if from == target || clean.contains(&from) {
+                    return false;
+                }
+                let mut seen = HashSet::from([from]);
+                let mut stack = vec![from];
+                while let Some(at) = stack.pop() {
+                    let reached = self.reached(at);
+                    if entries.first_read(&reached.read).is_some() {
+                        return true;
+                    }
+                    for &next in &reached.places {
+                        if next != target && !clean.contains(&next) && seen.insert(next) {
+                            stack.push(next);
+                        }
+                    }
+                }
+                clean.extend(seen);
+
+                false
+            })
+            .copied()
+    }
 }
 
 /// The place of the item that declares each name of the module.
@@ -483,29 +695,6 @@ fn place_of(definitions: &Definitions) -> HashMap<Global, usize> {
                 .map(move |name| (name, place))
         })
         .collect()
-}
-
-/// Whether the item at `from` reaches the item at `target`, through what each item's terms and registry entries name.
-fn reaches_place(
-    definitions: &Definitions,
-    places: &OnceCell<HashMap<Global, usize>>,
-    from: usize,
-    target: usize,
-) -> bool {
-    let places = places.get_or_init(|| place_of(definitions));
-    let mut seen = HashSet::from([from]);
-    let mut stack = vec![from];
-    while let Some(at) = stack.pop() {
-        for name in definitions.reaches(&definitions.items[at]) {
-            match places.get(&name) {
-                Some(&next) if next == target => return true,
-                Some(&next) if seen.insert(next) => stack.push(next),
-                _ => {}
-            }
-        }
-    }
-
-    false
 }
 
 /// Every kind of elaboration residue an `induct` registry entry can carry.
@@ -790,12 +979,21 @@ pub fn verdicts_visiting<'s>(
         }
     }
     // A former's domains, a family's parameters and indices and a record's or a concept's parameters, name no declaration that reaches it back, itself included: positivity walks no index binder type, which is sound only because nothing a declaration's own cycle declares is in scope there, and a family indexed by a family that holds it is induction-induction, which no decision admits. Over a baseline every item the walk visits is asked, adopted or judged: whether a former's domains name a declaration that reaches it back turns on what the items around it hold, so a step that makes an unchanged family's index hold it moves the answer and not the family's terms.
-    let places = OnceCell::new();
+    let reaching = Reaching::over(definitions);
     for place in walk.iter().copied() {
-        for (name, member) in indexed_by_its_cycle(definitions, place, &places) {
+        for (name, member) in indexed_by_its_cycle(&reaching, place) {
             verdicts.push(Refusal {
                 name: Some(name),
                 error: Error::IndexedByItsGroup { member },
+            });
+        }
+    }
+    // What an entry holds past those domains, a case's payload and targets and a record's or a concept's fields, reads no entry of its own item: inside its item a member is its signature, and every entry is in the registry before any is judged, so a read of one there, or through a declaration that reads one, would read what the item is still making.
+    for place in walk.iter().copied() {
+        for (name, through) in reads_its_cycle(&reaching, place) {
+            verdicts.push(Refusal {
+                name: Some(name),
+                error: Error::ReadsItsGroup { through },
             });
         }
     }

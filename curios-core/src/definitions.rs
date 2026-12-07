@@ -810,6 +810,14 @@ impl<T: Shaped> Nominal<T> {
         }
     }
 
+    /// The terms the declaration holds past its former's domains: each case's payload types and index targets, a record's and a concept's field types.
+    pub fn held_terms(&self) -> Vec<&T> {
+        match self {
+            Nominal::Inductive(declaration) => declaration.held_terms(),
+            Nominal::Struct(record) | Nominal::Concept { record, .. } => record.held_terms(),
+        }
+    }
+
     /// Every top-level name the entry's telescopes reach.
     pub fn reaches(&self) -> BTreeSet<Global> {
         match self {
@@ -2045,6 +2053,18 @@ impl<T: Shaped> InductDecl<T> {
         let (params, indices) = entries(self.arity());
         params.into_iter().chain(entries(indices).0).collect()
     }
+
+    /// What its constructors hold, as against what the family is indexed by: each case's payload types, then its index targets.
+    pub fn held_terms(&self) -> Vec<&T> {
+        let mut held = Vec::new();
+        for (_, constructor) in self.constructors() {
+            let (payloads, targets) = entries(constructor.payload().body());
+            held.extend(payloads);
+            held.extend(targets);
+        }
+
+        held
+    }
 }
 
 impl<T: Shaped> StructDecl<T> {
@@ -2058,6 +2078,11 @@ impl<T: Shaped> StructDecl<T> {
     /// The domains its former ranges over: its parameters' types. What the record is indexed by, as against what its fields hold.
     pub fn former_domains(&self) -> Vec<&T> {
         entries(&self.arity).0
+    }
+
+    /// What its fields hold, as against what the record is indexed by: each field's type.
+    pub fn held_terms(&self) -> Vec<&T> {
+        entries(entries(&self.arity).1).0
     }
 }
 
