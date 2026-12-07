@@ -1,344 +1,177 @@
-use /std/{Nat, Bool, Bytes, Str, List, Map, Result, Toml}
+use /std/{Str, List, Map, Result, Toml}
 use /std/Toml/{Error}
 use /std/Toml/Error/{Rule}
-use /std/Bool/{Holds}
 
-induct Seg: Type
-| plain(Str)
-| at(name: Str, index: Nat)
-end
-
+-- How a table came to be, which decides what may still add to it: a `[table]` header of its own, a header that passed through it on the way to another, or a dotted key.
 induct Origin: Type
 | header()
 | implicit()
 | dotted()
-| inline()
-| many()
 end
 
+-- What a key holds while its document is built. A value is closed, a table written inline and an array written as a value among them; a table holds how it came to be; and an array of tables holds its tables as the ones before, latest first, and the last, the one a header still reaches, so it is never empty.
+induct Node: Type
+| value(Toml)
+| table(Origin, Map(Str, Node))
+| many(before: List(Map(Str, Node)), last: Map(Str, Node))
+end
+
+-- A table left open above the one in scope: its entries, the key the walk went on by, and what the table below is put back as, a table of this origin or the last of an array of tables after these.
+induct Above: Type
+| in_table(entries: Map(Str, Node), name: Str, origin: Origin)
+| in_last(entries: Map(Str, Node), name: Str, before: List(Map(Str, Node)))
+end
+
+--- A document being put together: the table the header in scope opened, which pairs are written into, under the tables its path went through, nearest first. The scope is held and not named, so no pair resolves it again.
 pub struct Build: Type {
-    root: Map(Str, Toml),
-    side: Map(Bytes, Origin),
-    scope: List(Seg),
+    above: List(Above),
+    scope: Map(Str, Node),
 }
 
-induct Act: Type
-| act_table()
-| act_many()
-| act_value(Toml)
-end
-
---- The empty document: nothing in the table, no origin recorded for any path, and no header in scope.
+--- The empty document: nothing in the table, and no header in scope.
 pub let build_empty: Build =
-    Build { root = Map/empty(), side = Map/empty(), scope = [] };
+    Build { above = [], scope = Map/empty() };
+
+-- The root's entries, the table in scope put back into each table above it in turn.
+let closed(b: Build) -> Map(Str, Node) =>
+    List/fold(b.above, b.scope, (open, below) =>
+        match open
+        | in_table(entries, name, origin) => Map/insert(entries, name, Node/table(origin, below))
+        | in_last(entries, name, before) => Map/insert(entries, name, Node/many(before, below))
+        end);
+
+-- The table `entries` are, as the document holds it.
+let document(entries: Map(Str, Node)) -> Map(Str, Toml) =>
+    Map/map(entries, (node: Node) =>
+        match node
+        | value(v) => v
+        | table(_, inner) => Toml/table(document(inner))
+        | many(before, last) =>
+            Toml/arr(
+                List/map(List/reverse([last, ..before]), (inner) => Toml/table(document(inner))))
+        end);
 
 --- The document a build has put together so far.
 pub let root(b: Build) -> Map(Str, Toml) =>
-    b.root;
+    document(closed(b));
 
-let seg_key(pre: Bytes, seg: Seg) -> Bytes =>
-    match seg
-    | plain(name) =>
-        let nb = Str/to_bytes(name);
-        0x[..pre, 'p', ..Str/to_bytes(Nat/to_str(Bytes/length(nb))), ':', ..nb]
-    | at(name, index) =>
-        let nb = Str/to_bytes(name);
-        0x[
-            ..pre,
-            'a',
-            ..Str/to_bytes(Nat/to_str(Bytes/length(nb))),
-            ':',
-            ..nb,
-            '#',
-            ..Str/to_bytes(Nat/to_str(index)),
-            ';']
-    end;
-
-let seg_name(seg: Seg) -> Str =>
-    match seg | plain(name) | at(name, _) => name end;
-
-let replace_at(
-    items: List(Toml),
-    index: Nat,
-    ok: Holds(index < List/length(items)),
-    value: Toml,
-) -> List(Toml) =>
-    [..List/slice(items, 0, index), value, ..List/drop(@Toml, items, index + 1, @ok)];
-
-let may_extend(side: Map(Bytes, Origin), kp: Bytes, act: Act) -> Result(Rule, {}) =>
-    match Map/try_get(side, kp)
-    | some(st) =>
-        match act
-        | act_value(_) =>
-            match st
-            | dotted() => Result/success(())
-            | inline() => Result/failure(Rule/extends_inline_table())
-            | _ => Result/failure(Rule/extends_table_defined_elsewhere())
-            end
-        | _ =>
-            match st
-            | header() | implicit() | dotted() => Result/success(())
-            | _ => Result/failure(Rule/extends_inline_table())
-            end
-        end
-    | none() => Result/failure(Rule/extends_inline_table())
-    end;
-
-let walk_final(
-    m: Map(Str, Toml),
-    side: Map(Bytes, Origin),
-    pre: Bytes,
-    name: Str,
-    act: Act,
-) -> Result(Rule, {Map(Str, Toml), Map(Bytes, Origin), List(Seg)}) =>
-    let kf = seg_key(pre, Seg/plain(name));
-    match act
-    | act_table() =>
-        match Map/try_get(m, name)
-        | none() =>
-            Result/success((
-                Map/insert(m, name, Toml/table(Map/empty())),
-                Map/insert(side, kf, Origin/header()),
-                [Seg/plain(name)]))
-        | some(existing) =>
-            match existing
-            | table(_) =>
-                match Map/try_get(side, kf)
-                | some(implicit()) =>
-                    Result/success((m, Map/insert(side, kf, Origin/header()), [Seg/plain(name)]))
-                | some(header()) => Result/failure(Rule/table_defined_twice())
-                | some(dotted()) => Result/failure(Rule/redefines_dotted_table())
-                | _ => Result/failure(Rule/extends_inline_table())
-                end
-            | arr(_) => Result/failure(Rule/redefines_array_as_table())
-            | _ => Result/failure(Rule/conflicts_with_value())
-            end
-        end
-    | act_many() =>
-        match Map/try_get(m, name)
-        | none() =>
-            Result/success((
-                Map/insert(m, name, Toml/arr([Toml/table(Map/empty())])),
-                Map/insert(side, kf, Origin/many()),
-                [Seg/at(name, 0)]))
-        | some(existing) =>
-            match existing
-            | arr(items) =>
-                match Map/try_get(side, kf)
-                | some(many()) =>
-                    Result/success((
-                        Map/insert(m, name, Toml/arr([..items, Toml/table(Map/empty())])),
-                        side,
-                        [Seg/at(name, List/length(items))]))
-                | _ => Result/failure(Rule/appends_to_static_array())
-                end
-            | table(_) => Result/failure(Rule/redefines_table_as_array())
-            | _ => Result/failure(Rule/conflicts_with_value())
-            end
-        end
-    | act_value(v) =>
-        match Map/try_get(m, name)
-        | none() =>
-            let side2: Map(Bytes, Origin) =
-                match v
-                | table(_) => Map/insert(side, kf, Origin/inline())
-                | _ => side
-                end;
-            Result/success((Map/insert(m, name, v), side2, [Seg/plain(name)]))
+-- A pair written into `entries` by its dotted path: each key before the last is a table a dotted key made, here or by an earlier pair, and the last is a key that holds nothing yet.
+let assigned(entries: Map(Str, Node), path: List(Str), v: Toml) -> Result(Rule, Map(Str, Node)) =>
+    match path
+    | [] => Result/failure(Rule/empty_key_path())
+    | [name] =>
+        match Map/try_get(entries, name)
+        | none() => Result/success(Map/insert(entries, name, Node/value(v)))
         | some(_) => Result/failure(Rule/duplicate_key())
         end
+    | [name, ..rest] =>
+        let within(inner: Map(Str, Node)) -> Result(Rule, Map(Str, Node)) =>
+            let written = assigned(inner, rest, v)!;
+            Result/success(Map/insert(entries, name, Node/table(Origin/dotted(), written)));
+        match Map/try_get(entries, name)
+        | none() => within(Map/empty())
+        | some(table(dotted(), inner)) => within(inner)
+        | some(table(_, _)) => Result/failure(Rule/extends_table_defined_elsewhere())
+        | some(many(_, _)) => Result/failure(Rule/extends_array_with_dotted_keys())
+        | some(value(held)) => Result/failure(closed_to(held))
+        end
     end;
 
-let walk(
-    m: Map(Str, Toml),
-    side: Map(Bytes, Origin),
-    pre: Bytes,
-    segs: List(Seg),
-    unchecked: Nat,
-    act: Act,
-) -> Result(Rule, {Map(Str, Toml), Map(Bytes, Origin), List(Seg)}) =>
-    match segs
+-- Why a key path cannot go on through the value `held`: a table written inline is closed, an array written as a value is not one of tables, and anything else is no table.
+let closed_to(held: Toml) -> Rule =>
+    match held
+    | table(_) => Rule/extends_inline_table()
+    | arr(_) => Rule/extends_static_array()
+    | _ => Rule/conflicts_with_value()
+    end;
+
+-- What a header opens at the end of its path: a table of its own, or one more table of an array of them.
+induct Opens: Type
+| one()
+| another()
+end
+
+-- The table the header's last key opens in `entries`, in scope under `above`: a `[table]` header a table no header has opened yet, and a `[[table]]` header a table after the ones its array holds.
+let opened(
+    above: List(Above),
+    entries: Map(Str, Node),
+    name: Str,
+    opens: Opens,
+) -> Result(Rule, Build) =>
+    let under(open: Above, scope: Map(Str, Node)) -> Result(Rule, Build) =>
+        Result/success(Build { above = [open, ..above], scope = scope });
+    match opens
+    | one() =>
+        match Map/try_get(entries, name)
+        | none() => under(Above/in_table(entries, name, Origin/header()), Map/empty())
+        | some(table(implicit(), inner)) =>
+            under(Above/in_table(entries, name, Origin/header()), inner)
+        | some(table(header(), _)) => Result/failure(Rule/table_defined_twice())
+        | some(table(dotted(), _)) => Result/failure(Rule/redefines_dotted_table())
+        | some(many(_, _)) => Result/failure(Rule/redefines_array_as_table())
+        | some(value(table(_))) => Result/failure(Rule/extends_inline_table())
+        | some(value(arr(_))) => Result/failure(Rule/redefines_array_as_table())
+        | some(value(_)) => Result/failure(Rule/conflicts_with_value())
+        end
+    | another() =>
+        match Map/try_get(entries, name)
+        | none() => under(Above/in_last(entries, name, []), Map/empty())
+        | some(many(before, last)) =>
+            under(Above/in_last(entries, name, [last, ..before]), Map/empty())
+        | some(table(_, _)) | some(value(table(_))) =>
+            Result/failure(Rule/redefines_table_as_array())
+        | some(value(arr(_))) => Result/failure(Rule/appends_to_static_array())
+        | some(value(_)) => Result/failure(Rule/conflicts_with_value())
+        end
+    end;
+
+-- A header's path walked from `entries`, under `above`, to the table it opens: each key before the last goes on into a table, made where the key holds nothing, or into the last table of an array of them.
+let headed(
+    above: List(Above),
+    entries: Map(Str, Node),
+    path: List(Str),
+    opens: Opens,
+) -> Result(Rule, Build) =>
+    match path
     | [] => Result/failure(Rule/empty_key_path())
-    | [seg] => walk_final(m, side, pre, seg_name(seg), act)
-    | [seg, ..rest] =>
-        match unchecked > 0
-        | true => walk_scoped(m, side, pre, seg, rest, unchecked - 1, act)
-        | false => walk_open(m, side, pre, seg_name(seg), rest, act)
+    | [name] => opened(above, entries, name, opens)
+    | [name, ..rest] =>
+        match Map/try_get(entries, name)
+        | none() =>
+            headed(
+                [Above/in_table(entries, name, Origin/implicit()), ..above],
+                Map/empty(),
+                rest,
+                opens)
+        | some(table(origin, inner)) =>
+            headed([Above/in_table(entries, name, origin), ..above], inner, rest, opens)
+        | some(many(before, last)) =>
+            headed([Above/in_last(entries, name, before), ..above], last, rest, opens)
+        | some(value(held)) => Result/failure(closed_to(held))
         end
-    end
---- A step into the scope a header set, which a pair under it takes as resolved: the table, or the element of an array of tables, that `seg` names.
-and walk_scoped(
-    m: Map(Str, Toml),
-    side: Map(Bytes, Origin),
-    pre: Bytes,
-    seg: Seg,
-    rest: List(Seg),
-    unchecked: Nat,
-    act: Act,
-) -> Result(Rule, {Map(Str, Toml), Map(Bytes, Origin), List(Seg)}) =>
-    match seg
-    | plain(name) =>
-        match Map/try_get(m, name)
-        | some(table(inner)) =>
-            into_table(m, side, name, inner, seg_key(pre, seg), seg, rest, unchecked, act)
-        | some(_) => Result/failure(Rule/invariant("scope is not a table"))
-        | none() => Result/failure(Rule/invariant("scope is missing"))
-        end
-    | at(name, index) =>
-        match Map/try_get(m, name)
-        | some(arr(items)) =>
-            match Bool/holds(index < List/length(items))
-            | some(in_range) =>
-                into_element(
-                    m,
-                    side,
-                    name,
-                    items,
-                    index,
-                    in_range,
-                    seg_key(pre, seg),
-                    seg,
-                    rest,
-                    unchecked,
-                    act,
-                    "scope element is not a table")
-            | none() => Result/failure(Rule/invariant("scope element is missing"))
-            end
-        | some(_) => Result/failure(Rule/invariant("scope is not an array of tables"))
-        | none() => Result/failure(Rule/invariant("scope is missing"))
-        end
-    end
---- A step past the scope, by a dotted key or a header's own path: a table made where `name` holds nothing, one extended where the rules let it be, or the last element of an array of tables.
-and walk_open(
-    m: Map(Str, Toml),
-    side: Map(Bytes, Origin),
-    pre: Bytes,
-    name: Str,
-    rest: List(Seg),
-    act: Act,
-) -> Result(Rule, {Map(Str, Toml), Map(Bytes, Origin), List(Seg)}) =>
-    let kp = seg_key(pre, Seg/plain(name));
-    match Map/try_get(m, name)
-    | none() =>
-        let created: Origin =
-            match act
-            | act_value(_) => Origin/dotted()
-            | _ => Origin/implicit()
-            end;
-        into_table(
-            m,
-            Map/insert(side, kp, created),
-            name,
-            Map/empty(),
-            kp,
-            Seg/plain(name),
-            rest,
-            0,
-            act)
-    | some(table(inner)) =>
-        let () = may_extend(side, kp, act)!;
-        into_table(m, side, name, inner, kp, Seg/plain(name), rest, 0, act)
-    | some(arr(items)) =>
-        match Map/try_get(side, kp)
-        | some(many()) =>
-            match act
-            | act_value(_) => Result/failure(Rule/extends_array_with_dotted_keys())
-            | _ =>
-                let index = List/length(items) - 1;
-                let seg = Seg/at(name, index);
-                match Bool/holds(index < List/length(items))
-                | some(in_range) =>
-                    into_element(
-                        m,
-                        side,
-                        name,
-                        items,
-                        index,
-                        in_range,
-                        seg_key(pre, seg),
-                        seg,
-                        rest,
-                        0,
-                        act,
-                        "array element is not a table")
-                | none() => Result/failure(Rule/invariant("array of tables is empty"))
-                end
-            end
-        | _ => Result/failure(Rule/extends_static_array())
-        end
-    | some(_) => Result/failure(Rule/conflicts_with_value())
-    end
---- The walk into the table `inner` that `name` holds, its keys under `key` and its path `seg`, and the table it comes back as put in its place.
-and into_table(
-    m: Map(Str, Toml),
-    side: Map(Bytes, Origin),
-    name: Str,
-    inner: Map(Str, Toml),
-    key: Bytes,
-    seg: Seg,
-    rest: List(Seg),
-    unchecked: Nat,
-    act: Act,
-) -> Result(Rule, {Map(Str, Toml), Map(Bytes, Origin), List(Seg)}) =>
-    let (inner2, side2, res) = walk(inner, side, key, rest, unchecked, act)!;
-    Result/success((Map/insert(m, name, Toml/table(inner2)), side2, [seg, ..res]))
---- The walk into the table at `index` of the array of tables `items` that `name` holds, its keys under `key` and its path `seg`, and the table it comes back as put in its place; an element that is no table breaks the invariant `not_table` states.
-and into_element(
-    m: Map(Str, Toml),
-    side: Map(Bytes, Origin),
-    name: Str,
-    items: List(Toml),
-    index: Nat,
-    in_range: Holds(index < List/length(items)),
-    key: Bytes,
-    seg: Seg,
-    rest: List(Seg),
-    unchecked: Nat,
-    act: Act,
-    not_table: Str,
-) -> Result(Rule, {Map(Str, Toml), Map(Bytes, Origin), List(Seg)}) =>
-    match List/get(@Toml, items, index, @in_range)
-    | table(inner) =>
-        let (inner2, side2, res) = walk(inner, side, key, rest, unchecked, act)!;
-        Result/success((
-            Map/insert(m, name, Toml/arr(replace_at(items, index, in_range, Toml/table(inner2)))),
-            side2,
-            [seg, ..res]))
-    | _ => Result/failure(Rule/invariant(not_table))
     end;
-
-let plains(names: List(Str)) -> List(Seg) =>
-    List/map(names, (n) => Seg/plain(n));
 
 --- A key-value pair written under the header in scope, or the rule its path broke.
 pub let apply_assign(b: Build, path: List(Str), v: Toml) -> Result(Error, Build) =>
-    match walk(
-        b.root,
-        b.side,
-        0x[],
-        [..b.scope, ..plains(path)],
-        List/length(b.scope),
-        Act/act_value(v))
-    | success((root2, side2, _)) =>
-        Result/success(Build { root = root2, side = side2, scope = b.scope })
+    match assigned(b.scope, path, v)
+    | success(scope) => Result/success(Build { above = b.above, scope = scope })
     | failure(r) => Result/failure(Error/rule(path, r))
     end;
 
---- A `[table]` header: its path becomes the scope later pairs are written under, or the rule it broke.
+-- The header of `path` walked from the root of what `b` holds, or the rule it broke.
+let apply(b: Build, path: List(Str), opens: Opens) -> Result(Error, Build) =>
+    match headed([], closed(b), path, opens)
+    | success(scoped) => Result/success(scoped)
+    | failure(r) => Result/failure(Error/rule(path, r))
+    end;
+
+--- A `[table]` header: the table at its path becomes the scope later pairs are written into, or the rule it broke.
 pub let apply_header(b: Build, path: List(Str)) -> Result(Error, Build) =>
-    match walk(b.root, b.side, 0x[], plains(path), 0, Act/act_table())
-    | success((root2, side2, resolved)) =>
-        Result/success(Build { root = root2, side = side2, scope = resolved })
-    | failure(r) => Result/failure(Error/rule(path, r))
-    end;
+    apply(b, path, Opens/one());
 
---- A `[[table]]` header: one element is appended to the array at its path, which becomes the scope, or the rule it broke.
+--- A `[[table]]` header: one table is appended to the array at its path and becomes the scope, or the rule it broke.
 pub let apply_aot(b: Build, path: List(Str)) -> Result(Error, Build) =>
-    match walk(b.root, b.side, 0x[], plains(path), 0, Act/act_many())
-    | success((root2, side2, resolved)) =>
-        Result/success(Build { root = root2, side = side2, scope = resolved })
-    | failure(r) => Result/failure(Error/rule(path, r))
-    end;
+    apply(b, path, Opens/another());
 
 --- An inline table's pairs as a map, each applied in turn, or the first rule one of them broke.
 pub let inline_fold(pairs: List({List(Str), Toml})) -> Result(Error, Map(Str, Toml)) =>
@@ -347,4 +180,4 @@ pub let inline_fold(pairs: List({List(Str), Toml})) -> Result(Error, Map(Str, To
         List/fold(pairs, start, (pair, acc) =>
             let b = acc!;
             apply_assign(b, pair.0, pair.1))!;
-    Result/success(built.root);
+    Result/success(root(built));

@@ -1,7 +1,7 @@
 use /std/{Str, List, Parse, Show, Spell, Fmt}
 use /std/ops/{Eql}
 
---- A table-construction rule a document breaks; `invariant` is a state the builder cannot reach, named so that it is reported rather than swallowed if it ever is.
+--- A table-construction rule a document breaks.
 pub induct Rule: pub Type
 --- The key was already given a value here.
 | duplicate_key()
@@ -27,8 +27,6 @@ pub induct Rule: pub Type
 | conflicts_with_value()
 --- The key path names nothing.
 | empty_key_path()
---- A state the builder cannot reach, reported rather than swallowed if it ever is.
-| invariant(Str)
 end
 
 pub use Rule/*
@@ -70,7 +68,6 @@ let rule_message(r: Rule) -> Str =>
     | extends_array_with_dotted_keys() => "cannot extend an array of tables with dotted keys"
     | conflicts_with_value() => "key conflicts with an existing value"
     | empty_key_path() => "empty key path"
-    | invariant(what) => what
     end;
 
 --- The reason alone, without where.
