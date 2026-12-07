@@ -135,7 +135,7 @@ let removed(path: Path) -> Io({}) =>
 pub let temp_dir(
     s: Io/Scope,
     prefix: Str,
-    @plain: Holds(Bool/not(Str/contains(prefix, '/'))),
+    @plain: Holds(Bool/not(Str/contains(prefix, "/"))),
 ) -> Try(Io, Io/Error, Path) =>
     let path = temporary_path(prefix)!;
     let status = dir_create(Path/to_bytes(path), true)!;

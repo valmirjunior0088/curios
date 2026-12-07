@@ -503,17 +503,17 @@ pub let is_empty(s: Str) -> Bool =>
 pub let find_index(s: Str, pred: (Char) -> Bool) -> Option(At(s)) =>
     Option/map(seek(s, At/start(s), pred), (found) => found.at);
 
---- Where the first `target` is, or `none`.
-pub let index_of(s: Str, target: Char) -> Option(At(s)) =>
-    find_index(s, (c) => c == target);
+--- Where `piece` first occurs in `s`, or `none`; the empty piece occurs at the start. A character is searched as the text it spells, `of_char(c)`.
+pub let index_of(s: Str, piece: Str) -> Option(At(s)) =>
+    Option/map(first_occurrence(s, piece), (found) => found.start);
 
 --- The first character `pred` accepts, or `none`.
 pub let find(s: Str, pred: (Char) -> Bool) -> Option(Char) =>
     Option/map(seek(s, At/start(s), pred), (found) => found.char);
 
---- Whether `target` occurs in `s`.
-pub let contains(s: Str, target: Char) -> Bool =>
-    Option/is_some(index_of(s, target));
+--- Whether `piece` occurs in `s`; the empty piece occurs in every text.
+pub let contains(s: Str, piece: Str) -> Bool =>
+    Option/is_some(first_occurrence(s, piece));
 
 --- `parts` with `sep` between each pair.
 pub let join(sep: Str, parts: List(Str)) -> Str =>
@@ -574,10 +574,6 @@ pub let span(
         past = At { offset = from.offset + walked.taken, @_, @boundary = walked.boundary },
         reach = prove());
 
---- Where `needle` first occurs in `s`, or `none`; an empty needle occurs at the start.
-pub let index_of_substr(s: Str, needle: Str) -> Option(At(s)) =>
-    Option/map(first_occurrence(s, needle), (found) => found.start);
-
 --- Without leading and trailing whitespace: what `Char/is_whitespace` accepts, Unicode's `White_Space`.
 pub let trim(s: Str) -> Str =>
     trim_end(trim_start(s));
@@ -631,12 +627,6 @@ pub let ends_with(s: Str, suffix: Str) -> Bool =>
 --- The text before the first `sep` and the text after it, or `none` when `sep` does not occur.
 pub let split_once(s: Str, sep: Str) -> Option({Str, Str}) =>
     Option/map(first_occurrence(s, sep), (found) => (before(s, found.start), after(s, found.past)));
-
---- Whether `needle` occurs in `s` as a run of characters.
----
---- Not `contains`, which tests for one element here as in `/std/List` and `/std/Bytes`. The rest of the substring family (`starts_with`, `ends_with`, `strip_prefix`, `strip_suffix`, `split_once`, `split`, `replace` and `index_of_substr`) takes a `Str` needle under its usual name, since no other carrier uses those names differently.
-pub let has_substr(s: Str, needle: Str) -> Bool =>
-    Option/is_some(first_occurrence(s, needle));
 
 --- The pieces between occurrences of `sep`, the separators dropped; an empty separator splits into characters.
 pub let split(s: Str, sep: Str) -> List(Str) =>

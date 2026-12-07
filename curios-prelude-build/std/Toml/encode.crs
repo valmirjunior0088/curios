@@ -60,7 +60,7 @@ let flt_str(f: Flt) -> Str =>
             | some(bare) => bare
             | none() => raw
             end;
-        match Str/contains(unsigned, '.') || Str/contains(unsigned, 'e')
+        match Str/contains(unsigned, ".") || Str/contains(unsigned, "e")
         | true => unsigned
         | false => Str/concat(unsigned, ".0")
         end

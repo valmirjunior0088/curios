@@ -48,11 +48,11 @@ fn a_search_answers_where_rust_finds() {
             match found | some(at) => Nat/to_str(Str/At/to_offset(at)) | none() => "-" end;
         let row(text: Str) -> Str =>
             Str/flatten([
-                offset(Str/index_of(text, 'b')),
+                offset(Str/index_of(text, "b")),
                 ",",
                 offset(Str/find_index(text, (c) => Char/to_nat(c) > 0x7F)),
                 ",",
-                Str/join(",", List/map(${needles}, (needle) => offset(Str/index_of_substr(text, needle)))),
+                Str/join(",", List/map(${needles}, (needle) => offset(Str/index_of(text, needle)))),
                 ";",
             ]);
 

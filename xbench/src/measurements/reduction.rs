@@ -460,7 +460,7 @@ pub fn type_level_claim_measurements() {
         ),
         (
             "Str/index_of",
-            r#"Option/map(Str/index_of("abcdefgh", 'h'), Str/At/to_offset)"#,
+            r#"Option/map(Str/index_of("abcdefgh", "h"), Str/At/to_offset)"#,
             "Option/some(7)",
         ),
     ];

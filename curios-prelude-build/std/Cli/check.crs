@@ -17,7 +17,7 @@ let shown(name: Str) -> Bool =>
 
 -- A variable a host can set: something, and no `=`, which would end its name early in the `NAME=VALUE` entry it crosses as.
 let variable(name: Str) -> Bool =>
-    shown(name) && Bool/not(Str/contains(name, '='));
+    shown(name) && Bool/not(Str/contains(name, "="));
 
 -- A short name a cluster can hold, and no digit, so a negative number reads as a value.
 let clusterable(c: Char) -> Bool =>

@@ -26,9 +26,9 @@ test split_once_takes_the_first_occurrence_and_contains_reads_it =>
     Test/equal(
         Str/join(" ", [
             first, missing,
-            Bool/to_str(Str/has_substr("hello", "ell")),
-            Bool/to_str(Str/has_substr("hello", "elo")),
-            Bool/to_str(Str/has_substr("hello", ""))]),
+            Bool/to_str(Str/contains("hello", "ell")),
+            Bool/to_str(Str/contains("hello", "elo")),
+            Bool/to_str(Str/contains("hello", ""))]),
         "(key)(value=x) none true false true");
 
 -- `"a\r\nb\n"` is two lines: the carriage return is stripped and the final terminator closes `b` rather than opening a third, empty line. `""` has no lines at all.
@@ -103,7 +103,7 @@ test escape_replaces_chosen_characters_and_copies_the_runs_between =>
 
 -- Where `needle` first lies in `text`, as a byte offset. The text is a parameter, so no type holds the characters a test hands over.
 let sought(text: Str, needle: Str) -> Str =>
-    match Str/index_of_substr(text, needle)
+    match Str/index_of(text, needle)
     | some(at) => Nat/to_str(at.offset)
     | none() => "none"
     end;

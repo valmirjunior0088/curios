@@ -171,7 +171,7 @@ let read_url(text: Str) -> Result(Refusal, Url) =>
 
 -- Where a request whose target is a path or a whole URL is addressed, `host` being the authority its `Host` field states.
 let resource_of(scheme: Url/Scheme, head: Head, host: Option(Str)) -> Result(Refusal, Url) =>
-    match (Str/contains(head.target, '#'), Str/starts_with(head.target, "/"))
+    match (Str/contains(head.target, "#"), Str/starts_with(head.target, "/"))
     | (true, _) => Result/failure(Refusal/malformed("a request target has no fragment"))
     | (false, true) =>
         match host

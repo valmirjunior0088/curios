@@ -87,7 +87,7 @@ pub let until(lit: Str) -> Parse(Str, Str) =>
     Of {
         run(_, at) =>
             let rest = Str/after(text(at), position(at));
-            match Str/index_of_substr(rest, lit)
+            match Str/index_of(rest, lit)
             | some(found) =>
                 Result/success((
                     back(at, Str/At/of_after(text(at), position(at), found)),
