@@ -1,5 +1,5 @@
 use /std/{Str, Char, Nat, Bool, List, Option, Result, Parse, Html}
-use /std/Html/{Attr}
+use /std/Html/{Attr, Name}
 
 let is_ws(c: Char) -> Bool =>
     match c | ' ' | '\t' | '\n' | '\r' | '\u{C}' => true | _ => false end;
@@ -7,13 +7,13 @@ let is_ws(c: Char) -> Bool =>
 let ws() -> Parse(Str, {}) =>
     Parse/map(Parse/str/take_while(is_ws), (_) => ());
 
-let is_name_char(c: Char) -> Bool =>
-    let n = Char/to_nat(c);
-    Bool/not(is_ws(c) || n == '<' || n == '>' || n == '/' || n == '=' || n == '"' || n == '\'');
-
---- A tag or attribute name: everything up to whitespace or a delimiter, empty when there is none.
-let name() -> Parse(Str, Str) =>
-    Parse/str/take_while(is_name_char);
+--- A tag or attribute name: everything up to whitespace or a delimiter. Declines where nothing is.
+let name() -> Parse(Str, Name) =>
+    let written = Parse/str/take_while(Name/is_char)!;
+    match Name/of_str(written)
+    | some(n) => Parse/pure(n)
+    | none() => Parse/fail("a name is one character or more")
+    end;
 
 --- Everything before the next `stop`, or to the end of the input.
 let until_char(stop: Char) -> Parse(Str, Str) =>
@@ -102,20 +102,17 @@ let attr_value() -> Parse(Str, Str) =>
 let attribute() -> Parse(Str, Attr) =>
     let () = ws()!;
     let n = name()!;
-    match Str/is_empty(n)
-    | true => Parse/fail("an attribute has a name")
-    | false =>
-        let value = Parse/optional(attr_value())!;
-        Parse/pure(
-            match value
-            | some(v) => Attr/attr(n, unescape(v))
-            | none() => Attr/flag(n)
-            end)
-    end;
+    let value = Parse/optional(attr_value())!;
+    Parse/pure(
+        match value
+        | some(v) => Attr/attr(n, unescape(v))
+        | none() => Attr/flag(n)
+        end);
 
+-- A closing tag bears whatever name was written, none among them: it is skipped to, and its name read by nothing.
 let close_tag() -> Parse(Str, {}) =>
     let () = Parse/str/literal("</")!;
-    let _ = name()!;
+    let _ = Parse/str/take_while(Name/is_char)!;
     let () = ws()!;
     let _ = Parse/optional(Parse/str/expect('>'))!;
     Parse/pure(());
@@ -152,7 +149,7 @@ let element() -> Parse(Str, Html) =>
     match
     | Option/is_some(closed) => Parse/pure(Html/void(n, attrs))
     | Html/is_raw_text(n) =>
-        let body = Parse/str/until(Str/concat("</", n))!;
+        let body = Parse/str/until(Str/concat("</", n.text))!;
         let _ = Parse/optional(close_tag())!;
         Parse/pure(Html/element(n, attrs, [Html/text(body)]))
     | _ =>
@@ -175,7 +172,7 @@ and tree() -> Parse(Str, Html) =>
                 match after
                 | '/' => Parse/fail("a closing tag")
                 | '!' => Parse/or(comment(), declaration())
-                | _, is_name_char(after) => element()
+                | _, Name/is_char(after) => element()
                 | _ => lone_bracket()
                 end
             end

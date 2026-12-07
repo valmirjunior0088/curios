@@ -830,7 +830,7 @@ use /std/{Bool, Html, Str}
 
 pub let named(h: Html, name: Str) -> Bool =>
     match h
-    | element(tag, _, _) | void(tag, _) => Str/eql_ignoring_ascii_case(tag, name)
+    | element(tag, _, _) | void(tag, _) => Html/Name/is(tag, name)
     | _ => false
     end;
 ```

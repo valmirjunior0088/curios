@@ -1304,6 +1304,34 @@ fn a_logarithm_of_zero_is_refused_where_it_is_written() {
     .expect("a length in bits is total");
 }
 
+/// A name written into markup is held to being one where it is written: an element's name and an attribute's are `Html/Name`s, text beside the proof that it reads back as one name, so a literal holding what would end a name names the proposition nothing discharged, and the same tree under names that are names is taken.
+#[test]
+fn a_name_holding_markup_is_refused_where_it_is_written() {
+    let tree = |element: &str, attribute: &str| {
+        fill!(
+            "use /std/{Html, Io}\nuse /std/Html/{Attr, Name}\nlet tree: Html = Html/element(Name { text = \"${element}\" }, [Attr/attr(Name { text = \"${attribute}\" }, \"v\")], []);\nIo/pure(())",
+            element,
+            attribute
+        )
+    };
+
+    typecheck(&tree("p", "x")).expect("a name is taken");
+
+    let element = typecheck(&tree("p onmouseover=alert(1)", "x")).expect_err("no element's name");
+    assert!(element.contains("nothing discharged"), "{element}");
+    assert!(
+        element.contains(r#"is_name("p onmouseover=alert(1)")"#),
+        "{element}"
+    );
+
+    let attribute =
+        typecheck(&tree("p", "x><script>alert(2)</script")).expect_err("no attribute's name");
+    assert!(
+        attribute.contains(r#"is_name("x><script>alert(2)</script")"#),
+        "{attribute}"
+    );
+}
+
 /// A fact a local definition's annotation states is named with its operators as written: the annotation's witnesses are metavariables elaboration solved after the statement was read, and the report reads it with their solutions in place, as it reads a counterexample's atoms.
 #[test]
 fn a_fact_a_local_definition_states_is_named_with_its_operators() {
