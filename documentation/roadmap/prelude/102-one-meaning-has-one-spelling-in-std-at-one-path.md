@@ -21,11 +21,6 @@ Settled by the user on 2026-12-07, and stated by [`/std` is laid out by purity, 
 
 Read off `curios document --std` at `2d232f577`, 189 pages, and the sources it documents.
 
-- **A search in text takes a character, and a piece of text is another word.** `Str/contains(s, target: Char)` and `Str/index_of(s, target: Char)` take a character; a piece of text is `Str/has_substr` and `Str/index_of_substr`, `has` being the decision's word for a key.
-- **`join` takes its parts second**: `Str/join(sep, parts)` and `Bytes/join(sep, parts)`, where `split(s, sep)`, which they invert, takes its text first.
-- **A shift of `Bytes` moves bytes beside a `not` and an `and` that move bits.** `Bytes/shl`, `shr`, `rotl` and `rotr` take the names `Byte`, `Nat` and `Int` shift bits under, toward a high end a run of bytes does not have, and no program calls them.
-- **Two differences read their operands in opposite orders**: `time/Timestamp/diff(a, b)` and `time/Instant/diff(a, b)` are how long after `b` the moment `a` is, and `time/Date/days_between(a, b)` how many days after `a` the date `b` is.
-- **`List/find_index` and `List/index_of` drop the bound they found**, answering an `Option(Nat)` where `Bytes/find_index` and `Bytes/index_of` answer the index beside `Holds(at < length(b))`.
 - **A declaration stands at two paths.** Twenty-six of `/std/Cli/Parsed`'s names are `/std/Cli`'s too, `get`, `read`, `on`, `dispatch`, `Slot` and `Values` among them, and `http/get` and `http/post` are `http/Request/get` and `post`, which perform nothing: `http/perform` sends what they build.
 - **A subject's page opens on machinery.** `/std/Str` lists `classify`, `step`, `scan_from`, `count_scalars`, `Class` and `Scan` first: the UTF-8 scan `Str/Valid` is stated through, public since `Str`'s representation mentions it, and re-exported at the root (`curios-prelude-build/std/Str.crs`). `Parse/Error` holds `committed`, a combinator's bookkeeping, beside the message and the offset `Parse/run` answers. `time/iso8601/whole` and `digits` are utilities of `time`'s own parsers, and `tcp/resolve` answers an address, "as the socket operations take it", that no public operation takes.
 - **`/std` writes out what it and its programs read again.** `Json/decode` and `Toml/strings` each declare a `hex_digit()` parser, and `time/iso8601` a `digit()` and a `digits(count)`, where `Parse/str` has none of them. The tree writes `List/try_get(l, 0)` 62 times beside `List/last`, `List/get(v.list, i)` 39 times beside `Vec/set`, `Bytes/length(b) == 0` 10 times beside `Str/is_empty`, and a flatten of `Str/of_char` 5 times where `Str/of_list`, the rule's partner of `Str/to_list`, is absent.
@@ -35,11 +30,6 @@ Read off `curios document --std` at `2d232f577`, 189 pages, and the sources it d
 
 Each decided by the user on 2026-12-07.
 
-- **`Str/contains(s, piece: Str)` and `Str/index_of(s, piece: Str)`**, a character searched as `Str/of_char(c)`; `has_substr` and `index_of_substr` leave, and `find` keeps its predicate over characters.
-- **`Str/join(parts, sep)` and `Bytes/join(parts, sep)`.**
-- **The four `Bytes` shifts leave**, and `curios/src/tests/numeric/packed_word.rs` writes its rotation from `drop` and `slice`.
-- **`time/Date/days_between(a, b)` becomes `time/Date/diff(a, b)`**, how many days after `b` the date `a` is.
-- **`List/find_index` and `List/index_of` answer the index beside its bound.**
 - **`/std/Cli` re-exports `Parsed` alone**, its functions read through it, `Parsed/get(p, "verbose")`; **`/std/http` re-exports `Request` alone**, and `http/get` and `http/post` leave.
 - **`Str`'s scan stands at a public `/std/Str/utf8`** that `Str` does not re-export; `committed` and `Parse/Error/commit` leave `Error`, the combinators carrying commitment beside the refusal; `time/iso8601/whole` is private to `/std/time`; `tcp/resolve` is private to `/std/tcp`.
 - **`Parse/str/digit()`, `digits(count)` and `hex_digit()` join**, and the codecs' copies go; each codec's `scalar` stays its own, its message being the codec's.
@@ -73,7 +63,6 @@ Where Curios differs: the plain form takes a proof that erases, so the form that
 
 Each leaves `/std` building and its tests passing, and a sweep names the tracked files it rewrites.
 
-2. **The spellings.** The search in text, `join`'s order, the `Bytes` shifts, `Date/diff`, `List/find_index`'s bound.
 3. **One path, and the page.** `Cli/Parsed`, `http`'s builders, `Str/utf8`, `time`'s `whole`, `tcp/resolve`. Check: the one-path test.
 4. **Written once.** `Parse/str`'s digits; `committed` out of `Parse/Error`; `List/first`, `Vec/get`, `Bytes/is_empty` and `Str/of_list`, with their callers.
 5. **Documented.** The 202 names. Check: the documentation test.
