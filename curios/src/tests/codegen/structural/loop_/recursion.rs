@@ -321,7 +321,7 @@ fn a_conjunction_with_a_call_answers_as_its_operands_decide() {
     }
 }
 
-/// `programs/walk` as written: `/std/Str/fold` is called at two sites, the walk's own and `Nat/of_str`'s, each handing it a step of its own, and each call is given a copy in which the step is a known call and then inlined, so no function the program holds calls its step through a closure.
+/// `programs/walk` as written: `/std/Str/fold` is called at two sites, the walk's own and `Nat/try_of_str`'s, each handing it a step of its own, and each call is given a copy in which the step is a known call and then inlined, so no function the program holds calls its step through a closure.
 #[test]
 fn a_fold_handed_a_known_step_calls_it_in_place() {
     let source = include_str!(concat!(

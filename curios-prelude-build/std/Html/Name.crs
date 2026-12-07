@@ -19,7 +19,7 @@ pub let is_char(c: Char) -> Bool =>
 pub let is_name(s: Str) -> Bool =>
     Bool/not(Str/is_empty(s)) && Bytes/all(Str/to_bytes(s), (b: Byte) => is_code(Byte/to_nat(b)));
 
---- An element's name or an attribute's: text that reads back as one name, so nothing placed in one is read as markup. A literal's is decided where it is written, and text met at run time is read by `of_str`.
+--- An element's name or an attribute's: text that reads back as one name, so nothing placed in one is read as markup. A literal's is decided where it is written, and text met at run time is read by `try_of_str`.
 pub struct Name: pub Type {
     text: Str,
     --- Why the text is a name.
@@ -39,7 +39,7 @@ satisfy Spell(Name) {
 }
 
 --- The name `s` spells, or `none` where it is none: empty, or holding a character that ends a name.
-pub let of_str(s: Str) -> Option(Name) =>
+pub let try_of_str(s: Str) -> Option(Name) =>
     match is_name(s)
     | true => Option/some(Name { text = s })
     | false => Option/none()

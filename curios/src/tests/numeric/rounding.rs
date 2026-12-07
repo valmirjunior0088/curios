@@ -194,7 +194,7 @@ const EXPONENTS: [i32; 11] = [
     -1200, -1127, -1075, -1074, -1023, -60, 0, 60, 969, 971, 1000,
 ];
 
-/// The Curios rounding every `/std` operation in the exact layer goes through, reached from a program as `Flt/rounded/of_hex_str` reads an exact value written in hex, executed against the model's single rounding, every direction, both signs, over the grid above. Each case's text gains a suffix the program reads at run time, so the reading and the rounding run in the emitted program rather than folding.
+/// The Curios rounding every `/std` operation in the exact layer goes through, reached from a program as `Flt/rounded/try_of_hex_str` reads an exact value written in hex, executed against the model's single rounding, every direction, both signs, over the grid above. Each case's text gains a suffix the program reads at run time, so the reading and the rounding run in the emitted program rather than folding.
 #[test]
 fn the_exact_rounding_executes_as_the_model_rounds() {
     // In the model's order, magnitude, exponent, sign; an exact zero is written unsigned, since its rounding is `+0.0`.
@@ -219,7 +219,7 @@ fn the_exact_rounding_executes_as_the_model_rounds() {
             let unread = Str/repeat("0", List/length(Proc/args()!));
             let cases: List(Str) = List/map([${cases}], (s) => Str/concat(s, unread));
             let direction(r: Rounding) -> List(Flt) =>
-                List/map(cases, (s) => Option/unwrap_or(rounded/of_hex_str(r, s), +nan.0));
+                List/map(cases, (s) => Option/unwrap_or(rounded/try_of_hex_str(r, s), +nan.0));
             let results = List/concat_map([
                 Rounding/ties_to_even(),
                 Rounding/ties_to_away(),

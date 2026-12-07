@@ -22,7 +22,7 @@ fn refusal(message: &str) -> String {
 // A message no wire could carry is refused where it is written, by the proposition its literal fails: a field name that is no token, or one with a capital letter, since a name is stored lowercase, a value that holds a line's end, a status code that is not three digits, and content under a status that carries none. The same makers accept what a wire carries.
 #[test]
 fn a_message_no_wire_carries_is_refused_where_it_is_written() {
-    let get = r#"Request/get(Url/lit("http://h/"))"#;
+    let get = r#"Request/get(Url/of_str("http://h/"))"#;
 
     for accepted in [
         format!(r#"Request/with_header({get}, "x-a", "one")"#),
@@ -40,8 +40,9 @@ fn a_message_no_wire_carries_is_refused_where_it_is_written() {
     assert!(capital.contains(r#"is_name("X-A")"#), "{capital}");
 
     // A `Url` is built by what reads one: its record written by hand, over one that read, is refused as its module's own, so no part of a URL reaches a renderer unread.
-    let built =
-        refusal(r#"Request/get(Url { ..Url/lit("http://h/"), path = "/a b\r\nX-Injected: two" })"#);
+    let built = refusal(
+        r#"Request/get(Url { ..Url/of_str("http://h/"), path = "/a b\r\nX-Injected: two" })"#,
+    );
     assert!(
         built.contains("is private to its declaring module"),
         "{built}"
@@ -400,8 +401,8 @@ const CLIENT: &str = r#"
                 end
             end);
     let program() -> Io({}) =>
-        let got = told(Method/get(), Url/lit("http://example.com/"))!;
-        let headed = told(Method/head(), Url/lit("http://head.example/"))!;
+        let got = told(Method/get(), Url/of_str("http://example.com/"))!;
+        let headed = told(Method/head(), Url/of_str("http://head.example/"))!;
         /std/print(Str/flatten([got, "\n", headed]));
     program()
     "#;

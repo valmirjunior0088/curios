@@ -289,7 +289,7 @@ fn listen_and_accept_serve_one_connection_by_hand() {
 const HTTP_GET: &str = r#"
     use /std/{Str, Nat, Option, Result, Try, http, Io}
     let program() -> Io({}) =>
-        let r = Try/run(http/perform(http/get(http/Url/lit("http://example.com/"))))!;
+        let r = Try/run(http/perform(http/get(http/Url/of_str("http://example.com/"))))!;
         match r
         | success(response) =>
             let ct =

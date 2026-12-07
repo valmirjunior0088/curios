@@ -117,7 +117,7 @@ satisfy Spell(Head) {
 let method_of(b: Bytes) -> Result(Refusal, Method) =>
     match Str/try_of_bytes(b)
     | success(spelled), Field/Name/is_token(spelled) =>
-        match Method/of_str(spelled)
+        match Method/try_of_str(spelled)
         | some(method) => Result/success(method)
         | none() => Result/failure(Refusal/not_implemented(Str/concat("the method ", spelled)))
         end
@@ -164,7 +164,7 @@ let host_of(headers: List(Field)) -> Result(Refusal, Option(Str)) =>
     end;
 
 let read_url(text: Str) -> Result(Refusal, Url) =>
-    match Url/of_str(text)
+    match Url/try_of_str(text)
     | success(url) => Result/success(url)
     | failure(why) => Result/failure(Refusal/malformed(why.message))
     end;
@@ -180,7 +180,7 @@ let resource_of(scheme: Url/Scheme, head: Head, host: Option(Str)) -> Result(Ref
         | none() => Result/failure(Refusal/malformed("a request names its host"))
         end
     | (false, false) =>
-        match (Url/of_str(head.target), Option/is_none(host) && Version/is_1_1(head.version))
+        match (Url/try_of_str(head.target), Option/is_none(host) && Version/is_1_1(head.version))
         | (failure(_), _) =>
             Result/failure(Refusal/malformed("a request target is a path or a whole URL"))
         | (success(_), true) =>

@@ -109,11 +109,11 @@ fn walk_mirror_family_isolates_each_obligation() {
     }
 }
 
-/// A fold's step is copied into each width of a UTF-8 scalar `Str/fold` calls it at, so no character pays a call to it: `Nat/of_str`'s in `parse_digits`, and the step `parse_bindless` writes, whose range test of each byte weighs its comparisons at two apiece. A step past the multi-site limit is a function of its own the fold calls per character, which is what `curios-cps`'s `MULTI_SITE_INLINE_LIMIT` is read against.
+/// A fold's step is copied into each width of a UTF-8 scalar `Str/fold` calls it at, so no character pays a call to it: `Nat/try_of_str`'s in `parse_digits`, and the step `parse_bindless` writes, whose range test of each byte weighs its comparisons at two apiece. A step past the multi-site limit is a function of its own the fold calls per character, which is what `curios-cps`'s `MULTI_SITE_INLINE_LIMIT` is read against.
 #[test]
 fn a_fold_step_is_copied_into_each_width_the_fold_calls_it_at() {
     for (label, program, step) in [
-        ("parse_digits", PARSE_DIGITS, "/std/Nat/of_str/1"),
+        ("parse_digits", PARSE_DIGITS, "/std/Nat/try_of_str/1"),
         ("parse_bindless", PARSE_BINDLESS, "/decode/1"),
     ] {
         let wat = wat(program);
@@ -133,7 +133,7 @@ fn a_fold_step_is_copied_into_each_width_the_fold_calls_it_at() {
 ///
 /// The fold does not call `step`. `classify` names how many bytes continue a character and the range of the first, and the fold reads each in a line, its validity stepped through every byte as `step` would step it, so no call and no returned scan remain in the loop. Nothing else on this program's path calls `step` either: `Str/trim` reads forward through the walk under `Str/span`, which reads a character whole at its lead byte as the fold does, and back by position through `Str/At/prev`, which decides a character's width from its lead byte, so the module holds no copy of `step` at all.
 ///
-/// **So the per-character path of an idiomatic UTF-8 walk allocates nothing.** A step of `Str/At` constructs nothing wherever it stands as a function of its own, and no loop that reads a byte carries a `struct.new` of its own: neither the accumulator nor the suffix view. That assertion is deliberately about *every* allocation but what a step answers rather than the tuple shapes named above, because a rewrite that moved the cost into some other object would satisfy the narrow reading and fail this one; the fold is copied into each call that hands it a known step, so a step's body runs in the walk's loop, and what it builds, as `Nat/of_str`'s `Option`, is the step's.
+/// **So the per-character path of an idiomatic UTF-8 walk allocates nothing.** A step of `Str/At` constructs nothing wherever it stands as a function of its own, and no loop that reads a byte carries a `struct.new` of its own: neither the accumulator nor the suffix view. That assertion is deliberately about *every* allocation but what a step answers rather than the tuple shapes named above, because a rewrite that moved the cost into some other object would satisfy the narrow reading and fail this one; the fold is copied into each call that hands it a known step, so a step's body runs in the walk's loop, and what it builds, as `Nat/try_of_str`'s `Option`, is the step's.
 #[test]
 fn the_per_character_walk_reads_each_character_whole_without_allocating() {
     let wat = wat(PARSE_MULTIBYTE);
@@ -165,12 +165,12 @@ fn the_per_character_walk_reads_each_character_whole_without_allocating() {
         );
     }
 
-    // The fold's per-character shape, in every loop that reads a byte: `Str/fold` is copied into each call that hands it a known step, the program's own and `Nat/of_str`'s, so its walk stands in no function of its own and the claims are stated of each such loop. The accumulator travels as fields, and the suffix view is virtualized — the walk carries `(base, offset, length)` through the loop, its slice an extent guard plus an offset sum.
+    // The fold's per-character shape, in every loop that reads a byte: `Str/fold` is copied into each call that hands it a known step, the program's own and `Nat/try_of_str`'s, so its walk stands in no function of its own and the claims are stated of each such loop. The accumulator travels as fields, and the suffix view is virtualized — the walk carries `(base, offset, length)` through the loop, its slice an extent guard plus an offset sum.
     let walks = reading_loops(&wat);
     assert!(!walks.is_empty(), "the walk reads a byte in a loop");
     for walk in &walks {
         let in_walk = |needle: &str| walk.iter().filter(|line| line.starts_with(needle)).count();
-        // What a step builds is the step's: `Nat/of_str`'s answers an `Option` a digit.
+        // What a step builds is the step's: `Nat/try_of_str`'s answers an `Option` a digit.
         assert!(
             walk.iter()
                 .filter(|line| line.starts_with("struct.new"))
@@ -205,7 +205,7 @@ fn the_per_character_walk_reads_each_character_whole_without_allocating() {
                 == 4)
             .count(),
         3,
-        "the fold's two walks, the program's and `Nat/of_str`'s, and the walk under the span `Str/trim` reads forward by each read a character whole",
+        "the fold's two walks, the program's and `Nat/try_of_str`'s, and the walk under the span `Str/trim` reads forward by each read a character whole",
     );
     // Matched on the name, because the emitted call spells the callee's index before its hint and that index is not stable across passes.
     assert_eq!(

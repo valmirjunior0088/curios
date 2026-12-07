@@ -114,7 +114,7 @@ pub let not(x: Int) -> Int =>
     xor(x, -1);
 
 --- The number an optional sign and a nonempty run of decimal digits spell, or `none` for any other text.
-pub let of_str(s: Str) -> Option(Int) =>
+pub let try_of_str(s: Str) -> Option(Int) =>
     let (negative, digits): {Bool, Str} =
         match Str/strip_prefix(s, "-")
         | some(rest) => (true, rest)
@@ -124,7 +124,7 @@ pub let of_str(s: Str) -> Option(Int) =>
             | none() => (false, s)
             end
         end;
-    let n = Nat/of_str(digits)!;
+    let n = Nat/try_of_str(digits)!;
     match negative
     | true => Option/some(+0 - of_nat(n))
     | false => Option/some(of_nat(n))

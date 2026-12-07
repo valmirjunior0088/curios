@@ -372,7 +372,7 @@ fn answering(head: &str, answer: &str) -> String {
             | none() => Try/pure(())
             | some(text) =>
                 let shown =
-                    match Option/bind(Nat/of_str(text), Char/try_of_nat)
+                    match Option/bind(Nat/try_of_str(text), Char/try_of_nat)
                     | some(c) => answer(c)
                     | none() => "unread"
                     end;

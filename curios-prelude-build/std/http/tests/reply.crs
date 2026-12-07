@@ -119,7 +119,7 @@ test a_reply_head_is_read_as_its_grammar_spells_it =>
                     Method/get(),
                     "HTTP/1.1 200 OK\r\nX-A: one\r\n two\r\n\tthree\r\nContent-Length: 2\r\n\r\nhi"),
                 (r) => (Response/header(r, "x-a"), Result/to_option(Str/try_of_bytes(r.body)))),
-            Result/success((Option/some(Field/Value/lit("one two three")), Option/some("hi")))),
+            Result/success((Option/some(Field/Value/of_str("one two three")), Option/some("hi")))),
         Test/equal(
             Result/map(
                 Response/try_of_bytes(

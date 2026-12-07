@@ -20,15 +20,18 @@ let scalar(value: Toml, kind: Str, text: Str) -> Bool =>
     match value
     | str(s) => kind == "string" && s == text
     | int(i) =>
-        kind == "integer" && Option/map(Int/of_str(text), (j: Int) => i == j) == Option/some(true)
+        kind == "integer"
+            && Option/map(Int/try_of_str(text), (j: Int) => i == j) == Option/some(true)
     | flt(f) =>
         kind == "float"
-            && Option/map(Flt/of_str(text), (g: Flt) => same_float(f, g)) == Option/some(true)
+            && Option/map(Flt/try_of_str(text), (g: Flt) => same_float(f, g)) == Option/some(true)
     | bool(b) => kind == "bool" && text == Bool/to_str(b)
-    | offset_date_time(odt) => kind == "datetime" && OffsetDateTime/of_str(text) == Option/some(odt)
-    | local_date_time(dt) => kind == "datetime-local" && DateTime/of_str(text) == Option/some(dt)
-    | local_date(d) => kind == "date-local" && Date/of_str(text) == Option/some(d)
-    | local_time(t) => kind == "time-local" && Time/of_str(text) == Option/some(t)
+    | offset_date_time(odt) =>
+        kind == "datetime" && OffsetDateTime/try_of_str(text) == Option/some(odt)
+    | local_date_time(dt) =>
+        kind == "datetime-local" && DateTime/try_of_str(text) == Option/some(dt)
+    | local_date(d) => kind == "date-local" && Date/try_of_str(text) == Option/some(d)
+    | local_time(t) => kind == "time-local" && Time/try_of_str(text) == Option/some(t)
     | _ => false
     end;
 

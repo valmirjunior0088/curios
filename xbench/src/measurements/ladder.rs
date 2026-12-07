@@ -123,7 +123,7 @@ pub fn string_walk_ladder_measurements() {
         for name in envs
             .iter()
             .filter_map(|line| line.split("struct.new ").nth(1))
-            .filter(|name| name.contains("/Str/") || name.contains("/Nat/of_str"))
+            .filter(|name| name.contains("/Str/") || name.contains("/Nat/try_of_str"))
         {
             *walk.entry(name).or_default() += 1;
         }
@@ -282,7 +282,7 @@ let entry() -> /std/Io({}) =>
                 match Str/try_of_bytes(m)
                 | failure(_) => "0"
                 | success(decoder) =>
-                    match Option/bind(Result/to_option(Str/try_of_bytes(s)), Nat/of_str)
+                    match Option/bind(Result/to_option(Str/try_of_bytes(s)), Nat/try_of_str)
                     | none() => "0"
                     | some(n) => Nat/to_str(work(decoder, n))
                     end

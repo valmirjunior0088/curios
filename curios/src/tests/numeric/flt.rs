@@ -2,7 +2,7 @@
 
 use {crate::test_support::*, curios_common::fill};
 
-/// The codec round-trips at runtime: `to_str` prints the shortest decimal that reads back as its input, and `of_str` reads it back exactly. Every value is scaled by a runtime-tainted `1.0` so the whole pair runs in emitted Wasm rather than folding at compile time; a closed program would only exercise the partial evaluator.
+/// The codec round-trips at runtime: `to_str` prints the shortest decimal that reads back as its input, and `try_of_str` reads it back exactly. Every value is scaled by a runtime-tainted `1.0` so the whole pair runs in emitted Wasm rather than folding at compile time; a closed program would only exercise the partial evaluator.
 #[test]
 fn codec_round_trips_on_runtime_values() {
     let source = r#"
@@ -10,7 +10,7 @@ fn codec_round_trips_on_runtime_values() {
         let entry() -> /std/Io({}) =>
             let one = Flt/of_nat(List/length(/std/Proc/args()!) + 3) / +3.0;
             let check(x : Flt) -> Str =>
-                let back = Option/unwrap_or(Flt/of_str(Flt/to_str(x)), +nan.0);
+                let back = Option/unwrap_or(Flt/try_of_str(Flt/to_str(x)), +nan.0);
                 match Bytes/eql(Flt/to_le_bytes(back), Flt/to_le_bytes(x))
                 | true => "ok"
                 | false => Str/concat(Flt/to_str(x), Str/concat(" -> ", Flt/to_str(back)))

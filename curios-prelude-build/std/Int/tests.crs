@@ -69,9 +69,9 @@ let _an_integer_is_its_sign_times_its_magnitude(
     Int/sign/times_abs(a);
 
 -- An integer is read with its sign, and text that spells none is no integer.
-test of_str_reads_a_signed_integer_and_nothing_else =>
+test try_of_str_reads_a_signed_integer_and_nothing_else =>
     Test/equal(
-        [Int/of_str("-5"), Int/of_str("+7"), Int/of_str("x")],
+        [Int/try_of_str("-5"), Int/try_of_str("+7"), Int/try_of_str("x")],
         [Option/some(-5), Option/some(+7), Option/none()]);
 
 test parity_the_extrema_and_the_sign_compute =>

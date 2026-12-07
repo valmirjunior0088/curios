@@ -60,7 +60,7 @@ use super::{Atom, Module, known_values};
 
 /// What one copy of a callee with more than one call site may weigh, past [`MULTI_SITE_INLINE_FLOOR`], and still be made at each site, where all its copies together weigh at most [`SCC_CLONE_WEIGHT_LIMIT`].
 ///
-/// A fold's step is what it is read against: `/std/Str/fold` calls it at each width of a UTF-8 scalar, and the steps of `/std/Nat/of_str` and of the walks `programs/` writes over the fold weigh up to twenty-two, the comparisons a range test makes of each byte weighing two apiece. Under a smaller limit the fold calls its step as a function of its own, a call `programs/parse_digits.crs` and `programs/parse_bindless.crs` pay at every character they decode.
+/// A fold's step is what it is read against: `/std/Str/fold` calls it at each width of a UTF-8 scalar, and the steps of `/std/Nat/try_of_str` and of the walks `programs/` writes over the fold weigh up to twenty-two, the comparisons a range test makes of each byte weighing two apiece. Under a smaller limit the fold calls its step as a function of its own, a call `programs/parse_digits.crs` and `programs/parse_bindless.crs` pay at every character they decode.
 ///
 /// That argues for twenty-two. The value is twenty-four instead, because a budget tuned to clear one measured callee is a budget that clears exactly that callee, and the next one a little heavier pays the same price with nobody watching. What keeps the larger limit from copying a callee of many sites into each, `/std/Map/insert` into every test that builds a map, is the bound on all its copies, not this one.
 pub const MULTI_SITE_INLINE_LIMIT: usize = 24;

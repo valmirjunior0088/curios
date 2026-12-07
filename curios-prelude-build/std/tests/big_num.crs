@@ -37,7 +37,7 @@ test nat_renders_and_parses_past_every_width =>
         Test/equal(
             Nat/to_str(big),
             "265613988875874769338781322035779626829233452653394495974574961739092490901302182994384699044001"),
-        Test/equal(Nat/of_str(Nat/to_str(big)), Option/some(big))]);
+        Test/equal(Nat/try_of_str(Nat/to_str(big)), Option/some(big))]);
 
 -- The most negative value the machine word held has an absolute value, and subtraction past zero is the genuine negative difference at any width.
 test int_crosses_zero_past_every_width =>
@@ -70,4 +70,4 @@ test int_orders_across_signs_past_every_width =>
 -- The signed renderer and parser are inverses at any width.
 test int_renders_and_parses_past_every_width =>
     let big = +0 - Int/of_nat(Nat/pow(7, 60));
-    Test/equal(Int/of_str(Int/to_str(big)), Option/some(big));
+    Test/equal(Int/try_of_str(Int/to_str(big)), Option/some(big));

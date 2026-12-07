@@ -8,7 +8,7 @@ use /std/http/{Field}
 use /std/tcp/{Port}
 use /std/Bool/{True, False, Holds}
 
---- Where a request goes. A fragment is the client's and is dropped. Its representation is sealed, so a URL is one `of_str` or `lit` read, `resolve` resolved or `with_query` rebuilt: it names a host, its port is one, and no part of it holds a space, a control octet or an octet past ASCII, so it is written as it is held.
+--- Where a request goes. A fragment is the client's and is dropped. Its representation is sealed, so a URL is one `try_of_str` or `of_str` read, `resolve` resolved or `with_query` rebuilt: it names a host, its port is one, and no part of it holds a space, a control octet or an octet past ASCII, so it is written as it is held.
 pub struct Url: Type {
     scheme: Scheme,
     host: Str,
@@ -86,7 +86,7 @@ let port_number(s: Scheme) -> Parse(Str, Port) =>
     match
     | Bool/not(ends_authority(next)) => Parse/fail("a port is a number")
     | Str/is_empty(digits) => Parse/pure(Scheme/default_port(s))
-    | some(n) = Nat/of_str(digits) =>
+    | some(n) = Nat/try_of_str(digits) =>
         match Port/try_of_nat(n)
         | some(written) => Parse/pure(written)
         | none() => Parse/fail("a port is at most 65535")
@@ -136,7 +136,7 @@ let url() -> Parse(Str, Url) =>
     end;
 
 --- `s` read as a URL, or why it is not: a scheme other than `http` and `https`, a missing host, or a port that is no number of at most 65535. A port left empty, as in `http://h:/`, is the scheme's.
-pub let of_str(s: Str) -> Result(Parse/Error, Url) =>
+pub let try_of_str(s: Str) -> Result(Parse/Error, Url) =>
     Parse/run(url(), s);
 
 --- That `r` is a URL that read.
@@ -145,11 +145,11 @@ pub let Read(r: Result(Parse/Error, Url)) -> Prop =>
 
 --- That `s` reads as a URL, decided by reduction: a literal that does not is refused where it is written.
 pub let Valid(s: Str) -> Prop =>
-    Read(of_str(s));
+    Read(try_of_str(s));
 
 --- The URL the literal `s` spells, at no cost at run time beyond the read.
-pub let lit(s: Str, @ok: Valid(s)) -> Url =>
-    match of_str(s)
+pub let of_str(s: Str, @ok: Valid(s)) -> Url =>
+    match try_of_str(s)
     | success(u) => u
     | failure(_) => match ok end
     end;
@@ -163,7 +163,7 @@ let port_str(s: Scheme, p: Port) -> Str =>
 let query_str(q: Option(Str)) -> Str =>
     match q | some(s) => Str/concat("?", s) | none() => "" end;
 
--- The text of a URL of these parts, which `of_str` reads back where each is a URL's.
+-- The text of a URL of these parts, which `try_of_str` reads back where each is a URL's.
 let written(s: Scheme, named: Str, p: Port, pa: Str, q: Option(Str)) -> Str =>
     Str/flatten([Scheme/to_str(s), "://", named, port_str(s, p), pa, query_str(q)]);
 
@@ -173,7 +173,7 @@ pub let to_str(u: Url) -> Str =>
 
 --- Spelled as the literal that reads it.
 satisfy Spell(Url) {
-    spell(u) => Fmt/render("Url/lit(#)")(to_str(u)),
+    spell(u) => Fmt/render("Url/of_str(#)")(to_str(u)),
 }
 
 -- Whether `r` opens with a scheme (RFC 3986 §3.1): a letter, then letters, digits, `+`, `-` and `.`, up to a `:`. A reference that does is a URL of its own.
@@ -222,7 +222,7 @@ let merged(base: Str, reference: Str) -> Str =>
     let segments = Str/split(base, "/");
     Str/flatten([Str/join("/", List/take(segments, List/length(segments) - 1)), "/", reference]);
 
---- `reference` read against `base`, as RFC 3986 §5.2 resolves one and a client follows a `Location`: a reference with a scheme of its own is a URL of its own, `//host…` takes `base`'s scheme, a path from `/` takes `base`'s host and port, a relative path is merged with `base`'s directory, and `?…` alone keeps `base`'s path. `.` and `..` segments are removed, a fragment is dropped, and an empty reference is `base`. What it resolves to is read as `of_str` reads a URL, so a scheme other than `http` and `https` is refused.
+--- `reference` read against `base`, as RFC 3986 §5.2 resolves one and a client follows a `Location`: a reference with a scheme of its own is a URL of its own, `//host…` takes `base`'s scheme, a path from `/` takes `base`'s host and port, a relative path is merged with `base`'s directory, and `?…` alone keeps `base`'s path. `.` and `..` segments are removed, a fragment is dropped, and an empty reference is `base`. What it resolves to is read as `try_of_str` reads a URL, so a scheme other than `http` and `https` is refused.
 pub let resolve(base: Url, reference: Str) -> Result(Parse/Error, Url) =>
     let r =
         match Str/split_once(reference, "#")
@@ -230,8 +230,8 @@ pub let resolve(base: Url, reference: Str) -> Result(Parse/Error, Url) =>
         | none() => reference
         end;
     match
-    | has_scheme(r) => of_str(r)
-    | Str/starts_with(r, "//") => of_str(Str/flatten([Scheme/to_str(base.scheme), ":", r]))
+    | has_scheme(r) => try_of_str(r)
+    | Str/starts_with(r, "//") => try_of_str(Str/flatten([Scheme/to_str(base.scheme), ":", r]))
     | _ =>
         let (p, q) =
             match Str/split_once(r, "?")
@@ -250,7 +250,7 @@ pub let resolve(base: Url, reference: Str) -> Result(Parse/Error, Url) =>
             | _ => q
             end;
         -- The path and the query a reference wrote are text no reading has held to a URL's parts yet, so what they resolve to is read whole.
-        of_str(written(base.scheme, base.host, base.port, resolved, asked))
+        try_of_str(written(base.scheme, base.host, base.port, resolved, asked))
     end;
 
 -- The sixteen hexadecimal digits, uppercase, each an octet a value may hold.
@@ -374,7 +374,7 @@ pub let query_pairs(u: Url) -> Option(List({Str, Str})) =>
                 Option/some((n, v)))
     end;
 
--- An encoded name or value holds unreserved characters and `%XX` alone, so the query built of them is one `of_str` reads as it is.
+-- An encoded name or value holds unreserved characters and `%XX` alone, so the query built of them is one `try_of_str` reads as it is.
 --- `u` with `pairs` as its query, each name and value encoded.
 pub let with_query(u: Url, pairs: List({Str, Str})) -> Url =>
     match pairs

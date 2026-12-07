@@ -97,7 +97,7 @@ fn a_collapsed_wrapper_survives_storage_and_retrieval() {
             | some(bytes) =>
                 match Str/try_of_bytes(bytes)
                 | success(s) =>
-                    match Nat/of_str(Str/trim(s))
+                    match Nat/try_of_str(Str/trim(s))
                     | some(d) =>
                         let stored : List(Meters) = [Meters/m(d), Meters/m(d + 1)];
                         let sum = List/fold(stored, 0, (x, acc) =>
@@ -158,7 +158,7 @@ fn an_immediate_leaf_tree_builds_and_sums_at_runtime() {
             | some(bytes) =>
                 match Str/try_of_bytes(bytes)
                 | success(s) =>
-                    match Nat/of_str(Str/trim(s))
+                    match Nat/try_of_str(Str/trim(s))
                     | some(d) => /std/print(Nat/to_str(sum(build(d, 1))))
                     | none() => /std/print("bad input")
                     end
@@ -185,7 +185,7 @@ fn a_nan_default_on_a_runtime_option_converges() {
         let entry() -> /std/Io({}) =>
             let taint = List/length(/std/Proc/args()!) + 3;
             let f(s : Str) -> Option(Flt) =>
-                let n = Nat/of_str(s)!;
+                let n = Nat/try_of_str(s)!;
                 Option/some(Flt/of_nat(n));
             /std/print(Nat/to_str(
                 Option/unwrap_or(Flt/try_to_nat(Option/unwrap_or(f(Nat/to_str(taint)), +nan.0)), 0)));

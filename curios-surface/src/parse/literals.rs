@@ -279,7 +279,7 @@ fn parse_decimal_flt<'a>(start: Mark, sign: Sign) -> impl Parser<'a, FltLit> {
 
 /// Split a float literal's digits into the numeral they spell and the power of ten scaling it: `12.5e3` is `125` scaled by `2`. The grammar has already established a dot with at least one digit after it, so what is left to refuse is a malformed exponent or a stray character the character class admitted.
 ///
-/// The same decomposition `/std/Flt/of_str` performs, and deliberately so — one decimal is narrowed by one routine, whether a program spells it as a literal or reads it from a string.
+/// The same decomposition `/std/Flt/try_of_str` performs, and deliberately so — one decimal is narrowed by one routine, whether a program spells it as a literal or reads it from a string.
 fn decimal_parts(digits: &str) -> Option<(Natural, i32)> {
     let (mantissa, exponent) = match digits.split_once(['e', 'E']) {
         Some((mantissa, exponent)) => (mantissa, exponent.parse::<i32>().ok()?),

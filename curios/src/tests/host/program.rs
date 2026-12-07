@@ -212,7 +212,7 @@ fn a_program_reads_a_number_and_prints_its_double() {
         let main() -> Try(Io, Io/Error, {}) =>
             let input = Reader/new(Proc/stdin)!;
             let line = Reader/line_text(input)!;
-            match Option/bind(line, Nat/of_str)
+            match Option/bind(line, Nat/try_of_str)
             | some(n) => print(Nat/to_str(n * 2))
             | none() => print("not a number")
             end;

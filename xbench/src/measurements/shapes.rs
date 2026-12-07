@@ -181,7 +181,7 @@ let entry() -> /std/Io({}) =>
     | some(bytes) =>
         match Str/try_of_bytes(bytes)
         | success(s) =>
-            match Nat/of_str(Str/trim(s))
+            match Nat/try_of_str(Str/trim(s))
             | some(r) => /std/print(Str/concat(Nat/to_str(rounds(r, build(65536, []), 0)), "\n"))
             | none() => /std/print("bad\n")
             end
@@ -221,7 +221,7 @@ let entry() -> /std/Io({}) =>
     | some(bytes) =>
         match Str/try_of_bytes(bytes)
         | success(s) =>
-            match Nat/of_str(Str/trim(s))
+            match Nat/try_of_str(Str/trim(s))
             | some(r) => /std/print(Str/concat(Nat/to_str(rounds(r, build(65536, []), 0)), "\n"))
             | none() => /std/print("bad\n")
             end

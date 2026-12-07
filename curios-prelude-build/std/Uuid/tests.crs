@@ -37,15 +37,15 @@ test a_moment_before_1970_is_read_as_1970 =>
 test the_canonical_text_reads_back_in_either_case_and_nothing_else_does =>
     Test/all([
         Test/equal(
-            spelled(Uuid/of_str("919108f7-52d1-4320-9bac-f847db4148a8")),
+            spelled(Uuid/try_of_str("919108f7-52d1-4320-9bac-f847db4148a8")),
             "919108f7-52d1-4320-9bac-f847db4148a8"),
         Test/equal(
-            spelled(Uuid/of_str("919108F7-52D1-4320-9BAC-F847DB4148A8")),
+            spelled(Uuid/try_of_str("919108F7-52D1-4320-9BAC-F847DB4148A8")),
             "919108f7-52d1-4320-9bac-f847db4148a8"),
-        Test/equal(spelled(Uuid/of_str("919108f7-52d1-4320-9bac-f847db4148a")), "none"),
-        Test/equal(spelled(Uuid/of_str("919108f752d1-4320-9bac-f847db4148a8-")), "none"),
-        Test/equal(spelled(Uuid/of_str("919108f7-52d1-4320-9bac-f847db4148ag")), "none"),
-        Test/equal(spelled(Uuid/of_str("{919108f7-52d1-4320-9bac-f847db4148a8}")), "none")]);
+        Test/equal(spelled(Uuid/try_of_str("919108f7-52d1-4320-9bac-f847db4148a")), "none"),
+        Test/equal(spelled(Uuid/try_of_str("919108f752d1-4320-9bac-f847db4148a8-")), "none"),
+        Test/equal(spelled(Uuid/try_of_str("919108f7-52d1-4320-9bac-f847db4148ag")), "none"),
+        Test/equal(spelled(Uuid/try_of_str("{919108f7-52d1-4320-9bac-f847db4148a8}")), "none")]);
 
 -- A UUID drawn at random is of version 4 and of the variant `10`, and two drawn are two.
 test a_random_uuid_is_of_version_4_and_two_are_two =>

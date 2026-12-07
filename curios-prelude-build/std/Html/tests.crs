@@ -130,8 +130,8 @@ test multi_byte_text_reads_as_written =>
 -- A name is text that reads back as one name: a character past ASCII stands in one, and text that is empty or holds a character that ends a name where markup is read spells none.
 test a_name_holds_no_markup =>
     Test/all([
-        Test/equal(Name/of_str("data-x"), Option/some(Name { text = "data-x" })),
-        Test/equal(Name/of_str("é"), Option/some(Name { text = "é" })),
-        Test/equal(Name/of_str(""), Option/none()),
-        Test/equal(Name/of_str("p onmouseover=alert(1)"), Option/none()),
-        Test/equal(Name/of_str("x><script>alert(2)</script"), Option/none())]);
+        Test/equal(Name/try_of_str("data-x"), Option/some(Name { text = "data-x" })),
+        Test/equal(Name/try_of_str("é"), Option/some(Name { text = "é" })),
+        Test/equal(Name/try_of_str(""), Option/none()),
+        Test/equal(Name/try_of_str("p onmouseover=alert(1)"), Option/none()),
+        Test/equal(Name/try_of_str("x><script>alert(2)</script"), Option/none())]);

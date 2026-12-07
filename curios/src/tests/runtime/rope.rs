@@ -70,7 +70,7 @@ fn a_flattening_writes_every_element_where_it_stands() {
                 match List/try_get(arguments, 0)
                 | some(bytes) =>
                     match Str/try_of_bytes(bytes)
-                    | success(s) => match Nat/of_str(s) | some(v) => v | none() => 0 end
+                    | success(s) => match Nat/try_of_str(s) | some(v) => v | none() => 0 end
                     | failure(_) => 0
                     end
                 | none() => 0
@@ -187,7 +187,7 @@ fn a_run_built_from_a_window_and_read_once_holds_no_room() {
                 match List/try_get(arguments, 0)
                 | some(bytes) =>
                     match Str/try_of_bytes(bytes)
-                    | success(s) => match Nat/of_str(s) | some(v) => v | none() => 0 end
+                    | success(s) => match Nat/try_of_str(s) | some(v) => v | none() => 0 end
                     | failure(_) => 0
                     end
                 | none() => 0

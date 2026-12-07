@@ -526,7 +526,7 @@ fn a_type_does_not_run_a_proof_it_only_binds() {
     );
 }
 
-/// A program whose one claim is that `/std/http/Url/lit` reads a URL of `characters` characters: `lit` discharges `Valid(s)` by running `/std/http/Url/of_str` in a type, so what the declaration costs is what the reader costs a type.
+/// A program whose one claim is that `/std/http/Url/of_str` reads a URL of `characters` characters: `of_str` discharges `Valid(s)` by running `/std/http/Url/try_of_str` in a type, so what the declaration costs is what the reader costs a type.
 fn url_literal(characters: usize) -> String {
     let literal = match characters {
         32 => "https://example.com:8443/a/b?x=1",
@@ -539,15 +539,15 @@ fn url_literal(characters: usize) -> String {
     assert_eq!(literal.len(), characters);
 
     fill!(
-        "use /std/http/{Url}\n\nlet home: Url =\n    Url/lit(\"${literal}\");\n\n/std/print(Url/to_str(home))\n",
+        "use /std/http/{Url}\n\nlet home: Url =\n    Url/of_str(\"${literal}\");\n\n/std/print(Url/to_str(home))\n",
         literal
     )
 }
 
-/// What reading the 32-character literal cost the heavier checker while `/std/http/Url/of_str` read the bytes of its text, counted at `eef14bad1`: the least budget under which the program is accepted.
+/// What reading the 32-character literal cost the heavier checker while `/std/http/Url/try_of_str` read the bytes of its text, counted at `eef14bad1`: the least budget under which the program is accepted.
 const URL_OVER_BYTES_AT_32: u64 = 69_816;
 
-/// **A URL literal costs a type what its length does, read as text.** `/std/http/Url/of_str` reads `Parse(Str, Url)`, each piece a cut of the input between two positions, and `lit` runs it in a type. A position's bound is a proof and a walk's step carries one, and neither checker runs a proof it only binds, so the reader over text costs under twice what the reader over bytes did, and a literal twice as long costs no more than twice as much.
+/// **A URL literal costs a type what its length does, read as text.** `/std/http/Url/try_of_str` reads `Parse(Str, Url)`, each piece a cut of the input between two positions, and `lit` runs it in a type. A position's bound is a proof and a walk's step carries one, and neither checker runs a proof it only binds, so the reader over text costs under twice what the reader over bytes did, and a literal twice as long costs no more than twice as much.
 ///
 /// With the proofs run, a doubling costs more than a doubling, since each step's bound is a lemma by induction on the offset it stands at.
 #[test]

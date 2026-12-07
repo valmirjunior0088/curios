@@ -126,7 +126,7 @@ let hyphened(chars: List(Char), i: Nat) -> Bool =>
     end;
 
 --- The UUID the canonical text `s` writes (RFC 9562 §4), its digits in either case as the RFC reads them, or `none` where `s` is not 36 characters, its hyphens after the eighth, twelfth, sixteenth and twentieth digit, and the rest hexadecimal.
-pub let of_str(s: Str) -> Option(Uuid) =>
+pub let try_of_str(s: Str) -> Option(Uuid) =>
     let chars = Str/to_list(s);
     match hyphened(chars, 0)
     | false => Option/none()

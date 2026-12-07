@@ -153,7 +153,7 @@ pub let to_str(odt: OffsetDateTime) -> Str =>
     iso8601/write_offset_date_time(odt);
 
 --- The OffsetDateTime ISO 8601's extended format writes as `s`, or `none` for text that writes none.
-pub let of_str(s: Str) -> Option(OffsetDateTime) =>
+pub let try_of_str(s: Str) -> Option(OffsetDateTime) =>
     iso8601/whole(iso8601/offset_date_time(), s);
 
 satisfy Show(OffsetDateTime) {

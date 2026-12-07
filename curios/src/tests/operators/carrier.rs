@@ -3,13 +3,13 @@
 use {crate::test_support::*, curios_native::test_support::*};
 
 #[test]
-fn bool_logic_and_of_str() {
+fn bool_logic_and_try_of_str() {
     assert_eq!(
         run(r#"
         use /std/{Bool, Str, Option, Io}
         let entry() -> /std/Io({}) =>
             let computed = Bool/and(Bool/or(false, true), Bool/not(false));
-            let parsed = match Bool/of_str("false")
+            let parsed = match Bool/try_of_str("false")
                 | some(b) => b
                 | none() => true
                 end;

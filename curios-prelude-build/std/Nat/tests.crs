@@ -37,9 +37,9 @@ test powers_divisors_logarithms_and_roots_compute =>
         [1024, 1, 0, 6, 5, 5, 0, 12, 0, 0, 10, 9, 0, 1, 10, 11, 0, 1, 3, 4, 1000]);
 
 -- A natural is read from its digits alone: text holding anything else, and no text at all, is no natural.
-test of_str_reads_digits_and_nothing_else =>
+test try_of_str_reads_digits_and_nothing_else =>
     Test/equal(
-        [Nat/of_str("123"), Nat/of_str("12a"), Nat/of_str("")],
+        [Nat/try_of_str("123"), Nat/try_of_str("12a"), Nat/try_of_str("")],
         [Option/some(123), Option/none(), Option/none()]);
 
 -- A decision of every number below a bound holds where each number meets it, and of no bound one number fails.

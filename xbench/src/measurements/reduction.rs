@@ -454,8 +454,8 @@ pub fn type_level_claim_measurements() {
             r#"Option/some("hé")"#,
         ),
         (
-            "Flt/of_str",
-            r#"Flt/of_str("-Infinity")"#,
+            "Flt/try_of_str",
+            r#"Flt/try_of_str("-Infinity")"#,
             "Option/some(-inf.0)",
         ),
         (

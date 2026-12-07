@@ -5,7 +5,7 @@ use /std/http/{Url}
 
 -- A URL reads into its parts; the fragment is dropped, the port is the scheme's when unwritten, and the path is `/` when empty.
 test a_url_reads_into_its_parts =>
-    match Url/of_str("https://example.com:8443/a/b?x=1&y=two+words#frag")
+    match Url/try_of_str("https://example.com:8443/a/b?x=1&y=two+words#frag")
     | failure(why) => Test/fail(why.message)
     | success(u) =>
         Test/all([
@@ -21,44 +21,46 @@ test a_url_reads_into_its_parts =>
 -- The default port is the scheme's, and is not written back.
 test a_url_takes_and_omits_its_default_port =>
     Test/all([
-        Test/equal(Url/to_str(Url/lit("http://example.com/")), "http://example.com/"),
-        Test/equal(Url/port(Url/lit("http://example.com")), Port/of_nat(80)),
-        Test/equal(Url/port(Url/lit("https://example.com")), Port/of_nat(443)),
-        Test/equal(Url/path(Url/lit("https://example.com")), "/"),
-        Test/equal(Url/to_str(Url/lit("http://h:8080/p?q=1")), "http://h:8080/p?q=1"),
-        Test/equal(Url/port(Url/lit("http://h:/")), Port/of_nat(80)),
-        Test/equal(Url/port(Url/lit("https://h:/")), Port/of_nat(443)),
-        Test/equal(Url/to_str(Url/lit("http://h:/p")), "http://h/p"),
-        Test/equal(Url/port(Url/lit("http://h:65535/")), Port/of_nat(65535))]);
+        Test/equal(Url/to_str(Url/of_str("http://example.com/")), "http://example.com/"),
+        Test/equal(Url/port(Url/of_str("http://example.com")), Port/of_nat(80)),
+        Test/equal(Url/port(Url/of_str("https://example.com")), Port/of_nat(443)),
+        Test/equal(Url/path(Url/of_str("https://example.com")), "/"),
+        Test/equal(Url/to_str(Url/of_str("http://h:8080/p?q=1")), "http://h:8080/p?q=1"),
+        Test/equal(Url/port(Url/of_str("http://h:/")), Port/of_nat(80)),
+        Test/equal(Url/port(Url/of_str("https://h:/")), Port/of_nat(443)),
+        Test/equal(Url/to_str(Url/of_str("http://h:/p")), "http://h/p"),
+        Test/equal(Url/port(Url/of_str("http://h:65535/")), Port/of_nat(65535))]);
 
 -- A literal that does not read is refused where it is written; a string that does not read says why. A space, a control octet and an octet past ASCII have no place in a URL, each being written percent-encoded.
 test a_url_that_does_not_read_says_why =>
     Test/all([
         Test/assert(
             "a scheme other than http and https is refused",
-            Result/is_failure(Url/of_str("ftp://example.com/"))),
-        Test/assert("an empty host is refused", Result/is_failure(Url/of_str("http:///nohost"))),
+            Result/is_failure(Url/try_of_str("ftp://example.com/"))),
+        Test/assert(
+            "an empty host is refused",
+            Result/is_failure(Url/try_of_str("http:///nohost"))),
         Test/assert(
             "a port that is no number is refused",
-            Result/is_failure(Url/of_str("http://h:port/"))),
+            Result/is_failure(Url/try_of_str("http://h:port/"))),
         Test/assert(
             "a port past 65535 is refused",
-            Result/is_failure(Url/of_str("http://h:65536/"))),
+            Result/is_failure(Url/try_of_str("http://h:65536/"))),
         Test/assert(
             "a port with a trailing letter is refused",
-            Result/is_failure(Url/of_str("http://h:80x/"))),
+            Result/is_failure(Url/try_of_str("http://h:80x/"))),
         Test/assert(
             "a space in the path is refused",
-            Result/is_failure(Url/of_str("http://h/a b"))),
+            Result/is_failure(Url/try_of_str("http://h/a b"))),
         Test/assert(
             "a line break in the path is refused",
-            Result/is_failure(Url/of_str("http://h/a\r\nX-Injected: two"))),
+            Result/is_failure(Url/try_of_str("http://h/a\r\nX-Injected: two"))),
         Test/assert(
             "a byte past ASCII in the query is refused",
-            Result/is_failure(Url/of_str("http://h/?q=café"))),
+            Result/is_failure(Url/try_of_str("http://h/?q=café"))),
         Test/assert(
             "a control character in the host is refused",
-            Result/is_failure(Url/of_str("http://h\u{1}/")))]);
+            Result/is_failure(Url/try_of_str("http://h\u{1}/")))]);
 
 -- Percent-encoding leaves the unreserved characters and spells every other byte; decoding reads `+` as a space and refuses a broken escape.
 test components_encode_and_decode =>
@@ -70,14 +72,14 @@ test components_encode_and_decode =>
         Test/equal(Url/decode("a%2"), Option/none()),
         Test/equal(Url/decode("a%"), Option/none()),
         Test/equal(
-            Url/query_pairs(Url/with_query(Url/lit("http://h/"), [("q", "a b"), ("n", "1")])),
+            Url/query_pairs(Url/with_query(Url/of_str("http://h/"), [("q", "a b"), ("n", "1")])),
             Option/some([("q", "a b"), ("n", "1")])),
         Test/equal(
-            Url/query_pairs(Url/lit("http://h/?a=1&&b=2&c")),
+            Url/query_pairs(Url/of_str("http://h/?a=1&&b=2&c")),
             Option/some([("a", "1"), ("b", "2"), ("c", "")])),
-        Test/equal(Url/query_pairs(Url/lit("http://h/?")), Option/some([])),
-        Test/equal(Url/query_pairs(Url/lit("http://h/?a=%zz&b=2")), Option/none()),
-        Test/equal(Url/query_pairs(Url/lit("http://h/?a=%C3&b=2")), Option/none())]);
+        Test/equal(Url/query_pairs(Url/of_str("http://h/?")), Option/some([])),
+        Test/equal(Url/query_pairs(Url/of_str("http://h/?a=%zz&b=2")), Option/none()),
+        Test/equal(Url/query_pairs(Url/of_str("http://h/?a=%C3&b=2")), Option/none())]);
 
 -- The decoding walk recurses on the bytes it reads, so it is total and a type may run it: what it answers is a proof the certifier discharges, an escape cut short among them.
 let _decodes_in_a_type: Eq()(Url/decode("a%20b+c%C3%A9"), Option/some("a b cé")) =
@@ -88,7 +90,7 @@ let _refuses_a_short_escape_in_a_type: Eq()(Url/decode("a%2"), Option/none()) =
 
 -- RFC 3986 §5.4's examples, normal and abnormal, resolved against its base as that section answers them; `g:h` and `http:g` name no scheme or no host a `Url` holds and are refused, and a URL with no path is written with `/`, as a `Url` holds one.
 test a_reference_resolves_as_rfc_3986_answers_its_examples =>
-    let base = Url/lit("http://a/b/c/d;p?q");
+    let base = Url/of_str("http://a/b/c/d;p?q");
     let resolved(r: Str) -> Str =>
         match Url/resolve(base, r)
         | success(u) => Url/to_str(u)

@@ -202,7 +202,7 @@ pub const UNCURRY_THROUGH_A_CALL: &str = r#"
     use /std/{Flt, Nat, Str, Option, Map, print}
 
     let read(text: Str) -> Str =>
-        match Flt/of_str(text) | some(value) => Flt/to_str(value) | none() => "none" end;
+        match Flt/try_of_str(text) | some(value) => Flt/to_str(value) | none() => "none" end;
 
     let build(i: Nat, acc: Map(Str, Str)) -> Map(Str, Str) =>
         match i | 0 => acc | _ => build(i - 1, Map/insert(acc, Nat/to_str(i), Nat/to_str(i))) end;

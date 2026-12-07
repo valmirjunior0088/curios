@@ -11,7 +11,7 @@ const PROGRAM: &str = r#"
 use /std/{Str, Nat, Int, Flt, Byte, Bytes, List, Option, Bool, Io, print}
 
 let int(s: Str) -> Int =>
-    Option/unwrap_or(Int/of_str(s), +0);
+    Option/unwrap_or(Int/try_of_str(s), +0);
 
 let flag(b: Bool) -> Str =>
     match b | true => "1" | false => "0" end;

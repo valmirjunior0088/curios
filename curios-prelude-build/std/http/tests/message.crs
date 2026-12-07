@@ -19,10 +19,10 @@ test a_method_spells_and_reads =>
             List/map(methods, Method/to_str),
             ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]),
         Test/equal(
-            List/map(methods, (m) => Method/of_str(Method/to_str(m))),
+            List/map(methods, (m) => Method/try_of_str(Method/to_str(m))),
             List/map(methods, (m) => Option/some(m))),
         Test/equal(Show/show(Method/post()), "POST"),
-        Test/equal(Method/of_str("BREW"), Option/none())]);
+        Test/equal(Method/try_of_str("BREW"), Option/none())]);
 
 let wire(b: Bytes) -> Option(Str) =>
     Result/to_option(Str/try_of_bytes(b));
@@ -31,7 +31,7 @@ let wire(b: Bytes) -> Option(Str) =>
 test a_request_is_written_and_reads_back =>
     let r =
         Request/with_header(
-            Request/get(Url/lit("http://example.com/x?y=1")),
+            Request/get(Url/of_str("http://example.com/x?y=1")),
             "accept",
             "text/plain");
     Test/all([
@@ -49,15 +49,15 @@ test a_request_is_written_and_reads_back =>
             Result/success((
                 (Method/get(), "http://example.com/x?y=1"),
                 [
-                    ("host", Field/Value/lit("example.com")),
-                    ("connection", Field/Value/lit("close")),
-                    ("accept", Field/Value/lit("text/plain"))]))),
+                    ("host", Field/Value/of_str("example.com")),
+                    ("connection", Field/Value/of_str("close")),
+                    ("accept", Field/Value/of_str("text/plain"))]))),
         Test/equal(
-            wire(Request/render(Request/post(Url/lit("http://h:81/"), Str/to_bytes("hi")))),
+            wire(Request/render(Request/post(Url/of_str("http://h:81/"), Str/to_bytes("hi")))),
             Option/some(
                 "POST / HTTP/1.1\r\nhost: h:81\r\nconnection: close\r\ncontent-length: 2\r\n\r\nhi")),
         Test/equal(
-            wire(Request/render(Request/post(Url/lit("http://h/"), 0x[]))),
+            wire(Request/render(Request/post(Url/of_str("http://h/"), 0x[]))),
             Option/some(
                 "POST / HTTP/1.1\r\nhost: h\r\nconnection: close\r\ncontent-length: 0\r\n\r\n")),
         Test/equal(
@@ -65,7 +65,7 @@ test a_request_is_written_and_reads_back =>
                 Request/render(
                     Request/with_header(
                         Request/with_header(
-                            Request/post(Url/lit("http://h/"), Str/to_bytes("hi")),
+                            Request/post(Url/of_str("http://h/"), Str/to_bytes("hi")),
                             "content-length",
                             "99"),
                         "host",
@@ -126,16 +126,16 @@ test a_made_reply_reads_back =>
             Result/success((
                 (Status/of(200), Result/success("hello")),
                 (
-                    Option/some(Field/Value/lit("5")),
-                    Option/some(Field/Value/lit("text/plain; charset=utf-8")))))),
+                    Option/some(Field/Value/of_str("5")),
+                    Option/some(Field/Value/of_str("text/plain; charset=utf-8")))))),
         Test/assert("the response is ok", Response/ok(r)),
         Test/equal(Response/not_found.status.code, 404),
         Test/equal(
             Response/header(Response/of_html(200, Html/text("x")), "Content-Type"),
-            Option/some(Field/Value/lit("text/html; charset=utf-8"))),
+            Option/some(Field/Value/of_str("text/html; charset=utf-8"))),
         Test/equal(
-            Response/header(Response/redirect(Url/lit("http://h/next")), "Location"),
-            Option/some(Field/Value/lit("http://h/next")))]);
+            Response/header(Response/redirect(Url/of_str("http://h/next")), "Location"),
+            Option/some(Field/Value/of_str("http://h/next")))]);
 
 -- A body that is not UTF-8 is no JSON text, and `Response/json` refuses it where it stops being text: the four `n_number_*` cases of JSONTestSuite whose bytes are not UTF-8, each at the offset its ill-formed byte stands at, beside a body that reads.
 test a_json_body_that_is_not_text_is_refused_where_it_stops =>
@@ -158,20 +158,20 @@ test a_json_body_that_is_not_text_is_refused_where_it_stops =>
 test a_field_met_at_run_time_is_read_or_refused =>
     Test/all([
         Test/equal(
-            Field/Name/of_str("X-Run-Time"),
+            Field/Name/try_of_str("X-Run-Time"),
             Option/some(Field/Name { text = "x-run-time" })),
-        Test/equal(Field/Name/of_str("X (A)"), Option/none()),
-        Test/equal(Field/Name/of_str("\u{212A}"), Option/none()),
-        Test/equal(Field/Name/of_str(""), Option/none()),
-        Test/equal(Field/Name/of_str("one\r\nX-Injected"), Option/none()),
-        Test/equal(Field/Value/of_str("one\r\nX-Injected: two"), Option/none()),
+        Test/equal(Field/Name/try_of_str("X (A)"), Option/none()),
+        Test/equal(Field/Name/try_of_str("\u{212A}"), Option/none()),
+        Test/equal(Field/Name/try_of_str(""), Option/none()),
+        Test/equal(Field/Name/try_of_str("one\r\nX-Injected"), Option/none()),
+        Test/equal(Field/Value/try_of_str("one\r\nX-Injected: two"), Option/none()),
         Test/equal(Field/Value/try_of_bytes(0x['o', 0, 'k']), Option/none()),
         Test/assert(
             "a value holding a byte past ASCII, a tab and a space is a value",
             Option/is_some(Field/Value/try_of_bytes(0x['c', 'a', 'f', 0xE9, '\t', ' ']))),
         Test/assert(
             "a value of 65536 octets is a value",
-            Option/is_some(Field/Value/of_str(Str/repeat("x", 65536)))),
+            Option/is_some(Field/Value/try_of_str(Str/repeat("x", 65536)))),
         Test/equal(Field/read("X-A", Str/to_bytes("one")), Option/some(Field/of("x-a", "one"))),
         Test/equal(Field/read("X A", Str/to_bytes("one")), Option/none()),
         Test/equal(Field/read("X-A", Str/to_bytes("one\ntwo")), Option/none())]);
@@ -193,7 +193,7 @@ test a_lists_members_are_read_across_its_lines =>
 
 -- A `Url` reaches the wire as it was read, in a request line and in a `Location` alike: text holding an octet the wire cannot carry reads as no URL, and `Url/escaped` writes any text's such octets percent-encoded.
 test a_url_reaches_the_wire_as_it_was_read =>
-    let read = Url/lit("http://h:8080/a%20b?q=caf%C3%A9");
+    let read = Url/of_str("http://h:8080/a%20b?q=caf%C3%A9");
     Test/all([
         Test/equal(
             wire(Request/render(Request/get(read))),
@@ -201,14 +201,14 @@ test a_url_reaches_the_wire_as_it_was_read =>
                 "GET /a%20b?q=caf%C3%A9 HTTP/1.1\r\nhost: h:8080\r\nconnection: close\r\n\r\n")),
         Test/equal(
             Response/header(Response/redirect(read), "Location"),
-            Option/some(Field/Value/lit("http://h:8080/a%20b?q=caf%C3%A9"))),
+            Option/some(Field/Value/of_str("http://h:8080/a%20b?q=caf%C3%A9"))),
         Test/assert(
             "a line's end in a path reads as no URL",
-            Result/is_failure(Url/of_str("http://h/a\r\nX-Injected: two"))),
+            Result/is_failure(Url/try_of_str("http://h/a\r\nX-Injected: two"))),
         Test/equal(
             Url/escaped("/a b\r\nX-Injected: two?q=café"),
-            Field/Value/lit("/a%20b%0D%0AX-Injected:%20two?q=caf%C3%A9")),
-        Test/equal(Url/escaped("/x?y=1%20z"), Field/Value/lit("/x?y=1%20z"))]);
+            Field/Value/of_str("/a%20b%0D%0AX-Injected:%20two?q=caf%C3%A9")),
+        Test/equal(Url/escaped("/x?y=1%20z"), Field/Value/of_str("/x?y=1%20z"))]);
 
 -- The moment `secs` seconds after the epoch as HTTP's `Date` writes it, or why it has none.
 let spelled(secs: Int) -> Str =>
@@ -264,5 +264,5 @@ test a_status_says_whether_it_carries_content =>
             List/map(codes, Status/carries_content),
             [false, true, false, false, false, true]),
         Test/equal(List/map(codes, Status/bodiless), [true, false, true, false, true, false]),
-        Test/equal(Status/of(404).reason, Field/Value/lit("Not Found")),
+        Test/equal(Status/of(404).reason, Field/Value/of_str("Not Found")),
         Test/equal(Status/of(299).reason, Field/Value/empty)]);

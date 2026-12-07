@@ -6,7 +6,7 @@ use /std/http/Client/{redirected}
 let sent: Request =
     Request {
         method = Method/post(),
-        url = Url/lit("https://a.example/form"),
+        url = Url/of_str("https://a.example/form"),
         headers =
             [
                 Field/of("authorization", "Basic eDp5"),
@@ -25,7 +25,7 @@ let carried(r: Request) -> Str =>
 
 -- A `303` turns a `POST` into a `GET` without its content or the fields describing it, as does a `302`; a `307` and a `308` keep both; within the origin the credentials go on.
 test a_redirect_keeps_the_method_and_content_its_status_says =>
-    let next = Url/lit("https://a.example/next");
+    let next = Url/of_str("https://a.example/next");
     Test/all([
         Test/equal(
             carried(redirected(sent, 303, next)),
@@ -47,11 +47,11 @@ test a_redirect_keeps_the_method_and_content_its_status_says =>
 test a_redirect_to_another_origin_hands_on_no_credentials =>
     Test/all([
         Test/equal(
-            carried(redirected(sent, 307, Url/lit("https://b.example/"))),
+            carried(redirected(sent, 307, Url/of_str("https://b.example/"))),
             "POST https://b.example/ content-type,accept 2"),
         Test/equal(
-            carried(redirected(sent, 307, Url/lit("https://a.example:8443/"))),
+            carried(redirected(sent, 307, Url/of_str("https://a.example:8443/"))),
             "POST https://a.example:8443/ content-type,accept 2"),
         Test/equal(
-            carried(redirected(sent, 307, Url/lit("http://a.example/form"))),
+            carried(redirected(sent, 307, Url/of_str("http://a.example/form"))),
             "POST http://a.example/form content-type,accept 2")]);

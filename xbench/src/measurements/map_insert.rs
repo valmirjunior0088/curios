@@ -56,7 +56,7 @@ let entry() -> /std/Io({}) =>
     | some(bytes) =>
         match Str/try_of_bytes(bytes)
         | success(str) =>
-            match Nat/of_str(Str/trim(str))
+            match Nat/try_of_str(Str/trim(str))
             | some(n) => /std/print(Str/concat(Nat/to_str(walk(n, (n + 1) % 65537, 0)), "\n"))
             | none() => /std/print("bad input\n")
             end
@@ -85,7 +85,7 @@ let entry() -> /std/Io({}) =>
     | some(bytes) =>
         match Str/try_of_bytes(bytes)
         | success(str) =>
-            match Nat/of_str(Str/trim(str))
+            match Nat/try_of_str(Str/trim(str))
             | some(n) => /std/print(Str/concat(Nat/to_str(walk(n, (n + 1) % 65537, 0)), "\n"))
             | none() => /std/print("bad input\n")
             end

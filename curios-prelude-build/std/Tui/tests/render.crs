@@ -127,7 +127,7 @@ let put(s: Screen, cluster: Str) -> Screen =>
 let numbers(params: Bytes) -> List(Nat) =>
     List/map(
         Str/split(Result/unwrap_or(Str/try_of_bytes(params), ""), ";"),
-        (field) => Option/unwrap_or(Nat/of_str(field), 0));
+        (field) => Option/unwrap_or(Nat/try_of_str(field), 0));
 
 -- The text `text` holds, written where the screen's cursor stands, a cluster at a time.
 let flush(s: Screen, text: Bytes) -> Screen =>

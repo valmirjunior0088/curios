@@ -73,7 +73,7 @@ fn death_birth_classifier_pins_the_canonical_pair() {
             | some(bytes) =>
                 match Str/try_of_bytes(bytes)
                 | success(s) =>
-                    match Nat/of_str(Str/trim(s))
+                    match Nat/try_of_str(Str/trim(s))
                     | some(n) => /std/print(Nat/to_str(total(step(build(n, Chain/nil()), Chain/nil()), 0)))
                     | none() => /std/print("bad input")
                     end

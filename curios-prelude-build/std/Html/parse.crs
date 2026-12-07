@@ -10,7 +10,7 @@ let ws() -> Parse(Str, {}) =>
 --- A tag or attribute name: everything up to whitespace or a delimiter. Declines where nothing is.
 let name() -> Parse(Str, Name) =>
     let written = Parse/str/take_while(Name/is_char)!;
-    match Name/of_str(written)
+    match Name/try_of_str(written)
     | some(n) => Parse/pure(n)
     | none() => Parse/fail("a name is one character or more")
     end;
@@ -46,7 +46,7 @@ let numeric_reference(digits: Str) -> Option(Str) =>
     let code =
         match Option/or(Str/strip_prefix(digits, "x"), Str/strip_prefix(digits, "X"))
         | some(hex) => hex_of_str(hex)
-        | none() => Nat/of_str(digits)
+        | none() => Nat/try_of_str(digits)
         end;
     Option/bind(code, (n) => Option/map(Char/try_of_nat(n), Str/of_char));
 

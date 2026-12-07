@@ -32,7 +32,7 @@ pub let is_name(s: Str) -> Bool =>
             Str/to_bytes(s),
             (b: Byte) => Bool/not(Nat/in_range(Byte/to_nat(b), 'A', 'Z')));
 
---- A field's name: a token, so no name a message holds can end its line or its head, and lowercase, so each name has one spelling. A literal's is decided where it is written, and text met at run time is read by `of_str`.
+--- A field's name: a token, so no name a message holds can end its line or its head, and lowercase, so each name has one spelling. A literal's is decided where it is written, and text met at run time is read by `try_of_str`.
 pub struct Name: pub Type {
     --- The name, lowercase: RFC 9110 §5.1 compares names without case, and HTTP/2 and HTTP/3 send them lowercase.
     text: Str,
@@ -70,7 +70,7 @@ pub let transfer_encoding: Name =
     Name { text = "transfer-encoding" };
 
 --- The name `s` spells, lowercased, or `none` where it is no token.
-pub let of_str(s: Str) -> Option(Name) =>
+pub let try_of_str(s: Str) -> Option(Name) =>
     -- The token is decided as written: a token is ASCII, so `Str/to_lower` lowers it as ASCII does, where lowering first would read the Kelvin sign as `k`.
     match is_token(s)
     | true =>

@@ -132,7 +132,7 @@ pub let to_str(n: Nat) -> Str =>
     end;
 
 --- The number a nonempty run of decimal digits spells, or `none` for any other text.
-pub let of_str(s: Str) -> Option(Nat) =>
+pub let try_of_str(s: Str) -> Option(Nat) =>
     match Str/is_empty(s)
     | true => Option/none()
     | false =>

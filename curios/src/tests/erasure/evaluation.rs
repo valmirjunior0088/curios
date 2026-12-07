@@ -110,7 +110,7 @@ fn proof_in_an_erased_position_is_not_evaluated() {
 
 /// A program pays only for what it names: the standard library's parser web reaches a trivial entry not at all.
 ///
-/// Parser factories and the descriptions the library still constructs are unreachable here. Pruning keeps their recursive grammars and the `Json`/`Parse`/`Flt/of_str` web out of an unrelated entry.
+/// Parser factories and the descriptions the library still constructs are unreachable here. Pruning keeps their recursive grammars and the `Json`/`Parse`/`Flt/try_of_str` web out of an unrelated entry.
 ///
 /// Asserted on the *optimized* CPS, which is the last place anything could still drop it, and by name rather than by size, so the reason a regression fails here is legible.
 #[test]
@@ -122,7 +122,7 @@ fn a_trivial_program_retains_none_of_the_parser_web() {
         "/std/Parse/",
         "/std/Toml/",
         "/std/Fmt/",
-        "/std/Flt/of_str",
+        "/std/Flt/try_of_str",
     ] {
         assert!(
             !cps.contains(absent),

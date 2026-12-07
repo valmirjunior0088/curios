@@ -36,11 +36,11 @@ pub let of(
     @_: Holds(Name/is_name(name)),
     @_: Holds(Bytes/all(Str/to_bytes(value), Value/admits)),
 ) -> Field =>
-    Field { name = Name { text = name }, value = Value/lit(value) };
+    Field { name = Name { text = name }, value = Value/of_str(value) };
 
 --- The field `name` and `value` make, or `none` where the name is no token or an octet of the value may not stand in one.
 pub let read(name: Str, value: Bytes) -> Option(Field) =>
-    let n = Name/of_str(name)!;
+    let n = Name/try_of_str(name)!;
     let v = Value/try_of_bytes(value)!;
     Option/some(Field { name = n, value = v });
 

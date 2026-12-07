@@ -33,7 +33,7 @@ pub let empty: Value =
     Value { bytes = 0x[] };
 
 --- The value the literal `s` spells.
-pub let lit(s: Str, @_: Holds(Bytes/all(Str/to_bytes(s), admits))) -> Value =>
+pub let of_str(s: Str, @_: Holds(Bytes/all(Str/to_bytes(s), admits))) -> Value =>
     Value { bytes = Str/to_bytes(s) };
 
 --- The value `b` holds, or `none` where an octet of it may not stand in one.
@@ -44,7 +44,7 @@ pub let try_of_bytes(b: Bytes) -> Option(Value) =>
     end;
 
 --- The value `s` spells, or `none` where a character of it may not stand in one.
-pub let of_str(s: Str) -> Option(Value) =>
+pub let try_of_str(s: Str) -> Option(Value) =>
     try_of_bytes(Str/to_bytes(s));
 
 --- The value as text, or `none` unless it is UTF-8.
@@ -163,18 +163,20 @@ let fixdate(at: DateTime, @four_digits: rfc3339/FourDigits(at.date)) -> Value =>
         two_digits(
             time.hour,
             append(
-                lit(":"),
-                two_digits(time.minute, append(lit(":"), two_digits(time.second, lit(" GMT"))))));
+                of_str(":"),
+                two_digits(
+                    time.minute,
+                    append(of_str(":"), two_digits(time.second, of_str(" GMT"))))));
     append(
-        lit(weekday_name(weekday), @weekday_admitted(weekday)),
+        of_str(weekday_name(weekday), @weekday_admitted(weekday)),
         append(
-            lit(", "),
+            of_str(", "),
             two_digits(
                 date.day,
                 append(
-                    lit(" "),
+                    of_str(" "),
                     append(
-                        lit(month_name(date.month), @month_admitted(date.month)),
+                        of_str(month_name(date.month), @month_admitted(date.month)),
                         append(
-                            lit(" "),
-                            year_digits(Int/abs(date.year), append(lit(" "), clock))))))));
+                            of_str(" "),
+                            year_digits(Int/abs(date.year), append(of_str(" "), clock))))))));

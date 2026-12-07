@@ -52,7 +52,7 @@ let entry() -> /std/Io({}) =>
     | some(bytes) =>
         match Str/try_of_bytes(bytes)
         | success(s) =>
-            match Nat/of_str(Str/trim(s))
+            match Nat/try_of_str(Str/trim(s))
             | some(k) =>
                 let ballast = total(build(ballast_cells, (k + 2) % 65537, Chain/nil()), 0);
                 let chain = rounds(k, build(cells, (k + 1) % 65537, Chain/nil()));
@@ -150,7 +150,7 @@ let entry() -> /std/Io({}) =>
     | some(bytes) =>
         match Str/try_of_bytes(bytes)
         | success(s) =>
-            match Nat/of_str(Str/trim(s))
+            match Nat/try_of_str(Str/trim(s))
             | some(n) =>
                 let ballast = drain(build(ballast_cells, (n + 2) % 65537, Chain/nil()), 0);
                 let m = walk(n, 0, (n + 1) % 65537, Map/empty());
@@ -211,7 +211,7 @@ let entry() -> /std/Io({}) =>
     | some(bytes) =>
         match Str/try_of_bytes(bytes)
         | success(s) =>
-            match Nat/of_str(Str/trim(s))
+            match Nat/try_of_str(Str/trim(s))
             | some(n) =>
                 let m = walk(n, 0, (n + 1) % 65537, Map/empty());
                 /std/print(

@@ -101,7 +101,7 @@ test list_keys_enumerate_in_their_order =>
 -- A map of offset date-times enumerates them in their order, by the moment and then the local date-time: two of one moment at two offsets stand apart, the one whose clock reads earlier first, and a later moment after both.
 test offset_date_time_keys_enumerate_in_their_order =>
     let at(s: Str) -> List(time/OffsetDateTime) =>
-        match time/OffsetDateTime/of_str(s)
+        match time/OffsetDateTime/try_of_str(s)
         | some(t) => [t]
         | none() => []
         end;

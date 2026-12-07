@@ -55,7 +55,7 @@ pub let nat: Value =
         read =
             (b) =>
                 let s = decoded(b)!;
-                match Nat/of_str(s)
+                match Nat/try_of_str(s)
                 | some(n) => Result/success(n)
                 | none() => Result/failure(Fmt/render("expected a natural number, found '%'")(s))
                 end,
@@ -70,7 +70,7 @@ pub let int: Value =
         read =
             (b) =>
                 let s = decoded(b)!;
-                match Int/of_str(s)
+                match Int/try_of_str(s)
                 | some(n) => Result/success(n)
                 | none() => Result/failure(Fmt/render("expected an integer, found '%'")(s))
                 end,
@@ -85,7 +85,7 @@ pub let flt: Value =
         read =
             (b) =>
                 let s = decoded(b)!;
-                match Flt/of_str(s)
+                match Flt/try_of_str(s)
                 | some(x) => Result/success(x)
                 | none() => Result/failure(Fmt/render("expected a number, found '%'")(s))
                 end,
