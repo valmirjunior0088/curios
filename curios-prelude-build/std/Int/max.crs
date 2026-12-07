@@ -4,10 +4,10 @@ use /std/{Nat, Int, Eq}
 use /std/Bool/{Holds}
 
 -- An operand beside itself raised by a natural, where the comparison decides which is the greater by comparing preimages; a law instantiates one at the natural its hypothesis makes of a difference, and the instance reduces to the equation the law concludes.
-let raised(a: Int, n: Nat) -> Eq()(max(a, a + Nat/to_int(n)), a + Nat/to_int(n)) =>
+let raised(a: Int, n: Nat) -> Eq()(max(a, a + Int/of_nat(n)), a + Int/of_nat(n)) =>
     Eq/refl();
 
-let lowered(b: Int, n: Nat) -> Eq()(max(b + Nat/to_int(n), b), b + Nat/to_int(n)) =>
+let lowered(b: Int, n: Nat) -> Eq()(max(b + Int/of_nat(n), b), b + Int/of_nat(n)) =>
     Eq/refl();
 
 --- Conversion decides `max` where it can compare the two operands from their terms alone; it reads no hypothesis, so under one a proof takes this lemma or [`of_ge`].

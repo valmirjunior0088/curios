@@ -65,7 +65,7 @@ let _a_sign_is_its_own_sign(a: Int) -> Eq()(Int/sign(Int/sign(a)), Int/sign(a)) 
 
 let _an_integer_is_its_sign_times_its_magnitude(
     a: Int,
-) -> Eq()(a, Int/sign(a) * Nat/to_int(Int/abs(a))) =>
+) -> Eq()(a, Int/sign(a) * Int/of_nat(Int/abs(a))) =>
     Int/sign/times_abs(a);
 
 -- An integer is read with its sign, and text that spells none is no integer.

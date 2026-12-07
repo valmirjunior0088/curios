@@ -275,7 +275,7 @@ pub const VARIANT_FILLER: &str = r#"
         | p + 1 =>
             let next =
                 match Nat/eql(p % 3, 0)
-                | true => Option/some(Nat/to_flt(p) * +1.5 + +2.0)
+                | true => Option/some(Flt/of_nat(p) * +1.5 + +2.0)
                 | false => Option/none()
                 end;
             spin(p, next)
@@ -293,11 +293,11 @@ pub const FLOAT_LITERAL_LOOP: &str = r#"
     let go(acc : Flt, k : Nat) -> Flt =>
         match k
         | 0 => acc
-        | j + 1 => go(acc * +1.25 + Nat/to_flt(j % 7919) * +0.375, j)
+        | j + 1 => go(acc * +1.25 + Flt/of_nat(j % 7919) * +0.375, j)
         end;
     let entry() -> /std/Io({}) =>
         let taint = List/length(Proc/args()!);
-        /std/print(Flt/to_str(go(Nat/to_flt(taint), taint + 10)));
+        /std/print(Flt/to_str(go(Flt/of_nat(taint), taint + 10)));
     entry()
     "#;
 
@@ -307,7 +307,7 @@ pub const KNOWN_PARAMETER_SEED: &str = r#"
     let go(acc : Flt, k : Nat) -> Flt =>
         match k
         | 0 => acc
-        | j + 1 => go(acc * +1.5 + Nat/to_flt(j % 7919) * +0.25, j)
+        | j + 1 => go(acc * +1.5 + Flt/of_nat(j % 7919) * +0.25, j)
         end;
     let spin(x : Flt, n : Nat) -> Flt =>
         let a = go(x, n);
@@ -318,7 +318,7 @@ pub const KNOWN_PARAMETER_SEED: &str = r#"
         e * +0.5 + e * +0.25 + +1.0;
     let entry() -> /std/Io({}) =>
         let taint = List/length(Proc/args()!);
-        /std/print(Str/join(" | ", [Flt/to_str(spin(Nat/to_flt(taint) * +0.001, taint + 10)), Flt/to_str(spin(+0.002, taint + 20))]));
+        /std/print(Str/join(" | ", [Flt/to_str(spin(Flt/of_nat(taint) * +0.001, taint + 10)), Flt/to_str(spin(+0.002, taint + 20))]));
     entry()
     "#;
 
@@ -338,12 +338,12 @@ pub const CALL_RESULT_SEED: &str = r#"
     let go(acc : Flt, k : Nat) -> Flt =>
         match k
         | 0 => acc
-        | j + 1 => go(acc * +1.5 + Nat/to_flt(j % 7919) * +0.25, j)
+        | j + 1 => go(acc * +1.5 + Flt/of_nat(j % 7919) * +0.25, j)
         end;
     let entry() -> /std/Io({}) =>
         let taint = List/length(Proc/args()!);
-        let seed = base(Nat/to_flt(taint) * +0.001);
-        let other = base(Nat/to_flt(taint) * +0.002);
+        let seed = base(Flt/of_nat(taint) * +0.001);
+        let other = base(Flt/of_nat(taint) * +0.002);
         /std/print(Str/join(" | ", [Flt/to_str(go(seed, taint + 10)), Flt/to_str(other)]));
     entry()
     "#;
@@ -367,11 +367,11 @@ pub const PAIR_STEP: &str = r#"
     let run(p : Vec2, v : Vec2, k : Nat) -> Vec2 =>
         match k
         | 0 => p
-        | j + 1 => run(step(p, v, Nat/to_flt(j % 7919) * +0.01), v, j)
+        | j + 1 => run(step(p, v, Flt/of_nat(j % 7919) * +0.01), v, j)
         end;
     let entry() -> /std/Io({}) =>
         let taint = List/length(Proc/args()!);
-        let t = Nat/to_flt(taint);
+        let t = Flt/of_nat(taint);
         let r = run(Vec2 { x = t, y = t * +0.5 }, Vec2 { x = +1.0, y = t }, taint + 10);
         let s = step(Vec2 { x = t * +2.0, y = t }, Vec2 { x = t, y = t }, t);
         /std/print(Str/join(" | ", [Flt/to_str(r.x), Flt/to_str(r.y), Flt/to_str(s.x)]));
@@ -384,18 +384,18 @@ pub const CAPTURED_FLOAT: &str = r#"
     let inner(acc : Flt, k : Nat) -> Flt =>
         match k
         | 0 => acc
-        | j + 1 => inner(acc * +1.5 + Nat/to_flt(j % 7919) * +0.25, j)
+        | j + 1 => inner(acc * +1.5 + Flt/of_nat(j % 7919) * +0.25, j)
         end;
     let outer(acc : Flt, k : Nat) -> Flt =>
         match k
         | 0 => acc
-        | j + 1 => outer(acc * +1.25 + Nat/to_flt(j % 6007) * +0.5, j)
+        | j + 1 => outer(acc * +1.25 + Flt/of_nat(j % 6007) * +0.5, j)
         end;
     let entry() -> /std/Io({}) =>
         let taint = List/length(Proc/args()!);
-        let seed = Nat/to_flt(taint) * +0.001;
+        let seed = Flt/of_nat(taint) * +0.001;
         let warp = (n : Nat) => inner(seed, n);
-        let fs : List((Nat) -> Flt) = [warp, (m : Nat) => seed * Nat/to_flt(m)];
+        let fs : List((Nat) -> Flt) = [warp, (m : Nat) => seed * Flt/of_nat(m)];
         let f = match List/try_get(fs, taint % 2) | some(g) => g | none() => warp end;
         /std/print(Str/join(" | ", [Flt/to_str(f(taint + 10)), Flt/to_str(outer(seed, taint + 20))]));
     entry()
@@ -407,19 +407,19 @@ pub const STATED_SEEDS: &str = r#"
     let go(acc : Flt, k : Nat) -> Flt =>
         match k
         | 0 => acc
-        | j + 1 => go(acc * +1.5 + Nat/to_flt(j % 7919) * +0.25, j)
+        | j + 1 => go(acc * +1.5 + Flt/of_nat(j % 7919) * +0.25, j)
         end;
     let warp(x : Flt) -> Flt => go(x, 30);
     let spin(acc : Flt, k : Nat) -> Flt =>
         match k
         | 0 => acc
-        | j + 1 => spin(acc * +1.25 + Nat/to_flt(j % 6007) * +0.5, j)
+        | j + 1 => spin(acc * +1.25 + Flt/of_nat(j % 6007) * +0.5, j)
         end;
     let entry() -> /std/Io({}) =>
         let taint = List/length(Proc/args()!);
         let fs : List((Flt) -> Flt) = [warp, (y : Flt) => y * +2.0];
         let f = match List/try_get(fs, taint % 2) | some(g) => g | none() => warp end;
-        let seeded = f(Nat/to_flt(taint));
+        let seeded = f(Flt/of_nat(taint));
         /std/print(Str/join(" | ", [Flt/to_str(seeded), Flt/to_str(spin(seeded, taint + 20))]));
     entry()
     "#;
@@ -433,7 +433,7 @@ pub const SHARED_PAYLOAD: &str = r#"
         match depth
         | 0 =>
             match n % 2 == 0
-            | true => Result/success(Nat/to_flt(n))
+            | true => Result/success(Flt/of_nat(n))
             | false => Result/failure(Str/concat("odd ", Nat/to_str(n)))
             end
         | d + 1 => judged(n, d)
@@ -459,7 +459,7 @@ pub const PARSED_FLOAT: &str = r#"
     use /std/{Str, Flt, Parse, Nat, Char, List, Proc}
     let digits() -> Parse(Str, Flt) =>
         let run = Parse/str/take_while(Char/is_ascii_digit)!;
-        Parse/pure(Nat/to_flt(Str/length(run)));
+        Parse/pure(Flt/of_nat(Str/length(run)));
     let whole() -> Parse(Str, Flt) =>
         let value = digits()!;
         let _ = Parse/eof()!;
@@ -478,7 +478,7 @@ pub const COMPUTED_TYPE: &str = r#"
         match b | true => Flt | false => Str end;
     let held(b : Bool, n : Nat) -> Held(b) =>
         match b
-        | true => Nat/to_flt(n) * +1.5
+        | true => Flt/of_nat(n) * +1.5
         | false => Str/concat("text ", Nat/to_str(n))
         end;
     let told(b : Bool, n : Nat) -> Str =>

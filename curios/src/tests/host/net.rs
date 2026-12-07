@@ -358,7 +358,7 @@ fn foreign_declaration_runs_through_supplied_bindings() {
     let source = r#"
         foreign double(Nat) -> Nat;
         let entry() -> /std/Io({}) =>
-            let _ = /std/Proc/exit(@{}, /std/Nat/to_byte(double(21)! % 256))!;
+            let _ = /std/Proc/exit(@{}, /std/Byte/of_nat(double(21)! % 256))!;
             let _ = /std/print("unreachable")!;
             /std/Io/pure(());
         entry()
@@ -418,8 +418,8 @@ fn a_foreign_flt_crosses_raw_in_both_directions() {
     let source = r#"
         foreign halve(Flt) -> Flt;
         let entry() -> /std/Io({}) =>
-            let halved = halve(/std/Nat/to_flt(84))!;
-            let matched = /std/Flt/eql(halved, /std/Nat/to_flt(42));
+            let halved = halve(/std/Flt/of_nat(84))!;
+            let matched = /std/Flt/eql(halved, /std/Flt/of_nat(42));
             let _ = /std/Proc/exit(@{}, match matched | true => 7 | false => 1 end)!;
             /std/Io/pure(());
         entry()
@@ -449,8 +449,8 @@ fn a_foreign_flt_may_stand_before_another_result() {
         foreign probe(Nat) -> {value: Flt, status: Nat};
         let entry() -> /std/Io({}) =>
             let answered = probe(3)!;
-            let matched = /std/Flt/eql(answered.value, /std/Nat/to_flt(6));
-            let _ = /std/Proc/exit(@{}, match matched | true => /std/Nat/to_byte(answered.status % 256) | false => 1 end)!;
+            let matched = /std/Flt/eql(answered.value, /std/Flt/of_nat(6));
+            let _ = /std/Proc/exit(@{}, match matched | true => /std/Byte/of_nat(answered.status % 256) | false => 1 end)!;
             /std/Io/pure(());
         entry()
         "#

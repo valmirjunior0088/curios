@@ -75,7 +75,7 @@ let metadata_of(
                 size = reply.size,
                 mtime =
                     Timestamp/of_unix_nanos(
-                        reply.mtime_secs * 1000000000 + Nat/to_int(reply.mtime_nanos)) })
+                        reply.mtime_secs * 1000000000 + Int/of_nat(reply.mtime_nanos)) })
     | none() => Try/raise(Io/Error/invalid_reply())
     end;
 

@@ -1,4 +1,4 @@
-use /std/{Flt, Nat, Int, Bool, Bytes}
+use /std/{Flt, Nat, Int, Byte, Bool, Bytes}
 use /std/Flt/{Rounding}
 
 let pow2(k: Nat) -> Nat =>
@@ -10,7 +10,7 @@ pub let bits(f: Flt) -> Nat =>
 
 --- The float a 64-bit pattern spells, eight bytes least significant first.
 pub let of_bits(n: Nat) -> Flt =>
-    let at = (i: Nat) => Nat/to_byte(Nat/shr(n, 8 * i) % 256);
+    let at = (i: Nat) => Byte/of_nat(Nat/shr(n, 8 * i) % 256);
     Flt/of_le_bytes(0x[at(0), at(1), at(2), at(3), at(4), at(5), at(6), at(7)]);
 
 --- How a value rounds: in one of IEEE's five rounding directions, or ties toward zero (to nearest, a tie going to the smaller magnitude), which §9.5's augmented operations use and no rounding-direction attribute names, so it is not a `Rounding`.
@@ -76,7 +76,7 @@ let encode(mode: Mode, negative: Bool, m: Nat, e: Int) -> Flt =>
 -- It is `curios_num::Floating`'s `round`, line for line, so the rounding a type reasons about is the one every primitive folds by.
 --- The float `(-1)^negative · (m + ε) · 2^e` rounds to in `mode`, `ε` in `(0, 1)` when `sticky` and zero when not.
 pub let round_in(mode: Mode, negative: Bool, m: Nat, e: Int, sticky: Bool) -> Flt =>
-    let width = Nat/to_int(Nat/bit_length(m));
+    let width = Int/of_nat(Nat/bit_length(m));
     let grid = -1074 - e;
     match
     | m == 0 && Bool/not(sticky) => of_bits(sign_bit(negative))
@@ -92,7 +92,7 @@ pub let round_in(mode: Mode, negative: Bool, m: Nat, e: Int, sticky: Bool) -> Fl
         -- Nothing dropped: normalize left until the significand is full or the exponent reaches the grid.
         | true =>
             let left = Int/abs(Int/min(+0 - shift, e + +1074));
-            encode(mode, negative, Nat/shl(m, left), e - Nat/to_int(left))
+            encode(mode, negative, Nat/shl(m, left), e - Int/of_nat(left))
         | false =>
             let s = Int/abs(shift);
             let kept = Nat/shr(m, s);
@@ -124,7 +124,7 @@ pub let overflows_in(mode: Mode, negative: Bool, m: Nat, e: Int, sticky: Bool) -
     let width = Nat/bit_length(m);
     match
     | width == 0 => false
-    | width <= 53 => e + Nat/to_int(width) > +1024
+    | width <= 53 => e + Int/of_nat(width) > +1024
     | _ =>
         let s = width - 53;
         let kept = Nat/shr(m, s);
@@ -135,7 +135,7 @@ pub let overflows_in(mode: Mode, negative: Bool, m: Nat, e: Int, sticky: Bool) -
         let inexact = sticky || dropped != 0;
         let up = rounds_up_in(mode, negative, above, tie, Bool/not(Nat/is_even(kept)), inexact);
         let stepped = match up | true => kept + 1 | false => kept end;
-        e + Nat/to_int(s + Nat/bit_length(stepped)) > +1024
+        e + Int/of_nat(s + Nat/bit_length(stepped)) > +1024
     end;
 
 --- `overflows_in` in one of the five directions.
@@ -144,4 +144,4 @@ pub let overflows(r: Rounding, negative: Bool, m: Nat, e: Int, sticky: Bool) -> 
 
 --- Whether `m · 2^e` is nonzero and below the least normal `2^-1022` — and so is any value above it by less than `2^e`, which a quotient's sticky residue is: tininess detected before rounding, the one reading this library takes (§7.5).
 pub let tiny(m: Nat, e: Int) -> Bool =>
-    m != 0 && e + Nat/to_int(Nat/bit_length(m)) <= -1022;
+    m != 0 && e + Int/of_nat(Nat/bit_length(m)) <= -1022;

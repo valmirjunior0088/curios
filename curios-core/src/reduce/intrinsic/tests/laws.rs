@@ -2075,7 +2075,7 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             integer(0),
             nats(),
         ),
-        // `Nat/to_int` as an ordered-semiring embedding: widening goes through a sum, a product and a floor; narrowing a non-negative combination of widened naturals reads its preimage back; and a comparison of two such combinations is decided by their preimages' — the floor `0 <= Nat/to_int(x)` being the one `Nat` already has.
+        // `Int/of_nat` as an ordered-semiring embedding: widening goes through a sum, a product and a floor; narrowing a non-negative combination of widened naturals reads its preimage back; and a comparison of two such combinations is decided by their preimages' — the floor `0 <= Int/of_nat(x)` being the one `Nat` already has.
         (
             "to_int(x + y) = to_int(x) + to_int(y)",
             widen(plus(x.clone(), y.clone())),

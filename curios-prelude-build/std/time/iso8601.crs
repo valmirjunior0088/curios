@@ -89,14 +89,14 @@ pub let year() -> Parse(Str, Int) =>
     match sign
     | none() =>
         let n = fixed(4, 0)!;
-        Parse/pure(Nat/to_int(n))
+        Parse/pure(Int/of_nat(n))
     | some(s) =>
         let read = more_digits(0, 0)!;
         match read.taken >= 4
         | true =>
             match s == '-'
-            | true => Parse/pure(+0 - Nat/to_int(read.value))
-            | false => Parse/pure(Nat/to_int(read.value))
+            | true => Parse/pure(+0 - Int/of_nat(read.value))
+            | false => Parse/pure(Int/of_nat(read.value))
             end
         | false => Parse/fail("an expanded year has four digits at least")
         end
@@ -182,7 +182,7 @@ let known_offset(seconds: Int) -> Parse(Str, Offset) =>
 let offset_of(sign: Char, h: Nat, m: Nat, s: Nat) -> Parse(Str, Offset) =>
     match h <= 23 && m <= 59 && s <= 59
     | true =>
-        let seconds = Nat/to_int(h * 3600 + m * 60 + s);
+        let seconds = Int/of_nat(h * 3600 + m * 60 + s);
         match
         | sign == '-' && seconds == +0 => Parse/pure(Offset/unknown())
         | sign == '-' => known_offset(+0 - seconds)
@@ -262,7 +262,7 @@ pub let write_duration(d: Duration) -> Str =>
 
 -- The nanoseconds so many hours, minutes, seconds and nanoseconds make.
 let total(hours: Nat, minutes: Nat, seconds: Nat, nanos: Nat) -> Parse(Str, Int) =>
-    Parse/pure(Nat/to_int(((hours * 60 + minutes) * 60 + seconds) * 1000000000 + nanos));
+    Parse/pure(Int/of_nat(((hours * 60 + minutes) * 60 + seconds) * 1000000000 + nanos));
 
 -- A duration's parts after its `PT`: hours, minutes and seconds, each optional and in that order, `last` the one read last, one at least.
 let duration_parts(hours: Nat, minutes: Nat, last: Nat) -> Parse(Str, Int) =>

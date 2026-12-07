@@ -96,7 +96,7 @@ fn int_modular_within(term: &Term, known: &mut HashMap<usize, Modular>) -> Modul
     modular
 }
 
-/// The verdict on two `Int`s that are, once their difference is split by sign, both non-negative combinations of widened naturals: the `Nat` comparison of their preimages, which is sound because ℕ → ℤ preserves and reflects order. `Stuck` for any other pair. What makes `0 <= Nat/to_int(n)` true — the floor a widened natural carries is `Nat`'s own, read through the embedding rather than restated.
+/// The verdict on two `Int`s that are, once their difference is split by sign, both non-negative combinations of widened naturals: the `Nat` comparison of their preimages, which is sound because ℕ → ℤ preserves and reflects order. `Stuck` for any other pair. What makes `0 <= Int/of_nat(n)` true — the floor a widened natural carries is `Nat`'s own, read through the embedding rather than restated.
 ///
 /// It only ever decides: the neutral term the caller rebuilds on `Stuck` is its own residual pair, so a stuck comparison keeps the spelling its guard recorded.
 fn compare_preimages(

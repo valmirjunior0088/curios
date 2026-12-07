@@ -347,7 +347,7 @@ let decode_at(rest: Bytes, acc: Bytes) -> Option(Bytes) =>
     | 0x['%', high, low, ..onward] =>
         match (hex_value(high), hex_value(low))
         | (some(hi), some(lo)) =>
-            decode_at(onward, 0x[..acc, Nat/to_byte(hi.value * 16 + lo.value)])
+            decode_at(onward, 0x[..acc, Byte/of_nat(hi.value * 16 + lo.value)])
         | (some(_), none()) | (none(), _) => Option/none()
         end
     | 0x['%', .._] => Option/none()

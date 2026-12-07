@@ -1154,7 +1154,7 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// One case of `abs(a)` on `+0 <= a`. Where it holds: that, and `Nat/to_int(abs(a)) = a` by `Int/abs/of_non_neg`. Where it fails: `a < +0`, and `Nat/to_int(abs(a)) = +0 - a` by `Int/abs/of_neg`.
+    /// One case of `abs(a)` on `+0 <= a`. Where it holds: that, and `Int/of_nat(abs(a)) = a` by `Int/abs/of_non_neg`. Where it fails: `a < +0`, and `Int/of_nat(abs(a)) = +0 - a` by `Int/abs/of_neg`.
     fn magnitude(&mut self, context: &mut Context, a: &Term, holds: bool) -> Result<(), Error> {
         let integer = context.syntax().entailment.integer;
         let zero = literal(Carrier::Integer, 0u32);

@@ -284,7 +284,7 @@ impl Spelling<'_> {
                 Operation::Conversion {
                     from: Carrier::Natural,
                 },
-            ) => call("Nat/to_int"),
+            ) => call("Int/of_nat"),
             (
                 Carrier::Bytes,
                 Operation::Conversion {
@@ -307,7 +307,7 @@ impl Spelling<'_> {
                     from: Carrier::Natural,
                 },
             ) => self.narrowing(
-                "Nat/to_byte",
+                "Byte/of_nat",
                 &operands[0],
                 format!("Nat/lt({}, 256)", operands[0]),
             ),

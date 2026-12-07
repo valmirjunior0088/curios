@@ -268,7 +268,7 @@ pub let of_ascii(byte: Byte) -> Option(Char) =>
 --- The byte a character below 128 encodes, or `none`.
 pub let to_ascii(c: Char) -> Option(Byte) =>
     match c.code < 0x80
-    | true => Option/some(Nat/to_byte(c.code))
+    | true => Option/some(Byte/of_nat(c.code))
     | false => Option/none()
     end;
 
@@ -277,20 +277,20 @@ pub let to_ascii(c: Char) -> Option(Byte) =>
 pub let to_utf8(c: Char) -> Bytes =>
     let code = c.code;
     match
-    | code < 0x80 => 0x[Nat/to_byte(code)]
-    | code < 0x800 => 0x[Nat/to_byte(0xC0 + code / 0x40), Nat/to_byte(0x80 + code % 0x40)]
+    | code < 0x80 => 0x[Byte/of_nat(code)]
+    | code < 0x800 => 0x[Byte/of_nat(0xC0 + code / 0x40), Byte/of_nat(0x80 + code % 0x40)]
     | code < 0x10000 =>
         0x[
-            Nat/to_byte(0xE0 + code / 0x1000),
-            Nat/to_byte(0x80 + code % 0x1000 / 0x40),
-            Nat/to_byte(0x80 + code % 0x40)]
+            Byte/of_nat(0xE0 + code / 0x1000),
+            Byte/of_nat(0x80 + code % 0x1000 / 0x40),
+            Byte/of_nat(0x80 + code % 0x40)]
     | _ =>
         let scalar = Valid/at_most(code, c.valid);
         0x[
-            Nat/to_byte(0xF0 + code / 0x40000),
-            Nat/to_byte(0x80 + code % 0x40000 / 0x1000),
-            Nat/to_byte(0x80 + code % 0x1000 / 0x40),
-            Nat/to_byte(0x80 + code % 0x40)]
+            Byte/of_nat(0xF0 + code / 0x40000),
+            Byte/of_nat(0x80 + code % 0x40000 / 0x1000),
+            Byte/of_nat(0x80 + code % 0x1000 / 0x40),
+            Byte/of_nat(0x80 + code % 0x40)]
     end;
 
 -- Their codes are one by `Nat`'s own law, and a character is its code.

@@ -87,7 +87,7 @@ fn comparisons_with_one_view_agree_at_every_sampled_valuation() {
     }
 }
 
-// The contract's one case the view decides alone: every atom cancelled, and the constant's sign the answer — at `Nat`, at `Int`, and through the embedding, where `Nat/to_int(m)` is the natural `m` read as an integer. A view that keeps an atom decides nothing.
+// The contract's one case the view decides alone: every atom cancelled, and the constant's sign the answer — at `Nat`, at `Int`, and through the embedding, where `Int/of_nat(m)` is the natural `m` read as an integer. A view that keeps an atom decides nothing.
 #[test]
 fn a_view_decides_exactly_when_every_atom_cancels() {
     let (x, y) = (sym(0, "x"), sym(1, "y"));
@@ -122,7 +122,7 @@ fn a_view_decides_exactly_when_every_atom_cancels() {
     assert_eq!(decided(Intrinsic::IntLt(i.clone(), int(0))), None);
 }
 
-// A widened natural is the natural it widens, read at `Int`: `m < n` and `Nat/to_int(m) < Nat/to_int(n)` are one view, and its atoms are the naturals', known non-negative.
+// A widened natural is the natural it widens, read at `Int`: `m < n` and `Int/of_nat(m) < Int/of_nat(n)` are one view, and its atoms are the naturals', known non-negative.
 #[test]
 fn a_widened_natural_is_read_as_the_natural_it_widens() {
     let (m, n) = (sym(0, "m"), sym(1, "n"));
@@ -163,7 +163,7 @@ fn a_reader_reports_the_carrier_and_spells_each_atom() {
     assert_eq!(carrier, curios_algebra::Carrier::Integer);
 }
 
-// Two truth values conversion holds one atom agree at every value their symbols take, which is what makes the reading a definitional equation rather than a guess: over a grid of comparisons a truncated difference stands in — bare on either side, floored, against a literal, against a bounded remainder, and at `Int` across a side that may be negative — every pair `same_atom` holds one is held to the carriers' values, and so is every verdict the view decides by its constant alone. The move across the comparison is what puts two spellings in one class, and an inexact one is a false equation congruence carries to `False`. Mutation checks: dropping the `positive` guard from `LinearViews::moved`'s `(AtMost, false)` arm fails this at `x <= y` against `0 <= y - x`, which part at `x = 1, y = 0`; and dropping its `natural_valued` test fails it at `x <= y` against `-1 < Nat/to_int(y - x)`, which part at `x = 1, y = 0`.
+// Two truth values conversion holds one atom agree at every value their symbols take, which is what makes the reading a definitional equation rather than a guess: over a grid of comparisons a truncated difference stands in — bare on either side, floored, against a literal, against a bounded remainder, and at `Int` across a side that may be negative — every pair `same_atom` holds one is held to the carriers' values, and so is every verdict the view decides by its constant alone. The move across the comparison is what puts two spellings in one class, and an inexact one is a false equation congruence carries to `False`. Mutation checks: dropping the `positive` guard from `LinearViews::moved`'s `(AtMost, false)` arm fails this at `x <= y` against `0 <= y - x`, which part at `x = 1, y = 0`; and dropping its `natural_valued` test fails it at `x <= y` against `-1 < Int/of_nat(y - x)`, which part at `x = 1, y = 0`.
 #[test]
 fn two_truth_values_conversion_holds_one_agree_at_every_valuation() {
     let (x, y, i) = (sym(0, "x"), sym(1, "y"), sym(2, "i"));
@@ -189,18 +189,18 @@ fn two_truth_values_conversion_holds_one_agree_at_every_valuation() {
         ("x % 4 - y", sub(remainder, y.clone())),
     ];
     let integer = [
-        ("Nat/to_int(x)", image(&x)),
-        ("Nat/to_int(y)", image(&y)),
+        ("Int/of_nat(x)", image(&x)),
+        ("Int/of_nat(y)", image(&y)),
         ("i", i.clone()),
         ("+0", int(0)),
         ("+2", int(2)),
         ("-1", int(-1)),
-        ("Nat/to_int(y) + i", int_sum(&image(&y), &i)),
-        ("Nat/to_int(y) + +2", int_sum(&image(&y), &int(2))),
-        ("Nat/to_int(x - y)", image(&sub(x.clone(), y.clone()))),
-        ("Nat/to_int(y - x)", image(&sub(y.clone(), x.clone()))),
+        ("Int/of_nat(y) + i", int_sum(&image(&y), &i)),
+        ("Int/of_nat(y) + +2", int_sum(&image(&y), &int(2))),
+        ("Int/of_nat(x - y)", image(&sub(x.clone(), y.clone()))),
+        ("Int/of_nat(y - x)", image(&sub(y.clone(), x.clone()))),
         (
-            "Nat/to_int(x - y) + +1",
+            "Int/of_nat(x - y) + +1",
             int_sum(&image(&sub(x.clone(), y.clone())), &int(1)),
         ),
     ];

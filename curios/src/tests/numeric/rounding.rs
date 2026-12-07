@@ -109,7 +109,7 @@ fn every_direction_executes_as_the_model_rounds() {
         use /std/{Nat, Int, Flt, Bytes, List, Io, Try, Proc}
         use /std/Flt/{Rounding, rounded}
         let entry() -> /std/Io({}) =>
-            let one = Nat/to_flt(List/length(Proc/args()!) + 3) / +3.0;
+            let one = Flt/of_nat(List/length(Proc/args()!) + 3) / +3.0;
             let zero = List/length(Proc/args()!);
             let operands = List/map([
                 ${operands},
@@ -129,7 +129,7 @@ fn every_direction_executes_as_the_model_rounds() {
                 let unary = List/concat_map(operands, (a) => [rounded/sqrt(r, a), rounded/to_integral(r, a)]);
                 let conversions = List/concat_map(naturals, (n) => [
                     rounded/of_nat(r, n),
-                    rounded/of_int(r, Int/sub(+0, Nat/to_int(n))),
+                    rounded/of_int(r, Int/sub(+0, Int/of_nat(n))),
                 ]);
                 [..pairs, ..unary, ..conversions];
             let results = List/concat_map([
@@ -420,8 +420,8 @@ fn every_exception_is_raised_as_ieee_defines_it() {
         use /std/{Nat, Int, Flt, Bytes, Byte, List, Io, Bool, Try, Proc}
         use /std/Flt/{Rounding, Exceptions, signals}
         let entry() -> /std/Io({}) =>
-            let one = Nat/to_flt(List/length(Proc/args()!) + 3) / +3.0;
-            let tick = Nat/to_byte((List/length(Proc/args()!) + 1) % 256);
+            let one = Flt/of_nat(List/length(Proc/args()!) + 3) / +3.0;
+            let tick = Byte/of_nat((List/length(Proc/args()!) + 1) % 256);
             let signaling = Flt/of_le_bytes(0x[tick, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x7F]);
             let operands = [..List/map([
                 ${operands},
@@ -429,7 +429,7 @@ fn every_exception_is_raised_as_ieee_defines_it() {
             let scalings: List(Int) = [${scalings}];
             let flag(set: Bool, weight: Nat) -> Nat => match set | true => weight | false => 0 end;
             let code(e: Exceptions) -> Byte =>
-                Nat/to_byte((flag(e.invalid, 16) + flag(e.division_by_zero, 8) + flag(e.overflow, 4)
+                Byte/of_nat((flag(e.invalid, 16) + flag(e.division_by_zero, 8) + flag(e.overflow, 4)
                     + flag(e.underflow, 2) + flag(e.inexact, 1)) % 256);
             let addends(a: Flt, b: Flt) -> List(Flt) => [+0.0, +1.0, +1.0e-300, Flt/neg(a * b)];
             let direction(r: Rounding) -> List(Exceptions) =>

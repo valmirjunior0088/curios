@@ -98,7 +98,7 @@ fn int_bitwise_ops_execute() {
                 | success(ended()) => 0x[]
                 | failure(_) => 0x[]
                 end;
-            let x = Nat/to_int(Byte/to_nat(Option/unwrap_or(Bytes/try_get(bytes, 0), 0)));
+            let x = Int/of_nat(Byte/to_nat(Option/unwrap_or(Bytes/try_get(bytes, 0), 0)));
             let neg = Int/sub(+0, x);
             let r = Str/flatten([
                 Int/to_str(Int/and(x, +15)), ",",

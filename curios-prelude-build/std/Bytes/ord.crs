@@ -47,7 +47,7 @@ let eq(a: Bytes, b: Bytes, h: Eq()(ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
                     Byte/to_nat(x),
                     Byte/to_nat(y),
                     Ordering/then/first(heads, ord(t, r), h));
-            let head: Eq()(x, y) = Eq/cong((n) => Nat/to_byte(n % 256), values);
+            let head: Eq()(x, y) = Eq/cong((n) => Byte/of_nat(n % 256), values);
             let refl() = head;
             let refl() = eq(t, r, Ordering/then/second(heads, ord(t, r), h));
             Eq/refl()

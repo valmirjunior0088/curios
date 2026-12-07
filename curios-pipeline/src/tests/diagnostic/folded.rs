@@ -86,16 +86,16 @@ fn an_intrinsic_keeps_the_proof_its_reader_cannot_prove_again() {
         use /std/{Nat, Byte, Bool, Eq, Io}
 
         pub let narrow(n: Nat, @ok: Bool/Holds(n < 256)) -> Byte =>
-            Nat/to_byte(n);
+            Byte/of_nat(n);
 
-        pub let claim(g: (Nat) -> Nat, h: (m: Nat) -> Bool/Holds(g(m) < 256), m: Nat) -> Eq()(narrow(g(m), @h(m)), Nat/to_byte(7)) =>
+        pub let claim(g: (Nat) -> Nat, h: (m: Nat) -> Bool/Holds(g(m) < 256), m: Nat) -> Eq()(narrow(g(m), @h(m)), Byte/of_nat(7)) =>
             Eq/refl();
 
         Io/pure(())
     "#,
     );
     assert!(
-        narrowed.contains("expected: `Eq(@Byte)(Nat/to_byte(g(m), @h(m)), 0x07)`"),
+        narrowed.contains("expected: `Eq(@Byte)(Byte/of_nat(g(m), @h(m)), 0x07)`"),
         "unexpected report: {narrowed}"
     );
 }
@@ -122,14 +122,14 @@ fn an_intrinsic_leaves_out_the_proof_its_reader_proves_again() {
         r#"
         use /std/{Nat, Byte, Bool, Eq, Io}
 
-        pub let claim(n: Nat, @small: Bool/Holds(n < 256)) -> Eq()(Nat/to_byte(n), Nat/to_byte(7)) =>
+        pub let claim(n: Nat, @small: Bool/Holds(n < 256)) -> Eq()(Byte/of_nat(n), Byte/of_nat(7)) =>
             Eq/refl();
 
         Io/pure(())
     "#,
     );
     assert!(
-        narrowed.contains("expected: `Eq(@Byte)(Nat/to_byte(n), 0x07)`"),
+        narrowed.contains("expected: `Eq(@Byte)(Byte/of_nat(n), 0x07)`"),
         "unexpected report: {narrowed}"
     );
 }
@@ -177,11 +177,11 @@ fn every_intrinsic_holding_a_proof_reads_back_with_it() {
         // The remainder widened, which `%` at `Int` is.
         (
             "g: (Nat) -> Int, h: (m: Nat) -> Bool/Holds(g(m) != +0), n: Int, m: Nat, z: Int".to_string(),
-            "Nat/to_int(Int/rem(n, g(m), @h(m)))",
+            "Int/of_nat(Int/rem(n, g(m), @h(m)))",
         ),
         (
             "g: (Nat) -> Nat, h: (m: Nat) -> Bool/Holds(g(m) < 256), m: Nat, z: Byte".to_string(),
-            "Nat/to_byte(g(m), @h(m))",
+            "Byte/of_nat(g(m), @h(m))",
         ),
         (
             "g: (Nat) -> Int, h: (m: Nat) -> Bool/Holds(+0 <= g(m)), m: Nat, z: Nat".to_string(),

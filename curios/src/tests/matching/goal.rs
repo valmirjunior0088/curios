@@ -139,7 +139,7 @@ fn a_match_over_an_expression_refuses_an_arm_whose_goal_fails() {
 #[test]
 fn a_case_split_whose_goal_holds_a_proof_about_its_scrutinee_needs_no_convoy() {
     let source = r#"
-        use /std/{Nat, Bytes, List, Eq}
+        use /std/{Nat, Bytes, List, Eq, Byte}
         use /std/Bool/{Holds}
         let at_bytes(a : Bytes, i : Nat, q : Holds(i < Bytes/length(a)))
             -> Eq()(Bytes/get(a, i, @q), Bytes/get(a, i, @q)) =>
@@ -147,7 +147,7 @@ fn a_case_split_whose_goal_holds_a_proof_about_its_scrutinee_needs_no_convoy() {
         let at_list(@T : Type, xs : List(T), i : Nat, q : Holds(i < List/length(xs)))
             -> Eq()(List/get(@T, xs, i, @q), List/get(@T, xs, i, @q)) =>
             match xs | [] => Eq/refl() | [_, .._] => Eq/refl() end;
-        let byte_of(n : Nat, q : Holds(n < 256)) -> Eq()(Nat/to_byte(n, @q), Nat/to_byte(n, @q)) =>
+        let byte_of(n : Nat, q : Holds(n < 256)) -> Eq()(Byte/of_nat(n, @q), Byte/of_nat(n, @q)) =>
             match n | 0 => Eq/refl() | p + 1 => Eq/refl() end;
         /std/print("ok")
         "#;

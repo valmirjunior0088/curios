@@ -122,7 +122,7 @@ impl Global {
 
 /// Who an inserted metavariable's call site was applying — the identity a report names, rather than the text it renders to.
 ///
-/// **Three facts, three variants.** Written into one `String` slot — a function's flattened path, a witness's, an operator's bare symbol — they would be told apart on the error path by trying `InfixOp::from_symbol` and scanning every registered witness for a matching *rendered* name: behavior recovered from spelling, which this module exists to prevent. And a callee captured as text would never meet the shorten map or the import spellings, so a report could name `/sys/Nat/to_byte` — a path no program is permitted to write.
+/// **Three facts, three variants.** Written into one `String` slot — a function's flattened path, a witness's, an operator's bare symbol — they would be told apart on the error path by trying `InfixOp::from_symbol` and scanning every registered witness for a matching *rendered* name: behavior recovered from spelling, which this module exists to prevent. And a callee captured as text would never meet the shorten map or the import spellings, so a report could name `/sys/Byte/of_nat` — a path no program is permitted to write.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub enum CalleeId {

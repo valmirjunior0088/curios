@@ -27,7 +27,7 @@ pub let try_get(b: Bytes, i: Nat) -> Option(Byte) =>
 pub let of_nat(n: Nat) -> Bytes =>
     match n == 0
     | true => 0x[]
-    | false => 0x[Nat/to_byte(n % 256), ..of_nat(n / 256)]
+    | false => 0x[Byte/of_nat(n % 256), ..of_nat(n / 256)]
     end;
 
 -- A cons has no length of zero: the comparison that decides the two lengths refutes the equation.
@@ -55,7 +55,7 @@ pub let to_nat_inj(
         | 0x[] => match no_cons(h, t, Eq/sym(same)) end
         | 0x[k, ..p] =>
             let tails: Eq()(to_nat(t), to_nat(p)) = Eq/cong((n: Nat) => n / 256, e);
-            let heads: Eq()(h, k) = Eq/cong((n: Nat) => Nat/to_byte(n % 256), e);
+            let heads: Eq()(h, k) = Eq/cong((n: Nat) => Byte/of_nat(n % 256), e);
             let lens: Eq()(length(t), length(p)) = Eq/cong((n: Nat) => n - 1, same);
             let rest: Eq()(t, p) = to_nat_inj(t, p, lens, tails);
             Eq/trans(
@@ -127,7 +127,7 @@ let encodes_zero_alone(d: Nat, e: Eq()(of_nat(0), of_nat(d))) -> Eq()(0, d) =>
     match d
     | 0 => Eq/refl()
     | dp + 1 =>
-        match no_empty(Nat/to_byte((dp + 1) % 256), of_nat((dp + 1) / 256), e)
+        match no_empty(Byte/of_nat((dp + 1) % 256), of_nat((dp + 1) / 256), e)
         end
     end;
 

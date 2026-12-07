@@ -1,4 +1,4 @@
-use /std/{Nat, Flt, Bool, Char, Str, Option, Parse, Toml}
+use /std/{Nat, Int, Flt, Bool, Char, Str, Option, Parse, Toml}
 
 let dec_digit(c: Char) -> Option(Nat) =>
     match Nat/in_range(c.code, '0', '9')
@@ -119,9 +119,9 @@ pub let int_value() -> Parse(Str, Toml) =>
     let mag = int_magnitude(signed)!;
     -- `magnitude` already refused past `2⁶³`, the most negative integer's magnitude and one past the most positive's.
     match
-    | negative => Parse/pure(Toml/int(+0 - Nat/to_int(mag)))
+    | negative => Parse/pure(Toml/int(+0 - Int/of_nat(mag)))
     | mag == magnitude_limit => Parse/fail("integer out of range")
-    | _ => Parse/pure(Toml/int(Nat/to_int(mag)))
+    | _ => Parse/pure(Toml/int(Int/of_nat(mag)))
     end;
 
 let flt_digits_stop(
@@ -245,10 +245,10 @@ pub let flt_number() -> Parse(Str, Toml) =>
         | true =>
             let exponent =
                 match eneg
-                | true => +0 - Nat/to_int(emag)
-                | false => Nat/to_int(emag)
+                | true => +0 - Int/of_nat(emag)
+                | false => Int/of_nat(emag)
                 end;
-            let scale = exponent - Nat/to_int(down2);
+            let scale = exponent - Int/of_nat(down2);
             Parse/pure(Toml/flt(Flt/of_decimal(negative, sig2, scale, count2)))
         | false => Parse/fail("expected float")
         end

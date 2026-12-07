@@ -162,14 +162,14 @@ let backward(s: Behind) -> Date =>
 -- The days from 1970-01-01 to the first of January of `y`: Hinnant's `days_from_civil` at the first of January, over floored division, which `Int`'s is by a positive divisor.
 let first_of_january(y: Int) -> Int =>
     let yoe = Int/rem(y - 1, 400);
-    (y - 1) / 400 * 146097 + Nat/to_int(yoe * 365 + yoe / 4 - yoe / 100 + 306) - 719468;
+    (y - 1) / 400 * 146097 + Int/of_nat(yoe * 365 + yoe / 4 - yoe / 100 + 306) - 719468;
 
 -- The year Hinnant's `civil_from_days` gives the day `n` since 1970-01-01: exact, and read only as where `of_days` starts, since nothing proves it.
 let year_of(n: Int) -> Int =>
     let doe = Int/rem(n + 719468, 146097);
     let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let y = Nat/to_int(yoe) + (n + 719468) / 146097 * 400;
+    let y = Int/of_nat(yoe) + (n + 719468) / 146097 * 400;
     match (5 * doy + 2) / 153 < 10 | true => y | false => y + 1 end;
 
 -- Hinnant's algorithm gives the year, and is read only as where to start: the days from that year's first of January are walked forward a year at a time while a year fits, or back while they are below zero, and then through the months. The guards are the proof — the first year whose length exceeds the days left and the first month whose length does — so nothing is clipped or invented, and since the year is exact no year is walked.
@@ -189,7 +189,7 @@ pub let to_days(d: Date) -> Int =>
     let yoe = Int/rem(y, 400);
     let shifted = match m > 2 | true => m - 3 | false => m + 9 end;
     let doy = (153 * shifted + 2) / 5 + d.day - 1;
-    y / 400 * 146097 + Nat/to_int(yoe * 365 + yoe / 4 - yoe / 100 + doy) - 719468;
+    y / 400 * 146097 + Int/of_nat(yoe * 365 + yoe / 4 - yoe / 100 + doy) - 719468;
 
 --- The date `n` days after `d`, or before it where `n` is below zero.
 pub let add_days(d: Date, n: Int) -> Date =>

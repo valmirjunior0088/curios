@@ -1,4 +1,4 @@
-use /std/{Nat, Bytes, Eq, Ordering, prove}
+use /std/{Nat, Byte, Bytes, Eq, Ordering, prove}
 use /std/ops/{Ord}
 use /std/Bool/{True, False, Holds}
 
@@ -21,7 +21,7 @@ let top_below(n: Nat) -> Holds(top(n) < 16) =>
 -- The first byte of a number of rank `l` and top `t`, behind a `0xFF` for every seven of its rank past six.
 let first(l: Nat, t: Nat, @fits: Holds(t < 16)) -> Bytes =>
     match l < 7
-    | true => 0x[Nat/to_byte(0x80 + 16 * l + t)]
+    | true => 0x[Byte/of_nat(0x80 + 16 * l + t)]
     | false => 0x[0xFF, ..first(l - 7, t)]
     end;
 
@@ -29,14 +29,14 @@ let first(l: Nat, t: Nat, @fits: Holds(t < 16)) -> Bytes =>
 let rest(n: Nat) -> Bytes =>
     match n < 16
     | true => 0x[]
-    | false => 0x[..rest(n / 256), Nat/to_byte(n % 256)]
+    | false => 0x[..rest(n / 256), Byte/of_nat(n % 256)]
     end;
 
 -- The encoding in one walk: the rank counted on the way down, the first byte written where the top is left, and the bytes appended on the way back.
 let from(n: Nat, l: Nat) -> Bytes =>
     match n < 16
     | true => first(l, n)
-    | false => 0x[..from(n / 256, l + 1), Nat/to_byte(n % 256)]
+    | false => 0x[..from(n / 256, l + 1), Byte/of_nat(n % 256)]
     end;
 
 --- A natural's encoding, in the order of the numbers: a smaller number's is before a larger one's as `Bytes/ord` reads them, and no number's begins another's.
@@ -62,7 +62,7 @@ let from_count(
                 | true => Eq/refl()
                 | false =>
                     Eq/cong(
-                        (z: Bytes) => 0x[..z, Nat/to_byte(m % 256)],
+                        (z: Bytes) => 0x[..z, Byte/of_nat(m % 256)],
                         ih(m / 256, prove())(l + 1))
                 end,
         n)(
@@ -146,14 +146,14 @@ let first_ranks(
                     match lb < 7
                     | true =>
                         Bytes/ord/below/of_heads(
-                            Nat/to_byte(0x80 + 16 * l + ta),
-                            Nat/to_byte(0x80 + 16 * lb + tb),
+                            Byte/of_nat(0x80 + 16 * l + ta),
+                            Byte/of_nat(0x80 + 16 * lb + tb),
                             s,
                             u,
                             prove())
                     | false =>
                         Bytes/ord/below/of_heads(
-                            Nat/to_byte(0x80 + 16 * l + ta),
+                            Byte/of_nat(0x80 + 16 * l + ta),
                             0xFF,
                             s,
                             0x[..first(lb - 7, tb), ..u],
@@ -193,8 +193,8 @@ let first_tops(
                     match lb < 7
                     | true =>
                         Bytes/ord/below/of_heads(
-                            Nat/to_byte(0x80 + 16 * l + ta),
-                            Nat/to_byte(0x80 + 16 * lb + tb),
+                            Byte/of_nat(0x80 + 16 * l + ta),
+                            Byte/of_nat(0x80 + 16 * lb + tb),
                             s,
                             u,
                             prove())
@@ -306,24 +306,24 @@ let tails(
                         Bytes/ord/below/onto(
                             rest(m / 256),
                             rest(b / 256),
-                            0x[Nat/to_byte(m % 256)],
-                            0x[Nat/to_byte(b % 256)],
+                            0x[Byte/of_nat(m % 256)],
+                            0x[Byte/of_nat(b % 256)],
                             ih(m / 256, prove())(b / 256, True/qed(), prove(), tops))
                     | _ =>
                         Eq/subst(
                             (q: Nat) =>
                                 Holds(
                                     Bytes/ord/below(
-                                        0x[..rest(m / 256), Nat/to_byte(m % 256)],
-                                        0x[..rest(q), Nat/to_byte(b % 256)])),
+                                        0x[..rest(m / 256), Byte/of_nat(m % 256)],
+                                        0x[..rest(q), Byte/of_nat(b % 256)])),
                             Nat/le/antisym(m / 256, b / 256, prove(), prove()),
                             Bytes/ord/below/past(
                                 rest(m / 256),
-                                0x[Nat/to_byte(m % 256)],
-                                0x[Nat/to_byte(b % 256)],
+                                0x[Byte/of_nat(m % 256)],
+                                0x[Byte/of_nat(b % 256)],
                                 Bytes/ord/below/of_heads(
-                                    Nat/to_byte(m % 256),
-                                    Nat/to_byte(b % 256),
+                                    Byte/of_nat(m % 256),
+                                    Byte/of_nat(b % 256),
                                     0x[],
                                     0x[],
                                     prove())))
@@ -418,7 +418,7 @@ pub let leads(n: Nat) -> Holds(Bytes/ord/below(0x[0x7F], hash(n))) =>
         | true =>
             Bytes/ord/below/of_heads(
                 0x7F,
-                Nat/to_byte(0x80 + 16 * rank(n) + top(n)),
+                Byte/of_nat(0x80 + 16 * rank(n) + top(n)),
                 0x[],
                 rest(n),
                 prove())

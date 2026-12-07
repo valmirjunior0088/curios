@@ -129,7 +129,7 @@ test an_integer_encodes_as_its_natural_or_as_a_complement =>
             Hash/hash(+0),
             Hash/hash(+15),
             Hash/hash(+1048576),
-            Hash/hash(Nat/to_int(4096)),
+            Hash/hash(Int/of_nat(4096)),
             Hash/hash(-1),
             Hash/hash(-16),
             Hash/hash(-17),
@@ -154,7 +154,7 @@ test integer_keys_enumerate_in_number_order =>
             edge(6),
             edge(13),
             edge(14)];
-    let keys: List(Int) = List/concat_map(naturals, (n) => [Nat/to_int(n), -1 - Nat/to_int(n)]);
+    let keys: List(Int) = List/concat_map(naturals, (n) => [Int/of_nat(n), -1 - Int/of_nat(n)]);
     Test/equal(Set/to_list(Set/of_list(keys)), List/sort(keys));
 
 -- A smaller integer's encoding is before a larger one's, by the law beside the code.

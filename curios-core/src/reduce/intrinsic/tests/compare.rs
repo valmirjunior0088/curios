@@ -88,7 +88,7 @@ fn nat_decides_a_bound_met_exactly_as_non_strict() {
     assert_eq!(mirrored, Comparison::Ge, "`6 >= x % 7` for every `x`");
 }
 
-// Soundness gate: the conversions preserve the number. `Nat/to_int` folds every literal — ℕ embeds in ℤ, both unbounded here — and `Int/to_nat` folds a non-negative to the same value and leaves a negative stuck like a zero divisor, never wrapping bits.
+// Soundness gate: the conversions preserve the number. `Int/of_nat` folds every literal — ℕ embeds in ℤ, both unbounded here — and `Int/to_nat` folds a non-negative to the same value and leaves a negative stuck like a zero divisor, never wrapping bits.
 #[test]
 fn conversion_folds_preserve_the_number() {
     for n in [
@@ -106,7 +106,7 @@ fn conversion_folds_preserve_the_number() {
         assert_eq!(
             reduced,
             Subterm::Intrinsic(Intrinsic::Int(Integer::from(n))),
-            "Nat/to_int changed the number on {n}",
+            "Int/of_nat changed the number on {n}",
         );
     }
     for i in [0i64, 1, 0x3FFF_FFFF, 0x7FFF_FFFF, 0x1_0000_0000] {
@@ -479,25 +479,25 @@ fn the_order_int_decides_is_transitive() {
         ("i", i.clone()),
         ("i - 1", plus(&i, integer(-1))),
         ("i + 1", plus(&i, integer(1))),
-        ("Nat/to_int(n)", widened(n.clone())),
-        ("Nat/to_int(n) + 1", plus(&widened(n.clone()), integer(1))),
+        ("Int/of_nat(n)", widened(n.clone())),
+        ("Int/of_nat(n) + 1", plus(&widened(n.clone()), integer(1))),
         (
-            "Nat/to_int(n) + Nat/to_int(m)",
+            "Int/of_nat(n) + Int/of_nat(m)",
             plus(&widened(n.clone()), widened(m)),
         ),
-        ("i + Nat/to_int(n)", plus(&i, widened(n.clone()))),
+        ("i + Int/of_nat(n)", plus(&i, widened(n.clone()))),
         (
-            "i + Nat/to_int(n) + 1",
+            "i + Int/of_nat(n) + 1",
             plus(&plus(&i, widened(n.clone())), integer(1)),
         ),
-        ("Nat/to_int(n % 8)", widened(low.clone())),
-        ("Nat/to_int(n % 8) + 1", plus(&widened(low), integer(1))),
+        ("Int/of_nat(n % 8)", widened(low.clone())),
+        ("Int/of_nat(n % 8) + 1", plus(&widened(low), integer(1))),
         (
-            "Int/min(i, Nat/to_int(n))",
+            "Int/min(i, Int/of_nat(n))",
             Term::intrinsic(Intrinsic::IntMin(i.clone(), widened(n.clone()))),
         ),
         (
-            "Int/max(i, Nat/to_int(n))",
+            "Int/max(i, Int/of_nat(n))",
             Term::intrinsic(Intrinsic::IntMax(i.clone(), widened(n.clone()))),
         ),
         (
@@ -505,9 +505,9 @@ fn the_order_int_decides_is_transitive() {
             Term::intrinsic(Intrinsic::IntMax(i.clone(), integer(7))),
         ),
         ("+1", integer(1)),
-        ("Nat/to_int(Nat/shl(1, n))", widened(power.clone())),
+        ("Int/of_nat(Nat/shl(1, n))", widened(power.clone())),
         (
-            "Nat/to_int(Nat/shl(1, n)) + 7",
+            "Int/of_nat(Nat/shl(1, n)) + 7",
             plus(&widened(power), integer(7)),
         ),
     ];

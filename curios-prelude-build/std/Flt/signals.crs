@@ -119,7 +119,7 @@ pub let sqrt(r: Rounding, a: Flt) -> Exceptions =>
 
 --- What `rounded/of_nat(r, n)` raises: what rounding `n` does.
 pub let of_nat(r: Rounding, n: Nat) -> Exceptions =>
-    from_exact(r, Dyadic/of_int(Nat/to_int(n)), false, rounded/of_nat(r, n));
+    from_exact(r, Dyadic/of_int(Int/of_nat(n)), false, rounded/of_nat(r, n));
 
 --- What `rounded/of_int(r, n)` raises: what rounding `n` does.
 pub let of_int(r: Rounding, n: Int) -> Exceptions =>

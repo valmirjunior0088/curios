@@ -11,7 +11,7 @@ let encode_num(n: Json/Number) -> Str =>
     let magnitude = Int/abs(n.mantissa);
     let digits = Nat/to_str(magnitude);
     let k = Str/length(digits);
-    let point = n.exponent + Nat/to_int(k);
+    let point = n.exponent + Int/of_nat(k);
     -- The first `at` digits and the rest, the rest keeping its leading zeros.
     let split(at: Nat) -> {Str, Str} =>
         let scale = Nat/pow(10, k - at);
@@ -23,8 +23,8 @@ let encode_num(n: Json/Number) -> Str =>
         (Nat/to_str(magnitude / scale), rest);
     let laid =
         match
-        | Nat/to_int(k) <= point && point <= +21 =>
-            Str/concat(digits, Str/repeat("0", Int/to_nat(point - Nat/to_int(k))))
+        | Int/of_nat(k) <= point && point <= +21 =>
+            Str/concat(digits, Str/repeat("0", Int/to_nat(point - Int/of_nat(k))))
         | +0 < point && point <= +21 =>
             let (whole, fraction) = split(Int/to_nat(point));
             Str/flatten([whole, ".", fraction])

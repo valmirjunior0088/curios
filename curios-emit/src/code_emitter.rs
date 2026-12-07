@@ -2558,7 +2558,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 };
                 self.emit_flt_checked(dest, &op, &[&args[0]], vec![instr], false)
             }
-            // `Nat` and `Int` share one runtime form, so either conversion is the identity on the reference. `Int/to_nat` carries the evidence that its operand is not negative, and `Nat/to_int` needs none.
+            // `Nat` and `Int` share one runtime form, so either conversion is the identity on the reference. `Int/to_nat` carries the evidence that its operand is not negative, and `Int/of_nat` needs none.
             curios_cps::Intrinsic::NatToInt | curios_cps::Intrinsic::IntToNat => {
                 self.emit_instrs(self.context.load_value_instrs(&args[0], LoadAs::Null));
                 self.emit_store(dest, &op.result_repr());

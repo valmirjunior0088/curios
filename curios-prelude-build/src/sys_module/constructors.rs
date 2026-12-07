@@ -177,7 +177,7 @@ pub fn pub_fn_marked(
 
 /// A function that is one intrinsic node over its own parameters, typed by what core's table says of that node. One of no parameters is a function still, called `f()`: an operation that performs something is called to be performed, however little it is handed.
 ///
-/// **An entry states what is its own, and nothing the table gives.** Its label, the names its parameters take and the node are the roster's, and which node a name builds is a decision: `gt` is `lt` mirrored, and `Nat/to_flt` rounds ties to even. Each parameter's type and plicity, every bound and the result are `Intrinsic::signature`'s, read by [`projection`], so an entry cannot state a type the table does not.
+/// **An entry states what is its own, and nothing the table gives.** Its label, the names its parameters take and the node are the roster's, and which node a name builds is a decision: `gt` is `lt` mirrored, and `Flt/of_nat` rounds ties to even. Each parameter's type and plicity, every bound and the result are `Intrinsic::signature`'s, read by [`projection`], so an entry cannot state a type the table does not.
 ///
 /// A proof parameter is an operand like any other, which is what carries its bound into Core: the node holds the proof, and the certifier re-checks it against the same row this declaration's type was read from.
 pub fn operation(label: &str, params: &[&str], syntax: &SyntaxRegistry, node: Intrinsic) -> Decl {

@@ -447,11 +447,11 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(x + y + 2 <= y + x + 3, true)",
             "Eq()(2 * x + y == y + x + x, true)",
             "Eq()(i + j - i < j + 1, true)",
-            "Eq()(Nat/to_int(m) + i <= i + Nat/to_int(m), true)",
+            "Eq()(Int/of_nat(m) + i <= i + Int/of_nat(m), true)",
             // Every monomial of one sign over non-negative atoms, and a constant that does not oppose it: a sum of naturals is at least its constant.
             "Eq()(0 < x + y + 1, true)",
             "Eq()(x < 0, false)",
-            "Eq()(Nat/to_int(m) + 1 > +0, true)",
+            "Eq()(Int/of_nat(m) + 1 > +0, true)",
             // A side bounded by a literal, and a side through an operand it never exceeds.
             "Eq()(x % 7 < 7, true)",
             "Eq()(x - y <= x, true)",
@@ -467,7 +467,7 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(x != 0, 1 <= x)",
             "Eq()(x + y == 0, x + y <= 0)",
             "Eq()(x * y != 0, 0 < x * y)",
-            "Eq()(Nat/to_int(m) != +0, +0 < Nat/to_int(m))",
+            "Eq()(Int/of_nat(m) != +0, +0 < Int/of_nat(m))",
             // A bare truncated difference as one whole side is read across by the adjunction where that is exact: at most another side, below as the greater side, against the literal zero as the order of its operands, and at any relation across a side at least one — on either side, and through the embedding across a widened natural.
             "Eq()(x - y <= m, x <= y + m)",
             "Eq()(m < x - y, y + m < x)",
@@ -479,8 +479,8 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(x - y == m + 1, x == y + m + 1)",
             "Eq()(x - y != m + 1, x != y + m + 1)",
             "Eq()(x - y <= Nat/and(x, y) - m, x <= y + (Nat/and(x, y) - m))",
-            "Eq()(Nat/to_int(x - y) <= Nat/to_int(m), Nat/to_int(x) <= Nat/to_int(y) + Nat/to_int(m))",
-            "Eq()(Nat/to_int(x - y) <= +3, Nat/to_int(x) <= Nat/to_int(y) + +3)",
+            "Eq()(Int/of_nat(x - y) <= Int/of_nat(m), Int/of_nat(x) <= Int/of_nat(y) + Int/of_nat(m))",
+            "Eq()(Int/of_nat(x - y) <= +3, Int/of_nat(x) <= Int/of_nat(y) + +3)",
         ],
         refused: &[
             // Controls, and none is a law: an atom of each sign is left (`x = 0, y = 0`, `i = 0, j = 0`); a natural atom with nothing above it may be zero; an `Int` atom may be negative; an operand an `x - y` falls short of only where `y` is positive; constants the gcd divides.
@@ -501,7 +501,7 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(x - y < m, x < y + m)",
             "Eq()(x - y == m, x == y + m)",
             "Eq()((x - y) + 1 <= m, x + 1 <= y + m)",
-            "Eq()(Nat/to_int(x - y) <= i, Nat/to_int(x) <= Nat/to_int(y) + i)",
+            "Eq()(Int/of_nat(x - y) <= i, Int/of_nat(x) <= Int/of_nat(y) + i)",
         ],
     },
     Carrier {
@@ -581,15 +581,15 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(256 >= Byte/to_nat(b) + 1, true)",
             // And against the floor under a symbol, where nothing but the bound decides: a byte's value has no operand it never exceeds.
             "Eq()(Byte/to_nat(b) <= q + 255, true)",
-            "Eq()(Nat/to_byte(Byte/to_nat(b)), b)",
+            "Eq()(Byte/of_nat(Byte/to_nat(b)), b)",
             // Euclid's seam, which is what `Key(Nat)`'s recombination rests on: a residual carried in a `Byte` divides out of a scaled symbol, and the remainder twin recovers it.
             "Eq()((256 * q + Byte/to_nat(b)) / 256, q)",
             "Eq()((256 * q + Byte/to_nat(b)) % 256, Byte/to_nat(b))",
             // The control for the pair below: the same split over a bound the oracle reads off the term directly.
             "Eq()((16 * q + Nat/and(x, 15)) / 16, q)",
-            // The transparency pair. `Nat/to_byte` states `nat < 256`, so the constructor is invertible and `Byte/to_nat` reduces back through it — which is what lets the second row hold: it is the control above with the operand sent through `Byte` and back, the arithmetic identical and the round trip erasing nothing the oracle could read.
-            "Eq()(Byte/to_nat(Nat/to_byte(Nat/and(x, 255))), Nat/and(x, 255))",
-            "Eq()((16 * q + Byte/to_nat(Nat/to_byte(Nat/and(x, 15)))) / 16, q)",
+            // The transparency pair. `Byte/of_nat` states `nat < 256`, so the constructor is invertible and `Byte/to_nat` reduces back through it — which is what lets the second row hold: it is the control above with the operand sent through `Byte` and back, the arithmetic identical and the round trip erasing nothing the oracle could read.
+            "Eq()(Byte/to_nat(Byte/of_nat(Nat/and(x, 255))), Nat/and(x, 255))",
+            "Eq()((16 * q + Byte/to_nat(Byte/of_nat(Nat/and(x, 15)))) / 16, q)",
         ],
         refused: &[
             // The control for the carrier's bound, and not a law: one below it fails at the byte `255`.
@@ -650,44 +650,44 @@ const CARRIERS: &[Carrier] = &[
     },
     Carrier {
         name: "Int against Nat",
-        binders: "m: Nat, n: Nat, i: Int, p: Int/NonNeg(Nat/to_int(n)), q: Int/NonNeg(i), r: Int/NonNeg(Nat/to_int(m) + Nat/to_int(n)), s: Int/NonNeg(+2 * ((Nat/to_int(m) + +1) * (Nat/to_int(n) + +1)))",
+        binders: "m: Nat, n: Nat, i: Int, p: Int/NonNeg(Int/of_nat(n)), q: Int/NonNeg(i), r: Int/NonNeg(Int/of_nat(m) + Int/of_nat(n)), s: Int/NonNeg(+2 * ((Int/of_nat(m) + +1) * (Int/of_nat(n) + +1)))",
         held: &[
             // The transparency pair, as `Byte against Nat` states its own: `Int/to_nat` states `0 <= int`, so each conversion reduces back through the other, and a widened natural narrows back whatever proof it was handed.
-            "Eq()(Int/to_nat(Nat/to_int(n), @p), n)",
-            "Eq()(Nat/to_int(Int/to_nat(i, @q)), i)",
-            // `Nat/to_int` is an ordered-semiring embedding: it goes through a sum, a product and a floor, a non-negative combination of widened naturals narrows back to its preimage, and comparing two such combinations is comparing their preimages — which is what makes a widened natural's floor the one `Nat` already has.
-            "Eq()(Nat/to_int(m + n), Nat/to_int(m) + Nat/to_int(n))",
-            "Eq()(Nat/to_int(m * n), Nat/to_int(m) * Nat/to_int(n))",
-            "Eq()(Nat/to_int(m + 3), Nat/to_int(m) + 3)",
-            "Eq()(Int/to_nat(Nat/to_int(m) + Nat/to_int(n), @r), m + n)",
+            "Eq()(Int/to_nat(Int/of_nat(n), @p), n)",
+            "Eq()(Int/of_nat(Int/to_nat(i, @q)), i)",
+            // `Int/of_nat` is an ordered-semiring embedding: it goes through a sum, a product and a floor, a non-negative combination of widened naturals narrows back to its preimage, and comparing two such combinations is comparing their preimages — which is what makes a widened natural's floor the one `Nat` already has.
+            "Eq()(Int/of_nat(m + n), Int/of_nat(m) + Int/of_nat(n))",
+            "Eq()(Int/of_nat(m * n), Int/of_nat(m) * Int/of_nat(n))",
+            "Eq()(Int/of_nat(m + 3), Int/of_nat(m) + 3)",
+            "Eq()(Int/to_nat(Int/of_nat(m) + Int/of_nat(n), @r), m + n)",
             // And a literal over a product of two widened sums narrows to the natural the same product folds to, its floor with it: written as the fold writes one, where a literal left over the distributed sum would be that number under a spelling conversion does not hold to it.
-            "Eq()(Int/to_nat(+2 * ((Nat/to_int(m) + +1) * (Nat/to_int(n) + +1)), @s), 2 * ((m + 1) * (n + 1)))",
-            "Eq()(Int/to_nat(+2 * ((Nat/to_int(m) + +1) * (Nat/to_int(n) + +1)), @s), 2 * (m * n) + 2 * m + 2 * n + 2)",
-            "Eq()(Nat/to_int(n) >= +0, true)",
-            "Eq()(Nat/to_int(m) + Nat/to_int(n) + 1 > +0, true)",
-            "Eq()(Nat/to_int(m) <= Nat/to_int(m * n + m), true)",
+            "Eq()(Int/to_nat(+2 * ((Int/of_nat(m) + +1) * (Int/of_nat(n) + +1)), @s), 2 * ((m + 1) * (n + 1)))",
+            "Eq()(Int/to_nat(+2 * ((Int/of_nat(m) + +1) * (Int/of_nat(n) + +1)), @s), 2 * (m * n) + 2 * m + 2 * n + 2)",
+            "Eq()(Int/of_nat(n) >= +0, true)",
+            "Eq()(Int/of_nat(m) + Int/of_nat(n) + 1 > +0, true)",
+            "Eq()(Int/of_nat(m) <= Int/of_nat(m * n + m), true)",
             // And a stuck comparison of widened naturals is the `Nat` comparison of the same relation.
-            "Eq()(Nat/to_int(m) < Nat/to_int(n), m < n)",
-            "Eq()(Nat/to_int(m) == Nat/to_int(n), m == n)",
+            "Eq()(Int/of_nat(m) < Int/of_nat(n), m < n)",
+            "Eq()(Int/of_nat(m) == Int/of_nat(n), m == n)",
             // And across the `<`/`<=` seam, since the two are read through one linear view: ℕ → ℤ preserves and reflects order, and `a + 1 <= b` is `a < b` over ℤ.
-            "Eq()(Nat/to_int(m) + 1 <= Nat/to_int(n), m < n)",
-            "Eq()(Nat/to_int(m) < Nat/to_int(n) + 1, m <= n)",
+            "Eq()(Int/of_nat(m) + 1 <= Int/of_nat(n), m < n)",
+            "Eq()(Int/of_nat(m) < Int/of_nat(n) + 1, m <= n)",
             // The shift's exponent law, as on `Nat`: a count's sum splits, the embedding goes through a shift, and the signed power is `Nat`'s widened, so it is positive.
             "Eq()(Int/shl(i, n + m), Int/shl(Int/shl(i, n), m))",
             "Eq()(Int/shl(+1, n + m), Int/shl(+1, n) * Int/shl(+1, m))",
-            "Eq()(Nat/to_int(Nat/shl(m, n)), Int/shl(Nat/to_int(m), n))",
-            "Eq()(Int/shl(+1, n), Nat/to_int(Nat/shl(1, n)))",
+            "Eq()(Int/of_nat(Nat/shl(m, n)), Int/shl(Int/of_nat(m), n))",
+            "Eq()(Int/shl(+1, n), Int/of_nat(Nat/shl(1, n)))",
             "Eq()(+0 < Int/shl(+1, n), true)",
-            "Eq()(+0 <= Int/shl(Nat/to_int(m), n), true)",
+            "Eq()(+0 <= Int/shl(Int/of_nat(m), n), true)",
             // A right shift of a widened natural is the widened shift, a floor of a value at least zero being the natural's quotient.
-            "Eq()(Int/shr(Nat/to_int(m), 2), Nat/to_int(Nat/shr(m, 2)))",
-            "Eq()(Int/shr(Nat/to_int(m), n), Nat/to_int(Nat/shr(m, n)))",
+            "Eq()(Int/shr(Int/of_nat(m), 2), Int/of_nat(Nat/shr(m, 2)))",
+            "Eq()(Int/shr(Int/of_nat(m), n), Int/of_nat(Nat/shr(m, n)))",
         ],
         refused: &[
             // Controls, and none is a law: a widened natural against an integer that may be negative, truncated subtraction as though it were the group's, and a difference of widened naturals as though it were one.
-            "Eq()(Nat/to_int(n) <= i, true)",
-            "Eq()(Nat/to_int(m - n), Nat/to_int(m) - Nat/to_int(n))",
-            "Eq()(Nat/to_int(m) - Nat/to_int(n) >= +0, true)",
+            "Eq()(Int/of_nat(n) <= i, true)",
+            "Eq()(Int/of_nat(m - n), Int/of_nat(m) - Int/of_nat(n))",
+            "Eq()(Int/of_nat(m) - Int/of_nat(n) >= +0, true)",
         ],
     },
     Carrier {
@@ -752,12 +752,12 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Int/min(i + 1, j + 1), Int/min(i, j) + 1)",
             "Eq()(Int/max(i - 2, j + 3), Int/max(i, j + 5) - 2)",
             "Eq()(Int/min(i, -5), Int/min(i + 5, +0) - 5)",
-            "Eq()(Int/max(i, i + Nat/to_int(n)), i + Nat/to_int(n))",
+            "Eq()(Int/max(i, i + Int/of_nat(n)), i + Int/of_nat(n))",
             "Eq()(Int/min(i, j) <= i, true)",
             "Eq()(j <= Int/max(i, j), true)",
             "Eq()(Int/min(i, j) <= Int/max(i, j), true)",
             "Eq()(Int/min(i, Int/max(i, j)), i)",
-            "Eq()(k <= Int/min(k + Nat/to_int(n), k), true)",
+            "Eq()(k <= Int/min(k + Int/of_nat(n), k), true)",
         ],
         refused: &[
             // Lemmas: a case split, and a negation through the lattice, which turns one operation into the other.
@@ -773,19 +773,19 @@ const CARRIERS: &[Carrier] = &[
         binders: "i: Int, j: Int, n: Nat, m: Nat",
         held: &[
             // `abs` inverts the embedding, through a sum, a product and a floor, and below zero where a constant makes the sign certain. Each held through the library's definitions before `abs` and `sign` were operations.
-            "Eq()(Int/abs(Nat/to_int(n)), n)",
-            "Eq()(Int/abs(Nat/to_int(n) + 1), n + 1)",
-            "Eq()(Int/abs(Nat/to_int(n) + Nat/to_int(m)), n + m)",
-            "Eq()(Int/abs(Nat/to_int(n) * Nat/to_int(m)), n * m)",
-            "Eq()(Int/abs(+0 - Nat/to_int(n) - 1), n + 1)",
-            "Eq()(Int/abs(Nat/to_int(Int/abs(i))), Int/abs(i))",
-            "Eq()(Nat/to_int(Int/abs(Nat/to_int(n))), Nat/to_int(n))",
+            "Eq()(Int/abs(Int/of_nat(n)), n)",
+            "Eq()(Int/abs(Int/of_nat(n) + 1), n + 1)",
+            "Eq()(Int/abs(Int/of_nat(n) + Int/of_nat(m)), n + m)",
+            "Eq()(Int/abs(Int/of_nat(n) * Int/of_nat(m)), n * m)",
+            "Eq()(Int/abs(+0 - Int/of_nat(n) - 1), n + 1)",
+            "Eq()(Int/abs(Int/of_nat(Int/abs(i))), Int/abs(i))",
+            "Eq()(Int/of_nat(Int/abs(Int/of_nat(n))), Int/of_nat(n))",
             // Widened back, the `abs` of an operand the comparison holds non-negative is the operand, where no natural is its preimage.
-            "Eq()(Nat/to_int(Int/abs(Nat/to_int(n) - Nat/to_int(n - m))), Nat/to_int(n) - Nat/to_int(n - m))",
-            "Eq()(Int/sign(Nat/to_int(n) + 1), +1)",
-            "Eq()(Int/sign(+0 - Nat/to_int(n) - 1), -1)",
+            "Eq()(Int/of_nat(Int/abs(Int/of_nat(n) - Int/of_nat(n - m))), Int/of_nat(n) - Int/of_nat(n - m))",
+            "Eq()(Int/sign(Int/of_nat(n) + 1), +1)",
+            "Eq()(Int/sign(+0 - Int/of_nat(n) - 1), -1)",
             // And a widened power is positive at every count, a power being at least one.
-            "Eq()(Int/sign(Nat/to_int(Nat/shl(1, n))), +1)",
+            "Eq()(Int/sign(Int/of_nat(Nat/shl(1, n))), +1)",
             "Eq()(Int/sign(Int/shl(+1, n)), +1)",
             "Eq()(Int/abs(-3), 3)",
             "Eq()(Int/sign(-3), -1)",
@@ -793,7 +793,7 @@ const CARRIERS: &[Carrier] = &[
             // A negation leaves `abs` and flips `sign`, at a variable, at a widened natural and at a difference, which is read from one end whichever it was written from: so two `abs` of opposite operands are one term, under a sum as alone.
             "Eq()(Int/abs(+0 - i), Int/abs(i))",
             "Eq()(Int/sign(+0 - i), +0 - Int/sign(i))",
-            "Eq()(Int/abs(+0 - Nat/to_int(n)), n)",
+            "Eq()(Int/abs(+0 - Int/of_nat(n)), n)",
             "Eq()(Int/abs(i - j), Int/abs(j - i))",
             "Eq()(Int/sign(i - j), +0 - Int/sign(j - i))",
             "Eq()(Int/abs(i - j) + 1, Int/abs(j - i) + 1)",
@@ -806,8 +806,8 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Int/sign(-8 * i), +0 - Int/sign(i))",
             "Eq()(Int/abs(Int/shl(i, n)), Nat/shl(Int/abs(i), n))",
             "Eq()(Int/sign(Int/shl(i, n)), Int/sign(i))",
-            "Eq()(Int/abs(Nat/to_int(Nat/pow(3, n)) * i), Nat/pow(3, n) * Int/abs(i))",
-            "Eq()(Int/sign(Nat/to_int(Nat/pow(3, n)) * i), Int/sign(i))",
+            "Eq()(Int/abs(Int/of_nat(Nat/pow(3, n)) * i), Nat/pow(3, n) * Int/abs(i))",
+            "Eq()(Int/sign(Int/of_nat(Nat/pow(3, n)) * i), Int/sign(i))",
             // Each read at a product of two sums, the one shape a fold leaves standing: the operand is normalized before it is read, so a law holds of it as written and as distributed.
             "Eq()(Int/abs(+0 - (i + 1) * (j + 1)), Int/abs((i + 1) * (j + 1)))",
             "Eq()(Int/sign(+0 - (i + 1) * (j + 1)), +0 - Int/sign((i + 1) * (j + 1)))",
@@ -819,17 +819,17 @@ const CARRIERS: &[Carrier] = &[
             // Lemmas, which no stage moves: a product reaches either operation distributed, so deciding these takes factoring it; the decomposition is a product of the two; and a comparison of an `abs` with zero is a case split.
             "Eq()(Int/abs(i * j), Int/abs(i) * Int/abs(j))",
             "Eq()(Int/sign(i * j), Int/sign(i) * Int/sign(j))",
-            "Eq()(Int/sign(i) * Nat/to_int(Int/abs(i)), i)",
+            "Eq()(Int/sign(i) * Int/of_nat(Int/abs(i)), i)",
             "Eq()(Int/abs(i) == 0, i == +0)",
             "Eq()(Int/sign(Int/sign(i)), Int/sign(i))",
             // A power of a symbolic base does not leave as one of a literal base does: at a literal exponent it is so many plain factors, which stay inside, so a rule that took it out would fail there.
-            "Eq()(Int/abs(Nat/to_int(Nat/pow(m, n)) * i), Nat/pow(m, n) * Int/abs(i))",
+            "Eq()(Int/abs(Int/of_nat(Nat/pow(m, n)) * i), Nat/pow(m, n) * Int/abs(i))",
             // Nor does it leave a sign: a symbolic base may be zero, which takes the sign to zero at `m = 0, n = 1, i = +1`.
-            "Eq()(Int/sign(Nat/to_int(Nat/pow(m, n)) * i), Int/sign(i))",
+            "Eq()(Int/sign(Int/of_nat(Nat/pow(m, n)) * i), Int/sign(i))",
             // Controls, and none is a law: the first fails at `i = +1, j = -1`, the second at `i = +1, j = +1`, and the third at `i = -1`.
             "Eq()(Int/abs(i + j), Int/abs(i) + Int/abs(j))",
             "Eq()(Int/sign(i + j), Int/sign(i) + Int/sign(j))",
-            "Eq()(Nat/to_int(Int/abs(i)), i)",
+            "Eq()(Int/of_nat(Int/abs(i)), i)",
         ],
     },
     Carrier {
@@ -937,20 +937,20 @@ const CARRIERS: &[Carrier] = &[
         name: "Int's division of a widened natural",
         binders: "i: Int, n: Nat, k: Nat, m: Nat, q: Holds(0 < m)",
         held: &[
-            "Eq()(Nat/to_int(n) % +3, Nat/to_int(n % 3))",
-            "Eq()(Nat/to_int(n) % -3, Nat/to_int(n % 3))",
-            "Eq()(Nat/to_int(n) / +3, Nat/to_int(n / 3))",
-            "Eq()(Nat/to_int(n + 1) % +3, Nat/to_int((n + 1) % 3))",
-            "Eq()(Nat/to_int(n) % Nat/to_int(m), Nat/to_int(n % m))",
-            "Eq()(Nat/to_int(n) / Nat/to_int(m), Nat/to_int(n / m))",
-            "Eq()(i + Nat/to_int(n) / +3, i + Nat/to_int(n / 3))",
+            "Eq()(Int/of_nat(n) % +3, Int/of_nat(n % 3))",
+            "Eq()(Int/of_nat(n) % -3, Int/of_nat(n % 3))",
+            "Eq()(Int/of_nat(n) / +3, Int/of_nat(n / 3))",
+            "Eq()(Int/of_nat(n + 1) % +3, Int/of_nat((n + 1) % 3))",
+            "Eq()(Int/of_nat(n) % Int/of_nat(m), Int/of_nat(n % m))",
+            "Eq()(Int/of_nat(n) / Int/of_nat(m), Int/of_nat(n / m))",
+            "Eq()(i + Int/of_nat(n) / +3, i + Int/of_nat(n / 3))",
         ],
         refused: &[
             // Controls, and none is a law: another divisor (`n = 3`); a quotient by a negative divisor, the natural's negated (`n = 3`); another dividend (`n = 3, k = 0`); and a dividend that is no image of a natural, whose remainder is `2` where the natural's is `0` (`n = 0`).
-            "Eq()(Nat/to_int(n) % +3, Nat/to_int(n % 4))",
-            "Eq()(Nat/to_int(n) / -3, Nat/to_int(n / 3))",
-            "Eq()(Nat/to_int(n) / +3, Nat/to_int(k / 3))",
-            "Eq()((Nat/to_int(n) - 1) % +3, Nat/to_int((n - 1) % 3))",
+            "Eq()(Int/of_nat(n) % +3, Int/of_nat(n % 4))",
+            "Eq()(Int/of_nat(n) / -3, Int/of_nat(n / 3))",
+            "Eq()(Int/of_nat(n) / +3, Int/of_nat(k / 3))",
+            "Eq()((Int/of_nat(n) - 1) % +3, Int/of_nat((n - 1) % 3))",
         ],
     },
     Carrier {
@@ -1014,7 +1014,7 @@ const CARRIERS: &[Carrier] = &[
             "Eq()((x == y) || (y != x), true)",
             "Eq()((n == 0) || (0 < n), true)",
             "Eq()((n != 0) && Bool/not(0 < n), false)",
-            "Eq()((m < n) && (Nat/to_int(n) <= Nat/to_int(m)), false)",
+            "Eq()((m < n) && (Int/of_nat(n) <= Int/of_nat(m)), false)",
             "Eq()(Bool/xor(x < y, x + 1 <= y), false)",
             "Eq()((x + 1 <= y) && c && d, d && c && (x < y))",
         ],
@@ -1737,7 +1737,7 @@ induct Mode: Type | near() | far() end
 let g(n: Nat) -> Nat => match n == 3 | true => 7 | false => n end;
 let k(n: Nat, s: Bool) -> Nat => match s | true => n + 1 | false => 0 end;
 let weigh(ts: List(T)) -> Nat => List/fold(ts, 0, (t, acc) => match t | b(n) => acc + n end);
-let step(m: Nat, mode: Mode) -> Int => let up = match mode | near() => m * m > 5 | far() => false end; Nat/to_int(match up | true => 1 | false => 0 end);
+let step(m: Nat, mode: Mode) -> Int => let up = match mode | near() => m * m > 5 | far() => false end; Int/of_nat(match up | true => 1 | false => 0 end);
 let summed(a: Nat, c: Nat, mode: Mode) -> Int => step(g(a + c), mode);
 let commuted(a: Nat, c: Nat, mode: Mode) -> Int => step(g(c + a), mode);
 let given(ps: List(Nat), mode: Mode) -> Int => step(weigh(List/map(@_, @T, ps, (n) => T/b(n))), mode);
@@ -1784,7 +1784,7 @@ const UNFOLDED_BINDERS: &[Binder] = &[
 
 /// The rows over calls met unfolded, each one value spelled two ways under calls the walk unfolds before it hands them out as atoms.
 const UNFOLDED_HELD: &[&str] = &[
-    // Compared through the congruence of `Nat/to_int`, which the certifier reaches again outside the classing that compared the two stuck `match`es under it.
+    // Compared through the congruence of `Int/of_nat`, which the certifier reaches again outside the classing that compared the two stuck `match`es under it.
     "Eq()(summed(a, c, mode), commuted(a, c, mode))",
     "Eq()(given(ps, mode), solved(ps, mode))",
     // Under a sum nothing pairs: the classing compares the two calls of `step`, and inside that comparison classes the calls standing in their arms, met unfolded in turn.
@@ -2157,7 +2157,7 @@ fn a_promoted_operation_under_a_guard_reads_no_arm_and_a_lemma_converts_it() {
     // An `abs` widened back and a `sign` read no arm either: under a guard on `+0 <= a` each is the node it was, and `Int/abs/of_non_neg` and `Int/sign/of_not_neg` over the arm's fact are the step.
     let widened = |proof: &str| {
         format!(
-            "{header}\npub let row(a: Int) -> Nat => match +0 <= a | true => let _: Eq()(Nat/to_int(Int/abs(a)), a) = {proof}; 0 | false => 1 end;\nIo/pure(())"
+            "{header}\npub let row(a: Int) -> Nat => match +0 <= a | true => let _: Eq()(Int/of_nat(Int/abs(a)), a) = {proof}; 0 | false => 1 end;\nIo/pure(())"
         )
     };
     assert!(typecheck(&widened("Eq/refl()")).is_err());

@@ -306,8 +306,8 @@ const ROWS: &[Row] = &[
     ),
     // A natural's bound read at `Int`.
     claim(
-        "m: Nat, n: Nat, i: Int, p: Holds(m < n), q: Holds(i <= Nat/to_int(m))",
-        "Holds(i < Nat/to_int(n))",
+        "m: Nat, n: Nat, i: Int, p: Holds(m < n), q: Holds(i <= Int/of_nat(m))",
+        "Holds(i < Int/of_nat(n))",
     ),
     // A conjunction in a hypothesis, through a function unfolding to one and through `&&`.
     claim(
@@ -597,7 +597,7 @@ const ROWS: &[Row] = &[
     // And what both cases of an `abs` and of a `sign` state — a magnitude at least its operand and its negation, a sign within one of zero — each by a lemma: ten of either are no 1,024 cases.
     claim(
         "a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int",
-        "Holds(a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 <= Nat/to_int(Int/abs(a1)) + Nat/to_int(Int/abs(a2)) + Nat/to_int(Int/abs(a3)) + Nat/to_int(Int/abs(a4)) + Nat/to_int(Int/abs(a5)) + Nat/to_int(Int/abs(a6)) + Nat/to_int(Int/abs(a7)) + Nat/to_int(Int/abs(a8)) + Nat/to_int(Int/abs(a9)) + Nat/to_int(Int/abs(a10)))",
+        "Holds(a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 <= Int/of_nat(Int/abs(a1)) + Int/of_nat(Int/abs(a2)) + Int/of_nat(Int/abs(a3)) + Int/of_nat(Int/abs(a4)) + Int/of_nat(Int/abs(a5)) + Int/of_nat(Int/abs(a6)) + Int/of_nat(Int/abs(a7)) + Int/of_nat(Int/abs(a8)) + Int/of_nat(Int/abs(a9)) + Int/of_nat(Int/abs(a10)))",
     ),
     claim(
         "a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int",
@@ -606,15 +606,15 @@ const ROWS: &[Row] = &[
     // An `abs` and a `sign` are read through the cases their operand's sign makes, conversion deciding each from its operand as a term and reading no fact: a magnitude widened back is its operand where a fact holds that at least zero and is at least it wherever, an operand between a bound and its negation has its magnitude at most the bound, read at `Int` and at `Nat`, the triangle inequality opens three splits, and a sign is within one of zero and on the side its operand is, a difference's as its operands' order says.
     claim(
         "a: Int, p: Holds(+0 <= a)",
-        "Holds(Nat/to_int(Int/abs(a)) <= a)",
+        "Holds(Int/of_nat(Int/abs(a)) <= a)",
     ),
-    claim("a: Int", "Holds(a <= Nat/to_int(Int/abs(a)))"),
+    claim("a: Int", "Holds(a <= Int/of_nat(Int/abs(a)))"),
     claim(
         "a: Int, c: Int, p: Holds(a <= c), q: Holds(+0 - c <= a)",
-        "Holds(Nat/to_int(Int/abs(a)) <= c)",
+        "Holds(Int/of_nat(Int/abs(a)) <= c)",
     ),
     claim(
-        "a: Int, n: Nat, p: Holds(a <= Nat/to_int(n)), q: Holds(+0 - Nat/to_int(n) <= a)",
+        "a: Int, n: Nat, p: Holds(a <= Int/of_nat(n)), q: Holds(+0 - Int/of_nat(n) <= a)",
         "Holds(Int/abs(a) <= n)",
     ),
     claim(
@@ -702,7 +702,7 @@ const ROWS: &[Row] = &[
     // And two whose guards are each other's negation, `+0 <= a` of the magnitude and `a < +0` of the sign, joined with their cases exchanged.
     claim(
         "a: Int",
-        "Holds(+0 <= Int/sign(a) + Nat/to_int(Int/abs(a)))",
+        "Holds(+0 <= Int/sign(a) + Int/of_nat(Int/abs(a)))",
     ),
     // A factor below zero cancelled: the product of `k + 1 <= +0` and the negated bound is a product of two sums, which the fold leaves standing and the reader distributes.
     claim(
@@ -860,7 +860,7 @@ const CONTROLS: &[Row] = &[
         "Holds(Nat/max(a, b) <= c)",
     ),
     // A magnitude widened back with nothing said of its operand, which is the operand's negation below zero; and the sign of an operand a fact holds only at least zero, which is zero at zero.
-    claim("a: Int", "Holds(Nat/to_int(Int/abs(a)) <= a)"),
+    claim("a: Int", "Holds(Int/of_nat(Int/abs(a)) <= a)"),
     claim("a: Int, p: Holds(+0 <= a)", "Holds(+0 < Int/sign(a))"),
     // Rewriting under a function by an equation, which is congruence rather than arithmetic.
     claim(
@@ -900,8 +900,8 @@ const CONTROLS: &[Row] = &[
         "Holds(a == b + c)",
     ),
     claim(
-        "x: Nat, y: Nat, i: Int, h: Holds(Nat/to_int(x) <= Nat/to_int(y) + i)",
-        "Holds(Nat/to_int(x - y) <= i)",
+        "x: Nat, y: Nat, i: Int, h: Holds(Int/of_nat(x) <= Int/of_nat(y) + i)",
+        "Holds(Int/of_nat(x - y) <= i)",
     ),
 ];
 
@@ -1419,7 +1419,7 @@ fn a_counterexample_spells_an_operand_of_an_operation_as_written() {
     }
 }
 
-/// A floored split written through `Int`'s sign view, its body mentioning `Nat/to_int(d)` in each arm: a call whose unfolding is a match over what a fact spells.
+/// A floored split written through `Int`'s sign view, its body mentioning `Int/of_nat(d)` in each arm: a call whose unfolding is a match over what a fact spells.
 const SPLIT: &str = "struct Split: Type {
     quotient: Int,
     remainder: Nat,
@@ -1430,20 +1430,20 @@ let split(n: Int, d: Nat, @ok: Holds(0 < d)) -> Split =>
     match Int/view(n)
     | nonneg(m) =>
         Split {
-            quotient = Nat/to_int(m / d),
+            quotient = Int/of_nat(m / d),
             remainder = m % d,
-            multiple = Nat/to_int(m / d) * Nat/to_int(d) }
+            multiple = Int/of_nat(m / d) * Int/of_nat(d) }
     | neg(m) =>
         Split {
-            quotient = -1 - Nat/to_int(m / d),
+            quotient = -1 - Int/of_nat(m / d),
             remainder = d - 1 - m % d,
-            multiple = (-1 - Nat/to_int(m / d)) * Nat/to_int(d) }
+            multiple = (-1 - Int/of_nat(m / d)) * Int/of_nat(d) }
     end;";
 
-/// A counterexample names a call as the bound states it whatever a fact spells inside the call's unfolding: every spelling is applied in one pass, an outer reduct before one inside it, so `Nat/to_int(d)` written in a fact and met again inside [`SPLIT`]'s body no longer hides the call. Through an annotation the bound is a metavariable's solution, read for the report alone; through a written proposition it is stated; and a disequality naming the call again spells it once.
+/// A counterexample names a call as the bound states it whatever a fact spells inside the call's unfolding: every spelling is applied in one pass, an outer reduct before one inside it, so `Int/of_nat(d)` written in a fact and met again inside [`SPLIT`]'s body no longer hides the call. Through an annotation the bound is a metavariable's solution, read for the report alone; through a written proposition it is stated; and a disequality naming the call again spells it once.
 #[test]
 fn a_counterexample_names_a_call_whatever_a_fact_spells_inside_it() {
-    let recombined = "n: Int, d: Nat, q: Int, r: Nat, @ok: Holds(0 < d), joined: Eq()(n, q * Nat/to_int(d) + Nat/to_int(r)), bounded: Holds(r < d)";
+    let recombined = "n: Int, d: Nat, q: Int, r: Nat, @ok: Holds(0 < d), joined: Eq()(n, q * Int/of_nat(d) + Int/of_nat(r)), bounded: Holds(r < d)";
     let refusal = |binders: &str, body: &str| {
         typecheck(&format!(
             "{HEADER}\n{SPLIT}\nlet row({binders}) -> Nat => {body};\nIo/pure(())"
@@ -1453,7 +1453,7 @@ fn a_counterexample_names_a_call_whatever_a_fact_spells_inside_it() {
 
     let original = refusal(
         recombined,
-        "let _: Holds(q * Nat/to_int(d) + Nat/to_int(r) == split(n, d).quotient * Nat/to_int(d) + Nat/to_int(split(n, d).remainder)) = prove(); 0",
+        "let _: Holds(q * Int/of_nat(d) + Int/of_nat(r) == split(n, d).quotient * Int/of_nat(d) + Int/of_nat(split(n, d).remainder)) = prove(); 0",
     );
     let failing = original
         .lines()
@@ -1466,7 +1466,7 @@ fn a_counterexample_names_a_call_whatever_a_fact_spells_inside_it() {
 
     for (binders, body) in [
         (
-            "n: Int, d: Nat, w: Nat, z: Int, @ok: Holds(0 < d), h: Holds(Nat/to_int(d) < z)",
+            "n: Int, d: Nat, w: Nat, z: Int, @ok: Holds(0 < d), h: Holds(Int/of_nat(d) < z)",
             "let _: Holds(split(n, d).remainder < w) = prove(); 0",
         ),
         (

@@ -45,7 +45,7 @@ pub let of_flt(f: Flt) -> Option(Number) =>
     match Flt/to_decimal(f)
     | none() => Option/none()
     | some(decimal) =>
-        let magnitude = Nat/to_int(decimal.digits);
+        let magnitude = Int/of_nat(decimal.digits);
         let mantissa =
             match decimal.negative
             | true => +0 - magnitude
@@ -67,6 +67,6 @@ pub let to_int(n: Number) -> Option(Int) =>
         let shift = Int/to_nat(n.exponent);
         match Str/length(Nat/to_str(Int/abs(n.mantissa))) + shift > 4300
         | true => Option/none()
-        | false => Option/some(n.mantissa * Nat/to_int(Nat/pow(10, shift)))
+        | false => Option/some(n.mantissa * Int/of_nat(Nat/pow(10, shift)))
         end
     end;

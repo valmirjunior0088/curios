@@ -771,7 +771,7 @@ fn no_node_identity_appears_in_a_well_formed_dump() {
 fn an_intrinsic_spells_its_carrier_and_operation() {
     for (op, expected) in [
         (Intrinsic::NatAdd, "Nat/add"),
-        (Intrinsic::IntToFlt(Rounding::TiesToEven), "Int/to_flt"),
+        (Intrinsic::IntToFlt(Rounding::TiesToEven), "Flt/of_int"),
         (
             Intrinsic::IntToFlt(Rounding::TowardZero),
             "Flt/toward_zero/of_int",

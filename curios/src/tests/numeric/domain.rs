@@ -35,9 +35,9 @@ const EDGES: &[Edge] = &[
         outside: "let edge: Nat = Int/rem(+1, +0);",
     },
     Edge {
-        operation: "Nat/to_byte",
-        inside: "let edge: Byte = Nat/to_byte(255);",
-        outside: "let edge: Byte = Nat/to_byte(256);",
+        operation: "Byte/of_nat",
+        inside: "let edge: Byte = Byte/of_nat(255);",
+        outside: "let edge: Byte = Byte/of_nat(256);",
     },
     Edge {
         operation: "Int/to_nat",
@@ -198,7 +198,7 @@ fn a_call_past_its_edge_under_a_hypothesis_stating_the_impossible_compiles() {
         use /std/{Nat, Byte}
         use /std/Bool/{Holds, True, False}
         let below(b: Byte) -> Holds(Byte/to_nat(b) < 256) => True/qed();
-        pub let absurd(h: Holds(300 < 256)) -> False => below(Nat/to_byte(300));
+        pub let absurd(h: Holds(300 < 256)) -> False => below(Byte/of_nat(300));
         /std/print("held")
         "#;
 

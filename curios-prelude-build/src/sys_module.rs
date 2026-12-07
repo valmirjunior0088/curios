@@ -4,7 +4,7 @@
 //!
 //! Ordinary polymorphic inductives are parsed from declarations so a repeated lowering of each written `Type` retains its universe identity. Intrinsic bodies have no surface spelling and are built structurally; their declarations are assembled beside them.
 //!
-//! **An entry states its name, its parameters' names and its node; its types are `Intrinsic::signature`'s.** The table is `curios-core`'s and both checkers type a node by it, and a declaration here is that row read into a signature (`projected.rs`), so the roster cannot disagree with the checkers and there is no second statement to keep in step. What is the roster's own is which node a name builds: `gt` is `lt` with its operands the other way round, and `Nat/to_flt` rounds ties to even.
+//! **An entry states its name, its parameters' names and its node; its types are `Intrinsic::signature`'s.** The table is `curios-core`'s and both checkers type a node by it, and a declaration here is that row read into a signature (`projected.rs`), so the roster cannot disagree with the checkers and there is no second statement to keep in step. What is the roster's own is which node a name builds: `gt` is `lt` with its operands the other way round, and `Flt/of_nat` rounds ties to even.
 //!
 //! This file holds the roster alone. How a declaration is built is `constructors.rs`, how a node's row is read into its types is `projected.rs`, and how a term is built is `helpers.rs`.
 
@@ -233,31 +233,23 @@ fn nat_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             &["`a` halved `b` times, rounded down each time."],
             binary("shr", syntax, Intrinsic::NatShr),
         ),
-        documented(
-            &["The same number as an `Int`."],
-            unary("to_int", syntax, Intrinsic::NatToInt),
-        ),
-        documented(
-            &["The nearest `Flt` to it."],
-            unary("to_flt", syntax, |a| {
-                Intrinsic::NatToFlt(Rounding::TiesToEven, a)
-            }),
-        ),
-        documented(
-            &["The same number as a `Byte`, under the evidence that it is below `256`."],
-            guarded_unary("to_byte", syntax, |nat, below| Intrinsic::NatToByte {
-                nat,
-                below,
-            }),
-        ),
     ]
 }
 
 fn byte_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
-    vec![documented(
-        &["The same number as a `Nat`."],
-        unary("to_nat", syntax, Intrinsic::ByteToNat),
-    )]
+    vec![
+        documented(
+            &["The same number as a `Byte`, under the evidence that it is below `256`."],
+            guarded_unary("of_nat", syntax, |nat, below| Intrinsic::NatToByte {
+                nat,
+                below,
+            }),
+        ),
+        documented(
+            &["The same number as a `Nat`."],
+            unary("to_nat", syntax, Intrinsic::ByteToNat),
+        ),
+    ]
 }
 
 // `Bool` rides the same i31ref/u32 carrier as `Nat`, with `false`/`true` as `0`/`1`. `and`/`or`/`xor` are bitwise machine ops on those bits — exact boolean logic — and `eql` is the `Nat` equality op (`i32.eq`) on that single bit, so all four are intrinsics rather than `match` definitions. `not` has no machine instruction; `/std/Bool` defines it as `xor(b, true)`.
@@ -385,16 +377,14 @@ fn int_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             ),
         ),
         documented(
+            &["The same number as an `Int`."],
+            unary("of_nat", syntax, Intrinsic::NatToInt),
+        ),
+        documented(
             &["The same number as a `Nat`, under the evidence that it is not negative."],
             guarded_unary("to_nat", syntax, |int, non_neg| Intrinsic::IntToNat {
                 int,
                 non_neg,
-            }),
-        ),
-        documented(
-            &["The nearest `Flt` to it."],
-            unary("to_flt", syntax, |a| {
-                Intrinsic::IntToFlt(Rounding::TiesToEven, a)
             }),
         ),
     ]
@@ -536,7 +526,7 @@ fn flt_ops(syntax: &SyntaxRegistry) -> Vec<TopItem> {
 
 /// The operations IEEE computes exactly and rounds once, in the direction `rounding` names — at the root for the default, ties to even, and in `/sys/Flt/<direction>` for each other.
 fn flt_rounded(rounding: Rounding, syntax: &SyntaxRegistry) -> Vec<Decl> {
-    let mut decls = vec![
+    vec![
         documented(
             &["Their sum."],
             binary("add", syntax, |a, b| Intrinsic::FltAdd(rounding, a, b)),
@@ -563,23 +553,15 @@ fn flt_rounded(rounding: Rounding, syntax: &SyntaxRegistry) -> Vec<Decl> {
             &["The square root of `a`."],
             unary("sqrt", syntax, |a| Intrinsic::FltSqrt(rounding, a)),
         ),
-    ];
-
-    // The default direction's conversions are `Nat/to_flt` and `Int/to_flt`, beside the carriers they convert from.
-    if rounding != Rounding::TiesToEven {
-        decls.extend([
-            documented(
-                &["The `Flt` a `Nat` rounds to."],
-                unary("of_nat", syntax, |a| Intrinsic::NatToFlt(rounding, a)),
-            ),
-            documented(
-                &["The `Flt` an `Int` rounds to."],
-                unary("of_int", syntax, |a| Intrinsic::IntToFlt(rounding, a)),
-            ),
-        ]);
-    }
-
-    decls
+        documented(
+            &["The `Flt` a `Nat` rounds to."],
+            unary("of_nat", syntax, |a| Intrinsic::NatToFlt(rounding, a)),
+        ),
+        documented(
+            &["The `Flt` an `Int` rounds to."],
+            unary("of_int", syntax, |a| Intrinsic::IntToFlt(rounding, a)),
+        ),
+    ]
 }
 
 fn bytes_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {

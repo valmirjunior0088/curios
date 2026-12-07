@@ -2,8 +2,8 @@ mod tests
 
 pub use /sys/{let Flt}
 pub use /sys/Flt/{add, sub, mul, div, fma, rem, min, max, eql, lt, gt, le, ge, neg, abs, sqrt,
-    round, floor, ceil, trunc, nearest, copysign, to_nat, to_int, mantissa, exponent, to_le_bytes,
-    of_le_bytes}
+    round, floor, ceil, trunc, nearest, copysign, of_nat, of_int, to_nat, to_int, mantissa,
+    exponent, to_le_bytes, of_le_bytes}
 
 --- IEEE 754's rounding directions.
 pub mod Rounding
@@ -265,7 +265,7 @@ pub let scale(f: Flt, n: Int) -> Flt =>
 --- IEEE's `logB` (§5.3.3): the exponent of `f`'s leading bit, `⌊log₂|f|⌋`, subnormals included. A zero, an infinity or a NaN has none, which the bound excludes.
 pub let log_b(f: Flt, @ok: FiniteNonZero(f)) -> Int =>
     let finite = finite_of_non_zero(f, @ok);
-    exponent(f, @finite) + Nat/to_int(Nat/bit_length(Int/abs(mantissa(f, @finite)))) - +1;
+    exponent(f, @finite) + Int/of_nat(Nat/bit_length(Int/abs(mantissa(f, @finite)))) - +1;
 
 --- `log_b(f)`, or `none` for a zero, an infinity or a NaN.
 pub let try_log_b(f: Flt) -> Option(Int) =>
@@ -335,14 +335,14 @@ let payload_room: Nat =
 --- IEEE's `getPayload` (§9.7): a NaN's payload as a non-negative integral float, and `-1` for anything else.
 pub let payload(f: Flt) -> Flt =>
     match is_nan(f)
-    | true => Nat/to_flt(exact/bits(f) % payload_room)
+    | true => of_nat(exact/bits(f) % payload_room)
     | false => -1.0
     end;
 
 --- `p` as a payload, when it is an integral float in `[low, 2^51)`.
 let admissible(p: Flt, low: Nat) -> Option(Nat) =>
     let n = try_to_nat(p)!;
-    match eql(Nat/to_flt(n), p) && n >= low && n < payload_room
+    match eql(of_nat(n), p) && n >= low && n < payload_room
     | true => Option/some(n)
     | false => Option/none()
     end;
@@ -516,7 +516,7 @@ pub let to_decimal(f: Flt) -> Option({negative: Bool, digits: Nat, exponent: Int
         Option/some((
             negative = parts.negative,
             digits = List/fold(found.digits, 0, (digit, held) => held * 10 + digit),
-            exponent = found.point - Nat/to_int(List/length(found.digits))))
+            exponent = found.point - Int/of_nat(List/length(found.digits))))
     end;
 
 --- Ten to the power `n`, as a float.
@@ -552,7 +552,7 @@ pub let to_hex_str(f: Flt) -> Str =>
         let exponent =
             match field == 0
             | true => -1022
-            | false => Nat/to_int(field) - +1023
+            | false => Int/of_nat(field) - +1023
             end;
         let (digits, count) = trimmed(fraction, 13);
         let point =

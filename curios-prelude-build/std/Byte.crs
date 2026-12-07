@@ -1,5 +1,5 @@
 pub use /sys/{let Byte}
-pub use /sys/Byte/{to_nat}
+pub use /sys/Byte/{of_nat, to_nat}
 
 use /std/{Ordering, Nat, Bool, Show, Spell, Hash, Eq, prove}
 use /std/ops/{Cmp, Ord, Eql, And, Or}
@@ -9,9 +9,9 @@ use /std/Bool/{True, Holds}
 pub let eql(a: Byte, b: Byte) -> Bool =>
     to_nat(a) == to_nat(b);
 
--- `Eql/Lawful`'s law at `Byte`: the codes are equal by `Nat`'s, and a byte is the byte of its own code, since `to_byte(to_nat(b))` converts with `b`.
+-- `Eql/Lawful`'s law at `Byte`: the codes are equal by `Nat`'s, and a byte is the byte of its own code, since `of_nat(to_nat(b))` converts with `b`.
 let eq_of_eql(a: Byte, b: Byte, h: Holds(eql(a, b))) -> Eq()(a, b) =>
-    Eq/cong((n) => Nat/to_byte(n % 256), prove(@Eq()(to_nat(a), to_nat(b))));
+    Eq/cong((n) => of_nat(n % 256), prove(@Eq()(to_nat(a), to_nat(b))));
 
 --- Whether `a` is below `b`.
 pub let lt(a: Byte, b: Byte) -> Bool =>
@@ -31,44 +31,44 @@ pub let ge(a: Byte, b: Byte) -> Bool =>
 
 --- The bitwise conjunction.
 pub let and(a: Byte, b: Byte) -> Byte =>
-    Nat/to_byte(Nat/and(to_nat(a), to_nat(b)));
+    of_nat(Nat/and(to_nat(a), to_nat(b)));
 
 --- The bitwise disjunction.
 pub let or(a: Byte, b: Byte) -> Byte =>
-    Nat/to_byte(Nat/or(to_nat(a), to_nat(b)));
+    of_nat(Nat/or(to_nat(a), to_nat(b)));
 
 --- The bitwise difference.
 pub let xor(a: Byte, b: Byte) -> Byte =>
-    Nat/to_byte(Nat/xor(to_nat(a), to_nat(b)));
+    of_nat(Nat/xor(to_nat(a), to_nat(b)));
 
 -- Spelled as a subtraction from the all-ones byte rather than as a complement, because `Nat` is unbounded and has no complement to take: what a width-8 `not` means is the distance to that width's largest value.
 --- Every bit of the byte flipped.
 pub let not(a: Byte) -> Byte =>
-    Nat/to_byte(255 - to_nat(a));
+    of_nat(255 - to_nat(a));
 
 -- `count` is guarded rather than masked. `Nat` is unbounded, so the shift builds its whole product before the conjunction narrows it — a number as wide as the count, on the way to an answer that is `0`. The guard computes that answer instead of the number.
 --- The byte shifted left by `count`, the bits carried past the width discarded.
 pub let shl(a: Byte, count: Nat) -> Byte =>
     match count < 8
-    | true => Nat/to_byte(Nat/and(Nat/shl(to_nat(a), count), 0xFF))
+    | true => of_nat(Nat/and(Nat/shl(to_nat(a), count), 0xFF))
     | false => 0
     end;
 
 -- No guard and no mask: a right shift only ever discards bits, so the result is under the byte's own bound at every count, and the oracle reads that off the operand.
 --- The byte shifted right by `count`, the bits carried past zero discarded.
 pub let shr(a: Byte, count: Nat) -> Byte =>
-    Nat/to_byte(Nat/shr(to_nat(a), count));
+    of_nat(Nat/shr(to_nat(a), count));
 
 -- The count is taken modulo the width, which is what makes this total without a guard: the remainder carries its own bound in the term, so the shift below can never reach far enough to leave the envelope.
 --- The byte rotated left by `count`, the bits carried past the width re-entering at the bottom.
 pub let rotl(a: Byte, count: Nat) -> Byte =>
     let places = count % 8;
-    Nat/to_byte(Nat/and(Nat/or(Nat/shl(to_nat(a), places), Nat/shr(to_nat(a), 8 - places)), 0xFF));
+    of_nat(Nat/and(Nat/or(Nat/shl(to_nat(a), places), Nat/shr(to_nat(a), 8 - places)), 0xFF));
 
 --- The byte rotated right by `count`, the bits carried past zero re-entering at the top.
 pub let rotr(a: Byte, count: Nat) -> Byte =>
     let places = count % 8;
-    Nat/to_byte(Nat/and(Nat/or(Nat/shr(to_nat(a), places), Nat/shl(to_nat(a), 8 - places)), 0xFF));
+    of_nat(Nat/and(Nat/or(Nat/shr(to_nat(a), places), Nat/shl(to_nat(a), 8 - places)), 0xFF));
 
 --- The order of the two values.
 pub let ord(a: Byte, b: Byte) -> Ordering =>
@@ -116,7 +116,7 @@ satisfy Ord(Byte) {
 satisfy Ord/Lawful(Byte) {
     flips(a, b) => Ord/Lawful/flips(to_nat(a), to_nat(b)),
     trans(a, b, c, p, q) => Ord/Lawful/trans(to_nat(a), to_nat(b), to_nat(c), p, q),
-    eq(a, b, h) => Eq/cong((n) => Nat/to_byte(n % 256), Ord/Lawful/eq(to_nat(a), to_nat(b), h)),
+    eq(a, b, h) => Eq/cong((n) => of_nat(n % 256), Ord/Lawful/eq(to_nat(a), to_nat(b), h)),
     is_lt(a, b) => Ord/Lawful/is_lt(to_nat(a), to_nat(b)),
     is_le(a, b) => Ord/Lawful/is_le(to_nat(a), to_nat(b)),
 }

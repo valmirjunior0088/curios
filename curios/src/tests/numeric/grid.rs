@@ -48,8 +48,8 @@ let row(pair: Str) -> Str =>
         Nat/to_str(Nat/gcd(n, m)),
         match n | 0 => "-" | np + 1 => Nat/to_str(Nat/trailing_zeros(np + 1)) end,
         match n | 0 => "-" | np + 1 => Nat/to_str(Nat/odd_part(np + 1)) end,
-        bits(Int/to_flt(x)),
-        Int/to_str(Option/unwrap_or(Flt/try_to_int(Int/to_flt(x)), +0)),
+        bits(Flt/of_int(x)),
+        Int/to_str(Option/unwrap_or(Flt/try_to_int(Flt/of_int(x)), +0)),
     ]);
 
 let entry() -> /std/Io({}) =>

@@ -1,6 +1,6 @@
 mod tests
 
-use /std/{Nat, Bytes, List, Io, prove}
+use /std/{Nat, Byte, Bytes, List, Io, prove}
 use /std/Bool/{Holds}
 
 --- Sixty-four random bits, as the number they spell.
@@ -12,7 +12,7 @@ let low(word: Nat, k: Nat) -> {bytes: Bytes, exact: Holds(Bytes/length(bytes) ==
     | 0 => (bytes = 0x[], exact = prove())
     | j + 1 =>
         let rest = low(word / 256, j);
-        (bytes = 0x[Nat/to_byte(word % 256), ..rest.bytes], exact = prove())
+        (bytes = 0x[Byte/of_nat(word % 256), ..rest.bytes], exact = prove())
     end;
 
 --- `n` bytes from the operating system's generator, beside the proof that there are `n`: a word's eight at a time, the last word giving what is left, so their count is this function's and no host's to answer short of.

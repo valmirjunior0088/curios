@@ -134,7 +134,7 @@ fn char_to_utf8_matches_rust_across_widths_and_boundaries() {
 fn utf8_inductive_spike() {
     // A state-indexed inductive relation over a native `Bytes` index, whose cons target `0x[c, ..t]` lowers to `concat(append(0x[], c), t)`. `seq` is induction on the derivation, and its arms close only if the free-monoid laws hold *definitionally* — `concat(0x[], b) ≡ b` in the `stop` arm and `concat(concat(single c, t), b) ≡ concat(single c, concat(t, b))` in the `more` arm — so this pins those laws, and that inverting a cons index does not block the proof. `step` is a stub; `concat_closed_holds_for_the_real_automaton` repeats the proof over a full automaton.
     let source = r#"
-        use /std/{Str, Nat, Bytes, Io}
+        use /std/{Str, Nat, Bytes, Io, Byte}
 
         induct Scan : Type
         | lead()
@@ -152,7 +152,7 @@ fn utf8_inductive_spike() {
         induct Utf8 : (s : Scan, b : Bytes) -> Type
         | stop() : (Scan/lead(), 0x[])
         | more(c : Nat, st : Scan, t : Bytes, rest : Utf8(step(c, st), t))
-            : (st, 0x[Nat/to_byte(c % 256), ..t])
+            : (st, 0x[Byte/of_nat(c % 256), ..t])
         end
 
         let seq(@s : Scan, @a : Bytes, @b : Bytes, va : Utf8(s, a), vb : Utf8(Scan/lead(), b))
@@ -173,11 +173,11 @@ fn utf8_inductive_spike() {
 fn utf8_construction_spike() {
     // The constructing side: a derivation whose index is the input `Bytes` is built by native `Bytes` recursion. That needs the elimination's goal to be dependent — refining `b` to `0x[h, ..t]` in the cons arm, so the arm can return `All(0x[h, ..t])` from the recursive call's `All(t)`. `All` accepts everything, which isolates that requirement from any decision procedure; `utf8_of_bytes_checker_decides_and_builds_derivations` is the one that decides.
     let source = r#"
-        use /std/{Str, Nat, Bytes, Io}
+        use /std/{Str, Nat, Bytes, Io, Byte}
 
         induct All : (b : Bytes) -> Type
         | empty() : (0x[])
-        | snoc(c : Nat, t : Bytes, rest : All(t)) : (0x[Nat/to_byte(c % 256), ..t])
+        | snoc(c : Nat, t : Bytes, rest : All(t)) : (0x[Byte/of_nat(c % 256), ..t])
         end
 
         let build(b : Bytes) -> All(b) =>
@@ -280,7 +280,7 @@ fn concat_closed_holds_for_the_real_automaton() {
 fn utf8_of_bytes_checker_decides_and_builds_derivations() {
     // A decision procedure that both decides validity at run time and builds a `Utf8` derivation in the `some` case. The checker threads a changing `Scan` state through a recursion on `b`, so `check(b)` is a function `(s) -> Option(Utf8(s, b))` that hands the state each step computes to the check of the tail, and `of_bytes_valid(b)` is `check(b)(lead)`. `decide` shows the automaton runs: "hi" (ASCII) is accepted and a lone `0x[0x80]` continuation byte is rejected, printing "yesno".
     let source = r#"
-        use /std/{Str, Nat, Bytes, Bool, Option, Io, Try, Proc}
+        use /std/{Str, Nat, Bytes, Bool, Option, Io, Try, Proc, Byte}
 
         let in_range(c : Nat, lo : Nat, hi : Nat) -> Bool =>
             match Nat/ge(c, lo)
@@ -336,7 +336,7 @@ fn utf8_of_bytes_checker_decides_and_builds_derivations() {
         induct Utf8 : (s : Scan, b : Bytes) -> Type
         | stop() : (Scan/lead(), 0x[])
         | more(c : Nat, st : Scan, t : Bytes, rest : Utf8(step(c, st), t))
-            : (st, 0x[Nat/to_byte(c % 256), ..t])
+            : (st, 0x[Byte/of_nat(c % 256), ..t])
         end
 
         let Valid(b : Bytes) -> Type => Utf8(Scan/lead(), b);
@@ -376,7 +376,7 @@ fn utf8_of_bytes_checker_decides_and_builds_derivations() {
 fn decimal_is_ascii_carries_its_proof() {
     // A producer yields a `Valid` value with no bridge lemma and no `Nat` comparison arithmetic: `digit` emits each decimal digit as a concrete byte literal per branch, so `step(byte, lead)` *reduces* to `lead` and the per-digit proof is `refl`. `single` wraps one ASCII byte into a `Valid` by `subst` over that proof, and `decimal` recurses, combining the high digits with the low one through `concat_closed`. `decimal` returns the dependent pair `{ b : Bytes, v : Valid(b) }`, which is what `decimal_is_ascii` states. At run time `decimal(255).b` prints "255", so the bytes are real digits.
     let source = r#"
-        use /std/{Str, Nat, Bytes, Bool, Eq, Io, Try, Proc}
+        use /std/{Str, Nat, Bytes, Bool, Eq, Io, Try, Proc, Byte}
 
         let in_range(c : Nat, lo : Nat, hi : Nat) -> Bool =>
             match Nat/ge(c, lo)
@@ -432,7 +432,7 @@ fn decimal_is_ascii_carries_its_proof() {
         induct Utf8 : (s : Scan, b : Bytes) -> Type
         | stop() : (Scan/lead(), 0x[])
         | more(c : Nat, st : Scan, t : Bytes, rest : Utf8(step(c, st), t))
-            : (st, 0x[Nat/to_byte(c % 256), ..t])
+            : (st, 0x[Byte/of_nat(c % 256), ..t])
         end
 
         let Valid(b : Bytes) -> Type => Utf8(Scan/lead(), b);
@@ -449,7 +449,7 @@ fn decimal_is_ascii_carries_its_proof() {
             seq(va, vb);
 
         let single(c : Nat, ok : Eq()(step(c, Scan/lead()), Scan/lead()))
-            -> Valid(0x[Nat/to_byte(c % 256)]) =>
+            -> Valid(0x[Byte/of_nat(c % 256)]) =>
             let r : Utf8(step(c, Scan/lead()), 0x[]) =
                 Eq/subst((sc) => Utf8(sc, 0x[]), Eq/sym(ok), Utf8/stop());
             Utf8/more(c, Scan/lead(), 0x[], r);
@@ -470,7 +470,7 @@ fn decimal_is_ascii_carries_its_proof() {
 
         let single_digit(d : Nat) -> { b : Bytes, v : Valid(b) } =>
             let g = digit(d);
-            (0x[Nat/to_byte(g.c % 256)], single(g.c, g.ok));
+            (0x[Byte/of_nat(g.c % 256)], single(g.c, g.ok));
 
         let decimal(n : Nat) -> { b : Bytes, v : Valid(b) } =>
             match Nat/lt(n, 10)

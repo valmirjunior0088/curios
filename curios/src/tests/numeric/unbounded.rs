@@ -39,7 +39,7 @@ fn folded_and_executed_scalar_ops_agree() {
         "Int/to_str(Int/shl(Int/add(-3, i), 20))",
         "Int/to_str(Int/shr(Int/add(-65, i), 1))",
         // Carrier reinterpretations.
-        "Int/to_str(Nat/to_int(1000000000 + n))",
+        "Int/to_str(Int/of_nat(1000000000 + n))",
         // A magnitude: negative, zero and positive in the i31, the one i31 whose negation leaves it, and past 64 bits at either sign. And a sign, an i31 at every size.
         "Nat/to_str(Int/abs(Int/add(-7, i)))",
         "Nat/to_str(Int/abs(Int/add(+0, i)))",
@@ -56,15 +56,15 @@ fn folded_and_executed_scalar_ops_agree() {
         "Nat/to_str(1073741824 + 1073741824 + n)",
         "Nat/to_str(Nat/mul(46341 + n, 46341))",
         "Nat/to_str(Nat/shl(1 + n, 31))",
-        "Int/to_str(Nat/to_int(1073741824 + n))",
+        "Int/to_str(Int/of_nat(1073741824 + n))",
         "Nat/to_str(Nat/shl(1073741824 + n, 15))",
         "Nat/to_str(Nat/shl(1 + n, 40))",
         "Int/to_str(Int/shl(Int/add(+1, i), 40))",
         "Int/to_str(Int/shl(Int/add(+1, i), 30))",
-        "Nat/to_str(Option/unwrap_or(Flt/try_to_nat(Flt/mul(Nat/to_flt(n + 3), 1.0e9)), 0))",
-        "Nat/to_str(Option/unwrap_or(Flt/try_to_nat(Flt/mul(Nat/to_flt(n + 5), 1.0e9)), 0))",
-        "Int/to_str(Option/unwrap_or(Flt/try_to_int(Flt/mul(Nat/to_flt(n + 2), -1.0e9)), +0))",
-        "Int/to_str(Option/unwrap_or(Flt/try_to_int(Flt/mul(Nat/to_flt(n + 3), -1.0e9)), +0))",
+        "Nat/to_str(Option/unwrap_or(Flt/try_to_nat(Flt/mul(Flt/of_nat(n + 3), 1.0e9)), 0))",
+        "Nat/to_str(Option/unwrap_or(Flt/try_to_nat(Flt/mul(Flt/of_nat(n + 5), 1.0e9)), 0))",
+        "Int/to_str(Option/unwrap_or(Flt/try_to_int(Flt/mul(Flt/of_nat(n + 2), -1.0e9)), +0))",
+        "Int/to_str(Option/unwrap_or(Flt/try_to_int(Flt/mul(Flt/of_nat(n + 3), -1.0e9)), +0))",
         // Past a limb, past 64 bits, and back down: a boxed operand in every operation's slow path.
         "Nat/to_str(Nat/div(Nat/mul(4294967296 + n, 4294967297), 65537))",
         "Nat/to_str(Nat/rem(Nat/mul(18446744073709551615 + n, 18446744073709551615), 4294967291))",
@@ -105,22 +105,22 @@ fn folded_and_executed_scalar_ops_agree() {
         "Nat/to_str(Nat/pow(1 + n, 18446744073709551616))",
         "Nat/to_str(Nat/pow(n, 18446744073709551616))",
         "Nat/to_str(Nat/pow(3, 5 + n))",
-        "Flt/to_str(Nat/to_flt(Nat/shl(9007199254740993 + n, 40)))",
-        "Flt/to_str(Int/to_flt(Int/sub(i, 1180591620717411303424)))",
+        "Flt/to_str(Flt/of_nat(Nat/shl(9007199254740993 + n, 40)))",
+        "Flt/to_str(Flt/of_int(Int/sub(i, 1180591620717411303424)))",
         // Guarded on `>= +0`, the comparison `Int/to_nat`'s precondition is decided on: `i` is runtime-tainted, so nothing settles the sign statically and the narrowing demands evidence. Both arms fold identically at the literal `i`, so the differential still compares the conversion rather than the guard.
         "Nat/to_str(to_nat_or(Int/add(+12345, i), 0))",
         // Sign transfer.
-        "Flt/to_str(Flt/copysign(Flt/add(2.5, Int/to_flt(i)), -1.0))",
+        "Flt/to_str(Flt/copysign(Flt/add(2.5, Flt/of_int(i)), -1.0))",
         // `Flt/rem` is exact `fmod` in every folder, and the emitted Wasm must compute the same rather than expand `x - trunc(x / y) * y` inline, which rounds at each step: that expansion answers `1e8 % 3` as `0` and `1 % inf` as NaN, where the fold answers `1` for both. Each row below is a pair the expansion gets wrong.
-        "Flt/to_str(Flt/rem(Flt/add(100000000.0, Nat/to_flt(n)), 3.0))",
-        "Flt/to_str(Flt/rem(Flt/add(5.0, Nat/to_flt(n)), 0.1))",
-        "Flt/to_str(Flt/rem(Flt/add(1.0, Nat/to_flt(n)), +inf.0))",
-        "Flt/to_str(Flt/rem(Flt/sub(-7.0, Nat/to_flt(n)), 2.0))",
+        "Flt/to_str(Flt/rem(Flt/add(100000000.0, Flt/of_nat(n)), 3.0))",
+        "Flt/to_str(Flt/rem(Flt/add(5.0, Flt/of_nat(n)), 0.1))",
+        "Flt/to_str(Flt/rem(Flt/add(1.0, Flt/of_nat(n)), +inf.0))",
+        "Flt/to_str(Flt/rem(Flt/sub(-7.0, Flt/of_nat(n)), 2.0))",
         // An equal pair under `min`/`max` answers by sign, as 754-2019's `minimum`/`maximum` do — and a NaN operand propagates rather than being dropped, which is where Rust's `f64::min` and Wasm's `f64.min` part company. The model defines all three answers, so these rows compare a fold to an execution rather than either to a host.
-        "Flt/to_str(Flt/min(Nat/to_flt(n), Flt/neg(Nat/to_flt(n))))",
-        "Flt/to_str(Flt/max(Flt/neg(Nat/to_flt(n)), Nat/to_flt(n)))",
-        "Flt/to_str(Flt/min(Flt/add(+nan.0, Nat/to_flt(n)), 1.0))",
-        "Flt/to_str(Flt/max(1.0, Flt/add(+nan.0, Nat/to_flt(n))))",
+        "Flt/to_str(Flt/min(Flt/of_nat(n), Flt/neg(Flt/of_nat(n))))",
+        "Flt/to_str(Flt/max(Flt/neg(Flt/of_nat(n)), Flt/of_nat(n)))",
+        "Flt/to_str(Flt/min(Flt/add(+nan.0, Flt/of_nat(n)), 1.0))",
+        "Flt/to_str(Flt/max(1.0, Flt/add(+nan.0, Flt/of_nat(n))))",
     ]);
 }
 
@@ -137,12 +137,12 @@ fn folded_and_executed_decompositions_agree() {
         )
     };
     let rows = [
-        parts("Flt/sub(-2.5, Nat/to_flt(n))"),
-        parts("Flt/add(0.1, Nat/to_flt(n))"),
-        parts("Flt/mul(4.9e-324, Nat/to_flt(n + 1))"),
-        parts("Flt/mul(1.7976931348623157e308, Nat/to_flt(n + 1))"),
-        parts("Nat/to_flt(n)"),
-        parts("Flt/neg(Nat/to_flt(n))"),
+        parts("Flt/sub(-2.5, Flt/of_nat(n))"),
+        parts("Flt/add(0.1, Flt/of_nat(n))"),
+        parts("Flt/mul(4.9e-324, Flt/of_nat(n + 1))"),
+        parts("Flt/mul(1.7976931348623157e308, Flt/of_nat(n + 1))"),
+        parts("Flt/of_nat(n)"),
+        parts("Flt/neg(Flt/of_nat(n))"),
     ];
     let rows = rows.iter().map(String::as_str).collect::<Vec<_>>();
 
@@ -168,10 +168,10 @@ fn folded_and_executed_nans_agree() {
     };
     // A signaling NaN with a payload of one, positive, and a quiet one with a wider payload, negative.
     let signaling =
-        "Flt/of_le_bytes(0x[Nat/to_byte((n + 1) % 256), 0x00, 0x00, 0x00, 0x00, 0x00, 0xf0, 0x7f])";
+        "Flt/of_le_bytes(0x[Byte/of_nat((n + 1) % 256), 0x00, 0x00, 0x00, 0x00, 0x00, 0xf0, 0x7f])";
     let quiet =
-        "Flt/of_le_bytes(0x[Nat/to_byte((n + 2) % 256), 0x12, 0x00, 0x00, 0x00, 0x00, 0xf8, 0xff])";
-    let zero = "Nat/to_flt(n)";
+        "Flt/of_le_bytes(0x[Byte/of_nat((n + 2) % 256), 0x12, 0x00, 0x00, 0x00, 0x00, 0xf8, 0xff])";
+    let zero = "Flt/of_nat(n)";
 
     let rows = [
         bytes(signaling),
@@ -198,7 +198,7 @@ fn folded_and_executed_nans_agree() {
         bytes(&format!("Flt/mul(Flt/add(+inf.0, {zero}), 0.0)")),
         bytes(&format!("Flt/sqrt(Flt/sub(-1.0, {zero}))")),
         bytes(&format!("Flt/rem(1.0, {zero})")),
-        "Flt/to_str(Flt/copysign(1.0, Flt/of_le_bytes(0x[Nat/to_byte((n + 1) % 256), 0x00, 0x00, 0x00, \
+        "Flt/to_str(Flt/copysign(1.0, Flt/of_le_bytes(0x[Byte/of_nat((n + 1) % 256), 0x00, 0x00, 0x00, \
             0x00, 0x00, 0xf8, 0xff])))"
             .to_string(),
     ];
@@ -244,13 +244,13 @@ fn folded_and_executed_float_laws_hold_where_they_are_most_fragile() {
         )
     };
     let signaling =
-        "Flt/of_le_bytes(0x[Nat/to_byte((n + 1) % 256), 0x00, 0x00, 0x00, 0x00, 0x00, 0xf0, 0x7f])";
+        "Flt/of_le_bytes(0x[Byte/of_nat((n + 1) % 256), 0x00, 0x00, 0x00, 0x00, 0x00, 0xf0, 0x7f])";
     let quiet =
-        "Flt/of_le_bytes(0x[Nat/to_byte((n + 2) % 256), 0x12, 0x00, 0x00, 0x00, 0x00, 0xf8, 0xff])";
-    let zero = "Nat/to_flt(n)";
-    let negative_zero = "Flt/neg(Nat/to_flt(n))";
-    let one = "Nat/to_flt(n + 1)";
-    let half = "Flt/neg(Nat/to_flt(n + 1)) / 2.0";
+        "Flt/of_le_bytes(0x[Byte/of_nat((n + 2) % 256), 0x12, 0x00, 0x00, 0x00, 0x00, 0xf8, 0xff])";
+    let zero = "Flt/of_nat(n)";
+    let negative_zero = "Flt/neg(Flt/of_nat(n))";
+    let one = "Flt/of_nat(n + 1)";
+    let half = "Flt/neg(Flt/of_nat(n + 1)) / 2.0";
 
     let laws = [
         (
@@ -477,15 +477,15 @@ fn a_literal_divisor_sees_through_a_symbolic_dividend() {
     );
 }
 
-/// `Nat/to_byte` is the computed inverse of `to_nat`: a closed argument discharges its bound by reduction, an open one by refining `n < 256` at the call site, and past the bound the refusal is a typecheck fact rather than a runtime one.
+/// `Byte/of_nat` is the computed inverse of `to_nat`: a closed argument discharges its bound by reduction, an open one by refining `n < 256` at the call site, and past the bound the refusal is a typecheck fact rather than a runtime one.
 ///
-/// **The third case is what the domain buys.** A masking operation would compile `Nat/to_byte(256)` and answer `0` — a narrowing that changed a value, which is the one thing a narrowing may not do. It is refused where it is written, and the two above say the refusal costs nothing a correct program does.
+/// **The third case is what the domain buys.** A masking operation would compile `Byte/of_nat(256)` and answer `0` — a narrowing that changed a value, which is the one thing a narrowing may not do. It is refused where it is written, and the two above say the refusal costs nothing a correct program does.
 #[test]
 fn nat_to_byte_inverts_to_nat_and_refuses_the_bound() {
     // Closed: the comparison reduces, so the proof is written nowhere.
     let output = run(r#"
         use /std/{Byte, Nat, Str}
-        /std/print(Nat/to_str(Byte/to_nat(Nat/to_byte(72))))
+        /std/print(Nat/to_str(Byte/to_nat(Byte/of_nat(72))))
         "#);
     assert_eq!(output, b"72");
 
@@ -502,7 +502,7 @@ fn nat_to_byte_inverts_to_nat_and_refuses_the_bound() {
                 end;
             let n = Byte/to_nat(Option/unwrap_or(Bytes/try_get(bytes, 0), 0));
             match n < 256
-            | true => /std/print(Nat/to_str(Byte/to_nat(Nat/to_byte(n))))
+            | true => /std/print(Nat/to_str(Byte/to_nat(Byte/of_nat(n))))
             | false => /std/print("out")
             end;
         entry()
@@ -514,7 +514,7 @@ fn nat_to_byte_inverts_to_nat_and_refuses_the_bound() {
 
     // Past the bound the proof has no inhabitant, so the literal is refused where it is written.
     assert!(
-        typecheck_within(DEFAULT_BUDGET, "use /std/{Nat} Nat/to_byte(256)").is_err(),
+        typecheck_within(DEFAULT_BUDGET, "use /std/{Nat} Byte/of_nat(256)").is_err(),
         "an out-of-range conversion typechecks nowhere"
     );
 }

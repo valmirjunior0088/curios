@@ -1,4 +1,4 @@
-use /std/{Nat, Int, Eq, Ordering, Hash, Spell, Str, Option, Show}
+use /std/{Int, Eq, Ordering, Hash, Spell, Str, Option, Show}
 use /std/ops/{Cmp, Ord, Eql}
 use /std/time/{Date, Time, DateTime, Offset, Timestamp, iso8601}
 
@@ -133,9 +133,9 @@ pub let to_timestamp(odt: OffsetDateTime) -> Timestamp =>
     let date = odt.date_time.date;
     let time = odt.date_time.time;
     let seconds =
-        Date/to_days(date) * 86400 + Nat/to_int(time.hour * 3600 + time.minute * 60 + time.second)
+        Date/to_days(date) * 86400 + Int/of_nat(time.hour * 3600 + time.minute * 60 + time.second)
             - Offset/ahead(odt.offset);
-    Timestamp/of_unix_nanos(seconds * 1000000000 + Nat/to_int(time.nanosecond));
+    Timestamp/of_unix_nanos(seconds * 1000000000 + Int/of_nat(time.nanosecond));
 
 --- The moment `t` as the calendar and the clock name it at `o`. It never answers a second of `60`.
 pub let of_timestamp(t: Timestamp, o: Offset) -> OffsetDateTime =>

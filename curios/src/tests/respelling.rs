@@ -670,8 +670,8 @@ const ATOMS: &[Atoms] = &[
     },
     // A magnitude over two spellings of one call, which hash apart: its fold leads its operand by the order of its atoms, and is taken again over the classes.
     Atoms {
-        left: "Int/abs(Nat/to_int(f(a + b)) - Nat/to_int(c))",
-        right: "Int/abs(Nat/to_int(c) - Nat/to_int(f(b + a)))",
+        left: "Int/abs(Int/of_nat(f(a + b)) - Int/of_nat(c))",
+        right: "Int/abs(Int/of_nat(c) - Int/of_nat(f(b + a)))",
         zero: "0",
         nat: true,
         refused: &[],

@@ -419,7 +419,7 @@ impl Intrinsic {
         })
     }
 
-    /// Where `operand` — this conversion's operand, reduced — is the result of a conversion this one undoes, that conversion's own operand: `Nat/to_byte(Byte/to_nat(b))` is `b`, and `Flt/of_le_bytes(Flt/to_le_bytes(x))` is `x`. Which conversions undo which is `curios-algebra`'s `Operation::undoes`; this reads the two declarations. `None` for anything else.
+    /// Where `operand` — this conversion's operand, reduced — is the result of a conversion this one undoes, that conversion's own operand: `Byte/of_nat(Byte/to_nat(b))` is `b`, and `Flt/of_le_bytes(Flt/to_le_bytes(x))` is `x`. Which conversions undo which is `curios-algebra`'s `Operation::undoes`; this reads the two declarations. `None` for anything else.
     ///
     /// **A round trip is the inversion of a constructor, not an equation about arithmetic.** A narrowing states the bound that makes its operand a value of the narrower carrier, so the value it builds *is* that operand, and reading it back is the operand again. That is what keeps a bound established on one side of a round trip standing after it.
     pub(crate) fn undone<'a>(&self, operand: &'a Term) -> Option<&'a Term> {

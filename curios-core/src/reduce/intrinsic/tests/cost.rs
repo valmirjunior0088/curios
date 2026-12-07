@@ -273,7 +273,7 @@ fn a_fold_that_writes_a_sum_back_is_charged_for_it() {
     });
 
     for (fold, over, operand) in [
-        ("Nat/to_int", widened(), doubled()),
+        ("Int/of_nat", widened(), doubled()),
         ("Int/to_nat", narrowed, widened()),
         ("Nat/div", halved, doubled()),
     ] {
@@ -583,7 +583,7 @@ fn an_image_is_charged_for_every_factor_it_writes() {
     let square = factors * u64::from(FACTORS) / 2;
 
     for (fold, over, operand) in [
-        ("Nat/to_int", widened(), monomial()),
+        ("Int/of_nat", widened(), monomial()),
         ("Int/to_nat", narrowed, widened()),
         ("Int/abs", magnitude, widened()),
     ] {

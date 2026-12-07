@@ -54,7 +54,7 @@ pub let random() -> Io(Uuid) =>
 
 -- The byte of `n` at `place`, counted from its least significant.
 let byte_of(n: Nat, place: Nat) -> Byte =>
-    Nat/to_byte(n / Nat/pow(256, place) % 256);
+    Byte/of_nat(n / Nat/pow(256, place) % 256);
 
 -- The UUID of version 7 `nanos` nanoseconds after 1970 makes of the eight bytes `drawn`: the milliseconds in the first 48 bits, the fraction of the millisecond in twelve, and the 62 bits after the variant drawn. A moment before 1970 is read as 1970, which RFC 9562's unsigned timestamp has no earlier moment than.
 let at_time(nanos: Int, drawn: Bytes, @eight: Holds(Bytes/length(drawn) == 8)) -> Uuid =>
@@ -114,7 +114,7 @@ let of_digits(digits: List(Char)) -> Option(Bytes) =>
         let h = Char/of_hex_digit(high)!;
         let l = Char/of_hex_digit(low)!;
         let after = of_digits(rest)!;
-        Option/some(0x[Nat/to_byte(h.value * 16 + l.value), ..after])
+        Option/some(0x[Byte/of_nat(h.value * 16 + l.value), ..after])
     | _ => Option/none()
     end;
 

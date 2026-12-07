@@ -528,9 +528,9 @@ impl NaturalSyntax {
 /// The lemmas only `Int` needs, each stated over its operand as an argument.
 #[derive(Debug, Clone, Copy)]
 pub struct IntegerSyntax {
-    /// `+0 <= a` gives `Nat/to_int(abs(a)) = a`: the case of a magnitude its operand is.
+    /// `+0 <= a` gives `Int/of_nat(abs(a)) = a`: the case of a magnitude its operand is.
     pub abs_of_non_neg: SyntaxName,
-    /// `a < +0` gives `Nat/to_int(abs(a)) = +0 - a`: the case it is the operand negated.
+    /// `a < +0` gives `Int/of_nat(abs(a)) = +0 - a`: the case it is the operand negated.
     pub abs_of_neg: SyntaxName,
     /// `+0 < a` gives `sign(a) = +1`.
     pub sign_of_pos: SyntaxName,
@@ -540,15 +540,15 @@ pub struct IntegerSyntax {
     pub sign_of_neg: SyntaxName,
     /// `+0 <= a` gives `+0 <= sign(a)`: what is left of a sign where its operand is not below zero.
     pub sign_of_not_neg: SyntaxName,
-    /// `a <= Nat/to_int(abs(a))`: what both cases of a magnitude state of its operand.
+    /// `a <= Int/of_nat(abs(a))`: what both cases of a magnitude state of its operand.
     pub abs_at_least: SyntaxName,
-    /// `+0 - a <= Nat/to_int(abs(a))`: what both cases of a magnitude state of its operand's negation.
+    /// `+0 - a <= Int/of_nat(abs(a))`: what both cases of a magnitude state of its operand's negation.
     pub abs_at_least_negated: SyntaxName,
     /// `-1 <= sign(a)`: what every case of a sign states from below.
     pub sign_at_least: SyntaxName,
     /// `sign(a) <= +1`: what every case of a sign states from above.
     pub sign_at_most: SyntaxName,
-    /// `a <= a + Nat/to_int(k)`: a quotient's multiple is at most its dividend, once conversion reads `d * (i / d) + i % d` as `i`.
+    /// `a <= a + Int/of_nat(k)`: a quotient's multiple is at most its dividend, once conversion reads `d * (i / d) + i % d` as `i`.
     pub below: SyntaxName,
     /// `a < b` gives `n + a < n + b`: a dividend is below its quotient's multiple raised by its divisor's magnitude, from `i % d < |d|`.
     pub above: SyntaxName,

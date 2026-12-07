@@ -4,14 +4,14 @@ use /std/{Nat, Int, Eq}
 use /std/Bool/{True, Holds}
 
 -- The floors the order laws stand on, stated over abstract naturals, where the comparison decides them by comparing preimages; a law instantiates one at the naturals its hypotheses name, and the instance reduces to the comparison the law concludes.
-let floor(x: Nat, y: Nat) -> Holds(le(+0, Nat/to_int(x) + Nat/to_int(y))) =>
+let floor(x: Nat, y: Nat) -> Holds(le(+0, Int/of_nat(x) + Int/of_nat(y))) =>
     True/qed();
 
-let floor_mul(x: Nat, y: Nat) -> Holds(+0 <= Nat/to_int(x) * Nat/to_int(y)) =>
+let floor_mul(x: Nat, y: Nat) -> Holds(+0 <= Int/of_nat(x) * Int/of_nat(y)) =>
     True/qed();
 
 -- Stated through `Int/lt` by name, as [`antisym`] is through `le`: `Eql/Lawful(Int)`'s law reads both, and an operator here would read the order's witness, which reads that one.
-let positive(m: Nat, y: Nat) -> Holds(Int/lt(+0, Nat/to_int(m + 1) + Nat/to_int(y))) =>
+let positive(m: Nat, y: Nat) -> Holds(Int/lt(+0, Int/of_nat(m + 1) + Int/of_nat(y))) =>
     True/qed();
 
 pub let refl(n: Int) -> Holds(n <= n) =>
@@ -46,7 +46,7 @@ pub let add(
     trans(@a + c, @b + c, @b + d, p, q);
 
 --- `a <= a + k` for a natural `k`: a quotient's multiple is at most its dividend, the remainder being a natural, which is how the elaborator's proofs read an `Int` quotient's bound from below.
-pub let add_r(a: Int, k: Nat) -> Holds(a <= a + Nat/to_int(k)) =>
+pub let add_r(a: Int, k: Nat) -> Holds(a <= a + Int/of_nat(k)) =>
     True/qed();
 
 --- `a <= b` gives `n + a <= n + b`: a fact over a remainder raised to one over its dividend, as the elaborator's proofs lift a remainder out of a fact.
@@ -83,11 +83,11 @@ pub let mul(
 --- Two bounds facing each other pin one value.
 pub let antisym(a: Int, b: Int, p: Holds(le(a, b)), q: Holds(le(b, a))) -> Eq()(a, b) =>
     let other = Int/to_nat(a - b, @q);
-    let e: Eq()(Nat/to_int(Int/to_nat(b - a, @p)), b - a) = Eq/refl();
+    let e: Eq()(Int/of_nat(Int/to_nat(b - a, @p)), b - a) = Eq/refl();
     match Int/to_nat(b - a, @p)
     | 0 => Eq/cong((x: Int) => a + x, e)
     | m + 1 =>
-        let sum: Holds(Int/lt(+0, b - a + Nat/to_int(other))) =
-            Eq/subst((x: Int) => Holds(Int/lt(+0, x + Nat/to_int(other))), e, positive(m, other));
+        let sum: Holds(Int/lt(+0, b - a + Int/of_nat(other))) =
+            Eq/subst((x: Int) => Holds(Int/lt(+0, x + Int/of_nat(other))), e, positive(m, other));
         match sum end
     end;

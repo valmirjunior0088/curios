@@ -64,7 +64,7 @@ pub let quotient(a: Dyadic, b: Dyadic, @ok: Int/NonZero(b.mantissa)) -> {Dyadic,
     (
         Dyadic {
             mantissa = scaled / b.mantissa,
-            exponent = a.exponent - b.exponent - Nat/to_int(k) },
+            exponent = a.exponent - b.exponent - Int/of_nat(k) },
         scaled % b.mantissa != +0);
 
 --- Whether the two are one number.

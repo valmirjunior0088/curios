@@ -1,6 +1,6 @@
 pub use /sys/Int/{sign}
 
-use /std/{Nat, Int, Eq}
+use /std/{Int, Eq}
 use /std/Bool/{True, Holds}
 
 -- Each is by [`Int/view`], whose arms are the forms a sign is computed of.
@@ -61,7 +61,7 @@ pub let of_sign(a: Int) -> Eq()(sign(sign(a)), sign(a)) =>
 --- An integer is its sign times its magnitude.
 ---
 --- A product of two operations conversion reads no arm of, so a proof takes this where it rebuilds an integer from the two.
-pub let times_abs(a: Int) -> Eq()(a, sign(a) * Nat/to_int(Int/abs(a))) =>
+pub let times_abs(a: Int) -> Eq()(a, sign(a) * Int/of_nat(Int/abs(a))) =>
     match Int/view(a)
     | nonneg(m) => match m | 0 | _ + 1 => Eq/refl() end
     | neg(_) => Eq/refl()

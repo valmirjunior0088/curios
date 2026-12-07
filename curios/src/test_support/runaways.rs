@@ -119,9 +119,9 @@ pub fn runaway(shape: Runaway) -> String {
             format!("let claim(a: Nat, b: Nat, y: Nat) -> Eq()(pw({steps}, a + b, y), a) =>"),
         ),
         Runaway::Images(factors, steps) => (
-            "Nat, Eq, Io",
+            "Nat, Int, Eq, Io",
             format!(
-                "{POWER}\n\nlet widen(n: Nat, c: Nat) -> Nat =>\n    match n | 0 => 0 | k + 1 => match Nat/to_int(c + k) < +0 | true => 1 | false => widen(k, c) end end;"
+                "{POWER}\n\nlet widen(n: Nat, c: Nat) -> Nat =>\n    match n | 0 => 0 | k + 1 => match Int/of_nat(c + k) < +0 | true => 1 | false => widen(k, c) end end;"
             ),
             format!("let claim(y: Nat) -> Eq()(widen({steps}, pw({factors}, y, y)), 1) =>"),
         ),

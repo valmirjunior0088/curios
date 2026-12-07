@@ -184,7 +184,7 @@ pub let eql(a: Str, b: Str) -> Bool =>
 let lower_ascii_byte(byte: Byte) -> Byte =>
     let n = Byte/to_nat(byte);
     match Nat/in_range(n, 'A', 'Z')
-    | true => Nat/to_byte((n + 0x20) % 0x80)
+    | true => Byte/of_nat((n + 0x20) % 0x80)
     | false => byte
     end;
 

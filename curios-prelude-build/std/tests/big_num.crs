@@ -69,5 +69,5 @@ test int_orders_across_signs_past_every_width =>
 
 -- The signed renderer and parser are inverses at any width.
 test int_renders_and_parses_past_every_width =>
-    let big = +0 - Nat/to_int(Nat/pow(7, 60));
+    let big = +0 - Int/of_nat(Nat/pow(7, 60));
     Test/equal(Int/of_str(Int/to_str(big)), Option/some(big));

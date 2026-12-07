@@ -1103,7 +1103,7 @@ fn operation_name(operation: Operation) -> String {
         Operation::NatPow => "Nat/pow",
         Operation::NatShr => "Nat/shr",
         Operation::ByteToNat => "Byte/to_nat",
-        Operation::NatToByte => "Nat/to_byte",
+        Operation::NatToByte => "Byte/of_nat",
         Operation::IntEql => "Int/eql",
         Operation::IntNeq => "Int/neq",
         Operation::IntAdd => "Int/add",
@@ -1138,13 +1138,11 @@ fn operation_name(operation: Operation) -> String {
         Operation::FltRoundIntegral(rounding) => {
             return format!("Flt/{}", rounding.integral_label());
         }
-        Operation::NatToInt => "Nat/to_int",
+        Operation::NatToInt => "Int/of_nat",
         Operation::IntAbs => "Int/abs",
         Operation::IntSign => "Int/sign",
-        Operation::NatToFlt(Rounding::TiesToEven) => "Nat/to_flt",
         Operation::NatToFlt(rounding) => return flt_rounded(rounding, "of_nat"),
         Operation::IntToNat => "Int/to_nat",
-        Operation::IntToFlt(Rounding::TiesToEven) => "Int/to_flt",
         Operation::IntToFlt(rounding) => return flt_rounded(rounding, "of_int"),
         Operation::FltToNat => "Flt/to_nat",
         Operation::FltToInt => "Flt/to_int",

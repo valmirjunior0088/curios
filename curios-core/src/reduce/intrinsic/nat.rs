@@ -397,7 +397,7 @@ pub fn then_power_division(
     })
 }
 
-/// An `Int` right shift of a widened natural, read as the widening of the natural's shift: `shr(Nat/to_int(m), k) = Nat/to_int(shr(m, k))`, a floor of a value at least zero being the natural's quotient, so the shift goes on at `Nat`, where its folds and Euclid's recombination read it. A shift carries no proof, so the reduct invents none.
+/// An `Int` right shift of a widened natural, read as the widening of the natural's shift: `shr(Int/of_nat(m), k) = Int/of_nat(shr(m, k))`, a floor of a value at least zero being the natural's quotient, so the shift goes on at `Nat`, where its folds and Euclid's recombination read it. A shift carries no proof, so the reduct invents none.
 pub fn then_widened_shift(
     reducer: &mut impl Reducer,
     result: Subterm,

@@ -150,7 +150,7 @@ let negative_product(factors: List(Term)) -> Bool =>
 
 --- The power of two a nonzero `d`'s leading bit stands at.
 pub let scale_of(d: Dyadic, @ok: Int/NonZero(d.mantissa)) -> Int =>
-    d.exponent + Nat/to_int(Nat/log2(Int/abs(d.mantissa), @Int/abs/positive(d.mantissa, ok)));
+    d.exponent + Int/of_nat(Nat/log2(Int/abs(d.mantissa), @Int/abs/positive(d.mantissa, ok)));
 
 --- The product of `factors` as `(pr, sf)`, `pr · 2^sf` the product and `pr` rounded once in `r` from between one and two in magnitude, so that neither overflows nor underflows (§9.4 `scaledProd`): a NaN factor's NaN, the default NaN for an invalid factor or an infinity against a zero, and a signed infinity or zero where one stands, each with a scale of zero.
 pub let scaled(r: Rounding, factors: List(Term)) -> {Flt, Int} =>

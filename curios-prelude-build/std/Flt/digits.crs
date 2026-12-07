@@ -276,17 +276,17 @@ pub let significant(r: Rounding, d: Dyadic, n: Nat) -> Str =>
     let negative = d.mantissa < +0;
     let magnitude = Int/abs(d.mantissa);
     let sign = match negative | true => "-" | false => "+" end;
-    let p = d.exponent + Nat/to_int(Nat/bit_length(magnitude)) - +1;
+    let p = d.exponent + Int/of_nat(Nat/bit_length(magnitude)) - +1;
     let scaled = p * +30103;
     let log10 =
         match scaled >= +0
-        | true => Nat/to_int(Int/abs(scaled) / 100000)
-        | false => +0 - Nat/to_int((Int/abs(scaled) + 99999) / 100000)
+        | true => Int/of_nat(Int/abs(scaled) / 100000)
+        | false => +0 - Int/of_nat((Int/abs(scaled) + 99999) / 100000)
         end;
     let low = Nat/pow(10, n - 1);
     let high = Nat/pow(10, n);
     let digits_at = (k: Int) => decimal_digits(r, negative, magnitude, d.exponent, k);
-    let k0 = log10 - Nat/to_int(n) + +1;
+    let k0 = log10 - Int/of_nat(n) + +1;
     let d0 = digits_at(k0);
     let first: {Nat, Int} =
         match
@@ -302,4 +302,4 @@ pub let significant(r: Rounding, d: Dyadic, n: Nat) -> Str =>
         | false => first
         end;
     let (digits, k) = settled;
-    Str/concat(sign, layout(digits_of(digits), k + Nat/to_int(n)));
+    Str/concat(sign, layout(digits_of(digits), k + Int/of_nat(n)));

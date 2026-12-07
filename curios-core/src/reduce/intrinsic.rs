@@ -451,7 +451,7 @@ pub fn reduce_intrinsic(
         }
         Intrinsic::ByteType => Ok(Subterm::Intrinsic(Intrinsic::ByteType)),
         Intrinsic::Byte(value) => Ok(Subterm::Intrinsic(Intrinsic::Byte(*value))),
-        // A round trip through `Nat/to_byte` is the number it was handed — `Intrinsic::undone`, which is what makes `Byte` transparent to the bounds oracle: a bound established in `Nat` survives the trip, where before the trip erased it.
+        // A round trip through `Byte/of_nat` is the number it was handed — `Intrinsic::undone`, which is what makes `Byte` transparent to the bounds oracle: a bound established in `Nat` survives the trip, where before the trip erased it.
         Intrinsic::ByteToNat(inner) => {
             let inner = reducer.reduce_forced(inner.clone())?;
             if let Some(operand) = intrinsic.undone(&inner) {
@@ -1055,7 +1055,7 @@ pub fn reduce_intrinsic(
                 },
             }))
         }
-        // The conversions preserve the number, never the bits — a bit view belongs to explicit `Bytes` casts. `Nat/to_int` is total: ℕ embeds in ℤ, and both are unbounded here. The runtime's carrier-range traps stay where they always were, at the `into_wasm` boundary.
+        // The conversions preserve the number, never the bits — a bit view belongs to explicit `Bytes` casts. `Int/of_nat` is total: ℕ embeds in ℤ, and both are unbounded here. The runtime's carrier-range traps stay where they always were, at the `into_wasm` boundary.
         Intrinsic::NatToInt(inner) => {
             let inner = reducer.reduce_forced(inner.clone())?;
 

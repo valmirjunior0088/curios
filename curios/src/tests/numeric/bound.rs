@@ -275,7 +275,7 @@ fn a_closed_flt_bound_discharges_and_the_model_decides_the_laws() {
         let subnormal_tie: Eq()(Flt/div(5.0e-324, 2.0), +0.0) = Eq/refl();
         let signed_zero: Eq()(Flt/add(-0.0, +0.0), +0.0) = Eq/refl();
         let round_trip: Eq()(Flt/of_le_bytes(Flt/to_le_bytes(2.5)), 2.5) = Eq/refl();
-        let widen: Eq()(Flt/to_nat(Nat/to_flt(16777215)), 16777215) = Eq/refl();
+        let widen: Eq()(Flt/to_nat(Flt/of_nat(16777215)), 16777215) = Eq/refl();
         /std/print(Str/concat(Nat/to_str(two), Int/to_str(minus_two)))
         "#),
         b"2-2"

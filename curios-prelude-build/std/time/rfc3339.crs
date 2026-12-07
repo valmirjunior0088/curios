@@ -1,4 +1,4 @@
-use /std/{Nat, Bool, Str, Option, Parse}
+use /std/{Int, Bool, Str, Option, Parse}
 use /std/time/{Date, Offset, iso8601}
 use /std/Bool/{Holds}
 
@@ -21,7 +21,7 @@ pub let whole_minutes(o: Offset) -> Option(WholeMinutes(o)) =>
 --- A date as RFC 3339 reads one: four digits of year, a month and a day.
 pub let date() -> Parse(Str, Date) =>
     let y = iso8601/digits(4)!;
-    iso8601/date_after(Nat/to_int(y));
+    iso8601/date_after(Int/of_nat(y));
 
 --- An offset as RFC 3339 reads one: `Z`, `z` or whole minutes east of UTC.
 pub let offset() -> Parse(Str, Offset) =>

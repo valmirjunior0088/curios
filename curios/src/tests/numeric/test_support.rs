@@ -31,7 +31,7 @@ pub fn table(rows: &[&str], taint: bool) -> String {
             | failure(_) => 0x[]
             end;
         let n = ${zero};
-        let i = Nat/to_int(n);
+        let i = Int/of_nat(n);
         let to_nat_or(x : Int, d : Nat) -> Nat =>
             match x >= +0 | true => Int/to_nat(x) | false => d end;
         let row = Nat/sub(Byte/to_nat(Option/unwrap_or(Bytes/try_get(bytes, 1), 0)), 32);

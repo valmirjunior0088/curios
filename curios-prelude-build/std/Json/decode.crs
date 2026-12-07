@@ -45,7 +45,7 @@ let frac_part() -> Parse(Str, Str) =>
 let exp_fields() -> Parse(Str, Int) =>
     let sign = Parse/optional(Parse/str/char_if((c) => c == '+' || c == '-'))!;
     let run = digits1()!;
-    let magnitude = Nat/to_int(digits_value(run));
+    let magnitude = Int/of_nat(digits_value(run));
     Parse/pure(
         match sign
         | some(c), c == '-' => +0 - magnitude
@@ -66,10 +66,10 @@ let number() -> Parse(Str, Json) =>
     let whole = int_part()!;
     let fraction = frac_part()!;
     let exponent = exp_part()!;
-    let magnitude = Nat/to_int(digits_value(Str/concat(whole, fraction)));
+    let magnitude = Int/of_nat(digits_value(Str/concat(whole, fraction)));
     let mantissa =
         match minus | some(_) => +0 - magnitude | none() => magnitude end;
-    Parse/pure(Json/num(Json/Number/of(mantissa, exponent - Nat/to_int(Str/length(fraction)))));
+    Parse/pure(Json/num(Json/Number/of(mantissa, exponent - Int/of_nat(Str/length(fraction)))));
 
 --- Whether `c` may stand in a string as written: any but the quote, the backslash and the control characters below `U+0020`, which the grammar has escaped.
 let is_unescaped(c: Char) -> Bool =>

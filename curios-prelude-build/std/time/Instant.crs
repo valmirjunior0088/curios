@@ -1,4 +1,4 @@
-use /std/{Nat, Int, Io, Hash}
+use /std/{Int, Io, Hash}
 use /std/ops/{Cmp, Ord, Eql}
 use /std/time/{Duration}
 
@@ -39,7 +39,7 @@ foreign clock_mono() -> {secs: Int, nanos: Nat};
 
 pub let now() -> Io(Instant) =>
     let r = clock_mono()!;
-    Io/pure(Instant { nanos = r.secs * 1000000000 + Nat/to_int(r.nanos) });
+    Io/pure(Instant { nanos = r.secs * 1000000000 + Int/of_nat(r.nanos) });
 
 --- The nanoseconds since the clock's origin: what a deadline is handed to the host as.
 pub let to_nanos(i: Instant) -> Int =>

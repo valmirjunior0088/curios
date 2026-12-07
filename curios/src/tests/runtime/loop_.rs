@@ -186,7 +186,7 @@ fn a_nan_default_on_a_runtime_option_converges() {
             let taint = List/length(/std/Proc/args()!) + 3;
             let f(s : Str) -> Option(Flt) =>
                 let n = Nat/of_str(s)!;
-                Option/some(Nat/to_flt(n));
+                Option/some(Flt/of_nat(n));
             /std/print(Nat/to_str(
                 Option/unwrap_or(Flt/try_to_nat(Option/unwrap_or(f(Nat/to_str(taint)), +nan.0)), 0)));
         entry()

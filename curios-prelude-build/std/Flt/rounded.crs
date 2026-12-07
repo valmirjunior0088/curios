@@ -68,7 +68,7 @@ pub let sqrt(r: Rounding, a: Flt) -> Flt =>
 --- The `Flt` a `Nat` rounds to in the direction `r` names.
 pub let of_nat(r: Rounding, n: Nat) -> Flt =>
     match r
-    | ties_to_even() => Nat/to_flt(n)
+    | ties_to_even() => /sys/Flt/of_nat(n)
     | ties_to_away() => /sys/Flt/ties_to_away/of_nat(n)
     | toward_zero() => /sys/Flt/toward_zero/of_nat(n)
     | toward_positive() => /sys/Flt/toward_positive/of_nat(n)
@@ -78,7 +78,7 @@ pub let of_nat(r: Rounding, n: Nat) -> Flt =>
 --- The `Flt` an `Int` rounds to in the direction `r` names.
 pub let of_int(r: Rounding, n: Int) -> Flt =>
     match r
-    | ties_to_even() => Int/to_flt(n)
+    | ties_to_even() => /sys/Flt/of_int(n)
     | ties_to_away() => /sys/Flt/ties_to_away/of_int(n)
     | toward_zero() => /sys/Flt/toward_zero/of_int(n)
     | toward_positive() => /sys/Flt/toward_positive/of_int(n)
@@ -119,7 +119,7 @@ let steps_away(r: Rounding, negative: Bool, t: Nat, fraction: Flt) -> Bool =>
 pub let to_int(r: Rounding, f: Flt, @ok: Flt/Finite(f)) -> Int =>
     let t = Flt/to_int(f, @ok);
     let negative = Flt/lt(f, +0.0);
-    match steps_away(r, negative, Int/abs(t), Flt/abs(f - Int/to_flt(t)))
+    match steps_away(r, negative, Int/abs(t), Flt/abs(f - Flt/of_int(t)))
     | false => t
     | true => match negative | true => t - +1 | false => t + +1 end
     end;
@@ -127,7 +127,7 @@ pub let to_int(r: Rounding, f: Flt, @ok: Flt/Finite(f)) -> Int =>
 --- `to_int` for a non-negative `f`, as a `Nat`: `Flt/to_nat`'s truncation under the bound, stepped up where the direction says the dropped fraction rounds up.
 pub let to_nat(r: Rounding, f: Flt, @ok: Flt/NonNeg(f)) -> Nat =>
     let t = Flt/to_nat(f, @ok);
-    match steps_away(r, false, t, f - Nat/to_flt(t))
+    match steps_away(r, false, t, f - Flt/of_nat(t))
     | true => t + 1
     | false => t
     end;

@@ -47,7 +47,7 @@ let apart(
             | eq() =>
                 let same: Eq()(h, k) =
                     Eq/cong(
-                        (n: Nat) => Nat/to_byte(n % 256),
+                        (n: Nat) => Byte/of_nat(n % 256),
                         Ord/Lawful/eq(Byte/to_nat(h), Byte/to_nat(k), Eq/refl()));
                 Eq/subst(
                     (z: Byte) =>

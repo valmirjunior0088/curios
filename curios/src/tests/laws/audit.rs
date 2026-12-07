@@ -589,7 +589,7 @@ fn seam_spellings(index: usize) -> Option<Stated> {
     })
 }
 
-/// A comparison of widened naturals against its preimage for a law's first variable, an equality either way round for its second, and a natural's inequality against zero for its third: `Nat/to_int(a) < Nat/to_int(w)` against `a < w`, negated as `w <= a`; `k == l` against `l == k`, negated as `l != k`; and `z != 0` against `0 < z`, negated as `z == 0`.
+/// A comparison of widened naturals against its preimage for a law's first variable, an equality either way round for its second, and a natural's inequality against zero for its third: `Int/of_nat(a) < Int/of_nat(w)` against `a < w`, negated as `w <= a`; `k == l` against `l == k`, negated as `l != k`; and `z != 0` against `0 < z`, negated as `z == 0`.
 fn preimage_spellings(index: usize) -> Option<Stated> {
     let (natural, integer) = (Carrier::Natural, Carrier::Integer);
     let widened = |index: usize| Expr::Apply {

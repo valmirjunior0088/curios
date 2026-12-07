@@ -1,4 +1,4 @@
-use /std/{Int, Nat, Hash, Spell, Fmt, Str, Option, Show}
+use /std/{Int, Hash, Spell, Fmt, Str, Option, Show}
 use /std/ops/{Cmp, Ord, Eql, Add, Sub}
 use /std/time/{iso8601}
 
@@ -69,11 +69,11 @@ pub let of_nanos(n: Int) -> Duration =>
 
 --- The whole seconds, rounded toward zero: the magnitude's whole seconds under the length's sign.
 pub let to_secs(d: Duration) -> Int =>
-    Int/sign(d.nanos) * Nat/to_int(Int/abs(d.nanos) / 1000000000);
+    Int/sign(d.nanos) * Int/of_nat(Int/abs(d.nanos) / 1000000000);
 
 --- The whole milliseconds, rounded toward zero.
 pub let to_millis(d: Duration) -> Int =>
-    Int/sign(d.nanos) * Nat/to_int(Int/abs(d.nanos) / 1000000);
+    Int/sign(d.nanos) * Int/of_nat(Int/abs(d.nanos) / 1000000);
 
 --- The nanoseconds, exactly.
 pub let to_nanos(d: Duration) -> Int =>

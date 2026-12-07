@@ -1528,7 +1528,7 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             implicits: vec![],
             explicits: vec![i],
         },
-        Intrinsic::NatToByte { nat, below } => bounded("Nat/to_byte", vec![], vec![nat], below),
+        Intrinsic::NatToByte { nat, below } => bounded("Byte/of_nat", vec![], vec![nat], below),
         Intrinsic::IntType => IntrinsicForm::Named("Int"),
         Intrinsic::Int(value) => IntrinsicForm::Int(value),
         Intrinsic::IntEql(l, r) => IntrinsicForm::Infix(operator("=="), l, r),
@@ -1676,7 +1676,7 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
                 IntrinsicForm::Infix(operator("%"), dividend.clone(), divisor.clone())
             }
             _ => IntrinsicForm::Call {
-                path: "Nat/to_int".into(),
+                path: "Int/of_nat".into(),
                 implicits: vec![],
                 explicits: vec![i],
             },
@@ -1691,22 +1691,12 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             implicits: vec![],
             explicits: vec![i],
         },
-        Intrinsic::NatToFlt(Rounding::TiesToEven, i) => IntrinsicForm::Call {
-            path: "Nat/to_flt".into(),
-            implicits: vec![],
-            explicits: vec![i],
-        },
         Intrinsic::NatToFlt(rounding, i) => IntrinsicForm::Call {
             path: flt_rounded(rounding, "of_nat"),
             implicits: vec![],
             explicits: vec![i],
         },
         Intrinsic::IntToNat { int: i, non_neg } => bounded("Int/to_nat", vec![], vec![i], non_neg),
-        Intrinsic::IntToFlt(Rounding::TiesToEven, i) => IntrinsicForm::Call {
-            path: "Int/to_flt".into(),
-            implicits: vec![],
-            explicits: vec![i],
-        },
         Intrinsic::IntToFlt(rounding, i) => IntrinsicForm::Call {
             path: flt_rounded(rounding, "of_int"),
             implicits: vec![],
