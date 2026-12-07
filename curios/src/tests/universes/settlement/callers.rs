@@ -390,7 +390,7 @@ fn the_command_line_parser_takes_a_spec_at_any_universe_instance() {
             use /std/Cli/{Value, Field, reader, option, nat, parse, help}
             let large: Value = reader(@Type, "T", (_) => Result/success(Nat), (_) => "a type");
             let spec: List(Field) = [option("t", large, "a type")];
-            let cli: Cli = Cli/declare(Cli/leaf("probe", "a probe", spec, Cli/positionals([])), Option/none());
+            let cli: Cli = Cli/of(Cli/leaf("probe", "a probe", spec, Cli/positionals([])), Option/none());
             ${body}
             "#,
             body

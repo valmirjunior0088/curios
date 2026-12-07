@@ -2,7 +2,7 @@
 use /std/{Cli, Str, Nat, Bool, Option, List, Map, Test}
 
 let serve: Cli =
-    Cli/declare(
+    Cli/of(
         Cli/leaf(
             "serve",
             "Serve a directory over HTTP",
@@ -84,7 +84,7 @@ test each_refusal_names_what_the_line_got_wrong =>
 -- A missing positional is named as help shouts it, in any script: `année` as `ANNÉE`.
 test a_missing_positional_is_named_as_help_shouts_it =>
     let cal: Cli =
-        Cli/declare(
+        Cli/of(
             Cli/leaf(
                 "cal",
                 "Show a year",

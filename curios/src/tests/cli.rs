@@ -13,7 +13,7 @@ fn against(body: &str) -> String {
         use /std/{Cli, Bool, Option, Io, print}
 
         let deps: Cli =
-            Cli/declare(
+            Cli/of(
                 Cli/group(
                     "deps",
                     "Manage dependencies",
@@ -82,7 +82,7 @@ fn a_duplicate_name_is_refused_where_it_is_written_by_its_problem() {
         use /std/{Cli, Option, print}
 
         let twice: Cli =
-            Cli/declare(
+            Cli/of(
                 Cli/leaf(
                     "serve",
                     "Serve",
@@ -109,7 +109,7 @@ fn a_default_its_reader_cannot_show_is_refused_where_it_is_written() {
         use /std/{Cli, Option, print}
 
         let unshown: Cli =
-            Cli/declare(
+            Cli/of(
                 Cli/leaf(
                     "serve",
                     "Serve",
@@ -136,7 +136,7 @@ fn a_problem_beneath_a_group_refuses_the_group_where_it_is_written() {
         use /std/{Cli, Option, print}
 
         let deps: Cli =
-            Cli/declare(
+            Cli/of(
                 Cli/group(
                     "deps",
                     "Manage dependencies",
@@ -158,7 +158,7 @@ fn a_problem_beneath_a_group_refuses_the_group_where_it_is_written() {
     );
 }
 
-/// A literal states the evidence as `declare` does, and an update of a declared command line states it again: a command line changed into one with problems keeps none of the evidence it was built with.
+/// A literal states the evidence as `Cli/of` does, and an update of a declared command line states it again: a command line changed into one with problems keeps none of the evidence it was built with.
 #[test]
 fn a_command_line_changed_into_one_with_problems_is_refused() {
     let accepted = compile(
@@ -192,7 +192,7 @@ fn serve() -> Compiled {
         use /std/{Cli, Nat, Str, Option, print}
 
         let serve: Cli =
-            Cli/declare(
+            Cli/of(
                 Cli/leaf(
                     "serve",
                     "Serve a directory over HTTP",
@@ -324,7 +324,7 @@ fn deps() -> Compiled {
         use /std/{Cli, Str, Option, Io, print}
 
         let deps: Cli =
-            Cli/declare(
+            Cli/of(
                 Cli/group(
                     "deps",
                     "Manage dependencies",

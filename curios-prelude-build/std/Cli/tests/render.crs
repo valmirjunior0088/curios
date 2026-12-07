@@ -2,7 +2,7 @@
 use /std/{Cli, Str, Option, Test}
 
 let serve: Cli =
-    Cli/declare(
+    Cli/of(
         Cli/leaf(
             "serve",
             "Serve a directory over HTTP",
@@ -38,7 +38,7 @@ test a_refusal_names_the_offender_and_points_at_help =>
 -- A command that declares no options says none, and each kind of positional says how many it takes.
 test the_usage_line_says_only_what_the_declaration_declares =>
     let cat: Cli =
-        Cli/declare(
+        Cli/of(
             Cli/leaf(
                 "cat",
                 "Concatenate",
@@ -53,7 +53,7 @@ test the_usage_line_says_only_what_the_declaration_declares =>
 -- A positional's name is shouted as Unicode writes it in upper case, in any script: a letter past ASCII is raised, and `ß` becomes `SS`.
 test a_positional_is_shouted_in_any_script =>
     let cat: Cli =
-        Cli/declare(
+        Cli/of(
             Cli/leaf(
                 "cat",
                 "Concatenate",

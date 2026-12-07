@@ -342,7 +342,7 @@ pub struct Cli: pub Type {
 }
 
 --- A fixed declaration, checked by reduction where it is written: one with problems is refused there, by them.
-pub let declare(command: Command, version: Option(Str), @ok: WellFormed(command, version)) -> Cli =>
+pub let of(command: Command, version: Option(Str), @ok: WellFormed(command, version)) -> Cli =>
     Cli { command = command, version = version, @ok = ok };
 
 --- A declaration checked as the program runs: the command line, or every problem that keeps it from describing one.

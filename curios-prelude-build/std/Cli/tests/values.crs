@@ -7,7 +7,7 @@ induct Format: Type
 end
 
 let tool: Cli =
-    Cli/declare(
+    Cli/of(
         Cli/leaf(
             "tool",
             "Exercise every kind",
@@ -147,7 +147,7 @@ test a_closed_set_reads_by_name_and_refuses_the_rest =>
 
 -- A file to copy, read as a path, and a label, read as text.
 let copy: Cli =
-    Cli/declare(
+    Cli/of(
         Cli/leaf(
             "copy",
             "Copy a file",
