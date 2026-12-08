@@ -1150,16 +1150,21 @@ fn record_applications(context: &mut Context, rec: &RecItem) {
     }
 }
 
-/// Record what applying each definition of `item` is, as the certifier files it of what it certifies: read once its binders have said whether it is a proof ([`state_proof_binders`]), which the item's elaboration had not, and before its own proof totality reads a member's call by it. A budget that runs out leaves each proof's summary stating nothing of any parameter, which reads as obtaining a proposition from every one.
+/// Record what applying each definition of `item` is, as the certifier files it of what it certifies: read once its binders have said whether it is a proof ([`state_proof_binders`]), which the item's elaboration had not, and before its own proof totality reads a member's call by it. A budget that runs out leaves each proof's summary stating nothing of any parameter, which reads as obtaining a proposition from every one, and so does an item filed `Unfounded`, whose bodies no reduction reads ([`Context::withhold_unfounded`]), this one included.
 fn record_obtains(context: &mut Context, item: &Item) {
+    let unfounded = |context: &Context, name: &Global| {
+        context
+            .definition_totality(name)
+            .is_some_and(Totality::is_unfounded)
+    };
     let obtained = match item {
         Item::Let(definition) => vec![(
             definition.name,
-            match definition.proof {
+            match definition.proof && !unfounded(context, &definition.name) {
                 true => Obtains::Proof(
                     definition_obtains(context, &definition.body).unwrap_or_default(),
                 ),
-                false => Obtains::Computed,
+                false => Obtains::unread(definition.proof),
             },
         )],
         Item::Rec(rec) => {
@@ -1168,15 +1173,15 @@ fn record_obtains(context: &mut Context, item: &Item) {
                 .iter()
                 .map(|definition| definition.proof)
                 .collect::<Vec<_>>();
-            let obtained = group_obtains(context, rec.group(), &proofs).unwrap_or_else(|_| {
-                proofs
-                    .iter()
-                    .map(|proof| match proof {
-                        true => Obtains::Proof(Vec::new()),
-                        false => Obtains::Computed,
-                    })
-                    .collect()
-            });
+            let unread = || proofs.iter().copied().map(Obtains::unread).collect();
+            let obtained = match rec
+                .exports()
+                .iter()
+                .any(|definition| unfounded(context, &definition.name))
+            {
+                true => unread(),
+                false => group_obtains(context, rec.group(), &proofs).unwrap_or_else(|_| unread()),
+            };
             rec.exports()
                 .iter()
                 .map(|definition| definition.name)

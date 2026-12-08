@@ -1,6 +1,10 @@
 //! The erasure obligation: a partial value may not reach a proof, at any head a program can spell.
 
-use {super::test_support::*, crate::test_support::*, curios_analysis::Erased};
+use {
+    super::test_support::*, crate::test_support::*, curios_analysis::Erased,
+    curios_elab::DEFAULT_BUDGET, curios_module::RootSource, curios_pipeline::test_support::*,
+    curios_surface::Entrypoint,
+};
 
 // The second route type totality cannot see, and the one that needs no `exit` at all. `forge` is an ordinary partial *value* at a `Type`-sorted carrier — nothing about `Box` or its type mentions a partial definition — and the certificate escapes through an arm binder, so `boom`'s body reaches `forge` without naming a partial type anywhere. The control's `Box` carries `True` and `forge` builds one at once.
 #[test]
@@ -795,4 +799,43 @@ fn a_match_stuck_on_a_folded_loop_at_an_instance_no_case_builds_is_refused_by_na
             } if *reached == global("/loop")
         )
     });
+}
+
+/// A proof filed `Unfounded` is read for what it obtains by neither checker, its body unfolding to nothing: `outer` encloses a loop, which a reading of its body would unfold until the declaration's budget is spent. The elaborator refuses it within a small part of its budget, alone and as a member of a group, and the certifier refuses it too, its typing refusing the loop before any reading.
+#[test]
+fn a_proof_filed_unfounded_is_refused_without_reading_what_it_obtains() {
+    let alone = "use /std/{Nat}
+use /std/Bool/{True}
+
+pub let outer(n: Nat) -> True => let go(m: Nat) -> True => go(m); go(n);
+
+/std/print(\"ok\")
+";
+    let grouped = "use /std/{Nat}
+use /std/Bool/{True}
+
+pub let outer(n: Nat) -> True => match n | 0 => let go(m: Nat) -> True => go(m); go(n) | k + 1 => inner(k) end
+and inner(n: Nat) -> True => outer(n);
+
+/std/print(\"ok\")
+";
+    for source in [alone, grouped] {
+        let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
+        let checked = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+            .expect("the program elaborates, its obligations reported");
+        assert!(
+            !checked.obligations.is_empty(),
+            "the elaborator refuses `outer`"
+        );
+        assert!(
+            checked.consumption.units() < DEFAULT_BUDGET / 100,
+            "the elaborator spends {} units",
+            checked.consumption.units()
+        );
+
+        assert!(
+            !recheck_with_prelude(&checked.program, DEFAULT_BUDGET).is_empty(),
+            "the certifier refuses `outer`"
+        );
+    }
 }

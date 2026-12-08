@@ -1266,12 +1266,12 @@ pub fn verdicts_visiting<'s>(
                             }
                             Ok(None) | Err(_) => Applications::default(),
                         };
-                        // What applying it is, read off the body as checked: of a proof, a summary a budget that runs out leaves stating nothing of any parameter, which reads as obtaining a proposition from every one.
-                        let obtained = match proof {
+                        // What applying it is, read off the body as checked: of a proof, a summary a budget that runs out leaves stating nothing of any parameter, which reads as obtaining a proposition from every one, as one `Unfounded` is read, its body unfolding to nothing.
+                        let obtained = match proof && !unfounded {
                             true => Obtains::Proof(
                                 definition_obtains(certifier, &definition.body).unwrap_or_default(),
                             ),
-                            false => Obtains::Computed,
+                            false => Obtains::unread(proof),
                         };
                         certifier.file_obtains(&definition.name, obtained.clone());
                         obtains.insert(definition.name, obtained.clone());
@@ -1331,17 +1331,13 @@ pub fn verdicts_visiting<'s>(
                                     applications.insert(*name, applied.clone());
                                 }
                             }
-                            // What applying each member is, read off the group as checked; a budget that runs out leaves each proof's summary stating nothing of any parameter.
-                            let obtained = group_obtains(certifier, rec.group(), &proofs)
-                                .unwrap_or_else(|_| {
-                                    proofs
-                                        .iter()
-                                        .map(|proof| match proof {
-                                            true => Obtains::Proof(Vec::new()),
-                                            false => Obtains::Computed,
-                                        })
-                                        .collect()
-                                });
+                            // What applying each member is, read off the group as checked; a budget that runs out leaves each proof's summary stating nothing of any parameter, and so does a group that does not descend, its members unfolding to nothing.
+                            let unread = || proofs.iter().copied().map(Obtains::unread).collect();
+                            let obtained = match unfounded {
+                                true => unread(),
+                                false => group_obtains(certifier, rec.group(), &proofs)
+                                    .unwrap_or_else(|_| unread()),
+                            };
                             for ((name, _), obtained) in members.iter().zip(&obtained) {
                                 certifier.file_obtains(name, obtained.clone());
                                 obtains.insert(*name, obtained.clone());

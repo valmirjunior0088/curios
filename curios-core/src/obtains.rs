@@ -23,6 +23,14 @@ impl Obtains {
         }
     }
 
+    /// What applying a definition is where its body is read for nothing: a computed one's application, and a proof obtaining from every parameter, which [`Obtains::from`] answers past the parameters a summary states.
+    pub fn unread(proof: bool) -> Self {
+        match proof {
+            true => Obtains::Proof(Vec::new()),
+            false => Obtains::Computed,
+        }
+    }
+
     /// Whether the definition is a proof.
     pub fn is_proof(&self) -> bool {
         matches!(self, Obtains::Proof(_))
