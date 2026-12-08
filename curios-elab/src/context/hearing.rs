@@ -26,11 +26,12 @@ impl Context<'_> {
         }
     }
 
-    /// The hearing a judgment is written through, while this context judges an item declaring the declaration asked, and none anywhere else.
-    pub(crate) fn hearing(&self) -> Option<&Hearing> {
+    /// The hearing a judgment is written through, while this context judges an item declaring the declaration asked, and none anywhere else: what its reduction answers ([`Reducer::hearing`](curios_core::Reducer::hearing)).
+    pub(crate) fn hearing_in_force(&self) -> Option<Rc<Hearing>> {
         self.typing
             .hearing
-            .as_deref()
+            .as_ref()
             .filter(|hearing| hearing.is_open())
+            .cloned()
     }
 }

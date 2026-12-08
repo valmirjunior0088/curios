@@ -8,11 +8,12 @@ use {
     curios_elab::DECLARATION,
     curios_erase::{ERASE_ITEM, EVALUATE_ITEM},
     curios_parse::RUN_PARSER,
-    curios_profile::fold_at,
-    curios_tracing::HOLDS,
+    curios_profile::{Judged, fold_at},
+    curios_tracing::{HOLDS, MISMATCH},
     std::{
         fs,
         io::Write,
+        iter,
         path::{Path, PathBuf},
         process::{Command, Output, Stdio},
     },
@@ -297,4 +298,48 @@ fn a_run_that_judged_nothing_declaring_the_path_asked_says_so() {
         said.contains("no judgments written: nothing this run judged declares /stdin/nothing"),
         "{said}"
     );
+}
+
+/// Absorption over three atoms of one head: the decision diagram holds it once `p(a + b)` and `p(b + a)` are classed one, and the classing finds `p(c + 1)` apart from them.
+const ABSORBED: &str = "use /std/{Nat, Bool, Eq}\n\npub let absorbed(a: Nat, b: Nat, c: Nat, p: (Nat) -> Bool) -> Eq()(p(a + b) || (p(b + a) && p(c + 1)), p(a + b)) => Eq/refl();\n";
+
+/// Each of `judged`, and every judgment it asked, outermost first.
+fn every<'j>(judged: impl IntoIterator<Item = &'j Judged>) -> Vec<&'j Judged> {
+    judged
+        .into_iter()
+        .flat_map(|judged| iter::once(judged).chain(every(&judged.asked)))
+        .collect()
+}
+
+// A classing finds two atoms apart by its checker's conversion, which hands their arguments to the carriers' algebra both checkers share: in each checker's tree, the refused question reads down its spine to the pair no reader of the algebra decided anything of, apart from their being no one operation.
+#[test]
+fn a_refused_comparison_reads_down_to_the_pair_the_readers_decided_nothing_of() {
+    let root = Temporary::new("profile", "absorbed");
+    let stream = root.join("stream.pftrace");
+    let output = judged(&root, &stream, "/stdin/absorbed", ABSORBED);
+    assert!(output.status.success(), "{output:?}");
+
+    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
+    for checker in ["curios_elab", "curios_cert"] {
+        let trees = profile
+            .judged
+            .iter()
+            .filter(|judged| judged.target.starts_with(checker));
+        let reached = every(trees)
+            .into_iter()
+            .filter(|judged| judged.rule == Hearing::CLASSING && judged.refused())
+            .filter_map(|classing| classing.spine().last().copied())
+            .collect::<Vec<_>>();
+        assert!(
+            reached.iter().any(|innermost| {
+                innermost.rule == Hearing::ALGEBRA
+                    && innermost.question == "#NatAdd(a, b) ≡ #Nat(Succ(1, c))"
+                    && innermost.outcome.as_deref() == Some(MISMATCH)
+                    && innermost
+                        .fields
+                        .contains(&("step".to_string(), "congruence".to_string()))
+            }),
+            "{checker}'s refused classings end at {reached:#?}"
+        );
+    }
 }

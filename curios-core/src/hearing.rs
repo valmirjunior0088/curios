@@ -41,6 +41,12 @@ impl Hearing {
     /// The rule deciding whether a term of one type may stand where another is wanted.
     pub const SUBSUMPTION: &str = "subsumption";
 
+    /// The rule deciding what two intrinsics are to each other by the carriers' algebra, conversion's chain both checkers share, or handing back what is left to compare.
+    pub const ALGEBRA: &str = "algebra";
+
+    /// The rule deciding which opaque atoms are one class, by asking its checker's conversion of them.
+    pub const CLASSING: &str = "classing";
+
     /// A hearing of `asked`, writing its terms through `notation` and marking `heard` once a checker opens it.
     pub fn new(asked: Global, notation: Rc<dyn Notation>, heard: Arc<AtomicBool>) -> Self {
         Self {
@@ -83,6 +89,15 @@ impl Hearing {
     /// The question whether a term of type `lower` may stand where `upper` is wanted.
     pub fn subsumes(&self, lower: &Term, upper: &Term) -> String {
         format!("{} ≤ {}", self.term(lower), self.term(upper))
+    }
+
+    /// The question whether every one of `terms` is one with every other, at no type.
+    pub fn are_one<'t>(&self, terms: impl IntoIterator<Item = &'t Term>) -> String {
+        terms
+            .into_iter()
+            .map(|term| self.term(term))
+            .collect::<Vec<_>>()
+            .join(" ≡ ")
     }
 
     /// `term`, written once in this hearing.

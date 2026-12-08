@@ -29,18 +29,18 @@ mod test_support;
 mod tests;
 
 use {
-    super::{ByValue, Certifier, Converted, Error, InductAt, restuck, unfold_spelling},
+    super::{ByValue, Certifier, Converted, Error, InductAt, concluded, restuck, unfold_spelling},
     curios_analysis::{
         By, ClassFound, Classes, Within, case_target_indices, held_pairs, pinned_instance,
     },
     curios_common::recurse,
     curios_core::{
-        Apply, Atom, Bound, Build, Carrier, Cases, Cost, Cursor, Entry, FuncType, Global,
+        Apply, Atom, Bound, Build, Carrier, Cases, Cost, Cursor, Entry, FuncType, Global, Hearing,
         InductType, Instance, Inward, Lockstep, Match, Operand, Paired, Probe, Proj, Quality,
         ReduceError, Reducer, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType,
         Universes, Variant, instantiate_universes, keys_paired, paired,
     },
-    curios_tracing::profile,
+    curios_tracing::{OUTCOME, judged, profile},
 };
 
 impl ByValue<'_, '_> {
@@ -185,42 +185,65 @@ fn compare(
     recurse(|| {
         certifier.spend(Cost::STEP)?;
 
-        // Cheapest first: a term converts with itself at any type, and structural sharing makes this hit constantly on terms built by substitution.
+        // Cheapest first: a term converts with itself at any type, and structural sharing makes this hit constantly on terms built by substitution. So it is no judgment a hearing writes either, which would be most of them.
         if this == that {
             return Ok(true);
         }
 
-        // Proof irrelevance. Deliberately before reduction: the point is that neither side is examined, and reducing a proof in order to discover it equals another proof is work whose answer was already known.
-        if let By::Type(type_) = by
-            && certifier.sort_of(type_)?.is_prop()
-        {
-            return Ok(true);
+        let judged = certifier.hearing().map(|hearing| {
+            judged!(
+                Hearing::CONVERSION,
+                hearing.converts(this, that, by.type_())
+            )
+            .entered()
+        });
+        let compared = compared(certifier, pairs, by, this, that);
+        if let Some(judged) = judged {
+            judged.record(OUTCOME, concluded(&compared));
         }
 
-        // Snapshotted before any rule runs: a pair left apart inside `own_type`'s own unfolding is one this comparison rested on as much as one left apart below, and a verdict reached across either is a fact about this path alone.
-        let apart = pairs.apart;
-        let (decided, unfolded) = pairs.rested(|pairs| decide(certifier, pairs, by, this, that));
-
-        // Remembered where the rules below reached it and deciding it left no pair apart inside its own unfolding, with the pairs it unfolded, and never where it ran the budget out, which is no verdict.
-        match decided {
-            Ok(Decided::Reached(verdict)) => {
-                if pairs.apart == apart {
-                    certifier.convert_store(
-                        by,
-                        this,
-                        that,
-                        Converted {
-                            verdict,
-                            unfolded: unfolded.into(),
-                        },
-                    );
-                }
-                Ok(verdict)
-            }
-            Ok(Decided::Answered(verdict)) => Ok(verdict),
-            Err(error) => Err(error),
-        }
+        compared
     })
+}
+
+/// [`compare`] past two identical sides: proof irrelevance, then the rules [`decide`] runs, its verdict remembered where they reached it.
+fn compared(
+    certifier: &mut ByValue,
+    pairs: &mut Pairs,
+    by: &By,
+    this: &Term,
+    that: &Term,
+) -> Result<bool, Error> {
+    // Proof irrelevance. Deliberately before reduction: the point is that neither side is examined, and reducing a proof in order to discover it equals another proof is work whose answer was already known.
+    if let By::Type(type_) = by
+        && certifier.sort_of(type_)?.is_prop()
+    {
+        return Ok(true);
+    }
+
+    // Snapshotted before any rule runs: a pair left apart inside `own_type`'s own unfolding is one this comparison rested on as much as one left apart below, and a verdict reached across either is a fact about this path alone.
+    let apart = pairs.apart;
+    let (decided, unfolded) = pairs.rested(|pairs| decide(certifier, pairs, by, this, that));
+
+    // Remembered where the rules below reached it and deciding it left no pair apart inside its own unfolding, with the pairs it unfolded, and never where it ran the budget out, which is no verdict.
+    match decided {
+        Ok(Decided::Reached(verdict)) => {
+            if pairs.apart == apart {
+                certifier.convert_store(
+                    by,
+                    this,
+                    that,
+                    Converted {
+                        verdict,
+                        unfolded: unfolded.into(),
+                    },
+                );
+            }
+            Ok(verdict)
+        }
+        Ok(Decided::Answered(verdict)) => Ok(verdict),
+        Err(error) => Err(error),
+    }
 }
 
 /// What [`decide`] made of a goal: a verdict its rules reached, which [`compare`] may remember, or one answered without them.
@@ -1740,8 +1763,9 @@ impl ByValue<'_, '_> {
 /// Which of `atoms` are one, as reduction asks of a stuck form beside an equation's scrutinee: each compared with the representative of every class opened before it, by plain reduction ([`ByValue::plainly`]).
 pub fn asked_classes(certifier: &mut ByValue, atoms: &[Term]) -> Result<Classes, ReduceError> {
     profile!("convert::asked_classes");
+    let hearing = certifier.hearing();
     certifier.plainly(|certifier| {
-        Classes::of(atoms, |asked| {
+        Classes::of(atoms, hearing.as_deref(), |asked| {
             ClassFound::decided(asked, |this, that| held_one(certifier, this, that))
         })
     })
@@ -1750,9 +1774,11 @@ pub fn asked_classes(certifier: &mut ByValue, atoms: &[Term]) -> Result<Classes,
 /// The atoms a stuck fold still has to class, classed among what its operands' classifications kept, as [`asked_classes`] classes a stuck fold's atoms.
 pub fn asked_within(certifier: &mut ByValue, within: &mut Within) -> Result<(), ReduceError> {
     profile!("convert::asked_within");
+    let hearing = certifier.hearing();
     certifier.plainly(|certifier| {
-        within
-            .class(|asked| ClassFound::decided(asked, |this, that| held_one(certifier, this, that)))
+        within.class(hearing.as_deref(), |asked| {
+            ClassFound::decided(asked, |this, that| held_one(certifier, this, that))
+        })
     })
 }
 

@@ -1259,9 +1259,13 @@ fn check_fields(
 ///
 /// The elaborator decides the same relation by the same rule, inside its conversion: each problem there carries the relation it is asked at, a function type's domains being equations and its codomain keeping the relation, so a pair that waits on a metavariable resumes as the subsumption it was. The certifier meets finished terms and has nothing to wait on. Stating the rule structurally in both is what makes it readable, and what lets the two checkers disagree where one of them drifts.
 fn subsumes(certifier: &mut Certifier, inferred: &Term, expected: &Term) -> Result<bool, Error> {
-    let judged = certifier.hearing().map(|hearing| {
-        judged!(Hearing::SUBSUMPTION, hearing.subsumes(inferred, expected)).entered()
-    });
+    // Two identical types are reflexivity, which is no judgment a hearing writes, as conversion's `compare` writes none.
+    let judged = certifier
+        .hearing()
+        .filter(|_| inferred != expected)
+        .map(|hearing| {
+            judged!(Hearing::SUBSUMPTION, hearing.subsumes(inferred, expected)).entered()
+        });
     let subsumed = subsumed(certifier, inferred, expected);
     if let Some(judged) = judged {
         judged.record(OUTCOME, concluded(&subsumed));

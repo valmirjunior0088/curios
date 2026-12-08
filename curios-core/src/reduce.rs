@@ -1,9 +1,12 @@
 mod intrinsic;
 pub use intrinsic::*;
 
-use super::{
-    Apply, Build, Category, Cost, Field, Free, Func, Intrinsic, Keys, Nat, Subterm, Term,
-    UniverseError,
+use {
+    super::{
+        Apply, Build, Category, Cost, Field, Free, Func, Hearing, Intrinsic, Keys, Nat, Subterm,
+        Term, UniverseError,
+    },
+    std::rc::Rc,
 };
 
 /// The failure mode of type-level evaluation: the declaration's step budget ran out (`Exhausted`), or a universe instance did not fit its scheme. A partial intrinsic folded outside its domain is no failure: its bound is false there, so only a hypothesis stating the impossible reaches it, and the fold leaves it stuck. It is deliberately free of any elaboration vocabulary — a reducer reports what the *term* did, and the driver that owns the user-facing diagnostic decides how to phrase it.
@@ -116,6 +119,11 @@ pub trait Reducer {
 
     /// A fresh binder identity, for a fold that must look under a binder to decide — `List/map`'s identity test opens the mapped function's body on one, and the closed machine's eta probe does the same. The identity space is the strategy's, since a binder minted here must alias none the lowerer, the elaborator or the archived prelude minted; it is assumed at no type, because what is asked of it is a weak-head reduct and never a judgment.
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free;
+
+    /// The hearing the judgment in progress is written through ([`Hearing`]): the checker's own while it judges an item declaring the declaration asked, and `None` anywhere else, and for a strategy no checker judges by. A rule both checkers share writes its judgments through the one its driver answers, so they are written alike whichever checker runs it.
+    ///
+    /// **Handed back whole**, since a rule that asks its checker by a closure, as the classing does, holds the hearing while the closure holds the checker.
+    fn hearing(&self) -> Option<Rc<Hearing>>;
 }
 
 /// The component `field` reads off `value`, a term in weak-head normal form: a tuple literal's by a tuple's slot, a literal of the structure a structure's slot names by that slot, and a constructor value's payload by a tuple's slot through the flat runtime view `(tag, payload...)`, where slot `i + 1` is payload component `i` and a structure has no tag to skip.

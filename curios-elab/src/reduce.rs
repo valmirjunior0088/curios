@@ -37,13 +37,13 @@ use {
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
         Advance, Applications, Apply, Argument, Atom, Bound, Build, Carrier, Cases, ClosedHost,
-        ClosedMemo, Cost, Demand, Entry, Free, FreeMonoid, Func, FuncType, Global, InductDecl,
-        InductType, Instance, Intrinsic, Layer, Let, Match, Metavar, Obtains, Operand, Polarity,
-        Probe, Proj, Quality, Rec, RecGroup, ReduceError, Reducer, Sort, Struct, StructDecl,
-        StructType, Subterm, Telescope, Term, Tuple, TupleType, UniverseConstraintOrigin,
-        UniverseParam, Universes, Var, Variance, Variant, Visit, accelerable, eta_head,
-        instantiate_universes, probe_spellings, project_literal, reduce_closed, reduce_intrinsic,
-        switch_arm, universe_params, weak_head_value,
+        ClosedMemo, Cost, Demand, Entry, Free, FreeMonoid, Func, FuncType, Global, Hearing,
+        InductDecl, InductType, Instance, Intrinsic, Layer, Let, Match, Metavar, Obtains, Operand,
+        Polarity, Probe, Proj, Quality, Rec, RecGroup, ReduceError, Reducer, Sort, Struct,
+        StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
+        UniverseConstraintOrigin, UniverseParam, Universes, Var, Variance, Variant, Visit,
+        accelerable, eta_head, instantiate_universes, probe_spellings, project_literal,
+        reduce_closed, reduce_intrinsic, switch_arm, universe_params, weak_head_value,
     },
     curios_surface::{IntrinsicForm, Spellable, Spelling, intrinsic_form, intrinsic_global},
     curios_tracing::{profile, sample},
@@ -156,6 +156,10 @@ impl Reducer for Context<'_> {
 
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
         self.fresh(hint)
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        self.hearing_in_force()
     }
 }
 
@@ -1593,8 +1597,9 @@ fn asked_classes(context: &mut Context, atoms: &[Term]) -> Result<Classes, Reduc
 fn asked_within(context: &mut Context, within: &mut Within) -> Result<(), ReduceError> {
     profile!("reduce::asked_within");
     context.note_question();
+    let hearing = context.hearing();
     context.plainly(|context| {
-        within.class(|asked| {
+        within.class(hearing.as_deref(), |asked| {
             recurse(|| {
                 Ok(asked_of_atoms(context, asked)
                     .probed()?
@@ -1655,6 +1660,10 @@ impl Reducer for Reading<'_, '_> {
 
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
         Reducer::fresh_binder(self.0, hint)
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        Reducer::hearing(self.0)
     }
 }
 

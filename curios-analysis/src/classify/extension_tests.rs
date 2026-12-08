@@ -66,7 +66,7 @@ fn classified(
     let seed = within.seed;
     match within.classable() {
         true => {
-            let Ok(()) = within.class(judge);
+            let Ok(()) = within.class(None, judge);
         }
         false => within.open(),
     }

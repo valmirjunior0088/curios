@@ -11,7 +11,10 @@ use {
     crate::*,
     curios_common::Plicity,
     curios_num::Rounding,
-    std::collections::{BTreeMap, BTreeSet},
+    std::{
+        collections::{BTreeMap, BTreeSet},
+        rc::Rc,
+    },
 };
 
 /// The case of a family of `params` parameters whose whole signature is `signature`, its binders under `plicities`: its leading `params` binders the family's parameters, which the case holds no type of, and the rest its payload. How a fixture written as a constructor's whole signature builds a case.
@@ -165,6 +168,10 @@ impl Reducer for Folding {
 
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
         fresh(hint)
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        None
     }
 }
 

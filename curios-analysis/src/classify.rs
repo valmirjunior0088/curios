@@ -30,15 +30,16 @@ use {
     curios_algebra::{Carrier, Family, Operation, declares},
     curios_common::{Ordered, Persistent, recurse},
     curios_core::{
-        Build, Cost, Declaration, Free, Intrinsic, Nat, Probe, ReduceError, Reducer, Subterm, Term,
-        Var, Visit, int_normalize, int_stuck_product, reduce_intrinsic, value_former,
+        Build, Cost, Declaration, Free, Hearing, Intrinsic, Nat, Probe, ReduceError, Reducer,
+        Subterm, Term, Var, Visit, int_normalize, int_stuck_product, reduce_intrinsic,
+        value_former,
     },
     curios_num::{Integer, Natural},
-    curios_tracing::sample,
+    curios_tracing::{BLOCKED, FAILED, HOLDS, MISMATCH, OUTCOME, judged, sample},
     std::{
         collections::HashMap,
         hash::{DefaultHasher, Hash, Hasher},
-        mem,
+        iter, mem,
         rc::Rc,
     },
 };
@@ -114,6 +115,40 @@ pub enum ClassFound {
     Apart,
     /// Asked [`ClassAsked::One`]: the two are not one as they stand, and an open level or sort stood between them, so joined they may be.
     Withheld,
+}
+
+impl ClassAsked<'_> {
+    /// This question put to `same`, written through `hearing` as one judgment of the classing ([`Hearing::CLASSING`]): the atoms asked about, how they are asked, and what the checker found.
+    fn put<E>(
+        self,
+        hearing: Option<&Hearing>,
+        same: &mut impl FnMut(ClassAsked<'_>) -> Result<ClassFound, E>,
+    ) -> Result<ClassFound, E> {
+        let judged = hearing.map(|hearing| {
+            let (question, asked) = match self {
+                ClassAsked::One(this, that) => (hearing.are_one([this, that]), "as they stand"),
+                ClassAsked::OnceJoined(this, that) => {
+                    (hearing.are_one([this, that]), "once joined")
+                }
+                ClassAsked::Joined(first, others) => {
+                    (hearing.are_one(iter::once(first).chain(others)), "joined")
+                }
+            };
+            judged!(Hearing::CLASSING, question, asked = asked).entered()
+        });
+        let found = same(self);
+        if let Some(judged) = judged {
+            let concluded = match &found {
+                Ok(ClassFound::One) => HOLDS,
+                Ok(ClassFound::Apart) => MISMATCH,
+                Ok(ClassFound::Withheld) => BLOCKED,
+                Err(_) => FAILED,
+            };
+            judged.record(OUTCOME, concluded);
+        }
+
+        found
+    }
 }
 
 impl ClassFound {
@@ -209,12 +244,15 @@ impl Classes {
     /// **Classes an open level or sort stood between are joined in groups, whole or not at all.** Each written use of a universe-polymorphic definition takes a level of its own, so `size(f(a + b))` written twice is two calls at two open levels, which a checker that commits nothing holds apart ([`ClassFound::Withheld`]). Once every atom is classed as it stands, each two classes withheld from each other are asked whether they would be one once their open levels and sorts are joined ([`ClassAsked::OnceJoined`]), and those that would be link their classes into groups. A group every two of whose classes would be one is joined whole ([`ClassAsked::Joined`]); one holding two that would not — a use each of two classes apart would take, or a chain whose ends are apart — is joined nowhere, since joining part of it would part it from the rest. So which classes are joined is a property of the groups, no matter of the order the walk met the atoms in. A lone pair withheld is asked joined at once, the join answering whether the two would be one. A checker whose levels are all decided, the certifier, answers no pair withheld and is asked nothing more ([`ClassFound::decided`]).
     ///
     /// **A classing made inside another's question is bounded as every comparison is.** `same` is the checker's conversion, asked inside the pairs of the goal the atoms belong to, so two calls of a recursive function met one unfolding on are unfolded against each other once and are apart met again (`documentation/design/soundness/conversion-recurrence.md`). Nothing here limits what is asked, so what `same` answers of two atoms is a function of the two.
+    ///
+    /// **Each question is a judgment, written through `hearing`** ([`Hearing::CLASSING`]), the checker's own ([`Reducer::hearing`]), handed in since `same` holds the checker while it is asked.
     pub fn of<E>(
         atoms: &[Term],
+        hearing: Option<&Hearing>,
         same: impl FnMut(ClassAsked<'_>) -> Result<ClassFound, E>,
     ) -> Result<Self, E> {
         let mut classes = Classes::default();
-        classes.join(atoms, same)?;
+        classes.join(atoms, hearing, same)?;
         Ok(classes)
     }
 
@@ -222,6 +260,7 @@ impl Classes {
     pub fn join<E>(
         &mut self,
         atoms: &[Term],
+        hearing: Option<&Hearing>,
         mut same: impl FnMut(ClassAsked<'_>) -> Result<ClassFound, E>,
     ) -> Result<(), E> {
         // How many questions this classing puts to its checker: what a wider pairing costs.
@@ -239,7 +278,7 @@ impl Classes {
                 for representative in self.candidates(key) {
                     self.asked = true;
                     asked += 1;
-                    match same(ClassAsked::One(&representative, atom))? {
+                    match ClassAsked::One(&representative, atom).put(hearing, &mut same)? {
                         ClassFound::One => {
                             joined = Some(representative);
                             break;
@@ -261,7 +300,7 @@ impl Classes {
                 }
             }
         }
-        asked += self.join_groups(&withheld, &mut same)?;
+        asked += self.join_groups(&withheld, hearing, &mut same)?;
         sample!("classify::asked", asked);
         Ok(())
     }
@@ -270,6 +309,7 @@ impl Classes {
     fn join_groups<E>(
         &mut self,
         withheld: &[(Term, Term)],
+        hearing: Option<&Hearing>,
         same: &mut impl FnMut(ClassAsked<'_>) -> Result<ClassFound, E>,
     ) -> Result<usize, E> {
         let mut asked = 0;
@@ -280,7 +320,9 @@ impl Classes {
                     let mut joinable = Vec::new();
                     for (this, that) in links {
                         asked += 1;
-                        if same(ClassAsked::OnceJoined(&this, &that))? == ClassFound::One {
+                        if ClassAsked::OnceJoined(&this, &that).put(hearing, same)?
+                            == ClassFound::One
+                        {
                             joinable.push((this, that));
                         }
                     }
@@ -297,7 +339,7 @@ impl Classes {
                     continue;
                 };
                 asked += 1;
-                if same(ClassAsked::Joined(first, others))? == ClassFound::One {
+                if ClassAsked::Joined(first, others).put(hearing, same)? == ClassFound::One {
                     self.merge(first, others);
                 }
             }
@@ -485,19 +527,20 @@ impl Within {
         self.pending.len()
     }
 
-    /// The atoms still to class, classed by `same` among the classes kept ([`Classes::join`]).
+    /// The atoms still to class, classed by `same` among the classes kept, each question written through `hearing` ([`Classes::join`]).
     pub fn class<E>(
         &mut self,
+        hearing: Option<&Hearing>,
         same: impl FnMut(ClassAsked<'_>) -> Result<ClassFound, E>,
     ) -> Result<(), E> {
         let pending = mem::take(&mut self.pending);
-        self.classes.join(&pending, same)
+        self.classes.join(&pending, hearing, same)
     }
 
-    /// The atoms still to class, each opened as a class of its own: what classing them comes to where none may be one with another ([`Within::classable`]).
+    /// The atoms still to class, each opened as a class of its own: what classing them comes to where none may be one with another ([`Within::classable`]), which asks nothing and so writes nothing.
     pub fn open(&mut self) {
         let pending = mem::take(&mut self.pending);
-        let Ok(()) = self.classes.join(&pending, |_| {
+        let Ok(()) = self.classes.join(&pending, None, |_| {
             Ok::<_, std::convert::Infallible>(ClassFound::Apart)
         });
     }
@@ -938,7 +981,7 @@ pub fn agree(reducer: &mut impl Reducer, this: &Term, that: &Term) -> Result<boo
     };
     Ok(matches!(
         read(reducer, left.clone(), right.clone())?,
-        Read::Decided(Outcome::Equal)
+        Read::Decided(Outcome::Equal, _)
     ))
 }
 
@@ -1251,6 +1294,10 @@ impl<R: Reducer> Reducer for Standing<'_, R> {
 
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
         self.0.fresh_binder(hint)
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        self.0.hearing()
     }
 }
 

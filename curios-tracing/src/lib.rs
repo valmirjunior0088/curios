@@ -120,6 +120,9 @@ pub const BLOCKED: &str = "blocked";
 /// The [`OUTCOME`] of a judgment that stopped short of a verdict, its budget run out or a term it met ill-formed: a refusal.
 pub const FAILED: &str = "failed";
 
+/// The [`OUTCOME`] of a judgment that reached no verdict of its own and handed back what is left to judge — a pair, an operation's operands, atoms to class — which its checker judges next.
+pub const REDUCED: &str = "reduced";
+
 /// The span of one judgment a checker makes, named by `rule`, the rule that answers, holding `question` as [`QUESTION`] and room for its [`OUTCOME`], recorded on the span once the rule returns. Fields follow the question after a comma, in `tracing`'s own syntax.
 ///
 /// ```text

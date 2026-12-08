@@ -733,14 +733,9 @@ impl<'s> Certifier<'s> {
         }
     }
 
-    /// Hand this walk `hearing`, open while it judges an item declaring the declaration asked.
+    /// Hand this walk `hearing`, open while it judges an item declaring the declaration asked, which its reduction answers ([`Reducer::hearing`]).
     pub(crate) fn hear(&mut self, hearing: Option<Rc<Hearing>>) {
         self.hearing = hearing;
-    }
-
-    /// The hearing a judgment is written through, while this walk judges an item declaring the declaration asked, and none anywhere else.
-    pub(crate) fn hearing(&self) -> Option<&Hearing> {
-        self.hearing.as_deref().filter(|hearing| hearing.is_open())
     }
 
     /// The registered spellings this walk states types through.

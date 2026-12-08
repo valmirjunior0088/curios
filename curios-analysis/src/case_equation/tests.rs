@@ -4,9 +4,10 @@ use {
     super::*,
     curios_common::Qualifier,
     curios_core::{
-        Cost, Free, Global, Intrinsic, Keyed, Keys, Nat, ReduceError, Reducer, Term, Universes,
+        Cost, Free, Global, Hearing, Intrinsic, Keyed, Keys, Nat, ReduceError, Reducer, Term,
+        Universes,
     },
-    std::convert::Infallible,
+    std::{convert::Infallible, rc::Rc},
 };
 
 fn nat(n: usize) -> Term {
@@ -92,6 +93,10 @@ impl Reducer for Counting {
 
     fn fresh_binder(&mut self, _: Option<&str>) -> Free {
         unreachable!("the filter opens no binder")
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        None
     }
 }
 

@@ -1,6 +1,10 @@
 //! What the machine's suite and the bench's measurement of it share: the minimal host the machine runs a closed term under, and the terms they put to it.
 
-use {crate::*, curios_num::Binary, std::collections::BTreeMap};
+use {
+    crate::*,
+    curios_num::Binary,
+    std::{collections::BTreeMap, rc::Rc},
+};
 
 /// The minimal host: a definition store and a budget. Its own reduction *is* the machine, which is exactly the position the real hosts put it in for closed terms — anything the intrinsic folds hand back through the [`Reducer`] seam lands here and re-enters the machine.
 pub struct MachineHost {
@@ -58,6 +62,10 @@ impl Reducer for MachineHost {
     fn fresh_binder(&mut self, _hint: Option<&str>) -> Free {
         self.minted += 1;
         Free::local(1_000_000 + self.minted, Some("fresh"))
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        None
     }
 }
 

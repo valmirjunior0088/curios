@@ -13,8 +13,8 @@ mod test_support;
 
 use {
     super::{
-        Again, Certifier, Converted, Error, Settled, Sort, canonical_operands, concluded,
-        kept_spelling, proof_parts, resolved_spelling, unfold_kept_call,
+        Again, Certifier, Converted, Error, Settled, Sort, canonical_operands, kept_spelling,
+        proof_parts, resolved_spelling, unfold_kept_call,
     },
     curios_analysis::{
         By, Classification, Driver, Erased, HeldHeads, LocalHead, ReadsProofs, Threshold,
@@ -26,7 +26,7 @@ use {
         Intrinsic, Obtains, Polarity, Probe, RecGroup, ReduceError, Reducer, StructDecl, Subterm,
         Term, Variance,
     },
-    curios_tracing::{OUTCOME, judged, profile},
+    curios_tracing::profile,
     std::{mem, ops::Deref, rc::Rc},
 };
 
@@ -130,22 +130,9 @@ pub fn convert(
     that: &Term,
 ) -> Result<bool, Error> {
     profile!("convert");
-    let judged = certifier.hearing().map(|hearing| {
-        judged!(
-            Hearing::CONVERSION,
-            hearing.converts(this, that, Some(type_))
-        )
-        .entered()
-    });
-    let converted = certifier
-        .read_by_value([type_, this, that], |certifier, [type_, this, that]| {
-            certifier.convert(&type_, &this, &that)
-        });
-    if let Some(judged) = judged {
-        judged.record(OUTCOME, concluded(&converted));
-    }
-
-    converted
+    certifier.read_by_value([type_, this, that], |certifier, [type_, this, that]| {
+        certifier.convert(&type_, &this, &that)
+    })
 }
 
 impl Sort {
@@ -256,6 +243,13 @@ impl Reducer for Certifier<'_> {
 
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
         self.fresh(hint)
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        self.hearing
+            .as_ref()
+            .filter(|hearing| hearing.is_open())
+            .cloned()
     }
 }
 

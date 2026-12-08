@@ -33,14 +33,14 @@
 use {
     super::{
         Apply, Argument, Atom, Bound, Carrier, Cases, Cost, Exhaustion, Field, Free, FreeMonoid,
-        Func, Global, Intrinsic, Layer, LetBinding, Many, Match, Mention, Proj, Rec, RecGroup,
-        ReduceError, Reducer, Scope, Sharing, Subterm, Telescope, Term, Universes, eta_head,
-        instantiate_universes, project_literal, reduce_intrinsic, switch_arm,
+        Func, Global, Hearing, Intrinsic, Layer, LetBinding, Many, Match, Mention, Proj, Rec,
+        RecGroup, ReduceError, Reducer, Scope, Sharing, Subterm, Telescope, Term, Universes,
+        eta_head, instantiate_universes, project_literal, reduce_intrinsic, switch_arm,
     },
     crate::{Build, Foreign},
     curios_common::Plicity,
     curios_tracing::profile,
-    std::{collections::HashMap, mem},
+    std::{collections::HashMap, mem, rc::Rc},
 };
 
 /// What one machine frame costs when it deepens the stack past its previous peak: a [`Frame`] is a few slots of reducer-owned storage, priced on the buffer row. The native-frame analogue is [`Cost::FRAME`], three orders of magnitude larger, and the gap between the two is what this module exists to stop spending.
@@ -428,6 +428,10 @@ impl<H: Reducer> Reducer for Tap<'_, H> {
 
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
         self.host.fresh_binder(hint)
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        self.host.hearing()
     }
 }
 

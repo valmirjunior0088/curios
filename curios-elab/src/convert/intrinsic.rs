@@ -13,9 +13,12 @@ use {
         connectives_agree, connectives_agree_classed, convert_classed, convert_intrinsics,
     },
     curios_common::SyntaxRegistry,
-    curios_core::{Build, Cost, Free, Intrinsic, Produced, ReduceError, Reducer, Subterm, Term},
+    curios_core::{
+        Build, Cost, Free, Hearing, Intrinsic, Produced, ReduceError, Reducer, Subterm, Term,
+    },
     curios_num::Binary,
     curios_tracing::profile,
+    std::rc::Rc,
 };
 
 impl Convert {
@@ -141,6 +144,10 @@ impl Reducer for Elaborating<'_, '_> {
 
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
         Reducer::fresh_binder(self.context, hint)
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        Reducer::hearing(self.context)
     }
 }
 

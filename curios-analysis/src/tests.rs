@@ -2,7 +2,8 @@
 
 use {
     crate::*,
-    curios_core::{Build, Cost, Free, Intrinsic, ReduceError, Reducer, Subterm, Term},
+    curios_core::{Build, Cost, Free, Hearing, Intrinsic, ReduceError, Reducer, Subterm, Term},
+    std::rc::Rc,
 };
 
 /// A reducer that reduces nothing and spends nothing, so a walk meets the term as it was built.
@@ -27,6 +28,10 @@ impl Reducer for Inert {
 
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
         Free::local(1_000_000, hint)
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        None
     }
 }
 

@@ -11,13 +11,13 @@ use {
     curios_algebra::{Carrier, Operation},
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
-        Apply, Atom, Bound, Build, Cases, Cost, Declaration, Free, Func, Global, Instance,
+        Apply, Atom, Bound, Build, Cases, Cost, Declaration, Free, Func, Global, Hearing, Instance,
         Intrinsic, Keys, LinearViews, Mention, Nat, ReduceError, Reducer, Subterm, Telescope, Term,
         Variant, bool_value, int_has_stuck_product, is_bool_connective, value_former,
     },
     curios_num::Integer,
     curios_tracing::profile,
-    std::{collections::HashMap, slice},
+    std::{collections::HashMap, rc::Rc, slice},
 };
 
 /// How many application layers a dispatched scrutinee is opened through to reach the spelling it resolves to: each step consumes one layer of an elaborated dispatch, and a spine that has not settled in this many is not a dispatch.
@@ -687,6 +687,10 @@ impl<D: IntrinsicDriver> Reducer for Reduced<'_, D> {
 
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
         self.0.fresh_binder(hint)
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        self.0.hearing()
     }
 }
 

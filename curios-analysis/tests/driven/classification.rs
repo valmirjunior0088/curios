@@ -558,7 +558,7 @@ fn an_equation_hands_back_what_its_checker_is_to_ask() {
         "a variable converts with nothing but itself"
     );
 
-    let Ok(mut one) = Classes::of(&atoms, |_| {
+    let Ok(mut one) = Classes::of(&atoms, None, |_| {
         Ok::<_, std::convert::Infallible>(ClassFound::One)
     });
     assert_eq!(
@@ -582,7 +582,7 @@ fn an_equation_hands_back_what_its_checker_is_to_ask() {
         Ok(Some(truth(false))),
         "the dual over the classed atom is the key negated"
     );
-    let Ok(mut apart) = Classes::of(&atoms, |_| {
+    let Ok(mut apart) = Classes::of(&atoms, None, |_| {
         Ok::<_, std::convert::Infallible>(ClassFound::Apart)
     });
     assert_eq!(

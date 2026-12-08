@@ -2,8 +2,12 @@
 //!
 //! `pub(super)` rather than private: consumed by the suite beside it, and nothing outside this module.
 
-use curios_core::{
-    Build, Cost, Free, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, reduce_intrinsic,
+use {
+    curios_core::{
+        Build, Cost, Free, Hearing, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term,
+        reduce_intrinsic,
+    },
+    std::rc::Rc,
 };
 
 /// A binder no fixture spells: the suite names its symbols by small indices, so one minted far above them aliases none, and a process-wide counter keeps two openings in one test apart.
@@ -40,6 +44,10 @@ impl Reducer for Inert {
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
         fresh(hint)
     }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        None
+    }
 }
 
 /// A reducer that folds intrinsics all the way down, for a reading that must take a rebuilt operation's fold rather than inspect its shape. `reduce_intrinsic` reduces its own operands through this seam, so one pass suffices for the terms the suite builds.
@@ -67,6 +75,10 @@ impl Reducer for Folding {
 
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
         fresh(hint)
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        None
     }
 }
 

@@ -13,7 +13,7 @@ use {
         foreign_congruence,
     },
     curios_common::SyntaxRegistry,
-    curios_core::{Intrinsic, Term},
+    curios_core::{Intrinsic, Reducer, Term},
     curios_tracing::profile,
 };
 
@@ -97,7 +97,8 @@ pub fn connectives_convert(
 /// Which of `atoms` are one: each compared by a lookup with the representative of every class opened before it, inside the pairs of the goal the pair belongs to, as an operand of the congruence is. A comparison that fails leaves nothing behind, a pair being released where the comparison of its unfoldings returns.
 fn classes(certifier: &mut ByValue, pairs: &mut Pairs, atoms: &[Term]) -> Result<Classes, Error> {
     profile!("convert::classes");
-    Classes::of(atoms, |asked| {
+    let hearing = certifier.hearing();
+    Classes::of(atoms, hearing.as_deref(), |asked| {
         ClassFound::decided(asked, |this, that| by_lookup(certifier, pairs, this, that))
     })
 }

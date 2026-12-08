@@ -185,7 +185,7 @@ fn summands(term: &Term) -> Vec<Term> {
 }
 
 fn classes(atoms: &[Term]) -> Classes {
-    let Ok(classes) = Classes::of(atoms, commuted);
+    let Ok(classes) = Classes::of(atoms, None, commuted);
     classes
 }
 
@@ -288,7 +288,7 @@ fn a_judge_is_asked_about_every_pair_but_one_conversion_answers_no_of() {
         a,
     ];
     let mut asked = Vec::new();
-    let Ok(classes) = Classes::of(&atoms, |question| {
+    let Ok(classes) = Classes::of(&atoms, None, |question| {
         let (_, pair) = recorded(question);
         asked.push((pair[0].clone(), pair[1].clone()));
         commuted(question)
@@ -329,7 +329,7 @@ fn commuted_sums_inside_the_factors_of_an_int_product_meet_once_classed() {
     let that = int_mul(applied(11, "e", k), call(&j, &i));
     assert!(!int_same(&this, &that));
 
-    let Ok(mut classes) = Classes::of(&atoms(&this, &that), |_| {
+    let Ok(mut classes) = Classes::of(&atoms(&this, &that), None, |_| {
         Ok::<_, Infallible>(ClassFound::One)
     });
     let (this, that) = classed(&mut Inert, &this, &that, &mut classes)
@@ -372,14 +372,14 @@ fn an_atom_read_later_joins_the_class_an_earlier_reading_opened() {
     };
 
     let mut classes = Classes::default();
-    let Ok(()) = classes.join(&alone(&add(first.clone(), c.clone())), commuted);
+    let Ok(()) = classes.join(&alone(&add(first.clone(), c.clone())), None, commuted);
     assert!(!joined(&classes));
     assert_eq!(
         read(&add(first.clone(), c.clone()), &mut classes),
         add(first.clone(), c.clone())
     );
 
-    let Ok(()) = classes.join(&alone(&second), commuted);
+    let Ok(()) = classes.join(&alone(&second), None, commuted);
     assert!(joined(&classes));
     assert_eq!(read(&second, &mut classes), first);
     // The sum over it is the sum the first reading met, commuted, which its own reader holds one with it.
@@ -406,8 +406,8 @@ fn an_atom_already_classed_is_asked_about_no_more() {
         commuted(question)
     };
     let mut classes = Classes::default();
-    let Ok(()) = classes.join(&[first.clone(), second.clone()], &mut counted);
-    let Ok(()) = classes.join(&[second, first], &mut counted);
+    let Ok(()) = classes.join(&[first.clone(), second.clone()], None, &mut counted);
+    let Ok(()) = classes.join(&[second, first], None, &mut counted);
     assert_eq!(asked, 1);
 }
 
@@ -421,7 +421,7 @@ fn taken_again(operation: Intrinsic) -> Option<Term> {
     };
     let mut within =
         atoms_within(&mut Inert, stuck, &[]).expect("the inert reducer spends nothing");
-    let Ok(()) = within.class(commuted);
+    let Ok(()) = within.class(None, commuted);
     let (folded, _) =
         refold(&mut Folding, stuck, within, &[]).expect("the folding reducer spends nothing");
     folded
@@ -578,8 +578,9 @@ fn a_magnitude_is_spelled_by_its_fold_over_its_classed_operand() {
         .expect("some literal ranks a call of it between the two spellings of the call");
 
     let classed_pair = |this: &Term, that: &Term| {
-        let Ok(mut classes) =
-            Classes::of(&atoms(this, that), |_| Ok::<_, Infallible>(ClassFound::One));
+        let Ok(mut classes) = Classes::of(&atoms(this, that), None, |_| {
+            Ok::<_, Infallible>(ClassFound::One)
+        });
         classed(&mut Inert, this, that, &mut classes)
             .expect("the inert reducer spends nothing")
             .expect("the second call is spelled as the first")
@@ -607,7 +608,7 @@ fn an_operation_holding_a_proof_is_handed_out_once_its_operands_are_walked() {
     let handed = atoms(&pair.0, &pair.1);
     assert_eq!(handed, vec![first, c, this.clone(), d, second, that]);
 
-    let Ok(mut classes) = Classes::of(&handed, |_| Ok::<_, Infallible>(ClassFound::One));
+    let Ok(mut classes) = Classes::of(&handed, None, |_| Ok::<_, Infallible>(ClassFound::One));
     let (classed_this, classed_that) = classed(&mut Inert, &pair.0, &pair.1, &mut classes)
         .expect("the inert reducer spends nothing")
         .expect("the second quotient joined the first's class");
@@ -753,7 +754,7 @@ const ORDERS: [[usize; 3]; 6] = [
 fn leveled_classes(atoms: &[Term], open: Vec<Term>) -> (Vec<Term>, Vec<(&'static str, Vec<Term>)>) {
     let mut asked = Vec::new();
     let mut judge = leveled(open);
-    let Ok(mut classes) = Classes::of(atoms, |question| {
+    let Ok(mut classes) = Classes::of(atoms, None, |question| {
         asked.push(recorded(question));
         judge(question)
     });

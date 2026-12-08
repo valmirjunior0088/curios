@@ -38,13 +38,13 @@ use {
     curios_common::recurse,
     curios_core::{
         Apply, Atom, Bound, Build, Carrier, Cases, ClosedHost, ClosedMemo, Cost, Demand, Field,
-        Free, FreeMonoid, Func, Global, Instance, Intrinsic, Keys, Layer, Let, Match, Nat, Probe,
-        Proj, Rec, RecGroup, ReduceError, Reducer, Struct, Subterm, Term, Tuple, Universes, Var,
-        Variant, Visit, accelerable, instantiate_universes, probe_spellings, reduce_closed,
+        Free, FreeMonoid, Func, Global, Hearing, Instance, Intrinsic, Keys, Layer, Let, Match, Nat,
+        Probe, Proj, Rec, RecGroup, ReduceError, Reducer, Struct, Subterm, Term, Tuple, Universes,
+        Var, Variant, Visit, accelerable, instantiate_universes, probe_spellings, reduce_closed,
         reduce_intrinsic, weak_head_value,
     },
     curios_tracing::{profile, sample},
-    std::{collections::HashMap, ops::ControlFlow},
+    std::{collections::HashMap, ops::ControlFlow, rc::Rc},
 };
 
 /// The certifier's side of the closed-machine seam: the same delta `step_instance` performs, handed to the shared machine so a closed term evaluates at machine depth under this strategy's own charges.
@@ -126,6 +126,10 @@ impl Reducer for ByValue<'_, '_> {
 
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
         Certifier::fresh(self, hint)
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        Certifier::hearing(self)
     }
 }
 

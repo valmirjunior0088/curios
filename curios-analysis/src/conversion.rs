@@ -24,11 +24,12 @@ use {
     curios_algebra::{Carrier, Conclusion},
     curios_common::SyntaxRegistry,
     curios_core::{
-        Aligned, Build, Foreign, Intrinsic, Nat, Operand, Probe, Produced, ReduceError, Reducer,
-        Subterm, Term, Var, Visit, align_comparisons, decide_bool, foreign_operands,
+        Aligned, Build, Foreign, Hearing, Intrinsic, Nat, Operand, Probe, Produced, ReduceError,
+        Reducer, Subterm, Term, Var, Visit, align_comparisons, decide_bool, foreign_operands,
         int_has_stuck_product, int_normalize, int_same, is_bool_connective, normalize_bool,
         peel_commutative, peel_comparison, peel_lattice_leaf, peel_monomial, peel_spine, same_atom,
     },
+    curios_tracing::{FAILED, HOLDS, MISMATCH, OUTCOME, REDUCED, judged, tracing::field::Empty},
 };
 
 /// What a checker supplies to [`convert_intrinsics`] beyond its reduction.
@@ -150,22 +151,73 @@ pub fn convert_classed(
 }
 
 /// The chain over one pair: with no partition it stops at step 7 where there are atoms a checker could class, and with one it reads through.
+///
+/// **A pass is one judgment of the rule both checkers share** ([`Hearing::ALGEBRA`]), written through the driver's hearing: the pair, what the chain concluded, and the step that concluded it. A residual, a congruence's operands and atoms to class are what it hands back, which the checker judges after it, beside it.
 fn chain(
     driver: &mut impl IntrinsicDriver,
     this: Intrinsic,
     that: Intrinsic,
     classes: Option<&mut Classes>,
 ) -> Result<Pass, ReduceError> {
+    let judged = driver.hearing().map(|hearing| {
+        judged!(
+            Hearing::ALGEBRA,
+            hearing.converts(
+                &Term::intrinsic(this.clone()),
+                &Term::intrinsic(that.clone()),
+                None
+            ),
+            step = Empty
+        )
+        .entered()
+    });
+    let chained = chained(driver, this, that, classes);
+    if let Some(judged) = judged {
+        let (concluded, step) = match &chained {
+            Ok((pass, step)) => (pass.concluded(), Some(*step)),
+            Err(_) => (FAILED, None),
+        };
+        judged.record(OUTCOME, concluded);
+        judged.record("step", step);
+    }
+
+    chained.map(|(pass, _)| pass)
+}
+
+impl Pass {
+    /// What this pass concluded, in the words a judgment is written in: a verdict where the chain reached one, and handed back where what is left is the checker's to judge.
+    fn concluded(&self) -> &'static str {
+        match self {
+            Pass::Settled(Outcome::Equal) => HOLDS,
+            Pass::Settled(
+                Outcome::Unequal
+                | Outcome::Unpaired
+                | Outcome::Congruence(Congruence { operands: None }),
+            ) => MISMATCH,
+            Pass::Settled(Outcome::Residual(..) | Outcome::Congruence(_)) | Pass::Atoms(_) => {
+                REDUCED
+            }
+        }
+    }
+}
+
+/// [`chain`], and the step that ended it.
+fn chained(
+    driver: &mut impl IntrinsicDriver,
+    this: Intrinsic,
+    that: Intrinsic,
+    classes: Option<&mut Classes>,
+) -> Result<(Pass, &'static str), ReduceError> {
     let (this, that) = match prepared(driver, this, that)? {
         Prepared::Pair(pair) => *pair,
         Prepared::Residual(this, that) => {
-            return Ok(Pass::Settled(Outcome::Residual(this, that)));
+            return Ok((Pass::Settled(Outcome::Residual(this, that)), "distribution"));
         }
     };
 
     // Steps 3 to 6 read the pair through the carriers' algebra ([`read`]); what they leave undecided is handed back for its atoms to be classed, and read once more as its partition spells it (step 7, [`read_classed`]), and what that leaves undecided goes on to the congruence as the first reading left it.
     let (this, that) = match read(driver, this.clone(), that.clone())? {
-        Read::Decided(outcome) => return Ok(Pass::Settled(outcome)),
+        Read::Decided(outcome, step) => return Ok((Pass::Settled(outcome), step)),
         Read::Undecided(read) => {
             let mut unasked = Classes::default();
             let classes = match classes {
@@ -177,24 +229,25 @@ fn chain(
                         &Term::intrinsic(that.clone()),
                     )?;
                     if classable(&atoms) {
-                        return Ok(Pass::Atoms(atoms));
+                        return Ok((Pass::Atoms(atoms), "atoms"));
                     }
                     // No two of the pair's atoms could be one to a checker, so nothing is handed back: the pair is read once more as the readers class its nodes.
                     &mut unasked
                 }
             };
-            if let Some(outcome) = read_classed(driver, &this, &that, classes)? {
-                return Ok(Pass::Settled(outcome));
+            if let Some((outcome, step)) = read_classed(driver, &this, &that, classes)? {
+                return Ok((Pass::Settled(outcome), step));
             }
             *read
         }
     };
 
     if let Some(view) = driver.solving_view(&this, &that) {
-        return Ok(Pass::Settled(match view {
+        let outcome = match view {
             true => Outcome::Equal,
             false => Outcome::Unequal,
-        }));
+        };
+        return Ok((Pass::Settled(outcome), "solving view"));
     }
 
     // The shapes carry everything that is not a term — which operation, which literal, which successor floor, which foreign row — so comparing them settles the operation's identity in one derived equality. Their result levels are the driver's to compare.
@@ -207,11 +260,11 @@ fn chain(
         true => {
             let signature = this.signature(&driver.syntax());
             if same_value(&signature.produced, &this, &that) {
-                return Ok(Pass::Settled(Outcome::Equal));
+                return Ok((Pass::Settled(Outcome::Equal), "same value"));
             }
             // A commutative operation's operands are paired by the readers above, never compared by position: the order a term holds them in is a spelling or a hash, and a verdict or a solution that followed it would move with either. What reaches here has no operand paired.
             if this.commutative().is_some() || this.fused().is_some() {
-                return Ok(Pass::Settled(Outcome::Unpaired));
+                return Ok((Pass::Settled(Outcome::Unpaired), "pairing"));
             }
             Some(
                 this_operands
@@ -228,7 +281,10 @@ fn chain(
         }
     };
 
-    Ok(Pass::Settled(Outcome::Congruence(Congruence { operands })))
+    Ok((
+        Pass::Settled(Outcome::Congruence(Congruence { operands })),
+        "congruence",
+    ))
 }
 
 /// A pair as steps 1 and 2 leave it.
@@ -289,13 +345,14 @@ pub fn intrinsics_agree(
     let (this, that) = *pair;
     Ok(matches!(
         read(driver, this, that)?,
-        Read::Decided(Outcome::Equal)
+        Read::Decided(Outcome::Equal, _)
     ))
 }
 
 /// What reading a pair through the carriers' algebra came to.
 pub enum Read {
-    Decided(Outcome),
+    /// Decided, by the step named, as a judgment of the chain names it.
+    Decided(Outcome, &'static str),
     /// Nothing decided: the pair as the reading respelled it, which is what the congruence reads.
     Undecided(Box<(Intrinsic, Intrinsic)>),
 }
@@ -312,7 +369,7 @@ pub fn read(
         &Term::intrinsic(this.clone()),
         &Term::intrinsic(that.clone()),
     )? {
-        return Ok(Read::Decided(Outcome::Equal));
+        return Ok(Read::Decided(Outcome::Equal, "decision diagram"));
     }
 
     // **Two `&&` trees, or two `||` trees, are flattened with their leaves forced before they are peeled** — the same demand by name as the stuck product's, because the fold leaves a stuck connective's right operand as written and the peel reads leaves without reducing. A tree against a `Bool` literal is flattened the same way: what decides it against `true` or `false` is a law on its leaves — an operand beside its own negation — and the fold left those leaves as written.
@@ -323,17 +380,22 @@ pub fn read(
         (Some(this_tree), Some(that_tree)) => {
             match (as_intrinsic(&this_tree), as_intrinsic(&that_tree)) {
                 (Some(this), Some(that)) => (this, that),
-                _ => return Ok(Read::Decided(Outcome::Residual(this_tree, that_tree))),
+                _ => {
+                    return Ok(Read::Decided(
+                        Outcome::Residual(this_tree, that_tree),
+                        "connectives",
+                    ));
+                }
             }
         }
         (Some(this_tree), None) if matches!(that, Intrinsic::Bool(_)) => {
             match as_intrinsic(&this_tree) {
                 Some(this) => (this, that),
                 None => {
-                    return Ok(Read::Decided(Outcome::Residual(
-                        this_tree,
-                        Term::intrinsic(that),
-                    )));
+                    return Ok(Read::Decided(
+                        Outcome::Residual(this_tree, Term::intrinsic(that)),
+                        "connectives",
+                    ));
                 }
             }
         }
@@ -341,10 +403,10 @@ pub fn read(
             match as_intrinsic(&that_tree) {
                 Some(that) => (this, that),
                 None => {
-                    return Ok(Read::Decided(Outcome::Residual(
-                        Term::intrinsic(this),
-                        that_tree,
-                    )));
+                    return Ok(Read::Decided(
+                        Outcome::Residual(Term::intrinsic(this), that_tree),
+                        "connectives",
+                    ));
                 }
             }
         }
@@ -353,7 +415,7 @@ pub fn read(
 
     // A negated comparison is read as its dual, and two `Nat` or `Int` comparisons through their linear views: one proposition where those agree, and otherwise both respelled in the one spelling their views give, so the congruence meets aligned operands. Probe-side, as the `&&`/`||` trees were, so no recorded refinement key is respelled.
     let (this, that) = match align_comparisons(driver, &this, &that)? {
-        Some(Aligned::Same) => return Ok(Read::Decided(Outcome::Equal)),
+        Some(Aligned::Same) => return Ok(Read::Decided(Outcome::Equal, "views")),
         Some(Aligned::Respelled(pair)) => *pair,
         None => (this, that),
     };
@@ -365,10 +427,10 @@ pub fn read(
         .or_else(|| peel_spine(&this, &that).map(Conclusion::from))
     {
         match conclusion {
-            Conclusion::Equal => return Ok(Read::Decided(Outcome::Equal)),
-            Conclusion::Impossible => return Ok(Read::Decided(Outcome::Unequal)),
+            Conclusion::Equal => return Ok(Read::Decided(Outcome::Equal, "peel")),
+            Conclusion::Impossible => return Ok(Read::Decided(Outcome::Unequal, "peel")),
             Conclusion::Equivalent((left, right)) | Conclusion::Sufficient((left, right)) => {
-                return Ok(Read::Decided(Outcome::Residual(left, right)));
+                return Ok(Read::Decided(Outcome::Residual(left, right), "peel"));
             }
             Conclusion::Undecided => {}
         }
@@ -378,17 +440,18 @@ pub fn read(
     if let Some(Conclusion::Sufficient((left, right))) =
         peel_commutative(&this, &that).or_else(|| peel_lattice_leaf(&this, &that))
     {
-        return Ok(Read::Decided(Outcome::Residual(left, right)));
+        return Ok(Read::Decided(Outcome::Residual(left, right), "commutative"));
     }
 
     // A fused multiply-add's two factors pair as a commutative operation's operands do, and its addends are compared in place: what is left is two pairs, where a commutative operation leaves one.
     if let Some(operands) = pair_fused(&this, &that) {
-        return Ok(Read::Decided(match operands.is_empty() {
+        let outcome = match operands.is_empty() {
             true => Outcome::Equal,
             false => Outcome::Congruence(Congruence {
                 operands: Some(operands),
             }),
-        }));
+        };
+        return Ok(Read::Decided(outcome, "fused"));
     }
 
     Ok(Read::Undecided(Box::new((this, that))))
@@ -427,7 +490,7 @@ fn pair_fused(this: &Intrinsic, that: &Intrinsic) -> Option<Vec<Obligation>> {
     )
 }
 
-/// Step 7: `this` and `that` read once more as the classification spells them, each opaque atom as its class's representative and each node as the first node its readers hold it one with — `None` where that moved neither side, or the classed pair decided nothing either.
+/// Step 7: `this` and `that` read once more as the classification spells them, each opaque atom as its class's representative and each node as the first node its readers hold it one with — `None` where that moved neither side, or the classed pair decided nothing either — with the step that decided it, the classes themselves where they spell the two as one.
 ///
 /// **Every reader above keys an atom on its spelling**, so two atoms that convert without being identical — `f(a + b)` and `f(b + a)`, one call under two proofs of its bound, or `Nat/and(x, y)` and `Nat/and(y, x)` under a sum — are two atoms to all of them, though the checker's conversion decides the first pairs the moment it compares them and the bitwise operation's own reader the last. Left there, such a pair falls to the congruence, which compares operands in the order the term holds them, so one equation would hold or fail with the order its operands were written in or its binders declared in. The partition is the checker's answer to which opaque atoms are one, and it is asked for only where the pair as it stood decided nothing.
 ///
@@ -437,21 +500,21 @@ fn read_classed(
     this: &Intrinsic,
     that: &Intrinsic,
     classes: &mut Classes,
-) -> Result<Option<Outcome>, ReduceError> {
+) -> Result<Option<(Outcome, &'static str)>, ReduceError> {
     let this = Term::intrinsic(this.clone());
     let that = Term::intrinsic(that.clone());
     let Some((this, that)) = classed(driver, &this, &that, classes)? else {
         return Ok(None);
     };
     if this == that {
-        return Ok(Some(Outcome::Equal));
+        return Ok(Some((Outcome::Equal, "classes")));
     }
     // A node is spelled as a node of its operation, and an atom as the atom of its class, so both sides are still intrinsics.
     let (Some(this), Some(that)) = (as_intrinsic(&this), as_intrinsic(&that)) else {
         return Ok(None);
     };
     Ok(match read(driver, this, that)? {
-        Read::Decided(outcome) => Some(outcome),
+        Read::Decided(outcome, step) => Some((outcome, step)),
         Read::Undecided(..) => None,
     })
 }

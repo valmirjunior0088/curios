@@ -6,6 +6,7 @@ use {
     super::*,
     crate::{test_support::*, *},
     curios_num::Binary,
+    std::rc::Rc,
 };
 
 /// A reducer that reduces nothing. Every operand below is already a literal — a weak-head normal form — so no strategy is involved, and running the comparison body against an inert reducer says exactly that: the outcome is decided by the structural compare, not by anything unfolded.
@@ -31,6 +32,10 @@ impl Reducer for Inert {
 
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
         fresh(hint)
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        None
     }
 }
 
@@ -90,6 +95,10 @@ impl Reducer for Budgeted {
 
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free {
         fresh(hint)
+    }
+
+    fn hearing(&self) -> Option<Rc<Hearing>> {
+        None
     }
 }
 
