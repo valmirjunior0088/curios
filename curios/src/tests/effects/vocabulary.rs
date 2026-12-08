@@ -226,9 +226,9 @@ fn a_result_value_sequences_in_a_result_region() {
     assert_eq!(run(source), b"42");
 }
 
-/// A result computed from a settled argument is read for any declaration, not only a format: `true` is a literal, so `Shape(true)` reduces to `Io({})` and the action lifts at its `!`. A numeral is a literal no type has realized while the action is still unelaborated, so a result computed from one is not read, and the explicit lift is how it is embedded.
+/// A result computed from an argument is read for any declaration, not only a format: the action's type is read once it is elaborated, so `Shape(true)` and `Shape(0)` each reduce to `Io({})`, and the action lifts at its `!` as a written lift embeds it.
 #[test]
-fn a_result_computed_from_a_settled_argument_is_read() {
+fn a_result_computed_from_an_argument_is_read() {
     let source = |argument: &str, action: &str| {
         fill!(
             r#"
@@ -251,10 +251,6 @@ fn a_result_computed_from_a_settled_argument_is_read() {
     };
 
     assert_eq!(run(&source("Bool", "say(true)")), b"said\n");
+    assert_eq!(run(&source("Nat", "say(0)")), b"said\n");
     assert_eq!(run(&source("Nat", "Monad/lift(say(0))")), b"said\n");
-    let error = typecheck(&source("Nat", "say(0)")).expect_err("a numeral is not read");
-    assert!(
-        error.contains("monad mismatch"),
-        "expected the lift report, got: {error}"
-    );
 }

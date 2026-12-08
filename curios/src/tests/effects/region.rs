@@ -2,9 +2,9 @@
 
 use {crate::test_support::*, curios_common::fill};
 
-/// An action whose head is not a monad at all is called out as such — suggesting an edge that could never be declared would be a trap.
+/// A value whose type's head is no monad is no action under `!`: nothing lifts it, and the bind refuses it as a mismatch at the value, between two type formers, where suggesting an edge that could never be declared would be a trap.
 #[test]
-fn a_non_monad_action_is_called_out() {
+fn a_value_of_a_non_monad_under_a_bang_is_a_mismatch_at_the_value() {
     let source = r#"
         use /std/{Io, Nat, print}
         pub struct Box(A: Type): pub Type {
@@ -19,12 +19,15 @@ fn a_non_monad_action_is_called_out() {
 
     let error = typecheck(source).expect_err("a non-monad action must refuse");
     assert!(
-        error.contains("`Box` is not a monad"),
-        "expected the non-monad refinement, got: {error}"
+        error.contains("type mismatch")
+            && error.contains("inferred: `Box(Nat)`")
+            && !error.contains("Lift")
+            && !error.contains("never solved"),
+        "expected the mismatch at the value, got: {error}"
     );
 }
 
-/// A monad-polymorphic action (`Monad/pure`) has no rigid monad of its own: the oracle abstains, the region pins the flex hole as it would with no lift at all, and nothing is wrapped.
+/// A monad-polymorphic action (`Monad/pure`) has no rigid monad of its own: its type's monad is a metavariable, so nothing is wrapped, and the region pins it as it would with no lift at all.
 #[test]
 fn a_flex_action_still_sequences_without_lifting() {
     let source = r#"

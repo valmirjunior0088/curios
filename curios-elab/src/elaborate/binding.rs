@@ -1,7 +1,7 @@
 use {
     super::{
         Fill, Misaligned, align, check_witness_domain, insert_implicit_argument,
-        insert_witness_argument, method_type, stands_at,
+        insert_witness_argument, stands_at,
     },
     crate::{
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, ErasedSite, Error, Expectation,
@@ -11,14 +11,14 @@ use {
         resolve_witness_goal, resolve_witness_goal_or, stuck_on_metavar, written_monad,
         written_place, zonk_solved_term_metas,
     },
-    curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol, recurse},
+    curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol},
     curios_core::{
         Advance, ArgumentSite, Bound, Build, CalleeId, Entry, Extent, Field, Free, Func, Global,
-        HeadKey, Instance, Intrinsic, Let, MetavarId, Names, Nat, Probe, Proj, Rec, RecGroup,
-        Subterm, Telescope, Term, WitnessKey, WitnessOrigin, WitnessRole, method_labels,
+        HeadKey, Intrinsic, Let, MetavarId, Names, Nat, Probe, Proj, Rec, RecGroup, Subterm,
+        Telescope, Term, WitnessKey, WitnessOrigin, WitnessRole, method_labels,
     },
     curios_num::{Floating, Integer, Rounding},
-    curios_surface::{Bang, Lowered, LoweredInfix, LoweredNumLit, Node, Numeral, Transient, embed},
+    curios_surface::{Bang, Lowered, LoweredInfix, LoweredNumLit, Node, Numeral, embed},
     std::collections::BTreeMap,
 };
 
@@ -744,19 +744,19 @@ pub fn elaborate_bang(
         return park_checking(context, term, expected);
     }
 
-    // Auto-lift, decided before anything elaborates by reading declared shapes: both monads keyable and different means the action is wrapped in `/std/ops/Monad/Lift`'s `lift`, whose `use` slot resolves the declared embedding — or reports the missing edge. An unreadable action stays unwrapped and keeps the ordinary mismatch; the explicit `lift(action)` spelling always remains.
-    let region_shape = monad_shape(context, &region)?;
-    let action_shape = action_result_shape(context, &bang.action)?;
-    let action = match (region_shape, action_shape) {
-        (Some(region_shape), Some(action_shape)) if region_shape.embeds(&action_shape) => {
-            let wrapped = lift_wrapped(context, &bang.action, term.extent());
-            note_embedding_site(context, &wrapped, &bang.action, &expected.type_);
-            wrapped
-        }
-        _ => bang.action.clone(),
+    // Auto-lift, decided off the action elaborated by itself: a monad other than the region's means the action is wrapped in `/std/ops/Monad/Lift`'s `lift`, whose `use` slot resolves the declared embedding — or reports the missing edge. An action of no monad's type stands as written, for the bind to refuse; the explicit `Monad/lift(action)` spelling always remains.
+    let action = match elaborated_action(
+        context,
+        &bang.action,
+        &region,
+        &expected.type_,
+        term.extent(),
+    )? {
+        Some(action) => action,
+        None => bang.action.clone(),
     };
 
-    // The bind's monad is the region's, supplied before any action is checked. Left to the bind call's own inference, `M` is pinned by whichever side unifies first — the action's type, since arguments elaborate before the result meets the expected type — so an action of another monad the oracle could not read would fix the region to *its* monad, and the mismatch would surface at the outermost `!` of the region, against an action that was never wrong.
+    // The bind's monad is the region's, supplied before any action is checked. Left to the bind call's own inference, `M` is pinned by whichever side unifies first — the action's type, since arguments elaborate before the result meets the expected type — so an action of another monad no lift wraps would fix the region to *its* monad, and the mismatch would surface at the outermost `!` of the region, against an action that was never wrong.
     //
     // **Whether the region is a monad at all is decided here, not left to the wrapper.** The region is already reduced and not flex, so its head is a former, a variable or an atom; a variable-headed region — `M(Nat)` under a `use Monad(M)` premise — is exactly what the imitation solves. `None` therefore means the head applies to nothing and `?M(?B)` can never meet it; a monad read and no witness of it means nothing to sequence through. Left to the wrapper, either would be reported against a premise of a call the author never wrote. Deciding both here changes no acceptance, only what the reader is told.
     let Some(monad) = region_monad(context, &region, term.extent())? else {
@@ -875,9 +875,9 @@ fn region_monad(
 ///
 /// **Which is not the same as a region with no monad, and reporting it as one would refuse a program the language accepts.** A lambda handed to `File/with` checks against `(File) -> Try(Io, Io/Error, A)` with `A` the caller's implicit, so its region is `Try(Io, Io/Error, ?)`: head rigid, both context arguments rigid, only the slot the `!` itself will solve still open. Asking [`convert`](convert()) for it leaves both the abstracted slot and the argument flexible and it declines, so `Try(Io, Io/Error, ?), which is no monad` would be reported at the `!` — while annotating the enclosing type, which changes nothing about the monad, makes the same program compile.
 ///
-/// The rule is the one `documentation/language.md` already states for witness resolution — "an under-applied shape such as `M(A) = State(S, Nat)` infers `M` right-biasedly, as `(A) => State(S, A)`: the final argument is the abstracted one". This applies it where conversion could not guess it.
+/// The rule is the one the flex-apply imitation takes of an under-applied shape ([`region_monad`]): `?M(A) = State(S, Nat)` solves `?M` as `(A) => State(S, A)`, the final argument the abstracted one. This applies it where conversion could not guess it.
 ///
-/// Reached only after conversion has failed, so it turns refusals into readings and never changes a region that already elaborates. The head must be keyable — [`monad_shape`]'s own condition — so a flexible or computed head still declines here rather than abstracting something that names no monad; whether what is abstracted *is* a monad stays witness resolution's answer, reported as the missing `Monad` witness it is.
+/// Reached only after conversion has failed, so it turns refusals into readings and never changes a region that already elaborates. The head must be one [`monad_shape`] reads, so a flexible or computed head still declines here rather than abstracting something that names no monad; whether what is abstracted *is* a monad stays witness resolution's answer, reported as the missing `Monad` witness it is.
 fn abstracted_monad(
     context: &mut Context,
     region: &Term,
@@ -943,24 +943,57 @@ fn note_embedding_site(context: &mut Context, wrapped: &Lowered, action: &Lowere
     );
 }
 
-/// What identifies a monad for the lift oracle: the rigid head, and the keys of the application's *context* arguments — every argument but the last, which is the slot a right-biased partial application abstracts and so the value slot, free to differ between an action and its region. A context argument that keys on nothing, a binder the action's own telescope will solve above all, is `None` and compatible with anything.
+/// What identifies a monad where a `!` decides a lift, read off an elaborated type: its head, and the keys of the application's *context* arguments — every argument but the last, which is the slot a right-biased partial application abstracts and so the value slot, free to differ between an action and its region. A context argument that keys on nothing, a metavariable the bind may yet solve, is `None` and compatible with anything.
 pub struct MonadShape {
-    pub head: HeadKey,
-    pub context: Vec<Option<HeadKey>>,
+    pub head: ShapeKey,
+    pub context: Vec<Option<ShapeKey>>,
 }
 
-/// The shape of a weak-head-normal monad application, or `None` where its head is not keyable. Each context argument is read as a [`Probe`].
+/// A monad's head as [`MonadShape`] keys it: a keyable former, or a rigid variable of the enclosing scope — the `M` of a `use Monad(M)` premise — known and distinct from every other.
+#[derive(Clone, PartialEq, Eq)]
+pub enum ShapeKey {
+    Head(HeadKey),
+    Rigid(Free),
+}
+
+impl ShapeKey {
+    /// The key of a weak-head-normal head, `None` for one that is neither a keyable former nor a rigid variable.
+    fn of_whnf(whnf: &Term) -> Option<ShapeKey> {
+        if let Some(key) = HeadKey::of_whnf(whnf) {
+            return Some(ShapeKey::Head(key));
+        }
+        match &**whnf {
+            Subterm::Var(var) => var.as_free().map(|free| ShapeKey::Rigid(*free)),
+            _ => None,
+        }
+    }
+}
+
+/// The shape of a weak-head-normal monad application, or `None` where its head is neither keyable nor a rigid variable. Each context argument is read as a [`Probe`].
 pub fn monad_shape(context: &mut Context, whnf: &Term) -> Result<Option<MonadShape>, Error> {
-    let Some(head) = HeadKey::of_whnf(whnf) else {
-        return Ok(None);
-    };
-    let params: &[Term] = match &**whnf {
-        Subterm::StructType(struct_type) => &struct_type.params,
-        Subterm::InductType(induct_type) => &induct_type.params,
-        _ => &[],
+    let (head, params): (ShapeKey, Vec<Term>) = match HeadKey::of_whnf(whnf) {
+        Some(head) => (
+            ShapeKey::Head(head),
+            match &**whnf {
+                Subterm::StructType(struct_type) => struct_type.params.clone(),
+                Subterm::InductType(induct_type) => induct_type.params.clone(),
+                _ => Vec::new(),
+            },
+        ),
+        None => match &**whnf {
+            Subterm::Apply(apply) => match ShapeKey::of_whnf(&apply.head) {
+                Some(head @ ShapeKey::Rigid(_)) => (head, apply.params().cloned().collect()),
+                _ => return Ok(None),
+            },
+            _ => return Ok(None),
+        },
     };
     let context_args = params.split_last().map_or(&[][..], |(_, context)| context);
-    let keys = context_keys(context, context_args)?;
+    let mut keys = Vec::with_capacity(context_args.len());
+    for arg in context_args {
+        let reduced = reduce_with(context, arg).probed()?;
+        keys.push(reduced.and_then(|whnf| ShapeKey::of_whnf(&whnf)));
+    }
 
     Ok(Some(MonadShape {
         head,
@@ -968,18 +1001,8 @@ pub fn monad_shape(context: &mut Context, whnf: &Term) -> Result<Option<MonadSha
     }))
 }
 
-/// The key each context argument reads as, a [`Probe`] each: `None` for one with no reading or no key.
-fn context_keys(context: &mut Context, args: &[Term]) -> Result<Vec<Option<HeadKey>>, Error> {
-    let mut keys = Vec::with_capacity(args.len());
-    for arg in args {
-        let reduced = reduce_with(context, arg).probed()?;
-        keys.push(reduced.and_then(|whnf| HeadKey::of_whnf(&whnf)));
-    }
-    Ok(keys)
-}
-
 impl MonadShape {
-    /// Whether an action of shape `action` belongs to another monad than a region of this shape, so that sequencing it needs an embedding: a different head, or a context argument both sides key and key differently — `Try(Io, E)` beside `Try(State(S), E)`, which share a head and are two monads. Two shapes that agree wherever both are known are one monad as far as the oracle can read, and unification settles the rest.
+    /// Whether an action of shape `action` belongs to another monad than a region of this shape, so that sequencing it needs an embedding: a different head, or a context argument both sides key and key differently. Two shapes that agree wherever both are known are one monad, and unification settles the rest.
     pub fn embeds(&self, action: &MonadShape) -> bool {
         self.head != action.head
             || self
@@ -990,8 +1013,11 @@ impl MonadShape {
     }
 }
 
-/// Whether a `Monad` witness is declared under `key`, elaborated or not — the concept the registry's bind is a method of. Asked of every witness the unit declares, so where the witness is written does not decide whether an action is embedded.
-pub fn is_monad(context: &Context, key: &HeadKey) -> bool {
+/// Whether `key` names a monad: a rigid variable, whose witness is a premise resolution of the edge asks for, or a former under which a `Monad` witness is declared, elaborated or not — the concept the registry's bind is a method of. Asked of every witness the unit declares, so where the witness is written does not decide whether an action is embedded.
+pub fn is_monad(context: &Context, key: &ShapeKey) -> bool {
+    let ShapeKey::Head(key) = key else {
+        return true;
+    };
     let monad = Global::Authored(context.syntax().monad.bind.concept.qualifier());
     context.witness_declared(&monad, &WitnessKey::from([key.clone()]))
 }
@@ -1005,230 +1031,37 @@ pub fn region_flex(context: &Context, whnf: &Term) -> bool {
     }
 }
 
-/// The action's monad head, read without elaborating: peel the explicit application spine to a named head, read the head's *declared* type from the assumption store, and key the syntactic result behind its telescope. `None` on anything unreadable — an unnamed or computed head, a spine whose explicit-argument count differs from the declared telescope's, a result computed from an argument that is not [`settled`] — so the oracle never wraps on a guess: reads only, no elaboration, and a wrong abstention costs a message, never a solution.
-fn action_result_shape(
+/// `action`, whatever its form, in a region whose weak-head type is `region`, elaborated by itself once and embedded to stand in its place, wrapped in `Monad/lift` where its type's monad differs from the region's in a rigid part and is a monad: `None` where the region's monad is not read, and the action is checked in it as written. Nothing is rolled back: the action is elaborated once whichever way it is decided.
+fn elaborated_action(
     context: &mut Context,
     action: &Lowered,
-) -> Result<Option<MonadShape>, Error> {
-    let mut head = action;
-    let mut explicit: Vec<Lowered> = Vec::new();
-    loop {
-        match &**head {
-            // The spine is peeled from the outside in, so an inner application's arguments go before the ones already collected.
-            Node::Core(Subterm::Apply(apply)) => {
-                let mut here: Vec<Lowered> = apply
-                    .params()
-                    .zip(apply.plicities())
-                    .filter(|(_, plicity)| matches!(plicity, Plicity::Explicit))
-                    .map(|(argument, _)| argument.clone())
-                    .collect();
-                here.append(&mut explicit);
-                explicit = here;
-                head = &apply.head;
-            }
-            Node::Core(Subterm::Var(var)) => {
-                let Some(declared) = var
-                    .as_free()
-                    .and_then(|name| context.assumption(name))
-                    .cloned()
-                else {
-                    return Ok(None);
-                };
-                return declared_result_shape(context, &declared, &explicit);
-            }
-            Node::Transient(Transient::Name(name))
-            | Node::Core(Subterm::Instance(Instance { name, .. })) => {
-                let Some(declared) = context.written_assumption(name).cloned() else {
-                    return Ok(None);
-                };
-                return declared_result_shape(context, &declared, &explicit);
-            }
-            Node::Transient(Transient::Method(method)) => {
-                let Some(declared) = method_type(context, method) else {
-                    return Ok(None);
-                };
-                return declared_result_shape(context, &declared, &explicit);
-            }
-            _ => return Ok(None),
-        }
-    }
-}
-
-/// The [`MonadShape`] of `declared`'s result when the explicit arguments `args` saturate it exactly; `None` otherwise. The telescope is opened on the way to the result at each explicit argument that is [`settled`] and with a fresh free everywhere else, so a result computed from a literal argument reduces to the call's own, and a *dependent* result — `Io(Box(T))`, `Io(Future(A))` — keys on its head like any other: the head is rigid whatever the binder, and a result actually *headed* by a binder (`M(Nat)` under `(M: (Type) -> Type, …)`), or carrying one in a *context* argument (`Try(M, E, A)` under the same telescope), keys that binder by the argument that fixes it (see [`binder_key`]), and one no argument fixes keys on nothing there and is compatible with any region. The result takes one weak-head reduction before keying, because a declared type keeps its nominal spelling (`Io({})` is stored as the `/sys/Io/Io` application, aliases as their own names); the reduction is the same read `resolve`'s `node_type` performs on assumption-derived types, and a [`Probe`]: a type with no reading abstains, and a wrong abstention still costs a message, never a solution.
-fn declared_result_shape(
-    context: &mut Context,
-    declared: &Term,
-    args: &[Lowered],
-) -> Result<Option<MonadShape>, Error> {
-    // The declared type is peeled arrow by arrow until the spine's arguments are spent, each arrow's explicit binders opened at their arguments as far as those are settled: a concept method wrapper is curried — `(@S: Type, use w: Read(S)) -> (S, Nat) -> Io(Chunk)` — so its explicit binders sit behind an arrow of hidden ones. An arrow with more explicit binders than arguments remain is a partial application, which is a function and not an action, and abstains. A zero-argument action (`Io/yield`) has the carrier itself as its declared type.
-    let Some(mut whnf) = reduce_with(context, declared).probed()? else {
+    region: &Term,
+    written_region: &Term,
+    fallback: Option<Extent>,
+) -> Result<Option<Lowered>, Error> {
+    let Some(region_shape) = monad_shape(context, region)? else {
         return Ok(None);
     };
-    let mut remaining = args;
-    let mut explicit_binders = Vec::new();
-    while let Subterm::FuncType(func_type) = &*whnf {
-        let plicities = func_type.plicities().to_vec();
-        let explicit_count = plicities
-            .iter()
-            .filter(|plicity| matches!(plicity, Plicity::Explicit))
-            .count();
-        if explicit_count > remaining.len() {
-            return Ok(None);
-        }
-        let (here, after) = remaining.split_at(explicit_count);
-        remaining = after;
-        let mut here = here.iter();
-        let mut cursor = func_type.telescope.cursor();
-        while let Some(Entry {
-            domain: binder_type,
-            ..
-        }) = cursor.entry()
-        {
-            let explicit = matches!(plicities.get(cursor.args().len()), Some(Plicity::Explicit));
-            // A settled argument is read in, so a result computed from it — `Fmt/print`'s from its format string — reduces to what the call answers; any other stands as a fresh binder.
-            let read = match explicit.then(|| here.next()).flatten() {
-                Some(arg) => settled(context, arg)?,
-                None => None,
-            };
-            match read {
-                Some(arg) => cursor.advance(arg),
-                None => {
-                    cursor.advance_fresh(|hint| context.fresh(hint));
-                }
-            }
-            if explicit {
-                explicit_binders.push(binder_type);
-            }
-        }
-        let result = cursor.body().expect("a cursor past every entry");
-        let Some(reduced) = reduce_with(context, &result).probed()? else {
-            return Ok(None);
-        };
-        whnf = reduced;
-    }
-    if !remaining.is_empty() {
-        return Ok(None);
-    }
-    if let Some(mut shape) = monad_shape(context, &whnf)? {
-        // A context slot that is one of the telescope's own binders — the `M` of `Try(M, E, A)` under `(@M: (Type) -> Type, …, m: Try(M, E, A), …)` — keys on nothing by itself, and is the base an argument fixes: `Try/rescue(t, h)!` lifts as the action `t` was declared over, exactly as a binder-headed result below does. A slot no argument settles stays `None`, compatible with any region.
-        let params: Vec<Term> = match &*whnf {
-            Subterm::StructType(struct_type) => struct_type.params.clone(),
-            Subterm::InductType(induct_type) => induct_type.params.clone(),
-            _ => Vec::new(),
-        };
-        let context_params = params.split_last().map_or(&[][..], |(_, context)| context);
-        for (slot, param) in shape.context.iter_mut().zip(context_params) {
-            if slot.is_none()
-                && let Subterm::Var(var) = &**param
-                && let Some(base) = var.as_free()
-            {
-                *slot = binder_key(context, base, &explicit_binders, args)?;
-            }
-        }
-        return Ok(Some(shape));
-    }
-
-    // A result headed by one of the telescope's own binders — `M(Result(E, A))` under `(@M: (Type) -> Type, …, m: Try(M, E, A))` — is the base an argument fixes: the explicit parameter whose declared type mentions the binder is read against its argument's own declared shape, position for position, so `Try/run(t)!` lifts as the action `t` was declared over. Still a read: nothing elaborates, and an argument that keys on nothing at that position abstains.
-    let Subterm::Apply(apply) = &*whnf else {
-        return Ok(None);
+    let (elaborated, type_) = elaborate(context, action, Mode::Infer)?;
+    let embedded = embed(&elaborated);
+    let embedded = match action.extent().or(fallback) {
+        Some(extent) => Lowered::placed(extent, embedded),
+        None => embedded,
     };
-    let Subterm::Var(var) = &*apply.head else {
-        return Ok(None);
-    };
-    let Some(&base) = var.as_free() else {
-        return Ok(None);
-    };
-    let Some(head) = binder_key(context, &base, &explicit_binders, args)? else {
-        return Ok(None);
-    };
-    let arguments: Vec<Term> = apply.params().cloned().collect();
-    let context_args = arguments
-        .split_last()
-        .map_or(&[][..], |(_, context)| context);
-    let keys = context_keys(context, context_args)?;
-
-    Ok(Some(MonadShape {
-        head,
-        context: keys,
-    }))
-}
-
-/// What `arg`, read before it is elaborated, is read in as where it is settled — a literal, or a closed call written whole: no index loose, no local, no metavariable, no level one and no elaboration-only node but a written name. It is read in as what elaboration makes of it, where that holds no metavariable or level one either. Elaborated as an oracle elaborates a candidate and undone after: nothing parks inside an oracle, so elaborating such a term writes solutions and level constraints alone, which the rollback takes back.
-fn settled(context: &mut Context, arg: &Lowered) -> Result<Option<Term>, Error> {
-    if !arg.closed()
-        || arg.has_local_free()
-        || arg.has_metavar()
-        || arg.has_universe_meta()
-        || writes_beyond_names(arg)
-    {
-        return Ok(None);
-    }
-    let mark = context.solution_mark();
-    let elaborated = context
-        .with_oracle(|context| elaborate(context, arg, Mode::Infer))
-        .probed();
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
-
-    Ok(elaborated?
-        .map(|(term, _)| term)
-        .filter(|term| !term.has_metavar() && !term.has_universe_meta()))
-}
-
-/// Whether `term` holds an elaboration-only node other than a written name.
-fn writes_beyond_names(term: &Lowered) -> bool {
-    match &**term {
-        Node::Transient(Transient::Name(_) | Transient::Method(_)) => false,
-        Node::Transient(_) => true,
-        Node::Core(_) => {
-            term.has_transient() && recurse(|| term.any_child_term(&mut writes_beyond_names))
+    let type_ = reduce_with(context, &type_)?;
+    let lifts = match monad_shape(context, &type_)? {
+        // A value of no monad's type is embedded as written, so the bind names it as a value, never as a lift.
+        Some(action_shape) => {
+            region_shape.embeds(&action_shape) && is_monad(context, &action_shape.head)
         }
+        None => false,
+    };
+    if !lifts {
+        return Ok(Some(embedded));
     }
-}
-
-/// The key `base`, a binder of the declared telescope, is fixed at by the explicit arguments: the first explicit parameter whose declared type applies `base` takes its argument's head, and one whose declared type is a nominal application with `base` in a context slot takes the key its argument's shape has there. `None` where no argument settles it.
-fn binder_key(
-    context: &mut Context,
-    base: &Free,
-    explicit_binders: &[Term],
-    args: &[Lowered],
-) -> Result<Option<HeadKey>, Error> {
-    let is_base = |term: &Term| matches!(&**term, Subterm::Var(var) if var.as_free() == Some(base));
-
-    for (parameter_type, arg) in explicit_binders.iter().zip(args) {
-        let Some(parameter) = reduce_with(context, parameter_type).probed()? else {
-            return Ok(None);
-        };
-        let positions: Vec<Term> = match &*parameter {
-            Subterm::Apply(apply) if is_base(&apply.head) => {
-                return Ok(action_result_shape(context, arg)?.map(|shape| shape.head));
-            }
-            Subterm::StructType(struct_type) => struct_type.params.clone(),
-            Subterm::InductType(induct_type) => induct_type.params.clone(),
-            _ => continue,
-        };
-        let Some(parameter_head) = HeadKey::of_whnf(&parameter) else {
-            continue;
-        };
-        let Some(shape) = action_result_shape(context, arg)? else {
-            continue;
-        };
-        if shape.head != parameter_head {
-            continue;
-        }
-        let context_positions = positions
-            .split_last()
-            .map_or(&[][..], |(_, context)| context);
-        for (index, position) in context_positions.iter().enumerate() {
-            if is_base(position)
-                && let Some(Some(key)) = shape.context.get(index)
-            {
-                return Ok(Some(key.clone()));
-            }
-        }
-    }
-
-    Ok(None)
+    let wrapped = lift_wrapped(context, &embedded, fallback);
+    note_embedding_site(context, &wrapped, action, written_region);
+    Ok(Some(wrapped))
 }
 
 /// Elaborate an infix operator ([`LoweredInfix`]) as a concept method call. Both operands are checked at a fresh operand-type metavar `?T`, which the operator awaits as a call awaits its implicits: an expected result type pins it for an operator whose method returns its operand type, an operand that is no literal pins it from its own type, and a literal read while it is open waits for it. So `1 + flt` resolves to `Flt` whichever side the literal is on, and literals nothing pins take their default together where the operator completes.

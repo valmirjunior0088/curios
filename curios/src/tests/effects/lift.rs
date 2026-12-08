@@ -59,7 +59,7 @@ fn a_try_region_over_io_takes_every_declared_edge() {
     assert_eq!(run(source), b"iastop");
 }
 
-/// `Try/run`'s declared result is `M(Result(E, A))` with `M` a binder, so the lift oracle reads the base off the argument's own declared shape: an `Io` outcome sequenced in a `Try` region over `Job` lifts through `Lift(Io, Job)` rather than letting unification guess the region's base.
+/// `Try/run`'s declared result is `M(Result(E, A))` with `M` a binder, which the action's own elaboration solves from its argument: an `Io` outcome sequenced in a `Try` region over `Job` lifts through `Lift(Io, Job)` rather than letting unification guess the region's base.
 #[test]
 fn running_a_try_lifts_by_the_base_its_argument_was_declared_over() {
     let source = r#"
@@ -99,7 +99,7 @@ fn running_a_try_lifts_by_the_base_its_argument_was_declared_over() {
     assert_eq!(run(source), b"s5");
 }
 
-/// `Try/rescue`'s declared result is `Try(M, E, A)` with `M` a binder in a *context* slot, so the lift oracle reads the base off the argument in that position: an `Io`-based rescue sequenced in a `Job`-based `Try` region lifts through the `Try` edge, as the action it wraps would have.
+/// `Try/rescue`'s declared result is `Try(M, E, A)` with `M` a binder in a *context* slot, which the action's own elaboration solves from its argument: an `Io`-based rescue sequenced in a `Job`-based `Try` region lifts through the `Try` edge, as the action it wraps would have.
 #[test]
 fn a_try_action_lifts_by_the_base_its_context_argument_was_declared_over() {
     let source = r#"
@@ -139,9 +139,9 @@ fn a_try_action_lifts_by_the_base_its_context_argument_was_declared_over() {
     assert_eq!(run(source), b"s4!");
 }
 
-/// The bind's monad is the region's, supplied before any action is checked, so an action of another monad that the oracle cannot read — here a projection, which has no declaration to read — is reported at its own `!` as what it is, and the well-typed actions before it are never blamed: the region is `Job` throughout, not pinned to `Io` by the unreadable action.
+/// The bind's monad is the region's, supplied before any action is checked, so an action of another monad with no edge into it — here read through a projection — is reported at its own `!` as what it is, and the well-typed actions before it are never blamed: the region is `Job` throughout, not pinned to `Io` by that action.
 #[test]
-fn an_unreadable_action_of_another_monad_is_reported_at_its_own_bang() {
+fn an_action_with_no_edge_is_reported_at_its_own_bang() {
     let source = r#"
         use /std/{Nat, Io, print}
         use /std/ops/{Monad}
@@ -164,11 +164,9 @@ fn an_unreadable_action_of_another_monad_is_reported_at_its_own_bang() {
         job().0
         "#;
 
-    let error = typecheck(source).expect_err("an unlifted action must refuse");
+    let error = typecheck(source).expect_err("an action with no edge must refuse");
     assert!(
-        error.contains("monad mismatch")
-            && error.contains("action: `Io({})`")
-            && error.contains("expected: `Job(")
+        error.contains("wanted: `Monad/Lift(Io, Job)`")
             && error.contains("acts.0!")
             && !error.contains("jpure(())!"),
         "expected the report at the projection's own `!`, got: {error}"
@@ -176,6 +174,102 @@ fn an_unreadable_action_of_another_monad_is_reported_at_its_own_bang() {
 }
 
 // === The `Lift` embedding vocabulary and auto-lift at `!`. =======================
+
+/// An action is elaborated by itself before its monad is read, so whatever its form, its type says what it embeds: an action read through a projection, and a `match` sequenced whole, lift at their `!` as a call does.
+#[test]
+fn an_action_of_any_form_lifts_by_its_type() {
+    let source = r#"
+            use /std/{Bool, Nat, Str, Io, print}
+            use /std/ops/{Monad}
+            pub struct Job(A: Type): pub Type {
+                Io(A),
+            }
+            satisfy Monad(Job) {
+                pure(a) => Job { Io/pure(a) },
+                bind(job, next) => Job { Io/bind(job.0, (a) => next(a).0) },
+            }
+            satisfy Monad/Lift(Io, Job) {
+                lift(action) => Job { action },
+            }
+            pub struct Holder: pub Type {
+                Io(Nat),
+            }
+            pub let three() -> Io(Nat) =>
+                Io/pure(3);
+            pub let projected(h: Holder) -> Job(Nat) =>
+                let n = h.0!;
+                Monad/pure(n);
+            pub let matched(b: Bool) -> Job(Nat) =>
+                let n = match b | true => three() | false => Io/pure(4) end!;
+                Monad/pure(n);
+            Io/bind(projected(Holder { Io/pure(1) }).0, (a) =>
+                Io/bind(matched(false).0, (b) => print(Str/concat(Nat/to_str(a), Nat/to_str(b)))))
+            "#;
+
+    assert_eq!(run(source), b"14");
+}
+
+/// A base the action's own call fixes through an argument's type is the action's monad, whether the argument's type holds it in its last position or in a context position: each `Try` over `Io` lifts into a `Try` over `Job` through the `Try` edge.
+#[test]
+fn a_base_an_argument_fixes_is_read_off_the_actions_type() {
+    let source = r#"
+            use /std/{Nat, Str, Result, Try, Io, print}
+            use /std/ops/{Monad}
+            pub struct Job(A: Type): pub Type {
+                Io(A),
+            }
+            satisfy Monad(Job) {
+                pure(a) => Job { Io/pure(a) },
+                bind(job, next) => Job { Io/bind(job.0, (a) => next(a).0) },
+            }
+            satisfy Monad/Lift(Io, Job) {
+                lift(action) => Job { action },
+            }
+            pub struct Wrap(M: (Type) -> Type): pub Type {
+                Nat,
+            }
+            pub struct Wrap2(M: (Type) -> Type, X: Type): pub Type {
+                Nat,
+            }
+            pub let act(@M: (Type) -> Type, use Monad(M), w: Wrap(M)) -> Try(M, Str, Nat) =>
+                Try/pure(w.0);
+            pub let act2(@M: (Type) -> Type, use Monad(M), w: Wrap2(M, Nat)) -> Try(M, Str, Nat) =>
+                Try/pure(w.0);
+            pub let last_position(w: Wrap(Io)) -> Try(Job, Str, Nat) =>
+                let n = act(w)!;
+                Try/pure(n);
+            pub let context_position(w: Wrap2(Io, Nat)) -> Try(Job, Str, Nat) =>
+                let n = act2(w)!;
+                Try/pure(n);
+            let shown(r: Result(Str, Nat)) -> Str =>
+                match r | success(n) => Nat/to_str(n) | failure(e) => e end;
+            Io/bind(Try/run(last_position(Wrap { 1 })).0, (a) =>
+                Io/bind(Try/run(context_position(Wrap2 { 2 })).0, (b) => print(Str/concat(shown(a), shown(b)))))
+            "#;
+
+    assert_eq!(run(source), b"12");
+}
+
+/// A monad a premise names is a monad as a former with a witness is: an action of a rigid `M` sequences in a region of a rigid `N` through the `Lift(M, N)` premise, bare and under a `Try`, and an `Io` action in an `M` region through `Lift(Io, M)`.
+#[test]
+fn an_action_of_a_rigid_monad_lifts_through_its_premise() {
+    let source = r#"
+        use /std/{Nat, Str, Try, Io}
+        use /std/ops/{Monad}
+        pub let bare(@M: (Type) -> Type, @N: (Type) -> Type, use Monad(M), use Monad(N), use Monad/Lift(M, N), a: M(Nat)) -> N(Nat) =>
+            let n = a!;
+            Monad/pure(n + 1);
+        pub let carried(@M: (Type) -> Type, @N: (Type) -> Type, use Monad(M), use Monad(N), use Monad/Lift(M, N), a: Try(M, Str, Nat)) -> Try(N, Str, Nat) =>
+            let n = a!;
+            Try/pure(n + 1);
+        pub let generic(@M: (Type) -> Type, use Monad(M), use Monad/Lift(Io, M)) -> M(Nat) =>
+            let n = Io/pure(3)!;
+            Monad/pure(n);
+        ()
+        "#;
+
+    typecheck(source).expect("each premise carries its action");
+}
 
 /// An `Io` action sequenced bare inside a region of a monad with a declared edge from `Io`, lifted through that edge with nothing spelled at the call site.
 #[test]
@@ -244,7 +338,7 @@ fn an_io_tail_is_embedded_by_the_lift_written_at_it() {
     assert_eq!(run(source), b"tp");
 }
 
-/// A format print's result is computed from its format string, which the oracle reads in where it is a literal: the print sequences in a `Try` region with nothing spelled, as an `Io` action whose result is written out does.
+/// A format print's result is computed from its format string, which the action's type has reduced by the time its monad is read: the print sequences in a `Try` region with nothing spelled, as an `Io` action whose result is written out does.
 #[test]
 fn a_format_print_lifts_into_a_try_region() {
     let source = r#"

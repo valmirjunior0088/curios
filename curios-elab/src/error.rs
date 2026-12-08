@@ -843,7 +843,7 @@ pub enum Error {
         sequenced: Option<Box<Reported>>,
         region: Box<Reported>,
     },
-    /// An action of one monad where another is expected: both sides of a mismatch are monad applications differing in their head or a context argument. A `!` embeds the action it runs through the declared `Lift` witness when its monad can be read from its head's declaration, and nothing else embeds one: this is an action it could not read, or one no `!` runs, and `Monad/lift(action)` written out is the remedy.
+    /// An action of one monad where another is expected: both sides of a mismatch are monad applications differing in their head or a context argument. A `!` embeds the action it runs through the declared `Lift` witness, its monad read off the action's type, and nothing else embeds one: this is an action no `!` runs, and `Monad/lift(action)` written out is the remedy.
     UnembeddedAction {
         action: Box<Reported>,
         expected: Box<Reported>,
