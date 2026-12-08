@@ -4,7 +4,7 @@ use {
         Context, Error, Mode, Occurrence, check, check_is_sort, elaborate, expect_as, pending,
         reduce_with, resolved_for_display, stuck_on_metavar,
     },
-    curios_common::Plicity,
+    curios_common::{Plicity, position_slot},
     curios_core::{
         Advance, Bound, Build, Entry, Extent, Field, Global, InductType, Level, Proj, Quality,
         Sort, StructType, Subterm, Telescope, Term, Tuple, TupleType, Variant,
@@ -310,12 +310,7 @@ fn slot(
             field.slot()
         }
         Sought::Written(WrittenField::Position(position)) => {
-            let mut plain = telescope
-                .members()
-                .enumerate()
-                .filter(|(_, (mark, _))| *mark == Plicity::Explicit)
-                .map(|(slot, _)| slot);
-            match plain.nth(*position) {
+            match position_slot(telescope.members().map(|(mark, _)| mark), *position) {
                 Some(slot) => slot,
                 // Out of the plain fields, which are the ones a reader counts.
                 None => {

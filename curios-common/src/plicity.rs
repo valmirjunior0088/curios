@@ -7,3 +7,25 @@ pub enum Plicity {
     /// A `use` binder/argument: filled by witness resolution (concept lookup) rather than unification when omitted at a call site.
     Witness,
 }
+
+/// The slot a written position names among fields marked `marks`, in order: a position counts the plain fields, a hidden one taking none, as the decision that a hidden member takes no position holds; none past the last plain field.
+pub fn position_slot(marks: impl IntoIterator<Item = Plicity>, position: usize) -> Option<usize> {
+    marks
+        .into_iter()
+        .enumerate()
+        .filter(|(_, mark)| *mark == Plicity::Explicit)
+        .map(|(slot, _)| slot)
+        .nth(position)
+}
+
+/// The written position of slot `slot` among fields marked `marks`, in order, [`position_slot`]'s inverse: the plain fields before it, and none for a hidden field, which takes no position.
+pub fn slot_position(marks: impl IntoIterator<Item = Plicity>, slot: usize) -> Option<usize> {
+    let mut marks = marks.into_iter();
+    let position = marks
+        .by_ref()
+        .take(slot)
+        .filter(|mark| *mark == Plicity::Explicit)
+        .count();
+
+    (marks.next()? == Plicity::Explicit).then_some(position)
+}

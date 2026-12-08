@@ -24,7 +24,7 @@ use {
         Tuple, TupleField, TupleType, TupleTypeParam, WordAt, WrittenField, WrittenPlace,
         WrittenProj, WrittenStruct, WrittenTuple, member_binder,
     },
-    curios_common::{InfixOp, Plicity, Qualifier, recurse},
+    curios_common::{InfixOp, Plicity, Qualifier, recurse, slot_position},
     curios_core::{Bound, Build, Shaped},
     curios_num::{Floating, Natural},
     std::{cell::Cell, rc::Rc},
@@ -1033,18 +1033,11 @@ fn written_field(field: &curios_core::Field, frame: Frame) -> Option<Field> {
         curios_core::Field::Tuple(index) => Some(Field::Index(*index)),
         curios_core::Field::Struct(structure, slot) => {
             let fields = frame.spelling.structure_fields(structure)?;
-            let (mark, label) = fields.get(*slot)?;
-            match (label, mark) {
-                (Some(label), _) => Some(Field::Label(label.as_str().into())),
-                (None, Plicity::Explicit) => {
-                    let position = fields[..*slot]
-                        .iter()
-                        .filter(|(mark, _)| *mark == Plicity::Explicit)
-                        .count();
-
-                    Some(Field::Index(position))
+            match &fields.get(*slot)?.1 {
+                Some(label) => Some(Field::Label(label.as_str().into())),
+                None => {
+                    slot_position(fields.iter().map(|(mark, _)| *mark), *slot).map(Field::Index)
                 }
-                (None, _) => None,
             }
         }
     }
