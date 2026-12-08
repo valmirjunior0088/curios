@@ -61,7 +61,7 @@ pub fn certifier_disagreements() {
         for (index, root) in prelude.iter().enumerate() {
             let globals = certified(&prelude[..index]);
             let (rechecked, _) =
-                certify_definitions(root.core(), DEFAULT_BUDGET, &globals, None, SYNTAX);
+                certify_definitions(root.core(), DEFAULT_BUDGET, None, &globals, None, SYNTAX);
             verdicts.extend(rechecked.into_refusals());
         }
 

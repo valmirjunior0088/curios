@@ -102,8 +102,8 @@ use {
     curios_common::{Candidates, Facet, SyntaxRegistry, grown},
     curios_core::{
         Abroad, Applications, Bound, Build, Cases, Certification, Certified, Changes, Concluded,
-        Definition, Definitions, Enter, Entrypoint, Field, Global, HeldReads, InductDecl, Item,
-        ItemRun, Level, Match, MetavarId, Notation, Obtains, Places, Polarity, Program, Proj,
+        Definition, Definitions, Enter, Entrypoint, Field, Global, Hearing, HeldReads, InductDecl,
+        Item, ItemRun, Level, Match, MetavarId, Notation, Obtains, Places, Polarity, Program, Proj,
         ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Totality, Variance,
         free_locals_of, open_positions_of, open_quality, rewrite_universe_levels, universe_metas,
     },
@@ -290,6 +290,8 @@ impl Walk {
 ///
 /// `budget` is the reduction allowance each item gets, the same figure the elaborator's own `Context` is built with. [`Globals::default()`] is the whole-module walk: nothing in scope, so every item is judged.
 ///
+/// `hearing` is open while the walk judges an item declaring the declaration it asks, as the elaborator's is: its judgments are written there and nowhere else. `None` writes none.
+///
 /// The module is handed in as it stands, whoever built it: what elaboration left unfinished is the walk's to refuse, where it reads it, and only a module the walk refused nothing of is [`Accepted`].
 ///
 /// # Why this is the intrinsic
@@ -318,11 +320,13 @@ impl Walk {
 pub fn certify_definitions<'s>(
     definitions: &Definitions,
     budget: u64,
+    hearing: Option<Rc<Hearing>>,
     globals: &'s Globals<'s>,
     over: Option<CertifiedBaseline<'s>>,
     syntax: SyntaxRegistry,
 ) -> (Rechecked<Definitions>, Certifier<'s>) {
     let mut certifier = Certifier::new(budget, syntax);
+    certifier.hear(hearing);
     let rechecked = refusals_from(&mut certifier, definitions, None, globals, over).module();
 
     (rechecked, certifier)
@@ -332,10 +336,12 @@ pub fn certify_definitions<'s>(
 pub fn certify_program<'s>(
     program: &Program,
     budget: u64,
+    hearing: Option<Rc<Hearing>>,
     globals: &'s Globals<'s>,
     syntax: SyntaxRegistry,
 ) -> (Rechecked<Program>, Certifier<'s>) {
     let mut certifier = Certifier::new(budget, syntax);
+    certifier.hear(hearing);
     let rechecked = refusals_from(
         &mut certifier,
         &program.definitions,
@@ -1524,7 +1530,7 @@ pub fn verdicts_visiting<'s>(
     }
     // Past every item: the entry reads them all, and declares none of them.
     certifier.at(usize::MAX);
-    certifier.judging([]);
+    certifier.judging(Vec::new());
 
     // A unit with no entrypoint has nothing here to judge — being the entry is what having one *means*, and a scope unit is not it.
     certifier.restore_budget();

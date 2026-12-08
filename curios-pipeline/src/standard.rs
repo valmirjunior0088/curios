@@ -78,7 +78,7 @@ pub struct Fold<'a> {
 }
 
 impl<'a> Fold<'a> {
-    /// `units`, each judged as `judging` states, reusing what `cache` holds — `None` compiles every one.
+    /// `units`, each judged as `judging` states, reusing what `cache` holds — `None` compiles every one, as does a fold asked for a declaration's judgments, which a unit taken from a cache would leave unjudged ([`Judgments`](crate::Judgments)).
     pub fn new(
         judging: &'a Judging,
         units: &'a [RootSource],
@@ -87,7 +87,7 @@ impl<'a> Fold<'a> {
         Self {
             judging,
             units,
-            cache,
+            cache: cache.filter(|_| judging.judgments.is_none()),
             read: None,
             elaborated: None,
             refused: None,

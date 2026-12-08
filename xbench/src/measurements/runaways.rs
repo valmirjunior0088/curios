@@ -65,7 +65,10 @@ fn cost(budget: u64, source: &str) -> Cost {
     let entrypoint = source.parse::<Entrypoint>().expect("a runaway parses");
     let compiled = phase(TALLIES, || {
         compile_with_prelude(
-            &Judging { budget },
+            &Judging {
+                budget,
+                ..Judging::default()
+            },
             &entrypoint,
             &RootSource::none(),
             |_| {},

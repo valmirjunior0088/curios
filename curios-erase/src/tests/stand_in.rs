@@ -52,7 +52,7 @@ fn a_proofs_body_is_withheld_from_erasures_reader() {
 
     let globals = Globals::default();
     let (rechecked, mut certifier) =
-        certify_definitions(&unit, DEFAULT_BUDGET, &globals, None, SYNTAX);
+        certify_definitions(&unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
     assert!(
         rechecked.refusals().is_empty(),
         "{:?}",
@@ -144,7 +144,7 @@ fn a_decided_bounds_stand_in_reads_nothing_of_its_subject() {
     );
     let globals = Globals::default();
     let (rechecked, mut certifier) =
-        certify_definitions(&unit, DEFAULT_BUDGET, &globals, None, SYNTAX);
+        certify_definitions(&unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
     let accepted = accepted(rechecked);
 
     erase_unit(&mut certifier, Erasures::nothing(), &accepted, None).expect("the unit erases");

@@ -282,6 +282,7 @@ pub fn recheck_over<'s>(
     certify_definitions(
         definitions,
         judging.budget,
+        judging.hearing(syntax),
         globals,
         Some(CertifiedBaseline {
             baseline: baseline.filed(),

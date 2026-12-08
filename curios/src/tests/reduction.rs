@@ -69,8 +69,15 @@ fn an_items_verdict_is_the_same_compiled_alone_and_after_its_neighbours() {
 
     let elaborated = |source: &str, budget: u64| {
         let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
-        typecheck_with_prelude(&Judging { budget }, &entrypoint, &RootSource::none())
-            .map(|checked| (checked.program, checked.consumption.units()))
+        typecheck_with_prelude(
+            &Judging {
+                budget,
+                ..Judging::default()
+            },
+            &entrypoint,
+            &RootSource::none(),
+        )
+        .map(|checked| (checked.program, checked.consumption.units()))
     };
     let (alone_module, alone_units) =
         elaborated(&alone, DEFAULT_BUDGET).expect("`_b` elaborates alone");
@@ -91,10 +98,14 @@ fn an_items_verdict_is_the_same_compiled_alone_and_after_its_neighbours() {
     );
 
     let certified = |module: &curios_core::Program, budget: u64| {
-        let (verdicts, heaviest) =
-            recheck_with_prelude_measured(module, &Judging { budget }, |certifier| {
-                certifier.heaviest_declaration()
-            });
+        let (verdicts, heaviest) = recheck_with_prelude_measured(
+            module,
+            &Judging {
+                budget,
+                ..Judging::default()
+            },
+            |certifier| certifier.heaviest_declaration(),
+        );
         (verdicts.is_empty(), heaviest.units())
     };
     let (accepted, alone_units) = certified(&alone_module, DEFAULT_BUDGET);

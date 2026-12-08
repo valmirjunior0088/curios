@@ -86,23 +86,30 @@ pub fn folded_through(
         open_entrypoint(&root.join("exe.crs"), None).expect("an openable entrypoint");
 
     let mut events = Vec::new();
-    Fold::new(&Judging { budget: 1_000_000 }, &library, Some(cache))
-        .compile(
-            &entrypoint,
-            &loader,
-            |_| {},
-            |progress| match progress {
-                Progress::Compiling { unit: prefix, .. } => {
-                    events.push(format!("compiling {}", prefix.join()))
-                }
-                Progress::Recompiling { unit: prefix, .. } => {
-                    events.push(format!("recompiling {}", prefix.join()));
-                }
-                Progress::Reused(prefix) => events.push(format!("reused {}", prefix.join())),
-                _ => {}
-            },
-        )
-        .expect("a compiling program");
+    Fold::new(
+        &Judging {
+            budget: 1_000_000,
+            ..Judging::default()
+        },
+        &library,
+        Some(cache),
+    )
+    .compile(
+        &entrypoint,
+        &loader,
+        |_| {},
+        |progress| match progress {
+            Progress::Compiling { unit: prefix, .. } => {
+                events.push(format!("compiling {}", prefix.join()))
+            }
+            Progress::Recompiling { unit: prefix, .. } => {
+                events.push(format!("recompiling {}", prefix.join()));
+            }
+            Progress::Reused(prefix) => events.push(format!("reused {}", prefix.join())),
+            _ => {}
+        },
+    )
+    .expect("a compiling program");
 
     events
 }
@@ -210,9 +217,16 @@ pub fn entered(root: &Path, entry: &str, executable: Option<&str>) -> &'static s
         open_entrypoint(&root.join(entry), Some(&PackageRoot::new("app", root)))
             .expect("an openable entrypoint");
 
-    Fold::new(&Judging { budget: 1_000_000 }, &library, Some(&watching))
-        .compile(&entrypoint, &loader, |_| {}, |_| {})
-        .expect("a compiling program");
+    Fold::new(
+        &Judging {
+            budget: 1_000_000,
+            ..Judging::default()
+        },
+        &library,
+        Some(&watching),
+    )
+    .compile(&entrypoint, &loader, |_| {}, |_| {})
+    .expect("a compiling program");
 
     watching
         .entry

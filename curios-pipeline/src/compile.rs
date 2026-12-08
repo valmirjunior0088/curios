@@ -354,6 +354,7 @@ fn context_for<'s>(
     predecessors: Predecessors<'s>,
 ) -> Context<'s> {
     let mut context = Context::new(judging.budget, *syntax);
+    context.hear(judging.hearing(syntax));
     context.set_imports(lowered.imports().clone());
     context.set_reader(reader_writes(move || {
         Rc::new(lowered.spellings(&predecessors.text()))
@@ -892,6 +893,7 @@ where
     );
     let established = Established::placed(&predecessors.placed());
     let mut context = Context::new(judging.budget, *syntax);
+    context.hear(judging.hearing(syntax));
     let verdict = elaborate_entry(
         &mut context,
         &established,
@@ -1469,7 +1471,13 @@ pub fn judged(
     let globals = globals(scope);
     let (rechecked, mut certifier) = {
         profile!("certify_program");
-        certify_program(&program, judging.budget, &globals, *syntax)
+        certify_program(
+            &program,
+            judging.budget,
+            judging.hearing(syntax),
+            &globals,
+            *syntax,
+        )
     };
     // The program as the certifier stated it, the one it is erased from: it refused nothing of it, so it accepted it.
     let program = match rechecked {
@@ -1563,7 +1571,14 @@ pub fn examine_entrypoint(
     // The independent certifier's second opinion: each predecessor was walked when it was built and arrives here as environment, so only what it does not already answer for is judged.
     let rechecked = {
         profile!("certify_program");
-        certify_program(&program, judging.budget, &globals(predecessors), *syntax).0
+        certify_program(
+            &program,
+            judging.budget,
+            judging.hearing(syntax),
+            &globals(predecessors),
+            *syntax,
+        )
+        .0
     };
 
     let anchors = std::iter::once(&own)
@@ -1723,7 +1738,14 @@ pub fn compile_lowered(
 
     // The unit is erased through the certifier that accepted it.
     let globals = globals(predecessors);
-    let (rechecked, mut certifier) = certify_definitions(&core, judging.budget, &globals, None, *syntax);
+    let (rechecked, mut certifier) = certify_definitions(
+        &core,
+        judging.budget,
+        judging.hearing(syntax),
+        &globals,
+        None,
+        *syntax,
+    );
     // The unit is the module the certifier stated, so every mark it carries is the walk's own.
     let core = match rechecked {
         Rechecked::Accepted(accepted) => *accepted,

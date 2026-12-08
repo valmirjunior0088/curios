@@ -88,8 +88,8 @@ Curios/Core: the term representation both checkers build on — what a term *is*
 
 ### What a unit's names are spelled by lives here, and the printer does not
 
-**Decision.** This crate keeps what a unit's names are spelled by, `lexicon`, which is data kept with the unit, and `Notation`, the hook a crate below the surface writes a term or a level through, handed the surface's printer by whoever reports. A term is written by `curios-surface`.
+**Decision.** This crate keeps what a unit's names are spelled by, `lexicon`, which is data kept with the unit, and `Notation`, the hook a crate below the surface writes a term or a level through, handed the surface's printer by whoever reports, or, in a `Hearing`, by whoever asked for one declaration's judgments. A term is written by `curios-surface`.
 
-**Rationale.** Core is written by one printer, beside the reader of what it writes, and a refusal the certifier reports is written by the printer its reporter hands it under the reporter's policy.
+**Rationale.** Core is written by one printer, beside the reader of what it writes: a refusal the certifier reports is written by the printer its reporter hands it under the reporter's policy, and a judgment either checker makes by the one its hearing holds.
 
 **Rejected.** The printer here, behind `Term`'s `Display`: a second printer of Core beside the surface's, writing a syntax nothing reads back.

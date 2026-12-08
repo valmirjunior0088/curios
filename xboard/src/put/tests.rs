@@ -44,7 +44,7 @@ fn a_module_is_admitted_at_a_type_its_term_has() {
         entrypoint: entry,
     };
     let rechecked = History::new()
-        .built(|scope| certify_program(&program, DEFAULT_BUDGET, &globals(scope), SYNTAX).0)
+        .built(|scope| certify_program(&program, DEFAULT_BUDGET, None, &globals(scope), SYNTAX).0)
         .expect("a history of no step builds");
 
     assert_eq!(rechecked.refusals(), Vec::new());

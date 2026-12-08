@@ -103,7 +103,10 @@ pub fn typecheck_within(budget: u64, source: &str) -> Result<(), String> {
         .expect("failed to parse source");
 
     compile_with_prelude(
-        &Judging { budget },
+        &Judging {
+            budget,
+            ..Judging::default()
+        },
         &entrypoint,
         &RootSource::none(),
         |_| {},

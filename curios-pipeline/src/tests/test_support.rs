@@ -165,7 +165,7 @@ pub fn erase_to_anf(source: &str) -> curios_anf::Module {
         let predecessors = Predecessors::over(prelude);
         let globals = crate::globals(predecessors);
         let (rechecked, mut certifier) =
-            curios_cert::certify_program(&program, DEFAULT_BUDGET, &globals, SYNTAX);
+            curios_cert::certify_program(&program, DEFAULT_BUDGET, None, &globals, SYNTAX);
         let Rechecked::Accepted(program) = rechecked else {
             panic!(
                 "the elaborated program is certified: {:?}",

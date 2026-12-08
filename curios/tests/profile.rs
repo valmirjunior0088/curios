@@ -1,15 +1,18 @@
-//! What `--profile` asks of an invocation: the stream it files, which `curios profile` folds, and the map a sampling profiler names a hosted program's functions by, written only where it is asked; the bytes a stream reads a stage taking as its program grows, which no count the compiler keeps sees.
+//! What `--profile` asks of an invocation: the stream it files, which `curios profile` folds, and the map a sampling profiler names a hosted program's functions by, written only where it is asked; the bytes a stream reads a stage taking as its program grows, which no count the compiler keeps sees; and the judgments `--judgments` writes into the stream, read back as the trees both checkers asked them in.
 
 use {
     curios::CABINET,
     curios_cert::CERTIFY_DECLARATION,
     curios_common::test_support::*,
+    curios_core::Hearing,
     curios_elab::DECLARATION,
     curios_erase::{ERASE_ITEM, EVALUATE_ITEM},
     curios_parse::RUN_PARSER,
     curios_profile::fold_at,
+    curios_tracing::HOLDS,
     std::{
         fs,
+        io::Write,
         path::{Path, PathBuf},
         process::{Command, Output, Stdio},
     },
@@ -206,5 +209,92 @@ fn a_value_of_a_family_twice_as_wide_is_evaluated_in_about_twice_the_bytes() {
     assert!(
         wide * 2 < narrow * 5,
         "evaluating ten values takes {narrow} bytes over 100 constructors and {wide} over 200"
+    );
+}
+
+/// A value held to a type it names through another declaration: each checker asks whether the value's type may stand where the one named is wanted.
+const JUDGED: &str = "pub let Count: Type = /std/Nat;\npub let three: Count = 3;\n";
+
+/// `curios check` over `program` on standard input in `root`, filing its stream at `stream` and asking for the judgments of `asked`: what it answered.
+fn judged(root: &Path, stream: &Path, asked: &str, program: &str) -> Output {
+    fs::create_dir_all(root).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_curios"))
+        .env_remove(CABINET)
+        .current_dir(root)
+        .arg("check")
+        .arg("--profile")
+        .arg(stream)
+        .args(["--judgments", asked, "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(program.as_bytes())
+        .unwrap();
+
+    child.wait_with_output().unwrap()
+}
+
+// The judgments both checkers make in the declaration asked are read back from the stream as the trees they were asked in: each holds the value to the type it names by one subsumption, which the certifier decides by a conversion asked inside it.
+#[test]
+fn the_judgments_both_checkers_make_in_the_declaration_asked_read_back_as_trees() {
+    let root = Temporary::new("profile", "judgments");
+    let stream = root.join("stream.pftrace");
+    let output = judged(&root, &stream, "/stdin/three", JUDGED);
+    assert!(output.status.success(), "{output:?}");
+
+    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
+    let question = "#NatType ≤ /stdin/Count";
+    let asked_by = |checker: &str| {
+        profile
+            .judged
+            .iter()
+            .filter(|judged| judged.target.starts_with(checker))
+            .find(|judged| judged.question == question)
+            .unwrap_or_else(|| panic!("{checker} asked no `{question}` in {:#?}", profile.judged))
+    };
+    let (elaborated, certified) = (asked_by("curios_elab"), asked_by("curios_cert"));
+    for judged in [elaborated, certified] {
+        assert_eq!(
+            (judged.rule.as_str(), judged.outcome.as_deref()),
+            (Hearing::SUBSUMPTION, Some(HOLDS)),
+            "{judged:#?}"
+        );
+    }
+    assert_eq!(
+        certified
+            .asked
+            .iter()
+            .map(|asked| (
+                asked.rule.as_str(),
+                asked.question.as_str(),
+                asked.outcome.as_deref()
+            ))
+            .collect::<Vec<_>>(),
+        [(
+            Hearing::CONVERSION,
+            "#NatType ≡ /stdin/Count : Type",
+            Some(HOLDS)
+        )]
+    );
+}
+
+// A run that judged no item declaring the path asked says so: a stream holding no judgment would otherwise read as one in which nothing was asked.
+#[test]
+fn a_run_that_judged_nothing_declaring_the_path_asked_says_so() {
+    let root = Temporary::new("profile", "unheard");
+    let stream = root.join("stream.pftrace");
+    let output = judged(&root, &stream, "/stdin/nothing", JUDGED);
+    assert!(output.status.success(), "{output:?}");
+
+    let said = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        said.contains("no judgments written: nothing this run judged declares /stdin/nothing"),
+        "{said}"
     );
 }

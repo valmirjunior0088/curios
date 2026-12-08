@@ -76,11 +76,12 @@ use {
     },
     curios_common::{Plicity, SyntaxRegistry, variants},
     curios_core::{
-        Advance, Applications, Atom, Build, Consumption, Cost, Exhaustion, Free, Global,
+        Advance, Applications, Atom, Build, Consumption, Cost, Exhaustion, Free, Global, Hearing,
         InductDecl, Level, LevelHead, Names, Notation, Obtains, Polarity, Quality, Reads,
         ReduceError, Reducer, StructDecl, Term, Totality, UniverseConstraint, UniverseContext,
         UniverseError, Universes, Variance, instantiate_qualities,
     },
+    curios_tracing::{FAILED, HOLDS, MISMATCH},
     std::{collections::HashMap, fmt, rc::Rc},
 };
 
@@ -693,6 +694,17 @@ pub struct Certifier<'s> {
     machine: bool,
     /// The terms [`infer()`] is typing, each from where its typing begins to where it ends, with how many binders the walk had opened where each of its typings in progress began, innermost last: one asked for again in between, under the binders it named then, is refused ([`Error::NeedsItsOwnTyping`]).
     typing: HashMap<Term, Vec<u64>>,
+    /// The hearing this walk was handed, where a declaration's judgments are asked for, open only while it judges an item declaring that one ([`Certifier::judging`]). Not a component of the judgment: nothing a judgment concludes reads it, and it writes what it is told of where it was asked.
+    hearing: Option<Rc<Hearing>>,
+}
+
+/// What a judgment the certifier decided concludes, in the words a hearing writes it in.
+fn concluded(decided: &Result<bool, Error>) -> &'static str {
+    match decided {
+        Ok(true) => HOLDS,
+        Ok(false) => MISMATCH,
+        Err(_) => FAILED,
+    }
 }
 
 /// Where [`Certifier::open_bracket`] found the scope and the call recorder standing, for [`Certifier::close_bracket`] to retract them to.
@@ -717,7 +729,18 @@ impl<'s> Certifier<'s> {
             universe_parameters: 0,
             machine: true,
             typing: HashMap::new(),
+            hearing: None,
         }
+    }
+
+    /// Hand this walk `hearing`, open while it judges an item declaring the declaration asked.
+    pub(crate) fn hear(&mut self, hearing: Option<Rc<Hearing>>) {
+        self.hearing = hearing;
+    }
+
+    /// The hearing a judgment is written through, while this walk judges an item declaring the declaration asked, and none anywhere else.
+    pub(crate) fn hearing(&self) -> Option<&Hearing> {
+        self.hearing.as_deref().filter(|hearing| hearing.is_open())
     }
 
     /// The registered spellings this walk states types through.
@@ -1071,8 +1094,11 @@ impl<'s> Certifier<'s> {
         self.reads.take()
     }
 
-    /// Note what is read from here on for the item declaring `own`, leaving out what it reads of itself ([`ReadRecorder::judging`]).
-    pub(crate) fn judging(&mut self, own: impl IntoIterator<Item = Global>) {
+    /// Judge the item declaring `own` from here on, none for what is no item: what is read is noted for it, leaving out what it reads of itself ([`ReadRecorder::judging`]), and the hearing is open where it declares the declaration asked ([`Hearing::open`]).
+    pub(crate) fn judging(&mut self, own: Vec<Global>) {
+        if let Some(hearing) = &self.hearing {
+            hearing.open(&own);
+        }
         self.reads.judging(own);
     }
 

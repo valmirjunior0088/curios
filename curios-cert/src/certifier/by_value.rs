@@ -13,8 +13,8 @@ mod test_support;
 
 use {
     super::{
-        Again, Certifier, Converted, Error, Settled, Sort, canonical_operands, kept_spelling,
-        proof_parts, resolved_spelling, unfold_kept_call,
+        Again, Certifier, Converted, Error, Settled, Sort, canonical_operands, concluded,
+        kept_spelling, proof_parts, resolved_spelling, unfold_kept_call,
     },
     curios_analysis::{
         By, Classification, Driver, Erased, HeldHeads, LocalHead, ReadsProofs, Threshold,
@@ -22,11 +22,11 @@ use {
     },
     curios_common::recurse,
     curios_core::{
-        Advance, Applications, Build, ClosedMemo, Cost, Free, Global, InductDecl, Intrinsic,
-        Obtains, Polarity, Probe, RecGroup, ReduceError, Reducer, StructDecl, Subterm, Term,
-        Variance,
+        Advance, Applications, Build, ClosedMemo, Cost, Free, Global, Hearing, InductDecl,
+        Intrinsic, Obtains, Polarity, Probe, RecGroup, ReduceError, Reducer, StructDecl, Subterm,
+        Term, Variance,
     },
-    curios_tracing::profile,
+    curios_tracing::{OUTCOME, judged, profile},
     std::{mem, ops::Deref, rc::Rc},
 };
 
@@ -130,9 +130,22 @@ pub fn convert(
     that: &Term,
 ) -> Result<bool, Error> {
     profile!("convert");
-    certifier.read_by_value([type_, this, that], |certifier, [type_, this, that]| {
-        certifier.convert(&type_, &this, &that)
-    })
+    let judged = certifier.hearing().map(|hearing| {
+        judged!(
+            Hearing::CONVERSION,
+            hearing.converts(this, that, Some(type_))
+        )
+        .entered()
+    });
+    let converted = certifier
+        .read_by_value([type_, this, that], |certifier, [type_, this, that]| {
+            certifier.convert(&type_, &this, &that)
+        });
+    if let Some(judged) = judged {
+        judged.record(OUTCOME, concluded(&converted));
+    }
+
+    converted
 }
 
 impl Sort {

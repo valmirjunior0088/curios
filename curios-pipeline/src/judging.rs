@@ -1,19 +1,78 @@
 //! How each declaration a compilation judges is judged: one value, handed by every entry point of the pipeline from the invocation down to each checker, so a setting of the judgment is added in one place and reaches every path a compilation takes.
 
-use curios_elab::DEFAULT_BUDGET;
+use {
+    curios_common::SyntaxRegistry,
+    curios_core::{Global, Hearing},
+    curios_elab::DEFAULT_BUDGET,
+    curios_surface::Spelling,
+    std::{
+        rc::Rc,
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        },
+    },
+};
 
 /// How each declaration is judged, whichever checker judges it and whichever entry point compiles it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct Judging {
     /// Units of reduction work each declaration may spend in either checker, restored at every declaration ([`DEFAULT_BUDGET`] states why a budget counts work rather than time).
     pub budget: u64,
+    /// The declaration whose judgments are written into the run's recording, where one is asked ([`Judgments`]).
+    pub judgments: Option<Judgments>,
+}
+
+impl Judging {
+    /// The hearing each checker is handed, where a declaration's judgments are asked for: its questions written in Curios/Core, as `syntax` spells it.
+    pub fn hearing(&self, syntax: &SyntaxRegistry) -> Option<Rc<Hearing>> {
+        self.judgments.as_ref().map(|judgments| {
+            Rc::new(Hearing::new(
+                judgments.asked,
+                Rc::new(Spelling::core_text(syntax)),
+                Arc::clone(&judgments.heard),
+            ))
+        })
+    }
 }
 
 impl Default for Judging {
-    /// The default budget, [`DEFAULT_BUDGET`].
+    /// The default budget, [`DEFAULT_BUDGET`], and no judgment written.
     fn default() -> Self {
         Self {
             budget: DEFAULT_BUDGET,
+            judgments: None,
         }
+    }
+}
+
+/// The one declaration whose judgments a run writes, and whether a checker judged it.
+///
+/// **Judged again, whatever a cache holds of it.** A declaration taken from a cache is judged by no checker, so a fold asked for one reads no cache at all ([`Fold::new`](crate::Fold::new)): which unit declares it is known only once the unit is read, and a unit read whole is judged whole.
+///
+/// **A clone marks the one flag**, so the value handed down to every compilation of a run answers, once the run is over, whether any of them judged the declaration.
+#[derive(Debug, Clone)]
+pub struct Judgments {
+    asked: Global,
+    heard: Arc<AtomicBool>,
+}
+
+impl Judgments {
+    /// The judgments of `asked`, which no checker has judged yet.
+    pub fn new(asked: Global) -> Self {
+        Self {
+            asked,
+            heard: Arc::default(),
+        }
+    }
+
+    /// The declaration asked.
+    pub fn asked(&self) -> Global {
+        self.asked
+    }
+
+    /// Whether a checker judged an item declaring the declaration asked.
+    pub fn heard(&self) -> bool {
+        self.heard.load(Ordering::Relaxed)
     }
 }

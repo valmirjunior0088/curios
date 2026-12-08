@@ -19,7 +19,7 @@ use {
     curios_core::Global,
     curios_elab::DEFAULT_BUDGET,
     curios_package::{FormatSettings, Refused, Target},
-    curios_pipeline::{Judging, Rung},
+    curios_pipeline::{Judging, Judgments, Rung},
     curios_surface::witness_named,
     curios_wonder::Place,
     std::{env, error::Error as _, ffi::OsString, mem, path::PathBuf, sync::LazyLock},
@@ -123,10 +123,11 @@ pub struct Elaboration {
 }
 
 impl Elaboration {
-    /// How each declaration the command compiles is judged, as the line asked.
-    pub fn judging(&self) -> Judging {
+    /// How each declaration the command compiles is judged, as the line asked: within its budget, writing the `judgments` the run asks for.
+    pub fn judging(&self, judgments: Option<&Judgments>) -> Judging {
         Judging {
             budget: self.budget,
+            judgments: judgments.cloned(),
         }
     }
 }
@@ -729,6 +730,17 @@ struct ParsedCli {
     )]
     pub profile: Option<PathBuf>,
 
+    // Global for the reason `--profile` is, and refused without it: the judgments are written into the stream it files, and asked for by an argument as a recording is.
+    #[arg(
+        long = "judgments",
+        value_name = "PATH",
+        global = true,
+        requires = "profile",
+        value_parser = declaration_named,
+        help = "Write the judgments both checkers make in the declaration at PATH into the stream --profile files, judging again whatever a cache holds"
+    )]
+    pub judgments: Option<Global>,
+
     // Global for the reason `--profile` is: it is about the invocation, whichever command it runs.
     #[arg(
         long = "color",
@@ -761,6 +773,7 @@ struct ParsedCli {
 #[derive(Debug)]
 pub struct Cli {
     pub profile: Option<PathBuf>,
+    pub judgments: Option<Global>,
     pub color: Color,
     pub progress: Option<DrawingValue>,
     pub mode: Mode,
@@ -973,6 +986,7 @@ impl Cli {
 
         Ok(Self {
             profile: parsed.profile,
+            judgments: parsed.judgments,
             color: parsed.color,
             progress: parsed.progress,
             mode: parsed.mode,

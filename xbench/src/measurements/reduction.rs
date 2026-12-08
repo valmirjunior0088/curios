@@ -108,7 +108,15 @@ fn budget_floor(source: &str) -> Result<u64, u64> {
 /// [`floor`] for elaboration alone, with the certifier not asked.
 fn elaborator_floor(entrypoint: &Entrypoint) -> Result<u64, u64> {
     floor(|budget| {
-        typecheck_with_prelude(&Judging { budget }, entrypoint, &RootSource::none()).is_ok()
+        typecheck_with_prelude(
+            &Judging {
+                budget,
+                ..Judging::default()
+            },
+            entrypoint,
+            &RootSource::none(),
+        )
+        .is_ok()
     })
 }
 
@@ -120,7 +128,16 @@ fn certifier_floor(entrypoint: &Entrypoint) -> Result<u64, u64> {
         .expect("the arm elaborates within the default budget")
         .program;
 
-    floor(|budget| recheck_with_prelude(&module, &Judging { budget }).is_empty())
+    floor(|budget| {
+        recheck_with_prelude(
+            &module,
+            &Judging {
+                budget,
+                ..Judging::default()
+            },
+        )
+        .is_empty()
+    })
 }
 
 /// Read a [`floor`] outcome as the figure `name` where a budget accepted, and as `<name> above`, the largest budget tried, where none did.

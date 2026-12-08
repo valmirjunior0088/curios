@@ -73,6 +73,8 @@ mod registries;
 
 mod budget;
 
+mod hearing;
+
 mod reduction;
 
 mod metavariables;

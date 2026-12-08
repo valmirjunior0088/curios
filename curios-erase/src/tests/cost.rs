@@ -38,7 +38,8 @@ fn chain_cost(
     // On a grown stack, as every entry point erases: a chain this deep is walked a frame a level.
     grown(|| {
         let globals = Globals::default();
-        let (_, mut certifier) = certify_definitions(&unit, DEFAULT_BUDGET, &globals, None, SYNTAX);
+        let (_, mut certifier) =
+            certify_definitions(&unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
         let places = curios_core::Places::of(&unit);
         certifier.read(|reader| {
             erase_through(reader, &unit, &places).expect("the unit erases");
@@ -207,7 +208,8 @@ fn erasure_answers_a_doubling_term_in_its_own_size() {
 fn an_erasure_out_of_budget_is_refused_in_erasures_words() {
     let unit = module(Vec::new(), nat_lit(0)).definitions;
     let globals = Globals::default();
-    let (_, mut certifier) = certify_definitions(&unit, DEFAULT_BUDGET, &globals, None, SYNTAX);
+    let (_, mut certifier) =
+        certify_definitions(&unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
     let sum = curios_core::Term::intrinsic(curios_core::Intrinsic::nat_add(nat_lit(2), nat_lit(3)));
     let error = certifier.read(|reader| {
         // The whole budget spent, as a reading that ran out of it leaves it.

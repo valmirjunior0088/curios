@@ -331,7 +331,13 @@ pub fn put_core_text(
         definitions: read.definitions,
         entrypoint,
     };
-    let (rechecked, _) = certify_program(&program, judging.budget, &globals(predecessors), *syntax);
+    let (rechecked, _) = certify_program(
+        &program,
+        judging.budget,
+        judging.hearing(syntax),
+        &globals(predecessors),
+        *syntax,
+    );
     let anchors = std::iter::once(&read.anchors)
         .chain(predecessors.anchors())
         .collect::<Vec<_>>();

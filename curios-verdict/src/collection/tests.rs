@@ -62,9 +62,16 @@ fn file(root: &Path, member: &str, compiled: Compiled) {
         open_entrypoint(&root.join("entry.crs"), None).expect("an openable entry");
     let verdicts = Verdicts::at(governing.cabinet);
 
-    Fold::new(&Judging { budget: 1_000_000 }, &units, Some(&verdicts))
-        .compile(&entrypoint, &loader, |_| {}, |_| {})
-        .expect("a compiling program");
+    Fold::new(
+        &Judging {
+            budget: 1_000_000,
+            ..Judging::default()
+        },
+        &units,
+        Some(&verdicts),
+    )
+    .compile(&entrypoint, &loader, |_| {}, |_| {})
+    .expect("a compiling program");
 }
 
 /// The objects the own cabinet of the project at `root` holds, by address.

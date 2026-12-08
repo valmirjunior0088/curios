@@ -642,6 +642,7 @@ dependencies = [
  "curios-prelude-build",
  "curios-profile",
  "curios-surface",
+ "curios-tracing",
  "curios-verdict",
  "curios-wasm",
  "curios-wonder",

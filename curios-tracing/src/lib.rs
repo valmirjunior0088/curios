@@ -108,13 +108,27 @@ pub const QUESTION: &str = "question";
 /// The field a judgment's span holds what its rule concluded in, recorded once the rule returns, which the recorder writes where the slice ends.
 pub const OUTCOME: &str = "outcome";
 
+/// The [`OUTCOME`] of a judgment whose relation holds.
+pub const HOLDS: &str = "holds";
+
+/// The [`OUTCOME`] of a judgment whose relation holds under no solution of what is unknown in it: a refusal.
+pub const MISMATCH: &str = "mismatch";
+
+/// The [`OUTCOME`] of a judgment that could not decide yet, what is unknown in it unsolved.
+pub const BLOCKED: &str = "blocked";
+
+/// The [`OUTCOME`] of a judgment that stopped short of a verdict, its budget run out or a term it met ill-formed: a refusal.
+pub const FAILED: &str = "failed";
+
 /// The span of one judgment a checker makes, named by `rule`, the rule that answers, holding `question` as [`QUESTION`] and room for its [`OUTCOME`], recorded on the span once the rule returns. Fields follow the question after a comma, in `tracing`'s own syntax.
 ///
 /// ```text
-/// let judged = judged!("convert", hearing.question(…)).entered();
+/// let judged = judged!(Hearing::CONVERSION, hearing.converts(…)).entered();
 /// …
 /// judged.record(OUTCOME, outcome);
 /// ```
+///
+/// **A rule's name is the constant both checkers write it by**, never the name of the function deciding it: the judgments the two make are told alike, and a judgment nests in the span that times its function without repeating that span's name.
 ///
 /// A judgment the rule recurses into is opened while this one is entered, so the slices nest as the rule asked them: the tree of questions that reached a verdict is the stream's nesting.
 #[macro_export]

@@ -1390,7 +1390,11 @@ impl<'a> Demand<'a> {
                     continue;
                 }
                 let member = ItemMark::begin(context);
-                match elaborate_module_item(context, item) {
+                // Heard while the item is judged and no further: what follows settles a report and undoes a void attempt, and judges nothing of it.
+                context.open_hearing(&item.declared_names());
+                let elaborated = elaborate_module_item(context, item);
+                context.close_hearing();
+                match elaborated {
                     Ok(Elaborated::Published { item, obligations }) => {
                         outcomes.push(Outcome::Kept(item, obligations));
                     }

@@ -438,7 +438,10 @@ fn a_derived_witness_compared_through_a_definition_elaborates_within_a_small_bud
     let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
 
     typecheck_with_prelude(
-        &Judging { budget: 200_000 },
+        &Judging {
+            budget: 200_000,
+            ..Judging::default()
+        },
         &entrypoint,
         &RootSource::none(),
     )
@@ -488,7 +491,13 @@ fn a_recursive_witness_compared_through_a_definition_is_certified_within_a_small
         let checked = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
             .expect("the program elaborates");
 
-        let refusals = recheck_with_prelude(&checked.program, &Judging { budget: 200_000 });
+        let refusals = recheck_with_prelude(
+            &checked.program,
+            &Judging {
+                budget: 200_000,
+                ..Judging::default()
+            },
+        );
 
         assert!(refusals.is_empty(), "{refusals:?}");
     }

@@ -14,7 +14,7 @@ use {
 fn certified(unit: &curios_core::Definitions) -> curios_core::Certification {
     let globals = Globals::default();
 
-    accepted(certify_definitions(unit, DEFAULT_BUDGET, &globals, None, SYNTAX).0)
+    accepted(certify_definitions(unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX).0)
         .into_parts()
         .1
 }
@@ -26,7 +26,7 @@ fn erase_over(
 ) -> Result<ErasedUnit, Error> {
     let globals = Globals::default();
     let (rechecked, mut certifier) =
-        certify_definitions(unit, DEFAULT_BUDGET, &globals, None, SYNTAX);
+        certify_definitions(unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
     let accepted = accepted(rechecked);
 
     erase_unit(
@@ -96,7 +96,8 @@ fn identity_arena() -> ErasedProgram {
 
     let program = stating(&module(items, body), nat);
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_program(&program, DEFAULT_BUDGET, &globals, SYNTAX);
+    let (rechecked, mut certifier) =
+        certify_program(&program, DEFAULT_BUDGET, None, &globals, SYNTAX);
     erase_program(&mut certifier, Erasures::nothing(), &accepted(rechecked))
         .expect("the program erases")
 }
@@ -491,7 +492,8 @@ fn a_programs_entry_is_sealed_under_the_empty_context() {
 
     let program = stating(&module(vec![held], nat_lit(4)), nat);
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_program(&program, DEFAULT_BUDGET, &globals, SYNTAX);
+    let (rechecked, mut certifier) =
+        certify_program(&program, DEFAULT_BUDGET, None, &globals, SYNTAX);
     erase_program(&mut certifier, Erasures::nothing(), &accepted(rechecked))
         .expect("the program erases");
 

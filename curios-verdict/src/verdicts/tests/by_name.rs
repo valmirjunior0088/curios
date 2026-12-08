@@ -40,9 +40,16 @@ fn built_library_in(root: &Path, package: &str, cabinet: &Cabinet) -> Result<(),
     let governing = Governing::of(&root.join(package), None).expect("a governed package");
     let library = order(&governing).expect("a resolvable library");
 
-    Fold::new(&Judging { budget: 1_000_000 }, &library, Some(&verdicts))
-        .check_units(|_| {})
-        .map_err(String::from)
+    Fold::new(
+        &Judging {
+            budget: 1_000_000,
+            ..Judging::default()
+        },
+        &library,
+        Some(&verdicts),
+    )
+    .check_units(|_| {})
+    .map_err(String::from)
 }
 
 /// A package named `std`, first in a fold, takes the archived `/std`'s place, so a unit compiled after it read a `/std` that is not the compiler's own. `p` proves `NonZero(0)` while `q` depends on such a package, under which `NonZero` holds of every number; once `q` depends on nothing, `/std` is the archived root, where `NonZero(0)` is `Bool/Holds(0 != 0)`, and `p`'s object is the one it was filed in. A build over the cabinet answers what a build with nothing stored answers: `d` is refused.

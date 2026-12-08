@@ -40,7 +40,7 @@ use {
         Entry, Fetch, Pinning, Products, Refused, Repoint, Spelling, Target, Transport, curate,
         pin, scaffold,
     },
-    curios_pipeline::{CompileError, Rung},
+    curios_pipeline::{CompileError, Judgments, Rung},
     curios_profile::{CountingAllocator, Destination, fold_at, install},
     curios_surface::Formatted,
     curios_wonder::{
@@ -76,6 +76,22 @@ static ALLOCATOR: CountingAllocator = CountingAllocator;
 fn install_profiling(path: PathBuf) {
     if let Err(error) = install(Destination::File(path), TALLIES) {
         said(format!("profiling unavailable: {error}"));
+    }
+}
+
+/// The judgments `--judgments` asked for, said to be unwritten as the command ends where no checker judged the declaration asked: a path written wrong, or a declaration only an archived unit holds, writes nothing, and a stream holding no judgment would otherwise read as one in which nothing was asked.
+///
+/// **Said as the command ends, however it ends**, a refusal included: whether the declaration was judged is about the invocation, and a command leaves at any of its refusals.
+struct Unheard(Judgments);
+
+impl Drop for Unheard {
+    fn drop(&mut self) {
+        if !self.0.heard() {
+            said(format!(
+                "no judgments written: nothing this run judged declares {}",
+                self.0.asked().faithful()
+            ));
+        }
     }
 }
 
@@ -235,7 +251,12 @@ fn dispatch() -> Result<(), Failure> {
         answered.clone(),
     );
 
-    let Cli { mode, .. } = cli;
+    let Cli {
+        mode, judgments, ..
+    } = cli;
+    // One value for the run, handed to every compilation it makes, so the flag it marks says whether any of them judged the declaration.
+    let judgments = judgments.map(Judgments::new);
+    let _unheard = judgments.clone().map(Unheard);
 
     // Read before the match takes the command apart, so every arm admits its argument through the one contract its command has.
     let contract = mode.contract();
@@ -279,7 +300,12 @@ fn dispatch() -> Result<(), Failure> {
 
                     Some(verdicts.executing(&home.package, &home.executable))
                 });
-                let page = built(&elaboration.judging(), program, verdicts, cabinet);
+                let page = built(
+                    &elaboration.judging(judgments.as_ref()),
+                    program,
+                    verdicts,
+                    cabinet,
+                );
                 contract.access.collect(root.as_deref(), cabinet);
                 let (files, mut tree) = page?;
                 let listener = bound(port.unwrap_or(PORT))?;
@@ -305,7 +331,7 @@ fn dispatch() -> Result<(), Failure> {
             // Kept before the program is consumed: binding needs the manifest that declares it, and `payload_of` takes the program by value.
             let manifest = program.home().map(|home| home.manifest.clone());
             let compiled = payload_of(
-                &elaboration.judging(),
+                &elaboration.judging(judgments.as_ref()),
                 program,
                 verdicts,
                 Target::Native,
@@ -361,12 +387,15 @@ fn dispatch() -> Result<(), Failure> {
             let selection = contract.admit_any(subject, manifest, &here()?, cabinet, &stdin)?;
             let root = selection.root().map(Path::to_path_buf);
             let green = match target {
-                Target::Native => {
-                    run_tests(&elaboration.judging(), selection, contract.access, &filter)
-                        .map_err(Failure::from)
-                }
+                Target::Native => run_tests(
+                    &elaboration.judging(judgments.as_ref()),
+                    selection,
+                    contract.access,
+                    &filter,
+                )
+                .map_err(Failure::from),
                 Target::Browser => serve_tests(
-                    &elaboration.judging(),
+                    &elaboration.judging(judgments.as_ref()),
                     selection,
                     contract.access,
                     &filter,
@@ -403,7 +432,7 @@ fn dispatch() -> Result<(), Failure> {
                 .filter_map(|selection| selection.root().map(Path::to_path_buf))
                 .collect::<BTreeSet<_>>();
             let checked = check(
-                &elaboration.judging(),
+                &elaboration.judging(judgments.as_ref()),
                 selections,
                 &mut Asking::checking(answered.clone()),
             );
@@ -496,7 +525,7 @@ fn dispatch() -> Result<(), Failure> {
             let (written, mut tree) = match target {
                 Target::Native => {
                     let compiled = payload_of(
-                        &elaboration.judging(),
+                        &elaboration.judging(judgments.as_ref()),
                         program,
                         verdicts,
                         target,
@@ -532,7 +561,12 @@ fn dispatch() -> Result<(), Failure> {
                     (written, tree)
                 }
                 Target::Browser => {
-                    let page = built(&elaboration.judging(), program, verdicts, cabinet);
+                    let page = built(
+                        &elaboration.judging(judgments.as_ref()),
+                        program,
+                        verdicts,
+                        cabinet,
+                    );
                     contract.access.collect(root.as_deref(), cabinet);
                     let (files, mut tree) = page?;
 
@@ -572,7 +606,7 @@ fn dispatch() -> Result<(), Failure> {
                         contract.admit_library(subject, manifest, &here()?, cabinet, &stdin)?;
                     let verdicts = contract.access.filed(&library.cabinet);
                     let documented = documentation_of(
-                        &elaboration.judging(),
+                        &elaboration.judging(judgments.as_ref()),
                         &library.units,
                         verdicts.as_ref(),
                         &Subject::package(&library.package),
@@ -861,7 +895,7 @@ fn dispatch() -> Result<(), Failure> {
         } => {
             match query {
                 Query::Tests => wonder_tests(
-                    &elaboration.judging(),
+                    &elaboration.judging(judgments.as_ref()),
                     contract.admit_any(subject, manifest, &here()?, cabinet, &stdin)?,
                     &mut Asking::checking(answered.clone()),
                 )?,
@@ -869,13 +903,13 @@ fn dispatch() -> Result<(), Failure> {
                     // A rung a unit has is a library's or a loose module's as well as a program's, and a rung past them a program's alone.
                     let beside = match rung {
                         Rung::Unit(rung) => wonder_unit_stage(
-                            &elaboration.judging(),
+                            &elaboration.judging(judgments.as_ref()),
                             rung,
                             contract.admit_staged(subject, manifest, &here()?, cabinet, &stdin)?,
                             &mut Asking::reading(answered.clone()),
                         )?,
                         Rung::Part(_) => wonder_stage(
-                            &elaboration.judging(),
+                            &elaboration.judging(judgments.as_ref()),
                             rung,
                             contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?,
                             &mut Asking::reading(answered.clone()),
@@ -887,62 +921,61 @@ fn dispatch() -> Result<(), Failure> {
                     }
                 }
                 Query::At(place) => wonder_at(
-                    &elaboration.judging(),
+                    &elaboration.judging(judgments.as_ref()),
                     contract.admit_staged(subject, manifest, &here()?, cabinet, &stdin)?,
                     &place,
                     &mut Asking::reading(answered.clone()),
                 )?,
                 Query::Classes => wonder_classes(
-                    &elaboration.judging(),
+                    &elaboration.judging(judgments.as_ref()),
                     contract.admit_staged(subject, manifest, &here()?, cabinet, &stdin)?,
                     &mut Asking::reading(answered.clone()),
                 )?,
                 Query::Name(path, None) => wonder_name(
-                    &elaboration.judging(),
+                    &elaboration.judging(judgments.as_ref()),
                     contract.admit_scope(subject, manifest, &here()?, cabinet, &stdin)?,
                     &path,
                     subject,
                     &mut Asking::reading(answered.clone()),
                 )?,
                 Query::Name(path, Some(View::Witnesses)) => wonder_witnesses(
-                    &elaboration.judging(),
+                    &elaboration.judging(judgments.as_ref()),
                     contract.admit_scope(subject, manifest, &here()?, cabinet, &stdin)?,
                     &path,
                     &mut Asking::reading(answered.clone()),
                 )?,
                 Query::Name(path, Some(View::Footprint)) => wonder_footprint(
-                    &elaboration.judging(),
+                    &elaboration.judging(judgments.as_ref()),
                     contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?,
                     &path,
                     &mut Asking::reading(answered.clone()),
                 )?,
                 // A unit's rung takes any scope `--name` takes, and a rung past them a program.
                 Query::Name(path, Some(View::Stage(Rung::Unit(rung)))) => wonder_named_stage(
-                    &elaboration.judging(),
+                    &elaboration.judging(judgments.as_ref()),
                     contract.admit_scope(subject, manifest, &here()?, cabinet, &stdin)?,
                     &path,
                     rung,
                     &mut Asking::reading(answered.clone()),
                 )?,
                 Query::Name(path, Some(View::Stage(Rung::Part(rung)))) => wonder_named_part(
-                    &elaboration.judging(),
+                    &elaboration.judging(judgments.as_ref()),
                     contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?,
                     &path,
                     rung,
                     &mut Asking::reading(answered.clone()),
                 )?,
                 Query::False => wonder_false(
-                    &elaboration.judging(),
+                    &elaboration.judging(judgments.as_ref()),
                     contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?,
                     &mut Asking::reading(answered.clone()),
                 )?,
-                Query::Server => {
-                    serve(&elaboration.judging(), manifest, cabinet).map_err(|words| {
+                Query::Server => serve(&elaboration.judging(judgments.as_ref()), manifest, cabinet)
+                    .map_err(|words| {
                         Refused::of("server failure")
                             .stating(words)
                             .about_named("--server")
-                    })?
-                }
+                    })?,
             }
         }
         // The path is taken as it was given: `--profile` spells no default, so the only path that exists is the one a caller chose, and reading it back means naming that one rather than deriving a second.

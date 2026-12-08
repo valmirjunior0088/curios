@@ -69,7 +69,13 @@ impl Control {
         else {
             panic!("the control elaborates");
         };
-        let certifier = recheck_with_prelude(&checked.program, &Judging { budget });
+        let certifier = recheck_with_prelude(
+            &checked.program,
+            &Judging {
+                budget,
+                ..Judging::default()
+            },
+        );
         assert!(!certifier.is_empty(), "certified");
 
         Refusals {
@@ -95,7 +101,10 @@ fn refused(source: &str) -> Refusals {
 fn examined(budget: u64, source: &str) -> Refusals {
     let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
     match examine_with_prelude(
-        &Judging { budget },
+        &Judging {
+            budget,
+            ..Judging::default()
+        },
         &entrypoint,
         &RootSource::none(),
         EntryTail::Program,

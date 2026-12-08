@@ -88,7 +88,7 @@ pub fn fresh(hint: Option<&str>) -> curios_core::Free {
 pub fn erase_alone(unit: &curios_core::Definitions) -> Result<ErasedUnit, Error> {
     let globals = Globals::default();
     let (rechecked, mut certifier) =
-        certify_definitions(unit, DEFAULT_BUDGET, &globals, None, SYNTAX);
+        certify_definitions(unit, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
 
     erase_unit(
         &mut certifier,
@@ -167,7 +167,8 @@ pub fn try_erase(
 ) -> Result<curios_anf::Module, Error> {
     let program = stating(program, type_);
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_program(&program, DEFAULT_BUDGET, &globals, SYNTAX);
+    let (rechecked, mut certifier) =
+        certify_program(&program, DEFAULT_BUDGET, None, &globals, SYNTAX);
 
     erase_program(&mut certifier, Erasures::nothing(), &accepted(rechecked))
         .map(ErasedProgram::into_module)

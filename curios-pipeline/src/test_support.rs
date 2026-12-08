@@ -40,7 +40,13 @@ pub fn recheck_measured<T>(
     read: impl FnOnce(&Certifier<'_>) -> T,
 ) -> (Vec<Refusal>, T) {
     let globals = globals(predecessors);
-    let (rechecked, certifier) = certify_program(program, judging.budget, &globals, *syntax);
+    let (rechecked, certifier) = certify_program(
+        program,
+        judging.budget,
+        judging.hearing(syntax),
+        &globals,
+        *syntax,
+    );
 
     (rechecked.into_refusals(), read(&certifier))
 }
@@ -52,9 +58,15 @@ pub fn recheck(
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
 ) -> Vec<Refusal> {
-    certify_program(program, judging.budget, &globals(predecessors), *syntax)
-        .0
-        .into_refusals()
+    certify_program(
+        program,
+        judging.budget,
+        judging.hearing(syntax),
+        &globals(predecessors),
+        *syntax,
+    )
+    .0
+    .into_refusals()
 }
 
 /// A program type-checked and not yet put to the certifier.
@@ -89,6 +101,7 @@ pub fn typecheck_entrypoint(
 
     let established = Established::placed(&predecessors.placed());
     let mut context = Context::new(judging.budget, *syntax);
+    context.hear(judging.hearing(syntax));
     let (program, obligations) = elaborate_entry(
         &mut context,
         &established,

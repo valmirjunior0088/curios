@@ -43,8 +43,15 @@ fn elaborates_within(source: &str, budget: u64) -> Result<(), String> {
     let entrypoint = source
         .parse::<Entrypoint>()
         .map_err(|error| error.format())?;
-    let checked = typecheck_with_prelude(&Judging { budget }, &entrypoint, &RootSource::none())
-        .map_err(|refused| format!("{refused:?}"))?;
+    let checked = typecheck_with_prelude(
+        &Judging {
+            budget,
+            ..Judging::default()
+        },
+        &entrypoint,
+        &RootSource::none(),
+    )
+    .map_err(|refused| format!("{refused:?}"))?;
     match checked.obligations.is_empty() {
         true => Ok(()),
         false => Err(format!("{:?}", checked.obligations)),
@@ -415,6 +422,7 @@ fn a_chain_of_recursive_definitions_is_checked_in_its_length() {
         let Ok(checked) = typecheck_with_prelude(
             &Judging {
                 budget: CHAIN_BUDGET,
+                ..Judging::default()
             },
             &entrypoint,
             &RootSource::none(),
@@ -425,6 +433,7 @@ fn a_chain_of_recursive_definitions_is_checked_in_its_length() {
             &checked.program,
             &Judging {
                 budget: CHAIN_BUDGET,
+                ..Judging::default()
             },
         );
 

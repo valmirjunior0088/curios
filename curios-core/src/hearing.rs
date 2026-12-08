@@ -1,0 +1,109 @@
+//! What a checker is handed for the one declaration whose judgments are written: the declaration asked, the notation its questions are written in, the terms already written, and the mark it leaves once a checker judged it.
+//!
+//! **Handed, never installed.** A notation holds what one compilation spells by, so it is handed to the checkers of that compilation for the declaration asked, and a checker anywhere else finds no hearing and writes nothing.
+//!
+//! **Open only while the declaration is judged.** A checker holds its hearing for every item it judges, opens it as it starts an item declaring the declaration asked, and closes it as the item ends, so what it judges of any other item, or of no item, writes nothing. Each checker is handed a hearing of its own, so neither opens or closes the other's.
+//!
+//! **A judgment is written in one form, whichever checker makes it**: named by its rule, its question written by this type, and what it concludes in the words `curios-tracing` reads it by (`curios_tracing::HOLDS` and the rest), so the judgments both checkers make are told alike by their text. A rule's name is no function's, so a judgment nests in the span that times the function deciding it without repeating that span's name.
+//!
+//! **A term is written once a hearing.** A declaration's judgments ask about the same terms over and over, a type at every comparison under it, so each term is written the first time it is asked about and read back after, by the term it holds.
+
+use {
+    crate::{Global, Notation, Term},
+    std::{
+        cell::{Cell, RefCell},
+        collections::HashMap,
+        fmt,
+        rc::Rc,
+        sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        },
+    },
+};
+
+/// The declaration whose judgments are written, and what writes them, handed to a checker by whoever asked for them.
+pub struct Hearing {
+    asked: Global,
+    notation: Rc<dyn Notation>,
+    /// Whether the item being judged declares the declaration asked ([`Hearing::open`]).
+    open: Cell<bool>,
+    /// Each term written in this hearing, by the term it holds: a term's hash is cached on it and its equality compares pointers first, so a term asked about again is found for one lookup.
+    written: RefCell<HashMap<Term, Rc<str>>>,
+    /// Shared with whoever asked, who reads it once the run is over: a run may judge on more than one thread, and every hearing made for one ask marks the one flag.
+    heard: Arc<AtomicBool>,
+}
+
+impl Hearing {
+    /// The rule deciding whether two terms are one: what a judgment of it is named, in either checker.
+    pub const CONVERSION: &str = "conversion";
+
+    /// The rule deciding whether a term of one type may stand where another is wanted.
+    pub const SUBSUMPTION: &str = "subsumption";
+
+    /// A hearing of `asked`, writing its terms through `notation` and marking `heard` once a checker opens it.
+    pub fn new(asked: Global, notation: Rc<dyn Notation>, heard: Arc<AtomicBool>) -> Self {
+        Self {
+            asked,
+            notation,
+            open: Cell::new(false),
+            written: RefCell::default(),
+            heard,
+        }
+    }
+
+    /// Open this hearing while the item judged next declares `declared`, where one of them is the declaration asked, and close it otherwise. Where it opens, it is marked heard.
+    pub fn open(&self, declared: &[Global]) {
+        let open = declared.contains(&self.asked);
+        if open {
+            self.heard.store(true, Ordering::Relaxed);
+        }
+        self.open.set(open);
+    }
+
+    /// Close this hearing: what follows the item judged is no judgment of it.
+    pub fn close(&self) {
+        self.open.set(false);
+    }
+
+    /// Whether the item being judged declares the declaration asked: whether a judgment is written.
+    pub fn is_open(&self) -> bool {
+        self.open.get()
+    }
+
+    /// The question whether `this` and `that` are one, at `type_` where the comparison is handed one.
+    pub fn converts(&self, this: &Term, that: &Term, type_: Option<&Term>) -> String {
+        let (this, that) = (self.term(this), self.term(that));
+        match type_ {
+            Some(type_) => format!("{this} ≡ {that} : {}", self.term(type_)),
+            None => format!("{this} ≡ {that}"),
+        }
+    }
+
+    /// The question whether a term of type `lower` may stand where `upper` is wanted.
+    pub fn subsumes(&self, lower: &Term, upper: &Term) -> String {
+        format!("{} ≤ {}", self.term(lower), self.term(upper))
+    }
+
+    /// `term`, written once in this hearing.
+    fn term(&self, term: &Term) -> Rc<str> {
+        if let Some(written) = self.written.borrow().get(term) {
+            return Rc::clone(written);
+        }
+        let written: Rc<str> = self.notation.term(term).into();
+        self.written
+            .borrow_mut()
+            .insert(term.clone(), Rc::clone(&written));
+        written
+    }
+}
+
+impl fmt::Debug for Hearing {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Hearing")
+            .field("asked", &self.asked)
+            .field("open", &self.open.get())
+            .finish_non_exhaustive()
+    }
+}

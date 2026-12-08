@@ -754,6 +754,7 @@ The tri-state describes a command line that parsed. One that did not — an unkn
 | `-h`/`--help` | `curios` and every command | what that command takes, with the default each flag was built with |
 | `-V`/`--version` | `curios` itself | the build's version |
 | `--profile <PATH>` | every command, on either side of it | write a Perfetto trace of every span and event to `PATH`, a track for each thread, and, for a program `run` hosts, `/tmp/perf-<pid>.map`, the map a sampling profiler names its functions by; nothing is recorded without it. [`profile`](#profile) reads the stream back |
+| `--judgments <PATH>` | every command, on either side of it; refused without `--profile` | write into the trace the judgments both checkers make in the declaration at the absolute `PATH`, a witness by its name as `--witnesses` lists it: each a slice named by the rule that answered, holding its question in Curios/Core and its outcome, nested as the rule asked it. No unit is taken from the cabinet, so each is judged again; a declaration of the archived standard library is judged only where a package named `std` takes its place, and a run that judged no item declaring `PATH` says so on standard error |
 
 The budget is restored at every declaration boundary, so it bounds the heaviest declaration rather than the compilation; `--help` prints the default this build carries.
 

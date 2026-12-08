@@ -96,7 +96,10 @@ fn checks(source: &str, budget: u64, scope: &[&Unit]) -> bool {
     let entrypoint = entrypoint_of(source);
 
     check_entrypoint(
-        &Judging { budget },
+        &Judging {
+            budget,
+            ..Judging::default()
+        },
         Predecessors::over(scope),
         &SYNTAX,
         &UnitSource::entry(&entrypoint, &RootSource::none()),
@@ -130,7 +133,7 @@ fn erases(source: &str, budget: u64) -> bool {
         .expect("the program elaborates");
         let globals = crate::globals(predecessors);
         let (rechecked, mut certifier) =
-            curios_cert::certify_program(&program, budget, &globals, SYNTAX);
+            curios_cert::certify_program(&program, budget, None, &globals, SYNTAX);
         let Rechecked::Accepted(program) = rechecked else {
             return false;
         };

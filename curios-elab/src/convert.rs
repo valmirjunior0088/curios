@@ -42,14 +42,14 @@ use {
     curios_common::{Keyed, Plicity, recurse},
     curios_core::{
         Advance, Apply, ArgumentSite, Atom, Bound, Build, CalleeId, Carrier, Cases, Cost, Cursor,
-        Entry, Exhaustion, Extent, Families, Free, Func, FuncType, Global, InductInstance,
+        Entry, Exhaustion, Extent, Families, Free, Func, FuncType, Global, Hearing, InductInstance,
         InductType, Instance, Intrinsic, Level, Lockstep, Match, Mentions, Metavar, MetavarId,
         MetavarOrigin, Paired, Probe, Proj, Quality, Rec, ReduceError, Scope, Sort, Step, Struct,
         StructType, Subterm, Telescope, Term, Tuple, TupleType, Two, UniverseConstraintOrigin,
         UniverseError, Universes, Variance, Variant, keys_paired, paired,
     },
     curios_surface::{Faithful, embed},
-    curios_tracing::{note, profile, sample},
+    curios_tracing::{BLOCKED, FAILED, HOLDS, MISMATCH, OUTCOME, judged, note, profile, sample},
     std::{
         collections::{HashMap, HashSet, VecDeque},
         mem,
@@ -342,7 +342,32 @@ pub fn problem_outcome(
     site: Option<&ArgumentSite>,
 ) -> Result<Outcome, ReduceError> {
     profile!("convert::problem_outcome");
-    Convert::new(problem, extent, site.cloned()).outcome(context)
+    // The outermost judgment of a comparison: every problem posed afresh and every retry of a surrendered one is decided here.
+    let judged = context.hearing().map(|hearing| {
+        match problem.relation {
+            Relation::Equal => judged!(
+                Hearing::CONVERSION,
+                hearing.converts(&problem.this, &problem.that, problem.by.type_())
+            ),
+            Relation::Below => judged!(
+                Hearing::SUBSUMPTION,
+                hearing.subsumes(&problem.this, &problem.that)
+            ),
+        }
+        .entered()
+    });
+    let outcome = Convert::new(problem, extent, site.cloned()).outcome(context);
+    if let Some(judged) = judged {
+        let concluded = match &outcome {
+            Ok(Outcome::Converts) => HOLDS,
+            Ok(Outcome::Mismatch(_)) => MISMATCH,
+            Ok(Outcome::Blocked(_)) => BLOCKED,
+            Err(_) => FAILED,
+        };
+        judged.record(OUTCOME, concluded);
+    }
+
+    outcome
 }
 
 /// Whether what holding spines equal solves stands.

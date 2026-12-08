@@ -26,18 +26,19 @@ mod tests;
 
 use {
     super::{
-        Certifier, Counted, Error, Handed, Sort, as_sort, binds_a_value, check_group, convert,
-        field_handed, infer_sort, synth_neutral,
+        Certifier, Counted, Error, Handed, Sort, as_sort, binds_a_value, check_group, concluded,
+        convert, field_handed, infer_sort, synth_neutral,
     },
     curios_analysis::{Segment, call_path, catch_all_tests},
     curios_common::recurse,
     curios_core::{
-        Bound, Build, Carrier, Cases, Cost, Entry, Field, Foreign, Free, Func, FuncType,
+        Bound, Build, Carrier, Cases, Cost, Entry, Field, Foreign, Free, Func, FuncType, Hearing,
         InductType, Intrinsic, LetBinding, Lockstep, Many, Nat, Produced, Proj, Quality, Reducer,
         Scope, Step, Struct, StructType, Subterm, Telescope, Term, Totality, Tuple, TupleType,
         Variant, foreign_operands, foreign_signature, goal_at,
     },
     curios_num::{Binary, Natural},
+    curios_tracing::{OUTCOME, judged},
 };
 
 /// The type of `term`.
@@ -1258,6 +1259,19 @@ fn check_fields(
 ///
 /// The elaborator decides the same relation by the same rule, inside its conversion: each problem there carries the relation it is asked at, a function type's domains being equations and its codomain keeping the relation, so a pair that waits on a metavariable resumes as the subsumption it was. The certifier meets finished terms and has nothing to wait on. Stating the rule structurally in both is what makes it readable, and what lets the two checkers disagree where one of them drifts.
 fn subsumes(certifier: &mut Certifier, inferred: &Term, expected: &Term) -> Result<bool, Error> {
+    let judged = certifier.hearing().map(|hearing| {
+        judged!(Hearing::SUBSUMPTION, hearing.subsumes(inferred, expected)).entered()
+    });
+    let subsumed = subsumed(certifier, inferred, expected);
+    if let Some(judged) = judged {
+        judged.record(OUTCOME, concluded(&subsumed));
+    }
+
+    subsumed
+}
+
+/// [`subsumes`], decided.
+fn subsumed(certifier: &mut Certifier, inferred: &Term, expected: &Term) -> Result<bool, Error> {
     certifier.spend(Cost::STEP)?;
 
     let lower = certifier.reduce_forced(inferred.clone())?;

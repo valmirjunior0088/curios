@@ -47,7 +47,7 @@ pub fn stored_prelude_measurements() {
             // Certified, then erased through the certifier that accepted it, as the build makes the root.
             let globals = certified(&prelude[..index]);
             let certification = phase(&[], || {
-                certify_definitions(core, DEFAULT_BUDGET, &globals, None, SYNTAX)
+                certify_definitions(core, DEFAULT_BUDGET, None, &globals, None, SYNTAX)
             });
             certification.read(&format!("{name}/certifying"), None);
             let (rechecked, mut certifier) = certification.answer;

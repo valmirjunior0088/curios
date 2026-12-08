@@ -212,5 +212,8 @@ pub use lexicon::{Lexicon, Marks, Members, Symbols, suffixes_of};
 mod notation;
 pub use notation::Notation;
 
+mod hearing;
+pub use hearing::Hearing;
+
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
