@@ -19,4 +19,4 @@ pub use fold::{Judged, Memory, OpenSpan, Profile, SampleSummary, Summary, Tallie
 
 mod trace;
 use trace::*;
-pub use trace::{Destination, Tally, install, trace};
+pub use trace::{Destination, Recorded, Tally, install, trace};

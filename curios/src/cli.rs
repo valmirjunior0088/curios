@@ -11,7 +11,7 @@ use {
     clap::{
         Arg, ArgAction, ArgGroup, ArgMatches, Args, Command, CommandFactory, Error, FromArgMatches,
         Id, Parser, Subcommand, ValueEnum,
-        builder::PossibleValue,
+        builder::{PossibleValue, TypedValueParser},
         error::{ContextKind, ContextValue, ErrorKind},
         value_parser,
     },
@@ -730,16 +730,16 @@ struct ParsedCli {
     )]
     pub profile: Option<PathBuf>,
 
-    // Global for the reason `--profile` is, and refused without it: the judgments are written into the stream it files, and asked for by an argument as a recording is.
+    // Global for the reason `--profile` is, and refused beside it: a judgment writes its question as it is asked, which a cost measured around it would count, and a run's every span would bury one declaration's tree, so the judgments are filed in a stream of their own. Clap reads each word of a flag alike, so the two are read apart once it took them (`Recording::judgments`).
     #[arg(
         long = "judgments",
-        value_name = "PATH",
+        num_args = 2,
+        value_names = ["DECLARATION", "STREAM"],
         global = true,
-        requires = "profile",
-        value_parser = declaration_named,
-        help = "Write the judgments both checkers make in the declaration at PATH into the stream --profile files, judging again whatever a cache holds"
+        conflicts_with = "profile",
+        help = "Write to STREAM the judgments both checkers make in the declaration at DECLARATION, and nothing else, judging again whatever a cache holds"
     )]
-    pub judgments: Option<Global>,
+    pub judgments: Option<Vec<OsString>>,
 
     // Global for the reason `--profile` is: it is about the invocation, whichever command it runs.
     #[arg(
@@ -772,11 +772,37 @@ struct ParsedCli {
 /// A command line whose `run` subject and program arguments have been separated. The private clap input cannot reach dispatch without this normalization.
 #[derive(Debug)]
 pub struct Cli {
-    pub profile: Option<PathBuf>,
-    pub judgments: Option<Global>,
+    pub recording: Option<Recording>,
     pub color: Color,
     pub progress: Option<DrawingValue>,
     pub mode: Mode,
+}
+
+/// What the invocation records, and where: a profile of every span and event, or the judgments of one declaration, never both.
+#[derive(Debug)]
+pub enum Recording {
+    /// Every span and event, filed at the path `--profile` names.
+    Profile(PathBuf),
+    /// The judgments both checkers make in the declaration `asked`, filed at `stream`.
+    Judgments { asked: Global, stream: PathBuf },
+}
+
+impl Recording {
+    /// The recording `--judgments` asks for, of the two words clap took for it: the declaration, read as a value of the flag is, and the stream.
+    fn judgments(words: Vec<OsString>) -> Result<Self, Error> {
+        let [asked, stream] =
+            <[OsString; 2]>::try_from(words).expect("`--judgments` takes two words");
+        let command = ParsedCli::command();
+        let flag = command
+            .get_arguments()
+            .find(|argument| argument.get_id() == "judgments");
+        let asked = declaration_named.parse_ref(&command, flag, &asked)?;
+
+        Ok(Recording::Judgments {
+            asked,
+            stream: PathBuf::from(stream),
+        })
+    }
 }
 
 impl CommandFactory for Cli {
@@ -984,9 +1010,15 @@ impl Cli {
             }
         }
 
+        let recording = match (parsed.profile, parsed.judgments) {
+            (Some(stream), None) => Some(Recording::Profile(stream)),
+            (None, Some(judgments)) => Some(Recording::judgments(judgments)?),
+            (None, None) => None,
+            (Some(_), Some(_)) => unreachable!("clap refuses `--profile` beside `--judgments`"),
+        };
+
         Ok(Self {
-            profile: parsed.profile,
-            judgments: parsed.judgments,
+            recording,
             color: parsed.color,
             progress: parsed.progress,
             mode: parsed.mode,

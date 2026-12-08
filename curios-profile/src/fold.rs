@@ -6,7 +6,7 @@
 //!
 //! **A track is a thread, and each keeps a stack.** A slice begins and ends on its thread's track, and the slices of one track nest, so self time is each slice's extent less what the slices begun directly inside it on its track took. A call is a slice: a span entered twice is two. A slice's bytes and allocations are its own thread's, and what it retained is the process's.
 //!
-//! **A judgment is a slice holding a question, and the tree is the nesting and the posing.** A slice whose span holds [`QUESTION`] is one judgment a checker made (`curios_tracing::judged!`); its [`OUTCOME`], written where it ends, is what the rule concluded; and the judgments begun inside it, past any slice that is no judgment, are what it asked in turn, with those that continue it ([`POSED_BY`]) though they were begun after it ended. [`Profile::judged`] holds them as those trees.
+//! **A judgment is a slice holding a question, and the tree is the nesting and the posing.** A slice whose span holds [`QUESTION`] is one judgment a checker made (`curios_tracing::judged!`); its [`OUTCOME`], written where it ends, is what the rule concluded; and the judgments begun inside it, past any slice that is no judgment, are what it asked in turn, with those that continue it ([`POSED_BY`]) though they were begun after it ended. [`Profile::judged`] holds them as those trees, and no summary holds a judgment's slice: it is no cost.
 //!
 //! **A stream cut short reads up to its last whole packet.** A killed run's file, and one whose writer stopped at a failed write, end on a whole packet or inside one, and the packet cut short is dropped; the slices begun and never ended are reported in [`Profile::open`], which is what a killed run was inside.
 //!
@@ -40,7 +40,7 @@ use {
 /// Timings, allocation figures and magnitude samples recomputed from one record stream.
 #[derive(Debug, Default)]
 pub struct Profile {
-    /// Timings ordered from greatest to least total duration.
+    /// Timings of the slices that are no judgment, ordered from greatest to least total duration.
     pub summaries: Vec<Summary>,
     /// Sampled magnitudes ordered from greatest to least total, one entry per `curios_tracing::sample!` site that fired.
     pub samples: Vec<SampleSummary>,
@@ -1045,10 +1045,15 @@ impl Fold {
         let Some(mut slice) = track.stack.pop() else {
             return;
         };
+        let judgment = slice.judged.is_some();
         if let Some(judged) = &mut slice.judged {
             concluded(judged, annotations);
         }
         track.hand(slice.handed());
+        // A judgment is a node of its tree, and no cost: its question is written as it is asked, so its extent is the printing's as much as the rule's.
+        if judgment {
+            return;
+        }
 
         let elapsed = at.saturating_sub(slice.at);
         let own = elapsed.saturating_sub(slice.nested);

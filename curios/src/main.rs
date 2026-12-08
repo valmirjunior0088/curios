@@ -41,7 +41,7 @@ use {
         pin, scaffold,
     },
     curios_pipeline::{CompileError, Judgments, Rung},
-    curios_profile::{CountingAllocator, Destination, fold_at, install},
+    curios_profile::{CountingAllocator, Destination, Recorded, fold_at, install},
     curios_surface::Formatted,
     curios_wonder::{
         Checked, answer, check, serve, std_documentation, wonder_at, wonder_classes, wonder_false,
@@ -64,7 +64,7 @@ use {
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
 
-/// File every span and event this invocation makes at `path`.
+/// File what this invocation records at `stream`: under `--profile` every span and event it makes, and under `--judgments` the judgments of the declaration asked.
 ///
 /// **Whatever the arguments asked for is what gets measured**, so `run`, `test`, `document` and a package build are all profileable — where a dedicated mode could only ever profile the one compilation it performed itself.
 ///
@@ -73,9 +73,9 @@ static ALLOCATOR: CountingAllocator = CountingAllocator;
 /// The stream is filed rather than piped because a hung run is the case profiling exists for, and a pipe dies with the interrupt that ends one. Standard output is also the *product* of most subcommands — a program's own output under `run`, an answer under `wonder` — so a trace on it would corrupt the thing being profiled.
 ///
 /// A failure to open is reported and the invocation proceeds. The alternative is refusing to compile because a measurement could not be filed, which inverts which of the two the caller asked for. Success says nothing: the caller named the path, so it has nothing to be told.
-fn install_profiling(path: PathBuf) {
-    if let Err(error) = install(Destination::File(path), TALLIES) {
-        said(format!("profiling unavailable: {error}"));
+fn install_recorder(stream: PathBuf, recorded: Recorded) {
+    if let Err(error) = install(Destination::File(stream), recorded) {
+        said(format!("recording unavailable: {error}"));
     }
 }
 
@@ -218,11 +218,15 @@ fn dispatch() -> Result<(), Failure> {
     transcribe(drawing);
 
     // After parsing, because the destination is one of the arguments; before dispatch, because everything worth measuring is downstream of it.
-    // The guest's map is the other half of the same ask, written where a sampler looks for it.
-    let map = match cli.profile.clone() {
-        Some(path) => {
-            install_profiling(path);
+    // The guest's map is the other half of a profile's ask, written where a sampler looks for it.
+    let map = match &cli.recording {
+        Some(Recording::Profile(stream)) => {
+            install_recorder(stream.clone(), Recorded::Costs(TALLIES));
             GuestMap::Written
+        }
+        Some(Recording::Judgments { stream, .. }) => {
+            install_recorder(stream.clone(), Recorded::Judgments);
+            GuestMap::Unwritten
         }
         None => GuestMap::Unwritten,
     };
@@ -252,10 +256,13 @@ fn dispatch() -> Result<(), Failure> {
     );
 
     let Cli {
-        mode, judgments, ..
+        mode, recording, ..
     } = cli;
     // One value for the run, handed to every compilation it makes, so the flag it marks says whether any of them judged the declaration.
-    let judgments = judgments.map(Judgments::new);
+    let judgments = match recording {
+        Some(Recording::Judgments { asked, .. }) => Some(Judgments::new(asked)),
+        Some(Recording::Profile(_)) | None => None,
+    };
     let _unheard = judgments.clone().map(Unheard);
 
     // Read before the match takes the command apart, so every arm admits its argument through the one contract its command has.

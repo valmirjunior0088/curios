@@ -19,7 +19,7 @@
 - **Isabelle**'s interactive simplifier trace keeps the rewriting's hierarchy, with filtering, memoization and search (Hupel, [*Interactive Simplifier Tracing and Debugging in Isabelle*](https://arxiv.org/pdf/1406.0292), CICM 2014).
 - **egg** explains why two terms are one as a proof over its unions (Flatt and others, [*Small Proofs from Congruence Closure*](https://arxiv.org/pdf/2209.03398), FMCAD 2022; [egg's explanations](https://docs.rs/egg/*/egg/tutorials/_03_explanations/index.html)).
 - **Z3** writes a log its Axiom Profiler reads after the run, as a graph of the causal links between instantiations, and reads one cut short ([Axiom Profiler](https://github.com/viperproject/axiom-profiler)).
-- **To adopt:** a node holding its question, its rule and its outcome, the outcome written as the rule returns; the tree in the stream a profile is, as Lean's profiler output holds its nodes; a scope narrower than the run; a memo's answer shown as a reference to the first; a reader apart from the writer, which reads a stream cut short.
+- **To adopt:** a node holding its question, its rule and its outcome, the outcome written as the rule returns; the tree written by the recorder a profile is, as Lean's profiler output holds its nodes, into a stream of its own; a scope narrower than the run; a memo's answer shown as a reference to the first; a reader apart from the writer, which reads a stream cut short.
 - **To avoid:** a build of its own for debugging, text with no structure, a switch in the environment, and a term written for a node no one reads.
 
 ## What Curios holds that no peer does
@@ -30,7 +30,7 @@
 
 ## Goal
 
-One invocation of this tree's compiler, scoped to a declaration, records the judgments both checkers make in it as a tree, in the stream `--profile` writes. Each node holds its question in Curios/Core, the rule that answered and its outcome. A person, a test and a diff each read the tree back.
+One invocation of this tree's compiler, scoped to a declaration, records the judgments both checkers make in it as a tree, in a Perfetto stream of the judgments alone. Each node holds its question in Curios/Core, the rule that answered and its outcome. A person, a test and a diff each read the tree back.
 
 ## Settled
 
@@ -41,7 +41,7 @@ One invocation of this tree's compiler, scoped to a declaration, records the jud
 - **A node is linked to the node it continues**, by nesting where the rule recurses, and otherwise by naming it: the step that posed what it asks, or the attempt at it that waited, a judgment that waits being resumed beneath itself.
 - **A question spells what its rule is handed, as handed**, in Curios/Core at its rung — `core-elab` for an elaborated term, `core` for a lowered one, as `wonder --stage` prints them — and what the rule produces is a field recorded as it returns. Each checker's typing writes `e : T` where it checks and `e` with its `type` where it infers; the bound prover's question is the bound, and its written proof's check is the elaborator's typing beneath it.
 - **The nodes are permanent.** They answer a fourth question beside the recorder's three: why a checker concluded what it did. A span added to investigate one cost is still removed once that question is answered.
-- **The flag is `--judgments <PATH>`**, global as `--profile` is and refused without it, naming a declaration by its absolute path; the units that declare it are compiled again whatever the cabinet holds. A place is not taken until a reader needs one.
+- **The flag is `--judgments <DECLARATION> <STREAM>`**, global as `--profile` is and refused beside it, naming a declaration by its absolute path and the stream its judgments are filed in, which records nothing else: a judgment writes its question, which a cost measured around it would count, and a run's every span would bury the tree; the units that declare it are compiled again whatever the cabinet holds. A place is not taken until a reader needs one.
 - **A node is a rule's outcome**: a comparison and the rule that decided it, a step of the shared chain that decides, a class joined, a bound's facts, certificate, written proof and check, a metavariable solved or refused, a level constraint. A reduction step is no node, and no reader selects nodes by name. The elaborator's notes become nodes, and `note!` leaves `curios-tracing`.
 - **The tree is the trace.** Perfetto's UI holds it whole and `trace_processor` answers what is asked of it; `curios profile`'s summary states each refusal's spine, its outermost question first, and compares the questions of a second stream; a test reads the tree through `curios-profile`'s fold.
 - **The stream holds every node of the declaration asked.** A term is written once a hearing, by the term it holds, and interned by the recorder.

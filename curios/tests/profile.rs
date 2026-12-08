@@ -216,16 +216,16 @@ fn a_value_of_a_family_twice_as_wide_is_evaluated_in_about_twice_the_bytes() {
 /// A value held to a type it names through another declaration: each checker asks whether the value's type may stand where the one named is wanted.
 const JUDGED: &str = "pub let Count: Type = /std/Nat;\npub let three: Count = 3;\n";
 
-/// `curios check` over `program` on standard input in `root`, filing its stream at `stream` and asking for the judgments of `asked`: what it answered.
+/// `curios check` over `program` on standard input in `root`, filing the judgments of `asked` at `stream`: what it answered.
 fn judged(root: &Path, stream: &Path, asked: &str, program: &str) -> Output {
     fs::create_dir_all(root).unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_curios"))
         .env_remove(CABINET)
         .current_dir(root)
         .arg("check")
-        .arg("--profile")
+        .args(["--judgments", asked])
         .arg(stream)
-        .args(["--judgments", asked, "-"])
+        .arg("-")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -250,6 +250,7 @@ fn the_judgments_both_checkers_make_in_the_declaration_asked_read_back_as_trees(
     assert!(output.status.success(), "{output:?}");
 
     let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
+    assert!(profile.summaries.is_empty(), "{:#?}", profile.summaries);
     let question = "#NatType ≤ /stdin/Count";
     let asked_by = |checker: &str| {
         every(&profile.judged)

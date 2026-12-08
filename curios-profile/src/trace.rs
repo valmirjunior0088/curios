@@ -12,6 +12,8 @@
 //!
 //! **What a span concluded ends its slice.** A value recorded onto a span while a slice of it is open is written on that slice's end, which Perfetto's reader merges into the slice's arguments as it merges its beginning's: so a judgment's outcome, known only once its rule returns, is held by the slice it was reached in. One recorded while no slice of it is open is written on every slice it is entered as after.
 //!
+//! **A run's costs or one declaration's judgments, never both.** [`Recorded`] says which callsites a recorder takes: under [`Recorded::Costs`] every span and event but a judgment's, the allocator's readings and the tallies riding each slice, and under [`Recorded::Judgments`] the slices holding a question alone, nothing counted. A judgment writes its question, which a cost measured around it would count, and a run's every span would bury one declaration's tree, so neither is recorded into the other's stream.
+//!
 //! **A stream is a whole prefix of its run.** Each packet is flushed as it is written, so a run that is killed has filed all it did up to its last whole packet; and the first write that fails ends the stream, the run going on, so a disk that filled leaves a file read the same way, never one with packets missing from its middle.
 
 use {
@@ -27,11 +29,14 @@ use {
         thread_allocated_bytes, thread_allocation_count,
     },
     // `tracing` through its one door, which the macros this records expand through too.
-    curios_tracing::tracing::{
-        self, Event, Metadata, Subscriber,
-        field::{Field, Visit},
-        span,
-        subscriber::Interest,
+    curios_tracing::{
+        QUESTION,
+        tracing::{
+            self, Event, Metadata, Subscriber,
+            field::{Field, Visit},
+            span,
+            subscriber::Interest,
+        },
     },
     prost::Message,
     std::{
@@ -155,28 +160,52 @@ pub enum Destination {
     File(PathBuf),
 }
 
-/// Run `operation` with a trace-writing subscriber on the current thread.
+/// What a recorder records: a run's costs or one declaration's judgments, never both.
+#[derive(Clone, Copy)]
+pub enum Recorded {
+    /// Every span and event but a judgment's: the allocator's readings ride each slice where it counts, and each of these tallies beside them.
+    Costs(&'static [Tally]),
+    /// The slices holding a question alone (`curios_tracing::judged!`), nothing counted.
+    Judgments,
+}
+
+impl Recorded {
+    /// Whether a callsite's spans or events are recorded: a judgment's under [`Recorded::Judgments`], every other under [`Recorded::Costs`].
+    fn takes(self, callsite: &Metadata<'_>) -> bool {
+        callsite.fields().field(QUESTION).is_some() == matches!(self, Recorded::Judgments)
+    }
+
+    /// Whether the recording reads what the allocator counts: a run's costs do, a judgment's slice carries no reading.
+    fn counts(self) -> bool {
+        matches!(self, Recorded::Costs(_))
+    }
+
+    /// The tallies each slice carries: those handed with a run's costs, and none with a judgment.
+    fn tallies(self) -> &'static [Tally] {
+        match self {
+            Recorded::Costs(tallies) => tallies,
+            Recorded::Judgments => &[],
+        }
+    }
+}
+
+/// Run `operation` with a trace-writing subscriber on the current thread, recording what `recorded` says.
 ///
 /// The error is the destination's: a file that cannot be opened is worth refusing, because a caller asked for a trace and would otherwise get a silent compile. A write that fails *after* that ends the stream rather than raising — a span callback has no caller to return to, and taking a compilation down because a disk filled would be a worse failure than losing the rest of a measurement.
 ///
-/// The allocator counts for as long as `operation` runs, and stops however it ends: a panic passes on through, once counting has stopped. Each of `tallies` rides every slice beside the allocator's readings.
+/// Recording a run's costs, the allocator counts for as long as `operation` runs, and stops however it ends: a panic passes on through, once counting has stopped.
 pub fn trace<T>(
     destination: Destination,
-    tallies: &'static [Tally],
+    recorded: Recorded,
     operation: impl FnOnce() -> T,
 ) -> io::Result<T> {
-    begin_counting();
-    let recorder = match Recorder::new(destination, allocator_counts(), tallies) {
-        Ok(recorder) => recorder,
-        Err(error) => {
-            end_counting();
-            return Err(error);
-        }
-    };
+    let recorder = Recorder::begun(destination, recorded)?;
     let ended = panic::catch_unwind(AssertUnwindSafe(|| {
         tracing::subscriber::with_default(recorder, operation)
     }));
-    end_counting();
+    if recorded.counts() {
+        end_counting();
+    }
 
     match ended {
         Ok(result) => Ok(result),
@@ -184,21 +213,20 @@ pub fn trace<T>(
     }
 }
 
-/// Record every span and event of this process, for a binary with no closure to wrap.
+/// Record what `recorded` says of this process, for a binary with no closure to wrap.
 ///
 /// [`trace`] scopes a capture to one operation, which is what a build script and a probe want: they measure a compilation they call themselves. A *binary* has no such closure — the work is whatever subcommand the arguments selected — so this installs the same recorder as the process-global default and lets the whole invocation be the scope.
 ///
 /// The two compose rather than compete. `set_global_default` is consulted only where no thread-local subscriber is set, so a [`trace`] on any thread still overrides this for the duration of its closure, and the callers that need a scoped capture keep it.
 ///
-/// Configuration is still in code: the caller's argument decides that this is called at all, and the [`Destination`] and the `tallies` it names decide where it writes and what rides each slice. None is readable from the environment, so there is no second specification to disagree with the first. Once it is installed, the allocator counts for the rest of the process.
-pub fn install(destination: Destination, tallies: &'static [Tally]) -> io::Result<()> {
-    begin_counting();
-    let recorder =
-        Recorder::new(destination, allocator_counts(), tallies).inspect_err(|_| end_counting())?;
+/// Configuration is still in code: the caller's argument decides that this is called at all, and the [`Destination`] and the `tallies` it names decide where it writes and what rides each slice. None is readable from the environment, so there is no second specification to disagree with the first. Once one recording a run's costs is installed, the allocator counts for the rest of the process.
+pub fn install(destination: Destination, recorded: Recorded) -> io::Result<()> {
+    let recorder = Recorder::begun(destination, recorded)?;
     tracing::subscriber::set_global_default(recorder).map_err(io::Error::other)
 }
 
 struct Recorder {
+    recorded: Recorded,
     sink: Mutex<Sink>,
     /// Spans someone cloned a handle to. Empty for every span the workspace's macros create, which is why the common path never touches it: a span closes on its first `try_close` unless it appears here.
     shared: Mutex<HashMap<u64, usize>>,
@@ -206,9 +234,20 @@ struct Recorder {
 }
 
 impl Recorder {
-    fn new(destination: Destination, counted: bool, tallies: &'static [Tally]) -> io::Result<Self> {
+    /// A recorder of `recorded` writing to `destination`, the allocator counting from now where the recording reads what it counts, and not past a destination that does not open.
+    fn begun(destination: Destination, recorded: Recorded) -> io::Result<Self> {
+        if !recorded.counts() {
+            return Self::new(destination, recorded, false);
+        }
+        begin_counting();
+        Self::new(destination, recorded, allocator_counts()).inspect_err(|_| end_counting())
+    }
+
+    /// A recorder of `recorded` writing to `destination`, carrying the allocator's readings where `counted`.
+    fn new(destination: Destination, recorded: Recorded, counted: bool) -> io::Result<Self> {
         Ok(Self {
-            sink: Mutex::new(Sink::new(destination, counted, tallies)?),
+            recorded,
+            sink: Mutex::new(Sink::new(destination, counted, recorded.tallies())?),
             shared: Mutex::new(HashMap::new()),
             sequence: AtomicU64::new(1),
         })
@@ -220,13 +259,16 @@ impl Recorder {
 }
 
 impl Subscriber for Recorder {
-    // Every callsite is wanted and none is ever filtered, so interest is answered once per callsite and never rechecked.
-    fn register_callsite(&self, _: &'static Metadata<'static>) -> Interest {
-        Interest::always()
+    // A callsite's fields decide whether its recording takes it, so interest is answered once per callsite and never rechecked; where recorders of both kinds stand in one process, tracing asks `enabled` of each.
+    fn register_callsite(&self, callsite: &'static Metadata<'static>) -> Interest {
+        match self.recorded.takes(callsite) {
+            true => Interest::always(),
+            false => Interest::never(),
+        }
     }
 
-    fn enabled(&self, _: &Metadata<'_>) -> bool {
-        true
+    fn enabled(&self, callsite: &Metadata<'_>) -> bool {
+        self.recorded.takes(callsite)
     }
 
     fn max_level_hint(&self) -> Option<tracing::level_filters::LevelFilter> {

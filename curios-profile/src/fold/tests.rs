@@ -294,7 +294,7 @@ fn a_written_stream_folds_back_into_its_summaries() {
     let sink = buffer.clone();
     crate::trace(
         crate::Destination::Stream(Box::new(Sink(sink))),
-        &[],
+        crate::Recorded::Costs(&[]),
         || {
             let _outer = tracing::trace_span!("outer").entered();
             for _ in 0..2 {

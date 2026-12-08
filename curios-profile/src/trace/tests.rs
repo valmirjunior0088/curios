@@ -3,7 +3,7 @@
 use {
     super::*,
     curios_common::test_support::*,
-    curios_tracing::{OUTCOME, judged, sample},
+    curios_tracing::{HOLDS, OUTCOME, judged, sample},
     std::{
         cell::Cell,
         collections::BTreeSet,
@@ -131,7 +131,7 @@ fn interned(packets: &[TracePacket]) -> InternedData {
 #[test]
 fn a_span_is_written_as_a_slice_begun_and_ended_on_its_thread_s_track() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), &[], || {
+    trace(buffer.destination(), Recorded::Costs(&[]), || {
         let _span = tracing::trace_span!("outer").entered();
     })
     .expect("a stream destination opens");
@@ -180,7 +180,7 @@ fn a_span_is_written_as_a_slice_begun_and_ended_on_its_thread_s_track() {
 #[test]
 fn a_name_is_interned_once_however_many_spans_it_names() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), &[], || {
+    trace(buffer.destination(), Recorded::Costs(&[]), || {
         for _ in 0..3 {
             let _span = tracing::trace_span!("repeated").entered();
         }
@@ -202,7 +202,7 @@ fn a_name_is_interned_once_however_many_spans_it_names() {
 #[test]
 fn every_field_a_span_or_an_event_carries_is_written() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), &[], || {
+    trace(buffer.destination(), Recorded::Costs(&[]), || {
         let _span = tracing::trace_span!("grouped", group = %"Nat/add", extra = 7).entered();
         sample!("magnitude", 42);
     })
@@ -257,7 +257,7 @@ fn every_field_a_span_or_an_event_carries_is_written() {
 #[test]
 fn a_string_value_many_spans_carry_is_written_once() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), &[], || {
+    trace(buffer.destination(), Recorded::Costs(&[]), || {
         for _ in 0..3 {
             let _span = tracing::trace_span!("settled", key = %"the same term").entered();
         }
@@ -276,7 +276,7 @@ fn a_slice_carries_the_allocator_readings() {
     const HELD: usize = 4 * 1024 * 1024;
 
     let buffer = Buffer::default();
-    trace(buffer.destination(), &[], || {
+    trace(buffer.destination(), Recorded::Costs(&[]), || {
         let _span = tracing::trace_span!("holds").entered();
         let held = vec![0_u8; HELD];
 
@@ -318,7 +318,7 @@ fn a_slice_carries_the_allocator_readings() {
 #[test]
 fn a_span_is_charged_nothing_the_recorder_takes() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), &[], || {
+    trace(buffer.destination(), Recorded::Costs(&[]), || {
         let _span = tracing::trace_span!("around").entered();
         for round in 0..64_u64 {
             let _inside = tracing::trace_span!("inside", round).entered();
@@ -343,7 +343,7 @@ fn a_span_is_charged_nothing_the_recorder_takes() {
 #[test]
 fn a_span_carries_what_its_work_added_to_each_tally() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), COUNTED, || {
+    trace(buffer.destination(), Recorded::Costs(COUNTED), || {
         let _outer = tracing::trace_span!("outer").entered();
         keep(3);
         for _ in 0..2 {
@@ -380,7 +380,7 @@ fn a_span_is_charged_what_its_own_thread_allocated() {
     const HELD: usize = 4 * 1024 * 1024;
 
     let buffer = Buffer::default();
-    trace(buffer.destination(), &[], || {
+    trace(buffer.destination(), Recorded::Costs(&[]), || {
         let dispatch = tracing::dispatcher::get_default(Clone::clone);
         drop(std::hint::black_box(vec![0_u8; 2 * HELD]));
         let _span = tracing::trace_span!("here").entered();
@@ -416,7 +416,7 @@ fn a_thread_s_packets_are_stamped_as_steps_from_the_one_before() {
 
     let buffer = Buffer::default();
     let began = Instant::now();
-    trace(buffer.destination(), &[], || {
+    trace(buffer.destination(), Recorded::Costs(&[]), || {
         for _ in 0..2 {
             let _span = tracing::trace_span!("sleeps").entered();
             std::thread::sleep(SLEPT);
@@ -442,8 +442,8 @@ fn a_thread_s_packets_are_stamped_as_steps_from_the_one_before() {
 #[test]
 fn a_recorder_whose_allocator_does_not_count_carries_no_reading() {
     let buffer = Buffer::default();
-    let recorder =
-        Recorder::new(buffer.destination(), false, &[]).expect("a stream destination opens");
+    let recorder = Recorder::new(buffer.destination(), Recorded::Costs(&[]), false)
+        .expect("a stream destination opens");
     tracing::subscriber::with_default(recorder, || {
         let _span = tracing::trace_span!("uncounted").entered();
     });
@@ -466,7 +466,7 @@ fn a_recorder_whose_allocator_does_not_count_carries_no_reading() {
 #[test]
 fn two_threads_record_on_two_sequences_and_two_tracks() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), &[], || {
+    trace(buffer.destination(), Recorded::Costs(&[]), || {
         let dispatch = tracing::dispatcher::get_default(Clone::clone);
         let _span = tracing::trace_span!("here").entered();
         std::thread::scope(|scope| {
@@ -516,11 +516,15 @@ fn a_filed_stream_keeps_every_packet_its_run_wrote() {
     let directory = Temporary::new("profile", "whole");
     let path = directory.join("nested").join("profile.pftrace");
 
-    trace(Destination::File(path.clone()), &[], || {
-        for _ in 0..SPANS {
-            let _span = tracing::trace_span!("churn").entered();
-        }
-    })
+    trace(
+        Destination::File(path.clone()),
+        Recorded::Costs(&[]),
+        || {
+            for _ in 0..SPANS {
+                let _span = tracing::trace_span!("churn").entered();
+            }
+        },
+    )
     .expect("a file destination opens");
 
     let mut bytes = Vec::new();
@@ -553,14 +557,22 @@ fn a_filed_stream_keeps_every_packet_its_run_wrote() {
 fn opening_a_file_destination_starts_the_stream_over() {
     let directory = Temporary::new("profile", "started-over");
     let path = directory.join("profile.pftrace");
-    trace(Destination::File(path.clone()), &[], || {
-        let _span = tracing::trace_span!("earlier").entered();
-    })
+    trace(
+        Destination::File(path.clone()),
+        Recorded::Costs(&[]),
+        || {
+            let _span = tracing::trace_span!("earlier").entered();
+        },
+    )
     .expect("a file destination opens");
 
-    trace(Destination::File(path.clone()), &[], || {
-        let _span = tracing::trace_span!("later").entered();
-    })
+    trace(
+        Destination::File(path.clone()),
+        Recorded::Costs(&[]),
+        || {
+            let _span = tracing::trace_span!("later").entered();
+        },
+    )
     .expect("a file destination opens");
 
     let names = crate::fold_at(&path)
@@ -611,12 +623,16 @@ fn a_write_that_fails_ends_the_stream_and_the_run_goes_on() {
         refused: Arc::default(),
         after: Arc::default(),
     };
-    let ran = trace(Destination::Stream(Box::new(filling.clone())), &[], || {
-        for _ in 0..200 {
-            let _span = tracing::trace_span!("fills", group = %"the disk").entered();
-        }
-        "returned"
-    })
+    let ran = trace(
+        Destination::Stream(Box::new(filling.clone())),
+        Recorded::Costs(&[]),
+        || {
+            for _ in 0..200 {
+                let _span = tracing::trace_span!("fills", group = %"the disk").entered();
+            }
+            "returned"
+        },
+    )
     .expect("a stream destination opens");
 
     assert_eq!(ran, "returned");
@@ -634,7 +650,7 @@ fn a_write_that_fails_ends_the_stream_and_the_run_goes_on() {
 #[test]
 fn an_outcome_recorded_while_a_span_is_entered_ends_its_slice() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), &[], || {
+    trace(buffer.destination(), Recorded::Judgments, || {
         let judged = judged!("convert", 0, "Nat ≡ Bool").entered();
         judged.record(OUTCOME, "refused");
     })
@@ -654,4 +670,41 @@ fn an_outcome_recorded_while_a_span_is_entered_ends_its_slice() {
         ("convert", "Nat ≡ Bool")
     );
     assert_eq!(judged.outcome.as_deref(), Some("refused"));
+}
+
+// A recorder takes a run's costs or a declaration's judgments, and what one takes the other leaves out: a judgment's slice is never charged as a cost, nor a cost read as a judgment.
+#[test]
+fn a_recorder_takes_the_costs_or_the_judgments_and_leaves_out_the_other() {
+    let recorded = |recorded: Recorded| {
+        let buffer = Buffer::default();
+        trace(buffer.destination(), recorded, || {
+            let _compiles = tracing::trace_span!("compiles").entered();
+            let judged = judged!("convert", 0, "Nat ≡ Nat").entered();
+            judged.record(OUTCOME, HOLDS);
+        })
+        .expect("a stream destination opens");
+
+        buffer.folded()
+    };
+
+    let costs = recorded(Recorded::Costs(&[]));
+    assert_eq!(
+        costs
+            .summaries
+            .iter()
+            .map(|summary| summary.name.as_str())
+            .collect::<Vec<_>>(),
+        ["compiles"]
+    );
+    assert!(costs.judged.is_empty(), "{:#?}", costs.judged);
+    let judgments = recorded(Recorded::Judgments);
+    assert!(judgments.summaries.is_empty(), "{:#?}", judgments.summaries);
+    assert_eq!(
+        judgments
+            .judged
+            .iter()
+            .map(|judged| judged.question.as_str())
+            .collect::<Vec<_>>(),
+        ["Nat ≡ Nat"]
+    );
 }

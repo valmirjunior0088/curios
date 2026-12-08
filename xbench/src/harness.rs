@@ -7,7 +7,9 @@ mod tests;
 
 use {
     crate::{Line, Measure},
-    curios_profile::{Destination, Profile, SampleSummary, Summary, Tally, fold, fold_at, trace},
+    curios_profile::{
+        Destination, Profile, Recorded, SampleSummary, Summary, Tally, fold, fold_at, trace,
+    },
     curios_tracing::profile,
     std::{
         cell::Cell,
@@ -105,7 +107,7 @@ pub fn phase<T>(tallies: &'static [Tally], work: impl FnOnce() -> T) -> Phase<T>
         Some(path) => {
             let answer = trace(
                 Destination::File(path.clone()),
-                tallies,
+                Recorded::Costs(tallies),
                 || profile!(PHASE => work()),
             )
             .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
@@ -118,7 +120,7 @@ pub fn phase<T>(tallies: &'static [Tally], work: impl FnOnce() -> T) -> Phase<T>
             let stream = Stream::default();
             let answer = trace(
                 Destination::Stream(Box::new(stream.clone())),
-                tallies,
+                Recorded::Costs(tallies),
                 || profile!(PHASE => work()),
             )
             .expect("a stream kept in memory opens");

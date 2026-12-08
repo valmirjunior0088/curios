@@ -5,7 +5,7 @@ use {
     curios_common::test_support::*,
     curios_module::RootSource,
     curios_pipeline::{EntryTail, Judging, test_support::*},
-    curios_profile::{Destination, fold_at, trace},
+    curios_profile::{Destination, Recorded, fold_at, trace},
     curios_surface::Entrypoint,
 };
 
@@ -19,14 +19,18 @@ fn a_scan_passes_over_the_equations_once() {
         .expect("a chain parses");
     let root = Temporary::new("instrumented", "scan");
     let stream = root.join("stream.pftrace");
-    let examined = trace(Destination::File(stream.clone()), TALLIES, || {
-        examine_with_prelude(
-            &Judging::default(),
-            &entrypoint,
-            &RootSource::none(),
-            EntryTail::Program,
-        )
-    })
+    let examined = trace(
+        Destination::File(stream.clone()),
+        Recorded::Costs(TALLIES),
+        || {
+            examine_with_prelude(
+                &Judging::default(),
+                &entrypoint,
+                &RootSource::none(),
+                EntryTail::Program,
+            )
+        },
+    )
     .expect("the stream opens")
     .expect("the chain elaborates");
     assert!(

@@ -6,7 +6,7 @@ use {
     curios_common::{fill, test_support::*},
     curios_module::RootSource,
     curios_pipeline::{Judging, test_support::*},
-    curios_profile::{Destination, SampleSummary, fold_at, trace},
+    curios_profile::{Destination, Recorded, SampleSummary, fold_at, trace},
     curios_surface::Entrypoint,
     std::fmt::Write,
 };
@@ -42,9 +42,11 @@ fn parts_opened(source: &str) -> Vec<SampleSummary> {
 
     let root = Temporary::new("instrumented", "parts");
     let stream = root.join("stream.pftrace");
-    let checked = trace(Destination::File(stream.clone()), TALLIES, || {
-        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
-    })
+    let checked = trace(
+        Destination::File(stream.clone()),
+        Recorded::Costs(TALLIES),
+        || typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none()),
+    )
     .expect("the stream opens");
     assert!(checked.is_ok(), "the chain checks");
 

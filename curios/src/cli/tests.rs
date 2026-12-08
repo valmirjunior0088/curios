@@ -1,6 +1,11 @@
 //! The boundary between compiler options, the optional subject and opaque program arguments.
 
-use {super::*, curios_elab::DEFAULT_BUDGET, curios_pipeline::UnitRung, std::iter};
+use {
+    super::*,
+    curios_elab::DEFAULT_BUDGET,
+    curios_pipeline::UnitRung,
+    std::{iter, path::Path},
+};
 
 fn run(words: &[&str]) -> (Option<String>, Vec<OsString>, Elaboration) {
     let cli = Cli::try_parse_from(iter::once("curios").chain(words.iter().copied())).unwrap();
@@ -280,7 +285,11 @@ fn profiling_is_global_until_the_program_tail_starts() {
         ],
     ] {
         let cli = Cli::try_parse_from(words).unwrap();
-        assert_eq!(cli.profile, Some(PathBuf::from("trace")));
+        assert!(
+            matches!(&cli.recording, Some(Recording::Profile(stream)) if stream.as_path() == Path::new("trace")),
+            "{:?}",
+            cli.recording
+        );
         let Mode::Run { args, .. } = cli.mode else {
             unreachable!()
         };
