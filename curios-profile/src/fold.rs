@@ -23,7 +23,7 @@ use {
         },
     },
     curios_common::{About, Kind, Report, Said, Style},
-    curios_tracing::{OUTCOME, QUESTION},
+    curios_tracing::{FAILED, MISMATCH, OUTCOME, QUESTION},
     prost::Message,
     std::{
         cmp::Reverse,
@@ -31,7 +31,7 @@ use {
         fmt,
         fs::File,
         io::{self, Read},
-        mem,
+        iter, mem,
         path::Path,
         time::Duration,
     },
@@ -71,6 +71,43 @@ pub struct Judged {
     pub fields: Vec<(String, String)>,
     /// The judgments begun inside this one, in the order they began.
     pub asked: Vec<Judged>,
+}
+
+impl Judged {
+    /// Whether the rule refused what it was asked: the relation fails ([`MISMATCH`]), or the rule stopped short of a verdict ([`FAILED`]).
+    pub fn refused(&self) -> bool {
+        matches!(self.outcome.as_deref(), Some(MISMATCH | FAILED))
+    }
+
+    /// The spine of a refusal: this judgment, then down from it the last judgment each one on the way asked that refused, so the innermost refusal, the question the verdict was reached by, stands last.
+    pub fn spine(&self) -> Vec<&Judged> {
+        let mut spine = vec![self];
+        while let Some(refused) = spine
+            .last()
+            .and_then(|judged| judged.asked.iter().rev().find(|asked| asked.refused()))
+        {
+            spine.push(refused);
+        }
+
+        spine
+    }
+
+    /// A refusal as an entry of the summary, beneath the samples: where its outermost judgment was made, then each judgment down its spine, outermost first, by its rule, what it concluded and its question.
+    fn entry(&self) -> String {
+        let spine = self.spine().into_iter().map(|judged| {
+            format!(
+                "{}, {}: {}",
+                judged.rule,
+                judged.outcome.as_deref().unwrap_or_default(),
+                judged.question
+            )
+        });
+
+        iter::once(format!("refused in {}", self.target))
+            .chain(spine)
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
 }
 
 /// A span that was entered and never left before the packets ended.
@@ -222,7 +259,7 @@ struct Ranked<'a> {
 impl Profile {
     /// `curios profile`'s answer for the stream at `stream`, drawn for `style`: one block summarizing the run, closed on the stream.
     ///
-    /// Its facts say whether every span closed or how many were still open, whether the allocator counted, the time spent in spans and the threads that spent it with the bytes they took, the peak, and how many span names the stream holds; a stopped run's open stacks follow, a fact a thread. Its entries are the `SUMMARIZED` span names that took the most time themselves, each with its share of the time in spans and the share so far: self time partitions what the spans cover, so the shares add up; then every sample site, by the total it saw, with how often it was observed and the least, greatest and mean of what it was handed. Every other question is the trace's, asked in Perfetto's UI or by `trace_processor`.
+    /// Its facts say whether every span closed or how many were still open, whether the allocator counted, the time spent in spans and the threads that spent it with the bytes they took, the peak, how many span names the stream holds, and how many trees of judgments and how many of them refused; a stopped run's open stacks follow, a fact a thread. Its entries are the `SUMMARIZED` span names that took the most time themselves, each with its share of the time in spans and the share so far: self time partitions what the spans cover, so the shares add up; then every sample site, by the total it saw, with how often it was observed and the least, greatest and mean of what it was handed; then every outermost judgment that refused, down its spine ([`Judged::spine`]). Every other question is the trace's, asked in Perfetto's UI or by `trace_processor`, the rest of a tree of judgments included.
     pub fn answer(&self, stream: &Path, style: &Style) -> String {
         let ranked = self.ranked();
         let spent = ranked
@@ -239,6 +276,12 @@ impl Profile {
             })
             .collect::<Vec<_>>();
         entries.extend(self.samples.iter().map(SampleSummary::entry));
+        entries.extend(
+            self.judged
+                .iter()
+                .filter(|judged| judged.refused())
+                .map(Judged::entry),
+        );
 
         format!(
             "{}\n",
@@ -323,6 +366,20 @@ impl Profile {
             0 => {}
             1 => said.stating("samples: 1 site, below"),
             sites => said.stating(format!("samples: {sites} sites, each below")),
+        }
+        let trees = match self.judged.len() {
+            1 => "1 tree".to_string(),
+            trees => format!("{trees} trees"),
+        };
+        match self.judged.iter().filter(|judged| judged.refused()).count() {
+            _ if self.judged.is_empty() => {}
+            0 => said.stating(format!("judgments: {trees}, none refused")),
+            1 => said.stating(format!(
+                "judgments: {trees}, 1 refused, down its spine below"
+            )),
+            refused => said.stating(format!(
+                "judgments: {trees}, {refused} refused, each down its spine below"
+            )),
         }
         for (thread, open) in self.stacks() {
             let spans = open

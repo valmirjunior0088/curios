@@ -1,4 +1,4 @@
-//! What a fold recomputes from packets: the per-span aggregates, the distributions beside them, the judgments as the trees they were asked in, the two things only a stream can say — what a stream cut short still yields, and what a killed run was inside — each thread's sequence and track kept apart, a stream that is not the recorder's refused, and a filed stream read back from its path.
+//! What a fold recomputes from packets: the per-span aggregates, the distributions beside them, the judgments as the trees they were asked in and each refusal down its spine, the two things only a stream can say — what a stream cut short still yields, and what a killed run was inside — each thread's sequence and track kept apart, a stream that is not the recorder's refused, and a filed stream read back from its path.
 
 use {
     super::*,
@@ -8,7 +8,7 @@ use {
         TrackDescriptor, TrackEventDefaults, clock_snapshot,
     },
     curios_common::test_support::*,
-    curios_tracing::tracing,
+    curios_tracing::{HOLDS, tracing},
     std::fs,
 };
 
@@ -1004,4 +1004,34 @@ fn a_stream_cut_short_keeps_the_judgments_it_was_inside() {
     };
     assert_eq!(retry.outcome, None);
     assert_eq!(retry.asked[0].outcome.as_deref(), Some("converts"));
+}
+
+// A refusal is read down its spine: from each outermost judgment that refused, the last judgment each refusal on the way asked that refused in turn, so the summary names the question a verdict was reached by beneath the one a reader asked; a refusal a later question answered otherwise refused nothing that was asked.
+#[test]
+fn the_summary_states_each_refusal_down_its_spine() {
+    let report = Stream::new()
+        .ask(10, "subsumption", "{Nat, Nat} ≤ {Nat, Bool}")
+        .ask(20, "conversion", "Nat ≡ Nat : Type")
+        .conclude(30, "conversion", HOLDS)
+        .ask(40, "conversion", "Nat ≡ Bool : Type")
+        .conclude(50, "conversion", MISMATCH)
+        .conclude(60, "subsumption", MISMATCH)
+        .ask(70, "conversion", "f ≡ g : Type")
+        .ask(80, "conversion", "f 0 ≡ g 0 : Nat")
+        .conclude(90, "conversion", MISMATCH)
+        .conclude(100, "conversion", HOLDS)
+        .folded();
+
+    let answer = answered(&report);
+    assert!(
+        answer.contains("judgments: 2 trees, 1 refused, down its spine below\n"),
+        "{answer}"
+    );
+    assert!(
+        answer.contains(
+            "refused in curios_test\n│  subsumption, mismatch: {Nat, Nat} ≤ {Nat, Bool}\n│  conversion, mismatch: Nat ≡ Bool : Type\n"
+        ),
+        "{answer}"
+    );
+    assert!(!answer.contains("f ≡ g"), "{answer}");
 }

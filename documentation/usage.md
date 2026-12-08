@@ -603,11 +603,14 @@ Reads back a trace [`--profile`](#flags) filed and summarizes the run on stdout,
 - the time spent in spans, the threads that spent it and the bytes they took;
 - the peak the process held;
 - how many span names the stream holds;
+- for a trace [`--judgments`](#flags) wrote into, how many trees of judgments it holds and how many of them refused;
 - for a run that stopped, each thread's open stack, outermost first, with each span's group and when it was entered.
 
 Its entries are the ten span names that took the most time themselves, every group of a name folded into it, costliest first. Each states its self time, its share of the time in spans and the share so far, its time in all, its calls and the bytes its thread took, and, for a span that declares groups, its costliest group. Self time is what no span entered inside took, so the shares add up to the whole.
 
-Anything past the summary — a timeline, one call's arguments, what ran inside what — is asked of the file itself: it is Perfetto's trace, which [Perfetto's UI](https://ui.perfetto.dev) opens as a timeline and answers SQL over, and `trace_processor` reads too.
+After them, each outermost judgment that refused — its relation failing, or its rule stopping short of a verdict — stands down its spine: where it was made, then each judgment from it inward, by its rule, what it concluded and its question, each the last one the judgment above it asked that refused. The last is the innermost question the refusal was reached by.
+
+Anything past the summary — a timeline, one call's arguments, what ran inside what, the rest of a tree of judgments — is asked of the file itself: it is Perfetto's trace, which [Perfetto's UI](https://ui.perfetto.dev) opens as a timeline and answers SQL over, and `trace_processor` reads too.
 
 `PATH` is spelled as it was to `--profile`. Reading is a pass of its own, not the profiled run's last step ([`curios-profile`](../curios-profile/README.md#the-library-emits-records-and-aggregation-is-one-of-its-consumers)).
 
