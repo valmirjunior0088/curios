@@ -108,7 +108,7 @@ pub fn flexible(context: &Context, term: &Term) -> bool {
     }
 }
 
-/// Whether `term`, a bare variable whose type leads with a hidden binder, waits at `expected`: an expectation stuck on an unsolved metavariable under an elimination — a match on one, a projection of one, a recursive call on one — has not decided whether that binder is inserted, so the check parks until a solution decides it, as a lambda, a tuple or a numeral waits on the same reading ([`stuck_on_metavar`]). A flexible expectation is not one: the turnaround solves it to the reference's own type.
+/// Whether `term`, a bare variable whose type leads with a hidden binder and holds a plain one to η-expand over, waits at `expected`: an expectation stuck on an unsolved metavariable under an elimination — a match on one, a projection of one, a recursive call on one — has not decided whether that binder is inserted, so the check parks until a solution decides it, as a lambda, a tuple or a numeral waits on the same reading ([`stuck_on_metavar`]). A flexible expectation is not one: the turnaround solves it to the reference's own type.
 pub fn waits_as_reference(
     context: &mut Context,
     term: &Lowered,
@@ -127,10 +127,12 @@ pub fn waits_as_reference(
         return Ok(false);
     };
     let hidden = match &*reduce_with(context, &type_)? {
-        Subterm::FuncType(ft) => matches!(
-            ft.plicities().first(),
-            Some(Plicity::Implicit | Plicity::Witness)
-        ),
+        Subterm::FuncType(ft) => {
+            matches!(
+                ft.plicities().first(),
+                Some(Plicity::Implicit | Plicity::Witness)
+            ) && ft.plicities().contains(&Plicity::Explicit)
+        }
         _ => false,
     };
     if !hidden {
@@ -143,7 +145,7 @@ pub fn waits_as_reference(
 
 /// Implicit-eta on the check turnaround. A reference whose type leads with an implicit binder, checked against a concrete *explicit* function type, has its leading implicits inserted as metavariables and is eta-expanded over the remaining explicit binders — so a bare `cat : (@T, List T, List T) -> List T` is accepted where `(List B, List B) -> List B` is expected, instead of demanding `(l, r) => cat(l, r)`. Implicit insertion is otherwise an application-site mechanism (`elaborate_apply`); this is the one extension into value position. Producing a full lambda (rather than a partial application) keeps erase/CPS untouched: the output is an ordinary closure over a saturated call.
 ///
-/// Fires only for `Var`/`Proj` heads, and only where a hidden-headed function type could never convert anyway: against a ground explicit-arrow expectation, and against a *rigid non-arrow* expectation — plicity is part of function identity, so both configurations are guaranteed plicity mismatches, and inserting can only rescue programs that were errors. An expectation stuck on a metavariable must not fire, since it may still come to the reference's own polymorphic type: a flexible one is solved to it by the turnaround, and a bare variable at one stuck under an elimination has parked before reaching here ([`waits_as_reference`]); the expected-not-hidden gate likewise preserves polymorphic-value assignment (`let f : (@z : A) -> … = …` keeps its implicit). It is purely additive: when it does not fire, or the inserted shape does not convert, the check proceeds as it would without it.
+/// Fires only for `Var`/`Proj` heads whose first list holds a plain binder to η-expand over, and only against a ground explicit-arrow expectation: the reference is then the function it names at an instance, its hidden binders instantiated as a call instantiates them, and never anything but a function. A list of hidden binders alone is no η-form: a bare name never stands for its empty call, so against any other expectation the reference is the function it names, and a mismatch is reported as written. An expectation stuck on a metavariable must not fire, since it may still come to the reference's own polymorphic type: a flexible one is solved to it by the turnaround, and a bare variable at one stuck under an elimination has parked before reaching here ([`waits_as_reference`]); the expected-not-hidden gate likewise preserves polymorphic-value assignment (`let f : (@z : A) -> … = …` keeps its implicit). It is purely additive: when it does not fire, or the inserted shape does not convert, the check proceeds as it would without it.
 pub fn insert_implicits_on_check(
     context: &mut Context,
     term: &Lowered,
@@ -163,19 +165,20 @@ pub fn insert_implicits_on_check(
     let Subterm::FuncType(ift) = &*inferred else {
         return Ok((rebuilt, type_));
     };
-    if matches!(ift.plicities().first(), Some(Plicity::Explicit) | None) {
+    if matches!(ift.plicities().first(), Some(Plicity::Explicit) | None)
+        || !ift.plicities().contains(&Plicity::Explicit)
+    {
         return Ok((rebuilt, type_));
     }
 
     let expected_reduced = reduce_with(context, expected)?;
-    let fires = match &*expected_reduced {
-        Subterm::FuncType(eft) => !matches!(
-            eft.plicities().first(),
-            Some(Plicity::Implicit) | Some(Plicity::Witness)
-        ),
-        _ => !stuck_on_metavar(context, &expected_reduced),
+    let Subterm::FuncType(eft) = &*expected_reduced else {
+        return Ok((rebuilt, type_));
     };
-    if !fires {
+    if matches!(
+        eft.plicities().first(),
+        Some(Plicity::Implicit | Plicity::Witness)
+    ) {
         return Ok((rebuilt, type_));
     }
 
@@ -252,11 +255,6 @@ pub fn insert_implicits_on_check(
         _ => None,
     }
     .unwrap_or_else(|| Term::apply_marked(rebuilt, head_args));
-
-    // No explicit binders to eta over (an all-implicit curried prefix, e.g. `(@A, @B) -> …`): the implicit-saturated application *is* the value, and its type is the opened output. Erasure drops the implicit arguments anyway.
-    if binders.is_empty() {
-        return Ok((body, output));
-    }
 
     let func_type = Term::func_type(binders.clone(), output);
     Ok((Term::func(binders, body), func_type))

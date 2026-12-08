@@ -129,26 +129,31 @@ fn lambda_marked_binder_on_explicit_slot_is_rejected() {
     );
 }
 
-// A bare reference whose type leads with an implicit binder, checked against a rigid non-arrow expectation, has the hidden prefix inserted at the reference. Plicity is part of function identity, so without insertion this configuration is a guaranteed mismatch — insertion only rescues errors.
+// A bare reference whose first list is all hidden is the function it names, never its empty call: against a value's type and against an arrow its own first list does not open, it is refused as a mismatch that prints its type as written.
 #[test]
-fn bare_reference_inserts_hidden_arguments_at_a_rigid_expectation() {
-    let source = r#"
-        use /std/{Nat, Str, Option}
-        let none_of(@A : Type) -> Option(A) =>
-            Option/none();
-        let x : Option(Nat) =
-            match false
-            | true => Option/some(1)
-            | false => none_of
-            end;
-        let shown : Str =
-            match x
-            | some(n) => Nat/to_str(n)
-            | none() => "none"
-            end;
-        /std/print(shown)
-        "#;
-    assert_eq!(run(source), b"none");
+fn a_bare_reference_with_no_plain_binder_is_the_function_it_names() {
+    let value = error(
+        r#"
+        use /std/{Nat, List}
+        let empty(@A : Type) -> List(A) => [];
+        let e : List(Nat) = empty;
+        /std/print("unreachable")
+        "#,
+    );
+    assert!(
+        value.contains("type mismatch") && value.contains("(@A: Type) -> List(A)"),
+        "{value}"
+    );
+
+    let arrow = error(
+        r#"
+        use /std/{Nat}
+        let pair_of(@A : Type) -> (x : A, y : A) -> Type => (x, y) => A;
+        let p : (x : Nat, y : Nat) -> Type = pair_of;
+        /std/print("unreachable")
+        "#,
+    );
+    assert!(arrow.contains("type mismatch"), "{arrow}");
 }
 
 // The exemption: a bare reference assigned at its own hidden-headed function type keeps the polymorphic value — insertion fires only where that type could never convert.

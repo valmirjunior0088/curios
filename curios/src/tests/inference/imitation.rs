@@ -60,15 +60,15 @@ fn a_function_only_an_imitation_gives_is_taken_where_the_call_completes() {
     assert_eq!(run(&source), b"2");
 }
 
-// A generic value named bare where its type is declared is read by no call: its application waits for the item, which completes as a term does, before its levels close, in a declaration and inside a body alike.
+// A generic value's empty call where its type is declared: the call's turnaround imitates nothing, so its application waits for the item, which completes as a term does, before its levels close, in a declaration and inside a body alike.
 #[test]
-fn an_application_no_call_awaits_is_imitated_where_its_item_completes() {
+fn an_empty_call_is_imitated_where_its_item_completes() {
     let source = program(
         r#"
         let five(@M: (Type) -> Type, use Monad(M)) -> M(Nat) => Monad/pure(5);
-        let declared: Option(Nat) = five;
+        let declared: Option(Nat) = five();
         let inside(n: Nat) -> Nat =>
-            let local: Option(Nat) = five;
+            let local: Option(Nat) = five();
             Option/unwrap_or(local, n);
         print(and(Nat/to_str(Option/unwrap_or(declared, 0)), Nat/to_str(inside(0))))
         "#,

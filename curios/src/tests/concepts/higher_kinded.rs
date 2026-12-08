@@ -67,21 +67,6 @@ fn written_type_lambda_argument_resolves_the_witness() {
     assert_eq!(run(source), b"3");
 }
 
-// A bare reference to an all-hidden generic function, checked against a rigid concrete carrier: the check turnaround inserts the implicit carrier and the witness goal, the item imitates `M := Option` from the expectation where it completes, no call standing around the reference, and the goal resolves through the table.
-#[test]
-fn bare_generic_reference_resolves_toward_a_rigid_expectation() {
-    let source = r#"
-        use /std/ops/{Monad}
-        use /std/{Nat, Str, Option}
-        pub let mk(@M : (Type) -> Type, use Monad(M)) -> M(Nat) =>
-            Monad/pure(5);
-        let z : Option(Nat) = mk;
-        /std/print(Nat/to_str(Option/unwrap_or(z, 0)))
-        "#;
-
-    assert_eq!(run(source), b"5");
-}
-
 // `Intrinsic`-headed type constructors (`List`, `Box`) carry their argument inside the `Intrinsic` node; the imitation rule rebuilds the node over the binder (`?M := λT. List(T)`), so `Monad/bind` over a `List` pins the witness from the action's type like any nominal constructor would.
 #[test]
 fn monad_over_intrinsic_constructor_resolves_by_imitation() {
