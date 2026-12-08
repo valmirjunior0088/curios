@@ -1,5 +1,6 @@
 use /std/{Nat, Bytes, Bool, List, Option, Result, Eq, Box, Io, Try, Tty, prove}
 use /std/Io/{Reader}
+use /std/ops/{Monad}
 use /std/time/{Duration}
 use /std/Tui/{Frame, View, Input, Reply, Mode, render, ansi}
 
@@ -141,7 +142,7 @@ pub let measure(s: Session) -> Try(Io, Io/Error, Tty/Size) =>
 
 --- Keep `now` as the terminal's size, as a resize the terminal reported states it.
 pub let resized(s: Session, now: Tty/Size) -> Try(Io, Io/Error, {}) =>
-    Box/update(s.kept, (kept: Kept) => Kept { ..kept, size = now });
+    Monad/lift(Box/update(s.kept, (kept: Kept) => Kept { ..kept, size = now }));
 
 --- Whether the terminal reports its size in its input as it changes, so nothing need ask it.
 pub let reports_size(s: Session) -> Bool =>
@@ -149,7 +150,7 @@ pub let reports_size(s: Session) -> Bool =>
 
 --- Take the terminal's screen as unknown, so the next draw writes it whole.
 pub let forget(s: Session) -> Try(Io, Io/Error, {}) =>
-    Box/update(s.kept, (kept: Kept) => Kept { ..kept, shown = Option/none() });
+    Monad/lift(Box/update(s.kept, (kept: Kept) => Kept { ..kept, shown = Option/none() }));
 
 -- The frame `shown` holds, where it was drawn at `w` by `h`.
 let drawn_at(w: Nat, h: Nat, shown: Option(Shown)) -> Option(Frame(w, h)) =>

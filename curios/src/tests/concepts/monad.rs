@@ -19,10 +19,10 @@ fn prelude_monad_arr_binds() {
     assert_eq!(run(source), b"4");
 }
 
-// Whether an action is embedded is asked of every witness the unit declares: `run` answers a `Box` action where `Io` is expected, which is an embedding where both heads are monads and a mismatch where one is not. The answer is the same with `Monad(Box)` and `Lift(Box, Io)` written after `run` as before it — where it once followed which of them had elaborated, and the first order was refused, `Box(Nat)` against `Io(Nat)`.
+// Whether an action is embedded is asked of every witness the unit declares: `run` sequences a `Box` action in an `Io` region, which is an embedding where both heads are monads and a mismatch where one is not. The answer is the same with `Monad(Box)` and `Lift(Box, Io)` written after `run` as before it — where it once followed which of them had elaborated, and the first order was refused, `Box(Nat)` against `Io(Nat)`.
 #[test]
 fn an_action_is_embedded_wherever_its_monads_witnesses_are_written() {
-    let run_ = "let run(n: Nat) -> Io(Nat) => boxed(n);";
+    let run_ = "let run(n: Nat) -> Io(Nat) => let m = boxed(n)!; Io/pure(m);";
     let witnesses = r#"satisfy Monad(Box) { pure(@_, a) => Box { value = a }, bind(@_, @_, m, f) => f(m.value) }
         satisfy Lift(Box, Io) { lift(@_, m) => Io/pure(m.value) }"#;
     let program = |first: &str, second: &str| {

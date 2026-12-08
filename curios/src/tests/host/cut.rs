@@ -313,8 +313,8 @@ fn a_child_is_ended_and_its_pipes_are_closed() {
 #[test]
 fn a_sleep_leaves_no_deadline() {
     swept(
-        "use /std/time/{Duration}",
-        "Try/scope((_) => Io/bind(Io/sleep(Duration/of_millis(5)), (()) => Io/pure(())))",
+        "use /std/time/{Duration}\n        use /std/ops/{Monad}",
+        "Try/scope((_) => Monad/lift(Io/bind(Io/sleep(Duration/of_millis(5)), (()) => Io/pure(()))))",
         MockHost::builder,
         false,
     );

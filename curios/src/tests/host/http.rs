@@ -63,6 +63,7 @@ fn a_message_no_wire_carries_is_refused_where_it_is_written() {
 /// A server over one connection: it accepts it, answers it as `http/Server/answer` does under the default bounds, and closes it. Its handler answers the method, the path and how many octets of content arrived, fails where the path is `/fail`, and dates its own reply where it is `/dated`. `Listener/serve` is not what runs it: the scripted host's accept fails once its connections are spent, which ends that loop under a connection still parked.
 const SERVER: &str = r#"
     use /std/{Str, Bytes, Nat, Show, Try, Io}
+    use /std/ops/{Monad}
     use /std/tcp/{Listener, Socket}
     use /std/http/{Server, Request, Response, Url}
     let handler(r: Request) -> Try(Io, Io/Error, Response) =>
@@ -81,7 +82,7 @@ const SERVER: &str = r#"
             let l = Listener/listen(s, "0.0.0.0", /std/tcp/Port/of_nat(8080))!;
             let c = Listener/accept(s, l)!;
             let _ = Server/answer(Server/default, Url/Scheme/http(), handler)(c)!;
-            Io/close(c));
+            Monad/lift(Io/close(c)));
     let program() -> Io({}) =>
         let r = Try/run(session())!;
         match r

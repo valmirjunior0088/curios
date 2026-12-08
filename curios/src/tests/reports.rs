@@ -272,10 +272,16 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
             "surplus member\n│  `double` takes no `@` argument\n│  write it with no mark\n",
             "│  3 │ let two: Nat = double(@1);\n│    │                        ^",
         ),
-        // No witness for a returned action.
+        // No witness for a sequenced action.
+        (
+            "use /std/{Nat, Io, Option}\nlet wrap() -> Option(Nat) => let n = Io/pure(1)!; Option/some(n);\n/std/print(\"\")\n",
+            "no witness\n│  wanted: `/std/ops/Monad/Lift(Io, Option)`\n│  needed to sequence an `Io` action in this `Option` region\n",
+            "│  2 │ let wrap() -> Option(Nat) => let n = Io/pure(1)!; Option/some(n);\n│    │                                      ^^^^^^^^^^",
+        ),
+        // An action of another monad where no `!` runs it.
         (
             "use /std/{Nat, Io, Option}\nlet wrap() -> Option(Nat) => Io/pure(1);\n/std/print(\"\")\n",
-            "no witness\n│  wanted: `/std/ops/Monad/Lift(Io, Option)`\n│  needed to return an `Io` action where this `Option` region's is expected\n",
+            "monad mismatch\n│  action: `Io(Nat)`\n│  expected: `Option(Nat)`\n│  an action of another monad is embedded only where a `!` runs it\n│  write `Monad/lift(action)` to embed it here\n│  which resolves the declared edge, or reports the one to declare\n",
             "│  2 │ let wrap() -> Option(Nat) => Io/pure(1);\n│    │                              ^^^^^^^^^^",
         ),
         // A run between single quotes.

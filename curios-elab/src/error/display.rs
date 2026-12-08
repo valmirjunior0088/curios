@@ -1063,10 +1063,9 @@ impl Displayed<'_> {
                     "expected: {}",
                     Code(expected.spelled(spelling))
                 ));
-                f.stating("an action is embedded through a declared `Lift` witness");
-                f.stating("that needs its monad to be read from its head's declaration");
-                f.stating("write `lift(action)` to embed this one explicitly");
-                f.stating("that resolves the witness, or reports the edge to declare");
+                f.stating("an action of another monad is embedded only where a `!` runs it");
+                f.stating("write `Monad/lift(action)` to embed it here");
+                f.stating("which resolves the declared edge, or reports the one to declare");
             }
             Error::UniverseInconsistency {
                 lower,
@@ -2573,7 +2572,7 @@ impl Displayed<'_> {
                             Some('A' | 'E' | 'I' | 'O' | 'U' | 'a' | 'e' | 'i' | 'o' | 'u') => "an",
                             _ => "a",
                         };
-                        // An action a `!` runs is sequenced in its region, and one the region returns is taken as one of the region's: no `!` was written for the second.
+                        // An action a `!` runs is sequenced in its region, and one a `Monad/lift` written out embeds is no sequencing.
                         match diagnosis.sequenced {
                             true => f.stating(format_args!(
                                 "needed to sequence {article} {} action in this {} region",
@@ -2581,7 +2580,7 @@ impl Displayed<'_> {
                                 Code(&target)
                             )),
                             false => f.stating(format_args!(
-                                "needed to return {article} {} action where this {} region's is expected",
+                                "needed to embed {article} {} action in this {} region",
                                 Code(&source),
                                 Code(&target)
                             )),

@@ -34,10 +34,11 @@ fn ended(source: &str, files: &[(&str, &str)]) -> (u8, Vec<u8>, Vec<u8>) {
 /// A program over a file it reads and prints the length of, closed by a description that may fail.
 const READS_A_FILE: &str = r#"
     use /std/{Nat, Bytes, Io, Try, File, Path, print}
+    use /std/ops/{Monad}
     let main() -> Try(Io, Io/Error, {}) =>
         let _ = print("before|")!;
         let held = File/read_all(Path/of_str("notes.txt"))!;
-        print(Nat/to_str(Bytes/length(held)));
+        Monad/lift(print(Nat/to_str(Bytes/length(held))));
     main()
     "#;
 
@@ -102,9 +103,10 @@ fn the_arms_of_a_match_that_closes_a_program_are_each_executed() {
         let source = fill!(
             r#"
             use /std/{Nat, Str, Io, Try, File, Path, print}
+            use /std/ops/{Monad}
             let read(name: Str) -> Try(Io, Io/Error, {}) =>
                 let _ = File/read_all(Path/of_str(name))!;
-                print("read");
+                Monad/lift(print("read"));
             let choice: Nat = ${choice};
             let named() -> Try(Io, Io/Error, {}) =>
                 let name = Io/pure("notes.txt")!;
@@ -208,13 +210,14 @@ fn a_goal_that_closes_a_program_is_asked_at_io() {
 fn a_program_reads_a_number_and_prints_its_double() {
     const DOUBLES: &str = r#"
         use /std/{Nat, Str, Option, Io, Try, print, Proc}
+        use /std/ops/{Monad}
         use /std/Io/{Reader}
         let main() -> Try(Io, Io/Error, {}) =>
             let input = Reader/new(Proc/stdin)!;
             let line = Reader/line_text(input)!;
             match Option/bind(line, Nat/try_of_str)
-            | some(n) => print(Nat/to_str(n * 2))
-            | none() => print("not a number")
+            | some(n) => Monad/lift(print(Nat/to_str(n * 2)))
+            | none() => Monad/lift(print("not a number"))
             end;
         main()
         "#;

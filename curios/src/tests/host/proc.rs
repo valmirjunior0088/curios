@@ -382,7 +382,7 @@ fn a_piped_output_is_read_through_the_stream_witness() {
     let source = child_program(
         r#"
             let child = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
-            let bytes = Try/bind(/std/Io/Reader/new(Proc/Child/stdout(child)), /std/Io/Reader/rest)!;
+            let bytes = Try/bind(/std/ops/Monad/lift(/std/Io/Reader/new(Proc/Child/stdout(child))), /std/Io/Reader/rest)!;
             let exit = Proc/Child/wait(child)!;
             Try/pure(Str/flatten([text(bytes), "|", Show/show(exit)]))
         "#,

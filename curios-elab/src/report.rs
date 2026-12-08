@@ -574,7 +574,7 @@ fn implicit_at_other_sort(context: &mut Context, this: &Term, that: &Term) -> Op
     ))
 }
 
-/// The specialized report for a mismatch between two monad applications that differ in their head or a context argument: an action of one monad where another is expected. The `!` and tail oracles embed such an action through the declared `Lift` witness when its monad can be read from its head's declaration, so this is the case they could not read — a projection, a computed head — or a position they never look at, and the explicit `lift` spelling is the remedy the report names. `None` for every other mismatch, which keeps the generic report — and for one whose shapes cannot be read, exhaustion included, since the refusal this decorates is already the verdict.
+/// The specialized report for a mismatch between two monad applications that differ in their head or a context argument: an action of one monad where another is expected. A `!` embeds the action it runs through the declared `Lift` witness when its monad can be read from its head's declaration, and nothing else embeds one, so this is an action it could not read — a projection, a computed head — or one no `!` runs, and `Monad/lift(action)` written out is the remedy the report names. `None` for every other mismatch, which keeps the generic report — and for one whose shapes cannot be read, exhaustion included, since the refusal this decorates is already the verdict.
 fn unembedded_action(context: &mut Context, this: &Term, that: &Term) -> Option<Error> {
     let this_whnf = reduce_forced(context, this.clone()).ok()?;
     let that_whnf = reduce_forced(context, that.clone()).ok()?;

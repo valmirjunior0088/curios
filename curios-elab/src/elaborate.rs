@@ -169,13 +169,6 @@ fn elaborate_subterm(
     term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
-    // A checked node declared in another monad than the region's is lifted before it elaborates, as a `!` action is — a region's tail is the second place an embedding is written, and the same declared edge carries it.
-    if let Mode::Check(expected) = &mode
-        && let Some(lifted) = lift_on_check(context, term, &expected.type_)?
-    {
-        return elaborate(context, &lifted, mode);
-    }
-
     // A bare variable whose type leads with a hidden binder waits where its expectation has not decided whether that binder is inserted.
     if let Mode::Check(expected) = &mode
         && waits_as_reference(context, term, &expected.type_)?

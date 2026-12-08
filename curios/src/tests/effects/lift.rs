@@ -1,6 +1,6 @@
-//! The `Lift` edges between monads: an action or tail lifted along a declared edge, a `Try` lifted by its base, and a missing edge or composite reported by the witness it lacks.
+//! The `Lift` edges between monads: an action lifted along a declared edge where a `!` runs it and nowhere else, a `Try` lifted by its base, and a missing edge or composite reported by the witness it lacks.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 // === `/std/Try`: the error channel over a base monad, and its edges. ====
 
@@ -209,9 +209,9 @@ fn an_io_action_lifts_into_a_region_with_a_declared_edge() {
     assert_eq!(run(source), b"ab");
 }
 
-/// A region's tail is the second place an embedding is written: an `Io` action ending a `Job` region is lifted through the same edge a `!` would use, and so is one ending a match arm, which is a region of its own.
+/// A region's tail embeds an action of another monad by the lift written at it, through the same edge a `!` uses, and so does one ending a match arm, which is a region of its own.
 #[test]
-fn an_io_tail_lifts_into_a_region_with_a_declared_edge() {
+fn an_io_tail_is_embedded_by_the_lift_written_at_it() {
     let source = r#"
         use /std/{Bool, Io, print}
         use /std/ops/{Monad}
@@ -233,34 +233,35 @@ fn an_io_tail_lifts_into_a_region_with_a_declared_edge() {
         pub let job(flag: Bool) -> Job({}) =>
             let _ = jpure(())!;
             match flag
-            | true => print("t")
-            | false => print("f")
+            | true => Monad/lift(print("t"))
+            | false => Monad/lift(print("f"))
             end;
         pub let plain: Job({}) =
-            print("p");
+            Monad/lift(print("p"));
         Io/bind(job(true).0, (_) => plain.0)
         "#;
 
     assert_eq!(run(source), b"tp");
 }
 
-/// A format print's result is computed from its format string, which the oracle reads in where it is a literal: the print ends a `Try` region and sequences in one with nothing spelled, as an `Io` action whose result is written out does.
+/// A format print's result is computed from its format string, which the oracle reads in where it is a literal: the print sequences in a `Try` region with nothing spelled, as an `Io` action whose result is written out does.
 #[test]
 fn a_format_print_lifts_into_a_try_region() {
     let source = r#"
         use /std/{Str, Try, Io, Fmt}
         let first() -> Try(Io, Str, {}) =>
             let _ = Fmt/print("a %\n")(1)!;
-            Fmt/print("b %\n")(2);
+            let _ = Fmt/print("b %\n")(2)!;
+            Try/pure(());
         first()
         "#;
 
     assert_eq!(run(source), b"a 1\nb 2\n");
 }
 
-/// A tail with no declared edge reports the missing embedding as a `!` does, rather than a bare type mismatch: both heads are monads, so the report names the edge to declare.
+/// A lift written at a tail with no declared edge reports the missing embedding as a `!` does, and says it embeds the action, which no `!` sequences.
 #[test]
-fn a_tail_with_no_edge_reports_the_lift_witness() {
+fn a_written_lift_with_no_edge_reports_the_lift_witness() {
     let source = r#"
         use /std/{Io}
         use /std/ops/{Monad}
@@ -276,13 +277,14 @@ fn a_tail_with_no_edge_reports_the_lift_witness() {
             bind = jbind,
         }
         pub let job: Job({}) =
-            Io/yield();
+            Monad/lift(Io/yield());
         job.0
         "#;
 
     let error = typecheck(source).expect_err("a missing edge must refuse");
     assert!(
-        error.contains("wanted: `Monad/Lift(Io, Job)`"),
+        error.contains("wanted: `Monad/Lift(Io, Job)`")
+            && error.contains("needed to embed an `Io` action in this `Job` region"),
         "expected the embedding report, got: {error}"
     );
 }
@@ -481,14 +483,46 @@ fn a_missing_edge_between_monads_that_hold_no_failure_offers_no_runner() {
     assert!(!error.contains("hands the action's"), "{error}");
 }
 
-/// An action of another monad a region returns, with no `!` to run it, is lifted as one a `!` runs, and the missing edge says it was returned: in a nominal region as in any other.
+/// An action of another monad where no `!` runs it is no lift, though the edge is declared: at a region's tail, an argument, an annotation and a list element alike, it is refused as a mismatch that names the lift to write.
 #[test]
-fn a_returned_action_of_another_monad_is_said_to_be_returned() {
-    let source = "use /std/{Nat, Io, Option}\npub let wrap() -> Option(Nat) => Io/pure(1);\n()\n";
+fn an_action_of_another_monad_where_no_bang_runs_it_is_refused() {
+    let source = |body: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Io, List}
+            use /std/ops/{Monad}
+            pub struct Job(A: Type): pub Type {
+                Io(A),
+            }
+            satisfy Monad(Job) {
+                pure(a) => Job { Io/pure(a) },
+                bind(job, next) => Job { Io/bind(job.0, (a) => next(a).0) },
+            }
+            satisfy Monad/Lift(Io, Job) {
+                lift(action) => Job { action },
+            }
+            pub let three() -> Io(Nat) =>
+                Io/pure(3);
+            pub let takes(j: Job(Nat)) -> Job(Nat) =>
+                j;
+            ${body}
+            ()
+            "#,
+            body = body,
+        )
+    };
 
-    let error = typecheck(source).expect_err("a missing edge must refuse");
-    assert!(
-        error.contains("needed to return an `Io` action where this `Option` region's is expected"),
-        "{error}"
-    );
+    for body in [
+        "pub let tail() -> Job(Nat) => three();",
+        "pub let argument() -> Job(Nat) => takes(three());",
+        "pub let annotated() -> Job(Nat) => let j: Job(Nat) = three(); j;",
+        "pub let listed() -> List(Job(Nat)) => [three()];",
+    ] {
+        let error = typecheck(&source(body)).expect_err("an action no `!` runs is no lift");
+        assert!(
+            error.contains("monad mismatch")
+                && error.contains("write `Monad/lift(action)` to embed it here"),
+            "{body}: {error}"
+        );
+    }
 }

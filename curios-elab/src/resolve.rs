@@ -381,7 +381,7 @@ fn diagnose_embedding(
     let written = site
         .and_then(|extent| context.embedding_site(extent))
         .cloned();
-    let sequenced = written.as_ref().is_none_or(|site| site.sequenced);
+    let sequenced = written.is_some();
     let written_source = written
         .as_ref()
         .and_then(|site| declared_result(context, &site.action))

@@ -588,7 +588,7 @@ pub let job() -> Job({}) =>
     Monad/pure(());
 ```
 
-`Monad/lift(action)` names the same embedding, its target monad read from the region, and a region's tail is lifted as an action in it is.
+`Monad/lift(action)` names the same embedding, its target monad read from where it stands. A lift is inserted only where `!` is written: an action of another monad anywhere else, a region's tail or an argument, is written `Monad/lift(action)`.
 
 Embeddings never chain: an action of `Io` sequences in a `Sched` region only where `Monad/Lift(Io, Sched)` is declared. Why: [A fallible operation returns `Try`, and `!` lifts along declared edges](design/prelude/a-fallible-operation-returns-try-and-bang-lifts-along-declared-edges.md).
 
@@ -904,10 +904,11 @@ Each tail of the final term closes the program: a tail is reached through a loca
 
 ```crs
 use /std/{Io, Try, File, Path, print}
+use /std/ops/{Monad}
 
 let main() -> Try(Io, Io/Error, {}) =>
     let text = File/read_all_text(Path/of_str("notes.txt"))!;
-    print(text);
+    Monad/lift(print(text));
 
 main()
 ```

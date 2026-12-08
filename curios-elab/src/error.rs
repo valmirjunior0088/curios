@@ -408,7 +408,7 @@ pub struct EmbeddingDiagnosis {
     chain: Vec<(String, Qualifier)>,
     /// Present where the source is the fallible wrapper the registry names and the target is no instance of it: a failure has no edge into a monad that cannot hold one, so the report names the two ways the action is written instead.
     runner: Option<Box<Runner>>,
-    /// Whether the action is one a `!` runs, where the site that asked for the edge is known; `false` for an action the region returns.
+    /// Whether a `!` runs the action, the one site that records what it embeds; `false` for an embedding written out, `Monad/lift(action)`.
     sequenced: bool,
 }
 
@@ -843,7 +843,7 @@ pub enum Error {
         sequenced: Option<Box<Reported>>,
         region: Box<Reported>,
     },
-    /// An action of one monad where another is expected: both sides of a mismatch are monad applications differing in their head or a context argument. The `!` and tail oracles embed an action through the declared `Lift` witness when its monad can be read from its head's declaration; this is the case they could not read, or a position they never look at, and the explicit `lift` spelling is the remedy.
+    /// An action of one monad where another is expected: both sides of a mismatch are monad applications differing in their head or a context argument. A `!` embeds the action it runs through the declared `Lift` witness when its monad can be read from its head's declaration, and nothing else embeds one: this is an action it could not read, or one no `!` runs, and `Monad/lift(action)` written out is the remedy.
     UnembeddedAction {
         action: Box<Reported>,
         expected: Box<Reported>,

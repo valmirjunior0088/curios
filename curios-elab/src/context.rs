@@ -189,8 +189,6 @@ pub struct Context<'s> {
 pub struct EmbeddingSite {
     pub action: Lowered,
     pub region: Option<Term>,
-    /// Whether a `!` runs the action there, or the action is what the region returns: what the report of a missing edge says it was needed for.
-    pub sequenced: bool,
 }
 
 impl<'s> Context<'s> {

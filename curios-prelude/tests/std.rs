@@ -261,6 +261,7 @@ fn every_conformance_case_normalizes_through_the_library_as_the_database_states(
     assert!(cases.len() > 10_000, "only {} cases", cases.len());
     let program = r#"
         use /std/{Str, List, Bool, Spell, Io, Proc, Try, print}
+        use /std/ops/{Monad}
         use /std/Str/{Form}
         use /std/Io/{Reader, Error}
 
@@ -292,7 +293,7 @@ fn every_conformance_case_normalizes_through_the_library_as_the_database_states(
         let execute() -> Try(Io, Error, {}) =>
             let input = Reader/new(Proc/stdin)!;
             let found = otherwise(input, [])!;
-            print(Str/flatten(List/map(found, (case) => Str/concat(case, "\n"))));
+            Monad/lift(print(Str/flatten(List/map(found, (case) => Str/concat(case, "\n")))));
 
         execute()
         "#;

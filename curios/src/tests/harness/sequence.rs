@@ -48,14 +48,15 @@ fn one_try_embedding_serves_io_and_test_bases() {
         run_tests_program(
             r#"
         use /std/{Nat, Str, Io, Try, Test, print}
+        use /std/ops/{Monad}
         let io_error() -> Try(Io, Str, Nat) => Try/raise("io error");
         let test_error() -> Try(Test, Str, Nat) => Try/raise("test error");
         test first =>
             let _ = io_error()!;
-            print("unreached");
+            Monad/lift(print("unreached"));
         test second =>
             let _ = test_error()!;
-            print("unreached");
+            Monad/lift(print("unreached"));
         ()
     "#
         ),

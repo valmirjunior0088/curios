@@ -750,7 +750,7 @@ pub fn elaborate_bang(
     let action = match (region_shape, action_shape) {
         (Some(region_shape), Some(action_shape)) if region_shape.embeds(&action_shape) => {
             let wrapped = lift_wrapped(context, &bang.action, term.extent());
-            note_embedding_site(context, &wrapped, &bang.action, &expected.type_, true);
+            note_embedding_site(context, &wrapped, &bang.action, &expected.type_);
             wrapped
         }
         _ => bang.action.clone(),
@@ -930,13 +930,7 @@ fn lift_wrapped(context: &Context, action: &Lowered, fallback: Option<Extent>) -
 }
 
 /// Record what an auto-lift names as written, for the report on a missing embedding — see [`EmbeddingSite`]. A region that applies no name records no spelling of its own, a nominal region, `Job(A)`, being spelled by its reduced form already, and the site is recorded all the same, for what it ran the action for.
-fn note_embedding_site(
-    context: &mut Context,
-    wrapped: &Lowered,
-    action: &Lowered,
-    region: &Term,
-    sequenced: bool,
-) {
+fn note_embedding_site(context: &mut Context, wrapped: &Lowered, action: &Lowered, region: &Term) {
     let Some(extent) = wrapped.extent() else {
         return;
     };
@@ -945,43 +939,8 @@ fn note_embedding_site(
         EmbeddingSite {
             action: action.clone(),
             region: written_monad(region),
-            sequenced,
         },
     );
-}
-
-/// Auto-lift on a checked tail, the region-end twin of [`elaborate_bang`]'s wrap: a term whose named head is declared in a monad other than the region's, checked where the region's monad is rigid, is wrapped in `lift` before it elaborates, so the declared edge carries it or the missing edge is reported — `Some(wrapped)` to elaborate in the tail's place. It fires only where both heads are registered monads, so a mismatch between two data types stays the ordinary mismatch, and it abstains exactly where the `!` oracle does: a flexible region, an unreadable head, or equal keys. The monad gate is read before the head, since most checked nodes sit under a data type and settle on one table lookup.
-pub fn lift_on_check(
-    context: &mut Context,
-    term: &Lowered,
-    expected: &Term,
-) -> Result<Option<Lowered>, Error> {
-    if !matches!(
-        &**term,
-        Node::Core(Subterm::Var(_) | Subterm::Apply(_))
-            | Node::Transient(Transient::Name(_) | Transient::Method(_))
-    ) {
-        return Ok(None);
-    }
-    let region = reduce_with(context, expected)?;
-    if region_flex(context, &region) {
-        return Ok(None);
-    }
-    let Some(region_shape) = monad_shape(context, &region)? else {
-        return Ok(None);
-    };
-    if !is_monad(context, &region_shape.head) {
-        return Ok(None);
-    }
-    let Some(action_shape) = action_result_shape(context, term)? else {
-        return Ok(None);
-    };
-    if !region_shape.embeds(&action_shape) || !is_monad(context, &action_shape.head) {
-        return Ok(None);
-    }
-    let wrapped = lift_wrapped(context, term, None);
-    note_embedding_site(context, &wrapped, term, expected, false);
-    Ok(Some(wrapped))
 }
 
 /// What identifies a monad for the lift oracle: the rigid head, and the keys of the application's *context* arguments — every argument but the last, which is the slot a right-biased partial application abstracts and so the value slot, free to differ between an action and its region. A context argument that keys on nothing, a binder the action's own telescope will solve above all, is `None` and compatible with anything.
