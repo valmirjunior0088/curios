@@ -26,13 +26,13 @@ pub use matrix::Call;
 use matrix::*;
 
 mod circuit;
-pub use circuit::{Circuit, CircuitCall, CircuitPart, Undescended, undescended};
+pub use circuit::{Circuit, CircuitCall, CircuitParam, CircuitPart, Undescended, undescended};
 
 mod part;
 use part::*;
 pub use part::{
-    FieldPlace, GroupParts, PartShape, Segment, Stored, TOTALITY_PARTS, base_part, call_path,
-    group_parts, handed_member, part_calls, peel, stored_calls,
+    FieldPlace, GroupParts, PartShape, Peeled, Segment, Stored, TOTALITY_PARTS, base_part,
+    call_path, group_parts, handed_member, part_calls, peel, stored_calls,
 };
 
 mod shape;

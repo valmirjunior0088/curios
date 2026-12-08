@@ -13,8 +13,8 @@ use {
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
     curios_analysis::{
-        Circuit, CircuitCall, CircuitPart, DeclaredPart, Erased, MemberLabel, Obtaining,
-        Undescended,
+        Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, Erased, MemberLabel,
+        Obtaining, Undescended,
     },
     curios_common::{Code, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style, series},
     curios_core::{
@@ -563,10 +563,11 @@ fn round_said(circuit: &Circuit) -> String {
         .first()
         .map(|call| call.caller.params.as_slice())
         .unwrap_or_default();
-    let back = (0..circuit.round.columns())
-        .map(|column| {
+    let back = written_columns(circuit.round.columns(), params)
+        .enumerate()
+        .map(|(listed, column)| {
             let graded = graded_against(&circuit.round, column, params);
-            match column {
+            match listed {
                 0 => format!("{} comes back {graded}", param(params, column)),
                 _ => format!("{} {graded}", param(params, column)),
             }
@@ -627,7 +628,7 @@ fn call_said(call: &CircuitCall) -> String {
     let graded = call.matrix.rows() == call.caller.params.len()
         && call.matrix.columns() == call.callee.params.len();
     let handed = graded.then(|| {
-        let handed = (0..call.matrix.columns())
+        let handed = written_columns(call.matrix.columns(), &call.callee.params)
             .map(|column| {
                 format!(
                     "{} {}",
@@ -652,8 +653,13 @@ fn call_said(call: &CircuitCall) -> String {
     }
 }
 
+/// The columns of `columns` a call writes, of a part over `params`: a hidden parameter's is filled where its reader writes nothing, and is left out of what a report lists.
+fn written_columns(columns: usize, params: &[CircuitParam]) -> impl Iterator<Item = usize> + '_ {
+    (0..columns).filter(|column| params.get(*column).is_none_or(|param| !param.hidden))
+}
+
 /// What `matrix` hands its callee's parameter `column`, against the parameters `params` it is graded over: smaller than one, at most one, or of no known size, the strongest it claims and the first parameter among those it claims as much of.
-fn graded_against(matrix: &CallMatrix, column: usize, params: &[Option<String>]) -> String {
+fn graded_against(matrix: &CallMatrix, column: usize, params: &[CircuitParam]) -> String {
     let strongest = matrix.claimed().filter(|(_, at, _)| *at == column).fold(
         None,
         |strongest, (row, _, size)| match strongest {
@@ -669,9 +675,9 @@ fn graded_against(matrix: &CallMatrix, column: usize, params: &[Option<String>])
 }
 
 /// A parameter of a part a circuit names, by its name, or by its place where it was written with none.
-fn param(params: &[Option<String>], index: usize) -> String {
-    match params.get(index) {
-        Some(Some(name)) => format!("`{name}`"),
+fn param(params: &[CircuitParam], index: usize) -> String {
+    match params.get(index).and_then(|param| param.name.as_ref()) {
+        Some(name) => format!("`{name}`"),
         _ => format!("the {} parameter", ordinal(index)),
     }
 }

@@ -5,6 +5,7 @@
 use {
     super::{Closure, Found, Part, Unclosed, close, descending, open_parts, repeating, walk_group},
     crate::Driver,
+    curios_common::Plicity,
     curios_core::{CallMatrix, Extent, RecGroup},
 };
 
@@ -41,13 +42,21 @@ pub struct CircuitCall {
     pub at: Option<Extent>,
 }
 
-/// A part a circuit's call runs or calls: its member, by the name its group binds it at, the path of the field lambda it is in the record the member's leading lambdas answer, empty for those lambdas, and the names of its parameters, the member's and then the field lambda's own.
+/// A part a circuit's call runs or calls: its member, by the name its group binds it at, the path of the field lambda it is in the record the member's leading lambdas answer, empty for those lambdas, and its parameters, the member's and then the field lambda's own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
 pub struct CircuitPart {
     pub member: Option<String>,
     pub path: Vec<usize>,
-    pub params: Vec<Option<String>>,
+    pub params: Vec<CircuitParam>,
+}
+
+/// A parameter of a part a circuit names: the name its binder was written with, where one was, and whether it is hidden, a call filling it where its reader writes nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[curios_archive::archived]
+pub struct CircuitParam {
+    pub name: Option<String>,
+    pub hidden: bool,
 }
 
 /// Why `group` is not known to terminate, through each member `through` names, its calls found again as [`group_totality`](super::group_totality) finds them, or `None` where it descends: one answer for each entry of `through`, from one walk and one closure.
@@ -75,7 +84,11 @@ pub fn undescended<D: Driver>(
             params: part
                 .params
                 .iter()
-                .map(|param| param.hint().map(str::to_string))
+                .zip(&part.marks)
+                .map(|(param, mark)| CircuitParam {
+                    name: param.hint().map(str::to_string),
+                    hidden: *mark != Plicity::Explicit,
+                })
                 .collect(),
         }
     };

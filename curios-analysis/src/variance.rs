@@ -414,7 +414,7 @@ fn climb<D: Driver>(driver: &mut D, climbs: &mut Climbs, group: &RecGroup) -> Cl
         }
     }
     let bodies = (0..group.length())
-        .map(|index| peel(driver, group.member_body(index)).2)
+        .map(|index| peel(driver, group.member_body(index)).body)
         .collect::<Vec<_>>();
     let vectors = Vectors {
         computed: BTreeMap::new(),

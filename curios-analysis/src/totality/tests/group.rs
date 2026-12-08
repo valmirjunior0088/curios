@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::totality::*,
-    curios_common::Qualifier,
+    curios_common::{Plicity, Qualifier},
     curios_core::{
         Applications, Atom, CallMatrix, Free, Global, Intrinsic, Names, PartApplications, Size,
         Subterm, Term,
@@ -71,6 +71,7 @@ fn graded_in(f: Free, n: Free, body: &Term) -> Vec<Call> {
     walk.walk(&Part {
         shape: parts[0].clone(),
         params: params.to_vec(),
+        marks: vec![Plicity::Explicit; params.len()],
         types: Vec::new(),
         runs: vec![body.clone()],
         answers: Vec::new(),
@@ -268,6 +269,7 @@ fn a_body_nested_deeper_than_an_unguarded_recursion_survives_is_walked() {
     walk.walk(&Part {
         shape: parts[0].clone(),
         params: params.to_vec(),
+        marks: vec![Plicity::Explicit; params.len()],
         types: Vec::new(),
         runs: vec![body.clone()],
         answers: Vec::new(),
@@ -478,6 +480,7 @@ fn a_member_named_bare_handed_to_a_definition_held_at_its_field_is_a_call_of_eac
     let Ok(()) = walk.walk(&Part {
         shape: parts[0].clone(),
         params: params.to_vec(),
+        marks: vec![Plicity::Explicit; params.len()],
         types: Vec::new(),
         runs: Vec::new(),
         answers: vec![(callee, vec![Term::free_var(&m)])],
@@ -518,6 +521,7 @@ fn a_lambda_handed_to_a_definition_held_at_a_field_is_walked_as_it_stands() {
         Part {
             shape: shapes[0].clone(),
             params: vec![n, f],
+            marks: vec![Plicity::Explicit; 2],
             types: Vec::new(),
             runs: Vec::new(),
             answers: vec![(callee, vec![lambda.clone()])],
@@ -528,6 +532,7 @@ fn a_lambda_handed_to_a_definition_held_at_a_field_is_walked_as_it_stands() {
         Part {
             shape: shapes[1].clone(),
             params: vec![n, f, k],
+            marks: vec![Plicity::Explicit; 3],
             types: Vec::new(),
             runs: Vec::new(),
             answers: Vec::new(),
@@ -569,6 +574,7 @@ fn applying(count: usize) -> Applications {
             path,
             arity: params.len(),
         },
+        marks: vec![Plicity::Explicit; params.len()],
         params,
         types: Vec::new(),
         runs,

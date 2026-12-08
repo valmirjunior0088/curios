@@ -8,6 +8,7 @@ mod tests;
 use {
     super::{Applied, Call},
     crate::Driver,
+    curios_common::Plicity,
     curios_core::{
         Advance, Applications, Build, CallMatrix, Entry, Extent, Free, Func, Global, Inward,
         PartApplications, RecGroup, Size, Struct, Subterm, Term, Tuple,
@@ -287,6 +288,8 @@ pub(super) fn member_parts(parts: &[PartShape], member: usize) -> impl Iterator<
 pub(super) struct Part {
     pub shape: PartShape,
     pub params: Vec<Free>,
+    /// The mark of each of `params`, as its lambda is written: a held part's own parameters are read as plain, the parts another definition files being shapes alone ([`PartShape`]).
+    pub marks: Vec<Plicity>,
     /// The declared types of the member's leading lambdas' parameters, the first of `params`: a field lambda's own parameters, and a held part's, have none here.
     pub types: Vec<Term>,
     pub runs: Vec<Term>,
@@ -411,8 +414,8 @@ pub(super) fn open_parts<D: Driver>(driver: &mut D, group: &RecGroup) -> Opened 
     for (member, scopes) in group.iter().enumerate() {
         let body = scopes.body.open(&refs);
         lists.push(leading_lambdas(&body));
-        let (params, types, body) = peel(driver, body);
-        opening.member(driver, &members, member, params, types, &body);
+        let peeled = peel(driver, body);
+        opening.member(driver, &members, member, peeled);
     }
     opening.store(driver, &lists);
     let mut opened = opening.opened;
@@ -426,9 +429,9 @@ pub(super) fn open_definition<D: Driver>(
     driver: &mut D,
     body: &Term,
 ) -> Result<Option<Vec<Part>>, D::Error> {
-    let (params, types, body) = peel(driver, body.clone());
+    let peeled = peel(driver, body.clone());
     let mut applicable = false;
-    for type_ in &types {
+    for type_ in &peeled.types {
         if matches!(
             &*driver.force(type_)?,
             Subterm::FuncType(_) | Subterm::StructType(_) | Subterm::TupleType(_)
@@ -441,7 +444,7 @@ pub(super) fn open_definition<D: Driver>(
         return Ok(None);
     }
     let mut opening = Opening::default();
-    opening.member(driver, &[], 0, params, types, &body);
+    opening.member(driver, &[], 0, peeled);
     let parts = opening.opened.parts;
     curios_tracing::sample!(TOTALITY_PARTS, parts.len());
     Ok(Some(parts))
@@ -462,22 +465,42 @@ pub fn group_parts<D: Driver>(driver: &mut D, group: &RecGroup) -> GroupParts {
     }
 }
 
-/// Peel `body`'s leading lambdas, minting one binder per parameter, with each parameter's type over the binders before it: what a member's parameters are, which totality grades its calls against and strict positivity summarizes its unfolding over.
+/// A body's leading lambdas peeled ([`peel`]): a binder minted for each parameter, its mark and its type over the binders before it, and the body under them.
+pub struct Peeled {
+    pub params: Vec<Free>,
+    pub marks: Vec<Plicity>,
+    pub types: Vec<Term>,
+    pub body: Term,
+}
+
+/// Peel `body`'s leading lambdas, minting one binder per parameter, with each parameter's mark and its type over the binders before it: what a member's parameters are, which totality grades its calls against and strict positivity summarizes its unfolding over.
 ///
 /// A member with no lambda — `rec inf : F = F/more(inf)`, or any of `/std/Json/decode`'s nullary parsers — has no parameter, and its self-call therefore contributes a 0×0 matrix. That matrix is idempotent and has no diagonal to descend on, so a nullary self-call is rejected, which is exactly right: nothing about it can get smaller.
-pub fn peel<D: Driver>(driver: &mut D, mut body: Term) -> (Vec<Free>, Vec<Term>, Term) {
+pub fn peel<D: Driver>(driver: &mut D, mut body: Term) -> Peeled {
     let mut params = Vec::new();
+    let mut marks = Vec::new();
     let mut types = Vec::new();
     while let Subterm::Func(Func { telescope, .. }) = &*body {
         let mut cursor = telescope.cursor();
-        while let Some(Entry { domain: type_, .. }) = cursor.entry() {
+        while let Some(Entry {
+            mark,
+            domain: type_,
+            ..
+        }) = cursor.entry()
+        {
+            marks.push(mark);
             types.push(type_);
             params.push(cursor.advance_fresh(|hint| driver.fresh(hint)));
         }
         let inner = cursor.body().expect("a cursor past every entry");
         body = inner;
     }
-    (params, types, body)
+    Peeled {
+        params,
+        marks,
+        types,
+        body,
+    }
 }
 
 /// A field that names a member as it is met, until [`Opening::store`] reads it: the leading lambdas whose record holds it, its path in that record, and the field itself.
@@ -508,16 +531,21 @@ struct Opening {
 }
 
 impl Opening {
-    /// Push member `member`'s parts: its leading lambdas, binding `params`, and the fields of the record `body`, under them, answers, the group's members standing for `members` in it.
+    /// Push member `member`'s parts: its leading lambdas, `peeled`, and the fields of the record their body answers, the group's members standing for `members` in it.
     fn member<D: Driver>(
         &mut self,
         driver: &mut D,
         members: &[Free],
         member: usize,
-        params: Vec<Free>,
-        types: Vec<Term>,
-        body: &Term,
+        peeled: Peeled,
     ) {
+        let Peeled {
+            params,
+            marks,
+            types,
+            body,
+        } = peeled;
+        let body = &body;
         let owner = self.opened.parts.len();
         self.opened.parts.push(Part {
             types,
@@ -527,6 +555,7 @@ impl Opening {
                 arity: params.len(),
             },
             params,
+            marks,
             runs: Vec::new(),
             answers: Vec::new(),
             held: None,
@@ -560,10 +589,12 @@ impl Opening {
             at.push(slot);
             match &**field {
                 Subterm::Func(_) => {
-                    let (own, _, inner) = peel(driver, field.clone());
+                    let own = peel(driver, field.clone());
                     let mut params = self.opened.parts[owner].params.clone();
-                    params.extend(own);
-                    self.push_under(owner, at, params, vec![inner], None);
+                    params.extend(own.params);
+                    let mut marks = self.opened.parts[owner].marks.clone();
+                    marks.extend(own.marks);
+                    self.push_under(owner, at, params, marks, vec![own.body], None);
                 }
                 Subterm::Struct(_) | Subterm::Tuple(_) => {
                     self.record(driver, members, owner, &at, field)
@@ -603,6 +634,8 @@ impl Opening {
             let own = part.arity().saturating_sub(leading);
             let mut params = self.opened.parts[owner].params.clone();
             params.extend((0..own).map(|_| driver.fresh(None)));
+            let mut marks = self.opened.parts[owner].marks.clone();
+            marks.extend(std::iter::repeat_n(Plicity::Explicit, own));
             let held = Held {
                 callee,
                 given: given.clone(),
@@ -613,6 +646,7 @@ impl Opening {
                 owner,
                 [path, part.path()].concat(),
                 params,
+                marks,
                 Vec::new(),
                 Some(held),
             );
@@ -707,8 +741,10 @@ impl Opening {
             let at = [path.as_slice(), under].concat();
             let mut params = self.opened.parts[owner].params.clone();
             params.extend((0..own).map(|_| driver.fresh(None)));
+            let mut marks = self.opened.parts[owner].marks.clone();
+            marks.extend_from_slice(&self.opened.parts[of].marks[named.given.len()..]);
             let part = self.opened.parts.len();
-            self.push_under(owner, at, params, Vec::new(), None);
+            self.push_under(owner, at, params, marks, Vec::new(), None);
             self.opened.parts[part].stored = Some(place);
             members[member].push(part);
             parts.push((part, of));
@@ -725,12 +761,13 @@ impl Opening {
         });
     }
 
-    /// Push a part of part `owner`'s member at `path`, over `params`, its own after the member's.
+    /// Push a part of part `owner`'s member at `path`, over `params` marked `marks`, its own after the member's.
     fn push_under(
         &mut self,
         owner: usize,
         path: Vec<usize>,
         params: Vec<Free>,
+        marks: Vec<Plicity>,
         runs: Vec<Term>,
         held: Option<Held>,
     ) {
@@ -741,6 +778,7 @@ impl Opening {
                 arity: params.len(),
             },
             params,
+            marks,
             types: self.opened.parts[owner].types.clone(),
             runs,
             answers: Vec::new(),

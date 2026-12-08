@@ -29,7 +29,7 @@ mod tests;
 
 use {
     crate::{
-        Data, Driver, Segment, call_path, codomain, forceable, least_fixpoint, opened,
+        Data, Driver, Peeled, Segment, call_path, codomain, forceable, least_fixpoint, opened,
         opened_block, peel, read_by_unfolding,
     },
     curios_common::recurse,
@@ -302,7 +302,7 @@ impl<D: Driver> Holding<'_, '_, D> {
         }
         let members = (0..group.length())
             .map(|member| {
-                let (params, _, body) = peel(self.driver, group.member_body(member));
+                let Peeled { params, body, .. } = peel(self.driver, group.member_body(member));
                 (params, body)
             })
             .collect::<Vec<_>>();
@@ -1227,7 +1227,12 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
         // A member's parameters are its leading lambdas', as totality counts them ([`peel`]); its type is read as an annotation.
         let members = (0..group.length())
             .map(|index| {
-                let (params, domains, body) = peel(self.driver, group.member_body(index));
+                let Peeled {
+                    params,
+                    types: domains,
+                    body,
+                    ..
+                } = peel(self.driver, group.member_body(index));
                 // A refused reduction reads the binder as a value, and is kept for the analysis to report.
                 let type_params = domains
                     .iter()

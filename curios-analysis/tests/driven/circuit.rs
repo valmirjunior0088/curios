@@ -2,7 +2,7 @@
 
 use {
     super::test_support::*,
-    curios_analysis::{Circuit, CircuitCall, CircuitPart, Undescended, undescended},
+    curios_analysis::{Circuit, CircuitCall, CircuitParam, CircuitPart, Undescended, undescended},
     curios_core::{Build, CallMatrix, Free, Intrinsic, RecGroup, Size, Subterm, Term},
 };
 
@@ -42,7 +42,13 @@ fn named(member: &str, params: &[&str]) -> CircuitPart {
     CircuitPart {
         member: Some(member.to_string()),
         path: Vec::new(),
-        params: params.iter().map(|param| Some(param.to_string())).collect(),
+        params: params
+            .iter()
+            .map(|param| CircuitParam {
+                name: Some(param.to_string()),
+                hidden: false,
+            })
+            .collect(),
     }
 }
 
