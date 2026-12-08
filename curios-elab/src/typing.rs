@@ -329,25 +329,46 @@ pub fn expect_as(
     }
 }
 
-/// Whether a *weak-head-reduced* term is stuck on an unsolved metavariable — headed by one, applied from one, eliminated on one, or projected from one.
+/// Whether a *weak-head-reduced* term is stuck on an unsolved metavariable as a form checked against it reads one ([`waits_on_unsolved_metavar`]): a `match` waits on its head alone.
 ///
-/// The four shapes are one fact: reduction cannot proceed until some metavariable is solved, so nothing about the term is decided yet. Conversion already treats each of them as [`Outcome::Blocked`](crate::Outcome) rather than as a mismatch; this is the same reading for the checked-only introduction forms, which otherwise refuse a program one step before the turnaround that would have solved the blocker. `Count(?L)` is the case that motivates the `Match` arm: the payload type of a description-indexed constructor, stuck until the index is known.
+/// Nothing about such a term is decided yet: reduction cannot proceed until some metavariable is solved. Conversion already treats each such shape as [`Outcome::Blocked`](crate::Outcome) rather than as a mismatch; this is the same reading for the checked-only introduction forms, which otherwise refuse a program one step before the turnaround that would have solved the blocker. `Count(?L)` is the case that motivates reading a `match`: the payload type of a description-indexed constructor, stuck until the index is known.
 pub fn stuck_on_metavar(context: &Context, reduced: &Term) -> bool {
-    // A folded recursive call is the fourth shape, and a call of a definition reduction kept is the same one: neither wears its blocker on its head, since `force_rec` hands the call itself back when unfolding cannot choose an arm, so what reduction is waiting for sits in an *argument* — any of the call's ([`Subterm::call_arguments`]), a member's own, one applied past them, or one a field of it is applied to. `Count(?L)` is that term — a description-indexed payload type before its index is known. The argument is read as unfolding reads it, after reduction, which its unreduced shape does not foretell, so one mentioning an unsolved metavariable blocks the call; one that mentions none blocks on nothing a solution could change, and rightly refuses.
-    if reduced.called_member().is_some() || is_call(reduced) {
-        return reduced.call_arguments().into_iter().any(|argument| {
-            argument
-                .metavars()
-                .iter()
-                .any(|id| context.metavar_solution(*id).is_none())
-        });
+    waits_on_unsolved_metavar(context, reduced, MatchWaits::OnItsHead)
+}
+
+/// Where a stuck `match` waits on a metavariable, as the question asked of it reads one.
+#[derive(Clone, Copy)]
+pub enum MatchWaits {
+    /// On its head, which alone a solution unsticks: what a form checked against the `match` waits for, a solution in an arm leaving it stuck where it is.
+    OnItsHead,
+    /// On anything its node mentions: what conversion waits for, a solution in its head folding it, and one in an arm making the arm compare equal.
+    OnItsNode,
+}
+
+/// Whether `term`, already in weak-head normal form, waits on an unsolved metavariable: headed by one; an intrinsic operation still carrying one, never a type former, whose head no solution of an operand changes; a `match`, where `matches` reads it; a folded recursive call, or a call reduction kept, with an argument that mentions one; or an elimination — application, projection — headed by such a shape. A shape that waits on no unsolved metavariable waits on nothing a solution could change.
+pub fn waits_on_unsolved_metavar(context: &Context, term: &Term, matches: MatchWaits) -> bool {
+    let unsolved = |term: &Term| {
+        term.metavars()
+            .iter()
+            .any(|id| context.metavar_solution(*id).is_none())
+    };
+
+    // A folded recursive call, and a call of a definition reduction kept, does not wear its blocker on its head, since `force_rec` hands the call itself back when unfolding cannot choose an arm, so what reduction is waiting for sits in an *argument* — any of the call's ([`Subterm::call_arguments`]), a member's own, one applied past them, or one a field of it is applied to. The argument is read as unfolding reads it, after reduction, which its unreduced shape does not foretell — `measure(?c % 3)` is an application of a lambda — so one mentioning an unsolved metavariable blocks the call.
+    if term.called_member().is_some() || is_call(term) {
+        return term.call_arguments().into_iter().any(unsolved);
     }
 
-    match &**reduced {
+    match &**term {
         Subterm::Metavar(Metavar { id, .. }) => context.metavar_solution(*id).is_none(),
-        Subterm::Match(matched) => stuck_on_metavar(context, &matched.head),
-        Subterm::Proj(proj) => stuck_on_metavar(context, &proj.head),
-        Subterm::Apply(apply) => stuck_on_metavar(context, &apply.head),
+        Subterm::Intrinsic(intrinsic) => {
+            !intrinsic.is_type_former(&context.syntax()) && unsolved(term)
+        }
+        Subterm::Match(matched) => match matches {
+            MatchWaits::OnItsHead => waits_on_unsolved_metavar(context, &matched.head, matches),
+            MatchWaits::OnItsNode => unsolved(term),
+        },
+        Subterm::Proj(proj) => waits_on_unsolved_metavar(context, &proj.head, matches),
+        Subterm::Apply(apply) => waits_on_unsolved_metavar(context, &apply.head, matches),
         _ => false,
     }
 }

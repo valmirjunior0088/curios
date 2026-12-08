@@ -1,7 +1,7 @@
 //! Reading a term for the shapes solving branches on: an abstraction of a subject's occurrences, and the three metavariable tests that decide whether a problem can be attempted at all.
 
 use {
-    crate::{Context, is_call, zonk_solved_term_metas},
+    crate::{Context, MatchWaits, waits_on_unsolved_metavar, zonk_solved_term_metas},
     curios_core::{Apply, Build, Free, Metavar, Subterm, Term, Traverse, Visit},
 };
 
@@ -65,29 +65,9 @@ pub fn pattern_variables(context: &Context, metavar: &Metavar, apply: &Apply) ->
     (!variables.is_empty() && !carried).then_some(variables)
 }
 
-/// `true` iff `term` — already in weak-head normal form, so anything foldable has folded — is stuck on an unsolved metavariable: an intrinsic operation still carrying one, never a type former, whose head no solution of an operand changes, a match whose node mentions one (a metavariable in the scrutinee may fold the match once solved; one in an arm may make the arm compare equal), a folded recursive call with an argument that is so stuck, or an elimination — application, projection — headed by such a shape or by an unsolved metavariable itself. A structural mismatch against such a term is undecided rather than definite, so the drain parks it watching the metavariables instead of failing; a stuck comparison with *no* unsolved metavariable anywhere in these positions keeps its hard mismatch, since nothing could ever wake it.
+/// `true` iff `term` — already in weak-head normal form, so anything foldable has folded — is stuck on an unsolved metavariable as conversion reads one ([`waits_on_unsolved_metavar`]): a `match` waits on anything its node mentions, a metavariable in the scrutinee folding it once solved, and one in an arm making the arm compare equal. A structural mismatch against such a term is undecided rather than definite, so the drain parks it watching the metavariables instead of failing; a stuck comparison with *no* unsolved metavariable anywhere in these positions keeps its hard mismatch, since nothing could ever wake it.
 ///
 /// The metavariable-headed application is the case [`Convert::imitate_flex_apply`](super::Convert::imitate_flex_apply) states the rule for and only covers against a nominal type: `?f(a) ≡ t` against a *value* `t` has no imitation to try, but refuting nothing proves nothing either — a constant solution could still exist, and pinning `a` later may expose an abstraction. A hard mismatch here would make `Eq/cong(?, h)` report "type mismatch" for a hole standing exactly where the function belongs.
 pub fn blocked_on_unsolved_metavar(context: &Context, term: &Term) -> bool {
-    let has_unsolved = |term: &Term| {
-        term.metavars()
-            .iter()
-            .any(|id| context.metavar_solution(*id).is_none())
-    };
-
-    // A folded recursive call, and a call of a definition reduction kept, does not wear its blocker on its head: unfolding hands the call itself back where it cannot choose an arm, so what reduction waits for sits in an argument — any of the call's ([`Subterm::call_arguments`]) — as [`stuck_on_metavar`](crate::stuck_on_metavar) reads it where a form is checked. An argument is read as unfolding reads it, after reduction, which its unreduced shape does not foretell — `measure(?c % 3)` is an application of a lambda — so one that mentions an unsolved metavariable blocks the call.
-    if term.called_member().is_some() || is_call(term) {
-        return term.call_arguments().into_iter().any(has_unsolved);
-    }
-
-    match &**term {
-        Subterm::Metavar(metavar) => context.metavar_solution(metavar.id).is_none(),
-        Subterm::Intrinsic(intrinsic) => {
-            !intrinsic.is_type_former(&context.syntax()) && has_unsolved(term)
-        }
-        Subterm::Match(_) => has_unsolved(term),
-        Subterm::Apply(apply) => blocked_on_unsolved_metavar(context, &apply.head),
-        Subterm::Proj(proj) => blocked_on_unsolved_metavar(context, &proj.head),
-        _ => false,
-    }
+    waits_on_unsolved_metavar(context, term, MatchWaits::OnItsNode)
 }
