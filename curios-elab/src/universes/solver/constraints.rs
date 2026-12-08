@@ -216,7 +216,7 @@ impl ConstraintStore {
         head: LevelHead,
         solution: &Level,
     ) -> Result<(), UniverseError> {
-        profile!("universe::substitute");
+        profile!("universe::substitute_head");
         let positions = self.mentioning(head).collect::<Vec<_>>();
         let arrived = solution
             .atoms()

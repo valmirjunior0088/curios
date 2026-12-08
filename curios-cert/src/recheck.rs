@@ -780,7 +780,7 @@ pub struct CertifiedBaseline<'s> {
 }
 
 /// The span every walk of the certifier opens, a unit's or a program's.
-pub const RECHECK_DEFINITIONS: &str = "recheck_definitions";
+pub const VERDICTS_WITHIN: &str = "verdicts_within";
 
 /// The walk: `module`'s items, then — for a program — the term `entry` closes it with. Over a baseline, the walk visits the items whose terms or registry entries are not the baseline's and the declarations whose filed reads could reach them ([`Changed`]): it judges the first, and of the others adopts each verdict that stands in its turn and judges the rest ([`Filed`]); every other declaration is the baseline's, read where the baseline holds it once the walk has passed it, as a walk that adopted it there would read it.
 fn verdicts_within<'s>(
@@ -790,7 +790,7 @@ fn verdicts_within<'s>(
     globals: &'s Globals<'s>,
     over: Option<CertifiedBaseline<'s>>,
 ) -> Walk {
-    profile!(RECHECK_DEFINITIONS);
+    profile!(VERDICTS_WITHIN);
     // Whether each part the baseline's walk read of a unit that moved is the part in scope now: asked once, a part being read by every declaration that names it.
     let abroad = RefCell::new(HashMap::<(Global, bool), bool>::new());
     let over = over.map(|over| (over, Changed::of(definitions, globals, over, &abroad)));

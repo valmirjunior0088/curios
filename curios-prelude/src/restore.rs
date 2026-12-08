@@ -138,7 +138,7 @@ fn restore_archives() -> [(Record, Unit); 2] {
 ///
 /// Apart from [`with_prelude`], because no unit carries a record: a compilation restores none, and a command that documents restores these and no unit for them. Restored on each call and kept by nothing here, since a process documents once.
 pub fn documentation() -> Vec<Documentation> {
-    profile!("restore_documentation");
+    profile!("restore::documentation");
     curios_archive::from_bytes::<Vec<Documentation>>(DOCUMENTATION_BYTES)
         .unwrap_or_else(|error| panic!("the prelude's documentation failed to restore: {error}"))
 }

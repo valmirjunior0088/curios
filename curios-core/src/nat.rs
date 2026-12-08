@@ -786,7 +786,7 @@ impl Nat {
 
     /// `left` against `right` read over one table of atoms, with what they share taken off both.
     pub(crate) fn cancellation(left: &Term, right: &Term) -> Cancelled<Natural, NatOrigin> {
-        profile!("nat::cancel_common");
+        profile!("nat::cancellation");
         let mut atoms = Atoms::default();
         let left = Self::combination(&mut atoms, left);
         let right = Self::combination(&mut atoms, right);

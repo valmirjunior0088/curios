@@ -295,7 +295,7 @@ pub fn expect_as(
     inferred: &Term,
     expectation: &Expectation,
 ) -> Result<(), Error> {
-    profile!("typing::expect");
+    profile!("typing::expect_as");
     let expected = &expectation.type_;
     let site = expectation.site.as_ref();
     let outcome =
@@ -902,7 +902,7 @@ impl Context<'_> {
 
     /// Retry everything parked to a fixpoint, taking what no term awaited as a term's completion takes its own, then report any survivor as a mismatch at its origin.
     fn drain_store(&mut self) -> Result<(), Error> {
-        profile!("typing::drain_parked");
+        profile!("typing::drain_store");
         let mut taken = BTreeSet::new();
         loop {
             self.retry_parked()?;

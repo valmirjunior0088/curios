@@ -105,7 +105,7 @@ impl ValueFacts {
         bindings: &Rebindings,
         templates: &BTreeMap<FunctionId, ConstructionTemplate>,
     ) -> Self {
-        profile!("reconstruction_facts");
+        profile!("facts::analyze");
         let mut facts = Self {
             facts: BTreeMap::new(),
             sites: BTreeMap::new(),

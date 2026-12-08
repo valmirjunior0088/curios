@@ -1749,7 +1749,7 @@ pub fn asked_classes(certifier: &mut ByValue, atoms: &[Term]) -> Result<Classes,
 
 /// The atoms a stuck fold still has to class, classed among what its operands' classifications kept, as [`asked_classes`] classes a stuck fold's atoms.
 pub fn asked_within(certifier: &mut ByValue, within: &mut Within) -> Result<(), ReduceError> {
-    profile!("convert::asked_classes");
+    profile!("convert::asked_within");
     certifier.plainly(|certifier| {
         within
             .class(|asked| ClassFound::decided(asked, |this, that| held_one(certifier, this, that)))

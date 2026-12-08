@@ -11,7 +11,7 @@ pub use tracing;
 
 /// Time a span: as a function's first statement it times the whole function, and with `=>` it times one expression and gives back its value.
 ///
-/// Write the statement form named after the function, so a report reads as a call profile.
+/// A span is named after what it times, so a report reads as a call profile: a function's own span after the function it opens in, its family's module before it where it has one, `nat::multiply` in `multiply`, whether it opens the body or follows a return taken before the costly part; a span over one step of a function, the `=>` form or a statement opening a block or an arm, after its step; and a span that a reader asks for after the stage or the subject it times, by its owner's constant, which several functions may open so that a reader reads them as one.
 ///
 /// ```text
 /// pub fn check_definition(…) -> Result<(), Error> {
@@ -20,7 +20,7 @@ pub use tracing;
 /// }
 /// ```
 ///
-/// The `=>` form is for the per-step breakdown of a loop, where timing the stepped function would aggregate every call into one row:
+/// The `=>` form is for the per-step breakdown of a loop, where timing the stepped function would aggregate every call into one row, each step named after the function it runs:
 ///
 /// ```text
 /// let changed = profile!("inline_known_calls" => inline_known_calls(module))

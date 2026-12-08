@@ -427,7 +427,7 @@ pub fn link(
     own: &ErasedUnit,
     entry: &ErasedItem,
 ) -> Result<ErasedProgram, Error> {
-    profile!("link_program");
+    profile!("link");
     let reached = reached(
         scope.units(),
         own.items().flat_map(|item| item.forms()).chain([entry]),

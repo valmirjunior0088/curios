@@ -282,7 +282,7 @@ pub fn bound_over_a_loop(context: &Context, reduced: &Term, site: ErasedSite) ->
 ///
 /// Runs as the item is published, where its terms are final and meta-free, so no metavariable can be solved to a partial term after the fact. Everything the item mentions outside itself has finished, a declaration elaborating after what it reads, so its verdict is recorded and is a closure already, and the walk stops there: at a predecessor unit's definition, which is why the standard library is not analyzed again on every compilation, and at an earlier declaration's of this unit alike. Among the members of one group the closure is iterated, since each may mention the others. A name with no verdict is treated as total: every `Global` a published item mentions is defined by a finished declaration or by the item itself, so that case is unreachable rather than an approximation.
 pub fn classify_totality(context: &mut Context, item: &Item) -> Result<(), Error> {
-    profile!("record_totality");
+    profile!("classify_totality");
     let group = match item {
         Item::Let(_) | Item::Nominal(_) => Totality::Total,
         Item::Rec(rec) => group_totality(context, rec.group())?,

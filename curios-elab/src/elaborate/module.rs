@@ -2328,7 +2328,7 @@ pub fn elaborate_and_zonk_program_reporting<'s>(
 }
 
 /// The span the walk every unit and program is elaborated by opens.
-pub const ELABORATE_AND_ZONK_WITH_PRELUDE: &str = "elaborate_and_zonk_with_prelude";
+pub const ELABORATE_AND_ZONK: &str = "elaborate_and_zonk";
 
 /// The walk every unit and program is elaborated by: the items, then the term `tail` closes a program with, finalized together, with what each declaration asked beside them. Over a baseline (`recompile`) the walk visits what the edit could reach, and what it finalizes is the declarations it elaborated and the ones it kept, as one module.
 fn elaborate_and_zonk<'s>(
@@ -2339,7 +2339,7 @@ fn elaborate_and_zonk<'s>(
     minted: &Rc<Minted>,
     tail: Option<Tail<'_>>,
 ) -> Result<FinishedUnit, Error> {
-    profile!(ELABORATE_AND_ZONK_WITH_PRELUDE);
+    profile!(ELABORATE_AND_ZONK);
     grown(|| {
         let whole;
         let (declarations, over) = match &recompile {
@@ -2533,7 +2533,7 @@ impl Recompile<'_> {
             };
         }
 
-        profile!("order_unit_over");
+        profile!("assembled");
         let mut items = Items::from(made);
         items.extend(
             self.baseline

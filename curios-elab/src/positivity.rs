@@ -20,7 +20,7 @@ pub fn decide_polarities(context: &mut Context, published: &Published) -> Result
         return Ok(());
     }
 
-    profile!("check_positivity");
+    profile!("decide_polarities");
     let inducts = published
         .induct_decls
         .iter()

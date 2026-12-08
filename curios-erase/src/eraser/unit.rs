@@ -25,7 +25,7 @@ fn seal_entry(
     body: &curios_core::Term,
     expected: &curios_core::Term,
 ) -> Result<ErasedItem, Error> {
-    profile!("erase_entry");
+    profile!("seal_entry");
     lowering.readings = Readings::default();
     lowering.builder.open_block();
     let outcome = lowering.with_owner("main".to_string(), |lowering| {

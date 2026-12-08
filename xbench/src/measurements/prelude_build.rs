@@ -3,9 +3,9 @@
 use {
     crate::{phase, read_span},
     curios::TALLIES,
-    curios_cert::RECHECK_DEFINITIONS,
+    curios_cert::VERDICTS_WITHIN,
     curios_common::test_support::*,
-    curios_elab::ELABORATE_AND_ZONK_WITH_PRELUDE,
+    curios_elab::ELABORATE_AND_ZONK,
     curios_erase::ERASE_UNIT,
     curios_module::{DOCUMENT, INTO_CORE_UNIT},
     curios_prelude_build::compile,
@@ -15,8 +15,8 @@ use {
 /// The stages the prelude's build passes, each named as the measurement reads it and found by the span its owner opens over it, both roots in one: the lowering, elaboration, the certifier's walk, erasure and the documentation's records.
 const STAGES: [(&str, &str); 5] = [
     ("lower", INTO_CORE_UNIT),
-    ("elaborate", ELABORATE_AND_ZONK_WITH_PRELUDE),
-    ("certify", RECHECK_DEFINITIONS),
+    ("elaborate", ELABORATE_AND_ZONK),
+    ("certify", VERDICTS_WITHIN),
     ("erase", ERASE_UNIT),
     ("document", DOCUMENT),
 ];

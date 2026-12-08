@@ -1591,7 +1591,7 @@ fn asked_classes(context: &mut Context, atoms: &[Term]) -> Result<Classes, Reduc
 
 /// The atoms a stuck fold still has to class, classed among what its operands' classifications kept, each question put to the elaborator's conversion as [`asked_classes`] puts it.
 fn asked_within(context: &mut Context, within: &mut Within) -> Result<(), ReduceError> {
-    profile!("reduce::asked_classes");
+    profile!("reduce::asked_within");
     context.note_question();
     context.plainly(|context| {
         within.class(|asked| {

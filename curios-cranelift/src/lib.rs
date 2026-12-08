@@ -11,7 +11,7 @@ use {
 
 /// AOT-compile `bytes` to the `.cwasm` payload [`MachineCode::deserialize`] reads back: what a bundle carries and a cabinet files.
 pub fn precompile(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    profile!("cranelift_precompile");
+    profile!("precompile");
     shared_engine()
         .precompile_module(bytes)
         .map_err(|error| format!("failed to precompile module: {error}"))

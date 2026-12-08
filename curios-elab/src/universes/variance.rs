@@ -439,7 +439,7 @@ pub fn hold_variances(context: &mut Context, published: &Published) -> Result<()
         return Ok(());
     }
 
-    profile!("check_variance");
+    profile!("hold_variances");
     let inducts = published
         .induct_decls
         .iter()

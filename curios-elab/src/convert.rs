@@ -341,7 +341,7 @@ pub fn problem_outcome(
     extent: Option<Extent>,
     site: Option<&ArgumentSite>,
 ) -> Result<Outcome, ReduceError> {
-    profile!("convert::outcome");
+    profile!("convert::problem_outcome");
     Convert::new(problem, extent, site.cloned()).outcome(context)
 }
 
