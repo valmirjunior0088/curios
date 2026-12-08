@@ -3,13 +3,12 @@ use {
         insert_implicit_argument, insert_witness_argument, method_call, method_type, reference,
     },
     crate::{
-        Context, Error, Mode, SlotPositions, attempt_witness_goal, expect_as, reduce_with,
-        stuck_on_metavar,
+        Context, Error, Mode, SlotPositions, attempt_witness_goal, expect_as, lowered_mention,
+        reduce_with, stuck_on_metavar,
     },
     curios_common::Plicity,
     curios_core::{
-        Build, CalleeId, Entry, Free, Global, Mention, Metavar, MetavarOrigin, MetavarSpine,
-        Subterm, Term,
+        Build, CalleeId, Entry, Free, Global, Metavar, MetavarOrigin, MetavarSpine, Subterm, Term,
     },
     curios_surface::{Lowered, Method, Node, Transient},
 };
@@ -184,18 +183,11 @@ pub fn insert_implicits_on_check(
 
     let ift = ift.clone();
     let func_label = match &**term {
-        Node::Core(Subterm::Var(var)) => match var.as_free() {
-            Some(free) => CalleeId::Function(Mention::Local(*free)),
-            None => CalleeId::Anonymous,
-        },
-        Node::Core(Subterm::Instance(instance)) => {
-            CalleeId::Function(Mention::Declaration(instance.name))
-        }
         Node::Transient(Transient::Method(Method { concept, field })) => CalleeId::Method {
             concept: *concept,
             field: field.clone(),
         },
-        _ => CalleeId::Anonymous,
+        _ => lowered_mention(term).map_or(CalleeId::Anonymous, CalleeId::Function),
     };
 
     // Walk the head's telescope: implicit binders become fresh metavariables (the inserted arguments), witness binders fresh metavariables with resolution goals, explicit binders fresh lambda parameters (the eta variables). `head_args` records all in telescope order so the body re-applies the head fully saturated; `open` threads the dependent substitution so a later binder mentioning an earlier one is instantiated.

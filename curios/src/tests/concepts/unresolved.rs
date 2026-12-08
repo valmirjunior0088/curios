@@ -56,6 +56,27 @@ fn a_missing_witness_names_a_curried_head_by_its_innermost_reference() {
     );
 }
 
+// Which function needs the witness where a declaration is passed as a value: its hidden members are filled where it is checked against the function type it is passed at, and the refusal names the declaration the reader wrote, as it names a local passed so.
+#[test]
+fn a_missing_witness_names_a_declaration_passed_as_a_value() {
+    let source = r#"
+        use /std/{Nat}
+        pub struct Region: Type { size: Nat }
+        pub concept Opened(s: Region): Type { }
+        pub struct At(s: Region, A: Type): Type { value: A }
+        pub let open(@s: Region, use Opened(s), n: Nat) -> At(s, Nat) => At { n };
+        pub let run(f: (Nat) -> At(Region { 0 }, Nat)) -> Nat => f(0).value;
+        let _ = run(open);
+        /std/print("unreachable")
+        "#;
+
+    let report = error(source);
+    assert!(
+        report.contains("needed by `open` for its 1st `use` premise"),
+        "expected the declaration named:\n{report}"
+    );
+}
+
 // Which premise needs it. A `use` parameter is anonymous by design — `let`, `rec` and `satisfy` sugar declare one without a name — so naming the binder reported `_` for every premise a program actually writes. A premise that is about an argument the call writes is named by that argument, and stands at it: what the reader wrote is the argument, and the wanted line says which concept it lacks.
 //
 // The argument is a *labeled* tuple for the reason above: the positional shapes all have a `Show`.

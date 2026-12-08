@@ -450,7 +450,7 @@ pub fn written_monad(type_: &Term) -> Option<Term> {
 }
 
 /// The name `head` is: a binder, or a declaration as it is written or at the instance elaboration chose.
-fn named(head: &Lowered) -> Option<Mention> {
+pub fn lowered_mention(head: &Lowered) -> Option<Mention> {
     match &**head {
         Node::Core(Subterm::Var(var)) => var.as_free().copied().map(Mention::Local),
         Node::Core(Subterm::Instance(Instance { name, .. }))
@@ -465,7 +465,7 @@ fn declared_result(context: &mut Context, action: &Lowered) -> Option<Term> {
     while let Node::Core(Subterm::Apply(apply)) = &**head {
         head = &apply.head;
     }
-    let mut result = match named(head)? {
+    let mut result = match lowered_mention(head)? {
         Mention::Declaration(name) => context.written_assumption(&name)?,
         Mention::Local(local) => context.assumption(&local)?,
     }
