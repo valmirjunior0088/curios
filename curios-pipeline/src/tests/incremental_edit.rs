@@ -427,7 +427,7 @@ pub let unrelated: Nat = 7;
     assert_stored_alike(&unit_of(&pinned), &incremental);
 }
 
-/// A witness declared where none stood reaches the declaration that asked: `boxed` checks a call at `Box(Nat)`, so it asked whether `Box` is a monad's head, to embed the call where it is, and was told no. It is elaborated again once the unit declares `Monad(Box)`, and a declaration that never asked is reused.
+/// A witness declared where none stood reaches the declaration that asked: `boxed` drops a `Box(Nat)` in a region headed by `Box`, so the lint on its `let _` asked whether `Box` is a monad's head, to tell an action it never runs from a value, and was told no. It is elaborated again once the unit declares `Monad(Box)`, and a declaration that never asked is reused.
 #[test]
 fn a_witness_declared_where_none_stood_reaches_the_declaration_that_asked() {
     let base = "use /std/{Nat}
@@ -437,7 +437,9 @@ pub struct Box(A: Type): pub Type { value: A }
 
 pub let make(n: Nat) -> Box(Nat) => Box { value = n };
 
-pub let boxed: Box(Nat) = make(1);
+pub let boxed() -> Box(Nat) =>
+    let _ = make(0);
+    make(1);
 
 pub let unrelated: Nat = 7;
 ";
