@@ -25,6 +25,9 @@ mod matrix;
 pub use matrix::Call;
 use matrix::*;
 
+mod circuit;
+pub use circuit::{Circuit, CircuitCall, CircuitPart, Undescended, undescended};
+
 mod part;
 use part::*;
 pub use part::{
@@ -49,7 +52,7 @@ use {
     crate::{Driver, relevance},
     curios_common::{recurse, strongly_connected},
     curios_core::{
-        Advance, Applications, Arity, Bound, Build, CallMatrix, Carrier, Cases, Field,
+        Advance, Applications, Arity, Bound, Build, CallMatrix, Carrier, Cases, Extent, Field,
         FieldApplications, Foreign, Free, Func, FuncType, Global, InductType, Intrinsic, Many,
         Match, Names, One, PartApplications, Probe, Proj, RecGroup, Scope, Size, Struct,
         StructType, Subterm, Telescope, Term, Totality, Tuple, TupleType, Two, Variant,
@@ -66,26 +69,30 @@ use {
 /// This is the whole of size-change termination as the elaborator applies it: collect one matrix per call site, close them under composition, and demand a decrease on the diagonal of every idempotent result — [`decide`]. A group with no recursive call at all closes to nothing and is accepted, which is how the prelude's call-free `; ih` folds pass — their recursion is the intrinsic eliminator's, already structural by construction.
 pub fn group_totality<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<Totality, D::Error> {
     curios_tracing::profile!("group_totality");
-    let Opened {
-        parts,
-        stored,
-        members,
-        ..
-    } = open_parts(driver, group);
-    let shapes = parts
+    let opened = open_parts(driver, group);
+    Ok(decide(walk_group(driver, &opened)?.calls))
+}
+
+/// Every call of the parts `opened`, found by walking each in turn for the calls it makes, and where each was read.
+fn walk_group<D: Driver>(driver: &mut D, opened: &Opened) -> Result<Found, D::Error> {
+    let shapes = opened
+        .parts
         .iter()
         .map(|part| part.shape.clone())
         .collect::<Vec<_>>();
     let arities = shapes.iter().map(|shape| shape.arity).collect();
-    let named = Names::new(members.iter().copied());
+    let named = Names::new(opened.members.iter().copied());
 
-    let mut calls = Vec::new();
-    for (index, part) in parts.iter().enumerate() {
+    let mut found = Found {
+        calls: Vec::new(),
+        places: Vec::new(),
+    };
+    for (index, part) in opened.parts.iter().enumerate() {
         let mut walk = Walk {
             driver,
-            members: &members,
+            members: &opened.members,
             named: &named,
-            stored: &stored,
+            stored: &opened.stored,
             parts: &shapes,
             arities: &arities,
             caller: index,
@@ -94,13 +101,21 @@ pub fn group_totality<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<Tot
             context: SizeContext::default(),
             walked: HashMap::new(),
             calls: Vec::new(),
+            places: Vec::new(),
             tracked: None,
         };
         walk.walk(part)?;
-        calls.extend(walk.calls);
+        found.calls.extend(walk.calls);
+        found.places.extend(walk.places);
     }
 
-    Ok(decide(calls))
+    Ok(found)
+}
+
+/// A group's calls as its walk found them ([`walk_group`]), each beside where it was read.
+struct Found {
+    calls: Vec<Call>,
+    places: Vec<Option<Extent>>,
 }
 
 /// How many matrices a parameter's applications may close to before the parameter is summarized as used otherwise: the conservative direction, as a closure past its bound is `Unfounded`.
@@ -169,6 +184,7 @@ fn summaries<D: Driver>(
             context: SizeContext::default(),
             walked: HashMap::new(),
             calls: Vec::new(),
+            places: Vec::new(),
             tracked: Some(Tracked::new(arities[index])),
         };
         walk.walk(part)?;
@@ -183,7 +199,7 @@ fn summaries<D: Driver>(
                 .all(|used| !used.escaped.get(position).copied().unwrap_or(false))
         })
         .collect::<Vec<_>>();
-    let closed = close(calls);
+    let closed = close(calls).ok();
 
     // Every member has a part, its leading lambdas, so the members are counted off the parts.
     let count = shapes
@@ -207,8 +223,10 @@ fn summaries<D: Driver>(
                                 }
                                 let handed =
                                     uses[part].handed.get(position).copied().unwrap_or(false);
-                                for call in
-                                    closed.iter().filter(|call| handed && call.caller == part)
+                                for call in closed
+                                    .calls()
+                                    .iter()
+                                    .filter(|call| handed && call.caller == part)
                                 {
                                     for applied in uses[call.callee].at(position, path) {
                                         if let Some(through) = call.matrix.compose(&applied) {
@@ -319,18 +337,24 @@ fn field_application(steps: &[Segment]) -> Option<(Vec<usize>, Vec<Term>)> {
 pub fn decide(calls: Vec<Call>) -> Totality {
     curios_tracing::profile!("decide");
     match close(descending(calls)) {
-        // A call from a part to itself whose matrix is not square was graded over other than the part's parameters, so it claims nothing, as a closure that cannot compose it does.
-        Some(closed) => match closed.iter().all(|call| {
-            call.caller != call.callee
-                || (call.matrix.rows() == call.matrix.columns()
-                    && (!call.matrix.is_idempotent() || call.matrix.descends()))
-        }) {
-            true => Totality::Total,
-            false => Totality::Unfounded,
-        },
-        // The closure outgrew its bound; claim nothing.
-        None => Totality::Unfounded,
+        Ok(closure) if repeating(&closure).next().is_none() => Totality::Total,
+        // The closure outgrew its bound, or two calls did not compose; claim nothing.
+        _ => Totality::Unfounded,
     }
+}
+
+/// The places in `closure`'s calls, in the order it made them, of each call from a part to itself that may repeat forever without descending: an idempotent one with no decrease on its diagonal, and one whose matrix is not square, graded over other than the part's parameters, so that it claims nothing, as a closure that cannot compose it does.
+fn repeating(closure: &Closure) -> impl Iterator<Item = usize> + '_ {
+    closure
+        .calls()
+        .iter()
+        .enumerate()
+        .filter_map(|(index, call)| {
+            let repeats = call.caller == call.callee
+                && (call.matrix.rows() != call.matrix.columns()
+                    || (call.matrix.is_idempotent() && !call.matrix.descends()));
+            repeats.then_some(index)
+        })
 }
 
 /// `calls` with each entry kept only where a descent can pass through it: where the caller's parameter it grades against and the callee's argument it grades lie in one strongly connected component of the graph whose nodes are each part's parameters and whose edges are the entries the calls claim ([`strongly_connected()`]), and that component holds an entry that is `Less`. Every other entry claims nothing.
@@ -404,13 +428,20 @@ struct Walk<'a, D: Driver> {
     /// The `let` values the walk is past, in a later binding of their `let` or in its tail, each walked where its `let` binds it, and how many `let`s bind each. The walk reads a later binding and the tail with each binder standing for its value, so they hold a copy at every use; a copy is the value's calls again, with the same arguments, and what held where the `let` binds it still holds wherever one stands. So the matrix graded at the binding describes every copy, and a copy is passed over. Scoped to the `let`: past it the same term is another position, read under what holds there.
     walked: HashMap<Term, usize>,
     calls: Vec<Call>,
+    /// Where each of `calls` was read, at its place there: the term the walk read it off, where that kept a place.
+    places: Vec<Option<Extent>>,
     /// The record of its part's parameters a walk for [`group_applications`] keeps, and `None` for a walk deciding descent alone, which grades nothing but the group's calls and so spends exactly what the decision does.
     tracked: Option<Tracked>,
 }
 
 impl<D: Driver> Walk<'_, D> {
-    /// Record a call to member `callee` with `arguments`, graded against the caller's parameters under what the enclosing arms established.
-    fn call(&mut self, callee: usize, arguments: &[Term]) -> Result<(), D::Error> {
+    /// Record a call to member `callee` with `arguments`, graded against the caller's parameters under what the enclosing arms established, read at `at`.
+    fn call(
+        &mut self,
+        callee: usize,
+        arguments: &[Term],
+        at: Option<Extent>,
+    ) -> Result<(), D::Error> {
         let call = grade(
             self.driver,
             &self.context,
@@ -421,6 +452,7 @@ impl<D: Driver> Walk<'_, D> {
             arguments,
         )?;
         self.calls.push(call);
+        self.places.push(at);
         Ok(())
     }
 
@@ -686,6 +718,7 @@ impl<D: Driver> Walk<'_, D> {
                 callee,
                 matrix,
             });
+            self.places.push(argument.extent());
         }
         // A parameter the member is handed at its own place, where its arguments fill its leading lambdas, is the member's parameter there, whose applications the summary reaches through the calls above, as it reaches one a call hands on: a witness that hands itself, applied to its own parameters, to a container's publishes how it applies them.
         let (handed, rest): (Vec<_>, Vec<_>) =
@@ -797,8 +830,10 @@ impl<D: Driver> Walk<'_, D> {
             stored.given.len(),
             &stored.given,
         )?;
-        self.calls
-            .extend(stored_calls(self.parts, stored, &graded.matrix));
+        for call in stored_calls(self.parts, stored, &graded.matrix) {
+            self.calls.push(call);
+            self.places.push(stored.at);
+        }
         let (handed, rest): (Vec<_>, Vec<_>) =
             stored.given.iter().enumerate().partition(|(position, argument)| {
                 self.tracked.is_some()
@@ -1187,7 +1222,7 @@ impl<D: Driver> Walk<'_, D> {
             Subterm::Var(_) if self.member(term).is_some() => {
                 let index = self.member(term).expect("a member");
                 for (part, given) in part_calls(self.parts, index, &[]) {
-                    self.call(part, &given)?;
+                    self.call(part, &given, term.extent())?;
                 }
                 Ok(())
             }
@@ -1212,7 +1247,7 @@ impl<D: Driver> Walk<'_, D> {
                     .collect::<Vec<_>>();
                 if let Some(member) = self.member(&spine_head) {
                     for (part, given) in part_calls(self.parts, member, &steps) {
-                        self.call(part, &given)?;
+                        self.call(part, &given, term.extent())?;
                     }
                     // A parameter handed on at its own position, where the callee takes one, is the callee's parameter there, whose applications the summary reaches through this call, whatever the path projects after the callee's own arguments: a field part's parameters open with its member's, so the parameter stands at its own place in the part the path reaches too. One handed past the callee's parameters goes to what the callee answers, or is a field lambda's own argument, which applies it where no summary looks, so it is walked as any other use.
                     let arity = self.arities[base_part(self.parts, member)];
@@ -1292,7 +1327,7 @@ impl<D: Driver> Walk<'_, D> {
                 let (root, steps) = call_path(term);
                 if let Some(member) = self.member(&root) {
                     for (part, given) in part_calls(self.parts, member, &steps) {
-                        self.call(part, &given)?;
+                        self.call(part, &given, term.extent())?;
                     }
                     let arguments = steps
                         .iter()

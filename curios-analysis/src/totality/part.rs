@@ -9,7 +9,7 @@ use {
     super::{Applied, Call},
     crate::Driver,
     curios_core::{
-        Advance, Applications, Build, CallMatrix, Entry, Free, Func, Global, Inward,
+        Advance, Applications, Build, CallMatrix, Entry, Extent, Free, Func, Global, Inward,
         PartApplications, RecGroup, Size, Struct, Subterm, Term, Tuple,
     },
     std::{collections::VecDeque, mem},
@@ -55,6 +55,8 @@ pub struct Stored {
     pub filled: bool,
     /// Each part the field makes, beside the part of the member it is.
     pub parts: Vec<(usize, usize)>,
+    /// Where the field is written, where its term kept a place: the place of every call it makes.
+    pub at: Option<Extent>,
 }
 
 /// One step of a call's path past its root.
@@ -719,6 +721,7 @@ impl Opening {
             given: named.given,
             filled,
             parts,
+            at: field.extent(),
         });
     }
 

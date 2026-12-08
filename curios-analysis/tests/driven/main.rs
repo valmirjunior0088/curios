@@ -8,6 +8,7 @@
 
 mod test_support;
 
+mod circuit;
 mod classification;
 mod forcing;
 mod obtained;

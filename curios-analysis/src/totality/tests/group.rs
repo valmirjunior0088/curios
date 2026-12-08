@@ -65,6 +65,7 @@ fn graded_in(f: Free, n: Free, body: &Term) -> Vec<Call> {
         context: SizeContext::default(),
         walked: HashMap::new(),
         calls: Vec::new(),
+        places: Vec::new(),
         tracked: None,
     };
     walk.walk(&Part {
@@ -135,6 +136,7 @@ fn a_descent_on_either_argument_is_accepted_only_because_arms_refine_the_scrutin
     let closed = close(calls).expect("the closure stays small");
     assert!(
         closed
+            .calls()
             .iter()
             .all(|call| !call.matrix.is_idempotent() || call.matrix.descends())
     );
@@ -176,6 +178,7 @@ fn mutual_recursion_is_caught_only_by_the_closure() {
         close(vec![call(0, 1, forward), call(1, 0, backward)]).expect("the closure stays small");
 
     let cycles = closed
+        .calls()
         .iter()
         .filter(|call| call.caller == call.callee && call.matrix.is_idempotent())
         .collect::<Vec<_>>();
@@ -259,6 +262,7 @@ fn a_body_nested_deeper_than_an_unguarded_recursion_survives_is_walked() {
         context: SizeContext::default(),
         walked: HashMap::new(),
         calls: Vec::new(),
+        places: Vec::new(),
         tracked: None,
     };
     walk.walk(&Part {
@@ -468,6 +472,7 @@ fn a_member_named_bare_handed_to_a_definition_held_at_its_field_is_a_call_of_eac
         context: SizeContext::default(),
         walked: HashMap::new(),
         calls: Vec::new(),
+        places: Vec::new(),
         tracked: None,
     };
     let Ok(()) = walk.walk(&Part {

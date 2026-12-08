@@ -4,7 +4,10 @@
 //!
 //! Nothing here reads a term. What a call argument *is* is [`Shape`](super::Shape)'s question, and grading one against a parameter is `Shape::against`; this module only composes the answers.
 
-use {curios_core::CallMatrix, std::collections::HashSet};
+use {
+    curios_core::CallMatrix,
+    std::collections::{HashMap, HashSet, hash_map},
+};
 
 /// How far a group's transitive closure may outgrow one call for each ordered pair of its members.
 ///
@@ -24,49 +27,110 @@ pub struct Call {
     pub matrix: CallMatrix,
 }
 
-/// Close the call matrices transitively, or `None` if the closure outgrows [`closure_limit`] for the members the calls name, or if two calls that follow each other do not compose: a call graded over other than its caller part's parameters is one no path through the group can be read off, so the closure claims nothing rather than drop it.
+/// A group's calls closed under composition, each beside how the closure first made it.
+#[derive(Debug)]
+pub struct Closure {
+    /// Every call the closure holds, in the order it made them: the calls it was given first, then each product of one more of them than the products before it.
+    calls: Vec<Call>,
+    /// How each call was first made, at its place in `calls`.
+    made: Vec<Made>,
+}
+
+/// How the closure first made a call: given, at a place among the calls given, or the call at `extended` in the closure followed by the call it was given at `by` there.
+#[derive(Debug, Clone, Copy)]
+enum Made {
+    Given(usize),
+    Extended { extended: usize, by: usize },
+}
+
+impl Closure {
+    /// Every call the closure holds, in the order it made them: no product before every product of fewer calls.
+    pub fn calls(&self) -> &[Call] {
+        &self.calls
+    }
+
+    /// The places among the calls given of the calls that the call at `index` in [`Closure::calls`] was first made of, in the order they are made: its own where it was given, and a shortest product's where it was not.
+    pub fn made_of(&self, index: usize) -> Vec<usize> {
+        let given = |at: usize| match self.made[at] {
+            Made::Given(given) => given,
+            Made::Extended { .. } => unreachable!("a call is extended by a call given"),
+        };
+        let mut factors = Vec::new();
+        let mut at = index;
+        while let Made::Extended { extended, by } = self.made[at] {
+            factors.push(given(by));
+            at = extended;
+        }
+        factors.push(given(at));
+        factors.reverse();
+        factors
+    }
+}
+
+/// Why the calls close to nothing a verdict can read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unclosed {
+    /// The closure outgrew [`closure_limit`] for the members the calls name.
+    Outgrown,
+    /// Two calls that follow each other do not compose, the first made of the calls given at `made_of`, in order, and the second given at `by`: one is graded over other than its caller part's parameters.
+    Unmatched { made_of: Vec<usize>, by: usize },
+}
+
+/// Close the call matrices transitively, or say why they close to nothing a verdict can read ([`Unclosed`]): the closure outgrew [`closure_limit`] for the members the calls name, or two calls that follow each other do not compose: a call graded over other than its caller part's parameters is one no path through the group can be read off, so the closure claims nothing rather than drop it.
 ///
 /// The closure is what makes mutual recursion work without the analysis knowing which members were declared together: `/std/Cli/check`'s `problems` calls `beneath` which calls back, and only the composite path is a cycle.
 ///
-/// By generator extension: every product of call matrices is a shorter product followed by its last factor, so extending each discovered element by the *generators* alone reaches the whole closure — `|closure| × |calls|` compositions, not `|closure|²`. The difference matters for a group whose closure dwarfs its calls, as one member handing its parameters on permuted closes to every permutation of them. The set is hashed rather than ordered because its one consumer runs an order-independent `all`.
-pub fn close(calls: Vec<Call>) -> Option<Vec<Call>> {
+/// By generator extension: every product of call matrices is a shorter product followed by its last factor, so extending each discovered element by the *generators* alone reaches the whole closure — `|closure| × |calls|` compositions, not `|closure|²`. The difference matters for a group whose closure dwarfs its calls, as one member handing its parameters on permuted closes to every permutation of them. Breadth first: the calls are extended in the order they were made, so every product of fewer calls is made before any of more, and a call is first made by a shortest product, whose factors a report names ([`Closure::made_of`]). Each call is kept beside how it was first made, outside its equality, so a call made twice is one call.
+pub fn close(calls: Vec<Call>) -> Result<Closure, Unclosed> {
     let members = calls
         .iter()
         .flat_map(|call| [call.caller, call.callee])
         .collect::<HashSet<_>>()
         .len();
     let limit = closure_limit(members);
-    let mut closed: HashSet<Call> = HashSet::new();
-    let mut frontier: Vec<Call> = Vec::new();
-    let mut generators: Vec<Call> = Vec::new();
-    for call in calls {
-        if closed.insert(call.clone()) {
-            frontier.push(call.clone());
-            generators.push(call);
+    let mut held = HashMap::<Call, usize>::new();
+    let mut closure = Closure {
+        calls: Vec::new(),
+        made: Vec::new(),
+    };
+    for (given, call) in calls.into_iter().enumerate() {
+        if let hash_map::Entry::Vacant(slot) = held.entry(call) {
+            closure.calls.push(slot.key().clone());
+            closure.made.push(Made::Given(given));
+            slot.insert(closure.calls.len() - 1);
         }
     }
+    let generators = closure.calls.len();
 
-    while let Some(first) = frontier.pop() {
-        let mut discovered = Vec::new();
-        for second in &generators {
-            if first.callee == second.caller {
-                discovered.push(Call {
-                    caller: first.caller,
-                    callee: second.callee,
-                    matrix: first.matrix.compose(&second.matrix)?,
+    let mut extended = 0;
+    while extended < closure.calls.len() {
+        for by in 0..generators {
+            let (first, second) = (&closure.calls[extended], &closure.calls[by]);
+            if first.callee != second.caller {
+                continue;
+            }
+            let Some(matrix) = first.matrix.compose(&second.matrix) else {
+                return Err(Unclosed::Unmatched {
+                    made_of: closure.made_of(extended),
+                    by: closure.made_of(by)[0],
                 });
-            }
-        }
-
-        for candidate in discovered {
-            if closed.insert(candidate.clone()) {
-                if closed.len() > limit {
-                    return None;
+            };
+            let product = Call {
+                caller: first.caller,
+                callee: second.callee,
+                matrix,
+            };
+            if let hash_map::Entry::Vacant(slot) = held.entry(product) {
+                closure.calls.push(slot.key().clone());
+                closure.made.push(Made::Extended { extended, by });
+                slot.insert(closure.calls.len() - 1);
+                if closure.calls.len() > limit {
+                    return Err(Unclosed::Outgrown);
                 }
-                frontier.push(candidate);
             }
         }
+        extended += 1;
     }
 
-    Some(closed.into_iter().collect())
+    Ok(closure)
 }

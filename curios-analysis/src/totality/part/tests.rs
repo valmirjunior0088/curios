@@ -144,6 +144,7 @@ fn a_stored_member_is_called_where_its_record_is_answered_and_by_each_part_it_ma
         given: vec![var(1, "e")],
         filled: true,
         parts: vec![(3, 2)],
+        at: None,
     };
     let matrix = |rows, columns, same: &[(usize, usize)]| {
         let mut matrix = CallMatrix::unknown(rows, columns);
@@ -199,6 +200,7 @@ fn a_stored_function_calls_each_part_of_its_member_where_it_is_applied() {
         given: vec![var(1, "e")],
         filled: false,
         parts: vec![(3, 1)],
+        at: None,
     };
     let mut given = CallMatrix::unknown(1, 1);
     given.set(0, 0, Size::Less);

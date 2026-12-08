@@ -35,6 +35,61 @@ fn arguments_permuted_without_shrinking_are_erased_before_the_closure() {
         permuting([2, 1, 3, 4, 5, 6, 7]),
     ];
 
-    assert!(close(calls.clone()).is_none());
+    assert_eq!(close(calls.clone()).err(), Some(Unclosed::Outgrown));
     assert_eq!(decide(calls), Totality::Total);
+}
+
+/// The places among the calls given of the calls the first call of `calls`' closure that repeats without descending was made of.
+fn circuit(calls: Vec<Call>) -> Option<Vec<usize>> {
+    let closure = close(calls).ok()?;
+    let repeats = repeating(&closure).next()?;
+    Some(closure.made_of(repeats))
+}
+
+/// A call that hands its parameter on no smaller is a circuit of its own.
+#[test]
+fn a_call_handing_its_parameter_on_is_a_circuit_alone() {
+    assert_eq!(circuit(vec![call(0, 0, matrix(&[&[SAME]]))]), Some(vec![0]));
+}
+
+/// Two members calling each other, each handing the other's parameters on swapped, repeat only through both, so the circuit is both calls, in the order they are made.
+#[test]
+fn a_circuit_through_two_members_is_both_calls_in_order() {
+    let swapped = || matrix(&[&[NONE, SAME], &[SAME, NONE]]);
+    assert_eq!(
+        circuit(vec![call(0, 1, swapped()), call(1, 0, swapped())]),
+        Some(vec![0, 1])
+    );
+}
+
+/// Two calls each smaller in one argument and of no known size in the other repeat as one without descending, though each descends alone: the circuit is both.
+#[test]
+fn calls_each_descending_alone_are_a_circuit_together() {
+    let first = matrix(&[&[LESS, NONE], &[NONE, NONE]]);
+    let second = matrix(&[&[NONE, NONE], &[NONE, LESS]]);
+    assert_eq!(
+        circuit(vec![call(0, 0, first), call(0, 0, second)]),
+        Some(vec![0, 1])
+    );
+}
+
+/// A call that swaps its arguments repeats only once it is taken twice, so its circuit is the call taken twice.
+#[test]
+fn a_permuting_call_is_a_circuit_taken_as_often_as_it_permutes() {
+    let swapped = matrix(&[&[NONE, SAME], &[SAME, NONE]]);
+    assert_eq!(circuit(vec![call(0, 0, swapped)]), Some(vec![0, 0]));
+}
+
+/// A call graded over fewer parameters than the call it follows hands does not compose with it, and the closure names both.
+#[test]
+fn calls_that_do_not_compose_are_named() {
+    let into = call(0, 1, matrix(&[&[LESS]]));
+    let back = call(1, 0, matrix(&[&[LESS], &[LESS]]));
+    assert_eq!(
+        close(vec![into, back]).err(),
+        Some(Unclosed::Unmatched {
+            made_of: vec![0],
+            by: 1
+        })
+    );
 }
