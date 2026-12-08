@@ -37,7 +37,7 @@ Whatever is wrong in the tree and not yet written down, wherever a hunt meets it
 - a check waived, an `#[allow]` or an `#[expect]`, whose reason has lapsed;
 - and what falls short of what the tree states it does.
 
-Shown against its rule, it is a finding; seen and not shown, it is an entry marked uncertain, saying what would settle it, and one met on the way to `False` names the `False` it might reach. It is filed where `.claude/rules/findings.md` says a finding goes.
+Shown against its rule, it is a finding; seen and not shown, it is an entry marked uncertain, saying what would settle it, and one met on the way to `False` names the `False` it might reach, a charter. It is filed where `.claude/rules/findings.md` says a finding goes, a charter in the queue, `documentation/roadmap/soundness/000-charters.md`.
 
 ### Read first
 
@@ -120,7 +120,7 @@ A write **sets** where it decides what work is held to — a new specification, 
 
 ### 1. The charters
 
-An uncertain entry of the findings files that names the `False` it might reach is a charter already cut: its theme is the entry's and its premises what the entry does not know, and an entry that splits its audit, a crate a charter, is as many. These are given out first, each to a new hunter, and a charter is cut only for a hunter left once every one of them has its own.
+The queue is `documentation/roadmap/soundness/000-charters.md`, and a hunt works it: each of its entries is a charter already cut, its theme the entry's and its premises what the entry does not know, and an entry that splits its audit, a crate a charter, is as many. They are given out first, in the file's order, each to a new hunter, and a charter is cut only for a hunter left once every one of them has its own.
 
 Cut the directions into one charter each hunter left, each a theme with its specificities as **The charter** of Part II states one: the charter the directions name goes to the first of them, and the rest take premises this invocation has not given out, near what the directions name or, with none, where you choose. No premise is named by two charters, so a route two hunters meet is a sibling's by charter and not by chance. Where the directions leave a charter open, choose. Say the charters, and why.
 
@@ -140,7 +140,7 @@ Nothing a unit carries is filed on the hunter's word. Show it again by the comma
 
 - **A candidate for `False`** is probed with the main checkout's board, `cargo xboard probe <file>`. One whose probe exits 0 is a ticket filed open, alone, ahead of everything else waiting, as **Recording a proof of `False`** records one, and every hunter whose charter the ticket names is told: its snapshot still holds the commit the fix changes.
 - **A finding** is filed where it follows, or held where it sets, as **Authority** draws the line.
-- **A held bundle** lands its tests in one commit, once they run in the main checkout. A charter cut from an entry drops it in that commit only where its hunter's whole hunt — the charter spent and the report not partial — found no route to `False`; where it found one, the entry stands, restated to name the ticket, for the next run's new hunter.
+- **A held bundle** lands its tests in one commit, once they run in the main checkout. A charter from the queue is dropped from it in that commit only where its hunter's whole hunt — the charter spent and the report not partial — found no route to `False`; where it found one, the entry stands in the queue, restated to name the ticket, for the next run's new hunter.
 
 Or send it back with what it lacks, or answer it as already held, naming what holds it, and write nothing. Each write lands as its cause closes, since no hunter builds; its checks wait for the sweep of step 6. Where a cause needs its extent swept or its probe narrowed, send that to the hunter that found it, by `SendMessage`: it has the context, and it resumes. Otherwise answer a hunter only where a unit of its meets something filed or sent back, or where a ticket filed names its charter: what one hunter hands another is the tree as committed, and nothing else.
 
@@ -170,4 +170,4 @@ Close with any ticket filed, first; then each charter attacked, its theme and th
 
 ### Under `/loop`
 
-On its own, an invocation hunts its count of charters and ends with its report. Under `/loop`, each next invocation takes as many charters, the standing entries first as **1. The charters** gives them out and then premises this loop has not attacked yet, and what one invocation hands the next is the tree as committed: the board, the findings files and the tests. The loop ends when a proof of `False` stays open because its fix sets; when a run cannot go on, on a check it cannot make pass; and once every rule's premises have been attacked in it and no entry that names a `False` stands.
+On its own, an invocation hunts its count of charters and ends with its report. Under `/loop`, each next invocation takes as many charters, the queue's first as **1. The charters** gives them out and then premises this loop has not attacked yet, and what one invocation hands the next is the tree as committed: the board, the queue, the findings files and the tests. The loop ends when a proof of `False` stays open because its fix sets; when a run cannot go on, on a check it cannot make pass; and once every rule's premises have been attacked in it and the queue is empty.
