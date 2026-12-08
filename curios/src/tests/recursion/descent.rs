@@ -304,6 +304,12 @@ fn a_group_owing_descent_names_the_circuit_its_turn_withheld() {
         /std/print("unreachable")
         "#,
     );
+    assert!(
+        pair.contains(
+            "the recursive definitions `Up` and `Down` are type positions\n│  they do not terminate on every input"
+        ),
+        "{pair}"
+    );
     let (_, after) = pair
         .split_once("├─ `Down` calls `Up` here, `k` of no known size; ")
         .unwrap_or_else(|| panic!("no note at `Down`'s call: {pair}"));

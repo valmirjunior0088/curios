@@ -447,13 +447,30 @@ fn readable(type_: &Term) -> bool {
     )
 }
 
-/// What a refusal of an erased position calls the term it refuses: a term met within a definition as the term it is there, a type or a proof in it, and every other site as the declaration's part it names, which a fact on `f` says first.
+/// What a refusal of an erased position calls the term it refuses, and whether that is many.
+struct Subject {
+    said: String,
+    plural: bool,
+}
+
+impl Subject {
+    /// The subject with the verb it takes: `singular` of one, `plural` of many, `it reaches` and `they reach`.
+    fn with(&self, singular: &str, plural: &str) -> String {
+        let verb = match self.plural {
+            true => plural,
+            false => singular,
+        };
+        format!("{} {verb}", self.said)
+    }
+}
+
+/// What a refusal of an erased position calls the term it refuses: a term met within a definition as the term it is there, a type or a proof in it, and every other site as the declaration's part it names, which a fact on `f` says first, a site of more than one member in the plural.
 fn erased_subject(
     f: &mut Said,
     site: &ErasedSite,
     erased: Erased,
     spelling: &Rc<Spelling>,
-) -> String {
+) -> Subject {
     match site {
         ErasedSite::Within {
             definition,
@@ -463,18 +480,37 @@ fn erased_subject(
                 Some(name) => format!("`{}`", spelling.symbol(name)),
                 None => "the entrypoint".to_string(),
             };
-            match settled {
+            let said = match settled {
                 Some(what) => format!("{what} in {place}"),
                 None => format!("a {erased} in {place}"),
+            };
+            Subject {
+                said,
+                plural: false,
             }
         }
-        site => {
-            f.stating(format_args!(
-                "{} is a {erased} position",
-                site.phrase(spelling)
-            ));
-            "it".to_string()
-        }
+        site => match site.members() > 1 {
+            true => {
+                f.stating(format_args!(
+                    "{} are {erased} positions",
+                    site.phrase(spelling)
+                ));
+                Subject {
+                    said: "they".to_string(),
+                    plural: true,
+                }
+            }
+            false => {
+                f.stating(format_args!(
+                    "{} is a {erased} position",
+                    site.phrase(spelling)
+                ));
+                Subject {
+                    said: "it".to_string(),
+                    plural: false,
+                }
+            }
+        },
     }
 }
 
@@ -654,7 +690,24 @@ fn witness_never_called(said: &mut Said) {
     said.stating("its parameters are filled from the goal it is resolved for");
 }
 
+/// The recursive definitions `quoted` name, as a site of them is named: the recursive definition `f`, and the recursive definitions `f` and `g`.
+fn recursive_definitions(quoted: &[String]) -> String {
+    match quoted.len() > 1 {
+        true => format!("the recursive definitions {}", series(quoted, "and")),
+        false => format!("the recursive definition {}", series(quoted, "and")),
+    }
+}
+
 impl ErasedSite {
+    /// How many members this site names: a group's, where it is one, and one otherwise.
+    fn members(&self) -> usize {
+        match self {
+            ErasedSite::Recursive(names) => names.len(),
+            ErasedSite::LocallyRecursive(labels) => labels.len(),
+            _ => 1,
+        }
+    }
+
     /// This site as a refusal's sentence names it, each declaration spelled for the reader.
     pub fn phrase(&self, spelling: &Rc<Spelling>) -> String {
         let quoted = |name: &Global| format!("`{}`", spelling.symbol(name));
@@ -682,17 +735,14 @@ impl ErasedSite {
                 constructor,
             } => format!("the payload of `{}/{constructor}`", spelling.symbol(family)),
             ErasedSite::FieldOf(name) => format!("a field of {}", quoted(name)),
-            ErasedSite::Recursive(names) => format!(
-                "the recursive definition {}",
-                names.iter().map(quoted).collect::<Vec<_>>().join(", ")
-            ),
-            ErasedSite::LocallyRecursive(labels) => format!(
-                "the recursive definition {}",
-                labels
+            ErasedSite::Recursive(names) => {
+                recursive_definitions(&names.iter().map(quoted).collect::<Vec<_>>())
+            }
+            ErasedSite::LocallyRecursive(labels) => recursive_definitions(
+                &labels
                     .iter()
                     .map(|label| format!("`{label}`"))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                    .collect::<Vec<_>>(),
             ),
             ErasedSite::Bound { callee, binder } => {
                 callee.slot("bound", binder.as_deref(), spelling)
@@ -1513,10 +1563,14 @@ impl Displayed<'_> {
                 let subject = erased_subject(f, site, *erased, spelling);
                 match &followed.offender {
                     Some(offender) => f.stating(format_args!(
-                        "{subject} reaches {}, which is not known to terminate",
+                        "{} {}, which is not known to terminate",
+                        subject.with("reaches", "reach"),
                         reached(offender, spelling)
                     )),
-                    None => f.stating(format_args!("{subject} does not terminate on every input")),
+                    None => f.stating(format_args!(
+                        "{} on every input",
+                        subject.with("does not terminate", "do not terminate")
+                    )),
                 }
                 if let Some(divergence) = &followed.divergence {
                     divergence_stated(f, divergence, spelling);
@@ -1537,7 +1591,8 @@ impl Displayed<'_> {
                     Obtaining::Law => "handing it to a law".to_string(),
                 };
                 f.stating(format_args!(
-                    "{subject} obtains a proposition by {how} from what {} stands for, which is no value",
+                    "{} a proposition by {how} from what {} stands for, which is no value",
+                    subject.with("obtains", "obtain"),
                     Code(found.applied.spelled(spelling))
                 ));
                 f.stating("a proof obtains a proposition only from a value, and a function no checker judged may not return where a proof takes apart what it answers");
