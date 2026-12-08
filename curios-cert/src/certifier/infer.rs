@@ -1003,7 +1003,7 @@ pub fn check(certifier: &mut Certifier, term: &Term, expected: &Term) -> Result<
         judged!(
             Hearing::TYPING,
             hearing.number(),
-            hearing.checks(term, expected)
+            hearing.checks(&hearing.term(term), expected)
         )
         .entered()
     });

@@ -101,7 +101,7 @@ pub fn typecheck_entrypoint(
 
     let established = Established::placed(&predecessors.placed());
     let mut context = Context::new(judging.budget, *syntax);
-    context.hear(judging.hearing(syntax));
+    context.hear(judging.spelled_hearing(syntax));
     let (program, obligations) = elaborate_entry(
         &mut context,
         &established,

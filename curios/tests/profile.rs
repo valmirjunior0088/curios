@@ -9,7 +9,7 @@ use {
     curios_erase::{ERASE_ITEM, EVALUATE_ITEM},
     curios_parse::RUN_PARSER,
     curios_profile::{Judged, fold_at},
-    curios_tracing::{HOLDS, MISMATCH, REDUCED},
+    curios_tracing::{BLOCKED, HOLDS, MISMATCH, REDUCED},
     std::{
         fs,
         io::Write,
@@ -347,7 +347,7 @@ fn a_refused_comparison_reads_down_to_the_pair_the_readers_decided_nothing_of() 
 /// A function type held below another apart two tuples deep in its codomain.
 const POSED: &str = "use /std/{Nat, Bool}\n\npub let wrong(g: (x: Nat) -> {Nat, {Nat, Nat}}) -> (Nat) -> {Nat, {Nat, Bool}} => g;\n";
 
-// The elaborator's queue takes a problem up after the step that posed it returned, outside that step's slice: each is read beneath the judgment that posed it all the same, so the refusal reads down its spine through every problem a step posed in its place, to the pair it was reached by.
+// The elaborator's queue takes a problem up after the step that posed it returned, outside that step's slice: each is read beneath the judgment that posed it all the same, so the refused comparison reads down its spine through every problem a step posed in its place, to the pair it was reached by.
 #[test]
 fn a_problem_the_queue_took_up_reads_under_the_problem_that_posed_it() {
     let root = Temporary::new("profile", "posed");
@@ -356,11 +356,19 @@ fn a_problem_the_queue_took_up_reads_under_the_problem_that_posed_it() {
     assert!(!output.status.success(), "{output:?}");
 
     let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
-    let refused = profile
-        .judged
-        .iter()
-        .find(|judged| judged.target.starts_with("curios_elab") && judged.refused())
-        .unwrap_or_else(|| panic!("the elaborator refused nothing in {:#?}", profile.judged));
+    let refused = every(&profile.judged)
+        .into_iter()
+        .find(|judged| {
+            judged.target.starts_with("curios_elab")
+                && judged.rule == Hearing::SUBSUMPTION
+                && judged.refused()
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "the elaborator refused no subsumption in {:#?}",
+                profile.judged
+            )
+        });
     let spine = refused.spine();
     assert_eq!(
         spine
@@ -399,6 +407,82 @@ fn a_problem_the_queue_took_up_reads_under_the_problem_that_posed_it() {
     for pair in spine[..4].windows(2) {
         assert_eq!(pair[1].posed_by, pair[0].judgment, "{spine:#?}");
     }
+}
+
+// The elaborator types each term it is handed, as the certifier does: a term checked at a type reads as whether it has that type, the term written as it was handed, and a term whose type is asked reads with the type it was given. A check refused reads down to the comparison that refused it, and concludes a mismatch however its report is built.
+#[test]
+fn each_term_the_elaborator_types_is_a_judgment() {
+    let root = Temporary::new("profile", "elaborated");
+    let stream = root.join("stream.pftrace");
+    let output = judged(&root, &stream, "/stdin/wrong", POSED);
+    assert!(!output.status.success(), "{output:?}");
+
+    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
+    let typed = every(&profile.judged)
+        .into_iter()
+        .filter(|judged| judged.target.starts_with("curios_elab") && judged.rule == Hearing::TYPING)
+        .collect::<Vec<_>>();
+    let inferred = typed
+        .iter()
+        .find(|judged| judged.question == "/sys/Nat/Nat")
+        .unwrap_or_else(|| panic!("the elaborator inferred no `/sys/Nat/Nat` in {typed:#?}"));
+    assert_eq!(
+        (inferred.outcome.as_deref(), inferred.fields.clone()),
+        (Some(HOLDS), vec![("type".to_string(), "Type".to_string())]),
+        "{inferred:#?}"
+    );
+    let checked = typed
+        .iter()
+        .find(|judged| judged.question == "g : (#NatType) -> {#NatType, {#NatType, #BoolType}}")
+        .unwrap_or_else(|| panic!("the elaborator checked no `g` in {typed:#?}"));
+    assert_eq!(checked.outcome.as_deref(), Some(MISMATCH), "{checked:#?}");
+    assert_eq!(
+        checked
+            .asked
+            .iter()
+            .map(|asked| (asked.rule.as_str(), asked.outcome.as_deref()))
+            .collect::<Vec<_>>(),
+        [(Hearing::SUBSUMPTION, Some(MISMATCH))],
+        "{checked:#?}"
+    );
+}
+
+/// A numeral handed to a function whose parameter's type the numeral's own call gives, after the call that took the function has returned.
+const WAITED: &str = "use /std/{Nat}\n\npub let same(@T: Type, x: T) -> T => x;\n\npub let later() -> Nat => same((y) => y)(5);\n";
+
+// A check whose type is not yet known waits, and is taken up again once its type is: the attempt that waited concludes `blocked`, and the check taken up after that attempt ended is read beneath it.
+#[test]
+fn a_check_taken_up_after_it_waited_reads_beneath_the_attempt_that_waited() {
+    let root = Temporary::new("profile", "waited");
+    let stream = root.join("stream.pftrace");
+    let output = judged(&root, &stream, "/stdin/later", WAITED);
+    assert!(output.status.success(), "{output:?}");
+
+    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
+    let waited = every(&profile.judged)
+        .into_iter()
+        .find(|judged| {
+            judged.target.starts_with("curios_elab")
+                && judged.rule == Hearing::TYPING
+                && judged.outcome.as_deref() == Some(BLOCKED)
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "no check of the elaborator's waited in {:#?}",
+                profile.judged
+            )
+        });
+    assert!(waited.question.starts_with("5 : "), "{waited:#?}");
+    assert!(
+        waited
+            .asked
+            .iter()
+            .any(|asked| asked.rule == Hearing::TYPING
+                && asked.question == waited.question
+                && asked.posed_by == waited.judgment
+                && asked.outcome.as_deref() == Some(HOLDS)),
+        "{waited:#?}"
+    );
 }
 
 // Unification writes each candidate it is offered for a metavariable as a judgment, and the certifier each term it types: a check against a type, and beneath it the type inferred for the term.

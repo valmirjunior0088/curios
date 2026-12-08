@@ -354,7 +354,7 @@ fn context_for<'s>(
     predecessors: Predecessors<'s>,
 ) -> Context<'s> {
     let mut context = Context::new(judging.budget, *syntax);
-    context.hear(judging.hearing(syntax));
+    context.hear(judging.spelled_hearing(syntax));
     context.set_imports(lowered.imports().clone());
     context.set_reader(reader_writes(move || {
         Rc::new(lowered.spellings(&predecessors.text()))
@@ -893,7 +893,7 @@ where
     );
     let established = Established::placed(&predecessors.placed());
     let mut context = Context::new(judging.budget, *syntax);
-    context.hear(judging.hearing(syntax));
+    context.hear(judging.spelled_hearing(syntax));
     let verdict = elaborate_entry(
         &mut context,
         &established,

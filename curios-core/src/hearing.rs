@@ -121,9 +121,9 @@ impl Hearing {
             .join(" ≡ ")
     }
 
-    /// The question whether `term` has `type_`.
-    pub fn checks(&self, term: &Term, type_: &Term) -> String {
-        format!("{} : {}", self.term(term), self.term(type_))
+    /// The question whether a term has `type_`, the term as `written`: a Core term as [`Hearing::term`] writes it, or a lowered one as the elaborator is handed it, in the notation this hearing writes Core in.
+    pub fn checks(&self, written: &str, type_: &Term) -> String {
+        format!("{written} : {}", self.term(type_))
     }
 
     /// The question whether `metavariable` is solved by `candidate`.

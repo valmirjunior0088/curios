@@ -176,10 +176,14 @@ impl<'s> Context<'s> {
         self.repark(work, origin, frames);
     }
 
-    /// Re-park work that is still blocked after a retry, with the frames it held ([`Solutions::park`](super::Solutions::park)), stamping the write.
+    /// Re-park work that is still blocked after a retry, with the frames it held ([`Solutions::park`](super::Solutions::park)), stamping the write: as the judgment in force waits for it ([`Context::waiting`]).
     pub(crate) fn repark(&mut self, work: ParkedWork, origin: Lowered, frames: HeldFrames) {
         self.typing.caches.note_write();
-        self.underway.attempt.solutions.park(work, origin, frames);
+        let waited = self.waiting(&work);
+        self.underway
+            .attempt
+            .solutions
+            .park(work, origin, frames, waited);
     }
 
     /// Whether any metavariable `terms` wait on is unsolved: one they mention, or one the solution of one they mention comes down to, as [`Solutions::unsolved_in`](super::Solutions::unsolved_in) collects them. Each solution is read once, and the reading stops at the first metavariable left open.

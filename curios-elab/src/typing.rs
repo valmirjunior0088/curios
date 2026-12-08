@@ -614,9 +614,11 @@ impl Context<'_> {
         });
         if let Some((_, _, choice)) = lambda {
             taken.insert(choice.placeholder);
-            if self.take_checking(choice.placeholder).is_some() {
-                let checked = self.standing_on(&choice.frames, |context| {
-                    check_as(context, &choice.written, choice.expected.clone())
+            if let Some(parked) = self.take_checking(choice.placeholder) {
+                let checked = self.resuming(parked.waited, |context| {
+                    context.standing_on(&choice.frames, |context| {
+                        check_as(context, &choice.written, choice.expected.clone())
+                    })
                 })?;
                 self.fill_placeholder(choice.placeholder, checked);
             }
@@ -726,16 +728,18 @@ impl Context<'_> {
     /// Check the lambda of `choice`, parked on a bare metavariable, at the type its annotations state, and hold that type to the metavariable: a domain left open stands as a metavariable named after its binder, and the body states the codomain ([`elaborate_func_settle`]). Only an expectation can supply a hidden binder, and this is where none is coming: a function type with hidden binders handed to the lambda afterwards is refused, as it is for a lambda bound with no call around it.
     fn settle(&mut self, func: &Func<Lowered>, choice: &ParkedChoice) -> Result<(), Error> {
         // Out of the store while it is checked, as a literal is while it is shaped.
-        if self.take_checking(choice.placeholder).is_none() {
+        let Some(parked) = self.take_checking(choice.placeholder) else {
             return Ok(());
-        }
-        let (rebuilt, stated) = self.standing_on(&choice.frames, |context| {
-            elaborate_func_settle(context, func, &choice.written)
-        })?;
-        self.fill_placeholder(choice.placeholder, rebuilt);
+        };
+        self.resuming(parked.waited, |context| {
+            // The check that waited, judged as the term's completion settles it, as a retry judges one through `elaborate`.
+            let typing = context.open_typing(&choice.written, Some(&choice.expected.type_));
+            let settled = settled(context, func, choice);
+            if let Some(typing) = typing {
+                context.close_typing(typing, &settled);
+            }
 
-        self.standing_on(&choice.frames, |context| {
-            expect_as(context, &choice.written, &stated, &choice.expected)
+            settled.map(|_| ())
         })
     }
 
@@ -752,52 +756,57 @@ impl Context<'_> {
     ) -> Result<(), Error> {
         let TupleLiteral { fields, names } = literal;
         // Out of the store while it is checked, so a wake its own fields set off cannot run it a second time.
-        if self.take_checking(choice.placeholder).is_none() {
+        let Some(parked) = self.take_checking(choice.placeholder) else {
             return Ok(());
-        }
-        let sort = self
-            .metavar_entry(id)
-            .map(|entry| entry.result().clone())
-            .expect("a metavariable waited on has a birth record");
+        };
+        self.resuming(parked.waited, |context| {
+            let sort = context
+                .metavar_entry(id)
+                .map(|entry| entry.result().clone())
+                .expect("a metavariable waited on has a birth record");
 
-        let (product, parts, checked, declared) = self.standing_on(&choice.frames, |context| {
-            let declared = match &*reduce_with(context, &sort)? {
-                Subterm::Sort(Sort { quality, .. }) => Some(context.universes().quality(*quality)),
-                _ => None,
-            };
-            let mut typed = Vec::with_capacity(fields.len());
-            let mut parts = Vec::with_capacity(fields.len());
-            for position in 0..fields.len() {
-                let part = match declared {
-                    Some(Quality::Prop) => context.universes_mut().fresh_prop_sort(),
-                    _ => context.universes_mut().fresh_sort(),
-                };
-                let (part, hole) = context.fresh_hole(part, choice.written.extent());
-                parts.push(part);
-                // `names` is empty for a tuple written with no label, so the label is read by position.
-                let name = names.get(position).and_then(|name| name.as_deref());
-                typed.push((context.fresh(name), hole));
+            let (product, parts, checked, declared) =
+                context.standing_on(&choice.frames, |context| {
+                    let declared = match &*reduce_with(context, &sort)? {
+                        Subterm::Sort(Sort { quality, .. }) => {
+                            Some(context.universes().quality(*quality))
+                        }
+                        _ => None,
+                    };
+                    let mut typed = Vec::with_capacity(fields.len());
+                    let mut parts = Vec::with_capacity(fields.len());
+                    for position in 0..fields.len() {
+                        let part = match declared {
+                            Some(Quality::Prop) => context.universes_mut().fresh_prop_sort(),
+                            _ => context.universes_mut().fresh_sort(),
+                        };
+                        let (part, hole) = context.fresh_hole(part, choice.written.extent());
+                        parts.push(part);
+                        // `names` is empty for a tuple written with no label, so the label is read by position.
+                        let name = names.get(position).and_then(|name| name.as_deref());
+                        typed.push((context.fresh(name), hole));
+                    }
+                    let product = Term::tuple_type(typed);
+                    let checked = check(context, &choice.written, product.clone())?;
+
+                    Ok::<_, Error>((product, parts, checked, declared))
+                })?;
+            context.fill_placeholder(choice.placeholder, checked);
+
+            for part in parts {
+                context.structure(part)?;
             }
-            let product = Term::tuple_type(typed);
-            let checked = check(context, &choice.written, product.clone())?;
 
-            Ok::<_, Error>((product, parts, checked, declared))
-        })?;
-        self.fill_placeholder(choice.placeholder, checked);
+            context.standing_on(&choice.frames, |context| {
+                expect_as(context, &choice.written, &product, &choice.expected)
+            })?;
+            // Where the metavariable was declared a type, the product is read again once the item has settled its fields ([`Context::hold_shapes`]). Where its sort was left to inference there is nothing declared to hold it to.
+            if declared == Some(Quality::Type) {
+                context.note_shaped(choice.clone());
+            }
 
-        for part in parts {
-            self.structure(part)?;
-        }
-
-        self.standing_on(&choice.frames, |context| {
-            expect_as(context, &choice.written, &product, &choice.expected)
-        })?;
-        // Where the metavariable was declared a type, the product is read again once the item has settled its fields ([`Context::hold_shapes`]). Where its sort was left to inference there is nothing declared to hold it to.
-        if declared == Some(Quality::Type) {
-            self.note_shaped(choice.clone());
-        }
-
-        Ok(())
+            Ok(())
+        })
     }
 
     /// Read the form parked on the bare metavariable `id`, a part of a shape, where it says what it is of itself, with nothing beside it to wait for: a literal takes its shape, and a lambda whose every domain is annotated the type its annotations and body state. Any other form is left parked, a lambda with a domain left open among them, which a literal beside it may give.
@@ -933,6 +942,7 @@ impl Context<'_> {
                         origin: parked_origin,
                         frames,
                         watching,
+                        ..
                     } = parked;
                     if let ParkedWork::Conversion { problem: goal, .. } = &work
                         && let Some(goals) = blocked_on_written_goals(self, &watching, goal)
@@ -1287,16 +1297,34 @@ pub fn locals_outside_spines(term: &Term) -> BTreeSet<Free> {
     state.1
 }
 
+/// The lambda of `choice` checked at the type its annotations state and that type held to its expectation ([`Context::settle`]): the term rebuilt, its placeholder filled with it, and the type stated.
+fn settled(
+    context: &mut Context,
+    func: &Func<Lowered>,
+    choice: &ParkedChoice,
+) -> Result<(Term, Term), Error> {
+    let (rebuilt, stated) = context.standing_on(&choice.frames, |context| {
+        elaborate_func_settle(context, func, &choice.written)
+    })?;
+    context.fill_placeholder(choice.placeholder, rebuilt.clone());
+    context.standing_on(&choice.frames, |context| {
+        expect_as(context, &choice.written, &stated, &choice.expected)
+    })?;
+
+    Ok((rebuilt, stated))
+}
+
 fn retry_one(context: &mut Context, parked: ParkedProblem) -> Result<(), Error> {
     let ParkedProblem {
         work,
         origin,
         frames,
         watching,
+        waited,
     } = parked;
 
     context.retried_under(&watching, |context| {
-        retry_work(context, work, origin, frames)
+        context.resuming(waited, |context| retry_work(context, work, origin, frames))
     })
 }
 

@@ -351,7 +351,11 @@ pub fn problem_outcome(
     site: Option<&ArgumentSite>,
 ) -> Result<Outcome, ReduceError> {
     profile!("convert::problem_outcome");
-    // The outermost judgment of a comparison: every problem posed afresh and every retry of a surrendered one is decided here. Two identical sides are reflexivity, which needs no rule and is no judgment a hearing writes, as the certifier writes none.
+    // The outermost judgment of a comparison: every problem posed afresh and every retry of a surrendered one is decided here. Two identical sides are reflexivity, which needs no rule and is no judgment a hearing writes, as the certifier writes none. A comparison begun directly in work run again continues the judgment that waited for that work.
+    let problem = Problem {
+        posed_by: problem.posed_by.or_else(|| context.continued()),
+        ..problem
+    };
     let judged = context
         .hearing()
         .filter(|_| problem.this != problem.that)
@@ -360,7 +364,11 @@ pub fn problem_outcome(
             (number, judgment(&hearing, number, &problem).entered())
         });
     let handed = judged.as_ref().map(|(number, _)| *number);
+    let enclosing = handed.map(|number| context.enter_judgment(number));
     let outcome = Convert::new(problem, handed, extent, site.cloned()).outcome(context);
+    if let Some(enclosing) = enclosing {
+        context.leave_judgment(enclosing);
+    }
     if let Some((_, judged)) = judged {
         let concluded = match &outcome {
             Ok(Outcome::Converts) => HOLDS,

@@ -74,6 +74,8 @@ mod registries;
 mod budget;
 
 mod hearing;
+pub use hearing::SpelledHearing;
+use hearing::*;
 
 mod reduction;
 

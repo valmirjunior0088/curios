@@ -3,10 +3,8 @@
 //! A judgment — the type of a term, its reduct, whether two terms convert — reads the declarations in scope and the binders it stands under, mints the binders it opens, and spends a budget. That is everything a judgment over finished terms needs, and it is what [`Typing`] holds: the binder supply, the budget, the lexical frames, the program's registries, the memo tables over what was derived from them, the protocol by which reduction asks conversion, and the names the type-directed features emit. Nothing here says that a unit is being elaborated; what does is `Underway`'s, and a context that only reads finished terms holds that half empty.
 
 use {
-    super::{Asking, Caches, Frames, Program, Spend, Traced},
+    super::{Asking, Caches, Docket, Frames, Program, Spend, Traced},
     curios_common::{Entropy, SyntaxRegistry},
-    curios_core::Hearing,
-    std::rc::Rc,
 };
 
 /// The half of a context every judgment reads.
@@ -28,8 +26,8 @@ pub struct Typing<'s> {
     pub traced: Traced,
     // The names the type-directed features synthesize — infix dispatch and row subsumption. Supplied rather than spelled: the elaborator knows *which* declaration it needs, and `curios-prelude` knows what that declaration is called. See `Context::syntax`.
     pub syntax: SyntaxRegistry,
-    // The hearing this context was handed, where a declaration's judgments are asked for, open only while it judges an item declaring that one; see [`Hearing`].
-    pub hearing: Option<Rc<Hearing>>,
+    // The hearing this context was handed, where a declaration's judgments are asked for, open only while it judges an item declaring that one, and where the context stands among the judgments it writes there; see [`Docket`].
+    pub docket: Docket,
 }
 
 impl Typing<'_> {
@@ -44,7 +42,7 @@ impl Typing<'_> {
             asking: Asking::default(),
             traced: Traced::default(),
             syntax,
-            hearing: None,
+            docket: Docket::default(),
         }
     }
 }

@@ -109,26 +109,43 @@ impl Expectation {
 pub fn elaborate(context: &mut Context, term: &Lowered, mode: Mode) -> Result<(Term, Term), Error> {
     // Guarded by [`recurse`]: a child position is elaborated by descending into it, so the cycle `elaborate → elaborate_apply → check → elaborate` costs native frames per link of a right-nested argument spine. Nothing in the corpus produces a deep one — a string literal's proof is constant-size — but depth is a function of the input rather than of anything anyone wrote, and this is what makes that affordable rather than fatal.
     recurse(|| {
-        // Route through the elaboration cache: ground, local-free subterms — which the lowerer emits as `Rc`-shared DAGs — elaborate once per distinct node instead of once per occurrence. Placing stays outside it, since extents are excluded from `Term` equality: occurrences differing only in extent share one un-stamped entry and restamp per occurrence.
+        // The judgment whether the term has the type it is checked at, or what type it has: written where the hearing is in force, a cached answer included, since the question was asked.
         let expected = mode.expected();
-        let result = context.get_or_init_elaborated(term, expected.as_ref(), |context| {
-            elaborate_subterm(context, term, mode)
-        });
+        let typing = context.open_typing(term, expected.as_ref());
+        let elaborated = elaborated(context, term, mode, expected);
+        if let Some(typing) = typing {
+            context.close_typing(typing, &elaborated);
+        }
 
-        // `Error::at` is first-wins, so stamping as the recursion unwinds reports the deepest node that failed.
-        let (rebuilt, type_) =
-            result.map_err(|error| error.at_opt(term.extent()).in_scope(context.reader_scope()))?;
-
-        let rebuilt = match term.extent() {
-            Some(extent) => rebuilt.with_extent(extent),
-            None => rebuilt,
-        };
-
-        // Proof totality's seed. Every settled node passes here with the type it settled at, which a walk over the finished term could only re-derive. Taken after the restamp so the recorded term is the one that reaches the module, outside the cache so a hit records too, and independent of `Mode` because `type_` is the term's type whether it was checked or inferred.
-        context.record_checked(&rebuilt, &type_);
-
-        Ok((rebuilt, type_))
+        elaborated
     })
+}
+
+/// [`elaborate`], judged.
+fn elaborated(
+    context: &mut Context,
+    term: &Lowered,
+    mode: Mode,
+    expected: Option<Term>,
+) -> Result<(Term, Term), Error> {
+    // Route through the elaboration cache: ground, local-free subterms — which the lowerer emits as `Rc`-shared DAGs — elaborate once per distinct node instead of once per occurrence. Placing stays outside it, since extents are excluded from `Term` equality: occurrences differing only in extent share one un-stamped entry and restamp per occurrence.
+    let result = context.get_or_init_elaborated(term, expected.as_ref(), |context| {
+        elaborate_subterm(context, term, mode)
+    });
+
+    // `Error::at` is first-wins, so stamping as the recursion unwinds reports the deepest node that failed.
+    let (rebuilt, type_) =
+        result.map_err(|error| error.at_opt(term.extent()).in_scope(context.reader_scope()))?;
+
+    let rebuilt = match term.extent() {
+        Some(extent) => rebuilt.with_extent(extent),
+        None => rebuilt,
+    };
+
+    // Proof totality's seed. Every settled node passes here with the type it settled at, which a walk over the finished term could only re-derive. Taken after the restamp so the recorded term is the one that reaches the module, outside the cache so a hit records too, and independent of `Mode` because `type_` is the term's type whether it was checked or inferred.
+    context.record_checked(&rebuilt, &type_);
+
+    Ok((rebuilt, type_))
 }
 
 /// A term stated at a type: the type is elaborated as one, the term is checked against it, and the term is what is left — the node itself never reaches a later stage. Where a type is expected of the whole, the stated one is measured against it first, so the term is checked at a type that already carries what the position knows.

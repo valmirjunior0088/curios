@@ -3,7 +3,7 @@
 use {
     curios_common::SyntaxRegistry,
     curios_core::{Global, Hearing},
-    curios_elab::DEFAULT_BUDGET,
+    curios_elab::{DEFAULT_BUDGET, SpelledHearing},
     curios_surface::Spelling,
     std::{
         rc::Rc,
@@ -24,15 +24,24 @@ pub struct Judging {
 }
 
 impl Judging {
-    /// The hearing each checker is handed, where a declaration's judgments are asked for: its questions written in Curios/Core, as `syntax` spells it.
+    /// The hearing the certifier is handed, where a declaration's judgments are asked for: its questions written in Curios/Core, as `syntax` spells it.
     pub fn hearing(&self, syntax: &SyntaxRegistry) -> Option<Rc<Hearing>> {
+        self.spelled_hearing(syntax).map(|spelled| spelled.hearing)
+    }
+
+    /// The hearing the elaborator is handed: [`Judging::hearing`], beside the spelling its notation is, which writes the lowered terms the elaborator is handed as the hearing writes Core.
+    pub fn spelled_hearing(&self, syntax: &SyntaxRegistry) -> Option<SpelledHearing> {
         self.judgments.as_ref().map(|judgments| {
-            Rc::new(Hearing::new(
-                judgments.asked,
-                Rc::new(Spelling::core_text(syntax)),
-                Arc::clone(&judgments.heard),
-                Arc::clone(&judgments.numbered),
-            ))
+            let spelling = Rc::new(Spelling::core_text(syntax));
+            SpelledHearing {
+                hearing: Rc::new(Hearing::new(
+                    judgments.asked,
+                    spelling.clone(),
+                    Arc::clone(&judgments.heard),
+                    Arc::clone(&judgments.numbered),
+                )),
+                spelling,
+            }
         })
     }
 }

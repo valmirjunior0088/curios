@@ -39,7 +39,7 @@ use context::*;
 pub use context::{
     Answered, ArchivedAnswered, ArchivedQuestion, AwaitId, Context, DEFAULT_BUDGET, HeldFrames,
     LINT_ALLOWANCE, LoneArm, Observed, Question, ReaderWrites, SITES_CLASSIFY, SITES_COLUMN,
-    WalkListener, Walked,
+    SpelledHearing, WalkListener, Walked,
 };
 
 mod convert;

@@ -1,37 +1,189 @@
-//! The context's door to the hearing it was handed: the one declaration whose judgments are written, open only while an item declaring it is judged ([`Hearing`]).
+//! The context's door to the hearing it was handed: the one declaration whose judgments are written, open only while an item declaring it is judged ([`Hearing`]), and where the context stands among the judgments it writes there.
+//!
+//! **A judgment that waits is resumed beneath itself.** Work parked to wait — a check whose expected type is not yet known, a bound whose statement is not — names the judgment in force as it parked, which concludes `blocked` where such work waits in the store still as it closes; whatever runs that work again puts that judgment back in force, and each judgment begun directly inside it names that one as the one it continues ([`POSED_BY`]). A comparison names the attempt that waited on its own problem ([`Problem`](crate::Problem)), and witness resolution writes no judgment.
 
 use {
-    crate::Context,
-    curios_core::{Global, Hearing},
-    std::rc::Rc,
+    crate::{Context, Error, ParkedWork},
+    curios_core::{Exhaustion, Global, Hearing, Term},
+    curios_surface::{Lowered, Spellable, Spelling},
+    curios_tracing::{
+        BLOCKED, FAILED, HOLDS, MISMATCH, OUTCOME, POSED_BY, judged,
+        tracing::{field::Empty, span::EnteredSpan},
+    },
+    std::{fmt, rc::Rc},
 };
 
+/// A hearing as the elaborator is handed it: what both checkers write through, beside the spelling its notation is, which writes a lowered term as the hearing writes Core.
+#[derive(Clone)]
+pub struct SpelledHearing {
+    pub hearing: Rc<Hearing>,
+    pub spelling: Rc<Spelling>,
+}
+
+// The spelling is the hearing's notation again, which the hearing's own `Debug` leaves out.
+impl fmt::Debug for SpelledHearing {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("SpelledHearing")
+            .field("hearing", &self.hearing)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What the context writes a declaration's judgments through, and the judgments it has in hand there: the one in force, and the one resumed.
+#[derive(Debug, Default)]
+pub struct Docket {
+    /// The hearing handed, where a declaration's judgments are asked for.
+    heard: Option<SpelledHearing>,
+    /// The number of the innermost judgment the context is making, which work parked inside it names as the one that waited.
+    judgment: Option<u64>,
+    /// The judgment the work run again continues, which each judgment it writes directly names ([`Context::continued`]).
+    resumed: Option<u64>,
+}
+
+/// A typing judgment the context opened ([`Context::open_typing`]), closed by [`Context::close_typing`].
+pub struct OpenTyping {
+    hearing: Rc<Hearing>,
+    number: u64,
+    /// Whether the judgment asks what type the term has, which it answers in a field.
+    inferring: bool,
+    enclosing: Option<u64>,
+    span: EnteredSpan,
+}
+
 impl Context<'_> {
-    /// Hand this context `hearing`, open while it judges an item declaring the declaration asked.
-    pub fn hear(&mut self, hearing: Option<Rc<Hearing>>) {
-        self.typing.hearing = hearing;
+    /// Hand this context `heard`, open while it judges an item declaring the declaration asked.
+    pub fn hear(&mut self, heard: Option<SpelledHearing>) {
+        self.typing.docket.heard = heard;
     }
 
     /// Open the hearing while the item judged next declares `declared`, where one of them is the declaration asked ([`Hearing::open`]).
     pub(crate) fn open_hearing(&self, declared: &[Global]) {
-        if let Some(hearing) = &self.typing.hearing {
-            hearing.open(declared);
+        if let Some(heard) = &self.typing.docket.heard {
+            heard.hearing.open(declared);
         }
     }
 
-    /// Close the hearing: what follows the item judged is no judgment of it.
-    pub(crate) fn close_hearing(&self) {
-        if let Some(hearing) = &self.typing.hearing {
-            hearing.close();
+    /// Close the hearing: what follows the item judged is no judgment of it, and no judgment of it is in force or resumed.
+    pub(crate) fn close_hearing(&mut self) {
+        if let Some(heard) = &self.typing.docket.heard {
+            heard.hearing.close();
         }
+        self.typing.docket.judgment = None;
+        self.typing.docket.resumed = None;
     }
 
     /// The hearing a judgment is written through, while this context judges an item declaring the declaration asked, and none anywhere else: what its reduction answers ([`Reducer::hearing`](curios_core::Reducer::hearing)).
     pub(crate) fn hearing_in_force(&self) -> Option<Rc<Hearing>> {
+        self.heard_in_force().map(|heard| Rc::clone(&heard.hearing))
+    }
+
+    /// [`Context::hearing_in_force`], beside the spelling a lowered term is written in.
+    fn heard_in_force(&self) -> Option<&SpelledHearing> {
         self.typing
-            .hearing
+            .docket
+            .heard
             .as_ref()
-            .filter(|hearing| hearing.is_open())
-            .cloned()
+            .filter(|heard| heard.hearing.is_open())
+    }
+
+    /// Open the judgment whether `term` has `expected`, or, with none, what type it has, where the hearing is in force: it is the judgment in force until [`Context::close_typing`] closes it.
+    pub(crate) fn open_typing(
+        &mut self,
+        term: &Lowered,
+        expected: Option<&Term>,
+    ) -> Option<OpenTyping> {
+        let heard = self.heard_in_force()?;
+        let hearing = Rc::clone(&heard.hearing);
+        let written = term.spelled(&heard.spelling).to_string();
+        let question = match expected {
+            Some(expected) => hearing.checks(&written, expected),
+            None => written,
+        };
+        let number = hearing.number();
+        let span = judged!(
+            Hearing::TYPING,
+            number,
+            question,
+            { POSED_BY } = self.continued(),
+            "type" = Empty
+        )
+        .entered();
+        let enclosing = self.enter_judgment(number);
+
+        Some(OpenTyping {
+            hearing,
+            number,
+            inferring: expected.is_none(),
+            enclosing,
+            span,
+        })
+    }
+
+    /// Close `typing` on what it concluded: the refusal `typed` holds, or `blocked` where work parked inside it waits still, and the type inferred where that was asked.
+    pub(crate) fn close_typing(&mut self, typing: OpenTyping, typed: &Result<(Term, Term), Error>) {
+        let OpenTyping {
+            hearing,
+            number,
+            inferring,
+            enclosing,
+            span,
+        } = typing;
+        self.leave_judgment(enclosing);
+        if let (true, Ok((_, type_))) = (inferring, typed) {
+            span.record("type", &*hearing.term(type_));
+        }
+        let outcome = match typed {
+            Ok(_) if self.underway.attempt.solutions.waits_inside(number) => BLOCKED,
+            Ok(_) => HOLDS,
+            // A spent budget is no verdict on the term; every other refusal, a report built only where it is shown included, is the term refused at the type.
+            Err(error) if error.refusal().is_some() => FAILED,
+            Err(_) => MISMATCH,
+        };
+        span.record(OUTCOME, outcome);
+    }
+
+    /// The judgment `work` waits as, parked now: the judgment in force, for a check or a bound whose retry writes a judgment beneath it; none for a comparison, whose problem names the attempt that waited, or a witness goal, whose resolution writes none.
+    pub(crate) fn waiting(&self, work: &ParkedWork) -> Option<u64> {
+        match work {
+            ParkedWork::Checking { .. } | ParkedWork::Discharge { .. } => {
+                self.typing.docket.judgment
+            }
+            ParkedWork::Conversion { .. } | ParkedWork::Witness { .. } => None,
+        }
+    }
+
+    /// Make judgment `number` the one in force, answering the one it was begun inside, which [`Context::leave_judgment`] puts back.
+    pub(crate) fn enter_judgment(&mut self, number: u64) -> Option<u64> {
+        self.typing.docket.judgment.replace(number)
+    }
+
+    /// Put `enclosing` back in force, as the judgment begun inside it ends.
+    pub(crate) fn leave_judgment(&mut self, enclosing: Option<u64>) {
+        self.typing.docket.judgment = enclosing;
+    }
+
+    /// The judgment one begun now continues, where it is begun directly inside work run again: the judgment that waited for that work, still the one in force.
+    pub(crate) fn continued(&self) -> Option<u64> {
+        let docket = &self.typing.docket;
+        docket.resumed.filter(|_| docket.judgment == docket.resumed)
+    }
+
+    /// Run `work` again, parked work that waited as `waited`, taken out of the store: that judgment back in force while it runs, so work that waits again is parked inside it again ([`Context::waiting`]), and named by each judgment begun directly inside it as the one it continues ([`Context::continued`]).
+    pub(crate) fn resuming<T>(
+        &mut self,
+        waited: Option<u64>,
+        work: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let (enclosing, continuing) = (self.typing.docket.judgment, self.typing.docket.resumed);
+        if waited.is_some() {
+            self.typing.docket.judgment = waited;
+            self.typing.docket.resumed = waited;
+        }
+        let resumed = work(self);
+        self.typing.docket.judgment = enclosing;
+        self.typing.docket.resumed = continuing;
+
+        resumed
     }
 }
