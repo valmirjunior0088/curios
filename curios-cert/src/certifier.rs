@@ -707,6 +707,15 @@ fn concluded(decided: &Result<bool, Error>) -> &'static str {
     }
 }
 
+/// What a typing the certifier decided concludes, in the words a hearing writes it in: a term apart from the type it is checked against is a mismatch, and any other refusal a judgment stopped short of a verdict.
+fn typed<T>(typing: &Result<T, Error>) -> &'static str {
+    match typing {
+        Ok(_) => HOLDS,
+        Err(Error::Mismatch { .. }) => MISMATCH,
+        Err(_) => FAILED,
+    }
+}
+
 /// Where [`Certifier::open_bracket`] found the scope and the call recorder standing, for [`Certifier::close_bracket`] to retract them to.
 struct Bracket {
     scope: Mark,

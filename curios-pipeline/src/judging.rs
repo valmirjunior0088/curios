@@ -9,7 +9,7 @@ use {
         rc::Rc,
         sync::{
             Arc,
-            atomic::{AtomicBool, Ordering},
+            atomic::{AtomicBool, AtomicU64, Ordering},
         },
     },
 };
@@ -31,6 +31,7 @@ impl Judging {
                 judgments.asked,
                 Rc::new(Spelling::core_text(syntax)),
                 Arc::clone(&judgments.heard),
+                Arc::clone(&judgments.numbered),
             ))
         })
     }
@@ -50,11 +51,12 @@ impl Default for Judging {
 ///
 /// **Judged again, whatever a cache holds of it.** A declaration taken from a cache is judged by no checker, so a fold asked for one reads no cache at all ([`Fold::new`](crate::Fold::new)): which unit declares it is known only once the unit is read, and a unit read whole is judged whole.
 ///
-/// **A clone marks the one flag**, so the value handed down to every compilation of a run answers, once the run is over, whether any of them judged the declaration.
+/// **A clone marks the one flag and counts on the one count**, so the value handed down to every compilation of a run answers, once the run is over, whether any of them judged the declaration, and each judgment any of them writes is numbered once in the run.
 #[derive(Debug, Clone)]
 pub struct Judgments {
     asked: Global,
     heard: Arc<AtomicBool>,
+    numbered: Arc<AtomicU64>,
 }
 
 impl Judgments {
@@ -63,6 +65,7 @@ impl Judgments {
         Self {
             asked,
             heard: Arc::default(),
+            numbered: Arc::default(),
         }
     }
 

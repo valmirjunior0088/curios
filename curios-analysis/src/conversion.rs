@@ -162,6 +162,7 @@ fn chain(
     let judged = driver.hearing().map(|hearing| {
         judged!(
             Hearing::ALGEBRA,
+            hearing.number(),
             hearing.converts(
                 &Term::intrinsic(this.clone()),
                 &Term::intrinsic(that.clone()),

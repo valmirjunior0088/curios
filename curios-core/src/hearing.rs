@@ -6,6 +6,8 @@
 //!
 //! **A judgment is written in one form, whichever checker makes it**: named by its rule, its question written by this type, and what it concludes in the words `curios-tracing` reads it by (`curios_tracing::HOLDS` and the rest), so the judgments both checkers make are told alike by their text. A rule's name is no function's, so a judgment nests in the span that times the function deciding it without repeating that span's name.
 //!
+//! **Each judgment is numbered, once in the run.** Every hearing made for one ask hands out numbers from one count, so a judgment names another by its number alone, whichever checker and thread wrote it: the elaborator's queue takes a problem up after the step that posed it returned, and names that step's judgment as its poser (`curios_tracing::POSED_BY`).
+//!
 //! **A term is written once a hearing.** A declaration's judgments ask about the same terms over and over, a type at every comparison under it, so each term is written the first time it is asked about and read back after, by the term it holds.
 
 use {
@@ -17,7 +19,7 @@ use {
         rc::Rc,
         sync::{
             Arc,
-            atomic::{AtomicBool, Ordering},
+            atomic::{AtomicBool, AtomicU64, Ordering},
         },
     },
 };
@@ -32,6 +34,8 @@ pub struct Hearing {
     written: RefCell<HashMap<Term, Rc<str>>>,
     /// Shared with whoever asked, who reads it once the run is over: a run may judge on more than one thread, and every hearing made for one ask marks the one flag.
     heard: Arc<AtomicBool>,
+    /// The count every hearing made for one ask numbers its judgments from ([`Hearing::number`]).
+    numbered: Arc<AtomicU64>,
 }
 
 impl Hearing {
@@ -47,14 +51,26 @@ impl Hearing {
     /// The rule deciding which opaque atoms are one class, by asking its checker's conversion of them.
     pub const CLASSING: &str = "classing";
 
-    /// A hearing of `asked`, writing its terms through `notation` and marking `heard` once a checker opens it.
-    pub fn new(asked: Global, notation: Rc<dyn Notation>, heard: Arc<AtomicBool>) -> Self {
+    /// The rule deciding whether a term has a type: checked against one, or one inferred for it.
+    pub const TYPING: &str = "typing";
+
+    /// The rule deciding whether a metavariable is solved by the candidate a comparison offers it.
+    pub const SOLUTION: &str = "solution";
+
+    /// A hearing of `asked`, writing its terms through `notation`, marking `heard` once a checker opens it, and numbering its judgments from `numbered`.
+    pub fn new(
+        asked: Global,
+        notation: Rc<dyn Notation>,
+        heard: Arc<AtomicBool>,
+        numbered: Arc<AtomicU64>,
+    ) -> Self {
         Self {
             asked,
             notation,
             open: Cell::new(false),
             written: RefCell::default(),
             heard,
+            numbered,
         }
     }
 
@@ -75,6 +91,11 @@ impl Hearing {
     /// Whether the item being judged declares the declaration asked: whether a judgment is written.
     pub fn is_open(&self) -> bool {
         self.open.get()
+    }
+
+    /// The number the judgment written next is given: one in the run, whichever hearing of the ask gives it.
+    pub fn number(&self) -> u64 {
+        self.numbered.fetch_add(1, Ordering::Relaxed)
     }
 
     /// The question whether `this` and `that` are one, at `type_` where the comparison is handed one.
@@ -100,8 +121,18 @@ impl Hearing {
             .join(" ≡ ")
     }
 
-    /// `term`, written once in this hearing.
-    fn term(&self, term: &Term) -> Rc<str> {
+    /// The question whether `term` has `type_`.
+    pub fn checks(&self, term: &Term, type_: &Term) -> String {
+        format!("{} : {}", self.term(term), self.term(type_))
+    }
+
+    /// The question whether `metavariable` is solved by `candidate`.
+    pub fn solves(&self, metavariable: &Term, candidate: &Term) -> String {
+        format!("{} := {}", self.term(metavariable), self.term(candidate))
+    }
+
+    /// `term`, written once in this hearing: the question what type it has, and an answer that is a term.
+    pub fn term(&self, term: &Term) -> Rc<str> {
         if let Some(written) = self.written.borrow().get(term) {
             return Rc::clone(written);
         }

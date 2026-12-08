@@ -6,7 +6,7 @@
 //!
 //! **A track is a thread, and each keeps a stack.** A slice begins and ends on its thread's track, and the slices of one track nest, so self time is each slice's extent less what the slices begun directly inside it on its track took. A call is a slice: a span entered twice is two. A slice's bytes and allocations are its own thread's, and what it retained is the process's.
 //!
-//! **A judgment is a slice holding a question, and the tree is the nesting.** A slice whose span holds [`QUESTION`] is one judgment a checker made (`curios_tracing::judged!`); its [`OUTCOME`], written where it ends, is what the rule concluded; and the judgments begun inside it, past any slice that is no judgment, are what it asked in turn. [`Profile::judged`] holds them as those trees.
+//! **A judgment is a slice holding a question, and the tree is the nesting and the posing.** A slice whose span holds [`QUESTION`] is one judgment a checker made (`curios_tracing::judged!`); its [`OUTCOME`], written where it ends, is what the rule concluded; and the judgments begun inside it, past any slice that is no judgment, are what it asked in turn, with those that continue it ([`POSED_BY`]) though they were begun after it ended. [`Profile::judged`] holds them as those trees.
 //!
 //! **A stream cut short reads up to its last whole packet.** A killed run's file, and one whose writer stopped at a failed write, end on a whole packet or inside one, and the packet cut short is dropped; the slices begun and never ended are reported in [`Profile::open`], which is what a killed run was inside.
 //!
@@ -23,11 +23,11 @@ use {
         },
     },
     curios_common::{About, Kind, Report, Said, Style},
-    curios_tracing::{FAILED, MISMATCH, OUTCOME, QUESTION},
+    curios_tracing::{BLOCKED, FAILED, JUDGMENT, MISMATCH, OUTCOME, POSED_BY, QUESTION, REDUCED},
     prost::Message,
     std::{
         cmp::Reverse,
-        collections::{BTreeMap, HashMap},
+        collections::{BTreeMap, HashMap, HashSet},
         fmt,
         fs::File,
         io::{self, Read},
@@ -52,7 +52,7 @@ pub struct Profile {
     ///
     /// Empty for a stream whose operation returned. Non-empty is the useful case: it is the stack a compilation was inside when it was killed, and the reason a record stream is worth keeping over an aggregate that only exists once everything has closed.
     pub open: Vec<OpenSpan>,
-    /// The judgments the stream holds, as the trees they were asked in: each slice holding a question (`curios_tracing::judged!`) under the innermost such slice it was begun inside, the outermost in the order they began. Empty for a stream no hearing wrote.
+    /// The judgments the stream holds, as the trees they were asked in: each slice holding a question (`curios_tracing::judged!`) under the judgment it continues where it names one the stream holds ([`POSED_BY`]), and otherwise under the innermost such slice it was begun inside, the outermost in the order they began. Empty for a stream no hearing wrote.
     pub judged: Vec<Judged>,
 }
 
@@ -65,18 +65,26 @@ pub struct Judged {
     pub rule: String,
     /// The question, as its hearing wrote it.
     pub question: String,
+    /// Its number in the run, as its hearing gave it ([`JUDGMENT`]).
+    pub judgment: Option<u64>,
+    /// The number of the judgment it continues, where it continues one: the step that posed it, or the attempt at it that waited ([`POSED_BY`]).
+    pub posed_by: Option<u64>,
     /// What the rule concluded: `None` for a slice the stream ends inside, or whose rule recorded nothing.
     pub outcome: Option<String>,
     /// Every other field the slice holds, by name, in the order it was written.
     pub fields: Vec<(String, String)>,
-    /// The judgments begun inside this one, in the order they began.
+    /// The judgments begun inside this one, in the order they began, then those that continue it, in the order they were taken up.
     pub asked: Vec<Judged>,
 }
 
 impl Judged {
-    /// Whether the rule refused what it was asked: the relation fails ([`MISMATCH`]), or the rule stopped short of a verdict ([`FAILED`]).
+    /// Whether the rule refused what it was asked: the relation fails ([`MISMATCH`]), or the rule stopped short of a verdict ([`FAILED`]), or it was concluded beneath it — it handed back what is left to judge ([`REDUCED`]), or waited and was resumed ([`BLOCKED`]) — and a judgment there refused.
     pub fn refused(&self) -> bool {
-        matches!(self.outcome.as_deref(), Some(MISMATCH | FAILED))
+        match self.outcome.as_deref() {
+            Some(MISMATCH | FAILED) => true,
+            Some(REDUCED | BLOCKED) => self.asked.iter().any(Judged::refused),
+            _ => false,
+        }
     }
 
     /// The spine of a refusal: this judgment, then down from it the last judgment each one on the way asked that refused, so the innermost refusal, the question the verdict was reached by, stands last.
@@ -554,12 +562,14 @@ impl Open {
     }
 }
 
-/// What `annotations` add to `judged`: what its rule concluded where one is [`OUTCOME`], and every other field but its question, in order. A slice's beginning and its end are read alike, so a conclusion recorded before the slice was entered is held as one recorded inside it.
+/// What `annotations` add to `judged`: what its rule concluded where one is [`OUTCOME`], its number and its poser's where they are [`JUDGMENT`] and [`POSED_BY`], and every other field but its question, in order. A slice's beginning and its end are read alike, so a conclusion recorded before the slice was entered is held as one recorded inside it.
 fn concluded(judged: &mut Judged, annotations: Vec<(String, Annotated)>) {
     for (field, value) in annotations {
         match field.as_str() {
             QUESTION => {}
             OUTCOME => judged.outcome = Some(value.to_string()),
+            JUDGMENT => judged.judgment = value.magnitude(),
+            POSED_BY => judged.posed_by = value.magnitude(),
             _ => judged.fields.push((field, value.to_string())),
         }
     }
@@ -990,6 +1000,8 @@ impl Fold {
                 target: target.clone(),
                 rule: name.clone(),
                 question,
+                judgment: None,
+                posed_by: None,
                 outcome: None,
                 fields: Vec::new(),
                 asked: Vec::new(),
@@ -1188,9 +1200,57 @@ impl Fold {
             peak: self.peak.map(|peak| peak as usize),
             threads,
             open,
-            judged,
+            judged: hung(judged),
         }
     }
+}
+
+/// `judged` with each judgment beneath the one it continues, where the trees hold that one and it is not already the judgment it was begun inside: the elaborator's queue takes a problem up after the step that posed it returned, inside the judgment of its whole run or of no judgment, and retries a parked problem in another run altogether. Each is moved with what it asked, and follows what was begun inside the judgment it continues, in the order the trees hold them, which is the order each was taken up.
+fn hung(judged: Vec<Judged>) -> Vec<Judged> {
+    fn numbers(judged: &[Judged], held: &mut HashSet<u64>) {
+        for judged in judged {
+            held.extend(judged.judgment);
+            numbers(&judged.asked, held);
+        }
+    }
+
+    /// `judged` without what is posed elsewhere, which is kept under its poser's number in `posed`.
+    fn detached(
+        judged: Vec<Judged>,
+        within: Option<u64>,
+        held: &HashSet<u64>,
+        posed: &mut HashMap<u64, Vec<Judged>>,
+    ) -> Vec<Judged> {
+        let mut kept = Vec::new();
+        for mut judged in judged {
+            judged.asked = detached(mem::take(&mut judged.asked), judged.judgment, held, posed);
+            match judged.posed_by {
+                Some(poser) if Some(poser) != within && held.contains(&poser) => {
+                    posed.entry(poser).or_default().push(judged)
+                }
+                _ => kept.push(judged),
+            }
+        }
+
+        kept
+    }
+
+    fn attached(judged: &mut [Judged], posed: &mut HashMap<u64, Vec<Judged>>) {
+        for judged in judged {
+            if let Some(handed) = judged.judgment.and_then(|number| posed.remove(&number)) {
+                judged.asked.extend(handed);
+            }
+            attached(&mut judged.asked, posed);
+        }
+    }
+
+    let mut held = HashSet::new();
+    numbers(&judged, &mut held);
+    let mut posed = HashMap::new();
+    let mut judged = detached(judged, None, &held, &mut posed);
+    attached(&mut judged, &mut posed);
+
+    judged
 }
 
 fn nanos(value: u128) -> Duration {

@@ -123,24 +123,31 @@ pub const FAILED: &str = "failed";
 /// The [`OUTCOME`] of a judgment that reached no verdict of its own and handed back what is left to judge — a pair, an operation's operands, atoms to class — which its checker judges next.
 pub const REDUCED: &str = "reduced";
 
-/// The span of one judgment a checker makes, named by `rule`, the rule that answers, holding `question` as [`QUESTION`] and room for its [`OUTCOME`], recorded on the span once the rule returns. Fields follow the question after a comma, in `tracing`'s own syntax.
+/// The field a judgment's span holds its number in: given by its hearing, one number a judgment in the run, so another judgment can name it ([`POSED_BY`]).
+pub const JUDGMENT: &str = "judgment";
+
+/// The field a judgment's span holds the [`JUDGMENT`] of the judgment it continues in: the step that posed what it asks, which concluded [`REDUCED`], or the attempt at it that waited, which concluded [`BLOCKED`]. A judgment taken up after the one it continues has ended is read beneath it all the same, as the elaborator's queue takes up a problem after the step that posed it returned, and a parked problem is retried after the attempt that waited.
+pub const POSED_BY: &str = "posed_by";
+
+/// The span of one judgment a checker makes, named by `rule`, the rule that answers, holding `number` as [`JUDGMENT`], `question` as [`QUESTION`] and room for its [`OUTCOME`], recorded on the span once the rule returns. Fields follow the question after a comma, in `tracing`'s own syntax.
 ///
 /// ```text
-/// let judged = judged!(Hearing::CONVERSION, hearing.converts(…)).entered();
+/// let judged = judged!(Hearing::CONVERSION, hearing.number(), hearing.converts(…)).entered();
 /// …
 /// judged.record(OUTCOME, outcome);
 /// ```
 ///
 /// **A rule's name is the constant both checkers write it by**, never the name of the function deciding it: the judgments the two make are told alike, and a judgment nests in the span that times its function without repeating that span's name.
 ///
-/// A judgment the rule recurses into is opened while this one is entered, so the slices nest as the rule asked them: the tree of questions that reached a verdict is the stream's nesting.
+/// A judgment the rule recurses into is opened while this one is entered, so the slices nest as the rule asked them: the tree of questions that reached a verdict is the stream's nesting, and [`POSED_BY`] where a judgment is taken up after the one it continues.
 #[macro_export]
 macro_rules! judged {
-    ($rule:expr, $question:expr $(, $($fields:tt)*)?) => {
+    ($rule:expr, $number:expr, $question:expr $(, $($fields:tt)*)?) => {
         $crate::tracing::trace_span!(
             $rule,
-            question = %$question,
-            outcome = $crate::tracing::field::Empty
+            { $crate::JUDGMENT } = $number,
+            { $crate::QUESTION } = %$question,
+            { $crate::OUTCOME } = $crate::tracing::field::Empty
             $(, $($fields)*)?
         )
     };

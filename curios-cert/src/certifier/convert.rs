@@ -193,6 +193,7 @@ fn compare(
         let judged = certifier.hearing().map(|hearing| {
             judged!(
                 Hearing::CONVERSION,
+                hearing.number(),
                 hearing.converts(this, that, by.type_())
             )
             .entered()

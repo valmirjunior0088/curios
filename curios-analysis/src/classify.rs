@@ -134,7 +134,7 @@ impl ClassAsked<'_> {
                     (hearing.are_one(iter::once(first).chain(others)), "joined")
                 }
             };
-            judged!(Hearing::CLASSING, question, asked = asked).entered()
+            judged!(Hearing::CLASSING, hearing.number(), question, asked = asked).entered()
         });
         let found = same(self);
         if let Some(judged) = judged {

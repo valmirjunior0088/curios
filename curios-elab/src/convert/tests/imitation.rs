@@ -95,6 +95,7 @@ fn awaited(this: &Term, that: &Term) -> Problem {
         binders: Binders::default(),
         pairs: Pairs::default(),
         relation: Relation::Equal,
+        posed_by: None,
     }
 }
 

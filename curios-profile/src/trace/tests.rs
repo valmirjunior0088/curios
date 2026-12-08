@@ -635,7 +635,7 @@ fn a_write_that_fails_ends_the_stream_and_the_run_goes_on() {
 fn an_outcome_recorded_while_a_span_is_entered_ends_its_slice() {
     let buffer = Buffer::default();
     trace(buffer.destination(), &[], || {
-        let judged = judged!("convert", "Nat ≡ Bool").entered();
+        let judged = judged!("convert", 0, "Nat ≡ Bool").entered();
         judged.record(OUTCOME, "refused");
     })
     .expect("a stream destination opens");

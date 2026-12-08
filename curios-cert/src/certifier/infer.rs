@@ -27,7 +27,7 @@ mod tests;
 use {
     super::{
         Certifier, Counted, Error, Handed, Sort, as_sort, binds_a_value, check_group, concluded,
-        convert, field_handed, infer_sort, synth_neutral,
+        convert, field_handed, infer_sort, synth_neutral, typed,
     },
     curios_analysis::{Segment, call_path, catch_all_tests},
     curios_common::recurse,
@@ -38,47 +38,71 @@ use {
         Variant, foreign_operands, foreign_signature, goal_at,
     },
     curios_num::{Binary, Natural},
-    curios_tracing::{OUTCOME, judged},
+    curios_tracing::{OUTCOME, judged, tracing::field::Empty},
 };
 
 /// The type of `term`.
 ///
-/// A child position is checked by descending into it. `check` is `infer` followed by `subsumes`, so `infer → check → infer` costs two native frames per link of a right-nested chain, and a `Str` literal's UTF-8 derivation is one such link per byte — depth as a function of the *data* rather than of what anyone wrote. [`recurse`] is what makes that affordable; a budget cannot, since a budget bounds steps and depth is not steps.
+/// A child position is checked by descending into it. `check` is `infer` followed by `subsumes`, so each link of a right-nested chain costs the native frames of `infer` and of `check`, and a `Str` literal's UTF-8 derivation is one such link per byte — depth as a function of the *data* rather than of what anyone wrote. [`recurse`] is what makes that affordable; a budget cannot, since a budget bounds steps and depth is not steps.
 ///
 /// Deferring children onto an explicit worklist instead would change the *rule*: a deferred child is inferred and subsumed, which skips the three checked rules `check` dispatches first — let-descent, Π-introduction, Σ-introduction — and the deferred positions are exactly arguments, constructor payloads and record fields, so a lambda or a dependent tuple in argument position would take the inferred route and manufacture the non-dependent type those rules exist to avoid.
 ///
 /// A term's type is remembered as its reduct is (`Certifier::infer_hit`) — for the rest of the declaration where the term is local-free, and while the scope it was read off stands where it names a local or stands under an arm: a term the certifier types can be a graph whose tree is exponential in its depth — a text position built a character at a time mentions the one before it four times, and a claim about text in a type carries such values, which its print does not finish unfolding — so typing it per path is exponential in the claim's length. The position a hit answers is still recorded as checked, and the positions inside it were recorded when it was first typed: a refused walk that takes them back takes the typing with them (`Certifier::tried`).
 pub fn infer(certifier: &mut Certifier, term: &Term) -> Result<Term, Error> {
     recurse(|| {
-        // Taken before the memo is consulted, so a hit cannot leave it standing for the next judgment. A hit records no call either, and need not: a term naming a member whose body is being checked is never one.
-        let spine_head = certifier.calls.take_spine_head();
-        // Whether a group that does not descend is typed inside this term, read off the count before and after. A hit types nothing, so it counts again what the term's first typing closed.
-        let before = certifier.partial_groups();
-        let inferred = match certifier.infer_hit(term) {
-            Some((inferred, closed)) => {
-                if closed {
-                    certifier.calls.recall_partial();
-                }
-
-                inferred
+        // A typing whose question is the term alone, its answer the type inferred.
+        let hearing = certifier.hearing();
+        let judged = hearing.as_ref().map(|hearing| {
+            judged!(
+                Hearing::TYPING,
+                hearing.number(),
+                hearing.term(term),
+                "type" = Empty
+            )
+            .entered()
+        });
+        let inferred = inferred(certifier, term);
+        if let (Some(judged), Some(hearing)) = (judged, hearing) {
+            judged.record(OUTCOME, typed(&inferred));
+            if let Ok(type_) = &inferred {
+                judged.record("type", &*hearing.term(type_));
             }
-            None => {
-                let inferred = certifier
-                    .typing_once(term, |certifier| infer_within(certifier, term, spine_head))?;
-                let closed = certifier.partial_groups() > before;
-                certifier.infer_store(term.clone(), inferred.clone(), closed);
-
-                inferred
-            }
-        };
-        // Seed for the erasure obligations, at an *inferred* position. A term's type is its type however the judgment arrived at it, so a proof reached only by inference — a match scrutinee, most consequentially — is a proof position exactly as a checked one is. Recording only checked positions would leave a diverging proof in a scrutinee unseeded, and the elimination would conjure a relevant value from it.
-        let position = certifier.record_checked(term, &inferred);
-        if certifier.partial_groups() > before {
-            certifier.enclose_partial(position);
         }
 
-        Ok(inferred)
+        inferred
     })
+}
+
+/// [`infer`] past its judgment: the type remembered or inferred, and the position recorded.
+fn inferred(certifier: &mut Certifier, term: &Term) -> Result<Term, Error> {
+    // Taken before the memo is consulted, so a hit cannot leave it standing for the next judgment. A hit records no call either, and need not: a term naming a member whose body is being checked is never one.
+    let spine_head = certifier.calls.take_spine_head();
+    // Whether a group that does not descend is typed inside this term, read off the count before and after. A hit types nothing, so it counts again what the term's first typing closed.
+    let before = certifier.partial_groups();
+    let inferred = match certifier.infer_hit(term) {
+        Some((inferred, closed)) => {
+            if closed {
+                certifier.calls.recall_partial();
+            }
+
+            inferred
+        }
+        None => {
+            let inferred = certifier
+                .typing_once(term, |certifier| infer_within(certifier, term, spine_head))?;
+            let closed = certifier.partial_groups() > before;
+            certifier.infer_store(term.clone(), inferred.clone(), closed);
+
+            inferred
+        }
+    };
+    // Seed for the erasure obligations, at an *inferred* position. A term's type is its type however the judgment arrived at it, so a proof reached only by inference — a match scrutinee, most consequentially — is a proof position exactly as a checked one is. Recording only checked positions would leave a diverging proof in a scrutinee unseeded, and the elimination would conjure a relevant value from it.
+    let position = certifier.record_checked(term, &inferred);
+    if certifier.partial_groups() > before {
+        certifier.enclose_partial(position);
+    }
+
+    Ok(inferred)
 }
 
 /// [`infer`]'s rules, one per term form. `spine_head` says `term` is the head of an application spine, whose call the spine records whole.
@@ -975,6 +999,24 @@ fn check_free_monoid(
 
 /// Verify that `term` has type `expected`.
 pub fn check(certifier: &mut Certifier, term: &Term, expected: &Term) -> Result<(), Error> {
+    let judged = certifier.hearing().map(|hearing| {
+        judged!(
+            Hearing::TYPING,
+            hearing.number(),
+            hearing.checks(term, expected)
+        )
+        .entered()
+    });
+    let checked = checked(certifier, term, expected);
+    if let Some(judged) = judged {
+        judged.record(OUTCOME, typed(&checked));
+    }
+
+    checked
+}
+
+/// [`check`] past its judgment: the position recorded, and the check remembered or its rules dispatched.
+fn checked(certifier: &mut Certifier, term: &Term, expected: &Term) -> Result<(), Error> {
     // Whether this check opens a member body's leading lambdas — taken first, so it holds for this term alone and the λ rule is the one reader that carries it on.
     let parameters = certifier.calls.take_parameters();
     // What a lambda checked here is handed where its callee applies it, taken here for the same reason.
@@ -1264,7 +1306,12 @@ fn subsumes(certifier: &mut Certifier, inferred: &Term, expected: &Term) -> Resu
         .hearing()
         .filter(|_| inferred != expected)
         .map(|hearing| {
-            judged!(Hearing::SUBSUMPTION, hearing.subsumes(inferred, expected)).entered()
+            judged!(
+                Hearing::SUBSUMPTION,
+                hearing.number(),
+                hearing.subsumes(inferred, expected)
+            )
+            .entered()
         });
     let subsumed = subsumed(certifier, inferred, expected);
     if let Some(judged) = judged {
