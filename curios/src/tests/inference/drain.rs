@@ -130,6 +130,42 @@ fn reflexivity_at_two_lambdas_that_differ_is_a_mismatch() {
     );
 }
 
+// A type former is in weak-head normal form whatever its operands become, so `Io(?)` against `Nat` is decided at once, though `Io/bind`'s `A` is open: the value is refused where it is written, and nothing waits for an `A` no solution would reconcile.
+#[test]
+fn a_value_where_an_action_is_taken_is_a_mismatch_at_the_value() {
+    let report = error(
+        r#"
+        use /std/{Nat, Io}
+        let clash(x: Nat) -> Io({}) => Io/bind(x, (n) => Io/pure(()));
+        /std/print("unreachable")
+        "#,
+    );
+    assert!(
+        report.contains("type mismatch")
+            && report.contains("checked as `m`, the 1st argument of `Io/bind`")
+            && !report.contains("never solved"),
+        "{report}"
+    );
+}
+
+// The same of a list, an intrinsic former of a carrier rather than of an effect.
+#[test]
+fn a_value_where_a_list_is_taken_is_a_mismatch_at_the_value() {
+    let report = error(
+        r#"
+        use /std/{Nat, List}
+        let listed(x: Nat) -> Nat => List/length(x);
+        /std/print("unreachable")
+        "#,
+    );
+    assert!(
+        report.contains("type mismatch")
+            && report.contains("checked as `a`, the 1st argument of `List/length`")
+            && !report.contains("never solved"),
+        "{report}"
+    );
+}
+
 // A parked problem that fails where its item is drained is the item's refusal as much as one raised while the item is elaborated: the report leads with the declaration. And what failed is a comparison of two terms the declared type states at one position, neither a type and neither inferred, so the report says that two term mismatch and names the one the program wrote as written; with the position's type written out the same fault is one between two whole types, and keeps a mismatch's words.
 #[test]
 fn a_comparison_that_fails_at_the_drain_names_its_declaration_and_what_was_compared() {
