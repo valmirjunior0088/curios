@@ -6,9 +6,8 @@ use {
     super::*,
     crate::{phase, read_sample, read_span},
     curios::TALLIES,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::{COMPILE_ENTRYPOINT, compile_with_prelude},
+    curios_pipeline::{COMPILE_ENTRYPOINT, Judging, compile_with_prelude},
     curios_surface::Entrypoint,
 };
 
@@ -26,7 +25,12 @@ use {
 pub fn fixpoint_pass_measurements() {
     let entrypoint = TOML_DRIVER.parse::<Entrypoint>().expect("driver parses");
     let compiled = phase(TALLIES, || {
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
+        compile_with_prelude(
+            &Judging::default(),
+            &entrypoint,
+            &RootSource::none(),
+            |_| {},
+        )
     });
     compiled.answer.as_ref().expect("driver compiles");
     assert!(compiled.profile.open.is_empty(), "every span closed");

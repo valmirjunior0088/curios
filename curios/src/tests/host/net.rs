@@ -4,10 +4,9 @@ use {
     crate::test_support::*,
     curios_abi::{Handle, Termination},
     curios_common::fill,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{ForeignBindings, test_support::*},
-    curios_pipeline::compile_with_prelude,
+    curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
     std::sync::{Arc, Mutex},
 };
@@ -336,7 +335,7 @@ fn an_embedder_ends_the_program_through_a_row_that_does_not_return() {
     .expect("failed to parse source");
 
     let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &source, &RootSource::none(), |_| {})
+        compile_with_prelude(&Judging::default(), &source, &RootSource::none(), |_| {})
             .expect("compile succeeded");
 
     let mut bindings = ForeignBindings::empty();
@@ -364,7 +363,7 @@ fn foreign_declaration_runs_through_supplied_bindings() {
     .expect("failed to parse source");
 
     let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &source, &RootSource::none(), |_| {})
+        compile_with_prelude(&Judging::default(), &source, &RootSource::none(), |_| {})
             .expect("compile succeeded");
 
     let mut bindings = ForeignBindings::empty();
@@ -393,7 +392,7 @@ fn a_foreign_byte_crosses_as_its_word_in_both_directions() {
     .expect("failed to parse source");
 
     let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &source, &RootSource::none(), |_| {})
+        compile_with_prelude(&Judging::default(), &source, &RootSource::none(), |_| {})
             .expect("compile succeeded");
 
     let mut bindings = ForeignBindings::empty();
@@ -425,7 +424,7 @@ fn a_foreign_flt_crosses_raw_in_both_directions() {
     .expect("failed to parse source");
 
     let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &source, &RootSource::none(), |_| {})
+        compile_with_prelude(&Judging::default(), &source, &RootSource::none(), |_| {})
             .expect("compile succeeded");
 
     let mut bindings = ForeignBindings::empty();
@@ -455,7 +454,7 @@ fn a_foreign_flt_may_stand_before_another_result() {
     .expect("failed to parse source");
 
     let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &source, &RootSource::none(), |_| {})
+        compile_with_prelude(&Judging::default(), &source, &RootSource::none(), |_| {})
             .expect("compile succeeded");
 
     let mut bindings = ForeignBindings::empty();
@@ -489,9 +488,13 @@ fn a_foreign_record_may_answer_references_in_any_slot() {
     let entrypoint = source
         .parse::<Entrypoint>()
         .expect("failed to parse source");
-    let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-            .expect("compile succeeded");
+    let (module, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("compile succeeded");
 
     let mut bindings = ForeignBindings::empty();
     bindings.define("/split", |bytes: Box<[u8]>| {
@@ -528,7 +531,7 @@ fn a_list_of_scalars_crosses_flat_in_both_directions() {
     .expect("failed to parse source");
 
     let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &source, &RootSource::none(), |_| {})
+        compile_with_prelude(&Judging::default(), &source, &RootSource::none(), |_| {})
             .expect("compile succeeded");
 
     let mut bindings = ForeignBindings::empty();
@@ -574,7 +577,7 @@ fn an_option_crosses_both_ways() {
     .expect("failed to parse source");
 
     let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &source, &RootSource::none(), |_| {})
+        compile_with_prelude(&Judging::default(), &source, &RootSource::none(), |_| {})
             .expect("compile succeeded");
 
     let mut bindings = ForeignBindings::empty();
@@ -618,7 +621,7 @@ fn an_option_of_a_handle_crosses_both_ways() {
     .expect("failed to parse source");
 
     let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &source, &RootSource::none(), |_| {})
+        compile_with_prelude(&Judging::default(), &source, &RootSource::none(), |_| {})
             .expect("compile succeeded");
 
     let held = Handle::Held(Arc::new(()));
@@ -661,7 +664,7 @@ fn a_list_element_past_the_wire_is_refused() {
     .expect("failed to parse source");
 
     let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &source, &RootSource::none(), |_| {})
+        compile_with_prelude(&Judging::default(), &source, &RootSource::none(), |_| {})
             .expect("compile succeeded");
 
     let mut bindings = ForeignBindings::empty();

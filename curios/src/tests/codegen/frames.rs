@@ -3,11 +3,10 @@
 use {
     curios_common::fill,
     curios_cps::{Atom, Callee, Edge, FrameOp, IntrinsicCall, Literal, Module, Node, NodeId},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, test_support::*},
     curios_num::Natural,
-    curios_pipeline::{Stage, compile_with_prelude},
+    curios_pipeline::{Judging, Stage, compile_with_prelude},
     curios_surface::Entrypoint,
     curios_wasm::{Names, to_bytes},
 };
@@ -17,7 +16,7 @@ fn modules(source: &str) -> (Module, Module) {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
     let (mut lowered, mut emitted) = (None, None);
     compile_with_prelude(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         &entrypoint,
         &RootSource::none(),
         |stage| match stage {

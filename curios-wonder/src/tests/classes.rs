@@ -1,7 +1,7 @@
 //! What `wonder --classes` and the server's semantic tokens answer: each span of a file the compiler classes, as what stands there, read off the check of its subject.
 
 use {
-    crate::*, curios_elab::DEFAULT_BUDGET, curios_module::Overlay, curios_surface::WrittenIn,
+    crate::*, curios_module::Overlay, curios_pipeline::Judging, curios_surface::WrittenIn,
     std::path::Path,
 };
 
@@ -11,7 +11,7 @@ type Row = (String, &'static str, bool, bool);
 /// Every span the check of `program`, read from standard input, classes ([`Row`]) — or the diagnostics of a program that has nothing to read.
 fn classes(program: &str) -> Result<Vec<Row>, Vec<Diagnosis>> {
     let classed = classed(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Entry {
             units: Vec::new(),
             origin: Origin::Text {

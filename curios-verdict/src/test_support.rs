@@ -11,12 +11,11 @@ use {
     crate::Verdicts,
     curios_common::{Source, test_support::Temporary},
     curios_core::{Build, Intrinsic, Term},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{RootSource, SYNTAX, UnitSource},
     curios_package::Cabinet,
     curios_pipeline::{
-        Cache, CompileError, Listeners, Unmade, Unread, compile_read, compile_units, fold_sources,
-        read_core_text, stood_in_for,
+        Cache, CompileError, Judging, Listeners, Unmade, Unread, compile_read, compile_units,
+        fold_sources, read_core_text, stood_in_for,
     },
     curios_prelude::{root_prefixes, with_prelude},
     curios_surface::{FormScope, ReadError, WrittenIn},
@@ -148,7 +147,7 @@ impl History {
                     .map(|index| prelude[index].clone().read_for(root.packages()));
                 match written {
                     WrittenIn::Program => compile_units(
-                        DEFAULT_BUDGET,
+                        &Judging::default(),
                         predecessors,
                         &SYNTAX,
                         &[(seeing, offered.as_ref())],
@@ -211,7 +210,7 @@ fn read(
     }
     let baseline = verdicts.baseline(source, None);
     let unit = compile_read(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         predecessors,
         &SYNTAX,
         source.claims(),

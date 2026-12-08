@@ -9,7 +9,7 @@ mod tests;
 
 use {
     crate::{
-        CompileError, EntryTail, Examined, Refused, Refuted, examine_entrypoint, globals,
+        CompileError, EntryTail, Examined, Judging, Refused, Refuted, examine_entrypoint, globals,
         program_refusal, read_core_text,
     },
     curios_cert::certify_program,
@@ -261,14 +261,14 @@ fn empty(syntax: &SyntaxRegistry) -> Global {
 
 /// Put the closing term of the program `entrypoint`, its modules read through `loader`, at `False` over `predecessors`: the elaborator, then the certifier over the module it built ([`examine_entrypoint`]). `Err` is a program that does not lower, put to no checker.
 pub fn put_program(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     entrypoint: &Entrypoint,
     loader: &RootSource,
 ) -> Result<Put, CompileError> {
     let answer = match examine_entrypoint(
-        budget,
+        judging,
         predecessors,
         syntax,
         entrypoint,
@@ -315,7 +315,7 @@ pub fn put_program(
 
 /// Put the term the Curios/Core `source` closes with at `False` over `predecessors`, through the door, its module and term to the certifier alone. `Ok(None)` is a text closing with no term, a module and no proof; `Err` a text that does not read, put to no checker.
 pub fn put_core_text(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     source: &Arc<Source>,
@@ -331,7 +331,7 @@ pub fn put_core_text(
         definitions: read.definitions,
         entrypoint,
     };
-    let (rechecked, _) = certify_program(&program, budget, &globals(predecessors), *syntax);
+    let (rechecked, _) = certify_program(&program, judging.budget, &globals(predecessors), *syntax);
     let anchors = std::iter::once(&read.anchors)
         .chain(predecessors.anchors())
         .collect::<Vec<_>>();

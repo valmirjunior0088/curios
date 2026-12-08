@@ -5,7 +5,7 @@
 //! A shape that compiles at sixty lines is a fixture here; the bench's `tower_measurements` (`xbench/src/measurements/towers.rs`) counts what every shape costs each checker at two heights. What a tower's type costs to *show* is held here too: its print is its tree, and both a rung and a report end.
 
 use {
-    crate::test_support::*, curios_elab::DEFAULT_BUDGET, curios_module::RootSource,
+    crate::test_support::*, curios_module::RootSource, curios_pipeline::Judging,
     curios_pipeline::compile_with_prelude, curios_surface::Entrypoint,
 };
 
@@ -13,9 +13,14 @@ use {
 fn compiles(source: &str) -> Result<(), String> {
     let entrypoint = source.parse::<Entrypoint>().expect("a tower parses");
 
-    compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+    compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .map(|_| ())
+    .map_err(|error| error.to_string())
 }
 
 /// The chain every tower is read against: sixty lines each naming the one before it once, in a function's body and in a recursive member's.

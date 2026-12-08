@@ -4,9 +4,8 @@ use {
     crate::{test_support::*, *},
     curios_common::test_support::*,
     curios_core::{TERM_LOOKS, looks},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::test_support::*,
+    curios_pipeline::{Judging, test_support::*},
     curios_profile::{Destination, fold_at, trace},
     curios_surface::Entrypoint,
 };
@@ -18,13 +17,13 @@ fn a_check_s_samples_of_its_looks_are_part_of_a_reading_around_it() {
         .parse::<Entrypoint>()
         .expect("a tower parses");
     // The prelude is restored once a thread, and its restore is no part of the check.
-    let _ = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none());
+    let _ = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none());
 
     let root = Temporary::new("instrumented", "looks");
     let stream = root.join("stream.pftrace");
     let before = looks();
     let checked = trace(Destination::File(stream.clone()), TALLIES, || {
-        typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
     })
     .expect("the stream opens");
     let around = looks()

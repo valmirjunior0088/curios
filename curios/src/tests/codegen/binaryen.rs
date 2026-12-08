@@ -1,8 +1,7 @@
 use {
     curios_binaryen::optimize,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::compile_with_prelude,
+    curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
     curios_wasm::{Module, Names, to_bytes},
 };
@@ -24,9 +23,13 @@ fn optimizes_to_a_smaller_valid_module() {
         .parse::<Entrypoint>()
         .expect("failed to parse source");
 
-    let (module, _foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-            .expect("expected wasm module");
+    let (module, _foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("expected wasm module");
 
     let bytes = to_bytes(&module, &Names::default());
     // `optimize` validates the result internally (asserting on an invalid module).

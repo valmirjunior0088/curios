@@ -1,7 +1,7 @@
 //! What a combinator web costs to compile, held by the suite at the sizes each test states; what it can drive a compilation to spend is measured by the bench (`xbench/src/measurements/unfolding.rs`).
 
 use {
-    crate::test_support::*, curios_elab::DEFAULT_BUDGET, curios_module::RootSource,
+    crate::test_support::*, curios_module::RootSource, curios_pipeline::Judging,
     curios_pipeline::test_support::*, curios_surface::Entrypoint, std::fmt::Write,
 };
 
@@ -43,7 +43,7 @@ fn a_symbolic_web_compares_against_zero_in_linear_units() {
     let units = |rules: usize| {
         let source = numerics(rules);
         let entrypoint = source.parse::<Entrypoint>().expect("the web parses");
-        typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
             .expect("the web elaborates within the default budget")
             .consumption
             .units()

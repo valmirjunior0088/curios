@@ -3,10 +3,9 @@
 use {
     crate::test_support::*,
     curios_common::fill,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{ForeignBindings, test_support::*},
-    curios_pipeline::compile_with_prelude,
+    curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
 };
 
@@ -15,9 +14,13 @@ fn ended_under(source: &str, host: MockHostBuilder) -> (u8, Vec<u8>, Vec<u8>) {
     let entrypoint = source
         .parse::<Entrypoint>()
         .expect("failed to parse source");
-    let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-            .expect("compile succeeded");
+    let (module, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("compile succeeded");
 
     let (system, io) = host.build();
     let code =

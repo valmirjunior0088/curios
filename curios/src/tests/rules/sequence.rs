@@ -6,10 +6,9 @@ use {
     curios_cert::Refusal,
     curios_common::Qualifier,
     curios_core::{Build, Global, Intrinsic, Item, Nat, Subterm, Term},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_num::Binary,
-    curios_pipeline::test_support::*,
+    curios_pipeline::{Judging, test_support::*},
     curios_surface::Entrypoint,
     std::hash::{DefaultHasher, Hash, Hasher},
 };
@@ -329,11 +328,11 @@ fn a_surrogate_character_built_past_the_elaborator_is_refused_by_its_hidden_fiel
         /std/print("A")
         "#;
     let entrypoint = source.parse::<Entrypoint>().expect("the subject parses");
-    let mut program = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+    let mut program = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
         .expect("the subject elaborates")
         .program;
     assert_eq!(
-        recheck_with_prelude(&program, DEFAULT_BUDGET),
+        recheck_with_prelude(&program, &Judging::default()),
         Vec::new(),
         "the certifier accepts `c` at `A`"
     );
@@ -356,7 +355,7 @@ fn a_surrogate_character_built_past_the_elaborator_is_refused_by_its_hidden_fiel
     }
     assert_eq!(forged, 1, "the subject declares `c` once");
 
-    let verdicts = recheck_with_prelude(&program, DEFAULT_BUDGET);
+    let verdicts = recheck_with_prelude(&program, &Judging::default());
     assert!(
         matches!(
             verdicts.as_slice(),

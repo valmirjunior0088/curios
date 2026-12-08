@@ -1,8 +1,8 @@
 //! `!` sequencing through a user monad witness, including a two-parameter region.
 
 use {
-    crate::test_support::*, curios_common::fill, curios_elab::DEFAULT_BUDGET,
-    curios_module::RootSource, curios_pipeline::test_support::*, curios_surface::Entrypoint,
+    crate::test_support::*, curios_common::fill, curios_module::RootSource,
+    curios_pipeline::Judging, curios_pipeline::test_support::*, curios_surface::Entrypoint,
 };
 
 // The List witness: bind is concat-map.
@@ -326,7 +326,7 @@ impl Region {
 // What the two checkers say of a cell, asked without erasing or emitting it: the elaborator's refusal as a compilation prints it, or what the certifier refuses of the program the elaborator built. A cell is about its levels, which both have judged by then, and compiled whole the matrix costs a minute a test.
 fn judged(source: &str) -> Result<Vec<String>, String> {
     let entrypoint = source.parse::<Entrypoint>().expect("the cell parses");
-    let checked = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+    let checked = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
         .map_err(|refused| refused.to_string())?;
     assert!(
         checked.obligations.is_empty(),
@@ -334,7 +334,7 @@ fn judged(source: &str) -> Result<Vec<String>, String> {
     );
     let program = &checked.program;
 
-    Ok(recheck_with_prelude(program, DEFAULT_BUDGET)
+    Ok(recheck_with_prelude(program, &Judging::default())
         .iter()
         .map(|verdict| format!("{verdict:?}"))
         .collect())

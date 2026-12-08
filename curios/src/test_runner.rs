@@ -21,7 +21,7 @@ use {
     curios_common::{Code, Qualifier, Report},
     curios_native::{OsHost, Stop, TestEnd},
     curios_package::{Refused, Selection},
-    curios_pipeline::{CompileError, ScheduledTest, TestModule},
+    curios_pipeline::{CompileError, Judging, ScheduledTest, TestModule},
     curios_verdict::Verdicts,
     std::{
         cell::RefCell,
@@ -134,7 +134,7 @@ fn drawn(outcome: &Outcome) -> Vec<String> {
 
 /// Run the tests `selection` declares natively, narrowed to those at or under any of the paths `filters` where any is given, each declared subject filing what it compiled into a cabinet `access` opens. `Ok(true)` when every selected test passed.
 pub fn run_tests(
-    budget: u64,
+    judging: &Judging,
     selection: Selection,
     access: Access,
     filters: &[String],
@@ -145,7 +145,7 @@ pub fn run_tests(
         let shown = Subject::of(subject.named());
         let verdicts = subject.filed(|cabinet| access.filed(cabinet));
         let (tested, tree) = compiled::<Cwasm>(
-            budget,
+            judging,
             &subject,
             &shown,
             verdicts.as_ref(),
@@ -177,7 +177,7 @@ pub fn run_tests(
 
 /// One subject's test program for the target `P` is built for, compiled or reused, narrated as `run` narrates a compile: a tree for each unit it had to compile, and the subject's own, whose `emit` node lasts until its payload exists — a test program is the whole program the units link into, and its back end is most of what a cold run takes. One the cabinet held narrates nothing. The subject's tree comes back with the program, for the tests `then` says follow on it.
 pub fn compiled<P: TargetPayload>(
-    budget: u64,
+    judging: &Judging,
     subject: &TestSubject,
     shown: &Subject,
     verdicts: Option<&Verdicts>,
@@ -187,7 +187,7 @@ pub fn compiled<P: TargetPayload>(
     // Two callbacks write one narration, so it is lent to each in turn.
     let steps = RefCell::new(Steps::tests(shown, subject.manifest(), then));
     let tested = subject.compile(
-        budget,
+        judging,
         verdicts,
         under,
         |stage| steps.borrow_mut().reached(&stage),
@@ -458,7 +458,7 @@ impl<'a> Printer<'a> {
 
 /// Serve the tests `selection` declares to a browser on `port`, narrowed to those at or under any of the paths `filters` where any is given, each declared subject filing what it compiled into a cabinet `access` opens: every subject built as a page before anything is served, then the runner at the root, the socket it drives the run over, and the pages beside them one subject at a time, each outcome taken as the step in hand's and written as native writes a test's end, on its subject's tree, named again past the address served. `Ok(true)` when every selected test passed.
 pub fn serve_tests(
-    budget: u64,
+    judging: &Judging,
     selection: Selection,
     access: Access,
     filters: &[String],
@@ -475,7 +475,7 @@ pub fn serve_tests(
         let shown = Subject::of(subject.named());
         let verdicts = subject.filed(|cabinet| access.filed(cabinet));
         let (tested, tree) = compiled::<BrowserModule>(
-            budget,
+            judging,
             &subject,
             &shown,
             verdicts.as_ref(),

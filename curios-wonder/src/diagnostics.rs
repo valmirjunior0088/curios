@@ -8,7 +8,9 @@ use {
         overlay_entrypoint, supply_entrypoint,
     },
     curios_package::STDIN_MOUNT,
-    curios_pipeline::{Cache, Checked, CompileError, Earlier, EntryTail, Findings, Fold, Progress},
+    curios_pipeline::{
+        Cache, Checked, CompileError, Earlier, EntryTail, Findings, Fold, Judging, Progress,
+    },
     curios_surface::{Entrypoint, Lowered, WrittenIn},
     curios_unit::Unit,
     curios_verdict::Verdicts,
@@ -126,30 +128,30 @@ impl Origin {
 ///
 /// `cache` is consulted for units already built, and filed into where the disk holds every text the fold has read — see the `wonder` module documentation. `progress` is told each step the fold takes.
 pub fn diagnostics(
-    budget: u64,
+    judging: &Judging,
     subject: Subject,
     overlay: &Overlay,
     cache: Option<&Verdicts>,
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Diagnosed {
-    diagnosed_reading(budget, subject, overlay, cache, None, progress)
+    diagnosed_reading(judging, subject, overlay, cache, None, progress)
 }
 
 /// [`diagnostics`](diagnostics()), with what `file` writes read off the subject's lowering in the same fold ([`Diagnosed::placed`]): what an editor's check answers a place in the document from, the lowering being there whether or not the subject elaborates.
 pub fn checked(
-    budget: u64,
+    judging: &Judging,
     subject: Subject,
     overlay: &Overlay,
     cache: Option<&Verdicts>,
     file: &Path,
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Diagnosed {
-    diagnosed_reading(budget, subject, overlay, cache, Some(file), progress)
+    diagnosed_reading(judging, subject, overlay, cache, Some(file), progress)
 }
 
 /// [`diagnostics`](diagnostics()), reading what `file` writes where there is one.
 fn diagnosed_reading(
-    budget: u64,
+    judging: &Judging,
     subject: Subject,
     overlay: &Overlay,
     cache: Option<&Verdicts>,
@@ -181,7 +183,7 @@ fn diagnosed_reading(
         }
     };
     let fold = |units| {
-        let fold = Fold::new(budget, units, through);
+        let fold = Fold::new(judging, units, through);
         match reading {
             Some(_) => fold.reading(&read).elaborating(&elaborated),
             None => fold,
@@ -228,7 +230,7 @@ fn diagnosed_reading(
         // Curios/Core is lowered by nothing: the check reads it through the pipeline's door.
         Subject::CoreText { origin } => match origin.read(overlay) {
             Ok((source, module)) => {
-                match Fold::new(budget, &[], through).check_core_text(
+                match Fold::new(judging, &[], through).check_core_text(
                     &source,
                     module,
                     &mut *progress,

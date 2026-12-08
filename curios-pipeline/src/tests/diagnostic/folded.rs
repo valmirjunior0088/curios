@@ -1,8 +1,9 @@
 //! What is folded back to the operator a reader writes: an abstract witness, an intrinsic and the proof it holds, and a call that unfolds to an operation no reader writes.
 
 use {
-    crate::{EntryTail, Refused, test_support::examine_with_prelude, tests::test_support::*},
-    curios_elab::DEFAULT_BUDGET,
+    crate::{
+        EntryTail, Judging, Refused, test_support::examine_with_prelude, tests::test_support::*,
+    },
     curios_module::RootSource,
 };
 
@@ -301,7 +302,7 @@ fn a_call_that_unfolds_to_an_operation_no_reader_writes_keeps_its_name() {
             .unwrap_err(),
     );
     match examine_with_prelude(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         &entrypoint_of(&program),
         &RootSource::none(),
         EntryTail::Program,

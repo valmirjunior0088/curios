@@ -5,7 +5,7 @@ use {
     curios_common::{fill, test_support::*},
     curios_module::{PackageRoot, open_entrypoint},
     curios_package::{Cabinet, Governing, order},
-    curios_pipeline::{Fold, Progress},
+    curios_pipeline::{Fold, Judging, Progress},
     std::{cell::RefCell, path::Path},
 };
 
@@ -86,7 +86,7 @@ pub fn folded_through(
         open_entrypoint(&root.join("exe.crs"), None).expect("an openable entrypoint");
 
     let mut events = Vec::new();
-    Fold::new(1_000_000, &library, Some(cache))
+    Fold::new(&Judging { budget: 1_000_000 }, &library, Some(cache))
         .compile(
             &entrypoint,
             &loader,
@@ -210,7 +210,7 @@ pub fn entered(root: &Path, entry: &str, executable: Option<&str>) -> &'static s
         open_entrypoint(&root.join(entry), Some(&PackageRoot::new("app", root)))
             .expect("an openable entrypoint");
 
-    Fold::new(1_000_000, &library, Some(&watching))
+    Fold::new(&Judging { budget: 1_000_000 }, &library, Some(&watching))
         .compile(&entrypoint, &loader, |_| {}, |_| {})
         .expect("a compiling program");
 

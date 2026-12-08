@@ -7,6 +7,7 @@ use {
     curios_browser::page,
     curios_common::{OsError, Report, write_whole},
     curios_package::{Program, Refused, Target},
+    curios_pipeline::Judging,
     curios_verdict::Verdicts,
     std::{collections::BTreeMap, fs, io, path::Path},
 };
@@ -15,7 +16,7 @@ use {
 ///
 /// The page's files come back with the subject's tree, in which its command goes on to say where the page stands: served, or written.
 pub fn built(
-    budget: u64,
+    judging: &Judging,
     program: Program,
     verdicts: Option<Verdicts>,
     cabinet: Option<&Path>,
@@ -29,7 +30,7 @@ pub fn built(
         payload: module,
         foreigns,
         tree,
-    } = payload_of(budget, program, verdicts, Target::Browser, Then::More)?;
+    } = payload_of(judging, program, verdicts, Target::Browser, Then::More)?;
     let linked = linked_of(manifest.as_deref(), &foreigns, cabinet, RunAs::Program)?;
     let files = page(
         curios_browser::Program {

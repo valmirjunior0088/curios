@@ -2,8 +2,8 @@
 
 use {
     crate::{server::*, *},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::Overlay,
+    curios_pipeline::Judging,
     std::{
         collections::BTreeMap,
         path::{Path, PathBuf},
@@ -23,7 +23,7 @@ pub fn overlay(text: &str) -> BTreeMap<PathBuf, String> {
 /// The server's diagnosis of `program`, the program standing for a document: what the server's check answers and leaves behind it.
 pub fn diagnosed(program: &str) -> Diagnosed {
     crate::checked(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Entry {
             units: Vec::new(),
             origin: Origin::Text {

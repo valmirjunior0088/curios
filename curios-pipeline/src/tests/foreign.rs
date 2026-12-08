@@ -1,6 +1,6 @@
 //! A foreign declaration's Wasm import, and the namespace it shares with `/sys`.
 
-use super::test_support::*;
+use {super::test_support::*, crate::Judging};
 
 #[test]
 fn declaration_produces_a_wasm_import() {
@@ -62,7 +62,7 @@ fn a_program_is_handed_the_rows_it_reaches() {
         "#,
     );
     let (_, foreigns) = crate::compile_with_prelude(
-        curios_elab::DEFAULT_BUDGET,
+        &Judging::default(),
         &entry,
         &curios_module::RootSource::none(),
         |_| {},

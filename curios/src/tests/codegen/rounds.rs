@@ -2,9 +2,8 @@
 
 use {
     curios_cps::{ROUND_LIMIT, Rounds},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::{Stage, compile_with_prelude},
+    curios_pipeline::{Judging, Stage, compile_with_prelude},
     curios_surface::Entrypoint,
     std::{
         collections::BTreeSet,
@@ -81,12 +80,17 @@ fn rounds_close_well_formed(source: &str) {
     // The compile is stopped where it hands over its Curios/CPS: past it the pipeline runs the optimizer itself, whose exit gate would name a broken pass before any round of this test could. An observer cannot stop a compile, so it keeps what it took and unwinds with a marker, which no panic hook reports, and any other panic goes on.
     let mut lowered = None;
     let stopped = panic::catch_unwind(AssertUnwindSafe(|| {
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
-            if let Stage::Cps(module) = stage {
-                lowered = Some(module.clone());
-                panic::resume_unwind(Box::new(Lowered));
-            }
-        })
+        compile_with_prelude(
+            &Judging::default(),
+            &entrypoint,
+            &RootSource::none(),
+            |stage| {
+                if let Stage::Cps(module) = stage {
+                    lowered = Some(module.clone());
+                    panic::resume_unwind(Box::new(Lowered));
+                }
+            },
+        )
     }));
     match stopped {
         Err(payload) if payload.is::<Lowered>() => {}

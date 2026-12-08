@@ -3,9 +3,9 @@
 use {
     curios_common::{Class, Qualifier, Source, test_support::*},
     curios_document::{Entry, Kind, Marked, Signature, Totality},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{Overlay, SYNTAX},
     curios_package::{Governing, order},
+    curios_pipeline::Judging,
     curios_surface::{Format, Formatted, WrittenIn},
     curios_wonder::{std_documentation, test_support::*},
     std::fs,
@@ -537,7 +537,8 @@ fn shades() -> curios_document::Documentation {
     let governing = Governing::found(None, &root, None).expect("a governed package");
     let units = order(&governing).expect("a scope");
 
-    documentation(DEFAULT_BUDGET, units, &Overlay::default(), None).expect("the package documents")
+    documentation(&Judging::default(), units, &Overlay::default(), None)
+        .expect("the package documents")
 }
 
 /// **A path the compiler wrote is spelled as a consumer writes it, and laid out as it is spelled.** `/sys` names what its declarations build on by absolute `/sys` paths, which no consumer may write; an adopted declaration shows each by its path below `/sys`, which `/std` re-exports it under, rather than in full beside names an author chose. The spelling is decided before the line is laid out, so `get` stays on the one line its shown text fits.
@@ -669,7 +670,7 @@ fn a_package_documents_its_interface_for_its_consumers() {
     let governing = Governing::found(None, &root, None).expect("a governed package");
     let units = order(&governing).expect("a scope");
 
-    let documentation = documentation(DEFAULT_BUDGET, units, &Overlay::default(), None)
+    let documentation = documentation(&Judging::default(), units, &Overlay::default(), None)
         .expect("the package documents");
 
     let paths = documentation
@@ -873,7 +874,7 @@ fn a_signature_paints_each_word_and_name_by_what_it_is() {
     );
     let governing = Governing::found(None, &root, None).expect("a governed package");
     let units = order(&governing).expect("a scope");
-    let documentation = documentation(DEFAULT_BUDGET, units, &Overlay::default(), None)
+    let documentation = documentation(&Judging::default(), units, &Overlay::default(), None)
         .expect("the package documents");
     let signature = |label: &str| {
         &documentation.modules[0]

@@ -7,7 +7,7 @@ use {
     curios_core::{Global, Polarity, WitnessKey},
     curios_elab::{DEFAULT_BUDGET, Folded, Reported},
     curios_module::{RootSource, SYNTAX},
-    curios_pipeline::{EntryTail, Examined, Refused, test_support::*},
+    curios_pipeline::{EntryTail, Examined, Judging, Refused, test_support::*},
     curios_surface::{Entrypoint, Spellable, Spelling},
     std::{collections::BTreeMap, fmt, rc::Rc},
 };
@@ -64,11 +64,12 @@ impl Control {
             .source
             .parse::<Entrypoint>()
             .expect("the program parses");
-        let Ok(checked) = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+        let Ok(checked) =
+            typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
         else {
             panic!("the control elaborates");
         };
-        let certifier = recheck_with_prelude(&checked.program, budget);
+        let certifier = recheck_with_prelude(&checked.program, &Judging { budget });
         assert!(!certifier.is_empty(), "certified");
 
         Refusals {
@@ -93,7 +94,12 @@ fn refused(source: &str) -> Refusals {
 /// What both checkers say of `source` at the program contract with `budget` to spend, which may be nothing.
 fn examined(budget: u64, source: &str) -> Refusals {
     let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
-    match examine_with_prelude(budget, &entrypoint, &RootSource::none(), EntryTail::Program) {
+    match examine_with_prelude(
+        &Judging { budget },
+        &entrypoint,
+        &RootSource::none(),
+        EntryTail::Program,
+    ) {
         Err(Refused {
             error: Some(error), ..
         }) => Refusals {
@@ -125,7 +131,7 @@ fn examined(budget: u64, source: &str) -> Refusals {
 /// Every family's polarity vector as its unit carries it, an `induct`'s and a `struct`'s, keyed by the family's name.
 pub fn family_polarities(source: &str) -> BTreeMap<String, Vec<Polarity>> {
     let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
-    let program = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+    let program = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
         .expect("the fixture type-checks")
         .program;
 

@@ -46,14 +46,14 @@ pub fn declarations<T: Build>(definitions: &Definitions<T>) -> Vec<BTreeSet<Glob
         .collect()
 }
 
-/// `source`, the standard library as it stands or with an edit in it, compiled whole, as its build compiles it: under `budget`, after `predecessors`, nothing told.
+/// `source`, the standard library as it stands or with an edit in it, compiled whole, as its build compiles it: judged as `judging` states, after `predecessors`, nothing told.
 pub fn compiled_whole(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     source: &UnitSource<'_>,
 ) -> Result<Unit, CompileError> {
     compile_unit(
-        budget,
+        judging,
         predecessors,
         &SYNTAX,
         source,
@@ -62,16 +62,16 @@ pub fn compiled_whole(
     )
 }
 
-/// `source`, the standard library with an edit in it, compiled over `baseline`, its unit before the edit, as the product's cache compiles a unit no record agrees with: under `budget`, after `predecessors`, whose one unit has not moved since the baseline was compiled, offered `candidates`, what a cabinet holds of declarations elaborated before, and nothing told.
+/// `source`, the standard library with an edit in it, compiled over `baseline`, its unit before the edit, as the product's cache compiles a unit no record agrees with: judged as `judging` states, after `predecessors`, whose one unit has not moved since the baseline was compiled, offered `candidates`, what a cabinet holds of declarations elaborated before, and nothing told.
 pub fn recompiled_over(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     source: &UnitSource<'_>,
     baseline: &Unit,
     candidates: Option<&dyn Candidates>,
 ) -> Result<Unit, CompileError> {
     compile_unit_over(
-        budget,
+        judging,
         predecessors,
         &SYNTAX,
         source,

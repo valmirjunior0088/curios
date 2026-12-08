@@ -5,6 +5,7 @@ use {
     crate::*,
     curios_cert::certify_program,
     curios_core::{Build, Definitions, Entrypoint, Intrinsic, Nat, Program, Term},
+    curios_elab::DEFAULT_BUDGET,
     curios_pipeline::{Checker, globals},
     curios_surface::WrittenIn,
 };

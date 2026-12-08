@@ -3,9 +3,8 @@
 use {
     crate::{Measure, phase, read},
     curios::{TALLIES, test_support::*},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::{EntryTail, test_support::*},
+    curios_pipeline::{EntryTail, Judging, test_support::*},
     curios_surface::Entrypoint,
 };
 
@@ -23,7 +22,7 @@ pub fn scan_measurements() {
             .expect("a chain parses");
         let examined = phase(TALLIES, || {
             examine_with_prelude(
-                DEFAULT_BUDGET,
+                &Judging::default(),
                 &entrypoint,
                 &RootSource::none(),
                 EntryTail::Program,

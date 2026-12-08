@@ -4,7 +4,8 @@
 
 use {
     crate::test_support::*, curios_common::fill, curios_core::Cost, curios_elab::DEFAULT_BUDGET,
-    curios_module::RootSource, curios_pipeline::test_support::*, curios_surface::Entrypoint,
+    curios_module::RootSource, curios_pipeline::Judging, curios_pipeline::test_support::*,
+    curios_surface::Entrypoint,
 };
 
 /// **The regression guard the measurement above cannot be.** A probe is ignored, so nothing runs it; and a cache hit charges nothing in either checker, so both absorb this entire class of defect and stay silent until a budget runs out. A quadratic length would go unnoticed that way, so the guard has to be an ordinary assertion at the ordinary budget.
@@ -68,7 +69,7 @@ fn an_items_verdict_is_the_same_compiled_alone_and_after_its_neighbours() {
 
     let elaborated = |source: &str, budget: u64| {
         let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
-        typecheck_with_prelude(budget, &entrypoint, &RootSource::none())
+        typecheck_with_prelude(&Judging { budget }, &entrypoint, &RootSource::none())
             .map(|checked| (checked.program, checked.consumption.units()))
     };
     let (alone_module, alone_units) =
@@ -90,9 +91,10 @@ fn an_items_verdict_is_the_same_compiled_alone_and_after_its_neighbours() {
     );
 
     let certified = |module: &curios_core::Program, budget: u64| {
-        let (verdicts, heaviest) = recheck_with_prelude_measured(module, budget, |certifier| {
-            certifier.heaviest_declaration()
-        });
+        let (verdicts, heaviest) =
+            recheck_with_prelude_measured(module, &Judging { budget }, |certifier| {
+                certifier.heaviest_declaration()
+            });
         (verdicts.is_empty(), heaviest.units())
     };
     let (accepted, alone_units) = certified(&alone_module, DEFAULT_BUDGET);
@@ -298,7 +300,7 @@ fn a_recursive_call_read_twice_is_evaluated_once() {
     let units = |width: usize, paired: bool| {
         let source = paired_fold(width, paired);
         let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
-        typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
             .expect("the fold elaborates within the default budget")
             .consumption
             .units()
@@ -465,7 +467,7 @@ fn an_equation_costs_what_its_decision_costs() {
 fn a_published_binder_states_whether_it_binds_a_proof() {
     let source = "use /std/{Nat, Eq}\nuse /std/Bool/{Holds}\n\nlet through(A: Type, n: Nat, h: Holds(0 <= n), x: A) -> Nat =>\n    let twice = n + n;\n    let same: Eq()(n, n) = Eq/refl();\n    twice;\n\n/std/print(\"ok\")\n";
     let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
-    let program = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+    let program = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
         .expect("the program elaborates within the default budget")
         .program;
     let through = program

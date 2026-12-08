@@ -2,8 +2,8 @@
 
 use {
     super::test_support::*, crate::test_support::*, curios_common::fill,
-    curios_elab::DEFAULT_BUDGET, curios_module::RootSource, curios_pipeline::test_support::*,
-    curios_surface::Entrypoint,
+    curios_elab::DEFAULT_BUDGET, curios_module::RootSource, curios_pipeline::Judging,
+    curios_pipeline::test_support::*, curios_surface::Entrypoint,
 };
 
 /// A signature that instantiates `/std/List/zip` twice: the declared result type spells the global at the levels of `A` and `B`, while `zip_len`'s instantiated result — captured into `Eq/trans`'s solved middle term — carries an inlined copy of the same group at the levels of `a`'s and `b`'s `List` types, related to the former only by cumulativity. `same` is an identity whose universe instance is what pulls the two spellings apart.
@@ -437,8 +437,12 @@ fn a_derived_witness_compared_through_a_definition_elaborates_within_a_small_bud
         "#;
     let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
 
-    typecheck_with_prelude(200_000, &entrypoint, &RootSource::none())
-        .expect("the two instances are one within the budget");
+    typecheck_with_prelude(
+        &Judging { budget: 200_000 },
+        &entrypoint,
+        &RootSource::none(),
+    )
+    .expect("the two instances are one within the budget");
 }
 
 /// **The certifier holds a recursive witness's method compared through a definition one where the elaborator does.** The method is read off a call of the witness and applied, so its call is compared through the field, which keeps the call folded where unfolding it posed the same pair again at every level of the tree; a witness concatenating its subtrees' spellings and one summing their sizes both check within a small budget. Mutation-checked: with the field compared at nothing, the concatenating witness exhausts the budget.
@@ -481,10 +485,10 @@ fn a_recursive_witness_compared_through_a_definition_is_certified_within_a_small
     ];
     for source in witnesses {
         let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
-        let checked = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+        let checked = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
             .expect("the program elaborates");
 
-        let refusals = recheck_with_prelude(&checked.program, 200_000);
+        let refusals = recheck_with_prelude(&checked.program, &Judging { budget: 200_000 });
 
         assert!(refusals.is_empty(), "{refusals:?}");
     }

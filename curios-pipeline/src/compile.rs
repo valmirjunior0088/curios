@@ -4,7 +4,7 @@
 pub mod test_support;
 
 use {
-    super::{DumpScope, Over, Stage, compile_lowered_over, compile_unit_over},
+    super::{DumpScope, Judging, Over, Stage, compile_lowered_over, compile_unit_over},
     curios_abi::ForeignStore,
     curios_anf::lower_to_cps,
     curios_cert::{Accepted, Globals, Rechecked, Refusal, certify_definitions, certify_program},
@@ -348,12 +348,12 @@ fn reader_writes<'s>(spellings: impl Fn() -> Rc<Spellings> + 's) -> ReaderWrites
 
 /// A context to elaborate what the lowering `lowered` holds in, over `predecessors`: the imports its `use` lines brought into scope and what its reader writes ([`reader_writes`]) installed, for a unit, a recompile and a program's closing term alike.
 fn context_for<'s>(
-    budget: u64,
+    judging: &Judging,
     syntax: &SyntaxRegistry,
     lowered: &'s PreparedText,
     predecessors: Predecessors<'s>,
 ) -> Context<'s> {
-    let mut context = Context::new(budget, *syntax);
+    let mut context = Context::new(judging.budget, *syntax);
     context.set_imports(lowered.imports().clone());
     context.set_reader(reader_writes(move || {
         Rc::new(lowered.spellings(&predecessors.text()))
@@ -364,13 +364,13 @@ fn context_for<'s>(
 
 /// A unit's lowering elaborated by `walk`, in a context made for it ([`context_for`]) that also holds the names its parser could not read, and let go with it: what the context observed handed back beside what `walk` came to, whatever that is, a lint being no part of its verdict.
 pub fn elaborating<'s, T>(
-    budget: u64,
+    judging: &Judging,
     syntax: &SyntaxRegistry,
     lowered: &'s PreparedText,
     predecessors: Predecessors<'s>,
     walk: impl FnOnce(&mut Context<'s>) -> T,
 ) -> (T, Observed) {
-    let mut context = context_for(budget, syntax, lowered, predecessors);
+    let mut context = context_for(judging, syntax, lowered, predecessors);
     context.set_broken(lowered.broken_names());
     let walked = walk(&mut context);
 
@@ -872,7 +872,7 @@ where
 
 /// The elaborating half of the prologue, over an entry already lowered: the lowering's findings, credited with what elaboration's proofs read whatever its verdict, beside that verdict.
 fn elaborate_lowered<O>(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     mut lowered: LoweredEntry,
@@ -891,7 +891,7 @@ where
         std::mem::take(&mut lowered.reached),
     );
     let established = Established::placed(&predecessors.placed());
-    let mut context = Context::new(budget, *syntax);
+    let mut context = Context::new(judging.budget, *syntax);
     let verdict = elaborate_entry(
         &mut context,
         &established,
@@ -1026,7 +1026,7 @@ where
 ///
 /// The erased module is discarded. Producing it is the whole cost, and the caller wants the Core module. `read`, where there is one, is told the program's lowering as soon as it is made ([`ReadLowering`]).
 pub fn check_entrypoint<O>(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     source: &UnitSource<'_>,
@@ -1037,7 +1037,7 @@ pub fn check_entrypoint<O>(
 where
     O: FnMut(Stage<'_>),
 {
-    let (entry, entered) = enter(budget, predecessors, syntax, source, cache, tail, told)?;
+    let (entry, entered) = enter(judging, predecessors, syntax, source, cache, tail, told)?;
     let verdict = entered.and_then(|mut entered| {
         if let Some(erased) = entered.erased.take() {
             erased?;
@@ -1129,7 +1129,7 @@ impl Entered {
 ///
 /// **Where the unit is compiled the term is elaborated in its walk**, so a program holding a refused declaration reports every refusal and what its final term said beside them, as one batch. Where the unit is restored nothing of it is elaborated, and the term is elaborated alone, over the units in scope and the one restored.
 fn enter<O>(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     source: &UnitSource<'_>,
@@ -1212,7 +1212,7 @@ where
             // Decided where the unit was made, of a compile that elaborated this term beside its declarations, or a test tail after them: the proofs it writes now read what they read then.
             findings = Some(Findings::of_unit(&unit));
             let closed = close_over(
-                budget,
+                judging,
                 predecessors,
                 syntax,
                 (&unit, runner),
@@ -1263,7 +1263,7 @@ where
                     after,
                     candidates,
                 }) => compile_lowered_over(
-                    budget,
+                    judging,
                     predecessors,
                     syntax,
                     lowered,
@@ -1283,7 +1283,7 @@ where
                     },
                 ),
                 None => compile_lowered(
-                    budget,
+                    judging,
                     predecessors,
                     syntax,
                     lowered,
@@ -1313,7 +1313,7 @@ where
                 let entry = match runner {
                     None => entry.expect(WITHHELD_ONLY_WHEN_BROKEN),
                     Some(_) => close_over(
-                        budget,
+                        judging,
                         predecessors,
                         syntax,
                         (&unit, runner),
@@ -1359,7 +1359,7 @@ where
                     .expect("a program's declarations are a unit written as a program");
 
                 judged(
-                    budget,
+                    judging,
                     (Predecessors::over(&units), predecessors),
                     syntax,
                     entry,
@@ -1383,7 +1383,7 @@ where
 
 /// The term a program closes with, elaborated alone over `unit`, the unit of the program's declarations as the walk made it or a cache handed it back, and `runner`, the compiled `/test` a test tail is closed over after it: nothing of either is elaborated, and the term reads them as it reads any unit in scope. `lowered` is the program's lowering, which a report is placed and spelled by.
 fn close_over(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     (unit, runner): (&Unit, Option<&Unit>),
@@ -1401,7 +1401,7 @@ fn close_over(
     let scope = Predecessors::over(&units);
     let fixed = scope.fixed();
     let established = Established::placed(&scope.placed()).fixed(&fixed);
-    let mut context = context_for(budget, syntax, lowered, predecessors);
+    let mut context = context_for(judging, syntax, lowered, predecessors);
 
     let own = nothing();
     elaborate_and_zonk_program(
@@ -1454,7 +1454,7 @@ impl<'a> Placing<'a> {
 ///
 /// **One walk.** The certifier that judged the term is the one erasure reads it through, as a unit's is (`compile_lowered`): its environment borrows the scope built here, so it cannot leave this call, and what it erased can. The linked program's termination flags are marked here, from the record of every unit it was erased from, and nowhere else: erasure marks nothing, and nothing reads a flag before the back half lowers what this returns. See `curios_anf::Function::total`.
 pub fn judged(
-    budget: u64,
+    judging: &Judging,
     (scope, predecessors): (Predecessors<'_>, Predecessors<'_>),
     syntax: &SyntaxRegistry,
     entry: curios_core::Entrypoint,
@@ -1469,7 +1469,7 @@ pub fn judged(
     let globals = globals(scope);
     let (rechecked, mut certifier) = {
         profile!("certify_program");
-        certify_program(&program, budget, &globals, *syntax)
+        certify_program(&program, judging.budget, &globals, *syntax)
     };
     // The program as the certifier stated it, the one it is erased from: it refused nothing of it, so it accepted it.
     let program = match rechecked {
@@ -1541,7 +1541,7 @@ pub struct Examined {
 ///
 /// The program is put whole, its declarations and the term that closes it elaborated as one module and judged as one, with one difference from the compile path: the elaborator's erasure obligations are reported rather than raised, so a program only it refuses still reaches the certifier. That is what a consumer asking which checker refused a program needs, and what `check_entrypoint` cannot say, since it stops at the first refusal. It stops under the certifier: erasure decides whether a program can be built, which is no part of whether its entry has the type it states.
 pub fn examine_entrypoint(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     entrypoint: &Entrypoint,
@@ -1557,13 +1557,13 @@ pub fn examine_entrypoint(
         })?;
     let own = lowered.anchors.clone();
     let (_, elaborated) =
-        elaborate_lowered(budget, predecessors, syntax, lowered, tail, &mut |_| {});
+        elaborate_lowered(judging, predecessors, syntax, lowered, tail, &mut |_| {});
     let (program, obligations) = elaborated?;
 
     // The independent certifier's second opinion: each predecessor was walked when it was built and arrives here as environment, so only what it does not already answer for is judged.
     let rechecked = {
         profile!("certify_program");
-        certify_program(&program, budget, &globals(predecessors), *syntax).0
+        certify_program(&program, judging.budget, &globals(predecessors), *syntax).0
     };
 
     let anchors = std::iter::once(&own)
@@ -1638,7 +1638,7 @@ where
 ///
 /// **The judgment sits between elaboration and erasure and that ordering is the point.** A module the certifier refuses never reaches erasure's budget, and a refusal reads as a refusal rather than as whatever erasure made of an ill-typed term. It is also why this is a fold step rather than one operation: the producer of a stored unit runs the same sequence *without* the judge, because the crate that writes an image deliberately cannot reach the certifier.
 pub fn compile_unit(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     source: &UnitSource<'_>,
@@ -1650,12 +1650,12 @@ pub fn compile_unit(
         .map_err(|error| CompileError::Failure(vec![error.report()]))?;
     told(&lowered);
 
-    compile_lowered(budget, predecessors, syntax, lowered, None, telling).map(|(unit, _)| unit)
+    compile_lowered(judging, predecessors, syntax, lowered, None, telling).map(|(unit, _)| unit)
 }
 
 /// [`compile_unit`] from the unit's lowering on: elaborate, judge, erase. With `closing`, the unit is a program's declarations and the term that closes the program is elaborated in their walk and handed back beside the unit ([`Closing`]).
 pub fn compile_lowered(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     lowered: PreparedText,
@@ -1673,7 +1673,7 @@ pub fn compile_lowered(
 
     let fixed = predecessors.fixed();
     let established = Established::placed(&predecessors.placed()).fixed(&fixed);
-    let (walked, mut observed) = elaborating(budget, syntax, &lowered, predecessors, |context| {
+    let (walked, mut observed) = elaborating(judging, syntax, &lowered, predecessors, |context| {
         listened(context, listening);
         match tail {
             Some(tail) => elaborate_and_zonk_entry(
@@ -1723,7 +1723,7 @@ pub fn compile_lowered(
 
     // The unit is erased through the certifier that accepted it.
     let globals = globals(predecessors);
-    let (rechecked, mut certifier) = certify_definitions(&core, budget, &globals, None, *syntax);
+    let (rechecked, mut certifier) = certify_definitions(&core, judging.budget, &globals, None, *syntax);
     // The unit is the module the certifier stated, so every mark it carries is the walk's own.
     let core = match rechecked {
         Rechecked::Accepted(accepted) => *accepted,
@@ -1834,7 +1834,7 @@ impl After {
 ///
 /// `listeners` are told of the last unit: its lowering as soon as it is made or restored, and its findings where it is refused ([`Listeners`]).
 pub fn compile_units<'a, P>(
-    budget: u64,
+    judging: &Judging,
     base: Predecessors<'a>,
     syntax: &SyntaxRegistry,
     sources: &[(UnitSource<'_>, Option<&Unit>)],
@@ -1926,7 +1926,7 @@ where
                 after,
                 candidates,
             }) => compile_unit_over(
-                budget,
+                judging,
                 Predecessors::over(&predecessors),
                 syntax,
                 source,
@@ -1945,7 +1945,7 @@ where
                 },
             ),
             None => compile_unit(
-                budget,
+                judging,
                 Predecessors::over(&predecessors),
                 syntax,
                 source,
@@ -2222,7 +2222,7 @@ pub const COMPILE_ENTRYPOINT: &str = "compile_entrypoint";
 ///
 /// **`source` is borrowed, so the caller still owns the loader it was made over when this returns.** Resolution records what it read through `&self` — the log is interior-mutable precisely so that lowering never has to thread `&mut` — and a caller filing what this compilation produced needs that log *after* the fold, exactly as it needs the cache handle's refusal after the fold.
 pub fn compile_entrypoint<O>(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     source: &UnitSource<'_>,
@@ -2242,7 +2242,7 @@ where
     } = told;
     // Compiling reports no lint, so the findings go unread.
     let (_, entered) = enter(
-        budget,
+        judging,
         predecessors,
         syntax,
         source,

@@ -10,6 +10,7 @@ use {
     curios_common::{Kind, Qualifier, Report},
     curios_module::Overlay,
     curios_package::Selection,
+    curios_pipeline::Judging,
     curios_surface::{Lint, LintKind},
     std::collections::BTreeSet,
 };
@@ -24,7 +25,7 @@ pub struct Checked {
 
 /// `curios check [SUBJECT]...`: every diagnostic, goal and lint of what each of `selections` selects, in their order, rendered to stdout as one report, each distinct fact once, and for the package entire every dependency nothing reached. `telling` is told of each subject's compile as it goes and why, where a cabinet took nothing of what the check compiled, which changes neither the report nor what is returned.
 pub fn check(
-    budget: u64,
+    judging: &Judging,
     selections: Vec<Selection>,
     telling: &mut dyn Telling,
 ) -> Result<Checked, Box<Report>> {
@@ -54,7 +55,7 @@ pub fn check(
                 diagnostics,
                 reached: unit_reached,
                 ..
-            } = asked.diagnosed(budget, &overlay, telling);
+            } = asked.diagnosed(judging, &overlay, telling);
             reached.extend(unit_reached);
             for diagnostic in diagnostics {
                 if seen.insert_rendered(diagnostic.rendered(&reader)) {

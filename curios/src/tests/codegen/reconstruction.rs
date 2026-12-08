@@ -4,10 +4,9 @@ use {
     crate::test_support::*,
     curios_abi::ForeignStore,
     curios_common::fill,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, test_support::*},
-    curios_pipeline::{Stage, compile_with_prelude},
+    curios_pipeline::{Judging, Stage, compile_with_prelude},
     curios_surface::Entrypoint,
     curios_wasm::{Names, to_bytes},
     std::collections::BTreeSet,
@@ -54,7 +53,7 @@ fn compile(source: &str) -> Fixture {
     let mut erased = None;
     let mut cps = None;
     let (wasm, foreigns) = compile_with_prelude(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         &entrypoint,
         &RootSource::none(),
         |stage| match stage {

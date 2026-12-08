@@ -3,10 +3,9 @@
 use {
     super::*,
     curios_abi::ForeignStore,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, test_support::*},
-    curios_pipeline::compile_with_prelude,
+    curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
     curios_wasm::{Module, Names, to_bytes},
     std::collections::BTreeSet,
@@ -514,8 +513,13 @@ pub const STRING_WALK: &str = r#"
 pub fn compile_raw_program(source: &str) -> (Module, ForeignStore) {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
 
-    compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-        .expect("fixture compiles")
+    compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("fixture compiles")
 }
 
 /// [`compile_raw_program`]'s module alone, for a test that reads it and runs nothing.

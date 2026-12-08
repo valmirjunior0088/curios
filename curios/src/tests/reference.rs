@@ -3,8 +3,8 @@
 use {
     crate::test_support::*,
     curios_common::{Kind, Source, SourceName, Style},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{Overlay, SYNTAX},
+    curios_pipeline::Judging,
     curios_surface::{Format, Formatted, WrittenIn},
     curios_wonder::{diagnostics, test_support::*},
     std::{fs, path::Path},
@@ -31,7 +31,7 @@ fn every_crs_example_reports_nothing() {
             )),
         }
         let reports = diagnostics(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             stdin_subject(&example, WrittenIn::Program),
             &Overlay::default(),
             None,

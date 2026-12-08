@@ -2,9 +2,8 @@
 
 use {
     curios_anf::{BlockId, Rhs, Statement},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::{Stage, compile_with_prelude},
+    curios_pipeline::{Judging, Stage, compile_with_prelude},
     curios_surface::Entrypoint,
 };
 
@@ -43,7 +42,7 @@ fn optimized(source: &str) -> (curios_anf::Module, curios_cps::Module) {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
     let (mut anf, mut cps) = (None, None);
     compile_with_prelude(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         &entrypoint,
         &RootSource::none(),
         |stage| match stage {

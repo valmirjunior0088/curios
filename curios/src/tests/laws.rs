@@ -16,9 +16,8 @@ use {
     crate::test_support::*,
     curios_common::{Plicity, Qualifier},
     curios_core::{Build, Definition, Entry, Free, Global, Item, Subterm, Term},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::test_support::*,
+    curios_pipeline::{Judging, test_support::*},
     curios_surface::Entrypoint,
     std::fmt,
 };
@@ -134,10 +133,11 @@ fn elaborator_alone(header: &str, name: &str, rows: &[(String, String)]) -> Vec<
 /// Whether the elaborator takes each item `law{index}` of `program`, the one that proves the claim at its index in `claims`: what [`elaborator_alone`] reads off a program, whatever form its items state their claims in.
 fn elaborated(name: &str, program: &str, claims: &[&str]) -> Vec<bool> {
     let entrypoint = program.parse::<Entrypoint>().expect("the rows parse");
-    let refused = match typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none()) {
-        Ok(_) => return vec![true; claims.len()],
-        Err(refused) => refused,
-    };
+    let refused =
+        match typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none()) {
+            Ok(_) => return vec![true; claims.len()],
+            Err(refused) => refused,
+        };
     let Some(error) = refused.error.as_deref() else {
         panic!("{name}: the rows do not lower:\n{refused}");
     };
@@ -241,7 +241,7 @@ fn certified(
     )
     .parse::<Entrypoint>()
     .expect("the rows parse");
-    let mut program = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+    let mut program = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
         .unwrap_or_else(|refused| panic!("a row's statement does not elaborate:\n{refused}"))
         .program;
 
@@ -290,7 +290,7 @@ fn certified(
             .map(|definition| Item::Let(Box::new(definition))),
     );
 
-    let verdicts = recheck_with_prelude(&program, DEFAULT_BUDGET);
+    let verdicts = recheck_with_prelude(&program, &Judging::default());
     // The statements are the elaborator's own, so a refusal of anything but a claim is the reader's fault and not a row's verdict.
     for verdict in &verdicts {
         assert!(

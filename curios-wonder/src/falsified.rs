@@ -5,7 +5,7 @@
 use {
     crate::{Diagnosis, Overlaid, Subject, of_error, open, overlaid},
     curios_module::{Overlay, SYNTAX},
-    curios_pipeline::{Cache, Fold, Progress, Put, put_core_text, put_program},
+    curios_pipeline::{Cache, Fold, Judging, Progress, Put, put_core_text, put_program},
     curios_unit::Predecessors,
     curios_verdict::Verdicts,
 };
@@ -21,7 +21,7 @@ pub enum Unput {
 
 /// What the checkers say of `subject`'s closing term put at `False`, over its units and the prelude compiled through `cache`. `overlay` and `cache` behave as they do for `diagnostics`.
 pub fn falsified(
-    budget: u64,
+    judging: &Judging,
     subject: Subject,
     overlay: &Overlay,
     cache: Option<&Verdicts>,
@@ -42,12 +42,12 @@ pub fn falsified(
                 open(origin, declares, package.as_ref(), overlay).map_err(Unput::Diagnostics)?;
             let units = overlaid(units, overlay);
 
-            Fold::new(budget, &units, through)
+            Fold::new(judging, &units, through)
                 .units(&mut *progress, |prelude, produced| {
                     let scope = prelude.iter().copied().chain(produced).collect::<Vec<_>>();
 
                     put_program(
-                        budget,
+                        judging,
                         Predecessors::over(&scope),
                         &SYNTAX,
                         &entrypoint,
@@ -61,9 +61,9 @@ pub fn falsified(
                 .read(overlay)
                 .map_err(|refusal| Unput::Diagnostics(vec![*refusal]))?;
 
-            Fold::new(budget, &[], through)
+            Fold::new(judging, &[], through)
                 .units(&mut *progress, |prelude, _| {
-                    put_core_text(budget, Predecessors::over(prelude), &SYNTAX, &source)
+                    put_core_text(judging, Predecessors::over(prelude), &SYNTAX, &source)
                 })
                 .map_err(|error| Unput::Diagnostics(of_error(error)))?
                 .ok_or(Unput::Unit)

@@ -3,7 +3,9 @@
 use {
     crate::{DeclaredTest, Overlaid, Subject, open, overlaid, tested_last},
     curios_module::{Overlay, PreparedText},
-    curios_pipeline::{Cache, CompileError, EntryTail, Fold, Progress, declared_test_paths},
+    curios_pipeline::{
+        Cache, CompileError, EntryTail, Fold, Judging, Progress, declared_test_paths,
+    },
     curios_surface::Lowered,
     curios_unit::Unit,
     curios_verdict::Verdicts,
@@ -12,7 +14,7 @@ use {
 
 /// Every test `subject` declares, in the order its test program schedules them — a library's own for a unit subject, the entry's own for a program. `overlay` and `cache` behave exactly as they do for `diagnostics`: unsaved text wins over the disk, and the cabinet is read, and filed into where a question may.
 pub fn declared_tests(
-    budget: u64,
+    judging: &Judging,
     subject: Subject,
     overlay: &Overlay,
     cache: Option<&Verdicts>,
@@ -24,7 +26,7 @@ pub fn declared_tests(
     let paths = match subject {
         Subject::Unit { units } => {
             let units = tested_last(overlaid(units, overlay));
-            Fold::new(budget, &units, cache).test_paths(&mut *progress)?
+            Fold::new(judging, &units, cache).test_paths(&mut *progress)?
         }
         Subject::Entry {
             units,
@@ -48,7 +50,7 @@ pub fn declared_tests(
                 |_: &[&Unit], text: &PreparedText, _: Option<&curios_core::Entrypoint<Lowered>>| {
                     *lowered.borrow_mut() = declared_test_paths(text.core());
                 };
-            Fold::new(budget, &units, cache)
+            Fold::new(judging, &units, cache)
                 .reading(&read)
                 .check(
                     &entrypoint,
@@ -65,7 +67,7 @@ pub fn declared_tests(
             let (source, module) = origin
                 .read(overlay)
                 .map_err(|refusal| CompileError::Failure(vec![refusal.report]))?;
-            Fold::new(budget, &[], cache).core_text_unit(
+            Fold::new(judging, &[], cache).core_text_unit(
                 &source,
                 module,
                 &mut *progress,

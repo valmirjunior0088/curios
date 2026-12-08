@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
     curios_common::{Candidates, Digest, Facet, Qualifier},
     curios_core::{Global, ItemRun},
-    curios_elab::{DEFAULT_BUDGET, declaration_input, lowered_digest},
+    curios_elab::{declaration_input, lowered_digest},
     curios_module::{SYNTAX, UnitSource},
     curios_prelude::with_prelude,
     curios_unit::{Predecessors, Unit},
@@ -17,7 +17,7 @@ fn recompile_from(source: &str, baseline: &Unit, cabinet: &Filings) -> Unit {
 
     with_prelude(|prelude| {
         compile_unit_over(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &UnitSource::mounted(&modules),

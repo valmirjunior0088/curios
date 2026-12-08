@@ -2,8 +2,8 @@
 
 use {
     super::test_support::*, crate::test_support::*, curios_analysis::Erased,
-    curios_elab::DEFAULT_BUDGET, curios_module::RootSource, curios_pipeline::test_support::*,
-    curios_surface::Entrypoint,
+    curios_elab::DEFAULT_BUDGET, curios_module::RootSource, curios_pipeline::Judging,
+    curios_pipeline::test_support::*, curios_surface::Entrypoint,
 };
 
 // The second route type totality cannot see, and the one that needs no `exit` at all. `forge` is an ordinary partial *value* at a `Type`-sorted carrier — nothing about `Box` or its type mentions a partial definition — and the certificate escapes through an arm binder, so `boom`'s body reaches `forge` without naming a partial type anywhere. The control's `Box` carries `True` and `forge` builds one at once.
@@ -839,7 +839,7 @@ and inner(n: Nat) -> True => outer(n);
 ";
     for source in [alone, grouped] {
         let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
-        let checked = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+        let checked = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
             .expect("the program elaborates, its obligations reported");
         assert!(
             !checked.obligations.is_empty(),
@@ -852,7 +852,7 @@ and inner(n: Nat) -> True => outer(n);
         );
 
         let (verdicts, heaviest) =
-            recheck_with_prelude_measured(&checked.program, DEFAULT_BUDGET, |certifier| {
+            recheck_with_prelude_measured(&checked.program, &Judging::default(), |certifier| {
                 certifier.heaviest_declaration()
             });
         assert!(!verdicts.is_empty(), "the certifier refuses `outer`");
@@ -883,7 +883,7 @@ pub let Small(n: Nat) -> /std/Bool/True =>
 /std/print(\"ok\")
 ";
     let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
-    let checked = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+    let checked = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
         .expect("the program elaborates");
     assert!(
         checked.obligations.is_empty(),
@@ -896,7 +896,7 @@ pub let Small(n: Nat) -> /std/Bool/True =>
     );
 
     let (verdicts, heaviest) =
-        recheck_with_prelude_measured(&checked.program, DEFAULT_BUDGET, |certifier| {
+        recheck_with_prelude_measured(&checked.program, &Judging::default(), |certifier| {
             certifier.heaviest_declaration()
         });
     assert!(verdicts.is_empty(), "the certifier accepts `Small`");

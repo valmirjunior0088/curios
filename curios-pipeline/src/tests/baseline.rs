@@ -3,7 +3,6 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{RootSource, SYNTAX, UnitSource},
     curios_prelude::with_prelude,
     curios_unit::{Predecessors, Unit},
@@ -74,7 +73,7 @@ fn folded_offered(
 
     with_prelude(|prelude| {
         compile_units(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &sources,
@@ -206,7 +205,7 @@ fn program_through(source: &str, cache: &dyn Cache) -> String {
 
     with_prelude(|prelude| {
         compile_entrypoint(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &UnitSource::entry(&entrypoint, &RootSource::none()),
@@ -293,7 +292,7 @@ fn compiled_through(source: &str, cache: &dyn Cache) -> Result<(), String> {
 
     with_prelude(|prelude| {
         compile_entrypoint(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &UnitSource::entry(&entrypoint, &RootSource::none()),
@@ -352,7 +351,7 @@ let wrong: Nat = \"a\";
 
     let refusal = with_prelude(|prelude| {
         compile_entrypoint(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &UnitSource::entry(&entrypoint, &RootSource::none()),

@@ -1,13 +1,13 @@
 //! Which records one program yields: every refusal, goal and lint it holds, each located at its own term, a lint after the verdict it stands beside, and nothing for a declaration whose only fault is reaching a refused one.
 
 use {
-    super::test_support::*, crate::*, curios_common::Style, curios_elab::DEFAULT_BUDGET,
-    curios_module::Overlay, curios_surface::WrittenIn,
+    super::test_support::*, crate::*, curios_common::Style, curios_module::Overlay,
+    curios_pipeline::Judging, curios_surface::WrittenIn,
 };
 
 fn of(text: &str) -> Vec<crate::Diagnosis> {
     diagnostics(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Entry {
             units: Vec::new(),
             declares: None,
@@ -179,7 +179,7 @@ fn a_library_reports_its_own_lints() {
         "use /std/{Nat, Bool}\n\npub let one : Nat = 1;\n",
     );
     let diagnostics = diagnostics(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Unit {
             units: mounted(&root),
         },
@@ -209,7 +209,7 @@ fn a_refused_library_reports_its_lints_beside_the_refusal() {
         "use /std/{Nat, Bool}\n\npub let one : Nat = \"a\";\n",
     );
     let diagnostics = diagnostics(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Unit {
             units: mounted(&root),
         },
@@ -245,7 +245,7 @@ fn a_library_reports_an_ill_typed_test_without_compiling_a_tail() {
         "use /std/{Test}\n\ntest broken =>\n    Test/assert(\"it holds\", \"no\");\n",
     );
     let diagnostics = diagnostics(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Unit {
             units: mounted(&root),
         },

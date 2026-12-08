@@ -4,8 +4,8 @@ use {
     super::test_support::*,
     crate::{server::*, *},
     curios_common::{Report, SourceName},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::Overlay,
+    curios_pipeline::Judging,
     lsp_types::Position,
     std::{path::Path, sync::Arc},
 };
@@ -68,7 +68,7 @@ fn a_place_answers_alike_through_both_transports() {
                 .sum::<usize>()
                 + column;
             let asked = crate::placed(
-                DEFAULT_BUDGET,
+                &Judging::default(),
                 Subject::Entry {
                     units: Vec::new(),
                     origin: Origin::Text {
@@ -130,7 +130,7 @@ print(\"\")
         let line = before.matches('\n').count() + 1;
         let column = offset - before.rfind('\n').map_or(0, |at| at + 1) + 1;
         let asked = crate::placed(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Subject::Entry {
                 units: Vec::new(),
                 origin: Origin::Text {
@@ -180,7 +180,7 @@ let picked: Colour = Colour/red();
         let line = before.matches('\n').count() + 1;
         let column = offset - before.rfind('\n').map_or(0, |at| at + 1) + 1;
         let asked = crate::placed(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Subject::Entry {
                 units: Vec::new(),
                 origin: Origin::Text {

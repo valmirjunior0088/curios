@@ -1,8 +1,8 @@
 //! The programs the reduction suites build a sequence or a literal at the type level in, and what a program costs each checker, which the bench's measurements of reduction read too.
 
 use {
-    curios_common::fill, curios_core::Consumption, curios_elab::DEFAULT_BUDGET,
-    curios_module::RootSource, curios_pipeline::test_support::*, curios_surface::Entrypoint,
+    curios_common::fill, curios_core::Consumption, curios_module::RootSource,
+    curios_pipeline::Judging, curios_pipeline::test_support::*, curios_surface::Entrypoint,
 };
 
 /// Both: the same transitions as the arm above, over an accumulator that grows by ten bytes a step. Its excess over that arm is constructed payload and nothing else.
@@ -61,13 +61,14 @@ pub fn str_literal(n: usize, uses: usize) -> String {
 /// Reported rather than bisected. A budget floor found from outside costs one whole compile per probe, reports only the larger of the two checkers, and cannot separate depth from the rest at all — which is the separation that matters, because depth is the one row whose size is set by the reduction *strategy* rather than by the term.
 pub fn declaration_cost(source: &str) -> (Consumption, Consumption) {
     let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
-    let checked = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+    let checked = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
         .expect("the program elaborates within the default budget");
     let elaborator = checked.consumption;
     let module = &checked.program;
-    let (verdicts, heaviest) = recheck_with_prelude_measured(module, DEFAULT_BUDGET, |certifier| {
-        certifier.heaviest_declaration()
-    });
+    let (verdicts, heaviest) =
+        recheck_with_prelude_measured(module, &Judging::default(), |certifier| {
+            certifier.heaviest_declaration()
+        });
 
     assert!(
         verdicts.is_empty(),

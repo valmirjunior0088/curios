@@ -3,10 +3,9 @@
 use {
     crate::test_support::*,
     curios_common::{Qualifier, RootKind},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{RootSource, supply_entrypoint},
     curios_native::{ForeignBindings, TestEnd, test_support::*},
-    curios_pipeline::{CompileError, Fold, TestProgram},
+    curios_pipeline::{CompileError, Fold, Judging, TestProgram},
     curios_surface::Entrypoint,
 };
 
@@ -163,7 +162,7 @@ fn a_units_tests_run_from_the_tail_of_the_program_compiled_after_it() {
 
     let TestProgram {
         modules, compiled, ..
-    } = Fold::new(DEFAULT_BUDGET, &[unit], None)
+    } = Fold::new(&Judging::default(), &[unit], None)
         .tests(
             &Entrypoint::trivial(),
             &RootSource::none(),

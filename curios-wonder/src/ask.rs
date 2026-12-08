@@ -18,7 +18,7 @@ use {
     curios_core::{Global, Unresolved},
     curios_module::{Brought, LoadError, Overlay},
     curios_package::{Entry, Home, Library, LooseModule, Program, Refused, Selection},
-    curios_pipeline::{CompileError, PartRung, Progress, Put, Rung, UnitRung},
+    curios_pipeline::{CompileError, Judging, PartRung, Progress, Put, Rung, UnitRung},
     curios_surface::WrittenIn,
     curios_verdict::{Session, Verdicts},
     std::{
@@ -255,10 +255,15 @@ impl Asked {
     }
 
     /// Every diagnostic, goal and lint the subject reports, with what it reached, `telling` told of the compile as it goes.
-    pub fn diagnosed(self, budget: u64, overlay: &Overlay, telling: &mut dyn Telling) -> Diagnosed {
+    pub fn diagnosed(
+        self,
+        judging: &Judging,
+        overlay: &Overlay,
+        telling: &mut dyn Telling,
+    ) -> Diagnosed {
         let (subject, verdicts) = self.taken(telling);
         let verdicts = verdicts.as_ref();
-        let diagnosed = diagnostics(budget, subject, overlay, verdicts, &mut |progress| {
+        let diagnosed = diagnostics(judging, subject, overlay, verdicts, &mut |progress| {
             telling.step(progress, verdicts);
         });
         telling.ended(Ended::of(&diagnosed.diagnostics));
@@ -269,14 +274,14 @@ impl Asked {
     /// [`Asked::diagnosed`], with what the same check leaves of `file` ([`Diagnosed::placed`]).
     pub fn checked(
         self,
-        budget: u64,
+        judging: &Judging,
         overlay: &Overlay,
         file: &Path,
         telling: &mut dyn Telling,
     ) -> Diagnosed {
         let (subject, verdicts) = self.taken(telling);
         let verdicts = verdicts.as_ref();
-        let diagnosed = checked(budget, subject, overlay, verdicts, file, &mut |progress| {
+        let diagnosed = checked(judging, subject, overlay, verdicts, file, &mut |progress| {
             telling.step(progress, verdicts);
         });
         telling.ended(Ended::of(&diagnosed.diagnostics));
@@ -287,13 +292,13 @@ impl Asked {
     /// Every test the subject declares, in declaration order.
     pub fn tests(
         self,
-        budget: u64,
+        judging: &Judging,
         overlay: &Overlay,
         telling: &mut dyn Telling,
     ) -> Result<Vec<DeclaredTest>, CompileError> {
         let (subject, verdicts) = self.taken(telling);
         let verdicts = verdicts.as_ref();
-        let declared = declared_tests(budget, subject, overlay, verdicts, &mut |progress| {
+        let declared = declared_tests(judging, subject, overlay, verdicts, &mut |progress| {
             telling.step(progress, verdicts);
         });
         telling.ended(Ended::of_compile(&declared));
@@ -304,7 +309,7 @@ impl Asked {
     /// The subject's rung `rung`, handed to `shown` where the driver emits it.
     pub fn staged(
         self,
-        budget: u64,
+        judging: &Judging,
         overlay: &Overlay,
         rung: Rung,
         shown: impl FnMut(&str),
@@ -313,7 +318,7 @@ impl Asked {
         let (subject, verdicts) = self.taken(telling);
         let cache = verdicts.as_ref();
         let reached = stage(
-            budget,
+            judging,
             subject,
             overlay,
             cache,
@@ -335,7 +340,7 @@ impl Asked {
     /// What `path` names in the subject's scope, and its part at the unit's rung `rung` ([`named_unit_stage`]).
     pub fn named_unit_staged(
         self,
-        budget: u64,
+        judging: &Judging,
         overlay: &Overlay,
         path: &Global,
         rung: UnitRung,
@@ -344,7 +349,7 @@ impl Asked {
         let (subject, verdicts) = self.taken(telling);
         let cache = verdicts.as_ref();
         let staged = named_unit_stage(
-            budget,
+            judging,
             subject,
             path,
             rung,
@@ -367,7 +372,7 @@ impl Asked {
     /// What `path` names in the program's scope, and its part at the rung past a unit's `rung` ([`named_part`]).
     pub fn named_part(
         self,
-        budget: u64,
+        judging: &Judging,
         overlay: &Overlay,
         path: &Global,
         rung: PartRung,
@@ -376,7 +381,7 @@ impl Asked {
         let (subject, verdicts) = self.taken(telling);
         let cache = verdicts.as_ref();
         let staged = named_part(
-            budget,
+            judging,
             subject,
             path,
             rung,
@@ -397,14 +402,14 @@ impl Asked {
     /// What `path` names in the program's scope, and what the program holds of each function of its text ([`footprint()`]).
     pub fn footprinted(
         self,
-        budget: u64,
+        judging: &Judging,
         overlay: &Overlay,
         path: &Global,
         telling: &mut dyn Telling,
     ) -> Result<Option<(Described, Vec<Row>)>, Unfooted> {
         let (subject, verdicts) = self.taken(telling);
         let cache = verdicts.as_ref();
-        let footprint = footprint(budget, subject, path, overlay, cache, &mut |progress| {
+        let footprint = footprint(judging, subject, path, overlay, cache, &mut |progress| {
             telling.step(progress, cache);
         });
         telling.ended(match &footprint {
@@ -418,13 +423,13 @@ impl Asked {
     /// What the checkers say of the subject's closing term put at `False` ([`falsified`](falsified())), `telling` told of the compile as it goes.
     pub fn falsified(
         self,
-        budget: u64,
+        judging: &Judging,
         overlay: &Overlay,
         telling: &mut dyn Telling,
     ) -> Result<Put, Unput> {
         let (subject, verdicts) = self.taken(telling);
         let cache = verdicts.as_ref();
-        let put = falsified(budget, subject, overlay, cache, &mut |progress| {
+        let put = falsified(judging, subject, overlay, cache, &mut |progress| {
             telling.step(progress, cache);
         });
         telling.ended(match &put {
@@ -438,7 +443,7 @@ impl Asked {
     /// What stands at `place` of `file` of the subject ([`placed`]).
     pub fn placed(
         self,
-        budget: u64,
+        judging: &Judging,
         overlay: &Overlay,
         file: &Path,
         place: &Place,
@@ -447,7 +452,7 @@ impl Asked {
         let (subject, verdicts) = self.taken(telling);
         let cache = verdicts.as_ref();
         let placed = placed(
-            budget,
+            judging,
             subject,
             file,
             (place.line, place.column),
@@ -466,14 +471,14 @@ impl Asked {
     /// Every span of `file` of the subject the compiler classes ([`classed`]).
     pub fn classed(
         self,
-        budget: u64,
+        judging: &Judging,
         overlay: &Overlay,
         file: &Path,
         telling: &mut dyn Telling,
     ) -> Result<Vec<Classed>, Vec<Diagnosis>> {
         let (subject, verdicts) = self.taken(telling);
         let cache = verdicts.as_ref();
-        let classed = classed(budget, subject, file, overlay, cache, &mut |progress| {
+        let classed = classed(judging, subject, file, overlay, cache, &mut |progress| {
             telling.step(progress, cache)
         });
         telling.ended(match &classed {
@@ -487,14 +492,14 @@ impl Asked {
     /// What `path` names in the subject's scope ([`described`]).
     pub fn described(
         self,
-        budget: u64,
+        judging: &Judging,
         overlay: &Overlay,
         path: &Global,
         telling: &mut dyn Telling,
     ) -> Result<Option<Described>, Vec<Diagnosis>> {
         let (subject, verdicts) = self.taken(telling);
         let cache = verdicts.as_ref();
-        let described = described(budget, subject, path, overlay, cache, &mut |progress| {
+        let described = described(judging, subject, path, overlay, cache, &mut |progress| {
             telling.step(progress, cache);
         });
         telling.ended(match &described {
@@ -508,14 +513,14 @@ impl Asked {
     /// What `path` names in the subject's scope, a declaration, a module or both, or why it names nothing ([`referent`]), `telling` told of the compile as it goes.
     pub fn referent(
         self,
-        budget: u64,
+        judging: &Judging,
         overlay: &Overlay,
         path: &Global,
         telling: &mut dyn Telling,
     ) -> Result<Result<Referent, Option<Unresolved>>, Vec<Diagnosis>> {
         let (subject, verdicts) = self.taken(telling);
         let cache = verdicts.as_ref();
-        let referent = referent(budget, subject, path, overlay, cache, &mut |progress| {
+        let referent = referent(judging, subject, path, overlay, cache, &mut |progress| {
             telling.step(progress, cache);
         });
         telling.ended(match &referent {
@@ -529,7 +534,7 @@ impl Asked {
 
 /// `wonder --tests [SUBJECT]`: every test `selection` declares, one path per line, in declaration order — the library's, then each executable's, when it is the governing package entire. Nothing executes, and a package with no tests answers with nothing and exit 0. `telling` is told as [`check()`](crate::check())'s is.
 pub fn wonder_tests(
-    budget: u64,
+    judging: &Judging,
     selection: Selection,
     telling: &mut dyn Telling,
 ) -> Result<(), CompileError> {
@@ -537,7 +542,7 @@ pub fn wonder_tests(
 
     let mut listed = Ok(());
     for asked in Asked::every(selection)? {
-        let records = asked.tests(budget, &overlay, telling);
+        let records = asked.tests(judging, &overlay, telling);
         match records {
             Ok(records) => {
                 if !records.is_empty() {
@@ -585,7 +590,7 @@ impl Scope {
 
 /// `wonder --stage STAGE [SUBJECT]` at a rung a unit has: the rung of what `staged` is, a program's as [`wonder_stage`] answers it, and a library's or a loose module's its unit's, reprinted, to stdout. `telling` is told as [`check()`](crate::check())'s is.
 pub fn wonder_unit_stage(
-    budget: u64,
+    judging: &Judging,
     rung: UnitRung,
     staged: Staged,
     telling: &mut dyn Telling,
@@ -593,12 +598,12 @@ pub fn wonder_unit_stage(
     let overlay = Overlay::default();
 
     match staged {
-        Staged::Program(program) => wonder_stage(budget, Rung::Unit(rung), program, telling),
+        Staged::Program(program) => wonder_stage(judging, Rung::Unit(rung), program, telling),
         Staged::Library(library) => {
-            library_stage(budget, rung, library, &overlay, telling).map(|()| Vec::new())
+            library_stage(judging, rung, library, &overlay, telling).map(|()| Vec::new())
         }
         Staged::Module(module) => {
-            module_stage(budget, rung, module, &overlay, telling).map(|()| Vec::new())
+            module_stage(judging, rung, module, &overlay, telling).map(|()| Vec::new())
         }
     }
 }
@@ -607,7 +612,7 @@ pub fn wonder_unit_stage(
 ///
 /// What stopped the compilation past the rung comes back, for the caller to say beside the rendering: a rung the driver emitted is an answer, a later failure does not unmake it, and a pipeline reading the rendering is unaffected by what is said beside it.
 pub fn wonder_stage(
-    budget: u64,
+    judging: &Judging,
     rung: Rung,
     program: Program,
     telling: &mut dyn Telling,
@@ -617,7 +622,7 @@ pub fn wonder_stage(
 
     // The rung is the answer and goes to stdout, where the driver emits it: once every unit the program stands on is compiled, and before anything downstream of the rung is.
     let shown = |text: &str| answer(format_args!("{text}\n"));
-    match asked.staged(budget, &Overlay::default(), rung, shown, telling) {
+    match asked.staged(judging, &Overlay::default(), rung, shown, telling) {
         Ok(rendering) => Ok(rendering.diagnostics),
         Err(Refusal::Unit) => Err(refusal.into()),
         Err(Refusal::Unanswered(unanswered)) => Err(unanswered_rung(rung, unanswered)),
@@ -647,16 +652,17 @@ fn no_lowering(rung: Rung) -> CompileError {
 
 /// `wonder --name PATH --stage STAGE [SUBJECT]`: the declaration `path` names in `scope`, at a rung a unit has, to stdout — the block `--name` answers with, without the source it holds there, then, a blank line before, its part of the rung, printed as the rung prints its whole (`named_stage`). A path that names nothing in scope is refused, as `core` is of a unit in scope's declaration, with the command that asks it of the file that holds it. `telling` is told as [`check()`](crate::check())'s is.
 pub fn wonder_named_stage(
-    budget: u64,
+    judging: &Judging,
     scope: Scope,
     path: &Global,
     rung: UnitRung,
     telling: &mut dyn Telling,
 ) -> Result<(), CompileError> {
     let reader = telling.reader();
-    let staged = scope
-        .asked()?
-        .named_unit_staged(budget, &Overlay::default(), path, rung, telling);
+    let staged =
+        scope
+            .asked()?
+            .named_unit_staged(judging, &Overlay::default(), path, rung, telling);
 
     match staged {
         Ok(Some((described, part))) => {
@@ -695,7 +701,7 @@ pub fn wonder_named_stage(
 
 /// `wonder --name PATH --stage STAGE [SUBJECT]` at a rung past a unit's: [`wonder_named_stage`]'s answer of the declaration `path` names in `program`'s scope, its part read off the program it compiles to.
 pub fn wonder_named_part(
-    budget: u64,
+    judging: &Judging,
     program: Program,
     path: &Global,
     rung: PartRung,
@@ -704,7 +710,7 @@ pub fn wonder_named_part(
     let reader = telling.reader();
     let refusal = not_a_program(program.entry());
     let staged = Scope::Program(program).asked()?.named_part(
-        budget,
+        judging,
         &Overlay::default(),
         path,
         rung,
@@ -737,7 +743,7 @@ pub fn wonder_named_part(
 
 /// [`wonder_stage`] for a library: its unit's rung, reprinted, to stdout. The file the library was selected through is the one whose text the `text` rung reprints, and its header where it was selected through none.
 fn library_stage(
-    budget: u64,
+    judging: &Judging,
     rung: UnitRung,
     library: Library,
     overlay: &Overlay,
@@ -748,7 +754,7 @@ fn library_stage(
 
     telling.asked(&library.named(), Some(&library.manifest));
     let reached = unit_stage(
-        budget,
+        judging,
         library.units,
         &Origin::File(file),
         overlay,
@@ -762,7 +768,7 @@ fn library_stage(
 
 /// [`wonder_stage`] for a loose module: its unit's rung, reprinted, to stdout, as a library's is — its own text the one the `text` rung reprints, a file's or what standard input held — and a module of Curios/Core's at `core-elab`, the one rung it has. No cabinet files a loose module, so nothing is read from one.
 fn module_stage(
-    budget: u64,
+    judging: &Judging,
     rung: UnitRung,
     module: LooseModule,
     overlay: &Overlay,
@@ -773,7 +779,7 @@ fn module_stage(
     telling.asked(&module.named(), None);
     let reached = match through.written() {
         WrittenIn::Program => unit_stage(
-            budget,
+            judging,
             vec![module.unit()?],
             &through,
             overlay,
@@ -782,7 +788,7 @@ fn module_stage(
             &mut |progress| telling.step(progress, None),
         ),
         WrittenIn::CoreText => {
-            core_text_unit_stage(budget, &through, overlay, rung, &mut |progress| {
+            core_text_unit_stage(judging, &through, overlay, rung, &mut |progress| {
                 telling.step(progress, None)
             })
         }
@@ -867,7 +873,7 @@ impl FromStr for Place {
 
 /// `wonder --at FILE:LINE:COLUMN`: what stands at `place`, `staged` being what its file is admitted as, to stdout ([`placed`]) — for a name, the block a declaration is answered with, its source the one entry on it, opened on the path it is exposed at; for a term no name stands at, a block of what is written there, quoted at its place — and refused where nothing stands there, as a path that names nothing is. The block names the command that lists a declaration's witnesses where it has any, asked in the scope of the place's file. `telling` is told as [`check()`](crate::check())'s is.
 pub fn wonder_at(
-    budget: u64,
+    judging: &Judging,
     staged: Staged,
     place: &Place,
     telling: &mut dyn Telling,
@@ -876,7 +882,7 @@ pub fn wonder_at(
     let reader = telling.reader();
     let (asked, file) = asked_about(staged)?;
 
-    let placed = asked.placed(budget, &overlay, &file, place, telling);
+    let placed = asked.placed(judging, &overlay, &file, place, telling);
     let answered = match placed {
         Ok(Some(answered)) => {
             telling.answering();
@@ -937,7 +943,7 @@ pub fn wonder_at(
 
 /// `wonder --classes [SUBJECT]`: every span of the file the subject is asked through that the compiler classes, `staged` being what its file is admitted as, to stdout, a row a line in the order they are written ([`classed`]), four fields joined by tabs: its place as a report closes on one, its length in scalar values as a column counts them, its class by its name, and its modifiers, a space between them — `declaration` where the span is where what it names is declared, and `default-library` where what it names lies in the library the compiler was built with — or `-` where it has none, so every row splits alike. What no row covers is left to a grammar. `telling` is told as [`check()`](crate::check())'s is.
 pub fn wonder_classes(
-    budget: u64,
+    judging: &Judging,
     staged: Staged,
     telling: &mut dyn Telling,
 ) -> Result<(), CompileError> {
@@ -945,7 +951,7 @@ pub fn wonder_classes(
     let reader = telling.reader();
     let (asked, file) = asked_about(staged)?;
 
-    let classed = match asked.classed(budget, &overlay, &file, telling) {
+    let classed = match asked.classed(judging, &overlay, &file, telling) {
         Ok(classed) => {
             telling.answering();
             classed
@@ -983,7 +989,7 @@ pub fn wonder_classes(
 
 /// `wonder --name PATH [SUBJECT]`: what `path` names in `scope`, to stdout — a declaration by a block holding its source as one entry, the block naming the command that lists its witnesses where it has any, `subject` as the command line wrote it, and one whose source no block shows, Curios/Core's, by its block and then its whole text; a module by a block holding an entry for each thing it exposes ([`Report::listing`]); and a facade's path, which names both, by the declaration and then the module, a blank line between, the module's block listing what it exposes beside that declaration. A path that names nothing in scope is refused. `telling` is told as [`check()`](crate::check())'s is.
 pub fn wonder_name(
-    budget: u64,
+    judging: &Judging,
     scope: Scope,
     path: &Global,
     subject: Option<&str>,
@@ -992,7 +998,7 @@ pub fn wonder_name(
     let reader = telling.reader();
     let named = scope
         .asked()?
-        .referent(budget, &Overlay::default(), path, telling);
+        .referent(judging, &Overlay::default(), path, telling);
     let Referent {
         declaration,
         module,
@@ -1039,13 +1045,13 @@ pub fn wonder_name(
 
 /// `wonder --name PATH --witnesses [SUBJECT]`: the witnesses in scope the declaration `path` names takes part in, to stdout — the block `--name` answers with, an entry on it for each witness ([`Report::listing`]): its head as its author wrote it, closed as a block closes a further place, behind `;`, by where it is written, or by the module that declares it where no file holds it. A path that names nothing in scope is refused. `telling` is told as [`check()`](crate::check())'s is.
 pub fn wonder_witnesses(
-    budget: u64,
+    judging: &Judging,
     scope: Scope,
     path: &Global,
     telling: &mut dyn Telling,
 ) -> Result<(), CompileError> {
     let reader = telling.reader();
-    let described = declaration(budget, scope, path, telling)?;
+    let described = declaration(judging, scope, path, telling)?;
 
     let entries = described
         .witnesses
@@ -1106,14 +1112,14 @@ fn listing(path: &str, subject: Option<&str>) -> String {
 
 /// The declaration `path` names in `scope` ([`described`]), an answer about to be written; refused where the path names nothing in scope, and where the subject stops before the answer, as a build stops.
 fn declaration(
-    budget: u64,
+    judging: &Judging,
     scope: Scope,
     path: &Global,
     telling: &mut dyn Telling,
 ) -> Result<Described, CompileError> {
     let overlay = Overlay::default();
 
-    let described = scope.asked()?.described(budget, &overlay, path, telling);
+    let described = scope.asked()?.described(judging, &overlay, path, telling);
     match described {
         Ok(Some(described)) => {
             telling.answering();
@@ -1286,7 +1292,7 @@ fn entry_file(entry: &Entry) -> PathBuf {
 
 /// `wonder --name PATH --footprint [SUBJECT]`: what the program holds of each function of the text of the declaration `path` names, to stdout — the block `--name` answers with, without the source it holds there, then a row for each function in the order the declaration writes them, each heap twin under its function: its hint (`-` for none), what became of it, the bytes its bodies weigh in the emitted module and the values they rebuild in place, `-` for a function with no body of its own ([`Row`]). Four tab-separated fields a row, so `awk -F'\t' '$2 == "absorbed"'` is a whole question and a diff of two runs a diff of two files. A path that names nothing in scope is refused, as a subject written as a module is, which has no program. `telling` is told as [`check()`](crate::check())'s is.
 pub fn wonder_footprint(
-    budget: u64,
+    judging: &Judging,
     program: Program,
     path: &Global,
     telling: &mut dyn Telling,
@@ -1295,7 +1301,7 @@ pub fn wonder_footprint(
     let refusal = not_a_program(program.entry());
     let asked = Asked::about_program(program)?;
 
-    match asked.footprinted(budget, &Overlay::default(), path, telling) {
+    match asked.footprinted(judging, &Overlay::default(), path, telling) {
         Ok(Some((described, rows))) => {
             telling.answering();
             answer(format_args!(
@@ -1323,7 +1329,7 @@ pub fn wonder_footprint(
 
 /// `wonder --false [SUBJECT]`: whether the checkers admit the program's closing term at `False`, to stdout — a block headed by the verdict, a fact for what each checker the subject meets made of it, and closed on who refused it, then every refusal as its checker reports it, rendered for the answer's reader as a check's refusals are ([`Put::rendered`]). Exit 0 once the question is answered, whichever way it went; a subject that does not lower or read was put to no checker, and stops the question as it stops a build.
 pub fn wonder_false(
-    budget: u64,
+    judging: &Judging,
     program: Program,
     telling: &mut dyn Telling,
 ) -> Result<(), CompileError> {
@@ -1331,7 +1337,7 @@ pub fn wonder_false(
     let refusal = not_a_program(program.entry());
     let asked = Asked::about_program(program)?;
 
-    match asked.falsified(budget, &Overlay::default(), telling) {
+    match asked.falsified(judging, &Overlay::default(), telling) {
         Ok(put) => {
             telling.answering();
             answer(put.rendered(&reader));

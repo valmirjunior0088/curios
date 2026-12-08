@@ -19,7 +19,7 @@ use {
     curios_core::Global,
     curios_elab::DEFAULT_BUDGET,
     curios_package::{FormatSettings, Refused, Target},
-    curios_pipeline::Rung,
+    curios_pipeline::{Judging, Rung},
     curios_surface::witness_named,
     curios_wonder::Place,
     std::{env, error::Error as _, ffi::OsString, mem, path::PathBuf, sync::LazyLock},
@@ -120,6 +120,15 @@ pub struct Elaboration {
 
     #[command(flatten)]
     pub manifest: ManifestFlag,
+}
+
+impl Elaboration {
+    /// How each declaration the command compiles is judged, as the line asked.
+    pub fn judging(&self) -> Judging {
+        Judging {
+            budget: self.budget,
+        }
+    }
 }
 
 #[derive(Debug, Subcommand)]

@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::*,
     curios_core::{Certification, Definitions},
-    curios_elab::{DEFAULT_BUDGET, Traces},
+    curios_elab::Traces,
     curios_module::{PreparedText, RootSource, SYNTAX, UnitSource},
     curios_prelude::with_prelude,
     curios_unit::{Predecessors, Unit},
@@ -34,7 +34,7 @@ fn told(source: &str, cache: Option<&dyn Cache>) -> Option<(BTreeSet<String>, bo
     // The compile's own verdict is beside the point: what it told is.
     let _ = with_prelude(|prelude| {
         compile_entrypoint(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &UnitSource::entry(&entrypoint, &RootSource::none()),

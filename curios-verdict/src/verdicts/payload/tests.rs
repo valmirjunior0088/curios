@@ -7,10 +7,9 @@
 use {
     super::*,
     curios_common::{RootKind, fill, test_support::*},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{open_entrypoint, read_module},
     curios_package::Cabinet,
-    curios_pipeline::{Cache, Fold},
+    curios_pipeline::{Cache, Fold, Judging},
     curios_wasm::{Names, to_bytes},
     std::{
         fs,
@@ -108,7 +107,7 @@ fn invoke_over(
         };
     }
 
-    let (module, foreigns) = Fold::new(DEFAULT_BUDGET, &scope, Some(&verdicts as &dyn Cache))
+    let (module, foreigns) = Fold::new(&Judging::default(), &scope, Some(&verdicts as &dyn Cache))
         .compile(&entrypoint, &loader, |_| {}, |_| {})
         .expect("the package compiles");
 

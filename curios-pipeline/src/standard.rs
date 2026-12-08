@@ -9,10 +9,10 @@ mod tests;
 
 use {
     crate::{
-        Cache, Checked, CompileError, EntryTail, Listeners, PartRung, PartView, Progress, Reached,
-        ReadElaborated, ReadLowering, ReadRefusal, Rung, Stage, Telling, TestProgram, Told,
-        check_entrypoint, compile_entrypoint, compile_unit, compile_units, declared_test_paths,
-        enter_core_text, lower_from_anf, lower_subject,
+        Cache, Checked, CompileError, EntryTail, Judging, Listeners, PartRung, PartView, Progress,
+        Reached, ReadElaborated, ReadLowering, ReadRefusal, Rung, Stage, Telling, TestProgram,
+        Told, check_entrypoint, compile_entrypoint, compile_unit, compile_units,
+        declared_test_paths, enter_core_text, lower_from_anf, lower_subject,
     },
     curios_abi::ForeignStore,
     curios_common::{Qualifier, Source, SourceName},
@@ -27,7 +27,7 @@ use {
 const TEST_SOURCE: &str = include_str!("standard/test.crs");
 
 /// `/test`, compiled over `roots`, the prelude's: the unit a test program's tail is closed over, and nothing else is compiled over ([`EntryTail::Test`]). Filed nowhere: its source is the compiler's, which a filed payload's header names, and what it is compiled over is among the units the payload's record names, so a payload is believed without it.
-fn runner(budget: u64, roots: Predecessors<'_>) -> Result<Unit, CompileError> {
+fn runner(judging: &Judging, roots: Predecessors<'_>) -> Result<Unit, CompileError> {
     let name = SourceName::of(SYNTAX.roots.test, Path::new("test.crs"))
         .expect("`/test` and `test.crs` are plain names");
     let source = Source::named(name, TEST_SOURCE);
@@ -35,7 +35,7 @@ fn runner(budget: u64, roots: Predecessors<'_>) -> Result<Unit, CompileError> {
         .map_err(|error| CompileError::Failure(vec![error.report()]))?;
 
     compile_unit(
-        budget,
+        judging,
         roots,
         &SYNTAX,
         &UnitSource::mounted(&root),
@@ -48,7 +48,7 @@ fn runner(budget: u64, roots: Predecessors<'_>) -> Result<Unit, CompileError> {
 ///
 /// Reports no progress. Every caller of this one is a test, an embedder or the browser, none of which has a terminal to narrate to; the CLI folds its units through a [`Fold`] instead.
 pub fn compile_with_prelude<O>(
-    budget: u64,
+    judging: &Judging,
     entrypoint: &curios_surface::Entrypoint,
     loader: &curios_module::RootSource,
     observe: O,
@@ -56,17 +56,17 @@ pub fn compile_with_prelude<O>(
 where
     O: FnMut(Stage<'_>),
 {
-    Fold::new(budget, &[], None).compile(entrypoint, loader, observe, |_| {})
+    Fold::new(judging, &[], None).compile(entrypoint, loader, observe, |_| {})
 }
 
 /// The standard fold: the fixed prelude's roots, then `units` compiled in the order given, each against everything before it, reusing what `cache` holds — what every entry point here puts in front of its subject, and so what each of them is a method of.
 ///
-/// **One value rather than three arguments, because the three are one decision.** Every entry point takes the budget, the units and the cache and means the same thing by them; what varies is the subject compiled on top. Spelled apart, that decision would be restated at every call and push the entry points past the argument count a signature carries.
+/// **One value rather than three arguments, because the three are one decision.** Every entry point takes how each declaration is judged, the units and the cache and means the same thing by them; what varies is the subject compiled on top. Spelled apart, that decision would be restated at every call and push the entry points past the argument count a signature carries.
 ///
 /// **The order *is* the dependency order.** Nothing here resolves or sorts one, because deciding the predecessors is the caller's job and only the shape of the standard ones is settled here. A unit naming a prefix mounted after it fails as an unbound name, which is what a positional order costs and what a manifest's declared dependencies replace.
 #[derive(Clone, Copy)]
 pub struct Fold<'a> {
-    budget: u64,
+    judging: &'a Judging,
     units: &'a [RootSource],
     cache: Option<&'a dyn Cache>,
     /// Told the subject's lowering — the last unit's, or the program's on top — as soon as it is made or restored. See [`Fold::reading`].
@@ -78,10 +78,14 @@ pub struct Fold<'a> {
 }
 
 impl<'a> Fold<'a> {
-    /// `units`, each compiled under `budget`, reusing what `cache` holds — `None` compiles every one.
-    pub fn new(budget: u64, units: &'a [RootSource], cache: Option<&'a dyn Cache>) -> Self {
+    /// `units`, each judged as `judging` states, reusing what `cache` holds — `None` compiles every one.
+    pub fn new(
+        judging: &'a Judging,
+        units: &'a [RootSource],
+        cache: Option<&'a dyn Cache>,
+    ) -> Self {
         Self {
-            budget,
+            judging,
             units,
             cache,
             read: None,
@@ -134,7 +138,7 @@ impl<'a> Fold<'a> {
 
         self.under_entry(progress, |predecessors, stand_in, progress| {
             compile_entrypoint(
-                self.budget,
+                self.judging,
                 predecessors,
                 &SYNTAX,
                 &entry_source(entrypoint, loader, stand_in),
@@ -230,10 +234,10 @@ impl<'a> Fold<'a> {
         self.under_entry(progress, |predecessors, stand_in, progress| {
             // The prelude's roots lead the fold, a `std` package standing in the second's place where it takes it, since only the last root is ever withheld ([`stood_in_for`]).
             let roots = &predecessors.units()[..root_prefixes().len()];
-            let runner = runner(self.budget, Predecessors::over(roots))?;
+            let runner = runner(self.judging, Predecessors::over(roots))?;
 
             compile_entrypoint(
-                self.budget,
+                self.judging,
                 predecessors,
                 &SYNTAX,
                 &entry_source(entrypoint, loader, stand_in),
@@ -262,7 +266,7 @@ impl<'a> Fold<'a> {
     {
         self.under_entry(progress, |predecessors, stand_in, progress| {
             check_entrypoint(
-                self.budget,
+                self.judging,
                 predecessors,
                 &SYNTAX,
                 &entry_source(entrypoint, loader, stand_in),
@@ -291,7 +295,7 @@ impl<'a> Fold<'a> {
     {
         self.under_entry(progress, |predecessors, _, progress| {
             enter_core_text(
-                self.budget,
+                self.judging,
                 predecessors,
                 &SYNTAX,
                 source,
@@ -319,7 +323,7 @@ impl<'a> Fold<'a> {
 
         self.under_entry(progress, |predecessors, _, progress| {
             let entered = enter_core_text(
-                self.budget,
+                self.judging,
                 predecessors,
                 &SYNTAX,
                 source,
@@ -414,7 +418,7 @@ impl<'a> Fold<'a> {
     {
         self.under_entry(progress, |predecessors, _, progress| {
             let entered = enter_core_text(
-                self.budget,
+                self.judging,
                 predecessors,
                 &SYNTAX,
                 source,
@@ -667,7 +671,7 @@ impl<'a> Fold<'a> {
         P: FnMut(Progress<'_>),
     {
         let Self {
-            budget,
+            judging,
             units,
             cache,
             read: _,
@@ -694,7 +698,7 @@ impl<'a> Fold<'a> {
                 .map(|(index, source)| (source, offered.as_ref().filter(|_| index == 0)))
                 .collect::<Vec<_>>();
             let produced = compile_units(
-                budget,
+                judging,
                 Predecessors::over(&roots),
                 &SYNTAX,
                 &sources[..sources.len().saturating_sub(left)],

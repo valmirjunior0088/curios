@@ -7,7 +7,7 @@ use {
     curios_common::{Class, Span},
     curios_core::Global,
     curios_module::Overlay,
-    curios_pipeline::Progress,
+    curios_pipeline::{Judging, Progress},
     curios_prelude::root_prefixes,
     curios_verdict::Verdicts,
     std::{collections::BTreeMap, path::Path},
@@ -104,7 +104,7 @@ fn last_segment(span: &Span) -> Span {
 ///
 /// The refusal is a subject that has nothing to read: one that does not parse or lower, Curios/Core among them, or whose scope could not be compiled.
 pub fn classed(
-    budget: u64,
+    judging: &Judging,
     subject: Subject,
     file: &Path,
     overlay: &Overlay,
@@ -118,7 +118,7 @@ pub fn classed(
         diagnostics,
         placed,
         ..
-    } = checked(budget, subject, overlay, cache, file, progress);
+    } = checked(judging, subject, overlay, cache, file, progress);
     let Some(placed) = placed else {
         return Err(diagnostics);
     };

@@ -5,11 +5,10 @@
 use {
     crate::{test_support::*, *},
     curios_common::{Qualifier, digest, test_support::*},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{Overlay, RootSource, open_entrypoint},
     curios_native::{ForeignBindings, test_support::*},
     curios_package::{Cabinet, Entry, Selection, Sought, Spelling},
-    curios_pipeline::{Cache, Fold, Progress},
+    curios_pipeline::{Cache, Fold, Judging, Progress},
     curios_verdict::Verdicts,
     std::{
         fs,
@@ -65,7 +64,7 @@ fn cached(directory: &Path, subject: Option<&str>, cache: Option<&dyn Cache>) ->
     let (entry, units) = resolved(directory, subject);
 
     let (entrypoint, loader, _source) = open_entrypoint(&entry, None).expect("the entry parses");
-    let (module, foreigns) = Fold::new(DEFAULT_BUDGET, &units, cache)
+    let (module, foreigns) = Fold::new(&Judging::default(), &units, cache)
         .compile(&entrypoint, &loader, |_| {}, |_| {})
         .expect("the package compiles");
 
@@ -81,7 +80,7 @@ fn folded(directory: &Path, subject: Option<&str>, cache: &dyn Cache) -> Vec<Str
 
     let (entrypoint, loader, _source) = open_entrypoint(&entry, None).expect("the entry parses");
     let mut events = Vec::new();
-    Fold::new(DEFAULT_BUDGET, &units, Some(cache))
+    Fold::new(&Judging::default(), &units, Some(cache))
         .compile(
             &entrypoint,
             &loader,
@@ -253,7 +252,7 @@ fn a_file_no_unit_declares_compiles_loose_inside_a_package() {
 
     let (entrypoint, loader, _source) = open_entrypoint(&entry, None).expect("the entry parses");
     assert!(
-        Fold::new(DEFAULT_BUDGET, &units, None)
+        Fold::new(&Judging::default(), &units, None)
             .compile(&entrypoint, &loader, |_| {}, |_| {})
             .is_err(),
         "the package's library is not in a bare file's scope"
@@ -281,7 +280,7 @@ fn a_loose_program_names_std_and_is_refused_sys() {
 
     let (entry, units) = resolved(&root, Some(root.join("sys.crs").to_str().unwrap()));
     let (entrypoint, loader, _source) = open_entrypoint(&entry, None).expect("the entry parses");
-    let refusal = Fold::new(DEFAULT_BUDGET, &units, None)
+    let refusal = Fold::new(&Judging::default(), &units, None)
         .compile(&entrypoint, &loader, |_| {}, |_| {})
         .map(|_| ())
         .expect_err("a loose program cannot name /sys")
@@ -328,7 +327,7 @@ fn a_package_may_not_witness_anothers_concept_at_anothers_type() {
     );
     let (entry, units) = resolved(&orphan.join("app"), None);
     let (entrypoint, loader, _source) = open_entrypoint(&entry, None).expect("the entry parses");
-    let refusal = Fold::new(DEFAULT_BUDGET, &units, None)
+    let refusal = Fold::new(&Judging::default(), &units, None)
         .compile(&entrypoint, &loader, |_| {}, |_| {})
         .map(|_| ())
         .expect_err("a package owning neither the concept nor the type declares no witness")
@@ -589,7 +588,13 @@ fn a_test_subject_is_laid_out_as_a_page_for_a_browser() {
     let subject = library(&root);
 
     let tested = subject
-        .compile::<BrowserModule>(DEFAULT_BUDGET, None, &[Qualifier::empty()], |_| {}, |_| {})
+        .compile::<BrowserModule>(
+            &Judging::default(),
+            None,
+            &[Qualifier::empty()],
+            |_| {},
+            |_| {},
+        )
         .expect("the subject compiles");
     let files = tested
         .page(&subject)
@@ -631,7 +636,13 @@ fn a_test_subject_reaching_a_row_with_no_browser_table_is_refused_naming_the_tab
     let subject = library(&root);
 
     let tested = subject
-        .compile::<BrowserModule>(DEFAULT_BUDGET, None, &[Qualifier::empty()], |_| {}, |_| {})
+        .compile::<BrowserModule>(
+            &Judging::default(),
+            None,
+            &[Qualifier::empty()],
+            |_| {},
+            |_| {},
+        )
         .expect("the subject compiles");
     let refusal = tested.page(&subject).unwrap_err().render();
 

@@ -14,8 +14,8 @@ pub use stored::{
 
 use {
     crate::{
-        EntryTail, Examined, Obligation, Refused, elaborate_entry, examine_entrypoint, globals,
-        lower_entry,
+        EntryTail, Examined, Judging, Obligation, Refused, elaborate_entry, examine_entrypoint,
+        globals, lower_entry,
     },
     curios_cert::{Certifier, Refusal, certify_program},
     curios_common::SyntaxRegistry,
@@ -34,13 +34,13 @@ use {
 /// A reader rather than the certifier handed back: the certifier reads its scope where the units hold it, so it lives no longer than the environment assembled here.
 pub fn recheck_measured<T>(
     program: &Program,
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     read: impl FnOnce(&Certifier<'_>) -> T,
 ) -> (Vec<Refusal>, T) {
     let globals = globals(predecessors);
-    let (rechecked, certifier) = certify_program(program, budget, &globals, *syntax);
+    let (rechecked, certifier) = certify_program(program, judging.budget, &globals, *syntax);
 
     (rechecked.into_refusals(), read(&certifier))
 }
@@ -48,11 +48,11 @@ pub fn recheck_measured<T>(
 /// Put `program` to the independent certifier with `predecessors` already in scope, so only what its units do not already answer for is judged — their own items resting on the verdict recorded when each was built: the compile path's rechecking, in the environment [`globals`] assembles for it, for a suite that puts a program whole.
 pub fn recheck(
     program: &Program,
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
 ) -> Vec<Refusal> {
-    certify_program(program, budget, &globals(predecessors), *syntax)
+    certify_program(program, judging.budget, &globals(predecessors), *syntax)
         .0
         .into_refusals()
 }
@@ -73,7 +73,7 @@ pub struct Typechecked {
 ///
 /// Each refusal carries the elaborator's error as it raised it beside the diagnostic a compilation prints, since rendering is where a consumer that matches the error's variant would lose it. A caller that wants the certifier's opinion on the result puts it to [`recheck`], which supplies the same environment `compile_entrypoint` does rather than re-walking the standard library.
 pub fn typecheck_entrypoint(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     entrypoint: &Entrypoint,
@@ -88,7 +88,7 @@ pub fn typecheck_entrypoint(
         })?;
 
     let established = Established::placed(&predecessors.placed());
-    let mut context = Context::new(budget, *syntax);
+    let mut context = Context::new(judging.budget, *syntax);
     let (program, obligations) = elaborate_entry(
         &mut context,
         &established,
@@ -112,13 +112,13 @@ pub fn prelude_form_scope() -> FormScope {
 
 /// Lower and type-check `entrypoint` against the fixed prelude, stopping short of the certifier. See [`typecheck_entrypoint`].
 pub fn typecheck_with_prelude(
-    budget: u64,
+    judging: &Judging,
     entrypoint: &curios_surface::Entrypoint,
     loader: &curios_module::RootSource,
 ) -> Result<Typechecked, Refused> {
     with_prelude(|prelude| {
         typecheck_entrypoint(
-            budget,
+            judging,
             Predecessors::over(prelude),
             &SYNTAX,
             entrypoint,
@@ -129,14 +129,14 @@ pub fn typecheck_with_prelude(
 
 /// Put `entrypoint` to both checkers at what `tail` judges it at, against the fixed prelude, and hand back what each said. See [`examine_entrypoint`].
 pub fn examine_with_prelude(
-    budget: u64,
+    judging: &Judging,
     entrypoint: &curios_surface::Entrypoint,
     loader: &curios_module::RootSource,
     tail: EntryTail,
 ) -> Result<Examined, Refused> {
     with_prelude(|prelude| {
         examine_entrypoint(
-            budget,
+            judging,
             Predecessors::over(prelude),
             &SYNTAX,
             entrypoint,
@@ -149,18 +149,18 @@ pub fn examine_with_prelude(
 /// Put `program` to the independent certifier with the fixed prelude in scope, handing the walk's own certifier to `read` for a measurement to take what it wants of it. See [`recheck_measured`].
 pub fn recheck_with_prelude_measured<T>(
     program: &curios_core::Program,
-    budget: u64,
+    judging: &Judging,
     read: impl FnOnce(&curios_cert::Certifier<'_>) -> T,
 ) -> (Vec<curios_cert::Refusal>, T) {
     with_prelude(|prelude| {
-        recheck_measured(program, budget, Predecessors::over(prelude), &SYNTAX, read)
+        recheck_measured(program, judging, Predecessors::over(prelude), &SYNTAX, read)
     })
 }
 
 /// Put `program` to the independent certifier with the fixed prelude in scope. See [`recheck`].
 pub fn recheck_with_prelude(
     program: &curios_core::Program,
-    budget: u64,
+    judging: &Judging,
 ) -> Vec<curios_cert::Refusal> {
-    with_prelude(|prelude| recheck(program, budget, Predecessors::over(prelude), &SYNTAX))
+    with_prelude(|prelude| recheck(program, judging, Predecessors::over(prelude), &SYNTAX))
 }

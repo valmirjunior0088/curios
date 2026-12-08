@@ -18,7 +18,8 @@ use {
         Cabinet, Entry, LIBRARY, Named, Runs, Selection, Spelling, Target, order, tests_filed_as,
     },
     curios_pipeline::{
-        Cache, CompileError, Fold, Progress, ScheduledTest, Stage, TestModule, fold_sources,
+        Cache, CompileError, Fold, Judging, Progress, ScheduledTest, Stage, TestModule,
+        fold_sources,
     },
     curios_surface::Entrypoint,
     curios_verdict::{Program, Verdicts},
@@ -248,7 +249,7 @@ impl TestSubject {
     /// The subject's test program for the target `P` is built for, scheduling its tests at or under any of `under` — from `verdicts` when nothing it was made from has changed and the prefixes are the ones it was filed under, and compiled and filed there otherwise, `progress` told each step of the compile. Without a cabinet, compiled and filed nowhere. A selection meeting none of the subject's tests is filed too, with no payload, so a second run under it reuses every subject.
     pub fn compile<P: TargetPayload>(
         &self,
-        budget: u64,
+        judging: &Judging,
         verdicts: Option<&Verdicts>,
         under: &[Qualifier],
         observe: impl FnMut(Stage<'_>),
@@ -276,7 +277,7 @@ impl TestSubject {
         }
 
         let compiled = Fold::new(
-            budget,
+            judging,
             &self.units,
             verdicts.map(|verdicts| verdicts as &dyn Cache),
         )

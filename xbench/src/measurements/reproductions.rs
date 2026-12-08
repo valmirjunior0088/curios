@@ -3,10 +3,9 @@
 use {
     crate::{Measure, read},
     curios_common::Qualifier,
-    curios_elab::DEFAULT_BUDGET,
     curios_erase::test_support::*,
     curios_module::{Overlay, UnitSource},
-    curios_pipeline::{complete_records, test_support::*},
+    curios_pipeline::{Judging, complete_records, test_support::*},
     curios_prelude::with_prelude,
     curios_prelude_build::{std_directory, std_source},
     curios_unit::{Predecessors, Unit},
@@ -33,7 +32,7 @@ pub fn std_unit_reproduction() {
             let source = std_source();
             let unit = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
 
-            compiled_whole(DEFAULT_BUDGET, predecessors, &unit).expect("the library compiles")
+            compiled_whole(&Judging::default(), predecessors, &unit).expect("the library compiles")
         };
         let (first, second) = (compiled(), compiled());
 
@@ -147,7 +146,7 @@ pub fn std_part_digest_census() {
         let roots = [*sys];
         let source = std_source();
         let unit = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
-        let held = compiled_whole(DEFAULT_BUDGET, Predecessors::over(&roots), &unit)
+        let held = compiled_whole(&Judging::default(), Predecessors::over(&roots), &unit)
             .expect("the library compiles");
         let stored = restored(&held);
         let digests = |unit: &Unit| {
@@ -253,9 +252,9 @@ pub fn std_recompile_reproduction() {
             let source = std_source().with_overlay(Overlay::of([(path, text)]));
             let unit = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
 
-            let whole = compiled_whole(DEFAULT_BUDGET, predecessors, &unit)
+            let whole = compiled_whole(&Judging::default(), predecessors, &unit)
                 .expect("the edited library compiles");
-            let over = recompiled_over(DEFAULT_BUDGET, predecessors, &unit, std, None)
+            let over = recompiled_over(&Judging::default(), predecessors, &unit, std, None)
                 .expect("the edited library recompiles");
 
             read_apart(&format!("{label}/"), &whole, &over);
@@ -283,8 +282,8 @@ pub fn std_undo_reproduction() {
         let predecessors = Predecessors::over(&roots);
         let source = std_source();
         let first = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
-        let original =
-            compiled_whole(DEFAULT_BUDGET, predecessors, &first).expect("the library compiles");
+        let original = compiled_whole(&Judging::default(), predecessors, &first)
+            .expect("the library compiles");
 
         for Edit { label, file, edit } in edits() {
             let mut cabinet = Filings::default();
@@ -293,12 +292,12 @@ pub fn std_undo_reproduction() {
             let text = edit(&fs::read_to_string(&path).expect("an authored source"));
             let edited = std_source().with_overlay(Overlay::of([(path, text)]));
             let unit = UnitSource::mounted(&edited).seeing(vec![Qualifier::from(["sys"])]);
-            let edited = recompiled_over(DEFAULT_BUDGET, predecessors, &unit, &original, None)
+            let edited = recompiled_over(&Judging::default(), predecessors, &unit, &original, None)
                 .expect("the edited library recompiles");
             cabinet.file(&edited);
 
             let undone = recompiled_over(
-                DEFAULT_BUDGET,
+                &Judging::default(),
                 predecessors,
                 &first,
                 &edited,
@@ -355,10 +354,10 @@ pub fn std_vocabulary_reach_reproduction() {
         let source = std_source().with_overlay(Overlay::of([(path, text)]));
         let unit = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
 
-        let whole = compiled_whole(DEFAULT_BUDGET, predecessors, &unit);
+        let whole = compiled_whole(&Judging::default(), predecessors, &unit);
         // Read for the library's package, as the product offers the archived root: the texts a lowering over it keeps lie in the package's own files, so a report of one names the file a whole compile's does.
         let baseline = (*std).clone().read_for(unit.packages());
-        let over = recompiled_over(DEFAULT_BUDGET, predecessors, &unit, &baseline, None);
+        let over = recompiled_over(&Judging::default(), predecessors, &unit, &baseline, None);
 
         match (whole, over) {
             (Ok(whole), Ok(over)) => {

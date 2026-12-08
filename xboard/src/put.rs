@@ -6,10 +6,9 @@ mod tests;
 use {
     crate::{Proof, Step, Witness},
     curios_common::{Report, Source},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{RootSource, SYNTAX},
     curios_pipeline::{
-        CompileError, Put, Refusal, Unmade, certifier_said, put_core_text, put_program,
+        CompileError, Judging, Put, Refusal, Unmade, certifier_said, put_core_text, put_program,
     },
     curios_surface::{Entrypoint, ReadError},
     curios_unit::Predecessors,
@@ -77,7 +76,7 @@ fn put_proof(predecessors: Predecessors<'_>, proof: &Proof) -> Result<Put, Strin
                 .map_err(|unread| Report::render_all(&unread.reports()))?;
 
             put_program(
-                DEFAULT_BUDGET,
+                &Judging::default(),
                 predecessors,
                 &SYNTAX,
                 &entrypoint,
@@ -86,7 +85,7 @@ fn put_proof(predecessors: Predecessors<'_>, proof: &Proof) -> Result<Put, Strin
             .map(Some)
         }
         Proof::Module(text) => put_core_text(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             predecessors,
             &SYNTAX,
             &Source::inline(text.as_str()),

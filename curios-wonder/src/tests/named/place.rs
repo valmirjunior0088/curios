@@ -5,8 +5,8 @@ use {
     crate::*,
     curios_common::Source,
     curios_core::{Declared, Totality},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{Overlay, RootSource},
+    curios_pipeline::Judging,
     curios_surface::WrittenIn,
     std::path::{Path, PathBuf},
 };
@@ -386,7 +386,7 @@ fn a_place_answers_the_declaration_its_name_names() {
     let offset = PROGRAM.find("not").expect("the program writes it");
     let column = offset - PROGRAM[..offset].rfind('\n').expect("on the second line");
     let answer = crate::placed(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Entry {
             units: Vec::new(),
             origin: Origin::Text {
@@ -499,7 +499,7 @@ fn a_field_of_a_structure_in_scope_answers_where_its_unit_writes_it() {
     ]);
 
     let placed = crate::checked(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Unit {
             units: vec![
                 library("shapes", "shapes.crs", SHAPES),

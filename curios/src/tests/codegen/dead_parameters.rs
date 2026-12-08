@@ -1,10 +1,9 @@
 //! Unused arguments preserve ordering, effects and captures across suspension through both Wasm paths, and a parameter read only to build its own next value is no use.
 use {
     crate::test_support::*,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, test_support::*},
-    curios_pipeline::{Stage, compile_with_prelude},
+    curios_pipeline::{Judging, Stage, compile_with_prelude},
     curios_surface::Entrypoint,
     curios_wasm::{Names, to_bytes},
 };
@@ -26,13 +25,17 @@ fn a_parameter_read_only_to_build_its_own_next_value_is_dead() {
         "#;
     let entrypoint = source.parse::<Entrypoint>().unwrap();
     let mut captured = None;
-    let (wasm, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
+    let (wasm, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |stage| {
             if let Stage::CpsOptm(module) = stage {
                 captured = Some(module.clone());
             }
-        })
-        .expect("the count compiles");
+        },
+    )
+    .expect("the count compiles");
     let module = captured.expect("the pipeline observes cps-optm");
     let count = module
         .continuation_ids()

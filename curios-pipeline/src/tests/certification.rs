@@ -5,7 +5,6 @@ use {
     crate::*,
     curios_common::Qualifier,
     curios_core::{Enter, Global, Instance, Reads, Subterm, Term, Totality},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_prelude::with_prelude,
     curios_unit::Unit,
@@ -310,7 +309,7 @@ entry()
 ";
     let mut functions = Vec::new();
     compile_with_prelude(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         &entrypoint_of(source),
         &RootSource::none(),
         |stage| {
@@ -429,7 +428,7 @@ test held => /std/Test/assert(\"it holds\", true);
     );
     let entrypoint = entrypoint_of(&source);
     let tested = |under: Qualifier| {
-        Fold::new(DEFAULT_BUDGET, &[], None)
+        Fold::new(&Judging::default(), &[], None)
             .tests(
                 &entrypoint,
                 &RootSource::none().tested(),

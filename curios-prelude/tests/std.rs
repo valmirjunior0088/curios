@@ -5,11 +5,10 @@
 use {
     curios::{Cwasm, Outcome, TestSubject, test_subjects, test_support::*},
     curios_common::{Qualifier, Style, fill},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{Overlay, RootSource},
     curios_native::{ForeignBindings, TestEnd, test_support::*},
     curios_package::{Cabinet, Selection, Sought},
-    curios_pipeline::compile_with_prelude,
+    curios_pipeline::{Judging, compile_with_prelude},
     curios_prelude_build::{std_directory, std_source},
     curios_surface::Entrypoint,
     curios_unicode::{
@@ -113,7 +112,7 @@ fn library() -> TestSubject {
 #[test]
 fn every_test_module_lints_clean() {
     let found = diagnostics(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Unit {
             units: vec![std_source().tested()],
         },
@@ -141,7 +140,7 @@ fn declared() -> Vec<Qualifier> {
     let verdicts = subject.filed(|_| Some(opened()));
 
     subject
-        .compile::<Cwasm>(DEFAULT_BUDGET, verdicts.as_ref(), &[], |_| {}, |_| {})
+        .compile::<Cwasm>(&Judging::default(), verdicts.as_ref(), &[], |_| {}, |_| {})
         .unwrap_or_else(|error| panic!("the standard library failed to compile:\n{error}"))
         .declared()
         .copied()
@@ -156,7 +155,7 @@ fn run_module(module: &Qualifier) {
     let verdicts = subject.filed(|_| Some(opened()));
     let tested = subject
         .compile::<Cwasm>(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             verdicts.as_ref(),
             slice::from_ref(module),
             |_| {},
@@ -306,9 +305,13 @@ fn every_conformance_case_normalizes_through_the_library_as_the_database_states(
 /// What `program` prints, compiled against the prelude alone and run under the mock host with `stdin` on its standard input.
 fn printed(program: &str, stdin: impl IntoIterator<Item = String>) -> String {
     let entrypoint: Entrypoint = program.parse().expect("the program parses");
-    let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-            .unwrap_or_else(|error| panic!("the program failed to compile:\n{error}"));
+    let (module, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .unwrap_or_else(|error| panic!("the program failed to compile:\n{error}"));
     let (host, io) = MockHost::builder().stdin_lines(stdin).build();
     run_wasm(&module, foreigns, host, ForeignBindings::empty()).expect("the program runs");
 

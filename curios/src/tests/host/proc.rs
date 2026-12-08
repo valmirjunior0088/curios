@@ -4,10 +4,9 @@ use {
     crate::test_support::*,
     curios_abi::ChildExit,
     curios_common::fill,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{ForeignBindings, test_support::*},
-    curios_pipeline::compile_with_prelude,
+    curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
     std::num::NonZeroU32,
 };
@@ -131,9 +130,13 @@ fn exit_halts_with_code() {
     .parse::<Entrypoint>()
     .expect("failed to parse source");
 
-    let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-            .expect("compile succeeded");
+    let (module, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("compile succeeded");
 
     let (system, io) = MockHost::builder().build();
     let code =
@@ -170,9 +173,13 @@ fn exit_in_local_binding_halts() {
     .parse::<Entrypoint>()
     .expect("failed to parse source");
 
-    let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-            .expect("compile succeeded");
+    let (module, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("compile succeeded");
 
     let (system, io) = MockHost::builder().build();
     let code =
@@ -201,9 +208,13 @@ fn an_exit_ends_a_region_of_any_type() {
     .parse::<Entrypoint>()
     .expect("failed to parse source");
 
-    let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-            .expect("compile succeeded");
+    let (module, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("compile succeeded");
 
     let (system, io) = MockHost::builder().build();
     let code =
@@ -222,9 +233,13 @@ fn an_exit_alone_in_the_tail_carries_its_code() {
     .parse::<Entrypoint>()
     .expect("failed to parse source");
 
-    let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-            .expect("compile succeeded");
+    let (module, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("compile succeeded");
 
     let (system, io) = MockHost::builder().build();
     let code =

@@ -2,7 +2,7 @@
 
 use {
     super::test_support::*, crate::*, curios_common::Qualifier, curios_core::Global,
-    curios_elab::DEFAULT_BUDGET, std::fmt::Write,
+    std::fmt::Write,
 };
 
 #[test]
@@ -87,7 +87,7 @@ fn a_goal_under_a_local_that_hides_an_import_is_spelled_past_it() {
 /// Every public declaration of `/std` the entry root can reach, each by the shortest absolute path reaching it — one per declaration, whichever re-export that is.
 fn standard_declarations() -> Vec<Qualifier> {
     let standard = Qualifier::from(["std"]);
-    Fold::new(DEFAULT_BUDGET, &[], None)
+    Fold::new(&Judging::default(), &[], None)
         .units(
             |_| {},
             |prelude, _| {

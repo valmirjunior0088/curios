@@ -4,7 +4,7 @@ use {
     curios_common::{fill, test_support::*},
     curios_module::open_entrypoint,
     curios_package::{FileHash, Governing, TreeHash, order},
-    curios_pipeline::Fold,
+    curios_pipeline::{Fold, Judging},
     std::fs,
 };
 
@@ -62,7 +62,7 @@ fn file(root: &Path, member: &str, compiled: Compiled) {
         open_entrypoint(&root.join("entry.crs"), None).expect("an openable entry");
     let verdicts = Verdicts::at(governing.cabinet);
 
-    Fold::new(1_000_000, &units, Some(&verdicts))
+    Fold::new(&Judging { budget: 1_000_000 }, &units, Some(&verdicts))
         .compile(&entrypoint, &loader, |_| {}, |_| {})
         .expect("a compiling program");
 }

@@ -5,7 +5,7 @@ use {
     crate::verdicts::*,
     curios_common::fill,
     curios_package::{Cabinet, Governing, order},
-    curios_pipeline::Fold,
+    curios_pipeline::{Fold, Judging},
     std::path::Path,
 };
 
@@ -40,7 +40,7 @@ fn built_library_in(root: &Path, package: &str, cabinet: &Cabinet) -> Result<(),
     let governing = Governing::of(&root.join(package), None).expect("a governed package");
     let library = order(&governing).expect("a resolvable library");
 
-    Fold::new(1_000_000, &library, Some(&verdicts))
+    Fold::new(&Judging { budget: 1_000_000 }, &library, Some(&verdicts))
         .check_units(|_| {})
         .map_err(String::from)
 }

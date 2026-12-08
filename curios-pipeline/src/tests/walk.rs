@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     crate::*,
     curios_core::Global,
-    curios_elab::{DEFAULT_BUDGET, Walked},
+    curios_elab::Walked,
     curios_module::{RootSource, SYNTAX, UnitSource},
     curios_prelude::with_prelude,
     curios_unit::Predecessors,
@@ -49,7 +49,7 @@ fn walked(source: &str) -> Vec<Told> {
 
     with_prelude(|prelude| {
         compile_units(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &sources,
@@ -92,7 +92,7 @@ fn a_voided_attempt_is_counted_once_when_its_declaration_finishes() {
 fn a_programs_own_declarations_are_told_of_by_the_root() {
     let entrypoint = entrypoint_of(&[READ_AHEAD, "\n/std/print(said)\n"].concat());
     let mut walked = Vec::new();
-    Fold::new(DEFAULT_BUDGET, &[], None)
+    Fold::new(&Judging::default(), &[], None)
         .compile(
             &entrypoint,
             &RootSource::none(),
@@ -131,7 +131,7 @@ fn a_walk_over_a_baseline_counts_what_the_edit_reached() {
     let mut walked = Vec::new();
     with_prelude(|prelude| {
         compile_unit_over(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &UnitSource::mounted(&modules),

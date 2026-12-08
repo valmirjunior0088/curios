@@ -6,7 +6,7 @@ use {
     curios_abi::{TEST_REPORT, WireReturn, WireType},
     curios_common::{Qualifier, RootKind, test_support::*},
     curios_core::{Definition, Global, Item, Places, Term},
-    curios_elab::{DEFAULT_BUDGET, Error, Established, Reading, test_support::*},
+    curios_elab::{Error, Established, Reading, test_support::*},
     curios_module::{Overlay, RootSource, SYNTAX, UnitSource, into_core_unit, into_core_unit_over},
     curios_prelude::{root_prefixes, with_prelude},
     curios_prelude_build::{std_directory, std_source},
@@ -79,9 +79,15 @@ fn a_derived_witness_reports_nothing_where_a_helper_its_derivation_writes_is_ref
         let source = std_source().with_overlay(Overlay::of([(path, text)]));
         let unit = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
 
-        let refused = recompiled_over(DEFAULT_BUDGET, Predecessors::over(&roots), &unit, std, None)
-            .err()
-            .expect("the library is refused");
+        let refused = recompiled_over(
+            &Judging::default(),
+            Predecessors::over(&roots),
+            &unit,
+            std,
+            None,
+        )
+        .err()
+        .expect("the library is refused");
         let report = String::from(refused);
 
         assert_eq!(report.matches("type mismatch").count(), 1, "{report}");
@@ -197,7 +203,7 @@ fn the_withheld_root_is_offered_to_the_unit_taking_its_place() {
     for (claim, offered) in [("std", true), ("other", false)] {
         let units = [supplied(claim)];
         let recording = Recording(RefCell::new(Vec::new()));
-        let _ = Fold::new(DEFAULT_BUDGET, &units, Some(&recording)).check_units(|_| {});
+        let _ = Fold::new(&Judging::default(), &units, Some(&recording)).check_units(|_| {});
 
         assert_eq!(*recording.0.borrow(), [offered], "a unit claiming /{claim}");
     }
@@ -667,7 +673,7 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
         let (judged, _) = recheck_over(
             finished,
             &places,
-            DEFAULT_BUDGET,
+            &Judging::default(),
             &globals,
             Over {
                 baseline: std,
@@ -748,7 +754,8 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
 #[test]
 fn the_runner_declares_the_scheduler_a_test_tail_calls_and_the_row_its_runner_answers() {
     with_prelude(|prelude| {
-        let unit = runner(DEFAULT_BUDGET, Predecessors::over(prelude)).expect("`/test` compiles");
+        let unit =
+            runner(&Judging::default(), Predecessors::over(prelude)).expect("`/test` compiles");
         let declared = unit
             .core()
             .items

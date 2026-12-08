@@ -96,7 +96,7 @@ fn checks(source: &str, budget: u64, scope: &[&Unit]) -> bool {
     let entrypoint = entrypoint_of(source);
 
     check_entrypoint(
-        budget,
+        &Judging { budget },
         Predecessors::over(scope),
         &SYNTAX,
         &UnitSource::entry(&entrypoint, &RootSource::none()),
@@ -119,7 +119,7 @@ fn erases(source: &str, budget: u64) -> bool {
     with_prelude(|prelude| {
         let predecessors = Predecessors::over(prelude);
         let program = elaborate_and_zonk(
-            curios_elab::DEFAULT_BUDGET,
+            &Judging::default(),
             predecessors,
             &SYNTAX,
             &entrypoint,
@@ -176,7 +176,7 @@ fn a_program_is_taken_under_the_same_budget_whatever_its_scope_holds() {
     with_prelude(|prelude| {
         let modules = mounted("lib", &library);
         let library = compile_units(
-            curios_elab::DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &[(UnitSource::mounted(&modules), None)],

@@ -5,8 +5,8 @@ use {
     crate::{test_support::*, *},
     curios_common::{Qualifier, Source, Span},
     curios_core::{Declared, Global, Totality},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{Overlay, RootSource},
+    curios_pipeline::Judging,
     curios_surface::WrittenIn,
     std::{collections::BTreeSet, path::Path},
 };
@@ -14,7 +14,7 @@ use {
 /// What `path` names in the scope of `program`, asked the way the one-shot transport asks of standard input.
 fn described(program: &str, path: &str) -> Option<Described> {
     crate::described(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Entry {
             units: Vec::new(),
             origin: Origin::Text {
@@ -54,7 +54,7 @@ fn qualified(path: &str) -> Qualifier {
 /// What `--name` answers of the module `path` names in the prelude's scope alone, as a question with no subject is outside every package.
 fn exposed(path: &str) -> Option<Exported> {
     crate::referent(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::prelude(),
         &Global::Authored(qualified(path)),
         &Overlay::default(),
@@ -95,7 +95,7 @@ mod helpers {
 /// What `--name` answers of `path` in the scope of `text`, read of standard input as `curios wonder -` admits it: a program, or a module of its own.
 fn named_in(text: &str, path: &str) -> Option<Referent> {
     crate::referent(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         stdin_subject(text, WrittenIn::Program),
         &Global::Authored(qualified(path)),
         &Overlay::default(),
@@ -151,7 +151,7 @@ fn a_library_is_asked_through_one_of_its_files() {
         .expect("the text is written as a module");
 
     let placed = crate::checked(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Unit {
             units: vec![library],
         },
@@ -366,7 +366,7 @@ fn a_member_a_module_exposes_beside_its_owner_is_the_line_that_does_it() {
 fn the_prelude_alone_answers_the_standard_librarys_declarations_and_nothing_else() {
     let described = |path| {
         crate::described(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Subject::prelude(),
             &Global::Authored(qualified(path)),
             &Overlay::default(),

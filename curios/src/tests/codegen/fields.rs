@@ -3,10 +3,9 @@
 use {
     crate::test_support::*,
     curios_cps::{FieldGroup, Intrinsic, Node, NodeId, ValueExpr},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{ForeignBindings, test_support::*},
-    curios_pipeline::{Stage, compile_with_prelude},
+    curios_pipeline::{Judging, Stage, compile_with_prelude},
     curios_surface::Entrypoint,
 };
 
@@ -37,13 +36,17 @@ fn a_runtime_dependent_tuple_width_is_split_into_fields() {
         "#;
     let entrypoint = source.parse::<Entrypoint>().unwrap();
     let mut captured = None;
-    let (wasm, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
+    let (wasm, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |stage| {
             if let Stage::CpsOptm(module) = stage {
                 captured = Some(module.clone());
             }
-        })
-        .expect("the runtime-dependent product compiles");
+        },
+    )
+    .expect("the runtime-dependent product compiles");
     let module = captured.expect("the pipeline observes cps-optm");
     let loop_cont = module
         .continuation_ids()
@@ -148,13 +151,17 @@ fn an_unread_construction_in_an_exit_arm_leaves_the_loop_its_window() {
         "#;
     let entrypoint = source.parse::<Entrypoint>().unwrap();
     let mut captured = None;
-    let (wasm, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
+    let (wasm, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |stage| {
             if let Stage::CpsOptm(module) = stage {
                 captured = Some(module.clone());
             }
-        })
-        .expect("the walk compiles");
+        },
+    )
+    .expect("the walk compiles");
     let module = captured.expect("the pipeline observes cps-optm");
     let walk = module
         .continuation_ids()
@@ -202,13 +209,17 @@ fn a_walk_through_a_step_its_decoder_calls_twice_keeps_its_window() {
         "#;
     let entrypoint = source.parse::<Entrypoint>().unwrap();
     let mut captured = None;
-    let (wasm, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
+    let (wasm, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |stage| {
             if let Stage::CpsOptm(module) = stage {
                 captured = Some(module.clone());
             }
-        })
-        .expect("the walk compiles");
+        },
+    )
+    .expect("the walk compiles");
     let module = captured.expect("the pipeline observes cps-optm");
     let continuation = |name: &str| {
         module

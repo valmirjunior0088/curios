@@ -3,9 +3,8 @@
 use {
     crate::{Measure, phase, read},
     curios::{TALLIES, test_support::*},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::test_support::*,
+    curios_pipeline::{Judging, test_support::*},
     curios_surface::Entrypoint,
 };
 
@@ -15,7 +14,7 @@ fn read_costs(name: &str, lines: u64, source: &str) {
     let size = Some(lines);
 
     let elaborating = phase(TALLIES, || {
-        typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
     });
     elaborating.read(&format!("{name}/elaborator"), size);
     let Ok(checked) = elaborating.answer else {
@@ -41,7 +40,7 @@ fn read_costs(name: &str, lines: u64, source: &str) {
     );
 
     let certifying = phase(TALLIES, || {
-        recheck_with_prelude_measured(&checked.program, DEFAULT_BUDGET, |certifier| {
+        recheck_with_prelude_measured(&checked.program, &Judging::default(), |certifier| {
             certifier.heaviest_declaration()
         })
     });
@@ -98,7 +97,7 @@ pub fn tower_measurements() {
     let warming = tower(Shape::Chain(Stands::Function), 1)
         .parse::<Entrypoint>()
         .expect("a tower parses");
-    let _ = typecheck_with_prelude(DEFAULT_BUDGET, &warming, &RootSource::none());
+    let _ = typecheck_with_prelude(&Judging::default(), &warming, &RootSource::none());
 
     for (label, shape) in shapes {
         for lines in [12usize, 16] {

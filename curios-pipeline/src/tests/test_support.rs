@@ -63,7 +63,7 @@ fn checked(source: &str, units: &[&Unit], cache: Option<&dyn Cache>) -> Checked 
         let scope = prelude.iter().chain(units).copied().collect::<Vec<_>>();
 
         check_entrypoint(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(&scope),
             &SYNTAX,
             &UnitSource::entry(&entrypoint, &RootSource::none()),
@@ -88,9 +88,14 @@ pub fn entrypoint_of(source: &str) -> Entrypoint {
 pub fn compile(source: &str) -> Result<curios_wasm::Module, String> {
     let entrypoint = entrypoint_of(source);
 
-    compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-        .map(|(module, _foreigns)| module)
-        .map_err(String::from)
+    compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .map(|(module, _foreigns)| module)
+    .map_err(String::from)
 }
 
 pub fn compile_printed_stages(source: &str) -> Result<(String, String), String> {
@@ -99,7 +104,7 @@ pub fn compile_printed_stages(source: &str) -> Result<(String, String), String> 
     let mut cps = String::new();
 
     compile_with_prelude(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         &entrypoint,
         &RootSource::none(),
         |stage| match stage {
@@ -126,7 +131,7 @@ pub fn typecheck(source: &str) -> Result<(), String> {
     let entrypoint = entrypoint_of(source);
     with_prelude(|prelude| {
         elaborate_and_zonk(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &entrypoint,
@@ -146,7 +151,7 @@ pub fn erase_to_anf(source: &str) -> curios_anf::Module {
     let entrypoint = entrypoint_of(source);
     let program = with_prelude(|prelude| {
         elaborate_and_zonk(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &entrypoint,
@@ -235,7 +240,7 @@ fn compile_with_units_observed(
             .map(|modules| (curios_module::UnitSource::mounted(modules), None))
             .collect::<Vec<_>>();
         let produced = compile_units(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &sources,
@@ -250,7 +255,7 @@ fn compile_with_units_observed(
             .collect::<Vec<_>>();
 
         compile_entrypoint(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(&predecessors),
             &SYNTAX,
             &UnitSource::entry(&entry, &RootSource::none()),
@@ -380,7 +385,7 @@ pub fn unit_over(prefix: &str, source: &str, scope: &[&Unit]) -> Unit {
     let modules = mounted(prefix, source);
 
     compile_unit(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Predecessors::over(scope),
         &SYNTAX,
         &UnitSource::mounted(&modules),
@@ -429,7 +434,7 @@ pub fn recompile_after(
             .collect::<Vec<_>>();
 
         compile_unit_over(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(&scope),
             &SYNTAX,
             &UnitSource::mounted(&modules),
@@ -450,7 +455,7 @@ pub fn recompile_after(
 pub fn compile_modules(modules: &RootSource) -> Result<Unit, String> {
     with_prelude(|prelude| {
         compile_units(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &[(UnitSource::mounted(modules), None)],
@@ -472,7 +477,7 @@ pub fn compile_in_order(sources: &[&RootSource]) -> Vec<Unit> {
 pub fn compile_each(sources: &[&RootSource]) -> Result<Vec<Unit>, String> {
     with_prelude(|prelude| {
         compile_units(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &sources
@@ -491,7 +496,7 @@ pub fn compile_each(sources: &[&RootSource]) -> Result<Vec<Unit>, String> {
 pub fn recompile_modules(modules: &RootSource, baseline: &Unit) -> Result<Unit, String> {
     with_prelude(|prelude| {
         compile_unit_over(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &UnitSource::mounted(modules),
@@ -757,7 +762,7 @@ pub fn reads_back(source: &str) -> Result<(), String> {
 /// `source` with each goal's reported solution written over the goal's own span.
 pub fn pasted(source: &str) -> Result<String, String> {
     let reports = match compile_with_prelude(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         &entrypoint_of(source),
         &RootSource::none(),
         |_| {},
@@ -794,7 +799,7 @@ pub fn pasted(source: &str) -> Result<String, String> {
 /// Whether every goal `source` writes is reported with a term shown as the compiler holds it: a report declines a term no program writes where its reader stands, and says so.
 pub fn declined(source: &str) -> bool {
     let Err(CompileError::Incomplete(reports)) = compile_with_prelude(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         &entrypoint_of(source),
         &RootSource::none(),
         |_| {},

@@ -2,10 +2,9 @@
 
 use {
     super::*,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, test_support::*},
-    curios_pipeline::compile_with_prelude,
+    curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
     std::iter,
 };
@@ -16,9 +15,13 @@ pub fn compiled_of(source: &str) -> Compiled {
         .parse::<Entrypoint>()
         .map_err(|error| error.format())
         .expect("the workload parses");
-    let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-            .expect("the workload compiles");
+    let (module, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("the workload compiles");
 
     to_compiled(&module, foreigns).expect("the workload compiles")
 }

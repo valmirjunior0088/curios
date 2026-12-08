@@ -10,7 +10,7 @@ use {
     curios_document::Documentation,
     curios_module::{Compiled, RootSource},
     curios_package::{Named, Program, Refused, Runs, Target},
-    curios_pipeline::{Cache, CompileError, Fold, Progress, Stage, fold_sources},
+    curios_pipeline::{Cache, CompileError, Fold, Judging, Progress, Stage, fold_sources},
     curios_surface::Entrypoint,
     curios_verdict::Verdicts,
     curios_wasm::Module,
@@ -29,7 +29,7 @@ use {
 ///
 /// `then` is what the command goes on to write in the subject's tree, which comes back with the payload for it to do so: a payload the cabinet held narrates nothing, and its tree is the subject's with no node yet.
 pub fn payload_of(
-    budget: u64,
+    judging: &Judging,
     program: Program,
     cache: Option<Verdicts>,
     target: Target,
@@ -84,7 +84,7 @@ pub fn payload_of(
 
     let compiled = compile_entry(
         Fold::new(
-            budget,
+            judging,
             &units,
             cache.as_ref().map(|cache| cache as &dyn Cache),
         ),
@@ -122,14 +122,14 @@ pub struct Built {
 ///
 /// The library is `subject`, whose tree comes back with the record for the command to close with where it wrote the pages.
 pub fn documentation_of(
-    budget: u64,
+    judging: &Judging,
     units: &[RootSource],
     verdicts: Option<&Verdicts>,
     subject: &Subject,
 ) -> Result<(Documentation, Tree), CompileError> {
     let mut steps = Steps::library(subject);
     let documented = Fold::new(
-        budget,
+        judging,
         units,
         verdicts.map(|verdicts| verdicts as &dyn Cache),
     )

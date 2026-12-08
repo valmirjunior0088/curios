@@ -8,8 +8,8 @@ use {
     super::*,
     curios_common::{Qualifier, recurse},
     curios_core::{Carrier, Cases, Global, Item, Match, Subterm, Term, Traverse, Universes, Visit},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
+    curios_pipeline::Judging,
     curios_surface::Entrypoint,
 };
 
@@ -614,7 +614,7 @@ fn every_context_places_its_hole_under_the_former_it_names() {
     let entrypoint = format!("{STRUCTURAL}\n{MARKED}\n{items}\nIo/pure(())")
         .parse::<Entrypoint>()
         .expect("the probes parse");
-    let program = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+    let program = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
         .unwrap_or_else(|refused| {
             panic!("a context does not elaborate around its marker:\n{refused}")
         })

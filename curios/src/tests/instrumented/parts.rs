@@ -4,9 +4,8 @@ use {
     crate::*,
     curios_analysis::TOTALITY_PARTS,
     curios_common::{fill, test_support::*},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::test_support::*,
+    curios_pipeline::{Judging, test_support::*},
     curios_profile::{Destination, SampleSummary, fold_at, trace},
     curios_surface::Entrypoint,
     std::fmt::Write,
@@ -39,12 +38,12 @@ fn held_chain(depth: usize) -> String {
 fn parts_opened(source: &str) -> Vec<SampleSummary> {
     let entrypoint = source.parse::<Entrypoint>().expect("the chain parses");
     // The prelude is restored once a thread, and its restore is no part of the check.
-    let _ = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none());
+    let _ = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none());
 
     let root = Temporary::new("instrumented", "parts");
     let stream = root.join("stream.pftrace");
     let checked = trace(Destination::File(stream.clone()), TALLIES, || {
-        typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
     })
     .expect("the stream opens");
     assert!(checked.is_ok(), "the chain checks");

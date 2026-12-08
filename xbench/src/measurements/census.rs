@@ -15,9 +15,8 @@ use {
         Atom, Callee, ContinuationId, Edge, FunctionId, Intrinsic, Literal, Module, Node, NodeId,
         RowId, ValueExpr, ValueId,
     },
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{RootSource, SYNTAX},
-    curios_pipeline::{Stage, compile_with_prelude},
+    curios_pipeline::{Judging, Stage, compile_with_prelude},
     curios_surface::Entrypoint,
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -128,11 +127,16 @@ fn cps_optm_module(source: &str) -> Module {
     let entrypoint = source.parse::<Entrypoint>().expect("corpus program parses");
 
     let mut captured = None;
-    compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
-        if let Stage::CpsOptm(module) = stage {
-            captured = Some(module.clone());
-        }
-    })
+    compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |stage| {
+            if let Stage::CpsOptm(module) = stage {
+                captured = Some(module.clone());
+            }
+        },
+    )
     .expect("corpus program compiles");
 
     captured.expect("the pipeline observes cps-optm")

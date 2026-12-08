@@ -4,10 +4,9 @@
 
 use {
     crate::test_support::*,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{DeclaredModule, plugin_bindings, test_support::*},
-    curios_pipeline::compile_with_prelude,
+    curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
     curios_wasm::{
         AddressType, CompType, Export, Expr, Func, FuncName, FuncType, Instr, Limits, MemName,
@@ -246,9 +245,13 @@ fn run_linked(source: &str, modules: Vec<DeclaredModule>) -> Result<u8, String> 
         .parse::<Entrypoint>()
         .expect("failed to parse source");
 
-    let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-            .expect("compile succeeded");
+    let (module, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("compile succeeded");
 
     let bindings = plugin_bindings(&foreigns, modules).map_err(|unlinked| unlinked.to_string())?;
     let (system, _io) = MockHost::builder().build();

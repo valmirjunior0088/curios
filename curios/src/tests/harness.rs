@@ -7,10 +7,9 @@ use {
     crate::{FailedCheck, Outcome, test_support::*},
     curios_abi::DEADLOCK,
     curios_common::{Qualifier, RootKind},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{ForeignBindings, TestEnd, test_support::*},
-    curios_pipeline::Fold,
+    curios_pipeline::{Fold, Judging},
     curios_surface::Entrypoint,
 };
 
@@ -447,7 +446,7 @@ fn a_selection_schedules_the_tests_at_or_under_any_of_its_prefixes() {
     .parse::<Entrypoint>()
     .expect("fixture parses");
     let selected = |under: &[&[&str]]| {
-        let program = Fold::new(DEFAULT_BUDGET, &[], None)
+        let program = Fold::new(&Judging::default(), &[], None)
             .tests(
                 &entrypoint,
                 &RootSource::none().tested(),
@@ -528,7 +527,7 @@ fn a_test_program_schedules_only_the_tested_units_tests() {
         unit
     };
     let scheduled = |units: &[RootSource], entrypoint: &Entrypoint, loader: &RootSource| {
-        let modules = Fold::new(DEFAULT_BUDGET, units, None)
+        let modules = Fold::new(&Judging::default(), units, None)
             .tests(entrypoint, loader, vec![Qualifier::empty()], |_| {}, |_| {})
             .expect("the test program compiles")
             .modules;

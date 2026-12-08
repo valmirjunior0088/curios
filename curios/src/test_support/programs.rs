@@ -13,7 +13,7 @@ use {
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, TestEnd, test_support::*},
-    curios_pipeline::{Fold, Stage, TestProgram, compile_with_prelude},
+    curios_pipeline::{Fold, Judging, Stage, TestProgram, compile_with_prelude},
     curios_surface::Entrypoint,
     std::{
         any::Any,
@@ -54,7 +54,7 @@ pub fn run_entrypoint<H: HostOps + Send + Sync + 'static>(
     loader: &RootSource,
     host: H,
 ) -> Result<(), String> {
-    let (module, foreigns) = compile_with_prelude(DEFAULT_BUDGET, entrypoint, loader, |_| {})?;
+    let (module, foreigns) = compile_with_prelude(&Judging::default(), entrypoint, loader, |_| {})?;
 
     run_wasm(&module, foreigns, host, ForeignBindings::empty()).map(|_| ())
 }
@@ -79,8 +79,12 @@ pub fn compile(source: &str) -> Result<Compiled, String> {
     let entrypoint = source
         .parse::<Entrypoint>()
         .map_err(|error| error.format())?;
-    let (module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})?;
+    let (module, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )?;
 
     to_compiled(&module, foreigns)
 }
@@ -98,9 +102,14 @@ pub fn typecheck_within(budget: u64, source: &str) -> Result<(), String> {
         .parse::<Entrypoint>()
         .expect("failed to parse source");
 
-    compile_with_prelude(budget, &entrypoint, &RootSource::none(), |_| {})
-        .map(|_| ())
-        .map_err(|error| error.to_string())
+    compile_with_prelude(
+        &Judging { budget },
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .map(|_| ())
+    .map_err(|error| error.to_string())
 }
 
 /// Run expecting failure, returning the diagnostic.
@@ -115,7 +124,7 @@ pub fn error(source: &str) -> String {
 /// Compile `source` as its own test program, expecting a refusal, and return its report: [`error`] for a fixture whose refusal is in a test, which only a test program holds.
 pub fn tests_error(source: &str) -> String {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
-    Fold::new(DEFAULT_BUDGET, &[], None)
+    Fold::new(&Judging::default(), &[], None)
         .tests(
             &entrypoint,
             &RootSource::none().tested(),
@@ -131,7 +140,7 @@ pub fn tests_error(source: &str) -> String {
 /// Compile `source` as its own test program over every test it declares — the synthesized `/test/main` tail over them in place of the authored one.
 pub fn test_program(source: &str) -> TestProgram {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
-    Fold::new(DEFAULT_BUDGET, &[], None)
+    Fold::new(&Judging::default(), &[], None)
         .tests(
             &entrypoint,
             &RootSource::none().tested(),
@@ -198,7 +207,7 @@ pub fn anf_optm_tests(source: &str) -> curios_anf::Module {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
 
     let mut captured = None;
-    Fold::new(DEFAULT_BUDGET, &[], None)
+    Fold::new(&Judging::default(), &[], None)
         .tests(
             &entrypoint,
             &RootSource::none().tested(),
@@ -220,11 +229,16 @@ pub fn anf(source: &str) -> curios_anf::Module {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
 
     let mut captured = None;
-    compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
-        if let Stage::Anf(module) = stage {
-            captured = Some(module.clone());
-        }
-    })
+    compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |stage| {
+            if let Stage::Anf(module) = stage {
+                captured = Some(module.clone());
+            }
+        },
+    )
     .expect("fixture compiles");
 
     captured.expect("the pipeline emits the ANF stage")
@@ -235,11 +249,16 @@ pub fn anf_optm(source: &str) -> curios_anf::Module {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
 
     let mut captured = None;
-    compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
-        if let Stage::AnfOptm(module) = stage {
-            captured = Some(module.clone());
-        }
-    })
+    compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |stage| {
+            if let Stage::AnfOptm(module) = stage {
+                captured = Some(module.clone());
+            }
+        },
+    )
     .expect("fixture compiles");
 
     captured.expect("the pipeline emits the optimized ANF stage")
@@ -281,11 +300,16 @@ pub fn core(source: &str) -> String {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
 
     let mut printed = None;
-    let _ = compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
-        if let Stage::Core(..) = stage {
-            printed = Some(stage.to_string());
-        }
-    });
+    let _ = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |stage| {
+            if let Stage::Core(..) = stage {
+                printed = Some(stage.to_string());
+            }
+        },
+    );
 
     printed.expect("the pipeline emits the lowered Core stage")
 }
@@ -302,11 +326,16 @@ pub fn core_elab(source: &str) -> String {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
 
     let mut printed = None;
-    let _ = compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
-        if let Stage::CoreElab(..) = stage {
-            printed = Some(stage.to_string());
-        }
-    });
+    let _ = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |stage| {
+            if let Stage::CoreElab(..) = stage {
+                printed = Some(stage.to_string());
+            }
+        },
+    );
 
     printed.expect("the pipeline emits the elaborated Core stage")
 }
@@ -318,11 +347,16 @@ pub fn cps_optm_module(source: &str) -> curios_cps::Module {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
 
     let mut captured = None;
-    compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
-        if let Stage::CpsOptm(module) = stage {
-            captured = Some(module.clone());
-        }
-    })
+    compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |stage| {
+            if let Stage::CpsOptm(module) = stage {
+                captured = Some(module.clone());
+            }
+        },
+    )
     .expect("fixture compiles");
 
     captured.expect("the pipeline observes cps-optm")

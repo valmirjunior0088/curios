@@ -4,10 +4,9 @@ use {
     crate::test_support::*,
     curios_abi::{ForeignStore, HostOps},
     curios_common::fill,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{ForeignBindings, OsHost, blocking, test_support::*},
-    curios_pipeline::compile_with_prelude,
+    curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
 };
 
@@ -16,8 +15,13 @@ fn compiled(source: &str) -> (curios_wasm::Module, ForeignStore) {
     let entrypoint = source
         .parse::<Entrypoint>()
         .expect("failed to parse source");
-    compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-        .expect("compile succeeded")
+    compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("compile succeeded")
 }
 
 /// The status a compiled program ended with under `host`, `bindings` answering its own rows.

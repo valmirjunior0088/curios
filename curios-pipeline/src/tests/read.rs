@@ -2,13 +2,12 @@
 
 use {
     crate::{
-        After, CompileError, Earlier, Read, Unmade, Unread, compile_read, read_core_text,
+        After, CompileError, Earlier, Judging, Read, Unmade, Unread, compile_read, read_core_text,
         test_support::*,
     },
     curios_cert::Error,
     curios_common::{About, Mount, Qualifier, RootKind, Source, Style},
     curios_core::{Build, Entrypoint, Global, Intrinsic, Program, Term, Universes},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::SYNTAX,
     curios_prelude::with_prelude,
     curios_surface::{Anchors, CoreFile, FormScope, Refusal, to_core},
@@ -37,7 +36,7 @@ fn read(text: &str) -> Read {
 fn compiled_read(read: &Read, baseline: Option<&Earlier>) -> Result<Unit, Unmade> {
     with_prelude(|prelude| {
         compile_read(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             vec![Mount::new(Qualifier::from(["lib"]), RootKind::Ordinary)],
@@ -214,7 +213,7 @@ fn closing_over(units: &[&Unit], text: &str) -> Vec<curios_cert::Refusal> {
                 )),
             },
         };
-        recheck(&program, DEFAULT_BUDGET, predecessors, &SYNTAX)
+        recheck(&program, &Judging::default(), predecessors, &SYNTAX)
     })
 }
 

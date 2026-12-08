@@ -7,7 +7,7 @@ use {
     curios_cert::{Error, Refusal},
     curios_common::{Qualifier, RootKind, fill},
     curios_core::{Definitions, Entrypoint, Global, Program, Term, Totality, Universes},
-    curios_pipeline::{Earlier, Read, test_support::*},
+    curios_pipeline::{Earlier, Judging, Read, test_support::*},
     curios_surface::{Anchors, CoreFile, to_core},
 };
 
@@ -35,7 +35,7 @@ fn put(history: &History, proof: &str) -> Vec<Refusal> {
                 },
             };
 
-            recheck(&program, DEFAULT_BUDGET, predecessors, &SYNTAX)
+            recheck(&program, &Judging::default(), predecessors, &SYNTAX)
         })
         .expect("the history builds")
 }
@@ -699,7 +699,7 @@ fn a_proof_over_a_unit_a_session_kept_is_judged_again_where_what_it_read_moved()
         let verdicts = Verdicts::kept_by(session.clone());
         with_prelude(|prelude| {
             compile_units(
-                DEFAULT_BUDGET,
+                &Judging::default(),
                 Predecessors::over(prelude),
                 &SYNTAX,
                 &[(UnitSource::mounted(&root), None)],
@@ -751,7 +751,7 @@ fn a_proof_over_a_unit_a_session_kept_is_judged_again_where_what_it_read_moved()
             entry: None,
         };
         compile_read(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             predecessors,
             &SYNTAX,
             source.claims(),

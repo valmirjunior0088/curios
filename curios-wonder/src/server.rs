@@ -32,6 +32,7 @@ use {
     curios_core::Declared,
     curios_module::{Overlay, SYNTAX},
     curios_package::{EXTENSION, FormatSettings, MANIFEST, Named, Selection, Sought},
+    curios_pipeline::Judging,
     curios_surface::{Formatted, WrittenIn},
     curios_verdict::{Session, Verdicts, collect_project},
     lsp_server::{Connection, Message, RequestId, Response},
@@ -87,7 +88,11 @@ pub const SETTLE: Duration = Duration::from_millis(150);
 const SETTLE_SHARE: u32 = 10;
 
 /// Serve until the editor says shutdown, filing into the cabinet `cabinet` names or each project's own.
-pub fn serve(budget: u64, manifest: Option<&Path>, cabinet: Option<&Path>) -> Result<(), String> {
+pub fn serve(
+    judging: &Judging,
+    manifest: Option<&Path>,
+    cabinet: Option<&Path>,
+) -> Result<(), String> {
     let (connection, io) = Connection::stdio();
 
     let capabilities = ServerCapabilities {
@@ -130,7 +135,7 @@ pub fn serve(budget: u64, manifest: Option<&Path>, cabinet: Option<&Path>) -> Re
     let analyst = {
         let mut analyst = Analyst {
             answers: Arc::clone(&answers),
-            budget,
+            judging: judging.clone(),
             manifest: manifest.map(Path::to_path_buf),
             cabinet: cabinet.map(Path::to_path_buf),
             published: BTreeMap::new(),
@@ -1230,7 +1235,7 @@ fn refreshes_tokens(params: &InitializeParams) -> bool {
 /// The analysis thread's state: the compiler's inputs, what it last published, what it leaves for a place to be answered from, and the way back to the editor.
 struct Analyst {
     answers: Answers,
-    budget: u64,
+    judging: Judging,
     manifest: Option<PathBuf>,
     /// The cabinet the command line was handed, which a governing package is opened with.
     cabinet: Option<PathBuf>,
@@ -1328,7 +1333,7 @@ impl Analyst {
             _ => None,
         };
         let asked = selection.and_then(Asked::every);
-        let budget = self.budget;
+        let judging = &self.judging;
         // What the document writes, read off the subject's lowering in this check's own fold: a file selects one subject, the unit that declares it or itself.
         let mut written = None;
         let records = match asked {
@@ -1341,10 +1346,10 @@ impl Analyst {
                         placed: texts,
                         ..
                     } = match raised {
-                        Raised::Warming => asked.diagnosed(budget, overlay, &mut Silent),
+                        Raised::Warming => asked.diagnosed(judging, overlay, &mut Silent),
                         Raised::Document => match &mut self.progress {
                             Some(told) => asked.checked(
-                                budget,
+                                judging,
                                 overlay,
                                 document,
                                 &mut Reporting {
@@ -1352,7 +1357,7 @@ impl Analyst {
                                     told,
                                 },
                             ),
-                            None => asked.checked(budget, overlay, document, &mut Silent),
+                            None => asked.checked(judging, overlay, document, &mut Silent),
                         },
                     };
                     written.get_or_insert(texts);

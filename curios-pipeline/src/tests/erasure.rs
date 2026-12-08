@@ -4,7 +4,6 @@ use {
     super::test_support::*,
     crate::*,
     curios_anf::{Analysis, Rhs, Statement, test_support::*},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_wasm::{Names, to_bytes},
 };
@@ -30,9 +29,12 @@ fn every_stage_is_observed_once_in_the_order_of_every_rung() {
     );
     let mut seen = Vec::new();
 
-    compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
-        seen.push(stage.rung())
-    })
+    compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |stage| seen.push(stage.rung()),
+    )
     .unwrap();
 
     assert_eq!(seen, Rung::ALL);

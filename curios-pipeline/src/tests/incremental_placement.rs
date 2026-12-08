@@ -4,7 +4,6 @@ use {
     super::test_support::*,
     crate::*,
     curios_common::fill,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{RootSource, SYNTAX, UnitSource},
     curios_prelude::with_prelude,
     curios_unit::{Predecessors, Unit},
@@ -174,7 +173,7 @@ fn a_unit_whose_items_are_placed_apart_again_keeps_every_erased_form() {
         let scope = prelude.iter().copied().chain([&unit]).collect::<Vec<_>>();
 
         compile_entrypoint(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(&scope),
             &SYNTAX,
             &UnitSource::entry(&program, &RootSource::none()),

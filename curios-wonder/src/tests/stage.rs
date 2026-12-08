@@ -5,9 +5,8 @@ use {
     curios_common::Qualifier,
     curios_common::Source,
     curios_core::Global,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{Overlay, RootSource},
-    curios_pipeline::{PartRung, Rung, UnitRung},
+    curios_pipeline::{Judging, PartRung, Rung, UnitRung},
     curios_surface::WrittenIn,
     std::path::Path,
 };
@@ -16,7 +15,7 @@ use {
 fn rung(asked: Rung, text: &str) -> Result<(String, crate::Rendering), crate::Refusal> {
     let mut handed = String::new();
     let reached = crate::stage(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Entry {
             units: Vec::new(),
             origin: Origin::Text {
@@ -82,7 +81,7 @@ fn a_library_is_reprinted_at_each_rung_a_unit_has() {
             .expect("the text is written as a module");
 
         crate::unit_stage(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             vec![library],
             &Origin::File(file.to_path_buf()),
             &overlay,
@@ -110,7 +109,7 @@ fn a_librarys_core_rung_lowers_it_and_compiles_nothing() {
     let mut compiled = Vec::new();
 
     let printed = crate::unit_stage(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         vec![library],
         &Origin::File(file.to_path_buf()),
         &overlay,
@@ -152,7 +151,7 @@ fn unit_part(
     path: &[&str],
 ) -> Result<String, crate::UnitPartRefusal> {
     crate::named_unit_stage(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         subject(program),
         &Global::Authored(Qualifier::from(path.to_vec())),
         rung,
@@ -166,7 +165,7 @@ fn unit_part(
 /// The declaration at `path`'s part of the rung past a unit's `rung` of `program`, asked the way the one-shot transport asks.
 fn part(rung: PartRung, program: &str, path: &[&str]) -> Result<String, crate::PartRefusal> {
     crate::named_part(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         subject(program),
         &Global::Authored(Qualifier::from(path.to_vec())),
         rung,
@@ -199,7 +198,7 @@ fn a_librarys_own_declaration_is_its_part_of_each_rung_a_unit_has() {
         let library = RootSource::supplied_module("answers", &Source::held("answers.crs", LIBRARY))
             .expect("the text is written as a module");
         let printed = crate::named_unit_stage(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Subject::Unit {
                 units: vec![library],
             },

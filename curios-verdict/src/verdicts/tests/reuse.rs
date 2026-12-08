@@ -7,7 +7,7 @@ use {
     curios_core::{Certification, Global},
     curios_module::open_entrypoint,
     curios_package::{Governing, order},
-    curios_pipeline::{Fold, Progress},
+    curios_pipeline::{Fold, Judging, Progress},
     curios_surface::Anchors,
     std::{cell::RefCell, collections::BTreeMap, path::Path},
 };
@@ -114,7 +114,7 @@ fn folded_chain(root: &Path) -> Result<Vec<String>, String> {
         open_entrypoint(&root.join("exe.crs"), None).expect("an openable entrypoint");
 
     let mut events = Vec::new();
-    let compiled = Fold::new(1_000_000, &library, Some(&verdicts)).compile(
+    let compiled = Fold::new(&Judging { budget: 1_000_000 }, &library, Some(&verdicts)).compile(
         &entrypoint,
         &loader,
         |_| {},

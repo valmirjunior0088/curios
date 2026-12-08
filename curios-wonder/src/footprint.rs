@@ -19,7 +19,7 @@ use {
     curios_cps::{held, rebuilds},
     curios_emit::emitted_functions,
     curios_module::Overlay,
-    curios_pipeline::{Cache, Fold, Progress, Stage},
+    curios_pipeline::{Cache, Fold, Judging, Progress, Stage},
     curios_verdict::Verdicts,
     curios_wasm::{FuncName, code_sizes},
     std::{
@@ -94,7 +94,7 @@ impl fmt::Display for Fate {
 ///
 /// The rungs read are the ones `wonder --stage` renders, taken in one compilation: the difference between them is the answer, and none alone is. A program that does not compile as far as Wasm has no footprint, so this refuses with what stopped it.
 pub fn footprint(
-    budget: u64,
+    judging: &Judging,
     subject: Subject,
     asked: &Global,
     overlay: &Overlay,
@@ -116,7 +116,7 @@ pub fn footprint(
         Subject::Unit { .. } => return Err(Unfooted::Unit),
         Subject::CoreText { origin } => {
             return core_text_footprint(
-                budget,
+                judging,
                 &origin,
                 asked,
                 overlay,
@@ -132,7 +132,7 @@ pub fn footprint(
     // Asked as a question reads the program, with its tests, then compiled as a build compiles it.
     let loader = loader.tested();
     let Some(described) = described_entry(
-        budget,
+        judging,
         &units,
         &entrypoint,
         &loader,
@@ -146,7 +146,7 @@ pub fn footprint(
     };
     let loader = loader.built();
     let mut seen = Seen::of(&described.path);
-    Fold::new(budget, &units, through)
+    Fold::new(judging, &units, through)
         .compile(
             &entrypoint,
             &loader,
@@ -161,7 +161,7 @@ pub fn footprint(
 
 /// [`footprint`] of a program read from Curios/Core: the declaration as `--name` answers it of the text, and the rows the program the text compiles to holds of its functions, read off the lineage erasure gives each, as a program's are.
 fn core_text_footprint(
-    budget: u64,
+    judging: &Judging,
     origin: &Origin,
     asked: &Global,
     overlay: &Overlay,
@@ -169,7 +169,7 @@ fn core_text_footprint(
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<Option<(Described, Vec<Row>)>, Unfooted> {
     let Some(described) = described_core_text(
-        budget,
+        judging,
         origin,
         asked,
         overlay,
@@ -184,7 +184,7 @@ fn core_text_footprint(
         .read(overlay)
         .map_err(|refusal| Unfooted::Diagnostics(vec![*refusal]))?;
     let mut seen = Seen::of(&described.path);
-    let compiled = Fold::new(budget, &[], through)
+    let compiled = Fold::new(judging, &[], through)
         .compile_core_text(&source, module, |stage| seen.observe(stage), &mut *progress)
         .map_err(|error| Unfooted::Diagnostics(of_error(error)))?;
     if compiled.is_none() {

@@ -3,9 +3,8 @@
 use {
     crate::{test_support::*, *},
     curios_common::test_support::*,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::{EntryTail, test_support::*},
+    curios_pipeline::{EntryTail, Judging, test_support::*},
     curios_profile::{Destination, fold_at, trace},
     curios_surface::Entrypoint,
 };
@@ -22,7 +21,7 @@ fn a_scan_passes_over_the_equations_once() {
     let stream = root.join("stream.pftrace");
     let examined = trace(Destination::File(stream.clone()), TALLIES, || {
         examine_with_prelude(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             &entrypoint,
             &RootSource::none(),
             EntryTail::Program,

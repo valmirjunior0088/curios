@@ -30,8 +30,8 @@ use {
         Brought, Exposure, Heading, Overlay, PreparedText, RootSource, SYNTAX, heading,
     },
     curios_pipeline::{
-        Cache, CompileError, EntryTail, Fold, Progress, prelude_documentation, spelling_at,
-        spelling_for,
+        Cache, CompileError, EntryTail, Fold, Judging, Progress, prelude_documentation,
+        spelling_at, spelling_for,
     },
     curios_surface::{
         Anchors, Imports, Lowered, ReaderPosition, Spellable, Spelling, Spellings, UnitPaths,
@@ -551,7 +551,7 @@ impl Placed {
 ///
 /// The refusal is a subject that has nothing to read: one that does not parse or lower, or whose scope could not be compiled.
 pub fn placed(
-    budget: u64,
+    judging: &Judging,
     subject: Subject,
     file: &Path,
     (line, column): (usize, usize),
@@ -566,7 +566,7 @@ pub fn placed(
         diagnostics,
         placed,
         ..
-    } = checked(budget, subject, overlay, cache, file, progress);
+    } = checked(judging, subject, overlay, cache, file, progress);
     let Some(placed) = placed else {
         return Err(diagnostics);
     };
@@ -1089,7 +1089,7 @@ struct Outline {
 
 /// What `asked` names, declared, where, at what type, and with which members and witnesses, by the unit of the subject's scope that declares it — the subject itself among them. A path names a declaration at it, or one some module exports there for a reader outside every module ([`PreparedText::named_by`]). The subject is lowered, which finds the unit, and elaborated only where it declares the name itself: a subject that does not elaborate then stops the question as it stops a build, and a name a unit in scope declares is answered off that unit whatever the subject is. `None` where the path names nothing in scope. `overlay` and `cache` behave as they do for `diagnostics`.
 pub fn described(
-    budget: u64,
+    judging: &Judging,
     subject: Subject,
     asked: &Global,
     overlay: &Overlay,
@@ -1103,7 +1103,7 @@ pub fn described(
 
     match subject {
         Subject::Unit { units } => described_unit(
-            budget,
+            judging,
             &tested_last(overlaid(units, overlay)),
             asked,
             through,
@@ -1118,7 +1118,7 @@ pub fn described(
             let (entrypoint, loader) = open(origin, declares, package.as_ref(), overlay)?;
 
             described_entry(
-                budget,
+                judging,
                 &overlaid(units, overlay),
                 &entrypoint,
                 &loader.tested(),
@@ -1128,14 +1128,14 @@ pub fn described(
             )
         }
         Subject::CoreText { origin } => {
-            described_core_text(budget, &origin, asked, overlay, (cache, through), progress)
+            described_core_text(judging, &origin, asked, overlay, (cache, through), progress)
         }
     }
 }
 
 /// What `asked` names in the scope of a text of Curios/Core, as [`described`] answers it: a declaration the text writes, which Curios/Core names by its own path, answered off the unit it reads to — what it is declared as, its type, its totality as the certifier recorded it, its members, and where the text writes it, the path it is declared at being the one asked, since Curios/Core exports nothing at another — and any other name as the prelude's scope answers it, a text being compiled against the prelude alone.
 pub fn described_core_text(
-    budget: u64,
+    judging: &Judging,
     origin: &Origin,
     asked: &Global,
     overlay: &Overlay,
@@ -1143,7 +1143,7 @@ pub fn described_core_text(
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<Option<Described>, Vec<Diagnosis>> {
     let (source, module) = origin.read(overlay).map_err(|refusal| vec![*refusal])?;
-    let own = Fold::new(budget, &[], through)
+    let own = Fold::new(judging, &[], through)
         .core_text_unit(&source, module, &mut *progress, |prelude, unit| {
             described_in_text(prelude, unit, asked)
         })
@@ -1151,7 +1151,7 @@ pub fn described_core_text(
 
     match own {
         Some(described) => Ok(Some(described)),
-        None => described(budget, Subject::prelude(), asked, overlay, cache, progress),
+        None => described(judging, Subject::prelude(), asked, overlay, cache, progress),
     }
 }
 
@@ -1194,13 +1194,13 @@ pub fn described_in_text(prelude: &[&Unit], unit: &Unit, asked: &Global) -> Opti
 
 /// What `asked` names in the scope of the library that is the last of `units`, compiled over `through` as [`described`] answers it: off the unit in scope that declares it, or off the library's own module, elaborated, where the library declares it.
 pub fn described_unit(
-    budget: u64,
+    judging: &Judging,
     units: &[RootSource],
     asked: &Global,
     through: Option<&dyn Cache>,
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<Option<Described>, Vec<Diagnosis>> {
-    let said = match Fold::new(budget, units, through)
+    let said = match Fold::new(judging, units, through)
         .lowered_unit(&mut *progress, |scope, own| said_by(asked, scope, own))
         .map_err(of_error)?
     {
@@ -1209,7 +1209,7 @@ pub fn described_unit(
         Some(Err((said, _))) => said,
     };
 
-    Fold::new(budget, units, through)
+    Fold::new(judging, units, through)
         .units(&mut *progress, |prelude, produced| {
             Ok(produced.split_last().map(|(last, before)| {
                 let scope = prelude
@@ -1245,7 +1245,7 @@ pub fn declared_where<'s>(
 
 /// What `asked` names in the scope of the program `entrypoint`, compiled against `units` over `through` as [`described`] answers it: off the unit in scope that declares it, or off the program's own lowering, elaborated, where the program declares it. `loader` is the program's source as a question reads it, [`tested`](RootSource::tested).
 pub fn described_entry(
-    budget: u64,
+    judging: &Judging,
     units: &[RootSource],
     entrypoint: &curios_surface::Entrypoint,
     loader: &RootSource,
@@ -1253,7 +1253,7 @@ pub fn described_entry(
     through: Option<&dyn Cache>,
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<Option<Described>, Vec<Diagnosis>> {
-    let (said, scope) = match Fold::new(budget, units, through)
+    let (said, scope) = match Fold::new(judging, units, through)
         .lowered(entrypoint, loader, &mut *progress, |scope, own, _| {
             said_by(asked, scope, own)
         })
@@ -1263,7 +1263,7 @@ pub fn described_entry(
         Some(Ok(described)) => return Ok(Some(described)),
         Some(Err(own)) => own,
     };
-    let checked = Fold::new(budget, units, through)
+    let checked = Fold::new(judging, units, through)
         .check(entrypoint, loader, EntryTail::Program, |step| {
             progress(step)
         })
@@ -1318,7 +1318,7 @@ fn said_by(
 
 /// What `asked` names in the subject's scope ([`Referent`]): the declaration, as [`described`] answers one, and the module, as [`exported_among`] lists one — both where a facade exports a declaration at its module's path. The subject is read once for the two. A path under a unit's mount that the unit's lowering declares nothing at is asked of no check ([`declared_among`]), so one naming a module alone answers where its library does not check. Where the path names nothing in scope, why: the resolver's refusal of the step a program's path would stop at, where the subject's lowering says it ([`PreparedText::unnamed_by`]), read again for it alone. `overlay` and `cache` behave as they do for `diagnostics`.
 pub fn referent(
-    budget: u64,
+    judging: &Judging,
     subject: Subject,
     asked: &Global,
     overlay: &Overlay,
@@ -1338,10 +1338,10 @@ pub fn referent(
     let (declaration, module, unnamed) = match subject {
         Subject::Unit { units } => {
             let units = tested_last(overlaid(units, overlay));
-            let declaration = described_unit(budget, &units, asked, through, &mut *progress)?;
+            let declaration = described_unit(judging, &units, asked, through, &mut *progress)?;
             let module = match path {
                 Some(path) => exported_among(
-                    budget,
+                    judging,
                     &units,
                     None,
                     path,
@@ -1354,7 +1354,7 @@ pub fn referent(
             let unnamed = path
                 .filter(|_| declaration.is_none() && matches!(module, Ok(None)))
                 .map(|path| {
-                    Fold::new(budget, &units, through)
+                    Fold::new(judging, &units, through)
                         .lowered_unit(|_| {}, |scope, own| own.unnamed_by(&texts(scope), path))
                         .ok()
                         .flatten()
@@ -1374,7 +1374,7 @@ pub fn referent(
                 // A path under a unit's mount names a declaration where that unit's lowering says so, so one that names a module alone is asked of no unit after it and of no check.
                 Some((path, holding))
                     if !declared_among(
-                        budget,
+                        judging,
                         &units[..=holding],
                         path,
                         through,
@@ -1384,7 +1384,7 @@ pub fn referent(
                     None
                 }
                 _ => described_entry(
-                    budget,
+                    judging,
                     &units,
                     &entrypoint,
                     &loader,
@@ -1395,7 +1395,7 @@ pub fn referent(
             };
             let module = match path {
                 Some(path) => exported_among(
-                    budget,
+                    judging,
                     &units,
                     Some((&entrypoint, &loader)),
                     path,
@@ -1408,7 +1408,7 @@ pub fn referent(
             let unnamed = path
                 .filter(|_| declaration.is_none() && matches!(module, Ok(None)))
                 .map(|path| {
-                    Fold::new(budget, &units, through)
+                    Fold::new(judging, &units, through)
                         .lowered(
                             &entrypoint,
                             &loader,
@@ -1423,7 +1423,7 @@ pub fn referent(
         }
         Subject::CoreText { origin } => {
             let declaration = described_core_text(
-                budget,
+                judging,
                 &origin,
                 asked,
                 overlay,
@@ -1432,7 +1432,7 @@ pub fn referent(
             )?;
             let module = match path {
                 Some(path) => exported_among(
-                    budget,
+                    judging,
                     &[],
                     None,
                     path,
@@ -1494,13 +1494,13 @@ fn mounting(units: &[RootSource], asked: &Qualifier) -> Option<usize> {
 
 /// Whether `asked` names a declaration by the lowering of the library that is the last of `units`, over the units before it: asked of the lowering and of no check, so a path naming a module alone is answered where its library does not check.
 fn declared_among(
-    budget: u64,
+    judging: &Judging,
     units: &[RootSource],
     asked: &Qualifier,
     through: Option<&dyn Cache>,
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<bool, Vec<Diagnosis>> {
-    Fold::new(budget, units, through)
+    Fold::new(judging, units, through)
         .lowered_unit(progress, |scope, own| {
             found(scope, own, &resolved(scope, own, &Global::Authored(*asked))).is_some()
         })
@@ -1509,7 +1509,7 @@ fn declared_among(
 
 /// What the module `asked` names exposes ([`Exported`]), by the unit that declares it ([`holder`]): a unit of `units`, the prelude's, or `program`, the program on top with the source it loads through, lowered and no further, where the root is no unit's — a module its own `mod` line declares. A module a documentation page shows lists what the page lists, the record made over the units before the unit holding it as `curios document` makes one ([`Fold::documentation`]) and the prelude's the one the image carries, so a page and the listing list one set; a module no page shows — one beneath a `mod` line written without `pub`, a program's own — lists what the lowering holds of it ([`PreparedText::exposure`]), and is answered whether or not its unit checks. `None` where no module stands at the path.
 fn exported_among(
-    budget: u64,
+    judging: &Judging,
     units: &[RootSource],
     program: Option<(&curios_surface::Entrypoint, &RootSource)>,
     asked: &Qualifier,
@@ -1520,7 +1520,7 @@ fn exported_among(
     match holder(units, asked) {
         Some(Holder::Unit(holding)) => {
             let units = &units[..=holding];
-            let Some((reached, lowered)) = Fold::new(budget, units, through)
+            let Some((reached, lowered)) = Fold::new(judging, units, through)
                 .lowered_unit(&mut *progress, |scope, own| {
                     listed(scope, own, false, asked, None, facade)
                 })?
@@ -1531,12 +1531,12 @@ fn exported_among(
             if !reached || !units[holding].documents() {
                 return Ok(Some(lowered));
             }
-            let record = Fold::new(budget, units, through).documentation(&mut *progress)?;
+            let record = Fold::new(judging, units, through).documentation(&mut *progress)?;
             if paged(&record, asked).is_none() {
                 return Ok(Some(lowered));
             }
 
-            Fold::new(budget, units, through).lowered_unit(progress, |scope, own| {
+            Fold::new(judging, units, through).lowered_unit(progress, |scope, own| {
                 listed(scope, own, false, asked, Some(&record), facade).map(|(_, listed)| listed)
             })
         }
@@ -1544,7 +1544,7 @@ fn exported_among(
             let root = record.prefix;
 
             // The prelude's own unit holding the root reads its names, the others standing beside it.
-            Fold::new(budget, &[], through).units(progress, |prelude, _| {
+            Fold::new(judging, &[], through).units(progress, |prelude, _| {
                 let own = prelude
                     .iter()
                     .find(|unit| unit.mounts().iter().any(|mount| mount.prefix == root))
@@ -1556,7 +1556,7 @@ fn exported_among(
             })
         }
         None => match program {
-            Some((entrypoint, loader)) => Fold::new(budget, units, through).lowered(
+            Some((entrypoint, loader)) => Fold::new(judging, units, through).lowered(
                 entrypoint,
                 loader,
                 progress,

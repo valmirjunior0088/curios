@@ -6,7 +6,7 @@ use {
         Context, DEFAULT_BUDGET, ElaboratedUnit, Established, Tail, elaborate_and_zonk_entry,
     },
     curios_module::{RootSource, SYNTAX, UnitSource, into_core_entry},
-    curios_pipeline::test_support::*,
+    curios_pipeline::{Judging, test_support::*},
     curios_prelude::with_prelude,
     curios_surface::{Entrypoint, Faithful},
     std::collections::BTreeMap,
@@ -32,9 +32,10 @@ fn declared(item: &Item) -> Vec<(Global, UniverseContext, Term)> {
 /// Every definition's and former's finalized universe parameter count, keyed by the name its item describes itself with.
 pub fn universe_parameters(source: &str) -> BTreeMap<String, usize> {
     let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
-    let program: Program = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
-        .expect("the fixture type-checks")
-        .program;
+    let program: Program =
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+            .expect("the fixture type-checks")
+            .program;
 
     program
         .definitions
@@ -52,9 +53,10 @@ pub fn universe_parameters(source: &str) -> BTreeMap<String, usize> {
 /// How many sorts every definition leaves to its caller, keyed as [`universe_parameters`] keys it.
 pub fn sort_parameters(source: &str) -> BTreeMap<String, usize> {
     let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
-    let program: Program = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
-        .expect("the fixture type-checks")
-        .program;
+    let program: Program =
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+            .expect("the fixture type-checks")
+            .program;
 
     program
         .definitions
@@ -72,9 +74,10 @@ pub fn sort_parameters(source: &str) -> BTreeMap<String, usize> {
 /// Every family's variance vector as its unit carries it, an `induct`'s and a `struct`'s, keyed by the family's name: `*` for an irrelevant level and `=` for an invariant one.
 pub fn family_variances(source: &str) -> BTreeMap<String, String> {
     let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
-    let program: Program = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
-        .expect("the fixture type-checks")
-        .program;
+    let program: Program =
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+            .expect("the fixture type-checks")
+            .program;
     let spelled = |variances: &[Variance]| {
         variances
             .iter()
@@ -106,9 +109,10 @@ pub fn family_variances(source: &str) -> BTreeMap<String, String> {
 /// Every definition's finalized type as it prints, universe instances included, keyed as [`universe_parameters`] keys it.
 pub fn signatures(source: &str) -> BTreeMap<String, String> {
     let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
-    let program: Program = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
-        .expect("the fixture type-checks")
-        .program;
+    let program: Program =
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+            .expect("the fixture type-checks")
+            .program;
 
     program
         .definitions

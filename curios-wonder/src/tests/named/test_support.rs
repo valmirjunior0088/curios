@@ -1,14 +1,14 @@
 //! What the suites of `named` share: the question a program is asked at a place, and the rows its answers are read as.
 
 use {
-    crate::*, curios_core::Declared, curios_elab::DEFAULT_BUDGET, curios_module::Overlay,
+    crate::*, curios_core::Declared, curios_module::Overlay, curios_pipeline::Judging,
     curios_surface::WrittenIn, std::path::Path,
 };
 
 /// What a check of `program` leaves of it, read as the editor's check reads a document, of standard input, through `overlay`.
 pub fn asked(program: &str, overlay: &Overlay) -> Placed {
     crate::checked(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Entry {
             units: Vec::new(),
             origin: Origin::Text {

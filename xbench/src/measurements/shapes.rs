@@ -5,9 +5,8 @@ use {
     crate::{Measure, read},
     curios::test_support::*,
     curios_anf::{FieldShape, Module},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::compile_with_prelude,
+    curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
     std::collections::BTreeMap,
 };
@@ -80,9 +79,13 @@ fn field_shapes(module: &Module) -> Vec<FieldShape> {
 /// The emitted WAT of `source` — the last module the compiler controls, which the static counts are taken over.
 fn emitted_wat(source: &str) -> String {
     let entrypoint = source.parse::<Entrypoint>().expect("the workload parses");
-    let (module, _foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-            .expect("the workload compiles");
+    let (module, _foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("the workload compiles");
 
     module.to_string()
 }

@@ -11,12 +11,12 @@ use {
     curios_cert::VERDICTS_WITHIN,
     curios_cps::CPS_OPTIMIZE,
     curios_cranelift::CRANELIFT_COMPILE,
-    curios_elab::{DEFAULT_BUDGET, ELABORATE_AND_ZONK},
+    curios_elab::ELABORATE_AND_ZONK,
     curios_emit::INTO_WASM,
     curios_erase::ERASE_UNIT,
     curios_module::{INTO_CORE_UNIT, RootSource},
     curios_native::test_support::*,
-    curios_pipeline::compile_with_prelude,
+    curios_pipeline::{Judging, compile_with_prelude},
     curios_profile::Summary,
     curios_surface::{ENTRYPOINT, Entrypoint, PARSE},
     std::{array, fmt},
@@ -162,9 +162,13 @@ impl fmt::Display for Failure {
 fn compiled(source: &str) -> Phase<()> {
     phase(TALLIES, || {
         let entrypoint = source.parse::<Entrypoint>().expect("a growth parses");
-        let (module, _) =
-            compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-                .expect("a growth compiles");
+        let (module, _) = compile_with_prelude(
+            &Judging::default(),
+            &entrypoint,
+            &RootSource::none(),
+            |_| {},
+        )
+        .expect("a growth compiles");
         start_test_engine();
         curios_cranelift::compile(&optimize(&module))
             .expect("an optimized growth compiles to machine code");

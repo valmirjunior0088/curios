@@ -4,16 +4,15 @@
 
 use {
     curios_core::{Build, Definitions, Item, Program, Term},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{RootSource, SYNTAX},
-    curios_pipeline::test_support::*,
+    curios_pipeline::{Judging, test_support::*},
     curios_surface::Entrypoint,
     curios_surface::Faithful,
 };
 
 /// The compile path's walk over one fixture. Mutation edits bodies and sorts, never metavariables, so the zonk evidence re-projects for every mutant — and the certifier, not the wrapper, is what must catch the mutation.
 fn recheck(program: &Program, budget: u64) -> Vec<curios_cert::Refusal> {
-    recheck_with_prelude(program, budget)
+    recheck_with_prelude(program, &Judging { budget })
 }
 /// Programs whose items sit at deliberately varied types — intrinsic, propositional, functional, indexed, and nominal — so the property is exercised against more than one shape of declaration. None declares anything at a sort, which is what makes [`foreign_body`] foreign to all of them.
 const SUBJECTS: &[(&str, &str)] = &[
@@ -84,7 +83,7 @@ fn every_body_replaced_by_a_foreign_term_is_refused() {
             program,
             obligations,
             ..
-        } = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+        } = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
             .unwrap_or_else(|error| panic!("{description}: the subject type-checks:\n{error}"));
         assert!(
             obligations.is_empty(),
@@ -135,7 +134,7 @@ fn every_type_replaced_by_another_item_s_is_refused() {
         let entrypoint = source
             .parse::<Entrypoint>()
             .unwrap_or_else(|error| panic!("{description}: the subject parses: {error:?}"));
-        let program = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+        let program = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
             .unwrap_or_else(|error| panic!("{description}: the subject type-checks:\n{error}"))
             .program;
 
@@ -215,7 +214,7 @@ fn elaborated(description: &str, source: &str) -> Program {
     let entrypoint = source
         .parse::<Entrypoint>()
         .unwrap_or_else(|error| panic!("{description}: the subject parses: {error:?}"));
-    typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+    typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
         .unwrap_or_else(|error| panic!("{description}: the subject type-checks:\n{error}"))
         .program
 }

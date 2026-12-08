@@ -2,9 +2,8 @@
 
 use {
     curios_common::{Kind, Style, runs},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::compile_with_prelude,
+    curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
     curios_wasm::{Names, to_bytes},
     js_sys::{Array, JSON, Object, Reflect, Uint8Array},
@@ -13,9 +12,6 @@ use {
 
 // `run` is exported by the crate that owns running a program in the browser; naming that crate is what links it into the bundle.
 use curios_browser as _;
-
-/// The same budget the native compiler uses, so a program that compiles in the playground compiles at the command line and the reverse. A wall-clock bound could not promise that: the tab and the terminal are different machines.
-const BUDGET: u64 = DEFAULT_BUDGET;
 
 fn set(target: &Object, key: &str, value: &JsValue) {
     Reflect::set(target, &JsValue::from_str(key), value).expect("Reflect::set on a plain object");
@@ -34,8 +30,14 @@ pub fn compile(source: &str) -> Result<Object, JsValue> {
         .parse::<Entrypoint>()
         .map_err(|error| refused(&error.report().rendered(Kind::Error, &painted)))?;
 
-    let (module, foreigns) = compile_with_prelude(BUDGET, &entrypoint, &RootSource::none(), |_| {})
-        .map_err(|error| refused(&error.rendered(&painted)))?;
+    // How the native compiler judges, so a program that compiles in the playground compiles at the command line and the reverse. A wall-clock bound could not promise that: the tab and the terminal are different machines.
+    let (module, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .map_err(|error| refused(&error.rendered(&painted)))?;
 
     let compiled = Object::new();
     set(

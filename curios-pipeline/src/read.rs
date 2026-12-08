@@ -4,8 +4,8 @@
 
 use {
     crate::{
-        CompileError, DumpScope, Earlier, Over, Placing, Progress, Stage, certifier_refusal,
-        erasure_reported, globals_after, judged, recheck_over,
+        CompileError, DumpScope, Earlier, Judging, Over, Placing, Progress, Stage,
+        certifier_refusal, erasure_reported, globals_after, judged, recheck_over,
     },
     curios_abi::ForeignStore,
     curios_cert::{Rechecked, Refusal, certify_definitions},
@@ -142,7 +142,7 @@ pub struct EnteredText {
 ///
 /// **Its term is judged as it is written.** Curios/Core states every node, so the tails of what it closes with are not handed to `/std/Program`'s `execute`, which is the elaborator's rewriting of a program's tails: what it closes with is put at `Io({})` as it stands.
 pub fn enter_core_text(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     source: &Arc<Source>,
@@ -169,7 +169,7 @@ pub fn enter_core_text(
         }
     };
     let unit = compile_read(
-        budget,
+        judging,
         predecessors,
         syntax,
         vec![Mount::new(mount, RootKind::Ordinary)],
@@ -188,7 +188,7 @@ pub fn enter_core_text(
         .chain([&unit])
         .collect::<Vec<_>>();
     let (program, erased) = judged(
-        budget,
+        judging,
         (Predecessors::over(&units), predecessors),
         syntax,
         entry,
@@ -251,7 +251,7 @@ impl Unmade {
 
 /// Compile a unit read from Curios/Core, `read` being what the reader made of its text: what stands where a program's unit holds its lowering and its elaboration, judged and erased as any unit is from there, over `predecessors`, and claiming `mounts`. Over `baseline`, the unit the cabinet offers for the text's earlier spelling, the certifier is handed its module and record whole and adopts each verdict that still stands, the units in scope it was not compiled after being moved, as a recompile over a baseline is judged (`recheck_over`).
 pub fn compile_read(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     mounts: Vec<Mount>,
@@ -270,7 +270,7 @@ pub fn compile_read(
         Some(earlier) => recheck_over(
             core,
             &places,
-            budget,
+            judging,
             &globals,
             Over {
                 baseline: &earlier.unit,
@@ -279,7 +279,7 @@ pub fn compile_read(
             },
             syntax,
         ),
-        None => certify_definitions(core, budget, &globals, None, *syntax),
+        None => certify_definitions(core, judging.budget, &globals, None, *syntax),
     };
     // The unit is the module the certifier stated, so every mark it carries is the walk's own.
     let core = match rechecked {

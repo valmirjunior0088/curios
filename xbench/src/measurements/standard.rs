@@ -10,7 +10,7 @@ use {
     curios_module::{
         Overlay, PreparedText, SYNTAX, UnitSource, into_core_unit, into_core_unit_over,
     },
-    curios_pipeline::test_support::*,
+    curios_pipeline::{Judging, test_support::*},
     curios_prelude::with_prelude,
     curios_prelude_build::{std_directory, std_source},
     curios_unit::{Pack, Predecessors, Unit, apart_parts, halves, packed, test_support::*},
@@ -64,7 +64,7 @@ pub fn std_recompile_census() {
             elaboration.read(&format!("{label}/elaborate"), None);
             let elaborated = elaboration.answer;
             phase(&[], || {
-                recompiled_over(DEFAULT_BUDGET, predecessors, &unit, std, None)
+                recompiled_over(&Judging::default(), predecessors, &unit, std, None)
                     .expect("the edited library recompiles")
             })
             .read(&format!("{label}/recompile"), None);

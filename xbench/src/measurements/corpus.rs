@@ -4,10 +4,9 @@ use {
     crate::{Measure, WORKLOADS, phase, read},
     curios::TALLIES,
     curios_abi::ForeignStore,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, test_support::*},
-    curios_pipeline::compile_with_prelude,
+    curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
     curios_wasm::{Module, Names, to_bytes},
     std::{fs, path::Path},
@@ -58,8 +57,13 @@ fn emitted(source: &str) -> (Module, ForeignStore) {
         .map_err(|error| error.format())
         .expect("a corpus program parses");
 
-    compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-        .expect("a corpus program compiles")
+    compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("a corpus program compiles")
 }
 
 /// What the corpus costs as Curios emits it: what a copy adds to a module is read here, as [A copy is planned within its allowance](../../../curios-cps/README.md#a-copy-is-planned-within-its-allowance) reads it, Binaryen skipped, since what Binaryen makes of a module is no measurement of the pipeline.

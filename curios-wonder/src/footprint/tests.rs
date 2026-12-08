@@ -2,8 +2,8 @@ use {
     super::*,
     crate::{test_support::*, *},
     curios_common::Qualifier,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::Overlay,
+    curios_pipeline::Judging,
     curios_surface::WrittenIn,
 };
 
@@ -15,7 +15,7 @@ fn loose(text: &str) -> Subject {
 /// What the program `text` holds of the declaration at `path`, asked the way the one-shot transport asks.
 fn rows_of(text: &str, path: &str) -> Option<Vec<Row>> {
     footprint(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         loose(text),
         &Global::Authored(Qualifier::from([path])),
         &Overlay::default(),
@@ -29,7 +29,7 @@ fn rows_of(text: &str, path: &str) -> Option<Vec<Row>> {
 #[test]
 fn a_module_has_no_footprint() {
     let refused = footprint(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         loose("let helper(x : /std/Nat) -> /std/Nat => x + 1;\n"),
         &Global::Authored(Qualifier::from(["helper"])),
         &Overlay::default(),

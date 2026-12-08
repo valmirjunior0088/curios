@@ -4,10 +4,9 @@
 
 use {
     crate::test_support::*,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{ForeignBindings, test_support::*},
-    curios_pipeline::{Stage, compile_with_prelude},
+    curios_pipeline::{Judging, Stage, compile_with_prelude},
     curios_surface::Entrypoint,
 };
 
@@ -43,13 +42,17 @@ fn print_partial_evaluation_reduces_residual() {
 
     let mut cps_optm = None;
 
-    let (wasm_module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
+    let (wasm_module, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |stage| {
             if let Stage::CpsOptm(module) = stage {
                 cps_optm = Some(format!("{module}"));
             }
-        })
-        .expect("compile succeeded");
+        },
+    )
+    .expect("compile succeeded");
 
     let cps = cps_optm.expect("Stage::CpsOptm observed");
     assert!(
@@ -90,13 +93,17 @@ fn print_runtime_args_specializes_spine() {
 
     let mut anf_optm = None;
 
-    let (wasm_module, foreigns) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
+    let (wasm_module, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |stage| {
             if let Stage::AnfOptm(module) = stage {
                 anf_optm = Some(format!("{module}"));
             }
-        })
-        .expect("compile succeeded");
+        },
+    )
+    .expect("compile succeeded");
 
     let anf = anf_optm.expect("Stage::AnfOptm observed");
     assert!(
@@ -147,7 +154,7 @@ fn print_constant_args_collapses_at_anf() {
     let mut cps_optm = None;
 
     let (wasm_module, foreigns) = compile_with_prelude(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         &entrypoint,
         &RootSource::none(),
         |stage| match stage {

@@ -11,7 +11,7 @@ use {
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::test_support::*,
-    curios_pipeline::{compile_with_prelude, test_support::*},
+    curios_pipeline::{Judging, compile_with_prelude, test_support::*},
     curios_surface::Entrypoint,
     std::fmt::Write,
 };
@@ -43,7 +43,7 @@ fn elaborates_within(source: &str, budget: u64) -> Result<(), String> {
     let entrypoint = source
         .parse::<Entrypoint>()
         .map_err(|error| error.format())?;
-    let checked = typecheck_with_prelude(budget, &entrypoint, &RootSource::none())
+    let checked = typecheck_with_prelude(&Judging { budget }, &entrypoint, &RootSource::none())
         .map_err(|refused| format!("{refused:?}"))?;
     match checked.obligations.is_empty() {
         true => Ok(()),
@@ -65,9 +65,13 @@ fn kept_calls(size: usize) -> String {
 /// The most locals any function of the module `source` is emitted as holds.
 fn most_locals(source: &str) -> usize {
     let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
-    let (mut module, _) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})
-            .expect("the fixture compiles");
+    let (mut module, _) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("the fixture compiles");
     module
         .funcs_mut()
         .map(|(_, function)| function.locals.len())
@@ -80,8 +84,12 @@ fn emits(source: &str) -> Result<(), String> {
     let entrypoint = source
         .parse::<Entrypoint>()
         .map_err(|error| error.format())?;
-    let (module, _) =
-        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |_| {})?;
+    let (module, _) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )?;
     start_test_engine();
     curios_native::validate(&curios_wasm::to_bytes(
         &module,
@@ -199,10 +207,10 @@ fn looks_checking(source: &str) -> u64 {
     let warm = grown(Growth::Matches, 1)
         .parse::<Entrypoint>()
         .expect("a growth parses");
-    let _ = typecheck_with_prelude(DEFAULT_BUDGET, &warm, &RootSource::none());
+    let _ = typecheck_with_prelude(&Judging::default(), &warm, &RootSource::none());
     let entrypoint = source.parse::<Entrypoint>().expect("a growth parses");
     let before = looks();
-    let checked = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none());
+    let checked = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none());
     assert!(checked.is_ok(), "the growth checks: {checked:?}");
     looks() - before
 }
@@ -404,11 +412,21 @@ fn a_chain_of_recursive_definitions_is_checked_in_its_length() {
             .parse::<Entrypoint>()
             .expect("a growth parses");
         // A refusal is named and counted, never printed: its terms are a chain's whole graph, which a printout would walk as a tree.
-        let Ok(checked) = typecheck_with_prelude(CHAIN_BUDGET, &entrypoint, &RootSource::none())
-        else {
+        let Ok(checked) = typecheck_with_prelude(
+            &Judging {
+                budget: CHAIN_BUDGET,
+            },
+            &entrypoint,
+            &RootSource::none(),
+        ) else {
             panic!("{growth:?} is refused by the elaborator");
         };
-        let refusals = recheck_with_prelude(&checked.program, CHAIN_BUDGET);
+        let refusals = recheck_with_prelude(
+            &checked.program,
+            &Judging {
+                budget: CHAIN_BUDGET,
+            },
+        );
 
         assert!(
             refusals.is_empty(),

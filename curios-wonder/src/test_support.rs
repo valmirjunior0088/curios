@@ -5,7 +5,7 @@ use {
     curios_document::Documentation,
     curios_module::{Overlay, RootSource},
     curios_package::{Cabinet, Governing, Selection, Sought, Supplied, order},
-    curios_pipeline::{Cache, CompileError, Fold},
+    curios_pipeline::{Cache, CompileError, Fold, Judging},
     curios_surface::WrittenIn,
     curios_verdict::{Session, Verdicts},
     std::path::Path,
@@ -51,7 +51,7 @@ pub fn file_subject(path: &Path, directory: &Path, overlay: &Overlay) -> Subject
 ///
 /// The compilation runs to completion first, the certifier included, so a library that does not check is not documented and reports what stopped it exactly as `run` would. The record itself is made after it, from the unit's stored tables and its sources, whether the unit was compiled now or reused from the cabinet.
 pub fn documentation(
-    budget: u64,
+    judging: &Judging,
     units: Vec<RootSource>,
     overlay: &Overlay,
     cache: Option<&Verdicts>,
@@ -60,7 +60,7 @@ pub fn documentation(
     let cache = reached.as_ref().map(|cache| cache as &dyn Cache);
     let units = overlaid(units, overlay);
 
-    Fold::new(budget, &units, cache).documentation(|_| {})
+    Fold::new(judging, &units, cache).documentation(|_| {})
 }
 
 /// What the language server's check of `document` answers where the package at `root` is open holding `overlay`, over what `session` kept: an editor's keystroke as the server asks it, the package's own cabinet filing what the check compiled from disk.
@@ -76,7 +76,7 @@ pub fn editor_checked(
     verdicts.reuse(session.clone());
 
     checked(
-        curios_elab::DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Unit { units },
         overlay,
         Some(&verdicts),

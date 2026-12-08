@@ -4,9 +4,8 @@ use {
     crate::*,
     curios_analysis::GROUP_HELD,
     curios_common::test_support::*,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::test_support::*,
+    curios_pipeline::{Judging, test_support::*},
     curios_profile::{Destination, fold_at, trace},
     curios_surface::Entrypoint,
 };
@@ -45,12 +44,12 @@ const BOUND: u64 = 32;
 fn climbs(source: &str) -> u64 {
     let entrypoint = source.parse::<Entrypoint>().expect("the chain parses");
     // The prelude is restored once a thread, and its restore is no part of the check.
-    let _ = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none());
+    let _ = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none());
 
     let root = Temporary::new("instrumented", "held");
     let stream = root.join("stream.pftrace");
     let checked = trace(Destination::File(stream.clone()), TALLIES, || {
-        typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
     })
     .expect("the stream opens");
     assert!(checked.is_ok(), "the chain checks");

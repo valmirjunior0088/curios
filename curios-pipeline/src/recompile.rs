@@ -6,8 +6,8 @@
 
 use {
     crate::{
-        Closing, CompileError, Telling, anchors_of, certifier_refusal, compile_unit, elaborating,
-        erasure_refusal, globals_after, listened, lowering_refusal, with_broken,
+        Closing, CompileError, Judging, Telling, anchors_of, certifier_refusal, compile_unit,
+        elaborating, erasure_refusal, globals_after, listened, lowering_refusal, with_broken,
     },
     curios_cert::{CertifiedBaseline, Certifier, Globals, Rechecked, certify_definitions},
     curios_common::{Candidates, SyntaxRegistry},
@@ -30,7 +30,7 @@ use {
 ///
 /// **`over.candidates` is what a cabinet holds of what was made before**: a declaration's elaboration by what it was lowered to, and an item's erasure and verdict by the item. Each is taken from a record there where every part it read stands (`curios_elab::Candidating`, `curios_erase::ErasedUnit::complete`, `curios_cert::certify_definitions_over`).
 pub fn compile_unit_over(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     source: &UnitSource<'_>,
@@ -41,7 +41,7 @@ pub fn compile_unit_over(
     profile!("compile_unit_over");
     // A unit read from Curios/Core holds no lowering to lower over, so a program over one is compiled whole.
     let Some(written) = over.baseline.text() else {
-        return compile_unit(budget, predecessors, syntax, source, told, telling);
+        return compile_unit(judging, predecessors, syntax, source, told, telling);
     };
     let lowered = into_core_unit_over(
         source,
@@ -53,7 +53,7 @@ pub fn compile_unit_over(
     .map_err(|error| CompileError::Failure(vec![error.report()]))?;
     told(&lowered);
 
-    compile_lowered_over(budget, predecessors, syntax, lowered, over, None, telling)
+    compile_lowered_over(judging, predecessors, syntax, lowered, over, None, telling)
         .map(|(unit, _)| unit)
 }
 
@@ -67,7 +67,7 @@ pub struct Over<'a> {
 
 /// [`compile_unit_over`] from the unit's lowering on, which was made over `baseline`'s: elaborate, judge and erase what does not stand. With `closing`, the unit is a program's declarations and the term that closes the program is elaborated in their walk and handed back beside the unit ([`Closing`]).
 pub fn compile_lowered_over(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     lowered: PreparedText,
@@ -125,7 +125,7 @@ pub fn compile_lowered_over(
         dropped: &dropped,
         candidates,
     };
-    let (walked, mut observed) = elaborating(budget, syntax, &lowered, predecessors, |context| {
+    let (walked, mut observed) = elaborating(judging, syntax, &lowered, predecessors, |context| {
         listened(context, listening);
         match tail {
             Some(tail) => elaborate_and_zonk_entry(
@@ -191,7 +191,7 @@ pub fn compile_lowered_over(
     let (rechecked, mut certifier) = recheck_over(
         &core,
         &places,
-        budget,
+        judging,
         &globals,
         Over {
             baseline,
@@ -270,7 +270,7 @@ pub fn compile_lowered_over(
 pub fn recheck_over<'s>(
     definitions: &Definitions,
     places: &'s Places,
-    budget: u64,
+    judging: &Judging,
     globals: &'s Globals<'s>,
     Over {
         baseline,
@@ -281,7 +281,7 @@ pub fn recheck_over<'s>(
 ) -> (Rechecked<Definitions>, Certifier<'s>) {
     certify_definitions(
         definitions,
-        budget,
+        judging.budget,
         globals,
         Some(CertifiedBaseline {
             baseline: baseline.filed(),

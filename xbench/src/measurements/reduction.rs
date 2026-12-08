@@ -12,7 +12,7 @@ use {
     curios_common::fill,
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::test_support::*,
+    curios_pipeline::{Judging, test_support::*},
     curios_surface::Entrypoint,
 };
 
@@ -107,18 +107,20 @@ fn budget_floor(source: &str) -> Result<u64, u64> {
 
 /// [`floor`] for elaboration alone, with the certifier not asked.
 fn elaborator_floor(entrypoint: &Entrypoint) -> Result<u64, u64> {
-    floor(|budget| typecheck_with_prelude(budget, entrypoint, &RootSource::none()).is_ok())
+    floor(|budget| {
+        typecheck_with_prelude(&Judging { budget }, entrypoint, &RootSource::none()).is_ok()
+    })
 }
 
 /// [`floor`] for the certifier alone, over a module elaboration already produced.
 ///
 /// Elaborating once at the default budget and re-certifying the result is what separates the two counters: the module does not change with the budget the certifier is then given, so the sweep measures the certifier's own spend rather than a compile that fails earlier.
 fn certifier_floor(entrypoint: &Entrypoint) -> Result<u64, u64> {
-    let module = typecheck_with_prelude(DEFAULT_BUDGET, entrypoint, &RootSource::none())
+    let module = typecheck_with_prelude(&Judging::default(), entrypoint, &RootSource::none())
         .expect("the arm elaborates within the default budget")
         .program;
 
-    floor(|budget| recheck_with_prelude(&module, budget).is_empty())
+    floor(|budget| recheck_with_prelude(&module, &Judging { budget }).is_empty())
 }
 
 /// Read a [`floor`] outcome as the figure `name` where a budget accepted, and as `<name> above`, the largest budget tried, where none did.

@@ -8,7 +8,7 @@ use super::*;
 ///
 /// The `/sys`/`/std` prelude is neither lowered nor elaborated per call: prepared Text state is merged with the user graph, then the archived Core prelude is replayed into the elaboration context and only the entry's own items are type-checked.
 pub fn elaborate_and_zonk<O>(
-    budget: u64,
+    judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     entrypoint: &Entrypoint,
@@ -20,7 +20,7 @@ where
     O: FnMut(Stage<'_>),
 {
     let lowered = lower_entry(predecessors, syntax, entrypoint, loader, observe)?;
-    elaborate_lowered(budget, predecessors, syntax, lowered, tail, observe)
+    elaborate_lowered(judging, predecessors, syntax, lowered, tail, observe)
         .1
         .map_err(|refused| refused.reported)
         .and_then(|(program, obligations)| match obligations.is_empty() {

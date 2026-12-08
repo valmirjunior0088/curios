@@ -4,10 +4,9 @@ use {
     super::test_support::*,
     crate::*,
     curios_common::{RootKind, test_support::*},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{Overlay, RootSource, UnitSource},
     curios_package::Cabinet,
-    curios_pipeline::{Cache, Earlier, EntryTail, Fold, Progress},
+    curios_pipeline::{Cache, Earlier, EntryTail, Fold, Judging, Progress},
     curios_unit::Unit,
     curios_verdict::{Session, Verdicts},
     std::{
@@ -527,7 +526,7 @@ fn a_broken_declaration_over_a_baseline_is_its_own_record() {
     )]));
     let verdicts = Verdicts::at(Cabinet::of(&root, None));
     let diagnostics = diagnostics(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Unit {
             units: crate::overlaid(mounted(&root), &overlay),
         },
@@ -558,7 +557,7 @@ fn a_cabinet_that_cannot_be_written_answers_as_one_that_can() {
     let asked = |root: &Path| {
         let verdicts = Verdicts::at(Cabinet::of(root, None));
         let answer = diagnostics(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Subject::Unit {
                 units: crate::overlaid(mounted(root), &overlay),
             },
@@ -630,7 +629,7 @@ fn folded_through(root: &Path, overlay: &Overlay, cache: &dyn Cache) -> Vec<Stri
     let units = crate::overlaid(mounted(root), overlay);
 
     let mut events = Vec::new();
-    Fold::new(DEFAULT_BUDGET, &units, Some(cache))
+    Fold::new(&Judging::default(), &units, Some(cache))
         .check_units(|progress| match progress {
             Progress::Compiling { unit: prefix, .. } => {
                 events.push(format!("compiling {}", prefix.join()))
@@ -652,7 +651,7 @@ fn checked(root: &Path, overlay: &Overlay, session: &Session) -> Vec<crate::Diag
     verdicts.reuse(session.clone());
 
     diagnostics(
-        DEFAULT_BUDGET,
+        &Judging::default(),
         Subject::Unit {
             units: crate::overlaid(mounted(root), overlay),
         },
@@ -765,7 +764,7 @@ fn a_file_no_package_declares_is_compiled_over_what_its_session_kept() {
 
         let mut events = Vec::new();
         Fold::new(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             &units,
             Some(&Overlaid::over(&verdicts, overlay)),
         )
@@ -810,7 +809,7 @@ fn a_program_no_package_declares_is_compiled_over_what_its_session_kept() {
         };
         let (entrypoint, loader) = crate::open(Origin::File(file.clone()), None, None, overlay)
             .expect("the program parses");
-        Fold::new(DEFAULT_BUDGET, &[], Some(&noting))
+        Fold::new(&Judging::default(), &[], Some(&noting))
             .check(&entrypoint, &loader, EntryTail::Program, |_| {})
             .expect("the program lowers")
             .verdict
@@ -858,7 +857,7 @@ fn a_program_compiled_over_another_files_unit_is_judged_as_its_own_text_says() {
         };
         let (entrypoint, loader) = crate::open(Origin::File(root.join(file)), None, None, &overlay)
             .expect("the program parses");
-        let verdict = Fold::new(DEFAULT_BUDGET, &[], Some(&noting))
+        let verdict = Fold::new(&Judging::default(), &[], Some(&noting))
             .check(&entrypoint, &loader, EntryTail::Program, |_| {})
             .expect("the program lowers")
             .verdict

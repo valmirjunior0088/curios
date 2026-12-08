@@ -5,7 +5,7 @@ use {
     curios::{TALLIES, test_support::*},
     curios_core::{BUDGET_CONSUMED, TERM_LOOKS},
     curios_module::RootSource,
-    curios_pipeline::compile_with_prelude,
+    curios_pipeline::{Judging, compile_with_prelude},
     curios_profile::Profile,
     curios_surface::Entrypoint,
 };
@@ -64,9 +64,14 @@ struct Cost {
 fn cost(budget: u64, source: &str) -> Cost {
     let entrypoint = source.parse::<Entrypoint>().expect("a runaway parses");
     let compiled = phase(TALLIES, || {
-        compile_with_prelude(budget, &entrypoint, &RootSource::none(), |_| {})
-            .map(|_| ())
-            .map_err(|error| error.to_string())
+        compile_with_prelude(
+            &Judging { budget },
+            &entrypoint,
+            &RootSource::none(),
+            |_| {},
+        )
+        .map(|_| ())
+        .map_err(|error| error.to_string())
     });
     let verdict = match &compiled.answer {
         Ok(()) => "accepted",

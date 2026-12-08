@@ -4,9 +4,8 @@ use {
     crate::test_support::*,
     curios_common::Qualifier,
     curios_core::{Field, Global, Item, Proj, Subterm},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::test_support::*,
+    curios_pipeline::{Judging, test_support::*},
     curios_surface::Entrypoint,
 };
 
@@ -249,7 +248,7 @@ fn a_method_called_by_its_path_is_the_projection_off_its_witness() {
         /std/print(subject)
         "#;
     let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
-    let program = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+    let program = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
         .expect("the fixture type-checks")
         .program;
     let subject = program

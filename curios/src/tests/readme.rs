@@ -3,8 +3,8 @@
 use {
     crate::test_support::*,
     curios_common::{Source, Style},
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{Overlay, SYNTAX},
+    curios_pipeline::Judging,
     curios_surface::{Format, Formatted, WrittenIn},
     curios_wonder::{diagnostics, test_support::*},
     std::{
@@ -64,7 +64,7 @@ fn the_error_shown_is_what_wonder_prints() {
     let file = PathBuf::from(ERROR_EXAMPLE);
     let overlay = Overlay::of([(file.clone(), example)]);
     let subject = file_subject(&file, Path::new("."), &overlay);
-    let reports = diagnostics(DEFAULT_BUDGET, subject, &overlay, None, &mut |_| {});
+    let reports = diagnostics(&Judging::default(), subject, &overlay, None, &mut |_| {});
     let printed: Vec<String> = reports
         .diagnostics
         .iter()

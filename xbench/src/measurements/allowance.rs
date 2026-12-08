@@ -3,8 +3,9 @@
 use {
     crate::{Measure, phase, read},
     curios::{TALLIES, test_support::*},
-    curios_elab::{DEFAULT_BUDGET, LINT_ALLOWANCE, SITES_CLASSIFY, SITES_COLUMN},
+    curios_elab::{LINT_ALLOWANCE, SITES_CLASSIFY, SITES_COLUMN},
     curios_module::Overlay,
+    curios_pipeline::Judging,
     curios_prelude_build::std_source,
     curios_surface::WrittenIn,
     curios_wonder::{Origin, Subject, diagnostics},
@@ -50,7 +51,7 @@ pub fn classification_allowance_measurements() {
     let report = phase(TALLIES, || {
         for subject in subjects {
             diagnostics(
-                DEFAULT_BUDGET,
+                &Judging::default(),
                 subject,
                 &Overlay::default(),
                 None,

@@ -1,9 +1,8 @@
 //! A loop contification made of a total recursion goes where nothing reads its answer and its body observes nothing, and stays where either fails.
 use {
     curios_cps::Module,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::{Stage, compile_with_prelude},
+    curios_pipeline::{Judging, Stage, compile_with_prelude},
     curios_surface::Entrypoint,
 };
 
@@ -11,11 +10,16 @@ use {
 fn optimized(source: &str) -> Module {
     let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
     let mut captured = None;
-    compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
-        if let Stage::CpsOptm(module) = stage {
-            captured = Some(module.clone());
-        }
-    })
+    compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |stage| {
+            if let Stage::CpsOptm(module) = stage {
+                captured = Some(module.clone());
+            }
+        },
+    )
     .expect("the fixture compiles");
     captured.expect("the pipeline observes cps-optm")
 }

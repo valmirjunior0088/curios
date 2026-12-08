@@ -14,6 +14,9 @@ mod tests;
 mod stage;
 pub use stage::{DumpScope, PartRung, PartView, Reached, Rung, Stage, UnitRung};
 
+mod judging;
+pub use judging::Judging;
+
 mod compile;
 use compile::*;
 pub use compile::{

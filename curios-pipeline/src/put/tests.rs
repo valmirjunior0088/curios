@@ -1,9 +1,6 @@
 //! A closing term put at `False`, through the real checkers, over the prelude: a program to both, Curios/Core to the certifier alone, and a subject that does not read put to neither.
 
-use {
-    super::*, curios_common::Source, curios_elab::DEFAULT_BUDGET, curios_module::SYNTAX,
-    curios_prelude::with_prelude,
-};
+use {super::*, curios_common::Source, curios_module::SYNTAX, curios_prelude::with_prelude};
 
 /// A recursion through a callback handed past a member's one parameter to the function the member answers: the program witness of a fixed ticket, which the elaborator refuses by an erasure obligation it reports, and the certifier by its own walk over what the elaborator built.
 const HANDED_PAST: &str = "use /std/{Nat}
@@ -55,7 +52,7 @@ fn program(text: &str) -> Result<Put, CompileError> {
     let entrypoint = text.parse::<Entrypoint>().expect("the program parses");
     with_prelude(|prelude| {
         put_program(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &entrypoint,
@@ -68,7 +65,7 @@ fn program(text: &str) -> Result<Put, CompileError> {
 fn core_text(text: &str) -> Result<Option<Put>, CompileError> {
     with_prelude(|prelude| {
         put_core_text(
-            DEFAULT_BUDGET,
+            &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &Source::inline(text),

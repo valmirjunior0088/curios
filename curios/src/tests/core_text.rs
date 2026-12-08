@@ -2,9 +2,8 @@
 
 use {
     crate::test_support::*,
-    curios_elab::DEFAULT_BUDGET,
     curios_module::{RootSource, SYNTAX},
-    curios_pipeline::test_support::*,
+    curios_pipeline::{Judging, test_support::*},
     curios_prelude::with_prelude,
     curios_surface::{Entrypoint, FormScope, Spellable, Spelling},
     std::rc::Rc,
@@ -31,9 +30,13 @@ fn a_test_is_written_in_its_form() {
     let source = "test held => /std/Test/assert(\"it holds\", true);
         /std/print(\"\")";
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
-    let program = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none().tested())
-        .expect("the fixture type-checks")
-        .program;
+    let program = typecheck_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none().tested(),
+    )
+    .expect("the fixture type-checks")
+    .program;
     let printed = with_prelude(|prelude| {
         let scope = FormScope::over(SYNTAX, prelude.iter().map(|root| root.core()));
         let spelling = Spelling::core_text(&SYNTAX).with_form_scope(Rc::new(scope));
