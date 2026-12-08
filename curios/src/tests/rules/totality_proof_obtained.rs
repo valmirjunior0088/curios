@@ -839,3 +839,46 @@ and inner(n: Nat) -> True => outer(n);
         );
     }
 }
+
+/// A reading of what a proof obtains meets one unfolding again beneath every arm it opens, over the binders it minted for one origin, and answers it as the one it met: `Small` splits on `less(n).lt(n)`, whose unfolding reaches `order(j).less.lt(n)` beneath each arm, which a reading that minted those binders afresh at each arm unfolded until the declaration's budget was spent. Both checkers accept it within a small part of their budget.
+#[test]
+fn a_proof_whose_arms_unfold_one_group_again_is_read_within_a_small_budget() {
+    let source = "use /std/{Nat, Bool}
+
+pub struct Less: Type { lt: (Nat) -> Bool }
+
+pub struct Order: Type { less: Less, ord: (Nat) -> Nat }
+
+pub let less(k: Nat) -> Less =>
+    Less { lt = (n) => match k | 0 => order(k).ord(n) == 0 | j + 1 => order(j).less.lt(n) end }
+and order(k: Nat) -> Order => Order { less = less(k), ord = (n) => n };
+
+pub let Small(n: Nat) -> /std/Bool/True =>
+    match less(n).lt(n) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
+
+/std/print(\"ok\")
+";
+    let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
+    let checked = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+        .expect("the program elaborates");
+    assert!(
+        checked.obligations.is_empty(),
+        "the elaborator accepts `Small`"
+    );
+    assert!(
+        checked.consumption.units() < DEFAULT_BUDGET / 100,
+        "the elaborator spends {} units",
+        checked.consumption.units()
+    );
+
+    let (verdicts, heaviest) =
+        recheck_with_prelude_measured(&checked.program, DEFAULT_BUDGET, |certifier| {
+            certifier.heaviest_declaration()
+        });
+    assert!(verdicts.is_empty(), "the certifier accepts `Small`");
+    assert!(
+        heaviest.units() < DEFAULT_BUDGET / 100,
+        "the certifier spends {} units",
+        heaviest.units()
+    );
+}

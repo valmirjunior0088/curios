@@ -297,13 +297,15 @@ fn peel<D: Driver>(driver: &mut D, mut body: Term) -> (Vec<Free>, Vec<bool>, Ter
     (params, proofs, body)
 }
 
-/// One reading of a proof: what the checker found each head rooted at a local to be, the variables it bound to parts of what is no value, each with the head whose application it is a part of, the group a summary is read over, and what it found of each part, so a part shared across the proof is read once.
+/// One reading of a proof: what the checker found each head rooted at a local to be, the variables it bound to parts of what is no value, each with the head whose application it is a part of, the group a summary is read over, and what it found of each part, so a part shared across the proof is read once. Each binder is minted once for what it stands for, a part of an origin at its place or the value a `let` binds, so a reading that meets one origin again, beneath another arm, holds the same binders and finds the term it already read.
 struct Reading<'a, D: Driver> {
     driver: &'a mut D,
     heads: &'a dyn Fn(&Term) -> Option<LocalHead>,
     tainted: HashMap<Free, Term>,
     members: Vec<(Free, Obtains)>,
     obtained: HashMap<Term, Option<FromNoValue>>,
+    canonical: HashMap<(Term, usize), Free>,
+    bound: HashMap<Term, Free>,
     nonvalues: HashMap<Term, Option<Term>>,
     payloads: HashMap<(Global, Atom), Vec<bool>>,
     fields: HashMap<Global, Vec<bool>>,
@@ -317,6 +319,8 @@ impl<'a, D: Driver> Reading<'a, D> {
             tainted: HashMap::new(),
             members: Vec::new(),
             obtained: HashMap::new(),
+            canonical: HashMap::new(),
+            bound: HashMap::new(),
             nonvalues: HashMap::new(),
             payloads: HashMap::new(),
             fields: HashMap::new(),
@@ -437,16 +441,17 @@ impl<'a, D: Driver> Reading<'a, D> {
             if !term.has_local_free() {
                 return Ok(None);
             }
-            if let Some(found) = self.obtained.get(term) {
+            let key = term.clone();
+            if let Some(found) = self.obtained.get(&key) {
                 return Ok(found.clone());
             }
-            self.obtained.insert(term.clone(), None);
+            self.obtained.insert(key.clone(), None);
             let reduct = forced(self.driver, term)?;
             let found = match self.obtaining_at(&reduct)? {
                 Some(found) => Some(found),
                 None => self.obtained_in_parts(&reduct)?,
             };
-            self.obtained.insert(term.clone(), found.clone());
+            self.obtained.insert(key, found.clone());
             Ok(found)
         })
     }
@@ -653,7 +658,14 @@ impl<'a, D: Driver> Reading<'a, D> {
                     if let Some(found) = self.obtained(&value)? {
                         return Ok(Some(found));
                     }
-                    let binder = self.driver.fresh(None);
+                    let binder = match self.bound.get(&value) {
+                        Some(binder) => *binder,
+                        None => {
+                            let binder = self.driver.fresh(None);
+                            self.bound.insert(value.clone(), binder);
+                            binder
+                        }
+                    };
                     if let Some(origin) = self.nonvalue(&value)? {
                         self.tainted.insert(binder, origin);
                     }
@@ -688,10 +700,18 @@ impl<'a, D: Driver> Reading<'a, D> {
     }
 
     /// `count` fresh variables, each bound to a part of what applying `origin` answers, which is no value.
+    /// The binders for the first `count` parts of what applying `origin` answers, which is no value: each minted at the first reading of its place and the same at every reading after.
     fn taint(&mut self, count: usize, origin: &Term) -> Vec<Term> {
         (0..count)
-            .map(|_| {
-                let binder = self.driver.fresh(None);
+            .map(|at| {
+                let binder = match self.canonical.get(&(origin.clone(), at)) {
+                    Some(binder) => *binder,
+                    None => {
+                        let binder = self.driver.fresh(None);
+                        self.canonical.insert((origin.clone(), at), binder);
+                        binder
+                    }
+                };
                 self.tainted.insert(binder, origin.clone());
                 Term::free_var(&binder)
             })
