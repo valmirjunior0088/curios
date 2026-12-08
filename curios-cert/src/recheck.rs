@@ -1266,11 +1266,18 @@ pub fn verdicts_visiting<'s>(
                             }
                             Ok(None) | Err(_) => Applications::default(),
                         };
-                        // What applying it is, read off the body as checked: of a proof, a summary a budget that runs out leaves stating nothing of any parameter, which reads as obtaining a proposition from every one, as one `Unfounded` is read, its body unfolding to nothing.
+                        // What applying it is, read off the body as checked: one `Unfounded`, its body unfolding to nothing, is read as obtaining a proposition from every parameter, and a reading the budget runs out on refuses the definition, as a size reading's does.
                         let obtained = match proof && !unfounded {
-                            true => Obtains::Proof(
-                                definition_obtains(certifier, &definition.body).unwrap_or_default(),
-                            ),
+                            true => match definition_obtains(certifier, &definition.body) {
+                                Ok(obtains) => Obtains::Proof(obtains),
+                                Err(error) => {
+                                    verdicts.push(Refusal {
+                                        name: Some(definition.name),
+                                        error,
+                                    });
+                                    Obtains::unread(proof)
+                                }
+                            },
                             false => Obtains::unread(proof),
                         };
                         certifier.file_obtains(&definition.name, obtained.clone());
@@ -1331,12 +1338,20 @@ pub fn verdicts_visiting<'s>(
                                     applications.insert(*name, applied.clone());
                                 }
                             }
-                            // What applying each member is, read off the group as checked; a budget that runs out leaves each proof's summary stating nothing of any parameter, and so does a group that does not descend, its members unfolding to nothing.
+                            // What applying each member is, read off the group as checked: a group that does not descend, its members unfolding to nothing, is read as obtaining a proposition from every parameter, and a reading the budget runs out on refuses the group, as a size reading's does.
                             let unread = || proofs.iter().copied().map(Obtains::unread).collect();
                             let obtained = match unfounded {
                                 true => unread(),
-                                false => group_obtains(certifier, rec.group(), &proofs)
-                                    .unwrap_or_else(|_| unread()),
+                                false => match group_obtains(certifier, rec.group(), &proofs) {
+                                    Ok(obtained) => obtained,
+                                    Err(error) => {
+                                        verdicts.push(Refusal {
+                                            name: item_name,
+                                            error,
+                                        });
+                                        unread()
+                                    }
+                                },
                             };
                             for ((name, _), obtained) in members.iter().zip(&obtained) {
                                 certifier.file_obtains(name, obtained.clone());

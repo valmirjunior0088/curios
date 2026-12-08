@@ -882,3 +882,37 @@ pub let Small(n: Nat) -> /std/Bool/True =>
         heaviest.units()
     );
 }
+
+// A proof whose reading of what it obtains runs out of budget is refused for the budget, as one whose size reading does: filed as obtaining from every parameter and accepted, it would refuse `caller`, which hands `Heavy` what `f` returns, for obtaining from no value, a refusal the budget decides and names nowhere. `Heavy`'s reading forces `(count(2000), n).0 == 0`, a scrutinee its typing never reduces, so its typing fits a budget its reading does not; there the elaborator, and the certifier short where the elaborator was not, refuse `Heavy` for the budget.
+#[test]
+fn a_proof_whose_obtains_reading_runs_short_is_refused_for_the_budget() {
+    let program = control(
+        "use /std/{Nat}
+
+pub let count(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => count(k) end;
+
+pub let Heavy(A: Type, _: A, n: Nat) -> /std/Bool/True =>
+    match (count(2000), n).0 == 0 | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
+
+pub let caller(A: Type, f: (Nat) -> A) -> /std/Bool/True => Heavy(A, f(0), 0);
+
+/std/print(\"ok\")
+",
+        b"ok",
+    );
+
+    program
+        .refused_within(20_000)
+        .expect("refused short of the reading's budget")
+        .by_elaborator_in("/Heavy", |error| {
+            matches!(error, curios_elab::Error::ReduceExhausted { .. })
+        });
+    program
+        .certified_within(20_000)
+        .by_certifier_in("/Heavy", |error| {
+            matches!(
+                error,
+                curios_cert::Error::Reduce(curios_core::ReduceError::Exhausted { .. })
+            )
+        });
+}

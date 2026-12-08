@@ -1150,8 +1150,8 @@ fn record_applications(context: &mut Context, rec: &RecItem) {
     }
 }
 
-/// Record what applying each definition of `item` is, as the certifier files it of what it certifies: read once its binders have said whether it is a proof ([`state_proof_binders`]), which the item's elaboration had not, and before its own proof totality reads a member's call by it. A budget that runs out leaves each proof's summary stating nothing of any parameter, which reads as obtaining a proposition from every one, and so does an item filed `Unfounded`, whose bodies no reduction reads ([`Context::withhold_unfounded`]), this one included.
-fn record_obtains(context: &mut Context, item: &Item) {
+/// Record what applying each definition of `item` is, as the certifier files it of what it certifies: read once its binders have said whether it is a proof ([`state_proof_binders`]), which the item's elaboration had not, and before its own proof totality reads a member's call by it. An item filed `Unfounded`, whose bodies no reduction reads ([`Context::withhold_unfounded`]), this one included, is read as obtaining a proposition from every parameter, and a reading the budget runs out on refuses the item, as a size reading's does.
+fn record_obtains(context: &mut Context, item: &Item) -> Result<(), Error> {
     let unfounded = |context: &Context, name: &Global| {
         context
             .definition_totality(name)
@@ -1161,9 +1161,7 @@ fn record_obtains(context: &mut Context, item: &Item) {
         Item::Let(definition) => vec![(
             definition.name,
             match definition.proof && !unfounded(context, &definition.name) {
-                true => Obtains::Proof(
-                    definition_obtains(context, &definition.body).unwrap_or_default(),
-                ),
+                true => Obtains::Proof(definition_obtains(context, &definition.body)?),
                 false => Obtains::unread(definition.proof),
             },
         )],
@@ -1180,7 +1178,7 @@ fn record_obtains(context: &mut Context, item: &Item) {
                 .any(|definition| unfounded(context, &definition.name))
             {
                 true => unread(),
-                false => group_obtains(context, rec.group(), &proofs).unwrap_or_else(|_| unread()),
+                false => group_obtains(context, rec.group(), &proofs)?,
             };
             rec.exports()
                 .iter()
@@ -1193,6 +1191,8 @@ fn record_obtains(context: &mut Context, item: &Item) {
     for (name, obtains) in obtained {
         context.record_definition_obtains(&name, Some(obtains));
     }
+
+    Ok(())
 }
 
 /// How a declaration that closes over its members' locals names them in what it stores outside itself: by their declarations, at its own instance ([`Outside::stored`]).
@@ -1716,7 +1716,7 @@ fn settle_published(
     classify_totality(context, &published.item)?;
     context.withhold_unfounded(&published.item);
     context.restore_budget();
-    record_obtains(context, &published.item);
+    record_obtains(context, &published.item)?;
 
     context.restore_budget();
     let alone = Definitions {
