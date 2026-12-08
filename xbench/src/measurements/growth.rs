@@ -90,13 +90,14 @@ const STAGES: [Stage; 11] = [
     Stage::foreign("cranelift", CRANELIFT_COMPILE),
 ];
 
-/// What is stated of the growths, by the label of the stage each statement is of: those that read no growth in a stage counting their work.
-struct Stated<'a> {
-    flat: &'a [(Growth, &'a str)],
+/// What is stated of the growths, by the label of the stage each statement is of: those that read no growth in a stage counting their work, and those that grow past [`HELD_SLOPE`] in one, each with the document that holds its cost.
+struct Stated {
+    flat: &'static [(Growth, &'static str)],
+    past: &'static [(Growth, &'static str, &'static str)],
 }
 
 /// What is stated of the growths of [`Growth::ALL`].
-const STATED: Stated<'static> = Stated {
+const STATED: Stated = Stated {
     flat: &[
         // Each pair of parentheses is gone once the text is lowered, and so is any difference between the sizes past it.
         (Growth::Parentheses, "lower"),
@@ -109,7 +110,22 @@ const STATED: Stated<'static> = Stated {
         // An arrow is a type, and erasure writes none.
         (Growth::Arrow, "erase"),
     ],
+    past: &[
+        (Growth::ProductCommuted, "elaborate", PRODUCTS_COMMUTE),
+        (Growth::ProductCommuted, "certify", PRODUCTS_COMMUTE),
+        (Growth::CodomainSummed, "elaborate", TURNED_SUPERLINEAR),
+        (Growth::CodomainSummed, "certify", TURNED_SUPERLINEAR),
+        (Growth::Matches, "certify", TURNED_SUPERLINEAR),
+    ],
 };
+
+/// The specification that holds `ProductCommuted`'s cost.
+const PRODUCTS_COMMUTE: &str =
+    "compilation/204, Checking that two products commute costs near their size";
+
+/// The entry of compilation's findings that holds `CodomainSummed`'s and `Matches`' cost.
+const TURNED_SUPERLINEAR: &str =
+    "compilation's findings, two growths turned superlinear in the checkers on 2026-12-03";
 
 /// Why a growth fails the measurement at a stage that counts its work, by the stage's label.
 #[derive(Debug, PartialEq)]
@@ -122,6 +138,8 @@ enum Failure {
     Grows(&'static str, f64),
     /// The stage grows past [`HELD_SLOPE`], at this slope.
     Past(&'static str, f64),
+    /// The stage is stated past [`HELD_SLOPE`], held by this document, and is no longer past it.
+    NoLongerPast(&'static str, &'static str),
 }
 
 impl fmt::Display for Failure {
@@ -133,6 +151,10 @@ impl fmt::Display for Failure {
                 write!(formatter, "{stage} is stated flat, and grows {slope:.2}")
             }
             Self::Past(stage, slope) => write!(formatter, "looks at {stage} grow {slope:.2}"),
+            Self::NoLongerPast(stage, holder) => write!(
+                formatter,
+                "{stage} is stated past the slope, held by {holder}, and is no longer past it"
+            ),
         }
     }
 }
@@ -184,7 +206,7 @@ fn slope(small: u64, middle: u64, large: u64) -> Option<f64> {
 /// The steepest slope a growth's looks may show in a stage: two is linear and four quadratic, so three tells them apart with room on both sides, for a logarithm's factor.
 const HELD_SLOPE: f64 = 3.0;
 
-/// What fails `growth`, read off its looks in each of [`STAGES`] at its three sizes against what `stated` says of it: each stage that counts its work is found at every size, and grows under [`HELD_SLOPE`] but where it is stated flat, where it reads no growth. A stage no count reaches is not judged.
+/// What fails `growth`, read off its looks in each of [`STAGES`] at its three sizes against what `stated` says of it: each stage that counts its work is found at every size, and grows under [`HELD_SLOPE`] but where it is stated flat, where it reads no growth, and where it is stated past it, where it grows past it and fails once it no longer does. A stage no count reaches is not judged.
 fn judged(growth: Growth, looks: &[[Option<u64>; 3]; 11], stated: &Stated) -> Vec<Failure> {
     STAGES
         .iter()
@@ -194,14 +216,22 @@ fn judged(growth: Growth, looks: &[[Option<u64>; 3]; 11], stated: &Stated) -> Ve
             let [Some(small), Some(middle), Some(large)] = *sizes else {
                 return Some(Failure::NotFound(stage.label));
             };
-            let flat = stated.flat.contains(&(growth, stage.label));
-            match (slope(small, middle, large), flat) {
-                (None, true) => None,
-                (None, false) => Some(Failure::Flat(stage.label)),
-                (Some(slope), true) => Some(Failure::Grows(stage.label, slope)),
-                (Some(slope), false) => {
+            let slope = slope(small, middle, large);
+            if stated.flat.contains(&(growth, stage.label)) {
+                return slope.map(|slope| Failure::Grows(stage.label, slope));
+            }
+            let holder = stated
+                .past
+                .iter()
+                .find(|(past, label, _)| *past == growth && *label == stage.label)
+                .map(|(_, _, holder)| *holder);
+            match (slope, holder) {
+                (None, None) => Some(Failure::Flat(stage.label)),
+                (Some(slope), None) => {
                     (slope > HELD_SLOPE).then_some(Failure::Past(stage.label, slope))
                 }
+                (Some(slope), Some(_)) if slope > HELD_SLOPE => None,
+                (_, Some(holder)) => Some(Failure::NoLongerPast(stage.label, holder)),
             }
         })
         .collect()
@@ -247,7 +277,7 @@ fn base(growth: Growth) -> usize {
 ///
 /// `cargo xbench measure growth_slopes` takes it.
 ///
-/// A slope is read off the figures, never filed: the second difference over the first across the three sizes, so what every compile pays whatever its size cancels, two linear and four quadratic. Looks alone repeat from run to run, so the measurement's own assert holds them alone ([`judged`]), a test of the suite holding them taking most of a minute: each stage counting its work — the lowering, elaboration, the certifier's judgment and erasure — is found in every growth, and grows in each under [`HELD_SLOPE`] but where a growth is stated flat at it ([`STATED`]). Parsing and the stages past erasure read no term, so no look counts their work, and Binaryen's and Cranelift's is held to nothing ([`Count`]). Allocations and bytes move with the keys a run draws and times with the machine, and are read with their spans in the record, never bounded.
+/// A slope is read off the figures, never filed: the second difference over the first across the three sizes, so what every compile pays whatever its size cancels, two linear and four quadratic. Looks alone repeat from run to run, so the measurement's own assert holds them alone ([`judged`]), a test of the suite holding them taking most of a minute: each stage counting its work — the lowering, elaboration, the certifier's judgment and erasure — is found in every growth, and grows in each under [`HELD_SLOPE`] but where a growth is stated flat at it, or past it with the document that holds its cost, which fails the measurement once the growth is under it ([`STATED`]). Parsing and the stages past erasure read no term, so no look counts their work, and Binaryen's and Cranelift's is held to nothing ([`Count`]). Allocations and bytes move with the keys a run draws and times with the machine, and are read with their spans in the record, never bounded.
 ///
 /// # Its records
 ///

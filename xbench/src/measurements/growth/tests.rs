@@ -1,7 +1,10 @@
 use super::*;
 
 /// What nothing is stated of.
-const NOTHING: Stated<'static> = Stated { flat: &[] };
+const NOTHING: Stated = Stated {
+    flat: &[],
+    past: &[],
+};
 
 /// Looks at three sizes growing linearly in every stage, but those `at` names by their labels.
 fn looks(at: &[(&str, [Option<u64>; 3])]) -> [[Option<u64>; 3]; 11] {
@@ -51,6 +54,7 @@ fn a_counted_stage_that_reads_no_growth_fails_unless_it_is_stated_flat() {
     let looks = looks(&[("certify", [Some(395); 3])]);
     let stated = Stated {
         flat: &[(Growth::Lets, "certify")],
+        past: &[],
     };
 
     assert_eq!(
@@ -64,6 +68,7 @@ fn a_counted_stage_that_reads_no_growth_fails_unless_it_is_stated_flat() {
 fn a_stage_stated_flat_that_grows_fails() {
     let stated = Stated {
         flat: &[(Growth::Lets, "certify")],
+        past: &[],
     };
 
     assert_eq!(
@@ -79,5 +84,26 @@ fn a_stage_growing_past_the_held_slope_fails() {
     assert_eq!(
         judged(Growth::Lets, &looks, &NOTHING),
         [Failure::Past("erase", 4.0)]
+    );
+}
+
+#[test]
+fn a_stage_stated_past_the_held_slope_fails_once_it_grows_under_it() {
+    let stated = Stated {
+        flat: &[],
+        past: &[(Growth::Lets, "erase", "its holder")],
+    };
+
+    assert_eq!(
+        judged(
+            Growth::Lets,
+            &looks(&[("erase", [Some(100), Some(200), Some(600)])]),
+            &stated
+        ),
+        Vec::<Failure>::new()
+    );
+    assert_eq!(
+        judged(Growth::Lets, &looks(&[]), &stated),
+        [Failure::NoLongerPast("erase", "its holder")]
     );
 }

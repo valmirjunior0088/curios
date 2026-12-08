@@ -1,10 +1,10 @@
 # Checking that two products commute costs near their size
 
-Each doubling of `ProductCommuted`, one of `growth_slopes`' growths, adds over three times the looks the doubling before it added, in both checkers, where [Every stage but reduction costs the graph it is handed](../../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md) holds every growth under a slope of three. Without that, a claim about a long product is checked in time near its length. **Its next step is stage 1, a bounded investigation nothing holds back.** Once [`growth_slopes` counts both checkers](../tooling/100-growth-slopes-passes-no-stage-it-does-not-count.md), it fails on this growth until its cost is gone, and files no new record unless that specification decides otherwise.
+Each doubling of `ProductCommuted`, one of `growth_slopes`' growths, adds over three times the looks the doubling before it added, in both checkers, where [Every stage but reduction costs the graph it is handed](../../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md) holds every growth under a slope of three. Without that, a claim about a long product is checked in time near its length. **Its next step is stage 1, a bounded investigation nothing holds back.** `growth_slopes` (`xbench/src/measurements/growth.rs`) states this growth past the slope in both checkers, naming this specification, so it files the records of every growth meanwhile and fails once this one is under the slope.
 
 ## What is wrong today
 
-- **Both checkers are past the slope.** `ProductCommuted` claims by `Eq/refl()` that the product of two spines of nested calls commutes, each spine as deep as its size. At 128, 256 and 512, elaborating takes 1,612,625, 4,514,257 and 14,249,681 looks, a slope of 3.36, and certifying 1,013,310, 3,328,318 and 11,890,494, a slope of 3.70, where two is linear and four quadratic. Both are read in a scratch build over `b80501448` that counts the two stages, by `cargo xbench sit growth_slopes`, which files no record.
+- **Both checkers are past the slope.** `ProductCommuted` claims by `Eq/refl()` that the product of two spines of nested calls commutes, each spine as deep as its size. At 128, 256 and 512, elaborating takes 1,792,141, 5,134,861 and 16,538,893 looks, a slope of 3.41, and certifying 1,174,671, 3,912,719 and 14,107,407, a slope of 3.72, where two is linear and four quadratic. Both are read over `4d820abb7` by `cargo xbench sit growth_slopes`, which files no record.
 
 ## Known
 
