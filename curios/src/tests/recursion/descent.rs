@@ -1,4 +1,4 @@
-//! What descends: a call through a local definition, graded wherever it stands and refused where it does not descend, a type reaching partial definitions, and a split of a lambda's binder applied on the spot.
+//! What descends: a call through a local definition, graded wherever it stands and refused where it does not descend, a type reaching partial definitions, a split of a lambda's binder applied on the spot, and a descent beside arguments permuted without shrinking.
 
 use {crate::test_support::*, curios_common::fill};
 
@@ -75,6 +75,23 @@ fn a_proof_splitting_an_applied_lambdas_binder_descends_on_what_it_stands_for() 
             match n
             | 0 => True/qed()
             | k + 1 => ((x: Nat) => match x | 0 => True/qed() | j + 1 => twice(j) end)(k)
+            end;
+        /std/print("held")
+        "#;
+
+    assert_eq!(run(source), b"held");
+}
+
+/// A proof whose first argument is smaller at every call descends however the calls permute the arguments beside it: seven permuted at two calls close to a matrix for each of their 5040 permutations, past the bound of the closure, unless the entries among them, on no cycle that shrinks, are erased first. Both checkers hold it.
+#[test]
+fn a_descent_beside_arguments_permuted_without_shrinking_is_held() {
+    let source = r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+        pub let f(n: Nat, a: Nat, b: Nat, c: Nat, d: Nat, e: Nat, g: Nat, h: Nat) -> True =>
+            match n
+            | 0 => True/qed()
+            | k + 1 => let _: True = f(k, b, c, d, e, g, h, a); f(k, b, a, c, d, e, g, h)
             end;
         /std/print("held")
         "#;

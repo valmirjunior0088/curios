@@ -88,6 +88,23 @@ impl CallMatrix {
         }
     }
 
+    /// Each entry that claims something, by its row and its column and with what it claims, row by row and in column order.
+    pub fn claimed(&self) -> impl Iterator<Item = (usize, usize, Size)> + '_ {
+        self.entries.iter().enumerate().flat_map(|(row, claimed)| {
+            claimed
+                .iter()
+                .map(move |&(column, size)| (row, column, size))
+        })
+    }
+
+    /// `self` with only the entries `keep` admits, by their row and column, claiming what they claim, and every other claiming nothing.
+    pub fn retained(mut self, mut keep: impl FnMut(usize, usize) -> bool) -> CallMatrix {
+        for (row, claimed) in self.entries.iter_mut().enumerate() {
+            claimed.retain(|(column, _)| keep(row, *column));
+        }
+        self
+    }
+
     /// `self` followed by `other`, in the (join, compose) semiring: the best relation reachable through any intermediate position. Only entries both claim meet, since `Unknown` annihilates.
     pub fn compose(&self, other: &CallMatrix) -> Option<CallMatrix> {
         if self.columns != other.rows {

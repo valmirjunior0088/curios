@@ -2,7 +2,7 @@
 //!
 //! Curios keeps general recursion. What it cannot keep is general recursion in the places erasure *removes*, because a divergent type breaks type formation and a divergent proof proves anything, while a program that loops is only a program that loops. This module supplies the fact both checkers need: whether a recursive group terminates on every call path.
 //!
-//! A group is accepted by the size-change principle (Lee–Jones–Ben-Amram, in the shape Abel's `foetus` gave it for dependent types). Each recursive call contributes a **call matrix** grading every callee argument against every caller parameter as strictly smaller, equal, or unrelated. The matrices are closed transitively under composition, and the group is accepted when every **idempotent** matrix in that closure carries a strict decrease on its diagonal — an idempotent matrix describes a call path that can repeat forever, so a decrease on it is a decrease that cannot be sustained.
+//! A group is accepted by the size-change principle (Lee–Jones–Ben-Amram, in the shape Abel's `foetus` gave it for dependent types). Each recursive call contributes a **call matrix** grading every callee argument against every caller parameter as strictly smaller, equal, or unrelated. The matrices are closed transitively under composition, and the group is accepted when every **idempotent** matrix in that closure carries a strict decrease on its diagonal — an idempotent matrix describes a call path that can repeat forever, so a decrease on it is a decrease that cannot be sustained. Before they are closed, the entries no descent can pass through are erased ([`decide`]): a descending thread stays, from some call on, among argument positions that reach each other, so the erasing moves no verdict, and it keeps arguments that permute among themselves without shrinking from closing to a matrix for each permutation.
 //!
 //! Size-change rather than structural recursion because the standard library needs it. `/std/List/sort_by`'s `merge` descends on *either* of two lists depending on the arm, and `/std/Cli/check`'s `problems` and `beneath` close only across their two members, as `/std/Cli/parse`'s `command` and `chosen`, `/std/Cli`'s `variables` and `variables_of`, and `/std/Tui`'s `asked` and `all` do. A rule keyed to one designated argument rejects all of them, and a fold cannot express them either, because a fold cannot short-circuit. `problems` is reached by a type — `/std/Cli/WellFormed` is `Clear(check/problems(command, version))`, a proposition every `Cli` holds a proof of — so a structural rule would leave a declared command line's type unformed.
 //!
@@ -47,7 +47,7 @@ mod tests;
 
 use {
     crate::{Driver, relevance},
-    curios_common::recurse,
+    curios_common::{recurse, strongly_connected},
     curios_core::{
         Advance, Applications, Arity, Bound, Build, CallMatrix, Carrier, Cases, Field,
         FieldApplications, Foreign, Free, Func, FuncType, Global, InductType, Intrinsic, Many,
@@ -56,7 +56,7 @@ use {
     },
     curios_num::Natural,
     std::{
-        collections::{BTreeSet, HashMap, hash_map},
+        collections::{BTreeMap, BTreeSet, HashMap, hash_map},
         slice,
     },
 };
@@ -318,7 +318,7 @@ fn field_application(steps: &[Segment]) -> Option<(Vec<usize>, Vec<Term>)> {
 /// The closure and the verdict are shared by every walk that finds a group's calls, whichever walk met them.
 pub fn decide(calls: Vec<Call>) -> Totality {
     curios_tracing::profile!("decide");
-    match close(calls) {
+    match close(descending(calls)) {
         // A call from a part to itself whose matrix is not square was graded over other than the part's parameters, so it claims nothing, as a closure that cannot compose it does.
         Some(closed) => match closed.iter().all(|call| {
             call.caller != call.callee
@@ -331,6 +331,54 @@ pub fn decide(calls: Vec<Call>) -> Totality {
         // The closure outgrew its bound; claim nothing.
         None => Totality::Unfounded,
     }
+}
+
+/// `calls` with each entry kept only where a descent can pass through it: where the caller's parameter it grades against and the callee's argument it grades lie in one strongly connected component of the graph whose nodes are each part's parameters and whose edges are the entries the calls claim ([`strongly_connected()`]), and that component holds an entry that is `Less`. Every other entry claims nothing.
+///
+/// **No verdict within the bound moves.** A group descends where every infinite run of its calls carries a thread through their entries that descends infinitely often (Lee, Jones and Ben-Amram), and such a thread is a walk in this graph: from some call on it stays in the one component it ends in, whose entries hold its decreases. Every entry it takes from there on is kept, so the calls kept carry a descending thread wherever the calls given did; and an entry erased claims nothing, so it can make a group refused, never accepted. What it spares is the closure's size: calls that permute arguments no call shrinks close to a matrix for each permutation, and erased they close to none.
+fn descending(calls: Vec<Call>) -> Vec<Call> {
+    let entries = |call: &Call| {
+        let (caller, callee) = (call.caller, call.callee);
+        call.matrix
+            .claimed()
+            .map(move |(row, column, size)| ((caller, row), (callee, column), size))
+            .collect::<Vec<_>>()
+    };
+    let mut successors = BTreeMap::<(usize, usize), Vec<(usize, usize)>>::new();
+    for call in &calls {
+        for (from, to, _) in entries(call) {
+            successors.entry(from).or_default().push(to);
+        }
+    }
+    let components = strongly_connected(successors.keys().copied(), |position| {
+        successors.get(&position).into_iter().flatten().copied()
+    });
+    let mut component = BTreeMap::new();
+    for (id, positions) in components.iter().enumerate() {
+        for &position in positions {
+            component.insert(position, id);
+        }
+    }
+    let descends = calls
+        .iter()
+        .flat_map(entries)
+        .filter(|(from, to, size)| *size == Size::Less && component[from] == component[to])
+        .map(|(from, _, _)| component[&from])
+        .collect::<BTreeSet<_>>();
+
+    calls
+        .into_iter()
+        .map(|call| {
+            let (caller, callee) = (call.caller, call.callee);
+            Call {
+                matrix: call.matrix.retained(|row, column| {
+                    let within = component[&(caller, row)];
+                    within == component[&(callee, column)] && descends.contains(&within)
+                }),
+                ..call
+            }
+        })
+        .collect()
 }
 
 /// One member body's traversal: it finds the recursive calls, and has [`grade()`] grade each under the context its arms built.
