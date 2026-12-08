@@ -41,7 +41,7 @@ use {
         InductType, Instance, Intrinsic, Layer, Let, Match, Metavar, Obtains, Operand, Polarity,
         Probe, Proj, Quality, Rec, RecGroup, ReduceError, Reducer, Sort, Struct, StructDecl,
         StructType, Subterm, Telescope, Term, Tuple, TupleType, UniverseConstraintOrigin,
-        UniverseParam, Universes, Var, Variant, Visit, accelerable, eta_head,
+        UniverseParam, Universes, Var, Variance, Variant, Visit, accelerable, eta_head,
         instantiate_universes, probe_spellings, project_literal, reduce_closed, reduce_intrinsic,
         switch_arm, universe_params, weak_head_value,
     },
@@ -172,6 +172,11 @@ impl Driver for Context<'_> {
         })
     }
 
+    /// [`Driver::force`]: the elaborator grades only by walks minting every binder they grade (`group_totality`), an item's, a member's turn and conversion's unfolding gate, so no equation in force names one.
+    fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
+        Driver::force(self, term)
+    }
+
     fn assumption(&self, name: &Free) -> Option<&Term> {
         Context::assumption(self, name)
     }
@@ -256,6 +261,17 @@ impl Driver for Context<'_> {
 
     fn keep_held(&mut self, group: RecGroup, held: Option<HeldHeads>) {
         Context::keep_held(self, group, held);
+    }
+
+    /// The vector the entry of `name` carries.
+    fn variance(&self, name: &Global, index: usize) -> Variance {
+        self.induct_decl(name)
+            .map(|declaration| declaration.variance(index))
+            .or_else(|| {
+                self.struct_decl(name)
+                    .map(|declaration| declaration.variance(index))
+            })
+            .unwrap_or(Variance::Invariant)
     }
 }
 

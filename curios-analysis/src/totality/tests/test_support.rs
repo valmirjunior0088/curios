@@ -4,7 +4,7 @@ use {
     crate::{HeldHeads, totality::*},
     curios_core::{
         Applications, CallMatrix, Free, Global, InductDecl, Obtains, Polarity, RecGroup, Size,
-        StructDecl, Term,
+        StructDecl, Term, Variance,
     },
     std::cell::Cell,
 };
@@ -25,6 +25,10 @@ impl Driver for Unreducing {
     type Error = std::convert::Infallible;
 
     fn force(&mut self, term: &Term) -> Result<Term, Self::Error> {
+        Ok(term.clone())
+    }
+
+    fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
         Ok(term.clone())
     }
 
@@ -56,6 +60,10 @@ impl Driver for Unreducing {
 
     fn struct_decl(&self, _: &Global) -> Option<&StructDecl> {
         None
+    }
+
+    fn variance(&self, _: &Global, _: usize) -> Variance {
+        Variance::Invariant
     }
 
     fn polarity(&self, _: &Global, _: usize) -> Polarity {

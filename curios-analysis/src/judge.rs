@@ -60,10 +60,8 @@ pub trait Driver {
     /// **Plain reduction: it asks its checker's conversion nothing.** Where a judgment reduces, a stuck fold's atoms and a missed case equation are put to the checker's own conversion; here they are not. Nothing this trait answers is a judgment, and that has to stay true of a reduct: totality reads terms through this method, and conversion's proof irrelevance is sound because a program is accepted only once totality has passed, an argument that holds only while totality's own reading rests on no verdict of conversion's.
     fn force(&mut self, term: &Term) -> Result<Term, Self::Error>;
 
-    /// [`Driver::force`] for the size order, which reads a term as a graded call reads it: a variable an arm's index inversion solved stands as written, since the order reads nothing an inversion concluded ([`refined_by_arm`](crate::refined_by_arm)). A checker whose `force` reads no solution answers it as `force` does.
-    fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
-        self.force(term)
-    }
+    /// [`Driver::force`] for the size order, which reads a term as a graded call reads it: a variable an arm's index inversion solved stands as written, since the order reads nothing an inversion concluded ([`refined_by_arm`](crate::refined_by_arm)). A driver that grades only by a walk minting every binder it grades answers it as `force` does, since no equation in force names such a binder.
+    fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error>;
 
     /// The type `name` was assumed at, or `None` for a name not in scope.
     fn assumption(&self, name: &Free) -> Option<&Term>;
@@ -118,16 +116,8 @@ pub trait Driver {
 
     /// How two instances of the family `name` compare in its `index`th universe parameter, as this checker holds it: [`Variance::Invariant`], never irrelevant, where it holds no vector for the name or the vector ends before `index`.
     ///
-    /// Asked of the checker for the reason [`Driver::polarity`] is. The elaborator's vector is the one its entry carries, which is what this answers unless a checker says otherwise; the certifier's is the one its own walk filed.
-    fn variance(&self, name: &Global, index: usize) -> Variance {
-        self.induct_decl(name)
-            .map(|declaration| declaration.variance(index))
-            .or_else(|| {
-                self.struct_decl(name)
-                    .map(|declaration| declaration.variance(index))
-            })
-            .unwrap_or(Variance::Invariant)
-    }
+    /// Asked of the checker for the reason [`Driver::polarity`] is. The elaborator's vector is the one its entry carries; the certifier's is the one its own walk filed.
+    fn variance(&self, name: &Global, index: usize) -> Variance;
 }
 
 /// [`Driver`], plus the one judgment a shared analysis is allowed to borrow.

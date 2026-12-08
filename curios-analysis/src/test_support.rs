@@ -15,6 +15,7 @@ use {
     },
     curios_core::{
         Applications, Free, Global, InductDecl, Obtains, Polarity, RecGroup, StructDecl, Term,
+        Variance,
     },
     std::{collections::BTreeMap, convert::Infallible},
 };
@@ -225,6 +226,10 @@ impl Driver for Scope {
         Ok(term.clone())
     }
 
+    fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
+        Ok(term.clone())
+    }
+
     fn assumption(&self, _: &Free) -> Option<&Term> {
         None
     }
@@ -282,4 +287,14 @@ impl Driver for Scope {
     }
 
     fn keep_held(&mut self, _: RecGroup, _: Option<HeldHeads>) {}
+
+    fn variance(&self, name: &Global, index: usize) -> Variance {
+        self.induct_decl(name)
+            .map(|declaration| declaration.variance(index))
+            .or_else(|| {
+                self.struct_decl(name)
+                    .map(|declaration| declaration.variance(index))
+            })
+            .unwrap_or(Variance::Invariant)
+    }
 }

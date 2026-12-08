@@ -625,6 +625,11 @@ impl Driver for ByValue<'_, '_> {
         })?)
     }
 
+    /// Plain reduction, as [`ByValue::force`] reduces: a reading grades only where conversion asks whether a group is read by its unfolding (`held_pairs`), by a walk minting every binder it grades, so no equation in force names one.
+    fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
+        Driver::force(self, term)
+    }
+
     fn assumption(&self, name: &Free) -> Option<&Term> {
         Driver::assumption(&**self, name)
     }
