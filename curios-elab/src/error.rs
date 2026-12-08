@@ -6,7 +6,7 @@ mod tests;
 
 use {
     super::{Answer, Context, Divergence, HeldFrames, Pending, Refusal, normalize, written},
-    curios_analysis::{DeclaredPart, Erased, FromNoValue},
+    curios_analysis::{DeclaredPart, Erased, FromNoValue, Undescended},
     curios_common::{
         Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, SyntaxRegistry, variants,
     },
@@ -821,6 +821,8 @@ pub enum Error {
     /// A conversion stuck on a read through a member of a recursive group whose turn found it not known to terminate, which stands for nothing there, so its two sides could not agree: what disagrees is that member's recursion, not the program's terms (`Turns`). Reported at the read, with the member's declaration as a note.
     MemberNotKnownToTerminate {
         member: CycleMember,
+        /// Why the member's turn withheld it, where the report found why.
+        undescended: Option<Box<Undescended>>,
         inferred: Box<Reported>,
         expected: Box<Reported>,
         /// Whether the two are terms a type states at one position, as a [`Error::TypeMismatch`]'s are.
@@ -1654,12 +1656,14 @@ impl Error {
     /// A read through `member`, which its turn found not known to terminate, where a conversion of `inferred` and `expected` stuck on it: two terms a type states at one position where `terms`, as [`Error::terms_differ`]'s are.
     pub fn member_not_known_to_terminate<U: Into<Term>, V: Into<Term>>(
         member: CycleMember,
+        undescended: Option<Undescended>,
         inferred: U,
         expected: V,
         terms: bool,
     ) -> Self {
         Self::MemberNotKnownToTerminate {
             member,
+            undescended: undescended.map(Box::new),
             inferred: Box::new(Reported::from(inferred)),
             expected: Box::new(Reported::from(expected)),
             terms,
@@ -2923,12 +2927,22 @@ impl Error {
             )
             .into_iter()
             .collect(),
-            Self::MemberNotKnownToTerminate { member, .. } => note(
+            Self::MemberNotKnownToTerminate {
+                member,
+                undescended,
+                ..
+            } => note(
                 Anchors::label(anchors, member.name()),
                 "its recursion is here; a member is read through once every call among the members descends"
                     .to_string(),
             )
             .into_iter()
+            .chain(
+                undescended
+                    .iter()
+                    .flat_map(|undescended| undescended_notes(undescended))
+                    .filter_map(|(at, message)| note(written(&at), message)),
+            )
             .collect(),
             Self::DuplicateWitness { standing, .. } => note(
                 Anchors::label(anchors, standing),

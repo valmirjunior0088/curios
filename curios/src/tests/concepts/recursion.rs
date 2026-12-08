@@ -338,8 +338,9 @@ fn a_read_through_a_member_not_known_to_terminate_is_refused_naming_the_member()
             && report.contains(
                 "the witness of `Law(Forest)` is read here, and its recursion is not known to descend, so it stands for nothing"
             )
-            && report.contains("its recursion is here"),
-        "expected the read named by its member and that member's recursion:\n{report}"
+            && report.contains("its recursion is here")
+            && report.contains("├─ this call hands `f` at most `f`; "),
+        "expected the read named by its member and that member's circuit:\n{report}"
     );
 }
 
@@ -447,8 +448,9 @@ fn a_lone_witness_not_known_to_terminate_reads_nothing_through_its_entry() {
     let report = error(source);
     assert!(
         report.contains("read through a member not known to terminate")
-            && report.contains("the witness of `Law(Tree)` is read here"),
-        "expected the read named by the witness:\n{report}"
+            && report.contains("the witness of `Law(Tree)` is read here")
+            && report.contains("├─ this call hands `t` at most `t`; "),
+        "expected the read named by the witness and its circuit:\n{report}"
     );
 }
 

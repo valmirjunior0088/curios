@@ -71,10 +71,30 @@ impl<'s> Context<'s> {
         elaborate: impl FnOnce(&mut Self) -> R,
     ) -> R {
         let enclosing = std::mem::replace(&mut self.underway.group, members);
+        let withheld = std::mem::take(&mut self.underway.withheld_turns);
         let result = elaborate(self);
         self.underway.group = enclosing;
+        self.underway.withheld_turns = withheld;
 
         result
+    }
+
+    /// Record that the turn of the member the group being elaborated names by `local` withheld it, over `group`, the member standing at `through` in it. A member of a local group, which is none of this group's members, records nothing: no read reports through one.
+    pub(crate) fn withhold_turn(&mut self, local: Free, group: &RecGroup, through: Option<usize>) {
+        if self.underway.group.iter().any(|(_, named)| *named == local) {
+            self.underway
+                .withheld_turns
+                .push((local, group.clone(), through));
+        }
+    }
+
+    /// The group the turn of the member named by `local` withheld it over, with where the member stands in it ([`Context::withhold_turn`]).
+    pub(crate) fn withheld_turn(&self, local: &Free) -> Option<(&RecGroup, Option<usize>)> {
+        self.underway
+            .withheld_turns
+            .iter()
+            .find(|(named, ..)| named == local)
+            .map(|(_, group, through)| (group, *through))
     }
 
     /// The local the group being elaborated names `name` by, where `name` is one of its members.

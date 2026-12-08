@@ -12,14 +12,14 @@ mod tests;
 use {
     super::{
         Beside, Context, CycleMember, DeadArm, Error, Folded, HeldFrames, Rejected, callee,
-        decided_sort_of, is_monad, monad_shape, normalize, numeral_default, quality_of,
-        reduce_forced, refold_recs, settle_qualities, stuck_on_metavar, watched,
+        circuit_through, decided_sort_of, is_monad, monad_shape, normalize, numeral_default,
+        quality_of, reduce_forced, refold_recs, settle_qualities, stuck_on_metavar, watched,
         zonk_solved_term_metas,
     },
     curios_analysis::blocker,
     curios_core::{
         Apply, ArgumentSite, Bound, Build, Free, Global, Intrinsic, Metavar, MetavarOrigin,
-        Quality, Sort, Subterm, Term, Totality, Traverse, Visit,
+        Quality, RecGroup, Sort, Subterm, Term, Totality, Traverse, Visit,
     },
     curios_surface::{Lowered, Method, Node, Transient},
     std::{
@@ -130,8 +130,15 @@ pub fn terms_differ(
     )
 }
 
-/// The members of the group being elaborated that their turns withhold, each by the local it is read through and as a report names it. Read where a refusal is raised, since its report is built past the group.
-fn withheld_members(context: &Context) -> Vec<(Free, CycleMember)> {
+/// A member of the group being elaborated that its turn withheld: the local it is read through, the member as a report names it, and the group its turn closed over with where it stands in it.
+struct Withheld {
+    local: Free,
+    member: CycleMember,
+    turn: Option<(RecGroup, Option<usize>)>,
+}
+
+/// The members of the group being elaborated that their turns withhold ([`Withheld`]). Read where a refusal is raised, since its report is built past the group.
+fn withheld_members(context: &Context) -> Vec<Withheld> {
     context
         .group_members()
         .iter()
@@ -152,22 +159,28 @@ fn withheld_members(context: &Context) -> Vec<(Free, CycleMember)> {
                 },
                 _ => CycleMember::Named(*name),
             };
-            (*local, member)
+            Withheld {
+                local: *local,
+                member,
+                turn: context
+                    .withheld_turn(local)
+                    .map(|(group, through)| (group.clone(), through)),
+            }
         })
         .collect()
 }
 
-/// A read through one of `withheld`, members their turns found not known to terminate, where a side the conversion compared is stuck on it once reduced: the member stands for nothing there, so what disagrees is its recursion and not the program's terms ([`Error::MemberNotKnownToTerminate`]). `None` where no side is.
+/// A read through one of `withheld`, members their turns found not known to terminate, where a side the conversion compared is stuck on it once reduced: the member stands for nothing there, so what disagrees is its recursion and not the program's terms ([`Error::MemberNotKnownToTerminate`]), named by the circuit its turn found. `None` where no side is.
 fn read_through_withheld(
     reporting: &mut Reporting,
-    withheld: &[(Free, CycleMember)],
+    withheld: &[Withheld],
     sides: [&Term; 2],
     terms: bool,
 ) -> Option<Error> {
     if withheld.is_empty() {
         return None;
     }
-    let member = sides.into_iter().find_map(|side| {
+    let read = sides.into_iter().find_map(|side| {
         let reduced = reduce_forced(reporting, side.clone()).ok()?;
         // A member's local reduces to its slot where its definition stands, and a held side spells the slot by the local where it does not.
         let local = match &**blocker(&reduced)? {
@@ -175,15 +188,19 @@ fn read_through_withheld(
             Subterm::Metavar(slot) => *reporting.rec_slot_name(slot.id)?,
             _ => return None,
         };
-        withheld
-            .iter()
-            .find(|(named, _)| *named == local)
-            .map(|(_, member)| member.clone())
+        withheld.iter().find(|withheld| withheld.local == local)
     })?;
+    let undescended = read.turn.as_ref().and_then(|(group, through)| {
+        reporting.reporting(|context| circuit_through(context, group, *through))
+    });
     let [found, expected] = sides.map(|side| resolved_for_display(reporting, side));
 
     Some(Error::member_not_known_to_terminate(
-        member, found, expected, terms,
+        read.member.clone(),
+        undescended,
+        found,
+        expected,
+        terms,
     ))
 }
 

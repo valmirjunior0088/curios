@@ -17,8 +17,8 @@ use {
         zonk_solved_term_metas,
     },
     curios_analysis::{
-        Erased, LocalHead, blocker, group_totality, known_to_terminate, local_heads, local_root,
-        obtained_from_no_value, reached_as_reduced, undescended, yields_a_sort_where,
+        Erased, LocalHead, Undescended, blocker, group_totality, known_to_terminate, local_heads,
+        local_root, obtained_from_no_value, reached_as_reduced, undescended, yields_a_sort_where,
     },
     curios_core::{
         Bound, Definition, Definitions, Enter, Entrypoint, Extent, Free, Global, Item, MetavarId,
@@ -144,11 +144,19 @@ fn divergence_written(context: &mut Context, term: &Term) -> Option<Divergence> 
     let Some(group) = undescending_group(context, term) else {
         return host_call(term);
     };
-    undescended(context, &group, &[None])
+    circuit_through(context, &group, None).map(Divergence::Undescended)
+}
+
+/// Why `group`, which does not descend, does not, through the member `through` names where it names one ([`undescended`]): `None` where the budget is spent first.
+pub fn circuit_through(
+    context: &mut Context,
+    group: &RecGroup,
+    through: Option<usize>,
+) -> Option<Undescended> {
+    undescended(context, group, &[through])
         .ok()
         .flatten()
         .and_then(|mut circuits| circuits.pop())
-        .map(Divergence::Undescended)
 }
 
 /// The first group `term` writes, outermost first and each node of its graph visited once, that does not descend, as [`on_its_own`] finds it; `None` where none is found, or the budget is spent first.
@@ -819,13 +827,16 @@ impl Turns {
         site: &dyn Fn(&[usize]) -> ErasedSite,
     ) -> Result<(), Error> {
         self.bodies[index] = Some(zonk_solved_term_metas(context, body));
-        if self.known_at_turn(context, &self.bodies, &self.known, index)? {
+        let entering = self.entering(&self.bodies, &self.known, index);
+        if known_to_terminate(context, entering.clone())? {
             self.known[index] = true;
             context.unfold_rec_slot(self.slots[index]);
             return Ok(());
         }
+        let (group, through) = self.turn(entering, index);
+        context.withhold_turn(self.names[index], &group, through);
 
-        self.refuse_where_owed(context, &|_| false, site)
+        self.refuse_where_owed(context, &|_| false, site, (group, through))
     }
 
     /// Once every turn is taken and what the bodies parked is retried, answering which members are known to terminate. Every turn is taken again over the bodies as they stand now: a solution found since a member's turn may have given its body a call, so the members withheld are the ones the certifier withholds over the terms this group closes to. With one withheld, the group owes descent where a member's type yields a sort, or waits on a member withheld, which may be a sort once that member's value is and never will be read.
@@ -843,16 +854,21 @@ impl Turns {
             })
             .collect::<Vec<_>>();
         let mut known = vec![false; self.names.len()];
+        let mut first_withheld = None;
         for index in 0..self.names.len() {
-            known[index] = self.known_at_turn(context, &bodies, &known, index)?;
+            let entering = self.entering(&bodies, &known, index);
+            known[index] = known_to_terminate(context, entering.clone())?;
+            if !known[index] && first_withheld.is_none() {
+                first_withheld = Some(self.turn(entering, index));
+            }
         }
+        let Some(turn) = first_withheld else {
+            return Ok(known);
+        };
         let withheld = (0..self.names.len())
             .filter(|member| !known[*member])
             .map(|member| (self.names[member], self.slots[member]))
             .collect::<Vec<_>>();
-        if withheld.is_empty() {
-            return Ok(known);
-        }
 
         let names_withheld = |reduced: Option<&Term>| {
             reduced.is_none_or(|reduced| {
@@ -864,36 +880,43 @@ impl Turns {
                 })
             })
         };
-        self.refuse_where_owed(context, &names_withheld, site)?;
+        self.refuse_where_owed(context, &names_withheld, site, turn)?;
 
         Ok(known)
     }
 
-    /// Whether member `index` is known to terminate at its turn, over `bodies` with `known` the members known before it.
-    fn known_at_turn(
+    /// The members entering member `index`'s turn over `bodies`, `known` the members known before it, each its name, its signature and its body: what [`known_to_terminate`] asks of the turn.
+    fn entering(
         &self,
-        context: &mut Context,
         bodies: &[Option<Term>],
         known: &[bool],
         index: usize,
-    ) -> Result<bool, Error> {
-        let entering = (0..self.names.len())
+    ) -> Vec<(Free, Term, Term)> {
+        (0..self.names.len())
             .filter(|member| known[*member] || *member == index)
             .filter_map(|member| {
                 let body = bodies[member].clone()?;
                 Some((self.names[member], self.types[member].clone(), body))
             })
-            .collect();
-
-        known_to_terminate(context, entering)
+            .collect()
     }
 
-    /// Refuse the group where a member's type yields a sort, `undetermined` saying of a codomain that settles nothing whether it may yet be one.
+    /// The group member `index`'s turn closes over `entering`, with where `index` stands in it: what a refusal of the turn names the circuit of.
+    fn turn(&self, entering: Vec<(Free, Term, Term)>, index: usize) -> (RecGroup, Option<usize>) {
+        let through = entering
+            .iter()
+            .position(|(name, ..)| *name == self.names[index]);
+
+        (RecGroup::closing(entering), through)
+    }
+
+    /// Refuse the group where a member's type yields a sort, `undetermined` saying of a codomain that settles nothing whether it may yet be one, naming the circuit of `turn`, the group of the turn that withheld a member with where that member stands in it, where its report is built.
     fn refuse_where_owed(
         &self,
         context: &mut Context,
         undetermined: &dyn Fn(Option<&Term>) -> bool,
         site: &dyn Fn(&[usize]) -> ErasedSite,
+        (group, through): (RecGroup, Option<usize>),
     ) -> Result<(), Error> {
         let mut extractable = Vec::new();
         for (index, type_) in self.types.iter().enumerate() {
@@ -901,15 +924,25 @@ impl Turns {
                 extractable.push(index);
             }
         }
-
-        match extractable.is_empty() {
-            true => Ok(()),
-            false => Err(Error::PartialInErasedPosition {
-                erased: Erased::Type,
-                site: site(&extractable),
-                followed: Box::default(),
-            }),
+        if extractable.is_empty() {
+            return Ok(());
         }
+
+        let site = site(&extractable);
+        Err(pending(context, [], move |reporting, []| {
+            let divergence = reporting
+                .reporting(|context| circuit_through(context, &group, through))
+                .map(Divergence::Undescended);
+            Error::PartialInErasedPosition {
+                erased: Erased::Type,
+                site,
+                followed: Box::new(Followed {
+                    offender: None,
+                    hops: Vec::new(),
+                    divergence,
+                }),
+            }
+        }))
     }
 }
 

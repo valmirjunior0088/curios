@@ -272,3 +272,43 @@ fn a_loop_of_the_standard_library_is_named_in_its_text() {
     assert!(report.contains("├─ `bind` calls `bind` here, "), "{report}");
     assert!(report.contains("; /std/Test.crs:"), "{report}");
 }
+
+/// A group refused at its turns, where a member's type yields a sort, names the circuit of the turn that withheld a member, through that member: `Tower` alone, and the local pair at `Down`'s turn, `Up` known before it.
+#[test]
+fn a_group_owing_descent_names_the_circuit_its_turn_withheld() {
+    let tower = error(
+        r#"
+        use /std/{Nat}
+        pub let Tower(n: Nat) -> Type => Tower(n);
+        /std/print("unreachable")
+        "#,
+    );
+    assert!(
+        tower.contains(
+            "around the calls below no argument comes back smaller: `n` comes back at most `n`"
+        ),
+        "{tower}"
+    );
+    assert!(
+        tower.contains("├─ `Tower` calls `Tower` here, `n` at most `n`; "),
+        "{tower}"
+    );
+
+    let pair = error(
+        r#"
+        use /std/{Nat}
+        pub let outer(n: Nat) -> Nat =>
+            let Up(k: Nat) -> Type => Down(k)
+            and Down(k: Nat) -> Type => Up(k + 1);
+            n;
+        /std/print("unreachable")
+        "#,
+    );
+    let (_, after) = pair
+        .split_once("├─ `Down` calls `Up` here, `k` of no known size; ")
+        .unwrap_or_else(|| panic!("no note at `Down`'s call: {pair}"));
+    assert!(
+        after.contains("├─ `Up` calls `Down` here, `k` at most `k`; "),
+        "{pair}"
+    );
+}

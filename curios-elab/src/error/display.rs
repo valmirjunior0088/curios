@@ -497,19 +497,26 @@ fn reached(declaration: &Global, spelling: &Rc<Spelling>) -> String {
 /// What a refusal of a position says of what may not return, the places it names standing in its notes ([`followed_notes`]).
 fn divergence_stated(f: &mut Said, divergence: &Divergence, spelling: &Rc<Spelling>) {
     match divergence {
-        Divergence::Undescended(Undescended::Circuit(circuit)) => {
-            f.stating(round_said(circuit));
+        Divergence::Undescended(undescended) => undescended_stated(f, undescended),
+        Divergence::Host { declared, .. } => {
+            f.stating(format_args!(
+                "{} is a host function, and does not return",
+                reached(declared, spelling)
+            ));
         }
-        Divergence::Undescended(Undescended::Outgrown) => {
+    }
+}
+
+/// What a refusal says of a recursion that does not descend, the calls it names standing in its notes ([`undescended_notes`]).
+fn undescended_stated(f: &mut Said, undescended: &Undescended) {
+    match undescended {
+        Undescended::Circuit(circuit) => f.stating(round_said(circuit)),
+        Undescended::Outgrown => {
             f.stating("its calls compose to more call paths than the check follows");
         }
-        Divergence::Undescended(Undescended::Ungraded(_)) => {
+        Undescended::Ungraded(_) => {
             f.stating("the check could not read what the calls below hand on");
         }
-        Divergence::Host { declared, .. } => f.stating(format_args!(
-            "{} is a host function, and does not return",
-            reached(declared, spelling)
-        )),
     }
 }
 
@@ -522,7 +529,7 @@ fn round_said(circuit: &Circuit) -> String {
         .unwrap_or_default();
     let back = (0..circuit.round.columns())
         .map(|column| {
-            let graded = graded(&circuit.round, column, params);
+            let graded = graded_against(&circuit.round, column, params);
             match column {
                 0 => format!("{} comes back {graded}", param(params, column)),
                 _ => format!("{} {graded}", param(params, column)),
@@ -561,44 +568,63 @@ pub fn followed_notes(
         })
         .collect::<Vec<_>>();
     match &followed.divergence {
-        Some(Divergence::Undescended(
-            Undescended::Circuit(Circuit { calls, .. }) | Undescended::Ungraded(calls),
-        )) => notes.extend(calls.iter().map(|call| (call.at, call_said(call)))),
+        Some(Divergence::Undescended(undescended)) => notes.extend(undescended_notes(undescended)),
         Some(Divergence::Host { declared, at }) => notes.push((
             *at,
             format!("{} is called here", reached(declared, spelling)),
         )),
-        Some(Divergence::Undescended(Undescended::Outgrown)) | None => {}
+        None => {}
     }
     notes
 }
 
-/// What a call of a circuit hands each parameter of its callee, as its matrix grades it, or that the check could not read it where the matrix is graded over other than the parts' parameters.
-fn call_said(call: &CircuitCall) -> String {
-    let called = format!("{} calls {} here", part(&call.caller), part(&call.callee));
-    if call.matrix.rows() != call.caller.params.len()
-        || call.matrix.columns() != call.callee.params.len()
-    {
-        return format!("{called}; the check could not read what it hands");
+/// Each call of a recursion that does not descend a refusal names, at its place, with what it hands on, in the order the circuit goes round: none where the closure outgrew its bound.
+pub fn undescended_notes(undescended: &Undescended) -> Vec<(Option<Extent>, String)> {
+    match undescended {
+        Undescended::Circuit(Circuit { calls, .. }) | Undescended::Ungraded(calls) => calls
+            .iter()
+            .map(|call| (call.at, call_said(call)))
+            .collect(),
+        Undescended::Outgrown => Vec::new(),
     }
-    let handed = (0..call.matrix.columns())
-        .map(|column| {
-            format!(
-                "{} {}",
-                param(&call.callee.params, column),
-                graded(&call.matrix, column, &call.caller.params)
-            )
-        })
-        .collect::<Vec<_>>();
-    match handed.split_last() {
-        None => called,
-        Some((last, [])) => format!("{called}, {last}"),
-        Some((last, rest)) => format!("{called}, {} and {last}", rest.join(", ")),
+}
+
+/// What a call of a circuit hands each parameter of its callee, as its matrix grades it, or that the check could not read it where the matrix is graded over other than the parts' parameters: named by its caller and its callee where both are members a name was written for, at their leading lambdas, and as the call its note stands at otherwise, which is what the reader wrote.
+fn call_said(call: &CircuitCall) -> String {
+    let graded = call.matrix.rows() == call.caller.params.len()
+        && call.matrix.columns() == call.callee.params.len();
+    let handed = graded.then(|| {
+        let handed = (0..call.matrix.columns())
+            .map(|column| {
+                format!(
+                    "{} {}",
+                    param(&call.callee.params, column),
+                    graded_against(&call.matrix, column, &call.caller.params)
+                )
+            })
+            .collect::<Vec<_>>();
+        match handed.split_last() {
+            None => None,
+            Some((last, [])) => Some(last.clone()),
+            Some((last, rest)) => Some(format!("{} and {last}", rest.join(", "))),
+        }
+    });
+    match (named(&call.caller), named(&call.callee), handed) {
+        (Some(caller), Some(callee), Some(Some(handed))) => {
+            format!("`{caller}` calls `{callee}` here, {handed}")
+        }
+        (Some(caller), Some(callee), Some(None)) => format!("`{caller}` calls `{callee}` here"),
+        (Some(caller), Some(callee), None) => {
+            format!("`{caller}` calls `{callee}` here; the check could not read what it hands")
+        }
+        (_, _, Some(Some(handed))) => format!("this call hands {handed}"),
+        (_, _, Some(None)) => "this call hands no argument".to_string(),
+        (_, _, None) => "the check could not read what this call hands".to_string(),
     }
 }
 
 /// What `matrix` hands its callee's parameter `column`, against the parameters `params` it is graded over: smaller than one, at most one, or of no known size, the strongest it claims and the first parameter among those it claims as much of.
-fn graded(matrix: &CallMatrix, column: usize, params: &[Option<String>]) -> String {
+fn graded_against(matrix: &CallMatrix, column: usize, params: &[Option<String>]) -> String {
     let strongest = matrix.claimed().filter(|(_, at, _)| *at == column).fold(
         None,
         |strongest, (row, _, size)| match strongest {
@@ -621,21 +647,11 @@ fn param(params: &[Option<String>], index: usize) -> String {
     }
 }
 
-/// A part a circuit names: its member, and the field of the member's record it is where it is one.
-fn part(part: &CircuitPart) -> String {
-    let member = match &part.member {
-        Some(member) => format!("`{member}`"),
-        None => "a member".to_string(),
-    };
+/// The name a part of a circuit is written under: its member's, where the part is the member at its leading lambdas and a name was written for it.
+fn named(part: &CircuitPart) -> Option<&str> {
     match part.path.as_slice() {
-        [] => member,
-        path => format!(
-            "field {} of {member}",
-            path.iter()
-                .map(usize::to_string)
-                .collect::<Vec<_>>()
-                .join(".")
-        ),
+        [] => part.member.as_deref(),
+        _ => None,
     }
 }
 
@@ -947,6 +963,7 @@ impl Displayed<'_> {
             }
             Error::MemberNotKnownToTerminate {
                 member,
+                undescended,
                 inferred,
                 expected,
                 terms,
@@ -956,6 +973,9 @@ impl Displayed<'_> {
                     "{} is read here, and its recursion is not known to descend, so it stands for nothing",
                     member.spelled(spelling)
                 ));
+                if let Some(undescended) = undescended {
+                    undescended_stated(f, undescended);
+                }
                 let side = match terms {
                     true => "written",
                     false => "inferred",
