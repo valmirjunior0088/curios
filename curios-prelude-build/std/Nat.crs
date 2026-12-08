@@ -80,7 +80,7 @@ use /std/{Str, Option, Char, Bool, Show, Spell, Hash, Eq}
 use /std/ops/{Eql, Add, Sub, Mul, Div, Rem}
 use /std/Bool/{True, Holds}
 
---- That `n` is not zero, decided — what `/` and `%` on `Nat` ask of a divisor. It is `Holds(0 < n)`: a natural is not zero exactly where zero is below it, which conversion decides.
+--- That `n` is not zero, decided — what `/` and `%` on `Nat` ask of a divisor, as `Int`'s do of theirs.
 pub let NonZero(n: Nat) -> Prop =>
     Holds(n != 0);
 

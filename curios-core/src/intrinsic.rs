@@ -151,7 +151,7 @@ pub enum Intrinsic<T = Term> {
     NatSub(T, T),
     NatMul(T, T),
     NatLt(T, T),
-    /// `non_zero` proves `0 < divisor`. Carried as a field rather than left to `/sys`'s declaration so the obligation survives into Core, where the certifier re-checks it; [`Intrinsic::signature`] states the proposition it must inhabit.
+    /// `non_zero` proves `divisor != 0`. Carried as a field rather than left to `/sys`'s declaration so the obligation survives into Core, where the certifier re-checks it; [`Intrinsic::signature`] states the proposition it must inhabit.
     NatDiv {
         dividend: T,
         divisor: T,
@@ -191,7 +191,7 @@ pub enum Intrinsic<T = Term> {
     IntAdd(T, T),
     IntSub(T, T),
     IntMul(T, T),
-    /// The `Int` twin of [`Intrinsic::NatDiv`]'s bound, stated as `divisor != 0` — a negative divisor is fine, so `0 <` will not serve.
+    /// `non_zero` proves `divisor != 0`, carried for the reason [`Intrinsic::NatDiv`]'s bound is.
     IntDiv {
         dividend: T,
         divisor: T,

@@ -43,7 +43,7 @@ pub use Byte/{let Byte}
 
 --- Natural numbers, unbounded: a machine word while a value is small, and a run of limbs once it outgrows one.
 ---
---- Subtraction truncates at zero. Division and remainder require `Nat/NonZero(b)`, which is `Holds(0 < b)`. `Nat/lt` and `Nat/le` hold the order lemmas bounds are proved with.
+--- Subtraction truncates at zero. Division and remainder require `Nat/NonZero(b)`, which is `Holds(b != 0)`. `Nat/lt` and `Nat/le` hold the order lemmas bounds are proved with.
 pub mod Nat
 pub use Nat/{let Nat}
 

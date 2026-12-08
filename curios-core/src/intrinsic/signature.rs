@@ -229,14 +229,14 @@ impl Intrinsic {
                 flt_type(),
             ),
 
-            // The guarded divisions. A natural is nonzero exactly when zero is below it, so the row asks `0 < divisor`, and `/std/Nat/NonZero`, which states `divisor != 0`, is that proposition to conversion.
+            // The guarded divisions ask `divisor != 0` at both carriers, the proposition `/std`'s `NonZero` states and `Div` and `Rem` ask through it, so the row and the concept spell one bound.
             Self::NatDiv { divisor, .. } | Self::NatRem { divisor, .. } => sig(
                 vec![
                     Operand::At(nat_type()),
                     Operand::At(nat_type()),
-                    Operand::At(holds(Self::NatLt(
-                        Term::intrinsic(Self::Nat(self::Nat::Zero)),
+                    Operand::At(holds(Self::NatNeq(
                         divisor.clone(),
+                        Term::intrinsic(Self::Nat(self::Nat::Zero)),
                     ))),
                 ],
                 nat_type(),
