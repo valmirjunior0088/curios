@@ -131,9 +131,12 @@ fn omissible<'a, D: Dialect, T: Clone + fmt::Debug + PartialEq>(
     }
 }
 
+/// The span every reading of a source opens, grouped by what it reads the source as.
+pub const PARSE: &str = "parse";
+
 /// The term `source` holds, whole, in the dialect `D`.
 pub fn parse_whole_term<D: Grammar>(source: &Arc<Source>) -> Result<Term<D>, ParserError> {
-    curios_tracing::profile!("parse", group = "term");
+    curios_tracing::profile!(PARSE, group = "term");
     run_parser(source, |state| {
         parse_whitespace
             .and_keep(parse_body::<D>)

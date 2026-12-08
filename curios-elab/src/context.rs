@@ -19,7 +19,7 @@ use credits::*;
 
 mod sites;
 use sites::*;
-pub use sites::{Binding, LoneArm, Observed};
+pub use sites::{Binding, LoneArm, Observed, SITES_CLASSIFY, SITES_COLUMN};
 
 mod declared;
 pub use declared::Declared;
@@ -110,7 +110,7 @@ use {
 ///
 /// # What it is set against
 ///
-/// **The prelude floor**, read rather than bisected. Both checkers sample each declaration's consumption as `budget::consumed` where the budget is restored, so the prelude build's profiles carry the floor as that sample's maximum. At `dd1c5dea6` the heaviest declaration `/std` holds spends **941 213 units on the elaborator** and **996 964 on the certifier**. Thirty million keeps a thirtyfold margin over the certifier's, the heavier of the two; the constant is chosen to keep roughly ten over the worst real declaration.
+/// **The prelude floor**, read rather than bisected. Both checkers sample each declaration's consumption as [`BUDGET_CONSUMED`](curios_core::BUDGET_CONSUMED) where the budget is restored, so the prelude build's profiles carry the floor as that sample's maximum. At `dd1c5dea6` the heaviest declaration `/std` holds spends **941 213 units on the elaborator** and **996 964 on the certifier**. Thirty million keeps a thirtyfold margin over the certifier's, the heavier of the two; the constant is chosen to keep roughly ten over the worst real declaration.
 ///
 /// The two floors are not comparable as a ratio: the elaborator solves metavariables, resolves witnesses and zonks where the certifier rechecks a finished term. `curios-prelude`'s `stored_prelude_measurements` reports the certifier's per unit.
 ///

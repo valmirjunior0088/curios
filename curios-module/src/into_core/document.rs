@@ -98,6 +98,9 @@ impl<'a> Checked<'a> {
     }
 }
 
+/// The span over reading a unit's documentation record off its lowering.
+pub const DOCUMENT: &str = "document";
+
 /// The interface of `unit`, mounted at `prefix`, read off the tables its lowering stored and those of `predecessors`, the units it was lowered over: `modules` are the file-backed modules discovery parsed, `records` the records of the units it adopts a root of, and `checked` what the checkers established of its declarations.
 ///
 /// Infallible, because every module it visits is one discovery loaded a moment ago: a prefix without a module in the map is a broken invariant of this stage, not a condition a caller can meet.
@@ -114,7 +117,7 @@ pub fn document(
     records: &[&Documentation],
     checked: &Checked<'_>,
 ) -> Documentation {
-    curios_tracing::profile!("document");
+    curios_tracing::profile!(DOCUMENT);
     // The unit's own tables as the nearest base, where the lowering held them as the layer it wrote: every read answers alike, since mount sets are disjoint.
     let tables = predecessors
         .iter()

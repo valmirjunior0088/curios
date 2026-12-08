@@ -2,7 +2,10 @@
 
 use {
     crate::*,
+    curios_cert::CERTIFY_DECLARATION,
     curios_common::test_support::*,
+    curios_core::BUDGET_CONSUMED,
+    curios_elab::DECLARATION,
     curios_module::Overlay,
     curios_profile::{Destination, fold_at, trace},
     curios_verdict::Session,
@@ -11,7 +14,7 @@ use {
 };
 
 /// The spans of one declaration's judgment, the elaborator's and the certifier's, each grouped by the declaration it judges.
-const JUDGMENTS: [&str; 2] = ["declaration", "certify_declaration"];
+const JUDGMENTS: [&str; 2] = [DECLARATION, CERTIFY_DECLARATION];
 
 /// A package of one module, its library, laid out under a directory of its own.
 fn package(name: &str) -> Temporary {
@@ -76,7 +79,7 @@ fn spent(root: &Path) -> (BTreeMap<String, u64>, BTreeMap<String, u64>) {
     let consumed = profile
         .samples
         .iter()
-        .filter(|sample| sample.name == "budget::consumed")
+        .filter(|sample| sample.name == BUDGET_CONSUMED)
         .map(|sample| (sample.target.clone(), sample.total))
         .collect();
     let looks = profile
@@ -84,7 +87,7 @@ fn spent(root: &Path) -> (BTreeMap<String, u64>, BTreeMap<String, u64>) {
         .iter()
         .filter(|summary| JUDGMENTS.contains(&summary.name.as_str()))
         .filter_map(|summary| {
-            let looked = summary.tallies.iter().find(|tally| tally.name == "looks")?;
+            let looked = summary.tallies.iter().find(|tally| tally.name == LOOKS)?;
             let span = match &summary.group {
                 Some(group) => format!("{} {group}", summary.name),
                 None => summary.name.clone(),

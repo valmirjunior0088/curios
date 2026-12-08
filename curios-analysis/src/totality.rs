@@ -28,8 +28,8 @@ use matrix::*;
 mod part;
 use part::*;
 pub use part::{
-    FieldPlace, GroupParts, PartShape, Segment, Stored, base_part, call_path, group_parts,
-    handed_member, part_calls, peel, stored_calls,
+    FieldPlace, GroupParts, PartShape, Segment, Stored, TOTALITY_PARTS, base_part, call_path,
+    group_parts, handed_member, part_calls, peel, stored_calls,
 };
 
 mod shape;

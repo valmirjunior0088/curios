@@ -33,11 +33,12 @@ pub use into_core::{
     ArchivedLabelled, ArchivedLookup, ArchivedLoweredDeclaration, ArchivedLoweredItem,
     ArchivedModuleInfo, ArchivedNominal, ArchivedPreparedText, ArchivedPublicInterface,
     ArchivedReached, ArchivedScan, Audiences, BaselineHalf, Bodies, BrokenItem, Brought, ChildInfo,
-    Consulted, Declared, Entry, EntryNames, Exposure, Family, Found, HalfEntry, Head, Headed,
-    Heading, Interface, Labelled, Lookup, LookupReaders, LoweredDeclaration, LoweredEntry,
-    LoweredItem, Mention, ModuleInfo, Nominal, PreparedText, PublicInterface, Reachability,
-    Reached, Revision, Scan, Text, UnitSource, document_unit, heading, into_core_entry,
-    into_core_unit, into_core_unit_over, into_core_with_prelude, prepare_prelude,
+    Consulted, DOCUMENT, Declared, Entry, EntryNames, Exposure, Family, Found, HalfEntry, Head,
+    Headed, Heading, INTO_CORE_UNIT, Interface, Labelled, Lookup, LookupReaders,
+    LoweredDeclaration, LoweredEntry, LoweredItem, Mention, ModuleInfo, Nominal, PreparedText,
+    PublicInterface, Reachability, Reached, Revision, Scan, TEXTS, TEXTS_ANCHORS, TEXTS_BODIES,
+    TEXTS_DECLARATIONS, TEXTS_LABELS, TEXTS_RESTORED, Text, UnitSource, document_unit, heading,
+    into_core_entry, into_core_unit, into_core_unit_over, into_core_with_prelude, prepare_prelude,
 };
 
 mod registry;

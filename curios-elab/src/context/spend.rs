@@ -3,7 +3,7 @@
 //! Reduction is bounded by a budget, and the budget is a declaration's: it is restored in full at every declaration boundary, so whether a declaration is accepted is a fact about the declaration and never about how much the ones before it spent. Counting work rather than elapsed time is what makes the answer a fact about the program instead of about the machine that ran it. The [`Spend`] is that budget with what has been drawn from it: the work left, the depth reduction has reached, and the heaviest judgment made so far, which a measurement reads.
 
 use {
-    curios_core::{Consumption, Cost, ReduceError},
+    curios_core::{BUDGET_CONSUMED, Consumption, Cost, ReduceError, TERM_LOOKS},
     std::cell::Cell,
 };
 
@@ -19,7 +19,7 @@ pub struct Spend {
     peak_depth: Cell<usize>,
     /// The heaviest declaration elaborated so far, for a measurement to read. See [`Consumption`]; nothing in elaboration consults it.
     heaviest: Cell<Consumption>,
-    /// The look count where the declaration being elaborated began, which its `term::looks` sample is read from ([`Spend::restore`]).
+    /// The look count where the declaration being elaborated began, which its [`TERM_LOOKS`] sample is read from ([`Spend::restore`]).
     looked: Cell<u64>,
 }
 
@@ -85,10 +85,10 @@ impl Spend {
     ///
     /// The live count is reset for the reason `curios-cert`'s `Spend::restore_budget` states in full: [`Spend::enter_level`] increments before it charges and propagates the refusal, so an exhausted level is never left, and elaboration continues to the next declaration. A leaked level costs every later declaration [`Cost::FRAME`] for a frame nothing holds.
     ///
-    /// **What the declaration it closes consumed is sampled while a recorder listens**, as `budget::consumed` — the profile-side reading of [`Spend::heaviest`], whose `max` in a fold is that figure for whatever the profiled run elaborated, and whose distribution says whether it is one declaration or many near it — with `term::looks` beside it, the nodes its walks looked at, as `curios-cert`'s `Spend::restore_budget` samples the pair.
+    /// **What the declaration it closes consumed is sampled while a recorder listens**, as [`BUDGET_CONSUMED`] — the profile-side reading of [`Spend::heaviest`], whose `max` in a fold is that figure for whatever the profiled run elaborated, and whose distribution says whether it is one declaration or many near it — with [`TERM_LOOKS`] beside it, the nodes its walks looked at, as `curios-cert`'s `Spend::restore_budget` samples the pair.
     pub fn restore(&self) {
-        curios_tracing::sample!("budget::consumed", self.consumed().units());
-        curios_tracing::sample!("term::looks", curios_core::looks() - self.looked.get());
+        curios_tracing::sample!(BUDGET_CONSUMED, self.consumed().units());
+        curios_tracing::sample!(TERM_LOOKS, curios_core::looks() - self.looked.get());
         self.looked.set(curios_core::looks());
         self.heaviest
             .set(self.heaviest.get().heavier_of(self.consumed()));

@@ -40,16 +40,24 @@ pub use tracing;
 /// ```text
 /// curios_tracing::profile!("entails", assumed = assumed.len(), lower = ?lower, upper = ?upper);
 /// ```
+///
+/// **A name a reader asks the recorder for is its owner's constant.** The name is any constant `&'static str`, and one that a measurement or a test reads a fold's rows by is a `pub const` beside the function that opens the span, which the reader reads by its path, so the two never part. The same holds for the name of a [`sample!`](macro@crate::sample) and for a `group` value a reader asks for.
+///
+/// ```text
+/// pub const ERASE_UNIT: &str = "erase_unit";
+///
+/// curios_tracing::profile!(ERASE_UNIT);
+/// ```
 #[macro_export]
 macro_rules! profile {
-    ($name:literal => $expr:expr) => {{
+    ($name:expr => $expr:expr) => {{
         let __profile_guard = $crate::tracing::trace_span!($name).entered();
         $expr
     }};
-    ($name:literal) => {
+    ($name:expr) => {
         let __profile_guard = $crate::tracing::trace_span!($name).entered();
     };
-    ($name:literal, $($fields:tt)*) => {
+    ($name:expr, $($fields:tt)*) => {
         let __profile_guard = $crate::tracing::trace_span!($name, $($fields)*).entered();
     };
 }

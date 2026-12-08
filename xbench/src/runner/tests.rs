@@ -1,6 +1,6 @@
 use {
     super::*,
-    crate::{Measure, phase},
+    crate::{Measure, PHASE, phase},
     curios_common::test_support::*,
     curios_profile::fold_at,
 };
@@ -188,7 +188,7 @@ fn a_sitting_of_one_phase_files_the_stream_of_it() {
             .iter()
             .map(|summary| summary.name.as_str())
             .collect::<Vec<_>>(),
-        ["phase"]
+        [PHASE]
     );
 }
 

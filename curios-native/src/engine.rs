@@ -274,6 +274,18 @@ type Ask = Arc<
 type Settle =
     Arc<dyn Fn(&mut Caller<'_, Guest>, Settled, &mut [Val]) -> wasmtime::Result<()> + Send + Sync>;
 
+/// The span each call of the host opens, grouped by its row, from the closure's entry to its return.
+pub const HOST_CALL: &str = "host::call";
+
+/// The part of [`HOST_CALL`] that reads a call's operands out of the guest.
+pub const HOST_LIFT: &str = "host::lift";
+
+/// The part of [`HOST_CALL`] that is the host's answer.
+pub const HOST_ANSWER: &str = "host::answer";
+
+/// The part of [`HOST_CALL`] that writes the reply back into the guest.
+pub const HOST_LOWER: &str = "host::lower";
+
 /// How an answer is entered: asked once a call's operands are lifted, and, where it handed back a future, settled from what the future came to.
 #[derive(Clone)]
 pub struct Entered {
@@ -492,11 +504,10 @@ impl Answers {
             // A call's three parts, each a span: its operands read out of the guest, the host's answer, and the reply written back, so what the crossing itself costs is the call's span less these.
             Entered::of(
                 move |caller, params, results| {
-                    let operands =
-                        curios_tracing::profile!("host::lift" => Li::lift(caller, params))?;
-                    match curios_tracing::profile!("host::answer" => f(operands).answered()) {
+                    let operands = curios_tracing::profile!(HOST_LIFT => Li::lift(caller, params))?;
+                    match curios_tracing::profile!(HOST_ANSWER => f(operands).answered()) {
                         Answered::Now(reply) => curios_tracing::profile!(
-                            "host::lower" => Replied { op, reply }.reply(caller, results)
+                            HOST_LOWER => Replied { op, reply }.reply(caller, results)
                         )
                         .map(|()| None),
                         Answered::Later(later) => Ok(Some(filed(later))),
@@ -504,7 +515,7 @@ impl Answers {
                 },
                 move |caller, reply: Ro::Reply, results| {
                     curios_tracing::profile!(
-                        "host::lower" => Replied { op, reply }.reply(caller, results)
+                        HOST_LOWER => Replied { op, reply }.reply(caller, results)
                     )
                 },
             ),
@@ -796,7 +807,7 @@ fn link(
             name,
             host_func_type(engine, declared),
             move |mut caller, params, results| {
-                curios_tracing::profile!("host::call", group = %row);
+                curios_tracing::profile!(HOST_CALL, group = %row);
                 trampoline(&mut caller, params, results)
             },
         )

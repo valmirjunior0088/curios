@@ -32,12 +32,14 @@ use totality::*;
 
 mod reduce;
 use reduce::*;
+pub use reduce::{REDUCE_REFINED_REDUCT, REDUCE_SCAN};
 
 mod context;
 use context::*;
 pub use context::{
     Answered, ArchivedAnswered, ArchivedQuestion, AwaitId, Context, DEFAULT_BUDGET, HeldFrames,
-    LINT_ALLOWANCE, LoneArm, Observed, Question, ReaderWrites, WalkListener, Walked,
+    LINT_ALLOWANCE, LoneArm, Observed, Question, ReaderWrites, SITES_CLASSIFY, SITES_COLUMN,
+    WalkListener, Walked,
 };
 
 mod convert;
@@ -99,8 +101,8 @@ pub use candidate::{Candidating, LoweredUnit, declaration_input, lowered_digest}
 mod elaborate;
 use elaborate::*;
 pub use elaborate::{
-    FinalizedProgram, Recompile, Recompiled, Tail, elaborate_and_zonk_entry,
-    elaborate_and_zonk_entry_over, elaborate_and_zonk_program,
+    DECLARATION, ELABORATE_AND_ZONK_WITH_PRELUDE, FinalizedProgram, Recompile, Recompiled, Tail,
+    elaborate_and_zonk_entry, elaborate_and_zonk_entry_over, elaborate_and_zonk_program,
     elaborate_and_zonk_program_reporting, elaborate_and_zonk_unit, elaborate_and_zonk_unit_over,
 };
 

@@ -50,7 +50,7 @@ use scoped::*;
 
 mod document;
 use document::*;
-pub use document::{Heading, heading};
+pub use document::{DOCUMENT, Heading, heading};
 
 mod head;
 pub use head::*;
@@ -2120,6 +2120,9 @@ struct Shared {
     closed: RefCell<HashSet<Qualifier>>,
 }
 
+/// The span every lowering of a unit opens, [`into_core_unit`]'s and [`into_core_unit_over`]'s alike.
+pub const INTO_CORE_UNIT: &str = "into_core_unit";
+
 /// [`into_core_unit`], with the final term an entry source closes with, lowered beside the unit.
 fn lower_unit(
     source: &UnitSource<'_>,
@@ -2127,7 +2130,7 @@ fn lower_unit(
     syntax: &SyntaxRegistry,
     baseline: Option<(&PreparedText, bool)>,
 ) -> Result<(PreparedText, Option<curios_core::Entrypoint<Lowered>>), Error> {
-    curios_tracing::profile!("into_core_unit");
+    curios_tracing::profile!(INTO_CORE_UNIT);
     grown(|| into_core_unit_within(source, predecessors, syntax, baseline))
 }
 

@@ -2,7 +2,11 @@
 
 use {
     curios::CABINET,
+    curios_cert::CERTIFY_DECLARATION,
     curios_common::test_support::*,
+    curios_elab::DECLARATION,
+    curios_erase::{ERASE_ITEM, EVALUATE_ITEM},
+    curios_parse::RUN_PARSER,
     curios_profile::fold_at,
     std::{
         fs,
@@ -111,7 +115,7 @@ fn a_profile_reads_each_witness_of_a_module_as_a_group_of_its_own() {
     assert!(output.status.success(), "{output:?}");
 
     let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
-    for span in ["declaration", "certify_declaration", "erase_item"] {
+    for span in [DECLARATION, CERTIFY_DECLARATION, ERASE_ITEM] {
         let witnesses = profile
             .summaries
             .iter()
@@ -166,7 +170,7 @@ fn nested(depth: usize) -> String {
 #[test]
 fn a_nesting_twice_as_deep_parses_in_about_twice_the_bytes() {
     let [shallow, deep] =
-        [500, 1000].map(|depth| taken(&format!("nested-{depth}"), &nested(depth), "run_parser"));
+        [500, 1000].map(|depth| taken(&format!("nested-{depth}"), &nested(depth), RUN_PARSER));
 
     assert!(
         deep * 2 < shallow * 5,
@@ -195,7 +199,7 @@ fn a_value_of_a_family_twice_as_wide_is_evaluated_in_about_twice_the_bytes() {
         taken(
             &format!("family-{constructors}"),
             &family(constructors),
-            "evaluate_item",
+            EVALUATE_ITEM,
         )
     });
 

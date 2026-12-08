@@ -21,6 +21,8 @@ curios-abi = { workspace = true }
 curios-anf = { workspace = true }
 # The bytes a stored unit is archived as, which the standard library's image division weighs and its reproductions compare.
 curios-archive = { workspace = true }
+# The name of the span Binaryen's optimizer opens, which the growths read its work off.
+curios-binaryen = { workspace = true }
 # The certifier, which the stored prelude's measurement and the inventory of its disagreements put the library's definitions to again.
 curios-cert = { workspace = true }
 # The arena ids a CPS module's nodes are keyed by, which the census walks, and its test support's `fill!`, which spells the programs a reduction measurement grows.
@@ -34,6 +36,8 @@ curios-cps = { workspace = true }
 curios-cranelift = { workspace = true }
 # The budget a measurement compiles under, the elaborator's, the elaboration the standard library's censuses read of a recompile, and its test support: the context whose caches clear every table at every boundary, which the memo census elaborates the library under.
 curios-elab = { workspace = true, features = ["test-support"] }
+# The name of the span emission opens, which the growths read its work off.
+curios-emit = { workspace = true }
 # Erasure, its test support with it: what the stored prelude erases, and the erased units the standard library's censuses read.
 curios-erase = { workspace = true, features = ["test-support"] }
 # The empty root a loose program is compiled against.

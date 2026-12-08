@@ -3,7 +3,7 @@
 use {
     crate::{test_support::*, *},
     curios_common::test_support::*,
-    curios_core::looks,
+    curios_core::{TERM_LOOKS, looks},
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_pipeline::test_support::*,
@@ -36,7 +36,7 @@ fn a_check_s_samples_of_its_looks_are_part_of_a_reading_around_it() {
         .expect("the stream folds")
         .samples
         .iter()
-        .filter(|sample| sample.name == "term::looks")
+        .filter(|sample| sample.name == TERM_LOOKS)
         .map(|sample| sample.total)
         .sum::<u64>();
     assert!(sampled > 0, "the checkers sampled no looks");

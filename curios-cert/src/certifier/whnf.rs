@@ -328,6 +328,9 @@ fn refined_written(certifier: &mut ByValue, term: &Term) -> Option<Term> {
         .or_else(|| refined_spelling(certifier, term))
 }
 
+/// The span a refinement probe at a stuck reduct opens.
+pub const WHNF_REFINED_REDUCT: &str = "whnf::refined_reduct";
+
 /// The refinement probe at a stuck reduct the written spellings missed ([`refined_written`]): the reduced spellings, settled until one answers or none is left to settle.
 ///
 /// **Why the escalation is here and not at the other probe point.** An equation is recorded under the scrutinee as written, and reduction reaches the scrutinee's *reduct* — `Le(s + l, len b)` instantiated at a call arrives as `Le(0 + n, len b)` and folds to a spelling the written key does not carry. The point before decomposition sees terms on the way in, where the written spelling is what matches; this point sees the forms reduction produced, which is exactly where a spelling that exists only as a reduct can appear.
@@ -342,7 +345,7 @@ fn refined_reduct(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>,
         return Ok(None);
     }
 
-    curios_tracing::profile!("whnf::refined_reduct");
+    curios_tracing::profile!(WHNF_REFINED_REDUCT);
     let canonical = canonical_operands(certifier, value)?;
     // The binders the form names that are proofs, which the filter in front of every equation passes over.
     let proofs = certifier.proofs_named(&canonical)?;
@@ -404,16 +407,19 @@ enum Pass {
     Unsettled(Vec<usize>),
 }
 
+/// The span a scan's pass over the equations in force opens, once a probe.
+pub const WHNF_SCAN: &str = "whnf::scan";
+
 /// A scan's one pass over the equations in force, before a settlement is paid for: each settled spelling compared with `canonical`, then each settled one among `admitted` put to the rule both reducers share. A term the carriers' readers hold equal to a key, or to a key negated, is the key's term, and so is one the certifier's own conversion says is; one whose threshold the form does not meet is passed over unread, the rule being silent of it.
 ///
-/// **Its span is opened once a probe**, so its calls beside `whnf::refined_reduct`'s tell a scan that passes over the equations again.
+/// **Its span is opened once a probe**, so its calls beside [`WHNF_REFINED_REDUCT`]'s tell a scan that passes over the equations again.
 fn settled_pass(
     certifier: &mut ByValue,
     canonical: &Term,
     thresholds: &Thresholds,
     admitted: &[usize],
 ) -> Result<Pass, ReduceError> {
-    curios_tracing::profile!("whnf::scan");
+    curios_tracing::profile!(WHNF_SCAN);
     if let Some(refined) = certifier.refinement_of_reduct(canonical) {
         return Ok(Pass::Answer(refined));
     }

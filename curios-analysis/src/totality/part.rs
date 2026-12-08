@@ -15,6 +15,9 @@ use {
     std::{collections::VecDeque, mem},
 };
 
+/// The sample of how many callable parts a group or a definition opens to, while a recorder listens.
+pub const TOTALITY_PARTS: &str = "totality::parts";
+
 /// One callable part of a recursive group: member `member`'s leading lambdas where `path` is empty, and otherwise the field of the record literal under them that `path` projects to, nested literals followed; `arity` counts the member's parameters and the field lambda's after them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartShape {
@@ -412,7 +415,7 @@ pub(super) fn open_parts<D: Driver>(driver: &mut D, group: &RecGroup) -> Opened 
     opening.store(driver, &lists);
     let mut opened = opening.opened;
     opened.members = members;
-    curios_tracing::sample!("totality::parts", opened.parts.len());
+    curios_tracing::sample!(TOTALITY_PARTS, opened.parts.len());
     opened
 }
 
@@ -438,7 +441,7 @@ pub(super) fn open_definition<D: Driver>(
     let mut opening = Opening::default();
     opening.member(driver, &[], 0, params, types, &body);
     let parts = opening.opened.parts;
-    curios_tracing::sample!("totality::parts", parts.len());
+    curios_tracing::sample!(TOTALITY_PARTS, parts.len());
     Ok(Some(parts))
 }
 

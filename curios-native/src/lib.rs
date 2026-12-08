@@ -54,8 +54,8 @@ pub use lower::{Lower, Reply};
 mod engine;
 use engine::*;
 pub use engine::{
-    Compiled, ForeignBindings, Guest, GuestMap, MachineCode, Returned, TestEnd, shared_engine,
-    start_engine, validate,
+    Compiled, ForeignBindings, Guest, GuestMap, HOST_ANSWER, HOST_CALL, HOST_LIFT, HOST_LOWER,
+    MachineCode, Returned, TestEnd, shared_engine, start_engine, validate,
 };
 
 /// Deliberately a namespace rather than flattened into the root, and one of the places in this workspace that keep one — `curios-anf`'s, `curios-elab`'s, `curios-core`'s, `curios-common`'s and `curios-analysis`'s `test_support` are the others, for the same reason, which is not ambiguity at all. `curios_native::test_support::GuestInstance` says at its use site that the caller reached for scaffolding rather than product API, which a flat `curios_native::GuestInstance` beside `Compiled` would not. The path is the warning label.

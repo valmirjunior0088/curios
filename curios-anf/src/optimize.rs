@@ -25,13 +25,16 @@ use super::{Mark, Module};
 /// The rounds a fold of closed applications runs at most. A curried chain folds one application per round. A cap the loop reaches, not a bound it stays under: every program in `programs/` installs replacements in all of them, because each reified closure copy carries closed applications of its own into the next round.
 const ROUNDS: usize = 8;
 
+/// The span [`optimize`] opens.
+pub const ANF_OPTIMIZE: &str = "anf_optimize";
+
 /// Run the ANF transformations in place: prune, fold the suspension tests of a program that cannot suspend and prune what they alone reached, evaluate, specialize, recover reconstruction identities, rebase, invert, and prune again (evaluation and specialization strand the code they collapse). The module must arrive verified; the compaction after the final prune re-verifies on exit. Taking a match arm during specialization orphans the untaken arms' values until that final prune tombstones them, so no intermediate verify runs after specialization.
 ///
 /// Each prune is followed by a compaction whose [`Compaction`](super::Compaction) is dropped, so this must run on a module nothing else indexes into: the pipeline hands it the module `ErasedProgram::into_module` released, a linked program no fragment holds an identity of.
 ///
 /// **The module is not verified again on entry: that would be a second reading of the same bytes.** A program's module arrives here straight from its link, which verifies the whole module ([`Module::verify`]) and hands it over unmutated; verifying again walks everything it linked a second time to reach the same verdict. Every other verification stays: erasure's, the one after closed-term evaluation, and the one each prune and compaction ends with.
 pub fn optimize(module: &mut Module) {
-    curios_tracing::profile!("anf_optimize");
+    curios_tracing::profile!(ANF_OPTIMIZE);
     prune_unreachable(module);
     compact(module);
     // Before anything reads the arms a fold orphans: the evaluation's own verification refuses an orphan, and its budgets would count one.

@@ -61,7 +61,7 @@ pub use analysis::Analysis;
 use analysis::*;
 
 mod into_cps;
-pub use into_cps::lower_to_cps;
+pub use into_cps::{LOWER_TO_CPS, lower_to_cps};
 
 // A namespace rather than a root export, for `curios-native`'s `test_support` reason: the path says at its use site that the caller reached for scaffolding rather than product API. This crate's own tests read it too, which the feature does not reach.
 #[cfg(any(test, feature = "test-support"))]
@@ -83,4 +83,4 @@ mod link;
 pub use link::{Linked, Mark, Resolution, Taken};
 
 mod optimize;
-pub use optimize::{evaluate_since, optimize};
+pub use optimize::{ANF_OPTIMIZE, evaluate_since, optimize};

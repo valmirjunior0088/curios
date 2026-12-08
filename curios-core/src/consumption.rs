@@ -14,6 +14,9 @@
 
 use super::Cost;
 
+/// The sample each checker files at a declaration's close while a recorder listens: the units its judgment spent, [`Consumption::units`].
+pub const BUDGET_CONSUMED: &str = "budget::consumed";
+
 /// What one declaration's judgment consumed: the units it spent, and the deepest guarded reduction level it reached.
 ///
 /// A whole-module walk reports its *heaviest* declaration rather than a sum, because the budget is per declaration and that is the figure a default has to clear. [`Consumption::heavier_of`] is the fold.

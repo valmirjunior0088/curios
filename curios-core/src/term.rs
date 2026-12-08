@@ -1398,6 +1398,9 @@ pub fn looks() -> u64 {
     LOOKS.with(Cell::get)
 }
 
+/// The sample each checker files at a declaration's close while a recorder listens, beside [`BUDGET_CONSUMED`](crate::BUDGET_CONSUMED): what its judgment added to [`looks`].
+pub const TERM_LOOKS: &str = "term::looks";
+
 /// Count one look at a node: what a term that hands out its node calls at each read, so [`looks`] counts it.
 pub fn looked() {
     LOOKS.with(|looks| looks.set(looks.get() + 1));

@@ -10,7 +10,7 @@ use walk::*;
 pub use walk::{Constructors, ErasedNames, Outcome};
 
 mod unit;
-pub use unit::{ErasedProgram, erase_program, erase_unit, erase_unit_over};
+pub use unit::{ERASE_ITEM, ERASE_UNIT, ErasedProgram, erase_program, erase_unit, erase_unit_over};
 
 mod binding;
 

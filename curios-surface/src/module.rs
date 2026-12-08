@@ -1,9 +1,9 @@
 use {
     super::{
         Argument, CoreFile, Dialect, FuncParam, FuncSugarParam, FuncTypeParam, ITEM_HEADS,
-        Intrinsic, Label, LetSignature, Name, Program, Slot, Subterm, Term, Tuple, TupleType,
-        TupleTypeParam, WordAt, WrittenIn, parse_body, parse_file_head, parse_optional_term,
-        parse_program_end, parse_top_item, signature_type,
+        Intrinsic, Label, LetSignature, Name, PARSE, Program, Slot, Subterm, Term, Tuple,
+        TupleType, TupleTypeParam, WordAt, WrittenIn, parse_body, parse_file_head,
+        parse_optional_term, parse_program_end, parse_top_item, signature_type,
     },
     curios_abi::WireSignature,
     curios_common::{Keyword, Plicity, Report, Source, Span, is_identifier_char},
@@ -485,7 +485,7 @@ impl Module {
 
     /// The module `source` holds, each item cut back to its own text by the comments its parse kept ([`Module::trimmed`]): recovering past a broken item, or refused at the first where `strict`.
     fn parse_reading(source: &Arc<Source>, strict: bool) -> Result<Self, ParserError> {
-        curios_tracing::profile!("parse", group = "module");
+        curios_tracing::profile!(PARSE, group = "module");
         let Ran { value, kept } = run_parser(source, |state| {
             parse_file_head
                 .and_keep(parse_items(strict))
@@ -581,10 +581,13 @@ enum Closed {
     Lost(Unread),
 }
 
+/// The group of [`PARSE`] a reading of a program's text opens.
+pub const ENTRYPOINT: &str = "entrypoint";
+
 impl Entrypoint {
     /// The compilation's reading of a program, recovering past a broken item as [`Module::parse`] does. A broken item that stands last swallows the tail, since a tail begins with no word an anchor could find; the tail's absence is then the broken items' fault, and the reading fails with each one's error ([`Unread`]) rather than with a term missing at the end of the input.
     pub fn parse(source: &Arc<Source>) -> Result<Self, Unread> {
-        curios_tracing::profile!("parse", group = "entrypoint");
+        curios_tracing::profile!(PARSE, group = ENTRYPOINT);
         let Ran { value, kept } = run_parser(source, |state| {
             parse_file_head
                 .and_keep(parse_items(false))
@@ -616,7 +619,7 @@ impl Entrypoint {
 
     /// A program read whole or not at all, `str::parse`'s reading: refused at the first broken item with that item's own error.
     fn parse_whole(source: &Arc<Source>) -> Result<Self, ParserError> {
-        curios_tracing::profile!("parse", group = "entrypoint");
+        curios_tracing::profile!(PARSE, group = ENTRYPOINT);
         let Ran { value, kept } = run_parser(source, |state| {
             parse_file_head
                 .and_keep(parse_items(true))
@@ -648,7 +651,7 @@ pub struct FormatInput {
 }
 
 pub fn parse_for_format(source: &Arc<Source>) -> Result<FormatInput, ParserError> {
-    curios_tracing::profile!("parse", group = "format");
+    curios_tracing::profile!(PARSE, group = "format");
     let Ran { value, kept } = run_parser(source, |state| {
         parse_file_head
             .and_keep(many0(|| spanned(parse_top_item)))

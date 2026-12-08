@@ -3,7 +3,7 @@
 use {
     crate::{Measure, phase, read},
     curios::{TALLIES, test_support::*},
-    curios_elab::{DEFAULT_BUDGET, LINT_ALLOWANCE},
+    curios_elab::{DEFAULT_BUDGET, LINT_ALLOWANCE, SITES_CLASSIFY, SITES_COLUMN},
     curios_module::Overlay,
     curios_prelude_build::std_source,
     curios_surface::WrittenIn,
@@ -60,7 +60,7 @@ pub fn classification_allowance_measurements() {
     })
     .profile;
 
-    for name in ["sites::classify", "sites::column"] {
+    for name in [SITES_CLASSIFY, SITES_COLUMN] {
         let (count, max) = report
             .samples
             .iter()

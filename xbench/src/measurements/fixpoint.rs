@@ -8,7 +8,7 @@ use {
     curios::TALLIES,
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
-    curios_pipeline::compile_with_prelude,
+    curios_pipeline::{COMPILE_ENTRYPOINT, compile_with_prelude},
     curios_surface::Entrypoint,
 };
 
@@ -33,7 +33,7 @@ pub fn fixpoint_pass_measurements() {
 
     compiled.read("compile_with_prelude", None);
     for summary in compiled.profile.summaries.iter().filter(|summary| {
-        summary.name == "compile_entrypoint" || summary.target.starts_with("curios_cps")
+        summary.name == COMPILE_ENTRYPOINT || summary.target.starts_with("curios_cps")
     }) {
         read_span(&summary.name, summary, None);
     }
@@ -41,7 +41,7 @@ pub fn fixpoint_pass_measurements() {
         .profile
         .samples
         .iter()
-        .filter(|sample| sample.name.starts_with("cps"))
+        .filter(|sample| sample.target.starts_with("curios_cps"))
     {
         read_sample(&sample.name, sample, None);
     }

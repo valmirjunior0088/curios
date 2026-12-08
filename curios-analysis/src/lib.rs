@@ -60,17 +60,18 @@ pub use positivity::{
 
 mod variance;
 pub use variance::{
-    HeldHeads, HeldLevels, VarianceVectors, held_by, held_levels, held_pairs, variance_vectors,
+    GROUP_HELD, HeldHeads, HeldLevels, VarianceVectors, held_by, held_levels, held_pairs,
+    variance_vectors,
 };
 
 mod totality;
 use totality::*;
 pub use totality::{
     Answer, Applied, Call, FieldPlace, GroupParts, PartShape, Segment, SizeContext, Standing,
-    Stored, base_part, binder_bounds, blocker, call_path, decide, definition_applications, grade,
-    group_applications, group_parts, group_totality, handed, handed_member, handed_within,
-    known_to_terminate, nonzero_by, part_calls, refined_by_arm, ruled_out, stored_calls,
-    yields_a_sort_where,
+    Stored, TOTALITY_PARTS, base_part, binder_bounds, blocker, call_path, decide,
+    definition_applications, grade, group_applications, group_parts, group_totality, handed,
+    handed_member, handed_within, known_to_terminate, nonzero_by, part_calls, refined_by_arm,
+    ruled_out, stored_calls, yields_a_sort_where,
 };
 
 mod erased;

@@ -20,6 +20,9 @@ pub struct Evaluation {
     pub ran: Vec<curios_core::Global>,
 }
 
+/// The span over evaluating an item's erased form, where it computes something.
+pub const EVALUATE_ITEM: &str = "evaluate_item";
+
 /// Evaluate `erased`, the erased form at `sorts` of the next item of `unit`, over what it reaches of `unit` and of `scope`. `None` for a form that computes nothing as it was erased, or that declares a row: there is nothing to evaluate, and nothing is read.
 pub fn evaluate(
     scope: Erasures<'_>,
@@ -29,7 +32,7 @@ pub fn evaluate(
     if !erased.module().computes() || erased.environment().declares_rows() {
         return None;
     }
-    curios_tracing::profile!("evaluate_item");
+    curios_tracing::profile!(EVALUATE_ITEM);
 
     let units: Vec<&ErasedUnit> = scope.units().iter().copied().chain([unit]).collect();
     let reached = reached(&units, [erased].into_iter());

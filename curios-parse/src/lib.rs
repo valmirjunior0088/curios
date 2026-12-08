@@ -20,7 +20,7 @@ use memo::*;
 
 mod run;
 use run::*;
-pub use run::{Ran, kept, run_parser};
+pub use run::{RUN_PARSER, Ran, kept, run_parser};
 
 mod primitive;
 pub use primitive::{

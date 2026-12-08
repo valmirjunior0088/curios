@@ -91,6 +91,12 @@ impl Sites {
     }
 }
 
+/// The sample of what inferring the slot of a column's written `_` spent of [`LINT_ALLOWANCE`].
+pub const SITES_COLUMN: &str = "sites::column";
+
+/// The sample of what deciding a site's class spent of [`LINT_ALLOWANCE`].
+pub const SITES_CLASSIFY: &str = "sites::classify";
+
 impl Context<'_> {
     /// Watch the row of a match of one arm whose head stands at `at`, its binders written at `places`, as its body is elaborated over the frames that stand above `held`, the frames the match was entered under: those are the frames of the cases the row states ([`LoneArm`]).
     pub(crate) fn watch_lone_arm(&mut self, held: &HeldFrames, at: Extent, places: Vec<u32>) {
@@ -177,7 +183,7 @@ impl Context<'_> {
             .map(|(_, type_)| zonk_solved_term_metas(self, &type_));
         self.rollback_solutions(mark);
         self.end_solutions(mark);
-        curios_tracing::sample!("sites::column", self.typing.spend.consumed().units());
+        curios_tracing::sample!(SITES_COLUMN, self.typing.spend.consumed().units());
         self.typing.spend = budget;
         if let Ok(type_) = typed {
             self.open_site(Some(place), &type_, Binding::Slot);
@@ -412,7 +418,7 @@ impl Context<'_> {
         let class = self.classify(&type_, region.as_ref(), STRUCT_DEPTH);
         self.rollback_solutions(mark);
         self.end_solutions(mark);
-        curios_tracing::sample!("sites::classify", self.typing.spend.consumed().units());
+        curios_tracing::sample!(SITES_CLASSIFY, self.typing.spend.consumed().units());
         self.typing.spend = budget;
 
         class

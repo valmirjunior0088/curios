@@ -113,7 +113,7 @@ mod cost;
 pub use cost::{Category, Cost};
 
 mod consumption;
-pub use consumption::Consumption;
+pub use consumption::{BUDGET_CONSUMED, Consumption};
 
 mod reduce;
 use reduce::*;
@@ -180,8 +180,8 @@ pub use term::{
     InductType, Instance, Inward, Keyed, Keys, Let, LetBinding, LevelDifferences, Match,
     MentionCache, Mentions, MentionsIter, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names,
     Paired, Proj, Ranked, Rec, RecGroup, RecMemberScopes, ScalarCache, Scalars, Sort, SpineEntries,
-    Struct, StructType, Subterm, Term, Tuple, TupleType, Variant, WantedPremise, WitnessOrigin,
-    WitnessRole, former_eta, goal_at, keys_paired, looked, looks, paired,
+    Struct, StructType, Subterm, TERM_LOOKS, Term, Tuple, TupleType, Variant, WantedPremise,
+    WitnessOrigin, WitnessRole, former_eta, goal_at, keys_paired, looked, looks, paired,
 };
 
 mod walk;

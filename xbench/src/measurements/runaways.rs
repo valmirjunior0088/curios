@@ -3,6 +3,7 @@
 use {
     crate::{Measure, phase, read},
     curios::{TALLIES, test_support::*},
+    curios_core::{BUDGET_CONSUMED, TERM_LOOKS},
     curios_module::RootSource,
     curios_pipeline::compile_with_prelude,
     curios_profile::Profile,
@@ -28,8 +29,8 @@ impl Heaviest {
         };
 
         Some(Self {
-            units: largest("budget::consumed")?,
-            looks: largest("term::looks")?,
+            units: largest(BUDGET_CONSUMED)?,
+            looks: largest(TERM_LOOKS)?,
         })
     }
 

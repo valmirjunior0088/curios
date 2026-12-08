@@ -99,6 +99,12 @@ impl ErasedProgram {
     }
 }
 
+/// The span every erasure of a unit opens, [`erase_unit`]'s, [`erase_unit_over`]'s and [`erase_program`]'s.
+pub const ERASE_UNIT: &str = "erase_unit";
+
+/// The span erasure opens over each item, grouped by the item.
+pub const ERASE_ITEM: &str = "erase_item";
+
 /// Erase one unit's items through `certifier`, the certifier that certified the unit, each into its forms, over what its scope erased to.
 ///
 /// What every reading reads is the certifier's: the unit's definitions as its walk defined them and the units in scope it mounted, each item read at each assignment of the sorts it leaves open, as the walk judged it. The items erase in the order the module stores them, every item after the items it reaches — so the erased form of every name an item uses is in hand when it is asked for.
@@ -109,7 +115,7 @@ pub fn erase_unit(
     scope: Erasures<'_>,
     definitions: &curios_cert::Accepted<curios_core::Definitions>,
 ) -> Result<ErasedUnit, Error> {
-    curios_tracing::profile!("erase_unit");
+    curios_tracing::profile!(ERASE_UNIT);
     grown(|| {
         let definitions = definitions.as_definitions();
         let places = curios_core::Places::of(definitions);
@@ -124,7 +130,7 @@ pub fn erase_unit_over(
     definitions: &curios_cert::Accepted<curios_core::Definitions>,
     baseline: ErasedBaseline<'_>,
 ) -> Result<ErasedUnit, Error> {
-    curios_tracing::profile!("erase_unit");
+    curios_tracing::profile!(ERASE_UNIT);
     grown(|| {
         let definitions = definitions.as_definitions();
         let over = ErasedOver::new(baseline, definitions, scope);
@@ -138,7 +144,7 @@ pub fn erase_program(
     scope: Erasures<'_>,
     program: &curios_cert::Accepted<curios_core::Program>,
 ) -> Result<ErasedProgram, Error> {
-    curios_tracing::profile!("erase_unit");
+    curios_tracing::profile!(ERASE_UNIT);
     grown(|| {
         let definitions = &program.as_program().definitions;
         let places = curios_core::Places::of(definitions);
@@ -515,7 +521,7 @@ fn erase_item(
     (item, sorts): (&curios_core::Item, Sorts),
 ) -> Result<ErasedItem, Error> {
     // One span a form of an item, grouped by the item, as elaboration's `declaration` is: a unit's items cost what their own shapes do, and one averaged row cannot say which an erasure spends on.
-    curios_tracing::profile!("erase_item", group = %item.keyed());
+    curios_tracing::profile!(ERASE_ITEM, group = %item.keyed());
     let at = at_sorts(item, sorts);
     reader.assume_universes(universe_context(&at));
     match &*at {

@@ -4,8 +4,11 @@ use {
     crate::{phase, read_span, read_span_since, turn},
     curios::CABINET,
     curios_common::{fill, test_support::Temporary},
+    curios_module::{
+        TEXTS, TEXTS_ANCHORS, TEXTS_BODIES, TEXTS_DECLARATIONS, TEXTS_LABELS, TEXTS_RESTORED,
+    },
     curios_profile::{Profile, Summary, fold, fold_at},
-    curios_wonder::SETTLE,
+    curios_wonder::{LIES, PLACED, SETTLE},
     std::{
         cell::Cell,
         env,
@@ -29,14 +32,14 @@ const KEYSTROKES: u32 = 10;
 
 /// The spans of a check [`keystroke_measurements`] reads off the server's stream: what states the check's answers, and what reads off the lowering the texts a file writes, part by part, with the check's spelling of a source's file.
 const CHECK_SPANS: [&str; 8] = [
-    "placed",
-    "texts",
-    "texts::anchors",
-    "texts::restored",
-    "texts::bodies",
-    "texts::declarations",
-    "texts::labels",
-    "lies",
+    PLACED,
+    TEXTS,
+    TEXTS_ANCHORS,
+    TEXTS_RESTORED,
+    TEXTS_BODIES,
+    TEXTS_DECLARATIONS,
+    TEXTS_LABELS,
+    LIES,
 ];
 
 /// The editor's side of the wire: a server of its own, framed JSON-RPC written to it and read back.

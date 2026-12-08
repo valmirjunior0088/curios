@@ -1,6 +1,12 @@
 //! A chain of guards, which puts a stuck form to every equation above it, and what a profile of its check counts of each checker's scans: what a suite holds and the bench measures.
 
-use {super::program, curios_common::fill, curios_profile::Profile};
+use {
+    super::program,
+    curios_cert::{WHNF_REFINED_REDUCT, WHNF_SCAN},
+    curios_common::fill,
+    curios_elab::{REDUCE_REFINED_REDUCT, REDUCE_SCAN},
+    curios_profile::Profile,
+};
 
 /// `pick(code)`, a chain of `size` guards `code == k`, each arm discharging two bounds over `code` from its own guard.
 pub fn guard_chain(size: usize) -> String {
@@ -45,12 +51,12 @@ pub fn scanned(profile: &Profile) -> Scanned {
 
     Scanned {
         elaborator: Scans {
-            probes: calls("reduce::refined_reduct"),
-            passes: calls("reduce::scan"),
+            probes: calls(REDUCE_REFINED_REDUCT),
+            passes: calls(REDUCE_SCAN),
         },
         certifier: Scans {
-            probes: calls("whnf::refined_reduct"),
-            passes: calls("whnf::scan"),
+            probes: calls(WHNF_REFINED_REDUCT),
+            passes: calls(WHNF_SCAN),
         },
     }
 }

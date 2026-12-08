@@ -5,13 +5,20 @@ mod tests;
 
 use {
     crate::{Phase, phase, read_span},
-    curios::{TALLIES, optimize, test_support::*},
-    curios_elab::DEFAULT_BUDGET,
-    curios_module::RootSource,
+    curios::{LOOKS, TALLIES, optimize, test_support::*},
+    curios_anf::{ANF_OPTIMIZE, LOWER_TO_CPS},
+    curios_binaryen::BINARYEN_OPTIMIZE,
+    curios_cert::RECHECK_DEFINITIONS,
+    curios_cps::CPS_OPTIMIZE,
+    curios_cranelift::CRANELIFT_COMPILE,
+    curios_elab::{DEFAULT_BUDGET, ELABORATE_AND_ZONK_WITH_PRELUDE},
+    curios_emit::INTO_WASM,
+    curios_erase::ERASE_UNIT,
+    curios_module::{INTO_CORE_UNIT, RootSource},
     curios_native::test_support::*,
     curios_pipeline::compile_with_prelude,
     curios_profile::Summary,
-    curios_surface::Entrypoint,
+    curios_surface::{ENTRYPOINT, Entrypoint, PARSE},
     std::{array, fmt},
 };
 
@@ -70,17 +77,17 @@ impl Stage {
 
 /// The stages a compile passes, in order: the entrypoint's parse, its lowering, elaboration, the certifier's judgment, erasure, the ANF optimizer, the CPS lowering and its optimizer, emission, Binaryen and Cranelift. What a compile does before its text stage, the fold's preamble, is no stage: no pass runs there.
 const STAGES: [Stage; 11] = [
-    Stage::pending("parse", "parse").in_group("entrypoint"),
-    Stage::counted("lower", "into_core_unit"),
-    Stage::counted("elaborate", "elaborate_and_zonk"),
-    Stage::counted("certify", "recheck"),
-    Stage::counted("erase", "erase_unit"),
-    Stage::pending("anf-optm", "anf_optimize"),
-    Stage::pending("cps", "lower_to_cps"),
-    Stage::pending("cps-optm", "cps_optimize"),
-    Stage::pending("emit", "into_wasm"),
-    Stage::foreign("binaryen", "binaryen_optimize"),
-    Stage::foreign("cranelift", "cranelift_compile"),
+    Stage::pending("parse", PARSE).in_group(ENTRYPOINT),
+    Stage::counted("lower", INTO_CORE_UNIT),
+    Stage::counted("elaborate", ELABORATE_AND_ZONK_WITH_PRELUDE),
+    Stage::counted("certify", RECHECK_DEFINITIONS),
+    Stage::counted("erase", ERASE_UNIT),
+    Stage::pending("anf-optm", ANF_OPTIMIZE),
+    Stage::pending("cps", LOWER_TO_CPS),
+    Stage::pending("cps-optm", CPS_OPTIMIZE),
+    Stage::pending("emit", INTO_WASM),
+    Stage::foreign("binaryen", BINARYEN_OPTIMIZE),
+    Stage::foreign("cranelift", CRANELIFT_COMPILE),
 ];
 
 /// What is stated of the growths, by the label of the stage each statement is of: those that read no growth in a stage counting their work.
@@ -154,16 +161,12 @@ fn span<'a>(compiled: &'a Phase<()>, stage: &Stage) -> Option<&'a Summary> {
 
 /// What `compiled`'s walks looked at in each stage, in [`STAGES`]' order: what the stage's span added to the look count, `None` where the compile opened no span of it.
 fn looks_by_stage(compiled: &Phase<()>) -> [Option<u64>; 11] {
-    let [look] = TALLIES else {
-        panic!("the program hands the recorder one tally, its look count")
-    };
-
     STAGES.map(|stage| {
         span(compiled, &stage).map(|summary| {
             summary
                 .tallies
                 .iter()
-                .find(|tallied| tallied.name == look.name)
+                .find(|tallied| tallied.name == LOOKS)
                 .expect("a span a phase folds carries the tallies the phase hands the recorder")
                 .added
         })

@@ -599,6 +599,12 @@ pub struct Reading {
     lying: RefCell<HashMap<*const Source, bool>>,
 }
 
+/// The span over what a question reads of the texts a file writes.
+pub const PLACED: &str = "placed";
+
+/// The span over each source a question first asks whether it is the file asked about.
+pub const LIES: &str = "lies";
+
 impl Reading {
     /// What reads the file at `file` as a question about what it writes.
     pub fn of(file: &Path) -> Self {
@@ -616,7 +622,7 @@ impl Reading {
         text: &PreparedText,
         entry: Option<&Entrypoint<Lowered>>,
     ) -> Placed {
-        curios_tracing::profile!("placed");
+        curios_tracing::profile!(PLACED);
         let saying = Saying::over(scope, text);
         let mut declarations = BTreeMap::new();
         // Whether a lowered item declares each name met, and the unit in scope declaring it, each asked once.
@@ -731,7 +737,7 @@ impl Reading {
             .borrow_mut()
             .entry(ptr::from_ref(source))
             .or_insert_with(|| {
-                curios_tracing::profile!("lies" => match source.identity() {
+                curios_tracing::profile!(LIES => match source.identity() {
                     Some(file) => file == self.file,
                     None => source
                         .name()

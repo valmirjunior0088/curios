@@ -1579,6 +1579,9 @@ fn cycles(edges: &[Vec<usize>]) -> Vec<Vec<usize>> {
     parts
 }
 
+/// The span the elaborator opens over each top-level item, grouped by the item.
+pub const DECLARATION: &str = "declaration";
+
 /// Elaborate one persistent module item and perform every item-boundary obligation. Both module drivers use this path so universe transactions, parked work, witnesses, privacy islands, and error attribution cannot drift.
 ///
 /// One attempt: what it returns stands only where the attempt read nothing unfinished, which [`Demand`] asks the context after it.
@@ -1598,7 +1601,7 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
     }
 
     // One span per top-level item, aggregated per item rather than across all of them: the fixed prelude is over a thousand declarations whose costs differ by three orders of magnitude, and a single averaged row cannot say which one a pass is actually spending on.
-    curios_tracing::profile!("declaration", group = %item.keyed());
+    curios_tracing::profile!(DECLARATION, group = %item.keyed());
 
     // The step budget is per declaration, so it is restored here rather than drained across the module: whether this item typechecks must not depend on how much the items before it happened to spend.
     context.restore_budget();
@@ -2274,6 +2277,9 @@ pub fn elaborate_and_zonk_program_reporting<'s>(
     })
 }
 
+/// The span the walk every unit and program is elaborated by opens.
+pub const ELABORATE_AND_ZONK_WITH_PRELUDE: &str = "elaborate_and_zonk_with_prelude";
+
 /// The walk every unit and program is elaborated by: the items, then the term `tail` closes a program with, finalized together, with what each declaration asked beside them.
 fn elaborate_and_zonk<'s>(
     context: &mut Context<'s>,
@@ -2282,7 +2288,7 @@ fn elaborate_and_zonk<'s>(
     minted: &Rc<Minted>,
     tail: Option<Tail<'_>>,
 ) -> Result<(Finalized, Traces), Error> {
-    curios_tracing::profile!("elaborate_and_zonk_with_prelude");
+    curios_tracing::profile!(ELABORATE_AND_ZONK_WITH_PRELUDE);
     grown(|| {
         let declarations = Declarations::of(definitions);
         let elaborated = elaborate_definitions_suffix(

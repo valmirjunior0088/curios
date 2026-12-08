@@ -51,6 +51,9 @@ pub fn kept<'a, T, M>(parser: impl IntoParser<'a, T, M>) -> impl Parser<'a, T> {
     }
 }
 
+/// The span [`run_parser`] opens, grouped by the source it parses.
+pub const RUN_PARSER: &str = "run_parser";
+
 /// The entry point: runs `parser` from the start of `source` in a run of its own, made here and dropped before this returns, and hands back what it answered beside the spans it kept; a parse that fails hands back nothing. Does *not* require the input to be fully consumed — end the grammar with [`take_eof`](crate::take_eof) if trailing text should be an error.
 ///
 /// A parser is taken for whatever lifetime the run has, so what is handed over is a closure of the state that runs its chain: `run_parser(source, |state| item.and_drop(take_eof).parse(state))`.
@@ -59,7 +62,7 @@ pub fn run_parser<A>(
     parser: impl for<'r> FnOnce(ParserState<'r>) -> Parsed<'r, A>,
 ) -> Result<Ran<A>, ParserError> {
     // One span per parse, named by what is being parsed: a test that parses several sources otherwise reads as one undifferentiated stream of choices.
-    curios_tracing::profile!("run_parser", group = %source.name().map_or_else(|| source.file().unwrap_or(Path::new("<text>")).display().to_string(), ToString::to_string));
+    curios_tracing::profile!(RUN_PARSER, group = %source.name().map_or_else(|| source.file().unwrap_or(Path::new("<text>")).display().to_string(), ToString::to_string));
 
     // On a segment of its own, as every other stage enters: the grammar's nonterminals recurse per nesting, beneath `recurse`. The run is dropped on it too: the memo's entries share the parsed tree, and a deep one that only they hold drops with them.
     grown(|| {

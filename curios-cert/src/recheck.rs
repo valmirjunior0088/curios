@@ -799,6 +799,9 @@ pub struct Over<'s> {
     pub candidates: Option<&'s dyn Candidates>,
 }
 
+/// The span every walk of the certifier opens, a unit's or a program's.
+pub const RECHECK_DEFINITIONS: &str = "recheck_definitions";
+
 /// The walk: `module`'s items, then — for a program — the term `entry` closes it with. Over a baseline, the walk visits the items whose terms or registry entries are not the baseline's and the declarations whose filed reads could reach them ([`Changed`]): it judges the first, and of the others adopts each verdict that stands in its turn and judges the rest ([`Filed`]); every other declaration is the baseline's, read where the baseline holds it once the walk has passed it, as a walk that adopted it there would read it.
 fn verdicts_within<'s>(
     certifier: &mut Certifier<'s>,
@@ -807,13 +810,16 @@ fn verdicts_within<'s>(
     globals: &'s Globals<'s>,
     over: Option<Over<'s>>,
 ) -> Walk {
-    curios_tracing::profile!("recheck_definitions");
+    curios_tracing::profile!(RECHECK_DEFINITIONS);
     // Whether each part the baseline's walk read of a unit that moved is the part in scope now: asked once, a part being read by every declaration that names it.
     let abroad = RefCell::new(HashMap::<(Global, bool), bool>::new());
     let over = over.map(|over| (over, Changed::of(definitions, globals, over, &abroad)));
 
     verdicts_visiting(certifier, definitions, entry, globals, over, &abroad)
 }
+
+/// The span the certifier opens over each item it judges, grouped by the item.
+pub const CERTIFY_DECLARATION: &str = "certify_declaration";
 
 /// [`verdicts_within`] over what `changed`, handed with the baseline it is a change to, says to visit, the whole module where it walks over no baseline: the walk the certifier makes of a unit, handed the set it visits: by [`verdicts_within`], which finds it from an edit, or by a caller judging a chosen share of a unit.
 pub fn verdicts_visiting<'s>(
@@ -1187,7 +1193,7 @@ pub fn verdicts_visiting<'s>(
         }
 
         // One span per judged item, grouped as the elaborator's `declaration` span is, so an item's cost in the certifier is read beside its cost in the elaborator by the same key.
-        curios_tracing::profile!("certify_declaration", group = %item.keyed());
+        curios_tracing::profile!(CERTIFY_DECLARATION, group = %item.keyed());
 
         // What the item mentions outside itself, each declaration read for its verdict before the item is judged: one that mentions a name nothing answers for is refused here, and one the boundary refused above for residue or a universe nothing binds is judged no further. Either is recorded as unknown and never enters the environment.
         let own = item.declared_names();

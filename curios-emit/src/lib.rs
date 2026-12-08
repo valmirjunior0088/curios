@@ -80,6 +80,9 @@ mod test_support;
 #[cfg(test)]
 mod tests;
 
+/// The span [`into_wasm`] opens.
+pub const INTO_WASM: &str = "into_wasm";
+
 /// Lower an optimized CPS module to a wasm-GC module — the pipeline's final stage. The private machine CFG is built, its reducible control structurized into blocks and loops and its constant data hoisted, then a `Table` is computed over the whole module (the name maps, the closure type per `clsr_arities` arity, tuple arities, rope helpers) and `ModuleEmitter` declares the host imports and emits every const, closure, and function, exporting the entry under its emitted name (`func/main` — the entry is always `main`).
 ///
 /// The module comes beside the rows its `ffi` imports are declared as, by import name: exactly the rows whose call sites the emitted code holds, which is what a program asks an implementation of. A row a unit declares and nothing calls is not among them.
@@ -97,7 +100,7 @@ fn into_wasm_within(
     module: &curios_cps::Module,
     turns: Option<curios_cps::RowId>,
 ) -> (curios_wasm::Module, ForeignStore) {
-    curios_tracing::profile!("into_wasm");
+    curios_tracing::profile!(INTO_WASM);
     let representation = curios_cps::representation(module);
     let mut raw = raw_locals(&representation);
     let closures = closure_locals(&representation);

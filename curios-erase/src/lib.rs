@@ -30,7 +30,9 @@ pub use environment::{
 
 mod eraser;
 use eraser::*;
-pub use eraser::{ErasedNames, ErasedProgram, erase_program, erase_unit, erase_unit_over};
+pub use eraser::{
+    ERASE_ITEM, ERASE_UNIT, ErasedNames, ErasedProgram, erase_program, erase_unit, erase_unit_over,
+};
 
 mod erased;
 use erased::*;
@@ -57,6 +59,7 @@ mod link;
 use link::*;
 
 mod evaluated;
+pub use evaluated::EVALUATE_ITEM;
 use evaluated::*;
 
 #[cfg(test)]

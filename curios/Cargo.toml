@@ -14,6 +14,7 @@ test-support = [
     "dep:curios-anf",
     "curios-anf/test-support",
     "dep:curios-cps",
+    "dep:curios-cert",
     "curios-native/test-support",
     "curios-common/test-support",
     "curios-pipeline/test-support",
@@ -23,6 +24,8 @@ test-support = [
 # The modules an ANF and a CPS stage hand back, for the test support's compiles to them alone.
 curios-anf = { workspace = true, optional = true }
 curios-cps = { workspace = true, optional = true }
+# The names of the spans the certifier's reduction opens, which the test support's scan counts read.
+curios-cert = { workspace = true, optional = true }
 curios-profile = { workspace = true }
 # The look count a recorder this crate opens is handed (`TALLIES`), which `curios-profile` names nothing of: the one item of `curios-core` the product reads.
 curios-core = { workspace = true }
@@ -71,6 +74,10 @@ curios-cert = { workspace = true }
 curios-core = { workspace = true }
 curios-cps = { workspace = true }
 curios-emit = { workspace = true }
+# The names of the spans erasure opens, which the suites that read a profile ask for.
+curios-erase = { workspace = true }
+# The name of the span each parse opens, which the suite that reads a profile asks for.
+curios-parse = { workspace = true }
 # Its test support too: a module's digest, the census's verdict and the weight of a description's copy, which the codegen and format suites pin.
 curios-anf = { workspace = true, features = ["test-support"] }
 # Its test support too: the model's rounding of an exact value, which the rounding suite holds `/std`'s twin to.

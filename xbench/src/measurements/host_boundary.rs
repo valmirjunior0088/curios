@@ -5,7 +5,9 @@ use {
     crate::{Measure, phase, read, read_span, read_time, turn},
     curios::{TALLIES, test_support::*},
     curios_common::{fill, test_support::Temporary},
-    curios_native::{ForeignBindings, test_support::*},
+    curios_native::{
+        ForeignBindings, HOST_ANSWER, HOST_CALL, HOST_LIFT, HOST_LOWER, test_support::*,
+    },
     curios_profile::{Memory, Profile, fold_at},
     std::{
         fs::{self, File},
@@ -63,7 +65,7 @@ const PURE_LOOP: &str = r#"
 "#;
 
 /// The spans a host call is read apart by: the call, from the closure Wasmtime enters to its return, and its three parts.
-const HOST_SPANS: [&str; 4] = ["host::call", "host::lift", "host::answer", "host::lower"];
+const HOST_SPANS: [&str; 4] = [HOST_CALL, HOST_LIFT, HOST_ANSWER, HOST_LOWER];
 
 /// The copy's input: 2,000 chunks of 256 bytes, each filled with one letter.
 fn stream_chunks() -> Vec<Vec<u8>> {
@@ -312,16 +314,16 @@ fn counted_arguments(root: &Path) {
             Stdio::null(),
             Stdio::null(),
         );
-        let memory = part_memory(&profile, "host::lower");
+        let memory = part_memory(&profile, HOST_LOWER);
         let size = u64::try_from(length).ok();
         read(
-            &format!("counted/arguments/{label}/host::lower/allocated"),
+            &format!("counted/arguments/{label}/{HOST_LOWER}/allocated"),
             Measure::Bytes,
             size,
             memory.allocated,
         );
         read(
-            &format!("counted/arguments/{label}/host::lower/allocations"),
+            &format!("counted/arguments/{label}/{HOST_LOWER}/allocations"),
             Measure::Allocations,
             size,
             memory.allocations,

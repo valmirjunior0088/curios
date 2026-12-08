@@ -1249,6 +1249,9 @@ fn refined_written(context: &mut Context, term: &Term) -> Written {
     }
 }
 
+/// The span a refinement probe at a stuck reduct opens.
+pub const REDUCE_REFINED_REDUCT: &str = "reduce::refined_reduct";
+
 /// The refinement probe at a stuck reduct: an entry's *reduced* spelling, where the written one missed.
 ///
 /// **The certifier's `refined_reduct`, so that the two checkers look in the same places.** Every other lookup here asks a key as it was written, so without this a stuck form reduction reached *through* the guard's definition would never meet it: under `match small(k) | true => …`, with `small(n) = n < 10`, the arm's hypothesis `Holds(k < 10)` is the guard itself one definition down, the certifier answers it `true`, and the elaborator would refuse it. A field checked before its struct's parameter is inferred meets the same miss later, parked already unfolded to `?k < 10` and retried as `k < 10`.
@@ -1268,7 +1271,7 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
     if !recording && context.visible_scrutinee_entries().next().is_none() {
         return Ok(None);
     }
-    curios_tracing::profile!("reduce::refined_reduct");
+    curios_tracing::profile!(REDUCE_REFINED_REDUCT);
 
     let probe = reduct_spelling(context, value)?;
     let spelled = context.certifier_spelled(&probe);
@@ -1664,16 +1667,19 @@ enum Pass<'e> {
     Unsettled(Vec<&'e InView>),
 }
 
+/// The span a scan's pass over the entries in view opens, once a probe.
+pub const REDUCE_SCAN: &str = "reduce::scan";
+
 /// A scan's one pass over `in_view`, before a settlement is paid for, which is the certifier's order: each settled spelling compared with the form's by their cached hashes up to their universes, and where the two are equal held to one instance ([`hold_at_one_instance`]); then each settled one among `admitted` put to the rule both reducers share ([`answered`]).
 ///
-/// **Its span is opened once a probe**, so its calls beside `reduce::refined_reduct`'s tell a scan that passes over the entries again.
+/// **Its span is opened once a probe**, so its calls beside [`REDUCE_REFINED_REDUCT`]'s tell a scan that passes over the entries again.
 fn settled_pass<'e>(
     context: &mut Context,
     form: &Form,
     in_view: &'e [InView],
     admitted: &[usize],
 ) -> Result<Pass<'e>, ReduceError> {
-    curios_tracing::profile!("reduce::scan");
+    curios_tracing::profile!(REDUCE_SCAN);
     for entry in in_view {
         if let Some(Some(settled)) = context.settled_key(&entry.name)
             && settled.reduct.hash_up_to_universes() == form.probe.hash_up_to_universes()

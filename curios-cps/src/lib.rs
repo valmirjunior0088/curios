@@ -36,7 +36,7 @@ pub use node::{
 
 mod optimize;
 use optimize::*;
-pub use optimize::{ROUND_LIMIT, Rounds, optimize};
+pub use optimize::{CPS_OPTIMIZE, ROUND_LIMIT, Rounds, optimize};
 
 mod origin;
 use origin::*;

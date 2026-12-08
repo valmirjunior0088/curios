@@ -2,6 +2,7 @@
 
 use {
     crate::*,
+    curios_analysis::TOTALITY_PARTS,
     curios_common::{fill, test_support::*},
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
@@ -52,7 +53,7 @@ fn parts_opened(source: &str) -> Vec<SampleSummary> {
         .expect("the stream folds")
         .samples
         .into_iter()
-        .filter(|sample| sample.name == "totality::parts")
+        .filter(|sample| sample.name == TOTALITY_PARTS)
         .collect()
 }
 

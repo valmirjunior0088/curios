@@ -882,7 +882,7 @@ fn elaborate_lowered<O>(
 where
     O: FnMut(Stage<'_>),
 {
-    curios_tracing::profile!("elaborate_and_zonk");
+    curios_tracing::profile!("elaborate_lowered");
 
     // Taken before the entry elaborates, which consumes its lowering, and gathered once it has, when every proof it writes is written and every binder lint decided.
     let decided = std::mem::take(&mut lowered.lints);
@@ -1390,7 +1390,7 @@ fn close_over(
     lowered: &PreparedText,
     closing: Tail<'_>,
 ) -> Result<curios_core::Entrypoint, CompileError> {
-    curios_tracing::profile!("elaborate_and_zonk");
+    curios_tracing::profile!("close_over");
     let units = predecessors
         .units()
         .iter()
@@ -1468,7 +1468,7 @@ pub fn judged(
     // The independent certifier's second opinion: each unit was walked when it was built and arrives here as environment, so only the term that closes the program is judged.
     let globals = globals(scope);
     let (rechecked, mut certifier) = {
-        curios_tracing::profile!("recheck");
+        curios_tracing::profile!("certify_program");
         certify_program(&program, budget, &globals, *syntax)
     };
     // The program as the certifier stated it, the one it is erased from: it refused nothing of it, so it accepted it.
@@ -1562,7 +1562,7 @@ pub fn examine_entrypoint(
 
     // The independent certifier's second opinion: each predecessor was walked when it was built and arrives here as environment, so only what it does not already answer for is judged.
     let rechecked = {
-        curios_tracing::profile!("recheck");
+        curios_tracing::profile!("certify_program");
         certify_program(&program, budget, &globals(predecessors), *syntax).0
     };
 
@@ -2208,6 +2208,9 @@ impl TestProgram {
     }
 }
 
+/// The span a program's compile opens, from its parse to its wasm module.
+pub const COMPILE_ENTRYPOINT: &str = "compile_entrypoint";
+
 /// Compile the program `source` is through the full pipeline under `tail` to a wasm module, telling the caller what `told` asks for: every [`Stage`] in order, and the program's lowering where it reads one. Beside the program, a test tail answers the tests it schedules and every test in scope; one scheduling no test is judged and built no further.
 ///
 /// The program comes with the [`ForeignStore`] harvested from the `foreign` declarations of the program and of every predecessor ([`TestProgram::built`]) — an embedder that will run the module builds its `ffi`-tier bindings (`curios-native`'s `ForeignBindings`) from exactly this store, or drops it when the program declares none. Binaryen optimization and Cranelift precompilation are deliberately *not* here — they live downstream in the `curios` crate (`to_cwasm`), keeping this crate free of native backends.
@@ -2227,7 +2230,7 @@ pub fn compile_entrypoint<O>(
 where
     O: FnMut(Stage<'_>),
 {
-    curios_tracing::profile!("compile_entrypoint");
+    curios_tracing::profile!(COMPILE_ENTRYPOINT);
     let Told {
         observe,
         read,

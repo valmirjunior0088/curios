@@ -27,9 +27,12 @@ pub const CABINET: &str = "CURIOS_CABINET";
 
 /// The counts a recorder this crate opens is handed beside the allocator's: the look count `curios-core` keeps, which `curios-profile` names nothing of. The command line hands them under `--profile`, and each measurement of the suite to the recorder it opens, so every stream of this crate's carries a span's looks.
 pub const TALLIES: &[Tally] = &[Tally {
-    name: "looks",
+    name: LOOKS,
     read: curios_core::looks,
 }];
+
+/// The name [`TALLIES`] hands the look count under, which a fold's rows carry it by.
+pub const LOOKS: &str = "looks";
 
 /// The slim `curios-native` launcher stub every bundled executable is built from, embedded at build time. Produced by `cargo xtask compiler launcher` (an isolated `--package curios-native` build, kept Cranelift/Binaryen-free) into `curios/.artifacts/<triple>`, which is outside Cargo's target tree so `cargo clean` cannot remove it. Absence is caught before this line: `build.rs` emits a `cargo::error` naming the command to run. So `compile` needs no launcher lookup at runtime.
 pub const LAUNCHER: &[u8] = include_bytes!(env!("CURIOS_NATIVE_BIN"));

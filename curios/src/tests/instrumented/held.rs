@@ -2,6 +2,7 @@
 
 use {
     crate::*,
+    curios_analysis::GROUP_HELD,
     curios_common::test_support::*,
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
@@ -58,7 +59,7 @@ fn climbs(source: &str) -> u64 {
         .expect("the stream folds")
         .summaries
         .iter()
-        .filter(|summary| summary.name == "group_held")
+        .filter(|summary| summary.name == GROUP_HELD)
         .map(|summary| summary.calls)
         .sum()
 }

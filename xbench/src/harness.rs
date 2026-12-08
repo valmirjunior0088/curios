@@ -92,6 +92,9 @@ pub struct Phase<T> {
     pub profile: Profile,
 }
 
+/// The span of the harness's own [`phase`] runs its work inside.
+pub const PHASE: &str = "phase";
+
 /// Run `work` as one phase of a measurement: inside a span of the harness's own, under the recorder, handed `tallies`, its stream kept in memory and folded once it ends, or recorded into the file the sitting was asked for ([`filing`]) and folded back out of it, where it is the sitting's first.
 pub fn phase<T>(tallies: &'static [Tally], work: impl FnOnce() -> T) -> Phase<T> {
     let filed = STREAM
@@ -102,7 +105,7 @@ pub fn phase<T>(tallies: &'static [Tally], work: impl FnOnce() -> T) -> Phase<T>
             let answer = trace(
                 Destination::File(path.clone()),
                 tallies,
-                || curios_tracing::profile!("phase" => work()),
+                || curios_tracing::profile!(PHASE => work()),
             )
             .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
             let profile =
@@ -115,7 +118,7 @@ pub fn phase<T>(tallies: &'static [Tally], work: impl FnOnce() -> T) -> Phase<T>
             let answer = trace(
                 Destination::Stream(Box::new(stream.clone())),
                 tallies,
-                || curios_tracing::profile!("phase" => work()),
+                || curios_tracing::profile!(PHASE => work()),
             )
             .expect("a stream kept in memory opens");
             let profile = fold(stream.bytes().as_slice()).expect("the recorder's own stream folds");

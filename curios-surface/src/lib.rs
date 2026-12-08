@@ -89,14 +89,14 @@ pub use print::{
 };
 
 mod parse;
-pub use parse::witness_named;
 use parse::*;
+pub use parse::{PARSE, witness_named};
 
 mod module;
 use module::*;
 pub use module::{
     ArchivedGroupItem, ArchivedTopUse, ArchivedUseGroup, CasePayloadParam, ConceptField, Doc,
-    Entrypoint, Form, GroupItem, Module, StructField, TopBroken, TopCase, TopConcept, TopForeign,
-    TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse, TopWitness, Unread, UseGroup,
-    WitnessField,
+    ENTRYPOINT, Entrypoint, Form, GroupItem, Module, StructField, TopBroken, TopCase, TopConcept,
+    TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse, TopWitness, Unread,
+    UseGroup, WitnessField,
 };

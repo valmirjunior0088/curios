@@ -377,6 +377,9 @@ struct Climbed<E> {
     fed: Option<usize>,
 }
 
+/// The span each climb of a group's held levels opens: the group a reading starts at, and each it climbs into.
+pub const GROUP_HELD: &str = "group_held";
+
 /// The levels two instances of `group` are told apart by: what its members' unfoldings hold where conversion compares them, the least fixpoint over its members from none, a member met again contributing what the fixpoint holds so far. Each member's body is read under its leading lambdas, opened at fresh binders ([`peel`]), and its type is not read, as no parameter's type is. A reduction the driver refuses is kept, and the caller reads it as every level held. `None` for a group not read by its unfolding ([`read_by_unfolding`]), which the caller reads as written.
 pub fn group_held<D: Driver>(driver: &mut D, group: &RecGroup) -> Option<HeldLevels<D::Error>> {
     let climbed = climb(driver, &mut Climbs::default(), group);
@@ -389,7 +392,7 @@ pub fn group_held<D: Driver>(driver: &mut D, group: &RecGroup) -> Option<HeldLev
 
 /// [`group_held`] inside a reading: the least fixpoint over `group`'s members from none, climbed with `climbs` holding the climbs around it.
 fn climb<D: Driver>(driver: &mut D, climbs: &mut Climbs, group: &RecGroup) -> Climbed<D::Error> {
-    curios_tracing::profile!("group_held");
+    curios_tracing::profile!(GROUP_HELD);
     match read_by_unfolding(driver, group) {
         Ok(true) => {}
         Ok(false) => {
