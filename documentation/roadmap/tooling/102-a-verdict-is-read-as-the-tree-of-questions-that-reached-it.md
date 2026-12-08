@@ -2,13 +2,12 @@
 
 **Adopted.** Why a checker accepted or refused a term is answered today by a scratch tree, probes patched into the checkers and a rebuild for each question, gated by environment variables the recorder's own decision refuses, filtered by substrings that miss, each term written through a bounded `Debug` and read back by a script: finding the one pair at fault in a refusal of `/std/Str/At/prev`, since fixed, `x + 1 <= x' + (n - x')` against `0 < n - x'`, takes probes in six files. Recorded as the tree of judgments the checker made, the same answer is one run of the compiler, read by a person, a test or a diff.
 
-**Its next step is a delivery, stage 2.**
+**Its next step is a delivery, stage 3.**
 
 ## What is wrong today
 
-- **The recorder holds of a checker's conclusions only its outermost comparisons** ([`curios-profile`'s *Four questions, three tools*](../../../curios-profile/README.md#four-questions-three-tools)). Under `--judgments`, the elaborator writes each problem it decides (`problem_outcome`, `curios-elab/src/convert.rs`) and the certifier each conversion and subsumption it is handed (`convert`, `curios-cert/src/certifier/by_value.rs`; `subsumes`, `curios-cert/src/certifier/infer.rs`). Nothing beneath them writes a node, so a refusal's spine ends at the pair its outermost comparison was handed: under `pub let wrong: Count = "three"`, `/std/Str/Str() ≤ /stdin/Count`, mismatch.
+- **A checker's own rules below its comparisons write no node** ([`curios-profile`'s *Four questions, three tools*](../../../curios-profile/README.md#four-questions-three-tools)). Under `--judgments`, each pair the certifier compares (`compare`, `curios-cert/src/certifier/convert.rs`), each problem the elaborator is handed (`problem_outcome`, `curios-elab/src/convert.rs`), conversion's chain and the classing write theirs. The problems an elaborator's run poses and decides in its own queue (`Convert::drain`), its unification's candidates, its bound prover and its level solver, and the certifier's typing write none.
 - **A note holds one decision, apart from the comparison it was made in.** The elaborator's notes on solving (`curios-elab/src/convert.rs`, `curios-elab/src/context/metavariables.rs`, `curios-elab/src/context/solutions.rs`, `curios-elab/src/universes/solver.rs`) name a metavariable by its number and never the candidate it was offered, a free name by its `Debug` form, and a term, where they write one, as one string; none says which comparison it was taken in.
-- **The shared chain is handed no hearing.** `curios-analysis`'s conversion chain and `curios-core`'s folds reach their checker through its driver (`IntrinsicDriver`, `Driver`), which hands them nothing of the `curios_core::Hearing` the checker holds for the declaration asked.
 - **A refusal names its last question only.** A bound whose found proof did not check reports "a proof was found and did not check", the check's own refusal being a note since `cb90ef59b`; a type mismatch names the two sides the outermost comparison was handed, `(x: Nat) -> {Nat, {Nat, Nat}}` against `(Nat) -> {Nat, {Nat, Bool}}`, not the pair inside them that no rule decided.
 - **The elaborator's conversion is a queue.** A problem posed while another is compared is taken up after it returns, outside its span, and one waiting on a metavariable is parked on the context and retried in a later run (`Convert::pending`, `curios-elab/src/convert.rs`). A span's nesting holds the certifier's recursion and the shared chain's, and not the elaborator's tree.
 
@@ -49,7 +48,6 @@ One invocation of this tree's compiler, scoped to a declaration, records the jud
 
 ## Stages
 
-2. **The shared rules.** Conversion's chain, the classing and the folds write their nodes, in both drivers. Check: a refused comparison of a small program reads, in both checkers' trees, down to the pair of which the readers decided nothing.
 3. **Each driver's own rules.** The elaborator's queue, its bound prover, unification and level solving, and the certifier's typing each write their nodes, a queued problem naming its poser, and the solver's notes become nodes. Check: an undischarged bound's tree names the check's own refusal, and a problem the queue took up reads under the problem that posed it.
 4. **The two checkers joined, and two builds diffed.** `curios profile` joins the questions both checkers asked by their text, and compares a second stream's trees of one declaration up to the first node at which they part. Check: a fixture whose question the two checkers answer apart names that question, and two trees of one declaration from builds apart by one rule name the first node it moved.
 
