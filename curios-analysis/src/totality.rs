@@ -1461,23 +1461,6 @@ fn refine(scrutinee: Option<Free>, shape: Shape) -> Option<(Free, Shape)> {
     scrutinee.map(|scrutinee| (scrutinee, shape))
 }
 
-/// An application spine as its head and its arguments in order, so an over-applied or curried call is graded as the one call it is — whichever walk meets it.
-pub fn spine(term: &Term) -> (Term, Vec<Term>) {
-    let mut arguments = Vec::new();
-    let mut head = term.clone();
-    loop {
-        match &*head.clone() {
-            Subterm::Apply(apply) => {
-                let mut prefix = apply.params().cloned().collect::<Vec<_>>();
-                prefix.extend(arguments);
-                arguments = prefix;
-                head = apply.head.clone();
-            }
-            _ => return (head, arguments),
-        }
-    }
-}
-
 /// Whether a member of a recursive group is known to terminate at its turn: `known` holds the members known to terminate so far and the member itself, each its name, type and body over the group's names, and every call among them descends. A name of the group outside `known` is no member of the group this closes, so a call to it is none and nothing here unfolds it: it stands for a member withheld or not yet reached.
 ///
 /// Both checkers take each member's turn by this, in the order the members are written, and read a member by value in its group's signatures and bodies once its turn finds it known (`curios-cert`'s `check_group`, `curios-elab`'s `Turns`). A member unfolds only where the members it reaches are known too or stand for nothing, so every unfolding either checker makes inside the group's judgment is of a definition that terminates, as every one past it is, an item whose recursion does not descend being defined with no value.

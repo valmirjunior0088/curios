@@ -12,8 +12,8 @@ use {
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
         Apply, Atom, Bound, Build, Cases, Cost, Declaration, Free, Func, Global, Instance,
-        Intrinsic, Keys, LinearViews, Nat, ReduceError, Reducer, Subterm, Telescope, Term, Variant,
-        bool_value, int_has_stuck_product, is_bool_connective, value_former,
+        Intrinsic, Keys, LinearViews, Mention, Nat, ReduceError, Reducer, Subterm, Telescope, Term,
+        Variant, bool_value, int_has_stuck_product, is_bool_connective, value_former,
     },
     curios_num::Integer,
     std::{collections::HashMap, slice},
@@ -332,7 +332,8 @@ impl<F: Fn(&Free) -> bool> Walk<'_, F> {
         }
         match &**term {
             Subterm::Var(_) | Subterm::Metavar(_) => return Ok(false),
-            _ if spine_head(term).is_some_and(|head| self.proofs.contains(head)) => {
+            _ if matches!(term.head_name(), Some(Mention::Local(head)) if self.proofs.contains(&head)) =>
+            {
                 return Ok(true);
             }
             _ => {}
@@ -404,18 +405,6 @@ fn children(term: &Term) -> Vec<usize> {
         false
     });
     children
-}
-
-/// The local an application spine is headed by, where a local heads it.
-fn spine_head(term: &Term) -> Option<&Free> {
-    let mut head = term;
-    while let Subterm::Apply(apply) = &**head {
-        head = &apply.head;
-    }
-    match &**head {
-        Subterm::Var(var) => var.as_free(),
-        _ => None,
-    }
 }
 
 /// What an arm's equation says of a term.

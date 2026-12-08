@@ -7,7 +7,7 @@ use {
     super::probe_level_fallback,
     crate::{Binders, Context, Opened, probe_open_sort, reduce, reduce_forced, synth_neutral},
     curios_core::{
-        Bound, Build, FuncType, InductType, Instance, Intrinsic, Level, Produced, Quality,
+        Bound, Build, FuncType, InductType, Instance, Intrinsic, Level, Mention, Produced, Quality,
         ReduceError, Sort, StructType, Subterm, Term, TupleType, instantiate_universes,
     },
 };
@@ -372,14 +372,10 @@ fn declared_sort(
     if let Some(sort) = published_sort(context, type_)? {
         return Ok(Some((sort.quality, sort.level)));
     }
-    let mut head = type_;
-    while let Subterm::Apply(apply) = &**head {
-        head = &apply.head;
-    }
-    let Subterm::Instance(Instance { name, .. }) = &**head else {
+    let Some(Mention::Declaration(name)) = type_.head_name() else {
         return Ok(None);
     };
-    let declared = matches!(&**type_, Subterm::Apply(_)) && context.declared_type(name).is_some();
+    let declared = matches!(&**type_, Subterm::Apply(_)) && context.declared_type(&name).is_some();
     if !declared {
         return Ok(None);
     }

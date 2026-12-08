@@ -4,14 +4,13 @@
 
 use {
     super::{
-        APPLICATIONS_LIMIT, Call, Carriers, Case, Guard, PartShape, Segment, Shape, Tag,
-        part_calls, spine,
+        APPLICATIONS_LIMIT, Call, Carriers, Case, Guard, PartShape, Segment, Shape, Tag, part_calls,
     },
     crate::{Driver, constructed, forceable, relevance},
     curios_common::recurse,
     curios_core::{
-        CallMatrix, Free, FreeMonoid, Global, Intrinsic, Layer, Nat, Probe, Proj, Size, Struct,
-        Subterm, Term, Tuple, Variant,
+        CallMatrix, Free, FreeMonoid, Global, Intrinsic, Layer, Mention, Nat, Probe, Proj, Size,
+        Struct, Subterm, Term, Tuple, Variant,
     },
     curios_num::Natural,
     std::collections::{BTreeMap, BTreeSet, HashMap},
@@ -851,12 +850,10 @@ impl<'a, D: Driver> Grader<'a, D> {
 
             // An application of a proposition's constructor payload reads as the payload it came from: a function-typed payload of a proof is a branching node whose children are its applications, so `below(y, r)` grades below `intro(x, below)` for the reason `below` does. The head is read through the same refinement expansion a parameter gets, so a payload bound by a nested pattern reads the same. Any other head — a parameter, a lambda binder, a global — falls through to unfolding.
             Subterm::Apply(_) => {
-                let (head, _) = spine(term);
-                if let Subterm::Var(var) = &*head
-                    && let Some(free) = var.as_free()
-                    && self.context.payloads.contains(free)
+                if let Some(Mention::Local(free)) = term.head_name()
+                    && self.context.payloads.contains(&free)
                 {
-                    return Ok(self.expand(free, EXPAND_FUEL));
+                    return Ok(self.expand(&free, EXPAND_FUEL));
                 }
                 self.unfolded_shape(term)?
             }

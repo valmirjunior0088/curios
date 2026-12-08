@@ -27,7 +27,7 @@ use {
     curios_common::recurse,
     curios_core::{
         Advance, Bound, Build, Entry, Field, Free, FuncType, Instance, Intrinsic, Level, Match,
-        Produced, Proj, Quality, Reducer, StructType, Subterm, Telescope, Term, TupleType,
+        Mention, Produced, Proj, Quality, Reducer, StructType, Subterm, Telescope, Term, TupleType,
         instantiate_universes,
     },
 };
@@ -236,15 +236,7 @@ fn published(certifier: &mut ByValue, type_: &Term) -> Result<Option<Sort>, Erro
 
 /// Whether the spine `term` is headed by a reference to a name this certifier defined.
 fn heads_a_declaration(certifier: &Certifier, term: &Term) -> bool {
-    let mut head = term;
-    while let Subterm::Apply(apply) = &**head {
-        head = &apply.head;
-    }
-
-    match &**head {
-        Subterm::Instance(Instance { name, .. }) => certifier.scheme_of(name).is_some(),
-        _ => false,
-    }
+    matches!(term.head_name(), Some(Mention::Declaration(name)) if certifier.scheme_of(&name).is_some())
 }
 
 /// How a type former's parts are established before its universe is computed from them.
