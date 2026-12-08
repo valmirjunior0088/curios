@@ -4,7 +4,7 @@
 
 The resource is in the reference, with what its writes still hold: natively an `Arc` of its state, in a page an object whose state is private to the harness. `curios-abi`'s `Handle` names no wasm value (`Stdin`, `Stdout`, `Stderr` or an `Arc<dyn Any + Send + Sync>`), so the table of rows and every host stay free of the engine, and each host reads its own resource out of one and refuses another's. An adapter refuses an operand that is none of these, an object the program made among them, as it refuses any operand that is no value of its type ([A host operation is a foreign declaration whose types are its whole contract](a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md)).
 
-A handle is closed by its close, which lets go of the resource at once: the reference then holds nothing and answers `not_found`. A handle no value of the program reaches is let go of where a collection finds it, and its resource with it. What closes a resource at a stated time is the scope it is opened into ([A wait is a suspension, and only the host waits](../prelude/a-wait-is-a-suspension-and-only-the-host-waits.md)).
+A handle is closed by its close, which lets go of the resource at once: the reference then holds nothing and answers `closed`, which tells a handle used past its scope from a path that names nothing. A handle no value of the program reaches is let go of where a collection finds it, and its resource with it. What closes a resource at a stated time is the scope it is opened into ([A wait is a suspension, and only the host waits](../prelude/a-wait-is-a-suspension-and-only-the-host-waits.md)).
 
 **Rationale.**
 

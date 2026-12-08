@@ -22,6 +22,8 @@ pub induct Error: pub Type
 | connection_reset()
 --- The reader has gone: a write to a pipe or socket nobody reads.
 | broken_pipe()
+--- The handle was closed: by its close, a standard stream's included, by the end of the scope it was opened into, or by a connect that failed.
+| closed()
 --- What was read is past the bound its reader states.
 | too_long()
 --- What was read is not text: the length of its longest prefix that is.
@@ -47,6 +49,7 @@ satisfy Show(Error) {
         | not_directory() => "not_directory"
         | connection_reset() => "connection_reset"
         | broken_pipe() => "broken_pipe"
+        | closed() => "closed"
         | too_long() => "too_long"
         | not_text(valid) => Fmt/render("not_text(%)")(valid)
         | invalid_reply() => "invalid_reply"

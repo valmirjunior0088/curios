@@ -88,6 +88,8 @@ pub enum Failure {
     ConnectionReset,
     /// A write to a pipe or socket whose reader has gone (`ErrorKind::BrokenPipe`).
     BrokenPipe,
+    /// A handle whose resource was let go of: by its close, a standard stream's included, by the end of the scope it was opened into, or by a connect that failed. The handle stays a value of the program and names nothing from then on.
+    Closed,
     /// An otherwise-unrecognized failure, carrying the OS errno that produced it.
     Other(u32),
 }

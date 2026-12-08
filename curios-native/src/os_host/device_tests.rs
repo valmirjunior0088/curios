@@ -416,7 +416,7 @@ fn a_serial_port_opens_raw_on_a_pseudo_terminal() {
     host.handle_close(port.clone());
     assert_eq!(
         host.serial_control(port, SerialOp::DiscardInput, false),
-        Err(Failure::NotFound)
+        Err(Failure::Closed)
     );
 }
 

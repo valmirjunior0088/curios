@@ -126,7 +126,7 @@ export async function run(config) {
   );
   const { STDIN, STDOUT, STDERR } = config.stdio;
   const standard = new Set([STDIN, STDOUT, STDERR]);
-  // The standard streams the program closed: each names nothing after, as a closed handle does on every host.
+  // The standard streams the program closed: each answers `CLOSED` after, as a closed handle does on every host.
   const closed = new Set();
 
   // The objects the hooks answered as handles, held weakly, so that one nothing else holds is let go of.
@@ -167,7 +167,7 @@ export async function run(config) {
     const bytes = decodeBytes(ref);
 
     if (closed.has(handled(handle))) {
-      return status.NOT_FOUND;
+      return status.CLOSED;
     }
 
     switch (handle) {
@@ -199,7 +199,7 @@ export async function run(config) {
     // Standard input is at its end, so a read of it answers `EOF` — or, asked for nothing, succeeds with nothing, since a request for nothing only asks whether the handle could be read. The output streams are not open for reading.
     handle_read: (handle, count) => {
       if (closed.has(handled(handle))) {
-        return [status.NOT_FOUND, emptyBytes()];
+        return [status.CLOSED, emptyBytes()];
       }
 
       switch (handle) {
@@ -260,10 +260,13 @@ export async function run(config) {
       Made.forget(handle);
     },
     // Nothing is held back in the playground — every write is delivered as it is made — so a standard stream's flush has nothing to drain, and no other handle exists here.
-    handle_flush: (handle) =>
-      standard.has(handled(handle)) && !closed.has(handle)
-        ? status.OK
-        : status.NOT_FOUND,
+    handle_flush: (handle) => {
+      if (closed.has(handled(handle))) {
+        return status.CLOSED;
+      }
+
+      return standard.has(handle) ? status.OK : status.NOT_FOUND;
+    },
     // No stream here has a sending half of its own to end: the standard streams are not sockets, and no other handle exists.
     handle_finish: (handle) => {
       handled(handle);

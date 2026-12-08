@@ -213,7 +213,7 @@ let entry() -> Io({}) =>
 entry()
 "#;
 
-// A print after standard output was finished meets a handle that names nothing: the program ends with 1, and standard error says why.
+// A print after standard output was finished meets a closed handle: the program ends with 1, and standard error says why.
 #[test]
 fn a_print_after_standard_output_is_finished_ends_the_program_saying_why() {
     let root = Temporary::new("run", "printed-after");
@@ -228,7 +228,7 @@ fn a_print_after_standard_output_is_finished_ends_the_program_saying_why() {
     assert_eq!(output.stdout, b"");
     assert!(
         String::from_utf8_lossy(&output.stderr)
-            .contains("standard output could not be written: not_found"),
+            .contains("standard output could not be written: closed"),
         "{output:?}"
     );
 }

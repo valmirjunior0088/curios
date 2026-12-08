@@ -357,7 +357,7 @@ fn a_cancelled_scope_kills_the_child_spawned_into_it() {
     assert_eq!(io.kills(), vec![b"sleepy".to_vec()]);
 }
 
-// A scope whose body returns without waiting still ends with its child released: a child that has already ended is not signaled, and its handle is closed, so a wait after the scope finds nothing to wait for.
+// A scope whose body returns without waiting still ends with its child released: a child that has already ended is not signaled, and its handle is closed, so a wait after the scope is told it is closed.
 #[test]
 fn a_scope_releases_its_child_and_kills_nothing_that_has_ended() {
     let source = child_program(
@@ -372,7 +372,7 @@ fn a_scope_releases_its_child_and_kills_nothing_that_has_ended() {
         .children([("done", "", "", ChildExit::Code(0))])
         .build();
     run_text(&source, system).expect("expected result");
-    assert_eq!(io.output(), b"not_found");
+    assert_eq!(io.output(), b"closed");
     assert!(io.kills().is_empty(), "an ended child is not signaled");
 }
 

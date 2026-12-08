@@ -99,8 +99,10 @@ code_sets! {
         CONNECTION_RESET = 11 => reset, ConnectionReset;
         /// A write to a pipe or socket whose reader has gone (`ErrorKind::BrokenPipe`). Named because `/std/print` ends a program quietly on it and loudly on any other failure, and the browser has no errno to pass through.
         BROKEN_PIPE = 12 => broken_pipe, BrokenPipe;
+        /// A handle used after it was let go of: closed by its own close or by the end of the scope it was opened into, or left by a connect that failed. Named apart from `NOT_FOUND` so a program tells a handle used past its scope from a path that names nothing.
+        CLOSED = 13 => closed, Closed;
         /// The errno passthrough lane: `Status::Other(errno)` lowers as `OTHER_BASE + errno`, one past the last named code, so a raw OS errno — EIO is 5, ENXIO is 6 — can never masquerade as `OK` or a named failure. The guest's `/std/internal/Status` subtracts it back out.
-        OTHER_BASE = Self::BROKEN_PIPE + 1 => other_base;
+        OTHER_BASE = Self::CLOSED + 1 => other_base;
         /// The largest errno the lane carries: an OS reports a positive `int`, so a code past `OTHER_BASE + ERRNO_MAX` is no failure any host can answer.
         ERRNO_MAX = i32::MAX as u64;
     }

@@ -19,13 +19,13 @@ fn use_after_close_on_a_handle_is_a_loud_miss_not_an_alias() {
     assert_eq!(host.handle_write(handle.clone(), Box::from(*b"x")), Ok(()));
     host.handle_close(handle.clone());
 
-    // Write after close is a loud `NotFound`, never a silent success...
+    // Write after close is a loud `Closed`, never a silent success...
     assert_eq!(
         host.handle_write(handle.clone(), Box::from(*b"y")),
-        Err(Failure::NotFound)
+        Err(Failure::Closed)
     );
     // ...read after close is the same loud miss, never a quiet end-of-stream drain...
-    assert_eq!(host.handle_read(handle.clone(), 8), Err(Failure::NotFound));
+    assert_eq!(host.handle_read(handle.clone(), 8), Err(Failure::Closed));
     // ...and a double close is a no-op, not a panic.
     host.handle_close(handle.clone());
 
@@ -34,7 +34,7 @@ fn use_after_close_on_a_handle_is_a_loud_miss_not_an_alias() {
     assert_ne!(handle, fresh);
     assert_eq!(
         host.handle_write(handle, Box::from(*b"z")),
-        Err(Failure::NotFound)
+        Err(Failure::Closed)
     );
     assert_eq!(host.handle_write(fresh, Box::from(*b"ok")), Ok(()));
 }
@@ -174,7 +174,7 @@ fn a_running_child_ends_by_its_kill_and_an_ended_one_is_not_signaled() {
         host.proc_wait(sleepy.clone()),
         Ok(ChildExit::Signal(NonZeroU32::new(9).unwrap()))
     );
-    assert_eq!(host.proc_wait(sleepy), Err(Failure::NotFound));
+    assert_eq!(host.proc_wait(sleepy), Err(Failure::Closed));
 
     let done = spawned(&host, b"done").child;
     assert_eq!(host.proc_kill(done.clone()), Ok(()));

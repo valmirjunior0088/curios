@@ -71,7 +71,7 @@ fn a_pending_connect_settles_through_a_watch_and_finish_connect() {
         host.socket_finish_connect(stray.clone()),
         Err(Failure::ConnectionRefused)
     );
-    assert_eq!(host.handle_read(stray, 8), Err(Failure::NotFound));
+    assert_eq!(host.handle_read(stray, 8), Err(Failure::Closed));
 }
 
 #[test]
@@ -396,7 +396,7 @@ fn a_watch_is_ready_for_what_it_asks() {
     assert_eq!(host.handle_ready(watches), [1]);
 }
 
-/// A standard stream the program closed names nothing, as a closed handle does: a read, a write and a flush answer `NotFound`, a watch of it is ready so a waiter wakes into the call that says why, and the streams left open answer as before.
+/// A standard stream the program closed names nothing, as a closed handle does: a read, a write and a flush answer `Closed`, a watch of it is ready so a waiter wakes into the call that says why, and the streams left open answer as before.
 #[test]
 fn a_closed_standard_stream_names_nothing() {
     let (host, io) = MockHost::builder().stdin_lines(["unread"]).build();
@@ -404,12 +404,12 @@ fn a_closed_standard_stream_names_nothing() {
     host.handle_close(Handle::Stdin);
     host.handle_close(Handle::Stdout);
 
-    assert_eq!(host.handle_read(Handle::Stdin, 8), Err(Failure::NotFound));
+    assert_eq!(host.handle_read(Handle::Stdin, 8), Err(Failure::Closed));
     assert_eq!(
         host.handle_write(Handle::Stdout, Box::from(*b"lost")),
-        Err(Failure::NotFound)
+        Err(Failure::Closed)
     );
-    assert_eq!(host.handle_flush(Handle::Stdout), Err(Failure::NotFound));
+    assert_eq!(host.handle_flush(Handle::Stdout), Err(Failure::Closed));
     let watch = host.handle_watch(Handle::Stdin, true, false);
     assert_eq!(host.handle_ready(vec![watch]), [0]);
 

@@ -219,7 +219,7 @@ impl Held {
             }),
             // Nothing is held of a kind no write reaches.
             Some(_) => Ok(()),
-            None => Err(Failure::NotFound),
+            None => Err(Failure::Closed),
         };
         if handed != Err(Failure::WouldBlock) {
             *held = VecDeque::new();
@@ -239,12 +239,16 @@ fn locked<R>(handle: &Handle, apply: impl FnOnce(&mut Held) -> R) -> Option<R> {
     Some(apply(&mut held))
 }
 
-/// [`locked`] for a row that fails with `NotFound` where `handle` names nothing.
+/// [`locked`] for a row that fails where `handle` names nothing: `Closed` where what it named was let go of, so `apply` reads a resource that is there, and `NotFound` where it is none of this host's.
 fn found<R>(
     handle: &Handle,
     apply: impl FnOnce(&mut Held) -> Result<R, Failure>,
 ) -> Result<R, Failure> {
-    locked(handle, apply).unwrap_or(Err(Failure::NotFound))
+    locked(handle, |held| match held.resource {
+        None => Err(Failure::Closed),
+        Some(_) => apply(held),
+    })
+    .unwrap_or(Err(Failure::NotFound))
 }
 
 /// Let go of what `handle` names, at once, with what is held of its writes: every reference to it names nothing from here.
@@ -879,30 +883,33 @@ impl OsHost {
         });
     }
 
-    /// Run `apply` over the descriptor behind `handle` — a standard stream's, or an open file's, pipe's or serial port's, under its lock. `None` for a handle with no descriptor a terminal `ioctl` could address, which the callers report as `NotFound`.
-    fn with_fd<R>(&self, handle: &Handle, apply: impl FnOnce(BorrowedFd<'_>) -> R) -> Option<R> {
+    /// Run `apply` over the descriptor behind `handle` — a standard stream's, or an open file's, pipe's or serial port's, under its lock. `Closed` for a handle closed, and `NotFound` for one with no descriptor a terminal `ioctl` could address.
+    fn with_fd<R>(
+        &self,
+        handle: &Handle,
+        apply: impl FnOnce(BorrowedFd<'_>) -> R,
+    ) -> Result<R, Failure> {
         if self.closed(handle) {
-            return None;
+            return Err(Failure::Closed);
         }
 
         match handle {
-            Handle::Stdin => Some(apply(std::io::stdin().as_fd())),
-            Handle::Stdout => Some(apply(std::io::stdout().as_fd())),
-            Handle::Stderr => Some(apply(std::io::stderr().as_fd())),
-            Handle::Held(_) => locked(handle, |held| match &held.resource {
-                Some(OsResource::File(file)) => Some(apply(file.as_fd())),
-                Some(OsResource::Descriptor(fd) | OsResource::Fifo(fd)) => Some(apply(fd.as_fd())),
-                Some(OsResource::Serial(port)) => Some(apply(port.as_fd())),
-                _ => None,
-            })
-            .flatten(),
+            Handle::Stdin => Ok(apply(std::io::stdin().as_fd())),
+            Handle::Stdout => Ok(apply(std::io::stdout().as_fd())),
+            Handle::Stderr => Ok(apply(std::io::stderr().as_fd())),
+            Handle::Held(_) => found(handle, |held| match &held.resource {
+                Some(OsResource::File(file)) => Ok(apply(file.as_fd())),
+                Some(OsResource::Descriptor(fd) | OsResource::Fifo(fd)) => Ok(apply(fd.as_fd())),
+                Some(OsResource::Serial(port)) => Ok(apply(port.as_fd())),
+                _ => Err(Failure::NotFound),
+            }),
         }
     }
 
-    /// Whether `handle` names a stream that moves bytes in `direction` — the answer to a request of nothing, given without I/O. The standard streams are open one way each, and using one the other way is `EBADF`, as it is for a descriptor opened one way; anything that is not a stream at all is `NotFound`.
+    /// Whether `handle` names a stream that moves bytes in `direction` — the answer to a request of nothing, given without I/O. The standard streams are open one way each, and using one the other way is `EBADF`, as it is for a descriptor opened one way; a stream closed is `Closed`, and anything that is not a stream at all is `NotFound`.
     fn stream(&self, handle: &Handle, direction: Direction) -> Result<(), Failure> {
         if self.closed(handle) {
-            return Err(Failure::NotFound);
+            return Err(Failure::Closed);
         }
 
         match (handle, direction) {
@@ -1452,7 +1459,7 @@ impl HostOps for OsHost {
 
     fn handle_read(&self, io: Handle, count: u64) -> Result<Option<Box<[u8]>>, Failure> {
         if self.closed(&io) {
-            return Err(Failure::NotFound);
+            return Err(Failure::Closed);
         }
 
         // A request for nothing reads nothing: it only asks whether the handle could be read, and never answers the end of a stream it did not look at.
@@ -1507,7 +1514,7 @@ impl HostOps for OsHost {
                         Some(OsResource::Serial(port)) => {
                             rustix::io::read(&**port, &mut buffer[..]).map_err(std::io::Error::from)
                         }
-                        // A missing or non-stream handle is a fault, not an exhausted stream — mirror write's `NotFound` so use-after-close stays loud.
+                        // A handle that is no stream is a fault, not an exhausted stream, as it is to a write.
                         _ => return Err(Failure::NotFound),
                     };
 
@@ -1543,7 +1550,7 @@ impl HostOps for OsHost {
 
     fn handle_flush(&self, io: Handle) -> Result<(), Failure> {
         match standard(&io) {
-            Some(_) if self.closed(&io) => Err(Failure::NotFound),
+            Some(_) if self.closed(&io) => Err(Failure::Closed),
             // Nothing is held of input, which no write reaches.
             Some(0) => Ok(()),
             Some(place) => {
@@ -1654,14 +1661,13 @@ impl HostOps for OsHost {
             tcsetattr(fd, OptionalActions::Now, &raw)
         });
 
-        match outcome {
-            None => Err(Failure::NotFound),
-            Some(Ok(())) => {
+        match outcome? {
+            Ok(()) => {
                 self.give_back_on_signals();
 
                 Ok(())
             }
-            Some(Err(errno)) => Err(failure_from_error(std::io::Error::from(errno))),
+            Err(errno) => Err(failure_from_error(std::io::Error::from(errno))),
         }
     }
 
@@ -1676,21 +1682,19 @@ impl HostOps for OsHost {
             }
         });
 
-        match outcome {
-            None => Err(Failure::NotFound),
-            Some(Ok(())) => Ok(()),
-            Some(Err(errno)) => Err(failure_from_error(std::io::Error::from(errno))),
+        match outcome? {
+            Ok(()) => Ok(()),
+            Err(errno) => Err(failure_from_error(std::io::Error::from(errno))),
         }
     }
 
     fn tty_size(&self, io: Handle) -> Result<TtySize, Failure> {
-        match self.with_fd(&io, |fd| tcgetwinsize(fd)) {
-            None => Err(Failure::NotFound),
-            Some(Ok(size)) => Ok(TtySize {
+        match self.with_fd(&io, |fd| tcgetwinsize(fd))? {
+            Ok(size) => Ok(TtySize {
                 cols: size.ws_col.into(),
                 rows: size.ws_row.into(),
             }),
-            Some(Err(errno)) => Err(failure_from_error(std::io::Error::from(errno))),
+            Err(errno) => Err(failure_from_error(std::io::Error::from(errno))),
         }
     }
 

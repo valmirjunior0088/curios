@@ -748,7 +748,7 @@ main()
 
   assert.deepEqual(
     [stdout, stderr, exitCode],
-    ["before", "standard output could not be written: not_found\n", 1],
+    ["before", "standard output could not be written: closed\n", 1],
   );
 });
 

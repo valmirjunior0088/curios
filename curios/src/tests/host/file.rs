@@ -43,6 +43,7 @@ fn read_all_of_a_missing_path_is_not_found() {
                 | not_directory() => /std/print("not a directory")
                 | connection_reset() => /std/print("connection reset")
                 | broken_pipe() => /std/print("broken pipe")
+                | closed() => /std/print("closed")
                 | too_long() => /std/print("too long")
                 | not_text(_) => /std/print("not text")
                 | invalid_reply() => /std/print("invalid reply")
@@ -53,6 +54,32 @@ fn read_all_of_a_missing_path_is_not_found() {
         "#;
 
     assert_eq!(run(source), b"not found");
+}
+
+/// A file its scope's body answers outlives the scope only as a value: the scope closed it as it ended, and a read of it is told so, never that a path names nothing.
+#[test]
+fn a_file_read_after_its_scope_has_ended_is_closed() {
+    let source = r#"
+        use /std/{File, Path, Try, Io, Result, Show}
+        let escaped() -> Io(Result(Io/Error, File)) =>
+            Io/scope((s) => Try/run(File/open(s, Path/of_str("data.txt"), File/Mode/read())));
+        let entry() -> Io({}) =>
+            match escaped()!
+            | failure(e) => /std/print(Show/show(e))
+            | success(f) =>
+                match Try/run(Io/Read/read(f, 8))!
+                | failure(e) => /std/print(Show/show(e))
+                | success(_) => /std/print("read")
+                end
+            end;
+        entry()
+        "#;
+
+    let (system, io) = MockHost::builder()
+        .files([("data.txt", "file contents")])
+        .build();
+    run_text(source, system).expect("expected result");
+    assert_eq!(io.output(), b"closed");
 }
 
 /// A file read as text is its text, and one whose bytes are not text is refused with the length of their longest prefix that is.

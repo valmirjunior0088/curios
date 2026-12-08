@@ -205,7 +205,7 @@ fn a_refused_connect_reports_and_drops_the_socket() {
         other => other,
     };
     assert_eq!(outcome, Err(Failure::ConnectionRefused));
-    assert_eq!(host.handle_read(client, 8), Err(Failure::NotFound));
+    assert_eq!(host.handle_read(client, 8), Err(Failure::Closed));
 }
 
 /// A flush pushes what `rustls` holds: after a TLS upgrade and before any write, the client's hello waits inside `rustls`, and flushing is what puts it on the wire. Every other kind holds nothing, and an unknown handle is `NotFound`.

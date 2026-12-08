@@ -515,17 +515,24 @@ fn locked<R>(handle: &Handle, apply: impl FnOnce(&mut Option<MockResource>) -> R
     Some(apply(&mut resource))
 }
 
-/// [`locked`] for a row that fails with `NotFound` where `handle` names nothing.
+/// [`locked`] for a row that fails where `handle` names nothing, as the native host's does: `Closed` where what it named was let go of, so `apply` reads a resource that is there, and `NotFound` where it is none of a scripted host's.
 fn found<R>(
     handle: &Handle,
     apply: impl FnOnce(&mut Option<MockResource>) -> Result<R, Failure>,
 ) -> Result<R, Failure> {
-    locked(handle, apply).unwrap_or(Err(Failure::NotFound))
+    locked(handle, |resource| match resource {
+        None => Err(Failure::Closed),
+        Some(_) => apply(resource),
+    })
+    .unwrap_or(Err(Failure::NotFound))
 }
 
-/// Whether `handle` names a resource `kind` holds of.
-fn names(handle: &Handle, kind: impl FnOnce(&MockResource) -> bool) -> bool {
-    locked(handle, |resource| resource.as_ref().is_some_and(kind)).unwrap_or(false)
+/// Whether `handle` names a resource `kind` holds of, answered as [`found`] answers a handle that names none, and `NotFound` for a resource of another kind.
+fn named(handle: &Handle, kind: impl FnOnce(&MockResource) -> bool) -> Result<(), Failure> {
+    found(handle, |resource| match resource {
+        Some(resource) if kind(resource) => Ok(()),
+        _ => Err(Failure::NotFound),
+    })
 }
 
 /// Let go of what `handle` names, answering what it was.
@@ -533,11 +540,15 @@ fn let_go(handle: &Handle) -> Option<MockResource> {
     locked(handle, Option::take).flatten()
 }
 
-/// Whether `handle` names the controlling terminal.
-fn terminal(handle: &Handle) -> bool {
-    names(handle, |resource| {
+/// Whether `handle` names the controlling terminal: `Closed` where what it named was let go of, as every row answers it, and `otherwise`, the row's own failure, where it names anything else.
+fn terminal(handle: &Handle, otherwise: Failure) -> Result<(), Failure> {
+    match named(handle, |resource| {
         matches!(resource, MockResource::Terminal)
-    })
+    }) {
+        Err(Failure::Closed) => Err(Failure::Closed),
+        Err(_) => Err(otherwise),
+        Ok(()) => Ok(()),
+    }
 }
 
 /// Whether a watch of `handle` asking to write is ready.
@@ -754,12 +765,12 @@ impl MockHost {
         standard(handle).is_some_and(|place| self.closed.lock().unwrap()[place])
     }
 
-    /// Whether `handle` names a stream that moves bytes in `direction`, as the native host answers it: a stream open only the other way — a standard stream, a file opened for the other, a child's pipe — is `EBADF`, and anything that is not a stream at all, a closed standard stream among them, is `NotFound`.
+    /// Whether `handle` names a stream that moves bytes in `direction`, as the native host answers it: a stream open only the other way — a standard stream, a file opened for the other, a child's pipe — is `EBADF`, a stream closed is `Closed`, and anything that is not a stream at all is `NotFound`.
     fn stream(&self, handle: &Handle, direction: Direction) -> Result<(), Failure> {
         let wrong_way = Err(Failure::Other(ErrnoCodes::EBADF));
 
         if self.closed(handle) {
-            return Err(Failure::NotFound);
+            return Err(Failure::Closed);
         }
 
         match (handle, direction) {
@@ -1001,12 +1012,9 @@ impl HostOps for MockHost {
 
     fn tls_start(&self, io: Handle, _sni: Box<[u8]>) -> Result<(), Failure> {
         // The scripted host serves cleartext; a client TLS upgrade is a no-op identity over the existing outbound connection.
-        match names(&io, |resource| {
+        named(&io, |resource| {
             matches!(resource, MockResource::Outbound(_))
-        }) {
-            true => Ok(()),
-            false => Err(Failure::NotFound),
-        }
+        })
     }
 
     fn tls_server_config(&self, _cert: Box<[u8]>, _key: Box<[u8]>) -> Result<Handle, Failure> {
@@ -1016,13 +1024,8 @@ impl HostOps for MockHost {
 
     fn tls_start_server(&self, io: Handle, cfg: Handle) -> Result<(), Failure> {
         // A no-op identity over the accepted connection, given a configuration, each looked at under its own lock alone.
-        let has_config = names(&cfg, |resource| matches!(resource, MockResource::TlsConfig));
-        let has_conn = names(&io, |resource| matches!(resource, MockResource::Inbound(_)));
-
-        match has_config && has_conn {
-            true => Ok(()),
-            false => Err(Failure::NotFound),
-        }
+        named(&cfg, |resource| matches!(resource, MockResource::TlsConfig))?;
+        named(&io, |resource| matches!(resource, MockResource::Inbound(_)))
     }
 
     fn socket_listen(&self, _addr: Box<[u8]>) -> Result<Handle, Failure> {
@@ -1030,9 +1033,7 @@ impl HostOps for MockHost {
     }
 
     fn socket_accept(&self, io: Handle) -> Result<Handle, Failure> {
-        if !names(&io, |resource| matches!(resource, MockResource::Listener)) {
-            return Err(Failure::NotFound);
-        }
+        named(&io, |resource| matches!(resource, MockResource::Listener))?;
 
         // Pull the next scripted request. An exhausted queue fails the accept, ending the serve loop (a real blocking accept would park forever).
         let request = match self.inbound.lock().unwrap().pop_front() {
@@ -1083,14 +1084,12 @@ impl HostOps for MockHost {
     fn handle_flush(&self, io: Handle) -> Result<(), Failure> {
         if matches!(io, Handle::Stdin | Handle::Stdout | Handle::Stderr) {
             return match self.closed(&io) {
-                true => Err(Failure::NotFound),
+                true => Err(Failure::Closed),
                 false => Ok(()),
             };
         }
 
-        if !names(&io, |_| true) {
-            return Err(Failure::NotFound);
-        }
+        named(&io, |_| true)?;
 
         self.socket_events
             .lock()
@@ -1154,9 +1153,10 @@ impl HostOps for MockHost {
 
             // A native wait on watches alone sleeps until one is ready, and nothing moves a script but the program: one that readies none would be waited on without end, so the run is refused saying so. A reply to come is the one thing that moves elsewhere, so a wait that holds out for one sleeps until one wakes.
             if !on.iter().any(|handle| {
-                names(handle, |resource| {
+                named(handle, |resource| {
                     matches!(resource, MockResource::Later { .. })
                 })
+                .is_ok()
             }) {
                 return Err(Refusal(
                     "the script readies none of the handles this wait holds out for".to_string(),
@@ -1272,7 +1272,7 @@ impl HostOps for MockHost {
             Some(MockResource::Outbound(stream)) => self.ended(stream.read(count)),
             // A child's piped output: serve the scripted chunks.
             Some(MockResource::Piped(stream)) => stream.read(count),
-            // A missing or non-stream handle is a fault, not an exhausted stream — mirror write's `NotFound` so use-after-close stays loud.
+            // A handle that is no stream is a fault, not an exhausted stream, as it is to a write.
             _ => Err(Failure::NotFound),
         })
         .map(|read| read.map(Vec::into_boxed_slice))
@@ -1411,9 +1411,7 @@ impl HostOps for MockHost {
 
     fn tty_take(&self, io: Handle, leave: Box<[u8]>) -> Result<(), Failure> {
         let leave = leave.into_vec();
-        if !terminal(&io) {
-            return Err(Failure::Other(ENOTTY));
-        }
+        terminal(&io, Failure::Other(ENOTTY))?;
 
         let mut taken = self.taken.lock().unwrap();
 
@@ -1427,9 +1425,7 @@ impl HostOps for MockHost {
     }
 
     fn tty_give(&self, io: Handle) -> Result<(), Failure> {
-        if !terminal(&io) {
-            return Err(Failure::NotFound);
-        }
+        terminal(&io, Failure::NotFound)?;
 
         self.give_back(&io);
 
@@ -1437,9 +1433,7 @@ impl HostOps for MockHost {
     }
 
     fn tty_size(&self, io: Handle) -> Result<TtySize, Failure> {
-        if !terminal(&io) {
-            return Err(Failure::Other(ENOTTY));
-        }
+        terminal(&io, Failure::Other(ENOTTY))?;
 
         let mut sizes = self.tty_sizes.lock().unwrap();
         let size = if sizes.len() > 1 {
@@ -1488,7 +1482,7 @@ impl HostOps for MockHost {
 
     fn serial_control(&self, io: Handle, op: SerialOp, on: bool) -> Result<(), Failure> {
         found(&io, |resource| {
-            // A handle that is not a port — closed, a standard stream, or a file, a pipe or a socket — is `NotFound`, as the native host answers by the kind it filed.
+            // A handle that is not a port — a standard stream, or a file, a pipe or a socket — is `NotFound`, as the native host answers by the kind it filed.
             let Some(MockResource::Serial(port)) = resource else {
                 return Err(Failure::NotFound);
             };

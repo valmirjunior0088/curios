@@ -73,7 +73,7 @@ fn a_serial_drain_answers_once_the_output_has_left() {
     assert_eq!(&arrived[..2], b"ok");
 
     host.handle_close(port.clone());
-    assert_eq!(come(&host, host.serial_drain(port)), Err(Failure::NotFound));
+    assert_eq!(come(&host, host.serial_drain(port)), Err(Failure::Closed));
     assert_eq!(
         come(&host, host.serial_drain(Handle::Stdin)),
         Err(Failure::NotFound)
