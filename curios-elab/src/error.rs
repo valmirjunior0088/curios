@@ -756,11 +756,15 @@ macro_rules! shown_terms {
                 goal,
                 first,
                 second,
+                reached,
             } => {
                 $visit(goal);
                 $visit(first);
                 if let Some(second) = second {
                     $visit(second);
+                }
+                for reached in reached {
+                    $visit(reached);
                 }
             }
             Self::InvalidWitnessHead { head, .. } => $visit(head),
@@ -1331,11 +1335,12 @@ pub enum Error {
         /// The declaring module — see [`Error::DuplicateWitness`].
         witness: Qualifier,
     },
-    /// Two distinct superclass projections of local `use` binders match a goal at the same minimal depth — no principled tiebreak exists. Each is named by the type of the premise it is reached from, which the reader wrote; `second` is `None` where both are reached from one premise, by two paths.
+    /// Two distinct superclass projections of local `use` binders match a goal at the same minimal depth — no principled tiebreak exists. Each is named by the type of the premise it is reached from, which the reader wrote; `second` is `None` where both are reached from one premise, by two paths. `reached` is what each path reaches, in the order the premises are named: each holds the goal, so two written apart are one by conversion.
     AmbiguousWitness {
         goal: Box<Reported>,
         first: Box<Reported>,
         second: Option<Box<Reported>>,
+        reached: [Box<Reported>; 2],
     },
     /// The superclass graph (concepts' `use`-marked fields) has a cycle.
     CyclicSuperclass {
@@ -2414,11 +2419,13 @@ impl Error {
         goal: T,
         first: U,
         second: Option<Term>,
+        reached: [Term; 2],
     ) -> Self {
         Self::AmbiguousWitness {
             goal: Box::new(Reported::from(goal)),
             first: Box::new(Reported::from(first)),
             second: second.map(|term| Box::new(term.into())),
+            reached: reached.map(|term| Box::new(term.into())),
         }
     }
 

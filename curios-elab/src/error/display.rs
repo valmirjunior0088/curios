@@ -2732,6 +2732,7 @@ impl Displayed<'_> {
                 goal,
                 first,
                 second,
+                reached,
             } => {
                 f.text("ambiguous witness");
                 f.stating(format_args!("wanted: {}", Code(goal.spelled(spelling))));
@@ -2744,6 +2745,17 @@ impl Displayed<'_> {
                     None => f.stating(format_args!(
                         "`use {}` holds it as a superclass by two paths, neither nearer than the other",
                         first.spelled(spelling)
+                    )),
+                }
+                let [one, another] = reached
+                    .each_ref()
+                    .map(|reached| reached.spelled(spelling).to_string());
+                match one == another {
+                    true => f.stating(format_args!("both paths reach {}", Code(one))),
+                    false => f.stating(format_args!(
+                        "the paths reach {} and {}, which are one by conversion",
+                        Code(one),
+                        Code(another)
                     )),
                 }
             }

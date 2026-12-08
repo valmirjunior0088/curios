@@ -667,7 +667,7 @@ pub fn resolve_witness(
     };
     // Step 2: superclass projections of local binders, breadth-first by depth. The graph is acyclic (checked at registration), so this is finite; two matches at the same minimal depth are ambiguous.
     let mut frontier: Vec<Reached> = Vec::new();
-    for (premise, (name, type_)) in binders.iter().enumerate().rev() {
+    for (premise, (name, type_)) in binders.iter().enumerate() {
         let reduced = reduce_with(context, type_)?;
         if as_concept_app(context, &reduced).is_some() {
             frontier.push(Reached {
@@ -703,19 +703,29 @@ pub fn resolve_witness(
                     _ => unreachable!("a probed match commits deterministically"),
                 }
             }
-            // Each match is named by the premise it is reached from, which the reader wrote: the projection spells a binder no program names. The frontier is seeded last binder first, so the second match is named first, as its premise is written.
+            // Each match is named by the premise it is reached from, which the reader wrote: the projection spells a binder no program names, and stands beside it by what it reaches. The frontier is seeded as the premises are written and each node's projections as its superclasses are, so the matches stand in the order the reader wrote their paths.
             _ => {
-                let (one, one_type) = &binders[matched[1].premise];
-                let (another, another_type) = &binders[matched[0].premise];
+                let (one, one_type) = &binders[matched[0].premise];
+                let (another, another_type) = &binders[matched[1].premise];
                 let apart = one != another;
                 return Err(pending(
                     context,
-                    [&goal_whnf, one_type, another_type],
-                    move |reporting, [goal, one, another]| {
+                    [
+                        &goal_whnf,
+                        one_type,
+                        another_type,
+                        &matched[0].type_,
+                        &matched[1].type_,
+                    ],
+                    move |reporting, [goal, one, another, one_reached, another_reached]| {
                         Error::ambiguous_witness(
                             resolved_for_display(reporting, &goal),
                             resolved_for_display(reporting, &one),
                             apart.then(|| resolved_for_display(reporting, &another)),
+                            [
+                                resolved_for_display(reporting, &one_reached),
+                                resolved_for_display(reporting, &another_reached),
+                            ],
                         )
                     },
                 ));

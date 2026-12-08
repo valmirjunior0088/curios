@@ -305,7 +305,7 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         // Ambiguous witness.
         (
             "use /std/{Str, Show}\nconcept Pretty(T: Type): Type { use Show(T), }\nconcept Loud(T: Type): Type { use Show(T), }\npub let say(@T: Type, use Pretty(T), use Loud(T), x: T) -> Str => Show/show(x);\n/std/print(\"\")\n",
-            "ambiguous witness\n│  wanted: `Show(T)`\n│  `use Pretty(T)` and `use Loud(T)` both hold it as a superclass, neither nearer than the other\n",
+            "ambiguous witness\n│  wanted: `Show(T)`\n│  `use Pretty(T)` and `use Loud(T)` both hold it as a superclass, neither nearer than the other\n│  both paths reach `Show(T)`\n",
             "│  4 │ pub let say(@T: Type, use Pretty(T), use Loud(T), x: T) -> Str => Show/show(x);\n│    │                                                                   ^^^^^^^^^^^^",
         ),
         // No witness for an argument.

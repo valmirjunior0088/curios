@@ -163,3 +163,25 @@ fn an_ambiguous_superclass_names_the_premises_it_is_reached_from() {
         "{report}"
     );
 }
+
+// One premise that holds the goal by two paths, reaching two applications written apart that are one by conversion: a scope is a structure of one field of type `{}`, so every two scopes are one by η. The report names what each path reaches, so a reader sees why two scopes leave no tiebreak.
+#[test]
+fn an_ambiguous_superclass_names_what_each_path_reaches() {
+    let source = r#"
+        use /std/{Nat}
+        use /std/ops/{Monad}
+        pub struct Scope: Type { unit: {} }
+        pub struct Act(@s: Scope, A: Type): Type { run: A }
+        pub let f(@s: Scope, @c: Scope, use Monad/Lift((B) => Act(@s, B), (B2) => Act(@c, B2)), x: Nat) -> Act(@c, Nat) =>
+            Monad/pure(x);
+        /std/print("")
+        "#;
+
+    let report = error(source);
+    assert!(
+        report.contains(
+            "the paths reach `Monad((B) => Act(@s, B))` and `Monad((B2) => Act(@c, B2))`, which are one by conversion"
+        ),
+        "{report}"
+    );
+}
