@@ -6,7 +6,7 @@
 
 use {
     crate::ErasedNames,
-    curios_common::{Code, Note, Report, Said},
+    curios_common::{Code, Note, Report, Said, series},
     curios_surface::Spellable,
     std::{collections::BTreeMap, rc::Rc},
 };
@@ -264,12 +264,7 @@ impl Error {
                     .iter()
                     .map(|(member, _)| format!("`{}`", member.spelled(spelling)))
                     .collect::<Vec<_>>();
-                let listed = match quoted.split_last() {
-                    Some((last, rest)) if !rest.is_empty() => {
-                        format!("{} and {last}", rest.join(", "))
-                    }
-                    _ => quoted.join(", "),
-                };
+                let listed = series(&quoted, "and");
                 let calls = steps
                     .iter()
                     .filter_map(|(_, callee)| callee.as_ref())
@@ -278,7 +273,7 @@ impl Error {
                 let through = match calls.as_slice() {
                     [] => String::new(),
                     [call] => format!(" through a call to {call}"),
-                    _ => format!(" through calls to {}", calls.join(", ")),
+                    _ => format!(" through calls to {}", series(&calls, "and")),
                 };
                 // A mention a call runs is under a function already, so the plain advice would be what the program did: where the cycle runs through a call, the report says that the call runs first.
                 let called = match calls.len() {

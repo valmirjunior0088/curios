@@ -110,13 +110,13 @@ fn a_loop_is_named_by_what_each_call_hands_on() {
         ),
         (
             "pub let swap(a: Nat, b: Nat) -> True => match a | 0 => True/qed() | k + 1 => swap(b, k + 2) end;",
-            "`a` comes back at most `b`, and `b` of no known size",
+            "`a` comes back at most `b` and `b` of no known size",
             vec!["`swap` calls `swap` here, `a` at most `b` and `b` of no known size"],
         ),
         // Each call is smaller in one argument and the two composed in neither, so the circuit is both calls.
         (
             "pub let f(x: Nat, y: Nat) -> True => match x | 0 => True/qed() | p + 1 => match y | 0 => True/qed() | q + 1 => let _: True = f(p, y + 1); f(x + 1, q) end end;",
-            "`x` comes back of no known size, and `y` of no known size",
+            "`x` comes back of no known size and `y` of no known size",
             vec![
                 "`f` calls `f` here, `x` smaller than `x` and `y` of no known size",
                 "`f` calls `f` here, `x` of no known size and `y` smaller than `y`",
@@ -169,7 +169,7 @@ fn a_circuit_through_two_members_starts_at_the_member_reached() {
     assert!(report.contains("reaches `pong`"), "{report}");
     assert!(
         report.contains(
-            "around the calls below no argument comes back smaller: `a` comes back at most `a`, and `b` at most `b`"
+            "around the calls below no argument comes back smaller: `a` comes back at most `a` and `b` at most `b`"
         ),
         "{report}"
     );

@@ -56,6 +56,9 @@ pub use symbol::{ArchivedSymbol, InterningText, Symbol};
 mod plicity;
 pub use plicity::{ArchivedPlicity, Plicity, position_slot, slot_position};
 
+mod series;
+pub use series::series;
+
 mod sign;
 pub use sign::{ArchivedSign, Sign};
 

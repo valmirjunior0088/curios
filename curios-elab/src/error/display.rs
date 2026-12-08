@@ -16,7 +16,7 @@ use {
         Circuit, CircuitCall, CircuitPart, DeclaredPart, Erased, MemberLabel, Obtaining,
         Undescended,
     },
-    curios_common::{Code, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style},
+    curios_common::{Code, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style, series},
     curios_core::{
         Anchors, ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Intrinsic,
         Level, Mention, Quality, ReduceError, Size, Sort, Subterm, Term, UniverseMetaId,
@@ -536,14 +536,11 @@ fn round_said(circuit: &Circuit) -> String {
             }
         })
         .collect::<Vec<_>>();
-    match back.split_last() {
-        None => "the calls below go round with no argument to come back smaller".to_string(),
-        Some((last, [])) => {
-            format!("around the calls below no argument comes back smaller: {last}")
-        }
-        Some((last, rest)) => format!(
-            "around the calls below no argument comes back smaller: {}, and {last}",
-            rest.join(", ")
+    match back.is_empty() {
+        true => "the calls below go round with no argument to come back smaller".to_string(),
+        false => format!(
+            "around the calls below no argument comes back smaller: {}",
+            series(&back, "and")
         ),
     }
 }
@@ -603,11 +600,7 @@ fn call_said(call: &CircuitCall) -> String {
                 )
             })
             .collect::<Vec<_>>();
-        match handed.split_last() {
-            None => None,
-            Some((last, [])) => Some(last.clone()),
-            Some((last, rest)) => Some(format!("{} and {last}", rest.join(", "))),
-        }
+        (!handed.is_empty()).then(|| series(&handed, "and"))
     });
     match (named(&call.caller), named(&call.callee), handed) {
         (Some(caller), Some(callee), Some(Some(handed))) => {
@@ -2349,12 +2342,9 @@ impl Displayed<'_> {
                 let witnesses =
                     holds(|member| matches!(member, CycleMember::WrittenWitness { .. }));
                 f.text("declaration cycle");
-                match named.split_last() {
-                    Some((last, rest)) if !rest.is_empty() => {
-                        f.stating(format_args!(
-                            "{} and {last} need one another",
-                            rest.join(", ")
-                        ));
+                match named.len() > 1 {
+                    true => {
+                        f.stating(format_args!("{} need one another", series(&named, "and")));
                         f.stating(
                             "each reads another before it can be elaborated, so none can be first",
                         );
@@ -2380,29 +2370,23 @@ impl Displayed<'_> {
                             }
                         }
                     }
-                    _ => {
+                    false => {
                         f.stating(format_args!(
                             "{} needs itself before it can be read",
-                            named.join(", ")
+                            series(&named, "and")
                         ));
                         f.stating("what its signature reads leads back to it");
                     }
                 }
             }
             Error::GroupApart { parts } => {
-                // `a`, `a and b`, `a, b and c`: the members of one part, or every member.
-                let listed = |names: Vec<String>| match names.split_last() {
-                    Some((last, rest)) if !rest.is_empty() => {
-                        format!("{} and {last}", rest.join(", "))
-                    }
-                    _ => names.concat(),
-                };
-                let grouped = listed(
-                    parts
+                let grouped = series(
+                    &parts
                         .iter()
                         .flatten()
                         .map(|member| member.spelled(spelling))
-                        .collect(),
+                        .collect::<Vec<_>>(),
+                    "and",
                 );
                 let each = parts
                     .iter()
@@ -2410,17 +2394,17 @@ impl Displayed<'_> {
                         [alone] => format!("{} alone", alone.spelled(spelling)),
                         _ => format!(
                             "{} as one group",
-                            listed(part.iter().map(|member| member.spelled(spelling)).collect())
+                            series(
+                                &part
+                                    .iter()
+                                    .map(|member| member.spelled(spelling))
+                                    .collect::<Vec<_>>(),
+                                "and"
+                            )
                         ),
                     })
                     .collect::<Vec<_>>();
-                // A part's own list holds an `and`, so the parts are told apart by a comma before the last.
-                let each = match each.split_last() {
-                    Some((last, rest)) if !rest.is_empty() => {
-                        format!("{}, and {last}", rest.join(", "))
-                    }
-                    _ => each.concat(),
-                };
+                let each = series(&each, "and");
                 f.text("needless group");
                 f.stating(format_args!(
                     "{grouped} are grouped, and do not all need one another"

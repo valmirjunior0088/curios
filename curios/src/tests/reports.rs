@@ -132,7 +132,7 @@ fn an_evaluation_cycle_through_a_call_says_that_the_call_runs_first() {
         ),
         (
             "use /std/{Nat}\nlet f() -> Nat => b\nand g() -> Nat => a\nand a: Nat = f() + 1\nand b: Nat = g() + 1;\n/std/print(Nat/to_str(a))\n",
-            "evaluation cycle\n│  `a` and `b` evaluate each other through calls to `f`, `g` as they are initialized\n│  those calls run before the values exist\n│  values may mention one another only under a lambda that nothing calls until they exist\n",
+            "evaluation cycle\n│  `a` and `b` evaluate each other through calls to `f` and `g` as they are initialized\n│  those calls run before the values exist\n│  values may mention one another only under a lambda that nothing calls until they exist\n",
             "│  4 │ and a: Nat = f() + 1\n│    │              ^^^^^^^\n│\n└─ [error] 4:14",
         ),
     ] {

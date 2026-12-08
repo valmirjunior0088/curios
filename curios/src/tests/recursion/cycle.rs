@@ -74,7 +74,7 @@ fn a_top_level_group_that_is_no_cycle_is_refused_naming_its_parts() {
             let generic(A: Type, n: Nat) -> Nat => alone(n);
             /std/print(Nat/to_str(generic(Nat, 1)))
             "#,
-            "`alone` alone, and `generic` alone",
+            "`alone` alone and `generic` alone",
         ),
         (
             r#"
@@ -96,7 +96,7 @@ fn a_top_level_group_that_is_no_cycle_is_refused_naming_its_parts() {
             end
             /std/print("1")
             "#,
-            "`Pause` alone, and `Step` alone",
+            "`Pause` alone and `Step` alone",
         ),
         (
             r#"
@@ -123,7 +123,7 @@ fn a_top_level_group_that_is_no_cycle_is_refused_naming_its_parts() {
             }
             /std/print(Show/show(B/b()))
             "#,
-            "the witness of `Show(A)` alone, and the witness of `Show(B)` alone",
+            "the witness of `Show(A)` alone and the witness of `Show(B)` alone",
         ),
     ];
 

@@ -15,7 +15,9 @@ use {
         CoreFormatInput, FormatInput, TopItem, WrittenIn, between_items, parse_core_for_format,
         parse_for_format, print_core_entry, print_core_item, print_term, print_top_item,
     },
-    curios_common::{About, MAX_LINE_WIDTH, OsError, Report, Said, Source, Span, SyntaxRegistry},
+    curios_common::{
+        About, MAX_LINE_WIDTH, OsError, Report, Said, Source, Span, SyntaxRegistry, series,
+    },
     curios_parse::is_blank,
     curios_print::{Original, Owed, Printer, flat, hard_line, reached, run_printer_placing},
     std::{cell::RefCell, fmt, path::Path, str::FromStr, sync::Arc},
@@ -33,10 +35,7 @@ pub fn spelled_choices(choices: &[usize]) -> String {
         .iter()
         .map(|choice| format!("`{choice}`"))
         .collect::<Vec<_>>();
-    match spelled.split_last() {
-        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
-        None => String::new(),
-    }
+    series(&spelled, "or")
 }
 
 /// The columns a formatted line is written within, counted in scalar values: one of [`LINE_WIDTHS`], [`MAX_LINE_WIDTH`] where nothing states another. No wider, since a report quotes a line as a window [`MAX_LINE_WIDTH`] wide, and a line the formatter wrote is quoted whole.

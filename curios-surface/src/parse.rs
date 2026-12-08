@@ -33,7 +33,7 @@ use {
     super::{Dialect, Doc, Label, MatchPattern, Name, Program, Term},
     curios_common::{
         Keyword, Qualifier, Source, Span, Standing, is_identifier_char, is_identifier_start,
-        is_reserved,
+        is_reserved, series,
     },
     curios_parse::{
         Parsed, Parser, ParserError, ParserState, ahead, commit, fail, fail_after, fail_from,
@@ -466,12 +466,10 @@ fn parse_word_owning<'a>(
 
 /// `items` as a refusal lists what it wanted, `one of a, b or c`: what a message naming the words a position takes spells them by, read from where they are stated.
 pub fn one_of(items: impl IntoIterator<Item = String>) -> String {
-    let mut items = items.into_iter().collect::<Vec<_>>();
-    let last = items.pop().unwrap_or_default();
-    match items.is_empty() {
-        true => format!("one of {last}"),
-        false => format!("one of {} or {last}", items.join(", ")),
-    }
+    format!(
+        "one of {}",
+        series(&items.into_iter().collect::<Vec<_>>(), "or")
+    )
 }
 
 pub fn reserved_keyword(word: &str) -> String {
