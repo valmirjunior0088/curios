@@ -10,6 +10,8 @@
 //!
 //! **No slice is charged the recorder's own work.** Every callback the recorder answers allocates — a span's fields kept, a name interned, a packet built — on the thread of the span it records, inside whatever span that thread has entered. So each callback counts apart what it took, and a slice reads its thread's two counts less what was counted apart: a span is charged what the work inside it took, however many spans and samples the recorder wrote there.
 //!
+//! **What a span concluded ends its slice.** A value recorded onto a span while a slice of it is open is written on that slice's end, which Perfetto's reader merges into the slice's arguments as it merges its beginning's: so a judgment's outcome, known only once its rule returns, is held by the slice it was reached in. One recorded while no slice of it is open is written on every slice it is entered as after.
+//!
 //! **A stream is a whole prefix of its run.** Each packet is flushed as it is written, so a run that is killed has filed all it did up to its last whole packet; and the first write that fails ends the stream, the run going on, so a disk that filled leaves a file read the same way, never one with packets missing from its middle.
 
 use {
@@ -38,6 +40,7 @@ use {
         fmt,
         fs::{self, File},
         io::{self, Write},
+        mem,
         panic::{self, AssertUnwindSafe},
         path::PathBuf,
         process,
@@ -323,10 +326,12 @@ fn unheard<T>(callback: impl FnOnce() -> T) -> T {
     answer
 }
 
-/// What a span was created with, kept until it closes and written on each slice it is entered as: its callsite, whose name and target are interned on the sequence of the thread that enters it, and its fields.
+/// What a span was created with, kept until it closes and written on each slice it is entered as: its callsite, whose name and target are interned on the sequence of the thread that enters it, and its fields; how many of its slices are open, and what was recorded onto it while one was, which ends the slice.
 struct Created {
     callsite: &'static Metadata<'static>,
     fields: Vec<Value>,
+    entered: usize,
+    ending: Vec<Value>,
 }
 
 /// The open stream: where its packets go, when it opened, whether the allocator counts, the tallies it was handed, each thread's sequence and each live span.
@@ -423,13 +428,24 @@ impl Sink {
     }
 
     fn created(&mut self, id: u64, callsite: &'static Metadata<'static>, fields: Vec<Value>) {
-        self.spans.insert(id, Created { callsite, fields });
+        self.spans.insert(
+            id,
+            Created {
+                callsite,
+                fields,
+                entered: 0,
+                ending: Vec::new(),
+            },
+        );
     }
 
-    /// A value recorded onto a live span after its creation, written on every slice it is entered as from here on.
+    /// A value recorded onto a live span after its creation: while a slice of it is open, written where that slice ends, as what its work concluded; otherwise on every slice it is entered as from here on.
     fn recorded(&mut self, id: u64, fields: Vec<Value>) {
         if let Some(span) = self.spans.get_mut(&id) {
-            span.fields.extend(fields);
+            match span.entered {
+                0 => span.fields.extend(fields),
+                _ => span.ending.extend(fields),
+            }
         }
     }
 
@@ -446,13 +462,19 @@ impl Sink {
             .iter()
             .map(|tally| (tally.read)())
             .collect::<Vec<_>>();
-        let Some(span) = self.spans.get(&id) else {
+        let Some(span) = self.spans.get_mut(&id) else {
             return;
         };
         let callsite = span.callsite;
         let fields = match kind {
-            track_event::Type::SliceBegin => span.fields.clone(),
-            _ => Vec::new(),
+            track_event::Type::SliceBegin => {
+                span.entered += 1;
+                span.fields.clone()
+            }
+            _ => {
+                span.entered = span.entered.saturating_sub(1);
+                mem::take(&mut span.ending)
+            }
         };
         let now = self.now();
         let sequence = self.sequence(now);

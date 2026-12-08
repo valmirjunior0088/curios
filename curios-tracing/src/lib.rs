@@ -1,8 +1,9 @@
-//! The macros a site instruments with, each a token template over `tracing`, whose callsite asks one relaxed load whether anything listens before it builds a span or evaluates a field. Three macros ask three questions — how long, how big, and why:
+//! The macros a site instruments with, each a token template over `tracing`, whose callsite asks one relaxed load whether anything listens before it builds a span or evaluates a field. Four macros ask four questions — how long, how big, why, and what a checker concluded:
 //!
 //! - [`profile!`](macro@crate::profile) as the first statement of a function times the whole function. It takes fields after the name — a `group` field is what makes a per-item span report *which item* rather than an average over all of them — and an `=>` form times one expression rather than the enclosing function.
 //! - [`sample!`](macro@crate::sample) records a *magnitude* — how many, how wide, how deep. It is for a number that varies; a site that would always record the same number is a call counter, and a span already counts its calls.
 //! - [`note!`](macro@crate::note) states *why* a decision went the way it did, for a refusal that has neither a duration nor a size.
+//! - [`judged!`](macro@crate::judged) opens one judgment a checker makes, holding its question and, once its rule returns, what it concluded, the judgments it asks in turn opened inside it.
 //!
 //! Nothing here records: `curios-profile` is the recorder a program installs, and its README states why every build carries these sites and what each instrument answers. Why a span is a macro of this crate rather than `tracing::instrument` is `README.md`'s decision.
 
@@ -98,5 +99,32 @@ macro_rules! sample {
 macro_rules! note {
     ($($arguments:tt)*) => {
         $crate::tracing::debug!($($arguments)*);
+    };
+}
+
+/// The field a judgment's span holds its question in, as its hearing wrote it: what a reader tells a judgment's slice from any other by.
+pub const QUESTION: &str = "question";
+
+/// The field a judgment's span holds what its rule concluded in, recorded once the rule returns, which the recorder writes where the slice ends.
+pub const OUTCOME: &str = "outcome";
+
+/// The span of one judgment a checker makes, named by `rule`, the rule that answers, holding `question` as [`QUESTION`] and room for its [`OUTCOME`], recorded on the span once the rule returns. Fields follow the question after a comma, in `tracing`'s own syntax.
+///
+/// ```text
+/// let judged = judged!("convert", hearing.question(…)).entered();
+/// …
+/// judged.record(OUTCOME, outcome);
+/// ```
+///
+/// A judgment the rule recurses into is opened while this one is entered, so the slices nest as the rule asked them: the tree of questions that reached a verdict is the stream's nesting.
+#[macro_export]
+macro_rules! judged {
+    ($rule:expr, $question:expr $(, $($fields:tt)*)?) => {
+        $crate::tracing::trace_span!(
+            $rule,
+            question = %$question,
+            outcome = $crate::tracing::field::Empty
+            $(, $($fields)*)?
+        )
     };
 }

@@ -1,9 +1,9 @@
-//! What the writer puts in the file: a sequence a thread, opened with its defaults and stamped in steps, a span's slices on its thread's track, a name and a string interned once, the fields a span and an event carry, the allocator's readings where it counts and a thread's own allocations, a tally its program hands it, a filed stream kept whole and started over, and a stream ended at the first write that fails.
+//! What the writer puts in the file: a sequence a thread, opened with its defaults and stamped in steps, a span's slices on its thread's track, a name and a string interned once, the fields a span and an event carry, what a span concluded written where its slice ends, the allocator's readings where it counts and a thread's own allocations, a tally its program hands it, a filed stream kept whole and started over, and a stream ended at the first write that fails.
 
 use {
     super::*,
     curios_common::test_support::*,
-    curios_tracing::sample,
+    curios_tracing::{OUTCOME, judged, sample},
     std::{
         cell::Cell,
         collections::BTreeSet,
@@ -628,4 +628,30 @@ fn a_write_that_fails_ends_the_stream_and_the_run_goes_on() {
     );
     Trace::decode(filling.taken.lock().expect("buffer lock").as_slice())
         .expect("what was written is a whole prefix");
+}
+
+// What a judgment concluded is known only once its rule returns, so it is recorded onto the span while the slice is open and written where the slice ends; read back, it is the judgment's outcome, the question its beginning held.
+#[test]
+fn an_outcome_recorded_while_a_span_is_entered_ends_its_slice() {
+    let buffer = Buffer::default();
+    trace(buffer.destination(), &[], || {
+        let judged = judged!("convert", "Nat ≡ Bool").entered();
+        judged.record(OUTCOME, "refused");
+    })
+    .expect("a stream destination opens");
+
+    let packets = buffer.packets();
+    let ending = events(&packets)
+        .into_iter()
+        .find(|event| event.r#type() == track_event::Type::SliceEnd)
+        .expect("the slice ends");
+    assert_eq!(ending.debug_annotations.len(), 1);
+    let [judged] = &buffer.folded().judged[..] else {
+        panic!("one judgment");
+    };
+    assert_eq!(
+        (judged.rule.as_str(), judged.question.as_str()),
+        ("convert", "Nat ≡ Bool")
+    );
+    assert_eq!(judged.outcome.as_deref(), Some("refused"));
 }

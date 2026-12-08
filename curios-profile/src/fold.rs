@@ -6,6 +6,8 @@
 //!
 //! **A track is a thread, and each keeps a stack.** A slice begins and ends on its thread's track, and the slices of one track nest, so self time is each slice's extent less what the slices begun directly inside it on its track took. A call is a slice: a span entered twice is two. A slice's bytes and allocations are its own thread's, and what it retained is the process's.
 //!
+//! **A judgment is a slice holding a question, and the tree is the nesting.** A slice whose span holds [`QUESTION`] is one judgment a checker made (`curios_tracing::judged!`); its [`OUTCOME`], written where it ends, is what the rule concluded; and the judgments begun inside it, past any slice that is no judgment, are what it asked in turn. [`Profile::judged`] holds them as those trees.
+//!
 //! **A stream cut short reads up to its last whole packet.** A killed run's file, and one whose writer stopped at a failed write, end on a whole packet or inside one, and the packet cut short is dropped; the slices begun and never ended are reported in [`Profile::open`], which is what a killed run was inside.
 //!
 //! **A packet that names what was never defined is refused.** An interned id, a track, a counter or a clock a packet uses before a packet of the stream defined it is a stream that is not this recorder's, or not whole from its first packet, and reading it as one would invent names; `trace_processor` rests on the same order.
@@ -21,6 +23,7 @@ use {
         },
     },
     curios_common::{About, Kind, Report, Said, Style},
+    curios_tracing::{OUTCOME, QUESTION},
     prost::Message,
     std::{
         cmp::Reverse,
@@ -28,6 +31,7 @@ use {
         fmt,
         fs::File,
         io::{self, Read},
+        mem,
         path::Path,
         time::Duration,
     },
@@ -48,6 +52,25 @@ pub struct Profile {
     ///
     /// Empty for a stream whose operation returned. Non-empty is the useful case: it is the stack a compilation was inside when it was killed, and the reason a record stream is worth keeping over an aggregate that only exists once everything has closed.
     pub open: Vec<OpenSpan>,
+    /// The judgments the stream holds, as the trees they were asked in: each slice holding a question (`curios_tracing::judged!`) under the innermost such slice it was begun inside, the outermost in the order they began. Empty for a stream no hearing wrote.
+    pub judged: Vec<Judged>,
+}
+
+/// One judgment a checker made, as its slice holds it: the rule that answered, the question it was asked, what it concluded, and the judgments it asked in turn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Judged {
+    /// The tracing target that owns the rule.
+    pub target: String,
+    /// The rule, by its slice's name.
+    pub rule: String,
+    /// The question, as its hearing wrote it.
+    pub question: String,
+    /// What the rule concluded: `None` for a slice the stream ends inside, or whose rule recorded nothing.
+    pub outcome: Option<String>,
+    /// Every other field the slice holds, by name, in the order it was written.
+    pub fields: Vec<(String, String)>,
+    /// The judgments begun inside this one, in the order they began.
+    pub asked: Vec<Judged>,
 }
 
 /// A span that was entered and never left before the packets ended.
@@ -448,7 +471,7 @@ fn defined<'a>(table: &'a HashMap<u64, String>, id: u64, what: &str) -> io::Resu
         .ok_or_else(|| refused(format_args!("{what} {id}, used before it was defined")))
 }
 
-/// A slice begun and not yet ended: its span's identity, the readings it began with, and what the slices begun directly inside it took — the part of its extent that is not its own.
+/// A slice begun and not yet ended: its span's identity, the readings it began with, and what the slices begun directly inside it took — the part of its extent that is not its own; the judgment it is, where it holds a question, and the judgments ended inside it, which it hands to the one it is or to the slice it was begun inside.
 struct Open {
     target: String,
     name: String,
@@ -459,6 +482,30 @@ struct Open {
     nested: u64,
     nested_allocated: u64,
     nested_tallied: BTreeMap<String, u64>,
+    judged: Option<Judged>,
+    asked: Vec<Judged>,
+}
+
+impl Open {
+    /// The judgments this slice hands the one it was begun inside, as it ends or as the stream ends inside it: itself, holding what was asked inside it, where it is a judgment; what was asked inside it where it is not.
+    fn handed(&mut self) -> Vec<Judged> {
+        let asked = mem::take(&mut self.asked);
+        match self.judged.take() {
+            Some(judged) => vec![Judged { asked, ..judged }],
+            None => asked,
+        }
+    }
+}
+
+/// What `annotations` add to `judged`: what its rule concluded where one is [`OUTCOME`], and every other field but its question, in order. A slice's beginning and its end are read alike, so a conclusion recorded before the slice was entered is held as one recorded inside it.
+fn concluded(judged: &mut Judged, annotations: Vec<(String, Annotated)>) {
+    for (field, value) in annotations {
+        match field.as_str() {
+            QUESTION => {}
+            OUTCOME => judged.outcome = Some(value.to_string()),
+            _ => judged.fields.push((field, value.to_string())),
+        }
+    }
 }
 
 /// What one slice boundary carries: the allocator's four readings where it counts, and each tally its program handed the recorder, by name.
@@ -477,10 +524,21 @@ struct Readings {
     peak: u64,
 }
 
-/// A thread's track: the thread's name, and the slices open on it, innermost last.
+/// A thread's track: the thread's name, the slices open on it, innermost last, and the judgments that ended inside none of them, in the order they began.
 struct Track {
     thread: String,
     stack: Vec<Open>,
+    judged: Vec<Judged>,
+}
+
+impl Track {
+    /// `handed` given to the slice open on this track, or kept as the track's own where none is.
+    fn hand(&mut self, handed: Vec<Judged>) {
+        match self.stack.last_mut() {
+            Some(parent) => parent.asked.extend(handed),
+            None => self.judged.extend(handed),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -692,6 +750,7 @@ impl Fold {
             self.tracks.entry(track.uuid()).or_insert_with(|| Track {
                 thread: named,
                 stack: Vec::new(),
+                judged: Vec::new(),
             });
         } else if let Some(counter) = &track.counter {
             let name = match &track.static_or_dynamic_name {
@@ -748,7 +807,7 @@ impl Fold {
             track_event::Type::SliceBegin => {
                 self.begin(track, at, target, name, annotations, carried);
             }
-            track_event::Type::SliceEnd => self.end(track, at, carried),
+            track_event::Type::SliceEnd => self.end(track, at, carried, annotations),
             track_event::Type::Instant => self.instant(target, name, &annotations),
             _ => {}
         }
@@ -861,9 +920,26 @@ impl Fold {
         carried: Carried,
     ) {
         let group = annotations
-            .into_iter()
+            .iter()
             .find(|(field, _)| field == "group")
             .map(|(_, value)| value.to_string());
+        // A slice holding a question is a judgment, whatever else it holds.
+        let question = annotations
+            .iter()
+            .find(|(field, _)| field == QUESTION)
+            .map(|(_, question)| question.to_string());
+        let judged = question.map(|question| {
+            let mut judged = Judged {
+                target: target.clone(),
+                rule: name.clone(),
+                question,
+                outcome: None,
+                fields: Vec::new(),
+                asked: Vec::new(),
+            };
+            concluded(&mut judged, annotations);
+            judged
+        });
         let track = self
             .tracks
             .get_mut(&track)
@@ -878,20 +954,32 @@ impl Fold {
             nested: 0,
             nested_allocated: 0,
             nested_tallied: BTreeMap::new(),
+            judged,
+            asked: Vec::new(),
         });
     }
 
-    /// The innermost slice of `track` ended: its extent and readings differenced, credited to the slice it was begun inside, and aggregated under its row.
-    fn end(&mut self, track: u64, at: u64, carried: Carried) {
+    /// The innermost slice of `track` ended: its extent and readings differenced, credited to the slice it was begun inside, and aggregated under its row; where it is a judgment, what its end holds concluded, and the judgment handed to the slice it was begun inside.
+    fn end(
+        &mut self,
+        track: u64,
+        at: u64,
+        carried: Carried,
+        annotations: Vec<(String, Annotated)>,
+    ) {
         let readings = carried.readings;
         let track = self
             .tracks
             .get_mut(&track)
             .expect("an event's track is described");
         // An end with nothing begun on its track ends a slice whose beginning the stream does not hold, and is read as nothing.
-        let Some(slice) = track.stack.pop() else {
+        let Some(mut slice) = track.stack.pop() else {
             return;
         };
+        if let Some(judged) = &mut slice.judged {
+            concluded(judged, annotations);
+        }
+        track.hand(slice.handed());
 
         let elapsed = at.saturating_sub(slice.at);
         let own = elapsed.saturating_sub(slice.nested);
@@ -1020,20 +1108,22 @@ impl Fold {
 
         // The tracks in the order their threads first recorded, which is the order the writer numbered them in; each stack outermost first, so it reads as the path down to what its thread could not finish.
         let threads = self.tracks.len();
-        let open = self
-            .tracks
-            .into_values()
-            .flat_map(|track| {
-                let thread = track.thread;
-                track.stack.into_iter().map(move |slice| OpenSpan {
-                    target: slice.target,
-                    name: slice.name,
-                    group: slice.group,
-                    thread: thread.clone(),
-                    entered: u128::from(slice.at),
-                })
-            })
-            .collect();
+        let mut open = Vec::new();
+        let mut judged = Vec::new();
+        for mut track in self.tracks.into_values() {
+            open.extend(track.stack.iter().map(|slice| OpenSpan {
+                target: slice.target.clone(),
+                name: slice.name.clone(),
+                group: slice.group.clone(),
+                thread: track.thread.clone(),
+                entered: u128::from(slice.at),
+            }));
+            // A stream cut short keeps the judgments it holds: each slice still open hands them on as though it ended, innermost first, concluding nothing.
+            while let Some(mut slice) = track.stack.pop() {
+                track.hand(slice.handed());
+            }
+            judged.extend(track.judged);
+        }
 
         Profile {
             summaries,
@@ -1041,6 +1131,7 @@ impl Fold {
             peak: self.peak.map(|peak| peak as usize),
             threads,
             open,
+            judged,
         }
     }
 }

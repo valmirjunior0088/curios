@@ -1,4 +1,4 @@
-//! What a fold recomputes from packets: the per-span aggregates, the distributions beside them, the two things only a stream can say — what a stream cut short still yields, and what a killed run was inside — each thread's sequence and track kept apart, a stream that is not the recorder's refused, and a filed stream read back from its path.
+//! What a fold recomputes from packets: the per-span aggregates, the distributions beside them, the judgments as the trees they were asked in, the two things only a stream can say — what a stream cut short still yields, and what a killed run was inside — each thread's sequence and track kept apart, a stream that is not the recorder's refused, and a filed stream read back from its path.
 
 use {
     super::*,
@@ -905,4 +905,103 @@ fn a_filed_stream_folds_from_its_path() {
             .collect::<Vec<_>>(),
         ["only"]
     );
+}
+
+impl Stream {
+    /// A judgment of `rule` asking `question`, begun on the first thread at `at`.
+    fn ask(self, at: u64, rule: &str, question: &str) -> Self {
+        self.event(
+            THREAD,
+            at,
+            track_event::Type::SliceBegin,
+            rule,
+            &[(QUESTION, Field::Text(question))],
+            None,
+        )
+    }
+
+    /// The judgment of `rule` ended at `at`, concluding `outcome`.
+    fn conclude(self, at: u64, rule: &str, outcome: &str) -> Self {
+        self.event(
+            THREAD,
+            at,
+            track_event::Type::SliceEnd,
+            rule,
+            &[(OUTCOME, Field::Text(outcome))],
+            None,
+        )
+    }
+}
+
+// A judgment asked inside another reads under it, however many slices that are no judgment stand between them, and each holds what its end concluded: the tree of questions that reached a verdict is the stream's nesting.
+#[test]
+fn judgments_read_as_the_tree_they_were_asked_in() {
+    let report = Stream::new()
+        .ask(10, "convert", "{Nat, Nat} ≡ {Nat, Bool}")
+        .begin(20, "reduce::settle")
+        .ask(30, "convert::field", "Nat ≡ Nat")
+        .conclude(40, "convert::field", "converts")
+        .end(50, "reduce::settle")
+        .ask(60, "convert::field", "Nat ≡ Bool")
+        .conclude(70, "convert::field", "mismatch")
+        .conclude(80, "convert", "mismatch")
+        .ask(90, "convert", "Nat ≡ Nat")
+        .conclude(100, "convert", "converts")
+        .folded();
+
+    let read = |judged: &Judged| {
+        (
+            judged.rule.clone(),
+            judged.question.clone(),
+            judged.outcome.clone(),
+        )
+    };
+    let [outer, second] = &report.judged[..] else {
+        panic!("two judgments asked inside none");
+    };
+    assert_eq!(
+        read(outer),
+        (
+            "convert".to_string(),
+            "{Nat, Nat} ≡ {Nat, Bool}".to_string(),
+            Some("mismatch".to_string())
+        )
+    );
+    assert_eq!(
+        outer.asked.iter().map(read).collect::<Vec<_>>(),
+        [
+            (
+                "convert::field".to_string(),
+                "Nat ≡ Nat".to_string(),
+                Some("converts".to_string())
+            ),
+            (
+                "convert::field".to_string(),
+                "Nat ≡ Bool".to_string(),
+                Some("mismatch".to_string())
+            ),
+        ]
+    );
+    assert_eq!(second.question, "Nat ≡ Nat");
+}
+
+// A killed run's judgments are what it was deciding when it stopped: each still open is kept, under the judgment it was asked in, concluding nothing.
+#[test]
+fn a_stream_cut_short_keeps_the_judgments_it_was_inside() {
+    let report = Stream::new()
+        .ask(10, "convert", "f ≡ g")
+        .ask(20, "convert::unfolded_retry", "f 0 ≡ g 0")
+        .ask(30, "convert", "0 ≡ 0")
+        .conclude(40, "convert", "converts")
+        .folded();
+
+    let [outer] = &report.judged[..] else {
+        panic!("one judgment asked inside none");
+    };
+    assert_eq!(outer.outcome, None);
+    let [retry] = &outer.asked[..] else {
+        panic!("one judgment asked inside the outer one");
+    };
+    assert_eq!(retry.outcome, None);
+    assert_eq!(retry.asked[0].outcome.as_deref(), Some("converts"));
 }
