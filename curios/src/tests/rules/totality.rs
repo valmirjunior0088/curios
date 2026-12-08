@@ -239,9 +239,9 @@ fn a_type_reaches_its_own_declaration_through_a_bindings_value() {
             matches!(
                 error,
                 curios_elab::Error::PartialInErasedPosition {
-                    offender: Some(_),
+                    followed,
                     ..
-                }
+                } if followed.offender.is_some()
             )
         })
         .by_certifier_in("/f", |error| {
@@ -333,7 +333,7 @@ fn a_field_applied_off_a_structure_is_not_descent() {
         ("match x | mk(next) => f(next()) end", "match x.next() | box(y) => f(y) end"),
         ("let bad = f;", "let bad: False = f(l());"),
     ])
-    .by_elaborator_in("/f", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { offender: Some(offender), .. } if *offender == global("/f")))
+    .by_elaborator_in("/f", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { followed, .. } if followed.offender == Some(global("/f"))))
     .by_certifier_in("/f", |error| matches!(error, curios_cert::Error::NotDescending { .. }));
 }
 
@@ -406,10 +406,10 @@ fn a_value_that_is_its_own_child_is_not_known_to_terminate() {
         "let x: N = N/s(() => x);\n\n        let bad: False = down(x);",
     )]);
     refusals
-        .by_elaborator_in("/bad", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { offender: Some(offender), .. } if *offender == global("/x")))
+        .by_elaborator_in("/bad", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { followed, .. } if followed.offender == Some(global("/x"))))
         .by_certifier_in("/bad", |error| matches!(error, curios_cert::Error::NotTotal { .. }));
     refusals.not_by_elaborator(|error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { offender: Some(offender), .. } if *offender == global("/down"))
+        matches!(error, curios_elab::Error::PartialInErasedPosition { followed, .. } if followed.offender == Some(global("/down")))
     });
 }
 
@@ -418,7 +418,7 @@ fn a_value_that_is_its_own_child_is_not_known_to_terminate() {
 fn a_proof_descending_through_an_application_of_a_datums_payload_is_refused() {
     control(DOWN, b"ok")
         .refused(&[("induct N: Prop", "induct N: Type")])
-        .by_elaborator_in("/down", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { offender: Some(offender), .. } if *offender == global("/down")))
+        .by_elaborator_in("/down", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { followed, .. } if followed.offender == Some(global("/down"))))
         .by_certifier_in("/down", |error| matches!(error, curios_cert::Error::NotTotal { .. }));
 }
 
@@ -447,7 +447,7 @@ fn a_proof_reaching_a_retained_walk_through_an_application_of_a_datums_payload_i
         "let refute = walk;",
         "let refute(w: W) -> /std/Bool/False => match walk(w) end;",
     )])
-    .by_elaborator_in("/refute", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { offender: Some(offender), .. } if *offender == global("/walk")))
+    .by_elaborator_in("/refute", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { followed, .. } if followed.offender == Some(global("/walk"))))
     .by_certifier_in("/refute", |error| matches!(error, curios_cert::Error::NotTotal { .. }));
 }
 
@@ -752,9 +752,9 @@ fn a_type_recursing_through_a_cast_on_the_index_it_reads_does_not_descend() {
             error,
             curios_elab::Error::PartialInErasedPosition {
                 erased: Erased::Type,
-                offender: None,
+                followed,
                 ..
-            }
+            } if followed.offender.is_none()
         )
     });
 }

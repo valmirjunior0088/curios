@@ -12,16 +12,17 @@ mod tests;
 
 use {
     super::{
-        Binders, Context, ErasedSite, Error, Opened, SettledPlace, ZonkPass, local_head,
-        proof_position, reduce, synth_neutral, zonk_solved_term_metas,
+        Binders, Cause, Context, Divergence, ErasedSite, Error, Followed, Hop, Opened,
+        SettledPlace, ZonkPass, local_head, pending, proof_position, reduce, synth_neutral,
+        zonk_solved_term_metas,
     },
     curios_analysis::{
         Erased, LocalHead, blocker, group_totality, known_to_terminate, local_heads, local_root,
-        obtained_from_no_value, reached_as_reduced, yields_a_sort_where,
+        obtained_from_no_value, reached_as_reduced, undescended, yields_a_sort_where,
     },
     curios_core::{
         Bound, Definition, Definitions, Enter, Entrypoint, Extent, Free, Global, Item, MetavarId,
-        Sharing, Subterm, Term, Totality,
+        RecGroup, Sharing, Subterm, Term, Totality,
     },
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -78,15 +79,124 @@ fn occurrence(term: &Term, name: &Global) -> Option<Extent> {
     }
 }
 
-/// The refusal of a position erasure deletes, `site`, that reaches `offender`, a definition not known to terminate: in erasure's words where `offender` is a value that reads itself outside a lambda ([`reads_itself`]), since what it breaks is that rule, and as not known to terminate otherwise. Placed by the caller at the read that reaches it, as erasure places its own beside the declaration's note.
+/// The refusal of a position erasure deletes, `site`, that reaches `offender`, a definition not known to terminate: in erasure's words where `offender` is a value that reads itself outside a lambda ([`reads_itself`]), since what it breaks is that rule, and as not known to terminate otherwise, followed to why by what each definition's record says ([`followed`]). Placed by the caller at the read that reaches it, as erasure places its own beside the declaration's note.
 fn reaching(context: &Context, erased: Erased, site: ErasedSite, offender: Global) -> Error {
     match reads_itself(context, &offender) {
         true => Error::EvaluatesItself { name: offender },
         false => Error::PartialInErasedPosition {
             erased,
             site,
-            offender: Some(offender),
+            followed: Box::new(followed(context, offender)),
         },
+    }
+}
+
+/// The refusal of a position erasure deletes, `site`, that is partial on its own account, `term` being what stands there, followed to why where the report is built: the first group it writes that does not descend, and short of one the first call it makes of a host row that does not return.
+fn partial_in_itself(context: &mut Context, erased: Erased, site: ErasedSite, term: Term) -> Error {
+    pending(context, [], move |reporting, []| {
+        let divergence = reporting.reporting(|context| divergence_written(context, &term));
+        Error::PartialInErasedPosition {
+            erased,
+            site,
+            followed: Box::new(Followed {
+                offender: None,
+                hops: Vec::new(),
+                divergence,
+            }),
+        }
+    })
+}
+
+/// Why `offender`, a definition not known to terminate, is not, as the records of the definitions it reaches say ([`Cause`]): each reaching the next, to what the last writes that may not return.
+fn followed(context: &Context, offender: Global) -> Followed {
+    let mut hops = Vec::new();
+    let mut name = offender;
+    loop {
+        match context.definition_cause(&name) {
+            Some(Cause::Reaches { name: to, at }) => {
+                hops.push(Hop {
+                    from: name,
+                    to: *to,
+                    at: *at,
+                });
+                name = *to;
+            }
+            Some(Cause::Diverges(divergence)) => {
+                return Followed {
+                    offender: Some(offender),
+                    hops,
+                    divergence: Some(divergence.clone()),
+                };
+            }
+            None => {
+                return Followed {
+                    offender: Some(offender),
+                    hops,
+                    divergence: None,
+                };
+            }
+        }
+    }
+}
+
+/// What `term` writes that may not return: the first group it writes, outermost first, that does not descend, and short of one the first call it makes of a host row that does not return. `None` where the budget is spent before one is found.
+fn divergence_written(context: &mut Context, term: &Term) -> Option<Divergence> {
+    let Some(group) = undescending_group(context, term) else {
+        return host_call(term);
+    };
+    undescended(context, &group, &[None])
+        .ok()
+        .flatten()
+        .and_then(|mut circuits| circuits.pop())
+        .map(Divergence::Undescended)
+}
+
+/// The first group `term` writes, outermost first and each node of its graph visited once, that does not descend, as [`on_its_own`] finds it; `None` where none is found, or the budget is spent first.
+fn undescending_group(context: &mut Context, term: &Term) -> Option<RecGroup> {
+    let found = term.try_walk(
+        &mut (context, HashSet::new()),
+        |(context, seen): &mut (&mut Context, HashSet<Term>), term| {
+            if let Subterm::Rec(block) = &**term {
+                match group_totality(*context, block.group()) {
+                    Ok(Totality::Total) => {}
+                    Ok(_) => return ControlFlow::Break(Some(block.group().clone())),
+                    Err(_) => return ControlFlow::Break(None),
+                }
+            }
+            match seen.insert(term.clone()) {
+                true => ControlFlow::Continue(Enter::Descend),
+                false => ControlFlow::Continue(Enter::Skip(())),
+            }
+        },
+        |_, _, _| (),
+    );
+
+    match found {
+        ControlFlow::Break(group) => group,
+        ControlFlow::Continue(()) => None,
+    }
+}
+
+/// The first call `term` makes, as written, of a host row that does not return, at the place it is made.
+fn host_call(term: &Term) -> Option<Divergence> {
+    let found = term.try_walk(
+        &mut HashSet::new(),
+        |seen: &mut HashSet<Term>, term| match &**term {
+            Subterm::Foreign(foreign) if foreign.function.diverges() => {
+                ControlFlow::Break(Divergence::Host {
+                    declared: foreign.declared,
+                    at: term.extent(),
+                })
+            }
+            _ if seen.insert(term.clone()) => ControlFlow::Continue(Enter::Descend),
+            _ => ControlFlow::Continue(Enter::Skip(())),
+        },
+        |_, _, _| (),
+    );
+
+    match found {
+        ControlFlow::Break(cause) => Some(cause),
+        ControlFlow::Continue(()) => None,
     }
 }
 
@@ -157,7 +267,7 @@ pub fn bound_over_a_loop(context: &Context, reduced: &Term, site: ErasedSite) ->
         .map(|offender| reaching(context, Erased::Proof, site, offender))
 }
 
-/// Classify a published item and record each of its definitions' verdict: the one every other declaration reads, and the one the unit files ([`crate::Classified::totality`]).
+/// Classify a published item and record each of its definitions' verdict, the one every other declaration reads and the one the unit files ([`crate::Classified::totality`]), with why one is not total ([`crate::Classified::cause`]): the first definition not known to terminate it reaches, as its verdict was raised by it, or what it writes that may not return, the circuit of the group that does not descend or the call of a host row.
 ///
 /// The item's own recursion is one verdict: where its group does not descend, or a definition it holds encloses a group that does not, every definition it holds is `Unfounded`, a sibling reaching the loop through the group's own spelling as readily as by its name. Short of that, a definition is `Partial` if it calls a host row that diverges — which erasure drops, so an exit behind a nullary proof never fires — or if it mentions anything not known to terminate. That last clause is a transitive closure, and it is what makes the verdict a usable summary across declarations and across units: "this definition is partial" means something partial is in its closure, so a proof mentioning it inherits the same.
 ///
@@ -182,34 +292,43 @@ pub fn classify_totality(context: &mut Context, item: &Item) -> Result<(), Error
             definition_on_its_own(context, definition, &mut memo)?,
         );
     }
+    let own_account = verdicts.clone();
     let unfounded = !group.is_total() || verdicts.values().any(|own| own.is_unfounded());
+    // What raised each verdict to `Partial` by reaching, as it was raised: a definition filed not known to terminate before it, so the reasons a report follows end.
+    let mut reached = BTreeMap::new();
     let mut mentions = Vec::with_capacity(definitions.len());
     for definition in &definitions {
         let named = definition.mentions();
-        let reaches_partial = named.iter().any(|name| {
+        let not_total = |name: &Global| {
             !own.contains(name)
                 && context
                     .definition_totality(name)
                     .is_some_and(|totality| !totality.is_total())
-        });
+        };
+        let reaches_partial = named.iter().any(not_total);
         let verdict = verdicts
             .get_mut(&definition.name)
             .expect("each definition was classified on its own");
+        if !unfounded && reaches_partial && verdict.is_total() {
+            reached.extend(first_written(definition, not_total).map(|to| (definition.name, to)));
+        }
         *verdict = match (unfounded, reaches_partial) {
             (true, _) => Totality::Unfounded,
             (false, true) => (*verdict).max(Totality::Partial),
             (false, false) => *verdict,
         };
-        mentions.push((definition.name, named));
+        mentions.push((definition, named));
     }
     loop {
         let mut changed = false;
-        for (name, named) in &mentions {
-            let reaches = named
-                .iter()
-                .any(|other| verdicts.get(other).is_some_and(|other| !other.is_total()));
-            if reaches && verdicts[name].is_total() {
-                verdicts.insert(*name, Totality::Partial);
+        for (definition, named) in &mentions {
+            let not_total =
+                |other: &Global| verdicts.get(other).is_some_and(|other| !other.is_total());
+            let reaches = named.iter().any(not_total);
+            if reaches && verdicts[&definition.name].is_total() {
+                reached
+                    .extend(first_written(definition, not_total).map(|to| (definition.name, to)));
+                verdicts.insert(definition.name, Totality::Partial);
                 changed = true;
             }
         }
@@ -218,11 +337,69 @@ pub fn classify_totality(context: &mut Context, item: &Item) -> Result<(), Error
         }
     }
 
+    // Why each is not total, for a report to follow: a judgment of its own, on a budget restored for it, which files no cause where the budget is spent first.
+    context.restore_budget();
+    let circuits = match item {
+        Item::Rec(rec) if !group.is_total() => {
+            let through = (0..definitions.len()).map(Some).collect::<Vec<_>>();
+            undescended(context, rec.group(), &through).ok().flatten()
+        }
+        _ => None,
+    };
+    let mut causes = BTreeMap::new();
+    for (index, definition) in definitions.iter().enumerate() {
+        let cause = match (
+            &circuits,
+            own_account[&definition.name].is_total(),
+            reached.get(&definition.name),
+        ) {
+            (Some(circuits), _, _) => Some(Cause::Diverges(Divergence::Undescended(
+                circuits[index].clone(),
+            ))),
+            (None, false, _) => divergence_written(context, &definition.body)
+                .or_else(|| divergence_written(context, &definition.type_))
+                .map(Cause::Diverges),
+            (None, true, Some(to)) => Some(Cause::Reaches {
+                name: *to,
+                at: written_at(definition, to),
+            }),
+            (None, true, None) => None,
+        };
+        causes.insert(definition.name, cause);
+    }
+    // A definition the item makes `Unfounded` for a group a sibling encloses files the sibling's divergence.
+    let enclosed = unfounded
+        .then(|| causes.values().flatten().next().cloned())
+        .flatten();
     for (name, totality) in verdicts {
+        let cause = causes
+            .remove(&name)
+            .flatten()
+            .or_else(|| enclosed.clone().filter(|_| !totality.is_total()));
         context.record_definition_totality(&name, totality);
+        context.record_definition_cause(&name, cause);
     }
 
     Ok(())
+}
+
+/// The first declaration `definition` writes that `picked` chooses, in its body and then in its type ([`Term::first_declaration`]).
+fn first_written(
+    definition: &Definition,
+    mut picked: impl FnMut(&Global) -> bool,
+) -> Option<Global> {
+    definition
+        .body
+        .first_declaration(&mut picked)
+        .or_else(|| definition.type_.first_declaration(picked))
+}
+
+/// Where `definition` writes `name`: in its body where the body names it, and in its type otherwise ([`occurrence`]).
+fn written_at(definition: &Definition, name: &Global) -> Option<Extent> {
+    match definition.body.first_declaration(|named| named == name) {
+        Some(_) => occurrence(&definition.body, name),
+        None => occurrence(&definition.type_, name),
+    }
 }
 
 /// Every way the given positions fail to be total, with the site of each and where it was written, for a position that kept one.
@@ -245,7 +422,7 @@ fn faults(
         if partial {
             faults.push((
                 ErasedSite::clone(&position.site),
-                Fault::Inline,
+                Fault::Inline(position.term.clone()),
                 position.term.extent(),
             ));
         }
@@ -601,12 +778,9 @@ fn report(
         Some((site, Fault::Named(name), extent)) => {
             Err(reaching(context, erased, site, name).at_opt(extent))
         }
-        Some((site, Fault::Inline, extent)) => Err(Error::PartialInErasedPosition {
-            erased,
-            site,
-            offender: None,
+        Some((site, Fault::Inline(term), extent)) => {
+            Err(partial_in_itself(context, erased, site, term).at_opt(extent))
         }
-        .at_opt(extent)),
     }
 }
 
@@ -733,7 +907,7 @@ impl Turns {
             false => Err(Error::PartialInErasedPosition {
                 erased: Erased::Type,
                 site: site(&extractable),
-                offender: None,
+                followed: Box::default(),
             }),
         }
     }

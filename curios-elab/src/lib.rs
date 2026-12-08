@@ -51,9 +51,9 @@ use denoise::*;
 mod error;
 pub use error::{
     BinderSite, Callee, CycleMember, DeadArm, Declined, EmbeddingDiagnosis, ErasedSite, Error,
-    FieldReading, Folded, FunctionTyped, GoalReport, Joining, Need, OpenKey, PatternShape,
-    ReaderScope, Reading, RecordKeyword, Reported, Runner, ShapeDiagnosis, Underivable, Unreached,
-    Watched, WrittenLiteral,
+    FieldReading, Folded, Followed, FunctionTyped, GoalReport, Hop, Joining, Need, OpenKey,
+    PatternShape, ReaderScope, Reading, RecordKeyword, Reported, Runner, ShapeDiagnosis,
+    Underivable, Unreached, Watched, WrittenLiteral,
 };
 
 mod report;
@@ -85,10 +85,11 @@ pub use lints::binder_lints;
 mod traces;
 use traces::*;
 pub use traces::{
-    ArchivedClassifications, ArchivedClassified, ArchivedForeign, ArchivedSettledPlace,
-    ArchivedSiteClass, ArchivedTraceTable, ArchivedTraces, ArchivedVectors, Classifications,
-    Classified, Concluded, Foreign, HeldTrace, KeyAnswers, Keyed, Made, Parts, Readers, Resolved,
-    SettledPlace, SiteClass, TraceRecord, TraceTable, TracedEntry, Traces, Vectors,
+    ArchivedCause, ArchivedClassifications, ArchivedClassified, ArchivedDivergence,
+    ArchivedForeign, ArchivedSettledPlace, ArchivedSiteClass, ArchivedTraceTable, ArchivedTraces,
+    ArchivedVectors, Cause, Classifications, Classified, Concluded, Divergence, Foreign, HeldTrace,
+    KeyAnswers, Keyed, Made, Parts, Readers, Resolved, SettledPlace, SiteClass, TraceRecord,
+    TraceTable, TracedEntry, Traces, Vectors,
 };
 
 mod same;

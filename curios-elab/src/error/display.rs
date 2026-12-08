@@ -7,16 +7,20 @@ mod tests;
 
 use {
     super::{
-        BinderSite, Callee, CycleMember, DeadArm, Declined, ErasedSite, Error, FieldReading,
-        GoalReport, Need, PatternShape, RecordKeyword, Reported, ShapeDiagnosis, Underivable,
-        Watched, WrittenLiteral,
+        BinderSite, Callee, CycleMember, DeadArm, Declined, Divergence, ErasedSite, Error,
+        FieldReading, Followed, GoalReport, Need, PatternShape, RecordKeyword, Reported,
+        ShapeDiagnosis, Underivable, Watched, WrittenLiteral,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
-    curios_analysis::{DeclaredPart, Erased, MemberLabel, Obtaining},
+    curios_analysis::{
+        Circuit, CircuitCall, CircuitPart, DeclaredPart, Erased, MemberLabel, Obtaining,
+        Undescended,
+    },
     curios_common::{Code, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style},
     curios_core::{
-        Anchors, ArgumentSite, CalleeId, Free, Global, HeadKey, Intrinsic, Level, Mention, Quality,
-        ReduceError, Sort, Subterm, Term, UniverseMetaId, WitnessKey, WitnessRole,
+        Anchors, ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Intrinsic,
+        Level, Mention, Quality, ReduceError, Size, Sort, Subterm, Term, UniverseMetaId,
+        WitnessKey, WitnessRole,
     },
     curios_surface::{FaithfulUniverse, Lowered, Node, Spellable, Spelling},
     std::{collections::HashMap, fmt, rc::Rc},
@@ -487,6 +491,151 @@ fn reached(declaration: &Global, spelling: &Rc<Spelling>) -> String {
             None => "a witness".to_string(),
         },
         Global::Authored(_) => format!("`{}`", spelling.symbol(declaration)),
+    }
+}
+
+/// What a refusal of a position says of what may not return, the places it names standing in its notes ([`followed_notes`]).
+fn divergence_stated(f: &mut Said, divergence: &Divergence, spelling: &Rc<Spelling>) {
+    match divergence {
+        Divergence::Undescended(Undescended::Circuit(circuit)) => {
+            f.stating(round_said(circuit));
+        }
+        Divergence::Undescended(Undescended::Outgrown) => {
+            f.stating("its calls compose to more call paths than the check follows");
+        }
+        Divergence::Undescended(Undescended::Ungraded(_)) => {
+            f.stating("the check could not read what the calls below hand on");
+        }
+        Divergence::Host { declared, .. } => f.stating(format_args!(
+            "{} is a host function, and does not return",
+            reached(declared, spelling)
+        )),
+    }
+}
+
+/// What going round `circuit` once hands each parameter of the part it starts at back.
+fn round_said(circuit: &Circuit) -> String {
+    let params = circuit
+        .calls
+        .first()
+        .map(|call| call.caller.params.as_slice())
+        .unwrap_or_default();
+    let back = (0..circuit.round.columns())
+        .map(|column| {
+            let graded = graded(&circuit.round, column, params);
+            match column {
+                0 => format!("{} comes back {graded}", param(params, column)),
+                _ => format!("{} {graded}", param(params, column)),
+            }
+        })
+        .collect::<Vec<_>>();
+    match back.split_last() {
+        None => "the calls below go round with no argument to come back smaller".to_string(),
+        Some((last, [])) => {
+            format!("around the calls below no argument comes back smaller: {last}")
+        }
+        Some((last, rest)) => format!(
+            "around the calls below no argument comes back smaller: {}, and {last}",
+            rest.join(", ")
+        ),
+    }
+}
+
+/// The places a refusal of a position names on the way to why it may not terminate, each with what stands there: each definition followed reaching the next, then each call of the circuit in the order it goes round, or the call of a host row.
+pub fn followed_notes(
+    followed: &Followed,
+    spelling: &Rc<Spelling>,
+) -> Vec<(Option<Extent>, String)> {
+    let mut notes = followed
+        .hops
+        .iter()
+        .map(|hop| {
+            (
+                hop.at,
+                format!(
+                    "{} reaches {} here",
+                    reached(&hop.from, spelling),
+                    reached(&hop.to, spelling)
+                ),
+            )
+        })
+        .collect::<Vec<_>>();
+    match &followed.divergence {
+        Some(Divergence::Undescended(
+            Undescended::Circuit(Circuit { calls, .. }) | Undescended::Ungraded(calls),
+        )) => notes.extend(calls.iter().map(|call| (call.at, call_said(call)))),
+        Some(Divergence::Host { declared, at }) => notes.push((
+            *at,
+            format!("{} is called here", reached(declared, spelling)),
+        )),
+        Some(Divergence::Undescended(Undescended::Outgrown)) | None => {}
+    }
+    notes
+}
+
+/// What a call of a circuit hands each parameter of its callee, as its matrix grades it, or that the check could not read it where the matrix is graded over other than the parts' parameters.
+fn call_said(call: &CircuitCall) -> String {
+    let called = format!("{} calls {} here", part(&call.caller), part(&call.callee));
+    if call.matrix.rows() != call.caller.params.len()
+        || call.matrix.columns() != call.callee.params.len()
+    {
+        return format!("{called}; the check could not read what it hands");
+    }
+    let handed = (0..call.matrix.columns())
+        .map(|column| {
+            format!(
+                "{} {}",
+                param(&call.callee.params, column),
+                graded(&call.matrix, column, &call.caller.params)
+            )
+        })
+        .collect::<Vec<_>>();
+    match handed.split_last() {
+        None => called,
+        Some((last, [])) => format!("{called}, {last}"),
+        Some((last, rest)) => format!("{called}, {} and {last}", rest.join(", ")),
+    }
+}
+
+/// What `matrix` hands its callee's parameter `column`, against the parameters `params` it is graded over: smaller than one, at most one, or of no known size, the strongest it claims and the first parameter among those it claims as much of.
+fn graded(matrix: &CallMatrix, column: usize, params: &[Option<String>]) -> String {
+    let strongest = matrix.claimed().filter(|(_, at, _)| *at == column).fold(
+        None,
+        |strongest, (row, _, size)| match strongest {
+            Some((_, kept)) if kept >= size => strongest,
+            _ => Some((row, size)),
+        },
+    );
+    match strongest {
+        Some((row, Size::Less)) => format!("smaller than {}", param(params, row)),
+        Some((row, Size::Same)) => format!("at most {}", param(params, row)),
+        Some((_, Size::Unknown)) | None => "of no known size".to_string(),
+    }
+}
+
+/// A parameter of a part a circuit names, by its name, or by its place where it was written with none.
+fn param(params: &[Option<String>], index: usize) -> String {
+    match params.get(index) {
+        Some(Some(name)) => format!("`{name}`"),
+        _ => format!("the {} parameter", ordinal(index)),
+    }
+}
+
+/// A part a circuit names: its member, and the field of the member's record it is where it is one.
+fn part(part: &CircuitPart) -> String {
+    let member = match &part.member {
+        Some(member) => format!("`{member}`"),
+        None => "a member".to_string(),
+    };
+    match part.path.as_slice() {
+        [] => member,
+        path => format!(
+            "field {} of {member}",
+            path.iter()
+                .map(usize::to_string)
+                .collect::<Vec<_>>()
+                .join(".")
+        ),
     }
 }
 
@@ -1338,7 +1487,7 @@ impl Displayed<'_> {
             Error::PartialInErasedPosition {
                 erased,
                 site,
-                offender,
+                followed,
             } => {
                 let advice = match erased {
                     Erased::Type => {
@@ -1350,12 +1499,15 @@ impl Displayed<'_> {
                 };
                 f.text("may not terminate");
                 let subject = erased_subject(f, site, *erased, spelling);
-                match offender {
+                match &followed.offender {
                     Some(offender) => f.stating(format_args!(
                         "{subject} reaches {}, which is not known to terminate",
                         reached(offender, spelling)
                     )),
                     None => f.stating(format_args!("{subject} does not terminate on every input")),
+                }
+                if let Some(divergence) = &followed.divergence {
+                    divergence_stated(f, divergence, spelling);
                 }
                 f.stating(advice);
             }

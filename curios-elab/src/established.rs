@@ -159,6 +159,7 @@ impl<'a> Standing<'a> {
             .map(|classified| &classified.applications)
             .filter(|applications| !applications.states_nothing());
         let obtains = classified.and_then(|classified| classified.obtains.as_ref());
+        let cause = classified.and_then(|classified| classified.cause.as_deref());
         let vectors = classified.map(|classified| &classified.vectors);
         let variances = vectors.map_or(&[][..], |vectors| &vectors.variances);
         let field_variances = vectors.map_or(&[][..], |vectors| &vectors.field_variances);
@@ -178,6 +179,7 @@ impl<'a> Standing<'a> {
                     totality,
                     applications,
                     obtains,
+                    cause,
                     variances,
                     field_variances,
                     parameter_field,
@@ -204,6 +206,7 @@ impl<'a> Standing<'a> {
                     totality,
                     applications,
                     obtains,
+                    cause,
                     variances,
                     field_variances,
                     parameter_field,
@@ -225,6 +228,7 @@ impl<'a> Standing<'a> {
                     totality: Totality::Total,
                     applications: None,
                     obtains,
+                    cause: None,
                     variances,
                     field_variances,
                     parameter_field,

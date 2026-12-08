@@ -1,7 +1,7 @@
 //! The context's doors to the registries: the declarations, concepts and witnesses a unit registers, what is known of each definition, and what a walk needs of a declaration that has not finished.
 
 use {
-    crate::{Answered, Classified, Context, Declared, Error, Question, Vectors, Witness},
+    crate::{Answered, Cause, Classified, Context, Declared, Error, Question, Vectors, Witness},
     curios_common::{Mount, Qualifier},
     curios_core::{
         Applications, Atom, ConceptDecl, Global, HeadKey, InductDecl, Obtains, ParameterField,
@@ -102,6 +102,15 @@ impl<'s> Context<'s> {
             .record_definition_totality(name, totality);
     }
 
+    pub(crate) fn record_definition_cause(&mut self, name: &Global, cause: Option<Cause>) {
+        self.typing.program.record_definition_cause(name, cause);
+    }
+
+    /// [`Program::definition_cause`](crate::Program::definition_cause): read by a report alone, never by a judgment, so no question is asked.
+    pub(crate) fn definition_cause(&self, name: &Global) -> Option<&Cause> {
+        self.typing.program.definition_cause(name)
+    }
+
     pub(crate) fn definition_totality(&self, name: &Global) -> Option<Totality> {
         self.asks(name, Question::Totality);
         self.typing.program.definition_totality(name)
@@ -146,6 +155,7 @@ impl<'s> Context<'s> {
         classified: &Classified,
     ) {
         self.record_definition_totality(name, classified.totality);
+        self.record_definition_cause(name, classified.cause.as_deref().cloned());
         self.record_definition_applications(name, classified.applications.clone());
         self.record_definition_obtains(name, classified.obtains.clone());
         self.record_vectors(name, type_, &classified.vectors);

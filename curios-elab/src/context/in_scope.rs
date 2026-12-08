@@ -4,9 +4,12 @@
 //!
 //! **A scope is read and never written.** Its units are finished, so an answer holds for as long as the context does, and no cache is held against one. What a context writes — the unit's own declarations, a refused one's undoing — is its own stores', above the scope.
 
-use curios_core::{
-    Applications, FuncType, Global, Obtains, ParameterField, RecGroup, Subterm, Term, Totality,
-    UniverseContext, Variance,
+use {
+    crate::Cause,
+    curios_core::{
+        Applications, FuncType, Global, Obtains, ParameterField, RecGroup, Subterm, Term, Totality,
+        UniverseContext, Variance,
+    },
 };
 
 /// One recursive group a unit in scope declares: the group, and the names its members are defined under in member order.
@@ -29,6 +32,8 @@ pub struct Defined<'a> {
     pub applications: Option<&'a Applications>,
     /// What applying it is, where its publication filed that ([`crate::Classified::obtains`]).
     pub obtains: Option<&'a Obtains>,
+    /// Why it is not total, where its publication filed that ([`crate::Classified::cause`]).
+    pub cause: Option<&'a Cause>,
     /// The vector its publication filed, empty where it filed none ([`crate::Vectors::variances`]).
     pub variances: &'a [Variance],
     /// The vector of each field of its value its publication filed, empty where it filed none ([`crate::Vectors::field_variances`]).

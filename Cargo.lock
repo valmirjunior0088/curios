@@ -670,6 +670,7 @@ dependencies = [
  "curios-abi",
  "curios-algebra",
  "curios-analysis",
+ "curios-archive",
  "curios-cert",
  "curios-common",
  "curios-core",

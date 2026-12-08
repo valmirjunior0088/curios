@@ -3,7 +3,7 @@
 //! Everything here is registry state — inductive, struct, and concept declarations, the witness table, and per-definition totality verdicts and variance vectors. None of it is lexically scoped: `enter_frame`/`leave_frame` never touch these stores, and entries are only ever added or refined in place, never popped — except a refused declaration's, which the item loop takes out whole (`remove_induct` and its siblings, `remove_witness`) so nothing a later item reads was written by an item that failed. The writes that must reach the cache stamps (`insert_witness`, `update_witness_scheme`, the removals) are stamped by the `Context` façade, which alone holds the [`Caches`](super::Caches).
 
 use {
-    crate::{Classified, Error, Established, Vectors, Witness},
+    crate::{Cause, Classified, Error, Established, Vectors, Witness},
     curios_common::{Mount, Qualifier},
     curios_core::{
         Applications, ConceptDecl, FuncType, Global, HeadKey, InductDecl, Obtains, ParameterField,
@@ -27,6 +27,8 @@ pub struct Program<'s> {
     witness_table: BTreeMap<(Global, WitnessKey), Witness>,
     /// Each definition's totality: recorded as it is defined, for the rest of its own declaration to read, and again over its final terms as its item is published, which is the verdict every other declaration reads and the unit files ([`Classified`]). Kept here so a type position can be refused *before* it is reduced, which is the only point at which a non-productive type-level loop can still be diagnosed rather than run.
     totality: BTreeMap<Global, Totality>,
+    /// Why each definition of the unit is not total, where elaboration found why ([`Cause`]), filed beside its verdict as its item is published.
+    causes: BTreeMap<Global, Cause>,
     /// How each definition of the unit applies its parameters, where it applies one every use of which is seen.
     applications: BTreeMap<Global, Applications>,
     /// What applying each definition of the unit is, where it was elaborated ([`Obtains`]).
@@ -298,6 +300,18 @@ impl<'s> Program<'s> {
         self.totality.insert(*name, totality);
     }
 
+    /// Record why a definition is not total as its item is classified, or take out what an earlier elaboration of the name left where nothing is concluded.
+    pub fn record_definition_cause(&mut self, name: &Global, cause: Option<Cause>) {
+        match cause {
+            Some(cause) => {
+                self.causes.insert(*name, cause);
+            }
+            None => {
+                self.causes.remove(name);
+            }
+        }
+    }
+
     /// Record how a definition applies its parameters the moment its group is classified, where it applies one every use of which is seen.
     pub fn record_definition_applications(&mut self, name: &Global, applications: Applications) {
         match applications.states_nothing() {
@@ -352,6 +366,7 @@ impl<'s> Program<'s> {
                     .unwrap_or_default(),
                 parameter_field: self.parameter_fields.get(name).map(|(field, _)| *field),
             },
+            cause: self.causes.get(name).cloned().map(Box::new),
         }
     }
 
@@ -439,6 +454,13 @@ impl<'s> Program<'s> {
         self.obtains
             .get(name)
             .or_else(|| self.scope?.definition(name)?.obtains)
+    }
+
+    /// Why a definition is not total, as this unit or the unit in scope declaring it filed it: `None` where nothing is filed.
+    pub fn definition_cause(&self, name: &Global) -> Option<&Cause> {
+        self.causes
+            .get(name)
+            .or_else(|| self.scope?.definition(name)?.cause)
     }
 
     /// A definition's recorded totality, or `None` for a name not yet classified — a member of the group currently elaborating, which `group_totality` settles for the group as a whole.

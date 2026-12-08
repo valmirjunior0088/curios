@@ -5,7 +5,7 @@ use display::*;
 mod tests;
 
 use {
-    super::{Answer, Context, HeldFrames, Pending, Refusal, normalize, written},
+    super::{Answer, Context, Divergence, HeldFrames, Pending, Refusal, normalize, written},
     curios_analysis::{DeclaredPart, Erased, FromNoValue},
     curios_common::{
         Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, SyntaxRegistry, variants,
@@ -263,6 +263,22 @@ impl fmt::Display for RecordKeyword {
 pub struct Folded {
     pub definition: Global,
     pub through: Option<Global>,
+}
+
+/// What a refusal of a position follows to say why the position may not terminate: the definition not known to terminate it reaches, `None` where the position is partial on its own account, an inline `rec` that does not descend or an exit, which have no name to blame; each definition whose record says it reaches the next ([`crate::Cause`]); and what the last writes that may not return, where its record says.
+#[derive(Debug, Default)]
+pub struct Followed {
+    pub offender: Option<Global>,
+    pub hops: Vec<Hop>,
+    pub divergence: Option<Divergence>,
+}
+
+/// A definition not known to terminate reaching the next a refusal follows, at the place its text writes it.
+#[derive(Debug)]
+pub struct Hop {
+    pub from: Global,
+    pub to: Global,
+    pub at: Option<Extent>,
 }
 
 /// One written goal's entry in an [`Error::Goals`] batch: its occurrence extent, the local scope frozen at its birth, its expected type, and the solution unification committed (if any). Scope binders are free `Var` terms (not raw strings) for the same pretty-rename reason as [`Error::Goal`], an unnameable binder's line spelling `_` the way source does where no other term the report shows mentions it; every term is display-ready — tolerantly materialized, so committed substitutions appear while goal-origin and unsolved metavariables stay visible.
@@ -1062,11 +1078,11 @@ pub enum Error {
     ///
     /// Erasure deletes types and it deletes `Prop`-sorted proofs, and both must be total: a divergent type breaks type formation, and a divergent proof proves anything. General recursion is untouched everywhere erasure keeps it, so this rejects a *position*, never a definition.
     ///
-    /// `offender` is the partial definition the position reaches, or `None` when the position is partial on its own account — an inline `rec` that does not descend, or an exit, neither of which has a name to blame.
+    /// `followed` is what the report follows to say why: the definition not known to terminate the position reaches, `None` where the position is partial on its own account, and from either to what may not return.
     PartialInErasedPosition {
         erased: Erased,
         site: ErasedSite,
-        offender: Option<Global>,
+        followed: Box<Followed>,
     },
     /// A proof that obtains a proposition from what is no value, and what the reading `found` of it: how it obtains it, and the head whose application is none — a function no checker judged, or a field of one, answering a type no total term is known to inhabit — or a variable bound to a part of such an application. Erasure deletes the proof unevaluated, so the program never computes what the proof took apart, and the function may not return there.
     FromNoValue {
@@ -2897,6 +2913,10 @@ impl Error {
             )
             .into_iter()
             .collect(),
+            Self::PartialInErasedPosition { followed, .. } => followed_notes(followed, spelling)
+                .into_iter()
+                .filter_map(|(at, message)| note(written(&at), message))
+                .collect(),
             Self::IndexedByItsGroup { member, .. } => note(
                 Anchors::label(anchors, member),
                 format!("`{}` is declared here", spelling.symbol(member)),

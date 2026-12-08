@@ -736,9 +736,9 @@ fn a_total_proof_handed_a_folded_loop_at_an_empty_type_is_refused_by_name() {
             error,
             curios_elab::Error::PartialInErasedPosition {
                 erased: Erased::Proof,
-                offender: Some(offender),
+                followed,
                 ..
-            } if *offender == global("/loop")
+            } if followed.offender == Some(global("/loop"))
         )
     })
     .by_certifier_in("/held", |error| {
@@ -781,9 +781,9 @@ fn a_match_stuck_on_a_folded_loop_at_an_instance_no_case_builds_is_refused_by_na
             error,
             curios_elab::Error::PartialInErasedPosition {
                 erased: Erased::Proof,
-                offender: Some(offender),
+                followed,
                 ..
-            } if *offender == global("/loop")
+            } if followed.offender == Some(global("/loop"))
         )
     })
     .by_certifier_in("/held", |error| {

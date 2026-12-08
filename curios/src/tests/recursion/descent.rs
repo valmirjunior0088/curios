@@ -1,4 +1,4 @@
-//! What descends: a call through a local definition, graded wherever it stands and refused where it does not descend, a type reaching partial definitions, a split of a lambda's binder applied on the spot, and a descent beside arguments permuted without shrinking.
+//! What descends: a call through a local definition, graded wherever it stands and refused where it does not descend, a type reaching partial definitions, a split of a lambda's binder applied on the spot, and a descent beside arguments permuted without shrinking; and what a refusal names of a recursion that does not: its circuit, each call at its place, and each definition reached on the way, in its own text.
 
 use {crate::test_support::*, curios_common::fill};
 
@@ -97,4 +97,178 @@ fn a_descent_beside_arguments_permuted_without_shrinking_is_held() {
         "#;
 
     assert_eq!(run(source), b"held");
+}
+
+/// A refusal of a loop names what going round it hands each parameter back, and a note stands at each call of it saying what the call hands each parameter of its callee, in three grades: smaller than a parameter, at most one, and of no known size.
+#[test]
+fn a_loop_is_named_by_what_each_call_hands_on() {
+    for (written, round, calls) in [
+        (
+            "pub let spin(n: Nat) -> True => spin(n);",
+            "`n` comes back at most `n`",
+            vec!["`spin` calls `spin` here, `n` at most `n`"],
+        ),
+        (
+            "pub let swap(a: Nat, b: Nat) -> True => match a | 0 => True/qed() | k + 1 => swap(b, k + 2) end;",
+            "`a` comes back at most `b`, and `b` of no known size",
+            vec!["`swap` calls `swap` here, `a` at most `b` and `b` of no known size"],
+        ),
+        // Each call is smaller in one argument and the two composed in neither, so the circuit is both calls.
+        (
+            "pub let f(x: Nat, y: Nat) -> True => match x | 0 => True/qed() | p + 1 => match y | 0 => True/qed() | q + 1 => let _: True = f(p, y + 1); f(x + 1, q) end end;",
+            "`x` comes back of no known size, and `y` of no known size",
+            vec![
+                "`f` calls `f` here, `x` smaller than `x` and `y` of no known size",
+                "`f` calls `f` here, `x` of no known size and `y` smaller than `y`",
+            ],
+        ),
+    ] {
+        let report = error(&fill!(
+            r#"
+            use /std/{Nat}
+            use /std/Bool/{True}
+            ${written}
+            /std/print("unreachable")
+            "#,
+            written,
+        ));
+
+        assert!(
+            report.contains(&format!(
+                "around the calls below no argument comes back smaller: {round}"
+            )),
+            "{report}"
+        );
+        let mut rest = report.as_str();
+        for call in calls {
+            let (_, after) = rest
+                .split_once(&format!("├─ {call}; "))
+                .unwrap_or_else(|| panic!("no note `{call}` in order: {report}"));
+            rest = after;
+        }
+    }
+}
+
+/// A circuit through two members is named through the one the refusal reaches, each call in the order the circuit makes them: `ping` reaches `pong`, whose circuit starts at its call of `ping`.
+#[test]
+fn a_circuit_through_two_members_starts_at_the_member_reached() {
+    let report = error(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+        pub let ping(n: Nat, m: Nat) -> True => pong(m, n)
+        and pong(a: Nat, b: Nat) -> True =>
+            match a
+            | 0 => ping(b, a)
+            | _ + 1 => ping(a, b)
+            end;
+        /std/print("unreachable")
+        "#,
+    );
+
+    assert!(report.contains("reaches `pong`"), "{report}");
+    assert!(
+        report.contains(
+            "around the calls below no argument comes back smaller: `a` comes back at most `a`, and `b` at most `b`"
+        ),
+        "{report}"
+    );
+    let (_, after) = report
+        .split_once("├─ `pong` calls `ping` here, `n` at most `b` and `m` at most `a`; ")
+        .unwrap_or_else(|| panic!("no note at `pong`'s call: {report}"));
+    assert!(
+        after.contains("├─ `ping` calls `pong` here, `a` at most `m` and `b` at most `n`; "),
+        "{report}"
+    );
+}
+
+/// A member that reaches a sibling's loop is refused by the sibling, and the circuit named is the sibling's alone: `down` descends into `stay`, whose call hands `n` on.
+#[test]
+fn a_member_reaching_a_siblings_loop_names_the_siblings_circuit() {
+    let report = error(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{True}
+        pub let down(n: Nat) -> True => match n | 0 => True/qed() | p + 1 => stay(p) end
+        and stay(n: Nat) -> True => match n | 0 => down(0) | _ + 1 => stay(n) end;
+        /std/print("unreachable")
+        "#,
+    );
+
+    assert!(report.contains("reaches `stay`"), "{report}");
+    assert!(
+        report.contains("├─ `stay` calls `stay` here, `n` at most `n`; "),
+        "{report}"
+    );
+    assert!(!report.contains("`down` calls"), "{report}");
+}
+
+/// A loop written where it is refused is named as one reached is: a type unfolding a local group that does not descend.
+#[test]
+fn a_loop_written_in_the_refused_position_is_named() {
+    let report = error(
+        r#"
+        use /std/{Nat, Vec}
+        pub let Sized(n: Nat) -> Type =>
+            let spin(k: Nat) -> Nat => spin(k);
+            Vec(Nat, spin(n));
+        /std/print("unreachable")
+        "#,
+    );
+
+    assert!(
+        report.contains(
+            "around the calls below no argument comes back smaller: `k` comes back at most `k`"
+        ),
+        "{report}"
+    );
+    assert!(
+        report.contains("├─ `spin` calls `spin` here, `k` at most `k`; "),
+        "{report}"
+    );
+}
+
+/// Each definition a refusal reaches on the way is noted where it reaches the next, through another unit as through this one, each in its own text: `leave` reaches `/std/Proc/exit`, which calls a host row that does not return.
+#[test]
+fn a_definition_reached_on_the_way_is_noted_in_its_own_text() {
+    let report = error(
+        r#"
+        use /std/{Byte, Io, Nat, Proc}
+        use /std/Bool/{True}
+        pub let leave(code: Byte) -> Io(Nat) => Proc/exit(code);
+        pub let lemma(_a: Io(Nat)) -> True => True/qed();
+        pub let p(code: Byte) -> True => lemma(leave(code));
+        /std/print("unreachable")
+        "#,
+    );
+
+    assert!(
+        report.contains("`/std/Proc/proc_exit` is a host function, and does not return"),
+        "{report}"
+    );
+    let (_, after) = report
+        .split_once("├─ `leave` reaches `Proc/exit` here; ")
+        .unwrap_or_else(|| panic!("no note at `leave`'s call: {report}"));
+    assert!(
+        after.contains("├─ `Proc/exit` reaches `/std/Proc/proc_exit` here; /std/Proc.crs:"),
+        "{report}"
+    );
+}
+
+/// A loop of the standard library is named in the library's text, where its calls are written.
+#[test]
+fn a_loop_of_the_standard_library_is_named_in_its_text() {
+    let report = error(
+        r#"
+        use /std/{Nat, Test}
+        use /std/Bool/{True}
+        pub let lemma(_t: Test(Nat)) -> True => True/qed();
+        pub let p: True = lemma(Test/bind(Test/pure(0), (n: Nat) => Test/pure(n)));
+        /std/print("unreachable")
+        "#,
+    );
+
+    assert!(report.contains("reaches `Test/bind`"), "{report}");
+    assert!(report.contains("├─ `bind` calls `bind` here, "), "{report}");
+    assert!(report.contains("; /std/Test.crs:"), "{report}");
 }

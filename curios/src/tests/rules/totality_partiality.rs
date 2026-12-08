@@ -470,9 +470,9 @@ fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
                 error,
                 curios_elab::Error::PartialInErasedPosition {
                     erased: Erased::Proof,
-                    offender: Some(offender),
+                    followed,
                     ..
-                } if *offender == global("/spin")
+                } if followed.offender == Some(global("/spin"))
             )
         });
     }
@@ -493,9 +493,9 @@ fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
                 error,
                 curios_elab::Error::PartialInErasedPosition {
                     erased: refused,
-                    offender: None,
+                    followed,
                     ..
-                } if *refused == erased
+                } if *refused == erased && followed.offender.is_none()
             )
         });
     }
@@ -627,9 +627,9 @@ fn a_proof_scrutinee_naming_a_loop_is_refused_by_name_and_not_by_the_budget() {
             error,
             curios_elab::Error::PartialInErasedPosition {
                 erased: Erased::Proof,
-                offender: Some(offender),
+                followed,
                 ..
-            } if *offender == global("/spin")
+            } if followed.offender == Some(global("/spin"))
         )
     })
     .by_certifier_in("/v", |error| {
@@ -756,9 +756,9 @@ fn a_proof_standing_in_a_type_and_naming_a_loop_is_refused() {
             error,
             curios_elab::Error::PartialInErasedPosition {
                 erased: Erased::Proof,
-                offender: Some(offender),
+                followed,
                 ..
-            } if *offender == global("/spin")
+            } if followed.offender == Some(global("/spin"))
         )
     })
     .by_certifier_in("/T", |error| {

@@ -182,8 +182,8 @@ fn annotate_node(term: &Term, site: &Rc<ErasedSite>, positions: &mut Vec<Positio
 
 /// Why one position fails its obligation.
 ///
-/// A position can fail without naming anything: an inline `rec` that does not descend, or a call to a diverging host row, is partial on its own account. Reporting only reached names would miss exactly the shapes that need no name.
+/// A position can fail without naming anything: an inline `rec` that does not descend, or a call to a diverging host row, is partial on its own account, and is held by the term that stands there. Reporting only reached names would miss exactly the shapes that need no name.
 pub enum Fault {
     Named(Global),
-    Inline,
+    Inline(Term),
 }

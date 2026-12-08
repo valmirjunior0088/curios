@@ -72,18 +72,18 @@ fn a_call_handing_its_parameter_on_is_named_as_written() {
     };
 
     assert_eq!(
-        undescended(&mut certifier(), &spin, Some(0)),
-        Ok(Some(Undescended::Circuit(Circuit {
+        undescended(&mut certifier(), &spin, &[Some(0)]),
+        Ok(Some(vec![Undescended::Circuit(Circuit {
             calls: vec![call],
             round: handing(1, 1, &[(0, 0)]),
-        })))
+        })]))
     );
     let still = group_of(vec![Member {
         name: f,
         params: vec![n],
         body: Term::free_var(&n),
     }]);
-    assert_eq!(undescended(&mut certifier(), &still, Some(0)), Ok(None));
+    assert_eq!(undescended(&mut certifier(), &still, &[Some(0)]), Ok(None));
 }
 
 /// `ping(n, m)` calling `pong(m, n)` and `pong(a, b)` calling `ping(b, a)` go round through both, `ping`'s call first where the circuit is asked through `ping` and `pong`'s first where through `pong`, each parameter handed back no smaller.
@@ -124,17 +124,16 @@ fn a_circuit_through_two_members_starts_at_the_member_asked_through() {
     let round = handing(2, 2, &[(0, 0), (1, 1)]);
 
     assert_eq!(
-        undescended(&mut certifier(), &pair(), Some(0)),
-        Ok(Some(Undescended::Circuit(Circuit {
-            calls: vec![ping_calls.clone(), pong_calls.clone()],
-            round: round.clone(),
-        })))
-    );
-    assert_eq!(
-        undescended(&mut certifier(), &pair(), Some(1)),
-        Ok(Some(Undescended::Circuit(Circuit {
-            calls: vec![pong_calls, ping_calls],
-            round,
-        })))
+        undescended(&mut certifier(), &pair(), &[Some(0), Some(1)]),
+        Ok(Some(vec![
+            Undescended::Circuit(Circuit {
+                calls: vec![ping_calls.clone(), pong_calls.clone()],
+                round: round.clone(),
+            }),
+            Undescended::Circuit(Circuit {
+                calls: vec![pong_calls, ping_calls],
+                round,
+            }),
+        ]))
     );
 }

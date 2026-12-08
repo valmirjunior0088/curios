@@ -187,3 +187,31 @@ fn a_watched_slot_with_no_name_is_described_rather_than_quoted() {
         "{witness}"
     );
 }
+
+/// A refusal of a position reaching `offender`, which diverges as `divergence` says, as its reader reads it.
+fn diverging(divergence: Divergence) -> String {
+    let offender = Global::Authored(Qualifier::from(["spin"]));
+    let error = Error::PartialInErasedPosition {
+        erased: Erased::Proof,
+        site: ErasedSite::BodyOf(offender),
+        followed: Box::new(Followed {
+            offender: Some(offender),
+            hops: Vec::new(),
+            divergence: Some(divergence),
+        }),
+    };
+    Displayed(&error, Rc::new(Spelling::new(&SYNTAX)), &[]).to_string()
+}
+
+/// A recursion whose calls compose past what the check follows, or whose calls it could not grade, says so in place of the circuit it cannot name.
+#[test]
+fn a_recursion_no_circuit_is_shown_of_says_why() {
+    assert!(
+        diverging(Divergence::Undescended(Undescended::Outgrown))
+            .contains("its calls compose to more call paths than the check follows")
+    );
+    assert!(
+        diverging(Divergence::Undescended(Undescended::Ungraded(Vec::new())))
+            .contains("the check could not read what the calls below hand on")
+    );
+}
