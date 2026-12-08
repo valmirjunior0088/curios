@@ -2,10 +2,11 @@
 //!
 //! An [`EmissionBody`] region is a straight-line prologue ending in a single [`EmissionTail`](super::EmissionTail) transfer, plus a flat set of labeled join blocks its branches enter. The emitter must recover structured Wasm control flow — `block`/`loop`/`br`/`br_table` nesting — from that flat set. This module computes the analysis that recovery rests on: the region's control-flow graph over a virtual entry node and its blocks, its strongly connected components (the loop forest), and the reducibility of each component. From those it derives a [`region_layout`] — the loop, forward-block, and localized-dispatcher nesting the emitter walks.
 //!
-//! Every routine is iterative and orders its output by node index, so the layout is deterministic and stack-safe regardless of block count.
+//! Every routine orders its output by node index, so the layout is deterministic, and the components are `curios-common`'s search, whose depth is bought with stack, so a long chain of blocks reaches no limit.
 
 use {
     super::EmissionBody,
+    curios_common::strongly_connected,
     std::collections::{BTreeSet, HashMap},
 };
 
@@ -89,7 +90,7 @@ impl RegionCfg {
     }
 }
 
-/// Undefined-node sentinel for Tarjan state. `node_count()` never approaches `usize::MAX`, so it can never collide with a real node.
+/// The component of a node outside the subgraph, which [`Subgraph::condensation_order`] numbers none of. `node_count()` never approaches `usize::MAX`, so it can never collide with a real component.
 const NONE: usize = usize::MAX;
 
 /// The structured layout of a region's blocks: an ordered nesting of `loop`, forward `block`, and localized-dispatcher scopes the emitter walks to place each block. Items at one level are already in a topological order of the condensation, so a forward branch to a later item's entry is a forward `br` out of the enclosing scopes.
@@ -129,66 +130,10 @@ impl Subgraph<'_> {
             .filter(|target| self.nodes.contains(target) && !self.suppressed.contains(target))
     }
 
-    /// Strongly connected components within the subgraph, by iterative Tarjan. Roots are taken in ascending order and members sorted, so both the components and their order are deterministic.
+    /// Strongly connected components within the subgraph ([`strongly_connected`]), searched from its nodes in ascending order, members sorted and the components ordered by their least member, so both the components and their order are deterministic.
     fn components(&self) -> Vec<Vec<usize>> {
-        let bound = self.cfg.node_count();
-        let mut index = vec![NONE; bound];
-        let mut lowlink = vec![NONE; bound];
-        let mut on_stack = vec![false; bound];
-        let mut tarjan = Vec::new();
-        let mut counter = 0;
-        let mut components = Vec::new();
-
-        for &root in self.nodes {
-            if index[root] != NONE {
-                continue;
-            }
-            let mut frames = vec![(root, self.successors(root).collect::<Vec<_>>(), 0usize)];
-            index[root] = counter;
-            lowlink[root] = counter;
-            counter += 1;
-            tarjan.push(root);
-            on_stack[root] = true;
-            while let Some((node, edges, cursor)) = frames.last_mut() {
-                if *cursor < edges.len() {
-                    let next = edges[*cursor];
-                    *cursor += 1;
-                    if index[next] == NONE {
-                        index[next] = counter;
-                        lowlink[next] = counter;
-                        counter += 1;
-                        tarjan.push(next);
-                        on_stack[next] = true;
-                        let successors = self.successors(next).collect::<Vec<_>>();
-                        frames.push((next, successors, 0));
-                    } else if on_stack[next] {
-                        let node = *node;
-                        lowlink[node] = lowlink[node].min(index[next]);
-                    }
-                } else {
-                    let node = *node;
-                    if lowlink[node] == index[node] {
-                        let mut members = Vec::new();
-                        loop {
-                            let member = tarjan.pop().unwrap();
-                            on_stack[member] = false;
-                            members.push(member);
-                            if member == node {
-                                break;
-                            }
-                        }
-                        members.sort_unstable();
-                        components.push(members);
-                    }
-                    frames.pop();
-                    if let Some((parent, _, _)) = frames.last() {
-                        let parent = *parent;
-                        lowlink[parent] = lowlink[parent].min(lowlink[node]);
-                    }
-                }
-            }
-        }
-
+        let mut components =
+            strongly_connected(self.nodes.iter().copied(), |node| self.successors(node));
         components.sort_by_key(|members| members[0]);
         components
     }

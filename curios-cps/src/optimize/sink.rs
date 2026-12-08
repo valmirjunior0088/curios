@@ -21,8 +21,9 @@ use {
         Literal, Module, Node, NodeId, Switch, ValueExpr, ValueId, atoms, collect_control_targets,
         function_nodes,
     },
+    curios_common::strongly_connected,
     curios_num::Natural,
-    std::collections::{BTreeMap, BTreeSet, btree_map::Entry},
+    std::collections::{BTreeMap, BTreeSet},
 };
 
 /// Move every droppable computation to where it is read, answering whether anything moved.
@@ -598,67 +599,18 @@ impl<'m> Sink<'m> {
             })
             .collect::<BTreeMap<_, _>>();
 
-        // Tarjan's algorithm, iterative so that a deep nest of continuations does not reach the native stack.
-        let mut index = BTreeMap::new();
-        let mut low = BTreeMap::new();
-        let mut stack = Vec::new();
-        let mut on_stack = BTreeSet::new();
-        let mut next_index = 0;
-        let mut next_component = 0;
-        for &start in continuations {
-            if index.contains_key(&start) {
-                continue;
+        let components = strongly_connected(continuations.iter().copied(), |continuation| {
+            graph[&continuation].iter().copied()
+        });
+        for (id, component) in components.iter().enumerate() {
+            for &member in component {
+                self.component.insert(member, id);
             }
-            let mut frames = vec![(start, 0usize)];
-            index.insert(start, next_index);
-            low.insert(start, next_index);
-            next_index += 1;
-            stack.push(start);
-            on_stack.insert(start);
-            while let Some(&(node, edge)) = frames.last() {
-                let targets = &graph[&node];
-                if edge < targets.len() {
-                    let target = targets[edge];
-                    if let Some(frame) = frames.last_mut() {
-                        frame.1 += 1;
-                    }
-                    if let Entry::Vacant(slot) = index.entry(target) {
-                        slot.insert(next_index);
-                        low.insert(target, next_index);
-                        next_index += 1;
-                        stack.push(target);
-                        on_stack.insert(target);
-                        frames.push((target, 0));
-                    } else if on_stack.contains(&target) {
-                        let lowest = low[&node].min(index[&target]);
-                        low.insert(node, lowest);
-                    }
-                    continue;
-                }
-                frames.pop();
-                if let Some(&(caller, _)) = frames.last() {
-                    let lowest = low[&caller].min(low[&node]);
-                    low.insert(caller, lowest);
-                }
-                if low[&node] == index[&node] {
-                    let mut size = 0;
-                    loop {
-                        let member = stack.pop().expect("a component's members are stacked");
-                        on_stack.remove(&member);
-                        self.component.insert(member, next_component);
-                        size += 1;
-                        if member == node {
-                            break;
-                        }
-                    }
-                    if size > 1 || graph[&node].contains(&node) {
-                        self.cyclic.insert(next_component);
-                    }
-                    next_component += 1;
-                }
+            if component.len() > 1 || graph[&component[0]].contains(&component[0]) {
+                self.cyclic.insert(id);
             }
         }
-        self.fresh = next_component;
+        self.fresh = components.len();
     }
 
     /// Give a continuation the pass made the component of the continuation or function whose chain it was carved from: it lies on exactly the cycles that one does.

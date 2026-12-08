@@ -4,6 +4,7 @@ use {
         Node, NodeId, Solver, ValueExpr, ValueId, atoms, invariant_fixpoint, merge_inputs,
         record_known_literals, scc_invariant_knowns,
     },
+    curios_common::strongly_connected,
     std::{
         cell::OnceCell,
         collections::{BTreeMap, BTreeSet},
@@ -38,80 +39,21 @@ impl<K> Default for SccAnalysis<K> {
     }
 }
 
-/// Deterministic iterative Tarjan over `call_graph`. Uses an explicit frame stack rather than recursion so it stays within the default test-thread stack on deep call graphs. Components are numbered in the order their roots pop, and members are sorted, so the output is a pure function of the graph.
+/// The strongly connected components of `call_graph`, searched from its keys and along each node's edges in their order ([`strongly_connected`]), numbered in the order they complete, each one's members sorted, so the output is a pure function of the graph. A node only an edge names is searched as well, with no edges of its own.
 pub fn analyze_sccs<K: Ord + Copy>(call_graph: &BTreeMap<K, BTreeSet<K>>) -> SccAnalysis<K> {
-    let mut analysis = SccAnalysis::default();
-    let mut index_of: BTreeMap<K, u32> = BTreeMap::new();
-    let mut lowlink: BTreeMap<K, u32> = BTreeMap::new();
-    let mut on_stack: BTreeSet<K> = BTreeSet::new();
-    let mut stack: Vec<K> = Vec::new();
-    let mut next_index: u32 = 0;
+    let members = strongly_connected(call_graph.keys().copied(), |node| {
+        call_graph.get(&node).into_iter().flatten().copied()
+    });
+    let component_of = members
+        .iter()
+        .enumerate()
+        .flat_map(|(id, component)| component.iter().map(move |&node| (node, id)))
+        .collect();
 
-    let successors = |function: K| -> Vec<K> {
-        call_graph
-            .get(&function)
-            .map(|edges| edges.iter().copied().collect())
-            .unwrap_or_default()
-    };
-
-    for &root in call_graph.keys() {
-        if index_of.contains_key(&root) {
-            continue;
-        }
-        index_of.insert(root, next_index);
-        lowlink.insert(root, next_index);
-        next_index += 1;
-        stack.push(root);
-        on_stack.insert(root);
-        let mut work: Vec<(K, Vec<K>, usize)> = vec![(root, successors(root), 0)];
-
-        while let Some(&(node, _, _)) = work.last() {
-            let position = work.last().unwrap().2;
-            if position < work.last().unwrap().1.len() {
-                let successor = work.last().unwrap().1[position];
-                work.last_mut().unwrap().2 += 1;
-                let visited = index_of.contains_key(&successor);
-                if !visited {
-                    index_of.insert(successor, next_index);
-                    lowlink.insert(successor, next_index);
-                    next_index += 1;
-                    stack.push(successor);
-                    on_stack.insert(successor);
-                    let edges = successors(successor);
-                    work.push((successor, edges, 0));
-                } else if on_stack.contains(&successor) {
-                    let reached = index_of[&successor];
-                    let link = lowlink.get_mut(&node).unwrap();
-                    *link = (*link).min(reached);
-                }
-            } else {
-                work.pop();
-                if lowlink[&node] == index_of[&node] {
-                    let mut component = Vec::new();
-                    loop {
-                        let popped = stack.pop().unwrap();
-                        on_stack.remove(&popped);
-                        component.push(popped);
-                        if popped == node {
-                            break;
-                        }
-                    }
-                    component.sort();
-                    let id = analysis.members.len();
-                    for &function in &component {
-                        analysis.component_of.insert(function, id);
-                    }
-                    analysis.members.push(component);
-                }
-                if let Some(&(parent, _, _)) = work.last() {
-                    let child = lowlink[&node];
-                    let link = lowlink.get_mut(&parent).unwrap();
-                    *link = (*link).min(child);
-                }
-            }
-        }
+    SccAnalysis {
+        component_of,
+        members,
     }
-    analysis
 }
 /// A node of the graph the recursion verdict is read on ([`analyze_calls`]): a function, or the definitions it heads — itself and every function defined within it, transitively.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

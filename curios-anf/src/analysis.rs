@@ -1,6 +1,6 @@
 //! Derived analyses — computed on demand from the current module state as one immutable snapshot, never maintained as shadow state.
 //!
-//! The snapshot holds exactly the facts its consumers need: per-value use counts, per-function lexical free values (functions store no capture lists — this is where captures come from), the function reference graph (an edge for a referenced function atom and for a function bound within another's body, so recursion through nesting is visible), and its strongly connected components with a recursion test. All maps are ordered, every walk is an explicit worklist, and the same module always produces an equal snapshot.
+//! The snapshot holds exactly the facts its consumers need: per-value use counts, per-function lexical free values (functions store no capture lists — this is where captures come from), the function reference graph (an edge for a referenced function atom and for a function bound within another's body, so recursion through nesting is visible), and its strongly connected components with a recursion test. All maps are ordered, every walk of this module's own is an explicit worklist, the components are `curios-common`'s search's over the functions in identity order, and the same module always produces an equal snapshot.
 //!
 //! Precondition: the module verifies. Analysis of an unverified module may produce arbitrary (but still terminating) results.
 
@@ -9,6 +9,7 @@ mod tests;
 
 use {
     super::{Atom, BlockId, FunctionId, Module, Statement, StatementId, ValueId},
+    curios_common::strongly_connected,
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet},
@@ -105,7 +106,12 @@ impl Analysis {
             .map(|(&id, region)| (id, region.references.clone()))
             .collect();
 
-        let components = condense(&references);
+        let components = strongly_connected(references.keys().copied(), |function| {
+            references[&function]
+                .iter()
+                .copied()
+                .filter(|referenced| references.contains_key(referenced))
+        });
         let component_of = components
             .iter()
             .enumerate()
@@ -264,77 +270,4 @@ fn walk_region(
         }
     }
     region
-}
-
-/// Iterative Tarjan condensation over the reference graph. Nodes iterate in identity order and neighbors in sorted order, so component membership and order are deterministic; each component is emitted sorted, in completion (reverse topological) order.
-fn condense(references: &BTreeMap<FunctionId, BTreeSet<FunctionId>>) -> Vec<Vec<FunctionId>> {
-    #[derive(Default, Clone)]
-    struct NodeState {
-        index: Option<usize>,
-        low_link: usize,
-        on_stack: bool,
-    }
-
-    let mut states: BTreeMap<FunctionId, NodeState> = references
-        .keys()
-        .map(|&id| (id, NodeState::default()))
-        .collect();
-    let mut components = Vec::new();
-    let mut stack: Vec<FunctionId> = Vec::new();
-    let mut next_index = 0usize;
-
-    for &root in references.keys() {
-        if states[&root].index.is_some() {
-            continue;
-        }
-        // Explicit DFS frames: (node, position within its neighbor list).
-        let mut frames: Vec<(FunctionId, usize)> = vec![(root, 0)];
-        while let Some(last) = frames.last_mut() {
-            let (node, position) = *last;
-            last.1 += 1;
-            if position == 0 {
-                let state = states.get_mut(&node).expect("known node");
-                state.index = Some(next_index);
-                state.low_link = next_index;
-                state.on_stack = true;
-                next_index += 1;
-                stack.push(node);
-            }
-            let neighbor = references[&node]
-                .iter()
-                .copied()
-                .filter(|neighbor| states.contains_key(neighbor))
-                .nth(position);
-            if let Some(neighbor) = neighbor {
-                match states[&neighbor].index {
-                    None => frames.push((neighbor, 0)),
-                    Some(index) => {
-                        if states[&neighbor].on_stack {
-                            let low = states[&node].low_link.min(index);
-                            states.get_mut(&node).expect("known node").low_link = low;
-                        }
-                    }
-                }
-                continue;
-            }
-            frames.pop();
-            if let Some(&(parent, _)) = frames.last() {
-                let low = states[&parent].low_link.min(states[&node].low_link);
-                states.get_mut(&parent).expect("known node").low_link = low;
-            }
-            if states[&node].low_link == states[&node].index.expect("visited") {
-                let mut component = Vec::new();
-                while let Some(member) = stack.pop() {
-                    states.get_mut(&member).expect("known node").on_stack = false;
-                    component.push(member);
-                    if member == node {
-                        break;
-                    }
-                }
-                component.sort();
-                components.push(component);
-            }
-        }
-    }
-    components
 }
