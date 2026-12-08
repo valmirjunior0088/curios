@@ -84,7 +84,11 @@ fn whnf_keeps_a_recursive_application_folded() {
             Term::apply(Term::free_var(&go), [Term::free_var(&t)]),
         ),
     );
-    let group = [(go, Term::func_type([(b, bytes_type())], nat_type()), body)];
+    let group = [RecMember {
+        label: go,
+        type_: Term::func_type([(b, bytes_type())], nat_type()),
+        body,
+    }];
 
     let Subterm::Rec(rec) = Term::unwrap_or_clone(Term::rec(
         group.clone(),
@@ -134,7 +138,11 @@ fn a_forced_bare_selection_does_not_answer_a_plain_probe() {
             Term::apply(Term::free_var(&go), [Term::free_var(&t)]),
         ),
     );
-    let group = [(go, Term::func_type([(b, bytes_type())], nat_type()), body)];
+    let group = [RecMember {
+        label: go,
+        type_: Term::func_type([(b, bytes_type())], nat_type()),
+        body,
+    }];
 
     let Subterm::Rec(rec) = Term::unwrap_or_clone(Term::rec(
         group,
@@ -163,9 +171,14 @@ fn a_forced_bare_selection_does_not_answer_a_plain_probe() {
 
     // The control, on the branch the memo guard touches rather than on a call that reaches the member through an application: a *bare* selection is the folded spelling at a plain demand and the member's value at a forced one. Answering a projection from its shape at every demand would pass the probe above and fail the second of these.
     let v = binder(7, "v");
-    let Subterm::Rec(value_rec) =
-        Term::unwrap_or_clone(Term::rec([(v, nat_type(), nat(5))], Term::free_var(&v)))
-    else {
+    let Subterm::Rec(value_rec) = Term::unwrap_or_clone(Term::rec(
+        [RecMember {
+            label: v,
+            type_: nat_type(),
+            body: nat(5),
+        }],
+        Term::free_var(&v),
+    )) else {
         unreachable!("built as a rec")
     };
     let selection = unfold_rec(&mut host, value_rec).expect("the opening is afforded");
@@ -234,7 +247,11 @@ fn a_non_productive_recursion_exhausts_the_budget() {
         Term::apply(Term::free_var(&loop_), [Term::free_var(&n)]),
     );
     let term = Term::rec(
-        [(loop_, Term::func_type([(n, nat_type())], nat_type()), body)],
+        [RecMember {
+            label: loop_,
+            type_: Term::func_type([(n, nat_type())], nat_type()),
+            body,
+        }],
         Term::apply(Term::free_var(&loop_), [nat(1)]),
     );
 
@@ -249,7 +266,11 @@ fn opening_a_group_is_charged_what_the_reducers_charge() {
     let (go, n) = (binder(0, "go"), binder(1, "n"));
     let body = Term::func([(n, nat_type())], Term::free_var(&n));
     let Subterm::Rec(rec) = Term::unwrap_or_clone(Term::rec(
-        [(go, Term::func_type([(n, nat_type())], nat_type()), body)],
+        [RecMember {
+            label: go,
+            type_: Term::func_type([(n, nat_type())], nat_type()),
+            body,
+        }],
         Term::apply(Term::free_var(&go), [nat(1)]),
     )) else {
         unreachable!("built as a rec")
@@ -312,7 +333,11 @@ fn spinning() -> Term {
     );
 
     Term::rec(
-        [(loop_, Term::func_type([(n, nat_type())], nat_type()), body)],
+        [RecMember {
+            label: loop_,
+            type_: Term::func_type([(n, nat_type())], nat_type()),
+            body,
+        }],
         Term::apply(Term::free_var(&loop_), [nat(1)]),
     )
 }

@@ -24,8 +24,9 @@ use {
     crate::bears_proof,
     curios_analysis::{blocker, known_to_terminate, yields_a_sort_where},
     curios_core::{
-        Bound, Build, DefinitionKind, Entry, Free, Global, InductDecl, Quality, RecGroup, Reducer,
-        StructDecl, Subterm, Telescope, Term, Totality, UniverseContext, instantiate_qualities,
+        Bound, Build, DefinitionKind, Entry, Free, Global, InductDecl, Quality, RecGroup,
+        RecMember, Reducer, StructDecl, Subterm, Telescope, Term, Totality, UniverseContext,
+        instantiate_qualities,
     },
 };
 
@@ -262,14 +263,22 @@ pub fn check_group<R>(
         for index in 0..group.length() {
             let entering = (0..group.length())
                 .filter(|member| known[*member] || *member == index)
-                .map(|member| (names[member], types[member].clone(), bodies[member].clone()))
+                .map(|member| RecMember {
+                    label: names[member],
+                    type_: types[member].clone(),
+                    body: bodies[member].clone(),
+                })
                 .collect();
             known[index] = known_to_terminate(certifier, entering)?;
         }
         let known_group = RecGroup::closing(
             (0..group.length())
                 .filter(|member| known[*member])
-                .map(|member| (names[member], types[member].clone(), bodies[member].clone()))
+                .map(|member| RecMember {
+                    label: names[member],
+                    type_: types[member].clone(),
+                    body: bodies[member].clone(),
+                })
                 .collect(),
         );
         let mut selections = known_group.members().into_iter();

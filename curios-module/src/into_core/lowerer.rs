@@ -1718,7 +1718,11 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 RegionFrame::Rec(members) => Lowered::rec(
                     members
                         .into_iter()
-                        .map(|(binder, type_, value)| (self.placed(binder), type_, value)),
+                        .map(|(binder, type_, value)| curios_core::RecMember {
+                            label: self.placed(binder),
+                            type_,
+                            body: value,
+                        }),
                     flush(&mut bindings, body),
                 ),
                 RegionFrame::Bang {

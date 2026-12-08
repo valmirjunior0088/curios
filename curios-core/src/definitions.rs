@@ -11,9 +11,9 @@ use {
         Applications, Atom, Bound, Build, ConceptDecl, Cursor, Enter, Entry, Free, Func, FuncType,
         Global, GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks, Members,
         Mentions, Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup,
-        Shaped, Sharing, Storable, StructDecl, StructType, Subterm, Symbols, Telescope, Term,
-        Traverse, UniverseContext, UniverseError, UniverseParam, Universes, Variance, Visitor,
-        WitnessId, foreign_produced, wire_term,
+        RecMember, Shaped, Sharing, Storable, StructDecl, StructType, Subterm, Symbols, Telescope,
+        Term, Traverse, UniverseContext, UniverseError, UniverseParam, Universes, Variance,
+        Visitor, WitnessId, foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
     curios_common::{
@@ -1066,8 +1066,10 @@ impl<T: Shaped> RecItem<T> {
         let group = RecGroup::closing(
             members
                 .iter()
-                .map(|(local, definition)| {
-                    (*local, definition.type_.clone(), definition.body.clone())
+                .map(|(local, definition)| RecMember {
+                    label: *local,
+                    type_: definition.type_.clone(),
+                    body: definition.body.clone(),
                 })
                 .collect(),
         );

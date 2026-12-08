@@ -3,7 +3,7 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_core::{Build, DefinitionKind, Free, Intrinsic, RecGroup, Term, Universes},
+    curios_core::{Build, DefinitionKind, Free, Intrinsic, RecGroup, RecMember, Term, Universes},
 };
 
 /// A name opened again is read at its innermost type while that stands, and at the one before once it is closed.
@@ -70,7 +70,11 @@ fn a_slot_of_a_recursive_members_call_is_typed() {
         ),
     );
     let pairs = nominal("Pairs");
-    let group = RecGroup::closing(vec![(member, type_.clone(), body)]);
+    let group = RecGroup::closing(vec![RecMember {
+        label: member,
+        type_: type_.clone(),
+        body,
+    }]);
     context.define_declaring(
         &pairs,
         &type_,

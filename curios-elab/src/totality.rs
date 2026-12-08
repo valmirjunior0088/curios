@@ -22,7 +22,7 @@ use {
     },
     curios_core::{
         Bound, Definition, Definitions, Enter, Entrypoint, Extent, Free, Global, Item, MetavarId,
-        RecGroup, Sharing, Subterm, Term, Totality,
+        RecGroup, RecMember, Sharing, Subterm, Term, Totality,
     },
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -891,21 +891,24 @@ impl Turns {
         bodies: &[Option<Term>],
         known: &[bool],
         index: usize,
-    ) -> Vec<(Free, Term, Term)> {
+    ) -> Vec<RecMember<Free>> {
         (0..self.names.len())
             .filter(|member| known[*member] || *member == index)
             .filter_map(|member| {
-                let body = bodies[member].clone()?;
-                Some((self.names[member], self.types[member].clone(), body))
+                Some(RecMember {
+                    label: self.names[member],
+                    type_: self.types[member].clone(),
+                    body: bodies[member].clone()?,
+                })
             })
             .collect()
     }
 
     /// The group member `index`'s turn closes over `entering`, with where `index` stands in it: what a refusal of the turn names the circuit of.
-    fn turn(&self, entering: Vec<(Free, Term, Term)>, index: usize) -> (RecGroup, Option<usize>) {
+    fn turn(&self, entering: Vec<RecMember<Free>>, index: usize) -> (RecGroup, Option<usize>) {
         let through = entering
             .iter()
-            .position(|(name, ..)| *name == self.names[index]);
+            .position(|member| member.label == self.names[index]);
 
         (RecGroup::closing(entering), through)
     }

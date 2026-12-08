@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     curios_analysis::{Circuit, CircuitCall, CircuitParam, CircuitPart, Undescended, undescended},
-    curios_core::{Build, CallMatrix, Free, Intrinsic, RecGroup, Size, Subterm, Term},
+    curios_core::{Build, CallMatrix, Free, Intrinsic, RecGroup, RecMember, Size, Subterm, Term},
 };
 
 /// A member of a group a test binds, its parameters all at `Nat` and so its result.
@@ -24,11 +24,11 @@ fn group_of(members: Vec<Member>) -> RecGroup {
                 .iter()
                 .map(|param| (*param, nat()))
                 .collect::<Vec<_>>();
-            (
-                name,
-                Term::func_type(telescope.clone(), nat()),
-                Term::func(telescope, body),
-            )
+            RecMember {
+                label: name,
+                type_: Term::func_type(telescope.clone(), nat()),
+                body: Term::func(telescope, body),
+            }
         })
         .collect::<Vec<_>>();
     let Subterm::Rec(block) = &*Term::rec(members, tail) else {

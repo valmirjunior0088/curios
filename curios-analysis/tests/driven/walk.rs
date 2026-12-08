@@ -12,8 +12,8 @@ use {
     curios_core::{
         Apply, Argument, Build, Carrier, Cases, Field, Free, Global, InductArm, InductType,
         Instance, Intrinsic, Keyed, Keys, Level, Many, Match, Metavar, MetavarId, MetavarOrigin,
-        MetavarSpine, Nat, One, Proj, Scope, Struct, StructType, Subterm, Term, Totality, Tuple,
-        Two, UniverseContext, Universes, Variant,
+        MetavarSpine, Nat, One, Proj, RecMember, Scope, Struct, StructType, Subterm, Term,
+        Totality, Tuple, Two, UniverseContext, Universes, Variant,
     },
     curios_num::Natural,
     std::{collections::BTreeMap, slice, sync::Arc},
@@ -32,17 +32,17 @@ fn a_huge_literal_call_argument_grades_without_expansion() {
     let n = Free::local(2, Some("n"));
     let nat = || Term::intrinsic(Intrinsic::NatType);
     let rec = Term::rec(
-        vec![(
-            f,
-            Term::func_type([(n, nat())], nat()),
-            Term::func(
+        vec![RecMember {
+            label: f,
+            type_: Term::func_type([(n, nat())], nat()),
+            body: Term::func(
                 [(n, nat())],
                 Term::apply(
                     Term::free_var(&f),
                     [Term::intrinsic(Intrinsic::Nat(Nat::new(u64::MAX)))],
                 ),
             ),
-        )],
+        }],
         Term::free_var(&f),
     );
     let Subterm::Rec(block) = &*rec else {
@@ -63,7 +63,11 @@ fn a_huge_literal_call_argument_grades_without_expansion() {
 fn call_is_seen(body: Term) -> bool {
     let mut certifier = Certifier::new(100_000, SYNTAX);
     let rec = Term::rec(
-        vec![(planted(), Term::intrinsic(Intrinsic::NatType), body)],
+        vec![RecMember {
+            label: planted(),
+            type_: Term::intrinsic(Intrinsic::NatType),
+            body,
+        }],
         Term::free_var(&planted()),
     );
     let Subterm::Rec(block) = &*rec else {
@@ -385,11 +389,11 @@ fn the_walk_reaches_every_child_position_but_the_three_it_documents() {
         }),
         Specimen::of(&mut markers, |markers| {
             Term::rec(
-                vec![(
-                    binder(1),
-                    markers.unvisited("a nested group's member type"),
-                    markers.visited(),
-                )],
+                vec![RecMember {
+                    label: binder(1),
+                    type_: markers.unvisited("a nested group's member type"),
+                    body: markers.visited(),
+                }],
                 markers.visited(),
             )
         }),
@@ -495,10 +499,10 @@ fn a_self_calling_type_level_rec_leaves_the_walk_terminating() {
     let nat = || Term::intrinsic(Intrinsic::NatType);
 
     let rec = Term::rec(
-        vec![(
-            count,
-            Term::func_type([(n, nat())], Term::type_ground()),
-            Term::func(
+        vec![RecMember {
+            label: count,
+            type_: Term::func_type([(n, nat())], Term::type_ground()),
+            body: Term::func(
                 [(n, nat())],
                 Term::tuple_type([
                     (Free::local(3, None), nat()),
@@ -508,7 +512,7 @@ fn a_self_calling_type_level_rec_leaves_the_walk_terminating() {
                     ),
                 ]),
             ),
-        )],
+        }],
         Term::free_var(&count),
     );
     let Subterm::Rec(block) = &*rec else {
@@ -558,10 +562,10 @@ fn an_application_of_a_constructor_payload_descends_only_from_a_propositions_arm
         let applied = || Term::apply(Term::free_var(&g), [zero()]);
 
         let descending = Term::rec(
-            vec![(
-                f,
-                Term::func_type([(a, self_type.clone())], nat()),
-                Term::func(
+            vec![RecMember {
+                label: f,
+                type_: Term::func_type([(a, self_type.clone())], nat()),
+                body: Term::func(
                     [(a, self_type.clone())],
                     Term::induct_match(
                         name,
@@ -570,7 +574,7 @@ fn an_application_of_a_constructor_payload_descends_only_from_a_propositions_arm
                         [("c", vec![g], Term::apply(Term::free_var(&f), [applied()]))],
                     ),
                 ),
-            )],
+            }],
             Term::free_var(&f),
         );
         let Subterm::Rec(block) = &*descending else {
@@ -584,14 +588,14 @@ fn an_application_of_a_constructor_payload_descends_only_from_a_propositions_arm
         );
 
         let control = Term::rec(
-            vec![(
-                f,
-                Term::func_type([(a, self_type.clone()), (g, function())], nat()),
-                Term::func(
+            vec![RecMember {
+                label: f,
+                type_: Term::func_type([(a, self_type.clone()), (g, function())], nat()),
+                body: Term::func(
                     [(a, self_type.clone()), (g, function())],
                     Term::apply(Term::free_var(&f), [applied(), Term::free_var(&g)]),
                 ),
-            )],
+            }],
             Term::free_var(&f),
         );
         let Subterm::Rec(block) = &*control else {
@@ -636,14 +640,14 @@ fn a_lambda_applied_to_the_arm_payload_descends() {
             [argument],
         );
         Term::rec(
-            vec![(
-                f,
-                Term::func_type([(a, self_type.clone()), (b, self_type.clone())], nat()),
-                Term::func(
+            vec![RecMember {
+                label: f,
+                type_: Term::func_type([(a, self_type.clone()), (b, self_type.clone())], nat()),
+                body: Term::func(
                     [(a, self_type.clone()), (b, self_type.clone())],
                     Term::induct_match(name, Term::free_var(&a), nat(), [("c", vec![t], redex)]),
                 ),
-            )],
+            }],
             Term::free_var(&f),
         )
     };
@@ -695,14 +699,14 @@ fn a_let_alias_of_the_arm_payload_descends() {
             Term::apply(Term::free_var(&f), [Term::free_var(&h), Term::free_var(&b)]),
         );
         Term::rec(
-            vec![(
-                f,
-                Term::func_type([(a, self_type.clone()), (b, self_type.clone())], nat()),
-                Term::func(
+            vec![RecMember {
+                label: f,
+                type_: Term::func_type([(a, self_type.clone()), (b, self_type.clone())], nat()),
+                body: Term::func(
                     [(a, self_type.clone()), (b, self_type.clone())],
                     Term::induct_match(name, Term::free_var(&a), nat(), [("c", vec![t], arm)]),
                 ),
-            )],
+            }],
             Term::free_var(&f),
         )
     };
@@ -917,10 +921,10 @@ fn a_call_argument_stuck_on_a_neutral_grades_unread() {
         Term::free_var(&t),
     );
     let rec = Term::rec(
-        vec![(
-            f,
-            Term::func_type([(a, self_type.clone())], nat()),
-            Term::func(
+        vec![RecMember {
+            label: f,
+            type_: Term::func_type([(a, self_type.clone())], nat()),
+            body: Term::func(
                 [(a, self_type.clone())],
                 Term::induct_match(
                     name,
@@ -929,7 +933,7 @@ fn a_call_argument_stuck_on_a_neutral_grades_unread() {
                     [("c", vec![t], Term::apply(Term::free_var(&f), [argument]))],
                 ),
             ),
-        )],
+        }],
         Term::free_var(&f),
     );
     let Subterm::Rec(block) = &*rec else {
@@ -966,16 +970,16 @@ fn an_arm_of_another_case_than_its_scrutinee_holds_no_call() {
     let f = Free::local(2, Some("f"));
     let totality = |certifier: &mut Certifier, ruled_out: Term, taken: Term| {
         let rec = Term::rec(
-            vec![(
-                f,
-                nat(),
-                Term::induct_match(
+            vec![RecMember {
+                label: f,
+                type_: nat(),
+                body: Term::induct_match(
                     family,
                     Term::variant(family, Vec::<Term>::new(), "a", Vec::<Term>::new()),
                     nat(),
                     [("a", vec![], taken), ("b", vec![], ruled_out)],
                 ),
-            )],
+            }],
             Term::free_var(&f),
         );
         let Subterm::Rec(block) = &*rec else {
@@ -1001,11 +1005,11 @@ fn verdict_of(type_: Term, body: impl FnOnce(&Term, &Term) -> Term) -> Result<To
     let n = Free::local(2, Some("n"));
     let nat = Term::intrinsic(Intrinsic::NatType);
     let rec = Term::rec(
-        vec![(
-            f,
-            Term::func_type([(n, nat.clone())], type_),
-            Term::func([(n, nat)], body(&Term::free_var(&f), &Term::free_var(&n))),
-        )],
+        vec![RecMember {
+            label: f,
+            type_: Term::func_type([(n, nat.clone())], type_),
+            body: Term::func([(n, nat)], body(&Term::free_var(&f), &Term::free_var(&n))),
+        }],
         Term::free_var(&f),
     );
     let Subterm::Rec(block) = &*rec else {
@@ -1062,14 +1066,14 @@ fn a_group_written_in_a_call_argument_is_not_read() {
 
     let held = verdict_of(nat(), |f, n| {
         let looping = Term::rec(
-            vec![(
-                g,
-                Term::func_type([(k, nat())], nat()),
-                Term::func(
+            vec![RecMember {
+                label: g,
+                type_: Term::func_type([(k, nat())], nat()),
+                body: Term::func(
                     [(k, nat())],
                     Term::apply(Term::free_var(&g), [Term::free_var(&k)]),
                 ),
-            )],
+            }],
             Term::apply(Term::free_var(&g), [n.clone()]),
         );
         Term::apply(f.clone(), [looping])

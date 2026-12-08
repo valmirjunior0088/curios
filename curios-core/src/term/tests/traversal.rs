@@ -18,7 +18,11 @@ fn collect_ignores_index_names() {
         Term::tuple([
             Term::free_var(&x),
             Term::rec(
-                vec![(y, Term::type_ground(), Term::free_var(&z))],
+                vec![RecMember {
+                    label: y,
+                    type_: Term::type_ground(),
+                    body: Term::free_var(&z),
+                }],
                 Term::tuple([Term::free_var(&y), Term::free_var(&w)]),
             ),
         ]),
@@ -381,11 +385,11 @@ fn a_universe_metavariable_answer_is_one_level_wherever_it_stands() {
         Term::tuple([
             Term::type_at(outside),
             Term::rec_proj(
-                RecGroup::closing(vec![(
-                    Free::local(840, None),
-                    Term::type_at(inside.clone()),
-                    Term::type_at(inside),
-                )]),
+                RecGroup::closing(vec![RecMember {
+                    label: Free::local(840, None),
+                    type_: Term::type_at(inside.clone()),
+                    body: Term::type_at(inside),
+                }]),
                 0,
             ),
         ])
@@ -544,7 +548,11 @@ fn a_term_holds_a_group_where_a_rec_node_stands() {
     let f = Free::local(0, Some("f"));
     let nat = Term::intrinsic(Intrinsic::NatType);
     let rec = Term::rec(
-        vec![(f, nat.clone(), Term::free_var(&f))],
+        vec![RecMember {
+            label: f,
+            type_: nat.clone(),
+            body: Term::free_var(&f),
+        }],
         Term::free_var(&f),
     );
     let Subterm::Rec(block) = &*rec else {
@@ -564,11 +572,11 @@ fn a_term_holds_a_group_where_a_rec_node_stands() {
 #[test]
 fn universe_params_are_read_at_their_own_index() {
     let level = |index| Level::param(UniverseParam(index));
-    let group = RecGroup::closing(vec![(
-        Free::local(841, None),
-        Term::type_at(level(0)),
-        Term::type_at(level(2)),
-    )]);
+    let group = RecGroup::closing(vec![RecMember {
+        label: Free::local(841, None),
+        type_: Term::type_at(level(0)),
+        body: Term::type_at(level(2)),
+    }]);
     let term = Term::tuple([Term::type_at(level(3)), Term::rec_proj(group, 0)]);
 
     assert_eq!(

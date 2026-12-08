@@ -5,7 +5,7 @@
 use {
     super::*,
     curios_common::Qualifier,
-    curios_core::{Free, Global, Intrinsic, Polarity, Term},
+    curios_core::{Free, Global, Intrinsic, Polarity, RecMember, Term},
     std::collections::BTreeMap,
 };
 
@@ -277,11 +277,11 @@ fn accepting_polarities_are_closed_under_join() {
 fn the_cycle_guard_reads_a_member_applied_in_more_than_one_spine() {
     let member = Free::local(1, Some("f"));
     let rec = Term::rec(
-        vec![(
-            member,
-            Term::intrinsic(Intrinsic::NatType),
-            Term::free_var(&member),
-        )],
+        vec![RecMember {
+            label: member,
+            type_: Term::intrinsic(Intrinsic::NatType),
+            body: Term::free_var(&member),
+        }],
         Term::free_var(&member),
     );
     let group = match rec_member(&rec) {

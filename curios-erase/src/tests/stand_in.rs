@@ -82,10 +82,10 @@ fn a_decided_bounds_stand_in_reads_nothing_of_its_subject() {
     );
     // rec walk(k) = match k | 0 => true | pred + 1 => walk(pred) end; walk(200000)
     let subject = curios_core::Term::rec(
-        vec![(
-            walk,
-            curios_core::Term::func_type([(k, nat_type.clone())], bool_type.clone()),
-            curios_core::Term::func(
+        vec![curios_core::RecMember {
+            label: walk,
+            type_: curios_core::Term::func_type([(k, nat_type.clone())], bool_type.clone()),
+            body: curios_core::Term::func(
                 [(k, nat_type.clone())],
                 curios_core::Term::nat_match(
                     curios_core::Term::free_var(&k),
@@ -98,7 +98,7 @@ fn a_decided_bounds_stand_in_reads_nothing_of_its_subject() {
                     ),
                 ),
             ),
-        )],
+        }],
         curios_core::Term::apply(curios_core::Term::free_var(&walk), [nat_lit(200_000)]),
     );
     let bound = curios_core::Term::apply(reference("H"), [subject]);

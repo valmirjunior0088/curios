@@ -179,9 +179,10 @@ pub use term::{
     Cases, Field, Foreign, FormerEta, Func, FuncType, GeneralizedLevels, HeadTag, InductArm,
     InductType, Instance, Inward, Keyed, Keys, Let, LetBinding, LevelDifferences, Match,
     MentionCache, Mentions, MentionsIter, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names,
-    Paired, Proj, Ranked, Rec, RecGroup, RecMemberScopes, ScalarCache, Scalars, Sort, SpineEntries,
-    Struct, StructType, Subterm, TERM_LOOKS, Term, Tuple, TupleType, Variant, WantedPremise,
-    WitnessOrigin, WitnessRole, former_eta, goal_at, keys_paired, looked, looks, paired,
+    Paired, Proj, Ranked, Rec, RecGroup, RecMember, RecMemberScopes, ScalarCache, Scalars, Sort,
+    SpineEntries, Struct, StructType, Subterm, TERM_LOOKS, Term, Tuple, TupleType, Variant,
+    WantedPremise, WitnessOrigin, WitnessRole, former_eta, goal_at, keys_paired, looked, looks,
+    paired,
 };
 
 mod walk;

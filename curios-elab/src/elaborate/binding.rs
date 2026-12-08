@@ -14,8 +14,8 @@ use {
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol},
     curios_core::{
         Advance, ArgumentSite, Bound, Build, CalleeId, Entry, Extent, Field, Free, Func, Global,
-        HeadKey, Intrinsic, Let, MetavarId, Names, Nat, Probe, Proj, Rec, RecGroup, Subterm,
-        Telescope, Term, WitnessKey, WitnessOrigin, WitnessRole, method_labels,
+        HeadKey, Intrinsic, Let, MetavarId, Names, Nat, Probe, Proj, Rec, RecGroup, RecMember,
+        Subterm, Telescope, Term, WitnessKey, WitnessOrigin, WitnessRole, method_labels,
     },
     curios_num::{Floating, Integer, Rounding},
     curios_surface::{Bang, Lowered, LoweredInfix, LoweredNumLit, Node, Numeral, embed},
@@ -227,15 +227,15 @@ pub fn elaborate_rec(
             .map(|body| zonk_solved_term_metas(context, body))
             .collect::<Vec<_>>();
 
-        let triples = labels
+        let members = labels
             .iter()
             .cloned()
             .zip(types_elaborated.iter().cloned())
             .zip(bodies_elaborated.iter().cloned())
-            .map(|((label, type_), body)| (label, type_, body))
+            .map(|((label, type_), body)| RecMember { label, type_, body })
             .collect::<Vec<_>>();
 
-        let group = RecGroup::closing(triples.clone());
+        let group = RecGroup::closing(members.clone());
         // A member is read in the tail as the group's bodies read it, as the certifier reads it (`curios-cert`'s `infer`, its `Rec` arm): one known to terminate as its selection out of the members known to terminate, which of a group that descends is its projection out of the group, and one withheld as nothing, as an item's member filed `Unfounded` is past its item. Read as its projection, a member withheld unfolds a loop wherever the tail reduces a call of it, or of a member known that calls it. The withheld are defined first, since a selection names them and is read by value where it is defined.
         for (index, (label, type_)) in labels.iter().zip(&types_elaborated).enumerate() {
             context.reassume(label, type_);
@@ -244,11 +244,11 @@ pub fn elaborate_rec(
             }
         }
         let known_group = RecGroup::closing(
-            triples
+            members
                 .iter()
                 .zip(&known)
                 .filter(|(_, known)| **known)
-                .map(|(triple, _)| triple.clone())
+                .map(|(member, _)| member.clone())
                 .collect(),
         );
         let selections = known_group.members();
@@ -277,7 +277,7 @@ pub fn elaborate_rec(
             context.record_label(*label, value.clone(), Some(value.clone()));
         }
 
-        Ok((Term::rec(triples, tail_elaborated), tail_type))
+        Ok((Term::rec(members, tail_elaborated), tail_type))
     })
 }
 

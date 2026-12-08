@@ -124,11 +124,11 @@ pub fn non_tail(data: Vec<u8>, empty: Term, cons: impl Fn(Term) -> Term) -> Term
     );
 
     Term::rec(
-        [(
-            count,
-            Term::func_type([(b, bytes_type())], nat_type()),
+        [RecMember {
+            label: count,
+            type_: Term::func_type([(b, bytes_type())], nat_type()),
             body,
-        )],
+        }],
         Term::apply(Term::free_var(&count), [bytes(data)]),
     )
 }
@@ -156,11 +156,11 @@ pub fn tail_fold(data: Vec<u8>, combine: impl Fn(Term, Term) -> Term) -> Term {
     );
 
     Term::rec(
-        [(
-            go,
-            Term::func_type([(acc, nat_type()), (b, bytes_type())], nat_type()),
+        [RecMember {
+            label: go,
+            type_: Term::func_type([(acc, nat_type()), (b, bytes_type())], nat_type()),
             body,
-        )],
+        }],
         Term::apply(Term::free_var(&go), [nat(0), bytes(data)]),
     )
 }

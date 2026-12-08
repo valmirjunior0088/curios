@@ -650,6 +650,14 @@ pub struct RecMemberScopes<T: Shaped = Term> {
     pub body: Scope<Many, T, T::Place>,
 }
 
+/// One member of a recursive group as it is built: the label the group binds it by, its type and its body, each read in a scope that binds every member's label ([`RecGroup::closing`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecMember<N, T = Term> {
+    pub label: N,
+    pub type_: T,
+    pub body: T,
+}
+
 /// The shared knot of a mutually-recursive group. Every member type and body is scoped over the full group. `Rc` sharing is an implementation detail; equality and hashing remain structural through the scoped items.
 ///
 /// **A group binds no universe.** Its members' level and quality parameters are the enclosing declaration's, positionally, so an instance of that declaration substitutes them with every other level it binds and every reader of a member reads one thing. A group that bound its own would be a second reading of the same index — the one the certifier admitted Hurkens' paradox through, `xboard/src/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers.rs` — since a scope walk shadows what a positional reader substitutes. `check_group` therefore checks a member's terms as written, under the constraints the declaration holding the group assumed.
@@ -660,23 +668,23 @@ pub struct RecGroup<T: Shaped = Term> {
 }
 
 impl<T: Shaped> RecGroup<T> {
-    /// A group of `members`, each a binder with its type and its body, every term closed over every binder in order.
+    /// A group of `members`, every type and body closed over every member's label in order.
     ///
     /// **The door, and why there is one.** A member scope's arity is a fact about the members the group holds, and `member_type` and `member_body` open a scope over one term per member. Taking the binders here makes the arity *be* the member count rather than a second number to agree with, so the disagreement cannot be written; the traversals that rebuild a group in place go through `RecGroup::from_scopes`, which holds them to it.
-    pub fn closing<N: Labelled<T::Place>>(members: Vec<(N, T, T)>) -> Self {
-        let binders = members
+    pub fn closing<N: Labelled<T::Place>>(members: Vec<RecMember<N, T>>) -> Self {
+        let labels = members
             .iter()
-            .map(|(binder, _, _)| binder)
+            .map(|member| &member.label)
             .collect::<Vec<_>>();
-        let arity = Many(binders.len());
+        let arity = Many(labels.len());
 
         Self {
             members: Rc::new(
                 members
                     .iter()
-                    .map(|(_, type_, body)| RecMemberScopes {
-                        type_: Scope::close(arity, &binders, type_.clone()),
-                        body: Scope::close(arity, &binders, body.clone()),
+                    .map(|member| RecMemberScopes {
+                        type_: Scope::close(arity, &labels, member.type_.clone()),
+                        body: Scope::close(arity, &labels, member.body.clone()),
                     })
                     .collect(),
             ),

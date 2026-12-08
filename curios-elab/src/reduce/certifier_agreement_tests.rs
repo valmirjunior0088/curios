@@ -11,8 +11,8 @@ use {
     curios_cert::Certifier,
     curios_common::Qualifier,
     curios_core::{
-        Build, DefinitionKind, Free, Global, Intrinsic, Nat, RecGroup, Reducer, Subterm, Term,
-        UniverseContext, Universes,
+        Build, DefinitionKind, Free, Global, Intrinsic, Nat, RecGroup, RecMember, Reducer, Subterm,
+        Term, UniverseContext, Universes,
     },
 };
 
@@ -185,11 +185,11 @@ fn recursion_agrees_to_a_literal_and_stays_folded_otherwise() {
         ),
     );
 
-    let group = [(
-        countdown,
-        Term::func_type([(n, nat_type.clone())], nat_type),
+    let group = [RecMember {
+        label: countdown,
+        type_: Term::func_type([(n, nat_type.clone())], nat_type),
         body,
-    )];
+    }];
 
     agree(Term::rec(
         group.clone(),
@@ -211,10 +211,10 @@ fn one_reduction_costs_both_reducers_the_same() {
     let x = context.fresh(Some("x"));
     let y = context.fresh(Some("y"));
     let nat_type = Term::intrinsic(Intrinsic::NatType);
-    let group = [(
-        countdown,
-        Term::func_type([(n, nat_type.clone())], nat_type.clone()),
-        Term::func(
+    let group = [RecMember {
+        label: countdown,
+        type_: Term::func_type([(n, nat_type.clone())], nat_type.clone()),
+        body: Term::func(
             [(n, nat_type.clone())],
             Term::nat_match(
                 Term::free_var(&n),
@@ -224,7 +224,7 @@ fn one_reduction_costs_both_reducers_the_same() {
                 Term::apply(Term::free_var(&countdown), [Term::free_var(&pred)]),
             ),
         ),
-    )];
+    }];
     let call = |argument: Term| {
         Term::rec(
             group.clone(),
@@ -300,11 +300,19 @@ fn forcing_keeps_the_last_call_its_stuck_form_names_whichever_group_it_is_of() {
     };
 
     let inner = Term::rec_proj(
-        RecGroup::closing(vec![(countdown, arrow.clone(), counting.clone())]),
+        RecGroup::closing(vec![RecMember {
+            label: countdown,
+            type_: arrow.clone(),
+            body: counting.clone(),
+        }]),
         0,
     );
     let reaching = Term::rec(
-        [(outer, caller.clone(), calling(inner.clone()))],
+        [RecMember {
+            label: outer,
+            type_: caller.clone(),
+            body: calling(inner.clone()),
+        }],
         Term::apply(Term::free_var(&outer), [Term::free_var(&x), nat(0)]),
     );
     agree(reaching.clone());
@@ -314,8 +322,16 @@ fn forcing_keeps_the_last_call_its_stuck_form_names_whichever_group_it_is_of() {
     );
 
     let siblings = vec![
-        (first, caller, calling(Term::free_var(&countdown))),
-        (countdown, arrow, counting),
+        RecMember {
+            label: first,
+            type_: caller,
+            body: calling(Term::free_var(&countdown)),
+        },
+        RecMember {
+            label: countdown,
+            type_: arrow,
+            body: counting,
+        },
     ];
     let reaching = Term::rec(
         siblings.clone(),
@@ -357,27 +373,27 @@ fn a_call_that_takes_its_arms_is_kept_where_they_leave_it() {
     };
 
     let function = Term::rec_proj(
-        RecGroup::closing(vec![(
-            moving,
-            Term::func_type(
+        RecGroup::closing(vec![RecMember {
+            label: moving,
+            type_: Term::func_type(
                 [(n, nat_type.clone()), (acc, nat_type.clone())],
                 nat_type.clone(),
             ),
-            moved(Term::free_var(&moving)),
-        )]),
+            body: moved(Term::free_var(&moving)),
+        }]),
         0,
     );
     let method = Term::proj_struct(
         Term::rec_proj(
-            RecGroup::closing(vec![(
-                moving,
-                Term::struct_type(mover, Vec::<Term>::new()),
-                Term::struct_(
+            RecGroup::closing(vec![RecMember {
+                label: moving,
+                type_: Term::struct_type(mover, Vec::<Term>::new()),
+                body: Term::struct_(
                     mover,
                     Vec::<Term>::new(),
                     [moved(Term::proj_struct(Term::free_var(&moving), mover, 0))],
                 ),
-            )]),
+            }]),
             0,
         ),
         mover,
@@ -433,10 +449,10 @@ fn a_recursion_stuck_in_another_groups_answer_keeps_its_own_last_call() {
         nat_type.clone(),
     );
     let picks = Term::rec_proj(
-        RecGroup::closing(vec![(
-            pick,
-            pick_type.clone(),
-            Term::func(
+        RecGroup::closing(vec![RecMember {
+            label: pick,
+            type_: pick_type.clone(),
+            body: Term::func(
                 [(n, nat_type.clone()), (value, nat_type.clone())],
                 Term::nat_match(
                     Term::free_var(&n),
@@ -449,14 +465,14 @@ fn a_recursion_stuck_in_another_groups_answer_keeps_its_own_last_call() {
                     ),
                 ),
             ),
-        )]),
+        }]),
         0,
     );
     let recursion = Term::rec_proj(
-        RecGroup::closing(vec![(
-            through,
-            Term::func_type([(n, nat_type.clone())], nat_type.clone()),
-            Term::func(
+        RecGroup::closing(vec![RecMember {
+            label: through,
+            type_: Term::func_type([(n, nat_type.clone())], nat_type.clone()),
+            body: Term::func(
                 [(n, nat_type.clone())],
                 Term::apply(
                     Term::instance(picking, Universes::default()),
@@ -472,7 +488,7 @@ fn a_recursion_stuck_in_another_groups_answer_keeps_its_own_last_call() {
                     ],
                 ),
             ),
-        )]),
+        }]),
         0,
     );
 
@@ -501,10 +517,10 @@ fn of_several_groups_a_stuck_form_names_the_last_entered_keeps_its_call() {
         nat_type.clone(),
     );
     let eaches = Term::rec_proj(
-        RecGroup::closing(vec![(
-            each,
-            each_type.clone(),
-            Term::func(
+        RecGroup::closing(vec![RecMember {
+            label: each,
+            type_: each_type.clone(),
+            body: Term::func(
                 [(f, arrow.clone()), (n, nat_type.clone())],
                 Term::nat_match(
                     Term::free_var(&n),
@@ -520,21 +536,21 @@ fn of_several_groups_a_stuck_form_names_the_last_entered_keeps_its_call() {
                     )),
                 ),
             ),
-        )]),
+        }]),
         0,
     );
     let recursion = Term::rec_proj(
-        RecGroup::closing(vec![(
-            both,
-            arrow,
-            Term::func(
+        RecGroup::closing(vec![RecMember {
+            label: both,
+            type_: arrow,
+            body: Term::func(
                 [(n, nat_type)],
                 Term::apply(
                     Term::instance(eaching, Universes::default()),
                     [Term::free_var(&both), Term::free_var(&n)],
                 ),
             ),
-        )]),
+        }]),
         0,
     );
 
@@ -554,10 +570,10 @@ fn a_call_nothing_unfolds_is_kept_over_the_one_that_reached_it() {
     let nat_type = Term::intrinsic(Intrinsic::NatType);
     let arrow = Term::func_type([(n, nat_type.clone())], nat_type.clone());
     let group = RecGroup::closing(vec![
-        (
-            down,
-            arrow.clone(),
-            Term::func(
+        RecMember {
+            label: down,
+            type_: arrow.clone(),
+            body: Term::func(
                 [(n, nat_type.clone())],
                 Term::nat_match(
                     Term::free_var(&n),
@@ -567,18 +583,18 @@ fn a_call_nothing_unfolds_is_kept_over_the_one_that_reached_it() {
                     Term::apply(Term::free_var(&down), [Term::free_var(&pred)]),
                 ),
             ),
-        ),
-        (
-            held,
-            arrow.clone(),
-            Term::nat_match(
+        },
+        RecMember {
+            label: held,
+            type_: arrow.clone(),
+            body: Term::nat_match(
                 Term::free_var(&x),
                 arrow,
                 Term::func([(n, nat_type)], Term::free_var(&n)),
                 &pred,
                 Term::free_var(&down),
             ),
-        ),
+        },
     ]);
 
     let begun = Term::apply(Term::rec_proj(group.clone(), 0), [nat(1)]);
@@ -616,11 +632,11 @@ fn recursion_through_a_field_agrees_to_a_literal_and_stays_folded_otherwise() {
             call(Term::free_var(&pred)),
         ),
     );
-    let group = [(
-        counter,
-        Term::struct_type(count, Vec::<Term>::new()),
-        Term::struct_(count, Vec::<Term>::new(), [method]),
-    )];
+    let group = [RecMember {
+        label: counter,
+        type_: Term::struct_type(count, Vec::<Term>::new()),
+        body: Term::struct_(count, Vec::<Term>::new(), [method]),
+    }];
 
     agree(Term::rec(group.clone(), call(nat(4))));
 

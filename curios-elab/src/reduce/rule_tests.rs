@@ -7,8 +7,8 @@ use {
     curios_common::Qualifier,
     curios_core::{
         Apply, Atom, Bound, Build, Cost, DefinitionKind, Exhaustion, Free, Global, InductDecl,
-        Intrinsic, Level, MetavarId, MetavarOrigin, Nat, RecGroup, Subterm, Telescope, Term,
-        UniverseContext, UniverseParam, Universes, looks,
+        Intrinsic, Level, MetavarId, MetavarOrigin, Nat, RecGroup, RecMember, Subterm, Telescope,
+        Term, UniverseContext, UniverseParam, Universes, looks,
     },
 };
 
@@ -34,11 +34,11 @@ fn a_chain_is_charged_for_each_group_it_enters_once() {
     let [n, one, other] = ["n", "one", "other"].map(|hint| context.fresh(Some(hint)));
     let nat_type = Term::intrinsic(Intrinsic::NatType);
     let call = |member: Free, answered: usize, argument: usize| {
-        let group = RecGroup::closing(vec![(
-            member,
-            Term::func_type([(n, nat_type.clone())], nat_type.clone()),
-            Term::func([(n, nat_type.clone())], nat(answered)),
-        )]);
+        let group = RecGroup::closing(vec![RecMember {
+            label: member,
+            type_: Term::func_type([(n, nat_type.clone())], nat_type.clone()),
+            body: Term::func([(n, nat_type.clone())], nat(answered)),
+        }]);
 
         Term::apply(Term::rec_proj(group, 0), [nat(argument)])
     };
@@ -72,7 +72,14 @@ fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
             Term::free_var(&name),
         );
 
-        Term::rec_proj(RecGroup::closing(vec![(name, type_, body)]), 0)
+        Term::rec_proj(
+            RecGroup::closing(vec![RecMember {
+                label: name,
+                type_,
+                body,
+            }]),
+            0,
+        )
     };
     let function = member(
         held,
@@ -105,11 +112,11 @@ fn a_stuck_form_no_call_led_to_is_not_walked() {
         Term::intrinsic(Intrinsic::nat_add(sum, nat(1)))
     });
     let form = Term::nat_match(Term::free_var(&tip), nat_type.clone(), added, &pred, nat(0));
-    let group = RecGroup::closing(vec![(
-        member,
-        Term::func_type([(n, nat_type.clone())], nat_type.clone()),
-        Term::func([(n, nat_type)], nat(0)),
-    )]);
+    let group = RecGroup::closing(vec![RecMember {
+        label: member,
+        type_: Term::func_type([(n, nat_type.clone())], nat_type.clone()),
+        body: Term::func([(n, nat_type)], nat(0)),
+    }]);
     let call = Term::apply(Term::rec_proj(group.clone(), 0), [nat(0)]);
 
     let looked = |calls: super::Unfolded| {
@@ -165,7 +172,11 @@ fn a_stuck_form_is_walked_once_however_many_groups_its_chain_entered() {
                     ),
                 ),
             );
-            let group = RecGroup::closing(vec![(member, type_.clone(), body)]);
+            let group = RecGroup::closing(vec![RecMember {
+                label: member,
+                type_: type_.clone(),
+                body,
+            }]);
             context.define_declaring(
                 &passing(at),
                 &type_,
@@ -226,11 +237,11 @@ fn recursive_application_stays_folded_until_its_result_is_demanded() {
     );
 
     let neutral = Term::rec(
-        [(
-            countdown,
-            Term::func_type([(n, nat_type.clone())], nat_type.clone()),
-            body.clone(),
-        )],
+        [RecMember {
+            label: countdown,
+            type_: Term::func_type([(n, nat_type.clone())], nat_type.clone()),
+            body: body.clone(),
+        }],
         Term::apply(Term::free_var(&countdown), [Term::free_var(&x)]),
     );
     let Subterm::Rec(rec) = Term::unwrap_or_clone(neutral) else {
@@ -244,11 +255,11 @@ fn recursive_application_stays_folded_until_its_result_is_demanded() {
     ));
 
     let concrete = Term::rec(
-        [(
-            countdown,
-            Term::func_type([(n, nat_type.clone())], nat_type),
+        [RecMember {
+            label: countdown,
+            type_: Term::func_type([(n, nat_type.clone())], nat_type),
             body,
-        )],
+        }],
         Term::apply(Term::free_var(&countdown), [nat(2)]),
     );
     assert_eq!(reduce_forced(&mut context, concrete), Ok(nat(0)));
@@ -283,7 +294,11 @@ fn a_recursive_call_applied_past_its_parameters_unfolds_when_forced() {
     );
 
     let term = Term::rec(
-        [(f, Term::func_type([(n, nat_type)], arrow), body)],
+        [RecMember {
+            label: f,
+            type_: Term::func_type([(n, nat_type)], arrow),
+            body,
+        }],
         Term::apply(
             Term::apply(Term::free_var(&f), [nat(2)]),
             [Term::free_var(&y)],
@@ -305,11 +320,11 @@ fn an_application_whose_group_dissolved_to_its_member_still_unfolds() {
     // A group whose member never mentions itself has no fixed point to keep, so opening its tail reduces past the projection to the member's own value and `expose_rec_tail` leaves a `Func`. Taking the step only on a projection would decline here with that `Func` in hand, and the caller would keep the folded spelling — which the positivity walk reads at `Mixed`, so an `induct`'s type constructor reached through this spelling would stop composing.
     let term: Term = Term::apply(
         Term::rec(
-            [(
-                unused,
-                Term::func_type([(n, nat_type)], Term::intrinsic(Intrinsic::NatType)),
-                identity.clone(),
-            )],
+            [RecMember {
+                label: unused,
+                type_: Term::func_type([(n, nat_type)], Term::intrinsic(Intrinsic::NatType)),
+                body: identity.clone(),
+            }],
             identity,
         ),
         [Term::free_var(&value)],

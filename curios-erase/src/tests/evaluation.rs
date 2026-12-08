@@ -441,8 +441,16 @@ fn a_computed_only_evaluation_cycle_is_rejected_as_an_error() {
     let type_ = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
     let body = curios_core::Term::rec(
         vec![
-            (a, type_.clone(), curios_core::Term::free_var(&b)),
-            (b, type_.clone(), curios_core::Term::free_var(&a)),
+            curios_core::RecMember {
+                label: a,
+                type_: type_.clone(),
+                body: curios_core::Term::free_var(&b),
+            },
+            curios_core::RecMember {
+                label: b,
+                type_: type_.clone(),
+                body: curios_core::Term::free_var(&a),
+            },
         ],
         curios_core::Term::free_var(&a),
     );

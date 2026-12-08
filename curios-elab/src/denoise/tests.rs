@@ -3,8 +3,8 @@ use {
     curios_analysis::test_support::*,
     curios_common::Qualifier,
     curios_core::{
-        Build, DefinitionKind, Free, Global, Intrinsic, Level, Nat, RecGroup, Subterm, Term,
-        UniverseContext, UniverseParam, Universes, instantiate_universes,
+        Build, DefinitionKind, Free, Global, Intrinsic, Level, Nat, RecGroup, RecMember, Subterm,
+        Term, UniverseContext, UniverseParam, Universes, instantiate_universes,
     },
     std::rc::Rc,
 };
@@ -62,14 +62,14 @@ fn spin(context: &mut Context) -> RecGroup {
     let spin = context.fresh(Some("spin"));
     let n = context.fresh(Some("n"));
     let nat = || Term::intrinsic(Intrinsic::NatType);
-    RecGroup::closing(vec![(
-        spin,
-        Term::func_type([(n, nat())], nat()),
-        Term::func(
+    RecGroup::closing(vec![RecMember {
+        label: spin,
+        type_: Term::func_type([(n, nat())], nat()),
+        body: Term::func(
             [(n, nat())],
             Term::apply(Term::free_var(&spin), [Term::free_var(&n)]),
         ),
-    )])
+    }])
 }
 
 /// A group two declarations define is named by the one reduction opened it from, in either order the two are defined: what a committed term calls it follows what its own declaration unfolded, and no order the unit's declarations were elaborated in.
@@ -110,14 +110,14 @@ fn sized(context: &mut Context) -> (Global, RecGroup) {
     let a = context.fresh(Some("A"));
     let nat = || Term::intrinsic(Intrinsic::NatType);
     let domain = || Term::type_at(Level::param(UniverseParam(0)));
-    let group = RecGroup::closing(vec![(
-        sized,
-        Term::func_type([(a, domain())], nat()),
-        Term::func(
+    let group = RecGroup::closing(vec![RecMember {
+        label: sized,
+        type_: Term::func_type([(a, domain())], nat()),
+        body: Term::func(
             [(a, domain())],
             Term::apply(Term::free_var(&sized), [Term::free_var(&a)]),
         ),
-    )]);
+    }]);
 
     let name = Global::Authored(Qualifier::from(["sized"]));
     context.declare(&name, &group.member_type(0));

@@ -5,8 +5,8 @@ use {
         Apply, Argument, Atom, Carrier, Cases, Field, Foreign, Free, Func, FuncType, Global,
         InductArm, InductType, Instance, Intrinsic, Keyed, Keys, Labelled, Let, LetBinding, Level,
         Many, Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, One, Proj, Quality, Rec,
-        RecGroup, Scope, Shaped, Sort, Struct, StructType, Subterm, Telescope, Tuple, TupleType,
-        Universes, Var, Variant,
+        RecGroup, RecMember, Scope, Shaped, Sort, Struct, StructType, Subterm, Telescope, Tuple,
+        TupleType, Universes, Var, Variant,
     },
     curios_abi::ForeignFunction,
     curios_common::Plicity,
@@ -570,28 +570,22 @@ pub trait Build: Shaped + From<Subterm<Self>> {
         Self::from(Subterm::Let(Let::new(bindings, tail)))
     }
 
-    /// Build a [`Rec`] block from `(label, type, value)` items: every type, every value, and the tail are closed over the full label list, so the items may reference one another (and themselves) by name.
-    fn rec<I, N, T, U, V>(items: I, tail: V) -> Self
+    /// Build a [`Rec`] block from its members: every type, every body, and the tail are closed over the full label list, so the members may reference one another (and themselves) by name.
+    fn rec<I, N, V>(members: I, tail: V) -> Self
     where
-        I: IntoIterator<Item = (N, T, U)>,
+        I: IntoIterator<Item = RecMember<N, Self>>,
         N: Labelled<Self::Place> + Clone,
-        T: Into<Self>,
-        U: Into<Self>,
         V: Into<Self>,
     {
-        let items = items
-            .into_iter()
-            .map(|(name, type_, value)| (name, type_.into(), value.into()))
+        let members = members.into_iter().collect::<Vec<_>>();
+        let labels = members
+            .iter()
+            .map(|member| &member.label)
             .collect::<Vec<_>>();
+        let arity = Many(labels.len());
+        let tail = Scope::close(arity, &labels, tail.into());
 
-        let members = items.iter().map(|(name, _, _)| name).collect::<Vec<_>>();
-        let arity = Many(members.len());
-        let group = RecGroup::closing(items.clone());
-
-        Self::from(Subterm::Rec(Rec::new(
-            group,
-            Scope::close(arity, &members, tail.into()),
-        )))
+        Self::from(Subterm::Rec(Rec::new(RecGroup::closing(members), tail)))
     }
 
     /// Member `index` of `group`, spelled as what it is: the group bound, with a tail that selects one member. `rec f and g; f`.

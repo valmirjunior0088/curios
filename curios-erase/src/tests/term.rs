@@ -520,10 +520,10 @@ fn a_recursive_function_group_erases_to_functions() {
         curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
     );
     let body = curios_core::Term::rec(
-        vec![(
-            f,
-            func_type.clone(),
-            curios_core::Term::func(
+        vec![curios_core::RecMember {
+            label: f,
+            type_: func_type.clone(),
+            body: curios_core::Term::func(
                 [(
                     x,
                     curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
@@ -533,7 +533,7 @@ fn a_recursive_function_group_erases_to_functions() {
                     [curios_core::Term::free_var(&x)],
                 ),
             ),
-        )],
+        }],
         curios_core::Term::apply(curios_core::Term::free_var(&f), [nat_lit(3)]),
     );
     let erased = erase(
@@ -569,16 +569,19 @@ fn a_mixed_recursive_group_erases_to_a_rec_group() {
     );
     let body = curios_core::Term::rec(
         vec![
-            (
-                produce,
-                produce_type.clone(),
-                curios_core::Term::func([(u, curios_core::Term::tuple_type_unit())], nat_lit(5)),
-            ),
-            (
-                consume,
-                produce_type.clone(),
-                curios_core::Term::free_var(&produce),
-            ),
+            curios_core::RecMember {
+                label: produce,
+                type_: produce_type.clone(),
+                body: curios_core::Term::func(
+                    [(u, curios_core::Term::tuple_type_unit())],
+                    nat_lit(5),
+                ),
+            },
+            curios_core::RecMember {
+                label: consume,
+                type_: produce_type.clone(),
+                body: curios_core::Term::free_var(&produce),
+            },
         ],
         curios_core::Term::free_var(&consume),
     );

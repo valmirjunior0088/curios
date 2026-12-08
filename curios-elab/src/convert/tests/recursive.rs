@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_analysis::{By, test_support::*},
     curios_core::{
-        Build, Exhaustion, Free, Intrinsic, Level, MetavarId, Subterm, Telescope, Term,
+        Build, Exhaustion, Free, Intrinsic, Level, MetavarId, RecMember, Subterm, Telescope, Term,
         UniverseMetaId, UniverseRole,
     },
 };
@@ -100,7 +100,14 @@ fn same_recursive_head_compares_spines() {
 fn lone_member(context: &mut Context, type_: Term, body: impl FnOnce(&Free) -> Term) -> Term {
     let member = context.fresh(Some("f"));
     let body = body(&member);
-    let rec = Term::rec([(member, type_, body)], Term::free_var(&member));
+    let rec = Term::rec(
+        [RecMember {
+            label: member,
+            type_,
+            body,
+        }],
+        Term::free_var(&member),
+    );
     let Subterm::Rec(rec) = Term::unwrap_or_clone(rec) else {
         unreachable!()
     };
@@ -210,10 +217,10 @@ fn stepping(context: &mut Context, base: usize, by: usize, commuted: bool) -> Te
     };
 
     Term::rec(
-        [(
-            member,
-            Term::func_type([(n, nat_type())], nat_type()),
-            Term::func(
+        [RecMember {
+            label: member,
+            type_: Term::func_type([(n, nat_type())], nat_type()),
+            body: Term::func(
                 [(n, nat_type())],
                 Term::nat_match(
                     Term::free_var(&n),
@@ -223,7 +230,7 @@ fn stepping(context: &mut Context, base: usize, by: usize, commuted: bool) -> Te
                     Term::intrinsic(step),
                 ),
             ),
-        )],
+        }],
         Term::free_var(&member),
     )
 }
@@ -283,10 +290,10 @@ fn handing_back(context: &mut Context, flipped: bool) -> Term {
     };
 
     Term::rec(
-        [(
-            member,
-            Term::func_type(parameters.clone(), nat_type()),
-            Term::func(
+        [RecMember {
+            label: member,
+            type_: Term::func_type(parameters.clone(), nat_type()),
+            body: Term::func(
                 parameters,
                 Term::nat_match(
                     Term::free_var(&n),
@@ -299,7 +306,7 @@ fn handing_back(context: &mut Context, flipped: bool) -> Term {
                     ),
                 ),
             ),
-        )],
+        }],
         Term::free_var(&member),
     )
 }
@@ -316,10 +323,10 @@ fn shifting(context: &mut Context) -> Term {
     let parameters = [(x, nat_type()), (y, nat_type()), (z, nat_type())];
 
     Term::rec(
-        [(
-            member,
-            Term::func_type(parameters.clone(), nat_type()),
-            Term::func(
+        [RecMember {
+            label: member,
+            type_: Term::func_type(parameters.clone(), nat_type()),
+            body: Term::func(
                 parameters,
                 Term::nat_match(
                     Term::free_var(&z),
@@ -332,7 +339,7 @@ fn shifting(context: &mut Context) -> Term {
                     ),
                 ),
             ),
-        )],
+        }],
         Term::free_var(&member),
     )
 }
@@ -363,10 +370,10 @@ fn alternating(context: &mut Context) -> [Term; 2] {
     let items = [members, [members[1], members[0]]].map(|[member, other]| {
         let n = context.fresh(Some("n"));
         let pred = context.fresh(Some("pred"));
-        (
-            member,
-            Term::func_type([(n, nat_type())], nat_type()),
-            Term::func(
+        RecMember {
+            label: member,
+            type_: Term::func_type([(n, nat_type())], nat_type()),
+            body: Term::func(
                 [(n, nat_type())],
                 Term::nat_match(
                     Term::free_var(&n),
@@ -376,7 +383,7 @@ fn alternating(context: &mut Context) -> [Term; 2] {
                     Term::apply(Term::free_var(&other), [Term::free_var(&pred)]),
                 ),
             ),
-        )
+        }
     });
 
     members.map(|member| Term::rec(items.clone(), Term::free_var(&member)))
@@ -449,16 +456,16 @@ fn stream(context: &mut Context, head: Term) -> Term {
     let xs = context.fresh(Some("xs"));
 
     Term::rec(
-        [(
-            xs,
-            Term::induct_type(nominal("E"), Vec::<Term>::new(), Vec::<Term>::new()),
-            Term::variant(
+        [RecMember {
+            label: xs,
+            type_: Term::induct_type(nominal("E"), Vec::<Term>::new(), Vec::<Term>::new()),
+            body: Term::variant(
                 nominal("E"),
                 Vec::<Term>::new(),
                 "cons",
                 [head, Term::free_var(&xs)],
             ),
-        )],
+        }],
         Term::free_var(&xs),
     )
 }
@@ -482,17 +489,17 @@ fn two_recursive_values_whose_bodies_convert_are_one() {
 fn equirecursive(context: &mut Context, padded: bool) -> Term {
     let member = context.fresh(Some("m"));
     let param = context.fresh(Some("x"));
-    let mut items = vec![(
-        member,
-        Term::type_ground(),
-        Term::func_type([(param, Term::free_var(&member))], nat_type()),
-    )];
+    let mut items = vec![RecMember {
+        label: member,
+        type_: Term::type_ground(),
+        body: Term::func_type([(param, Term::free_var(&member))], nat_type()),
+    }];
     if padded {
-        items.push((
-            context.fresh(Some("unused")),
-            Term::type_ground(),
-            nat_type(),
-        ));
+        items.push(RecMember {
+            label: context.fresh(Some("unused")),
+            type_: Term::type_ground(),
+            body: nat_type(),
+        });
     }
 
     Term::rec(items, Term::free_var(&member))
@@ -542,11 +549,11 @@ fn a_recursive_value_that_is_its_own_body_is_not_held_by_meeting_itself() {
     let mut context = Context::new(10_000, SYNTAX);
     let xs = context.fresh(Some("xs"));
     let own = Term::rec(
-        [(
-            xs,
-            Term::induct_type(nominal("E"), Vec::<Term>::new(), Vec::<Term>::new()),
-            Term::free_var(&xs),
-        )],
+        [RecMember {
+            label: xs,
+            type_: Term::induct_type(nominal("E"), Vec::<Term>::new(), Vec::<Term>::new()),
+            body: Term::free_var(&xs),
+        }],
         Term::free_var(&xs),
     );
     let other = Term::free_var(&context.fresh(Some("t")));
@@ -578,12 +585,20 @@ fn rec_is_alpha_equivalent() {
     let y = context.fresh(Some("y"));
 
     let this = Term::rec(
-        vec![(x, Term::type_ground(), Term::free_var(&x))],
+        vec![RecMember {
+            label: x,
+            type_: Term::type_ground(),
+            body: Term::free_var(&x),
+        }],
         Term::free_var(&x),
     );
 
     let that = Term::rec(
-        vec![(y, Term::type_ground(), Term::free_var(&y))],
+        vec![RecMember {
+            label: y,
+            type_: Term::type_ground(),
+            body: Term::free_var(&y),
+        }],
         Term::free_var(&y),
     );
 
@@ -614,11 +629,11 @@ fn polymorphic_fold(context: &mut Context, level: Level, zero_arm: Term) -> Term
     );
 
     Term::rec(
-        [(
-            f,
-            Term::func_type([(t, sort), (x, nat_type()), (y, nat_type())], nat_type()),
+        [RecMember {
+            label: f,
+            type_: Term::func_type([(t, sort), (x, nat_type()), (y, nat_type())], nat_type()),
             body,
-        )],
+        }],
         Term::free_var(&f),
     )
 }

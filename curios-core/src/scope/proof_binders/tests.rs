@@ -290,8 +290,13 @@ fn a_carried_term_whose_marks_agree_is_handed_back_as_it_was() {
 /// A carried group's members state what their twins' do: a member whose body is a literal takes its twin's marks.
 #[test]
 fn a_carried_groups_members_state_what_their_twins_do() {
-    let group =
-        |body: Term| RecGroup::closing(vec![(binder(9, "member"), Term::type_ground(), body)]);
+    let group = |body: Term| {
+        RecGroup::closing(vec![RecMember {
+            label: binder(9, "member"),
+            type_: Term::type_ground(),
+            body,
+        }])
+    };
     let incoming = group(written(["P", "n", "h"]));
     let stated = group(
         written(["Q", "m", "k"])

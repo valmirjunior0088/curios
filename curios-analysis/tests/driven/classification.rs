@@ -10,7 +10,7 @@ use {
     curios_common::Qualifier,
     curios_core::{
         Build, Cases, Exhaustion, Free, Global, Intrinsic, Keyed, Keys, Level, Match, Nat,
-        ReduceError, Reducer, Subterm, Term, Totality,
+        RecMember, ReduceError, Reducer, Subterm, Term, Totality,
     },
     curios_num::{Integer, Natural, Rounding},
 };
@@ -24,17 +24,17 @@ fn a_size_the_budget_cannot_read_refuses_the_classification() {
     let v = Free::local(4, Some("v"));
     let identity = Term::func([(v, nat())], Term::free_var(&v));
     let rec = Term::rec(
-        vec![(
-            f,
-            Term::func_type([(n, nat())], nat()),
-            Term::func(
+        vec![RecMember {
+            label: f,
+            type_: Term::func_type([(n, nat())], nat()),
+            body: Term::func(
                 [(n, nat())],
                 Term::apply(
                     Term::free_var(&f),
                     [Term::apply(identity, [Term::free_var(&n)])],
                 ),
             ),
-        )],
+        }],
         Term::free_var(&f),
     );
     let Subterm::Rec(block) = &*rec else {

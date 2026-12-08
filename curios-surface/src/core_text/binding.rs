@@ -8,7 +8,7 @@ use {
         CoreText, DecoratorField, Frame, Label, LetBinding, LetGroup, LetSignature, Pattern,
         Printable, Rendered, Slot, WordAt, label_terms, sub,
     },
-    curios_core::{Free, Let, Many, Rec, RecGroup, Scope, Subterm, Term},
+    curios_core::{Free, Let, Many, Rec, RecGroup, RecMember, Scope, Subterm, Term},
 };
 
 /// One binding of a block or a group: its word, or `_` where it has none, under what the decorator states of its label, its type and its value.
@@ -186,7 +186,11 @@ fn group_read(
             .iter()
             .zip(frees)
             .map(|((_, type_, value), free)| {
-                Ok((*free, core_read(type_, reader)?, core_read(value, reader)?))
+                Ok(RecMember {
+                    label: *free,
+                    type_: core_read(type_, reader)?,
+                    body: core_read(value, reader)?,
+                })
             })
             .collect::<Result<Vec<_>, ReadError>>()?;
         let tail = statements_read(rest, tail, reader)?;

@@ -7,7 +7,7 @@ use {
     curios_common::Qualifier,
     curios_core::{
         Build, Cases, Constructors, DefinitionKind, Exhaustion, Free, Global, InductDecl,
-        Intrinsic, Match, MetavarId, StructDecl, StructType, Subterm, Telescope, Term,
+        Intrinsic, Match, MetavarId, RecMember, StructDecl, StructType, Subterm, Telescope, Term,
         UniverseContext, Universes,
     },
 };
@@ -350,8 +350,16 @@ fn a_goals_type_is_read_forced() {
     let member = |body: Term| {
         Term::rec(
             [
-                (first, Term::type_ground(), body),
-                (second, Term::type_ground(), Term::tuple_type_unit()),
+                RecMember {
+                    label: first,
+                    type_: Term::type_ground(),
+                    body,
+                },
+                RecMember {
+                    label: second,
+                    type_: Term::type_ground(),
+                    body: Term::tuple_type_unit(),
+                },
             ],
             Term::free_var(&first),
         )
@@ -521,7 +529,14 @@ fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() 
                 Term::tuple_type([(a, again)]),
             ),
         );
-        let definition = Term::rec([(f, family, body)], Term::free_var(&f));
+        let definition = Term::rec(
+            [RecMember {
+                label: f,
+                type_: family,
+                body,
+            }],
+            Term::free_var(&f),
+        );
 
         move |depth: usize| Term::apply(definition.clone(), [nat(depth)])
     };
