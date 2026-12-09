@@ -1,11 +1,12 @@
 //! What a refused bound's report says about the procedure: the facts it considered, each with where it came from, the propositions in scope it could not read that may bear on it, and an assignment of the atoms that satisfies the facts and falsifies the goal where the search produced one.
 //!
-//! Terms, not strings: the report is spelled where it is displayed, for the reader the bound's own spelling is for, so a fact reads as the author would write it.
+//! Terms, not strings: the report is spelled where it is displayed, for the reader the bound's own spelling is for, so a fact reads as the author would write it. What the check of a proof the procedure wrote said is the one thing said otherwise ([`Conclusion::Rejected`]): it is about the compiler, so it is said where the check stands, in Curios/Core proper, as a certifier refusal is.
 
 use {
     super::{Facts, Origin, Rational, Respelling},
     crate::{Context, Reported, reduce_with},
     curios_algebra::Monomial,
+    curios_common::Said,
     curios_core::{Build, Free, Intrinsic, LinearViews, Nat, Subterm, Term},
     curios_num::{Integer, Natural},
 };
@@ -43,8 +44,8 @@ pub enum Conclusion {
     Exhausted(usize),
     /// A certificate was found and a name its proof applies is not in scope: inside `/std`, an item compiled before the vocabulary.
     Unwritten,
-    /// A certificate was found and its proof did not check: the procedure's mistake, reported as the refusal it has to be.
-    Rejected,
+    /// A certificate was found and its proof did not check: the procedure's mistake, reported as the refusal it has to be, with what the check said.
+    Rejected(Said),
     /// The bound is an equation at a type where no laws of its `==` resolve to prove it by: the laws it wants.
     Lawless(Reported),
 }
@@ -54,7 +55,7 @@ pub enum SearchOutcome {
     Counterexample(Vec<(Monomial, Rational)>),
     Exhausted(usize),
     Unwritten,
-    Rejected,
+    Rejected(Said),
 }
 
 impl Refusal {
@@ -100,10 +101,10 @@ impl Refusal {
             && self.conjunct.is_none()
     }
 
-    /// A refusal of a proof that was written and did not check, with nothing else to say.
-    pub(super) fn rejected() -> Self {
+    /// A refusal of a proof that was written and did not check, `checked` being what its check said, with nothing else to say.
+    pub(super) fn rejected(checked: Said) -> Self {
         Refusal {
-            conclusion: Conclusion::Rejected,
+            conclusion: Conclusion::Rejected(checked),
             ..Refusal::default()
         }
     }
@@ -201,7 +202,7 @@ impl Refusal {
             }
             SearchOutcome::Exhausted(cap) => Conclusion::Exhausted(cap),
             SearchOutcome::Unwritten => Conclusion::Unwritten,
-            SearchOutcome::Rejected => Conclusion::Rejected,
+            SearchOutcome::Rejected(checked) => Conclusion::Rejected(checked),
         };
         Refusal {
             considered,

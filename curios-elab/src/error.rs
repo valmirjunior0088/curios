@@ -3247,6 +3247,11 @@ impl Error {
     pub fn faithful(&self, syntax: &SyntaxRegistry) -> impl fmt::Display + '_ {
         Displayed(self, Rc::new(Spelling::new(syntax)), &[])
     }
+
+    /// What [`Error::faithful`] renders, as it is said: its tag, and each fact beneath it, for a report that states it as one fact of its own.
+    pub fn faithfully_said(&self, syntax: &SyntaxRegistry) -> Said {
+        Displayed(self, Rc::new(Spelling::new(syntax)), &[]).said()
+    }
 }
 
 /// What a literal pattern writes, which says the types it takes apart ([`Error::MatrixLiteralColumn`]).

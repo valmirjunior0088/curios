@@ -293,7 +293,9 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
                 "the search finds no proof from the facts in scope:"
             }
             Conclusion::Exhausted(_) => "the facts in scope the search ran over:",
-            Conclusion::Unwritten | Conclusion::Rejected => "it follows from the facts in scope:",
+            Conclusion::Unwritten | Conclusion::Rejected(_) => {
+                "it follows from the facts in scope:"
+            }
             Conclusion::Unsearched
             | Conclusion::Counterexample(_)
             | Conclusion::Undecided
@@ -331,8 +333,10 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
         Conclusion::Unwritten => {
             said.stating("the lemmas a proof would use are not in scope here");
         }
-        Conclusion::Rejected => {
+        Conclusion::Rejected(checked) => {
             said.stating("a proof was found and did not check");
+            // One fact: what the check said, its own facts beneath its tag.
+            said.stating(checked);
             said.stating("that is the compiler's fault: please report it");
         }
         Conclusion::Lawless(wanted) => {

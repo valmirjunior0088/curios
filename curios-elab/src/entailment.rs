@@ -18,7 +18,7 @@
 //!
 //! **A proof stands however a metavariable is solved, and a refusal does not.** The search reads the bound's statement and everything its scope holds, so a bound it refused is asked again while any of them holds a metavariable not yet solved ([`HeldFrames::terms`](crate::HeldFrames::terms)).
 //!
-//! **What failure is.** The bound's refusal, as the fill leaves it, naming the facts the procedure considered, those it could not read, and — where the search produced one — an assignment of the atoms that satisfies the facts and falsifies the goal ([`Refusal`]).
+//! **What failure is.** The bound's refusal, as the fill leaves it, naming the facts the procedure considered, those it could not read, and — where the search produced one — an assignment of the atoms that satisfies the facts and falsifies the goal, or, where a proof it wrote did not check, what the check said ([`Refusal`]).
 //!
 //! **What it is not.** The fill stays what its documentation says it is, a unique answer and no search. This procedure is a separate, fallible step after it.
 
@@ -47,7 +47,7 @@ use {
     },
     curios_algebra::{LinearForm, Monomial},
     curios_analysis::Classes,
-    curios_common::{InfixOp, Plicity, SyntaxName},
+    curios_common::{InfixOp, Plicity, Said, SyntaxName},
     curios_core::{
         Build, Cases, Exhaustion, Global, LinearViews, Match, Names, Probe, Subterm, Term,
     },
@@ -234,7 +234,7 @@ fn stating(
         })
     })?;
     match states {
-        true => check(context, &statement.proof, bound),
+        true => Ok(check(context, &statement.proof, bound)?.ok()),
         false => Ok(None),
     }
 }
@@ -277,8 +277,8 @@ fn conjoined(
             let joined = [first.clone(), second.clone()].into_iter().chain(proofs);
             let joined = joined.map(|part| embed(&part)).collect::<Vec<_>>();
             match check(context, &Lowered::apply(global(both), joined), bound)? {
-                Some(proof) => proof,
-                None => return Ok(Entailed::Refused(Refusal::rejected())),
+                Ok(proof) => proof,
+                Err(checked) => return Ok(Entailed::Refused(Refusal::rejected(checked))),
             }
         }
     };
@@ -330,11 +330,11 @@ fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option
     };
     let crossed = crossed(context, carrier, left, right, embed(&proof));
     Ok(Some(match check(context, &crossed, bound)? {
-        Some(proof) => {
+        Ok(proof) => {
             context.credit(&proof);
             Entailed::Proved(proof)
         }
-        None => Entailed::Refused(Refusal::rejected()),
+        Err(checked) => Entailed::Refused(Refusal::rejected(checked)),
     }))
 }
 
@@ -570,9 +570,9 @@ fn linear(
     // What a written proof costs its checkers grows with its size: the nodes of each proof, as written and before either checks it.
     sample!("entailment::written", candidate.distinct_nodes());
     match check(context, &candidate, bound)? {
-        Some(proof) => Ok(Entailed::Proved(proof)),
+        Ok(proof) => Ok(Entailed::Proved(proof)),
         // A certificate whose proof does not check is the procedure's mistake, surfaced as the refusal it has to be and named as what it is.
-        None => refused(context, &views, SearchOutcome::Rejected),
+        Err(checked) => refused(context, &views, SearchOutcome::Rejected(checked)),
     }
 }
 
@@ -636,37 +636,33 @@ fn arms_of(facts: &Facts) -> Vec<Arms> {
         .collect()
 }
 
-/// Elaborate `candidate` against `bound` as written code is, under the refinements live now, keeping what it solved when it checks and undoing it when it does not.
+/// Elaborate `candidate` against `bound` as written code is, under the refinements live now, keeping what it solved when it checks and undoing it when it does not: the proof, or what its check said, and an exhausted budget propagated.
+///
+/// **A refusal is said where the attempt stands, in Curios/Core proper.** The procedure wrote the candidate, so its refusal is the compiler's fault and the one account of what did not convert, read about the compiler as a certifier refusal is: said before what the attempt solved is undone, and with core's own names, every universe shown ([`Error::faithfully_said`]).
 ///
 /// Inside the oracle package: parking is suppressed, so a candidate that would wait on a metavariable is a mismatch rather than a leak, and representation privacy is not re-adjudicated for the operands a candidate carries over from the bound and the facts, which elaboration already judged. The fields a fact projects are read only where the item may open them ([`Reader`]).
-fn check(context: &mut Context, candidate: &Lowered, bound: &Term) -> Result<Option<Term>, Error> {
+fn check(
+    context: &mut Context,
+    candidate: &Lowered,
+    bound: &Term,
+) -> Result<Result<Term, Said>, Error> {
     profile!("entailment::check");
     let mark = context.solution_mark();
-    let result = context
-        .with_oracle(|context| {
-            elaborate(
-                context,
-                candidate,
-                Mode::Check(Expectation::own(bound.clone())),
-            )
-        })
-        .map_err(|refusal| match refusal.is_exhausted() {
-            true => refusal,
-            // A proof found and refused is the prover's own fault, and its refusal is the one account of what did not convert, since the bound's report says only that the proof did not check: noted with its report built where the attempt still stands.
-            false => {
-                let refusal = refusal.shown(context);
-                note!(
-                    target: "curios_elab::entailment",
-                    refusal = %refusal.faithful(&context.syntax()),
-                    "a written proof did not check"
-                );
-                refusal
-            }
-        });
-    let verdict = result
-        .probed()
-        .map(|checked| checked.map(|(proof, _)| proof));
-    if !matches!(verdict, Ok(Some(_))) {
+    let checked = context.with_oracle(|context| {
+        elaborate(
+            context,
+            candidate,
+            Mode::Check(Expectation::own(bound.clone())),
+        )
+    });
+    let verdict = match checked {
+        Ok((proof, _)) => Ok(Ok(proof)),
+        Err(refusal) if refusal.is_exhausted() => Err(refusal),
+        Err(refusal) => Ok(Err(refusal
+            .shown(context)
+            .faithfully_said(&context.syntax()))),
+    };
+    if !matches!(verdict, Ok(Ok(_))) {
         context.rollback_solutions(mark);
     }
     context.end_solutions(mark);

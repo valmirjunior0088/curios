@@ -1,8 +1,11 @@
-//! The search, over forms built directly: what it refutes and with which multipliers, what it satisfies and with which assignment, what it refuses to cut, what exhausts it, and that it answers alike every time; where it opens a case split and what that costs; and the rationals its assignments are written in.
+//! The search, over forms built directly: what it refutes and with which multipliers, what it satisfies and with which assignment, what it refuses to cut, what exhausts it, and that it answers alike every time; where it opens a case split and what that costs; and the rationals its assignments are written in. Then what a bound's report says of a proof the procedure wrote that its check refused, handed to the check directly.
 
 use {
     super::*,
+    crate::Callee,
     curios_algebra::{Atom, LinearForm, Monomial},
+    curios_analysis::test_support::*,
+    curios_core::Intrinsic,
     curios_num::{Integer, Natural},
     std::slice,
 };
@@ -344,5 +347,28 @@ fn the_value_chosen_is_zero_where_it_fits_and_the_nearest_integer_where_one_does
     assert_eq!(
         Rational::choose(Some(tight.clone()), Some(tight)),
         Rational::of(3, 2)
+    );
+}
+
+/// A proof the procedure wrote that its check refuses is the compiler's fault, and the bound's report says what the check said beneath it: written where the check stood, in Curios/Core proper. Here the proof is a type where the bound wants a number.
+#[test]
+fn a_written_proof_its_check_refuses_is_reported_with_what_the_check_said() {
+    let mut context = Context::with_default_budget(SYNTAX);
+    let bound = Term::intrinsic(Intrinsic::NatType);
+    let Ok(Err(checked)) = check(&mut context, &embed(&Term::type_ground()), &bound) else {
+        panic!("a type checks as no number");
+    };
+    let report = Error::undischarged_bound(
+        Callee::Anonymous,
+        None,
+        bound,
+        None,
+        false,
+        Some(Refusal::rejected(checked)),
+    );
+
+    assert_eq!(
+        report.faithful(&SYNTAX).to_string(),
+        "undischarged bound\n  the bound of `<function>` was not discharged\n  nothing discharged `Nat`\n  a proof was found and did not check\n  type mismatch\n    inferred: `Type.{1}`\n    expected: `Nat`\n    a type was given where a value of it was expected\n  that is the compiler's fault: please report it\n  supply it explicitly at the call site"
     );
 }
