@@ -18,6 +18,7 @@ use {
         FuncType, Global, InductArm, InductDecl, Instance, LetBinding, Match, Obtains, Quality,
         RecGroup, Subterm, Telescope, Term, TupleType,
     },
+    curios_tracing::profile,
     std::collections::{HashMap, HashSet},
 };
 
@@ -221,11 +222,13 @@ pub fn obtained_from_no_value<D: Driver>(
     term: &Term,
     heads: &dyn Fn(&Term) -> Option<LocalHead>,
 ) -> Result<Option<FromNoValue>, D::Error> {
+    profile!("obtained_from_no_value");
     Reading::new(driver, heads).obtained(term)
 }
 
 /// Whether a proof's body `body` obtains a proposition from each parameter of its leading lambdas, in order: a parameter bound to a proof never, since what built it is read where it was built.
 pub fn definition_obtains<D: Driver>(driver: &mut D, body: &Term) -> Result<Vec<bool>, D::Error> {
+    profile!("definition_obtains");
     let summary = |_: &Term| Some(LocalHead::Value);
     let (params, proofs, body) = peel(driver, body.clone());
     let mut reading = Reading::new(driver, &summary);
@@ -238,6 +241,7 @@ pub fn group_obtains<D: Driver>(
     group: &RecGroup,
     proofs: &[bool],
 ) -> Result<Vec<Obtains>, D::Error> {
+    profile!("group_obtains");
     let members = (0..group.length())
         .map(|_| driver.fresh(None))
         .collect::<Vec<_>>();
