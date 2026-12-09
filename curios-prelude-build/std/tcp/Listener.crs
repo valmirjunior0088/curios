@@ -1,4 +1,4 @@
-use /std/{Bytes, Str, Bool, Try, Io}
+use /std/{Bytes, Str, Bool, Result, Try, Io}
 use /std/Io/{Future}
 use /std/tcp/{Port, Socket, owned}
 use /std/tcp/resolve/{resolve}
@@ -68,24 +68,31 @@ let serving(
             match go | true => handler(socket) | false => Io/close(socket) end
         end);
 
--- Every connection of `l` served in `s`, each where `ready` lets it be, until an accept fails: the connections still open are then served to their end, and the failure that stopped the accepting is raised.
+-- Every connection of `l` served in `s`, each where `ready` lets it be, until an accept fails: the connections still open are then served to their end, and the failure that stopped the accepting is the answer.
 let served(
     s: Io/Scope,
     l: Listener,
     ready: (Socket) -> Io(Bool),
     handler: (Socket) -> Io({}),
-) -> Try(Io, Io/Error, {}) =>
+) -> Io(Io/Error) =>
     let stopped = Future/new()!;
     let _ = Io/Scope/spawn(s, serving(s, l, stopped, ready, handler))!;
     let why = Future/wait(stopped)!;
     let () = Io/Scope/join_all(s)!;
-    Try/raise(why);
+    Io/pure(why);
 
---- Every connection to `host` at `port` handed to `handler` in a branch of its own, until an accept fails, when the connections still open are served to their end and the accept's failure is raised: a server stops for no other reason, so it never answers that it finished. The listener is closed however the serving ends.
-pub let serve(host: Str, port: Port, handler: (Socket) -> Io({})) -> Try(Io, Io/Error, {}) =>
-    Try/scope((s) =>
-        let l = listen(s, host, port)!;
-        served(s, l, (_) => Io/pure(true), handler));
+-- How a serving ended: with the failure that kept it from starting, which `attempt` raises, or with the one that stopped its accepting, which `attempt` answers.
+let ended(attempt: Try(Io, Io/Error, Io/Error)) -> Io(Io/Error) =>
+    let ending = Try/run(attempt)!;
+    Io/pure(Result/unwrap_or_else(ending, (why) => why));
+
+--- Every connection to `host` at `port` handed to `handler` in a branch of its own, until an accept fails, when the connections still open are served to their end. The answer is why the serving stopped, that failure or the one that kept it from starting: a server stops for no other reason, so it has no other answer. The listener is closed however the serving ends.
+pub let serve(host: Str, port: Port, handler: (Socket) -> Io({})) -> Io(Io/Error) =>
+    ended(
+        Try/scope((s) =>
+            let l = listen(s, host, port)!;
+            let why = served(s, l, (_) => Io/pure(true), handler)!;
+            Try/pure(why)));
 
 --- Upgrade this socket to a TLS server stream under this configuration: `ok`, or the status of the failure.
 foreign tls_start_server(Handle, Handle) -> Nat;
@@ -106,11 +113,13 @@ pub let serve_tls(
     cert: Bytes,
     key: Bytes,
     handler: (Socket) -> Io({}),
-) -> Try(Io, Io/Error, {}) =>
-    Try/scope((s) =>
-        let reply = tls_server_config(cert, key)!;
-        let () = Status/succeeded(reply.status)!;
-        let cfg = reply.handle;
-        let () = Io/Scope/defer(s, (_) => Io/close(cfg))!;
-        let l = listen(s, host, port)!;
-        served(s, l, (socket) => upgraded(cfg, socket), handler));
+) -> Io(Io/Error) =>
+    ended(
+        Try/scope((s) =>
+            let reply = tls_server_config(cert, key)!;
+            let () = Status/succeeded(reply.status)!;
+            let cfg = reply.handle;
+            let () = Io/Scope/defer(s, (_) => Io/close(cfg))!;
+            let l = listen(s, host, port)!;
+            let why = served(s, l, (socket) => upgraded(cfg, socket), handler)!;
+            Try/pure(why)));

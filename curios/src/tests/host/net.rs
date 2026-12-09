@@ -181,11 +181,8 @@ fn echo_server(listener: &str, prefix: &str) -> String {
             | _ => Io/pure(())
             end;
         let program() -> Io({}) =>
-            let r = Try/run(${listener})!;
-            match r
-            | success(_) => Io/pure(())
-            | failure(e) => /std/print(Show/show(e))
-            end;
+            let why = ${listener}!;
+            /std/print(Show/show(why));
         program()
         "#,
         prefix,
@@ -206,9 +203,9 @@ fn serve_handles_a_scripted_inbound_connection() {
     assert_eq!(io.captures(), vec![b"echo: ping".to_vec()]);
 }
 
-// A server stops only where its listener fails, and `serve` answers why: the scripted host's accept fails once its connections are spent, and the server that answered the one it had raises that failure, where it once answered that it finished.
+// A server stops only where its listener fails, and `serve` answers why: the scripted host's accept fails once its connections are spent, and the server that answered the one it had answers that failure.
 #[test]
-fn serve_raises_the_failure_its_accept_stopped_on() {
+fn serve_answers_the_failure_its_accept_stopped_on() {
     let source = echo_server(
         r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler)"#,
         "echo: ",

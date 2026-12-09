@@ -219,8 +219,8 @@ pub let answer(s: Server, scheme: Url/Scheme, handler: Handler) -> (Socket) -> I
             end
         end;
 
---- Every connection to `host` at `port` answered by `handler` as `answer` answers one, in the clear: one request per connection in a branch of its own, until an accept fails, when the connections still open are answered and the accept's failure is raised, as `Listener/serve` raises it. A slow request holds up no other connection.
-pub let serve(s: Server, host: Str, port: Port, handler: Handler) -> Try(Io, Io/Error, {}) =>
+--- Every connection to `host` at `port` answered by `handler` as `answer` answers one, in the clear: one request per connection in a branch of its own, until an accept fails, when the connections still open are answered. The answer is why the serving stopped, as `Listener/serve` answers it. A slow request holds up no other connection.
+pub let serve(s: Server, host: Str, port: Port, handler: Handler) -> Io(Io/Error) =>
     Listener/serve(host, port, answer(s, Url/Scheme/http(), handler));
 
 --- `serve` under TLS: every connection is upgraded with the certificate chain `cert` and the private key `key` before a request is read from it.
@@ -231,5 +231,5 @@ pub let serve_tls(
     cert: Bytes,
     key: Bytes,
     handler: Handler,
-) -> Try(Io, Io/Error, {}) =>
+) -> Io(Io/Error) =>
     Listener/serve_tls(host, port, cert, key, answer(s, Url/Scheme/https(), handler));

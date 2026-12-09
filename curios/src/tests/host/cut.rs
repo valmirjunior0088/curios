@@ -222,7 +222,7 @@ fn an_accepted_connection_is_closed() {
 fn served_connections_are_closed() {
     swept(
         "use /std/tcp/{Listener}",
-        r#"Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), (_) => Io/bind(Io/yield(), (()) => Io/yield()))"#,
+        r#"Try/raise(Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), (_) => Io/bind(Io/yield(), (()) => Io/yield()))!)"#,
         || MockHost::builder().inbound(["ping", "pong"]),
         true,
     );
@@ -230,13 +230,13 @@ fn served_connections_are_closed() {
 
 /// A server over `serve` whose handler waits an hour, beside a branch that yields a pass for each of its arguments and then answers, which drops the server wherever it waits by then.
 const SERVER_CUT: &str = r#"
-    use /std/{Nat, List, Try, Io, Proc}
+    use /std/{Nat, List, Io, Proc}
     use /std/tcp/{Listener, Socket}
     use /std/time/{Duration}
     let handler(c: Socket) -> Io({}) =>
         Io/sleep(Duration/of_secs(3600));
     let served() -> Io({}) =>
-        Io/bind(Try/run(Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler)), (_) => Io/pure(()));
+        Io/bind(Listener/serve("0.0.0.0", /std/tcp/Port/of_nat(8080), handler), (_) => Io/pure(()));
     let cutter(k: Nat) -> Io({}) =>
         match k
         | 0 => Io/pure(())
@@ -270,12 +270,13 @@ fn a_server_cut_at_any_pass_leaves_no_connection_open() {
 fn served_tls_connections_and_their_configuration_are_closed() {
     swept(
         "use /std/{Str}\n        use /std/tcp/{Listener}",
-        r#"Listener/serve_tls(
-                "0.0.0.0",
-                /std/tcp/Port/of_nat(8443),
-                Str/to_bytes("CERT"),
-                Str/to_bytes("KEY"),
-                (_) => Io/bind(Io/yield(), (()) => Io/yield()))"#,
+        r#"Try/raise(
+                Listener/serve_tls(
+                    "0.0.0.0",
+                    /std/tcp/Port/of_nat(8443),
+                    Str/to_bytes("CERT"),
+                    Str/to_bytes("KEY"),
+                    (_) => Io/bind(Io/yield(), (()) => Io/yield()))!)"#,
         || MockHost::builder().inbound(["ping", "pong"]),
         true,
     );
