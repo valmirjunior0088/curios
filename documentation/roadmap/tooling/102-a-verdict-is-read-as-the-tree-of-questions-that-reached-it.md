@@ -6,8 +6,7 @@
 
 ## What is wrong today
 
-- **The elaborator's level solver writes no node** ([`curios-profile`'s *Four questions, three tools*](../../../curios-profile/README.md#four-questions-three-tools)). Under `--judgments`, both checkers' comparisons and typing, the elaborator's queue, its solutions, its bound prover and the holes a declaration closes on, conversion's chain and the classing write theirs, a check parked to wait read beneath the attempt that waited; the level solver (`curios-elab/src/universes/solver.rs`) writes none.
-- **A note holds one decision, apart from the comparison it was made in.** The elaborator's notes on solving (`curios-elab/src/convert.rs`, `curios-elab/src/context/metavariables.rs`, `curios-elab/src/context/solutions.rs`, `curios-elab/src/universes/solver.rs`) name a metavariable by its number and never the candidate it was offered, a free name by its `Debug` form, and a term, where they write one, as one string; none says which comparison it was taken in.
+- **A note holds one decision, apart from the comparison it was made in** ([`curios-profile`'s *Four questions, three tools*](../../../curios-profile/README.md#four-questions-three-tools)). Under `--judgments`, both checkers' comparisons and typing, the elaborator's queue, its solutions, its bound prover, its level constraints and the holes a declaration closes on, conversion's chain and the classing write their nodes; the elaborator's notes on solving (`curios-elab/src/convert.rs`, `curios-elab/src/context/metavariables.rs`, `curios-elab/src/context/solutions.rs`, `curios-elab/src/universes/solver.rs`) name a metavariable by its number and never the candidate it was offered, a free name by its `Debug` form, and a term, where they write one, as one string; none says which comparison it was taken in.
 
 ## How peers answer it
 
@@ -47,7 +46,7 @@ One invocation of this tree's compiler, scoped to a declaration, records the jud
 
 ## Stages
 
-3. **Each driver's own rules.** The elaborator's level solving writes its nodes, and the solver's notes become nodes. Check: a declaration refused for a level constraint reads as one refused tree, down its spine to a constraint of its least conflict.
+3. **Each driver's own rules.** The elaborator's notes become nodes, and `note!` leaves `curios-tracing`. Check: no `note!` site remains, and what each said is read on the node of the rule whose outcome it was.
 4. **The two checkers joined, and two builds diffed.** `curios profile` joins the questions both checkers asked by their text, and compares a second stream's trees of one declaration up to the first node at which they part. Check: a fixture whose question the two checkers answer apart names that question, and two trees of one declaration from builds apart by one rule name the first node it moved.
 
 ## Verification and retirement
