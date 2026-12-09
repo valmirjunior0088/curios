@@ -1,7 +1,19 @@
 mod tests
 
 pub use /sys/{let Int}
-pub use /sys/Int/{eql, add, sub, div, rem, ge, and, or, xor, shr, of_nat, to_nat}
+pub use /sys/Int/{div, rem, ge, and, or, xor, shr, of_nat, to_nat}
+
+--- A difference, defined on the two forms [`view`] names, with the integers' induction over differences of two widened naturals.
+pub mod sub
+pub use sub/{let sub}
+
+--- A sum, defined on the two forms, and its laws.
+pub mod add
+pub use add/{let add}
+
+--- Whether two integers are one, defined on the two forms.
+pub mod eql
+pub use eql/{let eql}
 
 -- Each law names the difference a hypothesis makes non-negative as a natural, with `to_nat`, and concludes from `Nat`'s own floor read through the widening — the order on `Int` is `Nat`'s, carried along the embedding.
 --- The laws of `a < b`, and its crossings with `a <= b`.
@@ -32,7 +44,7 @@ pub use abs/{let abs}
 pub mod sign
 pub use sign/{let sign}
 
---- A product, and the cancellation of a nonzero factor.
+--- A product, defined on the two forms, its laws, and the cancellation of a nonzero factor.
 ---
 --- Conversion decides a product as a polynomial in its factors and cancels nothing: without the premise that a factor is nonzero, `a * k = b * k` says nothing of `a` and `b`.
 pub mod mul

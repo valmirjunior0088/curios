@@ -1,0 +1,134 @@
+pub use /sys/Int/{sub}
+
+use /std/{Nat, Int, Eq}
+use /std/Bool/{Holds}
+
+-- `-` is defined on the two forms [`Int/view`] names, `of_nat(n)` and `-1 - of_nat(n)`: between two widened naturals it peels a successor from both, and each other pair of forms reduces to one of `Nat`'s operations. These six are its definition: both checkers take each as a step, and the build certifying them holds both to it.
+--- A widened natural less nought: `of_nat(a) - +0` is `of_nat(a)`.
+pub let nonneg_zero(a: Nat) -> Eq()(Int/of_nat(a) - +0, Int/of_nat(a)) =>
+    Eq/refl();
+
+--- Nought less a widened successor is negative: `+0 - of_nat(b + 1)` is `-1 - of_nat(b)`.
+pub let zero_succ(b: Nat) -> Eq()(+0 - Int/of_nat(b + 1), -1 - Int/of_nat(b)) =>
+    Eq/refl();
+
+--- One more on each side cancels: `of_nat(a + 1) - of_nat(b + 1)` is `of_nat(a) - of_nat(b)`.
+pub let succ(
+    a: Nat,
+    b: Nat,
+) -> Eq()(Int/of_nat(a + 1) - Int/of_nat(b + 1), Int/of_nat(a) - Int/of_nat(b)) =>
+    Eq/refl();
+
+--- A widened natural less a negative one: `of_nat(a) - (-1 - of_nat(b))` is `of_nat(a + (b + 1))`.
+pub let nonneg_neg(
+    a: Nat,
+    b: Nat,
+) -> Eq()(Int/of_nat(a) - (-1 - Int/of_nat(b)), Int/of_nat(a + (b + 1))) =>
+    Eq/refl();
+
+--- A negative less a widened natural: `(-1 - of_nat(a)) - of_nat(b)` is `-1 - of_nat(b + a)`.
+pub let neg_nonneg(
+    a: Nat,
+    b: Nat,
+) -> Eq()(-1 - Int/of_nat(a) - Int/of_nat(b), -1 - Int/of_nat(b + a)) =>
+    Eq/refl();
+
+--- Two negatives: `(-1 - of_nat(a)) - (-1 - of_nat(b))` is `of_nat(b) - of_nat(a)`.
+pub let neg_neg(
+    a: Nat,
+    b: Nat,
+) -> Eq()(-1 - Int/of_nat(a) - (-1 - Int/of_nat(b)), Int/of_nat(b) - Int/of_nat(a)) =>
+    Eq/refl();
+
+--- A common summand cancels from two widened naturals: `of_nat(a + k) - of_nat(b + k)` is `of_nat(a) - of_nat(b)`.
+pub let cancel(
+    a: Nat,
+    b: Nat,
+    k: Nat,
+) -> Eq()(Int/of_nat(a + k) - Int/of_nat(b + k), Int/of_nat(a) - Int/of_nat(b)) =>
+    match k | 0 => Eq/refl() | j + 1 => cancel(a, b, j) end;
+
+-- The integers' induction: `of_nat(n)` is `of_nat(n) - +0` and `-1 - of_nat(n)` is `+0 - of_nat(n + 1)`, each by the definition, so a law of every difference is a law of both forms. Through it each law of `Int` is one of `Nat` on the two naturals, since `+`, `-` and `*` act on them componentwise.
+--- A proposition of every integer, from its proof at every difference of two widened naturals.
+pub let by_nats(
+    @P: (Int) -> Prop,
+    at: (a: Nat, b: Nat) -> P(Int/of_nat(a) - Int/of_nat(b)),
+    x: Int,
+) -> P(x) =>
+    match Int/view(x) | nonneg(n) => at(n, 0) | neg(n) => at(0, n + 1) end;
+
+let of_nats_nonneg(
+    a: Nat,
+    b: Nat,
+    c: Nat,
+) -> Eq()(Int/of_nat(a) - Int/of_nat(b) - Int/of_nat(c), Int/of_nat(a) - Int/of_nat(b + c)) =>
+    match b
+    | 0 => Eq/cong((x: Nat) => Int/of_nat(a) - Int/of_nat(x), Eq/sym(Nat/add/zero_l(c)))
+    | bp + 1 =>
+        match a
+        | 0 =>
+            Eq/trans(
+                Eq/cong((x: Nat) => -1 - Int/of_nat(x), Nat/add/comm(c, bp)),
+                Eq/cong((x: Nat) => +0 - Int/of_nat(x), Eq/sym(Nat/add/succ_l(bp, c))))
+        | ap + 1 =>
+            Eq/trans(
+                of_nats_nonneg(ap, bp, c),
+                Eq/cong(
+                    (x: Nat) => Int/of_nat(ap + 1) - Int/of_nat(x),
+                    Eq/sym(Nat/add/succ_l(bp, c))))
+        end
+    end;
+
+let of_nats_neg(
+    a: Nat,
+    b: Nat,
+    c: Nat,
+) -> Eq()(
+    Int/of_nat(a) - Int/of_nat(b) - (-1 - Int/of_nat(c)),
+    Int/of_nat(a + (c + 1)) - Int/of_nat(b)) =>
+    match b
+    | 0 => Eq/refl()
+    | bp + 1 =>
+        match a
+        | 0 => Eq/cong((x: Nat) => Int/of_nat(x) - Int/of_nat(bp), Eq/sym(Nat/add/zero_l(c)))
+        | ap + 1 =>
+            Eq/trans(
+                of_nats_neg(ap, bp, c),
+                Eq/cong(
+                    (x: Nat) => Int/of_nat(x) - Int/of_nat(bp + 1),
+                    Eq/sym(Nat/add/succ_l(ap, c + 1))))
+        end
+    end;
+
+--- Two differences subtract componentwise: `(a - b) - (c - e)` is `(a + e) - (b + c)`, over widened naturals.
+pub let of_nats(
+    a: Nat,
+    b: Nat,
+    c: Nat,
+    e: Nat,
+) -> Eq()(
+    Int/of_nat(a) - Int/of_nat(b) - (Int/of_nat(c) - Int/of_nat(e)),
+    Int/of_nat(a + e) - Int/of_nat(b + c)) =>
+    match e
+    | 0 => of_nats_nonneg(a, b, c)
+    | ep + 1 =>
+        match c
+        | 0 => of_nats_neg(a, b, ep)
+        | cp + 1 => of_nats(a, b, cp, ep)
+        end
+    end;
+
+--- A difference of naturals no less than zero is their difference widened: `b <= a` gives `of_nat(a - b) = of_nat(a) - of_nat(b)`.
+pub let of_nat(
+    a: Nat,
+    b: Nat,
+    p: Holds(b <= a),
+) -> Eq()(Int/of_nat(a - b), Int/of_nat(a) - Int/of_nat(b)) =>
+    match b
+    | 0 => Eq/refl()
+    | bp + 1 =>
+        match a
+        | 0 => match p end
+        | ap + 1 => of_nat(ap, bp, p)
+        end
+    end;

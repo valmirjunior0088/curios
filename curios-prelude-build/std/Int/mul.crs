@@ -1,8 +1,295 @@
 pub use /sys/Int/{mul}
 
-use /std/{Int, Eq, prove}
+use /std/{Nat, Int, Eq, prove}
 use /std/ops/{Ord}
-use /std/Bool/{Holds}
+use /std/Bool/{True, Holds}
+
+-- `*` is defined on the two forms [`Int/view`] names, each pair a product of naturals and its sign: `-1 - of_nat(n)` stands for minus `n + 1`. These four are its definition: both checkers take each as a step, and the build certifying them holds both to it.
+--- Two widened naturals: `of_nat(a) * of_nat(b)` is `of_nat(a * b)`.
+pub let nonneg_nonneg(a: Nat, b: Nat) -> Eq()(Int/of_nat(a) * Int/of_nat(b), Int/of_nat(a * b)) =>
+    Eq/refl();
+
+--- A widened natural and a negative: `of_nat(a) * (-1 - of_nat(b))` is `+0 - of_nat(a * (b + 1))`.
+pub let nonneg_neg(
+    a: Nat,
+    b: Nat,
+) -> Eq()(Int/of_nat(a) * (-1 - Int/of_nat(b)), +0 - Int/of_nat(a * (b + 1))) =>
+    Eq/refl();
+
+--- A negative and a widened natural: `(-1 - of_nat(a)) * of_nat(b)` is `+0 - of_nat((a + 1) * b)`.
+pub let neg_nonneg(
+    a: Nat,
+    b: Nat,
+) -> Eq()((-1 - Int/of_nat(a)) * Int/of_nat(b), +0 - Int/of_nat((a + 1) * b)) =>
+    Eq/refl();
+
+--- Two negatives: `(-1 - of_nat(a)) * (-1 - of_nat(b))` is `of_nat((a + 1) * (b + 1))`.
+pub let neg_neg(
+    a: Nat,
+    b: Nat,
+) -> Eq()((-1 - Int/of_nat(a)) * (-1 - Int/of_nat(b)), Int/of_nat((a + 1) * (b + 1))) =>
+    Eq/refl();
+
+let of_nats_nonneg(
+    a: Nat,
+    b: Nat,
+    c: Nat,
+) -> Eq()((Int/of_nat(a) - Int/of_nat(b)) * Int/of_nat(c), Int/of_nat(a * c) - Int/of_nat(b * c)) =>
+    match b
+    | 0 => Eq/cong((x: Nat) => Int/of_nat(a * c) - Int/of_nat(x), Eq/sym(Nat/mul/zero_l(c)))
+    | bp + 1 =>
+        match a
+        | 0 =>
+            Eq/cong((x: Nat) => Int/of_nat(x) - Int/of_nat((bp + 1) * c), Eq/sym(Nat/mul/zero_l(c)))
+        | ap + 1 =>
+            let raised =
+                Eq/cong2(
+                    (s: Nat, t: Nat) => Int/of_nat(s) - Int/of_nat(t),
+                    Nat/mul/succ_l(ap, c),
+                    Nat/mul/succ_l(bp, c));
+            Eq/trans(
+                of_nats_nonneg(ap, bp, c),
+                Eq/sym(Eq/trans(raised, Int/sub/cancel(ap * c, bp * c, c))))
+        end
+    end;
+
+let of_nats_neg(
+    a: Nat,
+    b: Nat,
+    c: Nat,
+) -> Eq()(
+    (Int/of_nat(a) - Int/of_nat(b)) * (-1 - Int/of_nat(c)),
+    Int/of_nat(b * (c + 1)) - Int/of_nat(a * (c + 1))) =>
+    match b
+    | 0 =>
+        Eq/cong((x: Nat) => Int/of_nat(x) - Int/of_nat(a * (c + 1)), Eq/sym(Nat/mul/zero_l(c + 1)))
+    | bp + 1 =>
+        match a
+        | 0 =>
+            Eq/cong(
+                (x: Nat) => Int/of_nat((bp + 1) * (c + 1)) - Int/of_nat(x),
+                Eq/sym(Nat/mul/zero_l(c + 1)))
+        | ap + 1 =>
+            let raised =
+                Eq/cong2(
+                    (s: Nat, t: Nat) => Int/of_nat(s) - Int/of_nat(t),
+                    Nat/mul/succ_l(bp, c + 1),
+                    Nat/mul/succ_l(ap, c + 1));
+            Eq/trans(
+                of_nats_neg(ap, bp, c),
+                Eq/sym(Eq/trans(raised, Int/sub/cancel(bp * (c + 1), ap * (c + 1), c + 1))))
+        end
+    end;
+
+--- Two differences multiply as binomials: `(a - b) * (c - e)` is `(a * c + b * e) - (a * e + b * c)`, over widened naturals.
+pub let of_nats(
+    a: Nat,
+    b: Nat,
+    c: Nat,
+    e: Nat,
+) -> Eq()(
+    (Int/of_nat(a) - Int/of_nat(b)) * (Int/of_nat(c) - Int/of_nat(e)),
+    Int/of_nat(a * c + b * e) - Int/of_nat(a * e + b * c)) =>
+    match e
+    | 0 =>
+        Eq/trans(
+            of_nats_nonneg(a, b, c),
+            Eq/cong((x: Nat) => Int/of_nat(a * c) - Int/of_nat(x), Eq/sym(Nat/add/zero_l(b * c))))
+    | ep + 1 =>
+        match c
+        | 0 =>
+            Eq/trans(
+                of_nats_neg(a, b, ep),
+                Eq/cong(
+                    (x: Nat) => Int/of_nat(x) - Int/of_nat(a * (ep + 1)),
+                    Eq/sym(Nat/add/zero_l(b * (ep + 1)))))
+        | cp + 1 =>
+            let gathered =
+                Eq/cong2(
+                    (s: Nat, t: Nat) => Int/of_nat(s) - Int/of_nat(t),
+                    Nat/add/interchange(a * cp, a, b * ep, b),
+                    Nat/add/interchange(a * ep, a, b * cp, b));
+            Eq/trans(
+                of_nats(a, b, cp, ep),
+                Eq/sym(Eq/trans(gathered, Int/sub/cancel(a * cp + b * ep, a * ep + b * cp, a + b))))
+        end
+    end;
+
+--- Commutativity: `x * y` is `y * x`.
+pub let comm(x: Int, y: Int) -> Eq()(x * y, y * x) =>
+    Int/sub/by_nats(
+        @(x: Int) => Eq()(x * y, y * x),
+        (a: Nat, b: Nat) =>
+            Int/sub/by_nats(
+                @(y: Int) =>
+                    Eq()((Int/of_nat(a) - Int/of_nat(b)) * y, y * (Int/of_nat(a) - Int/of_nat(b))),
+                (c: Nat, e: Nat) =>
+                    let swapped =
+                        Eq/cong2(
+                            (s: Nat, t: Nat) => Int/of_nat(s) - Int/of_nat(t),
+                            Eq/cong2(
+                                (s: Nat, t: Nat) => s + t,
+                                Nat/mul/comm(a, c),
+                                Nat/mul/comm(b, e)),
+                            Eq/trans(
+                                Nat/add/comm(a * e, b * c),
+                                Eq/cong2(
+                                    (s: Nat, t: Nat) => s + t,
+                                    Nat/mul/comm(b, c),
+                                    Nat/mul/comm(a, e))));
+                    Eq/trans(of_nats(a, b, c, e), Eq/trans(swapped, Eq/sym(of_nats(c, e, a, b)))),
+                y),
+        x);
+
+-- Each component of a product of three binomials, gathered into the order the other bracketing writes.
+let assoc_part(
+    a: Nat,
+    b: Nat,
+    c: Nat,
+    e: Nat,
+    f: Nat,
+    g: Nat,
+) -> Eq()((a * c + b * e) * f + (a * e + b * c) * g, a * (c * f + e * g) + b * (c * g + e * f)) =>
+    let plus = (s: Nat, t: Nat) => s + t;
+    Eq/trans(
+        Eq/cong2(plus, Nat/mul/distrib_r(a * c, b * e, f), Nat/mul/distrib_r(a * e, b * c, g)),
+        Eq/trans(
+            Eq/cong2(
+                plus,
+                Eq/cong2(plus, Nat/mul/assoc(a, c, f), Nat/mul/assoc(b, e, f)),
+                Eq/cong2(plus, Nat/mul/assoc(a, e, g), Nat/mul/assoc(b, c, g))),
+            Eq/trans(
+                Nat/add/interchange(a * (c * f), b * (e * f), a * (e * g), b * (c * g)),
+                Eq/cong2(
+                    plus,
+                    Eq/sym(Nat/mul/distrib_l(a, c * f, e * g)),
+                    Eq/trans(
+                        Nat/add/comm(b * (e * f), b * (c * g)),
+                        Eq/sym(Nat/mul/distrib_l(b, c * g, e * f)))))));
+
+--- Associativity: `(x * y) * z` is `x * (y * z)`.
+pub let assoc(x: Int, y: Int, z: Int) -> Eq()(x * y * z, x * (y * z)) =>
+    Int/sub/by_nats(
+        @(x: Int) => Eq()(x * y * z, x * (y * z)),
+        (a: Nat, b: Nat) =>
+            Int/sub/by_nats(
+                @(y: Int) =>
+                    Eq()(
+                        (Int/of_nat(a) - Int/of_nat(b)) * y * z,
+                        (Int/of_nat(a) - Int/of_nat(b)) * (y * z)),
+                (c: Nat, e: Nat) =>
+                    Int/sub/by_nats(
+                        @(z: Int) =>
+                            Eq()(
+                                (Int/of_nat(a) - Int/of_nat(b)) * (Int/of_nat(c) - Int/of_nat(e))
+                                    * z,
+                                (Int/of_nat(a) - Int/of_nat(b))
+                                    * ((Int/of_nat(c) - Int/of_nat(e)) * z)),
+                        (f: Nat, g: Nat) =>
+                            let left =
+                                Eq/trans(
+                                    Eq/cong(
+                                        (t: Int) => t * (Int/of_nat(f) - Int/of_nat(g)),
+                                        of_nats(a, b, c, e)),
+                                    of_nats(a * c + b * e, a * e + b * c, f, g));
+                            let right =
+                                Eq/trans(
+                                    Eq/cong(
+                                        (t: Int) => (Int/of_nat(a) - Int/of_nat(b)) * t,
+                                        of_nats(c, e, f, g)),
+                                    of_nats(a, b, c * f + e * g, c * g + e * f));
+                            let gathered =
+                                Eq/cong2(
+                                    (s: Nat, t: Nat) => Int/of_nat(s) - Int/of_nat(t),
+                                    assoc_part(a, b, c, e, f, g),
+                                    assoc_part(a, b, c, e, g, f));
+                            Eq/trans(left, Eq/trans(gathered, Eq/sym(right))),
+                        z),
+                y),
+        x);
+
+-- Each component of a binomial times a sum of two, gathered into the sum of the two products.
+let distrib_part(
+    a: Nat,
+    b: Nat,
+    c: Nat,
+    e: Nat,
+    f: Nat,
+    g: Nat,
+) -> Eq()(a * (c + f) + b * (e + g), a * c + b * e + (a * f + b * g)) =>
+    Eq/trans(
+        Eq/cong2((s: Nat, t: Nat) => s + t, Nat/mul/distrib_l(a, c, f), Nat/mul/distrib_l(b, e, g)),
+        Nat/add/interchange(a * c, a * f, b * e, b * g));
+
+--- Distributivity over a sum on the right: `x * (y + z)` is `x * y + x * z`.
+pub let distrib_l(x: Int, y: Int, z: Int) -> Eq()(x * (y + z), x * y + x * z) =>
+    Int/sub/by_nats(
+        @(x: Int) => Eq()(x * (y + z), x * y + x * z),
+        (a: Nat, b: Nat) =>
+            Int/sub/by_nats(
+                @(y: Int) =>
+                    Eq()(
+                        (Int/of_nat(a) - Int/of_nat(b)) * (y + z),
+                        (Int/of_nat(a) - Int/of_nat(b)) * y + (Int/of_nat(a) - Int/of_nat(b)) * z),
+                (c: Nat, e: Nat) =>
+                    Int/sub/by_nats(
+                        @(z: Int) =>
+                            Eq()(
+                                (Int/of_nat(a) - Int/of_nat(b))
+                                    * (Int/of_nat(c) - Int/of_nat(e) + z),
+                                (Int/of_nat(a) - Int/of_nat(b)) * (Int/of_nat(c) - Int/of_nat(e))
+                                    + (Int/of_nat(a) - Int/of_nat(b)) * z),
+                        (f: Nat, g: Nat) =>
+                            let left =
+                                Eq/trans(
+                                    Eq/cong(
+                                        (t: Int) => (Int/of_nat(a) - Int/of_nat(b)) * t,
+                                        Int/add/of_nats(c, e, f, g)),
+                                    of_nats(a, b, c + f, e + g));
+                            let right =
+                                Eq/trans(
+                                    Eq/cong2(
+                                        (s: Int, t: Int) => s + t,
+                                        of_nats(a, b, c, e),
+                                        of_nats(a, b, f, g)),
+                                    Int/add/of_nats(
+                                        a * c + b * e,
+                                        a * e + b * c,
+                                        a * f + b * g,
+                                        a * g + b * f));
+                            let gathered =
+                                Eq/cong2(
+                                    (s: Nat, t: Nat) => Int/of_nat(s) - Int/of_nat(t),
+                                    distrib_part(a, b, c, e, f, g),
+                                    distrib_part(a, b, e, c, g, f));
+                            Eq/trans(left, Eq/trans(gathered, Eq/sym(right))),
+                        z),
+                y),
+        x);
+
+--- One is the unit: `x * +1` is `x`.
+pub let one(x: Int) -> Eq()(x * +1, x) =>
+    Int/sub/by_nats(
+        @(x: Int) => Eq()(x * +1, x),
+        (a: Nat, b: Nat) =>
+            Eq/trans(
+                of_nats(a, b, 1, 0),
+                Eq/cong2(
+                    (s: Nat, t: Nat) => Int/of_nat(s) - Int/of_nat(t),
+                    Nat/mul/one(a),
+                    Eq/trans(Nat/add/zero_l(b * 1), Nat/mul/one(b)))),
+        x);
+
+--- A product of two integers no less than zero is no less than zero.
+pub let nonneg(x: Int, y: Int, p: Holds(+0 <= x), q: Holds(+0 <= y)) -> Holds(+0 <= x * y) =>
+    match Int/view(x)
+    | neg(_) => match p end
+    | nonneg(_) =>
+        match Int/view(y)
+        | neg(_) => match q end
+        | nonneg(_) => True/qed()
+        end
+    end;
 
 -- A factor above zero cancels: the order of two products by it is the order of what it multiplies, which the elaborator proves from the facts in scope, once in each direction.
 let cancel_positive(

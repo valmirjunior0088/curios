@@ -3,6 +3,101 @@ pub use /sys/Int/{le}
 use /std/{Nat, Int, Eq}
 use /std/Bool/{True, Holds}
 
+-- `le` is defined on the two forms [`Int/view`] names: widened naturals compare as naturals, every negative is below every widened natural, and two negatives compare as their naturals the other way. These four are its definition: both checkers take each as a step, and the build certifying them holds both to it.
+--- Two widened naturals: `le(of_nat(a), of_nat(b))` is `a <= b`.
+pub let nonneg_nonneg(a: Nat, b: Nat) -> Eq()(le(Int/of_nat(a), Int/of_nat(b)), a <= b) =>
+    Eq/refl();
+
+--- A widened natural is above a negative: `le(of_nat(a), -1 - of_nat(b))` is `false`.
+pub let nonneg_neg(a: Nat, b: Nat) -> Eq()(le(Int/of_nat(a), -1 - Int/of_nat(b)), false) =>
+    Eq/refl();
+
+--- A negative is below a widened natural: `le(-1 - of_nat(a), of_nat(b))` is `true`.
+pub let neg_nonneg(a: Nat, b: Nat) -> Eq()(le(-1 - Int/of_nat(a), Int/of_nat(b)), true) =>
+    Eq/refl();
+
+--- Two negatives: `le(-1 - of_nat(a), -1 - of_nat(b))` is `b <= a`.
+pub let neg_neg(a: Nat, b: Nat) -> Eq()(le(-1 - Int/of_nat(a), -1 - Int/of_nat(b)), b <= a) =>
+    Eq/refl();
+
+let of_nats_zero(a: Nat, b: Nat) -> Eq()(le(+0, Int/of_nat(a) - Int/of_nat(b)), b <= a) =>
+    match b
+    | 0 => Eq/refl()
+    | bp + 1 =>
+        match a | 0 => Eq/refl() | ap + 1 => of_nats_zero(ap, bp) end
+    end;
+
+let of_nats_nonneg(
+    a: Nat,
+    c: Nat,
+    e: Nat,
+) -> Eq()(le(Int/of_nat(a), Int/of_nat(c) - Int/of_nat(e)), a + e <= c) =>
+    match e
+    | 0 => Eq/refl()
+    | ep + 1 =>
+        match c | 0 => Eq/refl() | cp + 1 => of_nats_nonneg(a, cp, ep) end
+    end;
+
+let of_nats_neg(
+    bp: Nat,
+    c: Nat,
+    e: Nat,
+) -> Eq()(le(-1 - Int/of_nat(bp), Int/of_nat(c) - Int/of_nat(e)), e <= c + (bp + 1)) =>
+    match e
+    | 0 => Eq/refl()
+    | ep + 1 =>
+        match c
+        | 0 => Eq/cong((x: Nat) => ep <= x, Eq/sym(Nat/add/zero_l(bp)))
+        | cp + 1 =>
+            Eq/trans(
+                of_nats_neg(bp, cp, ep),
+                Eq/cong((x: Nat) => ep <= x, Eq/sym(Nat/add/succ_l(cp, bp))))
+        end
+    end;
+
+--- Two differences compare as naturals with each subtrahend moved across: `le(a - b, c - e)` is `a + e <= c + b`, over widened naturals.
+pub let of_nats(
+    a: Nat,
+    b: Nat,
+    c: Nat,
+    e: Nat,
+) -> Eq()(le(Int/of_nat(a) - Int/of_nat(b), Int/of_nat(c) - Int/of_nat(e)), a + e <= c + b) =>
+    match b
+    | 0 => of_nats_nonneg(a, c, e)
+    | bp + 1 =>
+        match a
+        | 0 =>
+            Eq/trans(
+                of_nats_neg(bp, c, e),
+                Eq/cong((x: Nat) => x <= c + (bp + 1), Eq/sym(Nat/add/zero_l(e))))
+        | ap + 1 =>
+            Eq/trans(
+                of_nats(ap, bp, c, e),
+                Eq/cong((x: Nat) => x <= c + (bp + 1), Eq/sym(Nat/add/succ_l(ap, e))))
+        end
+    end;
+
+--- A bound is its difference no less than zero: `le(x, y)` is `le(+0, y - x)`.
+pub let sub_nonneg(x: Int, y: Int) -> Eq()(le(x, y), le(+0, y - x)) =>
+    Int/sub/by_nats(
+        @(x: Int) => Eq()(le(x, y), le(+0, y - x)),
+        (a: Nat, b: Nat) =>
+            Int/sub/by_nats(
+                @(y: Int) =>
+                    Eq()(
+                        le(Int/of_nat(a) - Int/of_nat(b), y),
+                        le(+0, y - (Int/of_nat(a) - Int/of_nat(b)))),
+                (c: Nat, e: Nat) =>
+                    let moved =
+                        Eq/trans(
+                            Eq/cong((t: Int) => le(+0, t), Int/sub/of_nats(c, e, a, b)),
+                            Eq/trans(
+                                of_nats_zero(c + b, e + a),
+                                Eq/cong((t: Nat) => t <= c + b, Nat/add/comm(e, a))));
+                    Eq/trans(of_nats(a, b, c, e), Eq/sym(moved)),
+                y),
+        x);
+
 -- The floors the order laws stand on, stated over abstract naturals, where the comparison decides them by comparing preimages; a law instantiates one at the naturals its hypotheses name, and the instance reduces to the comparison the law concludes.
 let floor(x: Nat, y: Nat) -> Holds(le(+0, Int/of_nat(x) + Int/of_nat(y))) =>
     True/qed();

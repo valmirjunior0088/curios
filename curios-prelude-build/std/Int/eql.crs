@@ -1,0 +1,23 @@
+pub use /sys/Int/{eql}
+
+use /std/{Nat, Int, Eq}
+
+-- `eql` is defined on the two forms [`Int/view`] names: two of one form compare as their naturals, and two of different forms are apart. These four are its definition: both checkers take each as a step, and the build certifying them holds both to it.
+--- Two widened naturals: `eql(of_nat(a), of_nat(b))` is `Nat/eql(a, b)`.
+pub let nonneg_nonneg(a: Nat, b: Nat) -> Eq()(eql(Int/of_nat(a), Int/of_nat(b)), Nat/eql(a, b)) =>
+    Eq/refl();
+
+--- A widened natural is no negative: `eql(of_nat(a), -1 - of_nat(b))` is `false`.
+pub let nonneg_neg(a: Nat, b: Nat) -> Eq()(eql(Int/of_nat(a), -1 - Int/of_nat(b)), false) =>
+    Eq/refl();
+
+--- A negative is no widened natural: `eql(-1 - of_nat(a), of_nat(b))` is `false`.
+pub let neg_nonneg(a: Nat, b: Nat) -> Eq()(eql(-1 - Int/of_nat(a), Int/of_nat(b)), false) =>
+    Eq/refl();
+
+--- Two negatives: `eql(-1 - of_nat(a), -1 - of_nat(b))` is `Nat/eql(a, b)`.
+pub let neg_neg(
+    a: Nat,
+    b: Nat,
+) -> Eq()(eql(-1 - Int/of_nat(a), -1 - Int/of_nat(b)), Nat/eql(a, b)) =>
+    Eq/refl();

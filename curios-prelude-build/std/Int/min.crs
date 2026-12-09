@@ -1,7 +1,60 @@
 pub use /sys/Int/{min}
 
-use /std/{Nat, Int, Eq}
-use /std/Bool/{Holds}
+use /std/{Nat, Int, Eq, prove}
+use /std/Bool/{True, Holds}
+
+-- `min` is defined on the two forms [`Int/view`] names: of two widened naturals the lesser natural, of two negatives the one of the greater natural, and of a widened natural and a negative the negative. Both checkers take the two mixed equations as steps, held to them by the build; the two of one form they do not, so those are proved by cases.
+--- Two widened naturals: `min(of_nat(a), of_nat(b))` is `of_nat(Nat/min(a, b))`.
+pub let nonneg_nonneg(
+    a: Nat,
+    b: Nat,
+) -> Eq()(min(Int/of_nat(a), Int/of_nat(b)), Int/of_nat(Nat/min(a, b))) =>
+    match a <= b
+    | true =>
+        let p: Holds(a <= b) = True/qed();
+        Eq/trans(
+            of_le(Int/of_nat(a), Int/of_nat(b), p),
+            Eq/cong(Int/of_nat, Eq/sym(Nat/min/of_le(a, b, p))))
+    | false =>
+        let p: Holds(b <= a) = prove();
+        Eq/trans(
+            of_ge(Int/of_nat(a), Int/of_nat(b), p),
+            Eq/cong(Int/of_nat, Eq/sym(Nat/min/of_ge(a, b, p))))
+    end;
+
+--- A widened natural and a negative: `min(of_nat(a), -1 - of_nat(b))` is `-1 - of_nat(b)`.
+pub let nonneg_neg(
+    a: Nat,
+    b: Nat,
+) -> Eq()(min(Int/of_nat(a), -1 - Int/of_nat(b)), -1 - Int/of_nat(b)) =>
+    Eq/refl();
+
+--- A negative and a widened natural: `min(-1 - of_nat(a), of_nat(b))` is `-1 - of_nat(a)`.
+pub let neg_nonneg(
+    a: Nat,
+    b: Nat,
+) -> Eq()(min(-1 - Int/of_nat(a), Int/of_nat(b)), -1 - Int/of_nat(a)) =>
+    Eq/refl();
+
+--- Two negatives: `min(-1 - of_nat(a), -1 - of_nat(b))` is `-1 - of_nat(Nat/max(a, b))`.
+pub let neg_neg(
+    a: Nat,
+    b: Nat,
+) -> Eq()(min(-1 - Int/of_nat(a), -1 - Int/of_nat(b)), -1 - Int/of_nat(Nat/max(a, b))) =>
+    match a <= b
+    | true =>
+        let p: Holds(a <= b) = True/qed();
+        let q: Holds(-1 - Int/of_nat(b) <= -1 - Int/of_nat(a)) = prove();
+        Eq/trans(
+            of_ge(-1 - Int/of_nat(a), -1 - Int/of_nat(b), q),
+            Eq/cong((x: Nat) => -1 - Int/of_nat(x), Eq/sym(Nat/max/of_le(a, b, p))))
+    | false =>
+        let p: Holds(b <= a) = prove();
+        let q: Holds(-1 - Int/of_nat(a) <= -1 - Int/of_nat(b)) = prove();
+        Eq/trans(
+            of_le(-1 - Int/of_nat(a), -1 - Int/of_nat(b), q),
+            Eq/cong((x: Nat) => -1 - Int/of_nat(x), Eq/sym(Nat/max/of_ge(a, b, p))))
+    end;
 
 -- An operand beside itself raised by a natural, where the comparison decides which is the lesser by comparing preimages; a law instantiates one at the natural its hypothesis makes of a difference, and the instance reduces to the equation the law concludes.
 let raised(a: Int, n: Nat) -> Eq()(min(a, a + Int/of_nat(n)), a) =>
