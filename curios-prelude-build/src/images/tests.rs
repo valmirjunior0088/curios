@@ -292,34 +292,12 @@ fn an_image_other_than_the_one_its_marker_names_is_not_reused() {
 }
 
 #[test]
-fn made_images_are_compared_with_the_entry_of_their_key_alone() {
-    let root = Temporary::new("prelude-images", "compared");
-    let (images, out) = filled(&root);
-
-    assert_eq!(images.compare("state", &out), Ok(true));
-    assert_eq!(images.compare("another", &out), Ok(false));
-}
-
-#[test]
-fn an_image_made_otherwise_than_the_entry_of_its_key_holds_is_refused() {
-    let root = Temporary::new("prelude-images", "refused");
-    let (images, out) = filled(&root);
-    written(&root, "out/std.rkyv", "otherwise");
-
-    assert!(images.compare("state", &out).is_err());
-}
-
-#[test]
-fn images_made_while_a_source_moved_are_neither_compared_nor_filed() {
+fn images_made_while_a_source_moved_are_not_filed() {
     let root = Temporary::new("prelude-images", "moved");
     let (images, out) = filled(&root);
     written(&root, "out/std.rkyv", "otherwise");
 
-    assert!(images.settle("state", "state", &out, &[], true).is_err());
-    assert_eq!(
-        images.settle("state", "moved", &out, &[], true),
-        Ok(Settled::Moved)
-    );
+    assert_eq!(images.settle("state", "moved", &out, &[]), Settled::Moved);
     let taken = taken(&root);
     images.reuse("state", &taken);
     assert_eq!(fs::read(taken.join("std.rkyv")).unwrap(), b"std");

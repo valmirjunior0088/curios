@@ -183,7 +183,7 @@ fn files(crate_root: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// Whether `file`, under the crate at `crate_root`, is one no build the script links compiles: a crate's `README.md`, which none includes, and a Rust file at a test's place — `tests.rs`, a name ending `_tests.rs`, `test_support.rs`, or one under a `tests` or `test_support` directory — which `.claude/rules/rust.md`'s layout gives no production module and which reaches a build only through `#[cfg(test)]` or `test-support`, on nowhere the script's graph reaches. A `.crs` file under a `tests` directory is `/std`'s, a source its lowering reads, and stays. What holds the place to its premise is `every_rust_file_at_a_tests_place_is_reached_only_through_a_test_gate`, and an image a key gone stale would keep is refused by `compiler caches prelude`'s `compare`, which the handoff runs.
+/// Whether `file`, under the crate at `crate_root`, is one no build the script links compiles: a crate's `README.md`, which none includes, and a Rust file at a test's place — `tests.rs`, a name ending `_tests.rs`, `test_support.rs`, or one under a `tests` or `test_support` directory — which `.claude/rules/rust.md`'s layout gives no production module and which reaches a build only through `#[cfg(test)]` or `test-support`, on nowhere the script's graph reaches. A `.crs` file under a `tests` directory is `/std`'s, a source its lowering reads, and stays. What holds the place to its premise is `every_rust_file_at_a_tests_place_is_reached_only_through_a_test_gate`.
 fn compiled_by_no_link(crate_root: &Path, file: &Path) -> bool {
     file.ends_with("README.md")
         || (file.extension().is_some_and(|extension| extension == "rs")
@@ -222,11 +222,9 @@ pub struct Images {
 /// What a run that made its images did with them ([`Images::settle`]).
 #[derive(Debug, PartialEq, Eq)]
 pub enum Settled {
-    /// Compared with the kept images of their state, and the same.
-    Same,
     /// Filed as their state's images.
     Filed,
-    /// Neither compared nor filed: a source the build links changed while it ran.
+    /// Not filed: a source the build links changed while it ran.
     Moved,
 }
 
@@ -282,24 +280,14 @@ impl Images {
         Some(marker.reads)
     }
 
-    /// What a run does with the images it made in `out` of the state `key` names, `again` being the key read once the work was done and `reads` the files the lowering read: nothing, where `again` names another state, since a source read after the work began may be in the images or not; else, asked to `compare`, the kept images held to the ones made where they are this state's, and a refusal where an image differs; and otherwise the ones made filed. A difference is laid to the key or the build only where the sources held still, so an edit made while the build ran is never read as either.
-    pub fn settle(
-        &self,
-        key: &str,
-        again: &str,
-        out: &Path,
-        reads: &[PathBuf],
-        compare: bool,
-    ) -> Result<Settled, String> {
+    /// What a run does with the images it made in `out` of the state `key` names, `again` being the key read once the work was done and `reads` the files the lowering read: nothing, where `again` names another state, since a source read after the work began may be in the images or not, and otherwise the ones made filed.
+    pub fn settle(&self, key: &str, again: &str, out: &Path, reads: &[PathBuf]) -> Settled {
         if again != key {
-            return Ok(Settled::Moved);
-        }
-        if compare && self.compare(key, out)? {
-            return Ok(Settled::Same);
+            return Settled::Moved;
         }
         self.fill(key, out, reads);
 
-        Ok(Settled::Filed)
+        Settled::Filed
     }
 
     /// File every file of `out` as `key`'s images, with `reads`, the files the lowering read, named under `std/`: the marker is removed first and written last.
@@ -326,28 +314,6 @@ impl Images {
         }
         fs::write(&marker, text)
             .unwrap_or_else(|error| panic!("write {}: {error}", marker.display()));
-    }
-
-    /// Whether `out` holds the images these hold for `key`, by the digests its marker names: `false` where it names another key or none, and a refusal where an image differs. A run asked to compare, which makes its images again, answers so of the run that filed them, since the same sources made both.
-    fn compare(&self, key: &str, out: &Path) -> Result<bool, String> {
-        let Some(marker) = self.marker().filter(|marker| marker.key == key) else {
-            return Ok(false);
-        };
-        for (name, held) in &marker.images {
-            let path = out.join(name);
-            let made = digest(
-                &fs::read(&path).unwrap_or_else(|error| panic!("read {}: {error}", path.display())),
-            );
-            if made != *held {
-                return Err(format!(
-                    "{} differs from the image {} holds of the same sources: the prelude's key leaves out an input its build reads, or its build is not deterministic",
-                    path.display(),
-                    self.directory.display()
-                ));
-            }
-        }
-
-        Ok(true)
     }
 
     /// The marker the images were filed under, or `None` where there is none or it says what no fill writes.

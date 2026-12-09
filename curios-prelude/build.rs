@@ -14,41 +14,12 @@ use {
     },
 };
 
-/// What a run is asked to do with the images the checkout keeps, `reuse` or `compare`, which the step holding them asks of two cargo modes; unset, a run takes the kept images where they are its state's and makes them where they are not.
-///
-/// One variable with two answers, so no run is asked both. Declared to Cargo, so a step that sets it runs this script whatever ran before it; a unit that never sets it is never run again for it.
-const ASKED: &str = "CURIOS_PRELUDE_IMAGES";
-
 /// The flags Cargo hands the compiler beside a profile's, as it shows them to a build script: part of how the script was built, which the images' key holds.
 const FLAGS: &str = "CARGO_ENCODED_RUSTFLAGS";
-
-/// What a run is asked to do with the images the checkout keeps: what [`ASKED`] says.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Asked {
-    /// Unset: the kept images where they are this state's, made and filed where they are not.
-    Either,
-    /// `reuse`: the kept images, and a refusal where making them is the run's only way to have them.
-    Reuse,
-    /// `compare`: the images made again, and a refusal where the kept images are others for this state.
-    Compare,
-}
-
-impl Asked {
-    /// What [`ASKED`] says, refusing a word it does not take.
-    fn read() -> Self {
-        match env::var(ASKED).as_deref() {
-            Err(_) => Self::Either,
-            Ok("reuse") => Self::Reuse,
-            Ok("compare") => Self::Compare,
-            Ok(other) => panic!("{ASKED} is `{other}`, where it is `reuse`, `compare` or unset"),
-        }
-    }
-}
 
 fn main() {
     // `curios-prelude-build`, the work, is a build-dependency, so an edit of it runs this script again as an edit of any crate it links does.
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-env-changed={ASKED}");
     println!("cargo:rerun-if-env-changed={FLAGS}");
 
     // The restorer includes each root's image and pack by the names the build files them under, and names each root by its word, every one read off what the prelude's build answers, by the root's place in the fold, so the restorer spells none of them.
@@ -78,38 +49,21 @@ fn main() {
     let built = Built::here(&rustc, &flags);
     let state = key(workspace, &prelude, &built);
 
-    // Every configuration takes the kept images where they are its state's and it built this script as the run that made them did, whatever else its profile says, since the same sources built alike make the same bytes; a run asked to compare makes them again, which is how the step holding them catches a key that leaves out an input its build reads.
-    let asked = Asked::read();
-    let reads = match (asked != Asked::Compare)
-        .then(|| kept.reuse(&state, &out))
-        .flatten()
-    {
+    // Every configuration takes the kept images where they are its state's and it built this script as the run that made them did, whatever else its profile says, since the same sources built alike make the same bytes.
+    let reads = match kept.reuse(&state, &out) {
         Some(reads) => {
             println!("the prelude's images reused from {}", images.display());
             reads
         }
         None => {
-            if asked == Asked::Reuse {
-                panic!(
-                    "{ASKED} is `reuse` and {} holds no images of this state of the sources: this cargo mode would make them again rather than reuse what another filed",
-                    images.display()
-                );
-            }
             let reads = made(&out);
             let again = key(workspace, &prelude, &built);
-            match kept
-                .settle(&state, &again, &out, &reads, asked == Asked::Compare)
-                .unwrap_or_else(|difference| panic!("{difference}"))
-            {
-                Settled::Same => println!(
-                    "the prelude's images made again, the same as {} holds",
-                    images.display()
-                ),
+            match kept.settle(&state, &again, &out, &reads) {
                 Settled::Filed => {
                     println!("the prelude's images filed in {}", images.display())
                 }
                 Settled::Moved => println!(
-                    "cargo:warning=a source the prelude's build links changed while it ran, so its images are neither compared nor filed"
+                    "cargo:warning=a source the prelude's build links changed while it ran, so its images are not filed"
                 ),
             }
             reads
