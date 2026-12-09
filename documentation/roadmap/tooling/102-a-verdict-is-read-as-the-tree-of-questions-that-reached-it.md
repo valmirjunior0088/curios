@@ -6,8 +6,7 @@
 
 ## What is wrong today
 
-- **The links are numbers only the workspace's own code follows.** Under `--judgments`, both checkers' comparisons and typing, the elaborator's queue, its solutions, its bound prover, its level constraints and the holes a declaration closes on, conversion's chain and the classing write their nodes. A judgment taken up after the one it continues names it by number, `posed_by` and `refused_by`, of which Perfetto's UI draws nothing and SQL follows only by a recursive query; `curios-profile`'s fold hangs a posed judgment beneath its poser and follows `refused_by` down a refusal's spine (`curios-profile/src/fold.rs`), for the tests alone. Nothing holds that one declaration recorded twice holds one tree, which a diff of two dumps rests on.
-- **The tests decode a stream through the fold.** The bench sums what it records through a sink of its own (`xbench/src/aggregate.rs`), so the fold's decoding and its aggregation (`curios-profile/src/fold.rs`) are read by the recorder's, the compiler's instrumented and the judgment tests alone.
+- **The links are numbers only the workspace's own code follows.** Under `--judgments`, both checkers' comparisons and typing, the elaborator's queue, its solutions, its bound prover, its level constraints and the holes a declaration closes on, conversion's chain and the classing write their nodes. A judgment taken up after the one it continues names it by number, `posed_by` and `refused_by`, of which Perfetto's UI draws nothing and SQL follows only by a recursive query; the judgment tests follow them by helpers of their own over the test decoder's flat slices (`curios/tests/profile.rs`). Nothing holds that one declaration recorded twice holds one tree, which a diff of two dumps rests on.
 
 ## How peers answer it
 
@@ -50,7 +49,6 @@ One invocation of this tree's compiler, scoped to a declaration, records the jud
 
 ## Stages
 
-7. **The fold leaves.** `curios-profile`'s test support decodes a stream flat — each thread's slices and instants with their fields, the slice each was begun inside and its counter readings — and captures what is recorded in its own process; the fold, the judgment trees and `spine` are deleted. The recorder's round trip, the compiler's instrumented tests and the judgment tests read the decoder or the capture. Check: no production code decodes a stream, and each suite holds what it held.
 8. **The links are flows.** Posing, `refused_by` and the waiting resumption are written as Perfetto flows in place of their number fields. Check: a refused hole's flow leads to its bound's entailment, read by the decoder and by `trace_processor`'s flow table, and one declaration recorded twice holds one tree.
 
 ## Verification and retirement
