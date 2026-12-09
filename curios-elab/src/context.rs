@@ -93,10 +93,10 @@ use {
     curios_analysis::Erased,
     curios_common::SyntaxRegistry,
     curios_core::{
-        Bound, Build, Declarations, DefinitionKind, Extent, Free, Global, Imports, Item,
-        MetavarSpine, Nominal, Obtains, Subterm, Term, Universes, WrittenBinder,
+        Bound, Build, Declarations, DefinitionKind, Extent, Free, Global, Item, MetavarSpine,
+        Nominal, Obtains, Subterm, Term, Universes, WrittenBinder,
     },
-    curios_surface::{Lowered, Mints},
+    curios_surface::{Imports, Lowered, Mints},
     std::{
         collections::{BTreeSet, HashMap},
         mem,

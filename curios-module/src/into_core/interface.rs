@@ -4,7 +4,7 @@ use {
     },
     crate::Error,
     curios_common::{Mount, Persistent, Qualifier, RootKind, nearest},
-    curios_surface::{GroupItem, Name, UseGroup},
+    curios_surface::{GroupItem, ModuleExport, Name, UseGroup, WritablePath},
     curios_tracing::profile,
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -236,14 +236,14 @@ impl Audiences {
     }
 
     /// Each module this unit exports at a path other than its own, with who may write that path, in path order: what a report reaches the module's members through ([`spell()`](super::spell())), as the audit sees them through it ([`AudienceScope::seen`]).
-    pub(super) fn module_exports(&self) -> Vec<curios_core::ModuleExport> {
+    pub(super) fn module_exports(&self) -> Vec<ModuleExport> {
         let mut exports = self
             .relayed_modules
             .iter()
             .flat_map(|(module, relays)| {
-                relays.iter().map(|relay| curios_core::ModuleExport {
+                relays.iter().map(|relay| ModuleExport {
                     module: *module,
-                    at: curios_core::WritablePath {
+                    at: WritablePath {
                         path: relay.site,
                         audience: relay.exposure.clone(),
                     },

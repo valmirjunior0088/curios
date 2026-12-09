@@ -132,14 +132,9 @@ pub use machine::{
 mod names;
 pub use names::{
     ArchivedArgumentSite, ArchivedAtom, ArchivedCalleeId, ArchivedFree, ArchivedGlobal,
-    ArchivedImport, ArchivedImports, ArchivedImportsEntry, ArchivedInScope, ArchivedLineName,
-    ArchivedLineNamed, ArchivedLineRole, ArchivedMention, ArchivedMint, ArgumentSite, Atom,
-    CalleeId, Faithful, Free, Global, Import, Imported, Imports, ImportsEntry, InScope, LineName,
-    LineNamed, LineRole, Mention, Mint, ModuleExport, Paths, Spellings, UnitPaths, WritablePath,
+    ArchivedMention, ArchivedMint, ArgumentSite, Atom, CalleeId, Faithful, Free, Global, Mention,
+    Mint,
 };
-
-mod lint;
-pub use lint::{ArchivedLint, ArchivedLintKind, Lint, LintKind};
 
 mod unread;
 pub use unread::{

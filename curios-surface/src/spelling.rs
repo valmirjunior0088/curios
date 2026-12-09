@@ -4,7 +4,7 @@ use {
     crate::{
         CoreEntry, CoreFile, CoreHead, CoreItem, CoreNominals, CoreText, CoreValue, Decoration,
         DecoratorField, FlatMatch, Frame, LetSignature, Lowered, Node, Printable, Rendered, Shown,
-        ShownOptions, TopForeign, TopLet, TopTest, WordAt, bracketed, core_written,
+        ShownOptions, Spellings, TopForeign, TopLet, TopTest, WordAt, bracketed, core_written,
         decoration_fields, family_declared, from_core, level_spelled, nested, print_core_entry,
         print_core_item, print_core_term, print_shown, print_shown_entry, print_shown_item,
         print_term, reader_level, record_declared, spellings_reaching, text_value, tree,
@@ -15,9 +15,9 @@ use {
     curios_core::{
         Arity, Atom, Bound, Build, Cursor, Definition, DefinitionKind, Definitions, Entry, Free,
         Func, Global, HeadKey, InductArm, Instance, Intrinsic, Item, Label, Level, Lexicon, Marks,
-        Members, Mention, Nat, Nominal, Notation, Program, Scope, Shaped, Sharing, Spellings,
-        StructDecl, Subterm, Symbols, Term, UniverseContext, UniverseError, WitnessKey,
-        inconsistent_sort, suffixes_of,
+        Members, Mention, Nat, Nominal, Notation, Program, Scope, Shaped, Sharing, StructDecl,
+        Subterm, Symbols, Term, UniverseContext, UniverseError, WitnessKey, inconsistent_sort,
+        suffixes_of,
     },
     curios_num::{Binary, Floating, Integer, Natural, Rounding},
     curios_print::{Printer, run_printer, run_printer_within},

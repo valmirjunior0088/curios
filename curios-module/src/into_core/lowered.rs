@@ -17,7 +17,7 @@ use {
     },
     crate::PreparedText,
     curios_common::{Blob, Digest, Filed, Ordered, Persistent, Qualifier, Sorted, SourceName},
-    curios_surface::Lowered,
+    curios_surface::{Lint, Lowered},
     curios_tracing::profile,
     std::{
         cell::RefCell,
@@ -420,7 +420,7 @@ pub struct BaselineHalf {
     pub uses: Table<Vec<Consulted>>,
     /// Every `unused-import` lint each module body's `use` declarations were found to leave, by the body: what a body a later lowering passes unwalked contributes. A body that leaves none holds none.
     #[archived_with(curios_common::InSharedKeyOrder)]
-    pub lints: Table<Vec<curios_core::Lint>>,
+    pub lints: Table<Vec<Lint>>,
     /// Every name each witness's key read, by the witness: what its name can move with.
     #[archived_with(curios_common::InSharedKeyOrder)]
     pub keyed: Sorted<curios_core::Global, Rc<Vec<curios_core::Global>>>,

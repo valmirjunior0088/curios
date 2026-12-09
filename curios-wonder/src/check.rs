@@ -8,9 +8,9 @@ mod tests;
 use {
     crate::{Asked, Diagnosed, Severity, Telling, answer},
     curios_common::{Kind, Qualifier, Report},
-    curios_core::{Lint, LintKind},
     curios_module::Overlay,
     curios_package::Selection,
+    curios_surface::{Lint, LintKind},
     std::collections::BTreeSet,
 };
 

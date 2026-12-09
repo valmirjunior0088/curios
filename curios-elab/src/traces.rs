@@ -18,9 +18,10 @@ use {
     curios_analysis::Undescended,
     curios_common::{Blob, Digest, Facet, InKeyOrder, Persistent, Records, Sorted, candidate_name},
     curios_core::{
-        Applications, Extent, Free, Global, Lint, Obtains, Order, ParameterField, Sharing, Subterm,
-        Term, Totality, Trace, Traverse, Var, Variance, Visit, WitnessKey, WrittenBinder,
+        Applications, Extent, Free, Global, Obtains, Order, ParameterField, Sharing, Subterm, Term,
+        Totality, Trace, Traverse, Var, Variance, Visit, WitnessKey, WrittenBinder,
     },
+    curios_surface::Lint,
     curios_tracing::profile,
     std::{
         cell::OnceCell,

@@ -1,6 +1,6 @@
 //! The lints elaboration decides as it files a declaration's record: `unused-binder` and `unused-let` once it has credited them — a binder only a proof the elaborator writes reads is used wherever that proof is written, `_` among them, and a credit names the declaration whose binder was read and no other — and `unused-case`, a match of one arm whose body reads nothing its case states.
 
-use {super::test_support::*, crate::*, curios_common::About, curios_core::LintKind};
+use {super::test_support::*, crate::*, curios_common::About, curios_surface::LintKind};
 
 /// The bound of `/` in the result type is discharged from `ok`, which nothing names: the proof is written while the type elaborates, under the type's own binder.
 #[test]

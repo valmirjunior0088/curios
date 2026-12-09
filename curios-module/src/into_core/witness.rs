@@ -12,7 +12,7 @@ use {
     super::{FlatItem, FlatLet},
     crate::PreparedText,
     curios_common::{Plicity, Qualifier},
-    curios_surface::{KeyedAs, Keying, Lowered, Minted},
+    curios_surface::{Imports, KeyedAs, Keying, Lowered, Minted},
     std::{
         cell::RefCell,
         collections::{BTreeMap, HashSet},
@@ -171,7 +171,7 @@ fn module_of(witness: &FlatLet) -> Qualifier {
 pub struct Named<'a> {
     pub items: &'a mut [FlatItem],
     pub minted: &'a mut Minted,
-    pub imports: &'a mut curios_core::Imports,
+    pub imports: &'a mut Imports,
 }
 
 /// Give each witness `names` holds the name it takes there ([`witness_names`]), in each table that holds the name it holds.

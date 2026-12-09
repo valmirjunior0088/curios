@@ -3,7 +3,8 @@
 use {
     crate::{LoneArm, SiteClass},
     curios_common::Said,
-    curios_core::{Extent, Lint, LintKind, Unread, WrittenBinder},
+    curios_core::{Extent, Unread, WrittenBinder},
+    curios_surface::{Lint, LintKind},
     std::collections::BTreeSet,
 };
 

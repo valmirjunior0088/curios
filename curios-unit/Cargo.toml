@@ -21,3 +21,5 @@ curios-cert = { workspace = true }
 curios-elab = { workspace = true }
 curios-erase = { workspace = true }
 curios-module = { workspace = true }
+# The tables a unit stores beside its certification: what its imports bring, where its declarations lie, its lints.
+curios-surface = { workspace = true }

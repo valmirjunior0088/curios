@@ -79,8 +79,9 @@ use {
     },
     curios_document::Documentation,
     curios_surface::{
-        Apply, Argument, Entrypoint, GroupItem, KeyedAs, Keying, Label, Lowered, Minted, Module,
-        Name, Subterm, Term, TopItem, UseGroup, spell,
+        Apply, Argument, Entrypoint, GroupItem, Import, Imports, KeyedAs, Keying, Label, LineNamed,
+        LineRole, Lint, LintKind, Lowered, Minted, Module, ModuleExport, Name, Paths, Spellings,
+        Subterm, Term, TopItem, UnitPaths, UseGroup, WritablePath, spell,
     },
     curios_tracing::profile,
     std::{
@@ -152,14 +153,14 @@ fn writable_paths(
     table: &Table<ModuleInfo>,
     public: &Table<PublicInterface>,
     audiences: &Audiences,
-) -> curios_core::Paths {
+) -> Paths {
     profile!("writable_paths");
-    let mut paths: BTreeMap<curios_core::Global, Vec<curios_core::WritablePath>> = BTreeMap::new();
+    let mut paths: BTreeMap<curios_core::Global, Vec<WritablePath>> = BTreeMap::new();
     let mut record = |target: &Qualifier, path: Qualifier, audience: Vec<Qualifier>| {
         paths
             .entry(curios_core::Global::Authored(*target))
             .or_default()
-            .push(curios_core::WritablePath { path, audience });
+            .push(WritablePath { path, audience });
     };
 
     for (module, info) in table.iter() {
@@ -177,7 +178,7 @@ fn writable_paths(
         }
     }
 
-    let mut sorted = curios_core::Paths::new();
+    let mut sorted = Paths::new();
     for (global, mut written) in paths {
         in_reading_order(&global, &mut written);
         sorted.insert(global, Rc::new(written));
@@ -188,11 +189,11 @@ fn writable_paths(
 
 /// `earlier`, the paths of a unit whose audiences were revised into `audiences`, with the paths of each of `names` read again of `table` and `audiences`: what a unit lowered over that one holds, where its revision read again the audience and the exports of `names` alone ([`Audiences::revised`]). A path is a binding of a module or an export of one, so a module whose table and export view stand gives every name the paths it gave.
 fn revised_paths(
-    earlier: &curios_core::Paths,
+    earlier: &Paths,
     names: &BTreeSet<Qualifier>,
     table: &Table<ModuleInfo>,
     audiences: &Audiences,
-) -> curios_core::Paths {
+) -> Paths {
     let mut paths = earlier.clone();
     for name in names {
         let global = curios_core::Global::Authored(*name);
@@ -202,7 +203,7 @@ fn revised_paths(
             .get(&module)
             .is_some_and(|info| info.get_binding(name.last()).is_some())
         {
-            written.push(curios_core::WritablePath {
+            written.push(WritablePath {
                 path: *name,
                 audience: audiences.binding(name),
             });
@@ -210,7 +211,7 @@ fn revised_paths(
         for (exporter, label) in audiences.exported_at(name) {
             let path = exporter.with(&label);
             if path != *name {
-                written.push(curios_core::WritablePath {
+                written.push(WritablePath {
                     path,
                     audience: audiences.module(&exporter),
                 });
@@ -239,7 +240,7 @@ struct PathsCell {
     audiences: Audiences,
     /// What these paths revise: `None` for paths made whole, and once they are made.
     earlier: RefCell<Option<Revising>>,
-    made: OnceCell<Rc<curios_core::Paths>>,
+    made: OnceCell<Rc<Paths>>,
 }
 
 /// What a unit's paths revise: the cell of the unit it was lowered over, and the names whose paths are read again.
@@ -291,7 +292,7 @@ impl PathsCell {
     }
 
     /// The paths, made now where nothing asked before.
-    fn paths(&self) -> Rc<curios_core::Paths> {
+    fn paths(&self) -> Rc<Paths> {
         let made = self.made.get_or_init(|| {
             let earlier = self.earlier.borrow_mut().take();
             Rc::new(match earlier {
@@ -391,7 +392,7 @@ impl LexiconCell {
 }
 
 /// `written`, the paths of `global`, put in the order a reader takes them: its own path, then each path it is exported at, by path. A module's bindings are walked in a hash's order, which differs from one compilation to the next, and a reader takes the first of two spellings equally short.
-fn in_reading_order(global: &curios_core::Global, written: &mut [curios_core::WritablePath]) {
+fn in_reading_order(global: &curios_core::Global, written: &mut [WritablePath]) {
     written.sort_by(|left, right| {
         let exported = |path: &Qualifier| curios_core::Global::Authored(*path) != *global;
 
@@ -634,12 +635,12 @@ pub struct PreparedText {
     ///
     /// **Stored apart from the unit**, each body's imports and each module's offer a blob ([`PreparedText::imports_recorded`]): they are read by the unit's own reports and its documentation, and by nothing compiled after it.
     #[archived_skip]
-    imports: Recorded<curios_core::Imports>,
+    imports: Recorded<Imports>,
     /// The mounts this unit may name: the ones it declared a dependency on, or every open one in scope where it declared none, and its own. What its references were guarded by, and what drops a path it may not write from the table a report spells by.
     visible: Vec<Mount>,
     /// Every lint resolution alone decides — an import nothing resolved through, a declaration nothing reaches — worded here: what the unit's lints are gathered from where the unit is made, beside the binder lints elaboration decides from the sites each declaration's mints hold ([`curios_surface::Mints::unread`]). Held by a unit lowered in this process alone: a unit stores the lints gathered of it, and a lowering over it reads its baseline half's.
     #[archived_skip]
-    lints: Vec<curios_core::Lint>,
+    lints: Vec<Lint>,
     /// The prefix of every mount some reference of this unit was *written* under — see `Context::note_written`.
     reached: BTreeSet<Qualifier>,
     /// Every item the parser could not read, in reading order — see [`BrokenItem`]. Empty for any unit that compiles.
@@ -703,7 +704,7 @@ pub struct Exposure {
 impl PreparedText {
     /// See the field.
     /// See the field.
-    pub fn lints(&self) -> &[curios_core::Lint] {
+    pub fn lints(&self) -> &[Lint] {
         &self.lints
     }
 
@@ -824,8 +825,7 @@ impl PreparedText {
             .lines(&module.without_last())
             .iter()
             .find(|line| {
-                line.role == curios_core::LineRole::Declares
-                    && line.names == curios_core::LineNamed::Module(*module)
+                line.role == LineRole::Declares && line.names == LineNamed::Module(*module)
             })
             .map(|line| line.at)
     }
@@ -854,7 +854,7 @@ impl PreparedText {
                 true => self.anchors().written(&name).map(|(_, label)| label.start),
                 false => lines
                     .iter()
-                    .filter(|line| line.names == curios_core::LineNamed::Declaration(name))
+                    .filter(|line| line.names == LineNamed::Declaration(name))
                     .filter_map(|line| line.at.resolved(&anchors))
                     .map(|span| span.start)
                     .min(),
@@ -873,11 +873,9 @@ impl PreparedText {
         });
         let mut children = lines
             .iter()
-            .filter(|line| line.role == curios_core::LineRole::Declares)
+            .filter(|line| line.role == LineRole::Declares)
             .filter_map(|line| match line.names {
-                curios_core::LineNamed::Module(child)
-                    if info.get_child(child.last()) == Some(true) =>
-                {
+                LineNamed::Module(child) if info.get_child(child.last()) == Some(true) => {
                     Some((line.at.resolved(&anchors).map(|span| span.start), child))
                 }
                 _ => None,
@@ -1119,7 +1117,7 @@ impl PreparedText {
     }
 
     /// This unit's import scopes as it holds them, stored apart from what the unit is for its successors.
-    pub fn imports_recorded(&self) -> &Recorded<curios_core::Imports> {
+    pub fn imports_recorded(&self) -> &Recorded<Imports> {
         &self.imports
     }
 
@@ -1177,7 +1175,7 @@ impl PreparedText {
     }
 
     /// What each `use` brought into scope, where, and under which spelling — the table `curios-elab`'s goal suggestions draw imported candidates from and spell them by.
-    pub fn imports(&self) -> &curios_core::Imports {
+    pub fn imports(&self) -> &Imports {
         self.imports
             .get()
             .unwrap_or_else(|error| panic!("a unit's import scopes failed to restore: {error}"))
@@ -1198,7 +1196,7 @@ impl PreparedText {
         self.importers.get_or_init(|| {
             let mut importers = Persistent::new();
             for import in self.imports().entries() {
-                if let curios_core::Import::Module { module, .. } = import {
+                if let Import::Module { module, .. } = import {
                     let count = importers.get(module).copied().unwrap_or_default();
                     importers.insert(*module, count + 1);
                 }
@@ -1254,7 +1252,7 @@ impl PreparedText {
     }
 
     /// Every absolute path this unit gives a global, with who may write it — see [`writable_paths`]. Made once for the unit: every report of every compilation it is in scope of reads the one table.
-    fn paths(&self) -> Rc<curios_core::Paths> {
+    fn paths(&self) -> Rc<Paths> {
         self.paths_cell().paths()
     }
 
@@ -1283,7 +1281,7 @@ impl PreparedText {
     /// How this unit's names can be written, where — what every report spells a name by: its imports, and the absolute paths each unit of its scope gives a global, `predecessors` being the units it was lowered against.
     ///
     /// **A unit's paths are made where a report first asks, once for the unit, and stored by none.** They are a function of the direct interface and export view the unit already stores, and a report is their one reader: a compilation that reports nothing makes none, and one that reports makes only the ones no report before it asked for.
-    pub fn spellings(&self, predecessors: &[&PreparedText]) -> curios_core::Spellings {
+    pub fn spellings(&self, predecessors: &[&PreparedText]) -> Spellings {
         spellings_over(
             self.imports(),
             (self.paths(), Rc::new(self.audiences().module_exports())),
@@ -1848,12 +1846,12 @@ fn process_items(
 
 /// The public bindings of each module some entry of `entries` imports: each label with what it resolves to, by label. A module's interface answers a public binding's target whoever asks (`visible_binding`), so the list is the module's and nothing of the scope that imported it.
 fn module_members<'e>(
-    entries: impl Iterator<Item = &'e curios_core::Import>,
+    entries: impl Iterator<Item = &'e Import>,
     public: &Scoped<'_, PublicInterface>,
 ) -> BTreeMap<Qualifier, Vec<(String, curios_core::Global)>> {
     let mut members = BTreeMap::new();
     for import in entries {
-        let curios_core::Import::Module { module, .. } = import else {
+        let Import::Module { module, .. } = import else {
             continue;
         };
         if members.contains_key(module) {
@@ -2109,8 +2107,8 @@ struct Shared {
     minted: RefCell<Minted>,
     // One ordinal counter per declaring module. A `satisfy` declaration is anonymous, so its identity is minted rather than written — and it is scoped to the module that declares it, because an ordinal alone would mean something only in the compilation that handed it out.
     witnesses: RefCell<BTreeMap<Qualifier, u32>>,
-    // Every binding a `use` brought into some lexical scope of this unit, with the path the reader wrote it under, and per definition the ones in scope where it was written — see `curios_core::Imports`. Core keeps the canonical name, and only this stage knows the spelling that resolves at the use site, which is what a goal report's candidate must be pasteable under.
-    imports: RefCell<curios_core::Imports>,
+    // Every binding a `use` brought into some lexical scope of this unit, with the path the reader wrote it under, and per definition the ones in scope where it was written — see `curios_surface::Imports`. Core keeps the canonical name, and only this stage knows the spelling that resolves at the use site, which is what a goal report's candidate must be pasteable under.
+    imports: RefCell<Imports>,
     // Every `use` selector and glob of the unit, in the order resolution met them.
     sites: RefCell<Vec<UseSite>>,
     // The prefix of every mount some reference of this unit was written under — what decides whether a declared dependency is used. Recorded by the path as written, never by what it resolved into, so an absolute path and an import count alike and a re-export reaches the unit offering it.
@@ -2555,12 +2553,12 @@ fn into_core_unit_within(
                 let earlier = baseline.unit().imports();
                 let mut importers = baseline.unit().importers().clone();
                 let mut asked = changed.clone();
-                let modules = |imports: &[curios_core::Import]| {
+                let modules = |imports: &[Import]| {
                     imports
                         .iter()
                         .filter_map(|import| match import {
-                            curios_core::Import::Module { module, .. } => Some(*module),
-                            curios_core::Import::Binding { .. } => None,
+                            Import::Module { module, .. } => Some(*module),
+                            Import::Binding { .. } => None,
                         })
                         .collect::<Vec<_>>()
                 };
@@ -2584,7 +2582,7 @@ fn into_core_unit_within(
                         }
                         _ => {
                             let offered = module_members(
-                                [curios_core::Import::Module {
+                                [Import::Module {
                                     module,
                                     label: String::new(),
                                 }]
@@ -3168,7 +3166,7 @@ pub struct LoweredEntry {
     /// How the entry's names can be written, where — see [`EntryNames`].
     pub names: EntryNames,
     /// See [`PreparedText::lints`].
-    pub lints: Vec<curios_core::Lint>,
+    pub lints: Vec<Lint>,
     /// See [`PreparedText::broken`].
     pub broken: Vec<BrokenItem>,
     /// See [`PreparedText::reached`].
@@ -3179,7 +3177,7 @@ pub struct LoweredEntry {
 
 /// How the entry's names can be written, where: what its `use` lines brought into scope, and what the paths a report spells a name by are made from — the entry's direct interface and export view with the audiences its lowering decided, the prefixes it claims and the ones it may name. An entry's lowering hands back no unit, so these are what a unit would have kept of them.
 pub struct EntryNames {
-    imports: curios_core::Imports,
+    imports: Imports,
     table: Table<ModuleInfo>,
     public: Table<PublicInterface>,
     audiences: OnceCell<Audiences>,
@@ -3194,12 +3192,12 @@ impl EntryNames {
     }
 
     /// See [`PreparedText::imports`].
-    pub fn imports(&self) -> &curios_core::Imports {
+    pub fn imports(&self) -> &Imports {
         &self.imports
     }
 
     /// See [`PreparedText::spellings`].
-    pub fn spellings(&self, predecessors: &[&PreparedText]) -> curios_core::Spellings {
+    pub fn spellings(&self, predecessors: &[&PreparedText]) -> Spellings {
         let audiences = self
             .audiences
             .get_or_init(|| Audiences::of(&self.table, &self.public));
@@ -3219,12 +3217,12 @@ impl EntryNames {
 
 /// `imports` as a lowering recorded them, beside the paths each unit in scope gives a global and the modules it exports — `predecessors`' and then `(paths, modules)`, the asking unit's own — with the prefixes in scope that unit may not name, `own` being the ones it claims and `visible` the ones it may name: what [`PreparedText::spellings`] and [`EntryNames::spellings`] answer.
 fn spellings_over(
-    imports: &curios_core::Imports,
-    (paths, modules): (Rc<curios_core::Paths>, Rc<Vec<curios_core::ModuleExport>>),
+    imports: &Imports,
+    (paths, modules): (Rc<Paths>, Rc<Vec<ModuleExport>>),
     own: &[Mount],
     visible: &[Mount],
     predecessors: &[&PreparedText],
-) -> curios_core::Spellings {
+) -> Spellings {
     let mounted = predecessors
         .iter()
         .flat_map(|earlier| earlier.mounts.iter())
@@ -3237,19 +3235,19 @@ fn spellings_over(
         .collect();
     let units = predecessors
         .iter()
-        .map(|earlier| curios_core::UnitPaths {
+        .map(|earlier| UnitPaths {
             paths: earlier.paths(),
             modules: Rc::new(earlier.audiences().module_exports()),
             own: false,
         })
-        .chain([curios_core::UnitPaths {
+        .chain([UnitPaths {
             paths,
             modules,
             own: true,
         }])
         .collect();
 
-    curios_core::Spellings {
+    Spellings {
         imports: imports.clone(),
         units,
         closed,
@@ -3257,7 +3255,7 @@ fn spellings_over(
 }
 
 /// The `unused-import` lints: every site no reference resolved through, a re-export excepted, the selectors of one `use` declaration in one lint.
-fn unused_imports(sites: Vec<UseSite>, anchoring: &Anchoring) -> Vec<curios_core::Lint> {
+fn unused_imports(sites: Vec<UseSite>, anchoring: &Anchoring) -> Vec<Lint> {
     // One declaration's unused selectors are one finding, said once and underlined at the first: a lint for each would repeat the line beneath every one.
     let mut declared: Vec<(UseSite, Vec<String>)> = Vec::new();
     for site in sites
@@ -3290,13 +3288,7 @@ fn unused_imports(sites: Vec<UseSite>, anchoring: &Anchoring) -> Vec<curios_core
                 .zip(site.span.as_ref())
                 .and_then(|(line, span)| anchoring.line(site.body, line, span));
             match names.as_slice() {
-                [name] => curios_core::Lint::unused(
-                    curios_core::LintKind::UnusedImport,
-                    at,
-                    "import",
-                    name,
-                    "delete it",
-                ),
+                [name] => Lint::unused(LintKind::UnusedImport, at, "import", name, "delete it"),
                 [rest @ .., last] => {
                     let listed = rest
                         .iter()
@@ -3306,8 +3298,8 @@ fn unused_imports(sites: Vec<UseSite>, anchoring: &Anchoring) -> Vec<curios_core
                     let mut said = Said::line("unused imports");
                     said.stating(format_args!("{listed} and `{last}` are never used"));
                     said.stating("delete them");
-                    curios_core::Lint {
-                        kind: curios_core::LintKind::UnusedImport,
+                    Lint {
+                        kind: LintKind::UnusedImport,
                         said,
                         at,
                     }

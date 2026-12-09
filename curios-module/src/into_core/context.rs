@@ -7,7 +7,8 @@ use {
     curios_common::{Entropy, Mount, Qualifier, Span, SyntaxRegistry, nearest},
     curios_core::Shaped,
     curios_surface::{
-        Hiding, HoleKey, Label, Lowered, LoweredSort, Minted, Mints, Name, SortKey, SortPlace,
+        Hiding, HoleKey, Import, InScope, Label, LineName, LineNamed, LineRole, Lint, Lowered,
+        LoweredSort, Minted, Mints, Name, SortKey, SortPlace,
     },
     std::{
         cell::{Cell, RefCell},
@@ -661,7 +662,7 @@ pub struct Declaring {
     // Where every contextual word that opened a member of the declaration being lowered stands. The declaration's, as its written binders are.
     words: RefCell<Vec<curios_core::Extent>>,
     // The lints the lowering of the declaration being lowered decided, its last fact being the text as written. The declaration's, as its unread sites are.
-    lints: RefCell<Vec<curios_core::Lint>>,
+    lints: RefCell<Vec<Lint>>,
 }
 
 impl Declaring {
@@ -783,9 +784,9 @@ pub struct Context<'a> {
     // What the unit's lowering writes and mints from, shared with every nested context — see `Shared`.
     shared: &'a Shared,
     // The scope is this body's alone: `use` binds from its position to the end of the body it is written in, and a nested body starts empty, so `in_scope` is per context, and an item records how much of it stands before it.
-    in_scope: Vec<curios_core::Import>,
+    in_scope: Vec<Import>,
     // What this body's `use` and `mod` lines name, where they write it, in the order they are written: the body's alone, as its scope is.
-    lines: Vec<curios_core::LineName>,
+    lines: Vec<LineName>,
     // Per lexical scope, the site each imported label came through — a reference resolving through a label marks its site used. Declarations enter `bindings` and `qualifiers` without a site, so nothing marks for them.
     current_site: Option<usize>,
     binding_sites: HashMap<String, usize>,
@@ -889,7 +890,7 @@ impl<'a> Context<'a> {
     }
 
     /// Record `lint`, which the lowering decided of the declaration being lowered ([`Mints::lints`]).
-    pub fn lint(&self, lint: curios_core::Lint) {
+    pub fn lint(&self, lint: Lint) {
         self.shared.declaring.lints.borrow_mut().push(lint);
     }
 
@@ -1559,7 +1560,7 @@ impl<'a> Context<'a> {
 
     // Record that the binding `target` is in scope of this body under `spelling`, from here on, as it was written: which of two spellings of one binding a reader is shown is decided where one is spelled (`spell`).
     fn record_import(&mut self, target: &Qualifier, spelling: String) {
-        self.record(curios_core::Import::Binding {
+        self.record(Import::Binding {
             global: curios_core::Global::Authored(*target),
             spelling,
         });
@@ -1567,13 +1568,13 @@ impl<'a> Context<'a> {
 
     // Record that the module imported under `label` is in scope of this body, from here on: its public bindings are, each spelled through the label — `Eq/cong` for `use /std/{Eq}` — and which they are is the module's interface to say, read where the unit is assembled (`module_members`), never here. Its direct bindings are listed for what a goal may be offered; a member further down is spelled through the same label, from the paths the units give it (`spell`), so nothing is recorded of it here.
     fn record_module_import(&mut self, module: &Qualifier, label: &str) {
-        self.record(curios_core::Import::Module {
+        self.record(Import::Module {
             module: *module,
             label: label.to_string(),
         });
     }
 
-    fn record(&mut self, import: curios_core::Import) {
+    fn record(&mut self, import: Import) {
         self.in_scope.push(import);
     }
 
@@ -1595,7 +1596,7 @@ impl<'a> Context<'a> {
     // Keyed by `Global` rather than by `Qualifier`, because a `satisfy` is anonymous: its identity is a `Global::Witness` and there is no name to hand over. Every other declaration wraps its own qualifier at the call site.
     pub fn record_import_scope(&self, owner: Option<&curios_core::Global>) {
         let mut imports = self.shared.imports.borrow_mut();
-        let in_scope = curios_core::InScope {
+        let in_scope = InScope {
             body: self.prefix,
             count: u32::try_from(self.in_scope.len())
                 .expect("a body's imports are counted in a u32"),
@@ -1643,9 +1644,9 @@ impl<'a> Context<'a> {
         self.note_line(
             name,
             &reached,
-            &[curios_core::LineNamed::Declaration(
-                curios_core::Global::Authored(target),
-            )],
+            &[LineNamed::Declaration(curios_core::Global::Authored(
+                target,
+            ))],
             from,
         );
 
@@ -1674,9 +1675,9 @@ impl<'a> Context<'a> {
             Ok((reached, resolved))
         })();
         let (reached, resolved) = result.map_err(|e| attach(e, name))?;
-        let declaration = resolved.binding.map(|binding| {
-            curios_core::LineNamed::Declaration(curios_core::Global::Authored(binding))
-        });
+        let declaration = resolved
+            .binding
+            .map(|binding| LineNamed::Declaration(curios_core::Global::Authored(binding)));
         let module = resolved.module.map(|module| self.line_named(module));
         let selected = declaration.into_iter().chain(module).collect::<Vec<_>>();
         self.note_line(name, &reached, &selected, from);
@@ -1723,21 +1724,21 @@ impl<'a> Context<'a> {
     }
 
     // What a line names where it names the module `module`: the family or the concept whose namespace it is, or the module.
-    fn line_named(&self, module: Qualifier) -> curios_core::LineNamed {
+    fn line_named(&self, module: Qualifier) -> LineNamed {
         match self.reached_kind(module) {
             Reached::Namespace(namespace) => {
-                curios_core::LineNamed::Declaration(curios_core::Global::Authored(namespace))
+                LineNamed::Declaration(curios_core::Global::Authored(namespace))
             }
-            Reached::Module(module) => curios_core::LineNamed::Module(module),
+            Reached::Module(module) => LineNamed::Module(module),
         }
     }
 
-    // Record what the `use` line being resolved writes of the path `name`, `reached` being the module each segment before the last reaches: each such segment, and the last naming each of `selected`, where the line writes it, the last stating the body's imports the line made from `from` on ([`curios_core::LineRole::Brings`]). A glob selects nothing: its path names the module it brings the members of, and its last segment states them.
+    // Record what the `use` line being resolved writes of the path `name`, `reached` being the module each segment before the last reaches: each such segment, and the last naming each of `selected`, where the line writes it, the last stating the body's imports the line made from `from` on ([`curios_surface::LineRole::Brings`]). A glob selects nothing: its path names the module it brings the members of, and its last segment states them.
     fn note_line(
         &mut self,
         name: &Name,
         reached: &[Qualifier],
-        selected: &[curios_core::LineNamed],
+        selected: &[LineNamed],
         from: usize,
     ) {
         let line = self
@@ -1748,7 +1749,7 @@ impl<'a> Context<'a> {
         };
         let count =
             |imports: usize| u32::try_from(imports).expect("a body's imports are counted in a u32");
-        let brings = curios_core::LineRole::Brings {
+        let brings = LineRole::Brings {
             from: count(from),
             to: count(self.in_scope.len()),
         };
@@ -1756,13 +1757,7 @@ impl<'a> Context<'a> {
         let mut written = spans
             .iter()
             .zip(reached)
-            .map(|(span, module)| {
-                (
-                    span.clone(),
-                    self.line_named(*module),
-                    curios_core::LineRole::Reaches,
-                )
-            })
+            .map(|(span, module)| (span.clone(), self.line_named(*module), LineRole::Reaches))
             .collect::<Vec<_>>();
         match spans.get(reached.len()) {
             Some(last) => {
@@ -1778,7 +1773,7 @@ impl<'a> Context<'a> {
             if let Some(at) =
                 span.and_then(|span| self.shared.anchoring.line(self.prefix, &line, &span))
             {
-                self.lines.push(curios_core::LineName { at, names, role });
+                self.lines.push(LineName { at, names, role });
             }
         }
     }
@@ -1792,10 +1787,10 @@ impl<'a> Context<'a> {
         else {
             return;
         };
-        self.lines.push(curios_core::LineName {
+        self.lines.push(LineName {
             at,
-            names: curios_core::LineNamed::Module(module),
-            role: curios_core::LineRole::Declares,
+            names: LineNamed::Module(module),
+            role: LineRole::Declares,
         });
     }
 

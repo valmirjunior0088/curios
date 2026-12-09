@@ -4,10 +4,11 @@ use {
     crate::rerun,
     curios_archive::Bytes,
     curios_common::{Blob, Digest, Facet, Member, Recorded},
-    curios_core::{Anchors, Definitions, Global, HeldReads, Imports, ItemRun, Read, ReadTable},
+    curios_core::{Anchors, Definitions, Global, HeldReads, ItemRun, Read, ReadTable},
     curios_elab::{HeldTrace, TraceTable, Traces},
     curios_erase::{AskedItems, AskedTable, HeldAsked},
     curios_module::PreparedText,
+    curios_surface::Imports,
     std::{borrow::Cow, collections::BTreeSet, rc::Rc},
 };
 

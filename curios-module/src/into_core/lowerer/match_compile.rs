@@ -4,8 +4,8 @@ use {
     curios_common::{Said, Span},
     curios_core::Build,
     curios_surface::{
-        Alternative, Arm, Elements, FieldLabel, Guard, HeadlessArm, HeadlessMatch, Lowered,
-        LoweredElements, LoweredGuard, LoweredNumLit, LoweredPattern, LoweredSlot, Match,
+        Alternative, Arm, Elements, FieldLabel, Guard, HeadlessArm, HeadlessMatch, Lint, LintKind,
+        Lowered, LoweredElements, LoweredGuard, LoweredNumLit, LoweredPattern, LoweredSlot, Match,
         MatchPattern, MatchPatternField, Matrix, MatrixArm, Row, Slot, StructMatchPattern, Subterm,
         Term, WrittenAt, WrittenPlace,
     },
@@ -110,7 +110,7 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
     }
 
     /// The `renaming-binder` lint of a match whose head is written as a name and whose final arm binds the default its arms leave ([`default_binder`]), or whose one arm binds the whole value ([`lone_binder`]): the arm's name is the head's again, so it reads under a second name what the first already names. Decided here, where the text as written is the last fact it needs.
-    fn renaming(&self, written: &Term, arms: &[MatrixArm]) -> Option<curios_core::Lint> {
+    fn renaming(&self, written: &Term, arms: &[MatrixArm]) -> Option<Lint> {
         let Subterm::Name(head) = written.as_subterm() else {
             return None;
         };
@@ -134,8 +134,8 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
             }
         };
 
-        Some(curios_core::Lint {
-            kind: curios_core::LintKind::RenamingBinder,
+        Some(Lint {
+            kind: LintKind::RenamingBinder,
             said,
             at: span.and_then(|span| self.lowerer.context.extent(span)),
         })

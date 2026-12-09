@@ -17,7 +17,7 @@ use {
     super::{Head, Headed, outside_files},
     crate::PreparedText,
     curios_common::{Qualifier, Source, Span},
-    curios_surface::{Lowered, Method, Mints, Node, Transient},
+    curios_surface::{LineName, LineNamed, Lowered, Method, Mints, Node, Transient},
     curios_tracing::profile,
     std::{
         cmp::Reverse,
@@ -259,7 +259,7 @@ impl Text<'_> {
             }
         }
         for line in self.lines() {
-            if let curios_core::LineNamed::Declaration(name) = line.names {
+            if let LineNamed::Declaration(name) = line.names {
                 written.insert((line.at.start, line.at.end, name));
             }
         }
@@ -286,7 +286,7 @@ impl Text<'_> {
         mentions
     }
 
-    /// Each bare name this text writes that resolved through a binding a `use` line brought into its body's scope, with the line, in the order they are written: of the bare names its lowering wrote that the module's scope resolved ([`Mints::bare`]), each one a line's imports hold the binding of in scope where the text is written ([`curios_core::Imports::bringing`]), a name a declaration of the module binds having none. None on a `use` or a `mod` line, which is the line.
+    /// Each bare name this text writes that resolved through a binding a `use` line brought into its body's scope, with the line, in the order they are written: of the bare names its lowering wrote that the module's scope resolved ([`Mints::bare`]), each one a line's imports hold the binding of in scope where the text is written ([`curios_surface::Imports::bringing`]), a name a declaration of the module binds having none. None on a `use` or a `mod` line, which is the line.
     pub fn brought(&self) -> Vec<Brought> {
         let anchors = self.unit.anchors();
         let owner = self.owner();
@@ -333,8 +333,8 @@ impl Text<'_> {
             .lines()
             .into_iter()
             .filter_map(|line| match line.names {
-                curios_core::LineNamed::Module(module) => Some((line.at, module)),
-                curios_core::LineNamed::Declaration(_) => None,
+                LineNamed::Module(module) => Some((line.at, module)),
+                LineNamed::Declaration(_) => None,
             });
         let mut modules = self
             .mints()
@@ -434,7 +434,7 @@ impl Text<'_> {
     }
 
     /// What this text names, where it is a `use` or a `mod` line: of what its body's lines name, the names placed in this one.
-    fn lines(&self) -> Vec<&curios_core::LineName> {
+    fn lines(&self) -> Vec<&LineName> {
         let lines = match self.key.0.anchored() {
             curios_core::Anchored::Namespace(module) => self.unit.imports().lines(module),
             curios_core::Anchored::Declaration(_)

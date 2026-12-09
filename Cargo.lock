@@ -1045,6 +1045,7 @@ dependencies = [
  "curios-elab",
  "curios-erase",
  "curios-module",
+ "curios-surface",
 ]
 
 [[package]]

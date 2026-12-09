@@ -10,10 +10,8 @@ use {
         Context, HeldFrames, LINT_ALLOWANCE, Mode, Resolved, SettledPlace, SiteClass, Traces,
         binder_lints, elaborate, recorded, reduce_with, zonk_solved_term_metas,
     },
-    curios_core::{
-        Definitions, Extent, Global, HeadKey, Lint, Subterm, Term, WitnessKey, WrittenBinder,
-    },
-    curios_surface::{FieldLabel, Lowered, WrittenAt},
+    curios_core::{Definitions, Extent, Global, HeadKey, Subterm, Term, WitnessKey, WrittenBinder},
+    curios_surface::{FieldLabel, Lint, Lowered, WrittenAt},
     curios_tracing::sample,
     std::{
         collections::{BTreeMap, BTreeSet},

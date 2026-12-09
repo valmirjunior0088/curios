@@ -9,7 +9,7 @@ pub enum Severity {
     Error,
     /// A written `?`, reported with what elaboration determined there.
     Goal,
-    /// A lint — see `curios_core::Lint`.
+    /// A lint — see `curios_surface::Lint`.
     Lint,
 }
 

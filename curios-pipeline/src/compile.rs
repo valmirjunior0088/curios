@@ -11,9 +11,7 @@ use {
     curios_common::{
         About, Candidates, Kind, Location, Qualifier, Report, Said, Style, SyntaxRegistry, recurse,
     },
-    curios_core::{
-        Anchors, Build, Func, Global, Intrinsic, Let, Lint, Program, Rec, Shaped, Subterm,
-    },
+    curios_core::{Anchors, Build, Func, Global, Intrinsic, Let, Program, Rec, Shaped, Subterm},
     curios_elab::{
         Context, Established, FinalizedProgram, Observed, ReaderWrites, Reading, Tail, Traces,
         Walked, elaborate_and_zonk_entry, elaborate_and_zonk_program,
@@ -26,7 +24,8 @@ use {
         into_core_unit, into_core_unit_over, into_core_with_prelude,
     },
     curios_surface::{
-        Arm, Entrypoint, Lowered, Matrix, Minted, Node, ReaderPosition, Spelling, Transient, spell,
+        Arm, Entrypoint, Lint, Lowered, Matrix, Minted, Node, ReaderPosition, Spelling, Spellings,
+        Transient, spell,
     },
     curios_tracing::profile,
     curios_unit::{Predecessors, Unit},
@@ -337,11 +336,11 @@ pub fn erasure_refusal(
 }
 
 /// What a unit's reader writes ([`ReaderWrites`]), answered by resolution in reverse ([`spell`]) over the unit's `spellings`: made by the first question, and by no elaboration that asks none.
-fn reader_writes<'s>(spellings: impl Fn() -> Rc<curios_core::Spellings> + 's) -> ReaderWrites<'s> {
+fn reader_writes<'s>(spellings: impl Fn() -> Rc<Spellings> + 's) -> ReaderWrites<'s> {
     let made = OnceCell::new();
 
     Box::new(move |island, owner, declaration| {
-        let held: &Rc<curios_core::Spellings> = made.get_or_init(&spellings);
+        let held: &Rc<Spellings> = made.get_or_init(&spellings);
 
         spell(held, island, owner, declaration).is_some()
     })
@@ -432,7 +431,7 @@ pub fn spelling_for<T: Build + 'static>(
     definitions: &curios_core::Definitions<T>,
     kept: Option<(&curios_core::Lexicon, &curios_core::Places)>,
     scope: &[&curios_core::Lexicon],
-    spellings: &Rc<curios_core::Spellings>,
+    spellings: &Rc<Spellings>,
     minted: &Minted,
     syntax: &SyntaxRegistry,
 ) -> Spelling {

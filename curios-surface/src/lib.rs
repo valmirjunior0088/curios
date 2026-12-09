@@ -1,6 +1,8 @@
 //! The written form of the `.crs` language: the tree a file is read into, the parser that reads it, the printer that writes it back as written, the formatter behind `curios format`, the translation of a Core term back to the tree, which a report prints through, and the writer of Curios/Core with the naming policy every term is spelled by.
 //!
 //! [`Term`]s keep sugar as written, which `README.md` decides; `curios-module`'s lowering undoes it.
+//!
+//! **The tables the module system states of a unit are here** ([`Imports`], [`Spellings`], [`Lint`]): what its imports bring, the paths its names are written under, and its lints, which elaboration and every report read and no judgment of the certifier does, so they stand outside the trusted base as [`Mints`] does.
 
 mod names;
 pub use names::{ArchivedLabel, ArchivedName, Label, Name};
@@ -45,6 +47,16 @@ pub use lowered::{
     StructEntry, Transient, WrittenAt, WrittenField, WrittenPlace, WrittenProj, WrittenStruct,
     WrittenTuple, embed, str_literal, syn_call,
 };
+
+mod imports;
+pub use imports::{
+    ArchivedImport, ArchivedImports, ArchivedImportsEntry, ArchivedInScope, ArchivedLineName,
+    ArchivedLineNamed, ArchivedLineRole, Import, Imported, Imports, ImportsEntry, InScope,
+    LineName, LineNamed, LineRole, ModuleExport, Paths, Spellings, UnitPaths, WritablePath,
+};
+
+mod lint;
+pub use lint::{ArchivedLint, ArchivedLintKind, Lint, LintKind};
 
 mod minted;
 pub use minted::{

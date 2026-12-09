@@ -12,7 +12,7 @@ use {
         tree_of,
     },
     curios_common::{Mount, Qualifier, SyntaxRegistry},
-    curios_surface::{Name, TopItem, TopMod},
+    curios_surface::{Import, Name, TopItem, TopMod},
     std::{
         collections::{BTreeMap, HashMap},
         rc::Rc,
@@ -245,12 +245,12 @@ impl Census<'_> {
             });
         for import in imports.body(body).iter().take(count) {
             match import {
-                curios_core::Import::Binding { global, spelling } => {
+                Import::Binding { global, spelling } => {
                     if let Some(target) = global.qualifier() {
                         scope.insert((spelling.clone(), true), (*target, true));
                     }
                 }
-                curios_core::Import::Module { module, label } => {
+                Import::Module { module, label } => {
                     scope.insert((label.clone(), false), (*module, true));
                 }
             }

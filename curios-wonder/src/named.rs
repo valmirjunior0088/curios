@@ -22,8 +22,8 @@ use {
     curios_common::{Class, Code, Plicity, Qualifier, Report, Said, Source, Span, identity},
     curios_core::{
         Anchors, Binds, Build, Certification, Declared, Definitions, Entrypoint, Free, Global,
-        HeadKey, Imports, Item, Lexicon, Places, Spellings, StructDecl, Term, Totality, UnitPaths,
-        Unresolved, WitnessKey, WrittenBinder,
+        HeadKey, Item, Lexicon, Places, StructDecl, Term, Totality, Unresolved, WitnessKey,
+        WrittenBinder,
     },
     curios_document::{Documentation, Kind, Member, ModuleDocumentation},
     curios_elab::{Resolved, Traces},
@@ -34,7 +34,10 @@ use {
         Cache, CompileError, EntryTail, Fold, Progress, prelude_documentation, spelling_at,
         spelling_for,
     },
-    curios_surface::{Lowered, ReaderPosition, Spellable, Spelling, carrier_former, spell},
+    curios_surface::{
+        Imports, Lowered, ReaderPosition, Spellable, Spelling, Spellings, UnitPaths,
+        carrier_former, spell,
+    },
     curios_tracing::profile,
     curios_unit::Unit,
     curios_verdict::Verdicts,

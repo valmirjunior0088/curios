@@ -7,7 +7,7 @@
 use {
     super::{FlatItem, LoweredItem, ModuleInfo, PublicInterface, Scoped, owner_of},
     curios_common::{Mount, Qualifier, Span},
-    curios_surface::Lowered,
+    curios_surface::{Lint, LintKind, Lowered},
     curios_tracing::profile,
     std::collections::{BTreeSet, HashMap, HashSet},
 };
@@ -29,7 +29,7 @@ pub struct Declarations<'a> {
 }
 
 /// Every `unused-declaration` lint of the unit, in item order.
-pub fn unused_declarations(declarations: &Declarations<'_>) -> Vec<curios_core::Lint> {
+pub fn unused_declarations(declarations: &Declarations<'_>) -> Vec<Lint> {
     profile!("unused_declarations");
     let Declarations {
         items,
@@ -140,13 +140,10 @@ pub fn unused_declarations(declarations: &Declarations<'_>) -> Vec<curios_core::
 }
 
 /// A declaration nothing reaches, underlined at the name it was written under. Deleted, made part of what the unit hands out by `pub`, or kept unused on purpose by a `_` prefix.
-pub fn unused_declaration(
-    name: &curios_core::Global,
-    at: curios_core::Extent,
-) -> curios_core::Lint {
+pub fn unused_declaration(name: &curios_core::Global, at: curios_core::Extent) -> Lint {
     let name = name.qualifier().map_or("", Qualifier::last);
-    curios_core::Lint::unused(
-        curios_core::LintKind::UnusedDeclaration,
+    Lint::unused(
+        LintKind::UnusedDeclaration,
         Some(at),
         "declaration",
         name,
@@ -155,9 +152,9 @@ pub fn unused_declaration(
 }
 
 /// A private module none of whose declarations anything reaches, underlined at its `mod`: one deletion removes them all, so its declarations are not reported.
-pub fn unused_module(module: &Qualifier, at: Option<curios_core::Extent>) -> curios_core::Lint {
-    curios_core::Lint::unused(
-        curios_core::LintKind::UnusedDeclaration,
+pub fn unused_module(module: &Qualifier, at: Option<curios_core::Extent>) -> Lint {
+    Lint::unused(
+        LintKind::UnusedDeclaration,
         at,
         "module",
         module.last(),

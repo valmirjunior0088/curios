@@ -2,11 +2,14 @@
 //!
 //! It is `curios-module`'s resolver run backwards, and stands here, a crate below it, because the translation back to the tree spells every global through it. Every spelling [`spell`] gives is one the lowering resolves to that declaration from the reader's position, and no shorter one is: a differential over the library puts each to the lowering's own doors (`curios-pipeline`'s `spelling_tests`), so a door resolution gains or loses is one this file is held to.
 
-use curios_common::Qualifier;
+use {
+    crate::{Spellings, WritablePath},
+    curios_common::Qualifier,
+};
 
 /// The shortest spelling that resolves to `global` for a reader in module `island`, written inside `owner` (the entrypoint's final term when `None`): its bare label or a path through a child module, where the reader's own module declares the way there; an import in scope there, as it was written; a path through a module in scope there, from the label it was imported under down; or an absolute path whose audience includes the reader — a module an export shows carrying its public members to the export's path, as resolution walks into them. `None` when the reader can reach it by none of those — a name only a refusal shows, spelled faithfully by the caller.
 pub fn spell(
-    spellings: &curios_core::Spellings,
+    spellings: &Spellings,
     island: &Qualifier,
     owner: Option<&curios_core::Global>,
     global: &curios_core::Global,
@@ -18,14 +21,12 @@ pub fn spell(
 
 /// Every spelling [`spell`] chooses among, shortest first, of two equally short the one it takes first: what a reader standing where a local hides a spelling's head chooses among past it.
 pub fn spellings_reaching(
-    spellings: &curios_core::Spellings,
+    spellings: &Spellings,
     island: &Qualifier,
     owner: Option<&curios_core::Global>,
     global: &curios_core::Global,
 ) -> Vec<String> {
-    let sees = |written: &curios_core::WritablePath| {
-        written.audience.iter().any(|root| island.is_within(root))
-    };
+    let sees = |written: &WritablePath| written.audience.iter().any(|root| island.is_within(root));
     let declared = spellings
         .units
         .iter()
@@ -58,7 +59,7 @@ pub fn spellings_reaching(
                         .fold(export.at.path, |path, label| path.with(label));
 
                     (
-                        curios_core::WritablePath {
+                        WritablePath {
                             path,
                             audience: export.at.audience.clone(),
                         },

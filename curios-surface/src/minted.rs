@@ -3,8 +3,9 @@
 //! It is this crate's and not Core's: lowering writes it, elaboration reads it, and no stage after elaboration has a use for it, so the trusted representation carries none of it.
 
 use {
+    crate::Lint,
     curios_common::{Qualifier, Sorted},
-    curios_core::{Binds, Extent, Free, Global, Lint, Unread, Unresolved, WrittenBinder},
+    curios_core::{Binds, Extent, Free, Global, Unread, Unresolved, WrittenBinder},
     std::{
         borrow::Borrow,
         collections::{BTreeMap, HashMap},
@@ -31,7 +32,7 @@ pub struct Mints {
     pub untyped: Vec<WrittenBinder>,
     /// Every use of a written binder that hides what the module's scope binds under its name ([`Hiding`]): what a mismatch at the use names beside its report. Held here, as `written` is.
     pub hides: Vec<Hiding>,
-    /// Where each bare name of the declaration is written that the module's scope resolved, whatever binds it there: what a place's answer at the name states the `use` line of, where one brought the binding ([`Imports::bringing`](curios_core::Imports::bringing)). Held here, as `hides` is: the name's place and never the line's, so a declaration kept while a line above it is edited holds what a whole lowering of it holds, and every bare name the scope answered, so a lowering is a function of its text and the names it resolved.
+    /// Where each bare name of the declaration is written that the module's scope resolved, whatever binds it there: what a place's answer at the name states the `use` line of, where one brought the binding ([`Imports::bringing`](crate::Imports::bringing)). Held here, as `hides` is: the name's place and never the line's, so a declaration kept while a line above it is edited holds what a whole lowering of it holds, and every bare name the scope answered, so a lowering is a function of its text and the names it resolved.
     pub bare: Vec<Extent>,
     /// Every name the lowering resolved into a node rather than into a term, where it is written: a literal's or a structure pattern's head, which no lowered term holds at its place. What a place's answer reads beside the names its terms write. Held here, as `written` is.
     pub named: Vec<(Extent, Global)>,

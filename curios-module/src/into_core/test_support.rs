@@ -6,7 +6,8 @@ use {
     curios_abi::ForeignStore,
     curios_common::{Mount, Qualifier, SyntaxRegistry, test_support::*},
     curios_surface::{
-        Entrypoint, Lowered, LoweredSort, Minted, Node, Rewrite, SortKey, SortPlace, Transient,
+        Entrypoint, Lint, Lowered, LoweredSort, Minted, Node, Rewrite, SortKey, SortPlace,
+        Transient,
     },
     std::{
         cell::RefCell,
@@ -52,7 +53,7 @@ pub fn lints(src: &str) -> Vec<String> {
         .chain(&minted.entry.unread);
     let binders = curios_elab::binder_lints(unread, &[], |_| false, |_| false, |_| None);
 
-    curios_core::Lint::ordered(
+    Lint::ordered(
         text.lints().iter().cloned().chain(binders).collect(),
         text.anchors(),
     )

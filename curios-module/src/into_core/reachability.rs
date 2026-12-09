@@ -7,7 +7,7 @@ use {
         Gone, LoweredItem, PublicInterface, Records, Table, kept, unused_declaration, unused_module,
     },
     curios_common::{Mount, Persistent, Qualifier, Sorted, Span},
-    curios_surface::Lowered,
+    curios_surface::{Lint, Lowered},
     curios_tracing::profile,
     std::{
         collections::{BTreeSet, HashMap, HashSet},
@@ -422,7 +422,7 @@ impl Reachability {
         child: &dyn Fn(&Qualifier, &str) -> Option<bool>,
         mod_spans: &HashMap<Qualifier, Span>,
         place_module: &dyn Fn(&Qualifier) -> Option<curios_core::Extent>,
-    ) -> Vec<curios_core::Lint> {
+    ) -> Vec<Lint> {
         // Every dead reportable name, and the ones a reader wrote, with where each is written.
         let mut dead_names = Vec::new();
         let mut written = Vec::new();

@@ -13,12 +13,13 @@ use {
     curios_core::{
         Anchors, ArgumentSite, Atom, Build, CalleeId, Definition, DefinitionKind, Definitions,
         Exhaustion, Extent, Free, Global, Item, Level, Lexicon, Mention, Nominal, Places, Polarity,
-        ReduceError, Shaped, Spellings, Subterm, Term, UniverseConstraintOrigin, UniverseError,
-        Unresolved, WitnessKey, WitnessRole,
+        ReduceError, Shaped, Subterm, Term, UniverseConstraintOrigin, UniverseError, Unresolved,
+        WitnessKey, WitnessRole,
     },
     curios_surface::{
         DisplayNames, FaithfulUniverse, Hiding, Islands, Lowered, Minted, ReaderNames,
-        ReaderPosition, Rename, Spellable, Spelled, Spelling, build_rename, embed, island_as_named,
+        ReaderPosition, Rename, Spellable, Spelled, Spelling, Spellings, build_rename, embed,
+        island_as_named,
     },
     std::{cell::OnceCell, fmt, rc::Rc},
 };
