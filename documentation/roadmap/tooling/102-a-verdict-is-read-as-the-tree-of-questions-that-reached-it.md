@@ -8,7 +8,6 @@
 
 - **The elaborator's bound prover and its level solver write no node** ([`curios-profile`'s *Four questions, three tools*](../../../curios-profile/README.md#four-questions-three-tools)). Under `--judgments`, both checkers' comparisons and typing, the elaborator's queue and its solutions, conversion's chain and the classing write theirs, a check parked to wait read beneath the attempt that waited; the bound prover (`curios-elab/src/entailment.rs`) and the level solver (`curios-elab/src/universes/solver.rs`) write none.
 - **A note holds one decision, apart from the comparison it was made in.** The elaborator's notes on solving (`curios-elab/src/convert.rs`, `curios-elab/src/context/metavariables.rs`, `curios-elab/src/context/solutions.rs`, `curios-elab/src/universes/solver.rs`) name a metavariable by its number and never the candidate it was offered, a free name by its `Debug` form, and a term, where they write one, as one string; none says which comparison it was taken in.
-- **A bound's refusal names its last question only.** A bound whose found proof did not check reports "a proof was found and did not check", the check's own refusal being a note since `cb90ef59b`.
 
 ## How peers answer it
 
@@ -48,7 +47,7 @@ One invocation of this tree's compiler, scoped to a declaration, records the jud
 
 ## Stages
 
-3. **Each driver's own rules.** The elaborator's bound prover and level solving write their nodes, and the solver's notes become nodes. Check: an undischarged bound's tree names the written proof's own refusal.
+3. **Each driver's own rules.** The elaborator's bound prover and level solving write their nodes, and the solver's notes become nodes. Check: an undischarged bound's tree is its `entailment` node, refused, and a proved one's holds the `typing` of the proof written for it beneath that node.
 4. **The two checkers joined, and two builds diffed.** `curios profile` joins the questions both checkers asked by their text, and compares a second stream's trees of one declaration up to the first node at which they part. Check: a fixture whose question the two checkers answer apart names that question, and two trees of one declaration from builds apart by one rule name the first node it moved.
 
 ## Verification and retirement
