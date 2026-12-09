@@ -18,9 +18,9 @@ use {
     curios_analysis::Undescended,
     curios_common::{Blob, Digest, Facet, InKeyOrder, Persistent, Records, Sorted},
     curios_core::{
-        Applications, Extent, Free, Global, Obtains, Order, ParameterField, Sharing, Subterm, Task,
-        TaskRecord, Term, Totality, Trace, Traverse, Var, Variance, Visit, WitnessKey,
-        WrittenBinder,
+        Applications, Extent, Free, Global, Obtains, Order, ParameterField, ReadersOf, Sharing,
+        Subterm, Task, TaskRecord, Term, Totality, Trace, Traverse, Var, Variance, Visit,
+        WitnessKey, WrittenBinder,
     },
     curios_surface::Lint,
     curios_tracing::profile,
@@ -515,7 +515,7 @@ impl Parts {
 #[derive(Debug, Clone, Default)]
 pub struct Readers {
     /// For each name a question was about, the declarations that asked it, by the name each is written as, with the parts each asked. A witness a goal found is read by its signature.
-    parts: Persistent<Global, Vec<(Global, Parts)>>,
+    parts: ReadersOf<Global, (Global, Parts)>,
     /// For each witness key a goal asked at, or asked whether a witness is declared at, the declarations that asked, with what the key was answered.
     keys: Persistent<(Global, WitnessKey), Keyed>,
     /// Each declaration that asked whether the unit's lemmas were on offer, with what it was answered.
@@ -612,15 +612,18 @@ impl Readers {
     /// Who asked what, of `traces`.
     pub fn of(traces: &Traces) -> Self {
         profile!("readers::of", declarations = traces.declarations.len());
-        // Gathered whole first, so each name's list is built once and not copied at every reader a persistent insert would add.
-        let mut parts = BTreeMap::<Global, Vec<(Global, Parts)>>::new();
+        let mut parts = Vec::<(Global, (Global, Parts))>::new();
+        // Gathered whole first, as the parts are where their map is made, so each key's readers are built once and not copied at every reader a persistent insert would add.
         let mut keys = BTreeMap::<(Global, WitnessKey), Keyed>::new();
         let mut readers = Readers::default();
         for (reader, trace) in traces.declarations.iter() {
             let edges = Edges::of(trace);
-            for (name, read) in edges.parts {
-                parts.entry(name).or_default().push((*reader, read));
-            }
+            parts.extend(
+                edges
+                    .parts
+                    .into_iter()
+                    .map(|(name, read)| (name, (*reader, read))),
+            );
             for (key, answered) in edges.keys {
                 keys.entry(key).or_default().asked(*reader, answered);
             }
@@ -628,9 +631,7 @@ impl Readers {
                 readers.lemmas.insert(*reader, offered);
             }
         }
-        for (name, asked) in parts {
-            readers.parts.insert(name, asked);
-        }
+        readers.parts = ReadersOf::of(parts);
         for (key, asked) in keys {
             readers.keys.insert(key, asked);
         }
@@ -645,11 +646,21 @@ impl Readers {
         earlier: Option<&Trace<Question, Answered>>,
         trace: Option<&Trace<Question, Answered>>,
     ) {
-        if let Some(earlier) = earlier {
-            let edges = Edges::of(earlier);
-            for (name, _) in edges.parts {
-                Self::drop_from(&mut self.parts, name, |(held, _)| *held == reader);
-            }
+        let earlier = earlier.map(Edges::of);
+        let now = trace.map(Edges::of);
+        self.parts.replace(
+            earlier
+                .iter()
+                .flat_map(|edges| edges.parts.iter().map(|(name, _)| *name)),
+            |(held, _)| *held == reader,
+            now.iter().flat_map(|edges| {
+                edges
+                    .parts
+                    .iter()
+                    .map(move |(name, read)| (*name, (reader, *read)))
+            }),
+        );
+        if let Some(edges) = earlier {
             for (key, _) in edges.keys {
                 let Some(held) = self.keys.get(&key) else {
                     continue;
@@ -665,13 +676,7 @@ impl Readers {
             }
             self.lemmas.remove(&reader);
         }
-        if let Some(trace) = trace {
-            let edges = Edges::of(trace);
-            for (name, read) in edges.parts {
-                let mut asked = self.parts.get(&name).cloned().unwrap_or_default();
-                asked.push((reader, read));
-                self.parts.insert(name, asked);
-            }
+        if let Some(edges) = now {
             for (key, answered) in edges.keys {
                 let mut asked = self.keys.get(&key).cloned().unwrap_or_default();
                 asked.asked(reader, answered);
@@ -683,31 +688,9 @@ impl Readers {
         }
     }
 
-    /// `map` with every entry `drop` holds of under `key` taken out, and the key with them where none is left.
-    fn drop_from<K: Hash + Eq + Clone, T: Clone>(
-        map: &mut Persistent<K, Vec<T>>,
-        key: K,
-        drop: impl Fn(&T) -> bool,
-    ) {
-        let Some(held) = map.get(&key) else {
-            return;
-        };
-        let kept = held
-            .iter()
-            .filter(|entry| !drop(entry))
-            .cloned()
-            .collect::<Vec<_>>();
-        match kept.is_empty() {
-            true => {
-                map.remove(&key);
-            }
-            false => map.insert(key, kept),
-        }
-    }
-
     /// The declarations that asked about `name`, each with the parts it asked.
     pub fn of_name(&self, name: &Global) -> &[(Global, Parts)] {
-        self.parts.get(name).map_or(&[], Vec::as_slice)
+        self.parts.of_key(name)
     }
 
     /// Whether some declaration asked the part `question` asks of the name it is about.
@@ -733,7 +716,7 @@ impl Readers {
 
     /// Every name a question was about, each once, in no stated order: what a unit in scope that moved is read again by.
     pub fn names(&self) -> impl Iterator<Item = &Global> {
-        self.parts.iter().map(|(name, _)| name)
+        self.parts.keys()
     }
 
     /// Every witness key asked at, with what it was answered and who asked: what a unit in scope that moved may answer otherwise.

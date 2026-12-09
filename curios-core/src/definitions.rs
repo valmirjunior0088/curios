@@ -10,15 +10,15 @@ use {
     super::{
         Applications, Atom, Bound, Build, ConceptDecl, Cursor, Enter, Entry, Free, Func, FuncType,
         Global, GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks, Members,
-        Mentions, Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup,
-        RecMember, Shaped, Sharing, Storable, StructDecl, StructType, Subterm, Symbols, Task,
-        TaskRecord, Telescope, Term, Traverse, UniverseContext, UniverseError, UniverseParam,
+        Mentions, Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable, ReadersOf,
+        RecGroup, RecMember, Shaped, Sharing, Storable, StructDecl, StructType, Subterm, Symbols,
+        Task, TaskRecord, Telescope, Term, Traverse, UniverseContext, UniverseError, UniverseParam,
         Universes, Variance, Visitor, WitnessId, foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
     curios_common::{
-        Blob, Class, Digest, Facet, InKeyOrder, Mount, Persistent, Plicity, Qualifier, Recorded,
-        Records, Sorted, SyntaxRegistry,
+        Blob, Class, Digest, Facet, InKeyOrder, Mount, Plicity, Qualifier, Recorded, Records,
+        Sorted, SyntaxRegistry,
     },
     curios_tracing::profile,
     std::{
@@ -95,94 +95,62 @@ pub struct Certification {
 /// **Looked up, never walked.** Its maps are persistent and keyed by hash, so their order follows the process, and what reads them asks after one name at a time.
 #[derive(Debug, Clone, Default)]
 pub struct ReadBy {
-    signatures: Persistent<Global, Vec<Global>>,
-    bodies: Persistent<Global, Vec<Global>>,
+    signatures: ReadersOf<Global, Global>,
+    bodies: ReadersOf<Global, Global>,
 }
 
 impl ReadBy {
     /// Who read what, of what judging each definition of `by` read.
     fn of(by: &Sorted<Global, HeldReads>) -> Self {
-        // Gathered whole first, so each name's list is built once and not copied at every reader a persistent insert would add.
-        let (mut signatures, mut bodies) = (
-            BTreeMap::<Global, Vec<Global>>::new(),
-            BTreeMap::<Global, Vec<Global>>::new(),
-        );
-        for (reader, reads) in by.iter() {
-            for name in &reads.signatures {
-                signatures.entry(*name).or_default().push(*reader);
-            }
-            for name in &reads.bodies {
-                bodies.entry(*name).or_default().push(*reader);
-            }
+        Self {
+            signatures: ReadersOf::of(by.iter().flat_map(|(reader, reads)| {
+                reads.signatures.iter().map(move |name| (*name, *reader))
+            })),
+            bodies: ReadersOf::of(
+                by.iter().flat_map(|(reader, reads)| {
+                    reads.bodies.iter().map(move |name| (*name, *reader))
+                }),
+            ),
         }
-        let mut read_by = ReadBy::default();
-        for (name, readers) in signatures {
-            read_by.signatures.insert(name, readers);
-        }
-        for (name, readers) in bodies {
-            read_by.bodies.insert(name, readers);
-        }
-
-        read_by
     }
 
     /// The definitions whose judgment read `name`'s signature: its type, universe scheme, registry entry or verdict.
     pub fn signature(&self, name: &Global) -> &[Global] {
-        self.signatures.get(name).map_or(&[], Vec::as_slice)
+        self.signatures.of_key(name)
     }
 
     /// The definitions whose judgment asked for `name`'s body.
     pub fn body(&self, name: &Global) -> &[Global] {
-        self.bodies.get(name).map_or(&[], Vec::as_slice)
+        self.bodies.of_key(name)
     }
 
     /// Every name some judgment read, each once, in no stated order.
     pub fn names(&self) -> impl Iterator<Item = &Global> {
-        self.signatures.iter().map(|(name, _)| name).chain(
+        self.signatures.keys().chain(
             self.bodies
-                .iter()
-                .map(|(name, _)| name)
-                .filter(|name| !self.signatures.contains_key(name)),
+                .keys()
+                .filter(|name| !self.signatures.holds(name)),
         )
     }
 
     /// Replace the edges of the definition `reader`: those `earlier`, what judging it read, added are taken out, and those `now`, what it reads, adds are put in. `None` on either side is a definition that was, or is, not judged.
     pub fn replace(&mut self, reader: Global, earlier: Option<&Reads>, now: Option<&Reads>) {
-        if let Some(earlier) = earlier {
-            for (names, map) in [
-                (&earlier.signatures, &mut self.signatures),
-                (&earlier.bodies, &mut self.bodies),
-            ] {
-                for name in names {
-                    let Some(held) = map.get(name) else {
-                        continue;
-                    };
-                    let kept = held
-                        .iter()
-                        .filter(|held| **held != reader)
-                        .copied()
-                        .collect::<Vec<_>>();
-                    match kept.is_empty() {
-                        true => {
-                            map.remove(name);
-                        }
-                        false => map.insert(*name, kept),
-                    }
-                }
-            }
-        }
-        if let Some(now) = now {
-            for (names, map) in [
-                (&now.signatures, &mut self.signatures),
-                (&now.bodies, &mut self.bodies),
-            ] {
-                for name in names {
-                    let mut held = map.get(name).cloned().unwrap_or_default();
-                    held.push(reader);
-                    map.insert(*name, held);
-                }
-            }
-        }
+        self.signatures.replace(
+            earlier
+                .into_iter()
+                .flat_map(|reads| reads.signatures.iter().copied()),
+            |held| *held == reader,
+            now.into_iter()
+                .flat_map(|reads| reads.signatures.iter().map(move |name| (*name, reader))),
+        );
+        self.bodies.replace(
+            earlier
+                .into_iter()
+                .flat_map(|reads| reads.bodies.iter().copied()),
+            |held| *held == reader,
+            now.into_iter()
+                .flat_map(|reads| reads.bodies.iter().map(move |name| (*name, reader))),
+        );
     }
 }
 

@@ -4,10 +4,13 @@
 //!
 //! **A record is completed where it is filed.** A unit holds what a task read as a [`TaskRecord`], shared with every version of the unit that keeps it. A cabinet's filing completes it with what the task was made from and what it made, and a completed record is named as a candidate by the facet it is, that input and its own bytes (`curios_common::candidate_name`), which is how a later compile of the same input finds it. What a task read, what completes it and how it is stored are its stage's to say ([`Task`]); what a record is, is said once.
 
+//!
+//! **Records are read backwards by one map.** What an edit reaches is found from the edit, by who read what moved, and never by asking every task whether it was reached. A stage's index of that is its own, since what it reads and who reads it are, and each of its maps is a [`ReadersOf`].
+
 use {
     crate::Global,
-    curios_common::{Digest, Facet, candidate_name},
-    std::{cell::OnceCell, ops::Deref},
+    curios_common::{Digest, Facet, Persistent, candidate_name},
+    std::{cell::OnceCell, collections::BTreeMap, hash::Hash, ops::Deref},
 };
 
 /// The questions one task put to what it read, each with its answer, in the order they were asked.
@@ -148,3 +151,84 @@ impl<R: Task + PartialEq> PartialEq for TaskRecord<R> {
 }
 
 impl<R: Task + Eq> Eq for TaskRecord<R> {}
+
+/// Who read what, of a stage's records read backwards: under each key, an entry for each reader of it.
+///
+/// **Looked up, never walked.** The map is persistent and keyed by hash, so its order follows the process, and what reads it asks after one key at a time. An index made over a baseline's shares everything but the keys whose readers moved.
+#[derive(Debug, Clone)]
+pub struct ReadersOf<K, E> {
+    by: Persistent<K, Vec<E>>,
+}
+
+impl<K, E> Default for ReadersOf<K, E> {
+    fn default() -> Self {
+        Self {
+            by: Persistent::default(),
+        }
+    }
+}
+
+impl<K: Hash + Eq + Clone, E: Clone> ReadersOf<K, E> {
+    /// The map of `edges`, each a key with a reader's entry under it, the entries of a key in the order they come.
+    pub fn of(edges: impl IntoIterator<Item = (K, E)>) -> Self
+    where
+        K: Ord,
+    {
+        // Gathered whole first, so each key's list is built once and not copied at every reader a persistent insert would add.
+        let mut gathered = BTreeMap::<K, Vec<E>>::new();
+        for (key, entry) in edges {
+            gathered.entry(key).or_default().push(entry);
+        }
+        let mut readers = Self::default();
+        for (key, entries) in gathered {
+            readers.by.insert(key, entries);
+        }
+
+        readers
+    }
+
+    /// The entries under `key`, one for each reader of it.
+    pub fn of_key(&self, key: &K) -> &[E] {
+        self.by.get(key).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether anything read `key`.
+    pub fn holds(&self, key: &K) -> bool {
+        self.by.contains_key(key)
+    }
+
+    /// Every key something read, each once, in no stated order.
+    pub fn keys(&self) -> impl Iterator<Item = &K> {
+        self.by.iter().map(|(key, _)| key)
+    }
+
+    /// Replace one reader's entries: under each key of `earlier`, what it read before, those `its` holds of are taken out, and the key with them where none is left; then each entry of `now`, what it reads, is put under its key.
+    pub fn replace(
+        &mut self,
+        earlier: impl IntoIterator<Item = K>,
+        its: impl Fn(&E) -> bool,
+        now: impl IntoIterator<Item = (K, E)>,
+    ) {
+        for key in earlier {
+            let Some(held) = self.by.get(&key) else {
+                continue;
+            };
+            let kept = held
+                .iter()
+                .filter(|entry| !its(entry))
+                .cloned()
+                .collect::<Vec<_>>();
+            match kept.is_empty() {
+                true => {
+                    self.by.remove(&key);
+                }
+                false => self.by.insert(key, kept),
+            }
+        }
+        for (key, entry) in now {
+            let mut held = self.by.get(&key).cloned().unwrap_or_default();
+            held.push(entry);
+            self.by.insert(key, held);
+        }
+    }
+}

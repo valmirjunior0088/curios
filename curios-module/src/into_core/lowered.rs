@@ -55,10 +55,10 @@ pub type Records = Ordered<HeldRecord>;
 /// **Looked up, never walked**: its maps are persistent and keyed by hash.
 #[derive(Clone, Default)]
 pub struct LookupReaders {
-    by: Persistent<Consulted, Vec<Key>>,
-    bodies: Persistent<Consulted, Vec<Qualifier>>,
+    by: curios_core::ReadersOf<Consulted, Key>,
+    bodies: curios_core::ReadersOf<Consulted, Qualifier>,
     /// The witnesses whose key read each name.
-    keys: Persistent<curios_core::Global, Vec<curios_core::Global>>,
+    keys: curios_core::ReadersOf<curios_core::Global, curios_core::Global>,
 }
 
 impl LookupReaders {
@@ -69,44 +69,31 @@ impl LookupReaders {
         keyed: &Sorted<curios_core::Global, Rc<Vec<curios_core::Global>>>,
     ) -> Self {
         profile!("lookup_readers::of", declarations = declarations.len());
-        // Gathered whole first, so each binding's list is built once.
-        let mut gathered = BTreeMap::<Consulted, Vec<Key>>::new();
-        for (_, declaration) in declarations.iter() {
-            if let Some(key) = declaration.key {
-                for consulted in &declaration.consulted {
-                    gathered.entry(*consulted).or_default().push(key);
-                }
-            }
-        }
-        let mut bodies = BTreeMap::<Consulted, Vec<Qualifier>>::new();
-        for (body, read) in uses.iter() {
-            for consulted in read.iter() {
-                bodies.entry(*consulted).or_default().push(*body);
-            }
-        }
-        let mut readers = LookupReaders::default();
-        for (consulted, keys) in gathered {
-            readers.by.insert(consulted, keys);
-        }
-        for (consulted, read) in bodies {
-            readers.bodies.insert(consulted, read);
-        }
-        let mut keys = BTreeMap::<curios_core::Global, Vec<curios_core::Global>>::new();
-        for (witness, read) in keyed.iter() {
-            for name in read.iter() {
-                keys.entry(*name).or_default().push(*witness);
-            }
-        }
-        for (name, witnesses) in keys {
-            readers.keys.insert(name, witnesses);
-        }
 
-        readers
+        LookupReaders {
+            by: curios_core::ReadersOf::of(declarations.iter().flat_map(|(_, declaration)| {
+                declaration.key.into_iter().flat_map(move |key| {
+                    declaration
+                        .consulted
+                        .iter()
+                        .map(move |consulted| (*consulted, key))
+                })
+            })),
+            bodies: curios_core::ReadersOf::of(
+                uses.iter()
+                    .flat_map(|(body, read)| read.iter().map(move |consulted| (*consulted, *body))),
+            ),
+            keys: curios_core::ReadersOf::of(
+                keyed
+                    .iter()
+                    .flat_map(|(witness, read)| read.iter().map(move |name| (*name, *witness))),
+            ),
+        }
     }
 
     /// The witnesses whose key read `name`.
     pub(super) fn of_key(&self, name: &curios_core::Global) -> &[curios_core::Global] {
-        self.keys.get(name).map_or(&[], Vec::as_slice)
+        self.keys.of_key(name)
     }
 
     /// Replace the edges of the witness `witness`: those `earlier`, what its key read, added are taken out, and those `now` adds are put in.
@@ -116,32 +103,16 @@ impl LookupReaders {
         earlier: &[curios_core::Global],
         now: &[curios_core::Global],
     ) {
-        for name in earlier {
-            let Some(held) = self.keys.get(name) else {
-                continue;
-            };
-            let kept = held
-                .iter()
-                .filter(|held| **held != witness)
-                .copied()
-                .collect::<Vec<_>>();
-            match kept.is_empty() {
-                true => {
-                    self.keys.remove(name);
-                }
-                false => self.keys.insert(*name, kept),
-            }
-        }
-        for name in now {
-            let mut held = self.keys.get(name).cloned().unwrap_or_default();
-            held.push(witness);
-            self.keys.insert(*name, held);
-        }
+        self.keys.replace(
+            earlier.iter().copied(),
+            |held| *held == witness,
+            now.iter().map(move |name| (*name, witness)),
+        );
     }
 
     /// The declarations whose lookups read `consulted`.
     fn of_binding(&self, consulted: &Consulted) -> &[Key] {
-        self.by.get(consulted).map_or(&[], Vec::as_slice)
+        self.by.of_key(consulted)
     }
 
     /// Whether a declaration or a body's `use` declarations wrote a name under the mount `prefix`, which the name reached.
@@ -153,57 +124,25 @@ impl LookupReaders {
 
     /// The module bodies whose `use` declarations read `consulted`.
     pub(super) fn of_body(&self, consulted: &Consulted) -> &[Qualifier] {
-        self.bodies.get(consulted).map_or(&[], Vec::as_slice)
+        self.bodies.of_key(consulted)
     }
 
     /// Replace the edges of the module body `body`: those `earlier`, what its `use` declarations read, added are taken out, and those `now` adds are put in.
     fn replace_body(&mut self, body: Qualifier, earlier: &[Consulted], now: &[Consulted]) {
-        for consulted in earlier {
-            let Some(held) = self.bodies.get(consulted) else {
-                continue;
-            };
-            let kept = held
-                .iter()
-                .filter(|held| **held != body)
-                .copied()
-                .collect::<Vec<_>>();
-            match kept.is_empty() {
-                true => {
-                    self.bodies.remove(consulted);
-                }
-                false => self.bodies.insert(*consulted, kept),
-            }
-        }
-        for consulted in now {
-            let mut held = self.bodies.get(consulted).cloned().unwrap_or_default();
-            held.push(body);
-            self.bodies.insert(*consulted, held);
-        }
+        self.bodies.replace(
+            earlier.iter().copied(),
+            |held| *held == body,
+            now.iter().map(move |consulted| (*consulted, body)),
+        );
     }
 
     /// Replace the edges of the declaration found by `key`: those `earlier`, what its lookups read, added are taken out, and those `now` adds are put in.
     pub(super) fn replace(&mut self, key: Key, earlier: &[Consulted], now: &[Consulted]) {
-        for consulted in earlier {
-            let Some(held) = self.by.get(consulted) else {
-                continue;
-            };
-            let kept = held
-                .iter()
-                .filter(|held| **held != key)
-                .copied()
-                .collect::<Vec<_>>();
-            match kept.is_empty() {
-                true => {
-                    self.by.remove(consulted);
-                }
-                false => self.by.insert(*consulted, kept),
-            }
-        }
-        for consulted in now {
-            let mut held = self.by.get(consulted).cloned().unwrap_or_default();
-            held.push(key);
-            self.by.insert(*consulted, held);
-        }
+        self.by.replace(
+            earlier.iter().copied(),
+            |held| *held == key,
+            now.iter().map(move |consulted| (*consulted, key)),
+        );
     }
 }
 
