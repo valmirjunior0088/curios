@@ -278,7 +278,6 @@ impl Semantics {
             | Operation::IntAdd
             | Operation::IntSub
             | Operation::IntMul
-            | Operation::IntLt
             | Operation::IntLe
             | Operation::IntAnd
             | Operation::IntOr
@@ -496,7 +495,6 @@ impl Semantics {
                 Operation::IntShl => Constant::Int(int(0)?.shl_within(nat(1)?, allowance)?),
                 Operation::IntShr => Constant::Int(int(0)? >> nat(1)?),
                 Operation::IntEql => Constant::Bool(int(0)? == int(1)?),
-                Operation::IntLt => Constant::Bool(int(0)? < int(1)?),
                 Operation::IntLe => Constant::Bool(int(0)? <= int(1)?),
 
                 Operation::FltAdd(rounding) => Constant::Flt(flt(0)?.sum(flt(1)?, rounding)),
@@ -699,7 +697,6 @@ impl Semantics {
             | Operation::IntSub
             | Operation::IntDiv
             | Operation::IntRem
-            | Operation::IntLt
             | Operation::IntLe
             | Operation::IntMin
             | Operation::IntMax

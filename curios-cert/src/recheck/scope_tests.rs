@@ -451,7 +451,7 @@ let /G : (b2: #BoolType) -> Prop =
         | true => /std/Bool/True
         end;
 ((
-    below: (b4: #ByteType) -> /G(#NatLt(#ByteToNat(b4), 256))
+    below: (b4: #ByteType) -> /G(#NatLe(#NatAdd(#ByteToNat(b4), 1), 256))
 ) =>
     below(
         #NatToByte(

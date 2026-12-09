@@ -1520,7 +1520,6 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             | Intrinsic::NatAdd(..)
             | Intrinsic::NatSub(..)
             | Intrinsic::NatMul(..)
-            | Intrinsic::NatLt(..)
             | Intrinsic::NatDiv { .. }
             | Intrinsic::NatRem { .. }
             | Intrinsic::NatLe(..)
@@ -1542,7 +1541,6 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             | Intrinsic::IntMul(..)
             | Intrinsic::IntDiv { .. }
             | Intrinsic::IntRem { .. }
-            | Intrinsic::IntLt(..)
             | Intrinsic::IntLe(..)
             | Intrinsic::IntAnd(..)
             | Intrinsic::IntOr(..)

@@ -124,7 +124,7 @@ fn an_index_past_the_wrong_operand_is_no_seam() {
     .by_elaborator_in("/shifted", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Byte)(Bytes/get(0x[..b, ..c], Bytes/length(c)), Bytes/get(c, 0))"));
 }
 
-// A bound is discharged by the folds its proposition reduces through, and a length past an operand that may be empty is not strictly past it: the sum's shared summand cancels, and `0 < Bytes/length(c)` is what is left. Discharged anyway, `longer(0x[], 0x[])` would be a closed proof of `0 < 0`. The control's bound is not strict, and what is left, `0 <= Bytes/length(c)`, holds.
+// A bound is discharged by the folds its proposition reduces through, and a length past an operand that may be empty is not strictly past it: the sum's shared summand cancels, and `1 <= Bytes/length(c)` is what is left. Discharged anyway, `longer(0x[], 0x[])` would be a closed proof of `0 < 0`. The control's bound is not strict, and what is left, `0 <= Bytes/length(c)`, holds.
 #[test]
 fn a_length_past_an_operand_that_may_be_empty_is_no_strict_bound() {
     control(
@@ -143,7 +143,7 @@ fn a_length_past_an_operand_that_may_be_empty_is_no_strict_bound() {
     .refused(&[
         ("Bytes/length(b) <= Bytes/length(", "Bytes/length(b) < Bytes/length("),
     ])
-    .by_elaborator_in("/longer", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Bool/Holds(0 < Bytes/length(c))"));
+    .by_elaborator_in("/longer", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Bool/Holds(1 <= Bytes/length(c))"));
 }
 
 // `map` by a function whose body reduces to its binder is the list itself, and only then: `v - 1 + 1` is `v` everywhere but at `0`, where truncation makes it `1`. Read as the identity, `moved([0])` would hold `[1]` one value with `[0]`. The control maps by `v + 1 - 1`, which is `v` everywhere.

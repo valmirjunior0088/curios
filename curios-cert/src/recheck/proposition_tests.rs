@@ -590,18 +590,18 @@ induct /Accessible(
 ): (x)
 end
 let /R : (y: #NatType, x: #NatType) -> Prop =
-    (y: #NatType, x: #NatType) => /std/Bool/Holds(#NatLt(x, y));
+    (y: #NatType, x: #NatType) => /std/Bool/Holds(#NatLe(#NatAdd(x, 1), y));
 #{node = Rec}
 let /f : (
     n: #NatType,
-    lt: (k: #NatType) -> /std/Bool/Holds(#NatLt(k, #NatAdd(k, 1))),
+    lt: (k: #NatType) -> /std/Bool/Holds(#NatLe(#NatAdd(k, 1), #NatAdd(k, 1))),
     a:
         #{node = InductType, universes = {levels = [0, 0]}}
         /Accessible(#NatType, /R)(n)
 ) -> #NatType =
     (
         n: #NatType,
-        lt: (k: #NatType) -> /std/Bool/Holds(#NatLt(k, #NatAdd(k, 1))),
+        lt: (k: #NatType) -> /std/Bool/Holds(#NatLe(#NatAdd(k, 1), #NatAdd(k, 1))),
         a:
             #{node = InductType, universes = {levels = [0, 0]}}
             /Accessible(#NatType, /R)(n)

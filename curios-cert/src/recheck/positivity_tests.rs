@@ -13,7 +13,7 @@ induct /Bad: (n: #NatType) -> pub Type
                     x:
                         #{node = InductType}
                         /Bad()(m),
-                    h: /std/Bool/Holds(#NatLt(0, m))
+                    h: /std/Bool/Holds(#NatLe(1, m))
             }
         ) -> /std/Bool/False
     )
@@ -25,7 +25,7 @@ induct /Bad: (n: #NatType) -> pub Type
                     x:
                         #{node = InductType}
                         /Bad()(m),
-                    h: /std/Bool/Holds(#NatLt(0, m))
+                    h: /std/Bool/Holds(#NatLe(1, m))
             }
         ) -> /std/Bool/False,
         fs
@@ -39,15 +39,15 @@ end
             x:
                 #{node = InductType}
                 /Bad()(m),
-            h: /std/Bool/Holds(#NatLt(0, m))
+            h: /std/Bool/Holds(#NatLe(1, m))
     }
 ) =>
-    ((mp: #NatType, xp: #{node = InductType} /Bad()(mp), hp: /std/Bool/Holds(#NatLt(0, mp))) => (#{goal = (h2: /std/Bool/Holds(#NatLt(0, mp))) -> /std/Bool/False, cases = {family = /Bad}} match xp
+    ((mp: #NatType, xp: #{node = InductType} /Bad()(mp), hp: /std/Bool/Holds(#NatLe(1, mp))) => (#{goal = (h2: /std/Bool/Holds(#NatLe(1, mp))) -> /std/Bool/False, cases = {family = /Bad}} match xp
     | c(payload) =>
         (
             h3: /std/Bool/Holds(
-                #NatLt(
-                    0,
+                #NatLe(
+                    1,
                     #ListLen(
                         (
                             x2: {
@@ -55,7 +55,7 @@ end
                                     x:
                                         #{node = InductType}
                                         /Bad()(m),
-                                    h: /std/Bool/Holds(#NatLt(0, m))
+                                    h: /std/Bool/Holds(#NatLe(1, m))
                             }
                         ) -> /std/Bool/False,
                         payload
@@ -70,7 +70,7 @@ end
                             x:
                                 #{node = InductType}
                                 /Bad()(m),
-                            h: /std/Bool/Holds(#NatLt(0, m))
+                            h: /std/Bool/Holds(#NatLe(1, m))
                     }
                 ) -> /std/Bool/False,
                 payload,
@@ -89,7 +89,7 @@ end
                             x:
                                 #{node = InductType}
                                 /Bad()(m),
-                            h: /std/Bool/Holds(#NatLt(0, m))
+                            h: /std/Bool/Holds(#NatLe(1, m))
                     }
                 ) -> /std/Bool/False,
                 [
@@ -99,15 +99,15 @@ end
                                 x:
                                     #{node = InductType}
                                     /Bad()(m),
-                                h: /std/Bool/Holds(#NatLt(0, m))
+                                h: /std/Bool/Holds(#NatLe(1, m))
                         }
                     ) =>
-                        ((mp2: #NatType, xp2: #{node = InductType} /Bad()(mp2), hp2: /std/Bool/Holds(#NatLt(0, mp2))) => (#{goal = (h4: /std/Bool/Holds(#NatLt(0, mp2))) -> /std/Bool/False, cases = {family = /Bad}} match xp2
+                        ((mp2: #NatType, xp2: #{node = InductType} /Bad()(mp2), hp2: /std/Bool/Holds(#NatLe(1, mp2))) => (#{goal = (h4: /std/Bool/Holds(#NatLe(1, mp2))) -> /std/Bool/False, cases = {family = /Bad}} match xp2
                         | c(payload2) =>
                             (
                                 h5: /std/Bool/Holds(
-                                    #NatLt(
-                                        0,
+                                    #NatLe(
+                                        1,
                                         #ListLen(
                                             (
                                                 x5: {
@@ -115,7 +115,7 @@ end
                                                         x:
                                                             #{node = InductType}
                                                             /Bad()(m),
-                                                        h: /std/Bool/Holds(#NatLt(0, m))
+                                                        h: /std/Bool/Holds(#NatLe(1, m))
                                                 }
                                             ) -> /std/Bool/False,
                                             payload2
@@ -130,7 +130,7 @@ end
                                                 x:
                                                     #{node = InductType}
                                                     /Bad()(m),
-                                                h: /std/Bool/Holds(#NatLt(0, m))
+                                                h: /std/Bool/Holds(#NatLe(1, m))
                                         }
                                     ) -> /std/Bool/False,
                                     payload2,

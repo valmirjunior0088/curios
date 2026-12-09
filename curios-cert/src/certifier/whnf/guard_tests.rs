@@ -1,4 +1,4 @@
-//! A guard inside an arm: its dual and its spelling across the successor seam, a dispatched guard resolved, and an operand compared as written.
+//! A guard inside an arm: its dual and the bound its strict order is, a dispatched guard resolved, and an operand compared as written.
 
 use {
     super::test_support::*,
@@ -18,7 +18,7 @@ fn a_comparison_refined_answers_its_dual_negated() {
     let [guard, dual] = under(
         &mut certifier,
         "n: #NatType, m: #NatType",
-        "#NatLt(n, m), #NatLe(m, n)",
+        "#NatLe(#NatAdd(n, 1), m), #NatLe(m, n)",
     );
 
     certifier.scoped(|certifier| {
@@ -37,16 +37,16 @@ fn a_comparison_refined_answers_its_dual_negated() {
     });
 }
 
-/// A guard's equation answers the same bound spelled across the `<`/`<=` seam.
+/// A strict guard's equation answers the bound of its successor.
 ///
-/// `List/slice`'s bound arrives as `i + 1 <= len` where the guard deciding it was written `i < len`, and the two are one proposition on `Nat`: `whnf` retries a miss on the successor spelling, carrying the literal across rather than negating it as the dual retry does. Without it a guard discharges a bound only when the author spelled the comparison the way the standard library's signature happens to.
+/// `List/slice`'s bound arrives as `i + 1 <= len` where the guard deciding it was written `i < len`, which is that `<=` as `/std` defines it: one term once reduced, so a guard discharges a bound however the author spelled the comparison beside the standard library's signature.
 ///
-/// **Both operands are spelled as a program spells them, which is what the retry has to survive.** The guard's own operand is the *unreduced* call — a real one records `List/length(l)`, the application the author wrote, and the bound arrives with that call already folded to its intrinsic — so the seam is asked of the key's settled reduct rather than of the record. Asking the written spelling alone answers this fixture while a surface program is still refused, the certifier refusing what the elaborator accepts. The stand-in here is a definition the key mentions and the probe does not, which is the same asymmetry with nothing else in it.
+/// **Both operands are spelled as a program spells them, which is what the lookup has to survive.** The guard's own operand is the *unreduced* call — a real one records `List/length(l)`, the application the author wrote, and the bound arrives with that call already folded to its intrinsic — so the bound is asked of the key's settled reduct rather than of the record. Asking the written spelling alone answers this fixture while a surface program is still refused, the certifier refusing what the elaborator accepts. The stand-in here is a definition the key mentions and the probe does not, which is the same asymmetry with nothing else in it.
 #[test]
-fn a_guard_answers_a_bound_spelled_across_the_successor_seam() {
+fn a_strict_guard_answers_the_bound_of_its_successor() {
     // The operand as a program writes it, `len + (30 + 34)`: a term reduction folds, standing for the `List/length(l)` call a guard records and the bound meets already folded. The bound as a signature instantiates it is `i + 1 <= len`, the successor written as the sum it is before reduction folds it into a floor.
     let hypotheses = "i: #NatType, len: #NatType";
-    let terms = "#NatAdd(len, #NatAdd(30, 34)), #NatLt(i, #NatAdd(len, #NatAdd(30, 34))), #NatLe(#NatAdd(i, 1), #NatAdd(len, #NatAdd(30, 34)))";
+    let terms = "#NatAdd(len, #NatAdd(30, 34)), #NatLe(#NatAdd(i, 1), #NatAdd(len, #NatAdd(30, 34))), #NatLe(#NatAdd(i, 1), #NatAdd(len, #NatAdd(30, 34)))";
 
     let mut control = certifier();
     let [written_length, _, _] = under(&mut control, hypotheses, terms);
@@ -74,17 +74,17 @@ fn a_guard_answers_a_bound_spelled_across_the_successor_seam() {
         );
     });
 
-    // Outside the arm it is stuck again: the seam is a second spelling to look under, never a fact of its own.
+    // Outside the arm it is stuck again: the guard's equation is the arm's, never a fact of its own.
     let reduced = certifier.reduce(within).expect("the bound reduces");
     assert!(
         reduced.as_bool().is_none(),
-        "the successor spelling answered outside the arm that recorded the guard: {reduced:?}",
+        "the guard answered outside the arm that recorded it: {reduced:?}",
     );
 }
 
 /// A guard written through a dispatch answers its dual at the first probe, in the arm the decision procedure proves dead, exactly as the elaborator answers it there.
 ///
-/// **This is the divergence the resolved spelling closes.** A comparison through a concept elaborates to an application — `(?w).1(a, hi)` — whose intrinsic shape only a reduction of its head exposes. Met only as the settled reduct of the written key — at the second probe point, after the decision procedure has folded the probe — that shape would be answered from the procedure, where the elaborator, which registers the dispatch-resolved spelling beside the written one and asks it first, answers it from the equation: in an arm whose guard is decided against its case value, a program the elaborator accepts would be refused by the certifier. `/std/Str/Valid`'s three-byte decoding meets it: its false arm of `cp % 4096 / 64 <= 63` asks `63 < cp % 4096 / 64`.
+/// **This is the divergence the resolved spelling closes.** A comparison through a concept elaborates to an application — `(?w).1(a, hi)` — whose intrinsic shape only a reduction of its head exposes. Met only as the settled reduct of the written key — at the second probe point, after the decision procedure has folded the probe — that shape would be answered from the procedure, where the elaborator, which registers the dispatch-resolved spelling beside the written one and asks it first, answers it from the equation: in an arm whose guard is decided against its case value, a program the elaborator accepts would be refused by the certifier.
 ///
 /// The stand-in for the dispatch is a witness holding the method, projected and applied as elaboration spells a concept call — a head that carries no name, which is the shape both checkers resolve — and the subject `n % 64` is one whose bound the procedure reads. The control pins the premise: with no equation, the procedure folds the probe to `false`, so the arm is dead and the subject's `true` can have come only from the equation, read the other way.
 ///
@@ -95,8 +95,8 @@ fn a_dispatched_guard_answers_its_dual_before_the_procedure_folds_it() {
     declared(&mut certifier, &fill!(WITNESS, compared = "#NatLe(a, b)"));
     let [guard, dual] = under(
         &mut certifier,
-        "n: #NatType, positive: /std/Bool/Holds(#NatLt(0, 64))",
-        "/witness.0(#NatRem(n, 64, positive), 63), #NatLt(63, #NatRem(n, 64, positive))",
+        "n: #NatType, positive: /std/Bool/Holds(#NatLe(1, 64))",
+        "/witness.0(#NatRem(n, 64, positive), 63), #NatLe(64, #NatRem(n, 64, positive))",
     );
 
     assert_eq!(
@@ -212,7 +212,7 @@ fn resolving_a_dispatched_guard_forces_none_of_its_operands() {
     let budget = Cost::FRAME.get() * 4;
     let expensive = added("0", 100_000);
     let terms = fill!(
-        "/witness.0(n, ${expensive}), #NatLt(${expensive}, n)",
+        "/witness.0(n, ${expensive}), #NatLe(#NatAdd(${expensive}, 1), n)",
         expensive
     );
     let certifier_over = |budget| {

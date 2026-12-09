@@ -36,7 +36,6 @@ pub enum Operation {
     IntMul,
     IntDiv,
     IntRem,
-    IntLt,
     IntLe,
     IntAnd,
     IntOr,
@@ -123,7 +122,6 @@ impl Operation {
             | Self::IntMul
             | Self::IntDiv
             | Self::IntRem
-            | Self::IntLt
             | Self::IntLe
             | Self::IntAnd
             | Self::IntOr

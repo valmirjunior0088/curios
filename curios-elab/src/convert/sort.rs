@@ -191,7 +191,6 @@ fn classify_under(
             | Intrinsic::IntAnd(..)
             | Intrinsic::IntDiv { .. }
             | Intrinsic::IntEql(..)
-            | Intrinsic::IntLt(..)
             | Intrinsic::IntLe(..)
             | Intrinsic::IntMul(..)
             | Intrinsic::IntOr(..)
@@ -224,7 +223,6 @@ fn classify_under(
             | Intrinsic::NatAnd(..)
             | Intrinsic::NatDiv { .. }
             | Intrinsic::NatEql(..)
-            | Intrinsic::NatLt(..)
             | Intrinsic::NatLe(..)
             | Intrinsic::NatMul(..)
             | Intrinsic::NatOr(..)

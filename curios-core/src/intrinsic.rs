@@ -10,10 +10,10 @@ pub use signature::*;
 use {
     super::{Free, Nat, Shaped, Subterm, Term, Universes, Visitor},
     crate::Sort,
-    crate::{Build, Global},
+    crate::{Build, Global, int_sum, int_terms},
     curios_abi::{ForeignFunction, ResultShape, WireResults, WireReturn, WireType},
     curios_common::SyntaxRegistry,
-    curios_num::{Binary, Floating, Integer, Rounding},
+    curios_num::{Binary, Floating, Integer, Natural, Rounding},
     std::ptr,
 };
 
@@ -149,7 +149,6 @@ pub enum Intrinsic<T = Term> {
     NatAdd(T, T),
     NatSub(T, T),
     NatMul(T, T),
-    NatLt(T, T),
     /// `non_zero` proves `divisor != 0`. Carried as a field rather than left to `/sys`'s declaration so the obligation survives into Core, where the certifier re-checks it; [`Intrinsic::signature`] states the proposition it must inhabit.
     NatDiv {
         dividend: T,
@@ -200,7 +199,6 @@ pub enum Intrinsic<T = Term> {
         divisor: T,
         non_zero: T,
     },
-    IntLt(T, T),
     IntLe(T, T),
     IntAnd(T, T),
     IntOr(T, T),
@@ -486,13 +484,40 @@ impl Intrinsic {
         Self::NatMul(left.into(), right.into())
     }
 
-    /// A `NatLt` node from anything term-shaped.
+    /// `left < right` on `Nat`, as Core spells a strict order: `left + 1 <= right`, the successor written in the sum's normal form, as `/std/Nat/lt` writes it, and the literal floor the two sides share taken off, as the comparison's fold takes it off, so `n < 64` is `n <= 63` and the dual of `e + 1 <= n` is `n <= e`. A floor is read as reduction leaves it and as a successor is written before reduction folds it, a sum's literal last summand, so the dual of the bound `/std/Nat/lt` unfolds to is the loose comparison it negates without folding either side. Only the floor: an atom the two sides share as written may be one a reduction of either side folds away — `256 * (m / 256) + m % 256` is `m` — so a spelling that took it off would meet a guard the reduced comparison never meets. A bound that shares no floor stands as written.
     pub fn nat_lt<F, S>(left: F, right: S) -> Self
     where
         F: Into<Term>,
         S: Into<Term>,
     {
-        Self::NatLt(left.into(), right.into())
+        let right = right.into();
+        let (floor, inner) = written_floor(&left.into());
+        let floor = floor + Natural::from(1u32);
+        let (bound, over) = written_floor(&right);
+        let shared = std::cmp::min(&floor, &bound).clone();
+        if shared.is_zero() {
+            return Self::NatLe(Nat::rebuild(floor, inner), right);
+        }
+        Self::NatLe(
+            Nat::rebuild(&floor - &shared, inner),
+            Nat::rebuild(&bound - &shared, over),
+        )
+    }
+
+    /// `left < right` on `Int`, as Core spells a strict order: `left + 1 <= right`, as [`Intrinsic::nat_lt`] spells it on `Nat`, the smaller of the two constants taken off both sides.
+    pub fn int_lt<F, S>(left: F, right: S) -> Self
+    where
+        F: Into<Term>,
+        S: Into<Term>,
+    {
+        let one = Term::intrinsic(Self::Int(Integer::from(1i32)));
+        let (left, right) = (int_sum(&left.into(), &one), right.into());
+        let shared = std::cmp::min(int_terms(&left).0, int_terms(&right).0);
+        if shared == Integer::from(0i32) {
+            return Self::IntLe(left, right);
+        }
+        let shift = Term::intrinsic(Self::Int(-shared));
+        Self::IntLe(int_sum(&left, &shift), int_sum(&right, &shift))
     }
 
     /// A `BytesLen` node from anything term-shaped.
@@ -919,7 +944,6 @@ impl<T: Shaped> Intrinsic<T> {
             | Intrinsic::NatAdd(a, b)
             | Intrinsic::NatSub(a, b)
             | Intrinsic::NatMul(a, b)
-            | Intrinsic::NatLt(a, b)
             | Intrinsic::NatLe(a, b)
             | Intrinsic::NatAnd(a, b)
             | Intrinsic::NatOr(a, b)
@@ -937,7 +961,6 @@ impl<T: Shaped> Intrinsic<T> {
             | Intrinsic::IntAdd(a, b)
             | Intrinsic::IntSub(a, b)
             | Intrinsic::IntMul(a, b)
-            | Intrinsic::IntLt(a, b)
             | Intrinsic::IntLe(a, b)
             | Intrinsic::IntAnd(a, b)
             | Intrinsic::IntOr(a, b)
@@ -1227,7 +1250,6 @@ impl<T> Intrinsic<T> {
             Intrinsic::NatAdd(l, r) => try_binary(l, r, operand, Intrinsic::NatAdd)?,
             Intrinsic::NatSub(l, r) => try_binary(l, r, operand, Intrinsic::NatSub)?,
             Intrinsic::NatMul(l, r) => try_binary(l, r, operand, Intrinsic::NatMul)?,
-            Intrinsic::NatLt(l, r) => try_binary(l, r, operand, Intrinsic::NatLt)?,
             Intrinsic::NatDiv {
                 dividend: a,
                 divisor: b,
@@ -1290,7 +1312,6 @@ impl<T> Intrinsic<T> {
                 divisor: operand(b)?,
                 non_zero: operand(p)?,
             },
-            Intrinsic::IntLt(l, r) => try_binary(l, r, operand, Intrinsic::IntLt)?,
             Intrinsic::IntLe(l, r) => try_binary(l, r, operand, Intrinsic::IntLe)?,
             Intrinsic::IntAnd(l, r) => try_binary(l, r, operand, Intrinsic::IntAnd)?,
             Intrinsic::IntOr(l, r) => try_binary(l, r, operand, Intrinsic::IntOr)?,
@@ -1609,6 +1630,17 @@ impl<T> Intrinsic<T> {
             Err(never) => match never {},
         }
     }
+}
+
+/// `term` read as a literal floor over a tail: a successor's floor, as reduction leaves it ([`Nat::decompose`]), or a sum's literal last summand over the floor of what it adds to, as a successor is written before reduction folds it — `a + 1`, the sum `/std/Nat/lt` writes, is the floor `1` over `a`. One sum deep: what a written successor adds, never a fold of the sum it stands on.
+fn written_floor(term: &Term) -> (Natural, Term) {
+    if let Subterm::Intrinsic(Intrinsic::NatAdd(left, right)) = &**term
+        && let Some(step) = right.as_nat().and_then(|value| value.to_natural())
+    {
+        let (floor, inner) = Nat::decompose(left);
+        return (floor + step, inner);
+    }
+    Nat::decompose(term)
 }
 
 fn try_binary<T, U, E>(

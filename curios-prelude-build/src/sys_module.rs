@@ -175,15 +175,7 @@ fn nat_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
                 }
             }),
         ),
-        documented(
-            &["Whether `a` is below `b`."],
-            binary("lt", syntax, Intrinsic::NatLt),
-        ),
-        // **`gt` and `ge` are built as their `lt`/`le` mirrors, on every carrier.** A comparison is spelled one way from the moment it enters Core, so a case equation recorded on a guard as written and the same guard met reduced inside a proposition are one term — the reducer's own mirror covers an intrinsic built by hand, but a spelling that never exists cannot be keyed on. See `documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md`.
-        documented(
-            &["Whether `a` is above `b`."],
-            binary("gt", syntax, |a, b| Intrinsic::NatLt(b, a)),
-        ),
+        // **A mirror is built as the comparison it mirrors, on every carrier: `ge` as `le`, and `Flt`'s `gt` as its `lt`.** A comparison is spelled one way from the moment it enters Core, so a case equation recorded on a guard as written and the same guard met reduced inside a proposition are one term — the reducer's own mirror covers an intrinsic built by hand, but a spelling that never exists cannot be keyed on. See `documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md`.
         documented(
             &["Whether `a` is below `b` or equal to it."],
             binary("le", syntax, Intrinsic::NatLe),
@@ -312,14 +304,6 @@ fn int_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
                     non_zero,
                 }
             }),
-        ),
-        documented(
-            &["Whether `a` is below `b`."],
-            binary("lt", syntax, Intrinsic::IntLt),
-        ),
-        documented(
-            &["Whether `a` is above `b`."],
-            binary("gt", syntax, |a, b| Intrinsic::IntLt(b, a)),
         ),
         documented(
             &["Whether `a` is below `b` or equal to it."],

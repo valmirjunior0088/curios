@@ -228,8 +228,8 @@ fn peel_commutative_declines_where_no_operand_is_paired_or_the_operation_does_no
     assert!(peel_commutative(&and(w, x.clone()), &and(y.clone(), z.clone())).is_none());
     assert!(
         peel_commutative(
-            &Intrinsic::NatLt(x.clone(), y.clone()),
-            &Intrinsic::NatLt(x.clone(), z.clone())
+            &Intrinsic::NatLe(x.clone(), y.clone()),
+            &Intrinsic::NatLe(x.clone(), z.clone())
         )
         .is_none()
     );

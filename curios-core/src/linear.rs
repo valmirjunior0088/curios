@@ -165,8 +165,8 @@ impl LinearViews {
             let against_zero = across.summands.is_empty() && across.constant == zero;
             let positive = across.constant >= Integer::from(1);
             let moved = match (relation, lesser) {
-                (Operation::AtMost, true) | (Operation::Less, false) => Moved::Across,
-                (Operation::Less, true) | (Operation::AtMost, false) if positive => Moved::Across,
+                (Operation::AtMost, true) => Moved::Across,
+                (Operation::AtMost, false) if positive => Moved::Across,
                 (Operation::Equal | Operation::Unequal, _) if positive => Moved::Across,
                 (Operation::Equal, _) if against_zero => Moved::OperandsAtMost,
                 (Operation::Unequal, _) if against_zero => Moved::OperandsBelow,

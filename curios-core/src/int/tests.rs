@@ -106,7 +106,8 @@ fn cancellation_splits_the_difference_by_sign() {
     let (i, j, k) = (sym(0, "i"), sym(1, "j"), sym(2, "k"));
     let left = int_sum(&int_sum(&i, &int_product(&int(2), &j)), &int_negate(&k));
 
-    let (residual_left, residual_right) = int_cancel_common(&left, &j);
+    let (residual_left, residual_right) =
+        int_rebuild_cancelled(int_cancellation(&left, &j), &left, &j);
     assert_eq!(
         residual_left,
         int_sum(&i, &j),
@@ -114,7 +115,9 @@ fn cancellation_splits_the_difference_by_sign() {
     );
     assert_eq!(residual_right, k, "`k` crosses to the right");
 
-    let (nothing_left, nothing_right) = int_cancel_common(&int_sum(&i, &j), &int_sum(&j, &i));
+    let (sum, commuted) = (int_sum(&i, &j), int_sum(&j, &i));
+    let (nothing_left, nothing_right) =
+        int_rebuild_cancelled(int_cancellation(&sum, &commuted), &sum, &commuted);
     assert!(int_is_zero(&nothing_left) && int_is_zero(&nothing_right));
 }
 
@@ -147,7 +150,8 @@ fn cancellation_is_stable_when_nothing_is_shared() {
     let (i, j, k) = (sym(0, "i"), sym(1, "j"), sym(2, "k"));
     let left = add(i, add(j, int(3)));
 
-    let (settled_left, settled_right) = int_cancel_common(&left, &k);
+    let (settled_left, settled_right) =
+        int_rebuild_cancelled(int_cancellation(&left, &k), &left, &k);
     assert_eq!(settled_left, left, "the left is handed back as written");
     assert_eq!(settled_right, k, "and so is the right");
 }

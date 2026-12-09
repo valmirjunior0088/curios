@@ -73,7 +73,7 @@ fn an_intrinsic_operation_has_the_result_type_its_rule_states() {
         Ok(term("#NatType"))
     );
     assert_eq!(
-        infer(&mut certifier, &term("#NatLt(1, 2)")),
+        infer(&mut certifier, &term("#NatLe(2, 2)")),
         Ok(term("#BoolType"))
     );
 }

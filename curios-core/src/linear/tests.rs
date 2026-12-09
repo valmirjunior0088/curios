@@ -54,8 +54,8 @@ fn a_view_does_not_depend_on_how_its_sums_are_written() {
 
     let (i, j, k) = (sym(0, "i"), sym(1, "j"), sym(2, "k"));
     let mut views = LinearViews::default();
-    let summed = views.view(&Intrinsic::IntLt(int_sum(&i, &j), k.clone()));
-    let moved = views.view(&Intrinsic::IntLt(j.clone(), int_sum(&k, &int_negate(&i))));
+    let summed = views.view(&Intrinsic::int_lt(int_sum(&i, &j), k.clone()));
+    let moved = views.view(&Intrinsic::int_lt(j.clone(), int_sum(&k, &int_negate(&i))));
     assert_eq!(summed, moved);
 }
 
@@ -119,7 +119,7 @@ fn a_view_decides_exactly_when_every_atom_cancels() {
         )),
         Some(true)
     );
-    assert_eq!(decided(Intrinsic::IntLt(i.clone(), int(0))), None);
+    assert_eq!(decided(Intrinsic::int_lt(i.clone(), int(0))), None);
 }
 
 // A widened natural is the natural it widens, read at `Int`: `m < n` and `Int/of_nat(m) < Int/of_nat(n)` are one view, and its atoms are the naturals', known non-negative.
@@ -131,7 +131,7 @@ fn a_widened_natural_is_read_as_the_natural_it_widens() {
         .view(&Intrinsic::nat_lt(m.clone(), n.clone()))
         .expect("a `Nat` ordering");
     let widened = views
-        .view(&Intrinsic::IntLt(image(&m), image(&n)))
+        .view(&Intrinsic::int_lt(image(&m), image(&n)))
         .expect("an `Int` ordering");
 
     assert_eq!(natural, widened);
@@ -214,7 +214,7 @@ fn two_truth_values_conversion_holds_one_agree_at_every_valuation() {
     ];
     let int_relations: [(&str, Relation); 4] = [
         ("<=", |left, right| Intrinsic::IntLe(left, right)),
-        ("<", |left, right| Intrinsic::IntLt(left, right)),
+        ("<", |left, right| Intrinsic::int_lt(left, right)),
         ("==", |left, right| Intrinsic::IntEql(left, right)),
         ("!=", |left, right| Intrinsic::IntEql(left, right).negated()),
     ];
@@ -286,7 +286,7 @@ fn two_truth_values_conversion_holds_one_agree_at_every_valuation() {
     );
 }
 
-// A bare truncated difference as one whole side is read across by the adjunction where that is exact, so the comparison and the one the adjunction gives it are one view and agree at every sampled valuation: at most another side, below as the greater side, against the literal zero as the order of its operands, and at any relation across a side at least one. The controls keep the difference an atom — at least, below or equal to a side that may be zero, and a floored difference — so each pair there is two views; and a fact about the atom is read atomic, where the moved reading of `x - y <= x` would hold no atom at all.
+// A bare truncated difference as one whole side is read across by the adjunction where that is exact, so the comparison and the one the adjunction gives it are one view once aligned, as conversion reads two views (`LinearViews::align`), and agree at every sampled valuation: at most another side, below as the greater side, against the literal zero as the order of its operands, and at any relation across a side at least one. The controls keep the difference an atom — at least, below or equal to a side that may be zero, and a floored difference — so each pair there is two views; and a fact about the atom is read atomic, where the moved reading of `x - y <= x` would hold no atom at all.
 #[test]
 fn a_bare_difference_is_read_across_its_comparison_where_the_adjunction_is_exact() {
     let (x, y, z) = (sym(0, "x"), sym(1, "y"), sym(2, "z"));
@@ -342,11 +342,16 @@ fn a_bare_difference_is_read_across_its_comparison_where_the_adjunction_is_exact
     ];
 
     let symbols = [(0, "x"), (1, "y"), (2, "z")];
+    let aligned = |views: &mut LinearViews, comparison: &Intrinsic| {
+        views
+            .view(comparison)
+            .map(|view| view.form.aligned(view.relation))
+    };
     for (written, across) in &moved {
         let mut views = LinearViews::default();
         assert_eq!(
-            views.view(written),
-            views.view(across),
+            aligned(&mut views, written),
+            aligned(&mut views, across),
             "{written:?} is one view with {across:?}"
         );
         for a in 0..4 {
@@ -365,8 +370,8 @@ fn a_bare_difference_is_read_across_its_comparison_where_the_adjunction_is_exact
     for (written, across) in &kept {
         let mut views = LinearViews::default();
         assert_ne!(
-            views.view(written),
-            views.view(across),
+            aligned(&mut views, written),
+            aligned(&mut views, across),
             "{written:?} keeps its difference an atom apart from {across:?}"
         );
     }

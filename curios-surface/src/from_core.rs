@@ -11,7 +11,7 @@
 use {
     super::{
         ELIDED_LITERAL_CHARACTERS, IntrinsicForm, IntrinsicOperand, LiteralEntry, Minting,
-        Spelling, intrinsic_form, intrinsic_global,
+        Spelling, intrinsic_form, intrinsic_global, is_literal_one,
     },
     crate::{
         Alternative, Apply, Argument, Arm, Blank, BytesSegment, Dialect, Elements, Field,
@@ -265,7 +265,9 @@ fn written_shape(subterm: curios_core::Subterm<Lowered>, frame: Frame) -> Option
         // An instance is the name it is of, since no source states the levels.
         curios_core::Subterm::Instance(curios_core::Instance { name, .. }) => global(&name, frame)?,
         curios_core::Subterm::Intrinsic(intrinsic) => {
-            if let Some(written) = written_disequality(&intrinsic, frame) {
+            if let Some(written) = written_disequality(&intrinsic, frame)
+                .or_else(|| written_strict_order(&intrinsic, frame))
+            {
                 return Some(written);
             }
             let form = intrinsic_form(intrinsic, frame.spelling.keeps_grouping(), |proof| {
@@ -1182,6 +1184,59 @@ pub fn states<T: Printable>(spelling: &Spelling, proof: &T) -> bool {
         );
 
     spelling.states_proofs() && !left
+}
+
+/// `a + 1 <= b` as the `a < b` a reader writes, where `a + 1` is written by the operator ([`written_successor_bound`]). `None` for any other comparison, which the table writes.
+fn written_strict_order(intrinsic: &curios_core::Intrinsic<Lowered>, frame: Frame) -> Option<Term> {
+    let (below, bound) = written_successor_bound(intrinsic)?;
+    Some(infix(
+        (),
+        InfixOp::Lt,
+        sub(below.clone(), frame)?,
+        sub(bound.clone(), frame)?,
+    ))
+}
+
+/// The two sides of `a + 1 <= b` at `Nat` or `Int` where `a + 1` is written by the operator: the one strict order the table ([`intrinsic_form`]) cannot read, since the operator is a node of lowering's alone. `/std/Nat/lt` and `/std/Int/lt` write their successor so, and a fact read off one is stated through it.
+fn written_successor_bound(
+    intrinsic: &curios_core::Intrinsic<Lowered>,
+) -> Option<(&Lowered, &Lowered)> {
+    let (curios_core::Intrinsic::NatLe(left, bound) | curios_core::Intrinsic::IntLe(left, bound)) =
+        intrinsic
+    else {
+        return None;
+    };
+    let Node::Transient(Transient::Infix(LoweredInfix {
+        op: InfixOp::Add,
+        left: below,
+        right: step,
+    })) = &**left
+    else {
+        return None;
+    };
+    is_literal_one(step).then_some((below, bound))
+}
+
+/// The operator a reader of `spelling` reads at the head of `term`, as a report writes it: lowering's own, the `!=` over lowering's `==` and the `<` over its `+ 1`, which a report writes where the table cannot read them, or the one the table writes an intrinsic by ([`intrinsic_form`]). `None` where the head is no operator.
+pub fn written_operator(term: &Lowered, spelling: &Spelling) -> Option<InfixOp> {
+    match &**term {
+        Node::Transient(Transient::Infix(LoweredInfix { op, .. })) => Some(*op),
+        Node::Core(curios_core::Subterm::Intrinsic(intrinsic)) => {
+            if negated_written_equality(intrinsic).is_some() {
+                return Some(InfixOp::Neq);
+            }
+            if written_successor_bound(intrinsic).is_some() {
+                return Some(InfixOp::Lt);
+            }
+            match intrinsic_form(intrinsic.clone(), spelling.keeps_grouping(), |proof| {
+                states(spelling, proof)
+            }) {
+                IntrinsicForm::Infix(op, ..) => Some(op),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
 }
 
 /// Whether `member`, standing at a hidden position under `mark`, is a place held for elaboration to fill. At a `use` position it is an open witness slot, which is what a witness resolution puts back where the reader stands was settled into before the term reached here, and what a goal still open is; at an `@` position it is a hole, which is what `@_` lowers to and what a proof elaboration fills again where the reader stands was settled into.

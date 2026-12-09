@@ -33,7 +33,7 @@ fn a_guard_answers_a_term_the_readers_hold_equal_to_it() {
     let [guard, commuted, dual] = under(
         &mut certifier,
         "a: #NatType, b: #NatType",
-        "#NatLt(#NatAdd(a, b), 10), #NatLt(#NatAdd(b, a), 10), #NatLe(10, #NatAdd(b, a))",
+        "#NatLe(#NatAdd(#NatAdd(a, b), 1), 10), #NatLe(#NatAdd(#NatAdd(b, a), 1), 10), #NatLe(10, #NatAdd(b, a))",
     );
 
     guarded(&mut certifier, &guard, |certifier| {
@@ -61,10 +61,10 @@ fn a_guard_answers_a_term_the_readers_hold_equal_to_it() {
 const ASKED: &str = "a: #NatType, b: #NatType, c: #NatType, f: (x: #NatType) -> #NatType, h: (flag: #BoolType) -> #NatType, u: (g: (x: #NatType) -> #NatType) -> #NatType";
 
 /// `f(a + b) < 10`, the guard.
-const GUARD: &str = "#NatLt(f(#NatAdd(a, b)), 10)";
+const GUARD: &str = "#NatLe(#NatAdd(f(#NatAdd(a, b)), 1), 10)";
 
 /// `f(b + a) < 10`, which conversion holds equal to [`GUARD`] and no reader of the carriers' algebra does: its one atom is another term.
-const RESPELLED: &str = "#NatLt(f(#NatAdd(b, a)), 10)";
+const RESPELLED: &str = "#NatLe(#NatAdd(f(#NatAdd(b, a)), 1), 10)";
 
 /// [`GUARD`], [`RESPELLED`] and then `terms`, each written over [`ASKED`]'s hypotheses opened in `certifier`.
 fn asked<const N: usize>(certifier: &mut Certifier, terms: &str) -> [Term; N] {
@@ -88,7 +88,7 @@ fn a_guard_answers_a_term_conversion_holds_equal_to_it() {
     let mut certifier = certifier();
     let [guard, respelled, dual, other, key, call, other_call] = asked(
         &mut certifier,
-        "#NatLe(10, f(#NatAdd(b, a))), #NatLt(f(#NatAdd(a, c)), 10), f(#NatAdd(a, b)), f(#NatAdd(b, a)), f(#NatAdd(a, c))",
+        "#NatLe(10, f(#NatAdd(b, a))), #NatLe(#NatAdd(f(#NatAdd(a, c)), 1), 10), f(#NatAdd(a, b)), f(#NatAdd(b, a)), f(#NatAdd(a, c))",
     );
 
     guarded(&mut certifier, &guard, |certifier| {
@@ -179,7 +179,7 @@ fn a_question_is_answered_by_reduction_that_asks_nothing() {
     let [guard, respelled, over_guard, nested] = asked(
         &mut certifier,
         &fill!(
-            "#NatLt(h(${guard}), 5), #NatLt(h(${respelled}), 5)",
+            "#NatLe(#NatAdd(h(${guard}), 1), 5), #NatLe(#NatAdd(h(${respelled}), 1), 5)",
             guard = GUARD,
             respelled = RESPELLED
         ),
@@ -212,7 +212,7 @@ fn a_guard_answers_a_call_under_another_proof_of_its_bound() {
     let [below_first, below_second, call_first, call_second] = under(
         &mut certifier,
         PROVED,
-        "#NatLt(w(a, p1), 10), #NatLt(w(a, p2), 10), w(a, p1), w(a, p2)",
+        "#NatLe(#NatAdd(w(a, p1), 1), 10), #NatLe(#NatAdd(w(a, p2), 1), 10), w(a, p1), w(a, p2)",
     );
 
     guarded(&mut certifier, &below_first, |certifier| {
@@ -247,7 +247,7 @@ fn a_binder_an_arguments_reduction_erases_is_read_past() {
     let [guard, respelled] = under(
         &mut certifier,
         ASKED,
-        "#NatLt(f(b), 10), #NatLt(f(#NatAdd(b, #NatMul(0, c))), 10)",
+        "#NatLe(#NatAdd(f(b), 1), 10), #NatLe(#NatAdd(f(#NatAdd(b, #NatMul(0, c))), 1), 10)",
     );
 
     assert_eq!(
@@ -272,7 +272,7 @@ fn a_binder_beneath_a_lambda_is_left_to_conversion() {
     let [guard, respelled] = under(
         &mut certifier,
         ASKED,
-        "#NatLt(u((x: #NatType) => x), 10), #NatLt(u((x: #NatType) => #NatAdd(x, #NatMul(0, c))), 10)",
+        "#NatLe(#NatAdd(u((x: #NatType) => x), 1), 10), #NatLe(#NatAdd(u((x: #NatType) => #NatAdd(x, #NatMul(0, c))), 1), 10)",
     );
 
     assert_eq!(
@@ -297,7 +297,7 @@ fn a_lambdas_annotation_is_left_to_eta() {
     let [guard, respelled] = under(
         &mut certifier,
         "c: #NatType, T: (n: #NatType) -> Type, f2: (x: T(c)) -> #NatType, u2: (g: (x: T(c)) -> #NatType) -> #NatType",
-        "#NatLt(u2(f2), 5), #NatLt(u2((x: T(c)) => f2(x)), 5)",
+        "#NatLe(#NatAdd(u2(f2), 1), 5), #NatLe(#NatAdd(u2((x: T(c)) => f2(x)), 1), 5)",
     );
 
     assert_eq!(
@@ -359,7 +359,7 @@ fn a_reduced_spelling_is_settled_by_the_reduction_that_asks_for_it() {
         let [guard, _, probe, inner] = asked(
             certifier,
             &fill!(
-                "#NatLt(c, 3), #BoolAnd(${respelled}, #NatLt(c, 3))",
+                "#NatLe(#NatAdd(c, 1), 3), #BoolAnd(${respelled}, #NatLe(#NatAdd(c, 1), 3))",
                 respelled = RESPELLED
             ),
         );
@@ -407,7 +407,7 @@ fn a_stuck_fold_is_taken_again_over_atoms_conversion_holds_one() {
         &mut certifier,
         ASKED,
         &fill!(
-            "#NatEql(${left}, ${right}), #NatLe(${left}, ${right}), #NatSub(${left}, ${right}), #NatEql(${left}, f(#NatAdd(a, c))), #NatLt(${left}, #NatMul(${right}, c))",
+            "#NatEql(${left}, ${right}), #NatLe(${left}, ${right}), #NatSub(${left}, ${right}), #NatEql(${left}, f(#NatAdd(a, c))), #NatLe(#NatAdd(${left}, 1), #NatMul(${right}, c))",
             left = "f(#NatAdd(a, b))",
             right = "f(#NatAdd(b, a))"
         ),
@@ -478,9 +478,9 @@ fn a_stuck_elimination_takes_the_arm_the_algebra_reads() {
         &mut certifier,
         ASKED,
         &[
-            on_bool("#BoolAnd(#BoolAnd(#NatLt(a, b), #NatLt(c, b)), #BoolXor(#NatLt(a, b), true))"),
+            on_bool("#BoolAnd(#BoolAnd(#NatLe(#NatAdd(a, 1), b), #NatLe(#NatAdd(c, 1), b)), #BoolXor(#NatLe(#NatAdd(a, 1), b), true))"),
             on_product(1),
-            on_bool("#BoolAnd(#NatLt(a, b), #NatLt(c, b))"),
+            on_bool("#BoolAnd(#NatLe(#NatAdd(a, 1), b), #NatLe(#NatAdd(c, 1), b))"),
             on_product(0),
         ]
         .join(", "),
@@ -512,7 +512,7 @@ fn a_stuck_elimination_classes_its_scrutinees_atoms_in_a_judgments_reduction_alo
         fill!(
             ON_BOOL,
             scrutinee = fill!(
-                "#BoolAnd(#BoolAnd(#NatLt(f(#NatAdd(a, b)), c), #NatLt(b, c)), #BoolXor(#NatLt(${other}, c), true))",
+                "#BoolAnd(#BoolAnd(#NatLe(#NatAdd(f(#NatAdd(a, b)), 1), c), #NatLe(#NatAdd(b, 1), c)), #BoolXor(#NatLe(#NatAdd(${other}, 1), c), true))",
                 other
             )
         )

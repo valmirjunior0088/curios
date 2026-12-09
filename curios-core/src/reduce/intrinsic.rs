@@ -37,9 +37,9 @@ use {
     crate::{
         Aligned, Build, Bytes, Cost, Declaration, Element, Extremum, FUSION_CAP, FreeMonoid, Func,
         Intrinsic, Layer, LinearViews, Nat, Operands, Probe, Subterm, Telescope, Term, Words,
-        int_cancel_common, int_distributes, int_footprint, int_multiply, int_negate, int_of_nat,
-        int_preimage, int_sum, int_terms, normalize_concat, peel_bytes, peel_first_atom,
-        peel_first_elem, same_atom,
+        int_distributes, int_footprint, int_multiply, int_negate, int_of_nat, int_preimage,
+        int_sum, int_terms, normalize_concat, peel_bytes, peel_first_atom, peel_first_elem,
+        same_atom,
     },
     curios_algebra::{Carrier, Comparison, Deduction, Half},
     curios_num::{Binary, Floating, Integer, Natural},
@@ -204,9 +204,9 @@ fn dual_of_negated(
     Ok(Some(dual))
 }
 
-/// The comparison that is true exactly when `comparison` is false, on a total order: `a < b` against `b <= a`, and on `Bool` an equality against the `xor` its inequality lowers to. `None` for anything else — an equality of `Nat` or `Int`, whose negation is the `xor` with `true` that `a != b` is spelled as and no other comparison, a `Flt` comparison, whose negation against a NaN is not the mirror, or a `xor` with a literal operand, which is a negation and not a comparison.
+/// The comparison that is true exactly when `comparison` is false, on a total order: `a <= b` against `b < a`, spelled `b + 1 <= a` ([`Intrinsic::nat_lt`]), and on `Bool` an equality against the `xor` its inequality lowers to. `None` for anything else — an equality of `Nat` or `Int`, whose negation is the `xor` with `true` that `a != b` is spelled as and no other comparison, a `Flt` comparison, whose negation against a NaN is not the mirror, or a `xor` with a literal operand, which is a negation and not a comparison.
 ///
-/// Its readers: [`align_comparisons`], which spells a negated probe as its dual; the Boolean laws, which read a comparison beside its dual, up to what `Bool`'s atoms are known by ([`same_atom`]), as one value and its negation; and both reducers' refinement probes, through [`probe_spellings`], which ask a case equation recorded on a guard's written spelling under the guard's dual as well — the false arm of `n < m` is the fact `m <= n`, read the other way.
+/// Its readers: [`align_comparisons`], which spells a negated probe as its dual; the Boolean laws, which read a comparison beside its dual, up to what `Bool`'s atoms are known by ([`same_atom`]), as one value and its negation; and both reducers' refinement probes, which ask a case equation recorded on a guard's written spelling under the guard's dual as well — the false arm of `n <= m` is the fact `m < n`, read the other way.
 ///
 /// Read through `curios-algebra`'s `Operation::negation`, the operands swapped where it says so. A `Bool` comparison with a literal operand is left out: a `xor` with a literal is a negation itself and not a comparison, and an equality against a literal the fold has already answered.
 pub fn dual_comparison(comparison: &Intrinsic) -> Option<Intrinsic> {
@@ -227,86 +227,6 @@ pub fn dual_comparison(comparison: &Intrinsic) -> Option<Intrinsic> {
         false => (left, right),
     };
     Intrinsic::comparison(carrier, negation, left.clone(), right.clone())
-}
-
-/// The other spellings of `comparison` a refinement probe asks a case equation under when its written spelling misses, in the order both reducers ask them, each with whether the guard's literal is negated on the way: its dual, negated; its successor spelling, kept; and the dual of its successor spelling, negated. The last is also the successor spelling of the dual, so the three are every other way one order fact is written on either side of the `<`/`<=` seam: under the false arm of `x <= 4`, the probe `4 < x` meets the guard through its dual, and the probe `5 <= x` through the dual of its successor spelling. Empty for anything that is no comparison.
-///
-/// Lookup only: a guard stays recorded as written. Each spelling is computed only once the one before it has missed, and the successor spelling once for the two that read it — it cancels a floor, where a dual swaps operands.
-pub fn probe_spellings(comparison: &Intrinsic) -> ProbeSpellings<'_> {
-    ProbeSpellings {
-        comparison,
-        asked: 0,
-        successor: None,
-    }
-}
-
-/// [`probe_spellings`], as it is asked.
-pub struct ProbeSpellings<'a> {
-    comparison: &'a Intrinsic,
-    asked: u8,
-    successor: Option<Intrinsic>,
-}
-
-impl Iterator for ProbeSpellings<'_> {
-    type Item = (Intrinsic, bool);
-
-    fn next(&mut self) -> Option<Self::Item> {
-        loop {
-            let spelling = match self.asked {
-                0 => dual_comparison(self.comparison).map(|dual| (dual, true)),
-                1 => {
-                    self.successor = successor_comparison(self.comparison);
-                    self.successor.clone().map(|successor| (successor, false))
-                }
-                2 => self
-                    .successor
-                    .as_ref()
-                    .and_then(dual_comparison)
-                    .map(|dual| (dual, true)),
-                _ => return None,
-            };
-            self.asked += 1;
-            if spelling.is_some() {
-                return spelling;
-            }
-        }
-    }
-}
-
-/// The comparison that is true exactly when `comparison` is, spelled across the `<`/`<=` seam: `a < b` is `a + 1 <= b` and `a <= b` is `a < b + 1` on `Nat` and on `Int`, where the successor is exact in both directions, with the floor the step shares with the other operand cancelled. `None` for every comparison that is not an ordering on those two carriers.
-///
-/// Its readers are both reducers' refinement probes, which ask it for the key a guard actually recorded: `match i < len(l)` records `i < len(l)`, and an obligation reaching the probe as `i + 1 <= len(l)` would miss it over a spelling rather than over a fact. They ask its dual as well ([`probe_spellings`]), for a guard whose false arm states the obligation. The judgment reads the seam through the comparisons' linear views instead (`crate::LinearViews::align`), which needs no spelling a key could miss.
-///
-/// **The literal is carried across unchanged**, where [`dual_comparison`]'s is negated: these two comparisons have one truth value rather than opposite ones, so the arm that refined the guard refines this obligation to the same `Bool`.
-pub fn successor_comparison(comparison: &Intrinsic) -> Option<Intrinsic> {
-    let one = || Term::intrinsic(Intrinsic::Int(Integer::from(1i32)));
-    let succ = |term: &Term| {
-        let (floor, inner) = Nat::decompose(term);
-        Nat::rebuild(floor + Natural::from(1u32), inner)
-    };
-
-    // **Every arm adds**, on whichever side keeps the step exact: `a < b` is `a + 1 <= b`, and `a <= b` is `a < b + 1`. Reading either identity backwards would spell a *predecessor*, which on `Nat` exists only where a successor floor is already standing — so adding is what lets this reach every comparison rather than the ones whose operand happens to carry one.
-    let (left, right, nat) = match comparison {
-        Intrinsic::NatLt(a, b) => (succ(a), b.clone(), true),
-        Intrinsic::NatLe(a, b) => (a.clone(), succ(b), true),
-        Intrinsic::IntLt(a, b) => (int_sum(a, &one()), b.clone(), false),
-        Intrinsic::IntLe(a, b) => (a.clone(), int_sum(b, &one()), false),
-        _ => return None,
-    };
-
-    // **The shared floor comes off, because the fold this spelling has to meet has already taken it off.** `compare_nat` cancels what both operands carry in common, so a bound `i + 1 <= len + 64` is stuck as `i <= len + 63` while the guard `i < len + 64` is stuck as itself: adding the step back without cancelling would build a spelling the reducer never produces, the probe would miss on every comparison whose operands share a floor, and the alignment would compare `x + 1 < y + 1` against the `x < y` it is. The cancellation is the fold's own function and is pure, so it runs here rather than by re-entering reduction — which a probe running inside reduction cannot do.
-    let (left, right) = match nat {
-        true => Nat::cancel_common(&left, &right),
-        false => int_cancel_common(&left, &right),
-    };
-
-    let spelling = match comparison {
-        Intrinsic::NatLt(..) => Intrinsic::nat_le(left, right),
-        Intrinsic::NatLe(..) => Intrinsic::nat_lt(left, right),
-        Intrinsic::IntLt(..) => Intrinsic::IntLe(left, right),
-        _ => Intrinsic::IntLt(left, right),
-    };
-    Some(spelling)
 }
 
 /// The three pointwise rows fold by one rule: two wholly literal operands of one length combine in the packed representation, and anything else keeps the node it was written as.
@@ -557,17 +477,6 @@ pub fn reduce_intrinsic(
             ))?;
             Ok(Term::unwrap_or_clone(Nat::multiply(&left, &right)))
         }
-        Intrinsic::NatLt(left, right) => reduce_nat_compare(
-            reducer,
-            left,
-            right,
-            |c| match c {
-                Comparison::Lt => Some(true),
-                Comparison::Eq | Comparison::Gt | Comparison::Ge => Some(false),
-                Comparison::Le | Comparison::Ne | Comparison::Stuck => None,
-            },
-            Intrinsic::nat_lt,
-        ),
         Intrinsic::NatDiv {
             dividend,
             divisor,
@@ -741,17 +650,6 @@ pub fn reduce_intrinsic(
                 divisor,
                 non_zero: non_zero.clone(),
             },
-        ),
-        Intrinsic::IntLt(left, right) => reduce_int_compare(
-            reducer,
-            left,
-            right,
-            |c| match c {
-                Comparison::Lt => Some(true),
-                Comparison::Eq | Comparison::Gt | Comparison::Ge => Some(false),
-                Comparison::Le | Comparison::Ne | Comparison::Stuck => None,
-            },
-            Intrinsic::IntLt,
         ),
         Intrinsic::IntLe(left, right) => reduce_int_compare(
             reducer,

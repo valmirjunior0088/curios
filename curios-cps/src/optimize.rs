@@ -53,6 +53,9 @@ pub use sink::*;
 mod specialize;
 pub use specialize::*;
 
+mod successor;
+pub use successor::*;
+
 mod uncurry;
 pub use uncurry::*;
 
@@ -187,6 +190,10 @@ impl Rounds {
             | pass!(
                 "cps::fold_negated_comparisons",
                 fold_negated_comparisons(module)
+            )
+            | pass!(
+                "cps::fold_successor_comparisons",
+                fold_successor_comparisons(module)
             )
             | pass!("cps::fuse_append_chains", fuse_append_chains(module))
             | pass!("cps::flatten_indexed_lists", flatten_indexed_lists(module))

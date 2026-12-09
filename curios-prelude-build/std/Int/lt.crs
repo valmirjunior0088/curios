@@ -1,7 +1,9 @@
-pub use /sys/Int/{lt}
-
 use /std/{Int, Bool, Eq}
 use /std/Bool/{True, Holds}
+
+--- `a` is below `b`: its successor is at most `b`. What `<` and `>` read through `Cmp`, so a strict bound is a loose one with its lesser side's successor.
+pub let lt(a: Int, b: Int) -> Bool =>
+    Int/le(a + +1, b);
 
 --- `a < b` gives `n + a < n + b`: a dividend is below its quotient's multiple raised by its divisor's magnitude, as the elaborator's proofs read an `Int` quotient's bound from above.
 pub let add_mono_l(n: Int, @a: Int, @b: Int, p: Holds(a < b)) -> Holds(n + a < n + b) =>

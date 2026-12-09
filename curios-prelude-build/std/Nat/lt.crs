@@ -1,7 +1,9 @@
-pub use /sys/Nat/{lt}
-
 use /std/{Nat, Bool, Eq}
 use /std/Bool/{True, Holds}
+
+--- `a` is below `b`: its successor is at most `b`. What `<` and `>` read through `Cmp`, so a strict bound is a loose one with its lesser side's successor.
+pub let lt(a: Nat, b: Nat) -> Bool =>
+    Nat/le(a + 1, b);
 
 --- A bound whose two sides differ is strict: `a <= b` and `a == b` failing give `a < b`.
 ---

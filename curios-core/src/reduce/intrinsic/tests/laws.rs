@@ -2116,9 +2116,9 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             nats(),
         ),
         (
-            "0 < to_int(x) + to_int(y) + 1 = true",
-            Term::intrinsic(Intrinsic::IntLt(
-                integer(0),
+            "1 <= to_int(x) + to_int(y) + 1 = true",
+            Term::intrinsic(Intrinsic::IntLe(
+                integer(1),
                 int_add(int_add(widen(x.clone()), widen(y.clone())), integer(1)),
             )),
             boolean(true),

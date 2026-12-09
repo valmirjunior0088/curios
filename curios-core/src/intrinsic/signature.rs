@@ -170,12 +170,8 @@ impl Intrinsic {
 
             // Comparisons: same-typed operands in, a boolean out.
             Self::BoolEql(..) => bytes_op(bool_type(), bool_type()),
-            Self::NatEql(..) | Self::NatLt(..) | Self::NatLe(..) => {
-                bytes_op(nat_type(), bool_type())
-            }
-            Self::IntEql(..) | Self::IntLt(..) | Self::IntLe(..) => {
-                bytes_op(int_type(), bool_type())
-            }
+            Self::NatEql(..) | Self::NatLe(..) => bytes_op(nat_type(), bool_type()),
+            Self::IntEql(..) | Self::IntLe(..) => bytes_op(int_type(), bool_type()),
             Self::FltEql(..) | Self::FltLt(..) | Self::FltLe(..) => {
                 bytes_op(flt_type(), bool_type())
             }
@@ -265,7 +261,7 @@ impl Intrinsic {
             Self::NatToByte { nat, .. } => sig(
                 vec![
                     Operand::At(nat_type()),
-                    Operand::At(holds(Self::NatLt(
+                    Operand::At(holds(Self::nat_lt(
                         nat.clone(),
                         Term::intrinsic(Self::Nat(self::Nat::new(256u32))),
                     ))),
@@ -341,7 +337,7 @@ impl Intrinsic {
                 vec![
                     Operand::At(bytes_type()),
                     Operand::At(nat_type()),
-                    Operand::At(holds(Self::NatLt(index.clone(), bytes_len(bytes.clone())))),
+                    Operand::At(holds(Self::nat_lt(index.clone(), bytes_len(bytes.clone())))),
                 ],
                 byte_type(),
             ),
@@ -410,7 +406,7 @@ impl Intrinsic {
                     Operand::IsType,
                     Operand::At(list_type(element.clone())),
                     Operand::At(nat_type()),
-                    Operand::At(holds(Self::NatLt(
+                    Operand::At(holds(Self::nat_lt(
                         index.clone(),
                         list_len(element.clone(), list.clone()),
                     ))),
@@ -448,7 +444,7 @@ impl Intrinsic {
                     Operand::At(list_type(element.clone())),
                     Operand::At(nat_type()),
                     Operand::At(element.clone()),
-                    Operand::At(holds(Self::NatLt(
+                    Operand::At(holds(Self::nat_lt(
                         index.clone(),
                         list_len(element.clone(), list.clone()),
                     ))),

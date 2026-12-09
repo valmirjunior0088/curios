@@ -843,7 +843,7 @@ fn a_case_equation_follows_the_solution_an_arm_is_checked_under() {
     let (locals, [written, at_zero]) = hypotheses(
         &mut certifier,
         "n: #NatType, f: (x: #NatType) -> #NatType",
-        "#NatLt(f(n), 5), #NatLt(f(0), 5)",
+        "#NatLe(#NatAdd(f(n), 1), 5), #NatLe(#NatAdd(f(0), 1), 5)",
     );
 
     certifier.scoped(|certifier| {
@@ -916,7 +916,7 @@ fn a_restated_equation_naming_no_local_is_not_recorded() {
     let (locals, [written, at_zero]) = hypotheses(
         &mut certifier,
         "n: #NatType",
-        "#NatLt(/g(n), 5), #NatLt(/g(0), 5)",
+        "#NatLe(#NatAdd(/g(n), 1), 5), #NatLe(#NatAdd(/g(0), 1), 5)",
     );
 
     certifier.scoped(|certifier| {
@@ -945,7 +945,11 @@ fn a_restated_equation_naming_no_local_is_not_recorded() {
 fn a_restated_equation_steps_aside_until_its_arm_closes() {
     let mut certifier = certifier();
     declare_g(&mut certifier);
-    let (locals, [written]) = hypotheses(&mut certifier, "n: #NatType", "#NatLt(/g(n), 5),");
+    let (locals, [written]) = hypotheses(
+        &mut certifier,
+        "n: #NatType",
+        "#NatLe(#NatAdd(/g(n), 1), 5),",
+    );
     let (n, z) = (locals[0], certifier.fresh(Some("z")));
 
     certifier.scoped(|certifier| {
@@ -1045,7 +1049,7 @@ fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
     assert_eq!(answered, Ok(term("true")));
 }
 
-/// What an equation's reduced spelling answers with is asked about as written where reduction stops at it, though it is put to no reduced spelling again. [`FOLDING`] is assumed `NatLt(0 + a, b)`, which is no key and folds to the key `NatLt(a, b)`, assumed `true`, only where reduction stops. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
+/// What an equation's reduced spelling answers with is asked about as written where reduction stops at it, though it is put to no reduced spelling again. [`FOLDING`] is assumed `NatLe((0 + a) + 1, b)`, which is no key and folds to the key `NatLe(Succ(1, a), b)`, assumed `true`, only where reduction stops. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
 ///
 /// Mutation-checked: with the written spellings not asked where reduction stops, the comparison it folds to stays stuck.
 #[test]
@@ -1064,7 +1068,7 @@ fn what_a_reduced_spelling_answers_is_asked_about_as_written_where_it_stops() {
         &mut subject,
         binders,
         &fill!(
-            "#NatLt(#NatAdd(0, a), b), #NatLt(a, b), ${folding}",
+            "#NatLe(#NatAdd(#NatAdd(0, a), 1), b), #NatLe(#Nat(Succ(1, a)), b), ${folding}",
             folding = FOLDING
         ),
     );
@@ -1217,7 +1221,7 @@ fn a_frames_newest_equation_answers_before_an_older_one_is_settled() {
     let [older, newer, probe] = under(
         &mut certifier,
         "n: #NatType",
-        "#NatLt(n, 20), ((n, 0)).0, n",
+        "#NatLe(#NatAdd(n, 1), 20), ((n, 0)).0, n",
     );
 
     certifier.scoped(|certifier| {

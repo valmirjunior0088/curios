@@ -148,7 +148,7 @@ impl Refusal {
         self.considered
             .iter()
             .chain(&self.unread)
-            .flat_map(|(from, statement)| from.named().into_iter().chain([statement]))
+            .flat_map(|(from, statement)| from.terms().chain([statement]))
             .chain(values.iter().map(|(atom, _)| atom))
             .chain(wanted)
             .chain(self.conjunct.as_deref())
@@ -174,7 +174,7 @@ impl Refusal {
         considered
             .iter_mut()
             .chain(unread)
-            .flat_map(|(from, statement)| from.named_mut().into_iter().chain([statement]))
+            .flat_map(|(from, statement)| from.terms_mut().chain([statement]))
             .chain(values.iter_mut().map(|(atom, _)| atom))
             .chain(wanted)
             .chain(conjunct.as_deref_mut())
@@ -257,7 +257,7 @@ pub(super) fn considered(facts: &Facts) -> Vec<(Origin, Reported)> {
     // The guards are read innermost first, from the arm the bound stands in outwards; a report names them as the program writes them, outermost first, after the hypotheses.
     let (guards, others): (Vec<_>, Vec<_>) = considered
         .into_iter()
-        .partition(|(origin, _)| matches!(origin, Origin::Guard(..)));
+        .partition(|(origin, _)| matches!(origin, Origin::Guard { .. }));
     others.into_iter().chain(guards.into_iter().rev()).collect()
 }
 
@@ -279,7 +279,7 @@ impl Answer {
         };
         facts
             .iter()
-            .flat_map(|(from, statement)| from.named().into_iter().chain([statement]))
+            .flat_map(|(from, statement)| from.terms().chain([statement]))
             .chain(refusal.into_iter().flat_map(Refusal::terms))
     }
 
@@ -291,7 +291,7 @@ impl Answer {
         };
         facts
             .iter_mut()
-            .flat_map(|(from, statement)| from.named_mut().into_iter().chain([statement]))
+            .flat_map(|(from, statement)| from.terms_mut().chain([statement]))
             .chain(refusal.into_iter().flat_map(Refusal::terms_mut))
     }
 }

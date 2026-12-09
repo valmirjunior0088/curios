@@ -79,7 +79,7 @@ fn comparisons_decide_symbolic_successor_bounds() {
         Subterm::Intrinsic(Intrinsic::Bool(false)),
     );
 
-    // A non-strict bound decides `le` but leaves `lt` genuinely undecidable (neutral), since `2 ≤ succ(succ x)` says nothing about strictness.
+    // A non-strict bound decides `le` but leaves `lt` genuinely undecidable (neutral), since `2 ≤ succ(succ x)` says nothing about strictness: `2 < succ(succ x)` is `1 <= x`.
     assert_eq!(
         reduced(
             &mut context,
@@ -92,7 +92,7 @@ fn comparisons_decide_symbolic_successor_bounds() {
             &mut context,
             Term::intrinsic(Intrinsic::nat_lt(lit(2), succ(succ(x()))))
         ),
-        Subterm::Intrinsic(Intrinsic::NatLt(..)),
+        Subterm::Intrinsic(Intrinsic::NatLe(..)),
     ));
 }
 

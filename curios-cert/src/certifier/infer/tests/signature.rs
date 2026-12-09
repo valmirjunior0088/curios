@@ -85,7 +85,7 @@ fn inside() -> Vec<Term> {
         "#NatAdd(7, 2)".to_string(),
         "#NatSub(7, 2)".to_string(),
         "#NatMul(7, 2)".to_string(),
-        "#NatLt(7, 2)".to_string(),
+        "#NatLe(8, 2)".to_string(),
         "#NatLe(7, 2)".to_string(),
         "#NatAnd(7, 2)".to_string(),
         "#NatOr(7, 2)".to_string(),
@@ -99,7 +99,7 @@ fn inside() -> Vec<Term> {
         "#IntAdd(-7, +2)".to_string(),
         "#IntSub(-7, +2)".to_string(),
         "#IntMul(-7, +2)".to_string(),
-        "#IntLt(-7, +2)".to_string(),
+        "#IntLe(-6, +2)".to_string(),
         "#IntLe(-7, +2)".to_string(),
         "#IntAnd(-7, +2)".to_string(),
         "#IntOr(-7, +2)".to_string(),
@@ -169,7 +169,7 @@ fn inside() -> Vec<Term> {
         "#ListAppend(#NatType, #List(#NatType, [4, 5]), 6)".to_string(),
         "#ListConcat(#NatType, [#List(#NatType, [4, 5]), #List(#NatType, [6])])".to_string(),
         // A map into another carrier, so the image's element type is the row's `to` and not its `from`.
-        "#ListMap(#NatType, #BoolType, #List(#NatType, [4, 5]), (item: #NatType) => #NatLt(item, 5))"
+        "#ListMap(#NatType, #BoolType, #List(#NatType, [4, 5]), (item: #NatType) => #NatLe(#NatAdd(item, 1), 5))"
             .to_string(),
         "#ListFold(#NatType, #NatType, #List(#NatType, [4, 5]), 0, (item: #NatType, accumulator: #NatType) => #NatAdd(item, accumulator))"
             .to_string(),

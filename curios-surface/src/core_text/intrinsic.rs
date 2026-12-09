@@ -68,10 +68,6 @@ pub fn intrinsic_written<T: Printable, D: Rendered>(
             "NatMul",
             vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
         ),
-        Intrinsic::NatLt(operand0, operand1) => called(
-            "NatLt",
-            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
-        ),
         Intrinsic::NatDiv {
             dividend,
             divisor,
@@ -178,10 +174,6 @@ pub fn intrinsic_written<T: Printable, D: Rendered>(
                 value(sub(divisor, frame)),
                 value(sub(non_zero, frame)),
             ],
-        ),
-        Intrinsic::IntLt(operand0, operand1) => called(
-            "IntLt",
-            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
         ),
         Intrinsic::IntLe(operand0, operand1) => called(
             "IntLe",
@@ -749,10 +741,6 @@ pub fn intrinsic_read(
             let [operand0, operand1] = operands(intrinsic, span)?;
             Intrinsic::NatMul(term(operand0, reader)?, term(operand1, reader)?)
         }
-        "NatLt" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::NatLt(term(operand0, reader)?, term(operand1, reader)?)
-        }
         "NatDiv" => {
             let [dividend, divisor, non_zero] = operands(intrinsic, span)?;
             Intrinsic::NatDiv {
@@ -855,10 +843,6 @@ pub fn intrinsic_read(
                 divisor: term(divisor, reader)?,
                 non_zero: term(non_zero, reader)?,
             }
-        }
-        "IntLt" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::IntLt(term(operand0, reader)?, term(operand1, reader)?)
         }
         "IntLe" => {
             let [operand0, operand1] = operands(intrinsic, span)?;

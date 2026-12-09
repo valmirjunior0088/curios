@@ -1,7 +1,7 @@
 mod tests
 
 pub use /sys/{let Nat}
-pub use /sys/Nat/{succ, eql, add, sub, mul, div, rem, gt, ge, and, or, xor, shr}
+pub use /sys/Nat/{succ, eql, add, sub, mul, div, rem, ge, and, or, xor, shr}
 
 -- Proved by recursion on the numbers rather than on evidence: one more on each side of a decided comparison cancels, so the hypothesis about `a + 1` and `b + 1` already is the one about `a` and `b`.
 --- The laws of `a < b`, and its crossings with `a <= b`.

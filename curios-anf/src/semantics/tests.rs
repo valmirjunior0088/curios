@@ -140,7 +140,6 @@ fn every_operation() -> Vec<Operation> {
         IntMul => IntMul,
         IntDiv => IntDiv,
         IntRem => IntRem,
-        IntLt => IntLt,
         IntLe => IntLe,
         IntAnd => IntAnd,
         IntOr => IntOr,

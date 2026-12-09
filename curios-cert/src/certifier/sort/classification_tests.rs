@@ -237,7 +237,7 @@ const FAMILY: &str = r#"
 let /F: (n: #NatType) -> ${sort} =
     (n: #NatType) =>
         #{goal = ${sort}}
-        match #NatLt(n, 10)
+        match #NatLe(#NatAdd(n, 1), 10)
         | false => ${body}
         | true => ${body}
         end;

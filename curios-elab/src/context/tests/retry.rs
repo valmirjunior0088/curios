@@ -227,7 +227,8 @@ fn an_equation_a_refinement_closes_is_withheld_for_the_arm() {
                 None,
                 "the guard is about a closed term in this arm"
             );
-            let instance = Term::intrinsic(Intrinsic::nat_lt(literal(5), Term::free_var(&m)));
+            // The instance is the guard with `n` as the arm refines it: a successor over a literal, which an arm restates as substituted and a probe meets as reduced.
+            let instance = open.substitute(&[(n, literal(5))]);
             assert_eq!(
                 context.scrutinee_reduct(&instance),
                 Some(truth.clone()),
@@ -437,10 +438,8 @@ fn an_arms_restated_equations_are_numbered_outermost_frame_first() {
                         .map(|(_, entry)| entry.equation)
                         .expect("the arm restates the equation at its instance")
                 };
-                let outer_instance =
-                    Term::intrinsic(Intrinsic::nat_lt(literal(5), Term::free_var(&m)));
-                let inner_instance =
-                    Term::intrinsic(Intrinsic::nat_le(literal(5), Term::free_var(&m)));
+                let outer_instance = outer.substitute(&[(n, literal(5))]);
+                let inner_instance = inner.substitute(&[(n, literal(5))]);
                 assert!(numbered(&outer_instance) < numbered(&inner_instance));
             });
         });

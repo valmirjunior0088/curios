@@ -1482,7 +1482,6 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
         Intrinsic::NatAdd(l, r) => IntrinsicForm::Infix(operator("+"), l, r),
         Intrinsic::NatSub(l, r) => IntrinsicForm::Infix(operator("-"), l, r),
         Intrinsic::NatMul(l, r) => IntrinsicForm::Infix(operator("*"), l, r),
-        Intrinsic::NatLt(l, r) => IntrinsicForm::Infix(operator("<"), l, r),
         Intrinsic::NatDiv {
             dividend: l,
             divisor: r,
@@ -1499,7 +1498,10 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             true => bounded("Nat/rem", vec![], vec![l, r], non_zero),
             false => IntrinsicForm::Infix(operator("%"), l, r),
         },
-        Intrinsic::NatLe(l, r) => IntrinsicForm::Infix(operator("<="), l, r),
+        Intrinsic::NatLe(l, r) => match successor_of(&l) {
+            Some(below) => IntrinsicForm::Infix(operator("<"), below, r),
+            None => IntrinsicForm::Infix(operator("<="), l, r),
+        },
         Intrinsic::NatAnd(l, r) => IntrinsicForm::Call {
             path: "Nat/and".into(),
             implicits: vec![],
@@ -1568,8 +1570,10 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             divisor: r,
             non_zero,
         } => bounded("Int/rem", vec![], vec![l, r], non_zero),
-        Intrinsic::IntLt(l, r) => IntrinsicForm::Infix(operator("<"), l, r),
-        Intrinsic::IntLe(l, r) => IntrinsicForm::Infix(operator("<="), l, r),
+        Intrinsic::IntLe(l, r) => match successor_of(&l) {
+            Some(below) => IntrinsicForm::Infix(operator("<"), below, r),
+            None => IntrinsicForm::Infix(operator("<="), l, r),
+        },
         Intrinsic::IntAnd(l, r) => IntrinsicForm::Call {
             path: "Int/and".into(),
             implicits: vec![],
@@ -1945,6 +1949,31 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             implicits: vec![from, to],
             explicits: vec![action, done, suspended],
         },
+    }
+}
+
+/// What `left` is the successor of, where `left <= right` is the `a < b` a reader writes: `<` at `Nat` and `Int` is the `<=` of its left side's successor (`/std/Nat/lt`, `/std/Int/lt`), written `a + 1` — at `Nat` a successor over a symbolic tail, or a sum with the literal `1` at either carrier. A literal, `1 <= b`, and a sum past the successor, `a + 2 <= b`, are the comparisons they are.
+fn successor_of<T: IntrinsicOperand>(left: &T) -> Option<T> {
+    match left.as_intrinsic()? {
+        Intrinsic::Nat(Nat::Succ(floor, tail)) if *floor == Natural::from(1u32) => {
+            (!matches!(tail.as_intrinsic(), Some(Intrinsic::Nat(Nat::Zero)))).then(|| tail.clone())
+        }
+        Intrinsic::NatAdd(below, step) | Intrinsic::IntAdd(below, step) => {
+            is_literal_one(step).then(|| below.clone())
+        }
+        _ => None,
+    }
+}
+
+/// Whether `term` is the literal `1` of `Nat` or of `Int`, the step of a successor written as a sum ([`successor_of`]).
+pub fn is_literal_one<T: IntrinsicOperand>(term: &T) -> bool {
+    match term.as_intrinsic() {
+        Some(Intrinsic::Nat(Nat::Succ(floor, tail))) => {
+            *floor == Natural::from(1u32)
+                && matches!(tail.as_intrinsic(), Some(Intrinsic::Nat(Nat::Zero)))
+        }
+        Some(Intrinsic::Int(value)) => *value == Integer::from(1i32),
+        _ => false,
     }
 }
 

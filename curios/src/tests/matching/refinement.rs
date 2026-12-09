@@ -1,4 +1,4 @@
-//! What an arm learns from a guard: the dual its false arm proves, a bound across the successor seam, and the definition the guard answers.
+//! What an arm learns from a guard: the dual its false arm proves, a bound its strict order is, and the definition the guard answers.
 
 use {crate::test_support::*, curios_common::fill};
 
@@ -51,9 +51,9 @@ fn the_false_arm_of_a_comparison_proves_its_dual() {
     assert_eq!(run(source), b"7");
 }
 
-// The false arm proves its dual across the `<`/`<=` seam as well. The false arm of `n <= 4` is the fact `4 < n`, and `5 <= n` is that fact spelled with the successor, so the reducer asks the dual of the successor spelling with the literal negated — at `Nat` and at `Int`, in both checkers, since the program certifies. `/std/Str/Valid`'s decoder narrows a quotient's range this way.
+// The false arm of an order proves the strict order it negates, which is a `<=` of the successor. The false arm of `n <= 4` is the fact `4 < n`, spelled `5 <= n` as every strict order is, so the reducer asks the guard's dual with the literal negated — at `Nat` and at `Int`, in both checkers, since the program certifies. `/std/Str/Valid`'s decoder narrows a quotient's range this way.
 #[test]
-fn the_false_arm_of_a_comparison_proves_its_dual_across_the_successor_seam() {
+fn the_false_arm_of_an_order_proves_the_successor_bound_it_negates() {
     let source = r#"
         use /std/{Nat, Int, Option}
         use /std/Bool/{True, Holds}
@@ -155,9 +155,9 @@ fn the_false_arm_of_a_comparison_proves_nothing_one_step_past_its_dual() {
     );
 }
 
-// The dead arm of a dispatched guard proves its dual too. `<=` is dispatched through `Cmp`'s `le`, so the guard's intrinsic spelling is one each checker reaches only by resolving the witness, and the reducer can decide it besides: the quotient is below 64, so the procedure folds `63 < cp % 4096 / 64` to `false` and the false arm is never reached. It is still checked, and the arm's equation answers the dual `true` before the procedure folds it — in both checkers, which is what this asserts by certifying: a certifier meeting the resolved spelling only as the reduct of the written one, after the fold, would refuse what the elaborator accepts. `/std/Str/Valid`'s three-byte decoding is this shape.
+// The dead arm of a dispatched guard meets its dual where the procedure has decided it. The quotient is below 64, so the false arm of `cp % 4096 / 64 <= 63` is never taken, and `63 < cp % 4096 / 64` there is `/std/Nat/lt`, whose comparison `64 <= cp % 4096 / 64` the fold reaches only by folding `63 + 1`, deciding it `false` by the quotient's bound in the same step: no probe meets it stuck, the arm's equation is never asked, and a proof of it is refused with the arm named as never taken. The certifier's `a_dispatched_guard_answers_its_dual_before_the_procedure_folds_it` holds what the equation answers where the comparison itself is the probe.
 #[test]
-fn the_dead_arm_of_a_dispatched_guard_proves_its_dual() {
+fn the_dead_arm_of_a_dispatched_guard_meets_a_dual_the_procedure_decided() {
     let source = r#"
         use /std/{Nat}
         use /std/Bool/{True, Holds}
@@ -172,7 +172,12 @@ fn the_dead_arm_of_a_dispatched_guard_proves_its_dual() {
 
         /std/print(Nat/to_str(nested(70000)))
         "#;
-    assert_eq!(run(source), b"1");
+    let message = error(source);
+    assert!(
+        message.contains("this arm is never taken")
+            && message.contains("its guard `cp % 4096 / 64 <= 63` is always `true`"),
+        "{message}"
+    );
 }
 
 // A guard answers its own definition one unfolding down. `small(k)` is `k < 10` by definition, so the arm's hypothesis `Holds(k < 10)` is the guard itself, and each checker answers it from the guard's reduced spelling, where comparing keys only as written, with their arguments reduced and their heads never opened, would refuse it. Certifying is what asserts the two agree.
@@ -284,11 +289,11 @@ fn a_guard_and_the_match_its_definition_unfolds_to_answer_each_other() {
     }
 }
 
-// A guard decides a bound spelled across the `<`/`<=` seam. `List/slice`'s precondition is `s + l <= len`, so slicing one element at `i` asks for `i + 1 <= len(l)`, while the guard a program writes to establish it is `i < len(l)` — one proposition, two spellings, and the arm records only the one the author wrote. Both reducers retry a miss on the successor spelling, so a bound discharges without the author having to spell the comparison the way the standard library's signature happens to.
+// A strict guard decides the bound of its successor. `List/slice`'s precondition is `s + l <= len`, so slicing one element at `i` asks for `i + 1 <= len(l)`, while the guard a program writes to establish it is `i < len(l)`, which `/std` defines as that `<=` — one term once reduced, so a bound discharges without the author having to spell the comparison the way the standard library's signature happens to.
 //
-// It certifies, which is the half that matters: the seam is a rule only when both checkers look in the same two places.
+// It certifies, which is the half that matters: both checkers meet the guard's reduct at the bound.
 #[test]
-fn a_guard_discharges_a_bound_across_the_successor_seam() {
+fn a_strict_guard_discharges_the_bound_of_its_successor() {
     let source = r#"
         use /std/{Nat, List}
 
@@ -303,7 +308,7 @@ fn a_guard_discharges_a_bound_across_the_successor_seam() {
     assert_eq!(run(source), b"1");
 }
 
-// The seam in the other direction, where the guard is the `<=` and the bound the `<`: `List/get` asks for `i < len(l)`, and a program that established `i + 1 <= len(l)` has proved it.
+// The other direction, where the guard is the `<=` and the bound the `<`: `List/get` asks for `i < len(l)`, and a program that established `i + 1 <= len(l)` has proved it, the one being the other's spelling.
 #[test]
 fn a_bound_below_a_length_is_decided_by_the_successor_guard() {
     let source = r#"
@@ -323,7 +328,7 @@ fn a_bound_below_a_length_is_decided_by_the_successor_guard() {
     assert_eq!(run(source), b"6");
 }
 
-// **The seam is a second spelling, not a second fact.** A retry looks up another spelling of a guard and decides no proposition, so a bound the guards do not imply stays stuck — `i < n` and `len(l) == n * k` bound `i * k + k` by `len(l)` and say nothing of `i * k + k + 1`. A bound they do imply through arithmetic is the procedure that proves a bound from the facts in scope, which `tests::bounds` holds: its grid fills `i * k + k <= len(l)` from these two guards by a product.
+// **A guard answers its own term, not a second fact.** A probe looks up a guard's term or its dual and decides no proposition, so a bound the guards do not imply stays stuck — `i < n` and `len(l) == n * k` bound `i * k + k` by `len(l)` and say nothing of `i * k + k + 1`. A bound they do imply through arithmetic is the procedure that proves a bound from the facts in scope, which `tests::bounds` holds: its grid fills `i * k + k <= len(l)` from these two guards by a product.
 #[test]
 fn a_bound_the_guards_do_not_imply_is_still_stuck() {
     let source = r#"

@@ -54,8 +54,12 @@ pub enum Origin {
     Hypothesis(Reported),
     /// A proof field of one, by its label or its position.
     Field(Reported, String),
-    /// A guard of an arm the hole sits in, as written, and the case it took.
-    Guard(Reported, bool),
+    /// A guard of an arm the hole sits in: as written, the case it took, and the term reduction gives it, which a fact read off the guard as it stands is.
+    Guard {
+        written: Reported,
+        case: bool,
+        reduct: Reported,
+    },
     /// That a monomial over naturals is at least zero.
     Natural,
     /// What an operation defines: a quotient's bound, a case of a truncated subtraction, of a `min`, a `max`, an `abs` or a `sign`, or that a power is at least one.
@@ -72,9 +76,9 @@ impl Origin {
     /// The term the origin names: the hypothesis, or the guard as written.
     pub fn named(&self) -> Option<&Reported> {
         match self {
-            Origin::Hypothesis(name) | Origin::Field(name, _) | Origin::Guard(name, _) => {
-                Some(name)
-            }
+            Origin::Hypothesis(name)
+            | Origin::Field(name, _)
+            | Origin::Guard { written: name, .. } => Some(name),
             Origin::Natural
             | Origin::Definition
             | Origin::Product(..)
@@ -83,18 +87,29 @@ impl Origin {
         }
     }
 
-    /// [`Origin::named`], to be written over.
-    pub fn named_mut(&mut self) -> Option<&mut Reported> {
-        match self {
-            Origin::Hypothesis(name) | Origin::Field(name, _) | Origin::Guard(name, _) => {
-                Some(name)
-            }
+    /// Every term the origin holds: [`Origin::named`], and a guard's reduct.
+    pub fn terms(&self) -> impl Iterator<Item = &Reported> {
+        let reduct = match self {
+            Origin::Guard { reduct, .. } => Some(reduct),
+            _ => None,
+        };
+        self.named().into_iter().chain(reduct)
+    }
+
+    /// [`Origin::terms`], to be written over: a rewrite reaches a guard's reduct as it reaches the facts read off it, so a fact that is the reduct stays it.
+    pub fn terms_mut(&mut self) -> impl Iterator<Item = &mut Reported> {
+        let (named, reduct) = match self {
+            Origin::Hypothesis(name) | Origin::Field(name, _) => (Some(name), None),
+            Origin::Guard {
+                written, reduct, ..
+            } => (Some(written), Some(reduct)),
             Origin::Natural
             | Origin::Definition
             | Origin::Product(..)
             | Origin::Negated
-            | Origin::Disjunct => None,
-        }
+            | Origin::Disjunct => (None, None),
+        };
+        named.into_iter().chain(reduct)
     }
 
     /// Whether a report names the fact: one a reader can act on, which a natural's sign, an operation's definition, a product of two facts and the failure of a side of the goal are not.
@@ -661,7 +676,11 @@ impl<'a> Reader<'a> {
                 continue;
             }
             read.push((frame, spelled.clone()));
-            let origin = Origin::Guard(written.clone().into(), case);
+            let origin = Origin::Guard {
+                written: written.clone().into(),
+                case,
+                reduct: spelled.clone().into(),
+            };
             match (opened, &*spelled) {
                 (Some(Opened::Range(range)), _) if case => {
                     let qed = qed(context);
@@ -1122,11 +1141,11 @@ impl<'a> Reader<'a> {
                     })?;
                 }
                 Subterm::Intrinsic(Intrinsic::IntSign(a)) => {
-                    let above = Intrinsic::IntLt(zero.clone(), a.clone());
+                    let above = Intrinsic::int_lt(zero.clone(), a.clone());
                     self.cases(context, above, |reader, context, holds| {
                         reader.sign(context, a, true, holds)
                     })?;
-                    let below = Intrinsic::IntLt(a.clone(), zero.clone());
+                    let below = Intrinsic::int_lt(a.clone(), zero.clone());
                     self.cases(context, below, |reader, context, holds| {
                         reader.sign(context, a, false, holds)
                     })?;
@@ -1173,7 +1192,7 @@ impl<'a> Reader<'a> {
             }
             false => {
                 let below = qed(context);
-                let guard = Intrinsic::IntLt(a.clone(), zero.clone());
+                let guard = Intrinsic::int_lt(a.clone(), zero.clone());
                 self.admit(context, guard, below.clone(), Origin::Definition)?;
                 let equation = Lowered::apply(global(integer.abs_of_neg), [embed(a), below]);
                 let negated = Term::intrinsic(Intrinsic::IntSub(zero, a.clone()));
@@ -1208,7 +1227,7 @@ impl<'a> Reader<'a> {
         match holds {
             true => {
                 let qed = qed(context);
-                let guard = Intrinsic::IntLt(lower.clone(), upper.clone());
+                let guard = Intrinsic::int_lt(lower.clone(), upper.clone());
                 self.admit(context, guard, qed.clone(), Origin::Definition)?;
                 let equation = Lowered::apply(global(decided), [embed(a), qed]);
                 let value = match above {
@@ -1322,7 +1341,7 @@ impl<'a> Reader<'a> {
                             ],
                         );
                         let ceiling = Term::intrinsic(Intrinsic::IntAdd(multiple, magnitude));
-                        let ceiling = Intrinsic::IntLt(division.dividend.clone(), ceiling);
+                        let ceiling = Intrinsic::int_lt(division.dividend.clone(), ceiling);
                         self.admit(context, ceiling, above, Origin::Definition)?;
                     }
                 }
@@ -1347,7 +1366,7 @@ impl<'a> Reader<'a> {
                     );
                     let ceiling =
                         Term::intrinsic(Intrinsic::NatAdd(multiple, division.divisor.clone()));
-                    let ceiling = Intrinsic::NatLt(division.dividend.clone(), ceiling);
+                    let ceiling = Intrinsic::nat_lt(division.dividend.clone(), ceiling);
                     self.admit(context, ceiling, above, Origin::Definition)?;
                 }
             }
@@ -1472,7 +1491,7 @@ impl<'a> Reader<'a> {
     /// The case that truncates: `a < b`, by `qed` where the scope decides `b <= a` fails, and `a - b <= 0`, stated of the atom and proved by `a <= b` through `lt/of_lt`, which conversion holds to be that very proposition, a bare difference moved across its comparison (`curios_core::LinearViews`'s `moved`).
     fn truncated(&mut self, context: &mut Context, a: &Term, b: &Term) -> Result<(), Error> {
         let below = qed(context);
-        let guard = Intrinsic::NatLt(a.clone(), b.clone());
+        let guard = Intrinsic::nat_lt(a.clone(), b.clone());
         self.admit(context, guard, below.clone(), Origin::Definition)?;
         let of_lt = order(context, Carrier::Natural).of_lt;
         let loosened = Lowered::apply(global(of_lt), [embed(a), embed(b), below]);
@@ -1917,7 +1936,11 @@ pub fn guard_conjuncts(context: &mut Context) -> Result<Vec<Statement>, Error> {
         let whole = Statement {
             stated,
             proof: qed(context),
-            origin: Origin::Guard(written.into(), true),
+            origin: Origin::Guard {
+                written: written.into(),
+                case: true,
+                reduct: conjunction.into(),
+            },
         };
         found.extend(conjuncts(context, &whole)?);
     }
@@ -2606,7 +2629,7 @@ fn bound(context: &mut Context, statement: Lowered, body: Lowered) -> Lowered {
     Lowered::let_(&binder, statement, body, Lowered::free_var(&binder))
 }
 
-/// A comparison's carrier, relation and operands, for the six the fragment reads, and for `Bool/not` of one as it unfolds, `Bool/xor(c, true)`, read as the comparison true exactly when `c` is false ([`Operation::negation`]): `Bool/not(a < b)` is `b <= a`, and `Bool/not(a == b)` is `a != b`, which is how `!=` is spelled. Conversion holds the two one proposition, so a proof of either is a proof of the other, and a negation is read wherever its comparison is — a fact, a guard, the goal and a side of a disjunction.
+/// A comparison's carrier, relation and operands, for the four the fragment reads, a strict order among them as the `a + 1 <= b` it is spelled as, and for `Bool/not` of one as it unfolds, `Bool/xor(c, true)`, read as the comparison true exactly when `c` is false ([`Operation::negation`]): `Bool/not(a < b)` is `b <= a`, and `Bool/not(a == b)` is `a != b`, which is how `!=` is spelled. Conversion holds the two one proposition, so a proof of either is a proof of the other, and a negation is read wherever its comparison is — a fact, a guard, the goal and a side of a disjunction.
 ///
 /// Read off the term as it stands and reduced no further: under a guard's own arm the comparison inside reduces to the case the arm decides.
 fn sides(comparison: &Intrinsic) -> Option<(Carrier, Operation, Term, Term)> {
@@ -2622,10 +2645,8 @@ fn sides(comparison: &Intrinsic) -> Option<(Carrier, Operation, Term, Term)> {
         negated = !negated;
     }
     let (carrier, relation, left, right) = match comparison {
-        Intrinsic::NatLt(left, right) => (Carrier::Natural, Operation::Less, left, right),
         Intrinsic::NatLe(left, right) => (Carrier::Natural, Operation::AtMost, left, right),
         Intrinsic::NatEql(left, right) => (Carrier::Natural, Operation::Equal, left, right),
-        Intrinsic::IntLt(left, right) => (Carrier::Integer, Operation::Less, left, right),
         Intrinsic::IntLe(left, right) => (Carrier::Integer, Operation::AtMost, left, right),
         Intrinsic::IntEql(left, right) => (Carrier::Integer, Operation::Equal, left, right),
         _ => return None,
@@ -2644,11 +2665,11 @@ fn sides(comparison: &Intrinsic) -> Option<(Carrier, Operation, Term, Term)> {
 fn comparison_of(carrier: Carrier, relation: Operation, left: &Term, right: &Term) -> Intrinsic {
     let (left, right) = (left.clone(), right.clone());
     match (carrier, relation) {
-        (Carrier::Natural, Operation::Less) => Intrinsic::NatLt(left, right),
+        (Carrier::Natural, Operation::Less) => Intrinsic::nat_lt(left, right),
         (Carrier::Natural, Operation::Equal) => Intrinsic::NatEql(left, right),
         (Carrier::Natural, Operation::Unequal) => Intrinsic::NatEql(left, right).negated(),
         (Carrier::Natural, _) => Intrinsic::NatLe(left, right),
-        (_, Operation::Less) => Intrinsic::IntLt(left, right),
+        (_, Operation::Less) => Intrinsic::int_lt(left, right),
         (_, Operation::Equal) => Intrinsic::IntEql(left, right),
         (_, Operation::Unequal) => Intrinsic::IntEql(left, right).negated(),
         _ => Intrinsic::IntLe(left, right),

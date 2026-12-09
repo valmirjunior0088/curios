@@ -212,15 +212,15 @@ const A_READERS_ANSWER_UNDER_A_SPLIT: &str = r#"
         {}
     end, guard: /std/Bool/Holds(#BoolXor(#{goal = #BoolType} match #NatEql(h(p), h(q))
         | false =>
-            #NatLt(b, a)
+            #NatLe(#NatAdd(b, 1), a)
         | true =>
-            #NatLt(a, b)
+            #NatLe(#NatAdd(a, 1), b)
         end, true))) =>
     #{goal = /std/Bool/Holds(#NatLe(b, a))} match #{goal = #BoolType} match #NatEql(h(p), h(q))
     | false =>
-        #NatLt(b, a)
+        #NatLe(#NatAdd(b, 1), a)
     | true =>
-        #NatLt(a, b)
+        #NatLe(#NatAdd(a, 1), b)
     end
     | false =>
         let w:
@@ -417,9 +417,9 @@ const A_RESTATEMENT_PAST_A_BRACKET_OF_ITS_ARM: &str = r#"
 let /G : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         n;
-let /f : (x: #NatType, h: /std/Bool/Holds(#NatLt(/G(x), 5))) -> #BoolType =
-    (x: #NatType, h: /std/Bool/Holds(#NatLt(/G(x), 5))) =>
-        #{goal = #BoolType} match #NatLt(/G(x), 5)
+let /f : (x: #NatType, h: /std/Bool/Holds(#NatLe(#NatAdd(/G(x), 1), 5))) -> #BoolType =
+    (x: #NatType, h: /std/Bool/Holds(#NatLe(#NatAdd(/G(x), 1), 5))) =>
+        #{goal = #BoolType} match #NatLe(#NatAdd(/G(x), 1), 5)
         | false =>
             false
         | true =>

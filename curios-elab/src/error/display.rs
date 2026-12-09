@@ -16,13 +16,14 @@ use {
         Circuit, CircuitCall, CircuitParam, CircuitPart, DeclaredPart, Erased, MemberLabel,
         Obtaining, Undescended,
     },
-    curios_common::{Code, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style, series},
-    curios_core::{
-        ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Intrinsic, Level,
-        Mention, Quality, ReduceError, Size, Sort, Subterm, Term, UniverseMetaId, WitnessKey,
-        WitnessRole,
+    curios_common::{
+        Code, InfixOp, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style, series,
     },
-    curios_surface::{Anchors, FaithfulUniverse, Lowered, Node, Spellable, Spelling},
+    curios_core::{
+        ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Level, Mention, Quality,
+        ReduceError, Size, Sort, Subterm, Term, UniverseMetaId, WitnessKey, WitnessRole,
+    },
+    curios_surface::{Anchors, FaithfulUniverse, Lowered, Spellable, Spelling, written_operator},
     std::{collections::HashMap, fmt, rc::Rc},
 };
 
@@ -374,53 +375,50 @@ fn facts_said(
     }
 }
 
-/// A fact as a report names it: where it came from, and what it states. A guard read as it was written states itself, and its line names it once.
+/// A fact as a report names it: where it came from, and what it states. A guard that states itself — the fact is the guard as written, or the comparison it is written as — is named once.
 fn fact_said(from: &Origin, statement: &Reported, spelling: &Rc<Spelling>) -> String {
     let origin = match from {
         Origin::Hypothesis(name) => format!("a hypothesis, `{}`", name.spelled(spelling)),
         Origin::Field(name, label) => {
             format!("a proof field, `{}.{label}`", name.spelled(spelling))
         }
-        Origin::Guard(written, true) => format!("a guard, `{}`", written.spelled(spelling)),
-        Origin::Guard(written, false) => {
-            format!("a guard's false arm, `{}`", written.spelled(spelling))
-        }
+        Origin::Guard {
+            written,
+            case: true,
+            ..
+        } => format!("a guard, `{}`", written.spelled(spelling)),
+        Origin::Guard {
+            written,
+            case: false,
+            ..
+        } => format!("a guard's false arm, `{}`", written.spelled(spelling)),
         Origin::Natural
         | Origin::Definition
         | Origin::Product(..)
         | Origin::Negated
         | Origin::Disjunct => String::new(),
     };
-    let stated = statement.spelled(spelling).to_string();
     match from {
-        // A guard taken as written states itself, whichever way round the procedure reads it: `guests > 0` is the fact `0 < guests`.
-        Origin::Guard(written, true)
-            if [Some(stated.clone()), mirrored(statement, spelling)]
-                .contains(&Some(written.spelled(spelling).to_string())) =>
+        // A fact that is the guard as written, as a disequality is kept, is the guard, and so is the reduct of a guard written as a comparison: `guests > 0` is the fact `1 <= guests`, and its line names the guard once. A guard written as anything else, `p.0` or `small(k)`, is listed beside the comparison it reduces to, which it does not show.
+        Origin::Guard {
+            written, reduct, ..
+        } if written.held() == statement.held()
+            || reduct.held() == statement.held() && written_as_comparison(written, spelling) =>
         {
             origin
         }
-        Origin::Guard(written, false) if written.spelled(spelling).to_string() == stated => origin,
-        _ => format!("{origin}: `{stated}`"),
+        _ => format!("{origin}: `{}`", statement.spelled(spelling)),
     }
 }
 
-/// A comparison of the order written the other way round, `b > a` for `a < b`: how a guard written as `>` reads as the fact it states.
-fn mirrored(statement: &Reported, spelling: &Rc<Spelling>) -> Option<String> {
-    let (relation, left, right) = match &**statement.written() {
-        Node::Core(Subterm::Intrinsic(
-            Intrinsic::NatLt(left, right) | Intrinsic::IntLt(left, right),
-        )) => (">", left, right),
-        Node::Core(Subterm::Intrinsic(
-            Intrinsic::NatLe(left, right) | Intrinsic::IntLe(left, right),
-        )) => (">=", left, right),
-        _ => return None,
-    };
-    Some(format!(
-        "{} {relation} {}",
-        right.spelled(spelling),
-        left.spelled(spelling)
-    ))
+/// Whether a guard is written as a comparison: whether the operator a reader reads at its head is one ([`written_operator`]).
+fn written_as_comparison(guard: &Reported, spelling: &Spelling) -> bool {
+    written_operator(guard.written(), spelling).is_some_and(|op| {
+        matches!(
+            op,
+            InfixOp::Eql | InfixOp::Neq | InfixOp::Lt | InfixOp::Gt | InfixOp::Le | InfixOp::Ge
+        )
+    })
 }
 
 fn spelled_mention(name: &Mention, spelling: &Spelling) -> String {

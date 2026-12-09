@@ -1109,7 +1109,6 @@ fn operation_name(operation: Operation) -> String {
         Operation::IntMul => "Int/mul",
         Operation::IntDiv => "Int/div",
         Operation::IntRem => "Int/rem",
-        Operation::IntLt => "Int/lt",
         Operation::IntLe => "Int/le",
         Operation::IntAnd => "Int/and",
         Operation::IntOr => "Int/or",

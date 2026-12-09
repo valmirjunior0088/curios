@@ -64,7 +64,6 @@ impl Guard {
 
     pub fn read(term: &Term) -> Option<Guard> {
         let (left, right, relation) = match &**term {
-            Subterm::Intrinsic(Intrinsic::NatLt(left, right)) => (left, right, Relation::Lt),
             Subterm::Intrinsic(Intrinsic::NatLe(left, right)) => (left, right, Relation::Le),
             Subterm::Intrinsic(Intrinsic::NatEql(left, right)) => (left, right, Relation::Eql),
             _ => return None,

@@ -494,13 +494,7 @@ fn a_case_is_closed_alike_whenever_its_facts_are_solved() {
     let equated = "e: Eq()(g(x), g(x) + n)";
     let beside = fill!("${bounded}, ${equated}", bounded, equated);
     for (parameters, lambda, closes, refuses, fact) in [
-        (
-            bounded,
-            "(h) => match x | 0 => 1 end",
-            "0",
-            "1",
-            " + 1 <= 1`",
-        ),
+        (bounded, "(h) => match x | 0 => 1 end", "0", "1", " < 1`"),
         (
             bounded,
             "(h) => match x | y, y == 0 => 1 end",
@@ -513,7 +507,7 @@ fn a_case_is_closed_alike_whenever_its_facts_are_solved() {
             "(h, t) => match t | empty() => 1 end",
             "0",
             "1",
-            " + 1 <= 1`",
+            " < 1`",
         ),
         (
             equated,

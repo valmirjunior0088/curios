@@ -203,8 +203,8 @@ fn a_cancellation_is_charged_for_the_residuals_it_writes_back() {
     };
     let int_add: Join = |left, right| Term::intrinsic(Intrinsic::IntAdd(left, right));
     let nat_sub: Join = |left, right| Term::intrinsic(Intrinsic::NatSub(left, right));
-    let nat_lt: Join = |left, right| Term::intrinsic(Intrinsic::NatLt(left, right));
-    let int_lt: Join = |left, right| Term::intrinsic(Intrinsic::IntLt(left, right));
+    let nat_le: Join = |left, right| Term::intrinsic(Intrinsic::NatLe(left, right));
+    let int_le: Join = |left, right| Term::intrinsic(Intrinsic::IntLe(left, right));
     let int_sub: Join = |left, right| Term::intrinsic(Intrinsic::IntSub(left, right));
     let (shared, other) = (sym(1_000, "s"), sym(1_001, "t"));
     // The `Int` comparison goes on to split what is left by sign and read each side's preimage: a summand fewer a side where the shared one cancelled.
@@ -221,8 +221,8 @@ fn a_cancellation_is_charged_for_the_residuals_it_writes_back() {
 
     for (fold, join, over, saved) in [
         ("Nat/sub", add as Join, nat_sub, 0),
-        ("Nat/lt", add as Join, nat_lt, 0),
-        ("Int/lt", int_add, int_lt, narrower),
+        ("Nat/le", add as Join, nat_le, 0),
+        ("Int/le", int_add, int_le, narrower),
     ] {
         let left = sum_over(join, 0, shared.clone());
         let cancelling = over(left.clone(), sum_over(join, SUMMANDS, shared.clone()));

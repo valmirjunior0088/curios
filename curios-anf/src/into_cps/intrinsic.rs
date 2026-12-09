@@ -48,7 +48,6 @@ pub fn operation_lowering(operation: Operation) -> ScalarLowering {
         Operation::IntMul => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntMul),
         Operation::IntDiv => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntDiv),
         Operation::IntRem => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntRem),
-        Operation::IntLt => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntLt),
         Operation::IntLe => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntLe),
         Operation::IntAnd => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntAnd),
         Operation::IntOr => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntOr),
