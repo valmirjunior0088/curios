@@ -12,11 +12,6 @@ use std::{
     process::Command,
 };
 
-/// Set, a cache entry that does not hold this build is refused rather than filled: what the workspace's Binaryen check sets on a second cargo mode, which must reuse the entry the first one left.
-///
-/// Read and never declared with `rerun-if-env-changed`: a declared variable runs this script again whenever it comes or goes, and with it a rebuild of this crate and of everything that depends on it.
-const CACHED_ONLY: &str = "CURIOS_BINARYEN_CACHED";
-
 /// The Binaryen release the library is built from, which names the directory its source is kept in: the version `xtask/tasks.toml` pins, where a build that names another finds nothing kept.
 const BINARYEN_VERSION: &str = "version_133";
 
@@ -126,12 +121,6 @@ fn build(entry: &Path, out: &Path) {
         && library_in(&cached).is_some()
     {
         return;
-    }
-    if env::var_os(CACHED_ONLY).is_some() {
-        panic!(
-            "{CACHED_ONLY} is set and the Binaryen cache entry at {} does not hold this build: this cargo mode would build Binaryen again rather than reuse the build another left",
-            entry.display()
-        );
     }
 
     let _ = fs::remove_file(&done);

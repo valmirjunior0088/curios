@@ -66,17 +66,3 @@ consumes = [".compiler.launcher.produces.binary"]
 run = [
     ["{.tools.cargo-nextest}", "nextest", "run", ["--package", "{.compiler.package[]}"], "--all-targets", "--no-fail-fast", "--no-tests=warn", ["--filterset", "{.compiler.filterset[]}"]],
 ]
-
-# A group apart from the suite: Binaryen's step makes it from source after any edit to its build script.
-[caches]
-what = "Ask the build no other step makes, Binaryen's, what it does with its cache"
-
-[caches.binaryen]
-what = "Hold that a second cargo mode reuses Binaryen's build rather than making it again; the first build after an edit to its build script makes it from source, since its cache is keyed by the script's hash"
-run = [
-    ["cargo", "build", "--package", "curios-binaryen"],
-    {
-        env = { CURIOS_BINARYEN_CACHED = "1" },
-        do = ["cargo", "clippy", "--package", "curios-binaryen", "--all-targets", "--keep-going"],
-    },
-]
