@@ -18,9 +18,9 @@ use {
         thread,
     },
     wasmtime::{
-        AnyRef, ArrayRefPre, ArrayType, Caller, Config, Engine, FieldType, FuncType,
+        AnyRef, ArrayRefPre, ArrayType, Caller, Collector, Config, Engine, FieldType, FuncType,
         GcHeapOutOfMemory, HeapType, Linker, Module, Mutability, RefType, Rooted, StorageType,
-        Store, StoreLimits, StoreLimitsBuilder, Trap, Val, ValType,
+        Store, StoreLimits, StoreLimitsBuilder, Trap, Val, ValType, WasmFeatures,
     },
 };
 
@@ -140,18 +140,25 @@ pub fn start_engine(map: GuestMap) -> Result<(), String> {
     }
 }
 
+/// The WebAssembly features the engine compiles and runs modules with: Wasm 3.0, which holds the garbage collection, typed function references and tail calls the emitted modules are written in, less the shared memory of `threads`, and with wide arithmetic, as Wasmtime turns them on for Cranelift with no feature of its own linked.
+const FEATURES: WasmFeatures = WasmFeatures::WASM3
+    .difference(WasmFeatures::THREADS)
+    .union(WasmFeatures::WIDE_ARITHMETIC);
+
 /// The one wasm engine for the whole process, as [`start_engine`] chose it; refused, with a panic, where nothing started it. Building an `Engine` stands up the Cranelift backend and is expensive, so it is created once, at its first use, and shared; `Engine` is `Send + Sync` (internally reference-counted), so a `static` is sound and a clone is cheap. Every module, store, and type below is created against it, so they stay engine-consistent.
+///
+/// **Every setting a module's machine code records is stated here, and none is left to what the build links.** Wasmtime defaults its WebAssembly features, its concurrency support and its collector from the Cargo features it was compiled with, and Cargo compiles it once an invocation with every feature any package of that invocation asks. The compiler and the launcher are two builds of this engine, the launcher's alone in its invocation, and the launcher refuses machine code recorded with a setting it lacks: left to the build, a compiler built beside a package asking for Wasmtime's `component-model`, as the bench's WASI runner does, wrote executables no launcher would start.
 pub fn shared_engine() -> &'static Engine {
     static ENGINE: LazyLock<Engine> = LazyLock::new(|| {
         let map = *CHOSEN
             .get()
             .expect("the engine is used before it is started: `start_engine` comes first");
         let mut config = Config::new();
-        config.wasm_reference_types(true);
-        config.wasm_function_references(true);
-        config.wasm_gc(true);
-        config.wasm_tail_call(true);
-        // The collector is left at `Collector::Auto`: the workspace `wasmtime` dependency compiles in only `gc-copying`, so `Auto` resolves to the copying (semi-space) collector — bump-allocation with an in-wasm fast path, so `struct.new`/`array.new` do not round-trip through the `gc_alloc_raw` libcall the deferred-reference-counting collector would require.
+        config.wasm_features(WasmFeatures::all(), false);
+        config.wasm_features(FEATURES, true);
+        config.concurrency_support(false);
+        // The copying (semi-space) collector: bump-allocation with an in-wasm fast path, so `struct.new`/`array.new` do not round-trip through the `gc_alloc_raw` libcall the deferred-reference-counting collector would require.
+        config.collector(Collector::Copying);
 
         // Thirty-two mebibytes: the decision and its reason are this crate's `README.md`, "The heap is sized ahead of its churn", and the figures and their retake recipes live with `chain_collection_decomposition`, `spines_collection_decomposition` and `spines_key_width_measurements`.
         config.gc_heap_initial_size(32 * 1024 * 1024);
