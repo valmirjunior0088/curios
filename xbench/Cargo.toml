@@ -73,3 +73,7 @@ serde_json = { workspace = true }
 wasmtime = { workspace = true, features = ["cranelift", "component-model", "runtime", "std"] }
 # What a twin built for `wasm32-wasip2` is handed by its runner: its arguments and its standard streams, through the second preview alone, the one a `wasip2` component imports.
 wasmtime-wasi = { workspace = true, features = ["p2"] }
+
+[dev-dependencies]
+# The decoder a test reads the trace a taking wrote with. A dev-dependency entry beside the normal one, because the feature is a suite's alone.
+curios-profile = { workspace = true, features = ["test-support"] }

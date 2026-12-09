@@ -2,6 +2,7 @@
 
 use {
     super::*,
+    crate::test_support::*,
     curios_common::test_support::*,
     curios_tracing::{HOLDS, OUTCOME, judged, sample},
     std::{
@@ -50,8 +51,8 @@ impl Buffer {
             .expect("a stream destination opens")
     }
 
-    fn folded(&self) -> crate::Profile {
-        crate::fold(self.0.lock().expect("buffer lock").as_slice()).expect("the stream folds")
+    fn decoded(&self) -> Timeline {
+        decoded(&self.0.lock().expect("buffer lock")).expect("the stream decodes")
     }
 }
 
@@ -322,19 +323,27 @@ fn a_span_is_charged_nothing_the_recorder_takes() {
         }
     });
 
-    let report = buffer.folded();
-    for name in ["around", "inside"] {
-        let memory = report
-            .summaries
-            .iter()
-            .find(|summary| summary.name == name)
-            .and_then(|summary| summary.memory)
-            .unwrap_or_else(|| panic!("the span {name} folds with its memory"));
-        assert_eq!((memory.allocated, memory.allocations), (0, 0), "{name}");
+    let timeline = buffer.decoded();
+    for slice in &timeline.slices {
+        let (Some(began), Some(ended)) = (
+            slice.began.counts,
+            slice.ended.as_ref().and_then(|ended| ended.counts),
+        ) else {
+            panic!("the slice {} carries the allocator's counts", slice.name);
+        };
+        assert_eq!(
+            (
+                ended.allocated - began.allocated,
+                ended.allocations - began.allocations
+            ),
+            (0, 0),
+            "{}",
+            slice.name
+        );
     }
 }
 
-// A slice carries each tally its program handed the recorder, and the fold reports what a span's work added to it, its children's within it, and the part of that its own: no child's is its own, and a span entered twice adds both.
+// A slice carries each tally its program handed the recorder at both its boundaries, so what a span's work added is their difference, its children's within it, and the part of that its own is what is left of it past what the slices begun inside it added: no child's is its own.
 #[test]
 fn a_span_carries_what_its_work_added_to_each_tally() {
     let buffer = Buffer::default();
@@ -347,25 +356,21 @@ fn a_span_carries_what_its_work_added_to_each_tally() {
         }
     });
 
-    let report = buffer.folded();
-    let tallied = |name: &str| {
-        report
-            .summaries
+    let timeline = buffer.decoded();
+    let added = |slice: &Slice| slice.added("counted").expect("the slice carries the tally");
+    assert_eq!(
+        timeline
+            .slices
             .iter()
-            .find(|summary| summary.name == name)
-            .unwrap_or_else(|| panic!("the span {name} folds"))
-            .tallies
-            .clone()
-    };
-    let counted = |added, self_added| {
-        [crate::Tallied {
-            name: "counted".to_string(),
-            added,
-            self_added,
-        }]
-    };
-    assert_eq!(tallied("outer"), counted(13, 3));
-    assert_eq!(tallied("inner"), counted(10, 10));
+            .map(|slice| (slice.name.as_str(), added(slice)))
+            .collect::<Vec<_>>(),
+        [("outer", 13), ("inner", 5), ("inner", 5)]
+    );
+    let inside = timeline
+        .inside(0)
+        .map(|(_, inner)| added(inner))
+        .sum::<u64>();
+    assert_eq!(added(&timeline.slices[0]) - inside, 3);
 }
 
 // A span is charged what its own thread took, read back through the stream: another thread's allocation made while it is entered is that thread's span's, and what its thread took before it entered is no part of it.
@@ -388,15 +393,16 @@ fn a_span_is_charged_what_its_own_thread_allocated() {
         });
     });
 
-    let report = buffer.folded();
+    let timeline = buffer.decoded();
     let allocated = |name: &str| {
-        report
-            .summaries
-            .iter()
-            .find(|summary| summary.name == name)
-            .and_then(|summary| summary.memory)
-            .map(|memory| memory.allocated as usize)
-            .unwrap_or_else(|| panic!("the span {name} folds with its memory"))
+        timeline
+            .named(name)
+            .map(|slice| {
+                slice
+                    .allocated()
+                    .expect("the slice carries the allocator's counts")
+            })
+            .sum::<u64>() as usize
     };
     assert!(allocated("there") >= HELD, "{}", allocated("there"));
     assert!(allocated("here") < HELD, "{}", allocated("here"));
@@ -541,7 +547,7 @@ fn a_filed_stream_keeps_every_packet_its_run_wrote() {
     );
 }
 
-// A file destination starts its stream over: an earlier run's packets left at the path would be folded in front of this run's, a certification's reported ahead of the next one's.
+// A file destination starts its stream over: an earlier run's packets left at the path would be read in front of this run's, a certification's ahead of the next one's.
 #[test]
 fn opening_a_file_destination_starts_the_stream_over() {
     let directory = Temporary::new("profile", "started-over");
@@ -562,11 +568,11 @@ fn opening_a_file_destination_starts_the_stream_over() {
         },
     );
 
-    let names = crate::fold_at(&path)
-        .expect("the stream folds")
-        .summaries
+    let names = decoded_at(&path)
+        .expect("the stream decodes")
+        .slices
         .into_iter()
-        .map(|summary| summary.name)
+        .map(|slice| slice.name)
         .collect::<Vec<_>>();
     assert_eq!(names, ["later"]);
 }
@@ -633,7 +639,7 @@ fn a_write_that_fails_ends_the_stream_and_the_run_goes_on() {
         .expect("what was written is a whole prefix");
 }
 
-// What a judgment concluded is known only once its rule returns, so it is recorded onto the span while the slice is open and written where the slice ends; read back, it is the judgment's outcome, the question its beginning held.
+// What a judgment concluded is known only once its rule returns, so it is recorded onto the span while the slice is open and written where the slice ends, the question where it begins.
 #[test]
 fn an_outcome_recorded_while_a_span_is_entered_ends_its_slice() {
     let buffer = Buffer::default();
@@ -648,14 +654,18 @@ fn an_outcome_recorded_while_a_span_is_entered_ends_its_slice() {
         .find(|event| event.r#type() == track_event::Type::SliceEnd)
         .expect("the slice ends");
     assert_eq!(ending.debug_annotations.len(), 1);
-    let [judged] = &buffer.folded().judged[..] else {
-        panic!("one judgment");
+    let timeline = buffer.decoded();
+    let [judged] = &timeline.slices[..] else {
+        panic!("one judgment in {timeline:#?}");
     };
     assert_eq!(
-        (judged.rule.as_str(), judged.question.as_str()),
-        ("convert", "Nat ≡ Bool")
+        (judged.name.as_str(), judged.began.field(QUESTION)),
+        ("convert", Some("Nat ≡ Bool"))
     );
-    assert_eq!(judged.outcome.as_deref(), Some("refused"));
+    assert_eq!(
+        judged.ended.as_ref().and_then(|ended| ended.field(OUTCOME)),
+        Some("refused")
+    );
 }
 
 // A recorder takes a run's costs or a declaration's judgments, and what one takes the other leaves out: a judgment's slice is never charged as a cost, nor a cost read as a judgment.
@@ -669,27 +679,25 @@ fn a_recorder_takes_the_costs_or_the_judgments_and_leaves_out_the_other() {
             judged.record(OUTCOME, HOLDS);
         });
 
-        buffer.folded()
+        buffer
+            .decoded()
+            .slices
+            .into_iter()
+            .map(|slice| {
+                (
+                    slice.name.clone(),
+                    slice.field(QUESTION).map(str::to_string),
+                )
+            })
+            .collect::<Vec<_>>()
     };
 
-    let costs = recorded(Recorded::Costs(&[]));
     assert_eq!(
-        costs
-            .summaries
-            .iter()
-            .map(|summary| summary.name.as_str())
-            .collect::<Vec<_>>(),
-        ["compiles"]
+        recorded(Recorded::Costs(&[])),
+        [("compiles".to_string(), None)]
     );
-    assert!(costs.judged.is_empty(), "{:#?}", costs.judged);
-    let judgments = recorded(Recorded::Judgments);
-    assert!(judgments.summaries.is_empty(), "{:#?}", judgments.summaries);
     assert_eq!(
-        judgments
-            .judged
-            .iter()
-            .map(|judged| judged.question.as_str())
-            .collect::<Vec<_>>(),
-        ["Nat ≡ Nat"]
+        recorded(Recorded::Judgments),
+        [("convert".to_string(), Some("Nat ≡ Nat".to_string()))]
     );
 }

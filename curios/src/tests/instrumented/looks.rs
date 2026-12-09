@@ -2,11 +2,10 @@
 
 use {
     crate::{test_support::*, *},
-    curios_common::test_support::*,
     curios_core::{TERM_LOOKS, looks},
     curios_module::RootSource,
     curios_pipeline::{Judging, test_support::*},
-    curios_profile::{Destination, Perfetto, Recorded, fold_at, trace},
+    curios_profile::{Recorded, test_support::*, trace},
     curios_surface::Entrypoint,
 };
 
@@ -19,26 +18,17 @@ fn a_check_s_samples_of_its_looks_are_part_of_a_reading_around_it() {
     // The prelude is restored once a thread, and its restore is no part of the check.
     let _ = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none());
 
-    let root = Temporary::new("instrumented", "looks");
-    let stream = root.join("stream.pftrace");
+    let capture = Capture::default();
     let before = looks();
-    let checked = trace(
-        Perfetto::new(Destination::File(stream.clone())).expect("the stream opens"),
-        Recorded::Costs(TALLIES),
-        || typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none()),
-    );
+    let checked = trace(capture.clone(), Recorded::Costs(TALLIES), || {
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+    });
     let around = looks()
         .checked_sub(before)
         .expect("the look count never falls");
     assert!(checked.is_ok(), "the tower checks");
 
-    let sampled = fold_at(&stream)
-        .expect("the stream folds")
-        .samples
-        .iter()
-        .filter(|sample| sample.name == TERM_LOOKS)
-        .map(|sample| sample.total)
-        .sum::<u64>();
+    let sampled = capture.timeline().observed(TERM_LOOKS).sum::<u64>();
     assert!(sampled > 0, "the checkers sampled no looks");
     assert!(
         around >= sampled,

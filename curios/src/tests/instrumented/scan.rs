@@ -2,10 +2,9 @@
 
 use {
     crate::{test_support::*, *},
-    curios_common::test_support::*,
     curios_module::RootSource,
     curios_pipeline::{EntryTail, Judging, test_support::*},
-    curios_profile::{Destination, Perfetto, Recorded, fold_at, trace},
+    curios_profile::{Recorded, test_support::*, trace},
     curios_surface::Entrypoint,
 };
 
@@ -17,38 +16,26 @@ fn a_scan_passes_over_the_equations_once() {
     let entrypoint = guard_chain(40)
         .parse::<Entrypoint>()
         .expect("a chain parses");
-    let root = Temporary::new("instrumented", "scan");
-    let stream = root.join("stream.pftrace");
-    let examined = trace(
-        Perfetto::new(Destination::File(stream.clone())).expect("the stream opens"),
-        Recorded::Costs(TALLIES),
-        || {
-            examine_with_prelude(
-                &Judging::default(),
-                &entrypoint,
-                &RootSource::none(),
-                EntryTail::Program,
-            )
-        },
-    )
+    let capture = Capture::default();
+    let examined = trace(capture.clone(), Recorded::Costs(TALLIES), || {
+        examine_with_prelude(
+            &Judging::default(),
+            &entrypoint,
+            &RootSource::none(),
+            EntryTail::Program,
+        )
+    })
     .expect("the chain elaborates");
     assert!(
         examined.obligations.is_empty() && examined.verdicts.is_empty(),
         "both checkers accept the chain"
     );
 
-    let profile = fold_at(&stream).expect("the stream folds");
+    let timeline = capture.timeline();
     let Scanned {
         elaborator,
         certifier,
-    } = scanned(|name| {
-        profile
-            .summaries
-            .iter()
-            .filter(|summary| summary.name == name)
-            .map(|summary| summary.calls)
-            .sum()
-    });
+    } = scanned(|name| timeline.named(name).count() as u64);
     for (checker, Scans { probes, passes }) in
         [("the elaborator", elaborator), ("the certifier", certifier)]
     {

@@ -7,7 +7,7 @@ use {
     curios_core::BUDGET_CONSUMED,
     curios_elab::DECLARATION,
     curios_module::Overlay,
-    curios_profile::{Destination, Perfetto, Recorded, fold_at, trace},
+    curios_profile::{Recorded, test_support::*, trace},
     curios_verdict::Session,
     curios_wonder::test_support::editor_checked,
     std::{collections::BTreeMap, fs, path::Path, thread},
@@ -70,32 +70,37 @@ fn spent(root: &Path) -> (BTreeMap<String, u64>, BTreeMap<String, u64>) {
     editor_checked(root, &document, &Overlay::default(), &session);
     editor_checked(root, &document, &keyed(&document, &text, 1), &session);
 
-    let stream = root.join("keystroke.pftrace");
-    trace(
-        Perfetto::new(Destination::File(stream.clone())).expect("the stream opens"),
-        Recorded::Costs(TALLIES),
-        || editor_checked(root, &document, &keyed(&document, &text, 2), &session),
-    );
-    let profile = fold_at(&stream).expect("the stream folds");
-    let consumed = profile
-        .samples
+    let capture = Capture::default();
+    trace(capture.clone(), Recorded::Costs(TALLIES), || {
+        editor_checked(root, &document, &keyed(&document, &text, 2), &session)
+    });
+    let timeline = capture.timeline();
+    let mut consumed = BTreeMap::<String, u64>::new();
+    for sample in timeline
+        .instants
         .iter()
-        .filter(|sample| sample.name == BUDGET_CONSUMED)
-        .map(|sample| (sample.target.clone(), sample.total))
-        .collect();
-    let looks = profile
-        .summaries
-        .iter()
-        .filter(|summary| JUDGMENTS.contains(&summary.name.as_str()))
-        .filter_map(|summary| {
-            let looked = summary.tallies.iter().find(|tally| tally.name == LOOKS)?;
-            let span = match &summary.group {
-                Some(group) => format!("{} {group}", summary.name),
-                None => summary.name.clone(),
-            };
-            Some((span, looked.added))
-        })
-        .collect();
+        .filter(|instant| instant.name == BUDGET_CONSUMED)
+    {
+        let value = sample
+            .field("value")
+            .and_then(|value| value.parse::<u64>().ok())
+            .expect("a sample carries its value");
+        *consumed.entry(sample.target.clone()).or_default() += value;
+    }
+    let mut looks = BTreeMap::<String, u64>::new();
+    for slice in &timeline.slices {
+        let Some(looked) = slice
+            .added(LOOKS)
+            .filter(|_| JUDGMENTS.contains(&slice.name.as_str()))
+        else {
+            continue;
+        };
+        let span = match slice.field("group") {
+            Some(group) => format!("{} {group}", slice.name),
+            None => slice.name.clone(),
+        };
+        *looks.entry(span).or_default() += looked;
+    }
 
     (consumed, looks)
 }

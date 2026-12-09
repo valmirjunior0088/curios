@@ -89,9 +89,6 @@ pub enum Counter {
 }
 
 impl Counter {
-    /// Every counter, in the order a slice carries their readings: its thread's two, then the process's.
-    pub const ALL: [Self; 4] = [Self::Allocated, Self::Allocations, Self::Live, Self::Peak];
-
     pub const fn name(self) -> &'static str {
         match self {
             Self::Allocated => "allocated bytes",
@@ -128,7 +125,7 @@ impl Counter {
 /// The count is its program's because what it counts is a crate this one names nothing of: `curios-core`'s look count is read where a program reaches both, and handed to [`trace`] and [`install`] beside the destination, an argument at the call site as the destination is.
 #[derive(Debug, Clone, Copy)]
 pub struct Tally {
-    /// What its counter track is named and a fold reports it by: no two tallies a recorder is handed share one, nor any of the allocator's counter tracks.
+    /// What its counter track is named and a reader reads it by: no two tallies a recorder is handed share one, nor any of the allocator's counter tracks.
     pub name: &'static str,
     /// The count as it stands on the calling thread, never decreasing.
     pub read: fn() -> u64,
@@ -154,7 +151,7 @@ impl Tally {
 
 /// Where the [`Perfetto`] writer writes its trace.
 pub enum Destination {
-    /// A writer its caller holds: standard output, or a buffer a caller folds back in the same process.
+    /// A writer its caller holds: standard output, or a buffer a caller decodes in the same process.
     Stream(Box<dyn Write + Send>),
     /// The file at this path, made with the directories that lead to it and started over where one stands.
     File(PathBuf),
@@ -857,7 +854,7 @@ impl Sequence {
         }
     }
 
-    /// `counts` in the order this sequence's defaults name their tracks, [`Counter::ALL`]'s: the thread's two as steps from what its last slice carried, which only grow, and the process's two whole.
+    /// `counts` in the order this sequence's defaults name their tracks: the thread's two as steps from what its last slice carried, which only grow, and the process's two whole.
     fn carried(&mut self, counts: Counts) -> Vec<i64> {
         let allocated = counts.allocated - self.allocated;
         let allocations = counts.allocations - self.allocations;

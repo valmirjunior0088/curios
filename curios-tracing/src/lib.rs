@@ -38,7 +38,7 @@ pub fn heard<T>(work: impl FnOnce() -> T) -> impl FnOnce() -> T {
 ///     | profile!("contify_calls" => contify_calls(module));
 /// ```
 ///
-/// Fields follow the name after a comma, in `tracing`'s own syntax. A `group` field is the one a fold reads: it aggregates each distinct value as its own row, which is how a per-item span answers *which item* rather than *how long in total*.
+/// Fields follow the name after a comma, in `tracing`'s own syntax. A `group` field is the one an aggregate reads: the bench's sums each distinct value as its own row, and a query of the trace groups by it among a slice's arguments, which is how a per-item span answers *which item* rather than *how long in total*.
 ///
 /// ```text
 /// profile!("declaration", group = %item.keyed());
@@ -52,7 +52,7 @@ pub fn heard<T>(work: impl FnOnce() -> T) -> impl FnOnce() -> T {
 /// profile!("entails", assumed = assumed.len(), lower = ?lower, upper = ?upper);
 /// ```
 ///
-/// **A name a reader asks the recorder for is its owner's constant.** The name is any constant `&'static str`, and one that a measurement or a test reads a fold's rows by is a `pub const` beside the function that opens the span, which the reader reads by its path, so the two never part. The same holds for the name of a [`sample!`](macro@crate::sample) and for a `group` value a reader asks for.
+/// **A name a reader asks the recorder for is its owner's constant.** The name is any constant `&'static str`, and one that a measurement or a test reads a recording by is a `pub const` beside the function that opens the span, which the reader reads by its path, so the two never part. The same holds for the name of a [`sample!`](macro@crate::sample) and for a `group` value a reader asks for.
 ///
 /// ```text
 /// pub const ERASE_UNIT: &str = "erase_unit";

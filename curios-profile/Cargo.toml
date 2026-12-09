@@ -3,10 +3,14 @@ name = "curios-profile"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Programmatic profiling for the Curios workspace: the subscriber that writes what curios-tracing's macros instrument as Perfetto's trace, and the fold that reads a trace back"
+description = "Programmatic profiling for the Curios workspace: the subscriber that writes what curios-tracing's macros instrument as Perfetto's trace"
 
 [lints]
 workspace = true
+
+[features]
+# `test_support`'s `Timeline`, every slice and instant a recording holds, flat: decoded from the stream Perfetto's writer wrote, or kept by its `Capture` sink in the same process. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, and the compiler's suites and the bench's read recordings too. **Never add this to `default`.**
+test-support = []
 
 [dependencies]
 # `tracing`'s subscriber interface, through its one door, which the recorder implements for what the macros write.

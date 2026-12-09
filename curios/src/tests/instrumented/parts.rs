@@ -3,10 +3,10 @@
 use {
     crate::*,
     curios_analysis::TOTALITY_PARTS,
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_module::RootSource,
     curios_pipeline::{Judging, test_support::*},
-    curios_profile::{Destination, Perfetto, Recorded, SampleSummary, fold_at, trace},
+    curios_profile::{Recorded, test_support::*, trace},
     curios_surface::Entrypoint,
     std::fmt::Write,
 };
@@ -35,26 +35,18 @@ fn held_chain(depth: usize) -> String {
 }
 
 /// What a check of `source` samples of the parts each opening of a group or a definition holds, its `totality::parts` samples: a definition is opened once, and a group once for each member's turn.
-fn parts_opened(source: &str) -> Vec<SampleSummary> {
+fn parts_opened(source: &str) -> Vec<u64> {
     let entrypoint = source.parse::<Entrypoint>().expect("the chain parses");
     // The prelude is restored once a thread, and its restore is no part of the check.
     let _ = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none());
 
-    let root = Temporary::new("instrumented", "parts");
-    let stream = root.join("stream.pftrace");
-    let checked = trace(
-        Perfetto::new(Destination::File(stream.clone())).expect("the stream opens"),
-        Recorded::Costs(TALLIES),
-        || typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none()),
-    );
+    let capture = Capture::default();
+    let checked = trace(capture.clone(), Recorded::Costs(TALLIES), || {
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+    });
     assert!(checked.is_ok(), "the chain checks");
 
-    fold_at(&stream)
-        .expect("the stream folds")
-        .samples
-        .into_iter()
-        .filter(|sample| sample.name == TOTALITY_PARTS)
-        .collect()
+    capture.timeline().observed(TOTALITY_PARTS).collect()
 }
 
 // A definition held at a field brings its parts there, its own held parts among them, so along a chain in which each record holds the one before it twice they would double at each level. A field holds no definition past a bound, so doubling the chain at most doubles the parts opened.
@@ -62,12 +54,7 @@ fn parts_opened(source: &str) -> Vec<SampleSummary> {
 // Mutation-checked at depths 8 and 10, past which the chain is too large to check with the bound taken out: with it out, the parts opened at 10 are more than twice those at 8, and with it in they are within it.
 #[test]
 fn the_parts_of_a_chain_of_held_definitions_grow_no_faster_than_the_chain() {
-    let opened = [8, 16, 32, 64].map(|depth| {
-        parts_opened(&held_chain(depth))
-            .iter()
-            .map(|opening| opening.total)
-            .sum::<u64>()
-    });
+    let opened = [8, 16, 32, 64].map(|depth| parts_opened(&held_chain(depth)).iter().sum::<u64>());
     assert!(opened[0] > 0, "the check sampled no parts");
     for pair in opened.windows(2) {
         assert!(
@@ -110,8 +97,7 @@ fn stored_chain(depth: usize) -> String {
 fn the_parts_of_a_chain_of_stored_members_grow_no_faster_than_the_chain() {
     let opened = [8, 16, 32, 64].map(|depth| {
         parts_opened(&stored_chain(depth))
-            .iter()
-            .map(|opening| opening.max)
+            .into_iter()
             .max()
             .unwrap_or(0)
     });

@@ -2,7 +2,7 @@ use {
     super::*,
     crate::{Measure, PHASE, phase},
     curios_common::test_support::*,
-    curios_profile::fold_at,
+    curios_profile::test_support::*,
 };
 
 /// A reading of one figure.
@@ -182,13 +182,8 @@ fn a_taking_asked_for_a_trace_writes_every_phase_to_it() {
     );
 
     assert_eq!(taken, Ok(()));
-    let filed = fold_at(&trace).expect("the trace written folds");
-    let phases = filed
-        .summaries
-        .iter()
-        .find(|summary| summary.name == PHASE)
-        .expect("the trace holds the harness's span");
-    assert_eq!(phases.calls, 2);
+    let timeline = decoded_at(&trace).expect("the trace written decodes");
+    assert_eq!(timeline.named(PHASE).count(), 2);
 }
 
 /// A taking asked for no trace writes none, however many phases it runs.

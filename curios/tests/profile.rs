@@ -1,4 +1,4 @@
-//! What `--profile` asks of an invocation: the stream it files, and the map a sampling profiler names a hosted program's functions by, written only where it is asked; the bytes a stream reads a stage taking as its program grows, which no count the compiler keeps sees; and the judgments `--judgments` writes into the stream, read back as the trees both checkers asked them in.
+//! What `--profile` asks of an invocation: the stream it files, and the map a sampling profiler names a hosted program's functions by, written only where it is asked; the bytes a stream reads a stage taking as its program grows, which no count the compiler keeps sees; and the judgments `--judgments` writes into the stream, read back each beneath the judgment that asked it.
 
 use {
     curios::CABINET,
@@ -8,12 +8,15 @@ use {
     curios_elab::DECLARATION,
     curios_erase::{ERASE_ITEM, EVALUATE_ITEM},
     curios_parse::RUN_PARSER,
-    curios_profile::{Judged, fold_at},
-    curios_tracing::{BLOCKED, HOLDS, MISMATCH, REDUCED},
+    curios_profile::test_support::*,
+    curios_tracing::{
+        BLOCKED, FAILED, HOLDS, JUDGMENT, MISMATCH, OUTCOME, POSED_BY, QUESTION, REDUCED,
+        REFUSED_BY,
+    },
     std::{
+        collections::BTreeMap,
         fs,
         io::Write,
-        iter,
         path::{Path, PathBuf},
         process::{Command, Output, Stdio},
     },
@@ -43,6 +46,11 @@ fn run(root: &Path, program: &str, before: &[&str]) -> (Output, PathBuf) {
     (child.wait_with_output().unwrap(), map)
 }
 
+/// The stream filed at `stream`, read back.
+fn read(stream: &Path) -> Timeline {
+    decoded_at(stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()))
+}
+
 // A run under `--profile` files its stream where the argument says, holding the stages it ran with every span closed: every build carries the recorder.
 #[test]
 fn a_profiled_run_files_a_stream_whose_every_span_closed() {
@@ -52,13 +60,11 @@ fn a_profiled_run_files_a_stream_whose_every_span_closed() {
     let _ = fs::remove_file(&map);
     assert!(output.status.success(), "{output:?}");
 
-    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
-    assert!(profile.open.is_empty(), "{:?}", profile.open);
+    let timeline = read(&stream);
+    let open = timeline.open().collect::<Vec<_>>();
+    assert!(open.is_empty(), "{open:#?}");
     assert!(
-        profile
-            .summaries
-            .iter()
-            .any(|summary| summary.name == RUN_PARSER),
+        timeline.named(RUN_PARSER).next().is_some(),
         "the parser's span is in the stream"
     );
 }
@@ -109,7 +115,7 @@ let () = /std/print(Show/show(One { value = 0 }))!;
 /std/print(Show/show(Two { value = 0 }))
 "#;
 
-// A group is one item, so a fold's costliest group is one declaration and never several summed: the witnesses of one module are each a row of one call, under the elaborator's span, the certifier's and erasure's.
+// A group is one item, so a query's costliest group is one declaration and never several summed: the witnesses of one module are each a group of one slice, under the elaborator's span, the certifier's and erasure's.
 #[test]
 fn a_profile_reads_each_witness_of_a_module_as_a_group_of_its_own() {
     let root = Temporary::new("profile", "witnesses");
@@ -118,21 +124,19 @@ fn a_profile_reads_each_witness_of_a_module_as_a_group_of_its_own() {
     let _ = fs::remove_file(&map);
     assert!(output.status.success(), "{output:?}");
 
-    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
+    let timeline = read(&stream);
     for span in [DECLARATION, CERTIFY_DECLARATION, ERASE_ITEM] {
-        let witnesses = profile
-            .summaries
-            .iter()
-            .filter(|summary| summary.name == span)
-            .filter_map(|summary| Some((summary.group.as_deref()?, summary.calls)))
-            .filter(|(group, _)| group.contains("witness"))
-            .collect::<Vec<_>>();
+        let mut witnesses = BTreeMap::<&str, u64>::new();
+        for group in timeline
+            .named(span)
+            .filter_map(|slice| slice.field("group"))
+            .filter(|group| group.contains("witness"))
+        {
+            *witnesses.entry(group).or_default() += 1;
+        }
 
         assert_eq!(
-            witnesses
-                .iter()
-                .map(|(_, calls)| *calls)
-                .collect::<Vec<_>>(),
+            witnesses.values().copied().collect::<Vec<_>>(),
             [1, 1],
             "{span} groups the witnesses as {witnesses:?}"
         );
@@ -147,16 +151,12 @@ fn taken(name: &str, program: &str, span: &str) -> u64 {
     let _ = fs::remove_file(&map);
     assert!(output.status.success(), "{output:?}");
 
-    fold_at(&stream)
-        .unwrap_or_else(|error| panic!("{}: {error}", stream.display()))
-        .summaries
-        .iter()
-        .filter(|summary| summary.name == span)
-        .map(|summary| {
-            summary
-                .memory
+    read(&stream)
+        .named(span)
+        .map(|slice| {
+            slice
+                .allocated()
                 .expect("the compiler counts what it allocates")
-                .allocated
         })
         .sum()
 }
@@ -241,7 +241,7 @@ fn judged(root: &Path, stream: &Path, asked: &str, program: &str) -> Output {
     child.wait_with_output().unwrap()
 }
 
-// The judgments both checkers make in the declaration asked are read back from the stream as the trees they were asked in: each holds the value to the type it names by one subsumption, which the certifier decides by a conversion asked inside it.
+// The judgments both checkers make in the declaration asked are read back from the stream, and nothing else: each holds the value to the type it names by one subsumption, which the certifier decides by a conversion asked inside it.
 #[test]
 fn the_judgments_both_checkers_make_in_the_declaration_asked_read_back_as_trees() {
     let root = Temporary::new("profile", "judgments");
@@ -249,33 +249,36 @@ fn the_judgments_both_checkers_make_in_the_declaration_asked_read_back_as_trees(
     let output = judged(&root, &stream, "/stdin/three", JUDGED);
     assert!(output.status.success(), "{output:?}");
 
-    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
-    assert!(profile.summaries.is_empty(), "{:#?}", profile.summaries);
+    let timeline = read(&stream);
+    assert_eq!(
+        judgments(&timeline).count(),
+        timeline.slices.len(),
+        "{:#?}",
+        timeline.slices
+    );
     let question = "#NatType ≤ /stdin/Count";
     let asked_by = |checker: &str| {
-        every(&profile.judged)
-            .into_iter()
-            .filter(|judged| judged.target.starts_with(checker))
-            .find(|judged| judged.question == question)
-            .unwrap_or_else(|| panic!("{checker} asked no `{question}` in {:#?}", profile.judged))
+        judgments(&timeline)
+            .filter(|&at| timeline.slices[at].target.starts_with(checker))
+            .find(|&at| ruled(&timeline, at).1 == question)
+            .unwrap_or_else(|| {
+                panic!(
+                    "{checker} asked no `{question}` in {:#?}",
+                    listed(&timeline)
+                )
+            })
     };
     let (elaborated, certified) = (asked_by("curios_elab"), asked_by("curios_cert"));
     for judged in [elaborated, certified] {
         assert_eq!(
-            (judged.rule.as_str(), judged.outcome.as_deref()),
-            (Hearing::SUBSUMPTION, Some(HOLDS)),
-            "{judged:#?}"
+            ruled(&timeline, judged),
+            (Hearing::SUBSUMPTION, question, Some(HOLDS))
         );
     }
     assert_eq!(
-        certified
-            .asked
-            .iter()
-            .map(|asked| (
-                asked.rule.as_str(),
-                asked.question.as_str(),
-                asked.outcome.as_deref()
-            ))
+        asked(&timeline, certified)
+            .into_iter()
+            .map(|asked| ruled(&timeline, asked))
             .collect::<Vec<_>>(),
         [(
             Hearing::CONVERSION,
@@ -303,12 +306,120 @@ fn a_run_that_judged_nothing_declaring_the_path_asked_says_so() {
 /// Absorption over three atoms of one head: the decision diagram holds it once `p(a + b)` and `p(b + a)` are classed one, and the classing finds `p(c + 1)` apart from them.
 const ABSORBED: &str = "use /std/{Nat, Bool, Eq}\n\npub let absorbed(a: Nat, b: Nat, c: Nat, p: (Nat) -> Bool) -> Eq()(p(a + b) || (p(b + a) && p(c + 1)), p(a + b)) => Eq/refl();\n";
 
-/// Each of `judged`, and every judgment it asked, outermost first.
-fn every<'j>(judged: impl IntoIterator<Item = &'j Judged>) -> Vec<&'j Judged> {
-    judged
-        .into_iter()
-        .flat_map(|judged| iter::once(judged).chain(every(&judged.asked)))
+/// The judgments `timeline` holds, each slice holding a question (`curios_tracing::judged!`), by its place among the timeline's slices, in the order they began.
+fn judgments(timeline: &Timeline) -> impl Iterator<Item = usize> + '_ {
+    (0..timeline.slices.len())
+        .filter(move |&at| timeline.slices[at].began.field(QUESTION).is_some())
+}
+
+/// The judgment at `at` as a reader names it: its rule, the question it was asked, and what it concluded, `None` for one the stream ends inside or whose rule recorded nothing.
+fn ruled(timeline: &Timeline, at: usize) -> (&str, &str, Option<&str>) {
+    let slice = &timeline.slices[at];
+    (
+        slice.name.as_str(),
+        slice
+            .began
+            .field(QUESTION)
+            .expect("a judgment holds its question"),
+        slice.ended.as_ref().and_then(|ended| ended.field(OUTCOME)),
+    )
+}
+
+/// Every judgment of `timeline` as a reader names it, for a failure to show.
+fn listed(timeline: &Timeline) -> Vec<(&str, &str, Option<&str>)> {
+    judgments(timeline).map(|at| ruled(timeline, at)).collect()
+}
+
+/// The number the field `field` of the judgment at `at` holds: its own where the field is [`JUDGMENT`], and where it is [`POSED_BY`] or [`REFUSED_BY`], that of the judgment it names.
+fn number(timeline: &Timeline, at: usize, field: &str) -> Option<u64> {
+    timeline.slices[at].field(field)?.parse().ok()
+}
+
+/// Every field the judgment at `at` holds beside its question, what it concluded and the numbers, in the order its boundaries wrote them.
+fn remarks(timeline: &Timeline, at: usize) -> Vec<(&str, &str)> {
+    let slice = &timeline.slices[at];
+    slice
+        .began
+        .fields
+        .iter()
+        .chain(slice.ended.iter().flat_map(|ended| &ended.fields))
+        .filter(|(field, _)| {
+            ![QUESTION, OUTCOME, JUDGMENT, POSED_BY, REFUSED_BY].contains(&field.as_str())
+        })
+        .map(|(field, value)| (field.as_str(), value.as_str()))
         .collect()
+}
+
+/// The judgment of `timeline` numbered `numbered`, where it holds one.
+fn numbered(timeline: &Timeline, numbered: u64) -> Option<usize> {
+    judgments(timeline).find(|&at| number(timeline, at, JUDGMENT) == Some(numbered))
+}
+
+/// The judgment that asked the one at `at`: the one it continues, where it names one the stream holds ([`POSED_BY`]), and otherwise the innermost judgment it was begun inside, past every slice between that is no judgment.
+fn asker(timeline: &Timeline, at: usize) -> Option<usize> {
+    if let Some(poser) = number(timeline, at, POSED_BY).and_then(|poser| numbered(timeline, poser))
+    {
+        return Some(poser);
+    }
+    let mut inside = timeline.slices[at].parent;
+    while let Some(outer) = inside {
+        if timeline.slices[outer].began.field(QUESTION).is_some() {
+            return Some(outer);
+        }
+        inside = timeline.slices[outer].parent;
+    }
+
+    None
+}
+
+/// The outermost judgment the one at `at` stands beneath, the one no judgment asked, or that one itself: whose target names the checker that asked its tree, whichever crate the rules beneath it are written in.
+fn outermost(timeline: &Timeline, mut at: usize) -> usize {
+    while let Some(asking) = asker(timeline, at) {
+        at = asking;
+    }
+
+    at
+}
+
+/// The judgments the one at `at` asked, in the order they began: those begun inside it, then those that continue it.
+fn asked(timeline: &Timeline, at: usize) -> Vec<usize> {
+    judgments(timeline)
+        .filter(|&inner| asker(timeline, inner) == Some(at))
+        .collect()
+}
+
+/// Whether the judgment at `at` refused what it was asked: the relation fails ([`MISMATCH`]), or its rule stopped short of a verdict ([`FAILED`]), or it was concluded beneath it — it handed back what is left to judge ([`REDUCED`]), or waited and was taken up again ([`BLOCKED`]) — and a judgment it asked refused.
+fn refused(timeline: &Timeline, at: usize) -> bool {
+    match ruled(timeline, at).2 {
+        Some(MISMATCH | FAILED) => true,
+        Some(REDUCED | BLOCKED) => asked(timeline, at)
+            .into_iter()
+            .any(|inner| refused(timeline, inner)),
+        _ => false,
+    }
+}
+
+/// The spine of the refusal at `at`: it, then, where it asked no judgment that refused and names the one that refused what it reports ([`REFUSED_BY`]), that one, then down from the last the judgment each one on the way asked last that refused, so the innermost refusal, the question the verdict was reached by, stands last.
+fn spine(timeline: &Timeline, at: usize) -> Vec<usize> {
+    let mut spine = vec![at];
+    if !asked(timeline, at)
+        .into_iter()
+        .any(|inner| refused(timeline, inner))
+        && let Some(refusing) =
+            number(timeline, at, REFUSED_BY).and_then(|refusing| numbered(timeline, refusing))
+    {
+        spine.push(refusing);
+    }
+    while let Some(next) = spine.last().and_then(|&last| {
+        asked(timeline, last)
+            .into_iter()
+            .rev()
+            .find(|&inner| refused(timeline, inner))
+    }) {
+        spine.push(next);
+    }
+
+    spine
 }
 
 // A classing finds two atoms apart by its checker's conversion, which hands their arguments to the carriers' algebra both checkers share: in each checker's tree, the refused question reads down its spine to the pair no reader of the algebra decided anything of, apart from their being no one operation.
@@ -319,27 +430,33 @@ fn a_refused_comparison_reads_down_to_the_pair_the_readers_decided_nothing_of() 
     let output = judged(&root, &stream, "/stdin/absorbed", ABSORBED);
     assert!(output.status.success(), "{output:?}");
 
-    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
+    let timeline = read(&stream);
     for checker in ["curios_elab", "curios_cert"] {
-        let trees = profile
-            .judged
-            .iter()
-            .filter(|judged| judged.target.starts_with(checker));
-        let reached = every(trees)
-            .into_iter()
-            .filter(|judged| judged.rule == Hearing::CLASSING && judged.refused())
-            .filter_map(|classing| classing.spine(&profile.judged).last().copied())
+        let reached = judgments(&timeline)
+            .filter(|&at| {
+                timeline.slices[outermost(&timeline, at)]
+                    .target
+                    .starts_with(checker)
+                    && ruled(&timeline, at).0 == Hearing::CLASSING
+                    && refused(&timeline, at)
+            })
+            .filter_map(|classing| spine(&timeline, classing).last().copied())
             .collect::<Vec<_>>();
         assert!(
-            reached.iter().any(|innermost| {
-                innermost.rule == Hearing::ALGEBRA
-                    && innermost.question == "#NatAdd(a, b) ≡ #Nat(Succ(1, c))"
-                    && innermost.outcome.as_deref() == Some(MISMATCH)
-                    && innermost
-                        .fields
-                        .contains(&("step".to_string(), "congruence".to_string()))
+            reached.iter().any(|&innermost| {
+                ruled(&timeline, innermost)
+                    == (
+                        Hearing::ALGEBRA,
+                        "#NatAdd(a, b) ≡ #Nat(Succ(1, c))",
+                        Some(MISMATCH),
+                    )
+                    && remarks(&timeline, innermost).contains(&("step", "congruence"))
             }),
-            "{checker}'s refused classings end at {reached:#?}"
+            "{checker}'s refused classings end at {:#?}",
+            reached
+                .iter()
+                .map(|&innermost| ruled(&timeline, innermost))
+                .collect::<Vec<_>>()
         );
     }
 }
@@ -355,57 +472,56 @@ fn a_problem_the_queue_took_up_reads_under_the_problem_that_posed_it() {
     let output = judged(&root, &stream, "/stdin/wrong", POSED);
     assert!(!output.status.success(), "{output:?}");
 
-    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
-    let refused = every(&profile.judged)
-        .into_iter()
-        .find(|judged| {
-            judged.target.starts_with("curios_elab")
-                && judged.rule == Hearing::SUBSUMPTION
-                && judged.refused()
+    let timeline = read(&stream);
+    let subsumption = judgments(&timeline)
+        .find(|&at| {
+            timeline.slices[at].target.starts_with("curios_elab")
+                && ruled(&timeline, at).0 == Hearing::SUBSUMPTION
+                && refused(&timeline, at)
         })
         .unwrap_or_else(|| {
             panic!(
                 "the elaborator refused no subsumption in {:#?}",
-                profile.judged
+                listed(&timeline)
             )
         });
-    let spine = refused.spine(&profile.judged);
+    let down = spine(&timeline, subsumption);
+    let read = down
+        .iter()
+        .map(|&at| ruled(&timeline, at))
+        .collect::<Vec<_>>();
     assert_eq!(
-        spine
-            .iter()
-            .take(4)
-            .map(|judged| (
-                judged.rule.as_str(),
-                judged.outcome.as_deref(),
-                judged.question.as_str()
-            ))
-            .collect::<Vec<_>>(),
+        read.iter().take(4).copied().collect::<Vec<_>>(),
         [
             (
                 Hearing::SUBSUMPTION,
+                "(x: #NatType) -> {#NatType, {#NatType, #NatType}} ≤ (#NatType) -> {#NatType, {#NatType, #BoolType}}",
                 Some(MISMATCH),
-                "(x: #NatType) -> {#NatType, {#NatType, #NatType}} ≤ (#NatType) -> {#NatType, {#NatType, #BoolType}}"
             ),
             (
                 Hearing::SUBSUMPTION,
+                "{#NatType, {#NatType, #NatType}} ≤ {#NatType, {#NatType, #BoolType}}",
                 Some(REDUCED),
-                "{#NatType, {#NatType, #NatType}} ≤ {#NatType, {#NatType, #BoolType}}"
             ),
             (
                 Hearing::CONVERSION,
+                "{#NatType, #NatType} ≡ {#NatType, #BoolType} : Type",
                 Some(REDUCED),
-                "{#NatType, #NatType} ≡ {#NatType, #BoolType} : Type"
             ),
             (
                 Hearing::CONVERSION,
+                "#NatType ≡ #BoolType : Type",
                 Some(MISMATCH),
-                "#NatType ≡ #BoolType : Type"
             ),
         ],
-        "{spine:#?}"
+        "{read:#?}"
     );
-    for pair in spine[..4].windows(2) {
-        assert_eq!(pair[1].posed_by, pair[0].judgment, "{spine:#?}");
+    for pair in down[..4].windows(2) {
+        assert_eq!(
+            number(&timeline, pair[1], POSED_BY),
+            number(&timeline, pair[0], JUDGMENT),
+            "{read:#?}"
+        );
     }
 }
 
@@ -417,33 +533,41 @@ fn each_term_the_elaborator_types_is_a_judgment() {
     let output = judged(&root, &stream, "/stdin/wrong", POSED);
     assert!(!output.status.success(), "{output:?}");
 
-    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
-    let typed = every(&profile.judged)
-        .into_iter()
-        .filter(|judged| judged.target.starts_with("curios_elab") && judged.rule == Hearing::TYPING)
+    let timeline = read(&stream);
+    let typed = judgments(&timeline)
+        .filter(|&at| {
+            timeline.slices[at].target.starts_with("curios_elab")
+                && ruled(&timeline, at).0 == Hearing::TYPING
+        })
+        .collect::<Vec<_>>();
+    let shown = typed
+        .iter()
+        .map(|&at| ruled(&timeline, at))
         .collect::<Vec<_>>();
     let inferred = typed
         .iter()
-        .find(|judged| judged.question == "/sys/Nat/Nat")
-        .unwrap_or_else(|| panic!("the elaborator inferred no `/sys/Nat/Nat` in {typed:#?}"));
+        .copied()
+        .find(|&at| ruled(&timeline, at).1 == "/sys/Nat/Nat")
+        .unwrap_or_else(|| panic!("the elaborator inferred no `/sys/Nat/Nat` in {shown:#?}"));
     assert_eq!(
-        (inferred.outcome.as_deref(), inferred.fields.clone()),
-        (Some(HOLDS), vec![("type".to_string(), "Type".to_string())]),
-        "{inferred:#?}"
+        (ruled(&timeline, inferred).2, remarks(&timeline, inferred)),
+        (Some(HOLDS), vec![("type", "Type")])
     );
     let checked = typed
         .iter()
-        .find(|judged| judged.question == "g : (#NatType) -> {#NatType, {#NatType, #BoolType}}")
-        .unwrap_or_else(|| panic!("the elaborator checked no `g` in {typed:#?}"));
-    assert_eq!(checked.outcome.as_deref(), Some(MISMATCH), "{checked:#?}");
+        .copied()
+        .find(|&at| ruled(&timeline, at).1 == "g : (#NatType) -> {#NatType, {#NatType, #BoolType}}")
+        .unwrap_or_else(|| panic!("the elaborator checked no `g` in {shown:#?}"));
+    assert_eq!(ruled(&timeline, checked).2, Some(MISMATCH));
     assert_eq!(
-        checked
-            .asked
-            .iter()
-            .map(|asked| (asked.rule.as_str(), asked.outcome.as_deref()))
+        asked(&timeline, checked)
+            .into_iter()
+            .map(|asked| {
+                let (rule, _, outcome) = ruled(&timeline, asked);
+                (rule, outcome)
+            })
             .collect::<Vec<_>>(),
-        [(Hearing::SUBSUMPTION, Some(MISMATCH))],
-        "{checked:#?}"
+        [(Hearing::SUBSUMPTION, Some(MISMATCH))]
     );
 }
 
@@ -458,30 +582,33 @@ fn a_check_taken_up_after_it_waited_reads_beneath_the_attempt_that_waited() {
     let output = judged(&root, &stream, "/stdin/later", WAITED);
     assert!(output.status.success(), "{output:?}");
 
-    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
-    let waited = every(&profile.judged)
-        .into_iter()
-        .find(|judged| {
-            judged.target.starts_with("curios_elab")
-                && judged.rule == Hearing::TYPING
-                && judged.outcome.as_deref() == Some(BLOCKED)
+    let timeline = read(&stream);
+    let waited = judgments(&timeline)
+        .find(|&at| {
+            let (rule, _, outcome) = ruled(&timeline, at);
+            timeline.slices[at].target.starts_with("curios_elab")
+                && rule == Hearing::TYPING
+                && outcome == Some(BLOCKED)
         })
         .unwrap_or_else(|| {
             panic!(
                 "no check of the elaborator's waited in {:#?}",
-                profile.judged
+                listed(&timeline)
             )
         });
-    assert!(waited.question.starts_with("5 : "), "{waited:#?}");
+    let question = ruled(&timeline, waited).1;
+    assert!(question.starts_with("5 : "), "{question}");
+    let taken_up = asked(&timeline, waited);
     assert!(
-        waited
-            .asked
+        taken_up.iter().any(|&asked| {
+            ruled(&timeline, asked) == (Hearing::TYPING, question, Some(HOLDS))
+                && number(&timeline, asked, POSED_BY) == number(&timeline, waited, JUDGMENT)
+        }),
+        "{:#?}",
+        taken_up
             .iter()
-            .any(|asked| asked.rule == Hearing::TYPING
-                && asked.question == waited.question
-                && asked.posed_by == waited.judgment
-                && asked.outcome.as_deref() == Some(HOLDS)),
-        "{waited:#?}"
+            .map(|&asked| ruled(&timeline, asked))
+            .collect::<Vec<_>>()
     );
 }
 
@@ -493,43 +620,40 @@ fn a_solution_and_a_typing_are_each_a_judgment() {
     let output = judged(&root, &stream, "/stdin/absorbed", ABSORBED);
     assert!(output.status.success(), "{output:?}");
 
-    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
-    let judged = every(&profile.judged);
+    let timeline = read(&stream);
     assert!(
-        judged
-            .iter()
-            .any(|judged| judged.target.starts_with("curios_elab")
-                && judged.rule == Hearing::SOLUTION
-                && judged.question.ends_with(" := #BoolType")
-                && judged.outcome.as_deref() == Some(HOLDS)),
-        "{judged:#?}"
+        judgments(&timeline).any(|at| {
+            let (rule, question, outcome) = ruled(&timeline, at);
+            timeline.slices[at].target.starts_with("curios_elab")
+                && rule == Hearing::SOLUTION
+                && question.ends_with(" := #BoolType")
+                && outcome == Some(HOLDS)
+        }),
+        "{:#?}",
+        listed(&timeline)
     );
-    let checked = judged
-        .iter()
-        .find(|judged| {
-            judged.target.starts_with("curios_cert")
-                && judged.rule == Hearing::TYPING
-                && judged.question == "a : #NatType"
+    let checked = judgments(&timeline)
+        .find(|&at| {
+            let (rule, question, _) = ruled(&timeline, at);
+            timeline.slices[at].target.starts_with("curios_cert")
+                && rule == Hearing::TYPING
+                && question == "a : #NatType"
         })
-        .unwrap_or_else(|| panic!("the certifier checked no `a : #NatType` in {judged:#?}"));
+        .unwrap_or_else(|| {
+            panic!(
+                "the certifier checked no `a : #NatType` in {:#?}",
+                listed(&timeline)
+            )
+        });
     assert_eq!(
-        checked
-            .asked
-            .iter()
-            .map(|asked| (
-                asked.rule.as_str(),
-                asked.question.as_str(),
-                asked.outcome.as_deref(),
-                asked.fields.clone()
-            ))
+        asked(&timeline, checked)
+            .into_iter()
+            .map(|asked| (ruled(&timeline, asked), remarks(&timeline, asked)))
             .collect::<Vec<_>>(),
         [(
-            Hearing::TYPING,
-            "a",
-            Some(HOLDS),
-            vec![("type".to_string(), "#NatType".to_string())]
-        )],
-        "{checked:#?}"
+            (Hearing::TYPING, "a", Some(HOLDS)),
+            vec![("type", "#NatType")]
+        )]
     );
 }
 
@@ -544,28 +668,32 @@ fn the_check_of_a_proof_written_for_a_bound_reads_beneath_the_bound_s_entailment
     let output = judged(&root, &stream, "/stdin/both", ENTAILED);
     assert!(!output.status.success(), "{output:?}");
 
-    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
-    let entailed = every(&profile.judged)
-        .into_iter()
-        .filter(|judged| judged.rule == Hearing::ENTAILMENT)
+    let timeline = read(&stream);
+    let entailed = judgments(&timeline)
+        .filter(|&at| ruled(&timeline, at).0 == Hearing::ENTAILMENT)
+        .collect::<Vec<_>>();
+    let shown = entailed
+        .iter()
+        .map(|&at| ruled(&timeline, at))
         .collect::<Vec<_>>();
     assert!(
-        entailed.iter().any(|proved| {
-            proved.outcome.as_deref() == Some(HOLDS)
-                && proved.asked.iter().any(|checked| {
-                    checked.rule == Hearing::TYPING
-                        && checked.question.starts_with("/std/Nat/le/add(")
-                        && checked.outcome.as_deref() == Some(HOLDS)
+        entailed.iter().any(|&proved| {
+            ruled(&timeline, proved).2 == Some(HOLDS)
+                && asked(&timeline, proved).into_iter().any(|checked| {
+                    let (rule, question, outcome) = ruled(&timeline, checked);
+                    rule == Hearing::TYPING
+                        && question.starts_with("/std/Nat/le/add(")
+                        && outcome == Some(HOLDS)
                 })
         }),
-        "no bound proved by a proof checked beneath it in {entailed:#?}"
+        "no bound proved by a proof checked beneath it in {shown:#?}"
     );
     assert!(
-        entailed.iter().any(|refused| {
-            refused.outcome.as_deref() == Some(MISMATCH)
-                && refused.question.contains("/std/ops/Add")
-        }),
-        "no bound refused in {entailed:#?}"
+        shown
+            .iter()
+            .any(|&(_, question, outcome)| outcome == Some(MISMATCH)
+                && question.contains("/std/ops/Add")),
+        "no bound refused in {shown:#?}"
     );
 }
 
@@ -577,25 +705,35 @@ fn a_declaration_closed_on_an_undischarged_bound_reads_down_to_the_bound_s_entai
     let output = judged(&root, &stream, "/stdin/both", ENTAILED);
     assert!(!output.status.success(), "{output:?}");
 
-    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
-    let refused = profile
-        .judged
-        .iter()
-        .filter(|judged| judged.target.starts_with("curios_elab") && judged.refused())
-        .collect::<Vec<_>>();
-    let [hole] = &refused[..] else {
-        panic!("not one refused tree in {:#?}", profile.judged);
+    let timeline = read(&stream);
+    let trees = refused_trees(&timeline);
+    let [hole] = trees[..] else {
+        panic!("not one refused tree in {:#?}", listed(&timeline));
     };
-    assert_eq!(hole.rule, Hearing::SOLUTION);
-    let spine = hole.spine(&profile.judged);
+    assert_eq!(ruled(&timeline, hole).0, Hearing::SOLUTION);
+    let read = spine(&timeline, hole)
+        .into_iter()
+        .map(|at| ruled(&timeline, at))
+        .collect::<Vec<_>>();
     assert!(
-        spine.get(1).is_some_and(|refusing| {
-            refusing.rule == Hearing::ENTAILMENT
-                && refusing.outcome.as_deref() == Some(MISMATCH)
-                && refusing.question.contains("/std/ops/Add")
+        read.get(1).is_some_and(|&(rule, question, outcome)| {
+            rule == Hearing::ENTAILMENT
+                && outcome == Some(MISMATCH)
+                && question.contains("/std/ops/Add")
         }),
-        "the hole is not read down to the bound's entailment in {spine:#?}"
+        "the hole is not read down to the bound's entailment in {read:#?}"
     );
+}
+
+/// The elaborator's judgments that refused and that no judgment asked: each the root of a refused tree.
+fn refused_trees(timeline: &Timeline) -> Vec<usize> {
+    judgments(timeline)
+        .filter(|&at| {
+            timeline.slices[at].target.starts_with("curios_elab")
+                && asker(timeline, at).is_none()
+                && refused(timeline, at)
+        })
+        .collect()
 }
 
 /// A local definition applied to itself: generalization is the top level's, so the local one's level would need to be strictly below itself.
@@ -609,24 +747,21 @@ fn a_declaration_whose_levels_conflict_reads_down_to_a_constraint_of_the_conflic
     let output = judged(&root, &stream, "/stdin/self_applied", SELF_APPLIED);
     assert!(!output.status.success(), "{output:?}");
 
-    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
-    let refused = profile
-        .judged
-        .iter()
-        .filter(|judged| judged.target.starts_with("curios_elab") && judged.refused())
-        .collect::<Vec<_>>();
-    let [levels] = &refused[..] else {
-        panic!("not one refused tree in {:#?}", profile.judged);
+    let timeline = read(&stream);
+    let trees = refused_trees(&timeline);
+    let [levels] = trees[..] else {
+        panic!("not one refused tree in {:#?}", listed(&timeline));
     };
-    assert_eq!(levels.rule, Hearing::LEVELS);
-    let spine = levels.spine(&profile.judged);
+    assert_eq!(ruled(&timeline, levels).0, Hearing::LEVELS);
+    let read = spine(&timeline, levels)
+        .into_iter()
+        .map(|at| ruled(&timeline, at))
+        .collect::<Vec<_>>();
     assert!(
-        spine.last().is_some_and(|constraint| {
-            constraint.rule == Hearing::LEVEL
-                && constraint.outcome.as_deref() == Some(MISMATCH)
-                && constraint.question.contains(" ≤ ")
+        read.last().is_some_and(|&(rule, question, outcome)| {
+            rule == Hearing::LEVEL && outcome == Some(MISMATCH) && question.contains(" ≤ ")
         }),
-        "the levels are not read down to a constraint of their conflict in {spine:#?}"
+        "the levels are not read down to a constraint of their conflict in {read:#?}"
     );
 }
 
@@ -640,18 +775,18 @@ fn a_candidate_a_scope_check_refuses_names_what_is_out_of_the_hole_s_scope() {
     let output = judged(&root, &stream, "/stdin/escaping", ESCAPING);
     assert!(!output.status.success(), "{output:?}");
 
-    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
-    let judged = every(&profile.judged);
+    let timeline = read(&stream);
     assert!(
-        judged.iter().any(|judged| judged.rule == Hearing::SOLUTION
-            && judged.outcome.as_deref() == Some(MISMATCH)
-            && judged
-                .fields
-                .contains(&("check".to_string(), "scope check".to_string()))
-            && judged
-                .fields
-                .contains(&("name".to_string(), "Y".to_string()))),
-        "{judged:#?}"
+        judgments(&timeline).any(|at| {
+            let (rule, _, outcome) = ruled(&timeline, at);
+            let remarks = remarks(&timeline, at);
+            rule == Hearing::SOLUTION
+                && outcome == Some(MISMATCH)
+                && remarks.contains(&("check", "scope check"))
+                && remarks.contains(&("name", "Y"))
+        }),
+        "{:#?}",
+        listed(&timeline)
     );
 }
 
@@ -665,12 +800,15 @@ fn a_hole_restricted_where_its_block_ends_is_a_solution_that_holds() {
     let output = judged(&root, &stream, "/stdin/restricted", RESTRICTED);
     assert!(output.status.success(), "{output:?}");
 
-    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
-    let judged = every(&profile.judged);
+    let timeline = read(&stream);
     assert!(
-        judged.iter().any(|judged| judged.rule == Hearing::SOLUTION
-            && judged.outcome.as_deref() == Some(HOLDS)
-            && judged.fields == [("check".to_string(), "restriction".to_string())]),
-        "{judged:#?}"
+        judgments(&timeline).any(|at| {
+            let (rule, _, outcome) = ruled(&timeline, at);
+            rule == Hearing::SOLUTION
+                && outcome == Some(HOLDS)
+                && remarks(&timeline, at) == [("check", "restriction")]
+        }),
+        "{:#?}",
+        listed(&timeline)
     );
 }
