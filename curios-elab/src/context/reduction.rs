@@ -29,12 +29,11 @@ impl<'s> Context<'s> {
             .reduction_get(term, self.typing.asking.plain())
     }
 
-    /// Record that `term` reduces to `result` — the write half of the reduction cache, hit wherever a reduction's value lands: the reducer's final return, and its scrutinee stack's frame pop. Memoize only closed terms whose WHNF names no *unsolved* term metavariable — `any_metavar` bails on the first one, never building the id set. A solve is monotonic, so it can only invalidate a reduct that still names the metavariable it solved, and reduction gets stuck on (hence surfaces) an unsolved metavariable it actually depends on. Refusing to cache those is what lets `solve_metavar` skip a cache clear; an entry naming only *solved* metavariables stays valid under forward solves (re-validation's `rollback_solutions`, which *un*-solves, clears separately). A *universe* metavariable excludes nothing, for the reason [`Context::cached_reduced`] gives.
+    /// Record that `term` reduces to `result` — the write half of the reduction cache, hit wherever a reduction's value lands: the reducer's final return, and its scrutinee stack's frame pop. Memoize only closed terms whose WHNF waits on no *unsolved* term metavariable, read through the solutions of those it names ([`Context::any_unsolved`]), which stops at the first. A solve is monotonic, so it can only invalidate a reduct that waits on the metavariable it solved: one the reduct names, or one a solution it names comes down to, as a call kept whole names its arguments as written. Refusing to cache those is what lets `solve_metavar` skip a cache clear; an entry waiting on nothing stays valid under forward solves (re-validation's `rollback_solutions`, which *un*-solves, clears separately). A *universe* metavariable excludes nothing, for the reason [`Context::cached_reduced`] gives.
     ///
     /// **Stored for nothing.** The entry dies with the declaration — [`Caches::begin_declaration`](super::Caches::begin_declaration) clears the table where the budget is restored — so the work budget that built it is its bound.
     pub(crate) fn reduce(&mut self, term: Term, result: &Term) {
-        let cacheable =
-            term.closed() && !result.any_metavar(&mut |id| self.metavar_solution(id).is_none());
+        let cacheable = term.closed() && !self.any_unsolved([result]);
 
         if cacheable {
             self.typing
@@ -71,8 +70,7 @@ impl<'s> Context<'s> {
 
     /// Record that `term` is forced to `value`: [`Context::reduce`] for the forced demand, under the same gate.
     pub(crate) fn remember_forced(&mut self, term: Term, value: &Term) {
-        let cacheable =
-            term.closed() && !value.any_metavar(&mut |id| self.metavar_solution(id).is_none());
+        let cacheable = term.closed() && !self.any_unsolved([value]);
 
         if cacheable {
             self.typing
@@ -101,7 +99,7 @@ impl<'s> Context<'s> {
             return known;
         }
         let spelled = self.certifier_spelling(term);
-        if !spelled.any_metavar(&mut |id| self.metavar_solution(id).is_none()) {
+        if !self.any_unsolved([&spelled]) {
             self.typing
                 .caches
                 .certifier_spelling_insert(term.clone(), spelled.clone());

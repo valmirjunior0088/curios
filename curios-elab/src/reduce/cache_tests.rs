@@ -374,3 +374,53 @@ fn a_universe_metavariable_a_solution_holds_is_not_carried() {
         Ok(Term::type_at(stored))
     );
 }
+
+fn pred_over_a_solution_still_open() -> (Context<'static>, Term, MetavarId) {
+    let mut context = context();
+    let x = context.fresh(Some("x"));
+    let p = context.fresh(Some("p"));
+    let pred = nominal("pred");
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let pred_type = Term::func_type([(x, nat_type.clone())], nat_type.clone());
+    let pred_body = Term::func(
+        [(x, nat_type.clone())],
+        Term::nat_match(
+            Term::free_var(&x),
+            nat_type.clone(),
+            nat(0),
+            &p,
+            Term::free_var(&p),
+        ),
+    );
+    context.define_declaring(&pred, &pred_type, &pred_body, &DefinitionKind::Authored);
+    let [solved, inner] = [MetavarId(0), MetavarId(1)];
+    for id in [solved, inner] {
+        context.birth_metavar(id, Vec::new(), nat_type.clone());
+    }
+    context.solve_metavar(solved, Term::hole(inner));
+    let call = Term::apply(
+        Term::instance(pred, Universes::default()),
+        [Term::hole(solved)],
+    );
+    (context, call, inner)
+}
+
+/// A reduct waits on what the metavariables it names are solved to: `pred(?a)`, kept whole because its unfolding is stuck on `?a`, solved to the open `?b`, is not remembered, so once `?b` is solved the call computes.
+#[test]
+fn a_call_stuck_on_a_solution_still_open_computes_once_it_is_solved() {
+    let (mut context, call, inner) = pred_over_a_solution_still_open();
+    assert_eq!(reduce(&mut context, call.clone()), Ok(call.clone()));
+
+    context.solve_metavar(inner, nat(4));
+
+    assert_eq!(reduce(&mut context, call), Ok(nat(3)));
+}
+
+/// The same call first reduced once the solution it waits on is whole computes: what the test above holds the remembered reduct to.
+#[test]
+fn a_call_first_reduced_once_its_solution_is_whole_computes() {
+    let (mut context, call, inner) = pred_over_a_solution_still_open();
+    context.solve_metavar(inner, nat(4));
+
+    assert_eq!(reduce(&mut context, call), Ok(nat(3)));
+}

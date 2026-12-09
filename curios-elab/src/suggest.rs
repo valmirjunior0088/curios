@@ -338,10 +338,7 @@ fn apply_fit(
         let args = args.as_slice();
         let output = &cursor.body().expect("a cursor past every entry");
 
-        let unsolved = |context: &Context, arg: &Term| {
-            zonk_solved_term_metas(context, arg)
-                .any_metavar(&mut |id| context.metavar_solution(id).is_none())
-        };
+        let unsolved = |context: &Context, arg: &Term| context.any_unsolved([arg]);
 
         // A lemma whose result type is headed by one of its own parameters — `subst`'s `P(y)` — meets any goal at all once its proof slot is filled, by the imitation `P := (_) => goal`. Such a fit says nothing unless the conversion decides it outright, so an undecided one is refused below. The head is what the whole application spine is applied to, a parameter's metavariable there: a family's node, `Eq(@B)(f(x), f(y))`, is rigid, and the arguments it holds are arguments like any other.
         let mut spine = output;

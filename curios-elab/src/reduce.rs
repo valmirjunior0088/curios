@@ -1555,7 +1555,7 @@ fn proofs_named(context: &mut Context, probe: &Term) -> Result<Vec<Free>, Reduce
                 let Some(type_) = context.assumption(name).cloned() else {
                     continue;
                 };
-                if type_.any_metavar(&mut |id| context.metavar_solution(id).is_none()) {
+                if context.any_unsolved([&type_]) {
                     continue;
                 }
                 context.remember_proof(*name, false);

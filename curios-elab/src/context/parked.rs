@@ -181,14 +181,32 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.park(work, origin, frames);
     }
 
-    /// Whether any metavariable `terms` wait on is unsolved ([`Solutions::unsolved_in`](super::Solutions::unsolved_in)): one they mention, or one the solution of one they mention comes down to.
+    /// Whether any metavariable `terms` wait on is unsolved: one they mention, or one the solution of one they mention comes down to, as [`Solutions::unsolved_in`](super::Solutions::unsolved_in) collects them. Each solution is read once, and the reading stops at the first metavariable left open.
+    ///
+    /// **The one reading of waiting on a metavariable.** A term that mentions only solved metavariables may still wait on an open one: `pred(?a)`, a call kept whole because its unfolding is stuck on `?a`, names `?a` as written while `?a` is solved to the open `?b`. Read by mention, it waits on nothing, and a reduct remembered on that reading is handed back once `?b` is solved, as stuck as it was.
     pub(crate) fn any_unsolved<'a>(&self, terms: impl IntoIterator<Item = &'a Term>) -> bool {
-        !self
-            .underway
-            .attempt
-            .solutions
-            .unsolved_in(terms)
-            .is_empty()
+        let mut read = BTreeSet::new();
+        let mut pending = terms.into_iter().cloned().collect::<Vec<_>>();
+        while let Some(next) = pending.pop() {
+            let open = next.any_metavar(&mut |id| {
+                if !read.insert(id) {
+                    return false;
+                }
+                match self.metavar_solution(id) {
+                    Some(solution) => {
+                        if solution.has_metavar() {
+                            pending.push(solution.clone());
+                        }
+                        false
+                    }
+                    None => true,
+                }
+            });
+            if open {
+                return true;
+            }
+        }
+        false
     }
 
     /// Mint the placeholder metavariable for a parked checking problem: birthed like any hole — frozen Γ, identity spine — with no insertion provenance, and of its own kind, since its check is what fills it ([`MetaKind::Placeholder`]). If it survives unsolved, the item drain reports the parked problem at its origin before zonk could ever meet the placeholder.

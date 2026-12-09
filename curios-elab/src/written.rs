@@ -1213,7 +1213,7 @@ fn typed_again(
     }
     let restored = met && agreed && {
         let solved = zonk_solved_term_metas(context, &hole);
-        !solved.any_metavar(&mut |id| context.metavar_solution(id).is_none())
+        !context.any_unsolved([&solved])
             && matches!(
                 convert_outcome(context, &sort, &solved, operand),
                 Ok(Outcome::Converts)
@@ -1313,7 +1313,7 @@ fn determined<B: Bound>(
     }
     let restored = hole.is_some_and(|(hole, domain)| {
         let solved = zonk_solved_term_metas(context, &hole);
-        !solved.any_metavar(&mut |id| context.metavar_solution(id).is_none())
+        !context.any_unsolved([&solved])
             && matches!(
                 convert_outcome(context, &domain, &solved, &opened[slot]),
                 Ok(Outcome::Converts)

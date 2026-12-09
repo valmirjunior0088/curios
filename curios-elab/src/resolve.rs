@@ -636,9 +636,7 @@ pub fn resolve_witness(
     }
 
     // A non-concept goal still carrying holes is likewise premature.
-    if concept_app.is_none()
-        && goal_whnf.any_metavar(&mut |id| context.metavar_solution(id).is_none())
-    {
+    if concept_app.is_none() && context.any_unsolved([&goal_whnf]) {
         return Ok(Resolution::Flex);
     }
 
