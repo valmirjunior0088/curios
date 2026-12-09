@@ -129,7 +129,7 @@ fn a_production_module_or_a_library_test_module_moves_the_key() {
     }
 }
 
-/// What the place leaves out holds what no link compiles: every Rust file at a test's place under the `src` of a crate the prelude's script links is declared beneath a `#[cfg(test)]` or `test-support` gate, or beneath a module that is itself at a test's place, so it reaches no build of the script.
+/// What the place leaves out holds what no link compiles: every Rust file at a test's place under the `src` of a crate the prelude's script links is declared beneath a `#[cfg(test)]` or `test-support` gate, or beneath a module that is itself at a test's place, so it reaches a build of the script only where a build of the suites turns `test-support` on, as a module the script names nothing of.
 #[test]
 fn every_rust_file_at_a_tests_place_is_reached_only_through_a_test_gate() {
     let workspace = canonical(

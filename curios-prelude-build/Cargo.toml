@@ -32,3 +32,8 @@ toml = { workspace = true }
 curios-module = { workspace = true, features = ["test-support"] }
 # The temporary directories the images' suite writes its workspaces in.
 curios-common = { workspace = true, features = ["test-support"] }
+# `test-support` asked of the crates a test build gives it in the program's graph alone. A test build resolves the script's graph under what every member's dev-dependencies ask, so with these rows the script links the builds the suites link and none is made twice. The script names nothing the feature holds, compiling as it does in a build where the feature is off.
+curios-num = { workspace = true, features = ["test-support"] }
+curios-unicode = { workspace = true, features = ["test-support"] }
+curios-package = { workspace = true, features = ["test-support"] }
+curios-elab = { workspace = true, features = ["test-support"] }

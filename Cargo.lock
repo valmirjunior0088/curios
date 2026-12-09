@@ -905,10 +905,15 @@ dependencies = [
  "curios-common",
  "curios-module",
  "curios-surface",
+ "hashbrown 0.17.1",
+ "indexmap",
+ "memchr",
+ "rustc-hash",
  "semver",
  "serde",
  "toml",
  "toml_edit",
+ "winnow",
 ]
 
 [[package]]

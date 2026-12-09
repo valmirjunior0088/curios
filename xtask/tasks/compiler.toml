@@ -8,6 +8,8 @@ loose.run = ["git", "ls-files", "--", "programs/*.rs"]
 sources.run = ["git", "ls-files", "--", "*.crs", ":!editors/**", ":!xboard/archive/**"]
 # The programs the tree ships, each loose, compiled against `/std` alone: the measurement corpus and the conformance programs.
 programs.run = ["git", "ls-files", "--", "programs/*.crs", "xtask/tasks/conformance/*.crs"]
+# The script that holds each package beneath the prelude's build to one feature set.
+scripts.features = "xtask/tasks/compiler/features.sh"
 package.flag = "The packages linted or tested, one flag each; every member named `curios…` when omitted, the jig's crates left to the jig's steps"
 package.else = ["curios*"]
 filterset.flag = "Which of the built tests run, one expression over every package named, as `test(~name)`, several joined by `|`; every one when omitted"
@@ -36,6 +38,12 @@ what = "Fail on formatting drift in the workspace's Rust, the corpus's Rust twin
 run = [
     ["cargo", "fmt", "--all", "--", "--check"],
     ["rustfmt", "--edition", "{.compiler.edition}", "--check", ["{.compiler.loose[]}"]],
+]
+
+[lint.features]
+what = "Fail where a package beneath the prelude's build is built at two feature sets in the compiler's build, which makes it twice and every crate above it, the checkers among them"
+run = [
+    ["sh", "{.compiler.scripts.features}"],
 ]
 
 [lint.curios-format]
