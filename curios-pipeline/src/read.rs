@@ -279,7 +279,7 @@ pub fn compile_read(
             },
             syntax,
         ),
-        None => certify_definitions(core, budget, &globals, *syntax),
+        None => certify_definitions(core, budget, &globals, None, *syntax),
     };
     // The unit is the module the certifier stated, so every mark it carries is the walk's own.
     let core = match rechecked {

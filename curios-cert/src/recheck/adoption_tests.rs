@@ -126,7 +126,7 @@ fn a_name_a_unit_in_scope_declares_written_over_a_baseline_is_refused_for_it() {
         &edited,
         None,
         &globals,
-        Some(super::Over {
+        Some(super::CertifiedBaseline {
             baseline: Filed {
                 definitions: &baseline,
                 places: &places,

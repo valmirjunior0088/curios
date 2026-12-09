@@ -14,7 +14,7 @@ use {
 fn certified(unit: &curios_core::Definitions) -> curios_core::Certification {
     let globals = Globals::default();
 
-    accepted(certify_definitions(unit, DEFAULT_BUDGET, &globals, SYNTAX).0)
+    accepted(certify_definitions(unit, DEFAULT_BUDGET, &globals, None, SYNTAX).0)
         .into_parts()
         .1
 }
@@ -25,7 +25,8 @@ fn erase_over(
     baseline: ErasedBaseline<'_>,
 ) -> Result<ErasedUnit, Error> {
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_definitions(unit, DEFAULT_BUDGET, &globals, SYNTAX);
+    let (rechecked, mut certifier) =
+        certify_definitions(unit, DEFAULT_BUDGET, &globals, None, SYNTAX);
     let accepted = accepted(rechecked);
 
     erase_unit(

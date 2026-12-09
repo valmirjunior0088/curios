@@ -60,7 +60,8 @@ pub fn certifier_disagreements() {
         // Each root against the roots before it, which is the environment it was elaborated in: walking `/std` from an empty one would tally a refusal per intrinsic carrier it wraps and say nothing about the certifier.
         for (index, root) in prelude.iter().enumerate() {
             let globals = certified(&prelude[..index]);
-            let (rechecked, _) = certify_definitions(root.core(), DEFAULT_BUDGET, &globals, SYNTAX);
+            let (rechecked, _) =
+                certify_definitions(root.core(), DEFAULT_BUDGET, &globals, None, SYNTAX);
             verdicts.extend(rechecked.into_refusals());
         }
 

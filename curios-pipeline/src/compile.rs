@@ -1720,7 +1720,7 @@ pub fn compile_lowered(
 
     // The unit is erased through the certifier that accepted it.
     let globals = globals(predecessors);
-    let (rechecked, mut certifier) = certify_definitions(&core, budget, &globals, *syntax);
+    let (rechecked, mut certifier) = certify_definitions(&core, budget, &globals, None, *syntax);
     // The unit is the module the certifier stated, so every mark it carries is the walk's own.
     let core = match rechecked {
         Rechecked::Accepted(accepted) => *accepted,

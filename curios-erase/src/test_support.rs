@@ -87,7 +87,8 @@ pub fn fresh(hint: Option<&str>) -> curios_core::Free {
 #[cfg(test)]
 pub fn erase_alone(unit: &curios_core::Definitions) -> Result<ErasedUnit, Error> {
     let globals = Globals::default();
-    let (rechecked, mut certifier) = certify_definitions(unit, DEFAULT_BUDGET, &globals, SYNTAX);
+    let (rechecked, mut certifier) =
+        certify_definitions(unit, DEFAULT_BUDGET, &globals, None, SYNTAX);
 
     erase_unit(
         &mut certifier,

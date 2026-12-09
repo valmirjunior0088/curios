@@ -307,7 +307,7 @@ fn an_erased_form_keeps_no_binder_its_erasure_opened() {
 
         let unit = unit;
         let globals = Globals::default();
-        let (_, mut certifier) = certify_definitions(&unit, DEFAULT_BUDGET, &globals, SYNTAX);
+        let (_, mut certifier) = certify_definitions(&unit, DEFAULT_BUDGET, &globals, None, SYNTAX);
         let places = curios_core::Places::of(&unit);
         certifier.read(|reader| {
             for _ in 0..opened {

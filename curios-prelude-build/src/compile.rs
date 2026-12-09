@@ -252,7 +252,8 @@ fn certified(
         &vec![true; predecessors.len()],
         &vec![false; predecessors.len()],
     );
-    let (rechecked, mut certifier) = certify_definitions(core, DEFAULT_BUDGET, &globals, SYNTAX);
+    let (rechecked, mut certifier) =
+        certify_definitions(core, DEFAULT_BUDGET, &globals, None, SYNTAX);
 
     // The root is the module the certifier stated, so every mark it carries is the walk's own.
     let stated = match rechecked {

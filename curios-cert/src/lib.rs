@@ -20,8 +20,8 @@ pub use baseline::{Filed, complete, part_digest};
 
 mod recheck;
 pub use recheck::{
-    Accepted, CERTIFY_DECLARATION, RECHECK_DEFINITIONS, Rechecked, Refusal, certify_definitions,
-    certify_definitions_over, certify_program,
+    Accepted, CERTIFY_DECLARATION, CertifiedBaseline, RECHECK_DEFINITIONS, Rechecked, Refusal,
+    certify_definitions, certify_program,
 };
 
 mod certifier;

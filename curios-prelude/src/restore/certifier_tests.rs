@@ -207,7 +207,7 @@ fn the_certifier_types_a_declared_type_at_each_value_of_a_parameter() {
         for (index, root) in prelude.iter().enumerate() {
             let globals = certified(&prelude[..index]);
             let (rechecked, mut certifier) =
-                certify_definitions(root.core(), DEFAULT_BUDGET, &globals, SYNTAX);
+                certify_definitions(root.core(), DEFAULT_BUDGET, &globals, None, SYNTAX);
             assert!(
                 rechecked.refusals().is_empty(),
                 "{:?}",

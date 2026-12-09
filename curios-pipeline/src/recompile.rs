@@ -9,7 +9,7 @@ use {
         Closing, CompileError, Telling, anchors_of, certifier_refusal, compile_unit, elaborating,
         erasure_refusal, globals_after, listened, lowering_refusal, with_broken,
     },
-    curios_cert::{Certifier, Globals, Rechecked, certify_definitions_over},
+    curios_cert::{CertifiedBaseline, Certifier, Globals, Rechecked, certify_definitions},
     curios_common::{Candidates, SyntaxRegistry},
     curios_core::{Definitions, Entrypoint, Places},
     curios_elab::{
@@ -276,12 +276,15 @@ pub fn recheck_over<'s>(
     }: Over<'s>,
     syntax: &SyntaxRegistry,
 ) -> (Rechecked<Definitions>, Certifier<'s>) {
-    certify_definitions_over(
+    certify_definitions(
         definitions,
         budget,
         globals,
-        baseline.filed(),
-        (places, candidates),
+        Some(CertifiedBaseline {
+            baseline: baseline.filed(),
+            places,
+            candidates,
+        }),
         *syntax,
     )
 }

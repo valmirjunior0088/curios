@@ -4,8 +4,8 @@
 
 use {
     crate::{
-        Certifier, Filed, Globals, Rechecked, Refusal, certify_definitions_over,
-        recheck::{Changed, Over, refusals_from, verdicts_visiting},
+        Certifier, Filed, Globals, Rechecked, Refusal, certify_definitions,
+        recheck::{CertifiedBaseline, Changed, refusals_from, verdicts_visiting},
     },
     curios_common::{Candidates, SyntaxRegistry, fill, grown},
     curios_core::{
@@ -98,12 +98,15 @@ impl Put<'_> {
         };
 
         self.under(|globals| {
-            certify_definitions_over(
+            certify_definitions(
                 definitions,
                 self.budget,
                 globals,
-                baseline,
-                (&now, store),
+                Some(CertifiedBaseline {
+                    baseline,
+                    places: &now,
+                    candidates: store,
+                }),
                 self.syntax,
             )
             .0
@@ -328,7 +331,7 @@ pub fn refusals_of_chosen<'s>(
         true => Certifier::new(budget, syntax),
         false => Certifier::uncached(budget, syntax),
     };
-    let over = Over {
+    let over = CertifiedBaseline {
         baseline,
         places,
         candidates: None,
