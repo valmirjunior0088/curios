@@ -6,6 +6,7 @@
       ".claude/settings.json",
       "curios-browser/src/**/*.mjs",
       "curios-document/static/**/*.css",
+      "editors/textmate/**/*.js",
       "editors/textmate/**/*.json",
       "editors/tree-sitter/**/*.js",
       "editors/tree-sitter/**/*.json",

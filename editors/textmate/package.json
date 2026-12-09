@@ -5,10 +5,11 @@
   "license": "Apache-2.0",
   "private": true,
   "scripts": {
-    "test": "vscode-tmgrammar-snap -g curios.tmLanguage.json -s source.curios \"tests/**/*.crs\" && vscode-tmgrammar-snap -g curios.tmLanguage.json -g curios-core.tmLanguage.json -s source.curios.core \"tests/**/*.crsc\"",
-    "test:update": "vscode-tmgrammar-snap -u -g curios.tmLanguage.json -s source.curios \"tests/**/*.crs\" && vscode-tmgrammar-snap -u -g curios.tmLanguage.json -g curios-core.tmLanguage.json -s source.curios.core \"tests/**/*.crsc\""
+    "test": "node snapshots.js",
+    "test:update": "node snapshots.js --update"
   },
   "devDependencies": {
-    "vscode-tmgrammar-test": "^0.1.3"
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1"
   }
 }
