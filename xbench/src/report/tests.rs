@@ -94,6 +94,7 @@ fn sized(
             day,
         },
         subject: "curios 0.15.6 (abcdef)".to_string(),
+        built: Some("debug".to_string()),
         platform,
         pinned: PINNED
             .iter()

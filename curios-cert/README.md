@@ -97,7 +97,7 @@ The Curios certifier, what Lean and Rocq call the kernel: it decides, from a fin
 
 ## Measuring the certifier
 
-`cargo xbench profile prelude_build_measurements <STREAM>` makes the fixed prelude under a record stream filed at `<STREAM>`, the work of `curios-prelude`'s build script taken once as the bench's measurement of it, so the stream holds each root's elaboration and its certification. The walk carries three kinds of span:
+`cargo xbench sit prelude_build_measurements --profile <PATH>` makes the fixed prelude under a recorder writing its trace to `<PATH>`, the work of `curios-prelude`'s build script taken once as the bench's measurement of it, so the trace holds each root's elaboration and its certification. The walk carries three kinds of span:
 
 - **per item:** `certify_declaration`, grouped by `Item::describe` as the elaborator's `declaration` span is, so one item's cost in each checker is found under one key;
 - **per stage:** `universe_verdict`; `check_positions` for type totality and proof totality; `check_entrypoint`; `check_induct_decl` and `check_struct_decl`; the shared `positivity_vectors` and `variance_vectors`, once for each declaration that declares a registry entry; and, at a cabinet's address, `certify::candidates`, looking among the records a cabinet holds of an item the walk would judge, and `judgments::complete`, completing a walk's records where its unit is filed. The residue, escape, indexing and in-item reading checks are `verdicts_within`'s self time;

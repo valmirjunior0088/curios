@@ -11,7 +11,7 @@ mod tests;
 
 use {
     crate::{
-        CROSS_LANGUAGE, Figure, Measure, Record, asked, capture, edition, file, held, root,
+        BUILT, CROSS_LANGUAGE, Figure, Measure, Record, asked, capture, edition, file, held, root,
         subject, table, today,
     },
     std::{
@@ -144,8 +144,8 @@ const ARTIFACTS: &str = "xbench/.artifacts/cross_language";
 /// The WebAssembly target the Rust contestant is built for. The workspace's own toolchain already carries it, so the bench installs nothing.
 const TARGET: &str = "wasm32-wasip2";
 
-/// Where Cargo builds the runner `rust-wasm` runs under, the bench's own binary over the engine `Cargo.lock` resolves for the compiler's own: copied from here beside the contestants ([`twin`]).
-const BUILT_TWIN: &str = "target/release/twin";
+/// Where Cargo builds the runner `rust-wasm` runs under, the bench's own binary over the engine `Cargo.lock` resolves for the compiler's own, built as `cargo xbench` builds the bench: copied from here beside the contestants ([`twin`]).
+const BUILT_TWIN: &str = "target/debug/twin";
 
 /// The runner a sitting runs `rust-wasm` under: Cargo's build of it, copied beside the contestants it runs.
 fn twin(root: &Path) -> PathBuf {
@@ -424,7 +424,7 @@ pub fn cross_language_sitting(filed: usize) -> Result<(), String> {
     run("cargo", &["xtask", "distribution", "build"], &root)?;
     run(
         "cargo",
-        &["build", "--release", "--package", "xbench", "--bin", "twin"],
+        &["build", "--package", "xbench", "--bin", "twin"],
         &root,
     )?;
     fs::copy(root.join(BUILT_TWIN), twin(&root)).map_err(|error| {
@@ -469,6 +469,7 @@ pub fn cross_language_sitting(filed: usize) -> Result<(), String> {
     let record = Record {
         taken: today(&asked("date", &["-I"], &root)?)?,
         subject,
+        built: Some(BUILT.to_string()),
         platform,
         pinned,
         figures,

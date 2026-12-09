@@ -246,9 +246,10 @@ fn header(number: usize, record: &Record) -> String {
         .join(", ");
 
     format!(
-        "# Record {number:02} — taken {}\n\n- **subject** {}\n- **machine** {}\n- **state** {}\n- **software** {}\n- **pinned** {pinned}\n",
+        "# Record {number:02} — taken {}\n\n- **subject** {}\n- **built** {}\n- **machine** {}\n- **state** {}\n- **software** {}\n- **pinned** {pinned}\n",
         record.taken,
         record.subject,
+        build_of(record),
         record.platform.machine,
         record.platform.state,
         record.platform.software,
@@ -298,7 +299,15 @@ struct Crossed {
     after: String,
 }
 
-/// The platform line `before` and `after` differ in that a comparison in `measure` is refused across ([`Measure::gated`]), where there is one.
+/// The build `record` states it was sat in, quoted, or that it states none: a record taken before the bench sat in the build it runs as, which differs from any build one states.
+fn build_of(record: &Record) -> String {
+    record
+        .built
+        .as_deref()
+        .map_or_else(|| "unstated".to_string(), |built| format!("{built:?}"))
+}
+
+/// The platform line `before` and `after` differ in that a comparison in `measure` is refused across ([`Measure::gated`]), where there is one: the build the bench was sat in counts as a pin does.
 ///
 /// The software line is never among these. A kernel or microcode update that moves a figure moves Rust with Curios, and the ratio a comparison reads cancels it, so gating on it would strand the record at every patch for nothing.
 fn crossed(before: &Record, after: &Record, measure: Measure) -> Option<Crossed> {
@@ -338,6 +347,7 @@ fn crossed(before: &Record, after: &Record, measure: Measure) -> Option<Crossed>
         )
     };
     let pinned = || differs("pinned", pairs(before), pairs(after));
+    let built = || differs("built", build_of(before), build_of(after));
 
     gated
         .machine
@@ -345,6 +355,7 @@ fn crossed(before: &Record, after: &Record, measure: Measure) -> Option<Crossed>
         .flatten()
         .or_else(|| gated.state.then(state).flatten())
         .or_else(|| gated.pins.then(pinned).flatten())
+        .or_else(|| gated.pins.then(built).flatten())
 }
 
 /// Why `before` and `after` cannot be compared in `measure`, where they cannot, as the cross-language measurement's report states it.

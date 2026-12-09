@@ -1,4 +1,4 @@
-//! Embeds every record under `records/<measurement>/` in the binary, so it carries the records of the commit it was built at and reads no path where it runs.
+//! Embeds every record under `records/<measurement>/` in the binary, so it carries the records of the commit it was built at and reads no path where it runs, and names the build it runs as, which each record it files states.
 //!
 //! A record is filed under its number, the next after the last of its measurement's: a file named otherwise, or a gap in the numbering, fails the build, since the report numbers a record by its place.
 
@@ -29,6 +29,10 @@ fn main() {
     );
     let records = root.join("records");
     println!("cargo:rerun-if-changed={}", records.display());
+    println!(
+        "cargo:rustc-env=XBENCH_BUILT={}",
+        env::var("PROFILE").expect("cargo names the profile it builds in")
+    );
 
     let mut filed = String::from(
         "/// Every record under `xbench/records/`, by its measurement, each measurement's oldest first, as the build found them.\nconst FILED: &[(&str, &[&str])] = &[\n",

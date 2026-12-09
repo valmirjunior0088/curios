@@ -2,69 +2,24 @@
 //!
 //! **A group is a process.** What a run draws — the keys its maps hash with, the addresses it is handed, its restore of the prelude — differs between processes, so the span between groups is the span between processes; inside one, the harness turns the contestants a measurement compares round-robin.
 //!
-//! **Built in release.** A figure is the compiler a user runs, which the release profile builds: `cargo xbench` runs the bench in the dev profile, so the runner builds it in release and sits each group in that build. A measurement runs no binary but the bench and what it builds itself, so the bench is all the runner builds.
+//! **Sat in the bench's own build.** Each group is a process of the executable the runner itself is, the build `cargo xbench` made, which every record states ([`Record::built`](crate::Record)): the report compares two records' times, and the counts a pinned build decides, only within one build, so a sitting makes no build of its own. A measurement runs no binary but the bench and what it builds itself.
 
 #[cfg(test)]
 mod tests;
 
 use {
     crate::{
-        Figure, Line, Measurement, Record, Spread, asked, capture, file, filing, held,
-        measurement_named, phases, root, subject, today,
+        BUILT, Figure, Line, Measurement, Record, Spread, asked, capture, file, held,
+        measurement_named, root, subject, taking, today,
     },
-    serde::Deserialize,
+    curios::TALLIES,
+    curios_profile::{Destination, Perfetto},
     std::{
-        fs,
-        path::{self, Path, PathBuf},
+        env,
+        path::Path,
         process::{Command, Stdio},
     },
 };
-
-/// What cargo says of an artifact it built, as much of it as names the bench's executable.
-#[derive(Deserialize)]
-struct Built {
-    reason: String,
-    target: Target,
-    #[serde(default)]
-    executable: Option<PathBuf>,
-}
-
-/// The target an artifact was built for.
-#[derive(Deserialize)]
-struct Target {
-    name: String,
-}
-
-/// Build the bench in release and name the executable a group sits in.
-fn built(root: &Path) -> Result<PathBuf, String> {
-    // The bench's own package, whose binary is named after it.
-    let package = env!("CARGO_PKG_NAME");
-    let built = Command::new("cargo")
-        .args([
-            "build",
-            "--release",
-            "--package",
-            package,
-            "--bin",
-            package,
-            "--message-format=json-render-diagnostics",
-        ])
-        .current_dir(root)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
-        .output()
-        .map_err(|error| format!("cargo did not start: {error}"))?;
-    if !built.status.success() {
-        return Err(format!("`{package}` did not build: {}", built.status));
-    }
-
-    String::from_utf8_lossy(&built.stdout)
-        .lines()
-        .filter_map(|line| serde_json::from_str::<Built>(line).ok())
-        .filter(|built| built.reason == "compiler-artifact" && built.target.name == package)
-        .find_map(|built| built.executable)
-        .ok_or_else(|| format!("cargo named no executable of `{package}`"))
-}
 
 /// One group of `measurement`: a process of `bench` of its own, and the readings it printed, or why it failed, in which case nothing is filed.
 fn sat(bench: &Path, measurement: &str, root: &Path) -> Result<Vec<Line>, String> {
@@ -187,13 +142,14 @@ fn repeated(measurement: &Measurement, figures: &[Figure]) -> Result<(), String>
 pub fn measurement_sitting(measurement: &str, filed: usize) -> Result<(), String> {
     let root = root();
 
-    // Before anything is built: building with the wrong compiler and measuring it afterwards spends the run to produce the wrong record.
+    // Before any group sits: sitting under the wrong tools spends the run to produce the wrong record.
     let named = measurement_named(measurement)?;
     let subject = subject(&root)?;
     let pinned = held(&root)?;
     let platform = capture();
 
-    let bench = built(&root)?;
+    let bench = env::current_exe()
+        .map_err(|error| format!("the bench names no executable of its own: {error}"))?;
     let mut sittings = Vec::new();
     let groups = named.spread.groups();
     for group in 1..=groups {
@@ -206,6 +162,7 @@ pub fn measurement_sitting(measurement: &str, filed: usize) -> Result<(), String
     let record = Record {
         taken: today(&asked("date", &["-I"], &root)?)?,
         subject,
+        built: Some(BUILT.to_string()),
         platform,
         pinned,
         figures,
@@ -214,51 +171,17 @@ pub fn measurement_sitting(measurement: &str, filed: usize) -> Result<(), String
     file(&root, measurement, filed, &record)
 }
 
-/// Take `measurement` once in this process, printing its readings, and where `stream` asks for one, file the stream of its phase there ([`filing`]): refused, with nothing left filed, where the measurement ran no phase or more than one, a stream being one phase's.
-pub fn taken_once(measurement: &Measurement, stream: Option<PathBuf>) -> Result<(), String> {
-    if let Some(stream) = &stream {
-        filing(stream.clone());
-    }
-    (measurement.take)();
+/// Take `measurement` once in this process, as one recording under the tallies `curios` hands its recorder, printing its readings, and where `trace` names a file, writing Perfetto's trace of the whole taking there. A taking runs at the workspace's root, as the runner sits each group, and `trace` is opened before it moves there, read from where the bench was asked as every command reads a path.
+pub fn taken_once(measurement: &Measurement, trace: Option<&Path>) -> Result<(), String> {
+    let perfetto = trace
+        .map(|path| {
+            Perfetto::new(Destination::File(path.to_path_buf()))
+                .map_err(|error| format!("{}: {error}", path.display()))
+        })
+        .transpose()?;
+    env::set_current_dir(root())
+        .map_err(|error| format!("the workspace's root cannot be entered: {error}"))?;
+    taking(TALLIES, perfetto, measurement.take);
 
-    match (stream, phases()) {
-        (None, _) | (Some(_), 1) => Ok(()),
-        (Some(stream), phases) => {
-            // A stream of the first phase alone would read as the measurement's.
-            let _ = fs::remove_file(&stream);
-
-            Err(format!(
-                "{} ran {phases} phases, and a stream holds one phase's: nothing is filed at {}",
-                measurement.name,
-                stream.display()
-            ))
-        }
-    }
-}
-
-/// Take the measurement `measurement` once in a release build of the bench and file the stream its phase recorded at `stream`, and no record: a profile is read, by Perfetto's readers, and never cited, so nothing is held to a pin and no reading is kept.
-pub fn measurement_profile(measurement: &str, stream: &Path) -> Result<(), String> {
-    let root = root();
-    measurement_named(measurement)?;
-    // A path is read from where the bench was asked, as every command reads one, and a sitting runs at the workspace's root.
-    let stream = path::absolute(stream)
-        .map_err(|error| format!("{} names no place: {error}", stream.display()))?;
-
-    let bench = built(&root)?;
-    let ran = Command::new(&bench)
-        .args(["sit", measurement, "--stream"])
-        .arg(&stream)
-        .current_dir(&root)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::inherit())
-        .status()
-        .map_err(|error| format!("{} did not start: {error}", bench.display()))?;
-
-    match ran.success() {
-        true => Ok(()),
-        false => Err(format!(
-            "{measurement} failed, so no stream is filed: {ran}"
-        )),
-    }
+    Ok(())
 }

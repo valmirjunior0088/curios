@@ -17,16 +17,18 @@ use {
 ///
 /// `cargo xbench measure stored_prelude_measurements` takes it: `cold restore`, both roots restored on a thread that had restored neither, and for each root `<root>/re-erasing` and `<root>/certifying`, each step's time, `<root>/refusals`, `<root>/heaviest declaration/units`, `/depth` and `/frame units`, and `<root>/items`, `/definitions`, `/witnesses`, `/inductives`, `/structures` and `/concepts`.
 ///
-/// It asserts nothing and cannot fail — a measurement that fails is a measurement with an opinion. What it does not cover: the elaboration figures come from the stream `cargo xbench profile prelude_build_measurements` files and need no probe, and the witness inventory is a term walk this does not do.
+/// It asserts nothing and cannot fail — a measurement that fails is a measurement with an opinion. What it does not cover: the elaboration figures come from the trace `cargo xbench sit prelude_build_measurements --profile <PATH>` writes and need no probe, and the witness inventory is a term walk this does not do.
 ///
 /// # Its records
 ///
 /// `cargo xbench report stored_prelude_measurements` reads them: each figure's readings by group, and what each sitting was taken under.
 pub fn stored_prelude_measurements() {
-    // A restore happens once per thread, so a *cold* one needs a thread that has not had one — measuring it on this thread would measure a thread-local read.
-    let cold = thread::spawn(|| phase(&[], || with_prelude(|_| ())))
-        .join()
-        .expect("the restoring thread");
+    // A restore happens once per thread, so a *cold* one needs a thread that has not had one — measuring it on this thread would measure a thread-local read. The thread is handed the taking's recorder, which a phase records under.
+    let cold = thread::spawn(curios_tracing::heard(|| {
+        phase(&[], || with_prelude(|_| ()))
+    }))
+    .join()
+    .expect("the restoring thread");
 
     with_prelude(|prelude| {
         cold.read("cold restore", None);

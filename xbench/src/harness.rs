@@ -1,4 +1,4 @@
-//! The harness a measurement names its figures through: each reading printed as a line of its record ([`read`]), the contestants it compares turned round-robin after an untimed round ([`turn`]), and a phase of it run under the recorder inside a span of the harness's own ([`phase`]): the phase is read as its span's figures ([`Phase::read`]), and the spans and samples inside it by [`read_span`] and [`read_sample`]. A time, an allocation and a tally are read off what the recorder handed the phase's [`Aggregate`], and nowhere else.
+//! The harness a measurement names its figures through: each reading printed as a line of its record ([`read`]), the contestants it compares turned round-robin after an untimed round ([`turn`]), and a phase of it run inside a span of the harness's own, under the one recording its taking is ([`taking`], [`phase`]): the phase is read as its span's figures ([`Phase::read`]), and the spans and samples inside it by [`read_span`] and [`read_sample`]. A time, an allocation and a tally are read off what the recorder handed the phase's [`Aggregate`], and nowhere else.
 //!
 //! A measurement is a function of the bench's; what it prints is its record's readings, which the runner files, a process a group.
 
@@ -7,35 +7,64 @@ mod tests;
 
 use {
     crate::{Aggregate, Line, Measure, Profile, SampleSummary, Summary},
-    curios_profile::{Destination, Perfetto, Recorded, Tally, peak_from_here, trace},
+    curios_profile::{Perfetto, Record, Recorded, Sink, Tally, peak_from_here, trace},
     curios_tracing::profile,
-    std::{
-        cell::Cell,
-        path::PathBuf,
-        sync::{
-            OnceLock,
-            atomic::{AtomicUsize, Ordering},
-        },
-        time::Duration,
-    },
+    std::{cell::Cell, sync::Mutex, time::Duration},
 };
 
-/// Where the sitting files the stream of its phase, where it was asked to ([`filing`]).
-static STREAM: OnceLock<PathBuf> = OnceLock::new();
+/// The taking under way in this process, where one is ([`taking`]).
+static TAKING: Mutex<Option<UnderWay>> = Mutex::new(None);
 
-/// How many phases the sitting has run since it was asked for its stream, which holds the first one's.
-static PHASES: AtomicUsize = AtomicUsize::new(0);
-
-/// File the stream of this sitting's phase at `stream`, as Perfetto reads one, beside what the phase aggregates: a sitting that does not finish leaves what it recorded. A stream is one recorder's, so it holds one phase, and [`phases`] says how many the sitting ran.
-pub fn filing(stream: PathBuf) {
-    STREAM
-        .set(stream)
-        .expect("a sitting is asked for its stream once");
+/// A taking under way: whether its allocator counts and the tallies its recorder was handed, which a phase begun inside it hands its aggregate, and the aggregate of the phase under way, where one is.
+struct UnderWay {
+    counted: bool,
+    tallies: &'static [Tally],
+    phase: Option<Aggregate>,
 }
 
-/// How many phases the sitting has run since it was asked for its stream.
-pub fn phases() -> usize {
-    PHASES.load(Ordering::Relaxed)
+/// The sink a taking hands its recorder: each record to Perfetto's writer where a trace was asked for, and to the aggregate of the phase under way.
+struct Taking(Option<Perfetto>);
+
+impl Sink for Taking {
+    fn opened(&mut self, counted: bool, tallies: &'static [Tally]) {
+        if let Some(perfetto) = &mut self.0 {
+            perfetto.opened(counted, tallies);
+        }
+        if let Some(open) = TAKING.lock().expect("the taking's lock").as_mut() {
+            open.counted = counted;
+        }
+    }
+
+    fn recorded(&mut self, record: &Record<'_>) {
+        if let Some(perfetto) = &mut self.0 {
+            perfetto.recorded(record);
+        }
+        if let Some(UnderWay {
+            phase: Some(aggregate),
+            ..
+        }) = TAKING.lock().expect("the taking's lock").as_mut()
+        {
+            aggregate.recorded(record);
+        }
+    }
+}
+
+/// Run `take` as one taking of a measurement: under one recorder handed `tallies` from its beginning to its end, which hands each phase begun inside it what it records ([`phase`]), and where `perfetto` is a writer, every record to it, so the trace holds the whole taking, every phase on one clock beside what ran between them, and a taking that does not finish leaves what it recorded.
+pub fn taking<T>(
+    tallies: &'static [Tally],
+    perfetto: Option<Perfetto>,
+    take: impl FnOnce() -> T,
+) -> T {
+    let enclosing = TAKING.lock().expect("the taking's lock").replace(UnderWay {
+        counted: false,
+        tallies,
+        phase: None,
+    });
+    assert!(enclosing.is_none(), "a taking runs inside no other");
+    let taken = trace(Taking(perfetto), Recorded::Costs(tallies), take);
+    *TAKING.lock().expect("the taking's lock") = None;
+
+    taken
 }
 
 thread_local! {
@@ -95,27 +124,38 @@ pub struct Phase<T> {
 /// The span of the harness's own [`phase`] runs its work inside.
 pub const PHASE: &str = "phase";
 
-/// Run `work` as one phase of a measurement: inside a span of the harness's own, under the recorder, handed `tallies`, what it records aggregated as it is recorded, its peak read above what was live as it began, and also written to the file the sitting was asked for ([`filing`]) where it is the sitting's first.
-pub fn phase<T>(tallies: &'static [Tally], work: impl FnOnce() -> T) -> Phase<T> {
-    let aggregate = Aggregate::above(peak_from_here());
-    let recorded = Recorded::Costs(tallies);
-    let work = || profile!(PHASE => work());
-    let filed = STREAM
-        .get()
-        .filter(|_| PHASES.fetch_add(1, Ordering::Relaxed) == 0);
-    let answer = match filed {
-        Some(path) => {
-            let perfetto = Perfetto::new(Destination::File(path.clone()))
-                .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-            trace((perfetto, aggregate.clone()), recorded, work)
-        }
-        None => trace(aggregate.clone(), recorded, work),
-    };
+/// Run `work` as one phase of the taking under way: inside a span of the harness's own, what the taking's recorder hands it from its beginning to its end aggregated as it is recorded, of the tallies it hands those `tallies` names, its peak read above what was live as it began. Refused outside a taking, where no recorder hands it anything, inside another phase, whose records it would take, and naming a tally the taking does not hand, which it would read as never added to.
+pub fn phase<T>(tallies: &[Tally], work: impl FnOnce() -> T) -> Phase<T> {
+    let aggregate = {
+        let mut taking = TAKING.lock().expect("the taking's lock");
+        let open = taking.as_mut().expect("a phase runs inside a taking");
+        assert!(open.phase.is_none(), "a phase runs inside no other");
+        assert!(
+            tallies
+                .iter()
+                .all(|tally| open.tallies.iter().any(|handed| handed.name == tally.name)),
+            "a phase reads only tallies its taking hands"
+        );
+        let mut aggregate = Aggregate::above(peak_from_here());
+        aggregate.opened(open.counted, open.tallies);
+        open.phase = Some(aggregate.clone());
 
-    Phase {
-        answer,
-        profile: aggregate.profile(),
+        aggregate
+    };
+    let answer = profile!(PHASE => work());
+    if let Some(open) = TAKING.lock().expect("the taking's lock").as_mut() {
+        open.phase = None;
     }
+
+    // A measurement's figures are the tallies it names: the trace carries every one the taking hands, as a profile of the command line does.
+    let mut profile = aggregate.profile();
+    for summary in &mut profile.summaries {
+        summary
+            .tallies
+            .retain(|tallied| tallies.iter().any(|tally| tally.name == tallied.name));
+    }
+
+    Phase { answer, profile }
 }
 
 impl<T> Phase<T> {
@@ -136,69 +176,38 @@ impl<T> Phase<T> {
 
     /// The lines [`Phase::read`] prints.
     fn lines(&self, name: &str, size: Option<u64>) -> Vec<Line> {
-        span_lines(name, self.span(), None, size)
+        span_lines(name, self.span(), size)
     }
 }
 
 /// Print a span's figures, each named after `name`: its time in microseconds, how many times it was entered, where the allocator counted, what its thread took, and what its work added to each tally its program handed the recorder — `<name>`, `<name>/calls`, `<name>/allocated`, `<name>/allocations` and `<name>/<tally>`, the looks among them.
 pub fn read_span(name: &str, summary: &Summary, size: Option<u64>) {
-    span_lines(name, summary, None, size)
-        .into_iter()
-        .for_each(print);
+    span_lines(name, summary, size).into_iter().for_each(print);
 }
 
-/// [`read_span`] of what a recording aggregated past a point at which it had aggregated the span as `earlier`, none where it had not entered it yet: each figure is a sum over the span's slices, so the slices past the point sum to the whole's less what they summed to there.
-pub fn read_span_since(name: &str, summary: &Summary, earlier: Option<&Summary>) {
-    span_lines(name, summary, earlier, None)
-        .into_iter()
-        .for_each(print);
-}
-
-/// The lines [`read_span`] prints of `summary` under `name`, less what `earlier` summed of the same span.
-fn span_lines(
-    name: &str,
-    summary: &Summary,
-    earlier: Option<&Summary>,
-    size: Option<u64>,
-) -> Vec<Line> {
+/// The lines [`read_span`] prints of `summary` under `name`.
+fn span_lines(name: &str, summary: &Summary, size: Option<u64>) -> Vec<Line> {
     let line = |suffix: &str, measure, value| Line {
         name: format!("{name}{suffix}"),
         measure,
         size,
         value,
     };
-    let total = summary.total - earlier.map_or(Duration::ZERO, |earlier| earlier.total);
-    let calls = summary.calls - earlier.map_or(0, |earlier| earlier.calls);
     let mut lines = vec![
-        line("", Measure::Microseconds, microseconds(total)),
-        line("/calls", Measure::Count, calls),
+        line("", Measure::Microseconds, microseconds(summary.total)),
+        line("/calls", Measure::Count, summary.calls),
     ];
     if let Some(memory) = summary.memory {
-        let before = earlier
-            .and_then(|earlier| earlier.memory)
-            .unwrap_or_default();
-        lines.push(line(
-            "/allocated",
-            Measure::Bytes,
-            memory.allocated - before.allocated,
-        ));
+        lines.push(line("/allocated", Measure::Bytes, memory.allocated));
         lines.push(line(
             "/allocations",
             Measure::Allocations,
-            memory.allocations - before.allocations,
+            memory.allocations,
         ));
     }
     for tallied in &summary.tallies {
-        let before = earlier
-            .and_then(|earlier| {
-                earlier
-                    .tallies
-                    .iter()
-                    .find(|tally| tally.name == tallied.name)
-            })
-            .map_or(0, |tally| tally.added);
         let suffix = format!("/{}", tallied.name);
-        lines.push(line(&suffix, Measure::Count, tallied.added - before));
+        lines.push(line(&suffix, Measure::Count, tallied.added));
     }
 
     lines

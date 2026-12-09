@@ -1740,7 +1740,7 @@ fn settled_pass<'e>(
 ///
 /// **Kept, not reduced, one height up from a spelling again the height moves nothing of** ([`kept_spelling`]), as the certifier keeps one: a match settles each entry above its arms once past its own spelling, and again only where an arm's equation reaches it.
 ///
-/// **To count settlements.** Under `profile` each call opens a `reduce::settle` span carrying its key, its frame and its height. In the stream `cargo xbench profile prelude_build_measurements` files, a span is nested where another `reduce::settle` span is open on its thread as it opens, and one inside a `declaration` span is a repeat where an earlier one in that span carried its frame and key.
+/// **To count settlements.** Under `profile` each call opens a `reduce::settle` span carrying its key, its frame and its height. In the trace `cargo xbench sit prelude_build_measurements --profile <PATH>` writes, a span is nested where another `reduce::settle` span is open on its thread as it opens, and one inside a `declaration` span is a repeat where an earlier one in that span carried its frame and key.
 fn settle(context: &mut Context, entry: &EntryName, original: &Term) -> Result<(), ReduceError> {
     let own = context.own_bound(entry);
     let height = context.scrutinee_height();

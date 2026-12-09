@@ -1,6 +1,6 @@
 //! What a phase recorded, aggregated in the bench's process as the recorder hands it each record ([`Aggregate`]): per span, by its name and group, how many slices, how long, what its thread took of the allocator and what its work added to each tally; per sample site, its observations; the peak the process held; and the spans still entered. No stream stands between the recorder and these figures.
 //!
-//! **The bench aggregates what its measurements read, and nothing more.** It is the one consumer that aggregates, so a figure here is one a measurement prints, and a question past them — self time, what a span retained, a slice's arguments — is asked of the stream a sitting files (`cargo xbench profile`), by Perfetto's readers.
+//! **The bench aggregates what its measurements read, and nothing more.** It is the one consumer that aggregates, so a figure here is one a measurement prints, and a question past them — self time, what a span retained, a slice's arguments — is asked of the trace a taking writes (`cargo xbench sit <MEASUREMENT> --profile <PATH>`), by Perfetto's readers.
 //!
 //! **A thread keeps a stack.** A slice begins and ends on its thread, and the slices of one thread nest, so each thread's records are read against its own stack, whatever other threads record between them. A call is a slice: a span entered twice is two, and one entered within itself is measured over each extent.
 //!

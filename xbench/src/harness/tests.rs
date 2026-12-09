@@ -22,7 +22,7 @@ fn a_span_reads_as_the_figures_its_aggregate_states() {
             added: 7_340_032,
         }],
     };
-    let read = span_lines("cps_optimize", &summary, None, Some(4))
+    let read = span_lines("cps_optimize", &summary, Some(4))
         .into_iter()
         .map(|line| (line.name, line.measure, line.size, line.value))
         .collect::<Vec<_>>();
@@ -124,18 +124,55 @@ fn contestants_turn_round_robin_after_an_untimed_round() {
     );
 }
 
+/// A taking is one recording, and each phase inside it aggregates what was recorded from its beginning to its end alone: a span entered before it, or between two phases, is no part of it.
+#[test]
+fn each_phase_of_a_taking_aggregates_only_what_was_recorded_inside_it() {
+    const FIRST: &str = "first";
+    const BETWEEN: &str = "between";
+    const SECOND: &str = "second";
+    let (first, second) = taking(&[], None, || {
+        let first = phase(&[], || curios_tracing::profile!(FIRST => ()));
+        curios_tracing::profile!(BETWEEN => ());
+        let second = phase(&[], || curios_tracing::profile!(SECOND => ()));
+
+        (first, second)
+    });
+    let names = |ran: &Phase<()>| {
+        let mut names = ran
+            .profile
+            .summaries
+            .iter()
+            .map(|summary| summary.name)
+            .collect::<Vec<_>>();
+        names.sort_unstable();
+        names
+    };
+
+    assert_eq!(names(&first), [FIRST, PHASE]);
+    assert_eq!(names(&second), [PHASE, SECOND]);
+}
+
+/// A phase outside a taking has no recorder to hand it anything, so it is refused rather than read as having recorded nothing.
+#[test]
+#[should_panic(expected = "a phase runs inside a taking")]
+fn a_phase_outside_a_taking_is_refused() {
+    phase(&[], || ());
+}
+
 /// A phase hands back what its work answered with the aggregate of what it recorded, every span of which closed.
 #[test]
 fn a_phase_answers_with_the_aggregate_of_what_it_recorded() {
-    let ran = phase(&[], || {
-        (0..10_000_u64).map(std::hint::black_box).sum::<u64>()
+    let ran = taking(&[], None, || {
+        phase(&[], || {
+            (0..10_000_u64).map(std::hint::black_box).sum::<u64>()
+        })
     });
 
     assert_eq!(ran.answer, 49_995_000);
     assert!(ran.profile.open.is_empty(), "{:?}", ran.profile.open);
 }
 
-/// A phase reads as the span it opened around its work, under the name its caller gives it: entered once, and what its work added to each tally the phase was handed.
+/// A phase reads as the span it opened around its work, under the name its caller gives it: entered once, and what its work added to each tally it names.
 #[test]
 fn a_phase_reads_as_its_own_span_under_its_callers_name() {
     static COUNTED: Tally = Tally {
@@ -149,8 +186,10 @@ fn a_phase_reads_as_its_own_span_under_its_callers_name() {
         STEPS.with(Cell::get)
     }
 
-    let ran = phase(std::slice::from_ref(&COUNTED), || {
-        STEPS.with(|steps| steps.set(steps.get() + 7));
+    let ran = taking(std::slice::from_ref(&COUNTED), None, || {
+        phase(std::slice::from_ref(&COUNTED), || {
+            STEPS.with(|steps| steps.set(steps.get() + 7));
+        })
     });
     let read = ran
         .lines("work", Some(3))
@@ -171,4 +210,42 @@ fn a_phase_reads_as_its_own_span_under_its_callers_name() {
     };
     assert_eq!(value("work/calls", Measure::Count), Some(1));
     assert_eq!(value("work/steps", Measure::Count), Some(7));
+}
+
+/// A phase reads only the tallies it names, whatever else its taking's recorder hands it, so a measurement's figures are the ones it chose.
+#[test]
+fn a_phase_reads_only_the_tallies_it_names() {
+    static HANDED: Tally = Tally {
+        name: "handed",
+        read: never,
+    };
+    fn never() -> u64 {
+        0
+    }
+
+    let ran = taking(std::slice::from_ref(&HANDED), None, || phase(&[], || ()));
+
+    assert!(
+        ran.profile
+            .summaries
+            .iter()
+            .all(|summary| summary.tallies.is_empty()),
+        "{:?}",
+        ran.profile.summaries
+    );
+}
+
+/// A phase naming a tally its taking does not hand would read it as never added to, so it is refused.
+#[test]
+#[should_panic(expected = "a phase reads only tallies its taking hands")]
+fn a_phase_naming_a_tally_its_taking_does_not_hand_is_refused() {
+    static UNHANDED: Tally = Tally {
+        name: "unhanded",
+        read: never,
+    };
+    fn never() -> u64 {
+        0
+    }
+
+    taking(&[], None, || phase(std::slice::from_ref(&UNHANDED), || ()));
 }

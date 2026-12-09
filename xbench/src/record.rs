@@ -20,6 +20,9 @@ pub struct Record {
     pub taken: Date,
     /// The compiler the record is about: the version it reports of itself and the commit it was built from.
     pub subject: String,
+    /// The build of the bench the sitting ran in, as Cargo names its profile: what the bench and every crate it links were compiled under, which a time and a count a pinned build decides move with. Absent in a record taken before the bench sat in the build it runs as.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub built: Option<String>,
     pub platform: Platform,
     /// The tool pins it ran under. Recorded because records outlive a pin, and nothing else would say which era one belongs to.
     pub pinned: Vec<Pin>,
@@ -63,7 +66,7 @@ pub enum Measure {
     Count,
 }
 
-/// Which platform lines a comparison of a measure is refused across, where two records differ in them.
+/// Which platform lines a comparison of a measure is refused across, where two records differ in them: `pins` the tool pins and the build the bench was sat in alike.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Gated {
     pub machine: bool,
