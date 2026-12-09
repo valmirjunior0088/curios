@@ -2,13 +2,12 @@
 
 **Adopted.** Why a checker accepted or refused a term is answered today by a scratch tree, probes patched into the checkers and a rebuild for each question, gated by environment variables the recorder's own decision refuses, filtered by substrings that miss, each term written through a bounded `Debug` and read back by a script: finding the one pair at fault in a refusal of `/std/Str/At/prev`, since fixed, `x + 1 <= x' + (n - x')` against `0 < n - x'`, takes probes in six files. Recorded as the tree of judgments the checker made, the same answer is one run of the compiler, read by a person, a test or a diff.
 
-**Its next step is a delivery, stage 6.**
+**Its next step is a delivery, stage 7.**
 
 ## What is wrong today
 
-- **The links are numbers only the workspace's own code follows.** Under `--judgments`, both checkers' comparisons and typing, the elaborator's queue, its solutions, its bound prover, its level constraints and the holes a declaration closes on, conversion's chain and the classing write their nodes. A judgment taken up after the one it continues names it by number, `posed_by` and `refused_by`, of which Perfetto's UI draws nothing and SQL follows only by a recursive query; `curios-profile`'s fold hangs a posed judgment beneath its poser and follows `refused_by` down a refusal's spine (`curios-profile/src/fold.rs`), for `curios profile`'s summary and the tests alone. Nothing holds that one declaration recorded twice holds one tree, which a diff of two dumps rests on.
-- **The bench writes Perfetto's packets to read them back.** `phase` (`xbench/src/harness.rs`) records each phase into a stream in memory and folds those bytes in the same process: the fold's aggregation, `Summary`, `SampleSummary`, `Memory` and `Tallied`, has the bench for its one reader in production, and its decoding the bench and the tests.
-- **Two measurements run a binary they assume.** `host_boundary` and `reopen` (`xbench/src/measurements/`) run `shipped_curios`, a file named `curios` beside the bench's own executable, which the runner builds (`xbench/src/runner.rs`), and fold the stream the child files. `reopen`'s server cannot run in the bench's process as things stand: `curios_wonder::serve` makes its own connection over standard input and output (`curios-wonder/src/server.rs`).
+- **The links are numbers only the workspace's own code follows.** Under `--judgments`, both checkers' comparisons and typing, the elaborator's queue, its solutions, its bound prover, its level constraints and the holes a declaration closes on, conversion's chain and the classing write their nodes. A judgment taken up after the one it continues names it by number, `posed_by` and `refused_by`, of which Perfetto's UI draws nothing and SQL follows only by a recursive query; `curios-profile`'s fold hangs a posed judgment beneath its poser and follows `refused_by` down a refusal's spine (`curios-profile/src/fold.rs`), for the tests alone. Nothing holds that one declaration recorded twice holds one tree, which a diff of two dumps rests on.
+- **The tests decode a stream through the fold.** The bench sums what it records through a sink of its own (`xbench/src/aggregate.rs`), so the fold's decoding and its aggregation (`curios-profile/src/fold.rs`) are read by the recorder's, the compiler's instrumented and the judgment tests alone.
 
 ## How peers answer it
 
@@ -51,7 +50,6 @@ One invocation of this tree's compiler, scoped to a declaration, records the jud
 
 ## Stages
 
-6. **The bench aggregates what it records.** The recorder hands each boundary to a sink, the Perfetto writer one; `phase` aggregates through the bench's own, and `cargo xbench profile` sets the writer beside it. `serve` takes its connection, `host_boundary` and `reopen` run in the bench's process over the real host and a server on a thread, compiling what they time as a process, and the runner builds the bench alone. Check: every measurement takes its figures with no stream between, no measurement runs a binary it did not build, and each record whose count moved is named with why: `counted/waits/peak` is read over the phase's baseline.
 7. **The fold leaves.** `curios-profile`'s test support decodes a stream flat — each thread's slices and instants with their fields, the slice each was begun inside and its counter readings — and captures what is recorded in its own process; the fold, the judgment trees and `spine` are deleted. The recorder's round trip, the compiler's instrumented tests and the judgment tests read the decoder or the capture. Check: no production code decodes a stream, and each suite holds what it held.
 8. **The links are flows.** Posing, `refused_by` and the waiting resumption are written as Perfetto flows in place of their number fields. Check: a refused hole's flow leads to its bound's entailment, read by the decoder and by `trace_processor`'s flow table, and one declaration recorded twice holds one tree.
 
