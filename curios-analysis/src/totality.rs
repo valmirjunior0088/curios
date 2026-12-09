@@ -18,9 +18,6 @@
 //!
 //! Finding a group's calls, grading each against its caller's parameters, and closing the graded calls into a verdict are separate here. [`grade()`] reads one call's arguments under a [`SizeContext`] — what the arms enclosing it established — and [`decide`] closes a group's calls and demands a descent on every cycle. [`group_totality`] is one way to feed them: the discovery walk, which traverses member bodies for calls on its own. A walk that meets calls another way, while typing the bodies, grades and closes them with the same two functions, so the two differ only in how calls are found.
 
-mod guard;
-use guard::*;
-
 mod matrix;
 pub use matrix::Call;
 use matrix::*;
@@ -42,7 +39,7 @@ mod grade;
 use grade::*;
 pub use grade::{
     Answer, Applied, SizeContext, Standing, binder_bounds, grade, handed, handed_within,
-    nonzero_by, refined_by_arm, ruled_out,
+    refined_by_arm, ruled_out,
 };
 
 #[cfg(test)]
@@ -1069,7 +1066,7 @@ impl<D: Driver> Walk<'_, D> {
         let reached = |case: Case| stands.as_ref().is_none_or(|stands| *stands == case);
 
         match cases {
-            // A boolean arm carries no binder, but when the scrutinee compares a binder against a literal the arm still settles whether that binder can be zero — which is what an arithmetic decrease on it needs. The scrutinee is re-read as a guard per arm, because what a guard establishes depends on which way it went.
+            // A boolean arm carries no binder, but the case it took can still settle that a binder its scrutinee names is not zero — which is what an arithmetic decrease on it needs. The arm records its scrutinee with the case it took, and a decrease under it asks ([`Grader::nonzero`]), because what an arm establishes depends on which way it went.
             Cases::Bool {
                 false_case,
                 true_case,
@@ -1078,13 +1075,10 @@ impl<D: Driver> Walk<'_, D> {
                     if !reached(Case::Tag(Tag::Bool(taken))) {
                         continue;
                     }
-                    let atom = self
-                        .grader()
-                        .guard(head)?
-                        .filter(|guard| guard.establishes_nonzero(taken))
-                        .map(|guard| guard.atom);
                     let shape = Shape::node(Tag::Bool(taken), []);
-                    self.scoped(refine(scrutinee, shape), atom, Vec::new(), body)?;
+                    self.context.guard(head, taken);
+                    self.scoped(refine(scrutinee, shape), None, Vec::new(), body)?;
+                    self.context.exit();
                 }
             }
 

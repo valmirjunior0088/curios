@@ -3,14 +3,12 @@
 //! Shared by every walk that finds calls — the elaborator's discovery [`Walk`](super::Walk), and the certifier's own typing walk — so a call is graded by one function whichever walk met it. What a walk contributes is its [`SizeContext`], built as it enters and leaves arms, and the arguments it saw at the call.
 
 use {
-    super::{
-        APPLICATIONS_LIMIT, Call, Carriers, Case, Guard, PartShape, Segment, Shape, Tag, part_calls,
-    },
+    super::{APPLICATIONS_LIMIT, Call, Carriers, Case, PartShape, Segment, Shape, Tag, part_calls},
     crate::{Driver, constructed, forceable, relevance},
     curios_common::recurse,
     curios_core::{
-        CallMatrix, Free, FreeMonoid, Global, Intrinsic, Layer, Mention, Nat, Probe, Proj, Size,
-        Struct, Subterm, Term, Tuple, Variant,
+        Bound, Build, CallMatrix, Free, FreeMonoid, Global, Intrinsic, Layer, Mention, Nat, Probe,
+        Proj, Size, Struct, Subterm, Term, Tuple, Variant,
     },
     curios_num::Natural,
     curios_tracing::profile,
@@ -89,17 +87,19 @@ pub fn below_scrutinee(scrutinee: &Shape) -> Option<Shape> {
     }
 }
 
-/// What the arms enclosing a position have established about the binders in scope: what each has been refined to, which are known nonzero, and which are constructor payloads.
+/// What the arms enclosing a position have established about the binders in scope: what each has been refined to, which are known nonzero, which boolean arms enclose it, and which are constructor payloads.
 ///
 /// Built by whichever walk reaches the position — entered on the way into an arm and left on the way out, so knowledge never escapes the branch that established it — and read by [`grade`] at each call.
 #[derive(Default)]
 pub struct SizeContext {
     /// What each binder has been refined to by the arms enclosing the position being walked.
     refined: BTreeMap<Free, Shape>,
-    /// The binders an enclosing arm has established are not zero.
+    /// The binders an enclosing `switch`'s default arm has established are not zero, its keys having named zero.
     ///
     /// This is what makes an arithmetic decrease sound rather than merely plausible: `n / k` is below `n` only when `n` is nonzero, and without the guard `let loop(n: Nat) -> Nat => loop(n / 10);` would be accepted while looping forever at zero.
     nonzero: BTreeSet<Free>,
+    /// The boolean arms enclosing the position, innermost last: each scrutinee as written, with the case its arm took. What one rules zero out of is asked where a decrease needs it ([`Grader::nonzero`]), of the binder the decrease holds at `Nat`.
+    guards: Vec<(Term, bool)>,
     /// The binders the enclosing arms on a proposition bound as constructor payloads.
     ///
     /// An application whose head is one of these reads as the payload itself, which is what grades `below(y, r)` below the `intro(x, below)` an arm refined the scrutinee to. A head bound anywhere else — a parameter, a lambda binder, a payload of a datum, which general recursion may have built — is not in the set and reads as any other application does.
@@ -120,6 +120,8 @@ pub struct Undo {
     refined: Vec<(Free, Option<Shape>)>,
     /// The binders this scope added to `nonzero`, empty when it added none — an already-known binder included.
     nonzero: Vec<Free>,
+    /// Whether this scope pushed a boolean arm onto `guards`.
+    guarded: bool,
     /// The binders this scope added to `payloads`, empty when it added none.
     payloads: Vec<Free>,
     /// The binders this scope assumed bounds of, each with what it stood for before.
@@ -228,7 +230,7 @@ impl SizeContext {
 
     /// [`SizeContext::enter`] with each refinement already a shape — the discovery walk builds an arm's shape from the binders it opened.
     ///
-    /// The three kinds of scoped knowledge open together because they close together: a boolean arm refines its scrutinee *and* rules out zero, an arm on a proposition refines its scrutinee *and* binds payloads, and one bracket is one thing to keep balanced instead of three.
+    /// The three kinds of scoped knowledge open together because they close together: a `switch`'s default arm refines nothing *and* rules out zero, an arm on a proposition refines its scrutinee *and* binds payloads, and one bracket is one thing to keep balanced instead of three.
     pub(super) fn open(
         &mut self,
         refines: impl IntoIterator<Item = (Free, Shape)>,
@@ -278,7 +280,21 @@ impl SizeContext {
         self.scopes.push(Undo {
             refined,
             nonzero,
+            guarded: false,
             payloads,
+            assumed: Vec::new(),
+            arguments: Vec::new(),
+        });
+    }
+
+    /// Open a scope inside a boolean arm of `scrutinee` that took `taken`. Nothing is read here: the scrutinee is asked only where a decrease under the arm needs its operand nonzero, which is where that operand is known to be a `Nat`.
+    pub fn guard(&mut self, scrutinee: &Term, taken: bool) {
+        self.guards.push((scrutinee.clone(), taken));
+        self.scopes.push(Undo {
+            refined: Vec::new(),
+            nonzero: Vec::new(),
+            guarded: true,
+            payloads: Vec::new(),
             assumed: Vec::new(),
             arguments: Vec::new(),
         });
@@ -293,6 +309,7 @@ impl SizeContext {
         self.scopes.push(Undo {
             refined: Vec::new(),
             nonzero: Vec::new(),
+            guarded: false,
             payloads: Vec::new(),
             assumed,
             arguments: Vec::new(),
@@ -314,6 +331,9 @@ impl SizeContext {
         }
         for atom in undo.nonzero {
             self.nonzero.remove(&atom);
+        }
+        if undo.guarded {
+            self.guards.pop();
         }
         for binder in undo.payloads {
             self.payloads.remove(&binder);
@@ -689,19 +709,6 @@ pub fn binder_bounds(
         .collect()
 }
 
-/// The binder a boolean arm taken `taken` rules zero out for, when `head` compares a binder against a literal in a way that does.
-pub fn nonzero_by<D: Driver>(
-    driver: &mut D,
-    head: &Term,
-    taken: bool,
-) -> Result<Option<Free>, D::Error> {
-    let context = SizeContext::default();
-    let guard = Grader::new(driver, &context).guard(head)?;
-    Ok(guard
-        .filter(|guard| guard.establishes_nonzero(taken))
-        .map(|guard| guard.atom))
-}
-
 /// The reader of terms as sizes: a checker to force through, the context the arms established, and what it has read.
 pub struct Grader<'a, D: Driver> {
     driver: &'a mut D,
@@ -883,11 +890,14 @@ impl<'a, D: Driver> Grader<'a, D> {
         if divisor < *least {
             return Ok(Shape::Opaque);
         }
-        Ok(match self.shape_of(left)? {
-            // `n` itself, and an arm has ruled out zero.
-            Shape::Atom(atom) if self.context.nonzero.contains(&atom) => {
-                Shape::smaller(Shape::Atom(atom))
-            }
+        let shape = self.shape_of(left)?;
+        // `n` itself, and an arm has ruled out zero.
+        if let Shape::Atom(atom) = &shape
+            && self.nonzero(atom)?
+        {
+            return Ok(Shape::smaller(shape));
+        }
+        Ok(match shape {
             // A successor run is not zero by its shape: `n` where an arm refined it to `pred + 1`, or what a case equation rewrote it to.
             run @ Shape::UnaryRun { .. } => Shape::smaller(run),
             // Already below `below`, or at most `above`, and these operations never grow: dividing or subtracting again keeps it so.
@@ -970,28 +980,40 @@ impl<'a, D: Driver> Grader<'a, D> {
         self.shape_of(&reduced)
     }
 
-    /// Read a boolean scrutinee as a comparison against a literal.
+    /// Whether the arms enclosing the position rule zero out of `atom`, the operand of a decrease: a `switch`'s default arm whose keys named zero, or a boolean arm whose scrutinee, `atom` put to zero, computes the case the arm did not take. Were `atom` zero in such an arm, its scrutinee would be that value, which is not the arm's case; so it is not zero there, whatever else the arm holds.
     ///
-    /// Neither spelling arrives as an intrinsic: an operator (`n < 10`) resolves a witness and comes through as a projection out of it, and a named comparison (`Nat/lt(n, 10)`) stays an application of a one-line `/sys` wrapper. The same unfolding [`Grader::shape_of`] uses is what exposes the intrinsic under both, and it is the same [`Probe`].
-    pub fn guard(&mut self, head: &Term) -> Result<Option<Guard>, D::Error> {
-        if let Some(guard) = Guard::read(head) {
-            return Ok(Some(guard));
+    /// A binder standing bare for `atom` is the same value, so zero is put for it too. Asked by reduction alone, through the same [`Probe`] [`Grader::shape_of`] reads a size through, and no relation is read off the scrutinee's spelling: the false arm of `n < 10` and of `n == 0`, the true arm of `n != 0`, of `n > 0` and of `i < n` for `n`, and a guard a definition of the program computes are read alike. It is asked only here, of an operand its operation holds at `Nat`, which is what makes zero a value of its type; a scrutinee whose value at zero is stuck rules nothing out.
+    fn nonzero(&mut self, atom: &Free) -> Result<bool, D::Error> {
+        let context = self.context;
+        if context.nonzero.contains(atom) {
+            return Ok(true);
         }
-        // `n != 0` elaborates to the negation of `n == 0`, `xor(n == 0, true)`, which is also what `Bool/not` unfolds to: read as the comparison it negates, its relation negated, as conversion reads a negated comparison as its dual.
-        if let Subterm::Intrinsic(Intrinsic::BoolXor(compared, negation)) = &**head
-            && negation.as_bool() == Some(true)
-        {
-            return Ok(self.guard(compared)?.map(Guard::negated));
+        let zero = Term::intrinsic(Intrinsic::Nat(Nat::Zero));
+        for (scrutinee, taken) in context.guards.iter().rev() {
+            let same: Vec<(Free, Term)> = scrutinee
+                .mentions()
+                .locals()
+                .filter(|binder| {
+                    *binder == atom
+                        || matches!(self.expand(binder, EXPAND_FUEL), Shape::Atom(stood) if stood == *atom)
+                })
+                .map(|binder| (*binder, zero.clone()))
+                .collect();
+            if same.is_empty() {
+                continue;
+            }
+            let at_zero = scrutinee.substitute(&same);
+            // Not [`readable`]'s gate, whose [`forceable`] reads an intrinsic as weak-head normal, as a builder leaves one: zero put for an operand makes a redex no builder folded, `NatEql(0, 0)`, so the scrutinee is forced whatever its head, under the rest of the gate.
+            if at_zero.reach() != 0 || at_zero.has_group() {
+                continue;
+            }
+            let Some(reduced) = self.driver.force_graded(&at_zero).probed()? else {
+                continue;
+            };
+            if reduced.as_bool() == Some(!taken) {
+                return Ok(true);
+            }
         }
-        if !readable(head) {
-            return Ok(None);
-        }
-        let Some(reduced) = self.driver.force_graded(head).probed()? else {
-            return Ok(None);
-        };
-        if reduced == *head {
-            return Ok(None);
-        }
-        self.guard(&reduced)
+        Ok(false)
     }
 }

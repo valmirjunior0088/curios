@@ -2,7 +2,7 @@
 //!
 //! Like the erased positions, this is the certifier's *output*, collected during the typing walk because that is the only place the answer is available. A group's members are assumed under fresh locals while its bodies are checked (`check_group`), so a recursive call, as the certifier types it, is an application whose spine head is one of those locals, and every such application the walk types is a call it records. What the walk types is every position it accepts, which is what makes the set fail closed where a separate traversal fails open: a position that traversal never visits contributes no edge, and a group with no edges is accepted. A field that stores a member is the one path whose calls its check records rather than its typing, whatever the typing recorded ([`Certifier::record_stored`]), so it fails closed as the rest does.
 //!
-//! **Graded when recorded.** A call is graded by the shared [`grade`] once its arguments are typed, against every parameter of the caller's part as the member's leading lambdas bind them — one typed in a binder's type, before the binders after it, hands those nothing it is graded against, so the shared walk's grading of the call is its own — under a [`SizeContext`] the arms enclosing the call built: each arm's own case, where it scrutinizes a binder, its binders below the value it scrutinizes, where it scrutinizes an expression, and nothing its index inversion solved ([`Certifier::assume_arm`]), whose solutions are typed recording no call ([`Certifier::unrecorded`]) — its payload binders, the nonzero facts a boolean or switch arm establishes, and, where a lambda is applied on the spot, each of its binders standing for its argument. The context lives in the certifier's scope brackets: `Certifier::scoped` marks it and retracts it with the binders, so an arm's knowledge leaves with the arm on every path.
+//! **Graded when recorded.** A call is graded by the shared [`grade`] once its arguments are typed, against every parameter of the caller's part as the member's leading lambdas bind them — one typed in a binder's type, before the binders after it, hands those nothing it is graded against, so the shared walk's grading of the call is its own — under a [`SizeContext`] the arms enclosing the call built: each arm's own case, where it scrutinizes a binder, its binders below the value it scrutinizes, where it scrutinizes an expression, and nothing its index inversion solved ([`Certifier::assume_arm`]), whose solutions are typed recording no call ([`Certifier::unrecorded`]) — its payload binders, the scrutinee a boolean arm took with its case, the nonzero fact a switch's default arm establishes, and, where a lambda is applied on the spot, each of its binders standing for its argument. The context lives in the certifier's scope brackets: `Certifier::scoped` marks it and retracts it with the binders, so an arm's knowledge leaves with the arm on every path.
 //!
 //! **Closed per group.** When `check_group` has checked every body, the group's calls close to a verdict through the shared [`decide`] — the local gate's, and the one type totality and proof totality read for the group, an inline one included. A group the walk never typed has no verdict, and a reader takes that as `Partial`.
 
@@ -14,8 +14,7 @@ use {
     curios_analysis::{
         Answer, Applied, Call, FieldPlace, GroupParts, PartShape, Segment, SizeContext, Standing,
         Stored, base_part, binder_bounds, call_path, decide, grade, group_parts, handed,
-        handed_member, handed_within, nonzero_by, part_calls, refined_by_arm, ruled_out,
-        stored_calls,
+        handed_member, handed_within, part_calls, refined_by_arm, ruled_out, stored_calls,
     },
     curios_common::Keyed,
     curios_core::{Free, Global, Intrinsic, RecGroup, Subterm, Term, Totality},
@@ -883,19 +882,18 @@ impl Certifier<'_> {
         entered
     }
 
-    /// What a boolean arm taken at `value` establishes about the comparison `scrutinee` makes, within its bracket: the binder it rules zero out for. The comparison is handed as a graded call reads it, as [`Certifier::assume_arm`]'s scrutinee is: a binder an index inversion solved stands as written, so zero is ruled out of the binder a call names, and nothing an inversion concluded enters the size order.
+    /// Within the current bracket, a boolean arm of `scrutinee` took `value`: what a decrease under it asks of whether its operand can be zero ([`SizeContext::guard`]). The scrutinee is handed as a graded call reads it, as [`Certifier::assume_arm`]'s is: a binder an index inversion solved stands as written, so zero is ruled out of the binder a call names, and nothing an inversion concluded enters the size order.
     ///
-    /// Read before the arm assumes its case equation, and it must be: that equation makes `scrutinee` reduce to `value` itself, and a comparison read through it is a literal with nothing left to compare.
-    pub(super) fn assume_guard(&mut self, scrutinee: &Term, value: &Term) -> Result<(), Error> {
+    /// Asked after the arm assumes its case equation, which leaves the answer standing: the scrutinee is asked with zero put for a binder it names, which that equation does not rewrite, and what any equation in scope rewrites it to is its value in the arm.
+    pub(super) fn assume_guard(&mut self, scrutinee: &Term, value: &Term) {
         if !self.recording() {
-            return Ok(());
+            return;
         }
-        if let Subterm::Intrinsic(Intrinsic::Bool(taken)) = &**value
-            && let Some(atom) = nonzero_by(self, scrutinee, *taken)?
-        {
-            self.assume_nonzero(atom)?;
+        if let Subterm::Intrinsic(Intrinsic::Bool(taken)) = &**value {
+            self.calls.context.guard(scrutinee, *taken);
+            // As `Certifier::enter_size` clears them: a group typed inside the arm closes under the guard.
+            self.memos.begin_sizes();
         }
-        Ok(())
     }
 
     /// Within the current bracket, `binder` is not zero.

@@ -167,38 +167,3 @@ fn an_arithmetic_claim_is_inert_in_the_constructor_order() {
         assert!(!claim.proper_subterm_of(&run));
     }
 }
-
-#[test]
-fn a_guard_excludes_zero_only_when_its_arm_does() {
-    let guard = |relation, literal: usize| Guard {
-        atom: Free::local(1, None),
-        literal: Natural::from(literal),
-        relation,
-    };
-
-    // `/std/Nat/to_str`: the false arm of `n < 10` gives `n >= 10`.
-    assert!(guard(Relation::Lt, 10).establishes_nonzero(false));
-    // ...but the true arm gives `n < 10`, which admits zero.
-    assert!(!guard(Relation::Lt, 10).establishes_nonzero(true));
-
-    // `/std/Bytes/of_nat`: the false arm of `n == 0` gives `n != 0`.
-    assert!(guard(Relation::Eql, 0).establishes_nonzero(false));
-    assert!(!guard(Relation::Eql, 0).establishes_nonzero(true));
-
-    // `n >= 0` is no information at all, and `n < 0` is unsatisfiable rather than informative — neither may be read as excluding zero.
-    assert!(!guard(Relation::Ge, 0).establishes_nonzero(true));
-    assert!(!guard(Relation::Lt, 0).establishes_nonzero(false));
-
-    // A strict lower bound excludes zero whatever the literal is.
-    assert!(guard(Relation::Gt, 0).establishes_nonzero(true));
-    assert!(guard(Relation::Le, 0).establishes_nonzero(false));
-}
-
-#[test]
-fn a_guard_written_with_its_literal_first_reads_the_same() {
-    // `10 > n` is `n < 10`, so the arm that excludes zero is the same one.
-    assert_eq!(Relation::Gt.flipped(), Relation::Lt);
-    assert_eq!(Relation::Le.flipped(), Relation::Ge);
-    assert_eq!(Relation::Eql.flipped(), Relation::Eql);
-    assert_eq!(Relation::Neq.flipped(), Relation::Neq);
-}

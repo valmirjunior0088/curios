@@ -149,7 +149,7 @@ const A_DESCENT_UNDER_A_NEGATED_GUARD: &str = r#"
     /std/print("ok")
     "#;
 
-// A negated comparison licenses what the comparison it negates licenses in its other arm. `n != 0` elaborates to the negation of `n == 0`, `xor(n == 0, true)`, which is what `Bool/not(n == 0)` unfolds to as well, and the reader reads it as that comparison under its negated relation, as conversion reads a negated comparison as its dual. Each refusal negates `n == 1`, which admits zero, so `n - 1` is a fixed point there. Mutation-checked: with the reader reading no negation, both controls are refused.
+// A negated comparison licenses what the comparison it negates licenses in its other arm. `n != 0` elaborates to the negation of `n == 0`, `xor(n == 0, true)`, which is what `Bool/not(n == 0)` unfolds to as well, and at zero it computes `false`, the case the true arm did not take. Each refusal negates `n == 1`, which computes `true` at zero, so `n - 1` is a fixed point there.
 #[test]
 fn a_negated_comparison_licenses_the_decrease_its_dual_does() {
     for (guard, refused) in [
@@ -433,6 +433,37 @@ fn a_subtraction_past_the_layer_a_successor_arm_peels_descends() {
         b"ok",
     )
     .refused(&[("| 0 => {}", "| 1 => {}")])
+    .by_elaborator_in("/Down", |error| {
+        matches!(
+            error,
+            curios_elab::Error::PartialInErasedPosition {
+                erased: Erased::Type,
+                ..
+            }
+        )
+    });
+}
+
+// An arm rules zero out of any binder its scrutinee names, not only of one compared against a literal: in the true arm of `i < n`, `n` at zero makes the scrutinee `i < 0`, which computes `false`, so `n - 1` is below `n`. The refusal asks `i <= n`, whose value at `n` zero is `i <= 0`, stuck, so it rules nothing out.
+#[test]
+fn a_comparison_of_two_binders_rules_zero_out_of_the_one_it_bounds() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        let Down(i : Nat, n : Nat) -> Type =>
+            match i < n
+            | true => Down(i, n - 1)
+            | false => {}
+            end;
+
+        let held : Down(1, 3) = ();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("match i < n", "match i <= n")])
     .by_elaborator_in("/Down", |error| {
         matches!(
             error,

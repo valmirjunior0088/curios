@@ -686,7 +686,7 @@ fn check_cases(
         let mut assumed = Vec::new();
         let checked = certifier.arm_typed(sized, &value, |certifier| {
             certifier.tried(|certifier| {
-                certifier.assume_guard(sized, &value)?;
+                certifier.assume_guard(sized, &value);
                 certifier.assume_arm(sized, &value, &[])?;
                 let mut solutions = Vec::new();
                 assumed =
