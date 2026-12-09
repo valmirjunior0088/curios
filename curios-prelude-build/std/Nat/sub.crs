@@ -1,0 +1,16 @@
+pub use /sys/Nat/{sub}
+
+use /std/{Nat, Eq}
+
+-- `-` recurses on its second operand and stops at nought, so these three are its definition: both checkers take each as a step, and the build certifying them holds both to it.
+--- Subtracting nought: `n - 0` is `n`.
+pub let zero(n: Nat) -> Eq()(n - 0, n) =>
+    Eq/refl();
+
+--- Nought less a successor stops at nought: `0 - (k + 1)` is `0`.
+pub let zero_succ(k: Nat) -> Eq()(0 - (k + 1), 0) =>
+    Eq/refl();
+
+--- One more on each side cancels: `(n + 1) - (k + 1)` is `n - k`.
+pub let succ(n: Nat, k: Nat) -> Eq()(n + 1 - (k + 1), n - k) =>
+    Eq/refl();

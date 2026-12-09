@@ -3,6 +3,19 @@ pub use /sys/Nat/{min}
 use /std/{Nat, Eq}
 use /std/Bool/{Holds}
 
+-- `min` peels a successor from both operands, matching on the first, so these three are its definition: both checkers take each as a step, and the build certifying them holds both to it.
+--- Nought is the lesser of it and any natural: `min(0, k)` is `0`.
+pub let zero_l(k: Nat) -> Eq()(min(0, k), 0) =>
+    Eq/refl();
+
+--- Nought is the lesser of it and a successor: `min(n + 1, 0)` is `0`.
+pub let succ_zero(n: Nat) -> Eq()(min(n + 1, 0), 0) =>
+    Eq/refl();
+
+--- One more on each side comes out: `min(n + 1, k + 1)` is `min(n, k) + 1`.
+pub let succ(n: Nat, k: Nat) -> Eq()(min(n + 1, k + 1), min(n, k) + 1) =>
+    Eq/refl();
+
 -- With `b` read as `a + (b - a)`, which [`Nat/le/add_sub_cancel`] states under `p`, the greater operand is dropped.
 --- Conversion decides `min` where it can compare the two operands from their terms alone; it reads no hypothesis, so under one a proof takes this lemma or [`of_ge`].
 pub let of_le(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(min(a, b), a) =>

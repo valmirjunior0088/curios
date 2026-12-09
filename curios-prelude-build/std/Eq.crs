@@ -21,6 +21,23 @@ pub let cong(@A: Sort, @B: Sort, @x: A, @y: A, f: (A) -> B, p: Eq()(x, y)) -> Eq
     let refl() = p;
     Eq/refl();
 
+--- Equal arguments in both places give equal results under any `f` of two.
+pub let cong2(
+    @A: Sort,
+    @B: Sort,
+    @C: Sort,
+    @x: A,
+    @y: A,
+    @u: B,
+    @v: B,
+    f: (A, B) -> C,
+    p: Eq()(x, y),
+    q: Eq()(u, v),
+) -> Eq()(f(x, u), f(y, v)) =>
+    let refl() = p;
+    let refl() = q;
+    Eq/refl();
+
 --- A `P(x)` carried to `P(y)` along an equality: a proof where `P` is a family of propositions, and a value where it is one of types.
 pub let subst(@A: Sort, @x: A, @y: A, P: (A) -> Sort, p: Eq()(x, y), v: P(x)) -> P(y) =>
     let refl() = p;

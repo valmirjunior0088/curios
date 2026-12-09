@@ -1,7 +1,23 @@
 mod tests
 
 pub use /sys/{let Nat}
-pub use /sys/Nat/{succ, eql, add, sub, mul, div, rem, ge, and, or, xor, shr}
+pub use /sys/Nat/{succ, div, rem, ge, and, or, xor, shr}
+
+--- A sum, by recursion on its second operand, and its laws.
+pub mod add
+pub use add/{let add}
+
+--- A product, by recursion on its second operand, and its laws.
+pub mod mul
+pub use mul/{let mul}
+
+--- A difference that stops at nought, by recursion on its second operand.
+pub mod sub
+pub use sub/{let sub}
+
+--- Whether two naturals are one, decided by peeling a successor from both.
+pub mod eql
+pub use eql/{let eql}
 
 -- Proved by recursion on the numbers rather than on evidence: one more on each side of a decided comparison cancels, so the hypothesis about `a + 1` and `b + 1` already is the one about `a` and `b`.
 --- The laws of `a < b`, and its crossings with `a <= b`.

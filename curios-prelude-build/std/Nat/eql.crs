@@ -1,0 +1,16 @@
+pub use /sys/Nat/{eql}
+
+use /std/{Nat, Eq}
+
+-- `eql` peels a successor from both operands, so these three are its definition beside `eql(0, 0)`, which is closed computation: both checkers take each as a step, and the build certifying them holds both to it.
+--- Nought is no successor: `eql(0, k + 1)` is `false`.
+pub let zero_succ(k: Nat) -> Eq()(eql(0, k + 1), false) =>
+    Eq/refl();
+
+--- A successor is not nought: `eql(n + 1, 0)` is `false`.
+pub let succ_zero(n: Nat) -> Eq()(eql(n + 1, 0), false) =>
+    Eq/refl();
+
+--- One more on each side cancels: `eql(n + 1, k + 1)` is `eql(n, k)`.
+pub let succ(n: Nat, k: Nat) -> Eq()(eql(n + 1, k + 1), eql(n, k)) =>
+    Eq/refl();

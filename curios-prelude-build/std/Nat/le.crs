@@ -3,6 +3,19 @@ pub use /sys/Nat/{le}
 use /std/{Nat, Eq}
 use /std/Bool/{True, Holds}
 
+-- `<=` peels a successor from both operands, matching on the first, so these three are its definition: both checkers take each as a step, and the build certifying them holds both to it.
+--- Nought is at most any natural: `0 <= k` is `true`.
+pub let zero_l(k: Nat) -> Eq()(0 <= k, true) =>
+    Eq/refl();
+
+--- A successor is above nought: `n + 1 <= 0` is `false`.
+pub let succ_zero(n: Nat) -> Eq()(n + 1 <= 0, false) =>
+    Eq/refl();
+
+--- One more on each side cancels: `n + 1 <= k + 1` is `n <= k`.
+pub let succ(n: Nat, k: Nat) -> Eq()(n + 1 <= k + 1, n <= k) =>
+    Eq/refl();
+
 --- Every natural is no greater than itself.
 pub let refl(n: Nat) -> Holds(n <= n) =>
     True/qed();

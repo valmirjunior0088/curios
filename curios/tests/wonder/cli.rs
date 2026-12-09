@@ -798,15 +798,19 @@ fn what_the_compiler_provides_is_answered_on_the_path_asked() {
     );
 
     // What the compiler provides states no totality, a function no more than a type: no author wrote a body that could be partial.
-    assert_eq!(
-        named("/std/Nat/add"),
-        concat!(
+    let add = named("/std/Nat/add");
+    assert!(
+        add.starts_with(concat!(
             "/std/Nat/add\n",
             "│  intrinsic\n",
             "├─ --- Their sum.\n",
             "│  pub let add(a: Nat, b: Nat) -> Nat\n",
             "└─ [declaration] /std/Nat/add\n",
-        )
+            "\n",
+            "/std/Nat/add\n",
+            "│  public module",
+        )),
+        "{add}"
     );
 
     // A type the library's author wrote states nothing either: one that ends in `Prop` says on its line that it is a proposition.
