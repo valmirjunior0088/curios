@@ -1,11 +1,52 @@
-//! The few programs that run against the real host rather than a scripted one: what they assert is that the scheduler's park-poll-resume path works over a descriptor the certifier decides on, and how the filesystem's symbolic links are read, which the scripted disk holds none of. The real host's standard output cannot be captured, so a program reports through a file the test reads back.
+//! The few programs that run against the real host rather than a scripted one: what they assert is that the scheduler's park-poll-resume path works over a descriptor the certifier decides on, how the filesystem's symbolic links are read, which the scripted disk holds none of, and that a host handed its standard streams runs a program over them in the test's own process. A program reports through a file the test reads back, or through the streams the test hands its host.
 
 use {
     crate::test_support::*,
     curios_common::{fill, test_support::*},
     curios_native::OsHost,
-    std::os::unix,
+    std::{
+        io::{Read, Write},
+        os::unix,
+    },
 };
+
+// A program the real host runs in the test's process over pipes it was handed reads and writes those pipes: what was fed to its input is copied to its output, and its error is left empty.
+#[test]
+fn a_program_reads_and_writes_the_streams_its_host_was_handed() {
+    let source = r#"
+        use /std/{Io, Try, Proc}
+        use /std/Io/{Chunk}
+
+        let copy() -> Io({}) =>
+            let c = Try/run(Io/read(Proc/stdin, 4096))!;
+            match c
+            | success(bytes(bytes, @_)) =>
+                let _ = Try/run(Io/write(Proc/stdout, bytes))!;
+                copy()
+            | _ => Io/pure(())
+            end;
+
+        copy()
+    "#;
+    let (input, mut feed) = std::io::pipe().expect("a pipe");
+    let (mut output, written) = std::io::pipe().expect("a pipe");
+    let (mut error, errored) = std::io::pipe().expect("a pipe");
+    feed.write_all(b"fed").expect("the pipe takes the input");
+    drop(feed);
+
+    run_text(
+        source,
+        OsHost::with_streams(vec![], [input.into(), written.into(), errored.into()]),
+    )
+    .expect("expected result");
+
+    let mut out = Vec::new();
+    output.read_to_end(&mut out).expect("the output ends");
+    assert_eq!(out, b"fed");
+    let mut err = Vec::new();
+    error.read_to_end(&mut err).expect("the error ends");
+    assert!(err.is_empty(), "{}", String::from_utf8_lossy(&err));
+}
 
 // A child's piped outputs are drained side by side, and its input written beside them: the pipe answers would-block until the child writes, the reader suspends on a watch, the host's wait wakes it, and everything joins before the child is reaped. `/bin/echo` and `/bin/cat` are present on both release targets; `cat` writes back what it was fed and exits at the end of its input, which only finishing the input gives it.
 #[test]

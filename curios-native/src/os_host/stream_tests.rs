@@ -352,16 +352,68 @@ fn the_null_device_reads_its_end_and_takes_every_write() {
     host.handle_close(writer);
 }
 
-/// A standard stream the program closed names nothing, as a closed handle does: a read answers `Closed`, and a watch of it is ready at once, with no descriptor left for a poll to watch. Only standard input is closed here, since closing standard output or error would close the test runner's own; the end its reader reads is held through a program of its own.
+/// A standard stream the program closed names nothing, as a closed handle does: a read or a write answers `Closed`, and a watch of it is ready at once, with no descriptor left for a poll to watch. The streams are pipes the test hands the host, so closing output and error closes none of the test runner's own.
 #[test]
-fn a_closed_standard_input_names_nothing() {
-    let host = OsHost::with_args(vec![]);
+fn a_closed_standard_stream_names_nothing() {
+    let (input, _feed) = std::io::pipe().expect("a pipe");
+    let (_output, written) = std::io::pipe().expect("a pipe");
+    let (_error, errored) = std::io::pipe().expect("a pipe");
+    let host = OsHost::with_streams(vec![], [input.into(), written.into(), errored.into()]);
 
-    host.handle_close(Handle::Stdin);
+    for stream in [Handle::Stdin, Handle::Stdout, Handle::Stderr] {
+        host.handle_close(stream.clone());
 
+        let watch = host.handle_watch(stream, true, false);
+        assert_eq!(host.handle_ready(vec![watch]), [0]);
+    }
     assert_eq!(host.handle_read(Handle::Stdin, 8), Err(Failure::Closed));
-    let watch = host.handle_watch(Handle::Stdin, true, false);
-    assert_eq!(host.handle_ready(vec![watch]), [0]);
+    for stream in [Handle::Stdout, Handle::Stderr] {
+        assert_eq!(
+            host.handle_write(stream, Box::from(*b"x")),
+            Err(Failure::Closed)
+        );
+    }
+}
+
+/// A host handed its standard streams reads and writes through them and through none of the process's own, and lets go of one the program closes: the far end of the output it closed reads what was written there, then the end, while the host still runs, and the process's descriptors 0 to 2 are the files they were.
+#[test]
+fn a_host_handed_its_standard_streams_moves_bytes_through_them_alone() {
+    let identity = |fd| {
+        rustix::fs::fstat(fd)
+            .map(|stat| (stat.st_dev, stat.st_ino))
+            .expect("the process's descriptor is open")
+    };
+    let before = [stdin(), stdout(), stderr()].map(identity);
+    let (input, mut feed) = std::io::pipe().expect("a pipe");
+    let (mut output, written) = std::io::pipe().expect("a pipe");
+    let (mut error, errored) = std::io::pipe().expect("a pipe");
+    let host = OsHost::with_streams(vec![], [input.into(), written.into(), errored.into()]);
+
+    feed.write_all(b"in").expect("the pipe takes the input");
+    assert_eq!(
+        host.handle_read(Handle::Stdin, 8),
+        Ok(Some(Box::from(*b"in")))
+    );
+    assert_eq!(
+        host.handle_write(Handle::Stdout, Box::from(*b"out")),
+        Ok(())
+    );
+    assert_eq!(
+        host.handle_write(Handle::Stderr, Box::from(*b"err")),
+        Ok(())
+    );
+    host.handle_close(Handle::Stdout);
+
+    let mut out = Vec::new();
+    output.read_to_end(&mut out).expect("the output ends");
+    assert_eq!(out, b"out");
+    let mut err = [0; 3];
+    error
+        .read_exact(&mut err)
+        .expect("the error holds what was written");
+    assert_eq!(&err, b"err");
+    assert_eq!([stdin(), stdout(), stderr()].map(identity), before);
+    drop(host);
 }
 
 /// A closed handle is the same reference with nothing behind it: every row that would reach its resource answers `Closed`, a watch of it is ready at once, so its waiter learns why, and closing it again is nothing.

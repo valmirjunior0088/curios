@@ -182,6 +182,12 @@ enum OsResource {
     Deadline(Option<std::time::Instant>),
 }
 
+/// Where a host's standard streams are: the process's own descriptors 0 to 2, which stay open as long as it runs, or the three its caller handed it, input, output and error, each held until the program closes it and shared out to a wait that polls it, as a held resource's descriptor is.
+enum Streams {
+    Process,
+    Handed([Mutex<Option<Arc<OwnedFd>>>; 3]),
+}
+
 /// A standard stream's place among input, output and error, or none for any other handle.
 fn standard(handle: &Handle) -> Option<usize> {
     match handle {
@@ -299,12 +305,22 @@ fn taken_in(held: &mut VecDeque<u8>, bytes: Vec<u8>) -> Result<(), Failure> {
     Ok(())
 }
 
-/// What keeps a descriptor open while a wait polls it with nothing locked.
+/// What keeps a descriptor open while it is read, written or polled with nothing locked.
 enum Owner {
-    /// A standard stream's, which is the process's and stays open as long as it runs.
+    /// One of the process's standard streams, which stays open as long as it runs.
     Standard(BorrowedFd<'static>),
-    /// Any other's: its resource's own, shared out from under that resource's lock.
+    /// Any other's: its resource's own, or a standard stream's its caller handed the host, shared out from under its lock.
     Shared(Arc<dyn AsFd + Send + Sync>),
+}
+
+impl Owner {
+    /// The descriptor, borrowed from its owner.
+    fn fd(&self) -> BorrowedFd<'_> {
+        match self {
+            Owner::Standard(fd) => *fd,
+            Owner::Shared(owner) => owner.as_fd(),
+        }
+    }
 }
 
 /// One descriptor a wait polls, kept open by its [`Owner`], with what is asked of it and whether it is a FIFO, as [`Watched`] says.
@@ -318,10 +334,7 @@ impl Polled {
     /// The descriptor to poll, borrowed from its owner.
     fn watched(&self) -> Watched<'_> {
         Watched {
-            fd: match &self.owner {
-                Owner::Standard(fd) => *fd,
-                Owner::Shared(owner) => owner.as_fd(),
-            },
+            fd: self.owner.fd(),
             asked: self.asked,
             fifo: self.fifo,
         }
@@ -646,12 +659,14 @@ impl Waits {
     }
 }
 
-/// The native-OS `Host`: stdio passes straight through, and every other handle — files, plain and TLS sockets, listeners, replies to come, TLS configs — is a reference to what it names (`Held`), so the BSD-style lifecycle transitions a handle in place and the host keeps no list of what is open. This is the host the CLI's `run` and a bundled executable execute under; tests reach for `MockHost` instead. Each instance is self-contained: its own monotonic clock origin, `args`, and lazily-opened wake pipe.
+/// The native-OS `Host`: the standard streams pass straight through, the process's own unless its caller hands it others, and every other handle — files, plain and TLS sockets, listeners, replies to come, TLS configs — is a reference to what it names (`Held`), so the BSD-style lifecycle transitions a handle in place and the host keeps no list of what is open. This is the host the CLI's `run` and a bundled executable execute under; tests reach for `MockHost` instead. Each instance is self-contained: its own monotonic clock origin, `args`, and lazily-opened wake pipe.
 pub struct OsHost {
     /// Monotonic origin: `clock_mono` reports elapsed time since this.
     start: std::time::Instant,
     /// The process's arguments as the system hands them over, the program's name first: what `proc_args` answers as a name and the arguments after it, and refuses where the list is empty.
     args: Vec<Vec<u8>>,
+    /// The standard streams the program reads and writes: the process's, or three its caller handed it.
+    streams: Streams,
     /// The pipe the replies it holds for later wake it through, opened by the first `later` that files one, so a program that never waits on a reply holds none; or what the system refused it with.
     wake: OnceLock<Result<WakePipe, rustix::io::Errno>>,
     /// Every terminal `tty_take` took and nothing has given back, so `tty_give` and [`Drop`] undo exactly what the program set and restore what it found. Host state with an exit obligation: a terminal left raw, or on the alternate screen, outlives the process that switched it.
@@ -673,11 +688,24 @@ impl OsHost {
         Self::with_args(env::args_os().map(|arg| arg.into_encoded_bytes()).collect())
     }
 
-    /// Build a host whose `proc_args` answers the given byte strings, the program's name first and its arguments after it — used by the CLI to forward a program's own arguments instead of the `curios` process's. A host built with none has no name, and refuses the row.
+    /// Build a host whose `proc_args` answers the given byte strings, the program's name first and its arguments after it — used by the CLI to forward a program's own arguments instead of the `curios` process's. A host built with none has no name, and refuses the row. Its standard streams are the process's.
     pub fn with_args(args: Vec<Vec<u8>>) -> Self {
+        Self::over(args, Streams::Process)
+    }
+
+    /// Build a host over the standard streams its caller hands it, input, output and error in that order, in place of the process's: what the program reads and writes moves through them and nothing of the process's own, and a stream the program closes is let go of. Its `proc_args` answers `args` as [`OsHost::with_args`]'s does.
+    pub fn with_streams(args: Vec<Vec<u8>>, streams: [OwnedFd; 3]) -> Self {
+        Self::over(
+            args,
+            Streams::Handed(streams.map(|fd| Mutex::new(Some(Arc::new(fd))))),
+        )
+    }
+
+    fn over(args: Vec<Vec<u8>>, streams: Streams) -> Self {
         Self {
             start: std::time::Instant::now(),
             args,
+            streams,
             wake: OnceLock::new(),
             taken: Arc::new(Mutex::new(Vec::new())),
             signals: OnceLock::new(),
@@ -689,6 +717,22 @@ impl OsHost {
                 AtomicBool::new(false),
             ],
             outbound: [Mutex::new(VecDeque::new()), Mutex::new(VecDeque::new())],
+        }
+    }
+
+    /// What keeps the standard stream at `place` open while it is read, written or polled with nothing locked: none once the program closed one it was handed.
+    fn standard_stream(&self, place: usize) -> Option<Owner> {
+        match &self.streams {
+            Streams::Process => Some(Owner::Standard(match place {
+                0 => stdin(),
+                1 => stdout(),
+                _ => stderr(),
+            })),
+            Streams::Handed(handed) => handed[place]
+                .lock()
+                .unwrap()
+                .clone()
+                .map(|fd| Owner::Shared(fd)),
         }
     }
 
@@ -706,17 +750,10 @@ impl OsHost {
             return None;
         }
 
-        let fd = match place {
-            0 => stdin(),
-            1 => stdout(),
-            _ => stderr(),
-        };
+        let owner = self.standard_stream(place)?;
+        let fifo = self.standard_fifo(place, owner.fd());
 
-        Some(Polled {
-            owner: Owner::Standard(fd),
-            asked,
-            fifo: self.standard_fifo(place, fd),
-        })
+        Some(Polled { owner, asked, fifo })
     }
 
     /// The waits `on` holds out for at `now`, beside whether each handle is ready already, in the list's order: a deadline the clock has reached, a watch of a handle no poll can watch, a reply that has come, and every handle that is none of these, which nothing would hold. A reply still to come is waited on through `wake`, the pipe its waker writes. Each handle is looked at under its own lock, and a watch's target under its own once the watch's is let go of.
@@ -776,12 +813,12 @@ impl OsHost {
         (waits, ready)
     }
 
-    /// Whether the standard stream at `place` is a FIFO, read the first time a wait or a gated read or write asks and kept: its descriptor is the process's, what it was when the process began.
+    /// Whether the standard stream at `place` is a FIFO, read the first time a wait or a gated read or write asks and kept: its descriptor is the one the host holds for its whole run.
     fn standard_fifo(&self, place: usize, fd: BorrowedFd<'_>) -> bool {
         *self.fifos[place].get_or_init(|| fifo(fd))
     }
 
-    /// Close the standard stream at `place`, which `io` names. A terminal the program switched raw is restored first, while the descriptor still reaches it. The null device then takes the descriptor's number, which lets go of the stream — its reader reads the end, its writer meets a broken pipe, once nothing else holds it — and keeps the number from whatever is opened next, so nothing is ever read or written through it by mistake. A null device the system refuses leaves the stream held until the process exits, its handle naming nothing all the same.
+    /// Close the standard stream at `place`, which `io` names. A terminal the program switched raw is restored first, while the descriptor still reaches it. Then the stream is let go of — its reader reads the end, its writer meets a broken pipe, once nothing else holds it: one the host was handed is dropped, once every wait polling it has woken; the process's own is replaced by the null device at its number, which keeps the number from whatever is opened next, so nothing is ever read or written through it by mistake. A null device the system refuses leaves the process's stream held until the process exits, its handle naming nothing all the same.
     fn close_standard(&self, io: &Handle, place: usize) {
         if self.closed[place].swap(true, Ordering::AcqRel) {
             return;
@@ -793,30 +830,34 @@ impl OsHost {
         }
         drop(records);
 
-        let access = match place {
-            0 => rustix::fs::OFlags::RDONLY,
-            _ => rustix::fs::OFlags::WRONLY,
-        };
-        if let Ok(null) = rustix::fs::open(
-            "/dev/null",
-            access | rustix::fs::OFlags::CLOEXEC,
-            rustix::fs::Mode::empty(),
-        ) {
-            let _ = match place {
-                0 => dup2_stdin(&null),
-                1 => dup2_stdout(&null),
-                _ => dup2_stderr(&null),
-            };
+        match &self.streams {
+            Streams::Handed(handed) => drop(handed[place].lock().unwrap().take()),
+            Streams::Process => {
+                let access = match place {
+                    0 => rustix::fs::OFlags::RDONLY,
+                    _ => rustix::fs::OFlags::WRONLY,
+                };
+                if let Ok(null) = rustix::fs::open(
+                    "/dev/null",
+                    access | rustix::fs::OFlags::CLOEXEC,
+                    rustix::fs::Mode::empty(),
+                ) {
+                    let _ = match place {
+                        0 => dup2_stdin(&null),
+                        1 => dup2_stdout(&null),
+                        _ => dup2_stderr(&null),
+                    };
+                }
+            }
         }
     }
 
     /// Hand on what is held of the standard output stream's writes, output's or error's as `stream` says, as [`Held::handed_on`] hands on any other's. It is written through its raw descriptor, never `std`'s own buffer, which would hold what the guest wrote where neither the other stream's writes nor a flush can reach it.
     fn standard_handed_on(&self, stream: usize, held: &mut VecDeque<u8>) -> Result<(), Failure> {
-        let fd = match stream {
-            0 => stdout(),
-            _ => stderr(),
+        let handed = match self.standard_stream(stream + 1) {
+            Some(owner) => self.hand_on_standard(stream, owner.fd(), held),
+            None => Err(Failure::Closed),
         };
-        let handed = self.hand_on_standard(stream, fd, held);
         if handed != Err(Failure::WouldBlock) {
             *held = VecDeque::new();
         }
@@ -826,7 +867,7 @@ impl OsHost {
 
     /// The writes of [`OsHost::standard_handed_on`], gated as standard input's read is.
     ///
-    /// The descriptor is the process's, shared with whatever else writes to it, so its flags are never touched: a zero-timeout poll asks before each write whether it would take bytes now, and `WouldBlock` answers where it would not. A ready pipe or socket is only sure to take `PIPE_BUF` bytes without blocking, so each write to one hands it at most that; a terminal or a file takes the whole.
+    /// The descriptor is shared with whatever else writes to it, the process's own or what its caller handed, so its flags are never touched: a zero-timeout poll asks before each write whether it would take bytes now, and `WouldBlock` answers where it would not. A ready pipe or socket is only sure to take `PIPE_BUF` bytes without blocking, so each write to one hands it at most that; a terminal or a file takes the whole.
     fn hand_on_standard(
         &self,
         stream: usize,
@@ -853,7 +894,11 @@ impl OsHost {
 
     /// Hand on what is still held of standard output's and standard error's writes, waiting on each stream's reader as a process's exit waits on it: what a write a `select` or `timeout` cut left held is written once nothing else will. A stream that fails drops the rest, nothing being left to answer it.
     fn hand_on_standard_at_end(&self) {
-        for (stream, fd) in [stdout(), stderr()].into_iter().enumerate() {
+        for stream in 0..2 {
+            let Some(owner) = self.standard_stream(stream + 1) else {
+                continue;
+            };
+            let fd = owner.fd();
             let mut held = self.outbound[stream].lock().unwrap();
             if held.is_empty() {
                 continue;
@@ -893,11 +938,13 @@ impl OsHost {
             return Err(Failure::Closed);
         }
 
-        match handle {
-            Handle::Stdin => Ok(apply(std::io::stdin().as_fd())),
-            Handle::Stdout => Ok(apply(std::io::stdout().as_fd())),
-            Handle::Stderr => Ok(apply(std::io::stderr().as_fd())),
-            Handle::Held(_) => found(handle, |held| match &held.resource {
+        match standard(handle) {
+            Some(place) => {
+                let owner = self.standard_stream(place).ok_or(Failure::Closed)?;
+
+                Ok(apply(owner.fd()))
+            }
+            None => found(handle, |held| match &held.resource {
                 Some(OsResource::File(file)) => Ok(apply(file.as_fd())),
                 Some(OsResource::Descriptor(fd) | OsResource::Fifo(fd)) => Ok(apply(fd.as_fd())),
                 Some(OsResource::Serial(port)) => Ok(apply(port.as_fd())),
@@ -1472,15 +1519,16 @@ impl HostOps for OsHost {
         let mut buffer = vec![0; count.min(READ_MAX) as usize];
 
         let result = match &io {
-            // Standard input is the process's, shared with the terminal or the pipe that feeds it, so its descriptor's flags are never touched; the read is gated by a zero-timeout poll instead, answering `WouldBlock` when nothing is there, which is how a shared descriptor keeps the rule that no row waits on a peer. On the raw descriptor, as the write below is, rather than through `std::io::Stdin`'s buffered reader: a request smaller than what arrived would leave the remainder in a buffer no watch can see, and a description waiting on fd 0 would stall with input already inside the process.
+            // Standard input is shared with the terminal or the pipe that feeds it, the process's or its caller's, so its descriptor's flags are never touched; the read is gated by a zero-timeout poll instead, answering `WouldBlock` when nothing is there, which is how a shared descriptor keeps the rule that no row waits on a peer. On the raw descriptor, as the write below is, rather than through `std::io::Stdin`'s buffered reader: a request smaller than what arrived would leave the remainder in a buffer no watch can see, and a description waiting on fd 0 would stall with input already inside the process.
             Handle::Stdin => {
-                let input = std::io::stdin();
+                let input = self.standard_stream(0).ok_or(Failure::Closed)?;
+                let fd = input.fd();
 
-                if !readable_now(input.as_fd(), self.standard_fifo(0, input.as_fd())) {
+                if !readable_now(fd, self.standard_fifo(0, fd)) {
                     return Err(Failure::WouldBlock);
                 }
 
-                rustix::io::read(&input, &mut buffer[..]).map_err(std::io::Error::from)
+                rustix::io::read(fd, &mut buffer[..]).map_err(std::io::Error::from)
             }
             // The output streams are open to write only, as a descriptor opened to write is.
             Handle::Stdout | Handle::Stderr => return Err(bad_descriptor()),
