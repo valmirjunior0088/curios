@@ -4,24 +4,25 @@
 pub mod test_support;
 
 use {
-    super::{DumpScope, Judging, Over, Stage, compile_lowered_over, compile_unit_over},
+    super::{DumpScope, Judging, Over, Stage},
     curios_abi::ForeignStore,
     curios_anf::lower_to_cps,
     curios_cert::{Accepted, Globals, Rechecked, Refusal, certify_definitions, certify_program},
     curios_common::{
         About, Candidates, Kind, Location, Qualifier, Report, Said, Style, SyntaxRegistry, recurse,
     },
-    curios_core::{Build, Func, Global, Intrinsic, Let, Program, Rec, Shaped, Subterm},
+    curios_core::{Build, Func, Global, Intrinsic, Let, Places, Program, Rec, Shaped, Subterm},
     curios_elab::{
-        Context, Established, FinalizedProgram, Observed, ReaderWrites, Reading, Tail, Traces,
-        Walked, elaborate_and_zonk_entry, elaborate_and_zonk_program,
-        elaborate_and_zonk_program_reporting, elaborate_and_zonk_unit, validate_entry_universes,
+        Context, ElaboratedUnit, Established, FinalizedProgram, Observed, ReaderWrites, Readers,
+        Reading, Recompile, Recompiled, Tail, Traces, Walked, elaborate_and_zonk_entry,
+        elaborate_and_zonk_program, elaborate_and_zonk_program_reporting, elaborate_and_zonk_unit,
+        validate_entry_universes,
     },
     curios_emit::into_wasm,
-    curios_erase::{Erasures, erase_program, erase_unit},
+    curios_erase::{ErasedBaseline, Erasures, erase_program, erase_unit},
     curios_module::{
         BrokenItem, Compiled, LoweredEntry, PreparedText, RootSource, UnitSource, into_core_entry,
-        into_core_unit, into_core_unit_over, into_core_with_prelude,
+        into_core_unit, into_core_with_prelude,
     },
     curios_surface::{
         Anchors, Arm, Entrypoint, Lint, Lowered, Matrix, Minted, Node, ReaderPosition, Spelling,
@@ -1259,43 +1260,32 @@ where
                     on: walked.on,
                 });
             };
-            let compiled = match &earlier {
-                Some(Earlier {
-                    unit: baseline,
-                    after,
-                    candidates,
-                }) => compile_lowered_over(
-                    judging,
-                    predecessors,
-                    syntax,
-                    lowered,
-                    Over {
-                        baseline,
-                        moved: &predecessors
-                            .units()
-                            .iter()
-                            .map(|unit| after.moved(unit))
-                            .collect::<Vec<_>>(),
-                        candidates: candidates.as_deref(),
-                    },
-                    walked_closing,
-                    Telling {
-                        walked: Some(&mut walked),
-                        refused: Some(&mut refused),
-                    },
-                ),
-                None => compile_lowered(
-                    judging,
-                    predecessors,
-                    syntax,
-                    lowered,
-                    walked_closing,
-                    Telling {
-                        walked: Some(&mut walked),
-                        refused: Some(&mut refused),
-                    },
-                ),
-            };
+            let moved = earlier.as_ref().map(|earlier| {
+                predecessors
+                    .units()
+                    .iter()
+                    .map(|unit| earlier.after.moved(unit))
+                    .collect::<Vec<_>>()
+            });
+            let compiled = compile_lowered(
+                judging,
+                predecessors,
+                syntax,
+                lowered,
+                earlier
+                    .as_ref()
+                    .zip(moved.as_deref())
+                    .map(|(earlier, moved)| Over {
+                        baseline: &earlier.unit,
+                        moved,
+                        candidates: earlier.candidates.as_deref(),
+                    }),
+                walked_closing,
+                Telling {
+                    walked: Some(&mut walked),
+                    refused: Some(&mut refused),
+                },
+            );
 
             compiled.and_then(|(unit, entry)| {
                 if let (Some(tell), Some(text)) = (told_elaborated, unit.text()) {
@@ -1652,28 +1642,40 @@ where
 /// Compile one unit against `predecessors`: lower, elaborate, judge, erase, `told` the unit's lowering as soon as it is made, whatever its compile goes on to conclude, and `telling` how far its elaboration has come as it goes and its lowering where it is refused ([`Telling`]).
 ///
 /// **The judgment sits between elaboration and erasure and that ordering is the point.** A module the certifier refuses never reaches erasure's budget, and a refusal reads as a refusal rather than as whatever erasure made of an ill-typed term. It is also why this is a fold step rather than one operation: the producer of a stored unit runs the same sequence *without* the judge, because the crate that writes an image deliberately cannot reach the certifier.
+///
+/// **Over a baseline** (`over`, [`Over`]) the unit is lowered whole, and what does not stand of the baseline is elaborated, judged and erased: each stage decides by its own record what it keeps. Over none, the unit is compiled whole.
 pub fn compile_unit(
     judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     source: &UnitSource<'_>,
+    over: Option<Over<'_>>,
     told: &dyn Fn(&PreparedText),
     telling: Telling<'_>,
 ) -> Result<Unit, CompileError> {
     profile!("compile_unit");
-    let lowered = into_core_unit(source, &predecessors.text(), syntax)
-        .map_err(|error| CompileError::Failure(vec![error.report()]))?;
+    // A unit read from Curios/Core holds no lowering to lower over, so a unit over one is compiled whole.
+    let over = over.filter(|over| over.baseline.text().is_some());
+    let lowered = into_core_unit(
+        source,
+        &predecessors.text(),
+        syntax,
+        over.and_then(|over| Some((over.baseline.text()?, over.settled()))),
+    )
+    .map_err(|error| CompileError::Failure(vec![error.report()]))?;
     told(&lowered);
 
-    compile_lowered(judging, predecessors, syntax, lowered, None, telling).map(|(unit, _)| unit)
+    compile_lowered(judging, predecessors, syntax, lowered, over, None, telling)
+        .map(|(unit, _)| unit)
 }
 
-/// [`compile_unit`] from the unit's lowering on: elaborate, judge, erase. With `closing`, the unit is a program's declarations and the term that closes the program is elaborated in their walk and handed back beside the unit ([`Closing`]).
+/// [`compile_unit`] from the unit's lowering on: elaborate, judge, erase. With `closing`, the unit is a program's declarations and the term that closes the program is elaborated in their walk and handed back beside the unit ([`Closing`]). Over a baseline (`over`) the lowering is one made over its baseline's.
 pub fn compile_lowered(
     judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     lowered: PreparedText,
+    over: Option<Over<'_>>,
     closing: Option<Closing<'_>>,
     Telling {
         walked: listening,
@@ -1686,30 +1688,80 @@ pub fn compile_lowered(
         None => (None, None),
     };
 
+    // What the lowering made anew of its baseline and what it dropped. A mount says how every name of the unit is spelled, so a unit whose mounts moved keeps nothing.
+    let revised = over.map(|over| {
+        let relowered = match over.baseline.mounts() == lowered.mounts() {
+            true => lowered
+                .lowered_anew()
+                .expect("a unit lowered over its baseline")
+                .clone(),
+            false => lowered.declarations().names().copied().collect(),
+        };
+        let dropped = lowered
+            .dropped()
+            .expect("a unit lowered over its baseline")
+            .clone();
+
+        (relowered, dropped)
+    });
+
     let fixed = predecessors.fixed();
     let established = Established::placed(&predecessors.placed()).fixed(&fixed);
+    // The baseline is the scope's last layer, answering for each declaration from where the walk keeps it.
+    let established = match over {
+        Some(Over {
+            baseline, moved, ..
+        }) => established.after(moved).keeping(
+            baseline.core(),
+            baseline.places(),
+            baseline.classifications(),
+        ),
+        None => established,
+    };
+    let recompile = over.zip(revised.as_ref()).map(
+        |(
+            Over {
+                baseline,
+                candidates,
+                ..
+            },
+            (relowered, dropped),
+        )| Recompile {
+            baseline: baseline.core(),
+            places: baseline.places(),
+            traces: baseline.traces(),
+            readers: baseline.readers(),
+            minted: baseline
+                .text()
+                .expect("a baseline is a unit a program wrote")
+                .minted(),
+            declarations: lowered.declarations(),
+            relowered,
+            dropped,
+            candidates,
+        },
+    );
     let (walked, mut observed) = elaborating(judging, syntax, &lowered, predecessors, |context| {
         listened(context, listening);
         match tail {
             Some(tail) => elaborate_and_zonk_entry(
                 context,
                 &established,
-                None,
+                recompile,
                 lowered.core(),
                 lowered.mounts(),
                 lowered.minted(),
                 tail,
-            )
-            .map(|(elaborated, entry)| (elaborated.definitions, entry, elaborated.traces)),
+            ),
             None => elaborate_and_zonk_unit(
                 context,
                 &established,
-                None,
+                recompile,
                 lowered.core(),
                 lowered.mounts(),
                 lowered.minted(),
             )
-            .map(|elaborated| (elaborated.definitions, None, elaborated.traces)),
+            .map(|elaborated| (elaborated, None)),
         }
     });
     let walked = with_broken(
@@ -1731,19 +1783,51 @@ pub fn compile_lowered(
 
         error
     };
-    let (core, entry, traces) = walked.map_err(|error| refuse(&lowered, &observed, error))?;
+    let (
+        ElaboratedUnit {
+            definitions: core,
+            traces,
+            recompiled,
+        },
+        entry,
+    ) = walked.map_err(|error| refuse(&lowered, &observed, error))?;
     if let (Some(elaborated), Some(entry)) = (&mut elaborated, &entry) {
         elaborated(&core, entry);
     }
 
-    // The unit is erased through the certifier that accepted it.
-    let globals = globals(predecessors);
+    let revision = match (over, &revised, recompiled) {
+        (
+            Some(over),
+            Some((_, dropped)),
+            Some(Recompiled {
+                places,
+                readers,
+                made,
+            }),
+        ) => Some(Revision {
+            over,
+            // Where the module holds each name: its baseline's with what elaboration changed placed again, or made now where its items were put in order anew.
+            places: places.unwrap_or_else(|| Places::of(&core)),
+            readers,
+            made,
+            dropped,
+        }),
+        _ => None,
+    };
+
+    // The unit is erased through the certifier that accepted it. Over a baseline the certifier is told nothing of what was kept: it is handed the baseline whole and decides which of its verdicts stand, so its record covers every declaration of the new text and none it dropped.
+    let globals = match &revision {
+        Some(revision) => globals_after(predecessors, revision.over.moved),
+        None => globals(predecessors),
+    };
     let (rechecked, mut certifier) = certify_definitions(
         &core,
         judging.budget,
         judging.hearing(syntax),
         &globals,
-        None,
+        revision
+            .as_ref()
+            .map(|revision| revision.over.certified(&revision.places)),
         *syntax,
     );
     // The unit is the module the certifier stated, so every mark it carries is the walk's own.
@@ -1767,7 +1851,31 @@ pub fn compile_lowered(
     let certifications = predecessors.certifications();
     let erased = predecessors.erased();
     let scope = Erasures::of(&cores, &places, &certifications, &erased).fixed(&fixed);
-    let anf = erase_unit(&mut certifier, scope, &core, None).map_err(|error| {
+    // Over a baseline, erasure decides what it keeps by its own record: an erased form stands where the elaborator kept its declaration and everything its erasure read digests as it did.
+    let (scope, baseline) = match &revision {
+        Some(Revision {
+            over,
+            places,
+            made,
+            dropped,
+            ..
+        }) => (
+            scope.after(over.moved),
+            Some(ErasedBaseline {
+                core: over.baseline.core(),
+                places: over.baseline.places(),
+                certification: over.baseline.certification(),
+                erased: over.baseline.erased(),
+                made,
+                dropped,
+                now: places,
+                recorded: core.certification(),
+                candidates: over.candidates,
+            }),
+        ),
+        None => (scope, None),
+    };
+    let anf = erase_unit(&mut certifier, scope, &core, baseline).map_err(|error| {
         let refusal = erasure_refusal(
             &error,
             core.as_definitions(),
@@ -1784,7 +1892,25 @@ pub fn compile_lowered(
         refuse(&lowered, &erasing, refusal)
     })?;
 
-    Ok((Unit::new(lowered, core, anf, traces, &observed), entry))
+    let unit = Unit::new(lowered, core, anf, traces, &observed);
+    Ok((
+        match revision {
+            Some(Revision {
+                places, readers, ..
+            }) => unit.reading(readers).placing(Some(places)),
+            None => unit,
+        },
+        entry,
+    ))
+}
+
+/// What a unit compiled over a baseline is judged and erased over, past its elaboration: the baseline, and what the walk made of it — where the unit's module holds each name, who asked what of its traces, every name elaborated again — with the names its lowering dropped.
+struct Revision<'a> {
+    over: Over<'a>,
+    places: Places,
+    readers: Readers,
+    made: BTreeSet<Global>,
+    dropped: &'a BTreeSet<Global>,
 }
 
 /// Where a judged unit is kept between compilations.
@@ -1814,13 +1940,13 @@ pub trait Cache {
 pub struct Earlier {
     pub unit: Unit,
     pub after: After,
-    /// What a declaration's elaboration, an item's erasure and its verdict may be taken from (`compile_unit_over`): `None` for a cache that keeps nothing of the kind.
+    /// What a declaration's elaboration, an item's erasure and its verdict may be taken from (`compile_unit`): `None` for a cache that keeps nothing of the kind.
     pub candidates: Option<Rc<dyn Candidates>>,
 }
 
 /// Which units in scope a baseline was compiled after, as whoever offers it can say.
 ///
-/// What a baseline read of a unit it was compiled after stands, and what it read of any other is asked again, by each stage of its own record (`compile_unit_over`). So the answer decides how much is asked and nothing of what is concluded: an offer that names fewer units than it could asks more.
+/// What a baseline read of a unit it was compiled after stands, and what it read of any other is asked again, by each stage of its own record (`compile_unit`). So the answer decides how much is asked and nothing of what is concluded: an offer that names fewer units than it could asks more.
 pub enum After {
     /// Every unit in scope: the baseline is an image of the unit as it stands among them.
     Scope,
@@ -1942,42 +2068,31 @@ where
                 on: walked.on,
             });
         };
-        let compiled = match &baseline {
-            Some(Earlier {
-                unit: baseline,
-                after,
-                candidates,
-            }) => compile_unit_over(
-                judging,
-                Predecessors::over(&predecessors),
-                syntax,
-                source,
-                Over {
-                    baseline,
-                    moved: &predecessors
-                        .iter()
-                        .map(|unit| after.moved(unit))
-                        .collect::<Vec<_>>(),
-                    candidates: candidates.as_deref(),
-                },
-                &told,
-                Telling {
-                    walked: Some(&mut walked),
-                    refused: Some(&mut refused),
-                },
-            ),
-            None => compile_unit(
-                judging,
-                Predecessors::over(&predecessors),
-                syntax,
-                source,
-                &told,
-                Telling {
-                    walked: Some(&mut walked),
-                    refused: Some(&mut refused),
-                },
-            ),
-        };
+        let moved = baseline.as_ref().map(|earlier| {
+            predecessors
+                .iter()
+                .map(|unit| earlier.after.moved(unit))
+                .collect::<Vec<_>>()
+        });
+        let compiled = compile_unit(
+            judging,
+            Predecessors::over(&predecessors),
+            syntax,
+            source,
+            baseline
+                .as_ref()
+                .zip(moved.as_deref())
+                .map(|(earlier, moved)| Over {
+                    baseline: &earlier.unit,
+                    moved,
+                    candidates: earlier.candidates.as_deref(),
+                }),
+            &told,
+            Telling {
+                walked: Some(&mut walked),
+                refused: Some(&mut refused),
+            },
+        );
         let unit = match compiled {
             Ok(unit) => {
                 if let (Some(tell), Some(text)) = (told_elaborated, unit.text()) {
@@ -2084,23 +2199,22 @@ pub fn lower_subject<T>(
     let baseline = baseline.filter(|earlier| earlier.unit.text().is_some());
     Ok(match (hit.as_ref().and_then(Unit::text), baseline) {
         (Some(lowered), _) => then(lowered, None),
-        (None, Some(earlier)) => then(
-            &into_core_unit_over(
+        (None, baseline) => then(
+            &into_core_unit(
                 source,
                 &text,
                 syntax,
-                earlier
-                    .unit
-                    .text()
-                    .expect("a baseline holding no lowering is not offered"),
-                settled(&earlier),
+                baseline.as_ref().map(|earlier| {
+                    (
+                        earlier
+                            .unit
+                            .text()
+                            .expect("a baseline holding no lowering is not offered"),
+                        settled(earlier),
+                    )
+                }),
             )
             .map_err(|error| CompileError::Failure(vec![error.report()]))?,
-            None,
-        ),
-        (None, None) => then(
-            &into_core_unit(source, &text, syntax)
-                .map_err(|error| CompileError::Failure(vec![error.report()]))?,
             None,
         ),
     })

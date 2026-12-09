@@ -27,9 +27,14 @@ fn edited(root: &Path, text: &str, baseline: &PreparedText) -> (PreparedText, Pr
     fs::write(root.join("a.crs"), text).unwrap();
     let source = library(root);
     baseline.paths();
-    let over =
-        into_core_unit_over(&UnitSource::mounted(&source), &[], syntax(), baseline, true).unwrap();
-    let whole = into_core_unit(&UnitSource::mounted(&source), &[], syntax()).unwrap();
+    let over = into_core_unit(
+        &UnitSource::mounted(&source),
+        &[],
+        syntax(),
+        Some((baseline, true)),
+    )
+    .unwrap();
+    let whole = into_core_unit(&UnitSource::mounted(&source), &[], syntax(), None).unwrap();
 
     (over, whole)
 }
@@ -50,7 +55,8 @@ fn a_declaration_lowered_again_stands_where_it_stood() {
         "again",
         "pub let x: Type = Type;\n\npub let y: Type = Type;\n\npub let z: Type = Type;\n",
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (first, whole) = edited(
         &root,
@@ -80,7 +86,8 @@ fn a_declaration_moved_ahead_of_another_is_kept_where_it_is_written() {
         "moved",
         "pub let x: Type = Type;\n\npub let y: Type = Type;\n\npub let z: Type = Type;\n",
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = edited(
         &root,
@@ -102,7 +109,8 @@ fn declarations_added_and_taken_away_leave_the_unit_a_whole_lowering_gives() {
         "added",
         "pub let x: Type = Type;\n\npub let y: Type = Type;\n\npub let z: Type = Type;\n",
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = edited(
         &root,
@@ -143,9 +151,14 @@ fn rewritten(
     fs::write(root.join(path), text).unwrap();
     let source = library(root);
     baseline.paths();
-    let over =
-        into_core_unit_over(&UnitSource::mounted(&source), &[], syntax(), baseline, true).unwrap();
-    let whole = into_core_unit(&UnitSource::mounted(&source), &[], syntax()).unwrap();
+    let over = into_core_unit(
+        &UnitSource::mounted(&source),
+        &[],
+        syntax(),
+        Some((baseline, true)),
+    )
+    .unwrap();
+    let whole = into_core_unit(&UnitSource::mounted(&source), &[], syntax(), None).unwrap();
 
     (over, whole)
 }
@@ -189,7 +202,8 @@ fn a_binding_added_reaches_the_modules_that_re_export_it() {
             ("b.crs", "pub use /lib/a/*\n"),
         ],
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = rewritten(
         &root,
@@ -212,7 +226,8 @@ fn a_module_taken_away_leaves_the_tables() {
             ("b.crs", "pub mod inner {\n    pub let w: Type = Type;\n}\n"),
         ],
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = rewritten(&root, "lib.crs", "pub mod a\n", &baseline);
 
@@ -232,7 +247,8 @@ fn a_family_taken_away_takes_its_namespace() {
             ),
         ],
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = rewritten(&root, "a.crs", "pub let x: Type = Type;\n", &baseline);
 
@@ -266,7 +282,7 @@ fn a_namespace_that_stops_or_starts_being_a_concepts_is_read_again_by_its_reader
             ],
         );
         let baseline =
-            into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+            into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
         let (over, whole) = rewritten(&root, "m.crs", then, &baseline);
 
@@ -278,7 +294,7 @@ fn a_namespace_that_stops_or_starts_being_a_concepts_is_read_again_by_its_reader
 fn dependency(name: &str) -> (Temporary, PreparedText) {
     let root = files(name, &[("lib.crs", "pub let x : Type = Type;\n")]);
     let source = RootSource::mounted("dep", RootKind::Ordinary, root.join("lib.crs"), &*root);
-    let unit = into_core_unit(&UnitSource::mounted(&source), &[], syntax()).unwrap();
+    let unit = into_core_unit(&UnitSource::mounted(&source), &[], syntax(), None).unwrap();
 
     (root, unit)
 }
@@ -299,14 +315,15 @@ fn a_baseline_lowered_under_another_reach_is_asked_whole() {
         &UnitSource::mounted(&source).seeing(vec![Qualifier::from(["dep"])]),
         &[&dep],
         syntax(),
+        None,
     )
     .unwrap();
 
     for predecessors in [&[&dep][..], &[]] {
         baseline.paths();
         let unit = UnitSource::mounted(&source).seeing(Vec::new());
-        let over = into_core_unit_over(&unit, predecessors, syntax(), &baseline, true).unwrap();
-        let whole = into_core_unit(&unit, predecessors, syntax()).unwrap();
+        let over = into_core_unit(&unit, predecessors, syntax(), Some((&baseline, true))).unwrap();
+        let whole = into_core_unit(&unit, predecessors, syntax(), None).unwrap();
 
         same_unit(&over, &whole);
     }
@@ -323,7 +340,8 @@ fn a_binding_made_private_is_seen_by_its_module_alone() {
             ("b.crs", "pub use /lib/a/{y}\n"),
         ],
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = rewritten(
         &root,
@@ -339,10 +357,15 @@ fn a_binding_made_private_is_seen_by_its_module_alone() {
 fn refusals(root: &Path, path: &str, text: &str, baseline: &PreparedText) -> (String, String) {
     fs::write(root.join(path), text).unwrap();
     let source = library(root);
-    let over = into_core_unit_over(&UnitSource::mounted(&source), &[], syntax(), baseline, true)
-        .err()
-        .expect("the edit is refused over the baseline");
-    let whole = into_core_unit(&UnitSource::mounted(&source), &[], syntax())
+    let over = into_core_unit(
+        &UnitSource::mounted(&source),
+        &[],
+        syntax(),
+        Some((baseline, true)),
+    )
+    .err()
+    .expect("the edit is refused over the baseline");
+    let whole = into_core_unit(&UnitSource::mounted(&source), &[], syntax(), None)
         .err()
         .expect("the edit is refused whole");
 
@@ -356,7 +379,8 @@ fn a_declaration_lowered_now_exposing_a_private_name_is_refused() {
         "exposing",
         "let hidden: Type = Type;\n\npub let shown: Type = Type;\n",
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = refusals(
         &root,
@@ -375,7 +399,8 @@ fn a_name_made_private_refuses_what_exposes_it() {
         "hidden",
         "pub let hidden: Type = Type;\n\npub let shown(x: hidden) -> Type => Type;\n",
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = refusals(
         &root,
@@ -413,7 +438,8 @@ fn a_witness_no_edit_reaches_keeps_its_name() {
         "witness-kept",
         &witnessed("satisfy Show(Foo) { show = Foo { } }\n\npub let x: Type = Type;\n"),
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = edited(
         &root,
@@ -433,7 +459,8 @@ fn a_witness_whose_key_read_moved_is_named_again() {
         "witness-rekeyed",
         &witnessed("pub let Shown: Type = Foo;\n\nsatisfy Show(Shown) { show = Foo { } }\n"),
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = edited(
         &root,
@@ -452,7 +479,8 @@ fn a_witness_written_ahead_of_one_alike_takes_its_place() {
         "witness-alike",
         &witnessed("satisfy Show(Foo) { show = Foo { } }\n"),
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = edited(
         &root,
@@ -505,7 +533,7 @@ fn zeros_of(unit: &PreparedText) -> Vec<String> {
 fn same_zeros(name: &str, first: &str, edits: &[&str]) {
     let root = written(name, first);
     let mut baseline =
-        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
     for edit in edits {
         let (over, whole) = edited(&root, edit, &baseline);
         assert_eq!(zeros_of(&over), zeros_of(&whole), "after writing {edit:?}");
@@ -588,14 +616,18 @@ fn outcomes(root: &Path, path: &str, text: &str, baseline: &PreparedText) -> (St
     };
 
     (
-        outcome(into_core_unit_over(
+        outcome(into_core_unit(
             &UnitSource::mounted(&source),
             &[],
             syntax(),
-            baseline,
-            true,
+            Some((baseline, true)),
         )),
-        outcome(into_core_unit(&UnitSource::mounted(&source), &[], syntax())),
+        outcome(into_core_unit(
+            &UnitSource::mounted(&source),
+            &[],
+            syntax(),
+            None,
+        )),
     )
 }
 
@@ -606,7 +638,8 @@ fn an_alias_lowered_again_is_audited_with_the_whole_unit() {
         "alias",
         "struct Hidden: Type { }\n\npub struct Shown: pub Type { }\n\npub let Alias: Type = Shown;\n\npub let used(x: Alias) -> Type => Type;\n",
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     for text in [
         "struct Hidden: Type { }\n\npub struct Shown: pub Type { }\n\npub let Alias: Type = Hidden;\n\npub let used(x: Alias) -> Type => Type;\n",
@@ -642,7 +675,8 @@ fn a_witness_of_a_standing_file_whose_key_read_moved_is_named_again() {
             ),
         ],
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = rewritten(&root, "a.crs", &declared("Bar"), &baseline);
 
@@ -662,7 +696,8 @@ fn a_foreign_row_no_edit_reaches_stands_where_its_declaration_does() {
             ("c.crs", "foreign last_row(Nat) -> Nat;\n"),
         ],
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (over, whole) = rewritten(
         &root,
@@ -688,7 +723,8 @@ fn the_paths_a_report_spells_by_are_revised_where_audiences_moved() {
             ("b.crs", "pub let z: Type = Type;\n"),
         ],
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let (private, whole) = rewritten(
         &root,
@@ -718,9 +754,14 @@ fn lowered_over(
 ) -> (PreparedText, PreparedText) {
     fs::write(root.join(path), text).unwrap();
     let source = library(root);
-    let over =
-        into_core_unit_over(&UnitSource::mounted(&source), &[], syntax(), baseline, true).unwrap();
-    let whole = into_core_unit(&UnitSource::mounted(&source), &[], syntax()).unwrap();
+    let over = into_core_unit(
+        &UnitSource::mounted(&source),
+        &[],
+        syntax(),
+        Some((baseline, true)),
+    )
+    .unwrap();
+    let whole = into_core_unit(&UnitSource::mounted(&source), &[], syntax(), None).unwrap();
 
     (over, whole)
 }
@@ -736,7 +777,8 @@ fn paths_no_report_asked_for_are_made_once_and_revised_after() {
             ("b.crs", "pub let z: Type = Type;\n"),
         ],
     );
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
     let made = |unit: &PreparedText| {
         unit.paths
             .get()

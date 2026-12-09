@@ -81,6 +81,7 @@ pub fn lower_declaring(declared: &[&str], src: &str) -> Result<(), String> {
         ),
         std::slice::from_ref(&&prepared),
         &SYNTAX,
+        None,
     )
     .map_err(|error| error.to_string())?;
 

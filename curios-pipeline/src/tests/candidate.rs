@@ -16,16 +16,16 @@ fn recompile_from(source: &str, baseline: &Unit, cabinet: &Filings) -> Unit {
     let modules = mounted("lib", source);
 
     with_prelude(|prelude| {
-        compile_unit_over(
+        compile_unit(
             &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &UnitSource::mounted(&modules),
-            Over {
+            Some(Over {
                 baseline,
                 moved: &vec![false; prelude.len()],
                 candidates: Some(cabinet),
-            },
+            }),
             &|_| {},
             Telling::default(),
         )

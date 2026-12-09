@@ -2060,28 +2060,18 @@ impl<'a> UnitSource<'a> {
 /// `predecessors` are in dependency order. Reads span them and the unit's own; writes only ever touch the unit's own, which is what makes a layer sufficient rather than a copy.
 ///
 /// An entry source's final term is lowered too — a refusal in it is this lowering's — and handed back only by the entry's own spelling, [`into_core_with_prelude`]: a unit is a [`curios_core::Definitions`] alone.
+///
+/// **Over a `baseline`**, the unit an earlier text of the same sources lowered to, a declaration the baseline lowered from the text it is written in now, every name it resolved resolving as it did, is the baseline's and is not lowered again; the unit is the one lowering the whole of it gives. The flag beside it says that `predecessors` are the units the baseline was lowered against: what an edit moved is then found from the edit, and a declaration no edit can have reached is kept unasked. Where it is false, or where the mounts `source` may write are not the ones the baseline's could, every declaration is asked. Over none, every declaration is lowered.
 pub fn into_core_unit(
     source: &UnitSource<'_>,
     predecessors: &[&PreparedText],
     syntax: &SyntaxRegistry,
+    baseline: Option<(&PreparedText, bool)>,
 ) -> Result<PreparedText, Error> {
-    lower_unit(source, predecessors, syntax, None).map(|(unit, _)| unit)
+    lower_unit(source, predecessors, syntax, baseline).map(|(unit, _)| unit)
 }
 
-/// [`into_core_unit`] over `baseline`, the unit an earlier text of the same sources lowered to: a declaration the baseline lowered from the text it is written in now, every name it resolved resolving as it did, is the baseline's and is not lowered again. The unit is the one lowering the whole of it gives.
-///
-/// `settled` says that `predecessors` are the units `baseline` was lowered against: what an edit moved is then found from the edit, and a declaration no edit can have reached is kept unasked. Where it is false, or where the mounts `source` may write are not the ones the baseline's could, every declaration is asked.
-pub fn into_core_unit_over(
-    source: &UnitSource<'_>,
-    predecessors: &[&PreparedText],
-    syntax: &SyntaxRegistry,
-    baseline: &PreparedText,
-    settled: bool,
-) -> Result<PreparedText, Error> {
-    lower_unit(source, predecessors, syntax, Some((baseline, settled))).map(|(unit, _)| unit)
-}
-
-/// Lower the entry program `source` is, against the units already lowered and over `baseline` where there is one, with whether `predecessors` are the units it was lowered against: its declarations as the unit they are ([`into_core_unit`], [`into_core_unit_over`]), and the term it closes with beside them.
+/// Lower the entry program `source` is, against the units already lowered and over `baseline` where there is one, with whether `predecessors` are the units it was lowered against: its declarations as the unit they are ([`into_core_unit`]), and the term it closes with beside them.
 ///
 /// The term is lowered on every compile: it is no declaration, and nothing of a unit holds it.
 pub fn into_core_entry(
@@ -2120,7 +2110,7 @@ struct Shared {
     closed: RefCell<HashSet<Qualifier>>,
 }
 
-/// The span every lowering of a unit opens, [`into_core_unit`]'s and [`into_core_unit_over`]'s alike.
+/// The span every lowering of a unit opens, [`into_core_unit`]'s and [`into_core_entry`]'s alike.
 pub const INTO_CORE_UNIT: &str = "into_core_unit";
 
 /// [`into_core_unit`], with the final term an entry source closes with, lowered beside the unit.
@@ -3156,7 +3146,7 @@ pub fn prepare_prelude(
     predecessors: &[&PreparedText],
     syntax: &SyntaxRegistry,
 ) -> Result<PreparedText, Error> {
-    into_core_unit(&UnitSource::mounted(input), predecessors, syntax)
+    into_core_unit(&UnitSource::mounted(input), predecessors, syntax, None)
 }
 
 /// The entry program lowered: its module and the term it closes with, what its lowering minted, which elaboration's counters start above, its `foreign` rows, and its lints. A name that resolved to nothing is among what its declaration minted (`curios_surface::Mints::unbound`).

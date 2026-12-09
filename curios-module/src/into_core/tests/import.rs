@@ -375,6 +375,7 @@ fn imports_record_each_binding_under_the_spelling_it_resolves_by() {
         ),
         &[],
         syntax(),
+        None,
     )
     .unwrap();
     let imports = unit.imports();

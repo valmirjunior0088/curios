@@ -41,6 +41,7 @@ pub fn lints(src: &str) -> Vec<String> {
         &UnitSource::entry(&entrypoint, &fixture_loader()),
         &[],
         syntax(),
+        None,
     )
     .unwrap();
     // A declaration's names share what it minted, so each entry is read once.
@@ -245,6 +246,7 @@ pub fn run_err(src: &str) -> String {
         &super::UnitSource::entry(&entrypoint, &loader),
         &[],
         syntax(),
+        None,
     ) {
         Err(error) => error.to_string(),
         Ok(unit) => unresolved(unit.minted()).expect_err("the source lowers, every name resolved"),

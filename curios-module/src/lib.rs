@@ -38,7 +38,7 @@ pub use into_core::{
     LoweredDeclaration, LoweredEntry, LoweredItem, Mention, ModuleInfo, Nominal, PreparedText,
     PublicInterface, Reachability, Reached, Revision, Scan, TEXTS, TEXTS_ANCHORS, TEXTS_BODIES,
     TEXTS_DECLARATIONS, TEXTS_LABELS, TEXTS_RESTORED, Text, UnitSource, document_unit, heading,
-    into_core_entry, into_core_unit, into_core_unit_over, into_core_with_prelude, prepare_prelude,
+    into_core_entry, into_core_unit, into_core_with_prelude, prepare_prelude,
 };
 
 mod registry;

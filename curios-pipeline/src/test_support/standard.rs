@@ -57,6 +57,7 @@ pub fn compiled_whole(
         predecessors,
         &SYNTAX,
         source,
+        None,
         &|_| {},
         Telling::default(),
     )
@@ -70,16 +71,16 @@ pub fn recompiled_over(
     baseline: &Unit,
     candidates: Option<&dyn Candidates>,
 ) -> Result<Unit, CompileError> {
-    compile_unit_over(
+    compile_unit(
         judging,
         predecessors,
         &SYNTAX,
         source,
-        Over {
+        Some(Over {
             baseline,
             moved: &[false],
             candidates,
-        },
+        }),
         &|_| {},
         Telling::default(),
     )
@@ -91,7 +92,8 @@ pub fn elaborated_above(
     predecessors: Predecessors<'_>,
     floor: u64,
 ) -> Definitions {
-    let lowered = into_core_unit(source, &predecessors.text(), &SYNTAX).expect("the unit lowers");
+    let lowered =
+        into_core_unit(source, &predecessors.text(), &SYNTAX, None).expect("the unit lowers");
     let mut raised = Minted::default();
     for (name, mints) in lowered.minted().each() {
         let mints = Mints {

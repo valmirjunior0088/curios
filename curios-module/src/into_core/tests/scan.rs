@@ -57,7 +57,8 @@ fn a_file_read_as_the_text_a_baseline_read_is_not_parsed() {
         ],
     );
     let module = Qualifier::from(["lib", "a"]);
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     let source = library(&root);
     let loaded = Loaded::of(
@@ -92,7 +93,8 @@ fn a_file_whose_text_changed_is_parsed() {
         ],
     );
     let module = Qualifier::from(["lib", "a"]);
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     fs::write(
         root.join("a.crs"),
@@ -160,18 +162,18 @@ fn a_standing_file_is_parsed_where_a_declaration_of_it_is_lowered_again() {
         ("d.crs", "pub let x: Type = Type;\n"),
     ];
     let root = written("lowered-again", &files);
-    let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let baseline =
+        into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     fs::write(root.join("b.crs"), "pub use /lib/d/{x}\n").unwrap();
-    let over = crate::into_core::into_core_unit_over(
+    let over = crate::into_core::into_core_unit(
         &UnitSource::mounted(&library(&root)),
         &[],
         syntax(),
-        &baseline,
-        true,
+        Some((&baseline, true)),
     )
     .unwrap();
-    let whole = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
+    let whole = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax(), None).unwrap();
 
     assert_eq!(over.core(), whole.core());
     assert_eq!(

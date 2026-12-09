@@ -37,7 +37,7 @@ fn library(name: &str) -> (Temporary, PreparedText) {
         fs::write(root.join(path), text).unwrap();
     }
     let source = RootSource::mounted("lib", RootKind::Ordinary, root.join("lib.crs"), &*root);
-    let unit = into_core_unit(&UnitSource::mounted(&source), &[], syntax()).unwrap();
+    let unit = into_core_unit(&UnitSource::mounted(&source), &[], syntax(), None).unwrap();
 
     (root, unit)
 }

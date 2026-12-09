@@ -4,10 +4,11 @@ use {
     super::*,
     crate::{test_support::*, tests::test_support::*, *},
     curios_abi::{TEST_REPORT, WireReturn, WireType},
+    curios_cert::certify_definitions,
     curios_common::{Qualifier, RootKind, test_support::*},
     curios_core::{Definition, Global, Item, Places, Term},
     curios_elab::{Error, Established, Reading, test_support::*},
-    curios_module::{Overlay, RootSource, SYNTAX, UnitSource, into_core_unit, into_core_unit_over},
+    curios_module::{Overlay, RootSource, SYNTAX, UnitSource, into_core_unit},
     curios_prelude::{root_prefixes, with_prelude},
     curios_prelude_build::{std_directory, std_source},
     curios_surface::{
@@ -48,7 +49,7 @@ fn every_declaration_of_the_library_is_held_to_its_record_and_its_answers() {
         let source = std_source();
         let unit = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
         let lowered =
-            into_core_unit(&unit, &predecessors.text(), &SYNTAX).expect("the library lowers");
+            into_core_unit(&unit, &predecessors.text(), &SYNTAX, None).expect("the library lowers");
 
         let departures = lowered.census(&predecessors.text(), &SYNTAX);
 
@@ -585,12 +586,14 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
 
             let source = std_source().with_overlay(Overlay::of(overlay));
             let unit = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
-            let lowered = into_core_unit_over(
+            let lowered = into_core_unit(
                 &unit,
                 &predecessors.text(),
                 &SYNTAX,
-                std.text().expect("a program's unit holds its lowering"),
-                true,
+                Some((
+                    std.text().expect("a program's unit holds its lowering"),
+                    true,
+                )),
             )
             .unwrap_or_else(|error| {
                 panic!(
@@ -670,17 +673,21 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
             .and_then(|over| over.places.clone())
             .unwrap_or_else(|| Places::of(finished));
         let globals = crate::globals_after(predecessors, &[false]);
-        let (judged, _) = recheck_over(
+        let judging = Judging::default();
+        let (judged, _) = certify_definitions(
             finished,
-            &places,
-            &Judging::default(),
+            judging.budget,
+            judging.hearing(&SYNTAX),
             &globals,
-            Over {
-                baseline: std,
-                moved: &[false],
-                candidates: None,
-            },
-            &SYNTAX,
+            Some(
+                Over {
+                    baseline: std,
+                    moved: &[false],
+                    candidates: None,
+                }
+                .certified(&places),
+            ),
+            SYNTAX,
         );
 
         let names = |names: &BTreeSet<Global>| {

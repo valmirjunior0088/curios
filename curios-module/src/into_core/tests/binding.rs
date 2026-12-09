@@ -279,6 +279,7 @@ fn a_built_unit_holds_no_test_and_a_tested_one_holds_each() {
             &crate::into_core::UnitSource::entry(&entrypoint, loader),
             &[],
             syntax(),
+            None,
         )
         .unwrap()
         .core()

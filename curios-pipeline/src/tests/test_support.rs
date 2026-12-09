@@ -389,6 +389,7 @@ pub fn unit_over(prefix: &str, source: &str, scope: &[&Unit]) -> Unit {
         Predecessors::over(scope),
         &SYNTAX,
         &UnitSource::mounted(&modules),
+        None,
         &|_| {},
         Telling::default(),
     )
@@ -433,16 +434,16 @@ pub fn recompile_after(
             .chain(moved.iter().copied())
             .collect::<Vec<_>>();
 
-        compile_unit_over(
+        compile_unit(
             &Judging::default(),
             Predecessors::over(&scope),
             &SYNTAX,
             &UnitSource::mounted(&modules),
-            Over {
+            Some(Over {
                 baseline,
                 moved: &moved,
                 candidates: None,
-            },
+            }),
             &|_| {},
             Telling::default(),
         )
@@ -495,16 +496,16 @@ pub fn compile_each(sources: &[&RootSource]) -> Result<Vec<Unit>, String> {
 /// [`recompile_over`] over modules already supplied; the recompiling half of [`compile_modules`]'s differential.
 pub fn recompile_modules(modules: &RootSource, baseline: &Unit) -> Result<Unit, String> {
     with_prelude(|prelude| {
-        compile_unit_over(
+        compile_unit(
             &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &UnitSource::mounted(modules),
-            Over {
+            Some(Over {
                 baseline,
                 moved: &vec![false; prelude.len()],
                 candidates: None,
-            },
+            }),
             &|_| {},
             Telling::default(),
         )

@@ -7,9 +7,7 @@ use {
     curios_core::{Certification, Consumption, DefinitionKind, Definitions, Global, Item, Sharing},
     curios_elab::{Context, DEFAULT_BUDGET, Established, Traces, elaborate_and_zonk_unit},
     curios_erase::ErasedUnit,
-    curios_module::{
-        Overlay, PreparedText, SYNTAX, UnitSource, into_core_unit, into_core_unit_over,
-    },
+    curios_module::{Overlay, PreparedText, SYNTAX, UnitSource, into_core_unit},
     curios_pipeline::{Judging, test_support::*},
     curios_prelude::with_prelude,
     curios_prelude_build::{std_directory, std_source},
@@ -41,12 +39,14 @@ pub fn std_recompile_census() {
             let unit = UnitSource::mounted(&source);
 
             let lowering = phase(&[], || {
-                into_core_unit_over(
+                into_core_unit(
                     &unit,
                     &predecessors.text(),
                     &SYNTAX,
-                    std.text().expect("a program's unit holds its lowering"),
-                    true,
+                    Some((
+                        std.text().expect("a program's unit holds its lowering"),
+                        true,
+                    )),
                 )
                 .expect("the edited library lowers")
             });
@@ -497,7 +497,7 @@ fn replays(next: &AtomicUsize) -> Share {
         let source = std_source();
         let unit = UnitSource::mounted(&source);
         let lowered =
-            into_core_unit(&unit, &predecessors.text(), &SYNTAX).expect("the library lowers");
+            into_core_unit(&unit, &predecessors.text(), &SYNTAX, None).expect("the library lowers");
         let (whole, lowered_core) = (std.core(), lowered.core());
 
         let position = lowered_core
@@ -635,7 +635,7 @@ pub fn std_memo_census() {
         let source = std_source();
         let unit = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
         let lowered =
-            into_core_unit(&unit, &predecessors.text(), &SYNTAX).expect("the library lowers");
+            into_core_unit(&unit, &predecessors.text(), &SYNTAX, None).expect("the library lowers");
         let placed = predecessors.placed();
         let fixed = predecessors.fixed();
         let established = Established::placed(&placed).fixed(&fixed);

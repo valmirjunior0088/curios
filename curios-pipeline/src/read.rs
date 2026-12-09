@@ -5,7 +5,7 @@
 use {
     crate::{
         CompileError, DumpScope, Earlier, Judging, Over, Placing, Progress, Stage,
-        certifier_refusal, erasure_reported, globals_after, judged, recheck_over,
+        certifier_refusal, erasure_reported, globals_after, judged,
     },
     curios_abi::ForeignStore,
     curios_cert::{Rechecked, Refusal, certify_definitions},
@@ -249,7 +249,7 @@ impl Unmade {
     }
 }
 
-/// Compile a unit read from Curios/Core, `read` being what the reader made of its text: what stands where a program's unit holds its lowering and its elaboration, judged and erased as any unit is from there, over `predecessors`, and claiming `mounts`. Over `baseline`, the unit the cabinet offers for the text's earlier spelling, the certifier is handed its module and record whole and adopts each verdict that still stands, the units in scope it was not compiled after being moved, as a recompile over a baseline is judged (`recheck_over`).
+/// Compile a unit read from Curios/Core, `read` being what the reader made of its text: what stands where a program's unit holds its lowering and its elaboration, judged and erased as any unit is from there, over `predecessors`, and claiming `mounts`. Over `baseline`, the unit the cabinet offers for the text's earlier spelling, the certifier is handed its module and record whole and adopts each verdict that still stands, the units in scope it was not compiled after being moved, as a recompile over a baseline is judged (`Over::certified`).
 pub fn compile_read(
     judging: &Judging,
     predecessors: Predecessors<'_>,
@@ -266,28 +266,21 @@ pub fn compile_read(
         .collect::<Vec<_>>();
     let globals = globals_after(predecessors, &moved);
     let places = Places::of(core);
-    let (rechecked, mut certifier) = match baseline {
-        Some(earlier) => recheck_over(
-            core,
-            &places,
-            judging,
-            &globals,
+    let (rechecked, mut certifier) = certify_definitions(
+        core,
+        judging.budget,
+        judging.hearing(syntax),
+        &globals,
+        baseline.map(|earlier| {
             Over {
                 baseline: &earlier.unit,
                 moved: &moved,
                 candidates: earlier.candidates.as_deref(),
-            },
-            syntax,
-        ),
-        None => certify_definitions(
-            core,
-            judging.budget,
-            judging.hearing(syntax),
-            &globals,
-            None,
-            *syntax,
-        ),
-    };
+            }
+            .certified(&places)
+        }),
+        *syntax,
+    );
     // The unit is the module the certifier stated, so every mark it carries is the walk's own.
     let core = match rechecked {
         Rechecked::Accepted(accepted) => *accepted,

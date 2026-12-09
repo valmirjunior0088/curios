@@ -130,16 +130,16 @@ fn a_walk_over_a_baseline_counts_what_the_edit_reached() {
     let modules = mounted("lib", &READ_AHEAD.replace("\"hush\"", "\"hushed\""));
     let mut walked = Vec::new();
     with_prelude(|prelude| {
-        compile_unit_over(
+        compile_unit(
             &Judging::default(),
             Predecessors::over(prelude),
             &SYNTAX,
             &UnitSource::mounted(&modules),
-            Over {
+            Some(Over {
                 baseline: &baseline,
                 moved: &vec![false; prelude.len()],
                 candidates: None,
-            },
+            }),
             &|_| {},
             Telling {
                 walked: Some(&mut |walk: Walked<'_>| walked.push(told(walk))),

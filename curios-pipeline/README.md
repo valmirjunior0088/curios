@@ -22,7 +22,7 @@ The Curios compile driver: `compile_entrypoint`, `compile_units`, `Stage`, and t
 
 ### A baseline crosses the cache seam as a unit, and the cache decides
 
-**Decision.** `Cache::baseline` hands the fold a unit compiled from an earlier text of the same sources, or nothing; the fold compiles over it with `compile_unit_over` and hands the result to `put` as any unit. Whether a cabinet offers a baseline and files what was compiled over one is the cache implementation's decision: the cabinet's own cache offers the nearest earlier unit and files everything, and the `wonder` engine's offers the same and files only what it compiled from the text on disk ([`curios-wonder`'s README](../curios-wonder/README.md#a-question-files-the-units-it-compiled-from-disk)).
+**Decision.** `Cache::baseline` hands the fold a unit compiled from an earlier text of the same sources, or nothing; the fold compiles over it with `compile_unit` and hands the result to `put` as any unit. Whether a cabinet offers a baseline and files what was compiled over one is the cache implementation's decision: the cabinet's own cache offers the nearest earlier unit and files everything, and the `wonder` engine's offers the same and files only what it compiled from the text on disk ([`curios-wonder`'s README](../curios-wonder/README.md#a-question-files-the-units-it-compiled-from-disk)).
 
 **Rationale.** A baseline crosses the seam as the one thing the fold understands, a `Unit`, never a path or a record, and which commands take one is written in one place: a build takes one because the cabinet's cache answers, and nothing of the fold says so.
 
