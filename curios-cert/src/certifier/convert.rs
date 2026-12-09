@@ -341,7 +341,7 @@ fn forced(
     let forced_this = certifier.reduce_forced(this.clone())?;
     let forced_that = certifier.reduce_forced(that.clone())?;
 
-    // A struct not yet judged, met inside its own declaration, has no eta by its type, the formation rules not having read it: a literal opens one, against a neutral (`struct_eta`) and field by field against another, and two neutrals have none to open. What eta would decide between them is read off the type instead, and they are left to their heads where it has more than one inhabitant.
+    // A struct not yet judged, met inside its own declaration, has no eta by its type, the formation rules not having read it, and no literal of it stands in an item the certifier accepts, which refuses one as reading its own group. What eta would decide between two neutrals is read off the type instead, and they are left to their heads where it has more than one inhabitant.
     let literal = |term: &Term| matches!(&**term, Subterm::Struct(_));
     if let By::Type(at) = by
         && matches!(&**at, Subterm::StructType(StructType { name, .. }) if !certifier.judged(name))
@@ -744,8 +744,6 @@ fn eta_struct(
 /// Compare two weak-head normal forms by their heads, the goal compared by `by`, its type in weak-head normal form where it has one.
 ///
 /// A child with no type the head determines is compared by a lookup ([`by_lookup`]), and a head by its structure ([`by_structure`]). See the module documentation on a child with no type of its own.
-///
-/// The goal's type is read by one rule, a struct literal's eta at a struct not yet judged ([`struct_eta`]).
 fn structural(
     certifier: &mut ByValue,
     pairs: &mut Pairs,
@@ -913,7 +911,7 @@ fn structural(
             compare_fields_at(certifier, pairs, telescope, &left.payload, &right.payload)
         }
 
-        // A struct literal's fields compare at the declaration's field telescope, as the variant's payload does above — the typed half of what `struct_eta` reads the same telescope for.
+        // A struct literal's fields compare at the declaration's field telescope, as the variant's payload does above.
         (
             Subterm::Struct(Struct {
                 name: left_name,
@@ -944,20 +942,6 @@ fn structural(
                 .ok()
                 .and_then(|at| at.fields(certifier).ok());
             compare_fields_at(certifier, pairs, telescope, left_fields, right_fields)
-        }
-
-        // Eta by a struct literal at its own type, which the goal states and no judgment of the struct has read: a judged struct's goal is projected on both sides before its heads are compared (`directed`). See `struct_eta`. The other side may have a folded spelling to open, so a refusal falls through to the unfolding retry.
-        (Subterm::Struct(literal), _) if by.type_().is_some_and(|at| this.is_literal_of(at)) => {
-            match struct_eta(certifier, pairs, literal, that)? {
-                true => Ok(true),
-                false => unfolded_retry(certifier, pairs, by, this, that),
-            }
-        }
-        (_, Subterm::Struct(literal)) if by.type_().is_some_and(|at| that.is_literal_of(at)) => {
-            match struct_eta(certifier, pairs, literal, this)? {
-                true => Ok(true),
-                false => unfolded_retry(certifier, pairs, by, this, that),
-            }
         }
 
         (
@@ -1122,43 +1106,6 @@ fn induct_type_args(
     }
 
     Ok(true)
-}
-
-/// Eta by a struct literal, at a struct not yet judged, met inside its own declaration: a literal at its own type, which the goal states, against another inhabitant, projected field-wise and compared at the type the declaration gives each field. A `Prop`-sorted field converts by irrelevance without being compared at all, which the same telescope decides.
-///
-/// **What licenses the projection is the goal's type, not the shape of `other`.** Conversion is only ever asked whether two terms *of one type* are equal, and here the goal states the type, so `other` inhabits the struct the literal is a value of, and eta for a single-constructor record — every inhabitant `x` equals `S { x.0, …, x.(n-1) }` — is what decides the pair. No literal's eta is taken by its shape: where no type is stated nothing holds the two sides to one, and an all-`Prop` or empty struct's field walk compares nothing and answers `true` of whatever it meets.
-fn struct_eta(
-    certifier: &mut ByValue,
-    pairs: &mut Pairs,
-    literal: &Struct,
-    other: &Term,
-) -> Result<bool, Error> {
-    // Through the checked handle: a literal at the wrong parameter count would otherwise reach `fields_at`, which opens the arity and asserts. Declining is conversion's own answer for a shape it cannot decide, and it is the right one here too.
-    let Ok(at) = certifier.struct_at(&literal.name, &literal.universes, &literal.params) else {
-        return Ok(false);
-    };
-
-    let fields = at.fields(certifier)?;
-    let mut cursor = fields.cursor();
-    for (index, field) in literal.fields.iter().enumerate() {
-        let Some(Entry { domain: type_, .. }) = cursor.entry() else {
-            return Ok(false);
-        };
-        cursor.advance(field.clone());
-
-        if certifier.sort_of(&type_)?.is_prop() {
-            continue;
-        }
-
-        let projection = Term::proj_struct(other.clone(), literal.name, index);
-        // At the field's own declared type, which this walk is already holding: the declaration says what the field is, so comparing there is what lets eta fire on a *function*-typed field — a literal's lambda against the neutral's projection, which no head makes one. `/std/State`'s monad laws are the shape that needs it, `State/bind` building a literal whose one field is a lambda and the law's other side being a neutral `State`.
-        if !at_type(certifier, pairs, &type_, field, &projection)? {
-            return Ok(false);
-        }
-    }
-
-    // The walk is driven by the literal's fields, so a literal shorter than the declaration ends it early; whether the telescope was consumed is what says the walk covered the type. Anything left standing is a field the neutral was never asked about, and accepting there would equate a malformed literal with any neutral at all.
-    Ok(cursor.is_done())
 }
 
 /// The last chance before a structural refusal: grant each side the one definitional unfolding `force` withheld, and compare the results. A refusal when neither side has a folded recursive spelling to open.

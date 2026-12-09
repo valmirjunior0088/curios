@@ -297,13 +297,16 @@ fn eta_by_the_goals_type_is_fired_whatever_the_two_sides_shapes() {
     );
 }
 
-/// A literal's eta is taken at the literal's own type and at no other. At another former the two sides are not of one type, and a literal with no field — whose walk compares nothing — would convert with anything: a lambda, the unit literal and a field-less struct's literal against a variable at `Nat`, and that struct's literal at another struct, are refused. Each is taken at its own type, which is the goal's, or where the position gives none the one a lookup gives the other side. The elaborator's twin of this proposition shares the name.
+/// A literal's eta is taken at the literal's own type and at no other. At another former the two sides are not of one type, and a literal with no field — whose walk compares nothing — would convert with anything: a lambda, the unit literal and a field-less struct's literal against a variable at `Nat`, and that struct's literal at another struct, are refused. Each is taken at its own type, which is the goal's, or where the position gives none the one a lookup gives the other side; the two structs are judged, as every struct a literal of which stands in an accepted module is. The elaborator's twin of this proposition shares the name.
 ///
-/// Mutation-checked: with a struct literal's eta taken whatever the goal's type the third and the fourth of the refused are accepted, and with no literal compared at a looked-up type the last three held are refused.
+/// Mutation-checked: with no literal compared at a looked-up type the last three held are refused.
 #[test]
 fn eta_by_a_literal_is_refused_at_a_type_former_that_is_not_its_own() {
     let mut certifier = certifier();
     declared(&mut certifier, FIELD_LESS_AND_ONE_FIELD);
+    for name in ["U", "S"] {
+        certifier.file_polarities(&Global::Authored(Qualifier::from([name])), vec![]);
+    }
     let [
         function,
         expansion,
@@ -361,13 +364,14 @@ end
 /// `match c end` at an ambient goal `${goal}`: an elimination of an `E` with no arm, stuck on a variable.
 const STUCK: &str = "#{goal = ${goal}, cases = {family = /E}} match c end";
 
-/// A literal's eta is taken against a neutral, at the type a lookup gives it, and against no other head. A stuck elimination is one as a variable is: a lambda, a tuple literal and a struct literal each converge with the stuck elimination they expand, where the position gives no type and at the struct's own type — the lambda past a fold, since one that only forwards reduces to what it forwards — and each near miss beside them — a binder dropped, two components swapped, two fields swapped — is refused. A number and a lambda no lookup types, and a constructor's value is typed at its family, so none of them is one with a literal of another former, and the unit literal, with no field to compare, is equated with nothing. The elaborator's twin of this proposition shares the name.
+/// A literal's eta is taken against a neutral, at the type a lookup gives it, and against no other head. A stuck elimination is one as a variable is: a lambda, a tuple literal and a struct literal each converge with the stuck elimination they expand, where the position gives no type and at the struct's own type, `S` judged — the lambda past a fold, since one that only forwards reduces to what it forwards — and each near miss beside them — a binder dropped, two components swapped, two fields swapped — is refused. A number and a lambda no lookup types, and a constructor's value is typed at its family, so none of them is one with a literal of another former, and the unit literal, with no field to compare, is equated with nothing. The elaborator's twin of this proposition shares the name.
 ///
 /// Mutation-checked: with no literal compared at a looked-up type the first three held goals are refused, and with a tuple literal's eta taken by its shape the unit literal converges with a number.
 #[test]
 fn eta_by_a_literal_is_taken_against_a_neutral_alone() {
     let mut certifier = certifier();
     declared(&mut certifier, NEUTRALS);
+    certifier.file_polarities(&Global::Authored(Qualifier::from(["S"])), vec![]);
     let stuck = |goal: &str| fill!(STUCK, goal);
     let (function, pair, structure) = (
         stuck("(x: #NatType) -> #NatType"),
