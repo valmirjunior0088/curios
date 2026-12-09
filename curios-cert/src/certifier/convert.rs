@@ -40,6 +40,7 @@ use {
         ReduceError, Reducer, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType,
         Universes, Variant, instantiate_universes, keys_paired, paired,
     },
+    curios_tracing::profile,
 };
 
 impl ByValue<'_, '_> {
@@ -449,7 +450,7 @@ impl ByValue<'_, '_> {
 ///
 /// A field's type is judged under the fields before it, opened at binders, so one that computes from an earlier field counts only where it reduces whatever that field is. A type no sort judgment classifies, and an occurrence its declaration refuses, answer no.
 fn one_inhabitant(certifier: &mut ByValue, type_: &Term) -> Result<bool, Error> {
-    curios_tracing::profile!("convert::one_inhabitant");
+    profile!("convert::one_inhabitant");
     inhabited_once(certifier, type_, &mut Vec::new())
 }
 
@@ -722,7 +723,7 @@ fn eta_struct(
     this: &Term,
     that: &Term,
 ) -> Result<bool, Error> {
-    curios_tracing::profile!("convert::eta_struct");
+    profile!("convert::eta_struct");
     let mut cursor = fields.cursor();
 
     while let Some(Entry { domain: field, .. }) = cursor.entry() {
@@ -1170,7 +1171,7 @@ fn unfolded_retry(
     this: &Term,
     that: &Term,
 ) -> Result<bool, Error> {
-    curios_tracing::profile!("convert::unfolded_retry");
+    profile!("convert::unfolded_retry");
     if rec_instances(certifier, this.call_root(), that.call_root()) == Some(false) {
         return Ok(false);
     }
@@ -1781,7 +1782,7 @@ impl ByValue<'_, '_> {
         term: &Term,
         key: &Term,
     ) -> Result<bool, ReduceError> {
-        curios_tracing::profile!("certifier::asked_scrutinee");
+        profile!("certifier::asked_scrutinee");
         let height = self.refinement_height();
         self.plainly(|certifier| {
             certifier.settling(index, height, |certifier| held_one(certifier, term, key))
@@ -1791,7 +1792,7 @@ impl ByValue<'_, '_> {
 
 /// Which of `atoms` are one, as reduction asks of a stuck form beside an equation's scrutinee: each compared with the representative of every class opened before it, by plain reduction ([`ByValue::plainly`]).
 pub fn asked_classes(certifier: &mut ByValue, atoms: &[Term]) -> Result<Classes, ReduceError> {
-    curios_tracing::profile!("convert::asked_classes");
+    profile!("convert::asked_classes");
     certifier.plainly(|certifier| {
         Classes::of(atoms, |asked| {
             ClassFound::decided(asked, |this, that| held_one(certifier, this, that))
@@ -1801,7 +1802,7 @@ pub fn asked_classes(certifier: &mut ByValue, atoms: &[Term]) -> Result<Classes,
 
 /// The atoms a stuck fold still has to class, classed among what its operands' classifications kept, as [`asked_classes`] classes a stuck fold's atoms.
 pub fn asked_within(certifier: &mut ByValue, within: &mut Within) -> Result<(), ReduceError> {
-    curios_tracing::profile!("convert::asked_classes");
+    profile!("convert::asked_classes");
     certifier.plainly(|certifier| {
         within
             .class(|asked| ClassFound::decided(asked, |this, that| held_one(certifier, this, that)))

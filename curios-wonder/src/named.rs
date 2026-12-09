@@ -35,6 +35,7 @@ use {
         spelling_for,
     },
     curios_surface::{Lowered, ReaderPosition, Spellable, Spelling, carrier_former, spell},
+    curios_tracing::profile,
     curios_unit::Unit,
     curios_verdict::Verdicts,
     std::{
@@ -622,7 +623,7 @@ impl Reading {
         text: &PreparedText,
         entry: Option<&Entrypoint<Lowered>>,
     ) -> Placed {
-        curios_tracing::profile!(PLACED);
+        profile!(PLACED);
         let saying = Saying::over(scope, text);
         let mut declarations = BTreeMap::new();
         // Whether a lowered item declares each name met, and the unit in scope declaring it, each asked once.
@@ -737,7 +738,7 @@ impl Reading {
             .borrow_mut()
             .entry(ptr::from_ref(source))
             .or_insert_with(|| {
-                curios_tracing::profile!(LIES => match source.identity() {
+                profile!(LIES => match source.identity() {
                     Some(file) => file == self.file,
                     None => source
                         .name()

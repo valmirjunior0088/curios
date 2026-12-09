@@ -13,6 +13,7 @@ use {
         One, Probe, Scope, Sort, Subterm, Telescope, Term, WitnessOrigin, WitnessRole,
     },
     curios_surface::{Lowered, Method, Node, Transient},
+    curios_tracing::profile,
     std::collections::BTreeSet,
 };
 
@@ -391,7 +392,7 @@ pub fn elaborate_apply(
     term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
-    curios_tracing::profile!("apply::elaborate_apply");
+    profile!("apply::elaborate_apply");
     let Apply { head, arguments } = apply;
 
     // Insertion provenance: name the applied function in the uninferred-implicit report.

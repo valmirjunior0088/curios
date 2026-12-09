@@ -12,6 +12,7 @@ mod tests;
 use {
     super::{LevelModel, Settled},
     curios_core::{Level, UniverseConstraint},
+    curios_tracing::profile,
     std::collections::BTreeSet,
 };
 
@@ -23,7 +24,7 @@ pub fn entails<'a>(
     lower: &Level,
     upper: &Level,
 ) -> bool {
-    curios_tracing::profile!("entails");
+    profile!("entails");
     let assumed = assumed.into_iter();
     let mut model = LevelModel::of(upper);
 

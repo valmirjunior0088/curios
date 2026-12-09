@@ -11,6 +11,7 @@ use {
     curios_common::{Qualifier, Span},
     curios_core::Bound,
     curios_surface::Lowered,
+    curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet, HashSet},
 };
 
@@ -218,7 +219,7 @@ pub fn audit_public_exposures(
     placing: Placing<'_>,
     reexports: Option<&BTreeSet<(Qualifier, String)>>,
 ) -> Result<(), Error> {
-    curios_tracing::profile!("audit_public_exposures");
+    profile!("audit_public_exposures");
     let Placing {
         placed,
         named,

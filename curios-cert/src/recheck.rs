@@ -107,6 +107,7 @@ use {
         ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Totality, Variance,
         free_locals_of, open_positions_of, open_quality, rewrite_universe_levels, universe_metas,
     },
+    curios_tracing::profile,
     std::{
         cell::{OnceCell, RefCell},
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -743,7 +744,7 @@ fn struct_residue(declaration: &StructDecl) -> Option<Error> {
 ///
 /// **Refused whole.** A module that redeclares offers the rest of itself no environment to be judged in, so nothing of it is: the verdicts handed back are its redeclarations and nothing else, each naming its declaration, a group by its first member as everywhere.
 fn redeclarations(definitions: &Definitions, globals: &Globals) -> Vec<Refusal> {
-    curios_tracing::profile!("redeclarations");
+    profile!("redeclarations");
     let mut refused: BTreeSet<Global> = BTreeSet::new();
     let mut redeclared = Vec::new();
     let mut refuse = |name: &Global| {
@@ -810,7 +811,7 @@ fn verdicts_within<'s>(
     globals: &'s Globals<'s>,
     over: Option<Over<'s>>,
 ) -> Walk {
-    curios_tracing::profile!(RECHECK_DEFINITIONS);
+    profile!(RECHECK_DEFINITIONS);
     // Whether each part the baseline's walk read of a unit that moved is the part in scope now: asked once, a part being read by every declaration that names it.
     let abroad = RefCell::new(HashMap::<(Global, bool), bool>::new());
     let over = over.map(|over| (over, Changed::of(definitions, globals, over, &abroad)));
@@ -1193,7 +1194,7 @@ pub fn verdicts_visiting<'s>(
         }
 
         // One span per judged item, grouped as the elaborator's `declaration` span is, so an item's cost in the certifier is read beside its cost in the elaborator by the same key.
-        curios_tracing::profile!(CERTIFY_DECLARATION, group = %item.keyed());
+        profile!(CERTIFY_DECLARATION, group = %item.keyed());
 
         // What the item mentions outside itself, each declaration read for its verdict before the item is judged: one that mentions a name nothing answers for is refused here, and one the boundary refused above for residue or a universe nothing binds is judged no further. Either is recorded as unknown and never enters the environment.
         let own = item.declared_names();
@@ -1968,7 +1969,7 @@ fn stored(
         Some(stored) => stored.digest,
         None => ItemRun::identity(item).ok()?,
     };
-    curios_tracing::profile!("certify::candidates");
+    profile!("certify::candidates");
     let found = candidates
         .candidates(Facet::Judgment, &identity)
         .into_iter()

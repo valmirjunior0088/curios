@@ -25,6 +25,7 @@ use {
         UniverseRole, Universes,
     },
     curios_surface::{FaithfulUniverse, Lowered},
+    curios_tracing::{note, profile, sample},
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, VecDeque},
@@ -481,7 +482,7 @@ impl UniverseSolver {
     ///
     /// **A join puts nothing between two levels the declaration holds.** `held` are the levels that stand where conversion compares them, and a pair is kept only where the store then says of them, one against another and each against zero, what it said before ([`Self::held_relations`]). A weak equation is met at a position nothing reads, so it has no standing to decide a level something does. Two arms answering a `Result` at their own constructors' levels would otherwise make those two levels one through the declared `Result`'s, which no caller could then tell apart, and a small action sequenced into a region would hold the region's payload to the action's level, zero. The occurrence it leaves unjoined settles from its own bounds, at the join of the held levels below it.
     fn join_weak_equations(&mut self, held: &BTreeSet<UniverseMetaId>) {
-        curios_tracing::profile!("universe::join_weak_equations");
+        profile!("universe::join_weak_equations");
         let mut met = BTreeSet::new();
         let pairs = std::mem::take(&mut self.weak)
             .into_iter()
@@ -497,8 +498,8 @@ impl UniverseSolver {
         if pairs.is_empty() {
             return;
         }
-        curios_tracing::sample!("universe::weak_equations", pairs.len());
-        curios_tracing::sample!("universe::held_levels", held.len());
+        sample!("universe::weak_equations", pairs.len());
+        sample!("universe::held_levels", held.len());
 
         let before = self.held_relations(held);
         self.join_run(&pairs, held, before.as_deref());
@@ -513,7 +514,7 @@ impl UniverseSolver {
         held: &BTreeSet<UniverseMetaId>,
         before: Option<&[Vec<Option<u64>>]>,
     ) {
-        curios_tracing::sample!("universe::weak_run", pairs.len());
+        sample!("universe::weak_run", pairs.len());
         let mark = self.mark();
         let joined = pairs.iter().all(|(left, right)| {
             self.add_eq(
@@ -537,7 +538,7 @@ impl UniverseSolver {
             self.join_run(first, held, before);
             self.join_run(rest, held, before);
         } else {
-            curios_tracing::note!(
+            note!(
                 target: "curios_elab::universe",
                 left = %pairs[0].0.faithful(),
                 right = %pairs[0].1.faithful(),
@@ -566,7 +567,7 @@ impl UniverseSolver {
         if held.is_empty() {
             return Some(Vec::new());
         }
-        curios_tracing::profile!("universe::held_relations");
+        profile!("universe::held_relations");
         let levels = self.held_levels(held)?;
 
         levels
@@ -586,7 +587,7 @@ impl UniverseSolver {
         if held.is_empty() {
             return true;
         }
-        curios_tracing::profile!("universe::relations_stand");
+        profile!("universe::relations_stand");
         let Some(levels) = self.held_levels(held) else {
             return false;
         };
@@ -812,7 +813,7 @@ impl UniverseSolver {
     ///
     /// Solving is worklist-driven: a level is revisited only when one of the levels its bounds mention has just been solved. Rescanning every constraint for every level after every assignment would make this quadratic in the size of a declaration's universe closure.
     fn solve_flexible_in(&mut self, metas: &BTreeSet<UniverseMetaId>) -> Result<(), UniverseError> {
-        curios_tracing::profile!("universe::solve_flexible_in");
+        profile!("universe::solve_flexible_in");
         self.merge_forced_equalities(metas)?;
 
         let mut queue = metas.iter().copied().collect::<VecDeque<_>>();
@@ -951,7 +952,7 @@ impl UniverseSolver {
         &mut self,
         metas: &BTreeSet<UniverseMetaId>,
     ) -> Result<(), UniverseError> {
-        curios_tracing::profile!("universe::merge_forced_equalities");
+        profile!("universe::merge_forced_equalities");
         loop {
             let mut assignments = Vec::new();
             {
@@ -1064,7 +1065,7 @@ impl UniverseSolver {
     ///
     /// Substituting here rather than re-zonking at every read is what keeps the store's normalization invariant: the work is proportional to the solved level's degree, and every later reader sees a settled inequality. A second assignment to one meta is ignored, so a solution is committed at most once and the journal stays a faithful inverse.
     fn assign(&mut self, meta: UniverseMetaId, level: Level) -> Result<(), UniverseError> {
-        curios_tracing::profile!("universe::assign");
+        profile!("universe::assign");
         let entry = self
             .metas
             .get_mut(meta.0)
@@ -1235,7 +1236,7 @@ impl UniverseSolver {
         metas: &BTreeSet<UniverseMetaId>,
         scope: &BTreeSet<UniverseMetaId>,
     ) -> Result<(), UniverseError> {
-        curios_tracing::profile!("universe::minimize");
+        profile!("universe::minimize");
         let roles = metas
             .iter()
             .map(|meta| {
@@ -1284,7 +1285,7 @@ impl UniverseSolver {
     ///
     /// A level with a principal lower bound takes it, and one nothing bounds from below takes zero. One whose only lower bounds are disjunctive stays, for the reason [`Self::close_stalled_components`] declines a disjunction, and so does one a lower bound of which still names an open level. A round commits every settlement it finds and checks consistency once, since a check reads the whole store; a round the check refuses is retaken one level at a time, keeping each settlement that stays consistent.
     fn settle(&mut self, metas: &BTreeSet<UniverseMetaId>) -> Result<(), UniverseError> {
-        curios_tracing::profile!("universe::settle");
+        profile!("universe::settle");
         loop {
             let mark = self.mark();
             let settled = self.settle_round(metas, false)?;
@@ -1407,7 +1408,7 @@ impl UniverseSolver {
         internal: impl IntoIterator<Item = UniverseMetaId>,
         compared: impl IntoIterator<Item = UniverseMetaId>,
     ) -> Result<UniverseContext, UniverseError> {
-        curios_tracing::profile!("universe::finalize");
+        profile!("universe::finalize");
         // A held level is no classifier to minimize, whatever wrote it: a `Type` written in a result is an occurrence's from here on, which keeps it its class's representative over an invented one. Read first, while every level elaboration left open is still open, since the join that follows is told which levels it may not decide.
         let held = self.hold(compared);
         // A weak equation joins two open levels, and what follows settles the classes that leaves.
@@ -1425,11 +1426,11 @@ impl UniverseSolver {
         let relevant = self.connected_metas(interface.iter().chain(&internal).copied());
 
         // The per-declaration magnitudes of the solver's work, recorded only when a profile is listening: the metas a declaration's interface names, the ones its body alone names, the connected component finalization must consider, and the constraint store it minimizes over. These are magnitudes rather than call counts, which is why the profile stream keeps them.
-        curios_tracing::sample!("universe::finalize_interface_metas", interface.len());
-        curios_tracing::sample!("universe::finalize_internal_metas", internal.len());
-        curios_tracing::sample!("universe::finalize_connected_metas", relevant.len());
-        curios_tracing::sample!("universe::finalize_store_len", self.constraints.len());
-        curios_tracing::sample!("universe::finalize_held_metas", held.len());
+        sample!("universe::finalize_interface_metas", interface.len());
+        sample!("universe::finalize_internal_metas", internal.len());
+        sample!("universe::finalize_connected_metas", relevant.len());
+        sample!("universe::finalize_store_len", self.constraints.len());
+        sample!("universe::finalize_held_metas", held.len());
         self.minimize(&internal, &relevant)?;
         // Minimizing solves body-only levels after the determined ones were merged, and a solution can determine another: `a ≤ b` with `b ≤ max(a, c)` becomes mutual once `c` is zero. So the merge is asked once more of what minimizing left.
         self.merge_forced_equalities(&relevant)?;
@@ -1599,7 +1600,7 @@ impl UniverseSolver {
 
     /// Whether the store has a model in the naturals, as the shared least model decides it: what a speculative step asks before it keeps what it wrote, and the whole of what a check costs where nothing is refused.
     fn consistent(&self) -> bool {
-        curios_tracing::profile!("universe::check_consistent");
+        profile!("universe::check_consistent");
         satisfiable(self.constraints.iter())
     }
 
@@ -1616,7 +1617,7 @@ impl UniverseSolver {
     ///
     /// A satisfiability run a constraint, paid only where a refusal is reported; why not a loop traced through the model is `curios-analysis`'s README's.
     fn conflict(&self) -> Vec<usize> {
-        curios_tracing::profile!("universe::conflict");
+        profile!("universe::conflict");
         let mut kept = (0..self.constraints.len()).collect::<Vec<_>>();
         let mut at = 0;
         while at < kept.len() {

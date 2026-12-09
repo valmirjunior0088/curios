@@ -33,6 +33,7 @@ use {
         Subterm, Telescope, Term, TupleType, Universes, leading_element, peel_intrinsic,
         word_contents,
     },
+    curios_tracing::profile,
     std::{
         collections::{BTreeSet, HashMap},
         mem,
@@ -137,7 +138,7 @@ pub fn invert_indices<J: Judge>(
     targets: &[Term],
     flex: &[Free],
 ) -> Result<Invert, J::Error> {
-    curios_tracing::profile!("invert_indices");
+    profile!("invert_indices");
     Unifier::new(&*judge, flex).solve(judge, indices, actuals, targets)
 }
 

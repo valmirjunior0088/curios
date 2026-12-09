@@ -26,6 +26,7 @@ use {
         print_exposure_head, print_foreign_head, print_induct_block, print_induct_head,
         print_let_head, print_struct_block, print_struct_head, print_test_head, print_witness_head,
     },
+    curios_tracing::profile,
     std::{
         collections::{HashMap, HashSet},
         ops::Range,
@@ -117,7 +118,7 @@ pub fn document(
     records: &[&Documentation],
     checked: &Checked<'_>,
 ) -> Documentation {
-    curios_tracing::profile!(DOCUMENT);
+    profile!(DOCUMENT);
     // The unit's own tables as the nearest base, where the lowering held them as the layer it wrote: every read answers alike, since mount sets are disjoint.
     let tables = predecessors
         .iter()
@@ -779,7 +780,7 @@ impl Reader<'_> {
         source: Option<&Arc<Source>>,
         mut head: Printer,
     ) -> Signed {
-        curios_tracing::profile!("document::signature");
+        profile!("document::signature");
         let mut referents = Vec::new();
         each_named(&mut head, |text, written| {
             let referent = match written {

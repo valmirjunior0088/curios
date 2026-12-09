@@ -32,6 +32,7 @@ use {
         UnconsSequenceStep, ValueId, VariantArm,
     },
     curios_common::grown,
+    curios_tracing::profile,
 };
 
 /// The span [`lower_to_cps`] opens.
@@ -41,7 +42,7 @@ pub const LOWER_TO_CPS: &str = "lower_to_cps";
 ///
 /// The walk recurses once per statement and once per block nesting, inside [`recurse`](curios_common::recurse), and the stage takes its first segment with [`grown`]: a folded parser is a chain of thousands of statements, which would overflow the default test-thread stack at about 1 900 levels.
 pub fn lower_to_cps(source: &Module) -> curios_cps::Module {
-    curios_tracing::profile!(LOWER_TO_CPS);
+    profile!(LOWER_TO_CPS);
     grown(|| lower_to_cps_within(source))
 }
 

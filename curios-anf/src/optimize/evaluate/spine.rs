@@ -10,6 +10,7 @@ use {
         Analysis, Atom, BlockId, ConstructorId, Function, FunctionId, Module, Rhs, Statement,
         StatementId, Terminator, ValueId, control_blocks,
     },
+    curios_tracing::profile,
     std::{
         collections::{BTreeMap, BTreeSet},
         fmt::Write,
@@ -30,7 +31,7 @@ const MAX_SPECIALIZATION_NODES: usize = 100_000;
 
 /// Specialize every eligible literal-spine call site, module-wide.
 pub fn specialize_literal_spines(module: &mut Module) {
-    curios_tracing::profile!("specialize_literal_spines");
+    profile!("specialize_literal_spines");
     let analysis = Analysis::analyze(module);
     let targets = find_targets(module, &analysis);
     if targets.is_empty() {

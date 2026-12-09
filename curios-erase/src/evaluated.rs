@@ -10,7 +10,10 @@
 //!
 //! **An item that declares a row is not evaluated.** What is taken back out holds a schema as an import holds one, and a declared row is its fields.
 
-use crate::{ErasedItem, ErasedUnit, Erasures, Linking, Sorts, reached};
+use {
+    crate::{ErasedItem, ErasedUnit, Erasures, Linking, Sorts, reached},
+    curios_tracing::{profile, sample},
+};
 
 /// What evaluating an item where it is erased came to.
 pub struct Evaluation {
@@ -32,7 +35,7 @@ pub fn evaluate(
     if !erased.module().computes() || erased.environment().declares_rows() {
         return None;
     }
-    curios_tracing::profile!(EVALUATE_ITEM);
+    profile!(EVALUATE_ITEM);
 
     let units: Vec<&ErasedUnit> = scope.units().iter().copied().chain([unit]).collect();
     let reached = reached(&units, [erased].into_iter());
@@ -56,7 +59,7 @@ pub fn evaluate(
             *name
         })
         .collect::<Vec<_>>();
-    curios_tracing::sample!(
+    sample!(
         "evaluate::item::linked",
         reached
             .items()
@@ -73,7 +76,7 @@ pub fn evaluate(
         .evaluate_since(&mark)
         .then(|| linking.taken(&units, &mark, erased, &landed))
         .flatten();
-    curios_tracing::sample!("evaluate::item::finished", erased.is_some() as usize);
+    sample!("evaluate::item::finished", erased.is_some() as usize);
 
     Some(Evaluation { erased, ran })
 }

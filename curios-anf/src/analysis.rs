@@ -10,6 +10,7 @@ mod tests;
 use {
     super::{Atom, BlockId, FunctionId, Module, Statement, StatementId, ValueId},
     curios_common::strongly_connected,
+    curios_tracing::profile,
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet},
@@ -40,7 +41,7 @@ struct Region {
 impl Analysis {
     /// Analyze the module's current state.
     pub fn analyze(module: &Module) -> Self {
-        curios_tracing::profile!("analyze_module");
+        profile!("analyze_module");
         let mut value_uses = vec![0usize; module.values().len()];
 
         // Walk the top level and every live function as separate regions. The top level contributes use counts but is not itself a function region.

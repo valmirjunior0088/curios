@@ -52,6 +52,7 @@ use {
         Build, Cases, Exhaustion, Global, LinearViews, Match, Names, Probe, Subterm, Term,
     },
     curios_surface::{Lowered, embed},
+    curios_tracing::{note, profile, sample},
 };
 
 /// What the procedure concluded about a bound.
@@ -111,7 +112,7 @@ fn decision_of(context: &mut Context, reduced: &Term) -> Result<Option<Term>, Er
 ///
 /// **A refused search leaves nothing behind.** The statements it elaborates solve metavariables of their own, which a proof is written over and a refusal is not. Kept, they would say that something moved each time a refused bound is asked again, and the drain, which asks until nothing does, would not end. What the refusal shows of them is materialized before they are undone.
 pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entailed, Error> {
-    curios_tracing::profile!("entailment::entail");
+    profile!("entailment::entail");
     let mark = context.solution_mark();
     let mut entailed = searched(context, bound, reduced);
     if let Ok(Entailed::Refused(refusal)) = &mut entailed {
@@ -179,7 +180,7 @@ fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entai
 
 /// The facts in scope a report names beside a bound that holds, each with where it came from: what the procedure reads of the hypotheses, their proof fields and the live guards, as a refusal names the facts it considered ([`considered`]).
 pub fn facts_in_scope(context: &mut Context) -> Result<Vec<(Origin, Reported)>, Error> {
-    curios_tracing::profile!("entailment::facts_in_scope");
+    profile!("entailment::facts_in_scope");
     let facts = context.with_entailing(|context| {
         let mut views = LinearViews::default();
         let mut classes = Classes::default();
@@ -200,7 +201,7 @@ pub fn facts_in_scope(context: &mut Context) -> Result<Vec<(Origin, Reported)>, 
 ///
 /// **Any proposition.** The bound need be nothing the search reads: a proposition is proof-irrelevant, so the fact that states it is as good a proof as any, and which fact is taken decides nothing.
 fn stated_by_a_fact(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
-    curios_tracing::profile!("entailment::stated_by_a_fact");
+    profile!("entailment::stated_by_a_fact");
     for (name, type_) in binders(context) {
         for statement in statements(context, &name, &type_)? {
             if let Some(proof) = stating(context, &statement, bound)? {
@@ -502,7 +503,7 @@ fn linear(
         }
     };
     // What the cap is set against: the rows one bound's stages derived, products and cases included.
-    curios_tracing::sample!("entailment::derived", derived);
+    sample!("entailment::derived", derived);
     // A counterexample's atoms named in one pass through every spelling the report has, so an outer reduct is replaced before one inside it whichever reading found either: the operands as stated, and the operands written beneath them, which are asked only now the search is over. A bound that is a metavariable elaboration has solved, as the statement `prove()` leaves implicit is, opens to no `Holds`: the search read its reduct, and what the solution states is read here, for the report alone, since the proof is written over what the search read and one written over the solution does not check. A reading that runs out leaves its spellings out.
     let refused = |context: &mut Context, views: &LinearViews, outcome: SearchOutcome| {
         let refuted = refuted(context, views, &outcome);
@@ -567,7 +568,7 @@ fn linear(
         Written::Unwritten => return refused(context, &views, SearchOutcome::Unwritten),
     };
     // What a written proof costs its checkers grows with its size: the nodes of each proof, as written and before either checks it.
-    curios_tracing::sample!("entailment::written", candidate.distinct_nodes());
+    sample!("entailment::written", candidate.distinct_nodes());
     match check(context, &candidate, bound)? {
         Some(proof) => Ok(Entailed::Proved(proof)),
         // A certificate whose proof does not check is the procedure's mistake, surfaced as the refusal it has to be and named as what it is.
@@ -639,7 +640,7 @@ fn arms_of(facts: &Facts) -> Vec<Arms> {
 ///
 /// Inside the oracle package: parking is suppressed, so a candidate that would wait on a metavariable is a mismatch rather than a leak, and representation privacy is not re-adjudicated for the operands a candidate carries over from the bound and the facts, which elaboration already judged. The fields a fact projects are read only where the item may open them ([`Reader`]).
 fn check(context: &mut Context, candidate: &Lowered, bound: &Term) -> Result<Option<Term>, Error> {
-    curios_tracing::profile!("entailment::check");
+    profile!("entailment::check");
     let mark = context.solution_mark();
     let result = context
         .with_oracle(|context| {
@@ -654,7 +655,7 @@ fn check(context: &mut Context, candidate: &Lowered, bound: &Term) -> Result<Opt
             // A proof found and refused is the prover's own fault, and its refusal is the one account of what did not convert, since the bound's report says only that the proof did not check: noted with its report built where the attempt still stands.
             false => {
                 let refusal = refusal.shown(context);
-                curios_tracing::note!(
+                note!(
                     target: "curios_elab::entailment",
                     refusal = %refusal.faithful(&context.syntax()),
                     "a written proof did not check"

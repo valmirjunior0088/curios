@@ -56,7 +56,10 @@ pub use specialize::*;
 mod uncurry;
 pub use uncurry::*;
 
-use super::{Atom, Module, known_values};
+use {
+    super::{Atom, Module, known_values},
+    curios_tracing::{profile, sample},
+};
 
 /// What one copy of a callee with more than one call site may weigh, past [`MULTI_SITE_INLINE_FLOOR`], and still be made at each site, where all its copies together weigh at most [`SCC_CLONE_WEIGHT_LIMIT`].
 ///
@@ -97,7 +100,7 @@ pub const CPS_OPTIMIZE: &str = "cps_optimize";
 
 /// Run the verifier-delimited, FIFO simplifier of Curios/CPS: its [`Rounds`] until one settles, between a verification at entry and one at exit. What a pass reads off the module whole is the module's, filed with the generation it was read at (`Module::calls` and its siblings), so a fact asked again over a module no pass has written since is not built again, and nothing outlives a write.
 pub fn optimize(module: &mut Module) {
-    curios_tracing::profile!(CPS_OPTIMIZE);
+    profile!(CPS_OPTIMIZE);
     module
         .verify()
         .expect("invalid high CPS before optimization");
@@ -109,10 +112,10 @@ pub fn optimize(module: &mut Module) {
         .unwrap_or_else(|| {
             panic!("the continuation optimizer did not settle within {ROUND_LIMIT} rounds")
         });
-    curios_tracing::sample!("cps_optimize::rounds", settled);
+    sample!("cps_optimize::rounds", settled);
 
     // Once the fixpoint has settled, each class of equal continuations is kept once: before it, a body the inliner would copy into each of its callers is merged first and copied again.
-    curios_tracing::profile!(
+    profile!(
         "cps::merge_equal_continuations" => merge_equal_continuations(module)
     );
 
@@ -153,25 +156,24 @@ impl Rounds {
         // Name and time one pass, and record whether it fired. The two together are what separate the fixpoint's hypotheses: a pass that admits one candidate per call fires on as many rounds as it has candidates, while a pair undoing each other's work fires in lockstep for rounds neither needed.
         macro_rules! pass {
             ($name:literal, $pass:expr) => {{
-                let changed = curios_tracing::profile!($name => $pass);
-                curios_tracing::sample!($name, changed as u64);
+                let changed = profile!($name => $pass);
+                sample!($name, changed as u64);
                 // The growth ledger beside the fired ledger: what each pass left standing, so a size regression names its pass the way a time regression names its span.
-                curios_tracing::sample!(
+                sample!(
                     concat!($name, "::nodes"),
                     module.live_nodes().count()
                 );
-                curios_tracing::sample!(
+                sample!(
                     concat!($name, "::conts"),
                     module.live_continuations().count()
                 );
-                curios_tracing::sample!(concat!($name, "::cap"), module.nodes().len());
-                curios_tracing::sample!(concat!($name, "::values"), module.value_ids().count());
+                sample!(concat!($name, "::cap"), module.nodes().len());
+                sample!(concat!($name, "::values"), module.value_ids().count());
                 changed
             }};
         }
 
-        let mut substitutions =
-            curios_tracing::profile!("cps::known_values" => known_values(module));
+        let mut substitutions = profile!("cps::known_values" => known_values(module));
         if !self.values_taken {
             substitutions.retain(|_, atom| !matches!(atom, Atom::Value(_)));
         }

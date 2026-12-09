@@ -8,6 +8,7 @@ use {
     },
     curios_common::{Mount, Persistent, Qualifier, Sorted, Span},
     curios_surface::Lowered,
+    curios_tracing::profile,
     std::{
         collections::{BTreeSet, HashMap, HashSet},
         rc::Rc,
@@ -154,7 +155,7 @@ impl Reachability {
         own: &[Mount],
         entry: BTreeSet<curios_core::Global>,
     ) -> Self {
-        curios_tracing::profile!("reachability::of");
+        profile!("reachability::of");
         let open = open_modules(public, own);
         let mut gathered = HashMap::<curios_core::Global, Vec<curios_core::Global>>::new();
         let mut reportable = HashMap::<Qualifier, usize>::new();
@@ -231,7 +232,7 @@ impl Reachability {
         edit: Edit<'_>,
         audiences: &dyn Fn(&Qualifier) -> Vec<(Qualifier, String)>,
     ) -> Self {
-        curios_tracing::profile!("reachability::revised");
+        profile!("reachability::revised");
         let Edit {
             gone,
             made,

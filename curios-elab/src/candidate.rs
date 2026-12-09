@@ -15,6 +15,7 @@ use {
     curios_common::{Blob, Candidates, Digest, Facet},
     curios_core::{Declarations, Declared, Definitions, Global, Item, ItemRun, Places},
     curios_surface::{Lowered, Minted},
+    curios_tracing::profile,
     std::{cell::RefCell, collections::HashMap, rc::Rc},
 };
 
@@ -81,7 +82,7 @@ impl<'a> Candidating<'a> {
 
     /// Complete the record of each declaration that no filing has: what the declaration made and read, or nothing for one no record can be completed of — a witness, or one that read a part that will not digest, or of another unit that the unit records nothing of.
     pub fn complete(&self) -> Result<(), String> {
-        curios_tracing::profile!("elaborations::complete");
+        profile!("elaborations::complete");
         for declaration in self.lowered.declarations.each() {
             // Asked of what each place declares, which a stored module knows without its item: a filing over a cabinet completes what its edit made and restores nothing else.
             let Some(first) = self

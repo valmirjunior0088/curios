@@ -26,6 +26,7 @@ use {
         Obtains, Polarity, Probe, RecGroup, ReduceError, Reducer, StructDecl, Subterm, Term,
         Variance,
     },
+    curios_tracing::profile,
     std::{mem, ops::Deref, rc::Rc},
 };
 
@@ -128,7 +129,7 @@ pub fn convert(
     this: &Term,
     that: &Term,
 ) -> Result<bool, Error> {
-    curios_tracing::profile!("convert");
+    profile!("convert");
     certifier.read_by_value([type_, this, that], |certifier, [type_, this, that]| {
         certifier.convert(&type_, &this, &that)
     })

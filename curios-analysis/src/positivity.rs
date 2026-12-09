@@ -38,6 +38,7 @@ use {
         InductType, Intrinsic, Match, Mention, Polarity, Quality, RecGroup, Sort, StructDecl,
         StructType, Subterm, Telescope, Term, TupleType,
     },
+    curios_tracing::profile,
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         hash::{Hash, Hasher},
@@ -144,7 +145,7 @@ pub fn positivity_vectors<D: Driver>(
     driver: &mut D,
     declarations: Declarations<'_>,
 ) -> Result<BTreeMap<Global, Vec<Polarity>>, PositivityRefusal<D::Error>> {
-    curios_tracing::profile!("positivity_vectors");
+    profile!("positivity_vectors");
     if declarations.is_empty() {
         return Ok(BTreeMap::new());
     }

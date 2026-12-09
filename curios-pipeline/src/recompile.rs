@@ -18,6 +18,7 @@ use {
     },
     curios_erase::{ErasedBaseline, Erasures, erase_unit_over},
     curios_module::{PreparedText, UnitSource, into_core_unit_over},
+    curios_tracing::profile,
     curios_unit::{Predecessors, Unit},
 };
 
@@ -37,7 +38,7 @@ pub fn compile_unit_over(
     told: &dyn Fn(&PreparedText),
     telling: Telling<'_>,
 ) -> Result<Unit, CompileError> {
-    curios_tracing::profile!("compile_unit_over");
+    profile!("compile_unit_over");
     // A unit read from Curios/Core holds no lowering to lower over, so a program over one is compiled whole.
     let Some(written) = over.baseline.text() else {
         return compile_unit(budget, predecessors, syntax, source, told, telling);

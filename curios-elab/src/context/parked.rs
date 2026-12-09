@@ -8,6 +8,7 @@ use {
     },
     curios_core::{Bound, Build, Extent, Mention, MetavarId, MetavarOrigin, Term},
     curios_surface::{Lowered, LoweredNumLit},
+    curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -29,7 +30,7 @@ impl<'s> Context<'s> {
         held: &HeldFrames,
         work: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        curios_tracing::profile!("ctx::standing_on");
+        profile!("ctx::standing_on");
         let set_aside_refined = self.typing.frames.locally_refined();
         let stood_on_refined = held.refined();
         // What the frames held define that the frames in view do not, or define otherwise.
@@ -170,7 +171,7 @@ impl<'s> Context<'s> {
 
     /// Park blocked work: hold the local frames as they stand around it and record which unsolved metavariables could unblock it.
     pub(crate) fn park(&mut self, work: ParkedWork, origin: Lowered) {
-        curios_tracing::profile!("ctx::park");
+        profile!("ctx::park");
         let frames = self.hold_frames();
         self.repark(work, origin, frames);
     }
@@ -229,7 +230,7 @@ impl<'s> Context<'s> {
     }
 
     pub(crate) fn wake_parked(&mut self) -> Vec<ParkedProblem> {
-        curios_tracing::profile!("ctx::wake_parked");
+        profile!("ctx::wake_parked");
         self.underway.attempt.solutions.wake_parked()
     }
 

@@ -6,6 +6,7 @@ use {
         FuncType, Global, Subterm, Telescope, Term, UniverseContext, UniverseMetaId,
         stamp_declaration_instance, universe_metas,
     },
+    curios_tracing::profile,
     std::collections::BTreeSet,
 };
 
@@ -115,7 +116,7 @@ pub fn finalize_definition(
     type_: Term,
     body: Term,
 ) -> Result<(UniverseContext, Term, Term), Error> {
-    curios_tracing::profile!("finalize_definition");
+    profile!("finalize_definition");
     let type_ = zonk_solved_term_metas(context, &type_);
     let body = zonk_solved_term_metas(context, &body);
 

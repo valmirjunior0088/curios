@@ -21,6 +21,7 @@ use {
     curios_core::{
         Enter, Entry, Foreign, FuncType, Global, Item, Reducer, Sharing, Subterm, Term, Totality,
     },
+    curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet, HashMap, HashSet},
 };
 
@@ -209,7 +210,7 @@ pub fn check_positions(
     own: &[Global],
     memo: &mut PositionVerdicts,
 ) -> Result<(), Error> {
-    curios_tracing::profile!("check_positions");
+    profile!("check_positions");
     let partial = |certifier: &Certifier, name: &Global| totals.partial(certifier, name);
     let positions = &recorded.positions;
     for position in positions {

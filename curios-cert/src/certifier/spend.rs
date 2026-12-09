@@ -13,6 +13,7 @@
 use {
     curios_common::Entropy,
     curios_core::{BUDGET_CONSUMED, Consumption, Cost, Free, ReduceError, TERM_LOOKS, looks},
+    curios_tracing::sample,
 };
 
 pub struct Spend {
@@ -97,8 +98,8 @@ impl Spend {
     ///
     /// **What the judgment it closes consumed is sampled while a recorder listens**, as [`BUDGET_CONSUMED`] — the profile-side reading of [`Spend::heaviest`], which a fold reports as that sample's `max` beside the elaborator's under the same name — with the nodes its walks looked at beside it, as [`TERM_LOOKS`]: the two are sampled at one point, so a declaration whose looks outgrow its units is one a walk paid per path for.
     pub fn restore_budget(&mut self) {
-        curios_tracing::sample!(BUDGET_CONSUMED, self.consumed().units());
-        curios_tracing::sample!(TERM_LOOKS, looks() - self.looked);
+        sample!(BUDGET_CONSUMED, self.consumed().units());
+        sample!(TERM_LOOKS, looks() - self.looked);
         self.looked = looks();
         self.heaviest = self.heaviest.heavier_of(self.consumed());
 

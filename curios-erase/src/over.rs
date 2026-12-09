@@ -16,6 +16,7 @@ use {
         erased_digest, found,
     },
     curios_common::Candidates,
+    curios_tracing::profile,
     std::{
         collections::{BTreeSet, HashMap},
         rc::Rc,
@@ -265,7 +266,7 @@ impl<'a> ErasedOver<'a> {
         let candidates = self.baseline.candidates?;
         let names = item.declared_names();
         let first = names.first()?;
-        curios_tracing::profile!("erase::candidates");
+        profile!("erase::candidates");
         let identity = match self.module.items.part(place) {
             Some(stored) => stored.digest,
             None => curios_core::ItemRun::identity(item).ok()?,

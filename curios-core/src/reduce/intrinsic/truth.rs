@@ -14,6 +14,7 @@ use {
     crate::{Atoms, Cost, Intrinsic, Probe, ReduceError, Reducer, Subterm, Term},
     curios_algebra::{Formula, Node},
     curios_common::recurse,
+    curios_tracing::profile,
     std::collections::HashMap,
 };
 
@@ -110,7 +111,7 @@ pub fn decide_bool(
     if !is_bool_connective(this) && !is_bool_connective(that) {
         return Ok(false);
     }
-    curios_tracing::profile!("truth::decide_bool");
+    profile!("truth::decide_bool");
 
     let mut table = Table::default();
     let left = table.read(reducer, this.clone())?;
@@ -130,7 +131,7 @@ pub fn bool_value(reducer: &mut impl Reducer, term: &Term) -> Result<Option<bool
     if !is_bool_connective(term) {
         return Ok(term.as_bool());
     }
-    curios_tracing::profile!("truth::bool_value");
+    profile!("truth::bool_value");
 
     let mut table = Table::default();
     let root = table.read(reducer, term.clone())?;

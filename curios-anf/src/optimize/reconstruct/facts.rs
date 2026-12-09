@@ -8,6 +8,7 @@ use {
         Atom, BlockId, Constant, ConstantId, ConstructorId, FunctionId, Module, ProductId,
         Rebindings, Rhs, Statement, StatementId, Terminator, ValueId,
     },
+    curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -104,7 +105,7 @@ impl ValueFacts {
         bindings: &Rebindings,
         templates: &BTreeMap<FunctionId, ConstructionTemplate>,
     ) -> Self {
-        curios_tracing::profile!("reconstruction_facts");
+        profile!("reconstruction_facts");
         let mut facts = Self {
             facts: BTreeMap::new(),
             sites: BTreeMap::new(),

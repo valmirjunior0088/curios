@@ -28,6 +28,7 @@ use {
     curios_common::{Candidates, Facet, recurse},
     curios_core::{Declarations, Definitions, Global, Item, Nominal, Places, Trace},
     curios_surface::{Lowered, Minted},
+    curios_tracing::{profile, sample},
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashMap},
@@ -106,7 +107,7 @@ impl Publisher<'_> {
         if !context.unpublished(&names[0]) {
             return false;
         }
-        curios_tracing::profile!("demand::publish_kept");
+        profile!("demand::publish_kept");
         let items = names
             .iter()
             .filter_map(|name| over.places.place(name))
@@ -925,7 +926,7 @@ impl<'a> Demand<'a> {
     fn reached(&mut self, context: &mut Context, declaration: usize) -> Result<(), Cycle> {
         let definitions = self.definitions;
         let dependencies = {
-            curios_tracing::profile!("demand::reached");
+            profile!("demand::reached");
             let reached = self
                 .declarations
                 .items(declaration)
@@ -1188,7 +1189,7 @@ impl<'a> Demand<'a> {
         {
             return false;
         }
-        curios_tracing::profile!("demand::candidates");
+        profile!("demand::candidates");
         let Ok(inputs) = positions
             .iter()
             .map(|position| lowered_digest(definitions, *position))
@@ -1217,7 +1218,7 @@ impl<'a> Demand<'a> {
                 continue;
             }
 
-            curios_tracing::sample!("demand::adopted", record.len());
+            sample!("demand::adopted", record.len());
             for (position, item) in positions.iter().zip(items) {
                 context.publish_adopted(&item, &record.concluded().classified);
                 self.compare(context, &item);
@@ -1347,7 +1348,7 @@ impl<'a> Demand<'a> {
             && let Some(trace) = self.recorded(context, declaration)
             && self.stands(context, declaration, &trace)?
         {
-            curios_tracing::sample!("demand::kept", trace.len());
+            sample!("demand::kept", trace.len());
             self.keep(context, declaration);
             return Ok(());
         }
@@ -1433,7 +1434,7 @@ impl<'a> Demand<'a> {
                 let resolved = context.take_resolved();
                 // What the attempt that stands asked of the declarations around it is its declaration's.
                 let trace = context.take_trace();
-                curios_tracing::sample!("demand::asked", trace.len());
+                sample!("demand::asked", trace.len());
                 // What elaboration concluded of each definition an item that stands made, filed with the record that keeps it.
                 let classified = outcomes
                     .iter()
@@ -1478,7 +1479,7 @@ impl<'a> Demand<'a> {
                 return Ok(());
             }
 
-            curios_tracing::sample!("demand::void", needs.len());
+            sample!("demand::void", needs.len());
             mark.void(context, definitions, &names);
             let dependencies = self.owners(needs, declaration);
             assert!(

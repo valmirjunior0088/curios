@@ -23,12 +23,13 @@ use {
     },
     curios_common::recurse,
     curios_num::Natural,
+    curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet},
 };
 
 /// Invert every recognized recursion into a loop, module-wide.
 pub fn invert_structural_recursion(module: &mut Module) {
-    curios_tracing::profile!("invert_structural_recursion");
+    profile!("invert_structural_recursion");
     // Targets: functions bound alone by a `Functions` statement, anywhere. An inversion rewrites its own function's body and nothing else, so one snapshot serves every target: what it still says of a function already inverted, that it recurses, only makes a later target's reading more cautious.
     let targets: Vec<FunctionId> = module
         .statements()

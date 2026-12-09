@@ -5,7 +5,10 @@
 mod sys;
 use sys::*;
 
-use std::{ptr, slice, sync::Mutex};
+use {
+    curios_tracing::profile,
+    std::{ptr, slice, sync::Mutex},
+};
 
 /// The span [`optimize`] opens.
 pub const BINARYEN_OPTIMIZE: &str = "binaryen_optimize";
@@ -14,7 +17,7 @@ pub const BINARYEN_OPTIMIZE: &str = "binaryen_optimize";
 ///
 /// A name section in `bytes` is kept, as far as the optimizer keeps what it names, and none is written where `bytes` has none: which names an artifact carries is decided where it is written (`curios_wasm::Names`).
 pub fn optimize(mut bytes: Vec<u8>) -> Vec<u8> {
-    curios_tracing::profile!(BINARYEN_OPTIMIZE);
+    profile!(BINARYEN_OPTIMIZE);
     let names = has_name_section(&bytes);
     static LOCK: Mutex<()> = Mutex::new(());
     let _guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());

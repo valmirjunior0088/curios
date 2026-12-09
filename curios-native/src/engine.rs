@@ -8,6 +8,7 @@ use {
         LANE_IN, Mode, Namespace, PANIC, Refusal, RowReply, RunAs, SerialFlow, SerialOp,
         SerialParity, Settled, StdioMode, TEST_REPORT, WireReturn, WireType, for_each_host_op,
     },
+    curios_tracing::profile,
     curios_tracing::tracing::{Dispatch, dispatcher},
     std::{
         collections::{HashMap, hash_map::Entry},
@@ -504,9 +505,9 @@ impl Answers {
             // A call's three parts, each a span: its operands read out of the guest, the host's answer, and the reply written back, so what the crossing itself costs is the call's span less these.
             Entered::of(
                 move |caller, params, results| {
-                    let operands = curios_tracing::profile!(HOST_LIFT => Li::lift(caller, params))?;
-                    match curios_tracing::profile!(HOST_ANSWER => f(operands).answered()) {
-                        Answered::Now(reply) => curios_tracing::profile!(
+                    let operands = profile!(HOST_LIFT => Li::lift(caller, params))?;
+                    match profile!(HOST_ANSWER => f(operands).answered()) {
+                        Answered::Now(reply) => profile!(
                             HOST_LOWER => Replied { op, reply }.reply(caller, results)
                         )
                         .map(|()| None),
@@ -514,7 +515,7 @@ impl Answers {
                     }
                 },
                 move |caller, reply: Ro::Reply, results| {
-                    curios_tracing::profile!(
+                    profile!(
                         HOST_LOWER => Replied { op, reply }.reply(caller, results)
                     )
                 },
@@ -807,7 +808,7 @@ fn link(
             name,
             host_func_type(engine, declared),
             move |mut caller, params, results| {
-                curios_tracing::profile!(HOST_CALL, group = %row);
+                profile!(HOST_CALL, group = %row);
                 trampoline(&mut caller, params, results)
             },
         )

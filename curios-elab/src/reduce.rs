@@ -46,6 +46,7 @@ use {
         switch_arm, universe_params, weak_head_value,
     },
     curios_surface::{IntrinsicForm, Spellable, Spelling, intrinsic_form, intrinsic_global},
+    curios_tracing::{profile, sample},
     std::{
         cmp::Reverse,
         collections::{BTreeSet, HashMap},
@@ -1287,7 +1288,7 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
     if !recording && context.visible_scrutinee_entries().next().is_none() {
         return Ok(None);
     }
-    curios_tracing::profile!(REDUCE_REFINED_REDUCT);
+    profile!(REDUCE_REFINED_REDUCT);
 
     let probe = reduct_spelling(context, value)?;
     let spelled = context.certifier_spelled(&probe);
@@ -1406,7 +1407,7 @@ fn put_to_spellings(
     }
     // What a lookup that asked conversion would have been put to: the entries this stuck form could be the term of, each settled and none answering.
     if let asked @ 1.. = admitted.len() {
-        curios_tracing::sample!("reduce::missed_lookup", asked);
+        sample!("reduce::missed_lookup", asked);
     }
     Ok(None)
 }
@@ -1433,7 +1434,7 @@ fn refolded(context: &mut Context, folded: &Term) -> Result<Option<Term>, Reduce
     match within.classable() {
         true => {
             // What a stuck fold puts to conversion: the atoms it pairs, where some two may be one.
-            curios_tracing::sample!("reduce::classable_fold", within.atoms());
+            sample!("reduce::classable_fold", within.atoms());
             asked_within(context, &mut within)?;
         }
         // Nothing is put to conversion, and the readers still class the operation's nodes.
@@ -1577,7 +1578,7 @@ fn proofs_named(context: &mut Context, probe: &Term) -> Result<Vec<Free>, Reduce
 
 /// Which of `atoms` are one, as reduction asks of a stuck form beside an equation's scrutinee: each question put to the elaborator's conversion as a classing puts it ([`asked_of_atoms`]), a join it finds committed, by plain reduction ([`Context::plainly`]). A comparison with no value at the type level is that the two are not known to be one.
 fn asked_classes(context: &mut Context, atoms: &[Term]) -> Result<Classes, ReduceError> {
-    curios_tracing::profile!("reduce::asked_classes");
+    profile!("reduce::asked_classes");
     context.note_question();
     context.plainly(|context| {
         classing(context, atoms, |context, asked| {
@@ -1590,7 +1591,7 @@ fn asked_classes(context: &mut Context, atoms: &[Term]) -> Result<Classes, Reduc
 
 /// The atoms a stuck fold still has to class, classed among what its operands' classifications kept, each question put to the elaborator's conversion as [`asked_classes`] puts it.
 fn asked_within(context: &mut Context, within: &mut Within) -> Result<(), ReduceError> {
-    curios_tracing::profile!("reduce::asked_classes");
+    profile!("reduce::asked_classes");
     context.note_question();
     context.plainly(|context| {
         within.class(|asked| {
@@ -1612,7 +1613,7 @@ fn asked_scrutinee(
     term: &Term,
     key: &Term,
 ) -> Result<bool, ReduceError> {
-    curios_tracing::profile!("reduce::asked_scrutinee");
+    profile!("reduce::asked_scrutinee");
     context.note_question();
     let height = context.scrutinee_height();
     context.plainly(|context| {
@@ -1695,7 +1696,7 @@ fn settled_pass<'e>(
     in_view: &'e [InView],
     admitted: &[usize],
 ) -> Result<Pass<'e>, ReduceError> {
-    curios_tracing::profile!(REDUCE_SCAN);
+    profile!(REDUCE_SCAN);
     for entry in in_view {
         if let Some(Some(settled)) = context.settled_key(&entry.name)
             && settled.reduct.hash_up_to_universes() == form.probe.hash_up_to_universes()
@@ -1922,7 +1923,7 @@ fn settle_at(
     height: Height,
 ) -> Result<(), ReduceError> {
     // The term reduced and its frame are what a hunt for repeated settlements needs: the same pair recurring at an entry's own height is the entry settled anew, and its slowest slices, ordered by a query of the trace, name the keys that pay. The height tells one settled again under an arm from one settled anew. The term is written in Curios/Core, which names every global in full and reads back as the term, and a trace writes a key's text once however often it is settled.
-    curios_tracing::profile!(
+    profile!(
         "reduce::settle",
         key = %start.spelled(&Rc::new(Spelling::core_text(&context.syntax()))),
         frame = entry.depth(),

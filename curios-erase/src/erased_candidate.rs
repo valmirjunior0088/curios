@@ -10,6 +10,7 @@ use {
         declared_digest, erased_digest,
     },
     curios_common::{Candidates, Digest, Facet},
+    curios_tracing::profile,
     std::{collections::HashMap, rc::Rc},
 };
 
@@ -39,7 +40,7 @@ impl ErasedUnit {
         items: &HashMap<usize, Digest>,
         forms: &HashMap<usize, Digest>,
     ) {
-        curios_tracing::profile!("erasures::complete");
+        profile!("erasures::complete");
         let unit = curios_cert::Filed {
             definitions,
             places,

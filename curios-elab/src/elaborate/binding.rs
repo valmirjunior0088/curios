@@ -19,6 +19,7 @@ use {
     },
     curios_num::{Floating, Integer, Rounding},
     curios_surface::{Bang, Lowered, LoweredInfix, LoweredNumLit, Node, Numeral, embed},
+    curios_tracing::profile,
     std::collections::BTreeMap,
 };
 
@@ -28,7 +29,7 @@ pub fn elaborate_let(
     let_: &Let<Lowered>,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
-    curios_tracing::profile!("binding::elaborate_let");
+    profile!("binding::elaborate_let");
     // The type a `!` in this block reads its region off, where the block is checked: what a binding of the region's monad is an action of.
     let region = match &mode {
         Mode::Check(expected) => Some(expected.type_.clone()),

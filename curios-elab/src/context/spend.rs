@@ -4,6 +4,7 @@
 
 use {
     curios_core::{BUDGET_CONSUMED, Consumption, Cost, ReduceError, TERM_LOOKS},
+    curios_tracing::sample,
     std::cell::Cell,
 };
 
@@ -87,8 +88,8 @@ impl Spend {
     ///
     /// **What the declaration it closes consumed is sampled while a recorder listens**, as [`BUDGET_CONSUMED`] — the profile-side reading of [`Spend::heaviest`], whose `max` in a fold is that figure for whatever the profiled run elaborated, and whose distribution says whether it is one declaration or many near it — with [`TERM_LOOKS`] beside it, the nodes its walks looked at, as `curios-cert`'s `Spend::restore_budget` samples the pair.
     pub fn restore(&self) {
-        curios_tracing::sample!(BUDGET_CONSUMED, self.consumed().units());
-        curios_tracing::sample!(TERM_LOOKS, curios_core::looks() - self.looked.get());
+        sample!(BUDGET_CONSUMED, self.consumed().units());
+        sample!(TERM_LOOKS, curios_core::looks() - self.looked.get());
         self.looked.set(curios_core::looks());
         self.heaviest
             .set(self.heaviest.get().heavier_of(self.consumed()));

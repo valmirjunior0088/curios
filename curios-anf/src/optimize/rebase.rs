@@ -26,6 +26,7 @@ use {
         ValueId, droppable_functions, self_references,
     },
     curios_num::Binary,
+    curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -342,7 +343,7 @@ enum Leaf {
 
 /// Rebase every recognized function, module-wide.
 pub fn rebase_monoid_recursion(module: &mut Module) {
-    curios_tracing::profile!("rebase_monoid_recursion");
+    profile!("rebase_monoid_recursion");
     // Targets: self-recursive functions bound by a `Functions` statement (anywhere — item or block), recognized one at a time. Collect first; rewriting appends statements and functions but never disturbs another target's blocks.
     let targets: Vec<(StatementId, FunctionId)> = module
         .statements()

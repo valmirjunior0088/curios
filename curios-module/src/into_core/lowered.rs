@@ -18,6 +18,7 @@ use {
     crate::PreparedText,
     curios_common::{Blob, Digest, Filed, Ordered, Persistent, Qualifier, Sorted, SourceName},
     curios_surface::Lowered,
+    curios_tracing::profile,
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashSet},
@@ -67,7 +68,7 @@ impl LookupReaders {
         uses: &Table<Vec<Consulted>>,
         keyed: &Sorted<curios_core::Global, Rc<Vec<curios_core::Global>>>,
     ) -> Self {
-        curios_tracing::profile!("lookup_readers::of", declarations = declarations.len());
+        profile!("lookup_readers::of", declarations = declarations.len());
         // Gathered whole first, so each binding's list is built once.
         let mut gathered = BTreeMap::<Consulted, Vec<Key>>::new();
         for (_, declaration) in declarations.iter() {

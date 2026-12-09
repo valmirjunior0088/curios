@@ -13,6 +13,7 @@ use {
         AtSorts, Binding, Environment, ErasedItem, ErasedNames, ErasedProgram, ErasedUnit,
         Erasures, Error, Export, Origin, Sorts,
     },
+    curios_tracing::{profile, sample},
     std::{
         collections::{BTreeMap, BTreeSet},
         rc::Rc,
@@ -426,12 +427,12 @@ pub fn link(
     own: &ErasedUnit,
     entry: &ErasedItem,
 ) -> Result<ErasedProgram, Error> {
-    curios_tracing::profile!("link_program");
+    profile!("link_program");
     let reached = reached(
         scope.units(),
         own.items().flat_map(|item| item.forms()).chain([entry]),
     );
-    curios_tracing::sample!(
+    sample!(
         "link::reached",
         reached.items.iter().map(BTreeSet::len).sum::<usize>()
     );

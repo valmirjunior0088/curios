@@ -18,6 +18,7 @@ use {
     crate::PreparedText,
     curios_common::{Qualifier, Source, Span},
     curios_surface::{Lowered, Method, Mints, Node, Transient},
+    curios_tracing::profile,
     std::{
         cmp::Reverse,
         collections::{BTreeSet, HashSet},
@@ -78,12 +79,12 @@ impl PreparedText {
         entry: Option<&'a curios_core::Entrypoint<Lowered>>,
         lies: impl Fn(&Source) -> bool,
     ) -> Vec<Text<'a>> {
-        curios_tracing::profile!(TEXTS);
+        profile!(TEXTS);
         // Each table this reads is restored or built the first time anything asks, so a span here times the first reader's share of it.
-        let anchors = curios_tracing::profile!(TEXTS_ANCHORS => self.anchors());
+        let anchors = profile!(TEXTS_ANCHORS => self.anchors());
         let items = &self.core().items;
-        let scans = curios_tracing::profile!(TEXTS_RESTORED => self.scans());
-        let bodies = curios_tracing::profile!(TEXTS_BODIES => self.bodies());
+        let scans = profile!(TEXTS_RESTORED => self.scans());
+        let bodies = profile!(TEXTS_BODIES => self.bodies());
 
         // The module bodies written in the sources asked about: each file's own with the ones its text writes inline, and each no file backs.
         let mut written = Vec::new();
@@ -103,7 +104,7 @@ impl PreparedText {
         written.extend(unfiled);
 
         // Each declaration written in them, with the names its items declare, and the program's closing term.
-        let mut keys = curios_tracing::profile!(TEXTS_DECLARATIONS => {
+        let mut keys = profile!(TEXTS_DECLARATIONS => {
             let mut keys = Vec::new();
             for module in &written {
                 let Some(body) = bodies.get(module) else {
@@ -156,7 +157,7 @@ impl PreparedText {
                 .map(|(stamp, _)| ((closing, stamp), Vec::new())),
         );
 
-        let mut texts = curios_tracing::profile!(TEXTS_LABELS => {
+        let mut texts = profile!(TEXTS_LABELS => {
             keys
                 .into_iter()
                 .filter_map(|(key, names)| {

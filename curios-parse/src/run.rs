@@ -1,6 +1,7 @@
 use {
     super::{IntoParser, Memo, Parsed, Parser, ParserError, ParserState},
     curios_common::{Source, Span, grown},
+    curios_tracing::profile,
     std::{cell::RefCell, collections::BTreeMap, fmt, path::Path, sync::Arc},
 };
 
@@ -62,7 +63,7 @@ pub fn run_parser<A>(
     parser: impl for<'r> FnOnce(ParserState<'r>) -> Parsed<'r, A>,
 ) -> Result<Ran<A>, ParserError> {
     // One span per parse, named by what is being parsed: a test that parses several sources otherwise reads as one undifferentiated stream of choices.
-    curios_tracing::profile!(RUN_PARSER, group = %source.name().map_or_else(|| source.file().unwrap_or(Path::new("<text>")).display().to_string(), ToString::to_string));
+    profile!(RUN_PARSER, group = %source.name().map_or_else(|| source.file().unwrap_or(Path::new("<text>")).display().to_string(), ToString::to_string));
 
     // On a segment of its own, as every other stage enters: the grammar's nonterminals recurse per nesting, beneath `recurse`. The run is dropped on it too: the memo's entries share the parsed tree, and a deep one that only they hold drops with them.
     grown(|| {

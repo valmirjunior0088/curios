@@ -26,6 +26,7 @@ use {
         ReduceError, Sort, Subterm, Telescope, Term, Traverse, Universes, Visit,
     },
     curios_surface::{Lowered, Node, Transient},
+    curios_tracing::profile,
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashSet},
@@ -294,7 +295,7 @@ pub fn expect_as(
     inferred: &Term,
     expectation: &Expectation,
 ) -> Result<(), Error> {
-    curios_tracing::profile!("typing::expect");
+    profile!("typing::expect");
     let expected = &expectation.type_;
     let site = expectation.site.as_ref();
     let outcome =
@@ -470,7 +471,7 @@ impl Context<'_> {
         if self.parking_suppressed() {
             return Ok(());
         }
-        curios_tracing::profile!("typing::retry_parked");
+        profile!("typing::retry_parked");
 
         loop {
             let woken = self.wake_parked();
@@ -901,7 +902,7 @@ impl Context<'_> {
 
     /// Retry everything parked to a fixpoint, taking what no term awaited as a term's completion takes its own, then report any survivor as a mismatch at its origin.
     fn drain_store(&mut self) -> Result<(), Error> {
-        curios_tracing::profile!("typing::drain_parked");
+        profile!("typing::drain_parked");
         let mut taken = BTreeSet::new();
         loop {
             self.retry_parked()?;

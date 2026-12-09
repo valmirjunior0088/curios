@@ -20,7 +20,10 @@ use suspension::*;
 mod reconstruct;
 use reconstruct::*;
 
-use super::{Mark, Module};
+use {
+    super::{Mark, Module},
+    curios_tracing::profile,
+};
 
 /// The rounds a fold of closed applications runs at most. A curried chain folds one application per round. A cap the loop reaches, not a bound it stays under: every program in `programs/` installs replacements in all of them, because each reified closure copy carries closed applications of its own into the next round.
 const ROUNDS: usize = 8;
@@ -34,7 +37,7 @@ pub const ANF_OPTIMIZE: &str = "anf_optimize";
 ///
 /// **The module is not verified again on entry: that would be a second reading of the same bytes.** A program's module arrives here straight from its link, which verifies the whole module ([`Module::verify`]) and hands it over unmutated; verifying again walks everything it linked a second time to reach the same verdict. Every other verification stays: erasure's, the one after closed-term evaluation, and the one each prune and compaction ends with.
 pub fn optimize(module: &mut Module) {
-    curios_tracing::profile!(ANF_OPTIMIZE);
+    profile!(ANF_OPTIMIZE);
     prune_unreachable(module);
     compact(module);
     // Before anything reads the arms a fold orphans: the evaluation's own verification refuses an orphan, and its budgets would count one.

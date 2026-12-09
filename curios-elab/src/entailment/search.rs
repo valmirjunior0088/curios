@@ -11,6 +11,7 @@
 use {
     curios_algebra::{LinearForm, Monomial},
     curios_num::{Integer, Natural},
+    curios_tracing::profile,
     std::{cmp::Ordering, fmt},
 };
 
@@ -199,7 +200,7 @@ struct Level {
 
 /// Search `forms`, each read `form <= 0`, spending at most `budget` derived rows and leaving what is left of it.
 pub fn refute(forms: &[LinearForm], budget: &mut usize) -> Search {
-    curios_tracing::profile!("entailment::refute");
+    profile!("entailment::refute");
     let width = forms.len();
     let mut rows = forms
         .iter()

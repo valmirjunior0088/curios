@@ -6,7 +6,10 @@
 //!
 //! The crate owns neither representation it works between, so every name from `curios_cps` and `curios_wasm` is written with its crate.
 
-use {curios_abi::ForeignStore, curios_common::grown, std::collections::HashMap};
+use {
+    curios_abi::ForeignStore, curios_common::grown, curios_tracing::profile,
+    std::collections::HashMap,
+};
 
 // Declared first, under `#[macro_use]`: `wasm!` reaches every module after this one by its text, and takes no path.
 #[macro_use]
@@ -100,7 +103,7 @@ fn into_wasm_within(
     module: &curios_cps::Module,
     turns: Option<curios_cps::RowId>,
 ) -> (curios_wasm::Module, ForeignStore) {
-    curios_tracing::profile!(INTO_WASM);
+    profile!(INTO_WASM);
     let representation = curios_cps::representation(module);
     let mut raw = raw_locals(&representation);
     let closures = closure_locals(&representation);

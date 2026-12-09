@@ -5,11 +5,14 @@
 #[cfg(test)]
 mod tests;
 
-use crate::{Atom, Block, BlockId, Module, Rhs, Statement, SuspensionOperation, Terminator};
+use {
+    crate::{Atom, Block, BlockId, Module, Rhs, Statement, SuspensionOperation, Terminator},
+    curios_tracing::profile,
+};
 
 /// Take the value arm of every suspension test where nothing in `module` builds a suspension, and say whether any was taken. The arms left behind are orphaned until the next prune.
 pub fn fold_suspension_tests(module: &mut Module) -> bool {
-    curios_tracing::profile!("fold_suspension_tests");
+    profile!("fold_suspension_tests");
     let builds = module.statements().iter().flatten().any(|statement| {
         matches!(
             statement,

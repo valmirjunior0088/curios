@@ -16,6 +16,7 @@ use {
         Variant, bool_value, int_has_stuck_product, is_bool_connective, value_former,
     },
     curios_num::Integer,
+    curios_tracing::profile,
     std::{collections::HashMap, slice},
 };
 
@@ -173,7 +174,7 @@ pub fn read_scrutinee(
 ) -> Result<ScrutineeRead, ReduceError> {
     match cases {
         Cases::Bool { .. } if is_bool_connective(forced) => {
-            curios_tracing::profile!("read_scrutinee");
+            profile!("read_scrutinee");
             if let Some(value) = bool_value(reducer, forced)? {
                 return Ok(ScrutineeRead::Value(Term::intrinsic(Intrinsic::Bool(
                     value,
@@ -193,7 +194,7 @@ pub fn read_scrutinee(
         Cases::FreeMonoid {
             carrier: curios_core::Carrier::Nat { .. },
         } if Nat::decompose(forced).0.is_zero() && Nat::has_stuck_product(forced) => {
-            curios_tracing::profile!("read_scrutinee");
+            profile!("read_scrutinee");
             let distributed = Nat::normalize(reducer, forced.clone())?;
             Ok(match Nat::decompose(&distributed).0.is_zero() {
                 true => ScrutineeRead::Silent,

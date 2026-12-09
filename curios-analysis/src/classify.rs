@@ -34,6 +34,7 @@ use {
         Var, Visit, int_normalize, int_stuck_product, reduce_intrinsic, value_former,
     },
     curios_num::{Integer, Natural},
+    curios_tracing::sample,
     std::{
         collections::HashMap,
         hash::{DefaultHasher, Hash, Hasher},
@@ -261,7 +262,7 @@ impl Classes {
             }
         }
         asked += self.join_groups(&withheld, &mut same)?;
-        curios_tracing::sample!("classify::asked", asked);
+        sample!("classify::asked", asked);
         Ok(())
     }
 
@@ -1145,7 +1146,7 @@ fn canonical(
         Some(Carrier::Integer) => int_normalize(reducer, term.clone())?,
         _ => term.clone(),
     };
-    curios_tracing::sample!("classify::canonized", 1);
+    sample!("classify::canonized", 1);
     classes.stuck.insert(normal.clone(), false);
     classes.canonical.insert(term.clone(), normal.clone());
     Ok(normal)
@@ -1472,7 +1473,7 @@ impl<'r, 'c, R: Reducer> Walk<'r, 'c, R> {
         let bucket = bucket(classes, kind, &node);
         let mut earlier = classes.nodes.get(&bucket).cloned().unwrap_or_default();
         // What holding a node asks: a reading against each earlier node of its bucket, until one agrees.
-        curios_tracing::sample!("classify::held", earlier.len());
+        sample!("classify::held", earlier.len());
         let mut first = None;
         for (_, earlier) in earlier.iter() {
             if agree_spines(self.reducer, classes, earlier, &node)? {

@@ -4,13 +4,14 @@
 
 use {
     curios_native::{MachineCode, shared_engine},
+    curios_tracing::profile,
     std::hash::{Hash, Hasher},
     wasmtime::Module,
 };
 
 /// AOT-compile `bytes` to the `.cwasm` payload [`MachineCode::deserialize`] reads back: what a bundle carries and a cabinet files.
 pub fn precompile(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    curios_tracing::profile!("cranelift_precompile");
+    profile!("cranelift_precompile");
     shared_engine()
         .precompile_module(bytes)
         .map_err(|error| format!("failed to precompile module: {error}"))
@@ -21,7 +22,7 @@ pub const CRANELIFT_COMPILE: &str = "cranelift_compile";
 
 /// Compile `bytes`, a WebAssembly module, to machine code this process holds. Nothing is read back, so nothing is vouched for: the machine code is what the engine made of `bytes` just now. A refusal is the engine's own sentence, for the caller to say whose module it was.
 pub fn compile(bytes: &[u8]) -> Result<MachineCode, String> {
-    curios_tracing::profile!(CRANELIFT_COMPILE);
+    profile!(CRANELIFT_COMPILE);
     Module::new(shared_engine(), bytes)
         .map(MachineCode::of)
         .map_err(|error| error.to_string())

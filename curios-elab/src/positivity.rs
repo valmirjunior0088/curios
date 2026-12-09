@@ -6,6 +6,7 @@ use {
     super::{Context, Error, Published},
     curios_analysis::{Declarations, PositivityRefusal, positivity_vectors},
     curios_core::StructDecl,
+    curios_tracing::profile,
     std::collections::BTreeMap,
 };
 
@@ -19,7 +20,7 @@ pub fn decide_polarities(context: &mut Context, published: &Published) -> Result
         return Ok(());
     }
 
-    curios_tracing::profile!("check_positivity");
+    profile!("check_positivity");
     let inducts = published
         .induct_decls
         .iter()

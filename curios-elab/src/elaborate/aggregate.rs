@@ -11,6 +11,7 @@ use {
         instantiate_universes, stamp_declaration_instance,
     },
     curios_surface::{Lowered, Node, Transient, WrittenField, WrittenProj, WrittenTuple},
+    curios_tracing::profile,
     std::collections::BTreeSet,
 };
 
@@ -19,7 +20,7 @@ pub fn elaborate_tuple_type(
     tt: &TupleType<Lowered>,
     extent: Option<Extent>,
 ) -> Result<(Term, Term), Error> {
-    curios_tracing::profile!("aggregate::elaborate_tuple_type");
+    profile!("aggregate::elaborate_tuple_type");
     // Labels are part of the type's identity and the target of `.label` resolution, so they must be unique and survive the rebuild verbatim (the walk gensyms its binders to keep nested frames collision-free; `relabel` restores the written names afterwards).
     let source_labels = tt.telescope.labels();
     for (position, label) in source_labels.iter().enumerate() {
@@ -101,7 +102,7 @@ pub fn elaborate_tuple(
     term: &Lowered,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
-    curios_tracing::profile!("aggregate::elaborate_tuple");
+    profile!("aggregate::elaborate_tuple");
 
     let expected = match mode {
         Mode::Check(expected) => expected,

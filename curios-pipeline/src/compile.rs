@@ -28,6 +28,7 @@ use {
     curios_surface::{
         Arm, Entrypoint, Lowered, Matrix, Minted, Node, ReaderPosition, Spelling, Transient, spell,
     },
+    curios_tracing::profile,
     curios_unit::{Predecessors, Unit},
     std::{
         cell::{LazyCell, OnceCell},
@@ -882,7 +883,7 @@ fn elaborate_lowered<O>(
 where
     O: FnMut(Stage<'_>),
 {
-    curios_tracing::profile!("elaborate_lowered");
+    profile!("elaborate_lowered");
 
     // Taken before the entry elaborates, which consumes its lowering, and gathered once it has, when every proof it writes is written and every binder lint decided.
     let decided = std::mem::take(&mut lowered.lints);
@@ -1307,7 +1308,7 @@ where
                 }
                 // Handed over where its declarations are judged and erased, whatever is then said of the term that closes the program.
                 if let Some(cache) = cache {
-                    curios_tracing::profile!("cache::put" => cache.put(source, &unit));
+                    profile!("cache::put" => cache.put(source, &unit));
                 }
 
                 let entry = match runner {
@@ -1390,7 +1391,7 @@ fn close_over(
     lowered: &PreparedText,
     closing: Tail<'_>,
 ) -> Result<curios_core::Entrypoint, CompileError> {
-    curios_tracing::profile!("close_over");
+    profile!("close_over");
     let units = predecessors
         .units()
         .iter()
@@ -1468,7 +1469,7 @@ pub fn judged(
     // The independent certifier's second opinion: each unit was walked when it was built and arrives here as environment, so only the term that closes the program is judged.
     let globals = globals(scope);
     let (rechecked, mut certifier) = {
-        curios_tracing::profile!("certify_program");
+        profile!("certify_program");
         certify_program(&program, budget, &globals, *syntax)
     };
     // The program as the certifier stated it, the one it is erased from: it refused nothing of it, so it accepted it.
@@ -1562,7 +1563,7 @@ pub fn examine_entrypoint(
 
     // The independent certifier's second opinion: each predecessor was walked when it was built and arrives here as environment, so only what it does not already answer for is judged.
     let rechecked = {
-        curios_tracing::profile!("certify_program");
+        profile!("certify_program");
         certify_program(&program, budget, &globals(predecessors), *syntax).0
     };
 
@@ -1600,7 +1601,7 @@ pub fn lower_from_anf<O>(
 where
     O: FnMut(Stage<'_>),
 {
-    curios_tracing::profile!("lower_from_anf");
+    profile!("lower_from_anf");
     observe(Stage::Anf(&anf_module));
 
     // Shrink before lowering: drop the items the program neither reaches nor runs for effect, so CPS's whole-module fixpoint sees only the live slice (see `curios_anf::optimize`). Verified rather than verifying: erasure sealed this very module through `finalize`, which verified it.
@@ -1645,7 +1646,7 @@ pub fn compile_unit(
     told: &dyn Fn(&PreparedText),
     telling: Telling<'_>,
 ) -> Result<Unit, CompileError> {
-    curios_tracing::profile!("compile_unit");
+    profile!("compile_unit");
     let lowered = into_core_unit(source, &predecessors.text(), syntax)
         .map_err(|error| CompileError::Failure(vec![error.report()]))?;
     told(&lowered);
@@ -1979,7 +1980,7 @@ where
         // Announced on its own: what a cache does with a unit is no part of compiling it, and it is where a large unit's record is made.
         if let Some(cache) = cache {
             progress(Progress::Filing { unit: &prefix });
-            curios_tracing::profile!("cache::put" => cache.put(source, &unit));
+            profile!("cache::put" => cache.put(source, &unit));
             progress(Progress::Filed { unit: &prefix });
         }
 
@@ -1996,10 +1997,10 @@ fn held(
     offered: Option<&Unit>,
     cache: Option<&dyn Cache>,
 ) -> (Option<Unit>, Option<Earlier>) {
-    let hit = curios_tracing::profile!("cache::get" => cache.and_then(|cache| cache.get(source)));
+    let hit = profile!("cache::get" => cache.and_then(|cache| cache.get(source)));
     let baseline = match hit {
         Some(_) => None,
-        None => curios_tracing::profile!(
+        None => profile!(
             "cache::baseline" => cache.and_then(|cache| cache.baseline(source, offered))
         ),
     };
@@ -2230,7 +2231,7 @@ pub fn compile_entrypoint<O>(
 where
     O: FnMut(Stage<'_>),
 {
-    curios_tracing::profile!(COMPILE_ENTRYPOINT);
+    profile!(COMPILE_ENTRYPOINT);
     let Told {
         observe,
         read,

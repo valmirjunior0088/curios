@@ -21,6 +21,7 @@ use {
         Applications, Extent, Free, Global, Lint, Obtains, Order, ParameterField, Sharing, Subterm,
         Term, Totality, Trace, Traverse, Var, Variance, Visit, WitnessKey, WrittenBinder,
     },
+    curios_tracing::profile,
     std::{
         cell::OnceCell,
         collections::{BTreeMap, BTreeSet, HashMap},
@@ -649,7 +650,7 @@ impl Keyed {
 impl Readers {
     /// Who asked what, of `traces`.
     pub fn of(traces: &Traces) -> Self {
-        curios_tracing::profile!("readers::of", declarations = traces.declarations.len());
+        profile!("readers::of", declarations = traces.declarations.len());
         // Gathered whole first, so each name's list is built once and not copied at every reader a persistent insert would add.
         let mut parts = BTreeMap::<Global, Vec<(Global, Parts)>>::new();
         let mut keys = BTreeMap::<(Global, WitnessKey), Keyed>::new();

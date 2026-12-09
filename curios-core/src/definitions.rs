@@ -20,6 +20,7 @@ use {
         Blob, Class, Digest, Facet, InKeyOrder, Mount, Persistent, Plicity, Qualifier, Recorded,
         Records, Sorted, SyntaxRegistry, candidate_name,
     },
+    curios_tracing::profile,
     std::{
         cell::OnceCell,
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -452,7 +453,7 @@ impl Certification {
     /// Who read what of this record, read backwards the first time it is asked. See [`ReadBy`].
     pub fn read_by(&self) -> &ReadBy {
         self.read_by.get_or_init(|| {
-            curios_tracing::profile!("read_by::of", definitions = self.read().by.len());
+            profile!("read_by::of", definitions = self.read().by.len());
             ReadBy::of(&self.read().by)
         })
     }

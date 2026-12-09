@@ -9,7 +9,7 @@
 #[cfg(test)]
 mod tests;
 
-use {curios_common::recurse, std::collections::HashMap};
+use {curios_common::recurse, curios_tracing::profile, std::collections::HashMap};
 
 /// The engine's limits a module stays inside: the most fields a struct type declares, and the most parameters and results a function type does.
 #[derive(Debug, Clone, Copy)]
@@ -33,7 +33,7 @@ const SPILL: &str = "spill";
 
 /// Spill every shape of `module` past `envelope`. See the module documentation.
 pub fn spill_wide_shapes(module: &mut curios_wasm::Module, envelope: Envelope) {
-    curios_tracing::profile!("spill_wide_shapes");
+    profile!("spill_wide_shapes");
     let signatures = spill_signatures(module.types_mut(), envelope);
     let wides = spill_structs(module.types_mut(), envelope);
     if signatures.is_empty() && wides.is_empty() {

@@ -58,6 +58,7 @@ use {
         StructType, Subterm, Telescope, Term, Totality, Tuple, TupleType, Two, Variant,
     },
     curios_num::Natural,
+    curios_tracing::profile,
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, hash_map},
         slice,
@@ -68,7 +69,7 @@ use {
 ///
 /// This is the whole of size-change termination as the elaborator applies it: collect one matrix per call site, close them under composition, and demand a decrease on the diagonal of every idempotent result — [`decide`]. A group with no recursive call at all closes to nothing and is accepted, which is how the prelude's call-free `; ih` folds pass — their recursion is the intrinsic eliminator's, already structural by construction.
 pub fn group_totality<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<Totality, D::Error> {
-    curios_tracing::profile!("group_totality");
+    profile!("group_totality");
     let opened = open_parts(driver, group);
     Ok(decide(walk_group(driver, &opened)?.calls))
 }
@@ -128,7 +129,7 @@ pub fn group_applications<D: Driver>(
     driver: &mut D,
     group: &RecGroup,
 ) -> Result<Vec<Applications>, D::Error> {
-    curios_tracing::profile!("group_applications");
+    profile!("group_applications");
     let Opened {
         parts,
         stored,
@@ -143,7 +144,7 @@ pub fn definition_applications<D: Driver>(
     driver: &mut D,
     body: &Term,
 ) -> Result<Option<Applications>, D::Error> {
-    curios_tracing::profile!("definition_applications");
+    profile!("definition_applications");
     let Some(parts) = open_definition(driver, body)? else {
         return Ok(None);
     };
@@ -335,7 +336,7 @@ fn field_application(steps: &[Segment]) -> Option<(Vec<usize>, Vec<Term>)> {
 ///
 /// The closure and the verdict are shared by every walk that finds a group's calls, whichever walk met them.
 pub fn decide(calls: Vec<Call>) -> Totality {
-    curios_tracing::profile!("decide");
+    profile!("decide");
     match close(descending(calls)) {
         Ok(closure) if repeating(&closure).next().is_none() => Totality::Total,
         // The closure outgrew its bound, or two calls did not compose; claim nothing.

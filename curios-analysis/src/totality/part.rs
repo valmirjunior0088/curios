@@ -13,6 +13,7 @@ use {
         Advance, Applications, Build, CallMatrix, Entry, Extent, Free, Func, Global, Inward,
         PartApplications, RecGroup, Size, Struct, Subterm, Term, Tuple,
     },
+    curios_tracing::sample,
     std::{collections::VecDeque, mem},
 };
 
@@ -420,7 +421,7 @@ pub(super) fn open_parts<D: Driver>(driver: &mut D, group: &RecGroup) -> Opened 
     opening.store(driver, &lists);
     let mut opened = opening.opened;
     opened.members = members;
-    curios_tracing::sample!(TOTALITY_PARTS, opened.parts.len());
+    sample!(TOTALITY_PARTS, opened.parts.len());
     opened
 }
 
@@ -446,7 +447,7 @@ pub(super) fn open_definition<D: Driver>(
     let mut opening = Opening::default();
     opening.member(driver, &[], 0, peeled);
     let parts = opening.opened.parts;
-    curios_tracing::sample!(TOTALITY_PARTS, parts.len());
+    sample!(TOTALITY_PARTS, parts.len());
     Ok(Some(parts))
 }
 

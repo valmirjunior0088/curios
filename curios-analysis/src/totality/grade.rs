@@ -13,6 +13,7 @@ use {
         Struct, Subterm, Term, Tuple, Variant,
     },
     curios_num::Natural,
+    curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet, HashMap},
 };
 
@@ -359,7 +360,7 @@ pub fn grade<D: Driver>(
     callee_arity: usize,
     arguments: &[Term],
 ) -> Result<Call, D::Error> {
-    curios_tracing::profile!("grade");
+    profile!("grade");
     let mut grader = Grader::new(driver, context);
     let mut matrix = CallMatrix::unknown(params.len(), callee_arity);
 

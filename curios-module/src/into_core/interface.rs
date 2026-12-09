@@ -5,6 +5,7 @@ use {
     crate::Error,
     curios_common::{Mount, Persistent, Qualifier, RootKind, nearest},
     curios_surface::{GroupItem, Name, UseGroup},
+    curios_tracing::profile,
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         rc::Rc,
@@ -118,7 +119,7 @@ pub struct Relay {
 impl Audiences {
     /// The audiences of the unit whose direct interface is `table` and whose export view is `public`, each the unit's own layer.
     pub(super) fn of(table: &Table<ModuleInfo>, public: &Table<PublicInterface>) -> Self {
-        curios_tracing::profile!("audiences::of");
+        profile!("audiences::of");
         // What the unit declares. The compilation root every unit seeds lists each mounted prefix as a child, an earlier unit's among them, and an export may name an earlier unit's declaration: neither is this unit's to decide.
         let declares_module = |module: &Qualifier| table.contains_key(module);
         let declares_binding = |binding: &Qualifier| {
@@ -826,7 +827,7 @@ pub fn resolve_unit<'a>(
     own: &[Mount],
     scope: Scoped<'a, PublicInterface>,
 ) -> Result<Scoped<'a, PublicInterface>, Error> {
-    curios_tracing::profile!("resolve_unit");
+    profile!("resolve_unit");
     let Sources {
         root,
         modules,
@@ -876,7 +877,7 @@ pub fn resolve_unit_over<'a>(
     touched: &HashSet<Qualifier>,
     removed: &[Qualifier],
 ) -> Result<(Scoped<'a, PublicInterface>, Resolution), Error> {
-    curios_tracing::profile!("resolve_unit_over");
+    profile!("resolve_unit_over");
     let Sources {
         root,
         modules,

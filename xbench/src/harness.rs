@@ -8,6 +8,7 @@ mod tests;
 use {
     crate::{Line, Measure},
     curios_profile::{Destination, Profile, SampleSummary, Summary, Tally, fold, fold_at, trace},
+    curios_tracing::profile,
     std::{
         cell::Cell,
         io::{self, Write},
@@ -105,7 +106,7 @@ pub fn phase<T>(tallies: &'static [Tally], work: impl FnOnce() -> T) -> Phase<T>
             let answer = trace(
                 Destination::File(path.clone()),
                 tallies,
-                || curios_tracing::profile!(PHASE => work()),
+                || profile!(PHASE => work()),
             )
             .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
             let profile =
@@ -118,7 +119,7 @@ pub fn phase<T>(tallies: &'static [Tally], work: impl FnOnce() -> T) -> Phase<T>
             let answer = trace(
                 Destination::Stream(Box::new(stream.clone())),
                 tallies,
-                || curios_tracing::profile!(PHASE => work()),
+                || profile!(PHASE => work()),
             )
             .expect("a stream kept in memory opens");
             let profile = fold(stream.bytes().as_slice()).expect("the recorder's own stream folds");

@@ -15,6 +15,7 @@ use {
     curios_common::SyntaxRegistry,
     curios_core::{Build, Cost, Free, Intrinsic, Produced, ReduceError, Reducer, Subterm, Term},
     curios_num::Binary,
+    curios_tracing::profile,
 };
 
 impl Convert {
@@ -109,7 +110,7 @@ pub fn connectives_convert(
 
 /// Which of `atoms` are one, as a classing asks the elaborator's conversion ([`asked_of_atoms_inside`]): two atoms are one where they convert with nothing committed, a pair that would need a term metavariable solved staying two atoms, and classes an open level or sort stood between are joined in groups, whole or not at all.
 fn classes(context: &mut Context, pairs: &Pairs, atoms: &[Term]) -> Result<Classes, ReduceError> {
-    curios_tracing::profile!("convert::classes");
+    profile!("convert::classes");
     classing(context, atoms, |context, asked| {
         asked_of_atoms_inside(context, pairs, asked)
     })

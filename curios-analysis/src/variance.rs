@@ -21,6 +21,7 @@ use {
         LevelHead, RecGroup, Sort, Struct, StructType, Subterm, Telescope, Term, TupleType,
         UniverseParam, Universes, Variance, Variant, lasting, universe_metas, universe_params,
     },
+    curios_tracing::profile,
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         hash::{Hash, Hasher},
@@ -45,7 +46,7 @@ pub fn variance_vectors<D: Driver>(
     driver: &mut D,
     declarations: Declarations<'_>,
 ) -> VarianceVectors<D::Error> {
-    curios_tracing::profile!("variance_vectors");
+    profile!("variance_vectors");
     if declarations.is_empty() {
         return VarianceVectors {
             vectors: BTreeMap::new(),
@@ -229,7 +230,7 @@ impl<E> HeldLevels<E> {
 ///
 /// It forces what it reads, so it is for a term read once, a definition's body where its levels close. What a term holds as it is written, with nothing reduced, is `curios-core`'s `Term::level_differences` to say.
 pub fn held_levels<D: Driver>(driver: &mut D, parts: &[Term]) -> HeldLevels<D::Error> {
-    curios_tracing::profile!("held_levels");
+    profile!("held_levels");
     let vectors = Vectors {
         computed: BTreeMap::new(),
     };
@@ -320,7 +321,7 @@ fn held_by_group<D: Driver>(
 ///
 /// One sweep, since nothing iterates: a family whose levels are open takes no parameter, and an occurrence of it inside its own group carries no instance. Every other family answers from the driver's registry.
 pub fn held_by<D: Driver>(driver: &mut D, declarations: Declarations<'_>) -> HeldLevels<D::Error> {
-    curios_tracing::profile!("held_by");
+    profile!("held_by");
     let mut vectors = Vectors {
         computed: BTreeMap::new(),
     };
@@ -392,7 +393,7 @@ pub fn group_held<D: Driver>(driver: &mut D, group: &RecGroup) -> Option<HeldLev
 
 /// [`group_held`] inside a reading: the least fixpoint over `group`'s members from none, climbed with `climbs` holding the climbs around it.
 fn climb<D: Driver>(driver: &mut D, climbs: &mut Climbs, group: &RecGroup) -> Climbed<D::Error> {
-    curios_tracing::profile!(GROUP_HELD);
+    profile!(GROUP_HELD);
     match read_by_unfolding(driver, group) {
         Ok(true) => {}
         Ok(false) => {

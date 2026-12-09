@@ -9,6 +9,7 @@ use {
     },
     curios_cert::Reader,
     curios_common::grown,
+    curios_tracing::{profile, sample},
     std::{
         borrow::Cow,
         cell::RefCell,
@@ -24,7 +25,7 @@ fn seal_entry(
     body: &curios_core::Term,
     expected: &curios_core::Term,
 ) -> Result<ErasedItem, Error> {
-    curios_tracing::profile!("erase_entry");
+    profile!("erase_entry");
     lowering.readings = Readings::default();
     lowering.builder.open_block();
     let outcome = lowering.with_owner("main".to_string(), |lowering| {
@@ -115,7 +116,7 @@ pub fn erase_unit(
     scope: Erasures<'_>,
     definitions: &curios_cert::Accepted<curios_core::Definitions>,
 ) -> Result<ErasedUnit, Error> {
-    curios_tracing::profile!(ERASE_UNIT);
+    profile!(ERASE_UNIT);
     grown(|| {
         let definitions = definitions.as_definitions();
         let places = curios_core::Places::of(definitions);
@@ -130,7 +131,7 @@ pub fn erase_unit_over(
     definitions: &curios_cert::Accepted<curios_core::Definitions>,
     baseline: ErasedBaseline<'_>,
 ) -> Result<ErasedUnit, Error> {
-    curios_tracing::profile!(ERASE_UNIT);
+    profile!(ERASE_UNIT);
     grown(|| {
         let definitions = definitions.as_definitions();
         let over = ErasedOver::new(baseline, definitions, scope);
@@ -144,7 +145,7 @@ pub fn erase_program(
     scope: Erasures<'_>,
     program: &curios_cert::Accepted<curios_core::Program>,
 ) -> Result<ErasedProgram, Error> {
-    curios_tracing::profile!(ERASE_UNIT);
+    profile!(ERASE_UNIT);
     grown(|| {
         let definitions = &program.as_program().definitions;
         let places = curios_core::Places::of(definitions);
@@ -231,7 +232,7 @@ pub fn erase_items(
                 continue;
             }
             (None, Some((held, record))) => {
-                curios_tracing::sample!("erase::taken", record.len());
+                sample!("erase::taken", record.len());
                 unit.keep(place, item, held);
 
                 record
@@ -240,7 +241,7 @@ pub fn erase_items(
                 let (erased, read) =
                     erase_forms(reader, scope, &unit, (definitions, places), item)?;
                 // One sample for each item erased, with how much its erasure read.
-                curios_tracing::sample!("erase::asked", read.len());
+                sample!("erase::asked", read.len());
                 unit.push(place, item, erased);
 
                 Rc::new(AskedRecord::new(read))
@@ -521,7 +522,7 @@ fn erase_item(
     (item, sorts): (&curios_core::Item, Sorts),
 ) -> Result<ErasedItem, Error> {
     // One span a form of an item, grouped by the item, as elaboration's `declaration` is: a unit's items cost what their own shapes do, and one averaged row cannot say which an erasure spends on.
-    curios_tracing::profile!(ERASE_ITEM, group = %item.keyed());
+    profile!(ERASE_ITEM, group = %item.keyed());
     let at = at_sorts(item, sorts);
     reader.assume_universes(universe_context(&at));
     match &*at {

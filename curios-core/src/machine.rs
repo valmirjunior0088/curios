@@ -39,6 +39,7 @@ use {
     },
     crate::{Build, Foreign},
     curios_common::Plicity,
+    curios_tracing::profile,
     std::{collections::HashMap, mem},
 };
 
@@ -253,7 +254,7 @@ pub fn reduce_closed<H: ClosedHost>(
     term: Term,
     demand: Demand,
 ) -> Result<Term, ReduceError> {
-    curios_tracing::profile!("machine::reduce_closed");
+    profile!("machine::reduce_closed");
     Machine {
         stack: Vec::new(),
         peak: 0,

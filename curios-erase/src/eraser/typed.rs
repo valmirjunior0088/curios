@@ -12,6 +12,7 @@ use {
     curios_cert::Reader,
     curios_common::recurse,
     curios_core::{Bound, Build},
+    curios_tracing::profile,
 };
 
 impl Eraser<'_> {
@@ -29,7 +30,7 @@ impl Eraser<'_> {
             return Ok(known);
         }
         // Past the memo, so the span counts the readings it did not answer.
-        curios_tracing::profile!("erase::is_erasable");
+        profile!("erase::is_erasable");
 
         let mut passed = Vec::new();
         let erasable = context.scoped(|context| -> Result<bool, Error> {
@@ -74,7 +75,7 @@ impl Eraser<'_> {
             return Ok(known.clone());
         }
         // Past the memo, so the span counts the readings it did not answer.
-        curios_tracing::profile!("erase::type_of");
+        profile!("erase::type_of");
 
         let type_ = recurse(|| self.read_type(context, term))?;
         self.readings.types.insert(term.clone(), type_.clone());

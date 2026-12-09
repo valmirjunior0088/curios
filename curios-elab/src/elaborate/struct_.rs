@@ -15,6 +15,7 @@ use {
         WitnessRole, instantiate_universes,
     },
     curios_surface::{Lowered, StructEntry, WrittenStruct},
+    curios_tracing::profile,
 };
 
 fn instantiate_struct_decl(
@@ -185,7 +186,7 @@ pub fn check_dependent_fields(
     origin: &Lowered,
     elaborated: &mut Vec<Term>,
 ) -> Result<(), Error> {
-    curios_tracing::profile!("struct::check_dependent_fields");
+    profile!("struct::check_dependent_fields");
     // One walk, each field type opened once at every field before it: reopening the rest after each field would rewrite every later type, whose metavariable spines name every earlier field, and make a long literal cubic.
     let (fields, ()) = tele.walk_producing(|index, _, ty| match &sources[index] {
         FieldSource::Written(field, site) => check_as(

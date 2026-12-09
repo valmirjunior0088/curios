@@ -11,6 +11,7 @@ use {
     crate::{
         Atom, BlockId, FunctionId, Module, RecGroupId, Statement, StatementId, Terminator, ValueId,
     },
+    curios_tracing::{profile, sample},
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -40,7 +41,7 @@ impl Subtree {
 
 /// Drop the items the program does not reach, a recursive group with its web among them.
 pub fn prune_unreachable(module: &mut Module) {
-    curios_tracing::profile!("prune_unreachable");
+    profile!("prune_unreachable");
     let Some(entry) = module.entry() else { return };
     let items = module.items().to_vec();
 
@@ -85,10 +86,10 @@ pub fn prune_unreachable(module: &mut Module) {
 
         kept
     };
-    curios_tracing::sample!("prune::items", items.len());
+    sample!("prune::items", items.len());
 
     let kept = closed(binders(&entry_subtree));
-    curios_tracing::sample!("prune::kept", kept.len());
+    sample!("prune::kept", kept.len());
 
     // Retain the kept items in order and everything they (or the entry block's own region) own; tombstone the rest.
     let mut keep_functions = entry_subtree.bound_functions.clone();

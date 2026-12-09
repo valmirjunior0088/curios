@@ -7,6 +7,7 @@ use {
     curios_core::{
         Build, Cost, FuncType, Global, ReduceError, StructType, Subterm, Telescope, Term, TupleType,
     },
+    curios_tracing::profile,
 };
 
 /// Whether `type_` has one inhabitant by its shape: a proposition, the empty Σ, a Σ or a nominal struct whose every field's type has one, or a function type whose codomain has one.
@@ -19,7 +20,7 @@ pub fn one_inhabitant(
     binders: &Binders,
     type_: &Term,
 ) -> Result<bool, ReduceError> {
-    curios_tracing::profile!("convert::one_inhabitant");
+    profile!("convert::one_inhabitant");
     inhabited_once(
         context,
         binders,

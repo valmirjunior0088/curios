@@ -11,14 +11,17 @@
 #[cfg(test)]
 mod tests;
 
-use std::{
-    cmp::Reverse,
-    collections::{BTreeSet, BinaryHeap, HashMap},
+use {
+    curios_tracing::profile,
+    std::{
+        cmp::Reverse,
+        collections::{BTreeSet, BinaryHeap, HashMap},
+    },
 };
 
 /// Fold the locals of each function of `module` by liveness. See the module documentation.
 pub fn allocate_locals(module: &mut curios_wasm::Module) {
-    curios_tracing::profile!("allocate_locals");
+    profile!("allocate_locals");
     for (_, func) in module.funcs_mut() {
         allocate(func);
     }

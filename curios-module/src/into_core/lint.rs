@@ -8,6 +8,7 @@ use {
     super::{FlatItem, LoweredItem, ModuleInfo, PublicInterface, Scoped, owner_of},
     curios_common::{Mount, Qualifier, Span},
     curios_surface::Lowered,
+    curios_tracing::profile,
     std::collections::{BTreeSet, HashMap, HashSet},
 };
 
@@ -29,7 +30,7 @@ pub struct Declarations<'a> {
 
 /// Every `unused-declaration` lint of the unit, in item order.
 pub fn unused_declarations(declarations: &Declarations<'_>) -> Vec<curios_core::Lint> {
-    curios_tracing::profile!("unused_declarations");
+    profile!("unused_declarations");
     let Declarations {
         items,
         facts,

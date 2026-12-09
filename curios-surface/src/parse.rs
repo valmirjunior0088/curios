@@ -40,6 +40,7 @@ use {
         is_blank, kept, look_ahead, many0, mark, not_ahead, pure, run_parser, spanned, tagging,
         take_eof, take_exact, take_keyword, take_n, take_while, trivia,
     },
+    curios_tracing::profile,
     std::{fmt, iter, sync::Arc},
 };
 
@@ -136,7 +137,7 @@ pub const PARSE: &str = "parse";
 
 /// The term `source` holds, whole, in the dialect `D`.
 pub fn parse_whole_term<D: Grammar>(source: &Arc<Source>) -> Result<Term<D>, ParserError> {
-    curios_tracing::profile!(PARSE, group = "term");
+    profile!(PARSE, group = "term");
     run_parser(source, |state| {
         parse_whitespace
             .and_keep(parse_body::<D>)

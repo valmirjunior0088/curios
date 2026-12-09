@@ -18,6 +18,7 @@ mod test_support;
 use {
     curios_common::Entropy,
     curios_core::{Level, LevelHead, UniverseConstraint, UniverseConstraintOrigin, UniverseError},
+    curios_tracing::profile,
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -215,7 +216,7 @@ impl ConstraintStore {
         head: LevelHead,
         solution: &Level,
     ) -> Result<(), UniverseError> {
-        curios_tracing::profile!("universe::substitute");
+        profile!("universe::substitute");
         let positions = self.mentioning(head).collect::<Vec<_>>();
         let arrived = solution
             .atoms()

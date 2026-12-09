@@ -43,6 +43,7 @@ use {
         Variant, Visit, accelerable, instantiate_universes, probe_spellings, reduce_closed,
         reduce_intrinsic, weak_head_value,
     },
+    curios_tracing::{profile, sample},
     std::{collections::HashMap, ops::ControlFlow},
 };
 
@@ -97,7 +98,7 @@ impl Reducer for ByValue<'_, '_> {
     }
 
     fn reduce(&mut self, term: Term) -> Result<Term, ReduceError> {
-        curios_tracing::profile!("reduce");
+        profile!("reduce");
         self.whnf(term)
     }
 
@@ -110,7 +111,7 @@ impl Reducer for ByValue<'_, '_> {
             return Ok(remembered);
         }
         // Past the memo, so the span times reductions the table did not answer: a hit costs a lookup, and a span per hit would cost the profile more rows than any other site and bill each its own row-writing.
-        curios_tracing::profile!("reduce_forced");
+        profile!("reduce_forced");
 
         let reduced = self.whnf(term.clone())?;
         let reduct = force(self, reduced)?;
@@ -345,7 +346,7 @@ fn refined_reduct(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>,
         return Ok(None);
     }
 
-    curios_tracing::profile!(WHNF_REFINED_REDUCT);
+    profile!(WHNF_REFINED_REDUCT);
     let canonical = canonical_operands(certifier, value)?;
     // The binders the form names that are proofs, which the filter in front of every equation passes over.
     let proofs = certifier.proofs_named(&canonical)?;
@@ -394,7 +395,7 @@ fn put_to_reducts(
 
     // What a lookup that asked conversion would have been put to: the equations this stuck form could be the term of, each settled and none answering.
     if let asked @ 1.. = admitted.len() {
-        curios_tracing::sample!("whnf::missed_lookup", asked);
+        sample!("whnf::missed_lookup", asked);
     }
     Ok(None)
 }
@@ -419,7 +420,7 @@ fn settled_pass(
     thresholds: &Thresholds,
     admitted: &[usize],
 ) -> Result<Pass, ReduceError> {
-    curios_tracing::profile!(WHNF_SCAN);
+    profile!(WHNF_SCAN);
     if let Some(refined) = certifier.refinement_of_reduct(canonical) {
         return Ok(Pass::Answer(refined));
     }
@@ -619,7 +620,7 @@ fn refolded(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>, Reduc
     match within.classable() {
         true => {
             // What a stuck fold puts to conversion: the atoms it pairs, where some two may be one.
-            curios_tracing::sample!("whnf::classable_fold", within.atoms());
+            sample!("whnf::classable_fold", within.atoms());
             asked_within(certifier, &mut within)?;
         }
         // Nothing is put to conversion, and the readers still class the operation's nodes.
