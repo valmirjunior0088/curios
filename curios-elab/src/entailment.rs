@@ -124,7 +124,7 @@ pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Ent
         context.rollback_solutions(mark);
     }
     context.end_solutions(mark);
-    context.close_entailment(entailment, &entailed);
+    context.close_entailment(entailment, &mut entailed);
 
     entailed
 }

@@ -54,7 +54,7 @@ impl Hearing {
     /// The rule deciding whether a term has a type: checked against one, or one inferred for it.
     pub const TYPING: &str = "typing";
 
-    /// The rule deciding whether a metavariable is solved by the candidate a comparison offers it.
+    /// The rule deciding whether a metavariable is solved by the candidate a comparison offers it, or, as its declaration closes on it unsolved, by any.
     pub const SOLUTION: &str = "solution";
 
     /// The rule deciding whether a bound follows from the facts in scope, by a proof the elaborator's procedure writes and checks.

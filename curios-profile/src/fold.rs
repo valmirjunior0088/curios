@@ -6,7 +6,7 @@
 //!
 //! **A track is a thread, and each keeps a stack.** A slice begins and ends on its thread's track, and the slices of one track nest, so self time is each slice's extent less what the slices begun directly inside it on its track took. A call is a slice: a span entered twice is two. A slice's bytes and allocations are its own thread's, and what it retained is the process's.
 //!
-//! **A judgment is a slice holding a question, and the tree is the nesting and the posing.** A slice whose span holds [`QUESTION`] is one judgment a checker made (`curios_tracing::judged!`); its [`OUTCOME`], written where it ends, is what the rule concluded; and the judgments begun inside it, past any slice that is no judgment, are what it asked in turn, with those that continue it ([`POSED_BY`]) though they were begun after it ended. [`Profile::judged`] holds them as those trees, and no summary holds a judgment's slice: it is no cost.
+//! **A judgment is a slice holding a question, and the tree is the nesting and the posing.** A slice whose span holds [`QUESTION`] is one judgment a checker made (`curios_tracing::judged!`); its [`OUTCOME`], written where it ends, is what the rule concluded; and the judgments begun inside it, past any slice that is no judgment, are what it asked in turn, with those that continue it ([`POSED_BY`]) though they were begun after it ended. A judgment that names the one that refused what it reports ([`REFUSED_BY`]) holds nothing more for it: its refusal is read down that one's spine ([`Judged::spine`]). [`Profile::judged`] holds them as those trees, and no summary holds a judgment's slice: it is no cost.
 //!
 //! **A stream cut short reads up to its last whole packet.** A killed run's file, and one whose writer stopped at a failed write, end on a whole packet or inside one, and the packet cut short is dropped; the slices begun and never ended are reported in [`Profile::open`], which is what a killed run was inside.
 //!
@@ -23,7 +23,9 @@ use {
         },
     },
     curios_common::{About, Kind, Report, Said, Style},
-    curios_tracing::{BLOCKED, FAILED, JUDGMENT, MISMATCH, OUTCOME, POSED_BY, QUESTION, REDUCED},
+    curios_tracing::{
+        BLOCKED, FAILED, JUDGMENT, MISMATCH, OUTCOME, POSED_BY, QUESTION, REDUCED, REFUSED_BY,
+    },
     prost::Message,
     std::{
         cmp::Reverse,
@@ -69,6 +71,8 @@ pub struct Judged {
     pub judgment: Option<u64>,
     /// The number of the judgment it continues, where it continues one: the step that posed it, or the attempt at it that waited ([`POSED_BY`]).
     pub posed_by: Option<u64>,
+    /// The number of the judgment that refused what it reports, where it names one: the one that refused the bound of a hole a declaration closed on unsolved ([`REFUSED_BY`]).
+    pub refused_by: Option<u64>,
     /// What the rule concluded: `None` for a slice the stream ends inside, or whose rule recorded nothing.
     pub outcome: Option<String>,
     /// Every other field the slice holds, by name, in the order it was written.
@@ -87,9 +91,14 @@ impl Judged {
         }
     }
 
-    /// The spine of a refusal: this judgment, then down from it the last judgment each one on the way asked that refused, so the innermost refusal, the question the verdict was reached by, stands last.
-    pub fn spine(&self) -> Vec<&Judged> {
+    /// The spine of a refusal, read among `trees`, the trees it stands in: this judgment, then, where it asked no judgment that refused and names the one that refused what it reports ([`Judged::refused_by`]), that one wherever the trees hold it, then down from the last the judgment each one on the way asked last that refused, so the innermost refusal, the question the verdict was reached by, stands last.
+    pub fn spine<'a>(&'a self, trees: &'a [Judged]) -> Vec<&'a Judged> {
         let mut spine = vec![self];
+        if !self.asked.iter().any(Judged::refused)
+            && let Some(refusing) = self.refused_by.and_then(|number| numbered(trees, number))
+        {
+            spine.push(refusing);
+        }
         while let Some(refused) = spine
             .last()
             .and_then(|judged| judged.asked.iter().rev().find(|asked| asked.refused()))
@@ -100,9 +109,9 @@ impl Judged {
         spine
     }
 
-    /// A refusal as an entry of the summary, beneath the samples: where its outermost judgment was made, then each judgment down its spine, outermost first, by its rule, what it concluded and its question.
-    fn entry(&self) -> String {
-        let spine = self.spine().into_iter().map(|judged| {
+    /// A refusal as an entry of the summary, beneath the samples: where its outermost judgment was made, then each judgment down its spine among `trees`, outermost first, by its rule, what it concluded and its question.
+    fn entry(&self, trees: &[Judged]) -> String {
+        let spine = self.spine(trees).into_iter().map(|judged| {
             format!(
                 "{}, {}: {}",
                 judged.rule,
@@ -288,7 +297,7 @@ impl Profile {
             self.judged
                 .iter()
                 .filter(|judged| judged.refused())
-                .map(Judged::entry),
+                .map(|judged| judged.entry(&self.judged)),
         );
 
         format!(
@@ -562,7 +571,7 @@ impl Open {
     }
 }
 
-/// What `annotations` add to `judged`: what its rule concluded where one is [`OUTCOME`], its number and its poser's where they are [`JUDGMENT`] and [`POSED_BY`], and every other field but its question, in order. A slice's beginning and its end are read alike, so a conclusion recorded before the slice was entered is held as one recorded inside it.
+/// What `annotations` add to `judged`: what its rule concluded where one is [`OUTCOME`], its number, its poser's and its refuser's where they are [`JUDGMENT`], [`POSED_BY`] and [`REFUSED_BY`], and every other field but its question, in order. A slice's beginning and its end are read alike, so a conclusion recorded before the slice was entered is held as one recorded inside it.
 fn concluded(judged: &mut Judged, annotations: Vec<(String, Annotated)>) {
     for (field, value) in annotations {
         match field.as_str() {
@@ -570,6 +579,7 @@ fn concluded(judged: &mut Judged, annotations: Vec<(String, Annotated)>) {
             OUTCOME => judged.outcome = Some(value.to_string()),
             JUDGMENT => judged.judgment = value.magnitude(),
             POSED_BY => judged.posed_by = value.magnitude(),
+            REFUSED_BY => judged.refused_by = value.magnitude(),
             _ => judged.fields.push((field, value.to_string())),
         }
     }
@@ -1002,6 +1012,7 @@ impl Fold {
                 question,
                 judgment: None,
                 posed_by: None,
+                refused_by: None,
                 outcome: None,
                 fields: Vec::new(),
                 asked: Vec::new(),
@@ -1208,6 +1219,16 @@ impl Fold {
             judged: hung(judged),
         }
     }
+}
+
+/// The judgment numbered `number`, wherever `trees` hold it.
+fn numbered(trees: &[Judged], number: u64) -> Option<&Judged> {
+    trees
+        .iter()
+        .find_map(|judged| match judged.judgment == Some(number) {
+            true => Some(judged),
+            false => numbered(&judged.asked, number),
+        })
 }
 
 /// `judged` with each judgment beneath the one it continues, where the trees hold that one and it is not already the judgment it was begun inside: the elaborator's queue takes a problem up after the step that posed it returned, inside the judgment of its whole run or of no judgment, and retries a parked problem in another run altogether. Each is moved with what it asked, and follows what was begun inside the judgment it continues, in the order the trees hold them, which is the order each was taken up.

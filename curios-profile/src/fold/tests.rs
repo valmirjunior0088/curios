@@ -1,4 +1,4 @@
-//! What a fold recomputes from packets: the per-span aggregates, the distributions beside them, the judgments as the trees they were asked in and each refusal down its spine, the two things only a stream can say — what a stream cut short still yields, and what a killed run was inside — each thread's sequence and track kept apart, a stream that is not the recorder's refused, and a filed stream read back from its path.
+//! What a fold recomputes from packets: the per-span aggregates, the distributions beside them, the judgments as the trees they were asked in and each refusal down its spine, on through the judgment it names as refusing it, the two things only a stream can say — what a stream cut short still yields, and what a killed run was inside — each thread's sequence and track kept apart, a stream that is not the recorder's refused, and a filed stream read back from its path.
 
 use {
     super::*,
@@ -920,6 +920,30 @@ impl Stream {
         )
     }
 
+    /// A judgment of `rule` asking `question`, numbered `judgment`, begun on the first thread at `at`, naming the judgment `refused_by` as refusing what it reports where it names one.
+    fn ask_numbered(
+        self,
+        at: u64,
+        rule: &str,
+        question: &str,
+        judgment: u64,
+        refused_by: Option<u64>,
+    ) -> Self {
+        let mut fields = vec![
+            (QUESTION, Field::Text(question)),
+            (JUDGMENT, Field::Number(judgment)),
+        ];
+        fields.extend(refused_by.map(|number| (REFUSED_BY, Field::Number(number))));
+        self.event(
+            THREAD,
+            at,
+            track_event::Type::SliceBegin,
+            rule,
+            &fields,
+            None,
+        )
+    }
+
     /// The judgment of `rule` ended at `at`, concluding `outcome`.
     fn conclude(self, at: u64, rule: &str, outcome: &str) -> Self {
         self.event(
@@ -1034,4 +1058,31 @@ fn the_summary_states_each_refusal_down_its_spine() {
         "{answer}"
     );
     assert!(!answer.contains("f ≡ g"), "{answer}");
+}
+
+// A refusal that asked none and names the judgment that refused what it reports is read on down that one's spine, wherever its tree stands: a hole a declaration closed on unsolved, down to the comparison that refused its bound inside a typing that holds.
+#[test]
+fn a_refusal_is_read_on_down_the_spine_of_the_judgment_it_names_as_refusing_it() {
+    let report = Stream::new()
+        .ask_numbered(10, "typing", "both : Nat", 1, None)
+        .ask_numbered(20, "entailment", "y + 9 < 5", 2, None)
+        .ask_numbered(30, "conversion", "False ≡ True : Bool", 3, None)
+        .conclude(40, "conversion", MISMATCH)
+        .conclude(50, "entailment", MISMATCH)
+        .conclude(60, "typing", HOLDS)
+        .ask_numbered(70, "solution", "?1 : y + 9 < 5", 4, Some(2))
+        .conclude(80, "solution", MISMATCH)
+        .folded();
+
+    let answer = answered(&report);
+    assert!(
+        answer.contains("judgments: 2 trees, 1 refused, down its spine below\n"),
+        "{answer}"
+    );
+    assert!(
+        answer.contains(
+            "refused in curios_test\n│  solution, mismatch: ?1 : y + 9 < 5\n│  entailment, mismatch: y + 9 < 5\n│  conversion, mismatch: False ≡ True : Bool\n"
+        ),
+        "{answer}"
+    );
 }

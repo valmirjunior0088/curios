@@ -3,11 +3,11 @@
 //! **A judgment that waits is resumed beneath itself.** Work parked to wait — a check whose expected type is not yet known, a bound whose statement is not — names the judgment in force as it parked, which concludes `blocked` where such work waits in the store still as it closes; whatever runs that work again puts that judgment back in force, and each judgment begun directly inside it names that one as the one it continues ([`POSED_BY`]). A comparison names the attempt that waited on its own problem ([`Problem`](crate::Problem)), and witness resolution writes no judgment.
 
 use {
-    crate::{Context, Entailed, Error, ParkedWork},
-    curios_core::{Exhaustion, Global, Hearing, Term},
+    crate::{Context, Entailed, Error, ParkedWork, Refusal},
+    curios_core::{Build, Exhaustion, Global, Hearing, MetavarId, MetavarOrigin, Term},
     curios_surface::{Lowered, Spellable, Spelling},
     curios_tracing::{
-        BLOCKED, FAILED, HOLDS, MISMATCH, OUTCOME, POSED_BY, judged,
+        BLOCKED, FAILED, HOLDS, MISMATCH, OUTCOME, POSED_BY, REFUSED_BY, judged,
         tracing::{field::Empty, span::EnteredSpan},
     },
     std::{fmt, rc::Rc},
@@ -165,22 +165,48 @@ impl Context<'_> {
         Some(self.begin(number, span))
     }
 
-    /// Close `entailment` on what the procedure concluded: a proof holds, a refusal is a mismatch, and a spent budget is no verdict.
+    /// Close `entailment` on what the procedure concluded: a proof holds, a refusal is a mismatch, which the refusal names as the judgment it concludes, and a spent budget is no verdict.
     pub(crate) fn close_entailment(
         &mut self,
         entailment: Option<OpenJudgment>,
-        entailed: &Result<Entailed, Error>,
+        entailed: &mut Result<Entailed, Error>,
     ) {
         let Some(entailment) = entailment else {
             return;
         };
         let outcome = match entailed {
             Ok(Entailed::Proved(_)) => HOLDS,
-            Ok(Entailed::Refused(_)) => MISMATCH,
+            Ok(Entailed::Refused(refusal)) => {
+                refusal.concluding(entailment.number);
+                MISMATCH
+            }
             Err(error) if error.refusal().is_some() => FAILED,
             Err(_) => MISMATCH,
         };
         self.conclude(entailment, outcome);
+    }
+
+    /// Judge hole `id`, born of `origin`, which the item judged closes on unsolved, where the hearing is in force: a `solution` of none, `?m : T` as the hole was born, refused, naming the judgment that refused its bound where one did ([`REFUSED_BY`]). It is written outside every other judgment, the item's judgments having closed.
+    pub(crate) fn judge_unsolved(&self, id: MetavarId, origin: &MetavarOrigin) {
+        let Some(hearing) = self.hearing_in_force() else {
+            return;
+        };
+        let hole = hearing.term(&Term::metavar_birthed(id, origin.clone(), Vec::new()));
+        let entry = self.metavar_entry(id);
+        let question = match entry {
+            Some(entry) => hearing.checks(&hole, entry.result()),
+            None => hole.to_string(),
+        };
+        let judged = judged!(
+            Hearing::SOLUTION,
+            hearing.number(),
+            question,
+            { REFUSED_BY } = entry
+                .and_then(|entry| entry.refusal())
+                .and_then(Refusal::judgment)
+        )
+        .entered();
+        judged.record(OUTCOME, MISMATCH);
     }
 
     /// Begin judgment `number`, whose slice is `span`: the one in force until [`Context::conclude`] closes it.

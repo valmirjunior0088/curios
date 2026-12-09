@@ -129,6 +129,9 @@ pub const JUDGMENT: &str = "judgment";
 /// The field a judgment's span holds the [`JUDGMENT`] of the judgment it continues in: the step that posed what it asks, which concluded [`REDUCED`], or the attempt at it that waited, which concluded [`BLOCKED`]. A judgment taken up after the one it continues has ended is read beneath it all the same, as the elaborator's queue takes up a problem after the step that posed it returned, and a parked problem is retried after the attempt that waited.
 pub const POSED_BY: &str = "posed_by";
 
+/// The field a judgment's span holds the [`JUDGMENT`] of the judgment that refused what it reports in, where it is begun inside no other judgment and asks none that refuses: a hole a declaration closes on unsolved names the judgment that refused its bound, and a refusal of the hole's is read down that one's spine.
+pub const REFUSED_BY: &str = "refused_by";
+
 /// The span of one judgment a checker makes, named by `rule`, the rule that answers, holding `number` as [`JUDGMENT`], `question` as [`QUESTION`] and room for its [`OUTCOME`], recorded on the span once the rule returns. Fields follow the question after a comma, in `tracing`'s own syntax.
 ///
 /// ```text

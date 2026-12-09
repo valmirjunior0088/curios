@@ -32,9 +32,9 @@ use {
     curios_core::{
         Advance, Apply, Argument, Bound, Build, Constructors, Declarations, Definition,
         DefinitionKind, Definitions, Entry, Entrypoint, Free, Func, FuncType, Global, InductDecl,
-        InductParam, Intrinsic, Item, Items, Level, Made, MetavarId, Names, Nominal, Nominals,
-        Obtains, Order, Places, Quality, RecItem, Revised, Sort, StructDecl, Subterm, Telescope,
-        Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes, Visit,
+        InductParam, Intrinsic, Item, Items, Level, Made, MetavarId, MetavarOrigin, Names, Nominal,
+        Nominals, Obtains, Order, Places, Quality, RecItem, Revised, Sort, StructDecl, Subterm,
+        Telescope, Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes, Visit,
         stamp_declaration_instance,
     },
     curios_surface::{Lowered, Minted, Node, Transient},
@@ -1636,6 +1636,10 @@ fn elaborate_module_item(context: &mut Context, item: &Item<Lowered>) -> Result<
     if context.holds_goals() {
         let sites = goal_sites(context, &alone(context, &elaborated), None);
         if !sites.is_empty() {
+            // Each goal is a hole the item closes on, judged as the close judges one it reports.
+            for (id, _) in &sites {
+                context.judge_unsolved(*id, &MetavarOrigin::Goal);
+            }
             // No obligation is read off a term that holds a goal: the unit is refused for the goal.
             context.truncate_checked(recorded);
             // A type former, a concept and a witness are read by more than their types — a registry entry, a table entry — so one that holds a goal is taken out, and what reads it is withheld.

@@ -28,6 +28,8 @@ pub struct Refusal {
     conjunct: Option<Box<Reported>>,
     /// The decision the bound asks for, as the bound spells it, where it is one: what a guard that decides the bound writes.
     goal: Option<Box<Reported>>,
+    /// The judgment of the bound that concluded with this refusal, where a hearing numbered one ([`curios_tracing::JUDGMENT`]): what the hole the bound leaves names as refusing it.
+    judgment: Option<u64>,
 }
 
 /// The search's conclusion, as the report states it.
@@ -85,6 +87,15 @@ impl Refusal {
 
     pub fn goal(&self) -> Option<&Reported> {
         self.goal.as_deref()
+    }
+
+    pub fn judgment(&self) -> Option<u64> {
+        self.judgment
+    }
+
+    /// This refusal as the conclusion of judgment `number`: the outermost bound's, a conjunct's refusal handed up through its conjunction's.
+    pub(crate) fn concluding(&mut self, number: u64) {
+        self.judgment = Some(number);
     }
 
     /// This refusal, of a bound that asks for the decision `goal`.
@@ -218,6 +229,7 @@ impl Refusal {
             refuted,
             conjunct: None,
             goal: None,
+            judgment: None,
         }
     }
 }

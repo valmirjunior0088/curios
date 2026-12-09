@@ -17,7 +17,7 @@ use {
         TupleType, Universes, Var, Variant, Visit,
     },
     std::{
-        cell::RefCell,
+        cell::{Cell, RefCell},
         collections::{BTreeMap, BTreeSet},
         mem,
         rc::Rc,
@@ -40,6 +40,8 @@ pub fn zonk(context: &Context, term: &Term) -> Result<Term, Error> {
 struct Zonk<'a> {
     context: &'a Context<'a>,
     zonked: RefCell<NodeMemo>,
+    /// Whether a hole met unsolved is one its item closes on, judged as it is reported ([`Context::judge_unsolved`]): in a declaration's close ([`zonk_published`]), and there outside the terms a report displays.
+    closing: Cell<bool>,
 }
 
 impl<'a> Zonk<'a> {
@@ -47,6 +49,22 @@ impl<'a> Zonk<'a> {
         Self {
             context,
             zonked: RefCell::new(NodeMemo::default()),
+            closing: Cell::new(false),
+        }
+    }
+
+    /// `term` zonked to be displayed in a report, its raw spelling kept where a hole survives in it: a hole it meets is no refusal of its own, the report being the hole's it is displayed for, so none is judged.
+    fn displayed(&self, term: &Term) -> Term {
+        let closing = self.closing.replace(false);
+        let displayed = self.zonk_term(term).unwrap_or_else(|_| term.clone());
+        self.closing.set(closing);
+        displayed
+    }
+
+    /// Judge hole `id`, born of `origin`, met unsolved, where this zonk is its item's close, which reports it.
+    fn unsolved(&self, id: MetavarId, origin: &MetavarOrigin) {
+        if self.closing.get() {
+            self.judge_unsolved(id, origin);
         }
     }
 
@@ -83,8 +101,12 @@ impl<'a> Zonk<'a> {
             Item::Rec(rec) => {
                 let mut refusal = None;
                 let group = rec.group().map_members(|term| {
+                    // The first refusal is the group's report: no member is zonked past it, so each hole judged is one reported.
+                    if refusal.is_some() {
+                        return term.clone();
+                    }
                     self.zonk_term(term).unwrap_or_else(|error| {
-                        refusal.get_or_insert(error);
+                        refusal = Some(error);
                         term.clone()
                     })
                 });
@@ -136,9 +158,7 @@ impl<'a> Zonk<'a> {
 
     /// The report a written goal `?` errors out with: the local scope frozen at its birth, the goal's type, and the solution elaboration committed (if any) — each zonked for *display*, keeping the raw spelling where unsolved holes survive (the same tolerance the no-witness report uses).
     fn goal_report(&self, id: MetavarId) -> Error {
-        let display = |term: &Term| {
-            settle_qualities(self, &self.zonk_term(term).unwrap_or_else(|_| term.clone()))
-        };
+        let display = |term: &Term| settle_qualities(self, &self.displayed(term));
         match self.metavar_entry(id) {
             Some(entry) => Error::goal(
                 entry
@@ -224,6 +244,7 @@ impl<'a> Zonk<'a> {
         let error = match (origin, self.metavar_solution(*id)) {
             // A written goal `?` never splices — the whole point of writing it was the report. Solved or not, error with what elaboration determined: the frozen scope, the goal's type, and the solution when one landed, at the place its birth recorded rather than this occurrence's, which a substitution may have placed.
             (MetavarOrigin::Goal, _) => {
+                self.unsolved(*id, origin);
                 return Err(self.goal_report(*id).at_opt(self.goal_extent(*id).copied()));
             }
             (_, Some(solution)) => return self.spliced(term, *id, spine, solution),
@@ -233,7 +254,7 @@ impl<'a> Zonk<'a> {
                 let bound = entry
                     .map(|entry| entry.result().clone())
                     .unwrap_or_else(Term::type_ground);
-                let bound = self.zonk_term(&bound).unwrap_or(bound);
+                let bound = self.displayed(&bound);
                 // Spelled for the scope the hole was born in, as a goal report's terms are, so a concept method projected off a witness reads as the method's call rather than as the witness's minted name. A member at a proposition is the bound procedure's to fill and any other unification's, and each is refused under the procedure that left it open.
                 let callee = callee(self, &origin.callee);
                 let binder = origin.parameter.map(|name| name.as_str().to_string());
@@ -270,7 +291,7 @@ impl<'a> Zonk<'a> {
                     .metavar_entry(*id)
                     .map(|entry| entry.result().clone())
                     .unwrap_or_else(Term::type_ground);
-                let goal = self.zonk_term(&goal).unwrap_or(goal);
+                let goal = self.displayed(&goal);
                 // No embedding or shape diagnosis on this path: both read the witness table through a mutable context to reduce, zonk holds it immutably, and a goal that survives to the splice report has already been reported richer by the resolution drains.
                 Error::no_witness(
                     goal,
@@ -296,6 +317,7 @@ impl<'a> Zonk<'a> {
             },
             (MetavarOrigin::Domain(binder), None) => Error::domain_never_determined(binder.clone()),
         };
+        self.unsolved(*id, origin);
         // At the term the hole was minted for, where its birth was handed one: the occurrence met here may be one a substitution rebuilt, which carries no place.
         let written = self.metavar_entry(*id).and_then(|entry| entry.written());
         Err(match written.or(term.extent()) {
@@ -676,6 +698,7 @@ impl ZonkPass {
         let pass = Zonk {
             context,
             zonked: RefCell::new(mem::take(&mut self.zonked)),
+            closing: Cell::new(false),
         };
         let zonked = pass.zonk_term(term);
         self.zonked = pass.zonked.into_inner();
@@ -817,9 +840,12 @@ pub struct Published {
     pub concepts: Vec<(Global, ConceptDecl)>,
 }
 
-/// Zonk one finished item and the registry entries it declares: strictly, so what is published holds no metavariable of the declaration that wrote it, and a hole the declaration left unsolved is refused where it stands rather than once every item has elaborated.
+/// Zonk one finished item and the registry entries it declares: strictly, so what is published holds no metavariable of the declaration that wrote it, and a hole the declaration left unsolved is refused where it stands rather than once every item has elaborated, and judged ([`Context::judge_unsolved`]).
 pub fn zonk_published(context: &Context, item: &Item) -> Result<Published, Error> {
-    let zonk = &Zonk::new(context);
+    let zonk = &Zonk {
+        closing: Cell::new(true),
+        ..Zonk::new(context)
+    };
     let published = zonk.zonk_item(item)?;
     let mut induct_decls = Vec::new();
     let mut struct_decls = Vec::new();

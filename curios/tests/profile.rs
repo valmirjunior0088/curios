@@ -328,7 +328,7 @@ fn a_refused_comparison_reads_down_to_the_pair_the_readers_decided_nothing_of() 
         let reached = every(trees)
             .into_iter()
             .filter(|judged| judged.rule == Hearing::CLASSING && judged.refused())
-            .filter_map(|classing| classing.spine().last().copied())
+            .filter_map(|classing| classing.spine(&profile.judged).last().copied())
             .collect::<Vec<_>>();
         assert!(
             reached.iter().any(|innermost| {
@@ -369,7 +369,7 @@ fn a_problem_the_queue_took_up_reads_under_the_problem_that_posed_it() {
                 profile.judged
             )
         });
-    let spine = refused.spine();
+    let spine = refused.spine(&profile.judged);
     assert_eq!(
         spine
             .iter()
@@ -566,5 +566,34 @@ fn the_check_of_a_proof_written_for_a_bound_reads_beneath_the_bound_s_entailment
                 && refused.question.contains("/std/ops/Add")
         }),
         "no bound refused in {entailed:#?}"
+    );
+}
+
+// A hole a declaration closes on unsolved is a judgment of its own, refused, outside every other: the declaration reads as one refused tree, whose spine runs from the hole to the bound's refused judgment, asked inside a typing that holds.
+#[test]
+fn a_declaration_closed_on_an_undischarged_bound_reads_down_to_the_bound_s_entailment() {
+    let root = Temporary::new("profile", "closed");
+    let stream = root.join("stream.pftrace");
+    let output = judged(&root, &stream, "/stdin/both", ENTAILED);
+    assert!(!output.status.success(), "{output:?}");
+
+    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
+    let refused = profile
+        .judged
+        .iter()
+        .filter(|judged| judged.target.starts_with("curios_elab") && judged.refused())
+        .collect::<Vec<_>>();
+    let [hole] = &refused[..] else {
+        panic!("not one refused tree in {:#?}", profile.judged);
+    };
+    assert_eq!(hole.rule, Hearing::SOLUTION);
+    let spine = hole.spine(&profile.judged);
+    assert!(
+        spine.get(1).is_some_and(|refusing| {
+            refusing.rule == Hearing::ENTAILMENT
+                && refusing.outcome.as_deref() == Some(MISMATCH)
+                && refusing.question.contains("/std/ops/Add")
+        }),
+        "the hole is not read down to the bound's entailment in {spine:#?}"
     );
 }
