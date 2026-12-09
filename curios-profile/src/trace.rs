@@ -1,6 +1,6 @@
-//! The record stream: [`trace`] runs a closure under a subscriber that writes Perfetto's trace as it happens, one packet a span boundary and an event, so a run that never returns, or dies, still leaves a whole prefix of what it did on disk.
+//! The record stream: [`trace`] runs a closure under a subscriber that hands a [`Sink`] one [`Record`] a span boundary and an event, as it happens. The recorder keeps what every consumer shares — span ids, shared handles, the fields recorded onto a span, and at each boundary the allocator's and the tallies' readings, its own work left out of them — and the sink keeps what its consumer makes of a record: the [`Perfetto`] writer writes Perfetto's trace, one packet a record, so a run that never returns, or dies, still leaves a whole prefix of what it did on disk, and a measurement's own sink aggregates in its process.
 //!
-//! Nothing is aggregated here. A packet is what the callback had in hand — a timestamp, the names it interns, a span's fields and the allocator's readings — and every statistic is [`fold`](crate::fold())'s to recompute from the file. `README.md` states why the library emits records and leaves aggregation to a consumer; what follows is what a reader of the file needs to know.
+//! Nothing is aggregated here. A packet is what the callback had in hand — a timestamp, the names it interns, a span's fields and the allocator's readings — and every statistic is a consumer's to recompute. `README.md` states why the library emits records and leaves aggregation to a consumer; what follows is what a reader of the file needs to know.
 //!
 //! **A sequence a thread, as Perfetto's own writer keeps one.** The process's packet sequence describes the process and, where the allocator counts, its two gauges. Each thread opens a sequence of its own the first time it records. Its first packet clears the sequence's state, declares an incremental clock, and states as defaults what every later packet of it shares: its thread's track and the counter tracks its slices read. So every later packet is stamped with the step since the one before it and names neither its track nor its counters. Names and strings are interned on the sequence that uses them. A thread's spans are slices on its track, begun where the span is entered and ended where it is exited, which nest because a thread's spans do. Every packet is written behind one lock, into one stream.
 //!
@@ -53,7 +53,7 @@ use {
             Mutex,
             atomic::{AtomicU64, Ordering},
         },
-        thread::{self, ThreadId},
+        thread::{self, Thread, ThreadId},
         time::Instant,
     },
 };
@@ -152,7 +152,7 @@ impl Tally {
     }
 }
 
-/// Where a trace is written.
+/// Where the [`Perfetto`] writer writes its trace.
 pub enum Destination {
     /// A writer its caller holds: standard output, or a buffer a caller folds back in the same process.
     Stream(Box<dyn Write + Send>),
@@ -189,17 +189,11 @@ impl Recorded {
     }
 }
 
-/// Run `operation` with a trace-writing subscriber on the current thread, recording what `recorded` says.
-///
-/// The error is the destination's: a file that cannot be opened is worth refusing, because a caller asked for a trace and would otherwise get a silent compile. A write that fails *after* that ends the stream rather than raising — a span callback has no caller to return to, and taking a compilation down because a disk filled would be a worse failure than losing the rest of a measurement.
+/// Run `operation` with a recorder on the current thread, recording what `recorded` says and handing each record to `sink`.
 ///
 /// Recording a run's costs, the allocator counts for as long as `operation` runs, and stops however it ends: a panic passes on through, once counting has stopped.
-pub fn trace<T>(
-    destination: Destination,
-    recorded: Recorded,
-    operation: impl FnOnce() -> T,
-) -> io::Result<T> {
-    let recorder = Recorder::begun(destination, recorded)?;
+pub fn trace<T>(sink: impl Sink + 'static, recorded: Recorded, operation: impl FnOnce() -> T) -> T {
+    let recorder = Recorder::begun(Box::new(sink), recorded);
     let ended = panic::catch_unwind(AssertUnwindSafe(|| {
         tracing::subscriber::with_default(recorder, operation)
     }));
@@ -208,7 +202,7 @@ pub fn trace<T>(
     }
 
     match ended {
-        Ok(result) => Ok(result),
+        Ok(result) => result,
         Err(payload) => panic::resume_unwind(payload),
     }
 }
@@ -219,42 +213,43 @@ pub fn trace<T>(
 ///
 /// The two compose rather than compete. `set_global_default` is consulted only where no thread-local subscriber is set, so a [`trace`] on any thread still overrides this for the duration of its closure, and the callers that need a scoped capture keep it.
 ///
-/// Configuration is still in code: the caller's argument decides that this is called at all, and the [`Destination`] and the `tallies` it names decide where it writes and what rides each slice. None is readable from the environment, so there is no second specification to disagree with the first. Once one recording a run's costs is installed, the allocator counts for the rest of the process.
-pub fn install(destination: Destination, recorded: Recorded) -> io::Result<()> {
-    let recorder = Recorder::begun(destination, recorded)?;
+/// Configuration is still in code: the caller's argument decides that this is called at all, and the [`Sink`] and the `tallies` it names decide where it writes and what rides each slice. None is readable from the environment, so there is no second specification to disagree with the first. Once one recording a run's costs is installed, the allocator counts for the rest of the process.
+pub fn install(sink: impl Sink + 'static, recorded: Recorded) -> io::Result<()> {
+    let recorder = Recorder::begun(Box::new(sink), recorded);
     tracing::subscriber::set_global_default(recorder).map_err(io::Error::other)
 }
 
 struct Recorder {
     recorded: Recorded,
-    sink: Mutex<Sink>,
+    recording: Mutex<Recording>,
     /// Spans someone cloned a handle to. Empty for every span the workspace's macros create, which is why the common path never touches it: a span closes on its first `try_close` unless it appears here.
     shared: Mutex<HashMap<u64, usize>>,
     sequence: AtomicU64,
 }
 
 impl Recorder {
-    /// A recorder of `recorded` writing to `destination`, the allocator counting from now where the recording reads what it counts, and not past a destination that does not open.
-    fn begun(destination: Destination, recorded: Recorded) -> io::Result<Self> {
-        if !recorded.counts() {
-            return Self::new(destination, recorded, false);
-        }
-        begin_counting();
-        Self::new(destination, recorded, allocator_counts()).inspect_err(|_| end_counting())
+    /// A recorder of `recorded` handing its records to `sink`, the allocator counting from now where the recording reads what it counts.
+    fn begun(sink: Box<dyn Sink>, recorded: Recorded) -> Self {
+        let counted = recorded.counts() && {
+            begin_counting();
+            allocator_counts()
+        };
+
+        Self::new(sink, recorded, counted)
     }
 
-    /// A recorder of `recorded` writing to `destination`, carrying the allocator's readings where `counted`.
-    fn new(destination: Destination, recorded: Recorded, counted: bool) -> io::Result<Self> {
-        Ok(Self {
+    /// A recorder of `recorded` handing its records to `sink`, carrying the allocator's readings where `counted`.
+    fn new(sink: Box<dyn Sink>, recorded: Recorded, counted: bool) -> Self {
+        Self {
             recorded,
-            sink: Mutex::new(Sink::new(destination, counted, recorded.tallies())?),
+            recording: Mutex::new(Recording::opened(sink, counted, recorded.tallies())),
             shared: Mutex::new(HashMap::new()),
             sequence: AtomicU64::new(1),
-        })
+        }
     }
 
-    fn sink(&self) -> std::sync::MutexGuard<'_, Sink> {
-        self.sink.lock().expect("profiling sink lock")
+    fn recording(&self) -> std::sync::MutexGuard<'_, Recording> {
+        self.recording.lock().expect("profiling recording lock")
     }
 }
 
@@ -280,7 +275,8 @@ impl Subscriber for Recorder {
             let id = self.sequence.fetch_add(1, Ordering::Relaxed);
             let mut fields = Fields::default();
             attributes.record(&mut fields);
-            self.sink().created(id, attributes.metadata(), fields.0);
+            self.recording()
+                .created(id, attributes.metadata(), fields.0);
 
             span::Id::from_u64(id)
         })
@@ -290,7 +286,7 @@ impl Subscriber for Recorder {
         unheard(|| {
             let mut fields = Fields::default();
             values.record(&mut fields);
-            self.sink().recorded(span.into_u64(), fields.0);
+            self.recording().recorded(span.into_u64(), fields.0);
         });
     }
 
@@ -301,21 +297,19 @@ impl Subscriber for Recorder {
         unheard(|| {
             let mut fields = Fields::default();
             event.record(&mut fields);
-            self.sink().event(event.metadata(), fields.0);
+            self.recording().event(event.metadata(), fields.0);
         });
     }
 
     fn enter(&self, span: &span::Id) {
         unheard(|| {
-            self.sink()
-                .boundary(span.into_u64(), track_event::Type::SliceBegin);
+            self.recording().boundary(span.into_u64(), Mark::Begin);
         });
     }
 
     fn exit(&self, span: &span::Id) {
         unheard(|| {
-            self.sink()
-                .boundary(span.into_u64(), track_event::Type::SliceEnd);
+            self.recording().boundary(span.into_u64(), Mark::End);
         });
     }
 
@@ -343,7 +337,7 @@ impl Subscriber for Recorder {
                 shared.remove(&span.into_u64());
             }
             drop(shared);
-            self.sink().closed(span.into_u64());
+            self.recording().closed(span.into_u64());
 
             true
         })
@@ -376,97 +370,84 @@ struct Created {
     ending: Vec<Value>,
 }
 
-/// The open stream: where its packets go, when it opened, whether the allocator counts, the tallies it was handed, each thread's sequence and each live span.
-struct Sink {
-    out: Out,
+/// What a recorder hands its sink: one [`Record`] at each span boundary and event, on the thread recording it, behind the recorder's one lock. Where the records go, and what is made of them, is the sink's; reading them is the recorder's, the same for every sink.
+pub trait Sink: Send {
+    /// The recording begun, at time nought: the allocator's readings ride each slice after it where `counted`, and a reading of each of `tallies` beside them, in that order.
+    fn opened(&mut self, counted: bool, tallies: &'static [Tally]);
+
+    /// One record, handed on the thread it is of.
+    fn recorded(&mut self, record: &Record<'_>);
+}
+
+/// Two sinks handed every record, the first before the second: what a caller that both writes a stream and reads its own figures sets.
+impl<A: Sink, B: Sink> Sink for (A, B) {
+    fn opened(&mut self, counted: bool, tallies: &'static [Tally]) {
+        self.0.opened(counted, tallies);
+        self.1.opened(counted, tallies);
+    }
+
+    fn recorded(&mut self, record: &Record<'_>) {
+        self.0.recorded(record);
+        self.1.recorded(record);
+    }
+}
+
+/// What a record marks on its thread's track.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    /// A span entered: a slice begun.
+    Begin,
+    /// A span exited: the slice begun last on the thread, ended.
+    End,
+    /// An event: an instant, a magnitude where it carries a `value` (`curios_tracing::sample!`).
+    Instant,
+}
+
+/// One span boundary or event, as the recorder read it on the thread it is of.
+#[derive(Debug)]
+pub struct Record<'a> {
+    pub mark: Mark,
+    /// The thread it is of, whose track it marks: a thread's records are handed on it, in the order they happened.
+    pub thread: &'a Thread,
+    /// Nanoseconds since the recording opened, read behind the recorder's lock, so each thread's records are in time order.
+    pub at: u64,
+    /// The span's or the event's name, and its target, the module that owns it.
+    pub name: &'static str,
+    pub target: &'static str,
+    /// What a slice's beginning carries: the span's fields, with what was recorded onto it while none of its slices was open; what its end carries: what was recorded onto it while this one was, what its work concluded; and an event's fields.
+    pub fields: &'a [Value],
+    /// The allocator's readings, where it counts; none on an instant.
+    pub counts: Option<Counts>,
+    /// A reading of each tally, in the order the recorder was handed them; none on an instant.
+    pub tallies: &'a [u64],
+}
+
+/// The open recording: when it opened, whether the allocator counts, the tallies it was handed, each live span, and the sink it hands each record.
+struct Recording {
     opened: Instant,
     counted: bool,
     tallies: &'static [Tally],
-    threads: HashMap<ThreadId, Sequence>,
     spans: HashMap<u64, Created>,
+    sink: Box<dyn Sink>,
 }
 
-impl Sink {
-    fn new(destination: Destination, counted: bool, tallies: &'static [Tally]) -> io::Result<Self> {
-        let writer: Box<dyn Write + Send> = match destination {
-            Destination::Stream(writer) => writer,
-            Destination::File(path) => {
-                // The directory is made here rather than by each caller, so a caller naming a path, as `--profile` does, need not know which of its components exist.
-                if let Some(parent) = path.parent() {
-                    fs::create_dir_all(parent)?;
-                }
+impl Recording {
+    /// A recording opened now, its sink told so.
+    fn opened(mut sink: Box<dyn Sink>, counted: bool, tallies: &'static [Tally]) -> Self {
+        sink.opened(counted, tallies);
 
-                Box::new(File::create(&path)?)
-            }
-        };
-
-        let mut sink = Self {
-            out: Out(Some(writer)),
+        Self {
             opened: Instant::now(),
             counted,
             tallies,
-            threads: HashMap::new(),
             spans: HashMap::new(),
-        };
-        sink.opening();
-
-        Ok(sink)
+            sink,
+        }
     }
 
-    /// Nanoseconds since the stream opened: the time of what is written now, taken behind the lock so each sequence's packets are in time order.
+    /// Nanoseconds since the recording opened: the time of what is recorded now, taken behind the lock so each thread's records are in time order.
     fn now(&self) -> u64 {
         self.opened.elapsed().as_nanos().min(u128::from(u64::MAX)) as u64
-    }
-
-    /// The process's sequence: a packet clearing its state and describing the process, then the process's gauges where the allocator counts, each stamped whole.
-    fn opening(&mut self) {
-        let now = self.now();
-        let process = TrackDescriptor {
-            uuid: Some(PROCESS_TRACK),
-            process: Some(ProcessDescriptor {
-                pid: Some(process::id() as i32),
-                process_name: None,
-            }),
-            ..TrackDescriptor::default()
-        };
-        self.out.put(TracePacket {
-            timestamp: Some(now),
-            optional_trusted_packet_sequence_id: Some(sequenced(PROCESS_SEQUENCE)),
-            first_packet_on_sequence: Some(true),
-            sequence_flags: Some(trace_packet::SequenceFlags::SeqIncrementalStateCleared as u32),
-            data: Some(trace_packet::Data::TrackDescriptor(process)),
-            ..TracePacket::default()
-        });
-
-        if self.counted {
-            for (uuid, counter) in [(LIVE_TRACK, Counter::Live), (PEAK_TRACK, Counter::Peak)] {
-                self.out.put(TracePacket {
-                    timestamp: Some(now),
-                    optional_trusted_packet_sequence_id: Some(sequenced(PROCESS_SEQUENCE)),
-                    data: Some(trace_packet::Data::TrackDescriptor(
-                        counter.track(uuid, PROCESS_TRACK),
-                    )),
-                    ..TracePacket::default()
-                });
-            }
-        }
-    }
-
-    /// The sequence of the thread recording now, opened the first time it records.
-    fn sequence(&mut self, now: u64) -> &mut Sequence {
-        let current = thread::current();
-        let index = self.threads.len() as u64;
-        match self.threads.entry(current.id()) {
-            Entry::Occupied(open) => open.into_mut(),
-            Entry::Vacant(first) => first.insert(Sequence::opened(
-                &mut self.out,
-                self.counted,
-                self.tallies,
-                index,
-                current.name(),
-                now,
-            )),
-        }
     }
 
     fn created(&mut self, id: u64, callsite: &'static Metadata<'static>, fields: Vec<Value>) {
@@ -481,7 +462,7 @@ impl Sink {
         );
     }
 
-    /// A value recorded onto a live span after its creation: while a slice of it is open, written where that slice ends, as what its work concluded; otherwise on every slice it is entered as from here on.
+    /// A value recorded onto a live span after its creation: while a slice of it is open, handed where that slice ends, as what its work concluded; otherwise on every slice it is entered as from here on.
     fn recorded(&mut self, id: u64, fields: Vec<Value>) {
         if let Some(span) = self.spans.get_mut(&id) {
             match span.entered {
@@ -496,8 +477,8 @@ impl Sink {
     }
 
     /// A span entered or exited: a slice begun or ended on the thread's track, the allocator's readings beside it where it counts, and each tally's.
-    fn boundary(&mut self, id: u64, kind: track_event::Type) {
-        // Read before anything of the packet is built: what building it takes is counted apart as the recorder's once this callback returns, so a reading taken after would charge it to the slice.
+    fn boundary(&mut self, id: u64, mark: Mark) {
+        // Read before anything of the record is built: what building it takes is counted apart as the recorder's once this callback returns, so a reading taken after would charge it to the slice.
         let counts = self.counted.then(Counts::now);
         let tallied = self
             .tallies
@@ -508,8 +489,8 @@ impl Sink {
             return;
         };
         let callsite = span.callsite;
-        let fields = match kind {
-            track_event::Type::SliceBegin => {
+        let fields = match mark {
+            Mark::Begin => {
                 span.entered += 1;
                 span.fields.clone()
             }
@@ -518,47 +499,42 @@ impl Sink {
                 mem::take(&mut span.ending)
             }
         };
-        let now = self.now();
-        let sequence = self.sequence(now);
-        let mut interned = InternedData::default();
-        let event = TrackEvent {
-            r#type: Some(kind as i32),
-            ..sequence.event(callsite, &fields, &mut interned)
-        };
-        let mut extra_counter_values =
-            counts.map_or_else(Vec::new, |counts| sequence.carried(counts));
-        extra_counter_values.extend(sequence.tallied(&tallied));
-        let packet = sequence.packet(
-            now,
-            interned,
-            trace_packet::Data::TrackEvent(TrackEvent {
-                extra_counter_values,
-                ..event
-            }),
-        );
-        self.out.put(packet);
+        let at = self.now();
+        self.sink.recorded(&Record {
+            mark,
+            thread: &thread::current(),
+            at,
+            name: callsite.name(),
+            target: callsite.target(),
+            fields: &fields,
+            counts,
+            tallies: &tallied,
+        });
     }
 
-    /// An event: an instant on the thread's track, its fields as annotations. One carrying a `value` is a magnitude, `curios_tracing::sample!`'s.
+    /// An event: an instant on the thread's track, its fields as they were recorded. One carrying a `value` is a magnitude, `curios_tracing::sample!`'s.
     fn event(&mut self, callsite: &'static Metadata<'static>, fields: Vec<Value>) {
-        let now = self.now();
-        let sequence = self.sequence(now);
-        let mut interned = InternedData::default();
-        let event = TrackEvent {
-            r#type: Some(track_event::Type::Instant as i32),
-            ..sequence.event(callsite, &fields, &mut interned)
-        };
-        let packet = sequence.packet(now, interned, trace_packet::Data::TrackEvent(event));
-        self.out.put(packet);
+        let at = self.now();
+        self.sink.recorded(&Record {
+            mark: Mark::Instant,
+            thread: &thread::current(),
+            at,
+            name: callsite.name(),
+            target: callsite.target(),
+            fields: &fields,
+            counts: None,
+            tallies: &[],
+        });
     }
 }
 
-/// The allocator's counts as one slice carries them.
-struct Counts {
-    allocated: u64,
-    allocations: u64,
-    live: isize,
-    peak: usize,
+/// The allocator's counts as one slice carries them: its thread's bytes taken and trips through the allocator, less what the recorder took for itself on it, and the process's live bytes, counted from where counting began, and their peak, from there or from where it was last started over ([`peak_from_here`](crate::peak_from_here)).
+#[derive(Debug, Clone, Copy)]
+pub struct Counts {
+    pub allocated: u64,
+    pub allocations: u64,
+    pub live: isize,
+    pub peak: isize,
 }
 
 impl Counts {
@@ -570,6 +546,119 @@ impl Counts {
             live: live_bytes(),
             peak: peak_bytes(),
         }
+    }
+}
+
+/// The sink writing Perfetto's trace to a [`Destination`], one packet a record, each on disk before the step after it runs: where its packets go, whether the allocator counts, the tallies it was handed, and each thread's sequence.
+pub struct Perfetto {
+    out: Out,
+    counted: bool,
+    tallies: &'static [Tally],
+    threads: HashMap<ThreadId, Sequence>,
+}
+
+impl Perfetto {
+    /// A writer of the trace to `destination`, refused where the destination does not open: a file that cannot be made is worth refusing, because a caller asked for a trace and would otherwise get a silent compile. A write that fails *after* that ends the stream rather than raising — a span callback has no caller to return to, and taking a compilation down because a disk filled would be a worse failure than losing the rest of a measurement.
+    pub fn new(destination: Destination) -> io::Result<Self> {
+        let writer: Box<dyn Write + Send> = match destination {
+            Destination::Stream(writer) => writer,
+            Destination::File(path) => {
+                // The directory is made here rather than by each caller, so a caller naming a path, as `--profile` does, need not know which of its components exist.
+                if let Some(parent) = path.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+
+                Box::new(File::create(&path)?)
+            }
+        };
+
+        Ok(Self {
+            out: Out(Some(writer)),
+            counted: false,
+            tallies: &[],
+            threads: HashMap::new(),
+        })
+    }
+
+    /// The sequence of `thread`, opened the first time it records.
+    fn sequence(&mut self, thread: &Thread, now: u64) -> &mut Sequence {
+        let index = self.threads.len() as u64;
+        match self.threads.entry(thread.id()) {
+            Entry::Occupied(open) => open.into_mut(),
+            Entry::Vacant(first) => first.insert(Sequence::opened(
+                &mut self.out,
+                self.counted,
+                self.tallies,
+                index,
+                thread.name(),
+                now,
+            )),
+        }
+    }
+}
+
+impl Sink for Perfetto {
+    /// The process's sequence: a packet clearing its state and describing the process, then the process's gauges where the allocator counts, each stamped whole.
+    fn opened(&mut self, counted: bool, tallies: &'static [Tally]) {
+        self.counted = counted;
+        self.tallies = tallies;
+        let process = TrackDescriptor {
+            uuid: Some(PROCESS_TRACK),
+            process: Some(ProcessDescriptor {
+                pid: Some(process::id() as i32),
+                process_name: None,
+            }),
+            ..TrackDescriptor::default()
+        };
+        self.out.put(TracePacket {
+            timestamp: Some(0),
+            optional_trusted_packet_sequence_id: Some(sequenced(PROCESS_SEQUENCE)),
+            first_packet_on_sequence: Some(true),
+            sequence_flags: Some(trace_packet::SequenceFlags::SeqIncrementalStateCleared as u32),
+            data: Some(trace_packet::Data::TrackDescriptor(process)),
+            ..TracePacket::default()
+        });
+
+        if counted {
+            for (uuid, counter) in [(LIVE_TRACK, Counter::Live), (PEAK_TRACK, Counter::Peak)] {
+                self.out.put(TracePacket {
+                    timestamp: Some(0),
+                    optional_trusted_packet_sequence_id: Some(sequenced(PROCESS_SEQUENCE)),
+                    data: Some(trace_packet::Data::TrackDescriptor(
+                        counter.track(uuid, PROCESS_TRACK),
+                    )),
+                    ..TracePacket::default()
+                });
+            }
+        }
+    }
+
+    /// A slice begun or ended, or an instant, on the thread's track, its fields as annotations, and a slice's readings as extra counter values: the allocator's where it counts, then each tally's.
+    fn recorded(&mut self, record: &Record<'_>) {
+        let kind = match record.mark {
+            Mark::Begin => track_event::Type::SliceBegin,
+            Mark::End => track_event::Type::SliceEnd,
+            Mark::Instant => track_event::Type::Instant,
+        };
+        let sequence = self.sequence(record.thread, record.at);
+        let mut interned = InternedData::default();
+        let event = TrackEvent {
+            r#type: Some(kind as i32),
+            ..sequence.event(record.name, record.target, record.fields, &mut interned)
+        };
+        let mut extra_counter_values = record
+            .counts
+            .map_or_else(Vec::new, |counts| sequence.carried(counts));
+        extra_counter_values.extend(sequence.tallied(record.tallies));
+        let packet = sequence.packet(
+            record.at,
+            interned,
+            trace_packet::Data::TrackEvent(TrackEvent {
+                extra_counter_values,
+                ..event
+            }),
+        );
+        self.out.put(packet);
     }
 }
 
@@ -708,20 +797,21 @@ impl Sequence {
         }
     }
 
-    /// An event of `callsite` carrying `fields`, its name, target, annotation names and string values interned on this sequence, what is interned for the first time added to `interned`.
+    /// An event named `name` of `target` carrying `fields`, its name, target, annotation names and string values interned on this sequence, what is interned for the first time added to `interned`.
     fn event(
         &mut self,
-        callsite: &Metadata<'_>,
+        name: &str,
+        target: &str,
         fields: &[Value],
         interned: &mut InternedData,
     ) -> TrackEvent {
-        let name = self.names.id(callsite.name(), |iid, name| {
+        let name = self.names.id(name, |iid, name| {
             interned.event_names.push(EventName {
                 iid: Some(iid),
                 name: Some(name.to_string()),
             });
         });
-        let category = self.categories.id(callsite.target(), |iid, name| {
+        let category = self.categories.id(target, |iid, name| {
             interned.event_categories.push(EventCategory {
                 iid: Some(iid),
                 name: Some(name.to_string()),
@@ -842,15 +932,16 @@ impl Interned {
     }
 }
 
-/// One field a span or an event carries.
-#[derive(Clone)]
-struct Value {
-    name: &'static str,
-    reading: Reading,
+/// One field a span or an event carries: its name, and what was recorded of it.
+#[derive(Debug, Clone)]
+pub struct Value {
+    pub name: &'static str,
+    pub reading: Reading,
 }
 
-#[derive(Clone)]
-enum Reading {
+/// A field's value, by the type `tracing` recorded it as; anything else, written with `?` or `%`, as its text.
+#[derive(Debug, Clone)]
+pub enum Reading {
     Bool(bool),
     Unsigned(u64),
     Signed(i64),

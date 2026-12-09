@@ -2,7 +2,7 @@
 //!
 //! A program that reads the counts installs [`CountingAllocator`] as its `#[global_allocator]`; a library that installed it would put it in every binary linked to the compiler, the certifier's and the browser bundle's among them, where nothing reads a count.
 //!
-//! **It counts only while someone reads the counts**: a recorder, [`install`](crate::install)'s for the rest of the process and [`trace`](crate::trace())'s for its closure, or a measurement that asked with [`count_allocations`]. Otherwise a trip through it costs one relaxed load: counting is four atomic read-modify-writes, each a locked instruction on x86, and two thread-local additions, which every compile would pay for a count nobody reads. So the live bytes are counted from where counting began, and a block taken before it and returned since lowers them, below zero where more was returned than taken.
+//! **It counts only while someone reads the counts**: a recorder, [`install`](crate::install)'s for the rest of the process and [`trace`](crate::trace())'s for its closure, or a measurement that asked with [`count_allocations`]. Otherwise a trip through it costs one relaxed load: counting is four atomic read-modify-writes, each a locked instruction on x86, and two thread-local additions, which every compile would pay for a count nobody reads. So the live bytes are counted from where counting began, and a block taken before it and returned since lowers them, below zero where more was returned than taken. Their peak is counted from the same place, or from where a measurement started it over ([`peak_from_here`]), so one stretch of a run reads its own.
 //!
 //! **Each thread counts what it takes, and the process what all of them hold.** Bytes taken and trips through the allocator are counted for the thread that asked as well as for the process, so a span is charged what its own thread took; live bytes and their peak are the process's alone, since a block one thread takes another may return. A thread's counts live in thread-locals initialized as constants with no destructor, which never allocate and stand for the whole of the thread's life, so the allocator reaches them without re-entering itself.
 
@@ -141,10 +141,17 @@ pub fn allocation_count() -> usize {
     ALLOCATIONS.load(Ordering::Relaxed)
 }
 
-/// The greatest [`live_bytes`] counting ever reached, zero where it never rose above where it began.
-pub fn peak_bytes() -> usize {
-    // Never below zero, where it starts and which it only rises from.
-    PEAK.load(Ordering::Relaxed) as usize
+/// The greatest [`live_bytes`] reached since counting began, or since the peak was last started over ([`peak_from_here`]): never below what was live then, which may itself be below zero.
+pub fn peak_bytes() -> isize {
+    PEAK.load(Ordering::Relaxed)
+}
+
+/// Start the high-water mark over from what is live now, and answer that: the most one stretch of a run held above where it began is the peak its slices carry ([`Counts`](crate::Counts)) less this, whatever the process held before the stretch, and whatever it returned while nobody counted, which both carry alike. Asked where nothing else allocates, as the bench asks it before a phase, so no block taken beside it is missed.
+pub fn peak_from_here() -> isize {
+    let live = LIVE.load(Ordering::Relaxed);
+    PEAK.store(live, Ordering::Relaxed);
+
+    live
 }
 
 /// Bytes the calling thread took while counting, each reallocation's growth once, never decreasing: its share of [`allocated_bytes`].

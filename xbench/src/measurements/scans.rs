@@ -31,7 +31,15 @@ pub fn scan_measurements() {
         let Scanned {
             elaborator,
             certifier,
-        } = scanned(&examined.profile);
+        } = scanned(|name| {
+            examined
+                .profile
+                .summaries
+                .iter()
+                .filter(|summary| summary.name == name)
+                .map(|summary| summary.calls)
+                .sum()
+        });
         let examined = examined.answer.expect("a chain elaborates");
         assert!(
             examined.obligations.is_empty() && examined.verdicts.is_empty(),

@@ -45,8 +45,9 @@ impl Buffer {
             .packet
     }
 
-    fn destination(&self) -> Destination {
-        Destination::Stream(Box::new(self.clone()))
+    fn perfetto(&self) -> Perfetto {
+        Perfetto::new(Destination::Stream(Box::new(self.clone())))
+            .expect("a stream destination opens")
     }
 
     fn folded(&self) -> crate::Profile {
@@ -131,10 +132,9 @@ fn interned(packets: &[TracePacket]) -> InternedData {
 #[test]
 fn a_span_is_written_as_a_slice_begun_and_ended_on_its_thread_s_track() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), Recorded::Costs(&[]), || {
+    trace(buffer.perfetto(), Recorded::Costs(&[]), || {
         let _span = tracing::trace_span!("outer").entered();
-    })
-    .expect("a stream destination opens");
+    });
 
     let packets = buffer.packets();
     assert_eq!(
@@ -180,12 +180,11 @@ fn a_span_is_written_as_a_slice_begun_and_ended_on_its_thread_s_track() {
 #[test]
 fn a_name_is_interned_once_however_many_spans_it_names() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), Recorded::Costs(&[]), || {
+    trace(buffer.perfetto(), Recorded::Costs(&[]), || {
         for _ in 0..3 {
             let _span = tracing::trace_span!("repeated").entered();
         }
-    })
-    .expect("a stream destination opens");
+    });
 
     let packets = buffer.packets();
     assert_eq!(interned(&packets).event_names.len(), 1);
@@ -202,11 +201,10 @@ fn a_name_is_interned_once_however_many_spans_it_names() {
 #[test]
 fn every_field_a_span_or_an_event_carries_is_written() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), Recorded::Costs(&[]), || {
+    trace(buffer.perfetto(), Recorded::Costs(&[]), || {
         let _span = tracing::trace_span!("grouped", group = %"Nat/add", extra = 7).entered();
         sample!("magnitude", 42);
-    })
-    .expect("a stream destination opens");
+    });
 
     let packets = buffer.packets();
     let interned = interned(&packets);
@@ -257,12 +255,11 @@ fn every_field_a_span_or_an_event_carries_is_written() {
 #[test]
 fn a_string_value_many_spans_carry_is_written_once() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), Recorded::Costs(&[]), || {
+    trace(buffer.perfetto(), Recorded::Costs(&[]), || {
         for _ in 0..3 {
             let _span = tracing::trace_span!("settled", key = %"the same term").entered();
         }
-    })
-    .expect("a stream destination opens");
+    });
 
     let packets = buffer.packets();
     let strings = interned(&packets).debug_annotation_string_values;
@@ -276,13 +273,12 @@ fn a_slice_carries_the_allocator_readings() {
     const HELD: usize = 4 * 1024 * 1024;
 
     let buffer = Buffer::default();
-    trace(buffer.destination(), Recorded::Costs(&[]), || {
+    trace(buffer.perfetto(), Recorded::Costs(&[]), || {
         let _span = tracing::trace_span!("holds").entered();
         let held = vec![0_u8; HELD];
 
         drop(held);
-    })
-    .expect("a stream destination opens");
+    });
 
     let packets = buffer.packets();
     let counters = tracks(&packets)
@@ -318,14 +314,13 @@ fn a_slice_carries_the_allocator_readings() {
 #[test]
 fn a_span_is_charged_nothing_the_recorder_takes() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), Recorded::Costs(&[]), || {
+    trace(buffer.perfetto(), Recorded::Costs(&[]), || {
         let _span = tracing::trace_span!("around").entered();
         for round in 0..64_u64 {
             let _inside = tracing::trace_span!("inside", round).entered();
             sample!("inside::round", round);
         }
-    })
-    .expect("a stream destination opens");
+    });
 
     let report = buffer.folded();
     for name in ["around", "inside"] {
@@ -343,15 +338,14 @@ fn a_span_is_charged_nothing_the_recorder_takes() {
 #[test]
 fn a_span_carries_what_its_work_added_to_each_tally() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), Recorded::Costs(COUNTED), || {
+    trace(buffer.perfetto(), Recorded::Costs(COUNTED), || {
         let _outer = tracing::trace_span!("outer").entered();
         keep(3);
         for _ in 0..2 {
             let _inner = tracing::trace_span!("inner").entered();
             keep(5);
         }
-    })
-    .expect("a stream destination opens");
+    });
 
     let report = buffer.folded();
     let tallied = |name: &str| {
@@ -380,7 +374,7 @@ fn a_span_is_charged_what_its_own_thread_allocated() {
     const HELD: usize = 4 * 1024 * 1024;
 
     let buffer = Buffer::default();
-    trace(buffer.destination(), Recorded::Costs(&[]), || {
+    trace(buffer.perfetto(), Recorded::Costs(&[]), || {
         let dispatch = tracing::dispatcher::get_default(Clone::clone);
         drop(std::hint::black_box(vec![0_u8; 2 * HELD]));
         let _span = tracing::trace_span!("here").entered();
@@ -392,8 +386,7 @@ fn a_span_is_charged_what_its_own_thread_allocated() {
                 });
             });
         });
-    })
-    .expect("a stream destination opens");
+    });
 
     let report = buffer.folded();
     let allocated = |name: &str| {
@@ -416,13 +409,12 @@ fn a_thread_s_packets_are_stamped_as_steps_from_the_one_before() {
 
     let buffer = Buffer::default();
     let began = Instant::now();
-    trace(buffer.destination(), Recorded::Costs(&[]), || {
+    trace(buffer.perfetto(), Recorded::Costs(&[]), || {
         for _ in 0..2 {
             let _span = tracing::trace_span!("sleeps").entered();
             std::thread::sleep(SLEPT);
         }
-    })
-    .expect("a stream destination opens");
+    });
     let took = began.elapsed();
 
     let packets = buffer.packets();
@@ -442,8 +434,7 @@ fn a_thread_s_packets_are_stamped_as_steps_from_the_one_before() {
 #[test]
 fn a_recorder_whose_allocator_does_not_count_carries_no_reading() {
     let buffer = Buffer::default();
-    let recorder = Recorder::new(buffer.destination(), Recorded::Costs(&[]), false)
-        .expect("a stream destination opens");
+    let recorder = Recorder::new(Box::new(buffer.perfetto()), Recorded::Costs(&[]), false);
     tracing::subscriber::with_default(recorder, || {
         let _span = tracing::trace_span!("uncounted").entered();
     });
@@ -466,7 +457,7 @@ fn a_recorder_whose_allocator_does_not_count_carries_no_reading() {
 #[test]
 fn two_threads_record_on_two_sequences_and_two_tracks() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), Recorded::Costs(&[]), || {
+    trace(buffer.perfetto(), Recorded::Costs(&[]), || {
         let dispatch = tracing::dispatcher::get_default(Clone::clone);
         let _span = tracing::trace_span!("here").entered();
         std::thread::scope(|scope| {
@@ -476,8 +467,7 @@ fn two_threads_record_on_two_sequences_and_two_tracks() {
                 });
             });
         });
-    })
-    .expect("a stream destination opens");
+    });
 
     let packets = buffer.packets();
     let threads = tracks(&packets)
@@ -517,15 +507,14 @@ fn a_filed_stream_keeps_every_packet_its_run_wrote() {
     let path = directory.join("nested").join("profile.pftrace");
 
     trace(
-        Destination::File(path.clone()),
+        Perfetto::new(Destination::File(path.clone())).expect("a file destination opens"),
         Recorded::Costs(&[]),
         || {
             for _ in 0..SPANS {
                 let _span = tracing::trace_span!("churn").entered();
             }
         },
-    )
-    .expect("a file destination opens");
+    );
 
     let mut bytes = Vec::new();
     File::open(&path)
@@ -558,22 +547,20 @@ fn opening_a_file_destination_starts_the_stream_over() {
     let directory = Temporary::new("profile", "started-over");
     let path = directory.join("profile.pftrace");
     trace(
-        Destination::File(path.clone()),
+        Perfetto::new(Destination::File(path.clone())).expect("a file destination opens"),
         Recorded::Costs(&[]),
         || {
             let _span = tracing::trace_span!("earlier").entered();
         },
-    )
-    .expect("a file destination opens");
+    );
 
     trace(
-        Destination::File(path.clone()),
+        Perfetto::new(Destination::File(path.clone())).expect("a file destination opens"),
         Recorded::Costs(&[]),
         || {
             let _span = tracing::trace_span!("later").entered();
         },
-    )
-    .expect("a file destination opens");
+    );
 
     let names = crate::fold_at(&path)
         .expect("the stream folds")
@@ -624,7 +611,8 @@ fn a_write_that_fails_ends_the_stream_and_the_run_goes_on() {
         after: Arc::default(),
     };
     let ran = trace(
-        Destination::Stream(Box::new(filling.clone())),
+        Perfetto::new(Destination::Stream(Box::new(filling.clone())))
+            .expect("a stream destination opens"),
         Recorded::Costs(&[]),
         || {
             for _ in 0..200 {
@@ -632,8 +620,7 @@ fn a_write_that_fails_ends_the_stream_and_the_run_goes_on() {
             }
             "returned"
         },
-    )
-    .expect("a stream destination opens");
+    );
 
     assert_eq!(ran, "returned");
     assert!(*filling.refused.lock().expect("refusal lock"));
@@ -650,11 +637,10 @@ fn a_write_that_fails_ends_the_stream_and_the_run_goes_on() {
 #[test]
 fn an_outcome_recorded_while_a_span_is_entered_ends_its_slice() {
     let buffer = Buffer::default();
-    trace(buffer.destination(), Recorded::Judgments, || {
+    trace(buffer.perfetto(), Recorded::Judgments, || {
         let judged = judged!("convert", 0, "Nat ≡ Bool").entered();
         judged.record(OUTCOME, "refused");
-    })
-    .expect("a stream destination opens");
+    });
 
     let packets = buffer.packets();
     let ending = events(&packets)
@@ -677,12 +663,11 @@ fn an_outcome_recorded_while_a_span_is_entered_ends_its_slice() {
 fn a_recorder_takes_the_costs_or_the_judgments_and_leaves_out_the_other() {
     let recorded = |recorded: Recorded| {
         let buffer = Buffer::default();
-        trace(buffer.destination(), recorded, || {
+        trace(buffer.perfetto(), recorded, || {
             let _compiles = tracing::trace_span!("compiles").entered();
             let judged = judged!("convert", 0, "Nat ≡ Nat").entered();
             judged.record(OUTCOME, HOLDS);
-        })
-        .expect("a stream destination opens");
+        });
 
         buffer.folded()
     };

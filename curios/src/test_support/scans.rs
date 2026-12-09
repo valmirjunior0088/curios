@@ -1,11 +1,10 @@
-//! A chain of guards, which puts a stuck form to every equation above it, and what a profile of its check counts of each checker's scans: what a suite holds and the bench measures.
+//! A chain of guards, which puts a stuck form to every equation above it, and what its check counts of each checker's scans: what a suite holds and the bench measures.
 
 use {
     super::program,
     curios_cert::{WHNF_REFINED_REDUCT, WHNF_SCAN},
     curios_common::fill,
     curios_elab::{REDUCE_REFINED_REDUCT, REDUCE_SCAN},
-    curios_profile::Profile,
 };
 
 /// `pick(code)`, a chain of `size` guards `code == k`, each arm discharging two bounds over `code` from its own guard.
@@ -38,17 +37,8 @@ pub struct Scanned {
     pub certifier: Scans,
 }
 
-/// What `profile`, of a program put to both checkers, counts of each one's scans.
-pub fn scanned(profile: &Profile) -> Scanned {
-    let calls = |name: &str| {
-        profile
-            .summaries
-            .iter()
-            .filter(|summary| summary.name == name)
-            .map(|summary| summary.calls)
-            .sum()
-    };
-
+/// What a check of a program put to both checkers counts of each one's scans, `calls` answering how often the span it names was entered: each reader of a check hands its own reading.
+pub fn scanned(calls: impl Fn(&str) -> u64) -> Scanned {
     Scanned {
         elaborator: Scans {
             probes: calls(REDUCE_REFINED_REDUCT),

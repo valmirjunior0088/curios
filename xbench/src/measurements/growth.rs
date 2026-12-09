@@ -4,7 +4,7 @@
 mod tests;
 
 use {
-    crate::{Phase, phase, read_span},
+    crate::{Phase, Summary, phase, read_span},
     curios::{LOOKS, TALLIES, optimize, test_support::*},
     curios_anf::{ANF_OPTIMIZE, LOWER_TO_CPS},
     curios_binaryen::BINARYEN_OPTIMIZE,
@@ -17,7 +17,6 @@ use {
     curios_module::{INTO_CORE_UNIT, RootSource},
     curios_native::test_support::*,
     curios_pipeline::{Judging, compile_with_prelude},
-    curios_profile::Summary,
     curios_surface::{ENTRYPOINT, Entrypoint, PARSE},
     std::{array, fmt},
 };
@@ -175,7 +174,7 @@ fn compiled(source: &str) -> Phase<()> {
     })
 }
 
-/// The span `compiled` folded for `stage`, where the compile reached it.
+/// The span `compiled` aggregated for `stage`, where the compile reached it.
 fn span<'a>(compiled: &'a Phase<()>, stage: &Stage) -> Option<&'a Summary> {
     compiled
         .profile
@@ -192,7 +191,9 @@ fn looks_by_stage(compiled: &Phase<()>) -> [Option<u64>; 11] {
                 .tallies
                 .iter()
                 .find(|tallied| tallied.name == LOOKS)
-                .expect("a span a phase folds carries the tallies the phase hands the recorder")
+                .expect(
+                    "a span a phase aggregates carries the tallies the phase hands the recorder",
+                )
                 .added
         })
     })

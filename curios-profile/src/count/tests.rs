@@ -19,8 +19,8 @@ fn take_and_return() {
     black_box(vec![0_u8; HELD]);
 }
 
-fn sink() -> Destination {
-    Destination::Stream(Box::new(io::sink()))
+fn sink() -> Perfetto {
+    Perfetto::new(Destination::Stream(Box::new(io::sink()))).expect("a stream destination opens")
 }
 
 // No recorder listens and no measurement has asked, so a trip through the allocator counts nothing: what every build pays for it is the load that says so.
@@ -40,8 +40,7 @@ fn counting_ends_with_the_trace() {
         take_and_return();
 
         allocated_bytes() - before
-    })
-    .expect("a stream destination opens");
+    });
     assert!(counted >= HELD, "the trace counted {counted} bytes");
 
     let before = allocated_bytes();
@@ -90,6 +89,23 @@ fn a_thread_counts_only_what_it_takes() {
     assert!(there >= HELD as u64, "{there}");
     assert!(allocated_bytes() - process >= HELD);
     assert!(thread_allocated_bytes() - here < HELD as u64);
+}
+
+// A peak started over reads from what is live then: a block taken and returned before it is no part of it, and one taken after it is, above where it began.
+#[test]
+fn a_peak_started_over_reads_from_what_is_live_then() {
+    count_allocations();
+    take_and_return();
+    let baseline = peak_from_here();
+    let started = peak_bytes();
+    black_box(vec![0_u8; HELD / 2]);
+    let above = peak_bytes() - baseline;
+
+    assert_eq!(started, baseline);
+    assert!(
+        (HELD as isize / 2..HELD as isize).contains(&above),
+        "the peak rose {above} above where it was started over"
+    );
 }
 
 // Live bytes count from where counting began: a block taken before it and returned since lowers them below where they began, where an unsigned count would wrap.

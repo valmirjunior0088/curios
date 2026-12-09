@@ -297,7 +297,8 @@ fn a_written_stream_folds_back_into_its_summaries() {
     let buffer = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let sink = buffer.clone();
     crate::trace(
-        crate::Destination::Stream(Box::new(Sink(sink))),
+        crate::Perfetto::new(crate::Destination::Stream(Box::new(Sink(sink))))
+            .expect("a stream destination opens"),
         crate::Recorded::Costs(&[]),
         || {
             let _outer = tracing::trace_span!("outer").entered();
@@ -305,8 +306,7 @@ fn a_written_stream_folds_back_into_its_summaries() {
                 let _inner = tracing::trace_span!("inner").entered();
             }
         },
-    )
-    .expect("a stream destination opens");
+    );
 
     let bytes = buffer.lock().expect("buffer lock").clone();
     let report = fold(bytes.as_slice()).expect("the stream folds");

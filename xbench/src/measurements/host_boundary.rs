@@ -2,17 +2,23 @@
 
 use {
     super::*,
-    crate::{Measure, phase, read, read_span, read_time, turn},
-    curios::{TALLIES, test_support::*},
+    crate::{Measure, Memory, Profile, phase, read, read_span, read_time, turn},
+    curios::{TALLIES, emit_exe, test_support::*, to_cwasm},
     curios_common::{fill, test_support::Temporary},
+    curios_module::RootSource,
     curios_native::{
-        ForeignBindings, HOST_ANSWER, HOST_CALL, HOST_LIFT, HOST_LOWER, test_support::*,
+        Bundle, Compiled, ForeignBindings, GuestMap, HOST_ANSWER, HOST_CALL, HOST_LIFT, HOST_LOWER,
+        OsHost, start_engine, test_support::*,
     },
-    curios_profile::{Memory, Profile, fold_at},
+    curios_pipeline::{Judging, compile_with_prelude},
+    curios_surface::Entrypoint,
     std::{
-        fs::{self, File},
+        fs::{self, File, OpenOptions},
+        io, iter,
+        os::fd::{AsFd, OwnedFd},
         path::{Path, PathBuf},
         process::{Command, Stdio},
+        thread,
         time::Instant,
     },
 };
@@ -144,6 +150,12 @@ const COUNTED: [u64; 2] = [1_000, 2_000];
 /// How long the one argument `Proc/args` answers is, in bytes, where its lowering is counted short and long.
 const ARGUMENT: [(&str, usize); 2] = [("short", 1_000), ("long", 100_000)];
 
+/// The name a counted loop's host hands it as the program's, ahead of its arguments: one name for every run, whatever directory the loop was laid out in.
+const NAME: &str = "loop";
+
+/// What a counted loop reads from and writes to where it is given nothing.
+const NOWHERE: &str = "/dev/null";
+
 /// The program a loop is: as many turns as its first argument says, each `looped`'s.
 fn loop_program(looped: &Looped) -> String {
     let (imports, turn) = (looped.imports, looped.turn);
@@ -176,29 +188,30 @@ fn loop_program(looped: &Looped) -> String {
     )
 }
 
-/// `looped`'s program written under `root`, where the shipped `curios` reads it.
-fn written(root: &Path, looped: &Looped) -> PathBuf {
-    let source = root.join(format!("{}.crs", looped.name));
-    fs::write(&source, loop_program(looped)).expect("the loop is written");
-
-    source
-}
-
-/// `looped` compiled under `root` by the shipped `curios` to an executable of its own.
+/// `looped` compiled to an executable of its own under `root`, as `curios compile` writes one: its machine code appended to the launcher.
 fn compiled(root: &Path, looped: &Looped) -> PathBuf {
+    let entrypoint = loop_program(looped)
+        .parse::<Entrypoint>()
+        .expect("the loop parses");
+    let (module, foreigns) = compile_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        |_| {},
+    )
+    .expect("the loop compiles");
+    start_engine(GuestMap::Unwritten).expect("the engine starts");
+    let program = to_cwasm(&module).expect("the loop compiles to machine code");
     let executable = root.join(looped.name);
-    let built = shipped_curios(root)
-        .arg("compile")
-        .arg("--output")
-        .arg(&executable)
-        .arg(written(root, looped))
-        .output()
-        .expect("the compiler starts");
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
+    emit_exe(
+        &Bundle {
+            program,
+            foreigns,
+            plugins: Vec::new(),
+        },
+        &executable,
+    )
+    .expect("the loop's executable is written");
 
     executable
 }
@@ -229,33 +242,64 @@ fn process_round(name: &str, executable: &Path) {
     );
 }
 
-/// The fold of the stream the shipped `curios` records of `source` run under `--profile` with `arguments`, over the real host, reading `input` and writing `output`.
-fn recorded(
-    root: &Path,
-    source: &Path,
-    arguments: &[String],
-    input: Stdio,
-    output: Stdio,
-) -> Profile {
-    let stream = root.join("stream.pftrace");
-    let ran = shipped_curios(root)
-        .arg("--profile")
-        .arg(&stream)
-        .arg("run")
-        .arg(source)
-        .args(arguments)
-        .stdin(input)
-        .stdout(output)
-        .stderr(Stdio::piped())
-        .output()
-        .expect("the compiler starts");
-    assert!(
-        ran.status.success(),
-        "{}",
-        String::from_utf8_lossy(&ran.stderr)
-    );
+/// Where a recorded run writes its standard output.
+enum Written<'a> {
+    /// To nothing.
+    Nowhere,
+    /// To the file at the path, made afresh.
+    Filed(&'a Path),
+    /// To a pipe whose other end takes it whole.
+    Piped,
+}
 
-    fold_at(&stream).expect("the run's stream folds")
+/// What the recorder aggregated of `program`'s run as a phase with `arguments`, over the real host handed its standard streams: reading the file `input` names, or nothing, writing as `written` says, and writing its errors where the bench does, so a failure is told there.
+fn recorded(
+    program: &Compiled,
+    arguments: &[String],
+    input: Option<&Path>,
+    written: &Written<'_>,
+) -> Profile {
+    let input = File::open(input.unwrap_or(Path::new(NOWHERE))).expect("the input's file opens");
+    let (output, taken) = match written {
+        Written::Nowhere => (
+            OwnedFd::from(
+                OpenOptions::new()
+                    .write(true)
+                    .open(NOWHERE)
+                    .expect("nowhere opens"),
+            ),
+            None,
+        ),
+        Written::Filed(path) => (
+            OwnedFd::from(File::create(path).expect("the output's file opens")),
+            None,
+        ),
+        Written::Piped => {
+            let (mut reader, writer) = io::pipe().expect("the output's pipe opens");
+            let taken = thread::spawn(move || io::copy(&mut reader, &mut io::sink()));
+
+            (OwnedFd::from(writer), Some(taken))
+        }
+    };
+    let errors = io::stderr()
+        .as_fd()
+        .try_clone_to_owned()
+        .expect("the bench's standard error is shared");
+    let named = iter::once(NAME)
+        .chain(arguments.iter().map(String::as_str))
+        .map(|argument| argument.as_bytes().to_vec())
+        .collect();
+    let host = OsHost::with_streams(named, [OwnedFd::from(input), output, errors]);
+    let ran = phase(TALLIES, || program.run(host, ForeignBindings::empty()));
+    if let Some(taken) = taken {
+        taken
+            .join()
+            .expect("the pipe's reader ends")
+            .expect("the pipe is read");
+    }
+    assert_eq!(ran.answer.expect("the loop runs"), 0);
+
+    ran.profile
 }
 
 /// What the allocator counted inside the span `part` of a recorded run, over every call the run made.
@@ -266,20 +310,14 @@ fn part_memory(profile: &Profile, part: &str) -> Memory {
         .find(|summary| summary.name == part && summary.group.is_none())
         .unwrap_or_else(|| panic!("every run calls its host, and enters `{part}`"))
         .memory
-        .expect("the shipped `curios` counts what a span allocates")
+        .expect("the bench counts what a span allocates")
 }
 
-/// What a thousand turns of `looped` allocate in each part of a host call, read as `counted/<workload>/<part>/allocated` and `counted/<workload>/<part>/allocations`: the loop run under the recorder at each size of [`COUNTED`], reading `input` and writing `output`, and the larger run's counts less the smaller's.
-fn counted(
-    root: &Path,
-    workload: &str,
-    looped: &Looped,
-    input: impl Fn() -> Stdio,
-    output: impl Fn() -> Stdio,
-) {
-    let source = written(root, looped);
+/// What a thousand turns of `looped` allocate in each part of a host call, read as `counted/<workload>/<part>/allocated` and `counted/<workload>/<part>/allocations`: the loop compiled once and run under the recorder at each size of [`COUNTED`], reading `input` and writing as `written` says, and the larger run's counts less the smaller's.
+fn counted(workload: &str, looped: &Looped, input: Option<&Path>, written: &Written<'_>) {
+    let program = compiled_of(&loop_program(looped));
     let [small, large] =
-        COUNTED.map(|turns| recorded(root, &source, &[turns.to_string()], input(), output()));
+        COUNTED.map(|turns| recorded(&program, &[turns.to_string()], input, written));
     let turns = COUNTED[1] - COUNTED[0];
     // The call's three parts, past the call itself.
     for part in &HOST_SPANS[1..] {
@@ -304,15 +342,14 @@ fn counted(
 }
 
 /// What lowering `Proc/args`' answer allocates beside one argument of each length of [`ARGUMENT`], read as `counted/arguments/<length>/host::lower/allocated` and its `allocations`: a loop of no turns, whose one call of its host that answers a list is the reading of its arguments.
-fn counted_arguments(root: &Path) {
-    let source = written(root, &PURE);
+fn counted_arguments() {
+    let program = compiled_of(&loop_program(&PURE));
     for (label, length) in ARGUMENT {
         let profile = recorded(
-            root,
-            &source,
+            &program,
             &["0".to_string(), "a".repeat(length)],
-            Stdio::null(),
-            Stdio::null(),
+            None,
+            &Written::Nowhere,
         );
         let memory = part_memory(&profile, HOST_LOWER);
         let size = u64::try_from(length).ok();
@@ -331,49 +368,13 @@ fn counted_arguments(root: &Path) {
     }
 }
 
-/// The most a process holds while [`WAIT`] makes [`WAITED`] turns, read as `counted/waits/peak`: what its allocator handed out and has not had back, which holds what stands behind the program's references and nothing of the engine's heap.
-///
-/// The loop is an executable of a package, run once unrecorded, so that its machine code is in the package's own cabinet. Compiled in the recorded process, the compiler's own peak would be the one read, and a file no package declares is compiled by every run.
-fn counted_waits(root: &Path) {
-    let package = root.join("waits");
-    fs::create_dir_all(&package).expect("the package's directory is made");
-    let version = env!("CARGO_PKG_VERSION");
-    fs::write(
-        package.join("curios.toml"),
-        fill!(
-            r#"
-            name = "waits"
-            compiler = "${version}"
-
-            [executables]
-            wait = {}
-            "#,
-            version
-        ),
-    )
-    .expect("the manifest is written");
-    written(&package, &WAIT);
-
-    let kept = shipped_curios(&package)
-        .args(["run", WAIT.name, "1"])
-        .output()
-        .expect("the compiler starts");
-    assert!(
-        kept.status.success(),
-        "{}",
-        String::from_utf8_lossy(&kept.stderr)
-    );
-
-    let profile = recorded(
-        &package,
-        Path::new(WAIT.name),
-        &[WAITED.to_string()],
-        Stdio::null(),
-        Stdio::null(),
-    );
+/// The most the bench's process holds while [`WAIT`] makes [`WAITED`] turns, read as `counted/waits/peak`: what its allocator handed out and has not had back since the run's phase began, which holds what stands behind the program's references and nothing of the engine's heap. The loop is compiled before the phase, so what the compiler held is no part of it.
+fn counted_waits() {
+    let program = compiled_of(&loop_program(&WAIT));
+    let profile = recorded(&program, &[WAITED.to_string()], None, &Written::Nowhere);
     let peak = profile
         .peak
-        .expect("the shipped `curios` counts what its process holds");
+        .expect("the bench counts what its process holds");
     read(
         "counted/waits/peak",
         Measure::Bytes,
@@ -384,22 +385,20 @@ fn counted_waits(root: &Path) {
 
 /// Every count the measurement reads over the real host, once a group, since a count repeats: a print to a file and to a pipe that takes it whole, a clock's reading, a read of eight bytes from a file, `Proc/args`' answer at two lengths, and the most a loop of waits holds.
 fn counted_loops(root: &Path) {
-    let filed = || Stdio::from(File::create(root.join("output")).expect("the output's file opens"));
-    counted(root, "print_file", &PRINT, Stdio::null, filed);
-    counted(root, "print_pipe", &PRINT, Stdio::null, Stdio::piped);
-    counted(root, "clock", &CLOCK, Stdio::null, Stdio::null);
+    counted(
+        "print_file",
+        &PRINT,
+        None,
+        &Written::Filed(&root.join("output")),
+    );
+    counted("print_pipe", &PRINT, None, &Written::Piped);
+    counted("clock", &CLOCK, None, &Written::Nowhere);
     let input = root.join("input");
     let turns = usize::try_from(COUNTED[1]).expect("a loop's turns fit");
     fs::write(&input, vec![b'a'; 8 * turns]).expect("the input is written");
-    counted(
-        root,
-        "read",
-        &READ,
-        || Stdio::from(File::open(&input).expect("the input's file opens")),
-        Stdio::null,
-    );
-    counted_arguments(root);
-    counted_waits(root);
+    counted("read", &READ, Some(&input), &Written::Nowhere);
+    counted_arguments();
+    counted_waits();
 }
 
 /// Measure compilation and execution around the host and guest boundary: the adapter, the rows' requirements and the library's readings of their replies.
@@ -422,12 +421,12 @@ fn counted_loops(root: &Path) {
 ///
 /// ## Over the real host
 ///
-/// Beside those, the shipped `curios`, which the runner builds beside the bench, reads loops over the real host, each as many turns of one action as its argument says.
+/// Beside those, loops over the real host, each as many turns of one action as its argument says.
 ///
-/// - **`process/<loop>`:** the loop compiled once a group to an executable of its own and run as a process at 100,000 and at 1,100,000 turns, nothing recording it and its output to nothing, a round of it among the workloads' rounds. `process/<loop>/small` and `process/<loop>/large` are the two runs' times around the process, and `process/<loop>/between` the larger less the smaller: what a million turns take, a process's start and end in neither, so its microseconds are a turn's nanoseconds. The loops are `pure`, whose turn crosses nothing; `clock`, a read of the monotonic clock, numbers alone crossing; `empty_write`, a write of no bytes to standard output; and `print`, a line of five bytes.
-/// - **`counted/<workload>/<part>`:** what a thousand turns allocate in each part of a host call, `host::lift`, `host::answer` and `host::lower`, as `…/allocated` and `…/allocations`: the loop run by `curios --profile` at 1,000 and at 2,000 turns, once a group, and the larger run's counts less the smaller's. The workloads are `print_file` and `print_pipe`, a print to a file and to a pipe that takes it whole; `clock`; and `read`, eight bytes read from a file.
-/// - **`counted/arguments/<length>/host::lower`:** what lowering `Proc/args`' answer allocates beside one argument of 1,000 bytes, `short`, and of 100,000, `long`.
-/// - **`counted/waits/peak`:** the most the process holds, in what its allocator handed out, while a loop waits on 100,000 deadlines one after another, each a handle let go of at a collection. The loop is run by `curios --profile` from the machine code an unrecorded run filed, so the process recorded compiles nothing.
+/// - **`process/<loop>`:** the loop compiled once a group to an executable of its own, as `curios compile` writes one, and run as a process at 100,000 and at 1,100,000 turns, nothing recording it and its output to nothing, a round of it among the workloads' rounds. `process/<loop>/small` and `process/<loop>/large` are the two runs' times around the process, and `process/<loop>/between` the larger less the smaller: what a million turns take, a process's start and end in neither, so its microseconds are a turn's nanoseconds. The loops are `pure`, whose turn crosses nothing; `clock`, a read of the monotonic clock, numbers alone crossing; `empty_write`, a write of no bytes to standard output; and `print`, a line of five bytes.
+/// - **`counted/<workload>/<part>`:** what a thousand turns allocate in each part of a host call, `host::lift`, `host::answer` and `host::lower`, as `…/allocated` and `…/allocations`: the loop compiled once and run in the bench's process over the real host, handed its standard streams, a phase at 1,000 and one at 2,000 turns, once a group, and the larger run's counts less the smaller's. The workloads are `print_file` and `print_pipe`, a print to a file and to a pipe that takes it whole; `clock`; and `read`, eight bytes read from a file.
+/// - **`counted/arguments/<length>/host::lower`:** what lowering `Proc/args`' answer allocates beside one argument of 1,000 bytes, `short`, and of 100,000, `long`, the program named `loop`: a record taken at `9c31a39ef` or before named it by the path of its source, under a temporary directory.
+/// - **`counted/waits/peak`:** the most the process holds, in what its allocator handed out since the run began, while a loop waits on 100,000 deadlines one after another, each a handle let go of at a collection. The loop is compiled before the run's phase, so the phase compiles nothing: a record taken at `9c31a39ef` or before read it over the whole of a `curios --profile` process, which loaded the loop's machine code from its package's cabinet.
 ///
 /// A count repeats, in every group; a process's time moves, and is read with its span.
 ///
@@ -491,7 +490,7 @@ fn sampled(workload: &str, source: &str) {
         .profile
         .summaries
         .iter()
-        .filter(|summary| HOST_SPANS.contains(&summary.name.as_str()))
+        .filter(|summary| HOST_SPANS.contains(&summary.name))
     {
         let name = match &summary.group {
             Some(row) => format!("{workload}/{}/{row}", summary.name),

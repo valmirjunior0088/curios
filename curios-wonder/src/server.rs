@@ -56,7 +56,7 @@ use {
         WorkDoneProgressEnd, WorkDoneProgressReport,
         notification::{
             DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument,
-            DidOpenTextDocument, DidSaveTextDocument, Notification, PublishDiagnostics,
+            DidOpenTextDocument, DidSaveTextDocument, Exit, Notification, PublishDiagnostics,
         },
         request::{
             DocumentLinkRequest, DocumentSymbolRequest, FoldingRangeRequest, Formatting,
@@ -67,6 +67,7 @@ use {
     },
     std::{
         collections::{BTreeMap, BTreeSet},
+        io::{self, BufReader, Read, Write},
         path::{Path, PathBuf},
         str::FromStr,
         sync::{Arc, Mutex, PoisonError, mpsc},
@@ -87,13 +88,15 @@ pub const SETTLE: Duration = Duration::from_millis(150);
 /// The invariant this states is the whole design: **never wait more than a tenth of what the work it might save would cost.** A burst then costs at most a tenth of a check to coalesce, and an isolated edit is delayed by at most that — so the wait is worth having where a check is expensive and disappears where it is not, with no figure to tune per project.
 const SETTLE_SHARE: u32 = 10;
 
-/// Serve until the editor says shutdown, filing into the cabinet `cabinet` names or each project's own.
+/// Serve until the editor says shutdown, filing into the cabinet `cabinet` names or each project's own, over the streams the editor speaks the protocol on, handed in: the process's standard input and output, which the command line hands it, or a caller's own, as the bench runs a server in its process.
 pub fn serve(
     judging: &Judging,
     manifest: Option<&Path>,
     cabinet: Option<&Path>,
+    input: impl Read + Send + 'static,
+    output: impl Write + Send + 'static,
 ) -> Result<(), String> {
-    let (connection, io) = Connection::stdio();
+    let (connection, io) = carried(input, output);
 
     let capabilities = ServerCapabilities {
         text_document_sync: Some(TextDocumentSyncCapability::Kind(TextDocumentSyncKind::FULL)),
@@ -149,7 +152,7 @@ pub fn serve(
                 Box::new(move |message| sender.send(message).map_err(|error| error.to_string()))
             },
         };
-        thread::spawn(move || analyst.run(&inbox))
+        thread::spawn(curios_tracing::heard(move || analyst.run(&inbox)))
     };
 
     let mut server = Server {
@@ -182,9 +185,63 @@ pub fn serve(
         .unwrap_or_else(|_| Err("the analyst panicked".to_string()));
     drop(connection);
     // The session's own error first: dropping the connection closes the reader's channel, so the reader fails on whatever the editor had already written, and reporting that would name a channel where the session ended on something else.
-    let joined = io.join().map_err(|error| error.to_string());
+    let joined = io.join();
 
     served.and(analysed).and(joined)
+}
+
+/// The two threads carrying the protocol between the streams a session is handed and its connection.
+struct Carriers {
+    reader: thread::JoinHandle<io::Result<()>>,
+    writer: thread::JoinHandle<io::Result<()>>,
+}
+
+impl Carriers {
+    /// Wait for both carriers to end, the reader's failure named first.
+    fn join(self) -> Result<(), String> {
+        let read = self
+            .reader
+            .join()
+            .map_err(|_| "the protocol's reader panicked".to_string())?;
+        let written = self
+            .writer
+            .join()
+            .map_err(|_| "the protocol's writer panicked".to_string())?;
+
+        read.and(written).map_err(|error| error.to_string())
+    }
+}
+
+/// The session's connection over `input` and `output`, as `lsp-server`'s own transport carries one over the process's standard streams: a thread reading each message off `input` up to the end of the stream or the `exit` that ends the session, and one writing each message the session sends to `output`, each flushed as it is written, until every sender is dropped.
+fn carried(
+    input: impl Read + Send + 'static,
+    output: impl Write + Send + 'static,
+) -> (Connection, Carriers) {
+    let (session, editor) = Connection::memory();
+    let Connection { sender, receiver } = editor;
+    let reader = thread::spawn(move || {
+        let mut input = BufReader::new(input);
+        while let Some(message) = Message::read(&mut input)? {
+            let exit = match &message {
+                Message::Notification(notification) => notification.method == Exit::METHOD,
+                _ => false,
+            };
+            sender.send(message).map_err(io::Error::other)?;
+            if exit {
+                break;
+            }
+        }
+
+        Ok(())
+    });
+    let writer = thread::spawn(move || {
+        let mut output = output;
+        receiver
+            .into_iter()
+            .try_for_each(|message| message.write(&mut output))
+    });
+
+    (session, Carriers { reader, writer })
 }
 
 /// Whether `message` is the shutdown request — answered here, and followed by waiting for the `exit` that ends the session.

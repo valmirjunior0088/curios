@@ -7,7 +7,7 @@ use {
     curios_core::BUDGET_CONSUMED,
     curios_elab::DECLARATION,
     curios_module::Overlay,
-    curios_profile::{Destination, Recorded, fold_at, trace},
+    curios_profile::{Destination, Perfetto, Recorded, fold_at, trace},
     curios_verdict::Session,
     curios_wonder::test_support::editor_checked,
     std::{collections::BTreeMap, fs, path::Path, thread},
@@ -72,11 +72,10 @@ fn spent(root: &Path) -> (BTreeMap<String, u64>, BTreeMap<String, u64>) {
 
     let stream = root.join("keystroke.pftrace");
     trace(
-        Destination::File(stream.clone()),
+        Perfetto::new(Destination::File(stream.clone())).expect("the stream opens"),
         Recorded::Costs(TALLIES),
         || editor_checked(root, &document, &keyed(&document, &text, 2), &session),
-    )
-    .expect("the stream opens");
+    );
     let profile = fold_at(&stream).expect("the stream folds");
     let consumed = profile
         .samples

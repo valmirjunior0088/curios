@@ -4,10 +4,21 @@
 //! - [`sample!`](macro@crate::sample) records a *magnitude* — how many, how wide, how deep. It is for a number that varies; a site that would always record the same number is a call counter, and a span already counts its calls.
 //! - [`judged!`](macro@crate::judged) opens one judgment a checker makes, holding its question and, once its rule returns, what it concluded, the judgments it asks in turn opened inside it.
 //!
-//! Nothing here records: `curios-profile` is the recorder a program installs, and its README states why every build carries these sites and what each instrument answers. Why a span is a macro of this crate rather than `tracing::instrument` is `README.md`'s decision.
+//! Nothing here records: `curios-profile` is the recorder a program installs, whose README states why every build carries these sites and what each instrument answers, and [`heard`] carries the recorder a thread hears to the threads it spawns. Why a span is a macro of this crate rather than `tracing::instrument` is `README.md`'s decision.
 
 // The path the macros expand through, so a site that instruments names no `tracing` of its own, and the one the recorder implements the subscriber through.
 pub use tracing;
+
+use tracing::{Dispatch, dispatcher};
+
+/// `work`, made to run under the recorder the calling thread hears wherever it is run: what a thread the caller spawns is handed, so it hears what its spawner heard.
+///
+/// A recorder set for one thread alone, as a measurement's phase and a test set theirs, hears nothing a thread spawned under it does unless that thread is handed it; one installed for the whole process is every thread's already, and handing it on changes nothing.
+pub fn heard<T>(work: impl FnOnce() -> T) -> impl FnOnce() -> T {
+    let recorder = dispatcher::get_default(Dispatch::clone);
+
+    move || dispatcher::with_default(&recorder, work)
+}
 
 /// Time a span: as a function's first statement it times the whole function, and with `=>` it times one expression and gives back its value.
 ///

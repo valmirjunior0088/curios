@@ -1,4 +1,4 @@
-//! The harness a measurement names its figures through: each reading printed as a line of its record ([`read`]), the contestants it compares turned round-robin after an untimed round ([`turn`]), and a phase of it run under the recorder inside a span of the harness's own ([`phase`]): the phase is read as its span's figures ([`Phase::read`]), and the spans and samples inside it by [`read_span`] and [`read_sample`]. A time, an allocation and a tally are read off the recorder's trace, and nowhere else.
+//! The harness a measurement names its figures through: each reading printed as a line of its record ([`read`]), the contestants it compares turned round-robin after an untimed round ([`turn`]), and a phase of it run under the recorder inside a span of the harness's own ([`phase`]): the phase is read as its span's figures ([`Phase::read`]), and the spans and samples inside it by [`read_span`] and [`read_sample`]. A time, an allocation and a tally are read off what the recorder handed the phase's [`Aggregate`], and nowhere else.
 //!
 //! A measurement is a function of the bench's; what it prints is its record's readings, which the runner files, a process a group.
 
@@ -6,17 +6,14 @@
 mod tests;
 
 use {
-    crate::{Line, Measure},
-    curios_profile::{
-        Destination, Profile, Recorded, SampleSummary, Summary, Tally, fold, fold_at, trace,
-    },
+    crate::{Aggregate, Line, Measure, Profile, SampleSummary, Summary},
+    curios_profile::{Destination, Perfetto, Recorded, Tally, peak_from_here, trace},
     curios_tracing::profile,
     std::{
         cell::Cell,
-        io::{self, Write},
         path::PathBuf,
         sync::{
-            Arc, Mutex, OnceLock,
+            OnceLock,
             atomic::{AtomicUsize, Ordering},
         },
         time::Duration,
@@ -29,7 +26,7 @@ static STREAM: OnceLock<PathBuf> = OnceLock::new();
 /// How many phases the sitting has run since it was asked for its stream, which holds the first one's.
 static PHASES: AtomicUsize = AtomicUsize::new(0);
 
-/// File the stream of this sitting's phase at `stream`, as Perfetto reads one: the phase records into that file where every other keeps its stream in memory, so a sitting that does not finish leaves what it recorded. A stream is one recorder's, so it holds one phase, and [`phases`] says how many the sitting ran.
+/// File the stream of this sitting's phase at `stream`, as Perfetto reads one, beside what the phase aggregates: a sitting that does not finish leaves what it recorded. A stream is one recorder's, so it holds one phase, and [`phases`] says how many the sitting ran.
 pub fn filing(stream: PathBuf) {
     STREAM
         .set(stream)
@@ -89,7 +86,7 @@ pub fn turn(rounds: usize, contestants: &mut [&mut dyn FnMut()]) {
     }
 }
 
-/// What one phase of a measurement gave: what its work answered and the fold of the trace it recorded.
+/// What one phase of a measurement gave: what its work answered and what the recorder handed it, aggregated.
 pub struct Phase<T> {
     pub answer: T,
     pub profile: Profile,
@@ -98,39 +95,27 @@ pub struct Phase<T> {
 /// The span of the harness's own [`phase`] runs its work inside.
 pub const PHASE: &str = "phase";
 
-/// Run `work` as one phase of a measurement: inside a span of the harness's own, under the recorder, handed `tallies`, its stream kept in memory and folded once it ends, or recorded into the file the sitting was asked for ([`filing`]) and folded back out of it, where it is the sitting's first.
+/// Run `work` as one phase of a measurement: inside a span of the harness's own, under the recorder, handed `tallies`, what it records aggregated as it is recorded, its peak read above what was live as it began, and also written to the file the sitting was asked for ([`filing`]) where it is the sitting's first.
 pub fn phase<T>(tallies: &'static [Tally], work: impl FnOnce() -> T) -> Phase<T> {
+    let aggregate = Aggregate::above(peak_from_here());
+    let recorded = Recorded::Costs(tallies);
+    let work = || profile!(PHASE => work());
     let filed = STREAM
         .get()
         .filter(|_| PHASES.fetch_add(1, Ordering::Relaxed) == 0);
-    let (answer, profile) = match filed {
+    let answer = match filed {
         Some(path) => {
-            let answer = trace(
-                Destination::File(path.clone()),
-                Recorded::Costs(tallies),
-                || profile!(PHASE => work()),
-            )
-            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-            let profile =
-                fold_at(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-
-            (answer, profile)
+            let perfetto = Perfetto::new(Destination::File(path.clone()))
+                .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            trace((perfetto, aggregate.clone()), recorded, work)
         }
-        None => {
-            let stream = Stream::default();
-            let answer = trace(
-                Destination::Stream(Box::new(stream.clone())),
-                Recorded::Costs(tallies),
-                || profile!(PHASE => work()),
-            )
-            .expect("a stream kept in memory opens");
-            let profile = fold(stream.bytes().as_slice()).expect("the recorder's own stream folds");
-
-            (answer, profile)
-        }
+        None => trace(aggregate.clone(), recorded, work),
     };
 
-    Phase { answer, profile }
+    Phase {
+        answer,
+        profile: aggregate.profile(),
+    }
 }
 
 impl<T> Phase<T> {
@@ -146,7 +131,7 @@ impl<T> Phase<T> {
             .iter()
             // The one span this module opens.
             .find(|summary| summary.target == module_path!())
-            .expect("a phase's span closes inside its own fold")
+            .expect("a phase's span closes inside its own phase")
     }
 
     /// The lines [`Phase::read`] prints.
@@ -155,14 +140,14 @@ impl<T> Phase<T> {
     }
 }
 
-/// Print a span's figures off a fold, each named after `name`: its time in microseconds, how many times it was entered, where the allocator counted, what its thread took, and what its work added to each tally its program handed the recorder — `<name>`, `<name>/calls`, `<name>/allocated`, `<name>/allocations` and `<name>/<tally>`, the looks among them.
+/// Print a span's figures, each named after `name`: its time in microseconds, how many times it was entered, where the allocator counted, what its thread took, and what its work added to each tally its program handed the recorder — `<name>`, `<name>/calls`, `<name>/allocated`, `<name>/allocations` and `<name>/<tally>`, the looks among them.
 pub fn read_span(name: &str, summary: &Summary, size: Option<u64>) {
     span_lines(name, summary, None, size)
         .into_iter()
         .for_each(print);
 }
 
-/// [`read_span`] of what a stream holds past a prefix of it whose fold summarized the span as `earlier`, none where the prefix never entered it: each figure is a sum over the span's slices, so the slices past the prefix sum to the whole's less the prefix's.
+/// [`read_span`] of what a recording aggregated past a point at which it had aggregated the span as `earlier`, none where it had not entered it yet: each figure is a sum over the span's slices, so the slices past the point sum to the whole's less what they summed to there.
 pub fn read_span_since(name: &str, summary: &Summary, earlier: Option<&Summary>) {
     span_lines(name, summary, earlier, None)
         .into_iter()
@@ -219,7 +204,7 @@ fn span_lines(
     lines
 }
 
-/// Print a sample's figures off a fold, each named after `name`: the total of what it observed, and how many observations — `<name>` and `<name>/observations`.
+/// Print a sample's figures, each named after `name`: the total of what it observed, and how many observations — `<name>` and `<name>/observations`.
 pub fn read_sample(name: &str, sample: &SampleSummary, size: Option<u64>) {
     sample_lines(name, sample, size).into_iter().for_each(print);
 }
@@ -240,29 +225,4 @@ fn sample_lines(name: &str, sample: &SampleSummary, size: Option<u64>) -> Vec<Li
             value: sample.count,
         },
     ]
-}
-
-/// A destination that keeps a phase's stream in memory, so the phase folds it back without a file.
-#[derive(Clone, Default)]
-struct Stream(Arc<Mutex<Vec<u8>>>);
-
-impl Stream {
-    fn bytes(&self) -> Vec<u8> {
-        self.0.lock().expect("the stream's lock").clone()
-    }
-}
-
-impl Write for Stream {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0
-            .lock()
-            .expect("the stream's lock")
-            .extend_from_slice(bytes);
-
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
 }

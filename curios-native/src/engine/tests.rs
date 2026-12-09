@@ -8,7 +8,7 @@ use {
         WireType,
     },
     curios_tracing::tracing::{
-        Event, Metadata, Subscriber,
+        Dispatch, Event, Metadata, Subscriber, dispatcher,
         span::{Attributes, Id, Record},
     },
     std::sync::Arc,

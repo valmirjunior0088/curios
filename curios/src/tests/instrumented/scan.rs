@@ -5,7 +5,7 @@ use {
     curios_common::test_support::*,
     curios_module::RootSource,
     curios_pipeline::{EntryTail, Judging, test_support::*},
-    curios_profile::{Destination, Recorded, fold_at, trace},
+    curios_profile::{Destination, Perfetto, Recorded, fold_at, trace},
     curios_surface::Entrypoint,
 };
 
@@ -20,7 +20,7 @@ fn a_scan_passes_over_the_equations_once() {
     let root = Temporary::new("instrumented", "scan");
     let stream = root.join("stream.pftrace");
     let examined = trace(
-        Destination::File(stream.clone()),
+        Perfetto::new(Destination::File(stream.clone())).expect("the stream opens"),
         Recorded::Costs(TALLIES),
         || {
             examine_with_prelude(
@@ -31,17 +31,24 @@ fn a_scan_passes_over_the_equations_once() {
             )
         },
     )
-    .expect("the stream opens")
     .expect("the chain elaborates");
     assert!(
         examined.obligations.is_empty() && examined.verdicts.is_empty(),
         "both checkers accept the chain"
     );
 
+    let profile = fold_at(&stream).expect("the stream folds");
     let Scanned {
         elaborator,
         certifier,
-    } = scanned(&fold_at(&stream).expect("the stream folds"));
+    } = scanned(|name| {
+        profile
+            .summaries
+            .iter()
+            .filter(|summary| summary.name == name)
+            .map(|summary| summary.calls)
+            .sum()
+    });
     for (checker, Scans { probes, passes }) in
         [("the elaborator", elaborator), ("the certifier", certifier)]
     {

@@ -6,7 +6,7 @@ use {
     curios_core::{TERM_LOOKS, looks},
     curios_module::RootSource,
     curios_pipeline::{Judging, test_support::*},
-    curios_profile::{Destination, Recorded, fold_at, trace},
+    curios_profile::{Destination, Perfetto, Recorded, fold_at, trace},
     curios_surface::Entrypoint,
 };
 
@@ -23,11 +23,10 @@ fn a_check_s_samples_of_its_looks_are_part_of_a_reading_around_it() {
     let stream = root.join("stream.pftrace");
     let before = looks();
     let checked = trace(
-        Destination::File(stream.clone()),
+        Perfetto::new(Destination::File(stream.clone())).expect("the stream opens"),
         Recorded::Costs(TALLIES),
         || typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none()),
-    )
-    .expect("the stream opens");
+    );
     let around = looks()
         .checked_sub(before)
         .expect("the look count never falls");

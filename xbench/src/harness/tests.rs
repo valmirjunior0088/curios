@@ -1,31 +1,25 @@
 use {
     super::*,
-    curios_profile::{Memory, Tallied},
+    crate::{Memory, Tallied},
     std::{cell::RefCell, time::Duration},
 };
 
-/// A span's figures are its fold's: its time to the microsecond, its calls, what its thread took, and what its work added to each tally.
+/// A span's figures are its aggregate's: its time to the microsecond, its calls, what its thread took, and what its work added to each tally.
 #[test]
-fn a_span_reads_as_the_figures_its_fold_states() {
+fn a_span_reads_as_the_figures_its_aggregate_states() {
     let summary = Summary {
-        target: "curios_cps".to_string(),
-        name: "cps_optimize".to_string(),
+        target: "curios_cps",
+        name: "cps_optimize",
         group: None,
         calls: 11,
         total: Duration::from_micros(1_909_334),
-        self_total: Duration::from_micros(40),
-        min: Duration::from_micros(1),
-        max: Duration::from_micros(2_000),
         memory: Some(Memory {
-            retained: 0,
             allocated: 1_311_244_288,
-            self_allocated: 12,
             allocations: 16_722_058,
         }),
         tallies: vec![Tallied {
-            name: "looks".to_string(),
+            name: "looks",
             added: 7_340_032,
-            self_added: 512,
         }],
     };
     let read = span_lines("cps_optimize", &summary, None, Some(4))
@@ -82,11 +76,10 @@ fn a_time_reads_as_its_whole_microseconds() {
 #[test]
 fn a_sample_reads_as_its_total_and_its_observations() {
     let sample = SampleSummary {
-        target: "curios_cps".to_string(),
-        name: "cps::rounds".to_string(),
+        target: "curios_cps",
+        name: "cps::rounds",
         count: 11,
         total: 40,
-        min: 1,
         max: 9,
     };
     let read = sample_lines("cps::rounds", &sample, None)
@@ -131,15 +124,15 @@ fn contestants_turn_round_robin_after_an_untimed_round() {
     );
 }
 
-/// A phase hands back what its work answered with the fold of what it recorded.
+/// A phase hands back what its work answered with the aggregate of what it recorded, every span of which closed.
 #[test]
-fn a_phase_answers_with_its_fold() {
+fn a_phase_answers_with_the_aggregate_of_what_it_recorded() {
     let ran = phase(&[], || {
         (0..10_000_u64).map(std::hint::black_box).sum::<u64>()
     });
 
     assert_eq!(ran.answer, 49_995_000);
-    assert!(ran.profile.open.is_empty());
+    assert!(ran.profile.open.is_empty(), "{:?}", ran.profile.open);
 }
 
 /// A phase reads as the span it opened around its work, under the name its caller gives it: entered once, and what its work added to each tally the phase was handed.

@@ -2,7 +2,7 @@
 //!
 //! **A group is a process.** What a run draws — the keys its maps hash with, the addresses it is handed, its restore of the prelude — differs between processes, so the span between groups is the span between processes; inside one, the harness turns the contestants a measurement compares round-robin.
 //!
-//! **Built in release.** A figure is the compiler a user runs, which the release profile builds: `cargo xbench` runs the bench in the dev profile, so the runner builds it in release and sits each group in that build. The `curios` a measurement runs beside it is built first, in an invocation of its own, so that no feature the bench asks of a dependency the two share reaches the compiler that ships.
+//! **Built in release.** A figure is the compiler a user runs, which the release profile builds: `cargo xbench` runs the bench in the dev profile, so the runner builds it in release and sits each group in that build. A measurement runs no binary but the bench and what it builds itself, so the bench is all the runner builds.
 
 #[cfg(test)]
 mod tests;
@@ -35,15 +35,10 @@ struct Target {
     name: String,
 }
 
-/// Build the shipped `curios` in release and then the bench beside it, and name the executable a group sits in. A measurement runs that `curios` as its language server and as the compiler of the programs it starts as processes, so each is built in a Cargo invocation of its own: built in the bench's, the compiler takes the features the bench's twin runner asks of Wasmtime, and the launcher it embeds refuses the machine code it then compiles.
+/// Build the bench in release and name the executable a group sits in.
 fn built(root: &Path) -> Result<PathBuf, String> {
-    released(root, "curios")?;
-
-    released(root, "xbench")
-}
-
-/// Build the binary `package` names in release, in a Cargo invocation of its own, and name its executable.
-fn released(root: &Path, package: &str) -> Result<PathBuf, String> {
+    // The bench's own package, whose binary is named after it.
+    let package = env!("CARGO_PKG_NAME");
     let built = Command::new("cargo")
         .args([
             "build",

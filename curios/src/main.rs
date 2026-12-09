@@ -2,10 +2,7 @@
 //!
 //! **Neither subcommand compiles unconditionally.** A declared executable's payload is filed in the project's cabinet, so an invocation whose entry, whose entry's modules and whose dependencies are all unchanged is served from it — one payload for both subcommands, which is what makes `compile` after `run` a file write. A loose program has no project, so it consults nothing. `pipeline` owns that decision and everything downstream of it.
 //!
-//! Argument parsing lives in `cli`, what each command accepts and the admission of its argument in `contract`, compilation and payload reuse in `pipeline`, what a test run shows in `test_runner`, executable emission in `bundle`, a page's in `browser` and its serving in `serve` — this file only dispatches, mapping any error to stderr and a failure exit. What answers a program's `foreign` rows and what a test run compiles and runs are the library's (`curios::bindings_of`, `curios::test_subjects`).
-
-mod bundle;
-use bundle::*;
+//! Argument parsing lives in `cli`, what each command accepts and the admission of its argument in `contract`, compilation and payload reuse in `pipeline`, what a test run shows in `test_runner`, a page's emission in `browser` and its serving in `serve` — this file only dispatches, mapping any error to stderr and a failure exit. What answers a program's `foreign` rows, what a test run compiles and runs, and an executable's emission are the library's (`curios::bindings_of`, `curios::test_subjects`, `curios::emit_exe`).
 
 mod cli;
 use cli::*;
@@ -29,7 +26,7 @@ mod test_runner;
 use test_runner::*;
 
 use {
-    curios::{CABINET, TALLIES, bindings_of, fault, unlinked},
+    curios::{CABINET, TALLIES, bindings_of, emit_exe, fault, unlinked},
     curios_abi::RunAs,
     curios_common::{Code, Kind, OsError, Report, Source, SourceName, Style},
     curios_cranelift::module_exports,
@@ -41,7 +38,7 @@ use {
         pin, scaffold,
     },
     curios_pipeline::{CompileError, Judgments, Rung},
-    curios_profile::{CountingAllocator, Destination, Recorded, install},
+    curios_profile::{CountingAllocator, Destination, Perfetto, Recorded, install},
     curios_surface::Formatted,
     curios_wonder::{
         Checked, answer, check, serve, std_documentation, wonder_at, wonder_classes, wonder_false,
@@ -74,7 +71,9 @@ static ALLOCATOR: CountingAllocator = CountingAllocator;
 ///
 /// A failure to open is reported and the invocation proceeds. The alternative is refusing to compile because a measurement could not be filed, which inverts which of the two the caller asked for. Success says nothing: the caller named the path, so it has nothing to be told.
 fn install_recorder(stream: PathBuf, recorded: Recorded) {
-    if let Err(error) = install(Destination::File(stream), recorded) {
+    if let Err(error) =
+        Perfetto::new(Destination::File(stream)).and_then(|perfetto| install(perfetto, recorded))
+    {
         said(format!("recording unavailable: {error}"));
     }
 }
@@ -977,12 +976,18 @@ fn dispatch() -> Result<(), Failure> {
                     contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?,
                     &mut Asking::reading(answered.clone()),
                 )?,
-                Query::Server => serve(&elaboration.judging(judgments.as_ref()), manifest, cabinet)
-                    .map_err(|words| {
-                        Refused::of("server failure")
-                            .stating(words)
-                            .about_named("--server")
-                    })?,
+                Query::Server => serve(
+                    &elaboration.judging(judgments.as_ref()),
+                    manifest,
+                    cabinet,
+                    io::stdin(),
+                    io::stdout(),
+                )
+                .map_err(|words| {
+                    Refused::of("server failure")
+                        .stating(words)
+                        .about_named("--server")
+                })?,
             }
         }
     }

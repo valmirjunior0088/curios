@@ -1,22 +1,21 @@
-//! What asking about a document costs the language server, through the protocol an editor speaks: the reopen protocol of `curios-wonder`'s README, a fresh server a run over a case laid out afresh, and its keystroke scenario, read inside the server off the stream it files.
+//! What asking about a document costs the language server, through the protocol an editor speaks: the reopen protocol of `curios-wonder`'s README, a fresh server a run over a case laid out afresh, and its keystroke scenario, read inside the server off what its session recorded. The server is `curios_wonder::serve`, on a thread of the bench's, over a pipe each way.
 
 use {
-    crate::{phase, read_span, read_span_since, turn},
-    curios::CABINET,
+    crate::{Aggregate, Profile, Summary, phase, read_span, read_span_since, turn},
+    curios::TALLIES,
     curios_common::{fill, test_support::Temporary},
     curios_module::{
         TEXTS, TEXTS_ANCHORS, TEXTS_BODIES, TEXTS_DECLARATIONS, TEXTS_LABELS, TEXTS_RESTORED,
     },
-    curios_profile::{Profile, Summary, fold, fold_at},
-    curios_wonder::{LIES, PLACED, SETTLE},
+    curios_pipeline::Judging,
+    curios_profile::{Destination, Perfetto, Recorded, peak_from_here, trace},
+    curios_wonder::{LIES, PLACED, SETTLE, serve},
     std::{
         cell::Cell,
-        env,
-        fs::{self, File},
-        io::{BufRead, BufReader, Read, Write},
+        fs,
+        io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Write},
         path::{Path, PathBuf},
-        process::{Child, ChildStdout, Command, Output, Stdio},
-        thread,
+        thread::{self, JoinHandle},
         time::Duration,
     },
 };
@@ -30,7 +29,7 @@ const PROBE: &str = "\npub let _probe(a: Nat) -> Nat =>\n    a;\n";
 /// How many keystrokes a session of [`keystroke_measurements`] reads, after the one it makes unread past its opening.
 const KEYSTROKES: u32 = 10;
 
-/// The spans of a check [`keystroke_measurements`] reads off the server's stream: what states the check's answers, and what reads off the lowering the texts a file writes, part by part, with the check's spelling of a source's file.
+/// The spans of a check [`keystroke_measurements`] reads off what the server's session recorded: what states the check's answers, and what reads off the lowering the texts a file writes, part by part, with the check's spelling of a source's file.
 const CHECK_SPANS: [&str; 8] = [
     PLACED,
     TEXTS,
@@ -44,49 +43,31 @@ const CHECK_SPANS: [&str; 8] = [
 
 /// The editor's side of the wire: a server of its own, framed JSON-RPC written to it and read back.
 struct Editor {
-    child: Child,
-    reader: BufReader<ChildStdout>,
-}
-
-/// The release `curios` the runner built beside this bench, which ships, to be run in `root` with no cabinet but the project's own.
-pub fn shipped_curios(root: &Path) -> Command {
-    let mut command = Command::new(
-        env::current_exe()
-            .expect("the bench names its own executable")
-            .with_file_name("curios"),
-    );
-    command.env_remove(CABINET).current_dir(root);
-
-    command
+    server: JoinHandle<Result<(), String>>,
+    input: PipeWriter,
+    reader: BufReader<PipeReader>,
 }
 
 impl Editor {
-    /// A server over `root`, the [`shipped_curios`], filing its stream at `stream` where one is given.
-    fn launch(root: &Path, stream: Option<&Path>) -> Self {
-        let mut command = shipped_curios(root);
-        if let Some(stream) = stream {
-            command.arg("--profile").arg(stream);
-        }
-        let mut child = command
-            .args(["wonder", "--server"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("the server launches");
-        let reader = BufReader::new(child.stdout.take().expect("the server's output is piped"));
+    /// A server judging as the command line does unasked, filing into each project's own cabinet, on a thread that hears what the caller's does, over a pipe each way: what `curios wonder --server` serves.
+    fn launch() -> Self {
+        let (server_input, input) = io::pipe().expect("the server's input opens");
+        let (output, server_output) = io::pipe().expect("the server's output opens");
+        let server = thread::spawn(curios_tracing::heard(move || {
+            serve(&Judging::default(), None, None, server_input, server_output)
+        }));
 
-        Self { child, reader }
+        Self {
+            server,
+            input,
+            reader: BufReader::new(output),
+        }
     }
 
     fn send(&mut self, body: &str) {
-        let stdin = self
-            .child
-            .stdin
-            .as_mut()
-            .expect("the server's input is piped");
-        write!(stdin, "Content-Length: {}\r\n\r\n{body}", body.len()).expect("the server reads");
-        stdin.flush().expect("the server reads");
+        write!(self.input, "Content-Length: {}\r\n\r\n{body}", body.len())
+            .expect("the server reads");
+        self.input.flush().expect("the server reads");
     }
 
     fn receive(&mut self) -> String {
@@ -123,10 +104,18 @@ impl Editor {
         while !self.receive().contains(&published) {}
     }
 
-    /// Close the server's input and wait for it to end.
-    fn finish(mut self) -> Output {
-        drop(self.child.stdin.take());
-        self.child.wait_with_output().expect("the server ends")
+    /// Close the server's input, read what it still writes, so no write of its waits on a full pipe, and wait for it to end, which it does without a failure.
+    fn finish(self) {
+        let Self {
+            server,
+            input,
+            mut reader,
+        } = self;
+        drop(input);
+        io::copy(&mut reader, &mut io::sink()).expect("the server writes");
+        if let Err(failure) = server.join().expect("the server's thread ends") {
+            panic!("the server failed: {failure}");
+        }
     }
 }
 
@@ -286,7 +275,7 @@ fn reopened(case: Case, run: usize) {
     let uri = format!("file://{}", document.display());
     let name = case.name();
 
-    let mut editor = Editor::launch(&root, None);
+    let mut editor = Editor::launch();
     editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
@@ -312,17 +301,12 @@ fn reopened(case: Case, run: usize) {
         );
     }
 
-    let output = editor.finish();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    editor.finish();
 }
 
 /// What asking again about a document costs where nothing moved under it: [`curios-wonder`'s README](../../../curios-wonder/README.md#a-change-on-disk-is-the-editors-to-watch-and-it-asks-again-about-every-open-document) reads it off the second reopen, `<case>/reopen again`, a reopen of a document whose text the disk already holds.
 ///
-/// `cargo xbench measure reopen_measurements` takes it: the three cases turned round-robin seven times after an untimed round, each run a fresh server initialized with no workspace folders over its case laid out afresh ([`reopened`]), a pause of four times the analyst's settle before each open, and each step a phase from its notification's write to the diagnostics published for the document. The server is the release `curios` the runner builds beside the bench. Wall clock, the analyst's settle wait included.
+/// `cargo xbench measure reopen_measurements` takes it: the three cases turned round-robin seven times after an untimed round, each run a fresh server initialized with no workspace folders over its case laid out afresh ([`reopened`]), a pause of four times the analyst's settle before each open, and each step a phase from its notification's write to the diagnostics published for the document. The server is `curios_wonder::serve` in the bench's release build, on a thread of its own, so what a process holds once it has it, the prelude's images validated among it, the group's untimed round leaves to every run after it: a record taken at `9c31a39ef` or before ran each server as a process of its own, whose opening validated them. Wall clock, the analyst's settle wait included.
 pub fn reopen_measurements() {
     let runs = Cell::new(0);
     let run = |case| {
@@ -343,7 +327,7 @@ fn library() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../curios-prelude-build/std")
 }
 
-/// The summary of the span `name` a fold made, where the stream entered it: the span's, in no group.
+/// The summary of the span `name` a session aggregated, where it entered it: the span's, in no group.
 fn summary_of<'a>(profile: &'a Profile, name: &str) -> Option<&'a Summary> {
     profile
         .summaries
@@ -351,7 +335,7 @@ fn summary_of<'a>(profile: &'a Profile, name: &str) -> Option<&'a Summary> {
         .find(|summary| summary.name == name && summary.group.is_none())
 }
 
-/// One session of the keystroke scenario, the `run`th: a fresh server filing its stream at `xbench/.artifacts/keystroke.pftrace`, each session's over the last's and the last kept past the run for a question its figures do not answer, over a copy of the standard library's package with the cabinet `warm` holds. The first session, the group's untimed one, opens `warm` itself and files that cabinet, so every later one restores its opening from it: what an editor reopening a project meets. The session opens `Nat.crs`, makes one keystroke it does not read, so each of the ten it reads follows a keystroke's check as an editor's does, and makes the ten; each figure is what the ten keystrokes' checks spent, the stream folded whole less the stream as it stood once the unread keystroke was answered and the server stood quiet.
+/// One session of the keystroke scenario, the `run`th: a fresh server recording under the session, which files its stream at `xbench/.artifacts/keystroke.pftrace` beside what it aggregates, each session's over the last's and the last kept past the run for a question its figures do not answer, over a copy of the standard library's package with the cabinet `warm` holds. The first session, the group's untimed one, opens `warm` itself and files that cabinet, so every later one restores its opening from it: what an editor reopening a project meets. The session opens `Nat.crs`, makes one keystroke it does not read, so each of the ten it reads follows a keystroke's check as an editor's does, and makes the ten; each figure is what the ten keystrokes' checks spent, what the session aggregated whole less what it had aggregated once the unread keystroke was answered and the server stood quiet.
 fn keystrokes(run: u32, warm: &Path) {
     let copy;
     let root = match run {
@@ -368,41 +352,40 @@ fn keystrokes(run: u32, warm: &Path) {
     let document = root.join("Nat.crs");
     let text = fs::read_to_string(&document).expect("a module is read");
     let uri = format!("file://{}", document.display());
+    let aggregate = Aggregate::above(peak_from_here());
+    let perfetto = Perfetto::new(Destination::File(stream)).expect("the session's stream opens");
 
-    let mut editor = Editor::launch(root, Some(&stream));
-    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
-    editor.receive();
-    editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+    // The tallies `--profile` hands its recorder, the looks among them.
+    let before = trace(
+        (perfetto, aggregate.clone()),
+        Recorded::Costs(TALLIES),
+        || {
+            let mut editor = Editor::launch();
+            editor.send(
+                r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#,
+            );
+            editor.receive();
+            editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
 
-    thread::sleep(QUIET);
-    editor.awaited(&opening(&uri, &text, 1), &uri);
-    let mut written = format!("{text}{PROBE}");
-    editor.awaited(&changing(&uri, &written, 2), &uri);
-    thread::sleep(QUIET);
-    // A stream is a whole prefix of its run at every packet's end, and the server wrote none while it stood quiet.
-    let unread = fs::metadata(&stream)
-        .expect("the server files its stream")
-        .len();
-    for keystroke in 0..KEYSTROKES {
-        written.push_str(&format!(
-            "\npub let _probe_{keystroke}(a: Nat) -> Nat =>\n    a;\n"
-        ));
-        editor.awaited(&changing(&uri, &written, keystroke + 3), &uri);
-    }
+            thread::sleep(QUIET);
+            editor.awaited(&opening(&uri, &text, 1), &uri);
+            let mut written = format!("{text}{PROBE}");
+            editor.awaited(&changing(&uri, &written, 2), &uri);
+            thread::sleep(QUIET);
+            // The server recorded nothing while it stood quiet.
+            let before = aggregate.profile();
+            for keystroke in 0..KEYSTROKES {
+                written.push_str(&format!(
+                    "\npub let _probe_{keystroke}(a: Nat) -> Nat =>\n    a;\n"
+                ));
+                editor.awaited(&changing(&uri, &written, keystroke + 3), &uri);
+            }
+            editor.finish();
 
-    let output = editor.finish();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
+            before
+        },
     );
-    let whole = fold_at(&stream).expect("the server's stream folds");
-    let before = fold(
-        File::open(&stream)
-            .expect("the server's stream opens")
-            .take(unread),
-    )
-    .expect("the stream as it stood before the keystrokes read folds");
+    let whole = aggregate.profile();
     for name in CHECK_SPANS {
         let summary = summary_of(&whole, name)
             .unwrap_or_else(|| panic!("every check of the session enters `{name}`"));
@@ -416,7 +399,7 @@ fn keystrokes(run: u32, warm: &Path) {
 
 /// What a check spends reading what a file writes off its subject's lowering, part by part, which the tooling findings ask of the keystroke scenario of [`curios-wonder`'s README](../../../curios-wonder/README.md): the spans inside `texts` and the check's `lies`, beside `placed`, which states the check's answers.
 ///
-/// `cargo xbench measure keystroke_measurements` takes it: five sessions after an untimed one, each a fresh server over a copy of the standard library's package filing its stream, `Nat.crs` opened, one keystroke made unread and ten read ([`keystrokes`]). The untimed session files the copy's cabinet and every later one opens over it, so an opening restores what a cold one would check; and the figures are the ten keystrokes' checks alone, read off the stream past the prefix the opening and the unread keystroke wrote. A record taken at `04724e59a` or before carries the opening's checks in every figure. These are wall-clock timings of a server recording every span, with the recorder's overhead included.
+/// `cargo xbench measure keystroke_measurements` takes it: five sessions after an untimed one, each a fresh server over a copy of the standard library's package, its session recorded, `Nat.crs` opened, one keystroke made unread and ten read ([`keystrokes`]). The untimed session files the copy's cabinet and every later one opens over it, so an opening restores what a cold one would check; and the figures are the ten keystrokes' checks alone, what the session aggregated past what the opening and the unread keystroke had. A record taken at `04724e59a` or before carries the opening's checks in every figure, and one taken at `9c31a39ef` or before ran each server as a process of its own. These are wall-clock timings of a server recording every span, with the recorder's overhead included.
 pub fn keystroke_measurements() {
     // The copy every session of the group opens, whose cabinet the group's untimed session files.
     let warm = Temporary::new("keystroke", "warm");

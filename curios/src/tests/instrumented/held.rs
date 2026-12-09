@@ -6,7 +6,7 @@ use {
     curios_common::test_support::*,
     curios_module::RootSource,
     curios_pipeline::{Judging, test_support::*},
-    curios_profile::{Destination, Recorded, fold_at, trace},
+    curios_profile::{Destination, Perfetto, Recorded, fold_at, trace},
     curios_surface::Entrypoint,
 };
 
@@ -49,11 +49,10 @@ fn climbs(source: &str) -> u64 {
     let root = Temporary::new("instrumented", "held");
     let stream = root.join("stream.pftrace");
     let checked = trace(
-        Destination::File(stream.clone()),
+        Perfetto::new(Destination::File(stream.clone())).expect("the stream opens"),
         Recorded::Costs(TALLIES),
         || typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none()),
-    )
-    .expect("the stream opens");
+    );
     assert!(checked.is_ok(), "the chain checks");
 
     fold_at(&stream)

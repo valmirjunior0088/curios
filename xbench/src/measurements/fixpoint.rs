@@ -33,13 +33,17 @@ pub fn fixpoint_pass_measurements() {
         )
     });
     compiled.answer.as_ref().expect("driver compiles");
-    assert!(compiled.profile.open.is_empty(), "every span closed");
+    assert!(
+        compiled.profile.open.is_empty(),
+        "every span closed: {:?}",
+        compiled.profile.open
+    );
 
     compiled.read("compile_with_prelude", None);
     for summary in compiled.profile.summaries.iter().filter(|summary| {
         summary.name == COMPILE_ENTRYPOINT || summary.target.starts_with("curios_cps")
     }) {
-        read_span(&summary.name, summary, None);
+        read_span(summary.name, summary, None);
     }
     for sample in compiled
         .profile
@@ -47,6 +51,6 @@ pub fn fixpoint_pass_measurements() {
         .iter()
         .filter(|sample| sample.target.starts_with("curios_cps"))
     {
-        read_sample(&sample.name, sample, None);
+        read_sample(sample.name, sample, None);
     }
 }

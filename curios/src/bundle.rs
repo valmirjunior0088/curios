@@ -1,7 +1,7 @@
 //! Emitting a self-contained native executable: the embedded slim launcher with the program's payload, the modules answering its `foreign` declarations, and the record naming them appended. The trailing tail layout lives in `curios_native::bundle` (shared with the launcher that recovers it); this module only appends it to the launcher image the library embeds and writes the result to disk.
 
 use {
-    curios::{LAUNCHER, fault},
+    crate::{LAUNCHER, fault},
     curios_common::{OsError, Report, write_whole_prepared},
     curios_native::{Bundle, append_bundle},
     curios_package::Refused,

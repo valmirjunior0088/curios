@@ -1,12 +1,11 @@
 //! What each runaway costs at a budget and at twice it, counted.
 
 use {
-    crate::{Measure, phase, read},
+    crate::{Measure, Profile, phase, read},
     curios::{TALLIES, test_support::*},
     curios_core::{BUDGET_CONSUMED, TERM_LOOKS},
     curios_module::RootSource,
     curios_pipeline::{Judging, compile_with_prelude},
-    curios_profile::Profile,
     curios_surface::Entrypoint,
 };
 
@@ -58,9 +57,9 @@ struct Cost {
     certifier: Option<Heaviest>,
 }
 
-/// `source` compiled under `budget` as a phase, and its fold read.
+/// `source` compiled under `budget` as a phase, and what it recorded read.
 ///
-/// A refusal carries no consumption, which is why the fold is read and not the answer.
+/// A refusal carries no consumption, which is why what the phase recorded is read and not the answer.
 fn cost(budget: u64, source: &str) -> Cost {
     let entrypoint = source.parse::<Entrypoint>().expect("a runaway parses");
     let compiled = phase(TALLIES, || {
