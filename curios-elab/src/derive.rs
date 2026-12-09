@@ -25,7 +25,7 @@ use {
         Context, Error, Mode, Opened, Underivable, elaborate, method_type, reduce_with,
         solve_case_indices,
     },
-    crate::{differ, is_prop_to, same_uncommitted, sort_of_in},
+    crate::{SortReader, differ, is_prop_to, same_uncommitted, sort_of_in},
     curios_analysis::Invert,
     curios_common::{
         CmpDerivation, ConceptField, Derivation, EqlSyntax, HashDerivation, InfixOp, KeyDerivation,
@@ -333,7 +333,7 @@ fn classify(
             Error::reduce_exhausted(type_.clone(), refusal)
         })
     })?;
-    if is_prop_to(&sort, context, "derive::classify") {
+    if is_prop_to(&sort, context, SortReader::DeriveClassify) {
         return Ok(Classified {
             position,
             payload,

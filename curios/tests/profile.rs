@@ -629,3 +629,48 @@ fn a_declaration_whose_levels_conflict_reads_down_to_a_constraint_of_the_conflic
         "the levels are not read down to a constraint of their conflict in {spine:#?}"
     );
 }
+
+const ESCAPING: &str = "pub let escaping: Type =\n    let apply(@A: Type, _: (X: Type, x: X) -> A) -> Type => A;\n    apply((Y, x) => x);\n";
+
+// A candidate a scope check refuses names what it found out of the hole's scope: `apply`'s `A` is born outside the lambda, whose body offers it `Y`, the lambda's own binder.
+#[test]
+fn a_candidate_a_scope_check_refuses_names_what_is_out_of_the_hole_s_scope() {
+    let root = Temporary::new("profile", "escaping");
+    let stream = root.join("stream.pftrace");
+    let output = judged(&root, &stream, "/stdin/escaping", ESCAPING);
+    assert!(!output.status.success(), "{output:?}");
+
+    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
+    let judged = every(&profile.judged);
+    assert!(
+        judged.iter().any(|judged| judged.rule == Hearing::SOLUTION
+            && judged.outcome.as_deref() == Some(MISMATCH)
+            && judged
+                .fields
+                .contains(&("check".to_string(), "scope check".to_string()))
+            && judged
+                .fields
+                .contains(&("name".to_string(), "Y".to_string()))),
+        "{judged:#?}"
+    );
+}
+
+const RESTRICTED: &str = "use /std/{Eq, Nat}\n\nlet pick(@A: Type, @v: A, _: Nat) -> Eq(@A)(v, v) => Eq/refl();\nlet both(@A: Type, @v: A, _: Eq(@A)(v, v), _: Eq(@A)(v, v)) -> Nat => 0;\n\npub let restricted(d: Nat) -> Nat =>\n    let s: Eq(@Nat)(d, d) = Eq/refl();\n    let r = (() => let x = d; pick(x))();\n    both(r, s);\n";
+
+// A hole its block leaves unsolved is restricted to the binders that remain where the block ends, which solves it to a stand-in: `pick`'s `v` is born over the block's `x`, and the block ends with it unsolved.
+#[test]
+fn a_hole_restricted_where_its_block_ends_is_a_solution_that_holds() {
+    let root = Temporary::new("profile", "restricted");
+    let stream = root.join("stream.pftrace");
+    let output = judged(&root, &stream, "/stdin/restricted", RESTRICTED);
+    assert!(output.status.success(), "{output:?}");
+
+    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
+    let judged = every(&profile.judged);
+    assert!(
+        judged.iter().any(|judged| judged.rule == Hearing::SOLUTION
+            && judged.outcome.as_deref() == Some(HOLDS)
+            && judged.fields == [("check".to_string(), "restriction".to_string())]),
+        "{judged:#?}"
+    );
+}

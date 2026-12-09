@@ -212,6 +212,29 @@ impl Context<'_> {
         judged.record(OUTCOME, MISMATCH);
     }
 
+    /// Judge hole `inner`, born of `origin`, solved by `stand_in`, the stand-in a restriction planned it: a `solution` that holds, its check the restriction, where the hearing is in force.
+    pub(crate) fn judge_restriction(
+        &self,
+        inner: MetavarId,
+        origin: &MetavarOrigin,
+        stand_in: &Term,
+    ) {
+        let Some(hearing) = self.hearing_in_force() else {
+            return;
+        };
+        let judged = judged!(
+            Hearing::SOLUTION,
+            hearing.number(),
+            hearing.solves(
+                &Term::metavar_birthed(inner, origin.clone(), Vec::new()),
+                stand_in
+            ),
+            check = "restriction"
+        )
+        .entered();
+        judged.record(OUTCOME, HOLDS);
+    }
+
     /// Open the judgment whether the level constraints the item closes on have a model, where the hearing is in force, its question those constraints: the one in force until [`Context::close_levels`] closes it.
     pub(crate) fn open_levels(&mut self) -> Option<OpenJudgment> {
         let hearing = self.hearing_in_force()?;
@@ -226,7 +249,7 @@ impl Context<'_> {
         Some(self.begin(number, span))
     }
 
-    /// Close `levels` on what closing them concluded: a scheme holds, a conflict is a mismatch, with each constraint of the least conflict the store holds judged a mismatch beneath it, and anything else stopped short of a verdict.
+    /// Close `levels` on what closing them concluded: a scheme holds, a conflict is a mismatch, and anything else stopped short of a verdict. Beneath it, each weak equation the close dropped is judged a mismatch, the store refusing it, and then, where the levels conflict, each constraint of the least conflict the store holds.
     pub(crate) fn close_levels(
         &mut self,
         levels: Option<OpenJudgment>,
@@ -235,20 +258,23 @@ impl Context<'_> {
         let Some(levels) = levels else {
             return;
         };
+        if let Some(hearing) = self.hearing_in_force() {
+            for (left, right) in self.universes().dropped_weak() {
+                level_judged(&hearing, hearing.equates(left, right), MISMATCH);
+            }
+            if let Err(UniverseError::Inconsistency { .. }) = closed {
+                for constraint in self.universes().least_conflict() {
+                    level_judged(
+                        &hearing,
+                        hearing.bounds(&constraint.lower, &constraint.upper),
+                        MISMATCH,
+                    );
+                }
+            }
+        }
         let outcome = match closed {
             Ok(_) => HOLDS,
-            Err(UniverseError::Inconsistency { .. }) => {
-                if let Some(hearing) = self.hearing_in_force() {
-                    for constraint in self.universes().least_conflict() {
-                        level_judged(
-                            &hearing,
-                            hearing.bounds(&constraint.lower, &constraint.upper),
-                            MISMATCH,
-                        );
-                    }
-                }
-                MISMATCH
-            }
+            Err(UniverseError::Inconsistency { .. }) => MISMATCH,
             Err(_) => FAILED,
         };
         self.conclude(levels, outcome);

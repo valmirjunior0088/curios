@@ -8,14 +8,12 @@ mod tests;
 use {
     crate::{Context, EveryPosition, Structural, reduce_forced, unfold_rec},
     curios_analysis::held_pairs,
-    curios_common::SyntaxRegistry,
     curios_core::{
         Argument, Families, Field, Free, FuncType, Instance, Level, Match, Proj, Quality,
         ReduceError, StructType, Subterm, Term, TupleType, UniverseConstraintOrigin,
         instantiate_universes,
     },
-    curios_surface::Faithful,
-    curios_tracing::{note, sample},
+    curios_tracing::{profile, sample},
     std::{collections::HashMap, rc::Rc},
 };
 
@@ -561,23 +559,46 @@ pub fn apply_param_types(
     Ok(Some(types))
 }
 
-/// Report, while a recorder listens, a site that could not determine a universe level and fell back to `Type 0`. Diagnostic only: it changes nothing, and it is what tells a level these fallbacks chose from one a declaration's generalization did.
-pub fn probe_level_fallback(site: &'static str, type_: &Term, syntax: &SyntaxRegistry) {
-    note!(
-        target: "curios_elab::sort",
-        site,
-        type_ = %type_.faithful(syntax),
-        "level defaulted to 0",
-    );
+/// A reader that answers for a sort its declaration may leave to a caller ([`UniverseSolver::left_to_caller`](crate::UniverseSolver::left_to_caller)), each in the direction it calls safe: what names the span its answers are counted by ([`SortReader::answering`]).
+#[derive(Debug, Clone, Copy)]
+pub enum SortReader {
+    ConvertDrain,
+    DeriveClassify,
+    Directs,
+    ElaborateInductMatch,
+    HoldProp,
+    IsProofIn,
+    IsProp,
+    LocalHead,
+    OneInhabitant,
+    ProofPosition,
 }
 
-/// Report, while a recorder listens, that the reader named `reader` took its answer for a sort its declaration leaves to a caller ([`UniverseSolver::left_to_caller`](crate::UniverseSolver::left_to_caller)). Each reader answers for such a sort in the direction it calls safe, and the notes under `curios_elab::sort` that carry a `reader` are what counts which of them meet one, and how often. Diagnostic only: it changes nothing.
-pub fn probe_open_sort(context: &Context, reader: &'static str, quality: Quality) {
-    if context.universes().left_to_caller(quality) {
-        note!(
-            target: "curios_elab::sort",
-            reader,
-            "answered for a sort left to a caller",
-        );
+impl SortReader {
+    /// Count, while a recorder listens, this reader answering for `quality` where it is a sort left to a caller: a span under the reader's name around the answer, which `curios profile` counts among its calls, and which is what tells which readers meet one, and how often. It changes nothing.
+    pub fn answering(self, context: &Context, quality: Quality) {
+        if !context.universes().left_to_caller(quality) {
+            return;
+        }
+        match self {
+            SortReader::ConvertDrain => profile!("open_sort::convert_drain" => ()),
+            SortReader::DeriveClassify => {
+                profile!("open_sort::derive_classify" => ());
+            }
+            SortReader::Directs => profile!("open_sort::directs" => ()),
+            SortReader::ElaborateInductMatch => {
+                profile!("open_sort::elaborate_induct_match" => ());
+            }
+            SortReader::HoldProp => profile!("open_sort::hold_prop" => ()),
+            SortReader::IsProofIn => profile!("open_sort::is_proof_in" => ()),
+            SortReader::IsProp => profile!("open_sort::is_prop" => ()),
+            SortReader::LocalHead => profile!("open_sort::local_head" => ()),
+            SortReader::OneInhabitant => {
+                profile!("open_sort::one_inhabitant" => ());
+            }
+            SortReader::ProofPosition => {
+                profile!("open_sort::proof_position" => ());
+            }
+        }
     }
 }

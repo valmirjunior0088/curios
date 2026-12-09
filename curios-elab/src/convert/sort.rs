@@ -4,17 +4,16 @@
 mod tests;
 
 use {
-    super::probe_level_fallback,
-    crate::{Binders, Context, Opened, probe_open_sort, reduce, reduce_forced, synth_neutral},
+    crate::{Binders, Context, Opened, SortReader, reduce, reduce_forced, synth_neutral},
     curios_core::{
         Bound, Build, FuncType, InductType, Instance, Intrinsic, Level, Mention, Produced, Quality,
         ReduceError, Sort, StructType, Subterm, Term, TupleType, instantiate_universes,
     },
 };
 
-/// [`Sort::is_prop`] as the reader named `reader` asks it, noted while a recorder listens where the answer is taken for a sort the declaration leaves to a caller ([`probe_open_sort`]).
-pub fn is_prop_to(sort: &Sort, context: &Context, reader: &'static str) -> bool {
-    probe_open_sort(context, reader, sort.quality);
+/// [`Sort::is_prop`] as `reader` asks it, counted while a recorder listens where the answer is taken for a sort the declaration leaves to a caller ([`SortReader::answering`]).
+pub fn is_prop_to(sort: &Sort, context: &Context, reader: SortReader) -> bool {
+    reader.answering(context, sort.quality);
     sort.is_prop()
 }
 
@@ -82,10 +81,7 @@ fn classify_under(
                 let result_sort = result_sort.map_err(ReduceError::Universe)?;
                 sort_from_universe(context, &result_sort)?
             }
-            None => {
-                probe_level_fallback("induct decl missing", &reduced, &context.syntax());
-                Sort::type_at(Level::zero())
-            }
+            None => Sort::type_at(Level::zero()),
         },
         Subterm::StructType(StructType {
             name, universes, ..
@@ -94,10 +90,7 @@ fn classify_under(
                 let result_sort = result_sort.map_err(ReduceError::Universe)?;
                 sort_from_universe(context, &result_sort)?
             }
-            None => {
-                probe_level_fallback("struct decl missing", &reduced, &context.syntax());
-                Sort::type_at(Level::zero())
-            }
+            None => Sort::type_at(Level::zero()),
         },
         // A *non-empty* record of propositions is a proposition. The empty tuple `{}` is unit, not a prop: it is the result type of effects (`/std/print : .. -> {}`), so it stays `Type` (the `_` arm) and is kept at runtime rather than erased.
         Subterm::TupleType(TupleType { telescope, .. }) if !telescope.is_empty() => {
@@ -258,18 +251,12 @@ fn classify_under(
                         quality: context.universes().quality(*quality),
                         level: level.clone(),
                     },
-                    _ => {
-                        probe_level_fallback("non-type intrinsic", &reduced, &context.syntax());
-                        Sort::type_at(Level::zero())
-                    }
+                    _ => Sort::type_at(Level::zero()),
                 }
             }
         },
         // A host call is a value, never a type, so it takes the same ground level the non-type intrinsics above do.
-        Subterm::Foreign(_) => {
-            probe_level_fallback("host call", &reduced, &context.syntax());
-            Sort::type_at(Level::zero())
-        }
+        Subterm::Foreign(_) => Sort::type_at(Level::zero()),
         // Π into a proposition is a proposition.
         Subterm::FuncType(FuncType { telescope, .. }) => {
             // Each opened binder must carry its domain type, not merely be substituted in. Opening with a free variable nothing can type leaves `synth_neutral` returning `None` for every occurrence of it in the codomain, and that `None` is read as level 0 — so the sort of every dependent codomain would collapse to `Type 0` regardless of the binder's real level, silently under-generalizing exactly the declarations whose codomain mentions a binder: every concept wrapper, and every higher-order polymorphic function.
@@ -297,14 +284,7 @@ fn classify_under(
         Subterm::Var(_) | Subterm::Instance(_) | Subterm::Apply(_) | Subterm::Proj(_) => {
             match synth_neutral(context, binders, opened, &reduced)? {
                 Some(sort) => sort_from_universe(context, &sort)?,
-                None => {
-                    probe_level_fallback(
-                        "neutral type unsynthesizable",
-                        &reduced,
-                        &context.syntax(),
-                    );
-                    Sort::type_at(Level::zero())
-                }
+                None => Sort::type_at(Level::zero()),
             }
         }
         Subterm::Sort(Sort { level, .. }) => {
@@ -326,16 +306,10 @@ fn classify_under(
             };
             match stated {
                 Some((quality, level)) => Sort { quality, level },
-                None => {
-                    probe_level_fallback("unsolved metavariable", &reduced, &context.syntax());
-                    Sort::type_at(Level::zero())
-                }
+                None => Sort::type_at(Level::zero()),
             }
         }
-        _ => {
-            probe_level_fallback("unclassified shape", &reduced, &context.syntax());
-            Sort::type_at(Level::zero())
-        }
+        _ => Sort::type_at(Level::zero()),
     })
 }
 
@@ -418,9 +392,6 @@ fn sort_from_universe(context: &mut Context, universe: &Term) -> Result<Sort, Re
             quality: context.universes().quality(*quality),
             level: level.clone(),
         },
-        _ => {
-            probe_level_fallback("universe term is not a sort", &reduced, &context.syntax());
-            Sort::type_at(Level::zero())
-        }
+        _ => Sort::type_at(Level::zero()),
     })
 }

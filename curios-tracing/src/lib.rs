@@ -1,8 +1,7 @@
-//! The macros a site instruments with, each a token template over `tracing`, whose callsite asks one relaxed load whether anything listens before it builds a span or evaluates a field. Four macros ask four questions — how long, how big, why, and what a checker concluded:
+//! The macros a site instruments with, each a token template over `tracing`, whose callsite asks one relaxed load whether anything listens before it builds a span or evaluates a field. Three macros ask three questions — how long, how big, and what a checker concluded and why:
 //!
 //! - [`profile!`](macro@crate::profile) as the first statement of a function times the whole function. It takes fields after the name — a `group` field is what makes a per-item span report *which item* rather than an average over all of them — and an `=>` form times one expression rather than the enclosing function.
 //! - [`sample!`](macro@crate::sample) records a *magnitude* — how many, how wide, how deep. It is for a number that varies; a site that would always record the same number is a call counter, and a span already counts its calls.
-//! - [`note!`](macro@crate::note) states *why* a decision went the way it did, for a refusal that has neither a duration nor a size.
 //! - [`judged!`](macro@crate::judged) opens one judgment a checker makes, holding its question and, once its rule returns, what it concluded, the judgments it asks in turn opened inside it.
 //!
 //! Nothing here records: `curios-profile` is the recorder a program installs, and its README states why every build carries these sites and what each instrument answers. Why a span is a macro of this crate rather than `tracing::instrument` is `README.md`'s decision.
@@ -83,22 +82,6 @@ macro_rules! sample {
             $crate::tracing::Level::TRACE,
             value = ($value) as u64,
         );
-    };
-}
-
-/// Note why a decision went the way it did — the instrument for a refusal, which has neither a duration nor a size.
-///
-/// Takes `tracing`'s own event syntax, so a call site states the note and nothing else, and what it formats is formatted only while a recorder listens:
-///
-/// ```text
-/// note!(target: "curios_elab::solve", meta = id.0, "failed: occurs check");
-/// ```
-///
-/// **For a path taken rarely.** A note costs a row every time it fires and says nothing a fold aggregates, so it belongs where a solver gives up, falls back or contradicts itself — never on a path taken per call. The question it answers is *why this one*, and a note that fires on everything answers it about nothing.
-#[macro_export]
-macro_rules! note {
-    ($($arguments:tt)*) => {
-        $crate::tracing::debug!($($arguments)*);
     };
 }
 

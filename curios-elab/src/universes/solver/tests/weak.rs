@@ -64,7 +64,7 @@ fn a_weak_equation_the_store_refuses_is_dropped() {
     assert!(solver.finalize([u], [], []).is_err());
 }
 
-// The batch is refused by one pair, and the others are still joined: retaken one at a time, `v = w` holds beside the dropped `u = 0`.
+// The batch is refused by one pair, and the others are still joined: retaken one at a time, `v = w` holds beside the dropped `u = 0`, which is the one pair the join says it dropped.
 #[test]
 fn a_refused_weak_equation_does_not_take_the_others_with_it() {
     let mut solver = UniverseSolver::new(0);
@@ -87,6 +87,7 @@ fn a_refused_weak_equation_does_not_take_the_others_with_it() {
         solver.zonk(&Level::meta(v)).unwrap(),
         solver.zonk(&Level::meta(w)).unwrap()
     );
+    assert_eq!(solver.dropped_weak(), [(Level::meta(u), Level::zero())]);
 }
 
 // Where two pairs cannot both hold, the one met first is kept: `a + 1 ≤ b` keeps `a` and `b` apart, and `u` goes with whichever it met first.

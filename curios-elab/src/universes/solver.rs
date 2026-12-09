@@ -24,8 +24,8 @@ use {
         UniverseConstraintOrigin, UniverseContext, UniverseError, UniverseMetaId, UniverseParam,
         UniverseRole, Universes,
     },
-    curios_surface::{FaithfulUniverse, Lowered},
-    curios_tracing::{note, profile, sample},
+    curios_surface::Lowered,
+    curios_tracing::{profile, sample},
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, VecDeque},
@@ -124,6 +124,8 @@ pub struct UniverseSolver {
     quality_joins: Vec<(Quality, Quality, Option<Extent>)>,
     /// The pairs conversion met at positions a nominal family or a definition is irrelevant in, in the order it met them. None is a constraint, since no checker compares the two levels of one; each is tried where its declaration's levels settle ([`UniverseSolver::join_weak_equations`]).
     weak: Vec<(Level, Level)>,
+    /// The weak equations the last join dropped, the store refusing each ([`UniverseSolver::dropped_weak`]): cleared as each join begins, so it holds one close's at most.
+    dropped_weak: Vec<(Level, Level)>,
     /// What [`UniverseSolver::zonk`] has made of a solved metavariable, kept once it names no metavariable at all, so a chain of solutions is followed once rather than at every read of a level that names its head ([`ZonkedLevels`]).
     zonked: RefCell<ZonkedLevels>,
     /// Whether the declaration being elaborated can still settle a universe level: from `Context::enter_item` until its levels are finalized. A witness resolved while this holds leaves the levels its scheme minted to that finalization; one resolved after has none left, and closes them where it resolves ([`UniverseSolver::settle_instance`]).
@@ -245,6 +247,7 @@ impl UniverseSolver {
             quality_log: Vec::new(),
             quality_joins: Vec::new(),
             weak: Vec::new(),
+            dropped_weak: Vec::new(),
             zonked: RefCell::default(),
             scheme_open: false,
         }
@@ -502,6 +505,7 @@ impl UniverseSolver {
     /// **A join puts nothing between two levels the declaration holds.** `held` are the levels that stand where conversion compares them, and a pair is kept only where the store then says of them, one against another and each against zero, what it said before ([`Self::held_relations`]). A weak equation is met at a position nothing reads, so it has no standing to decide a level something does. Two arms answering a `Result` at their own constructors' levels would otherwise make those two levels one through the declared `Result`'s, which no caller could then tell apart, and a small action sequenced into a region would hold the region's payload to the action's level, zero. The occurrence it leaves unjoined settles from its own bounds, at the join of the held levels below it.
     fn join_weak_equations(&mut self, held: &BTreeSet<UniverseMetaId>) {
         profile!("universe::join_weak_equations");
+        self.dropped_weak.clear();
         let mut met = BTreeSet::new();
         let pairs = std::mem::take(&mut self.weak)
             .into_iter()
@@ -557,12 +561,7 @@ impl UniverseSolver {
             self.join_run(first, held, before);
             self.join_run(rest, held, before);
         } else {
-            note!(
-                target: "curios_elab::universe",
-                left = %pairs[0].0.faithful(),
-                right = %pairs[0].1.faithful(),
-                "dropped a weak equation the store refuses",
-            );
+            self.dropped_weak.push(pairs[0].clone());
         }
     }
 
@@ -1630,6 +1629,11 @@ impl UniverseSolver {
         }
 
         Err(self.inconsistency(&self.conflict()))
+    }
+
+    /// The weak equations the last join of them dropped, the store refusing each, in the order they were tried: what a declaration's close judged refused of them.
+    pub fn dropped_weak(&self) -> &[(Level, Level)] {
+        &self.dropped_weak
     }
 
     /// The constraints the store holds, in the order they were raised.

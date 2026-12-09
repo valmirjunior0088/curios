@@ -10,7 +10,7 @@ use {
         Term, UniverseContext, UniverseError, UniverseMetaId, Universes, held_at,
         instantiate_universes,
     },
-    curios_tracing::{note, profile},
+    curios_tracing::profile,
     std::collections::BTreeSet,
 };
 
@@ -91,21 +91,11 @@ impl<'s> Context<'s> {
         let Some(type_) = self.declared_type(name).cloned() else {
             return Ok(None);
         };
-        let found = self.typing.frames.universe_context(name);
-        if found
-            .as_ref()
-            .is_none_or(|context| context.parameter_count != universes.levels.len())
-        {
-            note!(
-                target: "curios_elab::universe",
-                name = %name.faithful(),
-                registered = found.is_some(),
-                expected = found.as_ref().map_or(0, |context| context.parameter_count),
-                got = universes.levels.len(),
-                "declaration instance arity mismatch",
-            );
-        }
-        let universe_context = found.unwrap_or_default();
+        let universe_context = self
+            .typing
+            .frames
+            .universe_context(name)
+            .unwrap_or_default();
         self.universes_mut()
             .instantiate_at(
                 &universe_context,

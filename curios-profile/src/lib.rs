@@ -1,4 +1,4 @@
-//! Programmatic profiling for the Curios workspace: the recorder of what `curios-tracing`'s `profile!`, `sample!`, `note!` and `judged!` instrument, written as Perfetto's trace.
+//! Programmatic profiling for the Curios workspace: the recorder of what `curios-tracing`'s `profile!`, `sample!` and `judged!` instrument, written as Perfetto's trace.
 //!
 //! Every build carries the instrumentation, and nothing records unless a caller installs a recorder: a measurement point no recorder listens to costs one relaxed load. This crate implements `tracing`'s subscriber, reached through `curios-tracing` as the macros are, and is what reads its stream back:
 //!

@@ -5,12 +5,11 @@ use {
     super::{
         AwaitId, Binders, Context, DeadArm, Error, Expectation, HeldConversion, HeldFrames, Mode,
         Opened, Outcome, ParkedChoice, ParkedConversion, ParkedProblem, ParkedWork, Problem,
-        Spines, Waiting, Watched, answer_witness, answers_differ, callee, elaborate,
+        SortReader, Spines, Waiting, Watched, answer_witness, answers_differ, callee, elaborate,
         elaborate_func_settle, hold_spines, mismatch, no_witness_error, numeral_default,
-        obligation_shown, pending, probe_open_sort, problem_outcome, reduce_forced,
-        reduces_to_false, region_flex, resolved_for_display, retry_discharge, retry_witness,
-        subsume_outcome, synth_neutral, terms_differ, unfold_kept_call, waits_as_reference,
-        zonk_solved_term_metas,
+        obligation_shown, pending, problem_outcome, reduce_forced, reduces_to_false, region_flex,
+        resolved_for_display, retry_discharge, retry_witness, subsume_outcome, synth_neutral,
+        terms_differ, unfold_kept_call, waits_as_reference, zonk_solved_term_metas,
     },
     crate::{
         TupleLiteral, at_one_instance, declared_quality, is_call, is_prop_to, key_spelling,
@@ -77,7 +76,7 @@ pub fn sort_term(context: &mut Context, type_: &Term) -> Result<Term, Error> {
 
 /// Whether `type_` is a strict proposition (its sort is `Prop`). Wraps `sort_of`, mapping an exhausted budget like the helpers above.
 pub fn is_prop(context: &mut Context, type_: &Term) -> Result<bool, Error> {
-    is_prop_in(context, &mut Opened::default(), type_, "is_prop")
+    is_prop_in(context, &mut Opened::default(), type_, SortReader::IsProp)
 }
 
 /// [`is_prop`] under the binders a surrounding walk has opened, asked by the reader named `reader` ([`is_prop_to`]).
@@ -87,7 +86,7 @@ fn is_prop_in(
     context: &mut Context,
     opened: &mut Opened,
     type_: &Term,
-    reader: &'static str,
+    reader: SortReader,
 ) -> Result<bool, Error> {
     sort_of_in(context, opened, type_)
         .map(|sort| is_prop_to(&sort, context, reader))
@@ -115,7 +114,7 @@ pub fn quality_of(context: &mut Context, type_: &Term) -> Result<Quality, Error>
 /// Hold `type_` to a proposition where a rule admits nothing else of it: answers whether it is one, having decided its sort where that was a quality nothing had solved. A type, and a sort its declaration leaves to a caller, is none. `site` is the term the rule is asked of, which a `Sort` this decides is reported with.
 pub fn hold_prop(context: &mut Context, type_: &Term, site: Option<Extent>) -> Result<bool, Error> {
     let quality = quality_of(context, type_)?;
-    probe_open_sort(context, "hold_prop", quality);
+    SortReader::HoldProp.answering(context, quality);
 
     Ok(match quality {
         Quality::Prop => true,
@@ -127,7 +126,7 @@ pub fn hold_prop(context: &mut Context, type_: &Term, site: Option<Extent>) -> R
 /// What a term at `type_` is called where it owes what a proof owes, and `None` where it owes nothing: a proof where the type is a proposition, and a value at a sort its declaration leaves to a caller, which is a proof at the use that states `Prop`. What the termination of an erased position is taken by, where [`is_prop`] answers for what is known a proof.
 pub fn proof_position(context: &mut Context, type_: &Term) -> Result<Option<&'static str>, Error> {
     let quality = quality_of(context, type_)?;
-    probe_open_sort(context, "proof_position", quality);
+    SortReader::ProofPosition.answering(context, quality);
 
     Ok(match quality {
         Quality::Prop => Some("a proof"),
@@ -176,7 +175,7 @@ fn proof_end(context: &mut Context, opened: &mut Opened, type_: &Term) -> Result
                 }
                 cursor.body().expect("a cursor past every entry")
             }
-            _ => return is_prop_in(context, opened, &type_, "is_proof_in"),
+            _ => return is_prop_in(context, opened, &type_, SortReader::IsProofIn),
         };
     }
 }
@@ -214,7 +213,9 @@ fn answered_by(
             _ if !function || matches!(&*reduced, Subterm::Sort(_)) => {
                 return Ok(LocalHead::Value);
             }
-            _ if is_prop_in(context, opened, &type_, "local_head")? => return Ok(LocalHead::Law),
+            _ if is_prop_in(context, opened, &type_, SortReader::LocalHead)? => {
+                return Ok(LocalHead::Law);
+            }
             _ => {
                 return Ok(match known_inhabited(context, &reduced)? {
                     true => LocalHead::Value,

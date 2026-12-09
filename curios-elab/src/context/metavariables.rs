@@ -14,8 +14,6 @@ use {
         ArgumentSite, Bound, Build, Extent, Free, Global, Mention, Metavar, MetavarId,
         MetavarOrigin, MetavarSpine, Names, Subterm, Term, WitnessOrigin,
     },
-    curios_surface::Faithful,
-    curios_tracing::note,
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -646,17 +644,12 @@ impl<'s> Context<'s> {
             result,
             MetaKind::Inference,
         );
-        let stand_in = Term::metavar_birthed(narrowed, origin, arguments);
+        let stand_in = Term::metavar_birthed(narrowed, origin.clone(), arguments);
         let stand_in = match extent {
             Some(extent) => stand_in.with_extent(extent),
             None => stand_in,
         };
-        note!(
-            target: "curios_elab::solve",
-            meta = inner.0,
-            stand_in = %stand_in.faithful(&self.syntax()),
-            "restricted",
-        );
+        self.judge_restriction(inner, &origin, &stand_in);
         self.solve_metavar(inner, stand_in);
     }
 

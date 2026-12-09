@@ -11,8 +11,8 @@ use linear::*;
 mod neutral;
 use neutral::*;
 pub use neutral::{
-    Binders, Opened, apply_param_types, at_one_instance, hold_at_one_instance,
-    levels_clash_to_conversion, may_be_at_one_instance, probe_open_sort, synth_neutral,
+    Binders, Opened, SortReader, apply_param_types, at_one_instance, hold_at_one_instance,
+    levels_clash_to_conversion, may_be_at_one_instance, synth_neutral,
 };
 
 mod occurrence;
@@ -43,15 +43,14 @@ use {
     curios_core::{
         Advance, Apply, ArgumentSite, Atom, Bound, Build, CalleeId, Carrier, Cases, Cost, Cursor,
         Entry, Exhaustion, Extent, Families, Free, Func, FuncType, Global, Hearing, InductInstance,
-        InductType, Instance, Intrinsic, Level, Lockstep, Match, Mentions, Metavar, MetavarId,
-        MetavarOrigin, Paired, Probe, Proj, Quality, Rec, ReduceError, Reducer, Scope, Sort, Step,
-        Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Two,
+        InductType, Instance, Intrinsic, Level, Lockstep, Match, Mention, Mentions, Metavar,
+        MetavarId, MetavarOrigin, Paired, Probe, Proj, Quality, Rec, ReduceError, Reducer, Scope,
+        Sort, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Two,
         UniverseConstraintOrigin, UniverseError, Universes, Variance, Variant, keys_paired, paired,
     },
-    curios_surface::{Faithful, embed},
+    curios_surface::embed,
     curios_tracing::{
-        BLOCKED, FAILED, HOLDS, MISMATCH, OUTCOME, POSED_BY, REDUCED, judged, note, profile,
-        sample,
+        BLOCKED, FAILED, HOLDS, MISMATCH, OUTCOME, POSED_BY, REDUCED, judged, profile, sample,
         tracing::{Span, field::Empty, span::EnteredSpan},
     },
     std::{
@@ -68,6 +67,50 @@ enum Solved {
     Postponed,
     /// Unsolvable: occurs-check, scope-check, or re-validation failure.
     Failed,
+}
+
+/// What a candidate offered a metavariable came to: whether it solved it, and the check that held it back or refused it where one did, with the name the scope check found out of scope where that check was it.
+struct Candidacy {
+    solved: Solved,
+    check: Option<&'static str>,
+    out_of_scope: Option<Mention>,
+}
+
+impl Candidacy {
+    /// The candidate solved the metavariable, no check holding it back.
+    fn solved() -> Self {
+        Self {
+            solved: Solved::Done,
+            check: None,
+            out_of_scope: None,
+        }
+    }
+
+    /// The check named `check` held the candidate back or refused it, as `solved` says.
+    fn checked(solved: Solved, check: &'static str) -> Self {
+        Self {
+            solved,
+            check: Some(check),
+            out_of_scope: None,
+        }
+    }
+
+    /// The scope check found `name` out of the metavariable's scope, holding the candidate back or refusing it as `solved` says.
+    fn out_of_scope(solved: Solved, name: Mention) -> Self {
+        Self {
+            solved,
+            check: Some("scope check"),
+            out_of_scope: Some(name),
+        }
+    }
+}
+
+/// `name` as a term writes it: a local's variable, or the declaration at no instance.
+fn mention_term(name: &Mention) -> Term {
+    match name {
+        Mention::Local(local) => Term::free_var(local),
+        Mention::Declaration(declaration) => Term::instance(*declaration, Universes::default()),
+    }
 }
 
 /// What re-validation made of a candidate against its metavariable's frozen type.
@@ -2028,25 +2071,40 @@ impl Convert {
                 Hearing::SOLUTION,
                 hearing.number(),
                 hearing.solves(&Term::from(Subterm::Metavar(metavar.clone())), t),
-                check = Empty
+                check = Empty,
+                name = Empty
             )
             .entered()
         });
-        let solved = self.solved(context, metavar, t);
+        let candidacy = self.solved(context, metavar, t);
         if let Some(judged) = judged {
-            let concluded = match &solved {
-                Ok((Solved::Done, _)) => HOLDS,
-                Ok((Solved::Postponed, _)) => BLOCKED,
-                Ok((Solved::Failed, _)) => MISMATCH,
+            let concluded = match &candidacy {
+                Ok(Candidacy {
+                    solved: Solved::Done,
+                    ..
+                }) => HOLDS,
+                Ok(Candidacy {
+                    solved: Solved::Postponed,
+                    ..
+                }) => BLOCKED,
+                Ok(Candidacy {
+                    solved: Solved::Failed,
+                    ..
+                }) => MISMATCH,
                 Err(_) => FAILED,
             };
             judged.record(OUTCOME, concluded);
-            if let Ok((_, Some(check))) = &solved {
-                judged.record("check", check);
+            if let Ok(candidacy) = &candidacy {
+                if let Some(check) = candidacy.check {
+                    judged.record("check", check);
+                }
+                if let (Some(name), Some(hearing)) = (&candidacy.out_of_scope, context.hearing()) {
+                    judged.record("name", &*hearing.term(&mention_term(name)));
+                }
             }
         }
 
-        solved.map(|(solved, _)| solved)
+        candidacy.map(|candidacy| candidacy.solved)
     }
 
     /// [`Self::solve`] past its judgment, beside the check that held the candidate back or refused it, where one did.
@@ -2055,11 +2113,11 @@ impl Convert {
         context: &mut Context,
         metavar: &Metavar,
         t: &Term,
-    ) -> Result<(Solved, Option<&'static str>), ReduceError> {
+    ) -> Result<Candidacy, ReduceError> {
         let id = metavar.id;
         // No unknown of conversion's: a recursive group fills its slot and a parked problem its placeholder, and a problem that meets either waits for it.
         if context.owner_fills(id) {
-            return Ok((Solved::Postponed, Some("its owner fills it")));
+            return Ok(Candidacy::checked(Solved::Postponed, "its owner fills it"));
         }
 
         // Materialize committed solutions in the candidate before any analysis. A solved metavariable's occurrence still spells the metavariable, and its spine names the frame it was born under — which may hold binders `id`'s frame lacks. Left unmaterialized, those spine names surface in `mentions` and the scope check refuses a candidate whose *resolution* is perfectly scoped (a ground `Future(Option(Nat))` refused for a continuation binder riding an already-solved metavariable's spine — `a_solved_metavariable_in_a_candidate_does_not_strand_the_wake_cascade` holds the case). Materializing also lets the occurs check see a cycle hidden behind a solved metavariable's solution, which the raw spelling conceals.
@@ -2073,8 +2131,7 @@ impl Convert {
 
         // Occurs check: a candidate mentioning `id` itself is an infinite solution.
         if metavars.contains(&id) {
-            note!(target: "curios_elab::solve", meta = id.0, "failed: occurs check");
-            return Ok((Solved::Failed, Some("occurs check")));
+            return Ok(Candidacy::checked(Solved::Failed, "occurs check"));
         }
 
         // Embedded-metavariable guard: any *other* unsolved metavariable in the candidate may carry a wider context than `id`'s, so solving now could let the solution escape its scope. A metavariable whose birth context is *contained* in `id`'s provably cannot smuggle a name out: everything it can ever inject — its spine entries now, its own solution's names later, arriving only through that scope-checked spine — lies inside `id`'s scope already. The exemption is what lets a settle-synthesized lambda type, whose unannotated domains are metavariables minted at the settling expectation's own scope, commit instead of stranding.
@@ -2116,7 +2173,7 @@ impl Convert {
                 context.end_solutions(mark);
                 retried?;
                 if committed {
-                    return Ok((Solved::Done, None));
+                    return Ok(Candidacy::solved());
                 }
             }
 
@@ -2134,30 +2191,15 @@ impl Convert {
                     .collect(),
             );
 
-            note!(
-                target: "curios_elab::solve",
-                meta = id.0,
-                blockers = %metavars
-                    .iter()
-                    .filter(|other| context.metavar_solution(**other).is_none())
-                    .map(|other| {
-                        let result = context
-                            .metavar_entry(*other)
-                            .map(|entry| entry.result().faithful(&context.syntax()).to_string())
-                            .unwrap_or_else(|| "<no birth record>".into());
-                        format!("?{} : {result}", other.0)
-                    })
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                "postponed: embedded metavariable",
-            );
-            return Ok((Solved::Postponed, Some("embedded metavariable")));
+            return Ok(Candidacy::checked(
+                Solved::Postponed,
+                "embedded metavariable",
+            ));
         }
 
         let Some(entry) = context.metavar_entry(id) else {
             // No birth record (e.g. a synthesis-position hole that never reached a checking site): nothing to validate against, cannot solve.
-            note!(target: "curios_elab::solve", meta = id.0, "failed: no birth record");
-            return Ok((Solved::Failed, Some("no birth record")));
+            return Ok(Candidacy::checked(Solved::Failed, "no birth record"));
         };
         let telescope = entry.telescope().clone();
         let scoped = entry.scoped();
@@ -2177,14 +2219,7 @@ impl Convert {
                 if context.stands_for(name, |local| born.binds_locally(local)) {
                     continue;
                 }
-                note!(
-                    target: "curios_elab::solve",
-                    meta = id.0,
-                    name = ?name,
-                    mentioned = false,
-                    "scope check rejected a free name",
-                );
-                return Ok((Solved::Failed, Some("scope check")));
+                return Ok(Candidacy::out_of_scope(Solved::Failed, *name));
             }
 
             t.clone()
@@ -2270,18 +2305,11 @@ impl Convert {
                 }
                 let mentioned =
                     entries.is_empty() || entries.iter().any(|entry| entry.mentions_name(name));
-                note!(
-                    target: "curios_elab::solve",
-                    meta = id.0,
-                    name = ?name,
-                    mentioned,
-                    "scope check rejected a free name",
-                );
                 let solved = match mentioned {
                     true => Solved::Postponed,
                     false => Solved::Failed,
                 };
-                return Ok((solved, Some("scope check")));
+                return Ok(Candidacy::out_of_scope(solved, *name));
             }
 
             // Invert, storing the solution in birth-named form. The identity renaming (every invertible entry still its own birth binder, and nothing abstracted) skips the rewrite — from the abstracted candidate, never the raw one.
@@ -2316,12 +2344,10 @@ impl Convert {
                         Outcome::Converts
                     );
                 if !reproduced {
-                    note!(
-                        target: "curios_elab::solve",
-                        meta = id.0,
-                        "postponed: inversion round-trip disagreed",
-                    );
-                    return Ok((Solved::Postponed, Some("inversion round trip")));
+                    return Ok(Candidacy::checked(
+                        Solved::Postponed,
+                        "inversion round trip",
+                    ));
                 }
             }
 
@@ -2343,12 +2369,6 @@ impl Convert {
                     if let Some(refusal) = error.refusal() {
                         return Err(refusal.clone());
                     }
-                    note!(
-                        target: "curios_elab::solve",
-                        meta = id.0,
-                        error = %error.faithful(&context.syntax()),
-                        "re-validation rejected the candidate",
-                    );
 
                     // The refusal is what explains a rejected candidate that looks correct where it was offered, and the report of the problem that offered it ([`Rejected`]).
                     Ok(match context.declined_to_park() {
@@ -2372,24 +2392,10 @@ impl Convert {
                 context.end_solutions(mark);
                 context.solve_metavar(id, rebuilt);
                 self.progress = true;
-                return Ok((Solved::Done, None));
+                return Ok(Candidacy::solved());
             }
-            Revalidated::Undecided => {
-                note!(
-                    target: "curios_elab::solve",
-                    meta = id.0,
-                    against = %result.faithful(&context.syntax()),
-                    "postponed: re-validation could not judge the candidate yet",
-                );
-                Solved::Postponed
-            }
+            Revalidated::Undecided => Solved::Postponed,
             Revalidated::Refused(error) => {
-                note!(
-                    target: "curios_elab::solve",
-                    meta = id.0,
-                    against = %result.faithful(&context.syntax()),
-                    "failed: re-validation",
-                );
                 self.rejected = Some(Box::new(Rejected {
                     metavar: metavar.clone(),
                     candidate: t.clone(),
@@ -2400,7 +2406,7 @@ impl Convert {
         };
         context.rollback_solutions(mark);
         context.end_solutions(mark);
-        Ok((solved, Some("re-validation")))
+        Ok(Candidacy::checked(solved, "re-validation"))
     }
 
     /// Park a problem from inside a structural arm, as it is written. Returns `Ok(true)` — a blocked problem is undecided, never a mismatch.
@@ -3082,7 +3088,7 @@ impl Convert {
             && is_prop_to(
                 &sort_of_under(context, &posed, &mut Opened::default(), type_)?,
                 context,
-                "Convert::drain",
+                SortReader::ConvertDrain,
             )
         {
             return Ok(true);
@@ -3286,7 +3292,7 @@ impl Convert {
             && is_prop_to(
                 &sort_of_under(context, &posed, &mut Opened::default(), type_)?,
                 context,
-                "Convert::drain",
+                SortReader::ConvertDrain,
             )
         {
             return Ok(true);
@@ -3862,7 +3868,7 @@ fn directs(context: &mut Context, binders: &Binders, type_: &Term) -> Result<boo
         || is_prop_to(
             &sort_of_under(context, binders, &mut Opened::default(), &at)?,
             context,
-            "directs",
+            SortReader::Directs,
         ))
 }
 

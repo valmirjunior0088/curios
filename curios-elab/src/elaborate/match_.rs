@@ -5,8 +5,8 @@
 use {
     super::{Expectation, Fill, Misaligned, Mode, align, elaborate, stands_at},
     crate::{
-        BinderSite, Context, Error, check_as, check_is_sort, dead_guard, decided_sort_of, expect,
-        hold_prop, is_prop, pending, probe_open_sort, quality_of, reduce_with, refine_head,
+        BinderSite, Context, Error, SortReader, check_as, check_is_sort, dead_guard,
+        decided_sort_of, expect, hold_prop, is_prop, pending, quality_of, reduce_with, refine_head,
         resolved_for_display, same_uncommitted, solve_case_indices, stuck_on_metavar,
         zonk_solved_term_metas,
     },
@@ -1010,7 +1010,7 @@ impl NominalSplit {
             false => false,
             true => {
                 let quality = quality_of(context, &self.goal)?;
-                probe_open_sort(context, "elaborate_induct_match", quality);
+                SortReader::ElaborateInductMatch.answering(context, quality);
                 match quality {
                     Quality::Prop => false,
                     Quality::Meta(_) => true,

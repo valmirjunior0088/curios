@@ -13,7 +13,6 @@ use {
         WitnessOrigin,
     },
     curios_surface::{Lowered, LoweredNumLit, Node, Transient},
-    curios_tracing::note,
     std::{
         cmp::Reverse,
         collections::{BTreeMap, BTreeSet, HashMap},
@@ -971,7 +970,6 @@ impl Solutions {
             .split_off(solved_len.min(self.solved_log.len()));
 
         for (id, _) in &unwound {
-            note!(target: "curios_elab::solve", meta = id.0, "solution unwound");
             if let Some(Some(entry)) = self.entries.get_mut(id.0) {
                 entry.solution = None;
             }

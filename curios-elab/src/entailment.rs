@@ -52,7 +52,7 @@ use {
         Build, Cases, Exhaustion, Global, LinearViews, Match, Names, Probe, Subterm, Term,
     },
     curios_surface::{Lowered, embed},
-    curios_tracing::{note, profile, sample},
+    curios_tracing::{profile, sample},
 };
 
 /// What the procedure concluded about a bound.
