@@ -146,8 +146,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         },
     },
     entailment: EntailmentSyntax {
-        range: name(&["std", "Nat", "le", "of_in_range"]),
-        in_range: name(&["std", "Nat", "in_range"]),
         or_first: name(&["std", "Bool", "or", "of_first"]),
         or_second: name(&["std", "Bool", "or", "of_second"]),
         prove: name(&["std", "prove"]),

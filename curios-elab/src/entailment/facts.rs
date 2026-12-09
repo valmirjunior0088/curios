@@ -6,7 +6,7 @@
 //! - A proof field of a tuple- or struct-typed hypothesis, one level down, where the item may open the representation: `v.counted`, `hi.ok`.
 //! - A proof field of a tuple- or struct-typed application or field read the bound's own sides name, read as a hypothesis's is: `List/get(frame.list, y).counted`, so a bound holds of a call written in place as it does of one a `let` names.
 //! - A hypothesis or a field whose statement the arm's refinements reduce to an empty proposition — `in_range(n, 128, 191)` where a guard holds `n <= 127` — which refutes the scope by itself: read as `1 <= 0`, proved by its own zero-arm match.
-//! - A guard of an arm the hole sits in — the arm's at insertion, and at a retry the ones the hole was born under: a comparison scrutinee with the case it took, an `==` scrutinee's true arm, a range check's true arm, through `le/of_in_range`, and a conjunction's true arm, each conjunct through `and/first` or `and/second`, since a split in the guard's own arm meets the guard's key, which answers `true` for the whole check and never unfolds it. Its proof is stated over the operands the guard spells ([`Reader::guards`]), and a guard recorded under two spellings is one fact.
+//! - A guard of an arm the hole sits in — the arm's at insertion, and at a retry the ones the hole was born under: a comparison scrutinee with the case it took, an `==` scrutinee's true arm, and a conjunction's true arm, a range check's among them, each conjunct through `and/first` or `and/second`, since a split in the guard's own arm meets the guard's key, which answers `true` for the whole check and never unfolds it. Its proof is stated over the operands the guard spells ([`Reader::guards`]), and a guard recorded under two spellings is one fact.
 //! - What an operation a fact or the goal is read over defines: a quotient's bounds, a truncated subtraction's cases, a `min`'s and a `max`'s, an `abs`'s and a `sign`'s, and that a power of a base conversion holds at least one is at least one ([`Reader::definitions`]). A subtraction, a `min` and a `max` are read too through what both of their cases state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `le/add_sub` proves, a `min` at most each operand, a `max` at least each — and an `abs` and a `sign` through what every case states and a lemma of their module proves — a magnitude at least its operand and its negation, a sign within one of zero — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
 //! - Where linear arithmetic over those finds an assignment, the product of each pair of them and the negated goal ([`products`]): what `nlinarith` adds, and what a multiplier that is no literal needs. A product of two sums, which the fold leaves standing, is read distributed ([`Reader::side`]).
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound conversion holds it to be, `n != 0` being `0 < n`, proved by what states it, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
@@ -495,7 +495,7 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// A decision `proof` shows `true`: a comparison, an equality, a range check, or a conjunction of them — at the spelling `decision` states, opened by its heads, and read reduced where that opens to none of them. One that reduces to `false` refutes the scope.
+    /// A decision `proof` shows `true`: a comparison, an equality, or a conjunction of them — at the spelling `decision` states, opened by its heads, and read reduced where that opens to none of them. One that reduces to `false` refutes the scope.
     fn decision(
         &mut self,
         context: &mut Context,
@@ -507,9 +507,6 @@ impl<'a> Reader<'a> {
         match opened(context, decision)? {
             Some(Opened::Comparison(comparison)) => {
                 return self.comparison(context, &comparison, stated, proof, origin);
-            }
-            Some(Opened::Range(range)) => {
-                return self.range(context, range, proof, origin, stated);
             }
             Some(Opened::Conjunction(first, second)) => {
                 return self.conjunction(context, &first, &second, stated, proof, origin);
@@ -526,7 +523,7 @@ impl<'a> Reader<'a> {
             Subterm::Intrinsic(comparison) => {
                 self.comparison(context, comparison, stated, proof, origin)
             }
-            // A `Bool` function unfolding to a conjunction as `in_range` does: `match c >= lo | true => c <= hi | false => false end`, stuck on the first conjunct.
+            // A `Bool` function unfolding to a conjunction written as a match, `match a | true => b | false => false end`, stuck on its first conjunct.
             Subterm::Match(Match {
                 head,
                 cases:
@@ -654,7 +651,7 @@ impl<'a> Reader<'a> {
 
     /// The guards live now — the arm's at insertion, the birth's at a retry, since the caller installed those.
     ///
-    /// **A guard's fact is proved at the spelling reduction gives the guard.** `qed` checks against a guard wherever the arm's equation answers the statement it is given, and an equation answers every term conversion holds equal to its key (`reduce`'s `refined_reduct`), so the fact is written over the guard's reduct, taken with the guard's own refinement withheld so that the arm does not answer `true` for it: `i < m` written through `Ord` is read as the `Nat/lt` comparison it reduces to. A range check and a conjunction in their true arms are the guards read from their written spellings, opened by their heads alone ([`opened`]) — `Char/is_ascii_upper(c)` to the `in_range` call it makes — because a range check's two bounds are `le/of_in_range`'s to give and a conjunction's conjuncts `and/first`'s and `and/second`'s, and no reduct of either. A range check in its false arm is read by its reduct like any other guard: a comparison where the check is from zero, its lower bound folding away.
+    /// **A guard's fact is proved at the spelling reduction gives the guard.** `qed` checks against a guard wherever the arm's equation answers the statement it is given, and an equation answers every term conversion holds equal to its key (`reduce`'s `refined_reduct`), so the fact is written over the guard's reduct, taken with the guard's own refinement withheld so that the arm does not answer `true` for it: `i < m` written through `Ord` is read as the `Nat/lt` comparison it reduces to. A conjunction in its true arm is the guard read from its written spelling, opened by its heads alone ([`opened`]) — `Char/is_ascii_upper(c)` through the `in_range` call it makes to the conjunction that defines it — because its conjuncts are `and/first`'s and `and/second`'s to give, and no reduct's. A range check in its false arm is read by its reduct like any other guard: a comparison where the check is from zero, its lower bound folding away.
     ///
     /// A guard written through a concept is recorded as written and as the dispatch resolves, two spellings of one fact, and is read once.
     fn guards(&mut self, context: &mut Context) -> Result<(), Error> {
@@ -682,10 +679,6 @@ impl<'a> Reader<'a> {
                 reduct: spelled.clone().into(),
             };
             match (opened, &*spelled) {
-                (Some(Opened::Range(range)), _) if case => {
-                    let qed = qed(context);
-                    self.range(context, range, qed, origin, &written)?;
-                }
                 (Some(Opened::Conjunction(first, second)), _) if case => {
                     self.conjuncts(context, &first, &second, origin, &written)?;
                 }
@@ -698,7 +691,7 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// The conjuncts of a conjunction's guard in its true arm, each through `and/first` or `and/second` over the guard's `qed`: a split on the first conjunct, which [`Reader::conjunction`] makes for a hypothesis, would meet the guard's own key, which answers `true` for the whole conjunction and never unfolds it. Each conjunct is then read as a decision a hypothesis holds, so a conjunction of comparisons, range checks and conjunctions is read to its comparisons.
+    /// The conjuncts of a conjunction's guard in its true arm, each through `and/first` or `and/second` over the guard's `qed`: a split on the first conjunct, which [`Reader::conjunction`] makes for a hypothesis, would meet the guard's own key, which answers `true` for the whole conjunction and never unfolds it. Each conjunct is then read as a decision a hypothesis holds, so a conjunction of comparisons and conjunctions is read to its comparisons.
     fn conjuncts(
         &mut self,
         context: &mut Context,
@@ -889,36 +882,6 @@ impl<'a> Reader<'a> {
             }
         }
         Ok((relation, left, right))
-    }
-
-    /// A range check `proof` shows holds: `lo <= c` and `c <= hi`, through `le/of_in_range` over the arguments the check is passed as stated — so a guard's `qed` checks against the check the arm recorded, and a hypothesis is handed to the lemma as it is. The lemma's body was elaborated where no guard stood between the check and its unfolding.
-    fn range(
-        &mut self,
-        context: &mut Context,
-        Range { c, lo, hi }: Range,
-        proof: Lowered,
-        origin: Origin,
-        written: &Term,
-    ) -> Result<(), Error> {
-        let range = context.syntax().entailment.range;
-        if !in_scope(context, &[range]) {
-            self.read.unread.push((origin, written.clone()));
-            return Ok(());
-        }
-        let both = Lowered::apply(global(range), [embed(&c), embed(&lo), embed(&hi), proof]);
-        let low = Lowered::proj(both.clone(), 0);
-        self.admit(
-            context,
-            Intrinsic::NatLe(lo, c.clone()),
-            low,
-            origin.clone(),
-        )?;
-        self.admit(
-            context,
-            Intrinsic::NatLe(c, hi),
-            Lowered::proj(both, 1),
-            origin,
-        )
     }
 
     /// What the operations the facts and the goal are read over define, until a reading meets no new one: a quotient's bounds hold its dividend, which may be a truncated subtraction, a subtraction's cases hold its operands, which may be quotients, and any of them may hold a power, a `min` or a `max`, whose own operands may be any of them.
@@ -2416,37 +2379,17 @@ impl Lift {
     }
 }
 
-/// A range check as stated: `lo <= c <= hi`.
-struct Range {
-    c: Term,
-    lo: Term,
-    hi: Term,
-}
-
 /// What a statement names once its heads are opened.
 enum Opened {
-    /// A call of the range check `le/of_in_range` reads, its arguments as stated.
-    Range(Range),
     /// A comparison the fragment reads, over its operands as stated.
     Comparison(Intrinsic),
     /// A conjunction, its conjuncts as stated.
     Conjunction(Term, Term),
 }
 
-/// `stated` opened a layer at a time by its heads alone, as a guard's resolved spelling is, until it is a call of the range check, a comparison or a conjunction: `None` where it becomes none of them. No operand is reduced, so what it names is spelled as the statement spells it — as an arm's key spells a guard.
+/// `stated` opened a layer at a time by its heads alone, as a guard's resolved spelling is, until it is a comparison or a conjunction: `None` where it becomes none of them. No operand is reduced, so what it names is spelled as the statement spells it — as an arm's key spells a guard.
 fn opened(context: &mut Context, stated: &Term) -> Result<Option<Opened>, Error> {
-    let check = Global::Authored(context.syntax().entailment.in_range.qualifier());
     open_until(context, stated, |term| match &**term {
-        Subterm::Apply(Apply { head, arguments }) if names(head, check) => {
-            match arguments.as_slice() {
-                [c, lo, hi] => Some(Some(Opened::Range(Range {
-                    c: c.term.clone(),
-                    lo: lo.term.clone(),
-                    hi: hi.term.clone(),
-                }))),
-                _ => Some(None),
-            }
-        }
         Subterm::Intrinsic(Intrinsic::BoolAnd(first, second)) => {
             Some(Some(Opened::Conjunction(first.clone(), second.clone())))
         }

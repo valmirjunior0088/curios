@@ -1114,8 +1114,8 @@ Io/pure(())";
     let first = core_elab(pinned);
     assert_eq!(core_elab(pinned), first);
     assert!(
-        first.contains("of_in_range"),
-        "the bound follows from the range guard and the comparison:\n{first}"
+        first.contains("and/first"),
+        "the bound follows from the range guard's first conjunct and the comparison:\n{first}"
     );
 }
 

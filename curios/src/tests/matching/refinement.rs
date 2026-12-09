@@ -225,7 +225,7 @@ fn a_field_checked_before_its_struct_parameter_is_inferred_meets_the_guard() {
     assert_eq!(run(source), b"3");
 }
 
-// A guard whose definition unfolds to a `match` rather than a comparison — `Nat/in_range`'s shape — answers the same `match` reached through another definition. The reduced spellings are compared as terms, so the two bodies must agree even in the result their `match` states, which two definitions elaborated alike do.
+// A guard whose definition unfolds to a `match` rather than a comparison — a range check written as one — answers the same `match` reached through another definition. The reduced spellings are compared as terms, so the two bodies must agree even in the result their `match` states, which two definitions elaborated alike do.
 #[test]
 fn a_guard_whose_definition_is_a_match_answers_that_match() {
     let source = r#"

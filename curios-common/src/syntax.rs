@@ -439,10 +439,6 @@ impl ConjunctionSyntax {
 /// The names the procedure that proves a bound from the facts in scope writes into its proofs — `curios-elab`'s `entailment`. A proof form is written only where every name it applies is assumed in the context. Inside `/std`, where the vocabulary is elaborated beside its users, `curios-elab`'s walk elaborates the vocabulary first, with every declaration it reads, and offers it to the rest of the unit from then on ([`EntailmentSyntax::targets`]), since any item may omit a bound and no item says so ahead of elaboration.
 #[derive(Debug, Clone, Copy)]
 pub struct EntailmentSyntax {
-    /// A range check's two bounds, as a pair: how a range check's guard is read, where a split on it would meet the guard's own key.
-    pub range: SyntaxName,
-    /// The range check `range` reads, which a guard's written spelling is opened to: its bounds are proved over the arguments the guard's key spells, the one spelling both checkers record.
-    pub in_range: SyntaxName,
     /// A disjunction from its first side, which a bound that is a disjunction is proved by in the case the side holds.
     pub or_first: SyntaxName,
     /// A disjunction from its second side, in the case every side before it fails.
@@ -467,8 +463,6 @@ impl EntailmentSyntax {
         conjunction: ConjunctionSyntax,
     ) -> impl Iterator<Item = SyntaxName> {
         let Self {
-            range,
-            in_range,
             or_first,
             or_second,
             prove,
@@ -482,8 +476,6 @@ impl EntailmentSyntax {
             equality.family,
             equality.refl,
             equality.sym,
-            range,
-            in_range,
             or_first,
             or_second,
             prove,

@@ -105,7 +105,7 @@ pub let of_in_range(
     hi: Nat,
     h: Holds(Nat/in_range(c, lo, hi)),
 ) -> {low: Holds(lo <= c), high: Holds(c <= hi)} =>
-    match c >= lo
+    match lo <= c
     | true => (low = True/qed(), high = h)
     | false => match h end
     end;
@@ -118,7 +118,7 @@ pub let to_in_range(
     low: Holds(lo <= c),
     high: Holds(c <= hi),
 ) -> Holds(Nat/in_range(c, lo, hi)) =>
-    match c >= lo
+    match lo <= c
     | true => high
     | false => match low end
     end;
