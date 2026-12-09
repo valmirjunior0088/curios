@@ -117,34 +117,33 @@ pub const FAILED: &str = "failed";
 /// The [`OUTCOME`] of a judgment that reached no verdict of its own and handed back what is left to judge — a pair, an operation's operands, atoms to class — which its checker judges next.
 pub const REDUCED: &str = "reduced";
 
-/// The field a judgment's span holds its number in: given by its hearing, one number a judgment in the run, so another judgment can name it ([`POSED_BY`]).
-pub const JUDGMENT: &str = "judgment";
+/// The field a span records the id of each flow its slice leads out of, once a flow, while the slice is open: the recorder writes them where the slice ends, as flows that slice opens, each to the slice whose beginning ends it ([`FLOW_IN`]). An id is drawn where the link it stands for is made, one a link, so a slice leads out to as many as it links to, and a flow nothing ends draws nothing.
+pub const FLOW_OUT: &str = "flow_out";
 
-/// The field a judgment's span holds the [`JUDGMENT`] of the judgment it continues in: the step that posed what it asks, which concluded [`REDUCED`], or the attempt at it that waited, which concluded [`BLOCKED`]. A judgment taken up after the one it continues has ended is read beneath it all the same, as the elaborator's queue takes up a problem after the step that posed it returned, and a parked problem is retried after the attempt that waited.
-pub const POSED_BY: &str = "posed_by";
+/// The field a span is created with holding the id of the flow its slice ends where it begins: the link into it from the slice whose end opened that flow ([`FLOW_OUT`]).
+pub const FLOW_IN: &str = "flow_in";
 
-/// The field a judgment's span holds the [`JUDGMENT`] of the judgment that refused what it reports in, where it is begun inside no other judgment and asks none that refuses: a hole a declaration closes on unsolved names the judgment that refused its bound, and a refusal of the hole's is read down that one's spine.
-pub const REFUSED_BY: &str = "refused_by";
-
-/// The span of one judgment a checker makes, named by `rule`, the rule that answers, holding `number` as [`JUDGMENT`], `question` as [`QUESTION`] and room for its [`OUTCOME`], recorded on the span once the rule returns. Fields follow the question after a comma, in `tracing`'s own syntax.
+/// The span of one judgment a checker makes, named by `rule`, the rule that answers, holding `question` as [`QUESTION`], room for its [`OUTCOME`], recorded on the span once the rule returns, and for the flows it leads out of ([`FLOW_OUT`]). Fields follow the question after a comma, in `tracing`'s own syntax.
 ///
 /// ```text
-/// let judged = judged!(Hearing::CONVERSION, hearing.number(), hearing.converts(…)).entered();
+/// let judged = judged!(Hearing::CONVERSION, hearing.converts(…)).entered();
 /// …
 /// judged.record(OUTCOME, outcome);
 /// ```
 ///
 /// **A rule's name is the constant both checkers write it by**, never the name of the function deciding it: the judgments the two make are told alike, and a judgment nests in the span that times its function without repeating that span's name.
 ///
-/// A judgment the rule recurses into is opened while this one is entered, so the slices nest as the rule asked them: the tree of questions that reached a verdict is the stream's nesting, and [`POSED_BY`] where a judgment is taken up after the one it continues.
+/// A judgment the rule recurses into is opened while this one is entered, so the slices nest as the rule asked them: the tree of questions that reached a verdict is the stream's nesting, and a flow where a judgment is taken up after the one it is linked to has ended ([`FLOW_OUT`], [`FLOW_IN`]).
+///
+/// **A flow's kind is its source's outcome.** Out of a judgment that handed its verdict on, [`REDUCED`] or [`BLOCKED`], a flow leads to the judgment that continues it — what its step posed, or the retry of work that waited in it — which is read beneath it. Out of one that refused, it leads to the judgment that reports that refusal — a hole a declaration closes on unsolved, of the bound that judgment refused — which reads the refusal beneath itself.
 #[macro_export]
 macro_rules! judged {
-    ($rule:expr, $number:expr, $question:expr $(, $($fields:tt)*)?) => {
+    ($rule:expr, $question:expr $(, $($fields:tt)*)?) => {
         $crate::tracing::trace_span!(
             $rule,
-            { $crate::JUDGMENT } = $number,
             { $crate::QUESTION } = %$question,
-            { $crate::OUTCOME } = $crate::tracing::field::Empty
+            { $crate::OUTCOME } = $crate::tracing::field::Empty,
+            { $crate::FLOW_OUT } = $crate::tracing::field::Empty
             $(, $($fields)*)?
         )
     };

@@ -115,6 +115,8 @@ const KEPT: &[Kept] = &[
             "category_iids",
             "debug_annotations",
             "extra_counter_values",
+            "flow_ids",
+            "terminating_flow_ids",
         ],
         enums: &["Type"],
         nested: &[],

@@ -1,10 +1,10 @@
-//! What the writer puts in the file: a sequence a thread, opened with its defaults and stamped in steps, a span's slices on its thread's track, a name and a string interned once, the fields a span and an event carry, what a span concluded written where its slice ends, the allocator's readings where it counts and a thread's own allocations, a tally its program hands it, a filed stream kept whole and started over, and a stream ended at the first write that fails.
+//! What the writer puts in the file: a sequence a thread, opened with its defaults and stamped in steps, a span's slices on its thread's track, a name and a string interned once, the fields a span and an event carry, what a span concluded written where its slice ends, a link recorded onto it a flow out of that end, the allocator's readings where it counts and a thread's own allocations, a tally its program hands it, a filed stream kept whole and started over, and a stream ended at the first write that fails.
 
 use {
     super::*,
     crate::test_support::*,
     curios_common::test_support::*,
-    curios_tracing::{HOLDS, OUTCOME, judged, sample},
+    curios_tracing::{HOLDS, OUTCOME, REDUCED, judged, sample},
     std::{
         cell::Cell,
         collections::BTreeSet,
@@ -644,7 +644,7 @@ fn a_write_that_fails_ends_the_stream_and_the_run_goes_on() {
 fn an_outcome_recorded_while_a_span_is_entered_ends_its_slice() {
     let buffer = Buffer::default();
     trace(buffer.perfetto(), Recorded::Judgments, || {
-        let judged = judged!("convert", 0, "Nat ≡ Bool").entered();
+        let judged = judged!("convert", "Nat ≡ Bool").entered();
         judged.record(OUTCOME, "refused");
     });
 
@@ -668,6 +668,46 @@ fn an_outcome_recorded_while_a_span_is_entered_ends_its_slice() {
     );
 }
 
+// A link is a flow and never an argument: each id recorded onto a span while its slice is open is a flow that slice's end opens, and the id a span is created with is ended where its slice begins, so a judgment leads to each judgment it links to, however many.
+#[test]
+fn a_link_recorded_onto_a_span_is_a_flow_out_of_its_slice_s_end() {
+    let buffer = Buffer::default();
+    trace(buffer.perfetto(), Recorded::Judgments, || {
+        let poser = judged!("conversion", "(?a, 1) ≡ (1, ?b)").entered();
+        poser.record(FLOW_OUT, 1_u64);
+        poser.record(FLOW_OUT, 2_u64);
+        poser.record(OUTCOME, REDUCED);
+        drop(poser);
+        for (flow, question) in [(1_u64, "?a ≡ 1"), (2, "1 ≡ ?b")] {
+            let posed = judged!("conversion", question, { FLOW_IN } = flow).entered();
+            posed.record(OUTCOME, HOLDS);
+        }
+    });
+
+    let packets = buffer.packets();
+    let flows = events(&packets)
+        .into_iter()
+        .map(|event| (event.flow_ids.clone(), event.terminating_flow_ids.clone()))
+        .filter(|(opening, ending)| !opening.is_empty() || !ending.is_empty())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        flows,
+        [(vec![1, 2], vec![]), (vec![], vec![1]), (vec![], vec![2])]
+    );
+    let timeline = buffer.decoded();
+    assert_eq!(
+        timeline.flows,
+        [Flow { from: 0, to: 1 }, Flow { from: 0, to: 2 }]
+    );
+    assert_eq!(
+        timeline
+            .slices
+            .iter()
+            .find_map(|slice| slice.field(FLOW_OUT).or(slice.field(FLOW_IN))),
+        None
+    );
+}
+
 // A recorder takes a run's costs or a declaration's judgments, and what one takes the other leaves out: a judgment's slice is never charged as a cost, nor a cost read as a judgment.
 #[test]
 fn a_recorder_takes_the_costs_or_the_judgments_and_leaves_out_the_other() {
@@ -675,7 +715,7 @@ fn a_recorder_takes_the_costs_or_the_judgments_and_leaves_out_the_other() {
         let buffer = Buffer::default();
         trace(buffer.perfetto(), recorded, || {
             let _compiles = tracing::trace_span!("compiles").entered();
-            let judged = judged!("convert", 0, "Nat ≡ Nat").entered();
+            let judged = judged!("convert", "Nat ≡ Nat").entered();
             judged.record(OUTCOME, HOLDS);
         });
 

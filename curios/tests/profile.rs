@@ -9,10 +9,7 @@ use {
     curios_erase::{ERASE_ITEM, EVALUATE_ITEM},
     curios_parse::RUN_PARSER,
     curios_profile::test_support::*,
-    curios_tracing::{
-        BLOCKED, FAILED, HOLDS, JUDGMENT, MISMATCH, OUTCOME, POSED_BY, QUESTION, REDUCED,
-        REFUSED_BY,
-    },
+    curios_tracing::{BLOCKED, FAILED, HOLDS, MISMATCH, OUTCOME, QUESTION, REDUCED},
     std::{
         collections::BTreeMap,
         fs,
@@ -330,12 +327,7 @@ fn listed(timeline: &Timeline) -> Vec<(&str, &str, Option<&str>)> {
     judgments(timeline).map(|at| ruled(timeline, at)).collect()
 }
 
-/// The number the field `field` of the judgment at `at` holds: its own where the field is [`JUDGMENT`], and where it is [`POSED_BY`] or [`REFUSED_BY`], that of the judgment it names.
-fn number(timeline: &Timeline, at: usize, field: &str) -> Option<u64> {
-    timeline.slices[at].field(field)?.parse().ok()
-}
-
-/// Every field the judgment at `at` holds beside its question, what it concluded and the numbers, in the order its boundaries wrote them.
+/// Every field the judgment at `at` holds beside its question and what it concluded, in the order its boundaries wrote them.
 fn remarks(timeline: &Timeline, at: usize) -> Vec<(&str, &str)> {
     let slice = &timeline.slices[at];
     slice
@@ -343,23 +335,18 @@ fn remarks(timeline: &Timeline, at: usize) -> Vec<(&str, &str)> {
         .fields
         .iter()
         .chain(slice.ended.iter().flat_map(|ended| &ended.fields))
-        .filter(|(field, _)| {
-            ![QUESTION, OUTCOME, JUDGMENT, POSED_BY, REFUSED_BY].contains(&field.as_str())
-        })
+        .filter(|(field, _)| ![QUESTION, OUTCOME].contains(&field.as_str()))
         .map(|(field, value)| (field.as_str(), value.as_str()))
         .collect()
 }
 
-/// The judgment of `timeline` numbered `numbered`, where it holds one.
-fn numbered(timeline: &Timeline, numbered: u64) -> Option<usize> {
-    judgments(timeline).find(|&at| number(timeline, at, JUDGMENT) == Some(numbered))
-}
-
-/// The judgment that asked the one at `at`: the one it continues, where it names one the stream holds ([`POSED_BY`]), and otherwise the innermost judgment it was begun inside, past every slice between that is no judgment.
+/// The judgment that asked the one at `at`: the one a flow leads to it out of, where that one handed its verdict on to it ([`REDUCED`], [`BLOCKED`]), and otherwise the innermost judgment it was begun inside, past every slice between that is no judgment.
 fn asker(timeline: &Timeline, at: usize) -> Option<usize> {
-    if let Some(poser) = number(timeline, at, POSED_BY).and_then(|poser| numbered(timeline, poser))
+    if let Some(continued) = timeline
+        .led_from(at)
+        .find(|&from| matches!(ruled(timeline, from).2, Some(REDUCED | BLOCKED)))
     {
-        return Some(poser);
+        return Some(continued);
     }
     let mut inside = timeline.slices[at].parent;
     while let Some(outer) = inside {
@@ -381,7 +368,7 @@ fn outermost(timeline: &Timeline, mut at: usize) -> usize {
     at
 }
 
-/// The judgments the one at `at` asked, in the order they began: those begun inside it, then those that continue it.
+/// The judgments the one at `at` asked, in the order they began: those begun inside it, and those a flow out of it leads to.
 fn asked(timeline: &Timeline, at: usize) -> Vec<usize> {
     judgments(timeline)
         .filter(|&inner| asker(timeline, inner) == Some(at))
@@ -399,14 +386,20 @@ fn refused(timeline: &Timeline, at: usize) -> bool {
     }
 }
 
-/// The spine of the refusal at `at`: it, then, where it asked no judgment that refused and names the one that refused what it reports ([`REFUSED_BY`]), that one, then down from the last the judgment each one on the way asked last that refused, so the innermost refusal, the question the verdict was reached by, stands last.
+/// The judgment whose refusal the one at `at` reports: the one a flow leads to it out of, where that one refused ([`MISMATCH`], [`FAILED`]).
+fn refusing(timeline: &Timeline, at: usize) -> Option<usize> {
+    timeline
+        .led_from(at)
+        .find(|&from| matches!(ruled(timeline, from).2, Some(MISMATCH | FAILED)))
+}
+
+/// The spine of the refusal at `at`: it, then, where it asked no judgment that refused and reports the refusal of another ([`refusing`]), that one, then down from the last the judgment each one on the way asked last that refused, so the innermost refusal, the question the verdict was reached by, stands last.
 fn spine(timeline: &Timeline, at: usize) -> Vec<usize> {
     let mut spine = vec![at];
     if !asked(timeline, at)
         .into_iter()
         .any(|inner| refused(timeline, inner))
-        && let Some(refusing) =
-            number(timeline, at, REFUSED_BY).and_then(|refusing| numbered(timeline, refusing))
+        && let Some(refusing) = refusing(timeline, at)
     {
         spine.push(refusing);
     }
@@ -464,7 +457,7 @@ fn a_refused_comparison_reads_down_to_the_pair_the_readers_decided_nothing_of() 
 /// A function type held below another apart two tuples deep in its codomain.
 const POSED: &str = "use /std/{Nat, Bool}\n\npub let wrong(g: (x: Nat) -> {Nat, {Nat, Nat}}) -> (Nat) -> {Nat, {Nat, Bool}} => g;\n";
 
-// The elaborator's queue takes a problem up after the step that posed it returned, outside that step's slice: each is read beneath the judgment that posed it all the same, so the refused comparison reads down its spine through every problem a step posed in its place, to the pair it was reached by.
+// The elaborator's queue takes a problem up after the step that posed it returned, outside that step's slice: each is read beneath the judgment that posed it all the same, by the flow out of that one's end, so the refused comparison reads down its spine through every problem a step posed in its place, to the pair it was reached by. The problem handed the queue is judged by whoever handed it, around the queue, so what its step poses is taken up inside it.
 #[test]
 fn a_problem_the_queue_took_up_reads_under_the_problem_that_posed_it() {
     let root = Temporary::new("profile", "posed");
@@ -516,10 +509,10 @@ fn a_problem_the_queue_took_up_reads_under_the_problem_that_posed_it() {
         ],
         "{read:#?}"
     );
-    for pair in down[..4].windows(2) {
-        assert_eq!(
-            number(&timeline, pair[1], POSED_BY),
-            number(&timeline, pair[0], JUDGMENT),
+    assert_eq!(timeline.slices[down[1]].parent, Some(down[0]), "{read:#?}");
+    for pair in down[1..4].windows(2) {
+        assert!(
+            timeline.led_from(pair[1]).any(|from| from == pair[0]),
             "{read:#?}"
         );
     }
@@ -574,9 +567,9 @@ fn each_term_the_elaborator_types_is_a_judgment() {
 /// A numeral handed to a function whose parameter's type the numeral's own call gives, after the call that took the function has returned.
 const WAITED: &str = "use /std/{Nat}\n\npub let same(@T: Type, x: T) -> T => x;\n\npub let later() -> Nat => same((y) => y)(5);\n";
 
-// A check whose type is not yet known waits, and is taken up again once its type is: the attempt that waited concludes `blocked`, and the check taken up after that attempt ended is read beneath it.
+// A check whose type is not yet known waits, and is retried once its type is: the attempt that waited concludes `blocked`, and the retry, a judgment of its own taken up after that attempt ended, is read beneath it by the flow out of its end, the check run again beneath the retry.
 #[test]
-fn a_check_taken_up_after_it_waited_reads_beneath_the_attempt_that_waited() {
+fn a_check_retried_after_it_waited_reads_beneath_the_attempt_that_waited() {
     let root = Temporary::new("profile", "waited");
     let stream = root.join("stream.pftrace");
     let output = judged(&root, &stream, "/stdin/later", WAITED);
@@ -585,31 +578,69 @@ fn a_check_taken_up_after_it_waited_reads_beneath_the_attempt_that_waited() {
     let timeline = read(&stream);
     let waited = judgments(&timeline)
         .find(|&at| {
-            let (rule, _, outcome) = ruled(&timeline, at);
+            let (rule, question, outcome) = ruled(&timeline, at);
             timeline.slices[at].target.starts_with("curios_elab")
                 && rule == Hearing::TYPING
+                && question.starts_with("5 : ")
                 && outcome == Some(BLOCKED)
         })
         .unwrap_or_else(|| {
             panic!(
-                "no check of the elaborator's waited in {:#?}",
+                "the elaborator's check of `5` did not wait in {:#?}",
                 listed(&timeline)
             )
         });
     let question = ruled(&timeline, waited).1;
-    assert!(question.starts_with("5 : "), "{question}");
-    let taken_up = asked(&timeline, waited);
+    let retried = timeline
+        .led_to(waited)
+        .filter(|&retry| ruled(&timeline, retry) == (Hearing::RETRY, question, Some(HOLDS)))
+        .collect::<Vec<_>>();
+    let [retry] = retried[..] else {
+        panic!(
+            "the check that waited was not retried once in {:#?}",
+            listed(&timeline)
+        );
+    };
+    assert_eq!(asker(&timeline, retry), Some(waited));
     assert!(
-        taken_up.iter().any(|&asked| {
-            ruled(&timeline, asked) == (Hearing::TYPING, question, Some(HOLDS))
-                && number(&timeline, asked, POSED_BY) == number(&timeline, waited, JUDGMENT)
-        }),
+        asked(&timeline, retry)
+            .into_iter()
+            .any(|again| ruled(&timeline, again) == (Hearing::TYPING, question, Some(HOLDS))),
         "{:#?}",
-        taken_up
-            .iter()
-            .map(|&asked| ruled(&timeline, asked))
-            .collect::<Vec<_>>()
+        listed(&timeline)
     );
+}
+
+// A declaration's judgments are a function of the declaration: judged twice, it is written as the same judgments, each beneath the same one with the same fields and linked by the same flows, whatever times they were taken at.
+#[test]
+fn a_declaration_judged_twice_is_written_alike() {
+    let written = |name: &str| {
+        let root = Temporary::new("profile", name);
+        let stream = root.join("stream.pftrace");
+        let output = judged(&root, &stream, "/stdin/both", ENTAILED);
+        assert!(!output.status.success(), "{output:?}");
+
+        let timeline = read(&stream);
+        let slices = timeline
+            .slices
+            .iter()
+            .map(|slice| {
+                (
+                    slice.thread,
+                    slice.target.clone(),
+                    slice.name.clone(),
+                    slice.parent,
+                    slice.began.fields.clone(),
+                    slice.ended.as_ref().map(|ended| ended.fields.clone()),
+                )
+            })
+            .collect::<Vec<_>>();
+        (slices, timeline.flows)
+    };
+
+    let first = written("twice-first");
+    assert!(!first.1.is_empty(), "no flow in {first:#?}");
+    assert_eq!(first, written("twice-second"));
 }
 
 // Unification writes each candidate it is offered for a metavariable as a judgment, and the certifier each term it types: a check against a type, and beneath it the type inferred for the term.

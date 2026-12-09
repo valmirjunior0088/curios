@@ -12,6 +12,8 @@
 //!
 //! **What a span concluded ends its slice.** A value recorded onto a span while a slice of it is open is written on that slice's end, which Perfetto's reader merges into the slice's arguments as it merges its beginning's: so a judgment's outcome, known only once its rule returns, is held by the slice it was reached in. One recorded while no slice of it is open is written on every slice it is entered as after.
 //!
+//! **A link is a flow.** The ids recorded onto a span as `curios_tracing::FLOW_OUT` are no argument: its slice's end opens a flow of each, and the id a span is created with as `curios_tracing::FLOW_IN` is ended where its slice begins, so Perfetto's reader draws each link from the slice it leaves to the one it enters, and its `flow` table holds the pair. A flow leaves a slice only at its end, where every link made inside it is known, and enters one only at its beginning.
+//!
 //! **A run's costs or one declaration's judgments, never both.** [`Recorded`] says which callsites a recorder takes: under [`Recorded::Costs`] every span and event but a judgment's, the allocator's readings and the tallies riding each slice, and under [`Recorded::Judgments`] the slices holding a question alone, nothing counted. A judgment writes its question, which a cost measured around it would count, and a run's every span would bury one declaration's tree, so neither is recorded into the other's stream.
 //!
 //! **A stream is a whole prefix of its run.** Each packet is flushed as it is written, so a run that is killed has filed all it did up to its last whole packet; and the first write that fails ends the stream, the run going on, so a disk that filled leaves a file read the same way, never one with packets missing from its middle.
@@ -30,7 +32,7 @@ use {
     },
     // `tracing` through its one door, which the macros this records expand through too.
     curios_tracing::{
-        QUESTION,
+        FLOW_IN, FLOW_OUT, QUESTION,
         tracing::{
             self, Event, Metadata, Subscriber,
             field::{Field, Visit},
@@ -411,8 +413,10 @@ pub struct Record<'a> {
     /// The span's or the event's name, and its target, the module that owns it.
     pub name: &'static str,
     pub target: &'static str,
-    /// What a slice's beginning carries: the span's fields, with what was recorded onto it while none of its slices was open; what its end carries: what was recorded onto it while this one was, what its work concluded; and an event's fields.
+    /// What a slice's beginning carries: the span's fields, with what was recorded onto it while none of its slices was open; what its end carries: what was recorded onto it while this one was, what its work concluded; and an event's fields. The flow fields are none of them: they are [`Record::flows`].
     pub fields: &'a [Value],
+    /// The flows a slice's beginning ends, the span's `curios_tracing::FLOW_IN`, and those its end opens, each `curios_tracing::FLOW_OUT` recorded onto it while the slice was open, by their ids; none on an instant.
+    pub flows: &'a [u64],
     /// The allocator's readings, where it counts; none on an instant.
     pub counts: Option<Counts>,
     /// A reading of each tally, in the order the recorder was handed them; none on an instant.
@@ -486,14 +490,14 @@ impl Recording {
             return;
         };
         let callsite = span.callsite;
-        let fields = match mark {
+        let (fields, flows) = match mark {
             Mark::Begin => {
                 span.entered += 1;
-                span.fields.clone()
+                flowing(span.fields.clone(), FLOW_IN)
             }
             _ => {
                 span.entered = span.entered.saturating_sub(1);
-                mem::take(&mut span.ending)
+                flowing(mem::take(&mut span.ending), FLOW_OUT)
             }
         };
         let at = self.now();
@@ -504,6 +508,7 @@ impl Recording {
             name: callsite.name(),
             target: callsite.target(),
             fields: &fields,
+            flows: &flows,
             counts,
             tallies: &tallied,
         });
@@ -519,10 +524,27 @@ impl Recording {
             name: callsite.name(),
             target: callsite.target(),
             fields: &fields,
+            flows: &[],
             counts: None,
             tallies: &[],
         });
     }
+}
+
+/// `fields` without the flow field `flow`, and the id each value of it holds: what a boundary writes as arguments, and the flows it ends or opens.
+fn flowing(fields: Vec<Value>, flow: &str) -> (Vec<Value>, Vec<u64>) {
+    let (flows, fields) = fields
+        .into_iter()
+        .partition::<Vec<_>, _>(|field| field.name == flow);
+    let flows = flows
+        .into_iter()
+        .filter_map(|field| match field.reading {
+            Reading::Unsigned(id) => Some(id),
+            _ => None,
+        })
+        .collect();
+
+    (fields, flows)
 }
 
 /// The allocator's counts as one slice carries them: its thread's bytes taken and trips through the allocator, less what the recorder took for itself on it, and the process's live bytes, counted from where counting began, and their peak, from there or from where it was last started over ([`peak_from_here`](crate::peak_from_here)).
@@ -630,7 +652,7 @@ impl Sink for Perfetto {
         }
     }
 
-    /// A slice begun or ended, or an instant, on the thread's track, its fields as annotations, and a slice's readings as extra counter values: the allocator's where it counts, then each tally's.
+    /// A slice begun or ended, or an instant, on the thread's track, its fields as annotations, a slice's readings as extra counter values — the allocator's where it counts, then each tally's — and its flows: those its beginning ends, and those its end opens.
     fn recorded(&mut self, record: &Record<'_>) {
         let kind = match record.mark {
             Mark::Begin => track_event::Type::SliceBegin,
@@ -647,11 +669,18 @@ impl Sink for Perfetto {
             .counts
             .map_or_else(Vec::new, |counts| sequence.carried(counts));
         extra_counter_values.extend(sequence.tallied(record.tallies));
+        let (flow_ids, terminating_flow_ids) = match record.mark {
+            Mark::Begin => (Vec::new(), record.flows.to_vec()),
+            Mark::End => (record.flows.to_vec(), Vec::new()),
+            Mark::Instant => (Vec::new(), Vec::new()),
+        };
         let packet = sequence.packet(
             record.at,
             interned,
             trace_packet::Data::TrackEvent(TrackEvent {
                 extra_counter_values,
+                flow_ids,
+                terminating_flow_ids,
                 ..event
             }),
         );

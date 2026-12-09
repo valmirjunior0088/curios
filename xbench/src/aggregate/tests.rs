@@ -13,6 +13,7 @@ fn marked<'a>(mark: Mark, thread: &'a Thread, at: u64, name: &'static str) -> Re
         name,
         target: "xbench",
         fields: &[],
+        flows: &[],
         counts: None,
         tallies: &[],
     }

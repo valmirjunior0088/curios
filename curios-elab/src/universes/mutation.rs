@@ -19,9 +19,22 @@ use {
 };
 
 /// Write a judgment of the level constraint `question`, concluding `outcome`: one the store decided as it was asked, or one of the conflict a declaration's levels closed on.
-pub fn level_judged(hearing: &Hearing, question: String, outcome: &str) {
-    let judged = judged!(Hearing::LEVEL, hearing.number(), question).entered();
+pub fn level_judged(question: String, outcome: &str) {
+    let judged = judged!(Hearing::LEVEL, question).entered();
     judged.record(OUTCOME, outcome);
+}
+
+/// Judge the constraint `question` asks, where a hearing wrote it and the store decided it as it was asked: held, or refused; one it recorded is decided with the rest at the next check, and judged there.
+fn constraint_judged(question: Option<String>, constrained: &Result<Constrained, UniverseError>) {
+    let Some(question) = question else {
+        return;
+    };
+    match constrained {
+        Ok(Constrained::Held) => level_judged(question, HOLDS),
+        Ok(Constrained::Recorded) => {}
+        Err(UniverseError::Inconsistency { .. }) => level_judged(question, MISMATCH),
+        Err(_) => level_judged(question, FAILED),
+    }
 }
 
 /// The universe solver borrowed for one judgment's writes, beside the hearing in force, which a constraint decided as it is asked is judged through.
@@ -58,7 +71,7 @@ impl<'a> UniverseMutation<'a> {
             .as_ref()
             .map(|hearing| hearing.equates(&left, &right));
         let constrained = self.solver.add_eq(left, right, origin);
-        self.judge(question, &constrained);
+        constraint_judged(question, &constrained);
         constrained
     }
 
@@ -73,21 +86,8 @@ impl<'a> UniverseMutation<'a> {
             .as_ref()
             .map(|hearing| hearing.bounds(&lower, &upper));
         let constrained = self.solver.add_leq(lower, upper, origin);
-        self.judge(question, &constrained);
+        constraint_judged(question, &constrained);
         constrained
-    }
-
-    /// Judge the constraint `question` asks where the store decided it as it was asked: held, or refused; one it recorded is decided with the rest at the next check, and judged there.
-    fn judge(&self, question: Option<String>, constrained: &Result<Constrained, UniverseError>) {
-        let (Some(hearing), Some(question)) = (&self.hearing, question) else {
-            return;
-        };
-        match constrained {
-            Ok(Constrained::Held) => level_judged(hearing, question, HOLDS),
-            Ok(Constrained::Recorded) => {}
-            Err(UniverseError::Inconsistency { .. }) => level_judged(hearing, question, MISMATCH),
-            Err(_) => level_judged(hearing, question, FAILED),
-        }
     }
 
     pub fn add_weak_eq(&mut self, left: Level, right: Level) {
@@ -105,8 +105,8 @@ impl<'a> UniverseMutation<'a> {
             .as_ref()
             .map(|hearing| hearing.bounds(&lower, &upper));
         let settled = self.solver.settle_leq(lower, upper, origin);
-        if let (Some(hearing), Some(question)) = (&self.hearing, question) {
-            level_judged(hearing, question, if settled { HOLDS } else { MISMATCH });
+        if let Some(question) = question {
+            level_judged(question, if settled { HOLDS } else { MISMATCH });
         }
         settled
     }

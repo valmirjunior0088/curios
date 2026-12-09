@@ -52,15 +52,9 @@ pub fn infer(certifier: &mut Certifier, term: &Term) -> Result<Term, Error> {
     recurse(|| {
         // A typing whose question is the term alone, its answer the type inferred.
         let hearing = certifier.hearing();
-        let judged = hearing.as_ref().map(|hearing| {
-            judged!(
-                Hearing::TYPING,
-                hearing.number(),
-                hearing.term(term),
-                "type" = Empty
-            )
-            .entered()
-        });
+        let judged = hearing
+            .as_ref()
+            .map(|hearing| judged!(Hearing::TYPING, hearing.term(term), "type" = Empty).entered());
         let inferred = inferred(certifier, term);
         if let (Some(judged), Some(hearing)) = (judged, hearing) {
             judged.record(OUTCOME, typed(&inferred));
@@ -1002,7 +996,6 @@ pub fn check(certifier: &mut Certifier, term: &Term, expected: &Term) -> Result<
     let judged = certifier.hearing().map(|hearing| {
         judged!(
             Hearing::TYPING,
-            hearing.number(),
             hearing.checks(&hearing.term(term), expected)
         )
         .entered()
@@ -1306,12 +1299,7 @@ fn subsumes(certifier: &mut Certifier, inferred: &Term, expected: &Term) -> Resu
         .hearing()
         .filter(|_| inferred != expected)
         .map(|hearing| {
-            judged!(
-                Hearing::SUBSUMPTION,
-                hearing.number(),
-                hearing.subsumes(inferred, expected)
-            )
-            .entered()
+            judged!(Hearing::SUBSUMPTION, hearing.subsumes(inferred, expected)).entered()
         });
     let subsumed = subsumed(certifier, inferred, expected);
     if let Some(judged) = judged {

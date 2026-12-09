@@ -50,7 +50,7 @@ use {
     },
     curios_surface::embed,
     curios_tracing::{
-        BLOCKED, FAILED, HOLDS, MISMATCH, OUTCOME, POSED_BY, REDUCED, judged, profile, sample,
+        BLOCKED, FAILED, FLOW_IN, HOLDS, MISMATCH, OUTCOME, REDUCED, judged, profile, sample,
         tracing::{Span, field::Empty, span::EnteredSpan},
     },
     std::{
@@ -359,7 +359,7 @@ fn convert_under(
         binders: binders.clone(),
         pairs: pairs.clone(),
         relation: Relation::Equal,
-        posed_by: None,
+        flow: None,
     };
 
     problem_outcome(context, problem, None, None)
@@ -380,7 +380,7 @@ pub fn subsume_outcome(
         binders: Binders::default(),
         pairs: Pairs::default(),
         relation: Relation::Below,
-        posed_by: None,
+        flow: None,
     };
 
     problem_outcome(context, problem, extent, site)
@@ -394,25 +394,26 @@ pub fn problem_outcome(
     site: Option<&ArgumentSite>,
 ) -> Result<Outcome, ReduceError> {
     profile!("convert::problem_outcome");
-    // The outermost judgment of a comparison: every problem posed afresh and every retry of a surrendered one is decided here. Two identical sides are reflexivity, which needs no rule and is no judgment a hearing writes, as the certifier writes none. A comparison begun directly in work run again continues the judgment that waited for that work.
-    let problem = Problem {
-        posed_by: problem.posed_by.or_else(|| context.continued()),
-        ..problem
-    };
+    // The outermost judgment of a comparison: every problem posed afresh and every retry of a surrendered one is decided here. Two identical sides are reflexivity, which needs no rule and is no judgment a hearing writes, as the certifier writes none.
     let judged = context
         .hearing()
         .filter(|_| problem.this != problem.that)
-        .map(|hearing| {
-            let number = hearing.number();
-            (number, judgment(&hearing, number, &problem).entered())
-        });
-    let handed = judged.as_ref().map(|(number, _)| *number);
-    let enclosing = handed.map(|number| context.enter_judgment(number));
-    let outcome = Convert::new(problem, handed, extent, site.cloned()).outcome(context);
+        .map(|hearing| (hearing.number(), judgment(&hearing, &problem).entered()));
+    let enclosing = judged
+        .as_ref()
+        .map(|(number, judged)| context.enter_judgment(*number, judged));
+    let mut outcome =
+        Convert::new(problem, judged.is_some(), extent, site.cloned()).outcome(context);
     if let Some(enclosing) = enclosing {
         context.leave_judgment(enclosing);
     }
     if let Some((_, judged)) = judged {
+        // What waits still is taken up again after this judgment ends: a flow out of its end leads to each problem that waited in its own step, the rest being reached out of the attempts inside it that waited ([`Problem::flow`]).
+        if let Ok(Outcome::Blocked(problems)) = &mut outcome {
+            for problem in problems.iter_mut().filter(|problem| problem.flow.is_none()) {
+                problem.flow = context.flow_out(&judged);
+            }
+        }
         let concluded = match &outcome {
             Ok(Outcome::Converts) => HOLDS,
             Ok(Outcome::Mismatch(_)) => MISMATCH,
@@ -425,21 +426,12 @@ pub fn problem_outcome(
     outcome
 }
 
-/// The judgment of `problem`, numbered `number`, by the rule of the relation it is asked at, naming the judgment that posed it where one did.
-fn judgment(hearing: &Hearing, number: u64, problem: &Problem) -> Span {
+/// The judgment of `problem`, by the rule of the relation it is asked at, ending the flow that leads to it where one does ([`Problem::flow`]).
+fn judgment(hearing: &Hearing, problem: &Problem) -> Span {
+    let question = problem.asked(hearing);
     match problem.relation {
-        Relation::Equal => judged!(
-            Hearing::CONVERSION,
-            number,
-            hearing.converts(&problem.this, &problem.that, problem.by.type_()),
-            { POSED_BY } = problem.posed_by
-        ),
-        Relation::Below => judged!(
-            Hearing::SUBSUMPTION,
-            number,
-            hearing.subsumes(&problem.this, &problem.that),
-            { POSED_BY } = problem.posed_by
-        ),
+        Relation::Equal => judged!(Hearing::CONVERSION, question, { FLOW_IN } = problem.flow),
+        Relation::Below => judged!(Hearing::SUBSUMPTION, question, { FLOW_IN } = problem.flow),
     }
 }
 
@@ -469,8 +461,9 @@ pub fn hold_spines(
 ) -> Result<Option<HeldConversion>, ReduceError> {
     let mark = context.solution_mark();
     let committed = context.solutions_committed();
-    let outcome = context
-        .holding_spines(|context| Convert::new(problem.clone(), None, None, None).outcome(context));
+    let outcome = context.holding_spines(|context| {
+        Convert::new(problem.clone(), false, None, None).outcome(context)
+    });
     let solved = context
         .solutions_since(committed)
         .into_iter()
@@ -621,14 +614,22 @@ pub struct Problem {
     pub pairs: Pairs,
     /// The relation it is asked at, which a problem that waits keeps: one parked at below resumes at below.
     pub relation: Relation,
-    /// The number of the judgment it continues, where a hearing wrote that one: the step that posed it, or the judgment of it that waited, where it waits to be retried. Its own judgment names that one as its poser, so a problem taken up after the judgment it continues returned is read beneath it ([`POSED_BY`]).
-    pub posed_by: Option<u64>,
+    /// The flow its judgment ends, where a hearing drew one: out of the step that posed it, or out of the attempt that waited on it, where it is taken up after that one ended, which reads it beneath itself ([`FLOW_IN`]). One taken up inside the judgment that posed it is read beneath that one with none, and one parked hands its flow to the retry that runs it again ([`Context::retrying`]).
+    pub flow: Option<u64>,
 }
 
 impl Problem {
     /// The terms this problem may wait on a metavariable of: its two sides, and the type they are compared at.
     pub fn terms(&self) -> impl Iterator<Item = &Term> {
         [&self.this, &self.that].into_iter().chain(self.by.type_())
+    }
+
+    /// What a judgment of this problem asks, by the relation it is asked at.
+    pub fn asked(&self, hearing: &Hearing) -> String {
+        match self.relation {
+            Relation::Equal => hearing.converts(&self.this, &self.that, self.by.type_()),
+            Relation::Below => hearing.subsumes(&self.this, &self.that),
+        }
     }
 }
 
@@ -655,10 +656,8 @@ struct Convert {
     declined: Option<Declined>,
     // The candidate the problem in hand found for a metavariable and saw refused where the metavariable was born. Cleared as each problem is taken up, as what it declined is.
     rejected: Option<Box<Rejected>>,
-    // The number of the judgment of the problem this run was handed, where whoever handed it wrote one: no judgment of that problem is written again, and what its step poses names this one as its poser.
-    handed: Option<u64>,
-    // The number of the judgment of the problem in hand, where one was written: what a problem enqueued now names as its poser, and the problem in hand where it waits.
-    posing: Option<u64>,
+    // Whether whoever handed this run its problem wrote that problem's judgment, which is written no second time: what its step poses or leaves waiting is taken up inside it, read beneath it with no flow.
+    handed: bool,
     // Whether the problem in hand posed a problem to judge in its place, afresh or one already posed: what its judgment concludes where it neither waits nor refuses. Cleared as each problem is taken up, as what it declined is.
     reduced: bool,
     // The binders the problem in hand is posed under, and those this step has opened since: what a problem enqueued now is posed under.
@@ -755,10 +754,10 @@ impl Convert {
         Ok(true)
     }
 
-    /// A run handed `problem`, of which `handed` is the judgment already written, where its caller wrote one.
+    /// A run handed `problem`, of which its caller wrote the judgment already where `handed`.
     fn new(
         problem: Problem,
-        handed: Option<u64>,
+        handed: bool,
         extent: Option<Extent>,
         site: Option<ArgumentSite>,
     ) -> Self {
@@ -792,8 +791,7 @@ impl Convert {
             progress: false,
             declined: None,
             rejected: None,
-            handed: None,
-            posing: None,
+            handed: false,
             reduced: false,
             apart: Vec::new(),
             extent,
@@ -876,7 +874,7 @@ impl Convert {
             binders: self.binders.clone(),
             pairs: self.pairs.clone(),
             relation,
-            posed_by: self.posing,
+            flow: None,
         });
     }
 
@@ -1364,9 +1362,9 @@ impl Convert {
             binders: self.binders.clone(),
             pairs,
             relation,
-            posed_by: self.posing,
+            flow: None,
         };
-        let outcome = Convert::new(opened, None, self.extent, self.site.clone()).outcome(context);
+        let outcome = Convert::new(opened, false, self.extent, self.site.clone()).outcome(context);
         if matches!(outcome, Ok(Outcome::Mismatch(_))) {
             context.rollback_solutions(mark);
         }
@@ -2069,7 +2067,6 @@ impl Convert {
         let judged = context.hearing().map(|hearing| {
             judged!(
                 Hearing::SOLUTION,
-                hearing.number(),
                 hearing.solves(&Term::from(Subterm::Metavar(metavar.clone())), t),
                 check = Empty,
                 name = Empty
@@ -3001,9 +2998,17 @@ impl Convert {
         profile!("convert::drain");
         while let Some(problem) = self.dequeue(context)? {
             let judged = self.judged(context, &problem);
-            let blocked = self.blocked.len();
+            let (posed, blocked) = (self.pending.len(), self.blocked.len());
             let taken = self.take_up(context, problem);
             if let Some(judged) = judged {
+                // What this step posed, and what it left waiting, is taken up after it ends: a flow out of its end leads to each ([`Problem::flow`]). What waits with a flow already waited in a run of its own inside this step, and is reached out of the attempt there that waited.
+                let left = self
+                    .pending
+                    .range_mut(posed..)
+                    .chain(&mut self.blocked[blocked..]);
+                for problem in left.filter(|problem| problem.flow.is_none()) {
+                    problem.flow = context.flow_out(&judged);
+                }
                 let concluded = match &taken {
                     Ok(false) => MISMATCH,
                     Err(_) => FAILED,
@@ -3021,17 +3026,14 @@ impl Convert {
         Ok(true)
     }
 
-    /// The judgment of `problem` as this run takes it up, where a hearing is open: the one whoever handed the run its problem wrote of it already, or one written here, numbered for what its step poses to name as its poser ([`Problem::posed_by`]). Two identical sides are reflexivity, which is no judgment.
+    /// The judgment of `problem` as this run takes it up, where a hearing is open and none is written of it already: whoever handed the run its problem wrote that one, and two identical sides are reflexivity, which is no judgment.
     fn judged(&mut self, context: &Context, problem: &Problem) -> Option<EnteredSpan> {
-        self.posing = self.handed.take();
-        if self.posing.is_some() || problem.this == problem.that {
+        if mem::take(&mut self.handed) || problem.this == problem.that {
             return None;
         }
         let hearing = context.hearing()?;
-        let number = hearing.number();
-        self.posing = Some(number);
 
-        Some(judgment(&hearing, number, problem).entered())
+        Some(judgment(&hearing, problem).entered())
     }
 
     /// Take `problem` up, one step of the rules: it is decided, or poses what is left of it in its place, or waits. Returns `Ok(false)` on a hard mismatch.
@@ -3043,7 +3045,7 @@ impl Convert {
             binders: posed,
             pairs: posed_pairs,
             relation,
-            posed_by,
+            flow: _,
         } = problem;
         self.declined = None;
         self.rejected = None;
@@ -3124,8 +3126,7 @@ impl Convert {
             return Ok(true);
         }
 
-        // A problem that must park does so under its *raw* spelling. The reduced forms applied the live frame's counterfactual refinements and any already-solved goal, so parking them loses exactly what a retry needs: the watch set misses the metavariables only the raw spelling mentions (an unsolved goal heading the expected type), and the refinement-suppression analysis can no longer recover the solvable unrefined spelling — a candidate instantiated through an arm refinement is well-typed only under it, which re-validation rightly rejects forever. The retry re-reduces the raw problem under its restored frame, so nothing is lost by deferring the reduction. It names the judgment of it that waited, which its resumption is read beneath.
-        let waited = self.posing;
+        // A problem that must park does so under its *raw* spelling. The reduced forms applied the live frame's counterfactual refinements and any already-solved goal, so parking them loses exactly what a retry needs: the watch set misses the metavariables only the raw spelling mentions (an unsolved goal heading the expected type), and the refinement-suppression analysis can no longer recover the solvable unrefined spelling — a candidate instantiated through an arm refinement is well-typed only under it, which re-validation rightly rejects forever. The retry re-reduces the raw problem under its restored frame, so nothing is lost by deferring the reduction.
         let raw_problem = |by: &By| Problem {
             by: by.clone(),
             this: this_raw.clone(),
@@ -3133,7 +3134,7 @@ impl Convert {
             binders: posed.clone(),
             pairs: posed_pairs.clone(),
             relation,
-            posed_by: waited,
+            flow: None,
         };
 
         // Two calls of one definition whose spines may yet agree are decided by what they reduce to as a run of its own. What that forces is solved; where it leaves the pair undecided the pair waits whole, under its raw spelling, and what the run left blocked goes with it: a residue alone — `Pick(?b)` against `Nat`, of `Shelf(?b)` against `Shelf(true)` — holds nothing of the two calls, and the term that awaits it would have no spines to hold where it completes.
@@ -3160,10 +3161,10 @@ impl Convert {
                 binders: posed.clone(),
                 pairs: posed_pairs.clone(),
                 relation,
-                posed_by: self.posing,
+                flow: None,
             };
             let outcome =
-                Convert::new(reduced, None, self.extent, self.site.clone()).outcome(context);
+                Convert::new(reduced, false, self.extent, self.site.clone()).outcome(context);
             // A mismatch a later solution may yet undo waits as a blocked pair does, what it solved rolled back.
             let outcome = match outcome {
                 Ok(Outcome::Mismatch(_)) if solvable => {
@@ -3327,7 +3328,7 @@ impl Convert {
             binders: posed.clone(),
             pairs: posed_pairs.clone(),
             relation,
-            posed_by,
+            flow: None,
         };
 
         // Eta by the goal's type, ahead of every structural rule, as the certifier fires it: at a function type both sides are applied to fresh binders, and at a record type and a struct the elaborator has judged both are projected, whatever their shapes. A lambda, a tuple literal and a struct literal are left to their own arms below, each the same expansion with the literal opened in place. Left to the dispatch's last arm, two sides of one stuck shape would be compared structurally first — two stuck eliminations arm against arm, each by a lookup — and held apart where each converts with the literal and the certifier, which projects them, accepts.

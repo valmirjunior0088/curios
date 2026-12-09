@@ -6,7 +6,7 @@
 //!
 //! **A judgment is written in one form, whichever checker makes it**: named by its rule, its question written by this type, and what it concludes in the words `curios-tracing` reads it by (`curios_tracing::HOLDS` and the rest), so the judgments both checkers make are told alike by their text. A rule's name is no function's, so a judgment nests in the span that times the function deciding it without repeating that span's name.
 //!
-//! **Each judgment is numbered, once in the run.** Every hearing made for one ask hands out numbers from one count, so a judgment names another by its number alone, whichever checker and thread wrote it: the elaborator's queue takes a problem up after the step that posed it returned, and names that step's judgment as its poser (`curios_tracing::POSED_BY`).
+//! **A link is numbered, once in the run.** Every hearing made for one ask hands out numbers from one count, so a number names one link whichever checker and thread drew it: the elaborator's queue takes a problem up after the step that posed it returned, and the flow that step's judgment leads out of by that number is the one the problem's judgment ends (`curios_tracing::FLOW_OUT`, `curios_tracing::FLOW_IN`). The elaborator numbers the judgments it holds in force from the same count.
 //!
 //! **A term is written once a hearing.** A declaration's judgments ask about the same terms over and over, a type at every comparison under it, so each term is written the first time it is asked about and read back after, by the term it holds.
 
@@ -34,7 +34,7 @@ pub struct Hearing {
     written: RefCell<HashMap<Term, Rc<str>>>,
     /// Shared with whoever asked, who reads it once the run is over: a run may judge on more than one thread, and every hearing made for one ask marks the one flag.
     heard: Arc<AtomicBool>,
-    /// The count every hearing made for one ask numbers its judgments from ([`Hearing::number`]).
+    /// The count every hearing made for one ask numbers from ([`Hearing::number`]).
     numbered: Arc<AtomicU64>,
 }
 
@@ -66,7 +66,10 @@ impl Hearing {
     /// The rule deciding whether the level constraints a declaration closes on have a model, which closes its levels into its scheme.
     pub const LEVELS: &str = "levels";
 
-    /// A hearing of `asked`, writing its terms through `notation`, marking `heard` once a checker opens it, and numbering its judgments from `numbered`.
+    /// The elaborator taking up again work that waited — a check, a bound, a comparison parked until a metavariable it waited on was solved — asking what the work asks: it holds where the work completes, is blocked where the work parks again, and refuses where the work does.
+    pub const RETRY: &str = "retry";
+
+    /// A hearing of `asked`, writing its terms through `notation`, marking `heard` once a checker opens it, and numbering what it numbers from `numbered`.
     pub fn new(
         asked: Global,
         notation: Rc<dyn Notation>,
@@ -102,7 +105,7 @@ impl Hearing {
         self.open.get()
     }
 
-    /// The number the judgment written next is given: one in the run, whichever hearing of the ask gives it.
+    /// The number drawn next, a flow's or a judgment's the elaborator holds in force: one in the run, whichever hearing of the ask gives it.
     pub fn number(&self) -> u64 {
         self.numbered.fetch_add(1, Ordering::Relaxed)
     }

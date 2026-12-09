@@ -159,7 +159,7 @@ fn two_calls_of_a_definition_that_forgets_its_argument(context: &mut Context) ->
         binders: Binders::default(),
         pairs: Pairs::default(),
         relation: Relation::Equal,
-        posed_by: None,
+        flow: None,
     }
 }
 

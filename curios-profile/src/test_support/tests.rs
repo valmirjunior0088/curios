@@ -1,4 +1,4 @@
-//! What a test reads of a recording: the slices and instants a stream holds, each on its thread's stack, decoded from packets as Perfetto's writer writes them, the two things only a stream can say — what a stream cut short still holds, and what a killed run was inside — each thread's sequence and track kept apart, a stream that is not the recorder's refused, a filed stream read back from its path, and a capture laying a timeline out as the decoder lays out its stream.
+//! What a test reads of a recording: the slices and instants a stream holds, each on its thread's stack, decoded from packets as Perfetto's writer writes them, the two things only a stream can say — what a stream cut short still holds, and what a killed run was inside — each thread's sequence and track kept apart, a stream that is not the recorder's refused, a filed stream read back from its path, a flow read as `trace_processor` reads one, and a capture laying a timeline out as the decoder lays out its stream.
 
 use {
     super::*,
@@ -12,7 +12,7 @@ use {
         trace,
     },
     curios_common::test_support::*,
-    curios_tracing::tracing,
+    curios_tracing::{FLOW_IN, FLOW_OUT, tracing},
 };
 
 /// The track a synthetic stream's first thread records on, and a second thread's; each thread's two counters take the ids after its track.
@@ -184,10 +184,25 @@ impl Stream {
                 category_iids: vec![category],
                 debug_annotations,
                 extra_counter_values,
+                ..TrackEvent::default()
             })),
             ..TracePacket::default()
         };
         self.packets.push(packet);
+        self
+    }
+
+    /// The event written last, opening the flows `opening` and ending `ending`, by their ids.
+    fn flowing(mut self, opening: &[u64], ending: &[u64]) -> Self {
+        let Some(TracePacket {
+            data: Some(trace_packet::Data::TrackEvent(event)),
+            ..
+        }) = self.packets.last_mut()
+        else {
+            panic!("an event written last");
+        };
+        event.flow_ids = opening.to_vec();
+        event.terminating_flow_ids = ending.to_vec();
         self
     }
 
@@ -554,6 +569,25 @@ fn a_name_used_before_it_was_defined_is_refused() {
     assert!(refusal.to_string().contains("event name 99"), "{refusal}");
 }
 
+// A flow leads out of the slice whose end opens its id into the later slice whose beginning ends it, once, as `trace_processor` reads it: an id never ended, one ended with none open, and a second end of one id are no flow.
+#[test]
+fn a_flow_leads_from_the_slice_opening_its_id_to_the_first_ending_it() {
+    let timeline = Stream::new()
+        .slice(0, 10, "poser")
+        .flowing(&[7, 8], &[])
+        .begin(20, "posed")
+        .flowing(&[], &[7, 9])
+        .end(30, "posed")
+        .begin(40, "again")
+        .flowing(&[], &[7])
+        .end(50, "again")
+        .decoded();
+
+    assert_eq!(timeline.flows, [Flow { from: 0, to: 1 }]);
+    assert_eq!(timeline.led_from(1).collect::<Vec<_>>(), [0]);
+    assert_eq!(timeline.led_to(0).collect::<Vec<_>>(), [1]);
+}
+
 // A filed stream is read back from the path it was filed at: the one file is the whole of it.
 #[test]
 fn a_filed_stream_decodes_from_its_path() {
@@ -567,7 +601,7 @@ fn a_filed_stream_decodes_from_its_path() {
     assert_eq!(names(&timeline), ["only"]);
 }
 
-// A capture lays a recording out as the decoder lays out the stream the same recording writes: the same slices, each begun inside the same one and carrying the same fields at each boundary, and the same instants, so a test reads either alike.
+// A capture lays a recording out as the decoder lays out the stream the same recording writes: the same slices, each begun inside the same one and carrying the same fields at each boundary, the same instants and the same flows, so a test reads either alike.
 #[test]
 fn a_capture_lays_a_recording_out_as_its_stream_decodes() {
     let buffer = Buffer::default();
@@ -578,10 +612,19 @@ fn a_capture_lays_a_recording_out_as_its_stream_decodes() {
         || {
             let _outer = tracing::trace_span!("outer", group = "one").entered();
             for round in 0..2_u64 {
-                let inner =
-                    tracing::trace_span!("inner", round, outcome = tracing::field::Empty).entered();
+                let inner = tracing::trace_span!(
+                    "inner",
+                    round,
+                    outcome = tracing::field::Empty,
+                    { FLOW_OUT } = tracing::field::Empty,
+                    { FLOW_IN } = (round == 1).then_some(5_u64)
+                )
+                .entered();
                 curios_tracing::sample!("inner::round", round);
                 inner.record("outcome", "kept");
+                if round == 0 {
+                    inner.record(FLOW_OUT, 5_u64);
+                }
             }
         },
     );
@@ -605,10 +648,11 @@ fn a_capture_lays_a_recording_out_as_its_stream_decodes() {
             .iter()
             .map(|instant| (instant.name.clone(), instant.parent, instant.fields.clone()))
             .collect::<Vec<_>>();
-        (slices, instants)
+        (slices, instants, timeline.flows.clone())
     };
     let captured = laid(&capture.timeline());
     assert_eq!(captured.0.len(), 3, "{captured:#?}");
     assert_eq!(captured.1.len(), 2, "{captured:#?}");
+    assert_eq!(captured.2, [Flow { from: 1, to: 2 }]);
     assert_eq!(captured, laid(&buffer.decoded()));
 }

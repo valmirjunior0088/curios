@@ -1,8 +1,10 @@
-//! What a test reads a recording by, flat, as a [`Timeline`]: every slice and instant it holds as its thread recorded it — the slice it was begun inside, and at each of its boundaries the fields written there, the allocator's counts and each tally's reading — decoded from the bytes Perfetto's writer wrote ([`decoded`], [`decoded_at`]), or kept as they are recorded, in the same process ([`Capture`]). Nothing here aggregates or builds a tree: a test counts what it asks of the records itself, as a query of `trace_processor` asks the file.
+//! What a test reads a recording by, flat, as a [`Timeline`]: every slice and instant it holds as its thread recorded it — the slice it was begun inside, and at each of its boundaries the fields written there, the allocator's counts and each tally's reading — and each flow between two slices, decoded from the bytes Perfetto's writer wrote ([`decoded`], [`decoded_at`]), or kept as they are recorded, in the same process ([`Capture`]). Nothing here aggregates or builds a tree: a test counts what it asks of the records itself, as a query of `trace_processor` asks the file.
 //!
 //! **A packet is read with what its sequence stated before it.** Each packet sequence keeps its own state: the names and strings interned on it, its defaults — the track its slices are on and the counter tracks its readings are of — and its incremental clock, each timestamp on it a step from the one before. A counter written as steps is added to where its sequence last left it. A packet that clears its sequence's state starts all of it over.
 //!
 //! **A stream cut short reads up to its last whole packet.** A killed run's file, and one whose writer stopped at a failed write, end on a whole packet or inside one, and the packet cut short is dropped; a slice begun and never ended is one the timeline ended inside, which is what a killed run was inside.
+//!
+//! **A flow is read as `trace_processor` reads one.** An id a slice's boundary opens is a flow out of that slice, and the boundary that ends it, of a slice recorded after, is where it leads: an id ended with none open, or never ended, is no flow, an id ended twice leads only to the first, and one opened again while open leads to the slice opening it and on out of it, a chain. A flow an instant opens or ends is none.
 //!
 //! **A packet that names what was never defined is refused.** An interned id, a track, a counter or a clock a packet uses before a packet of the stream defined it is a stream that is not this recorder's, or not whole from its first packet, and reading it as one would invent names; `trace_processor` rests on the same order.
 
@@ -34,6 +36,8 @@ pub struct Timeline {
     pub slices: Vec<Slice>,
     /// Every instant, in the order it was recorded.
     pub instants: Vec<InstantEvent>,
+    /// Every flow, in the order its end was recorded.
+    pub flows: Vec<Flow>,
 }
 
 impl Timeline {
@@ -53,6 +57,22 @@ impl Timeline {
             .iter()
             .enumerate()
             .filter(move |(_, slice)| slice.parent == Some(parent))
+    }
+
+    /// The slices a flow leads to the slice at `slice` out of, by their places among [`Timeline::slices`], in the order those flows ended.
+    pub fn led_from(&self, slice: usize) -> impl Iterator<Item = usize> + '_ {
+        self.flows
+            .iter()
+            .filter(move |flow| flow.to == slice)
+            .map(|flow| flow.from)
+    }
+
+    /// The slices a flow out of the slice at `slice` leads to, by their places among [`Timeline::slices`], in the order those flows ended.
+    pub fn led_to(&self, slice: usize) -> impl Iterator<Item = usize> + '_ {
+        self.flows
+            .iter()
+            .filter(move |flow| flow.from == slice)
+            .map(|flow| flow.to)
     }
 
     /// The magnitudes the sample site `name` observed (`curios_tracing::sample!`), in the order they were recorded.
@@ -111,6 +131,13 @@ impl Slice {
     }
 }
 
+/// One flow: a link out of one slice's end into another's beginning, each slice by its place among [`Timeline::slices`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Flow {
+    pub from: usize,
+    pub to: usize,
+}
+
 /// What one boundary of a slice carried: when it was, the fields written there, the allocator's counts where it counted, and each tally its program handed the recorder, by name.
 #[derive(Debug, Clone)]
 pub struct Boundary {
@@ -161,17 +188,32 @@ fn field<'a>(fields: &'a [(String, String)], name: &str) -> Option<&'a str> {
         .map(|(_, value)| value.as_str())
 }
 
-/// The records of each thread laid out as a timeline: the slices open on it, innermost last.
+/// The records of each thread laid out as a timeline: the slices open on it, innermost last, and each flow opened and not yet ended, by its id, with the slice it leads out of.
 #[derive(Default)]
 struct Laid {
     timeline: Timeline,
     stacks: HashMap<u64, Vec<usize>>,
+    opened: HashMap<u64, usize>,
+}
+
+/// The flows one boundary opens and those it ends, by their ids.
+struct Flows<'a> {
+    opening: &'a [u64],
+    ending: &'a [u64],
 }
 
 impl Laid {
-    fn begin(&mut self, thread: u64, target: String, name: String, began: Boundary) {
+    fn begin(
+        &mut self,
+        thread: u64,
+        target: String,
+        name: String,
+        began: Boundary,
+        flows: Flows<'_>,
+    ) {
+        let slice = self.timeline.slices.len();
         let stack = self.stacks.entry(thread).or_default();
-        stack.push(self.timeline.slices.len());
+        stack.push(slice);
         self.timeline.slices.push(Slice {
             thread,
             target,
@@ -180,12 +222,28 @@ impl Laid {
             began,
             ended: None,
         });
+        self.flowed(slice, flows);
     }
 
-    /// The innermost slice open on `thread`, ended; an end with nothing begun on its thread ends a slice whose beginning the timeline does not hold, and is read as nothing.
-    fn end(&mut self, thread: u64, ended: Boundary) {
+    /// The innermost slice open on `thread`, ended; an end with nothing begun on its thread ends a slice whose beginning the timeline does not hold, and is read as nothing, its flows with it.
+    fn end(&mut self, thread: u64, ended: Boundary, flows: Flows<'_>) {
         if let Some(slice) = self.stacks.entry(thread).or_default().pop() {
             self.timeline.slices[slice].ended = Some(ended);
+            self.flowed(slice, flows);
+        }
+    }
+
+    /// A boundary of the slice at `slice` ending and opening `flows`: each it ends that is open leads here, and each it opens leads out of here, on from wherever it was open.
+    fn flowed(&mut self, slice: usize, flows: Flows<'_>) {
+        for id in flows.ending {
+            if let Some(from) = self.opened.remove(id) {
+                self.timeline.flows.push(Flow { from, to: slice });
+            }
+        }
+        for &id in flows.opening {
+            if let Some(from) = self.opened.insert(id, slice) {
+                self.timeline.flows.push(Flow { from, to: slice });
+            }
         }
     }
 
@@ -267,9 +325,22 @@ impl Sink for Capture {
                 .collect(),
         };
         let (target, name) = (record.target.to_string(), record.name.to_string());
+        // A beginning ends the flows a record holds and an end opens them, as Perfetto's writer writes them.
         match record.mark {
-            Mark::Begin => captured.laid.begin(thread, target, name, boundary),
-            Mark::End => captured.laid.end(thread, boundary),
+            Mark::Begin => {
+                let flows = Flows {
+                    opening: &[],
+                    ending: record.flows,
+                };
+                captured.laid.begin(thread, target, name, boundary, flows);
+            }
+            Mark::End => {
+                let flows = Flows {
+                    opening: record.flows,
+                    ending: &[],
+                };
+                captured.laid.end(thread, boundary, flows);
+            }
             Mark::Instant => {
                 captured
                     .laid
@@ -556,10 +627,14 @@ impl Decoder {
             None => String::new(),
         };
         let boundary = self.boundary(sequence, &event, at)?;
+        let flows = Flows {
+            opening: &event.flow_ids,
+            ending: &event.terminating_flow_ids,
+        };
 
         match event.r#type() {
-            track_event::Type::SliceBegin => self.laid.begin(track, target, name, boundary),
-            track_event::Type::SliceEnd => self.laid.end(track, boundary),
+            track_event::Type::SliceBegin => self.laid.begin(track, target, name, boundary, flows),
+            track_event::Type::SliceEnd => self.laid.end(track, boundary, flows),
             track_event::Type::Instant => {
                 self.laid.instant(track, target, name, at, boundary.fields);
             }

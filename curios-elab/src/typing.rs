@@ -616,7 +616,8 @@ impl Context<'_> {
         if let Some((_, _, choice)) = lambda {
             taken.insert(choice.placeholder);
             if let Some(parked) = self.take_checking(choice.placeholder) {
-                let checked = self.resuming(parked.waited, |context| {
+                let question = self.retried(&parked.work);
+                let checked = self.retrying(question, parked.flow, |context| {
                     context.standing_on(&choice.frames, |context| {
                         check_as(context, &choice.written, choice.expected.clone())
                     })
@@ -732,7 +733,8 @@ impl Context<'_> {
         let Some(parked) = self.take_checking(choice.placeholder) else {
             return Ok(());
         };
-        self.resuming(parked.waited, |context| {
+        let question = self.retried(&parked.work);
+        self.retrying(question, parked.flow, |context| {
             // The check that waited, judged as the term's completion settles it, as a retry judges one through `elaborate`.
             let typing = context.open_typing(&choice.written, Some(&choice.expected.type_));
             let settled = settled(context, func, choice);
@@ -760,7 +762,8 @@ impl Context<'_> {
         let Some(parked) = self.take_checking(choice.placeholder) else {
             return Ok(());
         };
-        self.resuming(parked.waited, |context| {
+        let question = self.retried(&parked.work);
+        self.retrying(question, parked.flow, |context| {
             let sort = context
                 .metavar_entry(id)
                 .map(|entry| entry.result().clone())
@@ -1321,11 +1324,15 @@ fn retry_one(context: &mut Context, parked: ParkedProblem) -> Result<(), Error> 
         origin,
         frames,
         watching,
-        waited,
+        flow,
+        ..
     } = parked;
 
+    let question = context.retried(&work);
     context.retried_under(&watching, |context| {
-        context.resuming(waited, |context| retry_work(context, work, origin, frames))
+        context.retrying(question, flow, |context| {
+            retry_work(context, work, origin, frames)
+        })
     })
 }
 

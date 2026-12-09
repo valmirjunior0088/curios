@@ -198,8 +198,10 @@ pub struct ParkedProblem {
     pub frames: HeldFrames,
     /// The unsolved metavariables whose solutions could unblock this — solving any of them is the wake signal.
     pub watching: BTreeSet<MetavarId>,
-    /// The number of the judgment that waited for it, where a hearing wrote one: what runs it again puts back in force, so its first judgment is read beneath the one that waited ([`Context::resuming`](super::Context::resuming)).
+    /// The number of the judgment it waits in, where a hearing wrote one: the one in force as it parked, which concludes `blocked` while it waits ([`Solutions::waits_inside`]).
     pub waited: Option<u64>,
+    /// The flow its retry ends, where a hearing drew one: out of the judgment it waits in, or, for a comparison, out of the attempt that waited on its problem ([`Context::retrying`](super::Context::retrying)).
+    pub flow: Option<u64>,
 }
 
 /// The parked problems, each under the serial it was parked at and read in that order, beside the problems each metavariable wakes and the checks each placeholder stands for: a wake reads the problems its solutions name and leaves the rest where they stand.
@@ -986,7 +988,7 @@ impl Solutions {
         }
     }
 
-    /// Park work with the frames it holds, recomputing the watch set from the work's currently unsolved metavariables, and keeping the judgment that `waited` for it.
+    /// Park work with the frames it holds, recomputing the watch set from the work's currently unsolved metavariables, and keeping the judgment it `waited` in and the `flow` its retry ends.
     ///
     /// **A refused bound watches its scope as well.** The search that refused it read the scope its hole was born in, so a metavariable solved there may let the next search prove it. Those are watched and not held together: a discharge fills its own hole alone, so no solution comes through it, and held together they would be awaited by whatever awaits any of them.
     pub fn park(
@@ -995,6 +997,7 @@ impl Solutions {
         origin: Lowered,
         frames: HeldFrames,
         waited: Option<u64>,
+        flow: Option<u64>,
     ) {
         let mut watching = match &work {
             // Its type as well as its sides: a goal postponed because the type it is compared at is unsolved wakes when that type is.
@@ -1027,6 +1030,7 @@ impl Solutions {
             frames,
             watching,
             waited,
+            flow,
         });
     }
 
