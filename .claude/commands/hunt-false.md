@@ -37,7 +37,7 @@ Whatever is wrong in the tree and not yet written down, wherever a hunt meets it
 - a check waived, an `#[allow]` or an `#[expect]`, whose reason has lapsed;
 - and what falls short of what the tree states it does.
 
-Shown against its rule, it is a finding; seen and not shown, it is an entry marked uncertain, saying what would settle it, and one met on the way to `False` names the `False` it might reach, a charter. It is filed where `.claude/rules/findings.md` says a finding goes, a charter in the queue, `documentation/roadmap/soundness/000-charters.md`.
+Shown against its rule, it is a finding; seen and not shown, it is an entry marked uncertain, saying what would settle it, or, met on the way to `False`, a charter, which names the `False` it might reach and carries no mark. It is filed where `.claude/rules/findings.md` says a finding goes, a charter in the queue, `documentation/roadmap/soundness/000-charters.md`.
 
 ### Read first
 
