@@ -2,11 +2,11 @@
 
 **Adopted.** Why a checker accepted or refused a term is answered today by a scratch tree, probes patched into the checkers and a rebuild for each question, gated by environment variables the recorder's own decision refuses, filtered by substrings that miss, each term written through a bounded `Debug` and read back by a script: finding the one pair at fault in a refusal of `/std/Str/At/prev`, since fixed, `x + 1 <= x' + (n - x')` against `0 < n - x'`, takes probes in six files. Recorded as the tree of judgments the checker made, the same answer is one run of the compiler, read by a person, a test or a diff.
 
-**Its next step is a delivery, stage 3.**
+**Its next step is a delivery, stage 4.**
 
 ## What is wrong today
 
-- **A note holds one decision, apart from the comparison it was made in** ([`curios-profile`'s *Four questions, three tools*](../../../curios-profile/README.md#four-questions-three-tools)). Under `--judgments`, both checkers' comparisons and typing, the elaborator's queue, its solutions, its bound prover, its level constraints and the holes a declaration closes on, conversion's chain and the classing write their nodes; the elaborator's notes on solving (`curios-elab/src/convert.rs`, `curios-elab/src/context/metavariables.rs`, `curios-elab/src/context/solutions.rs`, `curios-elab/src/universes/solver.rs`) name a metavariable by its number and never the candidate it was offered, a free name by its `Debug` form, and a term, where they write one, as one string; none says which comparison it was taken in.
+- **Two trees that part are read apart by hand.** Under `--judgments`, both checkers' comparisons and typing, the elaborator's queue, its solutions, its bound prover, its level constraints and the holes a declaration closes on, conversion's chain and the classing write their nodes, and `curios profile` states each refusal's spine (`curios-profile/src/fold.rs`). Nothing names the question two trees part at: where the two checkers answer one question apart, or one declaration's trees from two builds differ, a reader lays the two side by side.
 
 ## How peers answer it
 
@@ -40,13 +40,12 @@ One invocation of this tree's compiler, scoped to a declaration, records the jud
 - **A question spells what its rule is handed, as handed**, in Curios/Core at its rung — `core-elab` for an elaborated term, `core` for a lowered one, as `wonder --stage` prints them — and what the rule produces is a field recorded as it returns. Each checker's typing writes `e : T` where it checks and `e` with its `type` where it infers; the bound prover's question is the bound, and its written proof's check is the elaborator's typing beneath it.
 - **The nodes are permanent.** They answer a fourth question beside the recorder's three: why a checker concluded what it did. A span added to investigate one cost is still removed once that question is answered.
 - **The flag is `--judgments <DECLARATION> <STREAM>`**, global as `--profile` is and refused beside it, naming a declaration by its absolute path and the stream its judgments are filed in, which records nothing else: a judgment writes its question, which a cost measured around it would count, and a run's every span would bury the tree; the units that declare it are compiled again whatever the cabinet holds. A place is not taken until a reader needs one.
-- **A node is a rule's outcome**: a comparison and the rule that decided it, a step of the shared chain that decides, a class joined, a bound's facts, certificate, written proof and check, a metavariable solved or refused, a hole a declaration closes on unsolved, a level constraint. A reduction step is no node, and no reader selects nodes by name. The elaborator's notes become nodes, and `note!` leaves `curios-tracing`.
+- **A node is a rule's outcome**: a comparison and the rule that decided it, a step of the shared chain that decides, a class joined, a bound's facts, certificate, written proof and check, a metavariable solved or refused, a hole a declaration closes on unsolved, a level constraint. A reduction step is no node, and no reader selects nodes by name.
 - **The tree is the trace.** Perfetto's UI holds it whole and `trace_processor` answers what is asked of it; `curios profile`'s summary states each refusal's spine, its outermost question first, and compares the questions of a second stream; a test reads the tree through `curios-profile`'s fold.
 - **The stream holds every node of the declaration asked.** A term is written once a hearing, by the term it holds, and interned by the recorder.
 
 ## Stages
 
-3. **Each driver's own rules.** The elaborator's notes become nodes, and `note!` leaves `curios-tracing`. Check: no `note!` site remains, and what each said is read on the node of the rule whose outcome it was.
 4. **The two checkers joined, and two builds diffed.** `curios profile` joins the questions both checkers asked by their text, and compares a second stream's trees of one declaration up to the first node at which they part. Check: a fixture whose question the two checkers answer apart names that question, and two trees of one declaration from builds apart by one rule name the first node it moved.
 
 ## Verification and retirement
