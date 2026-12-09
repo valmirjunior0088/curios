@@ -3,6 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
+    curios_analysis::Erased,
     curios_common::fill,
     curios_core::{Atom, Quality},
 };
@@ -524,7 +525,7 @@ fn a_sort_no_declaration_binds_is_refused_at_every_route_before_any_judgment() {
     }
 }
 
-/// A group inside a term binds no sort of its own, and is read at each assignment with the declaration that holds it: at `Prop` its member is a proof's recursion, which owes the descent it does not make. `curios`'s `tests::rules::totality_partiality` puts the same declaration to both checkers under this name. Rename both or neither.
+/// A group inside a term binds no sort of its own, and is read at each assignment with the declaration that holds it: at `Prop` its member is a proof's recursion, which owes the descent it does not make, and proof totality refuses `/spin` for a position that assignment alone records as a proof. `curios`'s `tests::rules::totality_partiality` puts the same declaration to both checkers under this name. Rename both or neither.
 ///
 /// Mutation-check: cut `at_every_sort` to its last assignment, the one stating `Type`, and `/spin` is refused at no assignment; proof totality still refuses the closing term, which reaches a definition enclosing a group that does not descend.
 #[test]
@@ -532,9 +533,12 @@ fn a_group_inside_a_term_is_judged_at_every_assignment_of_its_declarations_sorts
     let verdicts = refusals(A_GROUP_INSIDE_A_TERM);
 
     assert!(
-        refused_at(&verdicts, "spin", Quality::Prop, |error| matches!(
+        refuses(&verdicts, Some("spin"), |error| matches!(
             error,
-            Error::NotDescending { .. }
+            Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
         )),
         "{verdicts:?}"
     );

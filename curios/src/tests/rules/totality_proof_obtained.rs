@@ -135,7 +135,13 @@ fn a_proof_at_an_arm_binder_head_is_rejected() {
         )
     })
     .by_certifier_in("/leak", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 
@@ -174,7 +180,13 @@ fn a_proof_at_a_sequence_arm_binder_head_is_rejected() {
         )
     })
     .by_certifier_in("/apply_it", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 
@@ -314,7 +326,13 @@ fn a_proof_looping_through_a_projected_inner_group_is_rejected() {
         )
     })
     .by_certifier_in("/f", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 
@@ -801,7 +819,7 @@ fn a_match_stuck_on_a_folded_loop_at_an_instance_no_case_builds_is_refused_by_na
     });
 }
 
-/// A proof filed `Unfounded` is read for what it obtains by neither checker, its body unfolding to nothing: `outer` encloses a loop, which a reading of its body would unfold until the declaration's budget is spent. The elaborator refuses it within a small part of its budget, alone and as a member of a group, and the certifier refuses it too, its typing refusing the loop before any reading.
+/// A proof filed `Unfounded` is read for what it obtains by neither checker, its body unfolding to nothing: `outer` encloses a loop, which a reading of its body would unfold until the declaration's budget is spent. Each checker refuses it within a small part of its budget, alone and as a member of a group, its obligation refusing the loop.
 #[test]
 fn a_proof_filed_unfounded_is_refused_without_reading_what_it_obtains() {
     let alone = "use /std/{Nat}
@@ -833,9 +851,15 @@ and inner(n: Nat) -> True => outer(n);
             checked.consumption.units()
         );
 
+        let (verdicts, heaviest) =
+            recheck_with_prelude_measured(&checked.program, DEFAULT_BUDGET, |certifier| {
+                certifier.heaviest_declaration()
+            });
+        assert!(!verdicts.is_empty(), "the certifier refuses `outer`");
         assert!(
-            !recheck_with_prelude(&checked.program, DEFAULT_BUDGET).is_empty(),
-            "the certifier refuses `outer`"
+            heaviest.units() < DEFAULT_BUDGET / 100,
+            "the certifier spends {} units",
+            heaviest.units()
         );
     }
 }

@@ -1,6 +1,6 @@
 //! A projection in size-change, put to the certifier alone as Curios/Core no elaborator writes: a field applied is read no further, each claim beside the programs `curios`'s `tests::rules::totality_projection` puts to both checkers.
 
-use {super::test_support::*, crate::*, curios_common::fill};
+use {super::test_support::*, crate::*, curios_analysis::Erased, curios_common::fill};
 
 /// The payload of the 2026-10-08 ticket held in a structure's field: `/Fn`, declared at `Prop` level zero, holds a function over every proposition, `/Bad` holds an `/Fn`, and `bad` recurs on what the field returns of the scrutinee at `/Bad`, which at the identity is the scrutinee; closed with that recursion.
 const A_FIELD_OVER_EVERY_PROPOSITION: &str = r#"
@@ -39,7 +39,10 @@ fn a_field_applied_at_its_holders_family_is_not_below_the_holder() {
     assert!(
         refuses(&verdicts, None, |error| matches!(
             error,
-            Error::NotDescending { .. }
+            Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
         )),
         "a recursion on what a field applied returns was graded below the record holding it: {verdicts:?}",
     );

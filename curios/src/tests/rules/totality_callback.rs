@@ -1,6 +1,6 @@
 //! The size-change obligation through a callback: a call in a lambda handed to a definition is graded where the definition applies the parameter the lambda stands for, as the summary `curios_analysis::group_applications` files states, and a parameter the definition uses any other way publishes nothing.
 
-use super::test_support::*;
+use {super::test_support::*, curios_analysis::Erased};
 
 // A summary holds every application of its parameter however the body reaches it, or holds nothing: `h` applies `f` below `n` and nowhere else, so `spin`'s recursion through the lambda it hands `h` descends, and each refusal has `h`'s `0` arm apply `f` once more, at `n + 1`, by one route the walk summarizing `h` must follow or count as a use it does not see — directly, through a `let` alias, a closure a `let` binds, a local function, a local recursive definition, a guard, a tuple's projection, a constructor's payload, and a witness's method. Read as unseen, any one of them leaves the summary holding `f(j)` alone, below `n`, and `spin(1)`, which is `h(1, …)`, which is `h(0, …)` applying the lambda at `1`, is `spin(1)` again.
 #[test]
@@ -51,7 +51,13 @@ fn a_callback_applied_by_any_route_at_a_value_not_below_is_not_graded_below() {
                 matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
             })
             .by_certifier_in("/spin", |error| {
-                matches!(error, curios_cert::Error::NotDescending { .. })
+                matches!(
+                    error,
+                    curios_cert::Error::NotTotal {
+                        erased: Erased::Proof,
+                        ..
+                    }
+                )
             });
     }
 }
@@ -119,7 +125,13 @@ fn a_callback_eta_expanded_into_another_definitions_callback_is_graded_through_b
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     })
     .by_certifier_in("/spin", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 
@@ -150,7 +162,13 @@ fn an_implicit_callback_handed_to_another_definition_is_graded_as_unrelated() {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     })
     .by_certifier_in("/spin", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 
@@ -179,7 +197,13 @@ fn a_callback_handed_to_a_member_at_another_place_is_graded_as_unrelated() {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     })
     .by_certifier_in("/spin", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 
@@ -213,7 +237,13 @@ fn a_callback_a_member_answers_is_graded_as_unrelated() {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     })
     .by_certifier_in("/spin", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 
@@ -242,7 +272,13 @@ fn a_closure_handed_in_its_callbacks_own_place_is_counted_where_it_is_written() 
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     })
     .by_certifier_in("/spin", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 

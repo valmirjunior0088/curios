@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::test_support::*,
+    curios_analysis::{Erased, test_support::*},
     curios_common::fill,
     curios_core::{Item, Quality, UniverseContext},
     curios_surface::Spelling,
@@ -371,7 +371,7 @@ struct /W(A: Sort): pub Prop {
     );
 }
 
-/// A value at a sort left to a caller is a proof at the use that states `Prop`, so a recursion answering one owes a proof's descent: `rec spin(A: Sort, n: Nat) -> A = spin(A, n)` is a proof's recursion at `Prop`, where it does not descend, and is refused at that assignment alone.
+/// A value at a sort left to a caller is a proof at the use that states `Prop`, so a recursion answering one owes a proof's descent: `rec spin(A: Sort, n: Nat) -> A = spin(A, n)` is a proof's recursion at `Prop`, where it does not descend, and is refused as the proof it is at that assignment alone.
 #[test]
 fn a_recursion_into_a_sort_left_to_its_caller_descends_as_a_proof_must() {
     let verdicts = text_refusals(
@@ -383,9 +383,12 @@ let /spin: (A: Sort, n: #NatType) -> A =
     );
 
     assert!(
-        verdicts.iter().any(|verdict| matches!(
-            at_sorts(verdict),
-            Some((sorts, Error::NotDescending { .. })) if sorts == [Quality::Prop]
+        refuses(&verdicts, Some("spin"), |error| matches!(
+            error,
+            Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
         )),
         "{verdicts:?}",
     );

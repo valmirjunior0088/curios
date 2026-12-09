@@ -87,7 +87,7 @@ fn core_text_is_put_to_the_certifier_alone() {
 
         assert_eq!(output.status.code(), Some(0), "{output:?}");
         assert!(
-            said.contains("└─ [refused] by certifier `NotDescending`"),
+            said.contains("└─ [refused] by certifier `NotTotal`"),
             "{said}"
         );
         assert!(!said.contains("elaborator"), "{said}");

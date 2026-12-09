@@ -1,6 +1,6 @@
 //! Index targets the walk checks rather than believes, and the scheme a registry may declare apart from its type former.
 
-use {super::test_support::*, crate::*, curios_common::fill};
+use {super::test_support::*, crate::*, curios_common::fill, curios_core::ReduceError};
 
 /// `Indexed(i : Nat) : Type`, whose one case, not defined, targets `${target}`.
 const INDEXED: &str = r#"
@@ -59,13 +59,13 @@ fn a_registry_index_target_of_a_real_term_is_accepted() {
 ///
 /// Definitional proof irrelevance accepts without inspecting either term, and what makes that correct is that every inhabitant of a proposition is total, which is proof totality's job (see `documentation/design/soundness/totality-of-the-erased-program.md`). The premise that argument needs is that **proof totality inspects every `Prop`-typed term in the accepted module** — and for the certifier's own proof totality, seeded from its own typing rather than from the elaborator's hook, that reduces to whether the walk types every such term.
 ///
-/// A constructor's index target is where that needs a clause. `Totals::classify` reads the items the walk judges and nothing else, and the module below has none; `free_locals_of` is the only other pass that reads a registry entry, and it collects free locals rather than partiality; and the sizing check walks a constructor telescope's domains and stops at the terminal. So only typing the target puts `check_group`'s local gate — which refuses a proof-typed member whose group does not descend — in front of it.
+/// A constructor's index target is where that needs a clause. `Totals::classify` reads the items the walk judges and nothing else, and the module below has none; `free_locals_of` is the only other pass that reads a registry entry, and it collects free locals rather than partiality; and the sizing check walks a constructor telescope's domains and stops at the terminal. So only typing the target puts it in front of proof totality, whose obligation reads the positions an item's check recorded, a proof enclosing a group that does not descend among them.
 ///
 /// The module below states its constructor's index at `rec p : Held = p`, a closed non-descending inhabitant of a proposition; irrelevance would identify that target with any other proof of `Held`, which is the identification proof totality exists to prevent. Reachable from no surface program — the elaborator builds registry and bindings from one declaration and types the targets through the constructor wrappers it lowers — which is why it is built here.
 ///
-/// Clause 8 of `check_induct_decl`, in `check_constructed`, is what refuses it: every index target must inhabit the index telescope at the family's parameters, which *checks* the target instead of scanning past it — partiality is not syntactic, so establishing it takes typing the registry rather than reading it — and typing `rec p : Held = p` against `Held` is what puts `check_group`'s gate in front of it.
+/// Clause 8 of `check_induct_decl`, in `check_constructed`, is what refuses it: every index target must inhabit the index telescope at the family's parameters, which *checks* the target instead of scanning past it — partiality is not syntactic, so establishing it takes typing the registry rather than reading it — and typing `rec p : Held = p` against `Held` forces the closed group, which spins until the judgment's budget runs out, so the item is refused by its own judgment before the obligation reads the position it recorded, where a target stuck on a variable is refused by the obligation.
 ///
-/// The control is [`a_real_proof_in_a_registry_index_target_is_accepted`], the same declaration aimed at a genuine `qed()`: what establishes the target must refuse a diverging proof without refusing an ordinary one. The assertion pins the refusing item as well as the error, because this module declares two families and a `NotDescending` reaching the verdict list from either would otherwise read as a pass.
+/// The control is [`a_real_proof_in_a_registry_index_target_is_accepted`], the same declaration aimed at a genuine `qed()`: what establishes the target must refuse a diverging proof without refusing an ordinary one. The assertion pins the refusing item as well as the error, because this module declares two families and an exhaustion reaching the verdict list from either would otherwise read as a pass.
 #[test]
 fn a_partial_proof_in_a_registry_index_target_is_refused() {
     let target = "#{node = Rec}\n    (let p: #{node = InductType} /Held() = p;\n    p)";
@@ -74,7 +74,7 @@ fn a_partial_proof_in_a_registry_index_target_is_refused() {
     assert!(
         refuses(&verdicts, Some("Indexed"), |error| matches!(
             error,
-            Error::NotDescending { .. }
+            Error::Reduce(ReduceError::Exhausted { .. })
         )),
         "a non-descending proof standing as a constructor's index target is not refused as one: {verdicts:?}",
     );

@@ -89,10 +89,7 @@ fn a_program_both_checkers_refuse_names_each_refusal() {
             && said.contains("└─ [refused] by elaborator `PartialInErasedPosition`"),
         "{said}"
     );
-    assert!(
-        said.contains("certifier `NotDescending` in `/spin`"),
-        "{said}"
-    );
+    assert!(said.contains("certifier `NotTotal` in `/spin`"), "{said}");
 }
 
 /// A program the elaborator refuses while it builds the module reaches no certifier, and says so.
@@ -120,7 +117,7 @@ fn core_text_is_put_to_the_certifier_alone() {
     assert_eq!(put.said(Checker::Certifier), "refused");
     assert!(
         put.to_string()
-            .contains("└─ [refused] by certifier `NotDescending` at the closing term"),
+            .contains("└─ [refused] by certifier `NotTotal` at the closing term"),
         "{put}"
     );
 }

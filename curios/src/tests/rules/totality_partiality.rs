@@ -2,7 +2,6 @@
 
 use {
     super::test_support::*, crate::test_support::*, curios_analysis::Erased, curios_common::fill,
-    curios_core::Quality,
 };
 
 // The route no analysis of *value*-level partiality can see. The exploit has no value-level `rec`, no `exit`, and no negative occurrence in any declaration: a lambda, a constructor application, and one application. The knot is tied entirely by `rec Bad : Type`, which `check_positivity` never looks at, because a `rec` is neither an `induct` nor a `struct`. The control's alias is `Sink({})`, which ties nothing, and `delta` refutes a unit with it.
@@ -501,7 +500,7 @@ fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
     }
 }
 
-// A group standing in a term of a declaration that leaves a sort binds none of its own: `loop` answers `A`, a proof where the caller states `Prop`, and it does not descend. The elaborator owes a value at a sort left to a caller the termination a proof owes; the certifier reads the group at each assignment with `spin`, and at `Prop` it is a proof's recursion. `curios-cert`'s `recheck::assignment_tests` puts the same declaration to the certifier under this name. Rename both or neither. The control declares `spin` at `Type`, where a value's recursion owes nothing.
+// A group standing in a term of a declaration that leaves a sort binds none of its own: `loop` answers `A`, a proof where the caller states `Prop`, and it does not descend. The elaborator owes a value at a sort left to a caller the termination a proof owes; the certifier reads the group at each assignment with `spin`, and at `Prop` it is a proof's recursion, which proof totality refuses `spin` for. `curios-cert`'s `recheck::assignment_tests` puts the same declaration to the certifier under this name. Rename both or neither. The control declares `spin` at `Type`, where a value's recursion owes nothing.
 #[test]
 fn a_group_inside_a_term_is_judged_at_every_assignment_of_its_declarations_sorts() {
     control(
@@ -532,9 +531,10 @@ fn a_group_inside_a_term_is_judged_at_every_assignment_of_its_declarations_sorts
     .by_certifier_in("/spin", |error| {
         matches!(
             error,
-            curios_cert::Error::AtSorts { sorts, refusal }
-                if sorts[..] == [Quality::Prop]
-                    && matches!(**refusal, curios_cert::Error::NotDescending { .. })
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
         )
     });
 }

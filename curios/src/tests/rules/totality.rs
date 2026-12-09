@@ -275,7 +275,13 @@ fn saturating_subtraction_is_not_descent() {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     })
     .by_certifier_in("/bogus", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 
@@ -304,7 +310,13 @@ fn permuting_arguments_is_not_descent() {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     })
     .by_certifier_in("/bogus", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 
@@ -334,7 +346,7 @@ fn a_field_applied_off_a_structure_is_not_descent() {
         ("let bad = f;", "let bad: False = f(l());"),
     ])
     .by_elaborator_in("/f", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { followed, .. } if followed.offender == Some(global("/f"))))
-    .by_certifier_in("/f", |error| matches!(error, curios_cert::Error::NotDescending { .. }));
+    .by_certifier_in("/f", |error| matches!(error, curios_cert::Error::NotTotal { erased: Erased::Proof, .. }));
 }
 
 /// A value that reads itself outside a lambda, reached by a proof: `w` hands itself to `each`, whose answer's method reads `o.inner`, and `r` proves by its method.
@@ -673,7 +685,13 @@ fn a_payload_a_cast_reads_off_a_proofs_index_is_no_descent() {
         )
     })
     .by_certifier_in("/g", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 
@@ -718,7 +736,13 @@ fn a_call_passing_a_variable_an_arm_solved_is_graded_on_the_variable() {
         )
     })
     .by_certifier_in("/g", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 
@@ -804,7 +828,13 @@ fn an_accessibility_proof_built_by_self_reference_is_refused() {
         )
     })
     .by_certifier_in("/forever", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 
@@ -888,7 +918,13 @@ fn a_call_at_a_variable_an_index_inversion_solved_starts_no_descending_thread() 
         )
     })
     .by_certifier_in("/g", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 

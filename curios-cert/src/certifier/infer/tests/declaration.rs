@@ -126,22 +126,7 @@ fn an_instance_must_satisfy_its_schemes_constraints() {
     ));
 }
 
-/// The two-line route to `False`: a recursive proof assumed at its own type. Erasure deletes proofs, so a proof-typed `rec` member must descend — and `f = f` has a self-call that decreases on nothing.
-#[test]
-fn a_recursive_proof_that_does_not_descend_is_refused() {
-    let mut certifier = certifier();
-    declared(&mut certifier, "induct /False: pub Prop\nend");
-
-    assert!(matches!(
-        infer(
-            &mut certifier,
-            &term("#{node = Rec} (let f: #{node = InductType} /False() = f; f)")
-        ),
-        Err(Error::NotDescending { .. }),
-    ));
-}
-
-/// The type-level twin — `rec Bad : Type = Bad` — is the equi-recursive route: a type-yielding member must descend for the same reason.
+/// The equi-recursive route, `rec Bad : Type = Bad`: a type-yielding member must descend, since typing reads a type's value, and `Bad = Bad` has a self-call that decreases on nothing.
 #[test]
 fn a_recursive_type_that_does_not_descend_is_refused() {
     let mut certifier = certifier();

@@ -2,7 +2,7 @@
 //!
 //! The rule is the totality decision's, *A proposition's own case is structure, at a least derivation* (`documentation/design/soundness/totality-of-the-erased-program.md`).
 
-use super::test_support::*;
+use {super::test_support::*, curios_analysis::Erased};
 
 // A tuple an arm takes out of its constructor is a payload, and each of its fields is below it: `size` on `p.0` and `p.1` descends below `e`. The refusal projects a tuple built around `e` itself, which is `e` again.
 #[test]
@@ -234,7 +234,13 @@ fn a_field_of_the_proposition_matched_is_below_the_proof_it_was_taken_from() {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     })
     .by_certifier_in("/climb", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 

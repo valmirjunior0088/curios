@@ -209,7 +209,7 @@ pub struct CheckedGroup {
 ///
 /// Member *signatures* are checked at that opaque spelling too, and bodies at the folded one. See the note in the body for what each phase needs and what goes wrong when either takes the other's.
 ///
-/// The group's calls are the ones this check types in its bodies, recorded and graded as they are typed and closed once every body is checked (see `certifier::calls`), and the group is total only where they close to a descent and no turn withheld a member — which is the verdict type totality and proof totality read for the group afterwards. It is not a demand: `rec` is general recursion by design, and the obligation that keeps it sound is positional and whole-module — see `documentation/design/soundness/totality-of-the-erased-program.md`. What *is* decided here is the local gate: a member that erasure deletes must descend, or assuming it at its declared type certifies `rec f : False = f`.
+/// The group's calls are the ones this check types in its bodies, recorded and graded as they are typed and closed once every body is checked (see `certifier::calls`), and the group is total only where they close to a descent and no turn withheld a member — which is the verdict type totality and proof totality read for the group afterwards. It is not a demand: `rec` is general recursion by design, and the obligation that keeps it sound is positional and whole-module — see `documentation/design/soundness/totality-of-the-erased-program.md`. What *is* decided here is the local gate: a member whose type yields a sort must descend, since typing reads a type's value; a proof's descent is proof totality's, whose obligation refuses `rec f : False = f`.
 pub fn check_group<R>(
     certifier: &mut Certifier,
     group: &RecGroup,
@@ -250,12 +250,10 @@ pub fn check_group<R>(
         // Whether each member's signature or body encloses a group of its own that does not descend — what type totality and proof totality read the member by, since a group is typed here with its enclosing binders opened and the member's term holds it closed.
         let mut enclosing = vec![false; group.length()];
 
-        let mut proofs = Vec::with_capacity(group.length());
         for (index, type_) in types.iter().enumerate() {
             let before = certifier.partial_groups();
-            let sort = infer_type(certifier, type_)?;
+            infer_type(certifier, type_)?;
             enclosing[index] |= certifier.partial_groups() > before;
-            proofs.push(sort.is_prop());
         }
 
         // The bodies are where the group's calls are: each one the walk types is recorded, graded under the arms around it, against the parameters the body's leading lambdas bind (see `certifier::calls`). The turns find calls by the elaborator's walk instead, the one call discovery both checkers take a turn by, so each reads the same members by value; the group's verdict takes both, total only where the typed calls close to a descent and no member is withheld (`Certifier::close_group`).
@@ -292,7 +290,7 @@ pub fn check_group<R>(
             .collect::<Vec<_>>();
         certifier.read_known(readings.clone());
 
-        // A group owes descent where a member is a proof or its type yields a sort, read as the bodies read it. A type stuck on a member withheld may be a sort once that member's value is, which nothing will read, so it owes descent as well.
+        // A group owes descent where a member's type yields a sort, read as the bodies read it, as the elaborator's turns owe it: a proof's is proof totality's, the obligation's alone. A type stuck on a member withheld may be a sort once that member's value is, which nothing will read, so it owes descent as well.
         let withheld = names
             .iter()
             .zip(&known)
@@ -307,7 +305,7 @@ pub fn check_group<R>(
         };
         let mut erased_member: Option<Term> = None;
         for (index, type_) in types.iter().enumerate() {
-            if proofs[index] || yields_a_sort_where(certifier, type_, &names_withheld)? {
+            if yields_a_sort_where(certifier, type_, &names_withheld)? {
                 // Named as the rest of the certifier spells the member.
                 erased_member = Some(group.member_type(index));
                 break;

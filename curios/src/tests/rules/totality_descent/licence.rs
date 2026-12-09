@@ -501,7 +501,13 @@ fn a_recursion_that_hands_its_arguments_on_exchanged_does_not_descend() {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     })
     .by_certifier_in("/swap", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 

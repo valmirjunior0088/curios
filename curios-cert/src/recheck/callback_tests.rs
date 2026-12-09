@@ -1,6 +1,9 @@
 //! A call in a callback, graded where its callee applies it: modules built by hand and put to the certifier alone, each claim beside the program `curios`'s `tests::rules::totality_callback`, `totality_callback_binder` or `totality_nested` puts to both checkers.
 
-use {super::test_support::*, crate::*, curios_common::fill, curios_core::Totality};
+use {
+    super::test_support::*, crate::*, curios_analysis::Erased, curios_common::fill,
+    curios_core::Totality,
+};
 
 /// `h`, which applies `f` below `n` and hands it on in place, and `spin`, which recurs through the lambda it hands `h`: `${zero}` is `h`'s `0` arm.
 const THROUGH_A_CALLBACK: &str = r#"
@@ -40,7 +43,10 @@ fn a_callback_applied_through_an_alias_at_a_value_not_below_is_not_graded_below(
     assert!(
         refuses(&verdicts, Some("spin"), |error| matches!(
             error,
-            Error::NotDescending { .. }
+            Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
         )),
         "a callback applied through an alias at a value not below was graded below: {verdicts:?}",
     );
@@ -90,7 +96,10 @@ fn a_callback_handed_to_a_member_whose_body_binds_no_parameter_is_graded_as_unre
         assert!(
             refuses(&refused, Some("spin"), |error| matches!(
                 error,
-                Error::NotDescending { .. }
+                Error::NotTotal {
+                    erased: Erased::Proof,
+                    ..
+                }
             )),
             "`/relay` as `{relay}`: a callback handed to a member that binds no parameter was graded below `n`: {refused:?}",
         );
@@ -134,7 +143,10 @@ fn a_member_whose_second_list_is_a_definitions_value_is_graded_over_both_its_lam
     assert!(
         refuses(&refused, Some("loop"), |error| matches!(
             error,
-            Error::NotDescending { .. }
+            Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
         )),
         "a call handing back both of a member's lists descended: {refused:?}",
     );
@@ -206,10 +218,16 @@ fn spin_refusals(spin: &str) -> Vec<Refusal> {
     ))
 }
 
-/// Whether `verdicts` refuse `spin` for a group that does not descend.
+/// Whether `verdicts` refuse `spin` as a proof not known to terminate, its group not descending.
 fn spin_does_not_descend(verdicts: &[Refusal]) -> bool {
     refuses(verdicts, Some("spin"), |error| {
-        matches!(error, Error::NotDescending { .. })
+        matches!(
+            error,
+            Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     })
 }
 
@@ -291,7 +309,10 @@ fn a_projections_steps_reach_no_application_typed_inside_its_head() {
         assert!(
             refuses(&refused, Some("spin"), |error| matches!(
                 error,
-                Error::NotDescending { .. }
+                Error::NotTotal {
+                    erased: Erased::Proof,
+                    ..
+                }
             )),
             "a projection out of {head}: a callback applied at `n` was graded below it: {refused:?}",
         );
@@ -311,17 +332,17 @@ let /spin: (n: #NatType, m: #NatType) -> ${answers} =
     ${lambdas} => /spin(n, m);
 "#;
 
-// A member's leading lambdas are its parameters to the call recorder only where the λ rule reads them against its type's telescope, and a body whose lambdas are not that telescope is refused before any call of it is graded: written with a mark the type does not state, or curried where the type takes both at once, the λ rule would be passed by, no parameter bound, and `/spin(n, m)` graded on no row against two columns, which composes with nothing and is no idempotent, so a recursion handing back everything it was handed would descend. Answering a natural, which owes no descent, the body's refusal is the item's, a mismatch. Answering `False`, which owes one, the item is named as not descending before the body's refusal is told, its turn having withheld `/spin`. The control binds both as the type states, and its typed call does not descend.
+// A member's leading lambdas are its parameters to the call recorder only where the λ rule reads them against its type's telescope, and a body whose lambdas are not that telescope is refused before any call of it is graded: written with a mark the type does not state, or curried where the type takes both at once, the λ rule would be passed by, no parameter bound, and `/spin(n, m)` graded on no row against two columns, which composes with nothing and is no idempotent, so a recursion handing back everything it was handed would descend. Answering a natural, which owes no descent, the body's refusal is the item's, a mismatch. Answering a type, which owes one, the item is named as not descending before the body's refusal is told, its turn having withheld `/spin`. The control binds both as the type states, and its typed call does not descend.
 #[test]
 fn a_member_whose_lambdas_are_not_its_types_telescope_is_refused_before_its_calls_are_graded() {
-    const FALSE: &str = "#{node = InductType} /std/Bool/False()";
+    const TYPE: &str = "#{level = 0} Type";
     let module = |lambdas: &str, answers: &str| {
         let module = fill!(A_MEMBER_WHOSE_LAMBDAS_ARE_NOT_ITS_TYPES, lambdas, answers);
         fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module)
     };
     let not_descending = |error: &Error| matches!(error, Error::NotDescending { .. });
 
-    let control = module("(n: #NatType, m: #NatType)", FALSE);
+    let control = module("(n: #NatType, m: #NatType)", TYPE);
     assert!(
         refuses(&text_refusals(&control), Some("spin"), not_descending),
         "a recursion handing back both its arguments descended",
@@ -339,7 +360,7 @@ fn a_member_whose_lambdas_are_not_its_types_telescope_is_refused_before_its_call
             "`{lambdas}`: a member whose lambdas are not its type's telescope was not refused as a mismatch: {refused:?}",
         );
 
-        let owing = module(lambdas, FALSE);
+        let owing = module(lambdas, TYPE);
         assert!(
             refuses(&text_refusals(&owing), Some("spin"), not_descending),
             "`{lambdas}`: a member that owes descent and whose turn withheld it was not named",

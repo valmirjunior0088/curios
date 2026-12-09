@@ -33,7 +33,13 @@ fn a_call_through_a_parameter_bound_function_does_not_descend() {
         )
     })
     .by_certifier_in("/loop", |error| {
-        matches!(error, curios_cert::Error::NotDescending { .. })
+        matches!(
+            error,
+            curios_cert::Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     });
 }
 

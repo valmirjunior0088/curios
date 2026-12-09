@@ -1,6 +1,9 @@
 //! The field's paradoxes put to the certifier alone, as Curios/Core no elaborator writes: a sort at its own level, a universe context with no model, an instance its scheme does not admit, Hurkens' carrier at one level, a proposition over its own sort, an instance's sorts out of place, a proposition taken apart into data, a family reaching itself non-strictly, a level read through a family declared later, and an ordinal applied at its own universe.
 
-use {super::test_support::*, crate::*, curios_common::fill, curios_core::Polarity};
+use {
+    super::test_support::*, crate::*, curios_analysis::Erased, curios_common::fill,
+    curios_core::Polarity,
+};
 
 /// Whether `verdicts` refuse the item `symbol` by an error `refused` holds of.
 fn refuses(verdicts: &[Refusal], symbol: &str, refused: impl Fn(&Error) -> bool) -> bool {
@@ -609,7 +612,10 @@ fn an_ordinal_over_its_own_universe_is_refused_where_it_is_sized_or_applied() {
     assert!(
         refuses(&verdicts, "spin", |error| matches!(
             error,
-            Error::NotDescending { .. }
+            Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
         )),
         "{verdicts:?}"
     );

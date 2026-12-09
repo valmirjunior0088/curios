@@ -12,7 +12,7 @@
 //!
 //! # Shared, not duplicated
 //!
-//! Both checkers run *this* engine, through [`Driver`]: it is a total function of post-zonk terms, so a second implementation would be a second run of the same function on the same input rather than a second opinion. What differs is the obligation each driver hangs on the verdict. The elaborator's is positional and whole-module — type totality and proof totality, seeded from what elaboration settled, turning a classification short of `Total` into a rejection only where erasure deletes. The certifier's is local and self-derivable: a `rec` member whose declared type is a proof or yields a sort must descend, because assuming it at that type otherwise certifies `rec f : False = f`. Rejection by the *engine* is a classification, not an error — a corecursive or productive group classifies `Unfounded` and stays usable everywhere erasure keeps it.
+//! Both checkers run *this* engine, through [`Driver`]: it is a total function of post-zonk terms, so a second implementation would be a second run of the same function on the same input rather than a second opinion. What differs is the obligation each driver hangs on the verdict. The elaborator's is positional and whole-module — type totality and proof totality, seeded from what elaboration settled, turning a classification short of `Total` into a rejection only where erasure deletes. The certifier's is local and self-derivable: a `rec` member whose declared type yields a sort must descend, since typing reads a type's value; a member that is a proof is proof totality's, in the certifier's obligation as in the elaborator's, which refuses `rec f : False = f` since erasure deletes it. Rejection by the *engine* is a classification, not an error — a corecursive or productive group classifies `Unfounded` and stays usable everywhere erasure keeps it.
 //!
 //! # Discovery, grading, and closure are three things
 //!
@@ -1498,7 +1498,7 @@ pub fn codomain<D: Driver>(driver: &mut D, type_: &Term) -> Result<Option<Term>,
 
 /// Whether a sort is extractable from this type: its `codomain` is one, or a tuple a component of which yields one. A sort in a *parameter* is not extractable — `(A : Type) -> A` denotes a value, not a type.
 ///
-/// Read through `codomain`, reduced at every step, so declaring a member through an alias is no escape from the descent gate, which is what stops a member erasure deletes from being assumed at its own type before its body is checked against it.
+/// Read through `codomain`, reduced at every step, so declaring a member through an alias is no escape from the descent gate, which is what stops a member whose type yields a sort from being assumed at its own type before its body is checked against it.
 ///
 /// `undetermined` answers for a codomain it cannot settle: one with no value, as `None`, and one that reduces to no sort or tuple type, as what it reduces to. A type stuck on a member not known to terminate may be a sort once that member's value is, which no checker will ever read, so a group asking whether it owes descent answers yes where the codomain names one; and a signature asked before its group's bodies are elaborated may hold a level they settle, so no value there is no answer yet (`curios-cert`'s `check_group`, `curios-elab`'s `Turns`).
 pub fn yields_a_sort_where<D: Driver>(

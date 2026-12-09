@@ -1,6 +1,9 @@
 //! A recursive member is certified only with its group.
 
-use {super::test_support::*, crate::*, curios_common::fill, curios_core::Totality};
+use {
+    super::test_support::*, crate::*, curios_analysis::Erased, curios_common::fill,
+    curios_core::Totality,
+};
 
 /// `Absurd`, an empty proposition, and `bad : Absurd` the member selection of `rec x : Absurd = ${body}`, closing with `bad`.
 const SELECTION: &str = r#"
@@ -16,16 +19,22 @@ let /bad: #{node = InductType} /Absurd() =
 : #{node = InductType} /Absurd()
 "#;
 
-/// Whether `verdicts` refuse `bad` for a group that does not descend.
+/// Whether `verdicts` refuse `bad` as a proof not known to terminate, its group not descending.
 fn bad_does_not_descend(verdicts: &[Refusal]) -> bool {
     refuses(verdicts, Some("bad"), |error| {
-        matches!(error, Error::NotDescending { .. })
+        matches!(
+            error,
+            Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
     })
 }
 
 /// `rec f : Absurd = f` reached as a member selection, which must be refused by the same rule the block spelling is refused by.
 ///
-/// A `rec` group is checked by [`infer`](crate::infer)'s `Rec` arm: every member's declared type is verified to be a type, every body is checked against it, and a group with a proof-typed or type-yielding member must descend, since erasure deletes such a member wholesale and a non-descending one proves anything. A selection is that same node with a tail that picks one member ([`Term::rec_proj`]), so it reaches that arm and is held to that rule.
+/// A `rec` group is checked by [`infer`](crate::infer)'s `Rec` arm: every member's declared type is verified to be a type, every body is checked against it, and a group with a type-yielding member must descend, a proof-typed one being held to descend by proof totality's obligation, since erasure deletes such a member wholesale and a non-descending one proves anything. A selection is that same node with a tail that picks one member ([`Term::rec_proj`]), so it reaches that arm and is held to that rule.
 ///
 /// A selection with a node of its own — carrying its own copy of the group, well-formed standing alone and so gated by no scope — would need an arm of its own, and one answering `group.member_type(index)` outright would check nothing. The second module below is the sharper case: its group never recurses at all, so no totality rule is in play, and what would go unchecked is simply whether the body inhabits the type the group claims for it. `Absurd` is a proposition with no constructors, so either module would be a closed inhabitant of one.
 ///
@@ -36,7 +45,15 @@ fn bad_does_not_descend(verdicts: &[Refusal]) -> bool {
 /// The control is the same construction at a *legal* group, and it is not decoration. General recursion at a relevant type is the language's design, and the group is self-referential, so a rule that certified the group at every selection *by opening its bodies over the group itself* would re-enter the check it is already inside and never terminate. It must stay accepted, and it must stay accepted quickly.
 #[test]
 fn a_recursive_member_is_certified_only_with_its_group() {
-    let does_not_descend = |error: &Error| matches!(error, Error::NotDescending { .. });
+    let does_not_descend = |error: &Error| {
+        matches!(
+            error,
+            Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
+    };
     let mismatched = |error: &Error| matches!(error, Error::Mismatch { .. });
     for (label, body, refusal) in [
         (
@@ -131,7 +148,7 @@ let /held: (y: (t: #{level = 1} Type) -> #{level = 1} Type) -> #{level = 1} Type
 ///
 /// A group's members are locals while its bodies are checked, and an instance names a declaration ([`curios_core::Instance::name`]) — the two are the one name's two meanings here, and the group's binder captures only the first. So the second must reach no scheme: read as the declaration, the occurrence would be no call the recorder sees, the group would close with no edge, and `rec loop : Absurd = loop` spelled at its instance would certify a closed inhabitant of an empty proposition. `Error::Undeclared` is the refusal that keeps that shut, and it is what makes the spelling unavailable rather than merely unused.
 ///
-/// The control is the same group with its member spelled by the local the group binds, refused for the descent it owes.
+/// The control is the same group with its member spelled by the local the group binds, refused for the descent proof totality owes it.
 #[test]
 fn a_member_named_at_its_instance_inside_its_group_is_undeclared() {
     let grouped = |body: &str| {
@@ -162,7 +179,10 @@ let /loop: #{node = InductType} /Absurd() =
     assert!(
         refuses(&control, Some("loop"), |error| matches!(
             error,
-            Error::NotDescending { .. }
+            Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
         )),
         "the control stopped refusing: a group of one at an empty proposition owes a descent: {control:?}",
     );
@@ -265,7 +285,13 @@ fn a_member_named_only_in_its_own_goal_is_a_call_its_group_must_descend_on() {
         verdicts
             .iter()
             .any(|verdict| verdict.name == Some(global("g"))
-                && matches!(verdict.error, Error::NotDescending { .. })),
+                && matches!(
+                    verdict.error,
+                    Error::NotTotal {
+                        erased: Erased::Proof,
+                        ..
+                    }
+                )),
         "{verdicts:?}"
     );
 }
@@ -305,7 +331,13 @@ fn a_call_handing_back_a_lambdas_binder_does_not_descend() {
         verdicts
             .iter()
             .any(|verdict| verdict.name == Some(global("again"))
-                && matches!(verdict.error, Error::NotDescending { .. })),
+                && matches!(
+                    verdict.error,
+                    Error::NotTotal {
+                        erased: Erased::Proof,
+                        ..
+                    }
+                )),
         "{verdicts:?}"
     );
 }
@@ -354,7 +386,13 @@ fn a_call_typed_first_in_a_siblings_signature_is_recorded_in_the_body() {
         verdicts
             .iter()
             .any(|verdict| verdict.name == Some(global("loop"))
-                && matches!(verdict.error, Error::NotDescending { .. })),
+                && matches!(
+                    verdict.error,
+                    Error::NotTotal {
+                        erased: Erased::Proof,
+                        ..
+                    }
+                )),
         "{verdicts:?}"
     );
 }
@@ -499,7 +537,7 @@ fn a_lambda_typed_at_a_sibling_stands() {
     );
 }
 
-/// No member of `b` and `c` is a proof or yields a sort, so the group owes no descent, and `c`'s body states `Holds(b)`.
+/// No member of `b` and `c` yields a sort, so the group owes no descent, and `c`'s body states `Holds(b)`.
 const A_VALUE_READING_A_SIBLING: &str = r#"
 let /read : #BoolType =
     #{node = Rec}
@@ -725,7 +763,13 @@ fn a_call_two_goals_state_is_recorded_in_each_body() {
         verdicts
             .iter()
             .any(|verdict| verdict.name == Some(global("g"))
-                && matches!(verdict.error, Error::NotDescending { .. })),
+                && matches!(
+                    verdict.error,
+                    Error::NotTotal {
+                        erased: Erased::Proof,
+                        ..
+                    }
+                )),
         "{verdicts:?}"
     );
 }
@@ -809,7 +853,13 @@ fn a_payload_a_cast_reads_off_a_proofs_index_is_no_descent() {
         verdicts
             .iter()
             .any(|verdict| verdict.name == Some(global("g"))
-                && matches!(verdict.error, Error::NotDescending { .. })),
+                && matches!(
+                    verdict.error,
+                    Error::NotTotal {
+                        erased: Erased::Proof,
+                        ..
+                    }
+                )),
         "{verdicts:?}"
     );
 }
@@ -866,7 +916,7 @@ induct /W: pub Prop
 end
 
 #{node = Rec}
-(let f: (w: #{node = InductType} /W(), b: /std/Bool/Holds(false)) -> /std/Bool/False =
+let /f: (w: #{node = InductType} /W(), b: /std/Bool/Holds(false)) -> /std/Bool/False =
     (w2: #{node = InductType} /W(), b2: /std/Bool/Holds(false)) =>
         ((x: #{node = InductType} /W()) =>
             #{goal = /std/Bool/False, cases = {family = /W}} match w2
@@ -877,14 +927,13 @@ end
                 | up(j) => ${live}
                 end
             end)(w2);
-f(#{node = Variant} /W/base(), #{node = Variant} /std/Bool/True/qed()))
 "#;
 
-// A dead case of an applied lambda's binder is no descent: what the split makes of `w2` there is a shape of the value the outer arm already knew, so the repeating `f(w2, b2)` is graded at `w2` itself and refused. The control hands the live case's payload on, `f(j, b2)`, and its group stands.
+// A dead case of an applied lambda's binder is no descent: what the split makes of `w2` there is a shape of the value the outer arm already knew, so the repeating `/f(w2, b2)` is graded at `w2` itself and refused. The control hands the live case's payload on, `/f(j, b2)`, and its group stands.
 #[test]
 fn a_dead_case_of_an_applied_lambdas_binder_is_no_descent() {
     let group = |dead: &str, live: &str| {
-        core_text_refusals(&fill!(
+        text_refusals(&fill!(
             "${PROPOSITIONS}\n${GROUP}",
             PROPOSITIONS,
             GROUP = fill!(A_GROUP_SPLITTING_AN_APPLIED_LAMBDAS_BINDER, dead, live)
@@ -892,27 +941,25 @@ fn a_dead_case_of_an_applied_lambdas_binder_is_no_descent() {
     };
 
     let attack = group(
-        "f(w2, b2)",
+        "/f(w2, b2)",
         "#{goal = /std/Bool/False, cases = {family = /std/Bool/False}} match b2 end",
     );
     assert!(
-        attack
-            .iter()
-            .any(|verdict| matches!(verdict.error, Error::NotDescending { .. })),
+        refuses(&attack, Some("f"), |error| matches!(
+            error,
+            Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )),
         "{attack:?}"
     );
 
     let control = group(
         "#{goal = /std/Bool/False, cases = {family = /std/Bool/False}} match b2 end",
-        "f(j, b2)",
+        "/f(j, b2)",
     );
-    assert!(
-        !control.iter().any(|verdict| matches!(
-            verdict.error,
-            Error::NotDescending { .. } | Error::NotTotal { .. }
-        )),
-        "{control:?}"
-    );
+    assert_eq!(control, Vec::new());
 }
 
 /// `q` calls itself at `n` from the body of a group inside its own body: an outer member's call made through an inner group.
@@ -943,7 +990,13 @@ fn a_call_an_inner_group_makes_to_an_outer_member_does_not_descend() {
         verdicts
             .iter()
             .any(|verdict| verdict.name == Some(global("through_inner"))
-                && matches!(verdict.error, Error::NotDescending { .. })),
+                && matches!(
+                    verdict.error,
+                    Error::NotTotal {
+                        erased: Erased::Proof,
+                        ..
+                    }
+                )),
         "{verdicts:?}"
     );
 }
@@ -1018,7 +1071,10 @@ let /spin: (n: #NatType) -> #{node = InductType} /std/Bool/False() =
     assert!(
         refuses(&verdicts, Some("spin"), |error| matches!(
             error,
-            Error::NotDescending { .. }
+            Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
         )),
         "a member named under an instance decorator in its own body contributed no edge: {verdicts:?}",
     );
@@ -1207,7 +1263,10 @@ fn a_call_below_what_an_expression_scrutinee_reduces_to_descends() {
     assert!(
         refuses(&refused, Some("redex"), |error| matches!(
             error,
-            Error::NotDescending { .. }
+            Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
         )),
         "{refused:?}"
     );
