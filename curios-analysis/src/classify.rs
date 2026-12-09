@@ -1299,6 +1299,10 @@ impl<R: Reducer> Reducer for Standing<'_, R> {
     fn hearing(&self) -> Option<Rc<Hearing>> {
         self.0.hearing()
     }
+
+    fn equations_in_force(&self) -> bool {
+        self.0.equations_in_force()
+    }
 }
 
 /// What a walk does with what it meets.

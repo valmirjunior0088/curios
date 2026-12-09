@@ -460,7 +460,7 @@ pub struct EntailmentSyntax {
 }
 
 impl EntailmentSyntax {
-    /// Every lemma the procedure writes or reads: its vocabulary, which `Eql/Lawful`'s law it crosses to an equation by ([`SyntaxRegistry::eql`]) is no part of, a concept's method whose witness resolves where a proof names it. `equality` is [`SyntaxRegistry::equality`]: a hypothesis states an equation in the family, and the procedure reads one the other way round for its second bound. `conjunction` is [`SyntaxRegistry::conjunction`]: a conjunction's guard is read a conjunct at a time, where a split on the first conjunct would meet the guard's own key, and a bound that is a conjunction is proved conjunct by conjunct and joined.
+    /// Every lemma the procedure writes or reads: its vocabulary, which `Eql/Lawful`'s law it crosses to an equation by ([`SyntaxRegistry::eql`]) is no part of, a concept's method whose witness resolves where a proof names it. `equality` is [`SyntaxRegistry::equality`]: a hypothesis states an equation in the family, the procedure reads one the other way round for its second bound, and a case of a `min` or a `max` is its definition's step, `refl`. `conjunction` is [`SyntaxRegistry::conjunction`]: a conjunction's guard is read a conjunct at a time, where a split on the first conjunct would meet the guard's own key, and a bound that is a conjunction is proved conjunct by conjunct and joined.
     pub fn targets(
         self,
         equality: EqualitySyntax,
@@ -480,6 +480,7 @@ impl EntailmentSyntax {
 
         [
             equality.family,
+            equality.refl,
             equality.sym,
             range,
             in_range,
@@ -509,6 +510,8 @@ pub struct NaturalSyntax {
     pub difference: SyntaxName,
     /// `a <= b + (a - b)`: the half of the adjunction both cases of a truncated subtraction state, which conversion does not decide, read beside `a - b <= a` before any case is opened.
     pub residual: SyntaxName,
+    /// `a < b` gives `a <= b`: the case of a truncated subtraction that truncates, its guard loosened to the bound its difference's zero is.
+    pub of_lt: SyntaxName,
 }
 
 impl NaturalSyntax {
@@ -519,9 +522,10 @@ impl NaturalSyntax {
             shift,
             difference,
             residual,
+            of_lt,
         } = self;
 
-        [below, above, shift, difference, residual].into_iter()
+        [below, above, shift, difference, residual, of_lt].into_iter()
     }
 }
 
@@ -604,18 +608,8 @@ pub struct OrderSyntax {
     pub mul: SyntaxName,
     /// An equation's bound: `a = b` gives `a <= b`, the equation a decided equality is by `Eql/Lawful`'s law ([`SyntaxRegistry::eql`]) among them.
     pub of_eq: SyntaxName,
-    /// `a < b` gives `a <= b`: a failed `<=` guard's bound loosened to what a lemma over `<=` takes.
-    pub of_lt: SyntaxName,
     /// `a <= b` and `a == b` failing give `a < b`: the case of a disequality its loose bound holds in.
     pub of_le_ne: SyntaxName,
-    /// `a <= b` gives `min(a, b) = a`: the case of a `min` its first operand answers for.
-    pub min_of_le: SyntaxName,
-    /// `b <= a` gives `min(a, b) = b`: the case its second does.
-    pub min_of_ge: SyntaxName,
-    /// `a <= b` gives `max(a, b) = b`.
-    pub max_of_le: SyntaxName,
-    /// `b <= a` gives `max(a, b) = a`.
-    pub max_of_ge: SyntaxName,
 }
 
 impl OrderSyntax {
@@ -625,18 +619,10 @@ impl OrderSyntax {
             scale,
             mul,
             of_eq,
-            of_lt,
             of_le_ne,
-            min_of_le,
-            min_of_ge,
-            max_of_le,
-            max_of_ge,
         } = self;
 
-        [
-            add, scale, mul, of_eq, of_lt, of_le_ne, min_of_le, min_of_ge, max_of_le, max_of_ge,
-        ]
-        .into_iter()
+        [add, scale, mul, of_eq, of_le_ne].into_iter()
     }
 }
 

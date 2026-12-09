@@ -33,6 +33,10 @@ impl Reducer for Inert {
     fn hearing(&self) -> Option<Rc<Hearing>> {
         None
     }
+
+    fn equations_in_force(&self) -> bool {
+        false
+    }
 }
 
 /// `base` under sixty levels of `Nat/and`, each holding the level below twice.

@@ -149,6 +149,10 @@ impl Reducer for Elaborating<'_, '_> {
     fn hearing(&self) -> Option<Rc<Hearing>> {
         Reducer::hearing(self.context)
     }
+
+    fn equations_in_force(&self) -> bool {
+        Reducer::equations_in_force(self.context)
+    }
 }
 
 impl IntrinsicDriver for Elaborating<'_, '_> {

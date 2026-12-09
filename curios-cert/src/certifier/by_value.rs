@@ -251,6 +251,10 @@ impl Reducer for Certifier<'_> {
             .filter(|hearing| hearing.is_open())
             .cloned()
     }
+
+    fn equations_in_force(&self) -> bool {
+        self.has_refinements()
+    }
 }
 
 impl ByValue<'_, '_> {

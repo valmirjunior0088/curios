@@ -35,8 +35,8 @@ At `4c13894d7`. The prover's vocabulary, `EntailmentSyntax::targets`, is 48 name
 
 The laws the prover names by path, each re-pointed to a face's field:
 
-- `OrderSyntax`, at `Nat` and at `Int`: `add`, `scale`, `mul`, `of_eq`, `of_lt` and `of_le_ne`.
-- `NaturalSyntax`: `below`, `above`, `shift`, `difference` and `residual`; `IntegerSyntax`: `below`, `above` and `shift`.
+- `OrderSyntax`, at `Nat` and at `Int`: `add`, `scale`, `mul`, `of_eq` and `of_le_ne`.
+- `NaturalSyntax`: `below`, `above`, `shift`, `difference`, `residual` and `of_lt`; `IntegerSyntax`: `below`, `above` and `shift`.
 - What `arithmetic/102`'s stage 4 names for its step writer, the ring's laws and `of_not`, listed here as it lands.
 
 ## Weighed against it

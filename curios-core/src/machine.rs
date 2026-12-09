@@ -421,6 +421,10 @@ impl<H: Reducer> Reducer for Tap<'_, H> {
     fn hearing(&self) -> Option<Rc<Hearing>> {
         self.host.hearing()
     }
+
+    fn equations_in_force(&self) -> bool {
+        self.host.equations_in_force()
+    }
 }
 
 struct Machine {

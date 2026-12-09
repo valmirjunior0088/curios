@@ -37,6 +37,10 @@ impl Reducer for Inert {
     fn hearing(&self) -> Option<Rc<Hearing>> {
         None
     }
+
+    fn equations_in_force(&self) -> bool {
+        false
+    }
 }
 
 pub fn lit(n: u32) -> Term {
@@ -99,6 +103,10 @@ impl Reducer for Budgeted {
 
     fn hearing(&self) -> Option<Rc<Hearing>> {
         None
+    }
+
+    fn equations_in_force(&self) -> bool {
+        false
     }
 }
 

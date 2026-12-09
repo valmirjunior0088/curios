@@ -67,6 +67,10 @@ impl Reducer for MachineHost {
     fn hearing(&self) -> Option<Rc<Hearing>> {
         None
     }
+
+    fn equations_in_force(&self) -> bool {
+        false
+    }
 }
 
 impl ClosedHost for MachineHost {

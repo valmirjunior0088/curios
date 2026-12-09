@@ -1,9 +1,9 @@
 pub use /sys/Nat/{max}
 
 use /std/{Nat, Eq}
-use /std/Bool/{Holds}
+use /std/Bool/{True, Holds}
 
--- `max` peels a successor from both operands, matching on the first, so these three are its definition: both checkers take each as a step, and the build certifying them holds both to it.
+-- `max` is defined by a match on `a <= b`, the second operand where it holds and the first where it does not: both checkers step it where that comparison reduces, an arm's equation included, so [`of_le`] and [`of_ge`] are each proved in the arm the step takes, and the build certifying them holds both to it.
 --- Any natural is the greater of it and nought: `max(0, k)` is `k`.
 pub let zero_l(k: Nat) -> Eq()(max(0, k), k) =>
     Eq/refl();
@@ -14,15 +14,18 @@ pub let succ_zero(n: Nat) -> Eq()(max(n + 1, 0), n + 1) =>
 
 --- One more on each side comes out: `max(n + 1, k + 1)` is `max(n, k) + 1`.
 pub let succ(n: Nat, k: Nat) -> Eq()(max(n + 1, k + 1), max(n, k) + 1) =>
-    Eq/refl();
+    match n <= k | true => Eq/refl() | false => Eq/refl() end;
 
--- With `b` read as `a + (b - a)`, which [`Nat/le/add_sub_cancel`] states under `p`, the lesser operand is dropped.
---- Conversion decides `max` where it can compare the two operands from their terms alone; it reads no hypothesis, so under one a proof takes this lemma or [`of_ge`].
+--- The greater of two is the second where the first is no greater.
 pub let of_le(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(max(a, b), b) =>
-    let raised = Nat/le/add_sub_cancel(a, b, p);
-    Eq/trans(Eq/sym(Eq/cong((x) => max(a, x), raised)), raised);
+    match a <= b
+    | true => Eq/refl()
+    | false => match p end
+    end;
 
---- The greater of two is the first where the second is no greater: [`of_le`] with its operands the other way.
+--- The greater of two is the first where the second is no greater: [`of_le`] with its operands the other way, the two one where both hold.
 pub let of_ge(a: Nat, b: Nat, p: Holds(b <= a)) -> Eq()(max(a, b), a) =>
-    let raised = Nat/le/add_sub_cancel(b, a, p);
-    Eq/trans(Eq/sym(Eq/cong((x) => max(x, b), raised)), raised);
+    match a <= b
+    | true => Eq/sym(Nat/le/antisym(a, b, True/qed(), p))
+    | false => Eq/refl()
+    end;

@@ -692,6 +692,10 @@ impl<D: IntrinsicDriver> Reducer for Reduced<'_, D> {
     fn hearing(&self) -> Option<Rc<Hearing>> {
         self.0.hearing()
     }
+
+    fn equations_in_force(&self) -> bool {
+        self.0.equations_in_force()
+    }
 }
 
 impl<D: IntrinsicDriver> IntrinsicDriver for Reduced<'_, D> {

@@ -48,6 +48,10 @@ impl Reducer for Inert {
     fn hearing(&self) -> Option<Rc<Hearing>> {
         None
     }
+
+    fn equations_in_force(&self) -> bool {
+        false
+    }
 }
 
 /// A reducer that folds intrinsics all the way down, for a reading that must take a rebuilt operation's fold rather than inspect its shape. `reduce_intrinsic` reduces its own operands through this seam, so one pass suffices for the terms the suite builds.
@@ -79,6 +83,10 @@ impl Reducer for Folding {
 
     fn hearing(&self) -> Option<Rc<Hearing>> {
         None
+    }
+
+    fn equations_in_force(&self) -> bool {
+        false
     }
 }
 

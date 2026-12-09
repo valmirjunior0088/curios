@@ -1,9 +1,9 @@
 pub use /sys/Nat/{min}
 
 use /std/{Nat, Eq}
-use /std/Bool/{Holds}
+use /std/Bool/{True, Holds}
 
--- `min` peels a successor from both operands, matching on the first, so these three are its definition: both checkers take each as a step, and the build certifying them holds both to it.
+-- `min` is defined by a match on `a <= b`, the first operand where it holds and the second where it does not: both checkers step it where that comparison reduces, an arm's equation included, so [`of_le`] and [`of_ge`] are each proved in the arm the step takes, and the build certifying them holds both to it.
 --- Nought is the lesser of it and any natural: `min(0, k)` is `0`.
 pub let zero_l(k: Nat) -> Eq()(min(0, k), 0) =>
     Eq/refl();
@@ -14,13 +14,18 @@ pub let succ_zero(n: Nat) -> Eq()(min(n + 1, 0), 0) =>
 
 --- One more on each side comes out: `min(n + 1, k + 1)` is `min(n, k) + 1`.
 pub let succ(n: Nat, k: Nat) -> Eq()(min(n + 1, k + 1), min(n, k) + 1) =>
-    Eq/refl();
+    match n <= k | true => Eq/refl() | false => Eq/refl() end;
 
--- With `b` read as `a + (b - a)`, which [`Nat/le/add_sub_cancel`] states under `p`, the greater operand is dropped.
---- Conversion decides `min` where it can compare the two operands from their terms alone; it reads no hypothesis, so under one a proof takes this lemma or [`of_ge`].
+--- The lesser of two is the first where it is no greater.
 pub let of_le(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(min(a, b), a) =>
-    Eq/sym(Eq/cong((x) => min(a, x), Nat/le/add_sub_cancel(a, b, p)));
+    match a <= b
+    | true => Eq/refl()
+    | false => match p end
+    end;
 
---- The lesser of two is the second where it is no greater: [`of_le`] with its operands the other way.
+--- The lesser of two is the second where it is no greater: [`of_le`] with its operands the other way, the two one where both hold.
 pub let of_ge(a: Nat, b: Nat, p: Holds(b <= a)) -> Eq()(min(a, b), b) =>
-    Eq/sym(Eq/cong((x) => min(x, b), Nat/le/add_sub_cancel(b, a, p)));
+    match a <= b
+    | true => Nat/le/antisym(a, b, True/qed(), p)
+    | false => Eq/refl()
+    end;

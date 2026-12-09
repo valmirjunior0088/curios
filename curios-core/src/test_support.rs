@@ -173,6 +173,10 @@ impl Reducer for Folding {
     fn hearing(&self) -> Option<Rc<Hearing>> {
         None
     }
+
+    fn equations_in_force(&self) -> bool {
+        false
+    }
 }
 
 /// Constructors for [`Intrinsic`] operations no judgment ever builds.

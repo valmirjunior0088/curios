@@ -143,6 +143,10 @@ impl Reducer for ByValue<'_, '_> {
     fn hearing(&self) -> Option<Rc<Hearing>> {
         Certifier::hearing(self)
     }
+
+    fn equations_in_force(&self) -> bool {
+        Certifier::has_refinements(self)
+    }
 }
 
 /// One step's outcome: another term to reduce, or a weak-head normal form.

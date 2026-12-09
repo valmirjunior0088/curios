@@ -2,14 +2,14 @@
 //!
 //! **A semilattice with a successor.** A tree of one operation is a set of leaves ([`Extremum::leaves`]): the fold drops each leaf another answers for, by the plain comparison's verdict (`curios-algebra`'s `Lattice::keeps`), and stands the least literal offset its leaves share outside the node, as a sum stands its floor. So `min(x, x + y)` is `x`, `max(x, 0)` is `x`, `min(a + 1, b + 1)` is `min(a, b) + 1`, and two literals fold to one.
 //!
-//! **The fold computes from its operands alone.** A leaf is dropped on what `compare_nat` and `compare_int` decide of the two leaves as terms, and on nothing an arm's equation says, so one node is one value in every arm it is read in, and commutation and association hold the same under a guard as outside it. `min(a, b)` under a guard on `a <= b` stays stuck, and a `/std` lemma converts it.
+//! **A leaf is dropped where its order to another is decided, an arm's equations included.** `min(a, b)` is defined by a match on `a <= b`, and `max` on the same test, so where `compare_nat` and `compare_int` leave two leaves undecided and an arm's equation is in force, the test is put to reduction each way round, as a stuck dispatch puts its keys' tests ([Case equations and their key](../../../../documentation/design/soundness/case-equations-and-their-key.md)): under a guard on `a <= b`, `min(a, b)` is `a` in the arm where it holds and `b` in the arm where it fails. The question is asked of each pair of leaves and not of a node's two operands, so a tree is one value under a guard whichever way it is commuted or associated, as it is outside one.
 //!
 //! **A node the fold changes nothing of keeps its spelling.** Where no leaf is dropped and no offset hoisted the node stands as written over its reduced operands; the operation's commutation, association and idempotence are decided where two trees are compared, by their leaf sets, and no fold sorts a tree.
 
 use {
     super::{Asked, compare_int, compare_nat, operand_bound},
-    crate::{Build, Cost, Extremum, Offset, ReduceError, Reducer, Subterm, Term},
-    curios_algebra::{Carrier, Comparison, Kept, Lattice},
+    crate::{Build, Cost, Extremum, Intrinsic, Offset, ReduceError, Reducer, Subterm, Term},
+    curios_algebra::{Carrier, Comparison, Kept, Lattice, Operation},
     curios_num::{Integer, Natural},
 };
 
@@ -23,6 +23,42 @@ fn compare(
     Ok(match carrier {
         Carrier::Natural => compare_nat(reducer, left, right)?.0,
         _ => compare_int(reducer, left, right)?.0,
+    })
+}
+
+/// What the arms in force say of the order of two leaves the comparison left undecided: `first <= second` put to reduction, and `second <= first` where that stays stuck. `Stuck` where no equation is in force or none answers.
+fn tested(
+    reducer: &mut impl Reducer,
+    carrier: Carrier,
+    first: &Term,
+    second: &Term,
+) -> Result<Comparison, ReduceError> {
+    if !reducer.equations_in_force() {
+        return Ok(Comparison::Stuck);
+    }
+    Ok(match answered(reducer, carrier, first, second)? {
+        Some(true) => Comparison::Le,
+        Some(false) => Comparison::Gt,
+        None => match answered(reducer, carrier, second, first)? {
+            Some(true) => Comparison::Ge,
+            Some(false) => Comparison::Lt,
+            None => Comparison::Stuck,
+        },
+    })
+}
+
+/// What reduction makes of `low <= high` at `carrier`: its answer, or `None` where the test stays stuck.
+fn answered(
+    reducer: &mut impl Reducer,
+    carrier: Carrier,
+    low: &Term,
+    high: &Term,
+) -> Result<Option<bool>, ReduceError> {
+    let test = Intrinsic::comparison(carrier, Operation::AtMost, low.clone(), high.clone())
+        .expect("a `min` or a `max` is over `Nat` or `Int`, each with its `<=`");
+    Ok(match &*reducer.reduce(Term::intrinsic(test))? {
+        Subterm::Intrinsic(Intrinsic::Bool(holds)) => Some(*holds),
+        _ => None,
     })
 }
 
@@ -49,7 +85,13 @@ pub fn reduce_extremum(
     'leaves: for leaf in leaves {
         let mut at = 0;
         while at < kept.len() {
-            let verdict = compare(reducer, extremum.carrier, kept[at].clone(), leaf.clone())?;
+            let verdict = match compare(reducer, extremum.carrier, kept[at].clone(), leaf.clone())?
+            {
+                Comparison::Stuck | Comparison::Ne => {
+                    tested(reducer, extremum.carrier, &kept[at], &leaf)?
+                }
+                decided => decided,
+            };
             match extremum.lattice.keeps(verdict) {
                 Kept::First => {
                     dropped = true;

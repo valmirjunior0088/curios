@@ -98,6 +98,10 @@ impl Reducer for Counting {
     fn hearing(&self) -> Option<Rc<Hearing>> {
         None
     }
+
+    fn equations_in_force(&self) -> bool {
+        false
+    }
 }
 
 impl ReadsProofs for Counting {

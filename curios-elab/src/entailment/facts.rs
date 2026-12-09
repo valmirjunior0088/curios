@@ -937,7 +937,7 @@ impl<'a> Reader<'a> {
 
     /// Each `min` and `max` among the atoms read so far, at `Nat` and at `Int`, through the cases its operands' order makes: `a <= b`, where `min(a, b) = a` and `max(a, b) = b`, and `b < a`, where each is the other operand. A case the scope already decides is read as facts; otherwise the cases are kept as a split the search opens where it needs it, as a truncated subtraction's are, beside what both of them state and conversion decides ([`Facts::common`]): a `min` is at most each operand, and a `max` at least each. Whether it read one.
     ///
-    /// Conversion decides a `min` and a `max` from their operands as terms and reads no fact, so this is where a bound over one meets what the scope says of its operands.
+    /// Each is defined by a match on `a <= b`, which both checkers step where that comparison reduces, an arm's equation included, so a case's equation is `Eq/refl()` wherever the case is read. Reduction reads no hypothesis, so this is where a bound over one meets what the scope says of its operands.
     fn extrema(&mut self, context: &mut Context, target: Option<&Target>) -> Result<bool, Error> {
         let mut pending: Vec<(Extremum, Term, Term)> = Vec::new();
         for atom in self.atoms(target) {
@@ -955,15 +955,11 @@ impl<'a> Reader<'a> {
 
         let mut read = false;
         for (extremum, a, b) in pending {
-            let order = order(context, extremum.carrier);
+            let equality = context.syntax().equality;
             let names = [
-                order.min_of_le,
-                order.min_of_ge,
-                order.max_of_le,
-                order.max_of_ge,
-                order.of_lt,
-                order.of_eq,
-                context.syntax().equality.sym,
+                order(context, extremum.carrier).of_eq,
+                equality.refl,
+                equality.sym,
             ];
             if !in_scope(context, &names) {
                 continue;
@@ -1007,7 +1003,7 @@ impl<'a> Reader<'a> {
         Ok(read)
     }
 
-    /// One case of a `min` or a `max` over `a` and `b`. Where `a <= b` holds: that, and the operation as the operand it is there, by the carrier's `min/of_le` or `max/of_le`. Where it fails: `b < a`, and the operation as the other operand, by `min/of_ge` or `max/of_ge` over the bound `le/of_lt` loosens.
+    /// One case of a `min` or a `max` over `a` and `b`, read where its comparison is decided, by the scope or by the arm of the split that holds it. Where `a <= b` holds: that, and the operation as the operand it is there. Where it fails: `b < a`, and the operation as the other operand. The definition steps where its comparison is decided, so each equation is `Eq/refl()`.
     fn kept(
         &mut self,
         context: &mut Context,
@@ -1016,37 +1012,24 @@ impl<'a> Reader<'a> {
         b: &Term,
         holds: bool,
     ) -> Result<(), Error> {
-        let order = order(context, extremum.carrier);
         let node = Term::intrinsic(extremum.node(a.clone(), b.clone()));
-        match holds {
-            true => {
-                let qed = qed(context);
-                let guard = comparison_of(extremum.carrier, Operation::AtMost, a, b);
-                self.admit(context, guard, qed.clone(), Origin::Definition)?;
-                // `a <= b`: a `min` is `a` and a `max` is `b`.
-                let (lemma, kept) = match extremum.lattice {
-                    Lattice::Meet => (order.min_of_le, a),
-                    Lattice::Join => (order.max_of_le, b),
-                };
-                let equation = Lowered::apply(global(lemma), [embed(a), embed(b), qed]);
-                let origin = Origin::Definition;
-                self.equation(context, extremum.carrier, &node, kept, equation, origin)
-            }
-            false => {
-                let below = qed(context);
-                let guard = comparison_of(extremum.carrier, Operation::Less, b, a);
-                self.admit(context, guard, below.clone(), Origin::Definition)?;
-                let loosened = Lowered::apply(global(order.of_lt), [embed(b), embed(a), below]);
-                // `b <= a`: a `min` is `b` and a `max` is `a`.
-                let (lemma, kept) = match extremum.lattice {
-                    Lattice::Meet => (order.min_of_ge, b),
-                    Lattice::Join => (order.max_of_ge, a),
-                };
-                let equation = Lowered::apply(global(lemma), [embed(a), embed(b), loosened]);
-                let origin = Origin::Definition;
-                self.equation(context, extremum.carrier, &node, kept, equation, origin)
-            }
-        }
+        let (guard, kept) = match (holds, extremum.lattice) {
+            (true, Lattice::Meet) => (Operation::AtMost, a),
+            (true, Lattice::Join) => (Operation::AtMost, b),
+            (false, Lattice::Meet) => (Operation::Less, b),
+            (false, Lattice::Join) => (Operation::Less, a),
+        };
+        let guard = match holds {
+            true => comparison_of(extremum.carrier, guard, a, b),
+            false => comparison_of(extremum.carrier, guard, b, a),
+        };
+        self.admit(context, guard, qed(context), Origin::Definition)?;
+        let refl = Lowered::apply(
+            global(context.syntax().equality.refl),
+            Vec::<Lowered>::new(),
+        );
+        let origin = Origin::Definition;
+        self.equation(context, extremum.carrier, &node, kept, refl, origin)
     }
 
     /// Each `abs` and `sign` of an `Int` among the atoms read so far, through what every case states, by `Int/abs/at_least` and `at_least_negated` and by `Int/sign/at_least` and `at_most`, and through the cases its operand's sign makes. An `abs` splits on `+0 <= a`: where it holds the magnitude widened is `a`, and where it fails it is `a` negated. A `sign` splits twice, on `+0 < a` and on `a < +0`: where either holds the sign is `+1` or `-1`, and where one fails the sign is at most or at least zero, so where both fail it is zero. Whether it read one.
@@ -1427,7 +1410,7 @@ impl<'a> Reader<'a> {
         let names = [
             natural.difference,
             natural.residual,
-            order.of_lt,
+            natural.of_lt,
             order.of_eq,
             context.syntax().equality.sym,
         ];
@@ -1493,7 +1476,7 @@ impl<'a> Reader<'a> {
         let below = qed(context);
         let guard = Intrinsic::nat_lt(a.clone(), b.clone());
         self.admit(context, guard, below.clone(), Origin::Definition)?;
-        let of_lt = order(context, Carrier::Natural).of_lt;
+        let of_lt = context.syntax().entailment.natural.of_lt;
         let loosened = Lowered::apply(global(of_lt), [embed(a), embed(b), below]);
         let subtracted = Term::intrinsic(Intrinsic::NatSub(a.clone(), b.clone()));
         let truncation = Intrinsic::NatLe(subtracted, literal(Carrier::Natural, 0u32));

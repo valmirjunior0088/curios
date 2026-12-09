@@ -2131,30 +2131,42 @@ fn a_mismatch_nothing_compared_says_so() {
     );
 }
 
-// A promoted operation computes from its operands alone and reads no arm. A `min`: under a guard on `a <= b`, and under a hypothesis of it, `Nat/min(a, b)` is the node it was, so `Eq/refl()` does not close it against `a`, and `Nat/min/of_le` over the fact does. So one `min` is one value in every arm it is read in, and commutation and association hold the same under a guard as outside it. The same at `Int`, and for a `max`.
+// A `min` or a `max` is defined by a match on `a <= b`, so it steps wherever that comparison reduces, an arm's equation included: under a guard on `a <= b`, `Eq/refl()` closes `Nat/min(a, b)` against `a` where it holds and against `b` where it fails, and the node commutes there as anywhere, since the test is asked of each pair of leaves. A hypothesis is no equation reduction reads, so under one the node stays as it was and `Nat/min/of_le` over the fact converts it. The same at `Int`, and for a `max`.
 #[test]
-fn a_promoted_operation_under_a_guard_reads_no_arm_and_a_lemma_converts_it() {
-    let header = "use /std/{Nat, Int, Eq, Io, prove} use /std/Bool/{Holds}";
-    let under = |carrier: &str, operation: &str, kept: &str, proof: &str| {
-        format!(
-            "{header}\npub let row(a: {carrier}, b: {carrier}) -> Nat => match a <= b | true => let _: Eq()({carrier}/{operation}(a, b), {kept}) = {proof}; 0 | false => 1 end;\nIo/pure(())"
-        )
-    };
-    for (carrier, operation, kept, lemma) in [
-        ("Nat", "min", "a", "Nat/min/of_le(a, b, prove())"),
-        ("Nat", "max", "b", "Nat/max/of_le(a, b, prove())"),
-        ("Int", "min", "a", "Int/min/of_le(a, b, prove())"),
-        ("Int", "max", "b", "Int/max/of_le(a, b, prove())"),
+fn a_lattice_node_steps_by_its_guard_and_a_lemma_converts_it_under_a_hypothesis() {
+    let header = "use /std/{Nat, Int, Eq, Io} use /std/Bool/{Holds}";
+    for (carrier, operation, holds, fails) in [
+        ("Nat", "min", "a", "b"),
+        ("Nat", "max", "b", "a"),
+        ("Int", "min", "a", "b"),
+        ("Int", "max", "b", "a"),
     ] {
-        let refused = typecheck(&under(carrier, operation, kept, "Eq/refl()"))
-            .expect_err("a `min` or a `max` that read its arm");
+        let node = format!("{carrier}/{operation}(a, b)");
+        let commuted = format!("{carrier}/{operation}(b, a)");
+        let guarded = format!(
+            "{header}\npub let row(a: {carrier}, b: {carrier}) -> Nat => match a <= b | true => let _: Eq()({node}, {holds}) = Eq/refl(); let _: Eq()({node}, {commuted}) = Eq/refl(); 0 | false => let _: Eq()({node}, {fails}) = Eq/refl(); let _: Eq()({node}, {commuted}) = Eq/refl(); 1 end;\nIo/pure(())"
+        );
+        if let Err(error) = typecheck(&guarded) {
+            panic!("{carrier}/{operation} does not step by its guard:\n{error}");
+        }
+
+        let stated = |proof: &str| {
+            format!(
+                "{header}\npub let row(a: {carrier}, b: {carrier}, p: Holds(a <= b)) -> Eq()({node}, {holds}) => {proof};\nIo/pure(())"
+            )
+        };
+        let refused =
+            typecheck(&stated("Eq/refl()")).expect_err("a `min` or a `max` that read a hypothesis");
         assert!(refused.contains("type mismatch"), "{refused}");
-        if let Err(error) = typecheck(&under(carrier, operation, kept, lemma)) {
-            panic!("{carrier}/{operation}/of_le does not convert it under the guard:\n{error}");
+        let lemma = format!("{carrier}/{operation}/of_le(a, b, p)");
+        if let Err(error) = typecheck(&stated(&lemma)) {
+            panic!("{lemma} does not convert it under the hypothesis:\n{error}");
         }
     }
 
-    // An `abs` widened back and a `sign` read no arm either: under a guard on `+0 <= a` each is the node it was, and `Int/abs/of_non_neg` and `Int/sign/of_not_neg` over the arm's fact are the step.
+    let header = "use /std/{Nat, Int, Eq, Io, prove}";
+
+    // An `abs` widened back and a `sign` read no arm: under a guard on `+0 <= a` each is the node it was, and `Int/abs/of_non_neg` and `Int/sign/of_not_neg` over the arm's fact are the step.
     let widened = |proof: &str| {
         format!(
             "{header}\npub let row(a: Int) -> Nat => match +0 <= a | true => let _: Eq()(Int/of_nat(Int/abs(a)), a) = {proof}; 0 | false => 1 end;\nIo/pure(())"
@@ -2172,17 +2184,5 @@ fn a_promoted_operation_under_a_guard_reads_no_arm_and_a_lemma_converts_it() {
     assert!(typecheck(&signed("Eq/refl()")).is_err());
     if let Err(error) = typecheck(&signed("Int/sign/of_pos(a, prove())")) {
         panic!("Int/sign/of_pos does not convert it under the guard:\n{error}");
-    }
-
-    // Under a hypothesis as under a guard, and commuted there as anywhere.
-    let stated = format!(
-        "{header}\npub let row(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(Nat/min(a, b), a) => Eq/refl();\nIo/pure(())"
-    );
-    assert!(typecheck(&stated).is_err());
-    let commuted = format!(
-        "{header}\npub let row(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(Nat/min(a, b), Nat/min(b, a)) => Eq/refl();\nIo/pure(())"
-    );
-    if let Err(error) = typecheck(&commuted) {
-        panic!("a `min` does not commute under a hypothesis:\n{error}");
     }
 }

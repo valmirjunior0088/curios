@@ -124,6 +124,9 @@ pub trait Reducer {
     ///
     /// **Handed back whole**, since a rule that asks its checker by a closure, as the classing does, holds the hearing while the closure holds the checker.
     fn hearing(&self) -> Option<Rc<Hearing>>;
+
+    /// Whether an arm's equation is in force where this strategy reduces, so that a fold that puts a comparison to reduction for what an arm says of it asks only where one could answer. A strategy no checker judges an arm by answers `false`.
+    fn equations_in_force(&self) -> bool;
 }
 
 /// The component `field` reads off `value`, a term in weak-head normal form: a tuple literal's by a tuple's slot, a literal of the structure a structure's slot names by that slot, and a constructor value's payload by a tuple's slot through the flat runtime view `(tag, payload...)`, where slot `i + 1` is payload component `i` and a structure has no tag to skip.

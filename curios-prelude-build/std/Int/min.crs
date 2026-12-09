@@ -3,7 +3,7 @@ pub use /sys/Int/{min}
 use /std/{Nat, Int, Eq, prove}
 use /std/Bool/{True, Holds}
 
--- `min` is defined on the two forms [`Int/view`] names: of two widened naturals the lesser natural, of two negatives the one of the greater natural, and of a widened natural and a negative the negative. Both checkers take the two mixed equations as steps, held to them by the build; the two of one form they do not, so those are proved by cases.
+-- `min` is defined by a match on `a <= b`, the first operand where it holds and the second where it does not: both checkers step it where that comparison reduces, an arm's equation included, so [`of_le`] and [`of_ge`] are each proved in the arm the step takes, and the build certifying them holds both to it. On the two forms [`Int/view`] names, the comparison reduces between a widened natural and a negative, so those two equations are steps; between two of one form it is a comparison of naturals, so those two are proved by cases.
 --- Two widened naturals: `min(of_nat(a), of_nat(b))` is `of_nat(Nat/min(a, b))`.
 pub let nonneg_nonneg(
     a: Nat,
@@ -56,17 +56,16 @@ pub let neg_neg(
             Eq/cong((x: Nat) => -1 - Int/of_nat(x), Eq/sym(Nat/max/of_ge(a, b, p))))
     end;
 
--- An operand beside itself raised by a natural, where the comparison decides which is the lesser by comparing preimages; a law instantiates one at the natural its hypothesis makes of a difference, and the instance reduces to the equation the law concludes.
-let raised(a: Int, n: Nat) -> Eq()(min(a, a + Int/of_nat(n)), a) =>
-    Eq/refl();
-
-let lowered(b: Int, n: Nat) -> Eq()(min(b + Int/of_nat(n), b), b) =>
-    Eq/refl();
-
---- Conversion decides `min` where it can compare the two operands from their terms alone; it reads no hypothesis, so under one a proof takes this lemma or [`of_ge`].
+--- The lesser of two is the first where it is no greater.
 pub let of_le(a: Int, b: Int, p: Holds(a <= b)) -> Eq()(min(a, b), a) =>
-    raised(a, Int/to_nat(b - a, @p));
+    match a <= b
+    | true => Eq/refl()
+    | false => match p end
+    end;
 
---- The lesser of two is the second where it is no greater: [`of_le`] with its operands the other way.
+--- The lesser of two is the second where it is no greater: [`of_le`] with its operands the other way, the two one where both hold.
 pub let of_ge(a: Int, b: Int, p: Holds(b <= a)) -> Eq()(min(a, b), b) =>
-    lowered(b, Int/to_nat(a - b, @p));
+    match a <= b
+    | true => Int/le/antisym(a, b, True/qed(), p)
+    | false => Eq/refl()
+    end;

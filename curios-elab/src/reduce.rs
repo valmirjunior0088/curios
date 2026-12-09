@@ -161,6 +161,10 @@ impl Reducer for Context<'_> {
     fn hearing(&self) -> Option<Rc<Hearing>> {
         self.hearing_in_force()
     }
+
+    fn equations_in_force(&self) -> bool {
+        self.has_scrutinee_refinements()
+    }
 }
 
 /// The elaborator's side of the shared-analysis seam.
@@ -1659,6 +1663,10 @@ impl Reducer for Reading<'_, '_> {
 
     fn hearing(&self) -> Option<Rc<Hearing>> {
         Reducer::hearing(self.0)
+    }
+
+    fn equations_in_force(&self) -> bool {
+        Reducer::equations_in_force(self.0)
     }
 }
 
