@@ -3,7 +3,7 @@
 //! **A judgment that waits is resumed beneath itself.** Work parked to wait — a check whose expected type is not yet known, a bound whose statement is not — names the judgment in force as it parked, which concludes `blocked` where such work waits in the store still as it closes; whatever runs that work again puts that judgment back in force, and each judgment begun directly inside it names that one as the one it continues ([`POSED_BY`]). A comparison names the attempt that waited on its own problem ([`Problem`](crate::Problem)), and witness resolution writes no judgment.
 
 use {
-    crate::{Context, Error, ParkedWork},
+    crate::{Context, Entailed, Error, ParkedWork},
     curios_core::{Exhaustion, Global, Hearing, Term},
     curios_surface::{Lowered, Spellable, Spelling},
     curios_tracing::{
@@ -41,14 +41,19 @@ pub struct Docket {
     resumed: Option<u64>,
 }
 
-/// A typing judgment the context opened ([`Context::open_typing`]), closed by [`Context::close_typing`].
-pub struct OpenTyping {
-    hearing: Rc<Hearing>,
+/// A judgment the context opened: the one in force until it is closed, which puts back the one it was begun inside.
+pub struct OpenJudgment {
     number: u64,
-    /// Whether the judgment asks what type the term has, which it answers in a field.
-    inferring: bool,
     enclosing: Option<u64>,
     span: EnteredSpan,
+}
+
+/// A typing judgment the context opened ([`Context::open_typing`]), closed by [`Context::close_typing`].
+pub struct OpenTyping {
+    judgment: OpenJudgment,
+    hearing: Rc<Hearing>,
+    /// Whether the judgment asks what type the term has, which it answers in a field.
+    inferring: bool,
 }
 
 impl Context<'_> {
@@ -109,38 +114,88 @@ impl Context<'_> {
             "type" = Empty
         )
         .entered();
-        let enclosing = self.enter_judgment(number);
 
         Some(OpenTyping {
+            judgment: self.begin(number, span),
             hearing,
-            number,
             inferring: expected.is_none(),
-            enclosing,
-            span,
         })
     }
 
     /// Close `typing` on what it concluded: the refusal `typed` holds, or `blocked` where work parked inside it waits still, and the type inferred where that was asked.
     pub(crate) fn close_typing(&mut self, typing: OpenTyping, typed: &Result<(Term, Term), Error>) {
         let OpenTyping {
+            judgment,
             hearing,
-            number,
             inferring,
-            enclosing,
-            span,
         } = typing;
-        self.leave_judgment(enclosing);
         if let (true, Ok((_, type_))) = (inferring, typed) {
-            span.record("type", &*hearing.term(type_));
+            judgment.span.record("type", &*hearing.term(type_));
         }
         let outcome = match typed {
-            Ok(_) if self.underway.attempt.solutions.waits_inside(number) => BLOCKED,
+            Ok(_)
+                if self
+                    .underway
+                    .attempt
+                    .solutions
+                    .waits_inside(judgment.number) =>
+            {
+                BLOCKED
+            }
             Ok(_) => HOLDS,
             // A spent budget is no verdict on the term; every other refusal, a report built only where it is shown included, is the term refused at the type.
             Err(error) if error.refusal().is_some() => FAILED,
             Err(_) => MISMATCH,
         };
-        span.record(OUTCOME, outcome);
+        self.conclude(judgment, outcome);
+    }
+
+    /// Open the judgment whether `bound` follows from the facts in scope, where the hearing is in force: the one in force until [`Context::close_entailment`] closes it, so the check of a proof written for it reads beneath it.
+    pub(crate) fn open_entailment(&mut self, bound: &Term) -> Option<OpenJudgment> {
+        let hearing = self.hearing_in_force()?;
+        let number = hearing.number();
+        let span = judged!(
+            Hearing::ENTAILMENT,
+            number,
+            hearing.term(bound),
+            { POSED_BY } = self.continued()
+        )
+        .entered();
+
+        Some(self.begin(number, span))
+    }
+
+    /// Close `entailment` on what the procedure concluded: a proof holds, a refusal is a mismatch, and a spent budget is no verdict.
+    pub(crate) fn close_entailment(
+        &mut self,
+        entailment: Option<OpenJudgment>,
+        entailed: &Result<Entailed, Error>,
+    ) {
+        let Some(entailment) = entailment else {
+            return;
+        };
+        let outcome = match entailed {
+            Ok(Entailed::Proved(_)) => HOLDS,
+            Ok(Entailed::Refused(_)) => MISMATCH,
+            Err(error) if error.refusal().is_some() => FAILED,
+            Err(_) => MISMATCH,
+        };
+        self.conclude(entailment, outcome);
+    }
+
+    /// Begin judgment `number`, whose slice is `span`: the one in force until [`Context::conclude`] closes it.
+    fn begin(&mut self, number: u64, span: EnteredSpan) -> OpenJudgment {
+        OpenJudgment {
+            number,
+            enclosing: self.enter_judgment(number),
+            span,
+        }
+    }
+
+    /// Close `judgment` on `outcome`, putting back in force the one it was begun inside.
+    fn conclude(&mut self, judgment: OpenJudgment, outcome: &str) {
+        self.leave_judgment(judgment.enclosing);
+        judgment.span.record(OUTCOME, outcome);
     }
 
     /// The judgment `work` waits as, parked now: the judgment in force, for a check or a bound whose retry writes a judgment beneath it; none for a comparison, whose problem names the attempt that waited, or a witness goal, whose resolution writes none.

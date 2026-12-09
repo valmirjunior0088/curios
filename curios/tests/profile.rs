@@ -532,3 +532,39 @@ fn a_solution_and_a_typing_are_each_a_judgment() {
         "{checked:#?}"
     );
 }
+
+/// One declaration asking a bound twice: for `small(y)` the hypothesis `y < 3` proves it, and for `small(y + 9)` nothing in scope does.
+const ENTAILED: &str = "use /std/{Nat}\nuse /std/Bool/{Holds}\n\npub let small(x: Nat, @_: Holds(x < 5)) -> Nat => x;\n\npub let both(y: Nat, @below: Holds(y < 3)) -> Nat => small(y) + small(y + 9);\n";
+
+// The procedure that proves a bound writes a judgment of it, the bound its question, in force while it works: the check of the proof it wrote reads beneath it, and a bound it proves nothing of is refused there.
+#[test]
+fn the_check_of_a_proof_written_for_a_bound_reads_beneath_the_bound_s_entailment() {
+    let root = Temporary::new("profile", "entailed");
+    let stream = root.join("stream.pftrace");
+    let output = judged(&root, &stream, "/stdin/both", ENTAILED);
+    assert!(!output.status.success(), "{output:?}");
+
+    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
+    let entailed = every(&profile.judged)
+        .into_iter()
+        .filter(|judged| judged.rule == Hearing::ENTAILMENT)
+        .collect::<Vec<_>>();
+    assert!(
+        entailed.iter().any(|proved| {
+            proved.outcome.as_deref() == Some(HOLDS)
+                && proved.asked.iter().any(|checked| {
+                    checked.rule == Hearing::TYPING
+                        && checked.question.starts_with("/std/Nat/le/add(")
+                        && checked.outcome.as_deref() == Some(HOLDS)
+                })
+        }),
+        "no bound proved by a proof checked beneath it in {entailed:#?}"
+    );
+    assert!(
+        entailed.iter().any(|refused| {
+            refused.outcome.as_deref() == Some(MISMATCH)
+                && refused.question.contains("/std/ops/Add")
+        }),
+        "no bound refused in {entailed:#?}"
+    );
+}

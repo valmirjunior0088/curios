@@ -57,6 +57,9 @@ impl Hearing {
     /// The rule deciding whether a metavariable is solved by the candidate a comparison offers it.
     pub const SOLUTION: &str = "solution";
 
+    /// The rule deciding whether a bound follows from the facts in scope, by a proof the elaborator's procedure writes and checks.
+    pub const ENTAILMENT: &str = "entailment";
+
     /// A hearing of `asked`, writing its terms through `notation`, marking `heard` once a checker opens it, and numbering its judgments from `numbered`.
     pub fn new(
         asked: Global,

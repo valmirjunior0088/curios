@@ -113,6 +113,7 @@ fn decision_of(context: &mut Context, reduced: &Term) -> Result<Option<Term>, Er
 /// **A refused search leaves nothing behind.** The statements it elaborates solve metavariables of their own, which a proof is written over and a refusal is not. Kept, they would say that something moved each time a refused bound is asked again, and the drain, which asks until nothing does, would not end. What the refusal shows of them is materialized before they are undone.
 pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entailed, Error> {
     profile!("entailment::entail");
+    let entailment = context.open_entailment(bound);
     let mark = context.solution_mark();
     let mut entailed = searched(context, bound, reduced);
     if let Ok(Entailed::Refused(refusal)) = &mut entailed {
@@ -123,6 +124,7 @@ pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Ent
         context.rollback_solutions(mark);
     }
     context.end_solutions(mark);
+    context.close_entailment(entailment, &entailed);
 
     entailed
 }
