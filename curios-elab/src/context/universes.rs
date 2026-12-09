@@ -200,9 +200,11 @@ impl<'s> Context<'s> {
 
     /// The universe solver for a judgment's writes ([`UniverseMutation`]), advancing the elaboration cache's universe stamp where they move it. Rollback performs the conservative cache clear separately.
     pub(crate) fn universes_mut(&mut self) -> UniverseMutation<'_> {
+        let hearing = self.hearing_in_force();
         UniverseMutation::new(
             &mut self.underway.attempt.universe_solver,
             self.typing.caches.universe_stamp(),
+            hearing,
         )
     }
 
@@ -290,9 +292,11 @@ impl<'s> Context<'s> {
         compared: BTreeSet<UniverseMetaId>,
     ) -> Result<UniverseContext, Error> {
         profile!("ctx::finalize_universe_metas");
-        let mut universe_context = self
-            .closing_universes(|solver| solver.finalize(interface, internal, compared))
-            .map_err(|error| universe_conflict(error, owned))?;
+        let levels = self.open_levels();
+        let closed =
+            self.closing_universes(|solver| solver.finalize(interface, internal, compared));
+        self.close_levels(levels, &closed);
+        let mut universe_context = closed.map_err(|error| universe_conflict(error, owned))?;
         universe_context.quality_count = self.generalize_written_sorts()?;
         self.underway.attempt.universe_solver.close_scheme();
         self.typing.caches.invalidate_for_universe_rewrite();

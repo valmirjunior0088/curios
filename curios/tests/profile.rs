@@ -597,3 +597,35 @@ fn a_declaration_closed_on_an_undischarged_bound_reads_down_to_the_bound_s_entai
         "the hole is not read down to the bound's entailment in {spine:#?}"
     );
 }
+
+/// A local definition applied to itself: generalization is the top level's, so the local one's level would need to be strictly below itself.
+const SELF_APPLIED: &str = "pub let self_applied: (@A: Type, x: A) -> A =\n    let id(@A: Type, x: A) -> A => x;\n    id(id);\n";
+
+// The levels a declaration closes on are one judgment, its question the constraints they are held to: a conflict among them refuses it, each constraint of the least conflict a level judgment refused beneath it, so the declaration reads as one refused tree down to a constraint of its conflict.
+#[test]
+fn a_declaration_whose_levels_conflict_reads_down_to_a_constraint_of_the_conflict() {
+    let root = Temporary::new("profile", "levels");
+    let stream = root.join("stream.pftrace");
+    let output = judged(&root, &stream, "/stdin/self_applied", SELF_APPLIED);
+    assert!(!output.status.success(), "{output:?}");
+
+    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
+    let refused = profile
+        .judged
+        .iter()
+        .filter(|judged| judged.target.starts_with("curios_elab") && judged.refused())
+        .collect::<Vec<_>>();
+    let [levels] = &refused[..] else {
+        panic!("not one refused tree in {:#?}", profile.judged);
+    };
+    assert_eq!(levels.rule, Hearing::LEVELS);
+    let spine = levels.spine(&profile.judged);
+    assert!(
+        spine.last().is_some_and(|constraint| {
+            constraint.rule == Hearing::LEVEL
+                && constraint.outcome.as_deref() == Some(MISMATCH)
+                && constraint.question.contains(" ≤ ")
+        }),
+        "the levels are not read down to a constraint of their conflict in {spine:#?}"
+    );
+}

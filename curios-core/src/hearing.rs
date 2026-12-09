@@ -11,7 +11,7 @@
 //! **A term is written once a hearing.** A declaration's judgments ask about the same terms over and over, a type at every comparison under it, so each term is written the first time it is asked about and read back after, by the term it holds.
 
 use {
-    crate::{Global, Notation, Term},
+    crate::{Global, Level, Notation, Term, UniverseConstraint},
     std::{
         cell::{Cell, RefCell},
         collections::HashMap,
@@ -59,6 +59,12 @@ impl Hearing {
 
     /// The rule deciding whether a bound follows from the facts in scope, by a proof the elaborator's procedure writes and checks.
     pub const ENTAILMENT: &str = "entailment";
+
+    /// The rule deciding whether one level is at most another, or two levels are one, as the constraint is asked.
+    pub const LEVEL: &str = "level";
+
+    /// The rule deciding whether the level constraints a declaration closes on have a model, which closes its levels into its scheme.
+    pub const LEVELS: &str = "levels";
 
     /// A hearing of `asked`, writing its terms through `notation`, marking `heard` once a checker opens it, and numbering its judgments from `numbered`.
     pub fn new(
@@ -132,6 +138,36 @@ impl Hearing {
     /// The question whether `metavariable` is solved by `candidate`.
     pub fn solves(&self, metavariable: &Term, candidate: &Term) -> String {
         format!("{} := {}", self.term(metavariable), self.term(candidate))
+    }
+
+    /// The question whether `lower` is at most `upper`.
+    pub fn bounds(&self, lower: &Level, upper: &Level) -> String {
+        format!(
+            "{} ≤ {}",
+            self.notation.level(lower),
+            self.notation.level(upper)
+        )
+    }
+
+    /// The question whether `left` and `right` are one level.
+    pub fn equates(&self, left: &Level, right: &Level) -> String {
+        format!(
+            "{} = {}",
+            self.notation.level(left),
+            self.notation.level(right)
+        )
+    }
+
+    /// The question whether every one of `constraints` holds at once.
+    pub fn constraints<'c>(
+        &self,
+        constraints: impl IntoIterator<Item = &'c UniverseConstraint>,
+    ) -> String {
+        constraints
+            .into_iter()
+            .map(|constraint| self.bounds(&constraint.lower, &constraint.upper))
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 
     /// `term`, written once in this hearing: the question what type it has, and an answer that is a term.

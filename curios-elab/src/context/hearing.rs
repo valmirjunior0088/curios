@@ -3,8 +3,11 @@
 //! **A judgment that waits is resumed beneath itself.** Work parked to wait — a check whose expected type is not yet known, a bound whose statement is not — names the judgment in force as it parked, which concludes `blocked` where such work waits in the store still as it closes; whatever runs that work again puts that judgment back in force, and each judgment begun directly inside it names that one as the one it continues ([`POSED_BY`]). A comparison names the attempt that waited on its own problem ([`Problem`](crate::Problem)), and witness resolution writes no judgment.
 
 use {
-    crate::{Context, Entailed, Error, ParkedWork, Refusal},
-    curios_core::{Build, Exhaustion, Global, Hearing, MetavarId, MetavarOrigin, Term},
+    crate::{Context, Entailed, Error, ParkedWork, Refusal, level_judged},
+    curios_core::{
+        Build, Exhaustion, Global, Hearing, MetavarId, MetavarOrigin, Term, UniverseContext,
+        UniverseError,
+    },
     curios_surface::{Lowered, Spellable, Spelling},
     curios_tracing::{
         BLOCKED, FAILED, HOLDS, MISMATCH, OUTCOME, POSED_BY, REFUSED_BY, judged,
@@ -207,6 +210,48 @@ impl Context<'_> {
         )
         .entered();
         judged.record(OUTCOME, MISMATCH);
+    }
+
+    /// Open the judgment whether the level constraints the item closes on have a model, where the hearing is in force, its question those constraints: the one in force until [`Context::close_levels`] closes it.
+    pub(crate) fn open_levels(&mut self) -> Option<OpenJudgment> {
+        let hearing = self.hearing_in_force()?;
+        let number = hearing.number();
+        let span = judged!(
+            Hearing::LEVELS,
+            number,
+            hearing.constraints(self.universes().constraints())
+        )
+        .entered();
+
+        Some(self.begin(number, span))
+    }
+
+    /// Close `levels` on what closing them concluded: a scheme holds, a conflict is a mismatch, with each constraint of the least conflict the store holds judged a mismatch beneath it, and anything else stopped short of a verdict.
+    pub(crate) fn close_levels(
+        &mut self,
+        levels: Option<OpenJudgment>,
+        closed: &Result<UniverseContext, UniverseError>,
+    ) {
+        let Some(levels) = levels else {
+            return;
+        };
+        let outcome = match closed {
+            Ok(_) => HOLDS,
+            Err(UniverseError::Inconsistency { .. }) => {
+                if let Some(hearing) = self.hearing_in_force() {
+                    for constraint in self.universes().least_conflict() {
+                        level_judged(
+                            &hearing,
+                            hearing.bounds(&constraint.lower, &constraint.upper),
+                            MISMATCH,
+                        );
+                    }
+                }
+                MISMATCH
+            }
+            Err(_) => FAILED,
+        };
+        self.conclude(levels, outcome);
     }
 
     /// Begin judgment `number`, whose slice is `span`: the one in force until [`Context::conclude`] closes it.

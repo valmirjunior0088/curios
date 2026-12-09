@@ -10,7 +10,7 @@ impl UniverseSolver {
     }
 
     /// Each constraint the store holds, beside where it was raised.
-    pub fn constraints(&self) -> Vec<(&UniverseConstraint, &UniverseConstraintOrigin)> {
+    pub fn raised(&self) -> Vec<(&UniverseConstraint, &UniverseConstraintOrigin)> {
         self.constraints.raised().collect()
     }
 

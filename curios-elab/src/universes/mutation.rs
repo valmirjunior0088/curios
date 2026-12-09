@@ -1,33 +1,49 @@
 //! What a judgment writes to the universe solver while a declaration elaborates: the constraints a comparison raises, a scheme's instance at an occurrence, a fresh level or sort. Each write that moves the solver advances the elaboration cache's universe stamp, since an elaboration certified pure against the solver as it stood no longer is.
 //!
+//! **A constraint decided as it is asked is judged**, where a hearing is in force: held or refused, a `level` judgment of it written as the store answers. One the store records is decided with the rest where the declaration closes its levels, which is judged there.
+//!
 //! Closing a declaration's levels into its scheme is none of these. The context alone holds the solver, so it alone closes them, beside the caches that closing rewrites.
 
 #[cfg(test)]
 mod test_support;
 
 use {
-    crate::{Occurrence, UniverseSolver, UniverseStateToken},
+    crate::{Constrained, Occurrence, UniverseSolver, UniverseStateToken},
     curios_common::Entropy,
     curios_core::{
-        Build, Extent, Level, Quality, Term, UniverseConstraintOrigin, UniverseContext,
+        Build, Extent, Hearing, Level, Quality, Term, UniverseConstraintOrigin, UniverseContext,
         UniverseError, UniverseRole, Universes,
     },
+    curios_tracing::{FAILED, HOLDS, MISMATCH, OUTCOME, judged},
+    std::rc::Rc,
 };
 
-/// The universe solver borrowed for one judgment's writes.
+/// Write a judgment of the level constraint `question`, concluding `outcome`: one the store decided as it was asked, or one of the conflict a declaration's levels closed on.
+pub fn level_judged(hearing: &Hearing, question: String, outcome: &str) {
+    let judged = judged!(Hearing::LEVEL, hearing.number(), question).entered();
+    judged.record(OUTCOME, outcome);
+}
+
+/// The universe solver borrowed for one judgment's writes, beside the hearing in force, which a constraint decided as it is asked is judged through.
 pub struct UniverseMutation<'a> {
     solver: &'a mut UniverseSolver,
     stamp: &'a Entropy,
     before: UniverseStateToken,
+    hearing: Option<Rc<Hearing>>,
 }
 
 impl<'a> UniverseMutation<'a> {
-    pub fn new(solver: &'a mut UniverseSolver, stamp: &'a Entropy) -> Self {
+    pub fn new(
+        solver: &'a mut UniverseSolver,
+        stamp: &'a Entropy,
+        hearing: Option<Rc<Hearing>>,
+    ) -> Self {
         let before = solver.state_token();
         Self {
             solver,
             stamp,
             before,
+            hearing,
         }
     }
 
@@ -36,8 +52,14 @@ impl<'a> UniverseMutation<'a> {
         left: Level,
         right: Level,
         origin: UniverseConstraintOrigin,
-    ) -> Result<(), UniverseError> {
-        self.solver.add_eq(left, right, origin)
+    ) -> Result<Constrained, UniverseError> {
+        let question = self
+            .hearing
+            .as_ref()
+            .map(|hearing| hearing.equates(&left, &right));
+        let constrained = self.solver.add_eq(left, right, origin);
+        self.judge(question, &constrained);
+        constrained
     }
 
     pub fn add_leq(
@@ -45,8 +67,27 @@ impl<'a> UniverseMutation<'a> {
         lower: Level,
         upper: Level,
         origin: UniverseConstraintOrigin,
-    ) -> Result<(), UniverseError> {
-        self.solver.add_leq(lower, upper, origin)
+    ) -> Result<Constrained, UniverseError> {
+        let question = self
+            .hearing
+            .as_ref()
+            .map(|hearing| hearing.bounds(&lower, &upper));
+        let constrained = self.solver.add_leq(lower, upper, origin);
+        self.judge(question, &constrained);
+        constrained
+    }
+
+    /// Judge the constraint `question` asks where the store decided it as it was asked: held, or refused; one it recorded is decided with the rest at the next check, and judged there.
+    fn judge(&self, question: Option<String>, constrained: &Result<Constrained, UniverseError>) {
+        let (Some(hearing), Some(question)) = (&self.hearing, question) else {
+            return;
+        };
+        match constrained {
+            Ok(Constrained::Held) => level_judged(hearing, question, HOLDS),
+            Ok(Constrained::Recorded) => {}
+            Err(UniverseError::Inconsistency { .. }) => level_judged(hearing, question, MISMATCH),
+            Err(_) => level_judged(hearing, question, FAILED),
+        }
     }
 
     pub fn add_weak_eq(&mut self, left: Level, right: Level) {
@@ -59,7 +100,15 @@ impl<'a> UniverseMutation<'a> {
         upper: Level,
         origin: UniverseConstraintOrigin,
     ) -> bool {
-        self.solver.settle_leq(lower, upper, origin)
+        let question = self
+            .hearing
+            .as_ref()
+            .map(|hearing| hearing.bounds(&lower, &upper));
+        let settled = self.solver.settle_leq(lower, upper, origin);
+        if let (Some(hearing), Some(question)) = (&self.hearing, question) {
+            level_judged(hearing, question, if settled { HOLDS } else { MISMATCH });
+        }
+        settled
     }
 
     pub fn unify_qualities(&mut self, this: Quality, that: Quality, site: Option<Extent>) -> bool {

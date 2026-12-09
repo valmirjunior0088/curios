@@ -43,7 +43,7 @@ fn a_constraint_an_occurrence_instantiates_takes_its_place_and_names_what_it_ins
         )
         .unwrap();
 
-    let constraints = solver.constraints();
+    let constraints = solver.raised();
     let [(_, origin)] = constraints.as_slice() else {
         panic!("one constraint, got {constraints:?}");
     };
@@ -141,11 +141,11 @@ fn a_held_constraint_keeps_its_slot_through_a_rewrite_and_its_rollback() {
         lower: Level::meta(chosen),
         upper: Level::meta(upper),
     };
-    assert_eq!(solver.constraints(), vec![(&rewritten, &held)]);
+    assert_eq!(solver.raised(), vec![(&rewritten, &held)]);
 
     solver.rollback(mark);
     solver.commit(mark);
-    assert_eq!(solver.constraints(), vec![(&raised, &held)]);
+    assert_eq!(solver.raised(), vec![(&raised, &held)]);
 }
 
 #[test]
@@ -315,7 +315,7 @@ fn ground_and_reflexive_constraints_discharge_at_insertion() {
             UniverseConstraintOrigin::Converted,
         )
         .unwrap();
-    assert!(solver.constraints().is_empty());
+    assert!(solver.raised().is_empty());
 
     assert!(matches!(
         solver.add_leq(Level::constant(1), Level::zero(), UniverseConstraintOrigin::Converted),
@@ -339,7 +339,7 @@ fn rollback_restores_constraints_and_solutions() {
     solver.solve_flexible().unwrap();
     assert!(solver.solution(output).is_some());
     solver.rollback(mark);
-    assert!(solver.constraints().is_empty());
+    assert!(solver.raised().is_empty());
     assert!(solver.solution(output).is_none());
 }
 

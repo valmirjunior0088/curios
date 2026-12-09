@@ -39,6 +39,15 @@ pub struct Occurrence {
     pub extent: Option<Extent>,
 }
 
+/// What a constraint asked of the store came to, where the store did not refuse it ([`UniverseSolver::add_constraint`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Constrained {
+    /// It holds whatever its levels come to: the level algebra orders its sides, or they are two constants in order.
+    Held,
+    /// The store holds it, for a check of its consistency to decide with the rest.
+    Recorded,
+}
+
 /// A stable point to which all universe assignments and constraints can be rolled back after a speculative elaboration branch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UniverseMark {
@@ -432,16 +441,17 @@ impl UniverseSolver {
         lower: Level,
         upper: Level,
         origin: UniverseConstraintOrigin,
-    ) -> Result<(), UniverseError> {
+    ) -> Result<Constrained, UniverseError> {
         self.add_constraint(UniverseConstraint { lower, upper }, origin)
     }
 
+    /// Require `left` and `right` one level: held where both inequalities are, and recorded where either is.
     pub fn add_eq(
         &mut self,
         left: Level,
         right: Level,
         origin: UniverseConstraintOrigin,
-    ) -> Result<(), UniverseError> {
+    ) -> Result<Constrained, UniverseError> {
         // Hand-paired rather than bracketed: conversion reaches this from inside its own recursion, where a closure body is a stack frame per level.
         let mark = self.mark();
         if let Err(error) = self.default_shape_equal(&left, &right) {
@@ -449,18 +459,27 @@ impl UniverseSolver {
             self.commit(mark);
             return Err(error);
         }
-        if let Err(error) = self.add_leq(left.clone(), right.clone(), origin.clone()) {
-            self.rollback(mark);
-            self.commit(mark);
-            return Err(error);
-        }
-        if let Err(error) = self.add_leq(right, left, origin) {
-            self.rollback(mark);
-            self.commit(mark);
-            return Err(error);
-        }
+        let below = match self.add_leq(left.clone(), right.clone(), origin.clone()) {
+            Ok(below) => below,
+            Err(error) => {
+                self.rollback(mark);
+                self.commit(mark);
+                return Err(error);
+            }
+        };
+        let above = match self.add_leq(right, left, origin) {
+            Ok(above) => above,
+            Err(error) => {
+                self.rollback(mark);
+                self.commit(mark);
+                return Err(error);
+            }
+        };
         self.commit(mark);
-        Ok(())
+        Ok(match (below, above) {
+            (Constrained::Held, Constrained::Held) => Constrained::Held,
+            _ => Constrained::Recorded,
+        })
     }
 
     /// Record that `left` and `right` met at a position a nominal family is irrelevant in.
@@ -666,15 +685,15 @@ impl UniverseSolver {
         &mut self,
         mut constraint: UniverseConstraint,
         origin: UniverseConstraintOrigin,
-    ) -> Result<(), UniverseError> {
+    ) -> Result<Constrained, UniverseError> {
         constraint.lower = self.zonk(&constraint.lower)?;
         constraint.upper = self.zonk(&constraint.upper)?;
         if constraint.lower.structurally_leq(&constraint.upper) {
-            return Ok(());
+            return Ok(Constrained::Held);
         }
         if constraint.lower.atoms.is_empty() && constraint.upper.atoms.is_empty() {
             return if constraint.lower.constant <= constraint.upper.constant {
-                Ok(())
+                Ok(Constrained::Held)
             } else {
                 Err(UniverseError::Inconsistency {
                     lower: constraint.lower,
@@ -684,7 +703,7 @@ impl UniverseSolver {
             };
         }
         self.constraints.push(constraint, origin);
-        Ok(())
+        Ok(Constrained::Recorded)
     }
 
     /// Whether `meta` is unsolved and eligible for minimization.
@@ -1611,6 +1630,23 @@ impl UniverseSolver {
         }
 
         Err(self.inconsistency(&self.conflict()))
+    }
+
+    /// The constraints the store holds, in the order they were raised.
+    pub fn constraints(&self) -> impl ExactSizeIterator<Item = &UniverseConstraint> + Clone {
+        self.constraints.iter()
+    }
+
+    /// A least set of the store's constraints with no model ([`Self::conflict`]), the one a refusal of its consistency words, for a reader that states each; none where the store has a model.
+    pub fn least_conflict(&self) -> Vec<&UniverseConstraint> {
+        if self.consistent() {
+            return Vec::new();
+        }
+
+        self.conflict()
+            .into_iter()
+            .filter_map(|index| self.constraints.get(index))
+            .collect()
     }
 
     /// A least set of the store's constraints with no model, in the order they were raised: each is dropped in turn where the rest without it still has none, so every one kept is one the conflict needs.
