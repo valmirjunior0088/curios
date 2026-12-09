@@ -659,8 +659,9 @@ fn every_let_of_the_library_reads_back_as_a_report_prints_it(part: usize) {
         // The certifier's own walk: a declaration the source wrote stands on the verdict filed with the archive, and each one written beside it is judged.
         let finished = &recompiled.definitions;
         let places = recompiled
-            .places
-            .clone()
+            .recompiled
+            .as_ref()
+            .and_then(|over| over.places.clone())
             .unwrap_or_else(|| Places::of(finished));
         let globals = crate::globals_after(predecessors, &[false]);
         let (judged, _) = recheck_over(

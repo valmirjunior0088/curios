@@ -78,7 +78,12 @@ pub fn std_recompile_census() {
             for (figure, count) in [
                 ("names", names),
                 ("lowered again", relowered.len()),
-                ("elaborated again", elaborated.made.len()),
+                (
+                    "elaborated again",
+                    elaborated
+                        .recompiled
+                        .map_or(0, |recompiled| recompiled.made.len()),
+                ),
             ] {
                 read(
                     &format!("{label}/{figure}"),
@@ -590,7 +595,10 @@ fn replays(next: &AtomicUsize) -> Share {
                             .push((format!("{beside}/filed otherwise/{declaration}"), 1));
                     }
                     // What the walk elaborated again beyond what it was handed: a declaration that asked a part which came out another way.
-                    let others = replayed.made.difference(&again).count();
+                    let others = replayed
+                        .recompiled
+                        .as_ref()
+                        .map_or(0, |recompiled| recompiled.made.difference(&again).count());
                     if others != 0 {
                         replay
                             .figures
@@ -672,14 +680,16 @@ fn elaborated_whole<'s>(
     lowered: &PreparedText,
 ) -> (Definitions, Consumption) {
     context.set_imports(lowered.imports().clone());
-    let (definitions, _) = elaborate_and_zonk_unit(
+    let definitions = elaborate_and_zonk_unit(
         &mut context,
         established,
+        None,
         lowered.core(),
         lowered.mounts(),
         lowered.minted(),
     )
-    .unwrap_or_else(|error| panic!("the library elaborates: {}", error.faithful(&SYNTAX)));
+    .unwrap_or_else(|error| panic!("the library elaborates: {}", error.faithful(&SYNTAX)))
+    .definitions;
 
     (definitions, context.heaviest_declaration())
 }

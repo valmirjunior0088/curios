@@ -2201,16 +2201,33 @@ pub enum Tail<'a> {
 /// **The returned module holds this unit's items and no one else's.** That is a contract rather than an artifact of how the elaboration happens to be written: `curios_erase::erase_unit` erases a unit *onto* what its scope already erased, and re-deriving the standard library on every compilation is exactly what carrying it here would cost.
 ///
 /// Beside it comes what each of its declarations asked of the declarations around it ([`Traces`]), which a later compile of the unit keeps a declaration by.
+///
+/// **Over a baseline** (`recompile`), the walk visits what the edit could reach: a declaration is kept as the baseline holds it where nothing it asked moved, published from it as it is first read, and every other is elaborated, each deciding its own vectors, totality and erasure obligations as it is published and reading a kept declaration's as the baseline left them. What the walk made of the baseline comes back beside the unit ([`Recompiled`]). Over none, every declaration is elaborated.
 pub fn elaborate_and_zonk_unit<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
+    recompile: Option<Recompile<'_>>,
     definitions: &Definitions<Lowered>,
     mounts: &[Mount],
     minted: &Rc<Minted>,
-) -> Result<(Definitions, Traces), Error> {
-    let (finalized, traces) =
-        elaborate_and_zonk(context, established, (definitions, mounts), minted, None)?;
-    raise(finalized).map(|(definitions, _)| (definitions, traces))
+) -> Result<ElaboratedUnit, Error> {
+    let FinishedUnit {
+        finalized,
+        traces,
+        recompiled,
+    } = elaborate_and_zonk(
+        context,
+        established,
+        recompile,
+        (definitions, mounts),
+        minted,
+        None,
+    )?;
+    raise(finalized).map(|(definitions, _)| ElaboratedUnit {
+        definitions,
+        traces,
+        recompiled,
+    })
 }
 
 /// [`elaborate_and_zonk_unit`] for a program: `module` and the term `tail` closes it with, both elaborated, zonked and checked.
@@ -2224,29 +2241,54 @@ pub fn elaborate_and_zonk_program<'s>(
     minted: &Rc<Minted>,
     tail: Tail<'_>,
 ) -> Result<(Definitions, Option<Entrypoint>), Error> {
-    elaborate_and_zonk_entry(context, established, definitions, mounts, minted, tail)
-        .map(|(definitions, entry, _)| (definitions, entry))
+    elaborate_and_zonk_entry(
+        context,
+        established,
+        None,
+        definitions,
+        mounts,
+        minted,
+        tail,
+    )
+    .map(|(elaborated, entry)| (elaborated.definitions, entry))
 }
 
 /// [`elaborate_and_zonk_program`] with what each declaration of `module` asked beside it: what a program's declarations are compiled by where they are a unit, kept and compiled over like any other, and the term that closes the program is elaborated in their walk.
 ///
 /// One walk and not two, so what is reported of a program holding a refused declaration is every refusal and what the entry said beside them, as it is of a program compiled whole.
+///
+/// Over a baseline (`recompile`) the walk is [`elaborate_and_zonk_unit`]'s over one, with the entry elaborated at its end, as it is where nothing is kept.
 pub fn elaborate_and_zonk_entry<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
+    recompile: Option<Recompile<'_>>,
     definitions: &Definitions<Lowered>,
     mounts: &[Mount],
     minted: &Rc<Minted>,
     tail: Tail<'_>,
-) -> Result<(Definitions, Option<Entrypoint>, Traces), Error> {
-    let (finalized, traces) = elaborate_and_zonk(
+) -> Result<(ElaboratedUnit, Option<Entrypoint>), Error> {
+    let FinishedUnit {
+        finalized,
+        traces,
+        recompiled,
+    } = elaborate_and_zonk(
         context,
         established,
+        recompile,
         (definitions, mounts),
         minted,
         Some(tail),
     )?;
-    raise(finalized).map(|(definitions, entry)| (definitions, entry, traces))
+    raise(finalized).map(|(definitions, entry)| {
+        (
+            ElaboratedUnit {
+                definitions,
+                traces,
+                recompiled,
+            },
+            entry,
+        )
+    })
 }
 
 /// [`elaborate_and_zonk_program`] with the erasure obligations *reported* rather than raised.
@@ -2260,17 +2302,19 @@ pub fn elaborate_and_zonk_program_reporting<'s>(
     minted: &Rc<Minted>,
     tail: Tail<'_>,
 ) -> Result<FinalizedProgram, Error> {
-    let (
-        Finalized {
-            definitions,
-            entry,
-            obligations,
-            ..
-        },
-        _,
-    ) = elaborate_and_zonk(
+    let FinishedUnit {
+        finalized:
+            Finalized {
+                definitions,
+                entry,
+                obligations,
+                ..
+            },
+        ..
+    } = elaborate_and_zonk(
         context,
         established,
+        None,
         (definitions, mounts),
         minted,
         Some(tail),
@@ -2286,29 +2330,71 @@ pub fn elaborate_and_zonk_program_reporting<'s>(
 /// The span the walk every unit and program is elaborated by opens.
 pub const ELABORATE_AND_ZONK_WITH_PRELUDE: &str = "elaborate_and_zonk_with_prelude";
 
-/// The walk every unit and program is elaborated by: the items, then the term `tail` closes a program with, finalized together, with what each declaration asked beside them.
+/// The walk every unit and program is elaborated by: the items, then the term `tail` closes a program with, finalized together, with what each declaration asked beside them. Over a baseline (`recompile`) the walk visits what the edit could reach, and what it finalizes is the declarations it elaborated and the ones it kept, as one module.
 fn elaborate_and_zonk<'s>(
     context: &mut Context<'s>,
     established: &'s Established<'_>,
+    recompile: Option<Recompile<'_>>,
     (definitions, mounts): (&Definitions<Lowered>, &[Mount]),
     minted: &Rc<Minted>,
     tail: Option<Tail<'_>>,
-) -> Result<(Finalized, Traces), Error> {
+) -> Result<FinishedUnit, Error> {
     profile!(ELABORATE_AND_ZONK_WITH_PRELUDE);
     grown(|| {
-        let declarations = Declarations::of(definitions);
+        let whole;
+        let (declarations, over) = match &recompile {
+            Some(recompile) => (
+                recompile.declarations,
+                Some(Over {
+                    baseline: recompile.baseline,
+                    places: recompile.places,
+                    traces: recompile.traces,
+                    minted: recompile.minted,
+                    relowered: recompile.relowered,
+                    dropped: recompile.dropped,
+                    readers: recompile.readers,
+                    established,
+                    candidates: recompile.candidates,
+                }),
+            ),
+            None => {
+                whole = Declarations::of(definitions);
+                (&whole, None)
+            }
+        };
         let elaborated = elaborate_definitions_suffix(
             context,
             Some(established),
-            None,
+            over,
             (definitions, mounts),
-            &declarations,
+            declarations,
             minted,
             tail,
         )?;
-        // Taken before finalizing consumes them: where the walk refused, the declarations that elaborated are what a question about the unit answers them from.
+        // Taken before finalizing consumes them: where the walk refused, the declarations that elaborated are what a question about the unit answers them from, with the ones the baseline holds that this walk kept — every one it did not hold, refused or withheld among those it held, and the new text's lowering did not drop.
         if !elaborated.refusals.is_empty() {
-            context.hold_elaborated(elaborated.definitions.clone(), elaborated.traces.clone());
+            let held = match &recompile {
+                Some(recompile) => {
+                    let kept = recompile.baseline.items.iter().filter(|item| {
+                        item.declared_names().iter().all(|name| {
+                            !elaborated.made.contains(name) && !recompile.dropped.contains(name)
+                        })
+                    });
+                    let items = elaborated
+                        .definitions
+                        .items
+                        .iter()
+                        .chain(kept)
+                        .cloned()
+                        .collect::<Vec<_>>();
+
+                    Definitions {
+                        items: items.into(),
+                    }
+                }
+                None => elaborated.definitions.clone(),
+            };
+            context.hold_elaborated(held, elaborated.traces.clone());
         }
         let finalized = finalize_and_check(
             context,
@@ -2317,18 +2403,69 @@ fn elaborate_and_zonk<'s>(
             elaborated.held,
             elaborated.obligations,
         );
-        // Every record the walk holds, whatever it concluded: what a refusal is reported with, and what a unit is made with.
+        // Every record the walk holds, a kept declaration's the baseline made among them, whatever the walk concluded: what a refusal is reported with, and what a unit is made with.
         context.hold_lints(&elaborated.traces);
         if !elaborated.refusals.is_empty() {
             return Err(refused(elaborated.refusals, finalized));
         }
-        // Nothing is merged back in. The unit's items, the unit's declarations: what a predecessor contributes is scope, and every consumer past this point takes it as such — `Globals` at the certifier, a view at erasure.
+        // Nothing of the scope is merged back in. The unit's items, the unit's declarations: what a predecessor contributes is scope, and every consumer past this point takes it as such — `Globals` at the certifier, a view at erasure.
         let finalized = finalized?;
         let mut traces = elaborated.traces;
-        traces.ordered(finalized.order.clone());
+        let Some(recompile) = recompile else {
+            traces.ordered(finalized.order.clone());
 
-        Ok((finalized, traces))
+            return Ok(FinishedUnit {
+                finalized,
+                traces,
+                recompiled: None,
+            });
+        };
+
+        let Finalized {
+            definitions: made,
+            entry,
+            obligations,
+            ..
+        } = finalized;
+        let Assembled {
+            definitions,
+            places,
+            order,
+        } = {
+            profile!("assemble_unit_over");
+            recompile.assembled(&elaborated.made, made)
+        };
+        traces.ordered(order.clone());
+
+        // What was finalized holds the declarations elaborated now, so the entry's universes were held to their schemes alone: here to every declaration's, the kept ones' with them.
+        if let Some(entry) = &entry {
+            validate_entry_universes(&definitions, entry)?;
+        }
+
+        Ok(FinishedUnit {
+            finalized: Finalized {
+                definitions,
+                entry,
+                obligations,
+                order,
+            },
+            traces,
+            recompiled: Some(Recompiled {
+                places,
+                readers: elaborated
+                    .readers
+                    .expect("a walk over a baseline keeps who asked what"),
+                made: elaborated.made,
+            }),
+        })
     })
+}
+
+/// What the walk hands back: what it finalized, its obligations still to raise or report, what each declaration asked, and what a walk over a baseline made of it.
+struct FinishedUnit {
+    finalized: Finalized,
+    traces: Traces,
+    recompiled: Option<Recompiled>,
 }
 
 /// What a unit compiled over a baseline hands elaboration: the baseline, as an earlier text of the unit elaborated, with the places of its names; what each of its declarations asked as it elaborated, and who asked what of those traces; and what the new text's lowering made of it: the declarations its items make, the names it lowered anew, and the names it no longer declares.
@@ -2351,165 +2488,21 @@ pub struct Recompile<'a> {
     pub candidates: Option<&'a dyn Candidates>,
 }
 
-/// A unit elaborated over a baseline: its module, what each of its declarations asked and who asked what of that, and every name of a declaration elaborated again.
-pub struct Recompiled {
+/// A unit elaborated: its module and what each of its declarations asked, with what a walk over a baseline made of it beside them.
+pub struct ElaboratedUnit {
     pub definitions: Definitions,
-    /// Where `module` holds each name, where its baseline's places were handed on with the names of what the walk changed placed again: `None` where they are made the first time something asks.
-    pub places: Option<Places>,
     pub traces: Traces,
+    /// What the walk made of the unit's baseline: `None` for a unit compiled whole.
+    pub recompiled: Option<Recompiled>,
+}
+
+/// What a walk over a baseline hands on beside the unit it elaborated: where its module holds each name, who asked what of its traces, and every name of a declaration elaborated again.
+pub struct Recompiled {
+    /// Where the unit's module holds each name, where its baseline's places were handed on with the names of what the walk changed placed again: `None` where they are made the first time something asks.
+    pub places: Option<Places>,
     pub readers: Readers,
     /// Every name of a declaration elaborated again: every other the unit declares is kept as the baseline holds it.
     pub made: BTreeSet<Global>,
-}
-
-/// [`elaborate_and_zonk_unit`] for a unit compiled over a baseline: the walk visits what the edit could reach, a declaration is kept as the baseline holds it where nothing it asked moved, published from it as it is first read, and every other is elaborated (`demand`). The module holds every item, the baseline's own for a declaration kept, in the order a whole compile stores it in (`Definitions::ordered`).
-///
-/// Everything decided of a declaration is decided of the ones elaborated: each decides its own vectors, totality and erasure obligations as it is published, reading a kept declaration's as the baseline left them, and a kept item is zonked and stamped already, so what is finalized is what was elaborated.
-pub fn elaborate_and_zonk_unit_over<'s>(
-    context: &mut Context<'s>,
-    established: &'s Established<'_>,
-    recompile: Recompile<'_>,
-    definitions: &Definitions<Lowered>,
-    mounts: &[Mount],
-    minted: &Rc<Minted>,
-) -> Result<Recompiled, Error> {
-    elaborate_and_zonk_over(
-        context,
-        established,
-        recompile,
-        (definitions, mounts),
-        minted,
-        None,
-    )
-    .map(|(recompiled, _)| recompiled)
-}
-
-/// [`elaborate_and_zonk_entry`] for a program's declarations compiled over a baseline: the walk [`elaborate_and_zonk_unit_over`] makes, with the term `tail` closes the program with elaborated at its end, as it is where nothing is kept. The entry is elaborated on every compile: it has no name to be kept under.
-pub fn elaborate_and_zonk_entry_over<'s>(
-    context: &mut Context<'s>,
-    established: &'s Established<'_>,
-    recompile: Recompile<'_>,
-    definitions: &Definitions<Lowered>,
-    mounts: &[Mount],
-    minted: &Rc<Minted>,
-    tail: Tail<'_>,
-) -> Result<(Recompiled, Option<Entrypoint>), Error> {
-    elaborate_and_zonk_over(
-        context,
-        established,
-        recompile,
-        (definitions, mounts),
-        minted,
-        Some(tail),
-    )
-}
-
-/// The walk a unit compiled over a baseline is elaborated by, with the term `tail` closes a program with where there is one.
-fn elaborate_and_zonk_over<'s>(
-    context: &mut Context<'s>,
-    established: &'s Established<'_>,
-    recompile: Recompile<'_>,
-    (definitions, mounts): (&Definitions<Lowered>, &[Mount]),
-    minted: &Rc<Minted>,
-    tail: Option<Tail<'_>>,
-) -> Result<(Recompiled, Option<Entrypoint>), Error> {
-    profile!("elaborate_and_zonk_unit_over");
-    grown(|| {
-        let over = Over {
-            baseline: recompile.baseline,
-            places: recompile.places,
-            traces: recompile.traces,
-            minted: recompile.minted,
-            relowered: recompile.relowered,
-            dropped: recompile.dropped,
-            readers: recompile.readers,
-            established,
-            candidates: recompile.candidates,
-        };
-        let elaborated = elaborate_definitions_suffix(
-            context,
-            Some(established),
-            Some(over),
-            (definitions, mounts),
-            recompile.declarations,
-            minted,
-            tail,
-        )?;
-        // Taken before finalizing consumes them, as the whole walk takes its own: the declarations elaborated now, and the ones the baseline holds that this walk kept — every one it did not hold, refused or withheld among those it held, and the new text still declares.
-        if !elaborated.refusals.is_empty() {
-            let kept = recompile.baseline.items.iter().filter(|item| {
-                item.declared_names().iter().all(|name| {
-                    !elaborated.made.contains(name) && !recompile.dropped.contains(name)
-                })
-            });
-            let items = elaborated
-                .definitions
-                .items
-                .iter()
-                .chain(kept)
-                .cloned()
-                .collect::<Vec<_>>();
-            context.hold_elaborated(
-                Definitions {
-                    items: items.into(),
-                },
-                elaborated.traces.clone(),
-            );
-        }
-        let finalized = finalize_and_check(
-            context,
-            elaborated.definitions,
-            elaborated.entry,
-            elaborated.held,
-            elaborated.obligations,
-        );
-        // Every record the walk holds, a kept declaration's the baseline made among them, whatever the walk concluded: what a refusal is reported with, and what a unit is made with.
-        context.hold_lints(&elaborated.traces);
-        if !elaborated.refusals.is_empty() {
-            return Err(refused(elaborated.refusals, finalized));
-        }
-        let Finalized {
-            definitions: made,
-            entry,
-            obligations,
-            ..
-        } = finalized?;
-        let (mut traces, made_names, readers) =
-            (elaborated.traces, elaborated.made, elaborated.readers);
-        let Assembled {
-            definitions,
-            places,
-            order,
-        } = {
-            profile!("assemble_unit_over");
-            recompile.assembled(&made_names, made)
-        };
-        traces.ordered(order.clone());
-
-        // What was finalized holds the declarations elaborated now, so the entry's universes were held to their schemes alone: here to every declaration's, the kept ones' with them.
-        if let Some(entry) = &entry {
-            validate_entry_universes(&definitions, entry)?;
-        }
-
-        raise(Finalized {
-            definitions,
-            entry,
-            obligations,
-            order,
-        })
-        .map(|(definitions, entry)| {
-            (
-                Recompiled {
-                    definitions,
-                    places,
-                    traces,
-                    readers: readers.expect("a walk over a baseline keeps who asked what"),
-                    made: made_names,
-                },
-                entry,
-            )
-        })
-    })
 }
 
 /// What [`Recompile::assembled`] makes of a recompile's declarations: the module, in the order a module is stored in, where it holds each name, where that was handed on, and the order.

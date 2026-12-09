@@ -214,9 +214,14 @@ pub fn elaboration_paths(src: &str) -> (curios_core::Program, curios_core::Progr
     let mut lowered_prefix = lowered.definitions.clone();
     lowered_prefix.items = lowered_prefix.items.iter().take(1).cloned().collect();
     let nothing = curios_elab::Established::nothing();
-    let (prelude, traces) = curios_elab::elaborate_and_zonk_unit(
+    let curios_elab::ElaboratedUnit {
+        definitions: prelude,
+        traces,
+        ..
+    } = curios_elab::elaborate_and_zonk_unit(
         &mut curios_elab::Context::with_default_budget(*syntax()),
         &nothing,
+        None,
         &lowered_prefix,
         &mounts,
         &minted,

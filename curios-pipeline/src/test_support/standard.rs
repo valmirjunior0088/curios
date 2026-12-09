@@ -5,8 +5,8 @@ use {
     curios_common::Candidates,
     curios_core::{Build, Definitions, Global},
     curios_elab::{
-        Context, DEFAULT_BUDGET, Error, Established, Recompile, Recompiled,
-        elaborate_and_zonk_unit, elaborate_and_zonk_unit_over,
+        Context, DEFAULT_BUDGET, ElaboratedUnit, Error, Established, Recompile,
+        elaborate_and_zonk_unit,
     },
     curios_module::{PreparedText, SYNTAX, UnitSource, into_core_unit},
     curios_surface::{Minted, Mints},
@@ -114,11 +114,12 @@ pub fn elaborated_above(
     elaborate_and_zonk_unit(
         &mut context,
         &established,
+        None,
         lowered.core(),
         lowered.mounts(),
         &minted,
     )
-    .map(|(definitions, _)| definitions)
+    .map(|elaborated| elaborated.definitions)
     .expect("the unit elaborates")
 }
 
@@ -128,7 +129,7 @@ pub fn elaborated_over(
     std: &Unit,
     lowered: &PreparedText,
     relowered: &BTreeSet<Global>,
-) -> Result<Recompiled, Error> {
+) -> Result<ElaboratedUnit, Error> {
     let established = Established::placed(&predecessors.placed()).keeping(
         std.core(),
         std.places(),
@@ -151,10 +152,10 @@ pub fn elaborated_over(
             .collect()
     });
 
-    elaborate_and_zonk_unit_over(
+    elaborate_and_zonk_unit(
         &mut context,
         &established,
-        Recompile {
+        Some(Recompile {
             baseline: std.core(),
             places: std.places(),
             traces: std.traces(),
@@ -167,7 +168,7 @@ pub fn elaborated_over(
             relowered,
             dropped: &dropped,
             candidates: None,
-        },
+        }),
         lowered.core(),
         lowered.mounts(),
         lowered.minted(),

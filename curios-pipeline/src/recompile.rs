@@ -13,8 +13,8 @@ use {
     curios_common::{Candidates, SyntaxRegistry},
     curios_core::{Definitions, Entrypoint, Places},
     curios_elab::{
-        Established, Observed, Recompile, Recompiled, elaborate_and_zonk_entry_over,
-        elaborate_and_zonk_unit_over,
+        ElaboratedUnit, Established, Observed, Recompile, Recompiled, elaborate_and_zonk_entry,
+        elaborate_and_zonk_unit,
     },
     curios_erase::{ErasedBaseline, Erasures, erase_unit},
     curios_module::{PreparedText, UnitSource, into_core_unit_over},
@@ -128,24 +128,24 @@ pub fn compile_lowered_over(
     let (walked, mut observed) = elaborating(budget, syntax, &lowered, predecessors, |context| {
         listened(context, listening);
         match tail {
-            Some(tail) => elaborate_and_zonk_entry_over(
+            Some(tail) => elaborate_and_zonk_entry(
                 context,
                 &established,
-                recompile,
+                Some(recompile),
                 lowered.core(),
                 lowered.mounts(),
                 lowered.minted(),
                 tail,
             ),
-            None => elaborate_and_zonk_unit_over(
+            None => elaborate_and_zonk_unit(
                 context,
                 &established,
-                recompile,
+                Some(recompile),
                 lowered.core(),
                 lowered.mounts(),
                 lowered.minted(),
             )
-            .map(|recompiled| (recompiled, None)),
+            .map(|elaborated| (elaborated, None)),
         }
     });
     let walked = with_broken(
@@ -168,15 +168,18 @@ pub fn compile_lowered_over(
         error
     };
     let (
-        Recompiled {
+        ElaboratedUnit {
             definitions: core,
-            places,
             traces,
-            readers,
-            made,
+            recompiled,
         },
         entry,
     ) = walked.map_err(|error| refuse(&lowered, &observed, error))?;
+    let Recompiled {
+        places,
+        readers,
+        made,
+    } = recompiled.expect("a unit elaborated over a baseline holds what its walk made of it");
     if let (Some(elaborated), Some(entry)) = (&mut elaborated, &entry) {
         elaborated(&core, entry);
     }

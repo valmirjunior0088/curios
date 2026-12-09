@@ -2,7 +2,9 @@
 
 use {
     curios_core::{Global, Item, Program, Term, UniverseContext, Variance},
-    curios_elab::{Context, DEFAULT_BUDGET, Established, Tail, elaborate_and_zonk_entry},
+    curios_elab::{
+        Context, DEFAULT_BUDGET, ElaboratedUnit, Established, Tail, elaborate_and_zonk_entry,
+    },
     curios_module::{RootSource, SYNTAX, UnitSource, into_core_entry},
     curios_pipeline::test_support::*,
     curios_prelude::with_prelude,
@@ -146,9 +148,17 @@ pub fn definition_variances(source: &str) -> BTreeMap<String, String> {
         let established = Established::placed(&placed);
         let mut context = Context::new(DEFAULT_BUDGET, SYNTAX);
         context.set_imports(lowered.imports().clone());
-        let (definitions, _, traces) = elaborate_and_zonk_entry(
+        let (
+            ElaboratedUnit {
+                definitions,
+                traces,
+                ..
+            },
+            _,
+        ) = elaborate_and_zonk_entry(
             &mut context,
             &established,
+            None,
             lowered.core(),
             lowered.mounts(),
             lowered.minted(),

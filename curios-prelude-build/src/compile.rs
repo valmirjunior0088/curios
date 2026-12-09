@@ -160,10 +160,12 @@ fn unit(
     let elaborated = elaborate_and_zonk_unit(
         &mut context,
         established,
+        None,
         &lowered,
         prepared.mounts(),
         prepared.minted(),
-    );
+    )
+    .map(|elaborated| (elaborated.definitions, elaborated.traces));
     // A broken item refuses the root whatever elaboration said of the rest, and its parse report comes first, with elaboration's beside it in the same build — the pipeline's `with_broken`, for the one unit it does not compile.
     let broken = prepared.broken();
     if !broken.is_empty() {

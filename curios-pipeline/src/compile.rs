@@ -1679,19 +1679,22 @@ pub fn compile_lowered(
             Some(tail) => elaborate_and_zonk_entry(
                 context,
                 &established,
+                None,
                 lowered.core(),
                 lowered.mounts(),
                 lowered.minted(),
                 tail,
-            ),
+            )
+            .map(|(elaborated, entry)| (elaborated.definitions, entry, elaborated.traces)),
             None => elaborate_and_zonk_unit(
                 context,
                 &established,
+                None,
                 lowered.core(),
                 lowered.mounts(),
                 lowered.minted(),
             )
-            .map(|(core, traces)| (core, None, traces)),
+            .map(|elaborated| (elaborated.definitions, None, elaborated.traces)),
         }
     });
     let walked = with_broken(
