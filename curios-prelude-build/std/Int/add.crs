@@ -151,6 +151,16 @@ pub let assoc(x: Int, y: Int, z: Int) -> Eq()(x + y + z, x + (y + z)) =>
 pub let zero(x: Int) -> Eq()(x + +0, x) =>
     Int/sub/by_nats(@(x: Int) => Eq()(x + +0, x), (a: Nat, b: Nat) => of_nats(a, b, 0, 0), x);
 
+--- Nought is the unit on the left too: `+0 + x` is `x`.
+pub let zero_l(x: Int) -> Eq()(+0 + x, x) =>
+    Eq/trans(comm(+0, x), zero(x));
+
+--- A summand moves past another: `x + (y + z)` is `y + (x + z)`.
+pub let left_comm(x: Int, y: Int, z: Int) -> Eq()(x + (y + z), y + (x + z)) =>
+    Eq/trans(
+        Eq/sym(assoc(x, y, z)),
+        Eq/trans(Eq/cong((t: Int) => t + z, comm(x, y)), assoc(y, x, z)));
+
 --- Subtracting and adding back cancel: `(x - y) + y` is `x`.
 pub let sub_cancel(x: Int, y: Int) -> Eq()(x - y + y, x) =>
     Int/sub/by_nats(

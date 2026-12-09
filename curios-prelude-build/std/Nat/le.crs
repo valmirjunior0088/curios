@@ -1,6 +1,6 @@
 pub use /sys/Nat/{le}
 
-use /std/{Nat, Eq}
+use /std/{Nat, Bool, Eq}
 use /std/Bool/{True, Holds}
 
 -- `<=` peels a successor from both operands, matching on the first, so these three are its definition: both checkers take each as a step, and the build certifying them holds both to it.
@@ -53,6 +53,14 @@ pub let trans(@a: Nat, @b: Nat, @c: Nat, p: Holds(a <= b), q: Holds(b <= c)) -> 
             | cp + 1 => trans(@ap, @bp, @cp, p, q)
             end
         end
+    end;
+
+--- A bound that fails holds the other way, strictly: `not(a <= b)` gives `b + 1 <= a`.
+pub let of_not(a: Nat, b: Nat, h: Holds(Bool/not(a <= b))) -> Holds(b + 1 <= a) =>
+    match a
+    | 0 => match h end
+    | ap + 1 =>
+        match b | 0 => True/qed() | bp + 1 => of_not(ap, bp, h) end
     end;
 
 --- Adding on the left keeps a bound: `a <= b` gives `n + a <= n + b`.

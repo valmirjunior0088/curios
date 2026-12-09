@@ -1,6 +1,6 @@
 pub use /sys/Int/{le}
 
-use /std/{Nat, Int, Eq}
+use /std/{Nat, Int, Bool, Eq}
 use /std/Bool/{True, Holds}
 
 -- `le` is defined on the two forms [`Int/view`] names: widened naturals compare as naturals, every negative is below every widened natural, and two negatives compare as their naturals the other way. These four are its definition: both checkers take each as a step, and the build certifying them holds both to it.
@@ -128,6 +128,44 @@ pub let trans(
     q: Holds(le(b, c)),
 ) -> Holds(le(a, c)) =>
     floor(Int/to_nat(b - a, @p), Int/to_nat(c - b, @q));
+
+-- Over differences of widened naturals, where `le` is the comparison of their naturals with each subtrahend moved across, and the bound that fails is `Nat`'s.
+--- A bound that fails holds the other way, strictly: `not(le(a, b))` gives `le(b + +1, a)`.
+pub let of_not(a: Int, b: Int, h: Holds(Bool/not(le(a, b)))) -> Holds(le(b + +1, a)) =>
+    let given =
+        Int/sub/by_nats(
+            @(a: Int) => (Holds(Bool/not(le(a, b)))) -> Holds(le(b + +1, a)),
+            (p: Nat, q: Nat) =>
+                Int/sub/by_nats(
+                    @(b: Int) =>
+                        (
+                            Holds(Bool/not(le(Int/of_nat(p) - Int/of_nat(q), b))),
+                        ) -> Holds(le(b + +1, Int/of_nat(p) - Int/of_nat(q))),
+                    (s: Nat, t: Nat) =>
+                        (
+                            h: Holds(
+                                Bool/not(
+                                    le(
+                                        Int/of_nat(p) - Int/of_nat(q),
+                                        Int/of_nat(s) - Int/of_nat(t)))),
+                        ) =>
+                            let failed =
+                                Eq/subst((x: Bool) => Holds(Bool/not(x)), of_nats(p, q, s, t), h);
+                            let moved =
+                                Eq/trans(
+                                    Eq/cong(
+                                        (x: Int) => le(x, Int/of_nat(p) - Int/of_nat(q)),
+                                        Int/add/of_nats(s, t, 1, 0)),
+                                    Eq/trans(
+                                        of_nats(s + 1, t, p, q),
+                                        Eq/cong((x: Nat) => x <= p + t, Nat/add/succ_l(s, q))));
+                            Eq/subst(
+                                (x: Bool) => Holds(x),
+                                Eq/sym(moved),
+                                Nat/le/of_not(p + t, s + q, failed)),
+                    b),
+            a);
+    given(h);
 
 -- The step a proof the elaborator writes from the facts in scope is summed with, one fact at a time. It is [`trans`] alone, because `a + c <= b + c` cancels to `a <= b` and `b + c <= b + d` to `c <= d`.
 --- `a <= b` and `c <= d` give `a + c <= b + d`: two bounds added side by side.

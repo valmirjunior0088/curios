@@ -280,6 +280,67 @@ pub let one(x: Int) -> Eq()(x * +1, x) =>
                     Eq/trans(Nat/add/zero_l(b * 1), Nat/mul/one(b)))),
         x);
 
+--- Nought absorbs: `x * +0` is `+0`.
+pub let zero(x: Int) -> Eq()(x * +0, +0) =>
+    Int/sub/by_nats(@(x: Int) => Eq()(x * +0, +0), (a: Nat, b: Nat) => of_nats(a, b, 0, 0), x);
+
+--- Distributivity over a sum on the left: `(x + y) * z` is `x * z + y * z`.
+pub let distrib_r(x: Int, y: Int, z: Int) -> Eq()((x + y) * z, x * z + y * z) =>
+    Eq/trans(
+        comm(x + y, z),
+        Eq/trans(distrib_l(z, x, y), Eq/cong2((s: Int, t: Int) => s + t, comm(z, x), comm(z, y))));
+
+--- A factor moves past another: `x * (y * z)` is `y * (x * z)`.
+pub let left_comm(x: Int, y: Int, z: Int) -> Eq()(x * (y * z), y * (x * z)) =>
+    Eq/trans(
+        Eq/sym(assoc(x, y, z)),
+        Eq/trans(Eq/cong((t: Int) => t * z, comm(x, y)), assoc(y, x, z)));
+
+--- The middle factors of two products trade places: `(w * x) * (y * z)` is `(w * y) * (x * z)`.
+pub let interchange(w: Int, x: Int, y: Int, z: Int) -> Eq()(w * x * (y * z), w * y * (x * z)) =>
+    Eq/trans(
+        assoc(w, x, y * z),
+        Eq/trans(Eq/cong((t: Int) => w * t, left_comm(x, y, z)), Eq/sym(assoc(w, y, x * z))));
+
+--- Subtracting is adding the product by minus one: `x - y` is `x + -1 * y`.
+pub let minus_one(x: Int, y: Int) -> Eq()(x - y, x + -1 * y) =>
+    Int/sub/by_nats(
+        @(x: Int) => Eq()(x - y, x + -1 * y),
+        (a: Nat, b: Nat) =>
+            Int/sub/by_nats(
+                @(y: Int) =>
+                    Eq()(Int/of_nat(a) - Int/of_nat(b) - y, Int/of_nat(a) - Int/of_nat(b) + -1 * y),
+                (c: Nat, e: Nat) =>
+                    let plus = (s: Nat, t: Nat) => s + t;
+                    let first =
+                        Eq/trans(
+                            Eq/cong2(
+                                plus,
+                                Nat/mul/zero_l(c),
+                                Eq/trans(Nat/mul/comm(1, e), Nat/mul/one(e))),
+                            Nat/add/zero_l(e));
+                    let second =
+                        Eq/trans(
+                            Eq/cong2(
+                                plus,
+                                Nat/mul/zero_l(e),
+                                Eq/trans(Nat/mul/comm(1, c), Nat/mul/one(c))),
+                            Nat/add/zero_l(c));
+                    let right =
+                        Eq/trans(
+                            Eq/cong(
+                                (t: Int) => Int/of_nat(a) - Int/of_nat(b) + t,
+                                of_nats(0, 1, c, e)),
+                            Eq/trans(
+                                Int/add/of_nats(a, b, 0 * c + 1 * e, 0 * e + 1 * c),
+                                Eq/cong2(
+                                    (s: Nat, t: Nat) => Int/of_nat(a + s) - Int/of_nat(b + t),
+                                    first,
+                                    second)));
+                    Eq/trans(Int/sub/of_nats(a, b, c, e), Eq/sym(right)),
+                y),
+        x);
+
 --- A product of two integers no less than zero is no less than zero.
 pub let nonneg(x: Int, y: Int, p: Holds(+0 <= x), q: Holds(+0 <= y)) -> Holds(+0 <= x * y) =>
     match Int/view(x)
