@@ -88,13 +88,13 @@ fn a_filed_verdict_is_what_a_later_unit_reads_back() {
     let classified = vec![(name("caller"), context.classified(&name("caller")))];
     traces.share(
         name("caller"),
-        Rc::new(TraceRecord::new(
+        Rc::new(TraceRecord::new(Traced::new(
             Trace::default(),
             Concluded {
                 classified,
                 ..Concluded::default()
             },
-        )),
+        ))),
     );
     assert_eq!(read(&traces), Totality::Total);
 }
@@ -117,13 +117,13 @@ fn an_unfounded_definition_of_another_unit_unfolds_to_nothing() {
         };
         traces.share(
             name(path),
-            Rc::new(TraceRecord::new(
+            Rc::new(TraceRecord::new(Traced::new(
                 Trace::default(),
                 Concluded {
                     classified: vec![(name(path), classified)],
                     ..Concluded::default()
                 },
-            )),
+            ))),
         );
     }
     let classifications = traces.classifications();

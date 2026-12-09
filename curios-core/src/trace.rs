@@ -1,6 +1,14 @@
 //! What a task asked of what it read, in the order it asked: the record its result is reused by.
 //!
 //! What one task made of one input — a declaration's lowered form of its text, its elaboration of that form — is the same result again where its input is the same and everything it asked is answered as it was. A [`Trace`] holds the second half: each question with the answer it was given. What a question is belongs to the stage that asks it, so the type is generic over both and knows one rule.
+//!
+//! **A record is completed where it is filed.** A unit holds what a task read as a [`TaskRecord`], shared with every version of the unit that keeps it. A cabinet's filing completes it with what the task was made from and what it made, and a completed record is named as a candidate by the facet it is, that input and its own bytes (`curios_common::candidate_name`), which is how a later compile of the same input finds it. What a task read, what completes it and how it is stored are its stage's to say ([`Task`]); what a record is, is said once.
+
+use {
+    crate::Global,
+    curios_common::{Digest, Facet, candidate_name},
+    std::{cell::OnceCell, ops::Deref},
+};
 
 /// The questions one task put to what it read, each with its answer, in the order they were asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,3 +51,100 @@ impl<Q, A> Trace<Q, A> {
             .all(|(question, answer)| answered(question, answer))
     }
 }
+
+/// What a stage's task read, as a [`TaskRecord`] holds it: the facet of a compile its record is, what a filing completes the record with, and what a record is stored as.
+pub trait Task {
+    /// What a filing completes the record with: what the task was made from, and what it made.
+    type Made;
+
+    /// The facet a candidate made of the record is named under.
+    const FACET: Facet;
+
+    /// The identity of what `made` was made from.
+    fn input(made: &Self::Made) -> &Digest;
+
+    /// The run a record of the task at `name` is stored as, complete with `made` or not yet.
+    fn run(&self, name: &Global, made: Option<&Self::Made>) -> Result<Vec<u8>, String>;
+}
+
+/// One task's record as a unit holds it: what the task read, and once a filing completed it, what it was made from and made. Shared with every version that keeps it, beside the digest it is stored under.
+#[derive(Debug)]
+pub struct TaskRecord<R: Task> {
+    read: R,
+    /// What a filing completed it with: unset until one did, `None` where nothing completes it.
+    made: OnceCell<Option<R::Made>>,
+    /// The digest it is stored under, kept once it is complete: what a record not yet completed is stored under moves where a filing completes it.
+    digest: OnceCell<Digest>,
+}
+
+impl<R: Task> TaskRecord<R> {
+    /// The record of a task that read `read`, which no filing has completed.
+    pub fn new(read: R) -> Self {
+        Self {
+            read,
+            made: OnceCell::new(),
+            digest: OnceCell::new(),
+        }
+    }
+
+    /// The record a cabinet held under `digest`: complete where it was filed with `made`, and otherwise left for a filing to complete.
+    pub fn restored(read: R, made: Option<R::Made>, digest: Digest) -> Self {
+        let record = Self::new(read);
+        if let Some(made) = made {
+            let _ = record.made.set(Some(made));
+            let _ = record.digest.set(digest);
+        }
+
+        record
+    }
+
+    /// What the task was made from and made, where a filing completed the record with it.
+    pub fn made(&self) -> Option<&R::Made> {
+        self.made.get()?.as_ref()
+    }
+
+    /// Whether a filing has completed the record, with what the task made or with nothing.
+    pub fn completed(&self) -> bool {
+        self.made.get().is_some()
+    }
+
+    /// Complete the record with `made`, where nothing has: the record of every version that holds it. `None` is a record nothing completes.
+    pub fn complete(&self, made: Option<R::Made>) {
+        let _ = self.made.set(made);
+    }
+
+    /// The digest a cabinet names this record of the task at `name` by: where it is complete, the candidate's name, which a cabinet finds it among the records filed for its input by ([`candidate_name`]), and otherwise the digest of its run alone.
+    pub fn digest(&self, name: &Global) -> Result<Digest, String> {
+        if let Some(digest) = self.digest.get() {
+            return Ok(*digest);
+        }
+        let run = self.read.run(name, self.made())?;
+        let digest = match self.made() {
+            Some(made) => candidate_name(R::FACET, R::input(made), &run),
+            None => Digest::of(&run),
+        };
+        if self.completed() {
+            let _ = self.digest.set(digest);
+        }
+
+        Ok(digest)
+    }
+}
+
+/// A record reads as what its task read.
+impl<R: Task> Deref for TaskRecord<R> {
+    type Target = R;
+
+    fn deref(&self) -> &R {
+        &self.read
+    }
+}
+
+/// Two records are one where they say the same was read: what completed them is a function of that and of the unit.
+impl<R: Task + PartialEq> PartialEq for TaskRecord<R> {
+    fn eq(&self, other: &Self) -> bool {
+        self.read == other.read
+    }
+}
+
+impl<R: Task + Eq> Eq for TaskRecord<R> {}

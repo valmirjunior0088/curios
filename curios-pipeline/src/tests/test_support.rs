@@ -4,7 +4,7 @@ use {
     crate::{compile::test_support::*, test_support::*, *},
     curios_archive::Bytes,
     curios_cert::Rechecked,
-    curios_common::{Blob, Digest, Facet, Report, RootKind, test_support::*},
+    curios_common::{Blob, Digest, Report, RootKind, test_support::*},
     curios_core::{Definitions, Enter, Item, Nominal, Term, Variance},
     curios_elab::DEFAULT_BUDGET,
     curios_erase::{Erasures, erase_program},
@@ -538,10 +538,7 @@ pub fn restored_with_unreadable_records(unit: &Unit) -> Unit {
     restored_unreadable(unit, || {
         unit.traces()
             .declarations()
-            .map(|(name, held)| {
-                held.digest(Facet::Elaboration, name)
-                    .expect("a record is named")
-            })
+            .map(|(name, held)| held.digest(name).expect("a record is named"))
             .collect()
     })
 }

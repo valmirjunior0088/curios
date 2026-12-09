@@ -21,7 +21,7 @@ use {
     },
     crate::{
         Answered, Classified, Compared, Concluded, Context, Error, Established, Foreign, GoalSite,
-        HeldTrace, Made, Parts, Question, Read, Readers, Same, TraceRecord, Traces, Walked,
+        HeldTrace, Made, Parts, Question, Read, Readers, Same, TraceRecord, Traced, Traces, Walked,
         bytes_of, concepts_alike, declaration_input, entries_alike, found, inducts_alike,
         item_part_digest, items_of, lowered_digest, part_digest, structs_alike,
     },
@@ -1456,7 +1456,10 @@ impl<'a> Demand<'a> {
                     binders,
                     resolved,
                 };
-                self.file(&names, Rc::new(TraceRecord::new(trace, concluded)));
+                self.file(
+                    &names,
+                    Rc::new(TraceRecord::new(Traced::new(trace, concluded))),
+                );
                 self.poison = poison;
                 let mut holding = Vec::new();
                 for (position, outcome) in items.iter().zip(outcomes) {

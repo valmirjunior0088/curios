@@ -33,7 +33,7 @@ pub fn traces_stored(traces: &Traces) -> Vec<u8> {
         TraceTable::run(
             traces
                 .declarations()
-                .map(|(name, held)| (name, &***held, held.concluded(), held.made())),
+                .map(|(name, held)| (name, &****held, held.concluded(), held.made())),
         )
         .expect("a unit's traces serialize"),
     );
@@ -186,7 +186,7 @@ pub fn stored_apart(whole: &Unit, incremental: &Unit) -> Option<StoredApart> {
     let named = |unit: &Unit| {
         unit.traces()
             .declarations()
-            .map(|(name, held)| (*name, held.digest(Facet::Elaboration, name).ok()))
+            .map(|(name, held)| (*name, held.digest(name).ok()))
             .collect::<BTreeMap<_, _>>()
     };
     let (ours, theirs) = (named(whole), named(incremental));

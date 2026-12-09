@@ -11,21 +11,20 @@ use {
         Applications, Atom, Bound, Build, ConceptDecl, Cursor, Enter, Entry, Free, Func, FuncType,
         Global, GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks, Members,
         Mentions, Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup,
-        RecMember, Shaped, Sharing, Storable, StructDecl, StructType, Subterm, Symbols, Telescope,
-        Term, Traverse, UniverseContext, UniverseError, UniverseParam, Universes, Variance,
-        Visitor, WitnessId, foreign_produced, wire_term,
+        RecMember, Shaped, Sharing, Storable, StructDecl, StructType, Subterm, Symbols, Task,
+        TaskRecord, Telescope, Term, Traverse, UniverseContext, UniverseError, UniverseParam,
+        Universes, Variance, Visitor, WitnessId, foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
     curios_common::{
         Blob, Class, Digest, Facet, InKeyOrder, Mount, Persistent, Plicity, Qualifier, Recorded,
-        Records, Sorted, SyntaxRegistry, candidate_name,
+        Records, Sorted, SyntaxRegistry,
     },
     curios_tracing::profile,
     std::{
         cell::OnceCell,
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
         fmt, iter,
-        ops::Deref,
         rc::Rc,
         sync::Arc,
     },
@@ -207,86 +206,21 @@ pub struct Concluded {
 }
 
 /// What judging a definition read as a record holds it, and once a filing completed it, what judged it and what it concluded ([`Concluded`]): shared with every version that keeps it, beside the digest it is stored under.
-#[derive(Debug)]
-pub struct ReadRecord {
-    reads: Reads,
-    /// What a filing completed it with: unset until one did, `None` where nothing completes it.
-    made: OnceCell<Option<Concluded>>,
-    /// The digest it is stored under, kept once it is complete.
-    digest: OnceCell<Digest>,
-}
+pub type ReadRecord = TaskRecord<Reads>;
 
-impl ReadRecord {
-    /// The record of a judgment that read `reads`, which no filing has completed.
-    pub fn new(reads: Reads) -> Self {
-        Self {
-            reads,
-            made: OnceCell::new(),
-            digest: OnceCell::new(),
-        }
+impl Task for Reads {
+    type Made = Concluded;
+
+    const FACET: Facet = Facet::Judgment;
+
+    fn input(made: &Concluded) -> &Digest {
+        &made.input
     }
 
-    /// The record a cabinet held under `digest`: complete where it was filed with `made`, and otherwise left for a filing to complete.
-    pub fn restored(reads: Reads, made: Option<Concluded>, digest: Digest) -> Self {
-        let record = Self::new(reads);
-        if let Some(made) = made {
-            let _ = record.made.set(Some(made));
-            let _ = record.digest.set(digest);
-        }
-
-        record
-    }
-
-    /// What judged the definition and what it concluded, where a filing completed the record with it.
-    pub fn made(&self) -> Option<&Concluded> {
-        self.made.get()?.as_ref()
-    }
-
-    /// Whether a filing has completed the record, with what judged the definition or with nothing.
-    pub fn completed(&self) -> bool {
-        self.made.get().is_some()
-    }
-
-    /// Complete the record with `made`, where nothing has: the record of every version that holds it.
-    pub fn complete(&self, made: Option<Concluded>) {
-        let _ = self.made.set(made);
-    }
-
-    /// The digest a cabinet names this record of the definition `name` by: where it is complete, the candidate's name, which a cabinet finds it among the records filed for the item it judged by ([`candidate_name`]), and otherwise the digest of its run alone.
-    pub fn digest(&self, name: &Global) -> Result<Digest, String> {
-        if let Some(digest) = self.digest.get() {
-            return Ok(*digest);
-        }
-        let run = ReadTable::run([(name, &self.reads, self.made())])?;
-        let digest = match self.made() {
-            Some(made) => candidate_name(Facet::Judgment, &made.input, &run),
-            None => Digest::of(&run),
-        };
-        if self.completed() {
-            let _ = self.digest.set(digest);
-        }
-
-        Ok(digest)
+    fn run(&self, name: &Global, made: Option<&Concluded>) -> Result<Vec<u8>, String> {
+        ReadTable::run([(name, self, made)])
     }
 }
-
-/// A record reads as what the judgment read.
-impl Deref for ReadRecord {
-    type Target = Reads;
-
-    fn deref(&self) -> &Reads {
-        &self.reads
-    }
-}
-
-/// Two records are one where they say the same was read: what completed them is a function of that and of the unit.
-impl PartialEq for ReadRecord {
-    fn eq(&self, other: &Self) -> bool {
-        self.reads == other.reads
-    }
-}
-
-impl Eq for ReadRecord {}
 
 /// What judging a definition read, as a record holds it: shared with every version that keeps it, beside the digest it is stored under.
 pub type HeldReads = Rc<ReadRecord>;

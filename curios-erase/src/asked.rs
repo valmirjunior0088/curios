@@ -14,11 +14,9 @@ pub use by::{AskedBy, Parts};
 
 use {
     crate::{ErasedUnit, constructor},
-    curios_common::{Blob, Digest, Facet, InKeyOrder, Records, Sorted, candidate_name, digest},
+    curios_common::{Blob, Digest, Facet, InKeyOrder, Records, Sorted, digest},
     std::{
-        cell::OnceCell,
         collections::{BTreeSet, HashMap},
-        ops::Deref,
         rc::Rc,
     },
 };
@@ -93,75 +91,19 @@ pub struct Made {
 }
 
 /// An item's record as a unit holds it: what erasing it read, and once a filing completed it, what it was erased from and to (`Made`). Shared with every version that keeps it, beside the digest it is stored under.
-#[derive(Debug)]
-pub struct AskedRecord {
-    asked: Asked,
-    /// What a filing completed it with: unset until one did, `None` where nothing completes it.
-    made: OnceCell<Option<Made>>,
-    /// The digest it is stored under, kept once it is complete: what a record not yet completed is stored under moves where a filing completes it.
-    digest: OnceCell<Digest>,
-}
+pub type AskedRecord = curios_core::TaskRecord<Asked>;
 
-impl AskedRecord {
-    /// The record of an erasure that read `asked`, which no filing has completed.
-    pub fn new(asked: Asked) -> Self {
-        Self {
-            asked,
-            made: OnceCell::new(),
-            digest: OnceCell::new(),
-        }
+impl curios_core::Task for Asked {
+    type Made = Made;
+
+    const FACET: Facet = Facet::Erasure;
+
+    fn input(made: &Made) -> &Digest {
+        &made.input
     }
 
-    /// The record a cabinet held under `digest`: complete where it was filed with `made`, and otherwise left for a filing to complete.
-    pub fn restored(asked: Asked, made: Option<Made>, digest: Digest) -> Self {
-        let record = Self::new(asked);
-        if let Some(made) = made {
-            let _ = record.made.set(Some(made));
-            let _ = record.digest.set(digest);
-        }
-
-        record
-    }
-
-    /// What the item was erased from and to, and what each read read, where a filing completed the record with it.
-    pub fn made(&self) -> Option<&Made> {
-        self.made.get()?.as_ref()
-    }
-
-    /// Whether a filing has completed the record, with what the item made or with nothing.
-    pub fn completed(&self) -> bool {
-        self.made.get().is_some()
-    }
-
-    /// Complete the record with `made`, where nothing has: the record of every version that holds it. `None` is a record nothing completes.
-    pub fn complete(&self, made: Option<Made>) {
-        let _ = self.made.set(made);
-    }
-
-    /// The digest a cabinet names this record of the item declaring `name` first by: where it is complete, the candidate's name, which a cabinet finds it among the records filed for the item by ([`candidate_name`]), and otherwise the digest of its run alone.
-    pub fn digest(&self, name: &curios_core::Global) -> Result<Digest, String> {
-        if let Some(digest) = self.digest.get() {
-            return Ok(*digest);
-        }
-        let run = AskedTable::run([(name, &self.asked, self.made())])?;
-        let digest = match self.made() {
-            Some(made) => candidate_name(Facet::Erasure, &made.input, &run),
-            None => Digest::of(&run),
-        };
-        if self.completed() {
-            let _ = self.digest.set(digest);
-        }
-
-        Ok(digest)
-    }
-}
-
-/// A record reads as what the erasure read.
-impl Deref for AskedRecord {
-    type Target = Asked;
-
-    fn deref(&self) -> &Asked {
-        &self.asked
+    fn run(&self, name: &curios_core::Global, made: Option<&Made>) -> Result<Vec<u8>, String> {
+        AskedTable::run([(name, self, made)])
     }
 }
 

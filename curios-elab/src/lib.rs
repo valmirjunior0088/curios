@@ -89,7 +89,7 @@ pub use traces::{
     ArchivedForeign, ArchivedSettledPlace, ArchivedSiteClass, ArchivedTraceTable, ArchivedTraces,
     ArchivedVectors, Cause, Classifications, Classified, Concluded, Divergence, Foreign, HeldTrace,
     KeyAnswers, Keyed, Made, Parts, Readers, Resolved, SettledPlace, SiteClass, TraceRecord,
-    TraceTable, TracedEntry, Traces, Vectors,
+    TraceTable, Traced, TracedEntry, Traces, Vectors,
 };
 
 mod same;

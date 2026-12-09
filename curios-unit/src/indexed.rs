@@ -3,7 +3,7 @@
 use {
     crate::rerun,
     curios_archive::Bytes,
-    curios_common::{Blob, Digest, Facet, Member, Recorded},
+    curios_common::{Blob, Digest, Member, Recorded},
     curios_core::{Definitions, Global, HeldReads, ItemRun, Read, ReadTable},
     curios_elab::{HeldTrace, TraceTable, Traces},
     curios_erase::{AskedItems, AskedTable, HeldAsked},
@@ -148,7 +148,7 @@ impl Kind {
                 let run = TraceTable::run(
                     entries
                         .iter()
-                        .map(|(_, name, held)| (name, &***held, held.concluded(), held.made())),
+                        .map(|(_, name, held)| (name, &****held, held.concluded(), held.made())),
                 )?;
 
                 members(
@@ -349,7 +349,7 @@ pub fn traces_indexed(recorded: &Recorded<Traces>) -> Result<(Cow<'_, [u8]>, Kin
     let entries = traces
         .declarations()
         .map(|(name, held)| {
-            let digest = held.digest(Facet::Elaboration, name)?;
+            let digest = held.digest(name)?;
 
             Ok((digest, *name, Rc::clone(held)))
         })

@@ -10,7 +10,8 @@
 
 use {
     crate::{
-        Answered, HeldTrace, Made, Question, Read, TraceRecord, TraceTable, Traces, part_digest,
+        Answered, HeldTrace, Made, Question, Read, TraceRecord, TraceTable, Traced, Traces,
+        part_digest,
     },
     curios_common::{Blob, Candidates, Digest, Facet},
     curios_core::{Declarations, Declared, Definitions, Global, Item, ItemRun, Places},
@@ -230,8 +231,7 @@ pub fn found(
 
             (traced == *name).then(|| {
                 Rc::new(TraceRecord::restored(
-                    trace,
-                    concluded,
+                    Traced::new(trace, concluded),
                     Some(made),
                     blob.digest,
                 ))

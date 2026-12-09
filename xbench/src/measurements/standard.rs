@@ -3,7 +3,7 @@
 use {
     crate::{Measure, phase, read},
     curios_anf::FieldShape,
-    curios_common::{Facet, Qualifier, digest},
+    curios_common::{Qualifier, digest},
     curios_core::{Certification, Consumption, DefinitionKind, Definitions, Global, Item, Sharing},
     curios_elab::{Context, DEFAULT_BUDGET, Established, Traces, elaborate_and_zonk_unit},
     curios_erase::ErasedUnit,
@@ -584,10 +584,9 @@ fn replays(next: &AtomicUsize) -> Share {
                     }
                     // A record is what its declaration asked and what elaboration concluded of it, the places it settled among them; neither the archive's nor the replay's is completed, so each is named by its run alone.
                     let filed = |traces: &Traces| {
-                        traces.held(&written).map(|held| {
-                            held.digest(Facet::Elaboration, &written)
-                                .expect("a record serializes")
-                        })
+                        traces
+                            .held(&written)
+                            .map(|held| held.digest(&written).expect("a record serializes"))
                     };
                     if filed(&replayed.traces) != filed(std.traces()) {
                         replay

@@ -158,7 +158,7 @@ pub use witness::{
 };
 
 mod trace;
-pub use trace::{ArchivedTrace, Trace};
+pub use trace::{ArchivedTrace, Task, TaskRecord, Trace};
 
 mod term;
 use term::*;

@@ -16,15 +16,15 @@ mod tests;
 use {
     crate::{Answered, Question},
     curios_analysis::Undescended,
-    curios_common::{Blob, Digest, Facet, InKeyOrder, Persistent, Records, Sorted, candidate_name},
+    curios_common::{Blob, Digest, Facet, InKeyOrder, Persistent, Records, Sorted},
     curios_core::{
-        Applications, Extent, Free, Global, Obtains, Order, ParameterField, Sharing, Subterm, Term,
-        Totality, Trace, Traverse, Var, Variance, Visit, WitnessKey, WrittenBinder,
+        Applications, Extent, Free, Global, Obtains, Order, ParameterField, Sharing, Subterm, Task,
+        TaskRecord, Term, Totality, Trace, Traverse, Var, Variance, Visit, WitnessKey,
+        WrittenBinder,
     },
     curios_surface::Lint,
     curios_tracing::profile,
     std::{
-        cell::OnceCell,
         collections::{BTreeMap, BTreeSet, HashMap},
         convert::Infallible,
         hash::Hash,
@@ -115,90 +115,50 @@ pub enum SiteClass {
     Action,
 }
 
-/// A declaration's trace as a unit holds it: what it asked and what elaboration concluded of it (`Concluded`), and once a filing completed it, what it was made from and made (`Made`). Shared with every version that keeps it, beside the digest it is stored under.
+/// What elaborating a declaration read, as its record holds it: what it asked, and what elaboration concluded of it.
 #[derive(Debug)]
-pub struct TraceRecord {
+pub struct Traced {
     asked: Trace<Question, Answered>,
     concluded: Concluded,
-    /// What a filing completed it with: unset until one did, `None` where nothing completes it.
-    made: OnceCell<Option<Made>>,
-    /// The digest it is stored under, kept once it is complete: what a record not yet completed is stored under moves where a filing completes it.
-    digest: OnceCell<Digest>,
 }
 
-impl TraceRecord {
-    /// The record of a declaration that asked `asked`, of which elaboration concluded `concluded`, which no filing has completed.
+impl Traced {
+    /// What a declaration read that asked `asked`, of which elaboration concluded `concluded`.
     pub fn new(asked: Trace<Question, Answered>, concluded: Concluded) -> Self {
-        Self {
-            asked,
-            concluded,
-            made: OnceCell::new(),
-            digest: OnceCell::new(),
-        }
+        Self { asked, concluded }
     }
 
-    /// The record a cabinet held under `digest`: complete where it was filed with `made`, and otherwise left for a filing to complete.
-    pub fn restored(
-        asked: Trace<Question, Answered>,
-        concluded: Concluded,
-        made: Option<Made>,
-        digest: Digest,
-    ) -> Self {
-        let traced = Self::new(asked, concluded);
-        if let Some(made) = made {
-            let _ = traced.made.set(Some(made));
-            let _ = traced.digest.set(digest);
-        }
-
-        traced
-    }
-
-    /// What elaboration concluded of the declaration. See the field.
+    /// What elaboration concluded of the declaration.
     pub fn concluded(&self) -> &Concluded {
         &self.concluded
     }
-
-    /// What the declaration made and read, where a filing completed the record with it.
-    pub fn made(&self) -> Option<&Made> {
-        self.made.get()?.as_ref()
-    }
-
-    /// Whether a filing has completed the record, with what the declaration made or with nothing.
-    pub fn completed(&self) -> bool {
-        self.made.get().is_some()
-    }
-
-    /// Complete the record with `made`, where nothing has: the record of every version that holds it. `None` is a record nothing completes.
-    pub fn complete(&self, made: Option<Made>) {
-        let _ = self.made.set(made);
-    }
-
-    /// The digest a cabinet names this record by, the record of the declaration written as `name` that `facet` made: where it is complete, the candidate's name, which a cabinet finds it among the records filed for its input by ([`candidate_name`]), and otherwise the digest of its run alone.
-    pub fn digest(&self, facet: Facet, name: &Global) -> Result<Digest, String> {
-        if let Some(digest) = self.digest.get() {
-            return Ok(*digest);
-        }
-        let run = TraceTable::run([(name, &self.asked, &self.concluded, self.made())])?;
-        let digest = match self.made() {
-            Some(made) => candidate_name(facet, &made.input, &run),
-            None => Digest::of(&run),
-        };
-        if self.completed() {
-            let _ = self.digest.set(digest);
-        }
-
-        Ok(digest)
-    }
 }
 
-/// A record reads as what its declaration asked.
-impl Deref for TraceRecord {
+/// What a declaration read reads as what it asked.
+impl Deref for Traced {
     type Target = Trace<Question, Answered>;
 
     fn deref(&self) -> &Self::Target {
         &self.asked
     }
 }
+
+impl Task for Traced {
+    type Made = Made;
+
+    const FACET: Facet = Facet::Elaboration;
+
+    fn input(made: &Made) -> &Digest {
+        &made.input
+    }
+
+    fn run(&self, name: &Global, made: Option<&Made>) -> Result<Vec<u8>, String> {
+        TraceTable::run([(name, &self.asked, &self.concluded, made)])
+    }
+}
+
+/// A declaration's trace as a unit holds it: what it asked and what elaboration concluded of it (`Concluded`), and once a filing completed it, what it was made from and made (`Made`). Shared with every version that keeps it, beside the digest it is stored under.
+pub type TraceRecord = TaskRecord<Traced>;
 
 /// A declaration's record as a unit holds it: shared with every version that keeps it.
 pub type HeldTrace = Rc<TraceRecord>;
@@ -405,7 +365,7 @@ impl Traces {
 
     /// What the declaration written as `name` asked, where the unit holds one.
     pub fn of(&self, name: &Global) -> Option<&Trace<Question, Answered>> {
-        self.held(name).map(|held| &***held)
+        self.held(name).map(|held| &****held)
     }
 
     /// The trace of the declaration written as `name`, as the unit holds it.
@@ -450,7 +410,7 @@ impl Traces {
 
     /// Every declaration's trace, in the order of the names the declarations are written as.
     pub fn each(&self) -> impl Iterator<Item = &Trace<Question, Answered>> {
-        self.declarations.iter().map(|(_, trace)| &***trace)
+        self.declarations.iter().map(|(_, trace)| &****trace)
     }
 
     /// What the unit's records conclude of each definition, gathered by name: what the unit hands a unit compiled after it ([`Classifications`]).
@@ -1063,7 +1023,11 @@ impl Records for Traces {
                 .ok_or_else(|| format!("a run of traces holds no member {}", member.index))?;
             traces.share(
                 name,
-                Rc::new(TraceRecord::restored(trace, concluded, made, blob.digest)),
+                Rc::new(TraceRecord::restored(
+                    Traced::new(trace, concluded),
+                    made,
+                    blob.digest,
+                )),
             );
         }
 
