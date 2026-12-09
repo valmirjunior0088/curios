@@ -995,7 +995,7 @@ pub fn verdicts_visiting<'s>(
             });
         }
     }
-    // What an entry holds past those domains, a case's payload and targets and a record's or a concept's fields, reads no entry of its own item: inside its item a member is its signature, and every entry is in the registry before any is judged, so a read of one there, or through a declaration that reads one, would read what the item is still making.
+    // What an entry holds past those domains, a case's payload and targets and a record's or a concept's fields, reads no entry of its own item: inside its item a member is its signature, and the item's entries are in the registry while it is judged, so a read of one there, or through a declaration that reads one, would read what the item is still making.
     for place in walk.iter().copied() {
         for (name, through) in reads_its_cycle(&reaching, place) {
             verdicts.push(Refusal {
@@ -1040,25 +1040,6 @@ pub fn verdicts_visiting<'s>(
         verdicts.push(Refusal { name: None, error });
     }
 
-    // The nominal registry first: a definition's type may name any declaration in the module, including one whose own definitions come later. The environment refuses a name it holds, which the refusal above rules out for every write this walk makes; a refusal is reported all the same, being the one thing a walk makes of a write it cannot perform. Over a baseline the entries of the declarations the walk does not visit are the baseline's, which answers for each from the start.
-    // Each family stating no payload a proof, until the declaration that declares it is judged and states its own (`certifier::stating`): the walk reads nothing a module says of a mark.
-    for (name, declaration) in &inducts {
-        if let Err(error) = certifier.declare_induct(name, &unstated_entry(declaration)) {
-            verdicts.push(Refusal {
-                name: Some(*name),
-                error,
-            });
-        }
-    }
-    for (name, declaration) in &structs {
-        if let Err(error) = certifier.declare_struct(name, declaration) {
-            verdicts.push(Refusal {
-                name: Some(*name),
-                error,
-            });
-        }
-    }
-
     // The record of each name the walk judged, built at the end of the item that settled it from what that item concluded and read, so it holds that judgment's reads alone.
     let mut certified: BTreeMap<Global, Certified> = BTreeMap::new();
     certifier.take_reads();
@@ -1093,6 +1074,26 @@ pub fn verdicts_visiting<'s>(
         let item_name = item.declared_names().first().copied();
         certifier.at(*place);
         certifier.judging(item.declared_names());
+        // The nominal registry as the walk reaches each item, as a definition's name is bound: an item is stored after every declaration it reaches (`Definitions::ordered`), so an entry stands before any item that reads it is judged, and one stored ahead of the family or record it reads finds no entry. The environment refuses a name it holds, which the refusal before the walk rules out for every write it makes; a refusal is reported all the same, being the one thing a walk makes of a write it cannot perform. Over a baseline the entries of the declarations the walk does not visit are the baseline's, which answers for each from the start.
+        // Each family stating no payload a proof, until its item is judged and states its own (`certifier::stating`): the walk reads nothing a module says of a mark.
+        for name in item.declared_names() {
+            if let Some(declaration) = inducts.get(&name)
+                && let Err(error) = certifier.declare_induct(&name, &unstated_entry(declaration))
+            {
+                verdicts.push(Refusal {
+                    name: Some(name),
+                    error,
+                });
+            }
+            if let Some(declaration) = structs.get(&name)
+                && let Err(error) = certifier.declare_struct(&name, declaration)
+            {
+                verdicts.push(Refusal {
+                    name: Some(name),
+                    error,
+                });
+            }
+        }
 
         // A declaration whose terms are the baseline's and whose every recorded read stands takes the baseline's verdict, and stands as the walk leaves any item it does not judge. A read of a declaration the walk does not visit stands where the walk has passed it.
         if let Some(adopting) = &mut adopting

@@ -161,7 +161,7 @@ fn a_members_case_is_named_by_no_payload_of_its_own_item() {
     assert!(reads(&verdicts, "T", "T"), "{verdicts:?}");
 }
 
-/// `/decode` is written before `/T` and matches on one, and `/T`'s second case states a field's type by calling `/decoded`, which calls it: every entry is in the registry before any is judged, so the definition reads `/T`'s cases ahead of the item that makes them, and the item reads them back through the two. `/constant` is written before `/U` and names only its former, and `/U`'s second case calls it.
+/// `/decode` is written before `/T` and matches on one, and `/T`'s second case states a field's type by calling `/decoded`, which calls it: the item reads its own cases back through the two, and `/decode`, stored ahead of the family it names, finds no entry for it. `/constant` is written before `/U` and names only its former, and `/U`'s second case calls it: it too finds no entry, and `/U` reads nothing of its item back through it.
 const CASES_READ_THROUGH_A_DEFINITION: &str = r#"
 let /decode: (x: #{node = InductType} /T()) -> Type =
     (x: #{node = InductType} /T()) =>
@@ -191,7 +191,14 @@ fn a_members_cases_are_read_through_no_declaration_its_payload_calls() {
     ));
 
     assert!(reads(&verdicts, "T", "decoded"), "{verdicts:?}");
-    for control in ["U", "constant"] {
-        assert!(stands(&verdicts, control), "{control}: {verdicts:?}");
+    for (reader, read) in [("decode", "T"), ("constant", "U")] {
+        assert!(
+            verdicts
+                .iter()
+                .any(|verdict| verdict.name == Some(global(reader))
+                    && verdict.error == Error::Undeclared(global(read))),
+            "{reader}: {verdicts:?}"
+        );
     }
+    assert!(!reads(&verdicts, "U", "constant"), "{verdicts:?}");
 }

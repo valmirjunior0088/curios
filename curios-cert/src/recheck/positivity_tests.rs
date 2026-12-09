@@ -498,7 +498,7 @@ end
 /std/Bool/True/qed()
 "#;
 
-// An index at `Nat` is a datum, which no type parameter of the family reaches, but a declaration it names is read where it stands: a datum may take a value of one apart. Read past, as a type parameter is, `/T` would be admitted holding a datum about itself that a definition placed before it computes.
+// An index at `Nat` is a datum, which no type parameter of the family reaches, but a declaration it names may take a value of the family apart, and to do so names the family: stored ahead of it, the declaration finds no entry, and the family reads its own item back through it, refused before the walk.
 #[test]
 fn a_datum_taking_its_family_apart_reaches_the_family() {
     let verdicts = core_text_refusals(&fill!(
@@ -510,8 +510,18 @@ fn a_datum_taking_its_family_apart_reaches_the_family() {
     assert!(
         verdicts
             .iter()
+            .any(|verdict| verdict.name == Some(global("size"))
+                && verdict.error == Error::Undeclared(global("T"))),
+        "{verdicts:?}"
+    );
+    assert!(
+        verdicts
+            .iter()
             .any(|verdict| verdict.name == Some(global("T"))
-                && matches!(verdict.error, Error::NotPositive { .. })),
+                && verdict.error
+                    == Error::ReadsItsGroup {
+                        through: global("size")
+                    }),
         "{verdicts:?}"
     );
 }
@@ -586,9 +596,9 @@ end
 /std/Bool/True/qed()
 "#;
 
-// The definition is read where it is used, its recursion by the fixpoint of its unfolding, and no vector filed for it answers: `/B` stands left of an arrow in every unfolding, so the pair is refused, whichever family is walked first.
+// The definition names `/B` ahead of the item that declares it, and finds no entry for it.
 #[test]
-fn a_recursive_definition_before_two_families_reaches_the_second_through_its_body() {
+fn a_recursive_definition_before_two_families_finds_no_entry() {
     let verdicts = core_text_refusals(&fill!(
         "${PROPOSITIONS}\n${A_DEFINITION_BEFORE_BOTH}",
         PROPOSITIONS,
@@ -598,9 +608,8 @@ fn a_recursive_definition_before_two_families_reaches_the_second_through_its_bod
     assert!(
         verdicts
             .iter()
-            .any(|verdict| (verdict.name == Some(global("A"))
-                || verdict.name == Some(global("B")))
-                && matches!(verdict.error, Error::NotPositive { .. })),
+            .any(|verdict| verdict.name == Some(global("D"))
+                && verdict.error == Error::Undeclared(global("B"))),
         "{verdicts:?}"
     );
 }
@@ -852,7 +861,7 @@ end
     )
 }
 
-// Definitional K reads the arm's binder off the instance the match states, so the instance supplies it as a head does: read at `Mixed` where an arm reads what it supplies, `/D` is mixed in `X` and `Y`, and `/G`, holding a `/D` at itself whose proof names nothing of it, is refused, the closing term refused for nothing of its own. Read as an annotation, the instance would leave `X` and `Y` unused, and at `pf` the match, closed, is its arm at `G`. The control's arm reads nothing the instance supplies, so the instance only selects it and `/G` stands, the closing term refused as a term that does not type.
+// Definitional K reads the arm's binder off the instance the match states, so the instance supplies it as a head does: read at `Mixed` where an arm reads what it supplies, `/D` is mixed in `X` and `Y`, and `/G`, holding a `/D` at itself whose proof names nothing of it, is refused, the closing term refused for nothing of its own, and `/pf`, naming `/G` ahead of it, finds no entry for it. Read as an annotation, the instance would leave `X` and `Y` unused, and at `pf` the match, closed, is its arm at `G`. The control's arm reads nothing the instance supplies, so the instance only selects it and `/G` stands, the closing term refused as a term that does not type.
 //
 // Mutation-checked at `curios-analysis`'s positivity walk: reading a stuck match's suppliers past its head as annotations where an arm reads a binder admits the module whole.
 #[test]
@@ -872,10 +881,17 @@ fn a_type_a_stated_instance_supplies_to_an_arm_is_read_at_mixed() {
 
     let verdicts = refusals("(x: C) -> #{node = InductType} /Void()");
     assert!(
-        matches!(
-            &verdicts[..],
-            [Refusal { name: Some(name), error: Error::NotPositive { .. } }] if *name == global("G")
-        ),
+        verdicts
+            .iter()
+            .any(|verdict| verdict.name == Some(global("pf"))
+                && verdict.error == Error::Undeclared(global("G"))),
+        "{verdicts:?}"
+    );
+    assert!(
+        verdicts
+            .iter()
+            .any(|verdict| verdict.name == Some(global("G"))
+                && matches!(verdict.error, Error::NotPositive { .. })),
         "{verdicts:?}"
     );
 }
@@ -1057,9 +1073,9 @@ end
 /std/Bool/True/qed()
 "#;
 
-// What a definition placed before a family names besides its own parameters is read through its summary, a declaration named inside the argument its own call is handed among it: `/A` reaches itself at `Neg`, and the family is refused.
+// The definition names `/A` ahead of the item that declares it, inside the argument its own call is handed, and finds no entry for it.
 #[test]
-fn a_definition_before_its_family_naming_it_in_its_own_recursive_calls_argument_reaches_it() {
+fn a_definition_before_its_family_naming_it_in_its_own_recursive_calls_argument_finds_no_entry() {
     let verdicts = core_text_refusals(&fill!(
         "${PROPOSITIONS}\n${A_DEFINITION_NAMING_ITS_FAMILY_IN_ITS_OWN_CALL}",
         PROPOSITIONS,
@@ -1069,27 +1085,30 @@ fn a_definition_before_its_family_naming_it_in_its_own_recursive_calls_argument_
     assert!(
         verdicts
             .iter()
-            .any(|verdict| verdict.name == Some(global("A"))
-                && matches!(verdict.error, Error::NotPositive { .. })),
+            .any(|verdict| verdict.name == Some(global("D"))
+                && verdict.error == Error::Undeclared(global("A"))),
         "{verdicts:?}"
     );
 }
 
-/// `/R(Z, n)` is `/B(Z)` at zero and `{Nat, /R(Z, k)}` past it, placed before the pair `/A` and `/B`, declared as one group: `/A` holds an `/R` of its parameter, `/B` holds its parameter at `held` and an `/A` of it, and `/C` holds an `/A` of itself.
+/// `R(Z, n)` is `/B(Z)` at zero and `{Nat, R(Z, k)}` past it, a group written inside `/A`'s payload, of the pair `/A` and `/B`, declared as one item: `/A` holds an `R` of its parameter, `/B` holds its parameter at `held` and an `/A` of it, and `/C` holds an `/A` of itself.
 fn a_summary_under_a_pairs_vectors(held: &str) -> String {
     fill!(
         r#"
 induct /Void: pub Type
 end
 
-#{node = Rec}
-let /R: (Z: Type, n: #NatType) -> Type =
-    (Z: Type, n: #NatType) =>
-        #{goal = Type}
-        match n | 0 => #{node = InductType} /B(Z) | k + 1 => {#NatType, /R(Z, k)} end;
-
 induct /A(X: Type): pub Type
-| a(n: #NatType, f: /R(X, n))
+| a(
+    n: #NatType,
+    f:
+        #{node = Rec}
+        (let R: (Z: Type, m: #NatType) -> Type =
+            (Z: Type, m2: #NatType) =>
+                #{goal = Type}
+                match m2 | 0 => #{node = InductType} /B(Z) | k + 1 => {#NatType, R(Z, k)} end;
+        R(X, n))
+)
 | stop()
 end
 and induct /B(Y: Type): pub Type
@@ -1108,7 +1127,7 @@ end
     )
 }
 
-// `/A` is walked before `/B` in each sweep of the pair's fixpoint, so its first reading of `/R` meets `/B` at the `Unused` the fixpoint seeds, and only a summary computed again in the next sweep reads `/B`'s parameter left of the arrow, `/A` negative in its own, and `/C`, holding an `/A` of itself, negative in itself. The control holds `/B`'s parameter strictly, and `/C` stands.
+// `/A` is walked before `/B` in each sweep of the pair's fixpoint, so its first reading of `R` meets `/B` at the `Unused` the fixpoint seeds, and only a summary computed again in the next sweep reads `/B`'s parameter left of the arrow, `/A` negative in its own, and `/C`, holding an `/A` of itself, negative in itself. The control holds `/B`'s parameter strictly, and `/C` stands.
 #[test]
 fn a_summary_reads_a_declaration_pairs_vectors_as_each_sweep_has_them() {
     let refusals = |held: &str| {

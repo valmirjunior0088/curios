@@ -811,11 +811,11 @@ let /lib/Q : Prop =
 fn a_family_a_step_makes_its_index_hold_is_refused_over_its_baseline() {
     let holding = |wrap: &str| {
         fill!(
-            r"induct /u/A: (v: #{node = InductType} /u/V()) -> pub Prop
-| mk(): (#{node = Variant} /u/V/base())
-end
-induct /u/V: pub Prop
+            r"induct /u/V: pub Prop
 | base()${wrap}
+end
+induct /u/A: (v: #{node = InductType} /u/V()) -> pub Prop
+| mk(): (#{node = Variant} /u/V/base())
 end
 ",
             wrap = wrap,
