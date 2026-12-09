@@ -1,12 +1,12 @@
-//! Aggregation, as one consumer of the record stream rather than as what the library produces: [`fold`] reads the packets [`trace`](crate::trace()) wrote and recomputes timings, allocation figures and magnitude distributions from them, and [`Profile::answer`] summarizes them as `curios profile` answers.
+//! Aggregation, as one consumer of the record stream rather than as what the library produces: [`fold`] reads the packets [`trace`](crate::trace()) wrote and recomputes timings, allocation figures and magnitude distributions from them.
 //!
-//! Every statistic here is derived, which is the point. A duration is a slice's end differenced against its beginning, a retained byte count the same subtraction over the allocator's readings, and a sample distribution a pass over the instants that carry a `value` — so a question the summary does not answer is asked of the file directly, by `trace_processor` or Perfetto's UI, rather than by changing what a capture keeps.
+//! Every statistic here is derived, which is the point. A duration is a slice's end differenced against its beginning, a retained byte count the same subtraction over the allocator's readings, and a sample distribution a pass over the instants that carry a `value` — so a question the fold does not answer is asked of the file directly, by `trace_processor` or Perfetto's UI, rather than by changing what a capture keeps.
 //!
 //! **A packet is read with what its sequence stated before it.** Each packet sequence keeps its own state: the names and strings interned on it, its defaults — the track its slices are on and the counter tracks its readings are of — and its incremental clock, each timestamp on it a step from the one before. A counter written as steps is added to where its sequence last left it. A packet that clears its sequence's state starts all of it over.
 //!
 //! **A track is a thread, and each keeps a stack.** A slice begins and ends on its thread's track, and the slices of one track nest, so self time is each slice's extent less what the slices begun directly inside it on its track took. A call is a slice: a span entered twice is two. A slice's bytes and allocations are its own thread's, and what it retained is the process's.
 //!
-//! **A judgment is a slice holding a question, and the tree is the nesting and the posing.** A slice whose span holds [`QUESTION`] is one judgment a checker made (`curios_tracing::judged!`); its [`OUTCOME`], written where it ends, is what the rule concluded; and the judgments begun inside it, past any slice that is no judgment, are what it asked in turn, with those that continue it ([`POSED_BY`]) though they were begun after it ended. A judgment that names the one that refused what it reports ([`REFUSED_BY`]) holds nothing more for it: its refusal is read down that one's spine ([`Judged::spine`]). [`Profile::judged`] holds them as those trees, and no summary holds a judgment's slice: it is no cost.
+//! **A judgment is a slice holding a question, and the tree is the nesting and the posing.** A slice whose span holds [`QUESTION`] is one judgment a checker made (`curios_tracing::judged!`); its [`OUTCOME`], written where it ends, is what the rule concluded; and the judgments begun inside it, past any slice that is no judgment, are what it asked in turn, with those that continue it ([`POSED_BY`]) though they were begun after it ended. A judgment that names the one that refused what it reports ([`REFUSED_BY`]) holds nothing more for it: its refusal is read down that one's spine ([`Judged::spine`]). [`Profile::judged`] holds them as those trees, and no [`Summary`] holds a judgment's slice: it is no cost.
 //!
 //! **A stream cut short reads up to its last whole packet.** A killed run's file, and one whose writer stopped at a failed write, end on a whole packet or inside one, and the packet cut short is dropped; the slices begun and never ended are reported in [`Profile::open`], which is what a killed run was inside.
 //!
@@ -22,18 +22,16 @@ use {
             debug_annotation, trace_packet, track_descriptor, track_event,
         },
     },
-    curios_common::{About, Kind, Report, Said, Style},
     curios_tracing::{
         BLOCKED, FAILED, JUDGMENT, MISMATCH, OUTCOME, POSED_BY, QUESTION, REDUCED, REFUSED_BY,
     },
     prost::Message,
     std::{
-        cmp::Reverse,
         collections::{BTreeMap, HashMap, HashSet},
         fmt,
         fs::File,
         io::{self, Read},
-        iter, mem,
+        mem,
         path::Path,
         time::Duration,
     },
@@ -48,8 +46,6 @@ pub struct Profile {
     pub samples: Vec<SampleSummary>,
     /// The greatest peak any slice carried: the high-water mark of what the process held while counting, up to the last packet the file holds; `None` where the allocator did not count.
     pub peak: Option<usize>,
-    /// How many threads recorded, a track each.
-    pub threads: usize,
     /// The spans still entered when the packets ran out: each thread's in turn, in the order the threads first recorded, and outermost first within each.
     ///
     /// Empty for a stream whose operation returned. Non-empty is the useful case: it is the stack a compilation was inside when it was killed, and the reason a record stream is worth keeping over an aggregate that only exists once everything has closed.
@@ -108,23 +104,6 @@ impl Judged {
 
         spine
     }
-
-    /// A refusal as an entry of the summary, beneath the samples: where its outermost judgment was made, then each judgment down its spine among `trees`, outermost first, by its rule, what it concluded and its question.
-    fn entry(&self, trees: &[Judged]) -> String {
-        let spine = self.spine(trees).into_iter().map(|judged| {
-            format!(
-                "{}, {}: {}",
-                judged.rule,
-                judged.outcome.as_deref().unwrap_or_default(),
-                judged.question
-            )
-        });
-
-        iter::once(format!("refused in {}", self.target))
-            .chain(spine)
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
 }
 
 /// A span that was entered and never left before the packets ended.
@@ -136,10 +115,6 @@ pub struct OpenSpan {
     pub name: String,
     /// The group the span declared, for one carrying a `group` field.
     pub group: Option<String>,
-    /// The thread it was entered on, by the name its track gives it.
-    pub thread: String,
-    /// When it was entered, as nanoseconds since the stream opened.
-    pub entered: u128,
 }
 
 /// The distribution of one `curios_tracing::sample!` site's observations.
@@ -162,20 +137,6 @@ pub struct SampleSummary {
 }
 
 impl SampleSummary {
-    /// The site as an entry of the summary, beneath the spans: its name and target, then how often it was observed and what it was handed.
-    fn entry(&self) -> String {
-        format!(
-            "{} in {}\nobserved {} times; total: {}; least: {}; greatest: {}; mean: {:.1}",
-            self.name,
-            self.target,
-            thousands(self.count),
-            thousands(self.total),
-            thousands(self.min),
-            thousands(self.max),
-            self.mean()
-        )
-    }
-
     /// The mean observation, or zero when nothing was recorded.
     pub fn mean(&self) -> f64 {
         match self.count {
@@ -257,243 +218,6 @@ pub fn fold(mut stream: impl Read) -> io::Result<Profile> {
 /// The mirror of [`Destination::File`](crate::Destination::File): that destination took a path, and reading its stream back takes the same one.
 pub fn fold_at(path: &Path) -> io::Result<Profile> {
     fold(File::open(path)?)
-}
-
-/// How many span names a summary lists: the ones that took the most time themselves, as many as a reader takes in at a glance.
-const SUMMARIZED: usize = 10;
-
-/// One span name with every group of it folded in, as a summary ranks it: its time, its own share of the time in spans, its calls and what it took, and the costliest of its groups where it declared any.
-struct Ranked<'a> {
-    target: &'a str,
-    name: &'a str,
-    total: Duration,
-    self_total: Duration,
-    calls: u64,
-    taken: Option<u64>,
-    costliest: Option<(&'a str, Duration)>,
-}
-
-impl Profile {
-    /// `curios profile`'s answer for the stream at `stream`, drawn for `style`: one block summarizing the run, closed on the stream.
-    ///
-    /// Its facts say whether every span closed or how many were still open, whether the allocator counted, the time spent in spans and the threads that spent it with the bytes they took, the peak, how many span names the stream holds, and how many trees of judgments and how many of them refused; a stopped run's open stacks follow, a fact a thread. Its entries are the `SUMMARIZED` span names that took the most time themselves, each with its share of the time in spans and the share so far: self time partitions what the spans cover, so the shares add up; then every sample site, by the total it saw, with how often it was observed and the least, greatest and mean of what it was handed; then every outermost judgment that refused, down its spine ([`Judged::spine`]). Every other question is the trace's, asked in Perfetto's UI or by `trace_processor`, the rest of a tree of judgments included.
-    pub fn answer(&self, stream: &Path, style: &Style) -> String {
-        let ranked = self.ranked();
-        let spent = ranked
-            .iter()
-            .map(|ranked| ranked.self_total)
-            .sum::<Duration>();
-        let mut so_far = Duration::ZERO;
-        let mut entries = ranked
-            .iter()
-            .take(SUMMARIZED)
-            .map(|ranked| {
-                so_far += ranked.self_total;
-                ranked.entry(spent, so_far)
-            })
-            .collect::<Vec<_>>();
-        entries.extend(self.samples.iter().map(SampleSummary::entry));
-        entries.extend(
-            self.judged
-                .iter()
-                .filter(|judged| judged.refused())
-                .map(|judged| judged.entry(&self.judged)),
-        );
-
-        format!(
-            "{}\n",
-            self.block(stream, &ranked, spent)
-                .listing(Kind::Trace, style, &entries)
-        )
-    }
-
-    /// Every span name with its groups folded in, by the time it took itself, costliest first.
-    fn ranked(&self) -> Vec<Ranked<'_>> {
-        let mut named = BTreeMap::<(&str, &str), Ranked<'_>>::new();
-        for summary in &self.summaries {
-            let ranked = named
-                .entry((summary.target.as_str(), summary.name.as_str()))
-                .or_insert_with(|| Ranked {
-                    target: &summary.target,
-                    name: &summary.name,
-                    total: Duration::ZERO,
-                    self_total: Duration::ZERO,
-                    calls: 0,
-                    taken: None,
-                    costliest: None,
-                });
-            ranked.total += summary.total;
-            ranked.self_total += summary.self_total;
-            ranked.calls += summary.calls;
-            if let Some(memory) = summary.memory {
-                *ranked.taken.get_or_insert(0) += memory.self_allocated;
-            }
-            if let Some(group) = &summary.group
-                && ranked
-                    .costliest
-                    .is_none_or(|(_, costliest)| summary.total > costliest)
-            {
-                ranked.costliest = Some((group.as_str(), summary.total));
-            }
-        }
-        let mut ranked = named.into_values().collect::<Vec<_>>();
-        ranked.sort_by_key(|ranked| Reverse(ranked.self_total));
-
-        ranked
-    }
-
-    /// The block's facts, closed on `stream`.
-    fn block(&self, stream: &Path, ranked: &[Ranked<'_>], spent: Duration) -> Report {
-        let closed = match self.open.len() {
-            0 => "every span closed".to_string(),
-            1 => "1 span open".to_string(),
-            open => format!("{open} spans open"),
-        };
-        let counted = match self.peak {
-            Some(_) => "allocations counted",
-            None => "allocations not counted",
-        };
-        let threads = match self.threads {
-            1 => "1 thread".to_string(),
-            threads => format!("{threads} threads"),
-        };
-        let taken = match ranked.iter().filter_map(|ranked| ranked.taken).sum::<u64>() {
-            _ if self.peak.is_none() => String::new(),
-            taken => format!(", {} taken", bytes(taken, 1)),
-        };
-
-        let mut said = Said::line(stream.display().to_string());
-        said.stating(format!("{closed}, {counted}"));
-        if !spent.is_zero() {
-            said.stating(format!("in spans: {} on {threads}{taken}", time(spent, 1)));
-        }
-        if let Some(peak) = self.peak {
-            said.stating(format!("peak: {}", bytes(peak as u64, 1)));
-        }
-        match ranked.len() {
-            0 => {}
-            names if names <= SUMMARIZED => {
-                said.stating(format!("spans: {names} names, each below"));
-            }
-            names => said.stating(format!(
-                "spans: {names} names, the {SUMMARIZED} that took the most time themselves below"
-            )),
-        }
-        match self.samples.len() {
-            0 => {}
-            1 => said.stating("samples: 1 site, below"),
-            sites => said.stating(format!("samples: {sites} sites, each below")),
-        }
-        let trees = match self.judged.len() {
-            1 => "1 tree".to_string(),
-            trees => format!("{trees} trees"),
-        };
-        match self.judged.iter().filter(|judged| judged.refused()).count() {
-            _ if self.judged.is_empty() => {}
-            0 => said.stating(format!("judgments: {trees}, none refused")),
-            1 => said.stating(format!(
-                "judgments: {trees}, 1 refused, down its spine below"
-            )),
-            refused => said.stating(format!(
-                "judgments: {trees}, {refused} refused, each down its spine below"
-            )),
-        }
-        for (thread, open) in self.stacks() {
-            let spans = open
-                .iter()
-                .map(|span| {
-                    let group = match &span.group {
-                        Some(group) => format!(", group {group}"),
-                        None => String::new(),
-                    };
-                    format!(
-                        "\n  {} in {}{group}, entered at {}",
-                        span.name,
-                        span.target,
-                        time(Duration::from_nanos(span.entered as u64), 2)
-                    )
-                })
-                .collect::<String>();
-            said.stating(format!("open on {thread}:{spans}"));
-        }
-
-        Report::about(About::Path(stream.to_path_buf()), said)
-    }
-
-    /// Each thread's open spans, the threads in the order they first recorded.
-    fn stacks(&self) -> Vec<(&str, Vec<&OpenSpan>)> {
-        let mut stacks = Vec::<(&str, Vec<&OpenSpan>)>::new();
-        for span in &self.open {
-            match stacks.last_mut() {
-                Some((thread, open)) if *thread == span.thread => open.push(span),
-                _ => stacks.push((&span.thread, vec![span])),
-            }
-        }
-
-        stacks
-    }
-}
-
-impl Ranked<'_> {
-    /// The span name as an entry of the summary: its name and target, then its figures, its share of `spent` and the share of the names ranked above it and it, `so_far`; and its costliest group where it declared any.
-    fn entry(&self, spent: Duration, so_far: Duration) -> String {
-        let share = |part: Duration| {
-            100.0 * part.as_secs_f64() / spent.as_secs_f64().max(f64::MIN_POSITIVE)
-        };
-        let taken = match self.taken {
-            Some(taken) => format!("; taken: {}", bytes(taken, 2)),
-            None => String::new(),
-        };
-        let mut lines = vec![
-            format!("{} in {}", self.name, self.target),
-            format!(
-                "self: {}, {:.1}%, {:.1}% so far; in all: {}; calls: {}{taken}",
-                time(self.self_total, 2),
-                share(self.self_total),
-                share(so_far),
-                time(self.total, 2),
-                thousands(self.calls)
-            ),
-        ];
-        if let Some((group, total)) = self.costliest {
-            lines.push(format!("costliest group: {group}, {}", time(total, 2)));
-        }
-
-        lines.join("\n")
-    }
-}
-
-/// `duration` in the largest of seconds, milliseconds and microseconds it reaches, to `decimals` places.
-fn time(duration: Duration, decimals: usize) -> String {
-    let seconds = duration.as_secs_f64();
-    match seconds {
-        _ if seconds >= 1.0 => format!("{seconds:.decimals$} s"),
-        _ if seconds >= 1e-3 => format!("{:.decimals$} ms", seconds * 1e3),
-        _ => format!("{:.decimals$} µs", seconds * 1e6),
-    }
-}
-
-/// `count` bytes in the largest binary unit it reaches, to `decimals` places, or whole below a kibibyte.
-fn bytes(count: u64, decimals: usize) -> String {
-    let units = [("GiB", 1_u64 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10)];
-    match units.into_iter().find(|(_, size)| count >= *size) {
-        Some((unit, size)) => format!("{:.decimals$} {unit}", count as f64 / size as f64),
-        None => format!("{count} B"),
-    }
-}
-
-/// `count` with a comma between each three digits.
-fn thousands(count: u64) -> String {
-    let digits = count.to_string();
-    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
-    for (at, digit) in digits.chars().enumerate() {
-        if at > 0 && (digits.len() - at).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(digit);
-    }
-
-    grouped
 }
 
 /// The field number and wire type of `Trace.packet`, which frames every packet of a stream.
@@ -601,9 +325,8 @@ struct Readings {
     peak: u64,
 }
 
-/// A thread's track: the thread's name, the slices open on it, innermost last, and the judgments that ended inside none of them, in the order they began.
+/// A thread's track: the slices open on it, innermost last, and the judgments that ended inside none of them, in the order they began.
 struct Track {
-    thread: String,
     stack: Vec<Open>,
     judged: Vec<Judged>,
 }
@@ -819,13 +542,8 @@ impl Fold {
 
     /// A track described: a thread's, which keeps a stack, or a counter's, known by its name.
     fn described(&mut self, track: TrackDescriptor) -> io::Result<()> {
-        if let Some(thread) = &track.thread {
-            let named = match &thread.thread_name {
-                Some(name) => name.clone(),
-                None => format!("thread {}", thread.tid()),
-            };
+        if track.thread.is_some() {
             self.tracks.entry(track.uuid()).or_insert_with(|| Track {
-                thread: named,
                 stack: Vec::new(),
                 judged: Vec::new(),
             });
@@ -1192,7 +910,6 @@ impl Fold {
         });
 
         // The tracks in the order their threads first recorded, which is the order the writer numbered them in; each stack outermost first, so it reads as the path down to what its thread could not finish.
-        let threads = self.tracks.len();
         let mut open = Vec::new();
         let mut judged = Vec::new();
         for mut track in self.tracks.into_values() {
@@ -1200,8 +917,6 @@ impl Fold {
                 target: slice.target.clone(),
                 name: slice.name.clone(),
                 group: slice.group.clone(),
-                thread: track.thread.clone(),
-                entered: u128::from(slice.at),
             }));
             // A stream cut short keeps the judgments it holds: each slice still open hands them on as though it ended, innermost first, concluding nothing.
             while let Some(mut slice) = track.stack.pop() {
@@ -1214,7 +929,6 @@ impl Fold {
             summaries,
             samples,
             peak: self.peak.map(|peak| peak as usize),
-            threads,
             open,
             judged: hung(judged),
         }

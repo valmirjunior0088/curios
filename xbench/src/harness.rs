@@ -29,7 +29,7 @@ static STREAM: OnceLock<PathBuf> = OnceLock::new();
 /// How many phases the sitting has run since it was asked for its stream, which holds the first one's.
 static PHASES: AtomicUsize = AtomicUsize::new(0);
 
-/// File the stream of this sitting's phase at `stream`, as `curios profile` and Perfetto read one: the phase records into that file where every other keeps its stream in memory, so a sitting that does not finish leaves what it recorded. A stream is one recorder's, so it holds one phase, and [`phases`] says how many the sitting ran.
+/// File the stream of this sitting's phase at `stream`, as Perfetto reads one: the phase records into that file where every other keeps its stream in memory, so a sitting that does not finish leaves what it recorded. A stream is one recorder's, so it holds one phase, and [`phases`] says how many the sitting ran.
 pub fn filing(stream: PathBuf) {
     STREAM
         .set(stream)

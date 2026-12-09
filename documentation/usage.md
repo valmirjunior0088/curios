@@ -6,7 +6,7 @@ The complete command-line and package reference. The [README](../README.md) cove
 - [What a package is made of](#what-a-package-is-made-of)
 - [Subjects](#subjects)
 - [The surface](#the-surface)
-- [`run`](#run) · [`compile`](#compile) · [`document`](#document) · [`test`](#test) · [`curate`](#curate) · [`pin`](#pin) · [`new`](#new) · [`check`](#check) · [`format`](#format) · [`wonder`](#wonder) · [`profile`](#profile)
+- [`run`](#run) · [`compile`](#compile) · [`document`](#document) · [`test`](#test) · [`curate`](#curate) · [`pin`](#pin) · [`new`](#new) · [`check`](#check) · [`format`](#format) · [`wonder`](#wonder)
 - [The manifest](#the-manifest)
 - [Exit codes](#exit-codes)
 - [Flags](#flags)
@@ -99,7 +99,6 @@ Eleven commands. What each takes and leaves:
 | [`wonder --name <PATH> --stage <STAGE> [SUBJECT]`](#wonder) | anything at `text`, `core` and `core-elab`, and a program past them | — | nothing | reads, files the units it compiled from disk |
 | [`wonder --false [SUBJECT]`](#wonder) | a program | — | nothing | reads, files the units it compiled from disk |
 | [`wonder --server`](#wonder) | — | — | nothing | reads, files the units it compiled from disk |
-| [`profile <PATH>`](#profile) | — | — | nothing | none |
 
 ## What a command reports
 
@@ -591,29 +590,6 @@ The stages, in the order the compiler passes them:
 
 The rungs end at the module the compiler emits. What Binaryen makes of it is the module [`compile --target browser`](#compile) writes beside its page, to be read with a WebAssembly tool of one's own.
 
-## `profile`
-
-```sh
-curios profile .curios/profile.pftrace
-```
-
-Reads back a trace [`--profile`](#flags) or [`--judgments`](#flags) filed and summarizes the run on stdout, as one block ([What a command reports](#what-a-command-reports)) opening on the path and closing on `[trace]` and the path. Its facts say:
-
-- whether every span closed, or how many were still open, and whether the allocator counted;
-- the time spent in spans, the threads that spent it and the bytes they took;
-- the peak the process held;
-- how many span names the stream holds;
-- for a trace [`--judgments`](#flags) filed, how many trees of judgments it holds and how many of them refused;
-- for a run that stopped, each thread's open stack, outermost first, with each span's group and when it was entered.
-
-Its entries are the ten span names that took the most time themselves, every group of a name folded into it, costliest first; a judgment's slice is no cost, and a trace `--judgments` filed holds no other. Each states its self time, its share of the time in spans and the share so far, its time in all, its calls and the bytes its thread took, and, for a span that declares groups, its costliest group. Self time is what no span entered inside took, so the shares add up to the whole.
-
-After them, each outermost judgment that refused — its relation failing, its rule stopping short of a verdict, or what it handed back to judge or the resumption of what waited refused — stands down its spine, a judgment read beneath the one it continues: where it was made, then each judgment from it inward, by its rule, what it concluded and its question, each the last one the judgment above it asked that refused, and below one that asked none and names a judgment as `refused_by` — a hole its declaration closed on — that one. The last is the innermost question the refusal was reached by.
-
-Anything past the summary — a timeline, one call's arguments, what ran inside what, the rest of a tree of judgments — is asked of the file itself: it is Perfetto's trace, which [Perfetto's UI](https://ui.perfetto.dev) opens as a timeline and answers SQL over, and `trace_processor` reads too.
-
-`PATH` is spelled as it was to the flag that filed it. Reading is a pass of its own, not the profiled run's last step ([`curios-profile`](../curios-profile/README.md#the-library-emits-records-and-aggregation-is-one-of-its-consumers)).
-
 ## The manifest
 
 A `curios.toml` declares a package or an umbrella, never both, and one that declares neither is refused naming what each would have had to state. Unknown keys are refused too ([`curios-package`'s README](../curios-package/README.md#a-manifest-is-read-strictly)). What a manifest states is refused where it states it: the report stands at the key, the value or the row it is about, with that line of the manifest shown ([What a command reports](#what-a-command-reports)), and at the file where it is about the manifest as a whole.
@@ -739,7 +715,7 @@ A running program's own exit code passes through untouched: once the program has
 
 `run --target browser` serves until it is stopped, so it ends by the signal that stops it, or with `1` before it serves: a page that cannot be built, a port that is taken. `test --target browser` serves until every selected test has an outcome, then exits as `test` exits, and ends with `1` before it serves for the same reasons.
 
-A command whose answer goes to standard output — a `wonder` query, `check`, `format -`, `profile` — ends with `141`, and says nothing, once whatever reads the answer has gone, as `curios wonder --stage wasm | head` leaves early, the code a Curios program's own `print` ends with.
+A command whose answer goes to standard output — a `wonder` query, `check`, `format -` — ends with `141`, and says nothing, once whatever reads the answer has gone, as `curios wonder --stage wasm | head` leaves early, the code a Curios program's own `print` ends with.
 
 The tri-state describes a command line that parsed. One that did not — an unknown command, an unknown flag, no command at all — exits 1, with the usage message on stderr rather than a compiler report; `--help` and `--version` exit 0.
 
@@ -749,15 +725,15 @@ The tri-state describes a command line that parsed. One that did not — an unkn
 
 | Flag | Taken by | Effect |
 | --- | --- | --- |
-| `--manifest <PATH>` | every command but `new` and `profile` | use this `curios.toml` as the governing package's, instead of the nearest one |
-| `--budget <UNITS>` | every command that elaborates, which is every one but `new`, `curate`, `pin`, `format` and `profile` | units of reduction work each declaration may spend while type checking — a transition costs one, a construction costs what it builds |
+| `--manifest <PATH>` | every command but `new` | use this `curios.toml` as the governing package's, instead of the nearest one |
+| `--budget <UNITS>` | every command that elaborates, which is every one but `new`, `curate`, `pin` and `format` | units of reduction work each declaration may spend while type checking — a transition costs one, a construction costs what it builds |
 | `--core` | `wonder`, `format` | read standard input as Curios/Core, as a `.crsc` file is read; refused beside any subject but `-` |
 | `--color <WHEN>` | every command, on either side of it | paint what the command reports on standard error: `auto`, `always` or `never` ([What a command reports](#what-a-command-reports)) |
 | `--progress <DRAWING>` | every command, on either side of it | draw what the command does on standard error as `plain` lines or a `live` tree, over `CURIOS_PROGRESS` and what standard error is ([What a command reports](#what-a-command-reports)) |
 | `-h`/`--help` | `curios` and every command | what that command takes, with the default each flag was built with |
 | `-V`/`--version` | `curios` itself | the build's version |
-| `--profile <PATH>` | every command, on either side of it | write a Perfetto trace of every span and event to `PATH`, a track for each thread, and, for a program `run` hosts, `/tmp/perf-<pid>.map`, the map a sampling profiler names its functions by; nothing is recorded without it or `--judgments`. [`profile`](#profile) reads the stream back |
-| `--judgments <DECLARATION> <STREAM>` | every command, on either side of it; refused beside `--profile` | write to `STREAM` a Perfetto trace of the judgments both checkers make in the declaration at the absolute path `DECLARATION`, a witness by its name as `--witnesses` lists it, and of nothing else: each a slice named by the rule that answered — `conversion`, `subsumption` and `typing` in either checker, the `algebra` and `classing` both share, and the elaborator's `solution` of a metavariable, `entailment` of a bound, `level` of a level constraint its solver decides as it is asked, and `levels` of the constraints the declaration closes its levels on — holding its `judgment`, a number once in the run, its question in Curios/Core and its outcome, `holds`, `mismatch`, `blocked`, `failed`, or `reduced` where the rule handed back what is left to judge, nested as the rule asked it; a problem or a check the elaborator takes up after the judgment it continues returned — the step that posed it, or the attempt that waited for it, which concludes `blocked` where it still waits as that attempt ends — names that judgment's `judgment` as `posed_by`, and `curios profile` reads it beneath it. A hole the declaration closes on unsolved, a written goal among them, is a `solution` slice of its own outside every other, `?m : T` concluding `mismatch`, naming as `refused_by` the `entailment` that refused its bound where one did. An `algebra` slice also names the `step` of the chain that concluded it, a `classing` slice how its atoms were `asked`, a `solution` slice the `check` that held its candidate back or refused it, with the `name` a scope check found out of scope, or `restriction` where a restriction solved it, and a `typing` slice whose question is a term alone the `type` inferred for it, and a `levels` slice that refused each constraint of the least conflict among them as a `level` slice refused beneath it. No unit is taken from the cabinet, so each is judged again; a declaration of the archived standard library is judged only where a package named `std` takes its place, and a run that judged no item declaring `DECLARATION` says so on standard error. [`profile`](#profile) reads the stream back |
+| `--profile <PATH>` | every command, on either side of it | write a Perfetto trace of every span and event to `PATH`, a track for each thread, and, for a program `run` hosts, `/tmp/perf-<pid>.map`, the map a sampling profiler names its functions by; nothing is recorded without it or `--judgments`. The stream is Perfetto's trace, which [Perfetto's UI](https://ui.perfetto.dev) opens as a timeline and answers SQL over, and `trace_processor` reads too ([`curios-profile`](../curios-profile/README.md#taking-a-profile)) |
+| `--judgments <DECLARATION> <STREAM>` | every command, on either side of it; refused beside `--profile` | write to `STREAM` a Perfetto trace of the judgments both checkers make in the declaration at the absolute path `DECLARATION`, a witness by its name as `--witnesses` lists it, and of nothing else: each a slice named by the rule that answered — `conversion`, `subsumption` and `typing` in either checker, the `algebra` and `classing` both share, and the elaborator's `solution` of a metavariable, `entailment` of a bound, `level` of a level constraint its solver decides as it is asked, and `levels` of the constraints the declaration closes its levels on — holding its `judgment`, a number once in the run, its question in Curios/Core and its outcome, `holds`, `mismatch`, `blocked`, `failed`, or `reduced` where the rule handed back what is left to judge, nested as the rule asked it; a problem or a check the elaborator takes up after the judgment it continues returned — the step that posed it, or the attempt that waited for it, which concludes `blocked` where it still waits as that attempt ends — names that judgment's `judgment` as `posed_by`. A hole the declaration closes on unsolved, a written goal among them, is a `solution` slice of its own outside every other, `?m : T` concluding `mismatch`, naming as `refused_by` the `entailment` that refused its bound where one did. An `algebra` slice also names the `step` of the chain that concluded it, a `classing` slice how its atoms were `asked`, a `solution` slice the `check` that held its candidate back or refused it, with the `name` a scope check found out of scope, or `restriction` where a restriction solved it, and a `typing` slice whose question is a term alone the `type` inferred for it, and a `levels` slice that refused each constraint of the least conflict among them as a `level` slice refused beneath it. No unit is taken from the cabinet, so each is judged again; a declaration of the archived standard library is judged only where a package named `std` takes its place, and a run that judged no item declaring `DECLARATION` says so on standard error. The stream is read as `--profile`'s is |
 
 The budget is restored at every declaration boundary, so it bounds the heaviest declaration rather than the compilation; `--help` prints the default this build carries.
 

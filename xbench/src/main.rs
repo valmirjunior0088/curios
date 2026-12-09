@@ -131,7 +131,7 @@ enum Bench {
         measurement: String,
         #[arg(
             value_name = "STREAM",
-            help = "Where to file the stream, which `curios profile` summarizes"
+            help = "Where to file the stream, which Perfetto's readers read"
         )]
         stream: PathBuf,
     },

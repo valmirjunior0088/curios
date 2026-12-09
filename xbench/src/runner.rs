@@ -241,7 +241,7 @@ pub fn taken_once(measurement: &Measurement, stream: Option<PathBuf>) -> Result<
     }
 }
 
-/// Take the measurement `measurement` once in a release build of the bench and file the stream its phase recorded at `stream`, and no record: a profile is read, by `curios profile` and by Perfetto, and never cited, so nothing is held to a pin and no reading is kept.
+/// Take the measurement `measurement` once in a release build of the bench and file the stream its phase recorded at `stream`, and no record: a profile is read, by Perfetto's readers, and never cited, so nothing is held to a pin and no reading is kept.
 pub fn measurement_profile(measurement: &str, stream: &Path) -> Result<(), String> {
     let root = root();
     measurement_named(measurement)?;

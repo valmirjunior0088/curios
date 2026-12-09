@@ -219,16 +219,6 @@ pub const FORMAT: Contract = Contract {
     product: Product::Rewritten,
 };
 
-/// Its argument is a filed stream rather than anything a package declares, so nothing is resolved against a manifest and no cabinet is opened: the file named is the whole of what it reads.
-pub const PROFILE: Contract = Contract {
-    command: "profile",
-    accepts: Accepts::Nothing,
-    own_file_only: false,
-    core_text: false,
-    access: Access::None,
-    product: Product::Nothing,
-};
-
 /// What `wonder`'s one SUBJECT takes where a query's own contract says nothing narrower, which its help is read off ([`Contract::query_help`]).
 pub const WONDER: Contract = Contract {
     command: "wonder",
@@ -385,7 +375,6 @@ impl Mode {
                 Query::False => &FALSE,
                 Query::Server => &SERVER,
             },
-            Mode::Profile { .. } => &PROFILE,
         }
     }
 
@@ -405,9 +394,8 @@ impl Mode {
             Mode::Format { subjects, .. } | Mode::Check { subjects, .. } => {
                 subjects.first().map(String::as_str)
             }
-            // A directory to create is an argument, and no subject. So is a filed stream to read.
+            // A directory to create is an argument, and no subject.
             Mode::Curate { .. } | Mode::New { .. } | Mode::Pin { .. } => None,
-            Mode::Profile { .. } => None,
         }
     }
 
@@ -424,7 +412,6 @@ impl Mode {
             | Mode::Curate { .. }
             | Mode::Pin { .. }
             | Mode::New { .. } => false,
-            Mode::Profile { .. } => false,
         }
     }
 
@@ -456,7 +443,6 @@ impl Mode {
             | Mode::Check { elaboration, .. }
             | Mode::Wonder { elaboration, .. } => Some(elaboration),
             Mode::Curate { .. } | Mode::New { .. } | Mode::Pin { .. } | Mode::Format { .. } => None,
-            Mode::Profile { .. } => None,
         }
     }
 }

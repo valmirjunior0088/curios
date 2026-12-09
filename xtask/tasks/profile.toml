@@ -1,33 +1,33 @@
-what = "A run under a recorder, the summary of what it filed, and a question asked of it"
-# The one place the stream's location is spelled: the compiler takes it as an argument and keeps no default, so what is written, summarized and asked cannot drift. A run asked of another stream, the prelude's among them, names it.
+what = "A run under a recorder, and a question asked of what it filed"
+# The one place the stream's location is spelled: the compiler takes it as an argument and keeps no default, so what is written and what is asked cannot drift. A run asked of another stream, the prelude's among them, names it.
 stream.flag = "The stream a run under a recorder files, and a query reads"
 stream.else = "curios/.artifacts/profile.pftrace"
 program.flag = "The .crs entry file to run"
 program.else = "programs/hello_world.crs"
-# A question asked unasked is the one every profile is first asked: where the time went.
+# A question asked unasked is the one every profile is first asked: where the time went, each span name by the time it took itself, its slice's extent less the slices begun directly inside it, which partitions what the spans cover; a slice still open when the stream ended has no extent and is left out.
 sql.flag = "The question to ask, in Perfetto's SQL"
-sql.else = "select name, count(*) as calls, round(sum(dur) / 1e6, 3) as ms from slice group by name order by ms desc limit 20"
+sql.else = "select s.name, count(*) as calls, round(sum(s.dur - coalesce((select sum(c.dur) from slice c where c.parent_id = s.id), 0)) / 1e6, 3) as self_ms, round(sum(s.dur) / 1e6, 3) as ms from slice s where s.dur >= 0 group by s.name order by self_ms desc limit 20"
 
 [debug]
-what = "Run one program under a recorder with the compiler in debug, the build iterating already has, so a question asked of a change costs the change; then summarize what it filed"
-# Two invocations of one build: a stream is worth reading exactly when the run did not finish, and such a run never reaches its last step, so the summary is a pass of its own, by the compiler that wrote the stream.
+what = "Run one program under a recorder with the compiler in debug, the build iterating already has, so a question asked of a change costs the change; then ask what it filed"
+# The question is a pass of its own over the filed stream: a stream is worth reading exactly when the run did not finish, and such a run never reaches its last step.
 consumes = [".compiler.launcher.produces.binary"]
 run = [
     ["cargo", "run", "--package", "curios", "--", "--profile", "{.profile.stream}", "run", "{.profile.program}"],
-    ["cargo", "run", "--package", "curios", "--", "profile", "{.profile.stream}"],
+    ["{.tools.trace_processor_shell}", "--query-string", "{.profile.sql}", "{.profile.stream}"],
 ]
 
 [release]
-what = "Run one program under a recorder with the compiler in release, the shipped compiler's, whose timings a specification quotes; then summarize what it filed"
+what = "Run one program under a recorder with the compiler in release, the shipped compiler's, whose timings a specification quotes; then ask what it filed"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
     ["cargo", "run", "--release", "--package", "curios", "--", "--profile", "{.profile.stream}", "run", "{.profile.program}"],
-    ["cargo", "run", "--release", "--package", "curios", "--", "profile", "{.profile.stream}"],
+    ["{.tools.trace_processor_shell}", "--query-string", "{.profile.sql}", "{.profile.stream}"],
 ]
 
 [query]
 what = "Ask a stream a question in Perfetto's SQL, through trace_processor"
-# Perfetto's own reader answers, so what this says of a stream is what Perfetto's UI and its query page say of the same file, past what the summary states.
+# Perfetto's own reader answers, so what this says of a stream is what Perfetto's UI and its query page say of the same file.
 run = [
     ["{.tools.trace_processor_shell}", "--query-string", "{.profile.sql}", "{.profile.stream}"],
 ]

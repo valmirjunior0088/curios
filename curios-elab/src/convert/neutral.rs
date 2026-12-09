@@ -575,7 +575,7 @@ pub enum SortReader {
 }
 
 impl SortReader {
-    /// Count, while a recorder listens, this reader answering for `quality` where it is a sort left to a caller: a span under the reader's name around the answer, which `curios profile` counts among its calls, and which is what tells which readers meet one, and how often. It changes nothing.
+    /// Count, while a recorder listens, this reader answering for `quality` where it is a sort left to a caller: a span under the reader's name around the answer, whose slices a query of the stream counts, and which is what tells which readers meet one, and how often. It changes nothing.
     pub fn answering(self, context: &Context, quality: Quality) {
         if !context.universes().left_to_caller(quality) {
             return;

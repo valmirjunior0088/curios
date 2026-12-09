@@ -1,4 +1,4 @@
-//! What `--profile` asks of an invocation: the stream it files, which `curios profile` folds, and the map a sampling profiler names a hosted program's functions by, written only where it is asked; the bytes a stream reads a stage taking as its program grows, which no count the compiler keeps sees; and the judgments `--judgments` writes into the stream, read back as the trees both checkers asked them in.
+//! What `--profile` asks of an invocation: the stream it files, and the map a sampling profiler names a hosted program's functions by, written only where it is asked; the bytes a stream reads a stage taking as its program grows, which no count the compiler keeps sees; and the judgments `--judgments` writes into the stream, read back as the trees both checkers asked them in.
 
 use {
     curios::CABINET,
@@ -43,24 +43,24 @@ fn run(root: &Path, program: &str, before: &[&str]) -> (Output, PathBuf) {
     (child.wait_with_output().unwrap(), map)
 }
 
-// A run under `--profile` files its stream where the argument says, and the compiler that filed it folds it: every build carries the recorder.
+// A run under `--profile` files its stream where the argument says, holding the stages it ran with every span closed: every build carries the recorder.
 #[test]
-fn a_profiled_run_files_a_stream_its_compiler_folds() {
+fn a_profiled_run_files_a_stream_whose_every_span_closed() {
     let root = Temporary::new("profile", "stream");
     let stream = root.join("stream.pftrace");
     let (output, map) = run(&root, PROGRAM, &["--profile", stream.to_str().unwrap()]);
     let _ = fs::remove_file(&map);
     assert!(output.status.success(), "{output:?}");
 
-    let folded = Command::new(env!("CARGO_BIN_EXE_curios"))
-        .arg("profile")
-        .arg(&stream)
-        .output()
-        .unwrap();
-    assert!(folded.status.success(), "{folded:?}");
-    let summary = String::from_utf8(folded.stdout).unwrap();
-    assert!(summary.contains("every span closed"), "{summary}");
-    assert!(summary.contains("└─ [trace] "), "{summary}");
+    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
+    assert!(profile.open.is_empty(), "{:?}", profile.open);
+    assert!(
+        profile
+            .summaries
+            .iter()
+            .any(|summary| summary.name == RUN_PARSER),
+        "the parser's span is in the stream"
+    );
 }
 
 // The map the engine writes under `--profile` names the guest's emitted functions, which a sampler attributes its samples by.

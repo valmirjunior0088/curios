@@ -274,9 +274,13 @@ fn counter_track(uuid: u64, counter: Counter, stepped: bool) -> TrackDescriptor 
     }
 }
 
-/// The summary `curios profile` gives of `report`'s stream, filed at `stream.pftrace`, drawn plain.
-fn answered(report: &Profile) -> String {
-    report.answer(Path::new("stream.pftrace"), &Style::plain())
+/// The questions down `judged`'s spine among `trees`, outermost first.
+fn spine<'a>(judged: &'a Judged, trees: &'a [Judged]) -> Vec<&'a str> {
+    judged
+        .spine(trees)
+        .into_iter()
+        .map(|judged| judged.question.as_str())
+        .collect()
 }
 
 fn row<'a>(report: &'a Profile, name: &str) -> &'a Summary {
@@ -433,20 +437,13 @@ fn a_span_returning_more_than_counting_saw_taken_retains_below_zero() {
     assert_eq!(report.summaries[0].memory.expect("readings").retained, -200);
 }
 
-// A stream whose recorder's allocator did not count carries no readings, and its rows read no memory rather than memory of nought, which its summary says: no bytes taken, no peak.
+// A stream whose recorder's allocator did not count carries no readings, and its rows read no memory rather than memory of nought, and no peak.
 #[test]
 fn a_stream_with_no_readings_has_no_memory_figures() {
     let report = Stream::new().slice(0, 500, "uncounted").folded();
 
     assert!(report.summaries[0].memory.is_none());
     assert_eq!(report.peak, None);
-    let answer = answered(&report);
-    assert!(
-        answer.contains("allocations not counted\n")
-            && !answer.contains("taken")
-            && !answer.contains("peak:"),
-        "{answer}"
-    );
 }
 
 // A magnitude site's distribution, which is the whole reason `sample!` exists beside a span: the count says how often and the spread says what it was handed.
@@ -469,30 +466,6 @@ fn an_instant_carrying_a_value_folds_into_its_distribution() {
     assert_eq!((sample.count, sample.total), (3, 15));
     assert_eq!((sample.min, sample.max), (1, 11));
     assert_eq!(sample.mean(), 5.0);
-}
-
-// A sample site is summarized beneath the spans with its distribution, so a `sample!` an investigation adds is read back where its spans are.
-#[test]
-fn a_summary_lists_each_sample_site_with_its_distribution() {
-    let mut stream = Stream::new();
-    for (at, value) in [(0, 3), (1, 11), (2, 1)] {
-        stream = stream.event(
-            THREAD,
-            at,
-            track_event::Type::Instant,
-            "universe::finalize_store_len",
-            &[("value", Field::Number(value))],
-            None,
-        );
-    }
-    let answer = answered(&stream.folded());
-
-    assert!(
-        answer.contains("samples: 1 site, below")
-            && answer.contains("universe::finalize_store_len in ")
-            && answer.contains("observed 3 times; total: 15; least: 1; greatest: 11; mean: 5.0"),
-        "{answer}"
-    );
 }
 
 // An end a track holds no beginning for ends a slice the stream does not hold, and nothing is invented for it: the slices it does hold keep their own time, and the end credits no one.
@@ -704,150 +677,6 @@ fn a_slice_is_charged_its_own_thread_s_allocations() {
     assert_eq!(report.peak, Some(5000));
 }
 
-// The summary ranks span names by the time each took itself, every group of a name folded into it: self time partitions what the spans cover, so each name's share and the share so far add up to the whole, and a name that declared groups names its costliest.
-#[test]
-fn the_summary_ranks_span_names_by_their_own_time_with_their_groups_folded_in() {
-    let report = Stream::new()
-        .event(
-            THREAD,
-            0,
-            track_event::Type::SliceBegin,
-            "outer",
-            &[],
-            Some([0, 0, 0, 0]),
-        )
-        .event(
-            THREAD,
-            100,
-            track_event::Type::SliceBegin,
-            "inner",
-            &[],
-            Some([0, 100, 1, 100]),
-        )
-        .event(
-            THREAD,
-            700,
-            track_event::Type::SliceEnd,
-            "inner",
-            &[],
-            Some([50, 400, 3, 400]),
-        )
-        .event(
-            THREAD,
-            1000,
-            track_event::Type::SliceEnd,
-            "outer",
-            &[],
-            Some([20, 500, 4, 400]),
-        )
-        .event(
-            THREAD,
-            1000,
-            track_event::Type::SliceBegin,
-            "grouped",
-            &[("group", Field::Text("Nat/add"))],
-            None,
-        )
-        .event(
-            THREAD,
-            1200,
-            track_event::Type::SliceEnd,
-            "grouped",
-            &[],
-            None,
-        )
-        .event(
-            THREAD,
-            1200,
-            track_event::Type::SliceBegin,
-            "grouped",
-            &[("group", Field::Text("Nat/mul"))],
-            None,
-        )
-        .event(
-            THREAD,
-            1500,
-            track_event::Type::SliceEnd,
-            "grouped",
-            &[],
-            None,
-        )
-        .folded();
-
-    let expected = [
-        "stream.pftrace",
-        "│  every span closed, allocations counted",
-        "│  in spans: 1.5 µs on 2 threads, 500 B taken",
-        "│  peak: 400 B",
-        "│  spans: 3 names, each below",
-        "├─ inner in curios_test",
-        "│  self: 0.60 µs, 40.0%, 40.0% so far; in all: 0.60 µs; calls: 1; taken: 300 B",
-        "├─ grouped in curios_test",
-        "│  self: 0.50 µs, 33.3%, 73.3% so far; in all: 0.50 µs; calls: 2",
-        "│  costliest group: Nat/mul, 0.30 µs",
-        "├─ outer in curios_test",
-        "│  self: 0.40 µs, 26.7%, 100.0% so far; in all: 1.00 µs; calls: 1; taken: 200 B",
-        "└─ [trace] stream.pftrace",
-    ]
-    .join("\n");
-    assert_eq!(answered(&report), format!("{expected}\n"));
-}
-
-// A summary lists the names that took the most time themselves and no more than ten, saying how many the stream holds, so a run of thousands of spans answers in a screenful.
-#[test]
-fn a_summary_lists_the_ten_names_that_took_the_most_time() {
-    let mut stream = Stream::new();
-    for n in 0..12 {
-        stream = stream.slice(n * 100, 10 + n, &format!("span{n}"));
-    }
-    let answer = answered(&stream.folded());
-
-    assert!(
-        answer.contains("│  spans: 12 names, the 10 that took the most time themselves below\n"),
-        "{answer}"
-    );
-    let listed = answer
-        .lines()
-        .filter_map(|line| line.strip_prefix("├─ "))
-        .collect::<Vec<_>>();
-    assert_eq!(listed.len(), SUMMARIZED, "{answer}");
-    assert_eq!(listed[0], "span11 in curios_test");
-    assert!(
-        !answer.contains("span0 in") && !answer.contains("span1 in"),
-        "{answer}"
-    );
-}
-
-// A stopped run's summary says how many spans it was still inside and, a fact a thread, each thread's open stack, outermost first, with what each span declared and when it was entered: what a killed run was doing, which is what its stream is kept for.
-#[test]
-fn a_stopped_run_s_summary_states_each_thread_s_open_stack() {
-    let report = Stream::new()
-        .begin(10, "compile_entrypoint")
-        .event(OTHER, 20, track_event::Type::SliceBegin, "serve", &[], None)
-        .event(
-            THREAD,
-            30,
-            track_event::Type::SliceBegin,
-            "elaborate_module_item",
-            &[("group", Field::Text("Nat/add"))],
-            None,
-        )
-        .folded();
-
-    let expected = [
-        "stream.pftrace",
-        "│  3 spans open, allocations not counted",
-        "│  open on main:",
-        "│    compile_entrypoint in curios_test, entered at 0.01 µs",
-        "│    elaborate_module_item in curios_test, group Nat/add, entered at 0.03 µs",
-        "│  open on other:",
-        "│    serve in curios_test, entered at 0.02 µs",
-        "└─ [trace] stream.pftrace",
-    ]
-    .join("\n");
-    assert_eq!(answered(&report), format!("{expected}\n"));
-}
-
 // A packet cut short by a kill, or by a writer that stopped, is the normal ending of a stream, not a corruption: it is dropped, and everything before it still folds.
 #[test]
 fn a_packet_cut_short_is_dropped() {
@@ -1030,9 +859,9 @@ fn a_stream_cut_short_keeps_the_judgments_it_was_inside() {
     assert_eq!(retry.asked[0].outcome.as_deref(), Some("converts"));
 }
 
-// A refusal is read down its spine: from each outermost judgment that refused, the last judgment each refusal on the way asked that refused in turn, so the summary names the question a verdict was reached by beneath the one a reader asked; a refusal a later question answered otherwise refused nothing that was asked.
+// A refusal is read down its spine: from an outermost judgment that refused, the last judgment each refusal on the way asked that refused in turn, so the question a verdict was reached by stands beneath the one a reader asked; a refusal a later question answered otherwise refused nothing that was asked.
 #[test]
-fn the_summary_states_each_refusal_down_its_spine() {
+fn a_refusal_is_read_down_its_spine() {
     let report = Stream::new()
         .ask(10, "subsumption", "{Nat, Nat} ≤ {Nat, Bool}")
         .ask(20, "conversion", "Nat ≡ Nat : Type")
@@ -1046,18 +875,11 @@ fn the_summary_states_each_refusal_down_its_spine() {
         .conclude(100, "conversion", HOLDS)
         .folded();
 
-    let answer = answered(&report);
-    assert!(
-        answer.contains("judgments: 2 trees, 1 refused, down its spine below\n"),
-        "{answer}"
+    assert_eq!(
+        spine(&report.judged[0], &report.judged),
+        ["{Nat, Nat} ≤ {Nat, Bool}", "Nat ≡ Bool : Type"]
     );
-    assert!(
-        answer.contains(
-            "refused in curios_test\n│  subsumption, mismatch: {Nat, Nat} ≤ {Nat, Bool}\n│  conversion, mismatch: Nat ≡ Bool : Type\n"
-        ),
-        "{answer}"
-    );
-    assert!(!answer.contains("f ≡ g"), "{answer}");
+    assert!(!report.judged[1].refused());
 }
 
 // A refusal that asked none and names the judgment that refused what it reports is read on down that one's spine, wherever its tree stands: a hole a declaration closed on unsolved, down to the comparison that refused its bound inside a typing that holds.
@@ -1074,15 +896,9 @@ fn a_refusal_is_read_on_down_the_spine_of_the_judgment_it_names_as_refusing_it()
         .conclude(80, "solution", MISMATCH)
         .folded();
 
-    let answer = answered(&report);
-    assert!(
-        answer.contains("judgments: 2 trees, 1 refused, down its spine below\n"),
-        "{answer}"
-    );
-    assert!(
-        answer.contains(
-            "refused in curios_test\n│  solution, mismatch: ?1 : y + 9 < 5\n│  entailment, mismatch: y + 9 < 5\n│  conversion, mismatch: False ≡ True : Bool\n"
-        ),
-        "{answer}"
+    assert!(!report.judged[0].refused());
+    assert_eq!(
+        spine(&report.judged[1], &report.judged),
+        ["?1 : y + 9 < 5", "y + 9 < 5", "False ≡ True : Bool"]
     );
 }

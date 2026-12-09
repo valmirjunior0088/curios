@@ -113,7 +113,6 @@ const COMMANDS: &[&[&str]] = &[
         SUBJECT,
     ],
     &["wonder", "--server"],
-    &["profile", "stream.tsv"],
 ];
 
 /// Where an invocation stands under the tree's root, and the argument it spells there — `None` for none.
@@ -877,8 +876,6 @@ wonder --name /std/Bool/not --stage anf SUBJECT — Program, cabinet Write, leav
   work/app/nested: (none) → refused: no executable: `nested` declares no executable · add `exe.crs`, or declare one in `[executables]` → <root>/work/app/nested/curios.toml
   .: (none) → refused: no manifest: no `curios.toml` in this directory or any directory above it · run a `.crs` file by name, or work inside a package → <root>
 wonder --server — Nothing, cabinet Write, leaves Nothing, options --tests --stage --at --classes --name --false --witnesses --footprint --server --core --budget --manifest
-  takes no subject
-profile stream.tsv — Nothing, cabinet None, leaves Nothing, options none
   takes no subject
 "#;
 
