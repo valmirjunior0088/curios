@@ -5,8 +5,9 @@
 //! **Each stage words what it decides.** There are no levels and no suppression: what keeps a name is spelled in the program, and each message says how. The decision is `documentation/design/tooling/a-lint-is-an-exact-finding-read-off-the-compilation.md`.
 
 use {
+    crate::Anchors,
     curios_common::{Report, Said},
-    curios_core::{Anchors, Extent},
+    curios_core::Extent,
     std::fmt,
 };
 
@@ -68,7 +69,7 @@ impl Lint {
     /// The report a reader sees, placed by `anchors` — the unit's own, which hold every text a lint of it stands in — and unlocated where none holds its text.
     pub fn report(&self, anchors: &[&Anchors]) -> Report {
         Report::of(
-            self.at.and_then(|at| at.resolved(anchors)),
+            self.at.and_then(|at| Anchors::resolved(anchors, &at)),
             self.said.clone(),
         )
     }

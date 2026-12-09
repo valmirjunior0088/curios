@@ -468,7 +468,9 @@ fn a_witness_written_ahead_of_one_alike_takes_its_place() {
 
 /// The lints and the unread sites of a unit, each as what it is about and the span it stands at, sorted: a lowering over a baseline and a whole one gather them in orders of their own, and a unit puts its lints in reading order.
 fn zeros_of(unit: &PreparedText) -> Vec<String> {
-    let placed = |at: Option<curios_core::Extent>| at.and_then(|at| at.resolved(&[unit.anchors()]));
+    let placed = |at: Option<curios_core::Extent>| {
+        at.and_then(|at| Anchors::resolved(&[unit.anchors()], &at))
+    };
     let lints = unit.lints().iter().map(|lint| {
         format!(
             "{} {} at {:?}",

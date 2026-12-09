@@ -7,7 +7,7 @@
 use {
     crate::ErasedNames,
     curios_common::{Code, Note, Report, Said, series},
-    curios_surface::Spellable,
+    curios_surface::{Anchors, Spellable},
     std::{collections::BTreeMap, rc::Rc},
 };
 
@@ -35,10 +35,10 @@ impl ErasedCallee {
     }
 
     /// The note that shows a function with no name, where its place is one a reader can see.
-    fn note(&self, anchors: &[&curios_core::Anchors]) -> Option<Note> {
+    fn note(&self, anchors: &[&Anchors]) -> Option<Note> {
         match self {
             ErasedCallee::Named(_) => None,
-            ErasedCallee::Written(extent) => extent.resolved(anchors).map(|span| Note {
+            ErasedCallee::Written(extent) => Anchors::resolved(anchors, extent).map(|span| Note {
                 span,
                 message: "the function is written here".to_string(),
             }),
@@ -190,20 +190,12 @@ impl Error {
     }
 
     /// Render this error for its reader: [`Error::reports`], rendered.
-    pub fn format(
-        &self,
-        spelling: curios_surface::Spelling,
-        anchors: &[&curios_core::Anchors],
-    ) -> String {
+    pub fn format(&self, spelling: curios_surface::Spelling, anchors: &[&Anchors]) -> String {
         Report::render_all(&self.reports(spelling, anchors))
     }
 
     /// This error as its reports: one at its extent, its terms spelled by `spelling` for a reader standing outside every declaration, and its positions placed in the files `anchors` say they were written in. What spells a term and where a declaration lies are the report layer's to hand in, which holds the tables a unit's names are spelled by.
-    pub fn reports(
-        &self,
-        spelling: curios_surface::Spelling,
-        anchors: &[&curios_core::Anchors],
-    ) -> Vec<Report> {
+    pub fn reports(&self, spelling: curios_surface::Spelling, anchors: &[&Anchors]) -> Vec<Report> {
         let (extent, refusal) = match self {
             Self::Located { extent, error } => (Some(extent), &**error),
             refusal => (None, refusal),
@@ -217,7 +209,7 @@ impl Error {
         vec![Report {
             notes: refusal.notes(&spelling, anchors),
             ..Report::of(
-                extent.and_then(|extent| extent.resolved(anchors)),
+                extent.and_then(|extent| Anchors::resolved(anchors, extent)),
                 refusal.said(&spelling),
             )
         }]
@@ -342,11 +334,7 @@ impl Error {
     }
 
     /// The further places one of erasure's own refusals is about: a value read where it evaluates itself is written in its declaration, and a function with no name that a refusal was reached through is written where its note stands.
-    fn notes(
-        &self,
-        spelling: &Rc<curios_surface::Spelling>,
-        anchors: &[&curios_core::Anchors],
-    ) -> Vec<Note> {
+    fn notes(&self, spelling: &Rc<curios_surface::Spelling>, anchors: &[&Anchors]) -> Vec<Note> {
         match self {
             Self::EvaluationCycle { steps } => match steps.as_slice() {
                 [(named @ ErasedName::Named(curios_core::Mention::Declaration(member)), None)] => {
@@ -372,9 +360,9 @@ fn declared_here(
     member: &curios_core::Global,
     named: &ErasedName,
     spelling: &curios_surface::Spelling,
-    anchors: &[&curios_core::Anchors],
+    anchors: &[&Anchors],
 ) -> Vec<Note> {
-    curios_core::Anchors::label(anchors, member)
+    Anchors::label(anchors, member)
         .map(|span| Note {
             span,
             message: format!("`{}` is declared here", named.spelled(spelling)),

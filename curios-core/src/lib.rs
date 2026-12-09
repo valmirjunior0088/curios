@@ -148,8 +148,7 @@ pub use unresolved::{
 
 mod extent;
 pub use extent::{
-    Anchor, Anchored, Anchors, ArchivedAnchor, ArchivedAnchored, ArchivedAnchors, ArchivedExtent,
-    ArchivedSourceTexts, Extent, InterningAnchor, SourceTexts, Within,
+    Anchor, Anchored, ArchivedAnchor, ArchivedAnchored, ArchivedExtent, Extent, InterningAnchor,
 };
 
 mod witness;

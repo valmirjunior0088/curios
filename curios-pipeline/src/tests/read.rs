@@ -7,11 +7,11 @@ use {
     },
     curios_cert::Error,
     curios_common::{About, Mount, Qualifier, RootKind, Source, Style},
-    curios_core::{Anchors, Build, Entrypoint, Global, Intrinsic, Program, Term, Universes},
+    curios_core::{Build, Entrypoint, Global, Intrinsic, Program, Term, Universes},
     curios_elab::DEFAULT_BUDGET,
     curios_module::SYNTAX,
     curios_prelude::with_prelude,
-    curios_surface::{CoreFile, FormScope, Refusal, to_core},
+    curios_surface::{Anchors, CoreFile, FormScope, Refusal, to_core},
     curios_unit::{Predecessors, Unit},
 };
 

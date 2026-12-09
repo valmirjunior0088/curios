@@ -7,8 +7,7 @@ use {
     curios_cert::{Accepted, Globals, Rechecked, certify_definitions},
     curios_common::{Qualifier, Report, RootSyntax, Source, digest},
     curios_core::{
-        Anchors, Build, Definitions, Global, Item, Sharing, method_labels,
-        validate_stored_identities,
+        Build, Definitions, Global, Item, Sharing, method_labels, validate_stored_identities,
     },
     curios_document::Documentation,
     curios_elab::{
@@ -16,7 +15,7 @@ use {
     },
     curios_erase::{ErasedUnit, Erasures, erase_unit},
     curios_module::{PreparedText, RootSource, SYNTAX, UnitSource, document_unit, prepare_prelude},
-    curios_surface::{Lowered, Spelling},
+    curios_surface::{Anchors, Lowered, Spelling},
     curios_unit::{Indexed, Record, Unit, framed, packed, recorded},
     std::{
         collections::BTreeSet,

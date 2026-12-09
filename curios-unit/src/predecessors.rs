@@ -2,10 +2,11 @@
 
 use {
     crate::Unit,
-    curios_core::{Anchors, Certification, Definitions, Lexicon, Places},
+    curios_core::{Certification, Definitions, Lexicon, Places},
     curios_elab::Preceding,
     curios_erase::ErasedUnit,
     curios_module::PreparedText,
+    curios_surface::Anchors,
 };
 
 /// The units already compiled, in dependency order.

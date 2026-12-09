@@ -11,7 +11,7 @@ use {
     curios_common::{
         About, Candidates, Kind, Location, Qualifier, Report, Said, Style, SyntaxRegistry, recurse,
     },
-    curios_core::{Anchors, Build, Func, Global, Intrinsic, Let, Program, Rec, Shaped, Subterm},
+    curios_core::{Build, Func, Global, Intrinsic, Let, Program, Rec, Shaped, Subterm},
     curios_elab::{
         Context, Established, FinalizedProgram, Observed, ReaderWrites, Reading, Tail, Traces,
         Walked, elaborate_and_zonk_entry, elaborate_and_zonk_program,
@@ -24,8 +24,8 @@ use {
         into_core_unit, into_core_unit_over, into_core_with_prelude,
     },
     curios_surface::{
-        Arm, Entrypoint, Lint, Lowered, Matrix, Minted, Node, ReaderPosition, Spelling, Spellings,
-        Transient, spell,
+        Anchors, Arm, Entrypoint, Lint, Lowered, Matrix, Minted, Node, ReaderPosition, Spelling,
+        Spellings, Transient, spell,
     },
     curios_tracing::profile,
     curios_unit::{Predecessors, Unit},

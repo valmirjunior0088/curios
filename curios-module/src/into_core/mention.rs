@@ -1,6 +1,6 @@
 //! What a unit's text names, place by place: the read an answer about a position in a file is made from, and what a documentation page links a written name to.
 //!
-//! **Nothing is recorded for it.** A written name lowers to a variable holding the declaration it resolved to and the extent it was written at (`Lowerer::term`), and the unit's anchors hold where each definition's own name was written (`curios_core::Anchors::labels`). So what a text names is read off the lowered items of the declaration written in it, that declaration's alone, where it is asked.
+//! **Nothing is recorded for it.** A written name lowers to a variable holding the declaration it resolved to and the extent it was written at (`Lowerer::term`), and the unit's anchors hold where each definition's own name was written (`curios_surface::Anchors::labels`). So what a text names is read off the lowered items of the declaration written in it, that declaration's alone, where it is asked.
 //!
 //! **A text is one source declaration's, or the term a program closes with** ([`Text`]): what an extent is measured in, so a mention is found by the declaration it stands in and an edit elsewhere in its file moves none.
 //!
@@ -17,7 +17,7 @@ use {
     super::{Head, Headed, outside_files},
     crate::PreparedText,
     curios_common::{Qualifier, Source, Span},
-    curios_surface::{LineName, LineNamed, Lowered, Method, Mints, Node, Transient},
+    curios_surface::{Anchors, LineName, LineNamed, Lowered, Method, Mints, Node, Transient},
     curios_tracing::profile,
     std::{
         cmp::Reverse,
@@ -303,7 +303,7 @@ impl Text<'_> {
                 Some(Brought {
                     name,
                     line: anchors.text_of((line.at.anchor, line.at.stamp))?,
-                    at: line.at.resolved(&[anchors])?,
+                    at: Anchors::resolved(&[anchors], &line.at)?,
                 })
             })
             .collect::<Vec<_>>();

@@ -12,7 +12,7 @@ use {
         tree_of,
     },
     curios_common::{Mount, Qualifier, SyntaxRegistry},
-    curios_surface::{Import, Name, TopItem, TopMod},
+    curios_surface::{Anchors, Import, Name, TopItem, TopMod},
     std::{
         collections::{BTreeMap, HashMap},
         rc::Rc,
@@ -451,7 +451,7 @@ fn sited<'t>(
     items: &'t [TopItem],
     sites: &mut HashMap<Key, Site<'t>>,
 ) {
-    let mut anchors = curios_core::Anchors::default();
+    let mut anchors = Anchors::default();
     for (headed, item) in heads.iter().zip(items) {
         match (&headed.head, item) {
             (

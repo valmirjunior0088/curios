@@ -7,8 +7,8 @@ use {
     curios_common::{Entropy, Mount, Qualifier, Span, SyntaxRegistry, nearest},
     curios_core::Shaped,
     curios_surface::{
-        Hiding, HoleKey, Import, InScope, Label, LineName, LineNamed, LineRole, Lint, Lowered,
-        LoweredSort, Minted, Mints, Name, SortKey, SortPlace,
+        Anchors, Hiding, HoleKey, Import, InScope, Label, LineName, LineNamed, LineRole, Lint,
+        Lowered, LoweredSort, Minted, Mints, Name, SortKey, SortPlace, Within,
     },
     std::{
         cell::{Cell, RefCell},
@@ -43,9 +43,9 @@ pub enum UseSiteKind {
 /// Where a unit's source declarations lie, as its lowering finds them, and the text of the one being lowered: what turns a written span into the extent a Core term holds (`curios_core::Extent`). The unit's, shared across nested contexts like its counters.
 #[derive(Default)]
 pub struct Anchoring {
-    anchors: RefCell<curios_core::Anchors>,
+    anchors: RefCell<Anchors>,
     /// `None` between declarations, and within one that was built rather than written: a term lowered then holds no position.
-    within: RefCell<Option<curios_core::Within>>,
+    within: RefCell<Option<Within>>,
     /// What the declaration being lowered has asked of its scope and reported so far.
     journal: RefCell<Journal>,
     /// Whether the bindings a resolution reads are recorded: not while a trace is asked again, whose declaration keeps its record or is lowered and records anew, nor while the `use` declarations of a module whose record stands are resolved.
@@ -138,7 +138,7 @@ pub struct Journal {
 
 impl Anchoring {
     /// Where each declaration this lowering reached lies.
-    pub fn into_anchors(self) -> curios_core::Anchors {
+    pub fn into_anchors(self) -> Anchors {
         self.anchors.into_inner()
     }
 
@@ -149,7 +149,7 @@ impl Anchoring {
 
     /// Where `name` was written, among the declarations this lowering has reached.
     pub fn label(&self, name: &curios_core::Global) -> Option<Span> {
-        curios_core::Anchors::label(&[&self.anchors.borrow()], name)
+        Anchors::label(&[&self.anchors.borrow()], name)
     }
 
     /// Record that `name` was written at `label`: where a report about it is placed when nothing in it is.
@@ -157,7 +157,7 @@ impl Anchoring {
         self.anchors.borrow_mut().name(name, label);
     }
 
-    /// Record that the structure `structure` wrote its labelled fields at `fields` ([`curios_core::Anchors::name_fields`]).
+    /// Record that the structure `structure` wrote its labelled fields at `fields` ([`curios_surface::Anchors::name_fields`]).
     pub fn name_fields(
         &self,
         structure: curios_core::Global,

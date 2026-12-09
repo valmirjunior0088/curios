@@ -79,9 +79,9 @@ use {
     },
     curios_document::Documentation,
     curios_surface::{
-        Apply, Argument, Entrypoint, GroupItem, Import, Imports, KeyedAs, Keying, Label, LineNamed,
-        LineRole, Lint, LintKind, Lowered, Minted, Module, ModuleExport, Name, Paths, Spellings,
-        Subterm, Term, TopItem, UnitPaths, UseGroup, WritablePath, spell,
+        Anchors, Apply, Argument, Entrypoint, GroupItem, Import, Imports, KeyedAs, Keying, Label,
+        LineNamed, LineRole, Lint, LintKind, Lowered, Minted, Module, ModuleExport, Name, Paths,
+        Spellings, Subterm, Term, TopItem, UnitPaths, UseGroup, WritablePath, spell,
     },
     curios_tracing::profile,
     std::{
@@ -645,11 +645,11 @@ pub struct PreparedText {
     reached: BTreeSet<Qualifier>,
     /// Every item the parser could not read, in reading order — see [`BrokenItem`]. Empty for any unit that compiles.
     broken: Vec<BrokenItem>,
-    /// Where each source declaration this unit was lowered from lies: what a position in one of its terms is resolved against where a report is made — see `curios_core::Anchors`.
+    /// Where each source declaration this unit was lowered from lies: what a position in one of its terms is resolved against where a report is made — see `curios_surface::Anchors`.
     ///
     /// **Stored apart from the unit**, each source's texts a blob ([`PreparedText::anchors_recorded`]): a report placed in one of the unit's declarations reads them, and a lowering over the unit, and no compilation that reports nothing.
     #[archived_skip]
-    anchors: Recorded<curios_core::Anchors>,
+    anchors: Recorded<Anchors>,
     /// The packages the unit was restored for, each standing where this machine holds it: what each source of its stored texts and of its files' scans is given its file by where they are restored ([`PreparedText::read_for`]). None for a unit lowered here, whose sources hold their files, and for one restored for no source, the prelude's image among them, whose sources hold their names alone.
     #[archived_skip]
     packages: Vec<PackageRoot>,
@@ -709,10 +709,10 @@ impl PreparedText {
     }
 
     /// Where each source declaration of this unit lies, each source holding the file its name resolves to through the packages the unit was restored for. See the field.
-    pub fn anchors(&self) -> &curios_core::Anchors {
+    pub fn anchors(&self) -> &Anchors {
         self.anchors
             .get_with(|table, entries| {
-                curios_core::Anchors::restored_filed(table, entries, &|name| self.file_of(name))
+                Anchors::restored_filed(table, entries, &|name| self.file_of(name))
             })
             .unwrap_or_else(|error| panic!("a unit's anchors failed to restore: {error}"))
     }
@@ -855,7 +855,7 @@ impl PreparedText {
                 false => lines
                     .iter()
                     .filter(|line| line.names == LineNamed::Declaration(name))
-                    .filter_map(|line| line.at.resolved(&anchors))
+                    .filter_map(|line| Anchors::resolved(&anchors, &line.at))
                     .map(|span| span.start)
                     .min(),
             }
@@ -875,9 +875,10 @@ impl PreparedText {
             .iter()
             .filter(|line| line.role == LineRole::Declares)
             .filter_map(|line| match line.names {
-                LineNamed::Module(child) if info.get_child(child.last()) == Some(true) => {
-                    Some((line.at.resolved(&anchors).map(|span| span.start), child))
-                }
+                LineNamed::Module(child) if info.get_child(child.last()) == Some(true) => Some((
+                    Anchors::resolved(&anchors, &line.at).map(|span| span.start),
+                    child,
+                )),
                 _ => None,
             })
             .collect::<Vec<_>>();
@@ -1122,7 +1123,7 @@ impl PreparedText {
     }
 
     /// Where this unit's declarations lie as it holds them, stored apart as its import scopes are, each source's texts a blob.
-    pub fn anchors_recorded(&self) -> &Recorded<curios_core::Anchors> {
+    pub fn anchors_recorded(&self) -> &Recorded<Anchors> {
         &self.anchors
     }
 
@@ -3172,7 +3173,7 @@ pub struct LoweredEntry {
     /// See [`PreparedText::reached`].
     pub reached: BTreeSet<Qualifier>,
     /// See [`PreparedText::anchors`].
-    pub anchors: curios_core::Anchors,
+    pub anchors: Anchors,
 }
 
 /// How the entry's names can be written, where: what its `use` lines brought into scope, and what the paths a report spells a name by are made from — the entry's direct interface and export view with the audiences its lowering decided, the prefixes it claims and the ones it may name. An entry's lowering hands back no unit, so these are what a unit would have kept of them.

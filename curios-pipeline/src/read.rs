@@ -11,12 +11,11 @@ use {
     curios_cert::{Rechecked, Refusal, certify_definitions},
     curios_common::{Mount, Qualifier, Report, RootKind, Said, Source, Span, SyntaxRegistry},
     curios_core::{
-        Anchor, Anchored, Anchors, Build, Definitions, Entrypoint, Global, Intrinsic, Places,
-        Program, Term,
+        Anchor, Anchored, Build, Definitions, Entrypoint, Global, Intrinsic, Places, Program, Term,
     },
     curios_erase::{Erasures, erase_unit},
     curios_module::Compiled,
-    curios_surface::{CoreFile, CoreItem, CoreNominals, FormScope, ReadError, to_core_at},
+    curios_surface::{Anchors, CoreFile, CoreItem, CoreNominals, FormScope, ReadError, to_core_at},
     curios_unit::{Predecessors, Unit},
     std::sync::Arc,
 };

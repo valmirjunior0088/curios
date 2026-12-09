@@ -9,13 +9,13 @@ use {
     curios_archive::{Bytes, joined, parted},
     curios_cert::{Accepted, Filed},
     curios_common::{Blob, Digest, Mount, Recorded},
-    curios_core::{Anchors, Certification, Definitions, ItemRun, Lexicon, Places},
+    curios_core::{Certification, Definitions, ItemRun, Lexicon, Places},
     curios_elab::{
         Candidating, Classifications, LoweredUnit, Observed, Preceding, Readers, Traces,
     },
     curios_erase::ErasedUnit,
     curios_module::{PackageRoot, PreparedText},
-    curios_surface::Lint,
+    curios_surface::{Anchors, Lint},
     std::{borrow::Cow, cell::OnceCell, collections::BTreeSet, rc::Rc},
 };
 

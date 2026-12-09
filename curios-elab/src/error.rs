@@ -11,13 +11,13 @@ use {
         Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, SyntaxRegistry, variants,
     },
     curios_core::{
-        Anchors, ArgumentSite, Atom, Build, CalleeId, Definition, DefinitionKind, Definitions,
-        Exhaustion, Extent, Free, Global, Item, Level, Lexicon, Mention, Nominal, Places, Polarity,
+        ArgumentSite, Atom, Build, CalleeId, Definition, DefinitionKind, Definitions, Exhaustion,
+        Extent, Free, Global, Item, Level, Lexicon, Mention, Nominal, Places, Polarity,
         ReduceError, Shaped, Subterm, Term, UniverseConstraintOrigin, UniverseError, Unresolved,
         WitnessKey, WitnessRole,
     },
     curios_surface::{
-        DisplayNames, FaithfulUniverse, Hiding, Islands, Lowered, Minted, ReaderNames,
+        Anchors, DisplayNames, FaithfulUniverse, Hiding, Islands, Lowered, Minted, ReaderNames,
         ReaderPosition, Rename, Spellable, Spelled, Spelling, Spellings, build_rename, embed,
         island_as_named,
     },
@@ -2825,7 +2825,7 @@ impl Error {
         // A report lands on what it is about: the position stamped on it, and where it has none, or one whose text is gone, the name of the declaration it arose in.
         let placed = |extent: Option<&Extent>, owner: Option<Global>| {
             extent
-                .and_then(|extent| extent.resolved(anchors))
+                .and_then(|extent| Anchors::resolved(anchors, extent))
                 .or_else(|| Anchors::label(anchors, &owner?))
         };
 
@@ -2877,7 +2877,7 @@ impl Error {
         }
         let at = self.innermost_extent()?;
         let hidden = hiding.iter().find(|hidden| hidden.at == at)?;
-        let span = hidden.bound.resolved(anchors)?;
+        let span = Anchors::resolved(anchors, &hidden.bound)?;
         let name = span.source.text()[span.start..span.end].to_string();
 
         Some(Note {
@@ -2892,7 +2892,8 @@ impl Error {
     /// The further places this error is about, each with the line that says what stands there: a cycle's other members, the witness a duplicate collides with, the term or the goal a refusal of one term names beside it. A place that does not resolve is left out, the message standing without it.
     fn notes(&self, spelling: &Rc<Spelling>, anchors: &[&Anchors]) -> Vec<Note> {
         let note = |span: Option<Span>, message: String| span.map(|span| Note { span, message });
-        let written = |extent: &Option<Extent>| extent.and_then(|extent| extent.resolved(anchors));
+        let written =
+            |extent: &Option<Extent>| extent.and_then(|extent| Anchors::resolved(anchors, &extent));
 
         match self.unwrapped() {
             // Every member but the first, which is where the report itself stands.
@@ -3003,7 +3004,7 @@ impl Error {
                         noted.push(extent);
 
                         note(
-                            extent.resolved(anchors),
+                            Anchors::resolved(anchors, &extent),
                             format!("`{}` is used here", spelling.symbol(instantiated)),
                         )
                     })

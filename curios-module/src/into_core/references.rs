@@ -28,7 +28,7 @@ pub struct LoweredItem {
 #[derive(Debug, Clone)]
 #[curios_archive::archived]
 pub struct Declared {
-    /// Where its name was written, in the text of its declaration: what the `unused-declaration` lint underlines, and what the unit's anchors place a report about it by (`curios_core::Anchors::label`). `None` for a definition that was built rather than written.
+    /// Where its name was written, in the text of its declaration: what the `unused-declaration` lint underlines, and what the unit's anchors place a report about it by (`curios_surface::Anchors::label`). `None` for a definition that was built rather than written.
     pub label: Option<curios_core::Extent>,
     /// The top-level definitions its declared type names, in the order a term lists the declarations it references. Taken of a definition written under its own name alone, the only kind the audit asks of.
     pub signature: Vec<curios_core::Global>,

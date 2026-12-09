@@ -4,6 +4,7 @@
 
 use {
     super::super::{test_support::*, *},
+    curios_surface::Anchors,
     std::{collections::BTreeMap, ops::Range},
 };
 
@@ -185,7 +186,7 @@ fn answers(marked: &str, baseline: Option<&PreparedText>) -> PreparedText {
                 .zip(&expected)
                 .all(|(mention, (at, expected))| {
                     let written = (mention.span.start, mention.span.end);
-                    let label = curios_core::Anchors::label(&[unit.anchors()], &mention.name);
+                    let label = Anchors::label(&[unit.anchors()], &mention.name);
 
                     mention.name == *expected
                         && written == *at
@@ -285,9 +286,7 @@ fn every_written_binder_is_placed_where_it_is_written() {
         .written
         .iter()
         .map(|(binder, at, _)| {
-            let span = at
-                .resolved(&[unit.anchors()])
-                .expect("a binder's place resolves");
+            let span = Anchors::resolved(&[unit.anchors()], at).expect("a binder's place resolves");
             (binder.ordinal, &text[span.start..span.end])
         })
         .collect::<Vec<_>>();
@@ -320,9 +319,8 @@ fn every_binder_a_telescope_writes_is_placed_and_never_linted() {
             .written
             .iter()
             .map(|(binder, at, _)| {
-                let span = at
-                    .resolved(&[unit.anchors()])
-                    .expect("a binder's place resolves");
+                let span =
+                    Anchors::resolved(&[unit.anchors()], at).expect("a binder's place resolves");
                 (binder.ordinal, text[span.start..span.end].to_string())
             })
             .collect::<Vec<_>>()

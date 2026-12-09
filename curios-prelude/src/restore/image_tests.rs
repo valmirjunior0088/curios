@@ -3,9 +3,10 @@
 use {
     super::*,
     curios_common::{Qualifier, SourceName, Style, digest},
-    curios_core::{Anchors, Global, Item, Size},
+    curios_core::{Global, Item, Size},
     curios_document::{Declaration, Kind, Marked},
     curios_prelude_build::std_directory,
+    curios_surface::Anchors,
     curios_unit::{Record, segments},
     std::collections::{BTreeMap, BTreeSet},
 };

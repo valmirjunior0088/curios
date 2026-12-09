@@ -2,7 +2,7 @@
 //!
 //! [`Term`]s keep sugar as written, which `README.md` decides; `curios-module`'s lowering undoes it.
 //!
-//! **The tables the module system states of a unit are here** ([`Imports`], [`Spellings`], [`Lint`]): what its imports bring, the paths its names are written under, and its lints, which elaboration and every report read and no judgment of the certifier does, so they stand outside the trusted base as [`Mints`] does.
+//! **The tables the module system states of a unit are here** ([`Imports`], [`Spellings`], [`Anchors`], [`Lint`]): what its imports bring, the paths its names are written under, where its texts lie, and its lints, which elaboration and every report read and no judgment of the certifier does, so they stand outside the trusted base as [`Mints`] does.
 
 mod names;
 pub use names::{ArchivedLabel, ArchivedName, Label, Name};
@@ -47,6 +47,9 @@ pub use lowered::{
     StructEntry, Transient, WrittenAt, WrittenField, WrittenPlace, WrittenProj, WrittenStruct,
     WrittenTuple, embed, str_literal, syn_call,
 };
+
+mod anchors;
+pub use anchors::{Anchors, ArchivedAnchors, ArchivedSourceTexts, SourceTexts, Within};
 
 mod imports;
 pub use imports::{

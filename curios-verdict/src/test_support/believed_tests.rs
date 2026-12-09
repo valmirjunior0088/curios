@@ -6,9 +6,9 @@ use {
     curios_abi::ForeignStore,
     curios_cert::{Error, Refusal},
     curios_common::{Qualifier, RootKind, fill},
-    curios_core::{Anchors, Definitions, Entrypoint, Global, Program, Term, Totality, Universes},
+    curios_core::{Definitions, Entrypoint, Global, Program, Term, Totality, Universes},
     curios_pipeline::{Earlier, Read, test_support::*},
-    curios_surface::{CoreFile, to_core},
+    curios_surface::{Anchors, CoreFile, to_core},
 };
 
 /// The declaration `/<path>`.

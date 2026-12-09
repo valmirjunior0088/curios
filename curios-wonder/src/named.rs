@@ -21,9 +21,8 @@ use {
     },
     curios_common::{Class, Code, Plicity, Qualifier, Report, Said, Source, Span, identity},
     curios_core::{
-        Anchors, Binds, Build, Certification, Declared, Definitions, Entrypoint, Free, Global,
-        HeadKey, Item, Lexicon, Places, StructDecl, Term, Totality, Unresolved, WitnessKey,
-        WrittenBinder,
+        Binds, Build, Certification, Declared, Definitions, Entrypoint, Free, Global, HeadKey,
+        Item, Lexicon, Places, StructDecl, Term, Totality, Unresolved, WitnessKey, WrittenBinder,
     },
     curios_document::{Documentation, Kind, Member, ModuleDocumentation},
     curios_elab::{Resolved, Traces},
@@ -35,7 +34,7 @@ use {
         spelling_for,
     },
     curios_surface::{
-        Imports, Lowered, ReaderPosition, Spellable, Spelling, Spellings, UnitPaths,
+        Anchors, Imports, Lowered, ReaderPosition, Spellable, Spelling, Spellings, UnitPaths,
         carrier_former, spell,
     },
     curios_tracing::profile,
@@ -436,7 +435,7 @@ impl Placed {
                 .and_then(|owner| traces.held(&owner))
                 .map(|record| record.concluded());
             for settled in concluded.iter().flat_map(|concluded| &concluded.settled) {
-                let Some(at) = settled.at.resolved(&anchors) else {
+                let Some(at) = Anchors::resolved(&anchors, &settled.at) else {
                     continue;
                 };
                 if !Arc::ptr_eq(&at.source, &written.text.source)
@@ -464,7 +463,7 @@ impl Placed {
             }
             // What each word elaboration resolved names: a declaration, answered as a name the lowering resolved is, or a structure's field.
             for (at, resolved) in concluded.iter().flat_map(|concluded| &concluded.resolved) {
-                let Some(at) = at.resolved(&anchors) else {
+                let Some(at) = Anchors::resolved(&anchors, at) else {
                     continue;
                 };
                 if !Arc::ptr_eq(&at.source, &written.text.source)
@@ -678,7 +677,7 @@ impl Reading {
                     .binders()
                     .into_iter()
                     .filter_map(|(binder, at, binds)| {
-                        Some((binder, (at.resolved(&anchors)?, binds)))
+                        Some((binder, (Anchors::resolved(&anchors, &at)?, binds)))
                     })
                     .collect::<BTreeMap<_, _>>();
                 let locals = bound
@@ -1804,9 +1803,7 @@ fn exposing_line((owner, labels): (String, Vec<&str>)) -> String {
 
 /// Where the `mod` line of `lowered` declaring `module` names it, as a place to open: always where `owned`, the lowering being the subject's own, and otherwise where a file holds the line, as a declaration is placed ([`found`]). None for a module no line of `lowered` declares, a mount's root.
 fn module_placed(lowered: &PreparedText, owned: bool, module: &Qualifier) -> Option<Span> {
-    let place = lowered
-        .module_place(module)?
-        .resolved(&[lowered.anchors()])?;
+    let place = Anchors::resolved(&[lowered.anchors()], &lowered.module_place(module)?)?;
 
     (owned || place.source.file().is_some()).then_some(place)
 }

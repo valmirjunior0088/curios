@@ -18,11 +18,11 @@ use {
     },
     curios_common::{Code, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style, series},
     curios_core::{
-        Anchors, ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Intrinsic,
-        Level, Mention, Quality, ReduceError, Size, Sort, Subterm, Term, UniverseMetaId,
-        WitnessKey, WitnessRole,
+        ArgumentSite, CallMatrix, CalleeId, Extent, Free, Global, HeadKey, Intrinsic, Level,
+        Mention, Quality, ReduceError, Size, Sort, Subterm, Term, UniverseMetaId, WitnessKey,
+        WitnessRole,
     },
-    curios_surface::{FaithfulUniverse, Lowered, Node, Spellable, Spelling},
+    curios_surface::{Anchors, FaithfulUniverse, Lowered, Node, Spellable, Spelling},
     std::{collections::HashMap, fmt, rc::Rc},
 };
 
@@ -901,7 +901,9 @@ impl fmt::Display for Displayed<'_> {
                     .map(|report| {
                         let spelling =
                             Rc::new(spelling.as_ref().clone().for_reader(report.reader()));
-                        let span = report.extent.and_then(|extent| extent.resolved(anchors));
+                        let span = report
+                            .extent
+                            .and_then(|extent| Anchors::resolved(anchors, &extent));
 
                         Report::of(span, goal_said(report, &spelling))
                             .rendered(Kind::Goal, &Style::plain())
