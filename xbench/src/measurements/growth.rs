@@ -115,7 +115,6 @@ const STATED: Stated = Stated {
         (Growth::ProductCommuted, "certify", PRODUCTS_COMMUTE),
         (Growth::CodomainSummed, "elaborate", TURNED_SUPERLINEAR),
         (Growth::CodomainSummed, "certify", TURNED_SUPERLINEAR),
-        (Growth::Matches, "certify", TURNED_SUPERLINEAR),
     ],
 };
 
@@ -123,9 +122,9 @@ const STATED: Stated = Stated {
 const PRODUCTS_COMMUTE: &str =
     "compilation/204, Checking that two products commute costs near their size";
 
-/// The entry of compilation's findings that holds `CodomainSummed`'s and `Matches`' cost.
+/// The entry of compilation's findings that holds `CodomainSummed`'s cost.
 const TURNED_SUPERLINEAR: &str =
-    "compilation's findings, two growths turned superlinear in the checkers on 2026-12-03";
+    "compilation's findings, a growth turned superlinear in both checkers on 2026-12-03";
 
 /// Why a growth fails the measurement at a stage that counts its work, by the stage's label.
 #[derive(Debug, PartialEq)]

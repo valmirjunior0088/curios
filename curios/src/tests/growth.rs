@@ -7,6 +7,7 @@
 use {
     crate::test_support::*,
     curios_common::fill,
+    curios_core::looks,
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::test_support::*,
@@ -190,6 +191,31 @@ fn literal_arms(size: usize) -> String {
 fn a_match_settles_each_fact_above_its_arms_once() {
     assert_eq!(elaborates_within(&literal_arms(40), 150_000), Ok(()));
     assert_eq!(elaborates_within(&guard_chain(40), 200_000), Ok(()));
+}
+
+/// How many nodes checking `source` looks at, both checkers' walks, the prelude's restore left out.
+fn looks_checking(source: &str) -> u64 {
+    // The prelude is restored once a thread, and its restore is no part of the check.
+    let warm = grown(Growth::Matches, 1)
+        .parse::<Entrypoint>()
+        .expect("a growth parses");
+    let _ = typecheck_with_prelude(DEFAULT_BUDGET, &warm, &RootSource::none());
+    let entrypoint = source.parse::<Entrypoint>().expect("a growth parses");
+    let before = looks();
+    let checked = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none());
+    assert!(checked.is_ok(), "the growth checks: {checked:?}");
+    looks() - before
+}
+
+/// Matches nested in one another's catch-all arm, each splitting on the same parameter, check in their size: eight hundred look at fewer than two and a half times what four hundred do, where the certifier recording each checked term by value before it knew the term's half walked every nested match again at each depth.
+#[test]
+fn matches_nested_in_one_another_s_arms_check_in_their_size() {
+    let fewer = looks_checking(&grown(Growth::Matches, 400));
+    let more = looks_checking(&grown(Growth::Matches, 800));
+    assert!(
+        more * 2 < fewer * 5,
+        "eight hundred matches looked at {more} nodes, four hundred at {fewer}"
+    );
 }
 
 /// `class(code)`, a classifier of `size` ranges with a gap between each two, each guard a range check and no arm discharging a bound.

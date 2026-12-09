@@ -1374,16 +1374,21 @@ impl<'s> Certifier<'s> {
         }
 
         // A position is read for what its term reaches, and a local's name says nothing of what it stands for: the term is recorded by value, with whether a local it names stands for something enclosing a group that does not descend — a `let`'s value, or a member its group's turns withheld — since the group was typed where the local was opened, not inside this term. A proof reads a local the program computes before it by its name, a value ([`Scope::recorded`]); a type reads it by value, as the checkers reduce it.
-        let recorded = self.scope.recorded(term);
-        // A head rooted at a local is found what its type makes it wherever a typing meets it, whatever half its type is, so a proof that applies it is read by every typing of it.
-        if local_root(&recorded).is_some() {
+        // A head rooted at a local is found what its type makes it wherever a typing meets it, whatever half its type is, so a proof that applies it is read by every typing of it. Only a term rooted at a local can be recorded as one, so no other is recorded before its half is known.
+        let rooted = local_root(term).map(|_| self.scope.recorded(term));
+        if let Some(recorded) = &rooted
+            && local_root(recorded).is_some()
+        {
             let found = local_head(self, type_).ok();
             self.positions.found(recorded.clone(), found);
         }
         let classified = erased_half(self, type_);
         let erased = self.positions.settle(classified)?;
         let (filed, encloses_partial) = match erased {
-            Erased::Proof => (recorded, self.scope.names_partial_in_proof(term)),
+            Erased::Proof => (
+                rooted.unwrap_or_else(|| self.scope.recorded(term)),
+                self.scope.names_partial_in_proof(term),
+            ),
             Erased::Type => (self.scope.by_value(term), self.scope.names_partial(term)),
         };
         let position = self.positions.push(&filed, erased);
