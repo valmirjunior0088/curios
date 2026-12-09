@@ -298,7 +298,7 @@ pub fn compile_read(
     let erased = predecessors.erased();
     let fixed = predecessors.fixed();
     let scope = Erasures::of(&cores, &scope_places, &certifications, &erased).fixed(&fixed);
-    let anf = erase_unit(&mut certifier, scope, &core)
+    let anf = erase_unit(&mut certifier, scope, &core, None)
         .map_err(|error| Unmade::Erased(Box::new(error)))?;
 
     Ok(Unit::read(

@@ -61,6 +61,7 @@ pub fn stored_prelude_measurements() {
                     &mut certifier,
                     Erasures::of(&cores, &places, &records, &units),
                     accepted,
+                    None,
                 )
                 .expect("a stored prelude root re-erases")
             })

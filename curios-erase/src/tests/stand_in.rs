@@ -145,7 +145,7 @@ fn a_decided_bounds_stand_in_reads_nothing_of_its_subject() {
     let (rechecked, mut certifier) = certify_definitions(&unit, DEFAULT_BUDGET, &globals, SYNTAX);
     let accepted = accepted(rechecked);
 
-    erase_unit(&mut certifier, Erasures::nothing(), &accepted).expect("the unit erases");
+    erase_unit(&mut certifier, Erasures::nothing(), &accepted, None).expect("the unit erases");
     // `head` is the last item erased, on a budget restored for it.
     let erasing = certifier.read(|reader| reader.consumed().units());
     let reducing = certifier.read(|reader| {

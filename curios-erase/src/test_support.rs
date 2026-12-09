@@ -89,7 +89,12 @@ pub fn erase_alone(unit: &curios_core::Definitions) -> Result<ErasedUnit, Error>
     let globals = Globals::default();
     let (rechecked, mut certifier) = certify_definitions(unit, DEFAULT_BUDGET, &globals, SYNTAX);
 
-    erase_unit(&mut certifier, Erasures::nothing(), &accepted(rechecked))
+    erase_unit(
+        &mut certifier,
+        Erasures::nothing(),
+        &accepted(rechecked),
+        None,
+    )
 }
 
 /// The module `rechecked` accepted, which a fixture is: it is erased only as the walk stated it.

@@ -1742,7 +1742,7 @@ pub fn compile_lowered(
     let certifications = predecessors.certifications();
     let erased = predecessors.erased();
     let scope = Erasures::of(&cores, &places, &certifications, &erased).fixed(&fixed);
-    let anf = erase_unit(&mut certifier, scope, &core).map_err(|error| {
+    let anf = erase_unit(&mut certifier, scope, &core, None).map_err(|error| {
         let refusal = erasure_refusal(
             &error,
             core.as_definitions(),

@@ -100,7 +100,7 @@ impl ErasedProgram {
     }
 }
 
-/// The span every erasure of a unit opens, [`erase_unit`]'s, [`erase_unit_over`]'s and [`erase_program`]'s.
+/// The span every erasure of a unit opens, [`erase_unit`]'s and [`erase_program`]'s.
 pub const ERASE_UNIT: &str = "erase_unit";
 
 /// The span erasure opens over each item, grouped by the item.
@@ -110,32 +110,30 @@ pub const ERASE_ITEM: &str = "erase_item";
 ///
 /// What every reading reads is the certifier's: the unit's definitions as its walk defined them and the units in scope it mounted, each item read at each assignment of the sorts it leaves open, as the walk judged it. The items erase in the order the module stores them, every item after the items it reaches — so the erased form of every name an item uses is in hand when it is asked for.
 ///
+/// **Over a `baseline`, the unit compiled over an earlier text of itself, an item is erased only where it must be**: it keeps the erased forms `baseline` has for it, the baseline's own and no copy of them, where the elaborator kept its declaration and everything its erasure read there digests as it did (`over`), and every other is erased. The walk visits the items an edit could reach and no other; where the module is a version of the baseline's, the unit is a version of the baseline's unit. Over none the unit is compiled whole, and every item is erased.
+///
 /// **A unit and a program are erased by one walk, and only a program is linked.** The entry is not a unit's to carry: a program is its module and the term it closes with ([`Program`](curios_core::Program)), so [`erase_program`] runs this same walk, erases the entry at the type it states, which the walk that accepted it holds it to ([`Accepted`](curios_cert::Accepted)), and links what the entry reaches.
 pub fn erase_unit(
     certifier: &mut curios_cert::Certifier<'_>,
     scope: Erasures<'_>,
     definitions: &curios_cert::Accepted<curios_core::Definitions>,
+    baseline: Option<ErasedBaseline<'_>>,
 ) -> Result<ErasedUnit, Error> {
     profile!(ERASE_UNIT);
     grown(|| {
         let definitions = definitions.as_definitions();
-        let places = curios_core::Places::of(definitions);
-        certifier.read(|reader| erase_items(reader, scope, (definitions, &places), None))
-    })
-}
-
-/// [`erase_unit`] for a unit compiled over a baseline: an item keeps the erased forms `baseline` has for it, the baseline's own and no copy of them, where the elaborator kept its declaration and everything its erasure read there digests as it did (`over`), and every other is erased. The walk visits the items an edit could reach and no other; where the module is a version of the baseline's, the unit is a version of the baseline's unit.
-pub fn erase_unit_over(
-    certifier: &mut curios_cert::Certifier<'_>,
-    scope: Erasures<'_>,
-    definitions: &curios_cert::Accepted<curios_core::Definitions>,
-    baseline: ErasedBaseline<'_>,
-) -> Result<ErasedUnit, Error> {
-    profile!(ERASE_UNIT);
-    grown(|| {
-        let definitions = definitions.as_definitions();
-        let over = ErasedOver::new(baseline, definitions, scope);
-        certifier.read(|reader| erase_items(reader, scope, (definitions, baseline.now), Some(over)))
+        match baseline {
+            Some(baseline) => {
+                let over = ErasedOver::new(baseline, definitions, scope);
+                certifier.read(|reader| {
+                    erase_items(reader, scope, (definitions, baseline.now), Some(over))
+                })
+            }
+            None => {
+                let places = curios_core::Places::of(definitions);
+                certifier.read(|reader| erase_items(reader, scope, (definitions, &places), None))
+            }
+        }
     })
 }
 

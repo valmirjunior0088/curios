@@ -28,7 +28,12 @@ fn erase_over(
     let (rechecked, mut certifier) = certify_definitions(unit, DEFAULT_BUDGET, &globals, SYNTAX);
     let accepted = accepted(rechecked);
 
-    erase_unit_over(&mut certifier, Erasures::nothing(), &accepted, baseline)
+    erase_unit(
+        &mut certifier,
+        Erasures::nothing(),
+        &accepted,
+        Some(baseline),
+    )
 }
 
 /// Where [`a_bound_call`] binds its call: a local `let` opening the entry, or a top-level item.

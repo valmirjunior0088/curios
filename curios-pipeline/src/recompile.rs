@@ -16,7 +16,7 @@ use {
         Established, Observed, Recompile, Recompiled, elaborate_and_zonk_entry_over,
         elaborate_and_zonk_unit_over,
     },
-    curios_erase::{ErasedBaseline, Erasures, erase_unit_over},
+    curios_erase::{ErasedBaseline, Erasures, erase_unit},
     curios_module::{PreparedText, UnitSource, into_core_unit_over},
     curios_tracing::profile,
     curios_unit::{Predecessors, Unit},
@@ -218,13 +218,13 @@ pub fn compile_lowered_over(
     let scope_places = predecessors.places();
     let certifications = predecessors.certifications();
     let erased = predecessors.erased();
-    let anf = erase_unit_over(
+    let anf = erase_unit(
         &mut certifier,
         Erasures::of(&cores, &scope_places, &certifications, &erased)
             .fixed(&fixed)
             .after(moved),
         &core,
-        ErasedBaseline {
+        Some(ErasedBaseline {
             core: baseline.core(),
             places: baseline.places(),
             certification: baseline.certification(),
@@ -234,7 +234,7 @@ pub fn compile_lowered_over(
             now: &places,
             recorded: core.certification(),
             candidates,
-        },
+        }),
     )
     .map_err(|error| {
         let refusal = erasure_refusal(

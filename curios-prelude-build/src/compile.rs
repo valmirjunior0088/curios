@@ -302,6 +302,7 @@ fn certified(
         Erasures::of(&cores, &places, &certifications, &erased)
             .fixed(&vec![true; predecessors.len()]),
         &stated,
+        None,
     )
     .unwrap_or_else(|error| {
         panic!(
