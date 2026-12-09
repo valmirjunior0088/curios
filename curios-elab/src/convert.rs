@@ -35,8 +35,9 @@ use {
         unfold_kept_call, unfold_rec, unfold_rec_apply,
     },
     crate::{
-        Declined, Error, Occurrence, Scoped, locals_outside_spines, metavar_origins,
-        metavar_spines, named_members, read_outside_spines, zonk_solved_term_metas,
+        Conversion, Converted, Declined, Error, Occurrence, Scoped, locals_outside_spines,
+        metavar_origins, metavar_spines, named_members, read_outside_spines,
+        zonk_solved_term_metas,
     },
     curios_analysis::{By, ClassAsked, ClassFound, Classes, foreign_congruence},
     curios_common::{Keyed, Plicity, recurse},
@@ -209,20 +210,30 @@ fn found_uncommitted(
     this: &Term,
     that: &Term,
 ) -> Result<ClassFound, ReduceError> {
-    // A question asked again in the quiet stretch it was answered in is answered as it was, at the transition every question spends. Nothing withheld is remembered, an answer reached past a withheld equation being declined.
-    if let Some(same) = context.remembered_same(this, that) {
+    // A question asked again in the quiet stretch it was answered in, on a path that unfolds nothing its answer unfolded, is answered as it was, at the transition every question spends. Nothing withheld is remembered, an answer reached past a withheld equation being declined.
+    let conversion = Conversion {
+        by: By::Lookup,
+        this: this.clone(),
+        that: that.clone(),
+        relation: Relation::Equal,
+    };
+    if let Some(converted) = remembered(context, &conversion, &Binders::default(), pairs) {
+        context.rest_on(&converted.unfolded);
         context.spend(Cost::STEP)?;
-        return Ok(ClassFound::from(same));
+        return Ok(ClassFound::from(converted.verdict == Some(true)));
     }
     let asked = context.asked_at();
+    context.begin_unfolded();
 
     // Hand-paired rather than bracketed by a closure, as the witness probe's is: this sits on conversion's recursion.
     let mark = context.solution_mark();
     let solutions = context.solutions_committed();
     let universes = context.universes().state_token();
     let outer = context.withhold(Some(false));
-    let converts = convert_under(context, &Binders::default(), pairs, &By::Lookup, this, that)
-        .map(|outcome| matches!(outcome, Outcome::Converts));
+    let outcome = convert_under(context, &Binders::default(), pairs, &By::Lookup, this, that);
+    let unfolded = context.end_unfolded();
+    let mismatch = matches!(outcome, Ok(Outcome::Mismatch(_)));
+    let converts = outcome.map(|outcome| matches!(outcome, Outcome::Converts));
     let withheld = context.withhold(outer) == Some(true);
     let solved = context.solutions_committed() != solutions;
     let constrained = !context
@@ -239,7 +250,21 @@ fn found_uncommitted(
         context.note_declined();
     }
     let same = converts? && !committed;
-    context.remember_same(&asked, this, that, same);
+    let verdict = match (same, mismatch) {
+        (true, _) => Some(true),
+        (false, true) => Some(false),
+        (false, false) => None,
+    };
+    let binders = read_binders(&Binders::default(), &conversion);
+    context.remember_same(
+        &asked,
+        conversion,
+        Converted {
+            verdict,
+            binders,
+            unfolded: unfolded.into(),
+        },
+    );
     Ok(match same {
         true => ClassFound::One,
         false if (withheld || constrained) && !solved => ClassFound::Withheld,
@@ -412,8 +437,7 @@ pub fn problem_outcome(
     let enclosing = judged
         .as_ref()
         .map(|(number, judged)| context.enter_judgment(*number, judged));
-    let mut outcome =
-        Convert::new(problem, judged.is_some(), extent, site.cloned()).outcome(context);
+    let mut outcome = remembered_run(context, problem, judged.is_some(), extent, site.cloned());
     if let Some(enclosing) = enclosing {
         context.leave_judgment(enclosing);
     }
@@ -443,6 +467,90 @@ fn judgment(hearing: &Hearing, problem: &Problem) -> Span {
         Relation::Equal => judged!(Hearing::CONVERSION, question, { FLOW_IN } = problem.flow),
         Relation::Below => judged!(Hearing::SUBSUMPTION, question, { FLOW_IN } = problem.flow),
     }
+}
+
+/// Whether `pairs` holds any of `unfolded`: a remembered verdict whose derivation unfolded one of them would be derived otherwise here, that pair met inside its own unfolding.
+fn held(pairs: &Pairs, unfolded: &[(Term, Term)]) -> bool {
+    unfolded.iter().any(|(this, that)| pairs.hold(this, that))
+}
+
+/// The binders posed `conversion` can read: those outward from the newest label its sides and the type it is compared at name ([`Binders::named_by`]).
+fn read_binders(binders: &Binders, conversion: &Conversion) -> Binders {
+    match &conversion.by {
+        By::Type(type_) => binders.named_by(&[&conversion.this, &conversion.that, type_]),
+        By::Lookup | By::Structure => binders.named_by(&[&conversion.this, &conversion.that]),
+    }
+}
+
+/// What the elaborator's table of comparisons remembers of `conversion` posed under `binders` and inside `pairs` ([`Context::remembered_same`]): a verdict reached where the binders it can read stood as they stand here, on a path that unfolds none of what deciding it unfolded. A comparison answered by it rests on what that derivation unfolded.
+fn remembered(
+    context: &mut Context,
+    conversion: &Conversion,
+    binders: &Binders,
+    pairs: &Pairs,
+) -> Option<Converted> {
+    let converted = context.remembered_same(conversion)?;
+    (read_binders(binders, conversion).same(&converted.binders)
+        && !held(pairs, &converted.unfolded))
+    .then_some(converted)
+}
+
+/// Whether the two sides of `conversion` are one, where the table of comparisons answers yes or no for it here ([`remembered`]).
+fn recalled(
+    context: &mut Context,
+    conversion: &Conversion,
+    binders: &Binders,
+    pairs: &Pairs,
+) -> Option<bool> {
+    let converted = remembered(context, conversion, binders, pairs)?;
+    let verdict = converted.verdict?;
+    context.rest_on(&converted.unfolded);
+    Some(verdict)
+}
+
+/// `problem` decided as a run of its own: answered from the table of comparisons where it is there for this path ([`recalled`]), and filed there where the run reached a verdict of the two terms alone ([`Context::remember_same`]), with the pairs its derivation unfolded. A mismatch the run gives a reason for is filed nowhere, since the reason is what a refusal reports.
+fn remembered_run(
+    context: &mut Context,
+    problem: Problem,
+    handed: bool,
+    extent: Option<Extent>,
+    site: Option<ArgumentSite>,
+) -> Result<Outcome, ReduceError> {
+    let conversion = Conversion {
+        by: problem.by.clone(),
+        this: problem.this.clone(),
+        that: problem.that.clone(),
+        relation: problem.relation,
+    };
+    if let Some(same) = recalled(context, &conversion, &problem.binders, &problem.pairs) {
+        context.spend(Cost::STEP)?;
+        return Ok(match same {
+            true => Outcome::Converts,
+            false => Outcome::Mismatch(None),
+        });
+    }
+    let binders = read_binders(&problem.binders, &conversion);
+    let asked = context.asked_at();
+    context.begin_unfolded();
+    let outcome = Convert::new(problem, handed, extent, site).outcome(context);
+    let unfolded = context.end_unfolded();
+    let verdict = match &outcome {
+        Ok(Outcome::Converts) => Some(true),
+        Ok(Outcome::Mismatch(None)) => Some(false),
+        Ok(Outcome::Mismatch(Some(_)) | Outcome::Blocked(_)) | Err(_) => None,
+    };
+    if let Some(verdict) = verdict {
+        context.remember_same(
+            &asked,
+            conversion,
+            Converted {
+                verdict: Some(verdict),
+                binders,
+                unfolded: unfolded.into(),
+            },
+        );
+    }
+    outcome
 }
 
 /// Whether what holding spines equal solves stands.
@@ -892,9 +1000,15 @@ impl Convert {
     }
 
     /// Stand what this step poses from here on inside one more unfolding: of `this` against `that` where both were opened, and of the one that was where the other has nothing to open. Every step that opens a recursive definition poses what it opened through here, so a problem posed inside an unfolding is never the problem posed outside it ([`Posed`]).
-    fn unfolded(&mut self, this: Option<&Term>, that: Option<&Term>) {
+    fn unfolded(&mut self, context: &mut Context, this: Option<&Term>, that: Option<&Term>) {
         self.pairs = match (this, that) {
-            (Some(this), Some(that)) => self.pairs.unfolding(this.clone(), that.clone()),
+            (Some(this), Some(that)) => {
+                // What the comparison in hand rests on, where the path does not hold the pair already, as the certifier's pairs record it: met again and not re-stuck, a pair is unfolded as it would be on a path that does not hold it.
+                if !self.pairs.hold(this, that) {
+                    context.rest_on(&[(this.clone(), that.clone())]);
+                }
+                self.pairs.unfolding(this.clone(), that.clone())
+            }
             (Some(head), None) | (None, Some(head)) => self.pairs.opening(head.clone()),
             (None, None) => return,
         };
@@ -1317,7 +1431,7 @@ impl Convert {
                             if apart {
                                 context.note_apart();
                             } else {
-                                self.unfolded(Some(&this_head), Some(&that_head));
+                                self.unfolded(context, Some(&this_head), Some(&that_head));
                                 self.enqueue(by, this, that);
                             }
                             !apart
@@ -1359,6 +1473,7 @@ impl Convert {
             return Ok(Settled::Waits);
         }
         let pairs = self.pairs.unfolding(this.head.clone(), that.head.clone());
+        context.rest_on(&[(this.head.clone(), that.head.clone())]);
         let (Some(this), Some(that)) = (
             unfold_rec_apply(context, this)?,
             unfold_rec_apply(context, that)?,
@@ -1377,7 +1492,7 @@ impl Convert {
             relation,
             flow: None,
         };
-        let outcome = Convert::new(opened, false, self.extent, self.site.clone()).outcome(context);
+        let outcome = remembered_run(context, opened, false, self.extent, self.site.clone());
         if matches!(outcome, Ok(Outcome::Mismatch(_))) {
             context.rollback_solutions(mark);
         }
@@ -3085,6 +3200,18 @@ impl Convert {
         if this == that {
             return Ok(true);
         }
+        // A comparison another run decided is answered as it was there, on a path that unfolds none of what deciding it unfolded: a recursion's two arms that pose one rest compare it once.
+        let conversion = Conversion {
+            by: by.clone(),
+            this: this.clone(),
+            that: that.clone(),
+            relation,
+        };
+        match recalled(context, &conversion, &posed, &posed_pairs) {
+            Some(true) => return Ok(true),
+            Some(false) => return Ok(false),
+            None => {}
+        }
 
         // A subsumption is its own rules first; what they do not decide is the equation below, and waits as the subsumption it was asked as.
         if relation == Relation::Below && self.decide_below(context, &this, &that)? {
@@ -3601,6 +3728,7 @@ impl Convert {
                                 }
                                 if !nested {
                                     self.unfolded(
+                                        context,
                                         this_unfolded.as_ref().map(|_| &this_a.head),
                                         that_unfolded.as_ref().map(|_| &that_a.head),
                                     );
@@ -3622,7 +3750,7 @@ impl Convert {
                 let head = apply.head.call_root().clone();
                 match Self::force_folded_call(context, apply)? {
                     Some(forced) => {
-                        self.unfolded(Some(&head), None);
+                        self.unfolded(context, Some(&head), None);
                         self.enqueue(by, forced, other.into());
                         true
                     }
@@ -3633,7 +3761,7 @@ impl Convert {
                 let head = apply.head.call_root().clone();
                 match Self::force_folded_call(context, apply)? {
                     Some(forced) => {
-                        self.unfolded(None, Some(&head));
+                        self.unfolded(context, None, Some(&head));
                         self.enqueue(by, other.into(), forced);
                         true
                     }
@@ -3719,7 +3847,7 @@ impl Convert {
                             Some(decided) => decided,
                             None if nested => false,
                             None => {
-                                self.unfolded(Some(&this_term), Some(&that_term));
+                                self.unfolded(context, Some(&this_term), Some(&that_term));
                                 self.enqueue(
                                     by,
                                     this.group().member_body(this_index),
@@ -3739,7 +3867,7 @@ impl Convert {
                     Some(index) => rec.group().member_body(index),
                     None => unfold_rec(context, rec)?,
                 };
-                self.unfolded(Some(&head), None);
+                self.unfolded(context, Some(&head), None);
                 self.enqueue(by, stepped, other.into());
                 true
             }
@@ -3749,7 +3877,7 @@ impl Convert {
                     Some(index) => rec.group().member_body(index),
                     None => unfold_rec(context, rec)?,
                 };
-                self.unfolded(None, Some(&head));
+                self.unfolded(context, None, Some(&head));
                 self.enqueue(by, other.into(), stepped);
                 true
             }

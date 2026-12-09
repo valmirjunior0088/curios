@@ -5,7 +5,7 @@ use {
         ElabProbe, ElaborationStamp, EntryName, Footing, Height, Probes, SpelledAgain, Spelling,
         Stuck,
     },
-    crate::{AskedAt, Context, ScrutineeEntry, Settled, UniverseStateToken},
+    crate::{AskedAt, Context, Conversion, Converted, ScrutineeEntry, Settled, UniverseStateToken},
     curios_analysis::{Classification, HeldHeads},
     curios_core::{Bound, ClosedMemo, Free, Level, RecGroup, ReduceError, Sort, Term},
     curios_surface::Lowered,
@@ -465,35 +465,59 @@ impl<'s> Context<'s> {
         self.typing.asking.note_apart();
     }
 
-    /// Where the context stands as a question is asked with nothing committed: what its answer is held against before it is filed ([`Context::remember_same`]).
+    /// Where the context stands as a comparison is asked: what its answer is held against before it is filed ([`Context::remember_same`]).
     pub(crate) fn asked_at(&self) -> AskedAt {
         AskedAt {
             stamps: self.typing.caches.stamps(),
             declined: self.typing.asking.declined(),
             apart: self.typing.asking.apart(),
+            withholdings: self.typing.asking.withholdings(),
         }
     }
 
-    /// What `this` and `that` were answered to be, asked with nothing committed, where the context stands as it did then ([`Caches::same`](super::Caches::same)).
-    pub(crate) fn remembered_same(&mut self, this: &Term, that: &Term) -> Option<bool> {
+    /// What `conversion` was answered to be, where the context stands as it did then ([`Caches::same`](super::Caches::same)). Nothing is answered while spines are held or a metavariable may be imitated, where conversion takes answers a run elsewhere does not.
+    pub(crate) fn remembered_same(&mut self, conversion: &Conversion) -> Option<Converted> {
+        if self.holds_spines() || self.imitates() {
+            return None;
+        }
         self.typing
             .caches
-            .same_get(this, that, self.typing.asking.plain())
+            .same_get(conversion, self.typing.asking.plain())
     }
 
-    /// Remember what the question asked at `asked` answered, where it is a verdict of the two terms alone: it wrote nothing, so answering it again from the table leaves the context as asking it again would; no question inside it was declined for a commit, which the solver's next move could answer otherwise; and no pair was left apart inside its own unfolding, a verdict of that path, which is the rule the certifier files its own by.
-    pub(crate) fn remember_same(&mut self, asked: &AskedAt, this: &Term, that: &Term, same: bool) {
-        if self.typing.caches.stamps_unchanged(&asked.stamps)
+    /// Remember what the comparison asked at `asked` answered, where it is a verdict of the two terms alone: it wrote nothing, so answering it again from the table leaves the context as asking it again would; no question inside it was declined for a commit, and no answer but yes was reached past a withheld level equation, either of which the solver's next move could answer otherwise; no pair was left apart inside its own unfolding, a verdict of that path; and spines were not held nor a metavariable imitable, where conversion takes answers it takes nowhere else. That is the rule the certifier files its own by.
+    pub(crate) fn remember_same(
+        &mut self,
+        asked: &AskedAt,
+        conversion: Conversion,
+        converted: Converted,
+    ) {
+        if !self.holds_spines()
+            && !self.imitates()
+            && self.typing.caches.stamps_unchanged(&asked.stamps)
             && self.typing.asking.declined() == asked.declined
             && self.typing.asking.apart() == asked.apart
+            && (converted.verdict == Some(true)
+                || self.typing.asking.withholdings() == asked.withholdings)
         {
-            self.typing.caches.same_insert(
-                this.clone(),
-                that.clone(),
-                self.typing.asking.plain(),
-                same,
-            );
+            let plain = self.typing.asking.plain();
+            self.typing.caches.same_insert(conversion, plain, converted);
         }
+    }
+
+    /// [`Asking::begin_unfolded`](crate::Asking::begin_unfolded).
+    pub(crate) fn begin_unfolded(&mut self) {
+        self.typing.asking.begin_unfolded();
+    }
+
+    /// [`Asking::end_unfolded`](crate::Asking::end_unfolded).
+    pub(crate) fn end_unfolded(&mut self) -> Vec<(Term, Term)> {
+        self.typing.asking.end_unfolded()
+    }
+
+    /// [`Asking::rest_on`](crate::Asking::rest_on).
+    pub(crate) fn rest_on(&mut self, pairs: &[(Term, Term)]) {
+        self.typing.asking.rest_on(pairs);
     }
 
     /// Enter or leave a question asked with nothing committed (`same_uncommitted`), answering what stood before: one is entered with `Some(false)`, and what leaving it reads back says whether a level equation was withheld inside it.

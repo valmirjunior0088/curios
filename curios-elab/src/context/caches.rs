@@ -19,8 +19,8 @@ mod test_support;
 
 use {
     super::{SolutionPrefix, Solutions},
-    crate::{EveryPosition, UniverseSolver, UniverseStateToken},
-    curios_analysis::{Classification, HeldHeads},
+    crate::{Binders, EveryPosition, Relation, UniverseSolver, UniverseStateToken},
+    curios_analysis::{By, Classification, HeldHeads},
     curios_common::{Entropy, Keyed},
     curios_core::{
         AsideAnswers, Bound, Build, ClosedMemo, Free, Global, Level, LevelHead, Mention, Quality,
@@ -164,10 +164,10 @@ pub struct Caches {
     ///
     /// **Filed by the reduction that read it**, a table for each as the reducts have: a sort is read through reducts, and a term's reduct under a judgment's reduction is not its reduct under plain reduction.
     sorts: [HashMap<Term, Sort>; 2],
-    /// What two terms were answered to be, asked with nothing committed (`same_uncommitted`), for the quiet stretch the sorts stand for and filed as they are, by the reduction that asked: a verdict is read through reducts, and reads the types locals are assumed at, the solutions, the levels and the equations in force, as a sort does. It is cleared wherever the sorts are, since nothing clears one and may leave the other.
+    /// What a comparison was answered to be, by a question asked with nothing committed (`same_uncommitted`) or by a run of conversion's own, for the quiet stretch the sorts stand for and filed as they are, by the reduction that asked: a verdict is read through reducts, and reads the types locals are assumed at, the solutions, the levels and the equations in force, as a sort does. It is cleared wherever the sorts are, since nothing clears one and may leave the other.
     ///
     /// **Only a question that wrote nothing is filed** ([`Caches::same_insert`]'s caller holds it to that), so answering one from here leaves the context as asking it again would: no name is minted that the comparison would have minted.
-    same: [HashMap<(Term, Term), bool>; 2],
+    same: [HashMap<Conversion, Converted>; 2],
     /// The stamps `sorts` and `same` were filled under.
     sorts_at: ElaborationStamp,
     /// Each top-level `rec` group reduction has opened by unfolding a name in the declaration in progress, beside the first name it was opened from: what a term the declaration commits names a stuck call on it by ([`named_members`](crate::named_members)). It lives one declaration, as the instances do. Behind a cell because a name is unfolded through a shared reference.
@@ -244,6 +244,25 @@ impl Window {
     }
 }
 
+/// A comparison as the elaborator's table of them files it ([`Caches::same_get`]): what it is compared by, its two sides and the relation it is asked at. The binders it is posed under are what its answer holds under ([`Converted::binders`]), not what it is filed by.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Conversion {
+    pub by: By,
+    pub this: Term,
+    pub that: Term,
+    pub relation: Relation,
+}
+
+/// A comparison's remembered verdict, with the binders it can read and the pairs of heads its derivation unfolded: a fact wherever those binders stand and none of the pairs is being unfolded, since a derivation there reads each binder and unfolds each pair as this one did, as the certifier's own is within the scope it was reached in.
+#[derive(Debug, Clone)]
+pub struct Converted {
+    /// Whether the two are one, or `None` where the comparison waited on a metavariable: no to a question asked with nothing committed, and nothing a run answers by, since a run surrenders what waits.
+    pub verdict: Option<bool>,
+    /// The binders it was posed under, outward from the newest label it names: every binder opened after that label is a fresh one it does not name.
+    pub binders: Binders,
+    pub unfolded: Rc<[(Term, Term)]>,
+}
+
 /// One reduction's scoped answers.
 #[derive(Debug, Default)]
 struct Scoped {
@@ -252,7 +271,7 @@ struct Scoped {
     forced: HashMap<Term, Filed>,
     closed: AsideAnswers,
     sorts: HashMap<Term, Sort>,
-    same: HashMap<(Term, Term), bool>,
+    same: HashMap<Conversion, Converted>,
 }
 
 impl Scoped {
@@ -557,22 +576,31 @@ impl Caches {
         }
     }
 
-    /// What `this` and `that` were answered to be, in either order, where nothing was written since: as plain reduction asked where `plain`, and as a judgment's did otherwise.
-    pub fn same_get(&mut self, this: &Term, that: &Term, plain: bool) -> Option<bool> {
+    /// What `conversion` was answered to be, where nothing was written since, its two sides in either order where it is asked at [`Relation::Equal`]: as plain reduction asked where `plain`, and as a judgment's did otherwise.
+    pub fn same_get(&mut self, conversion: &Conversion, plain: bool) -> Option<Converted> {
         self.settle_sorts();
 
         let same = &self.same[usize::from(plain)];
         if same.is_empty() {
             return None;
         }
-        same.get(&(this.clone(), that.clone()))
-            .or_else(|| same.get(&(that.clone(), this.clone())))
-            .copied()
+        let swapped = || Conversion {
+            by: conversion.by.clone(),
+            this: conversion.that.clone(),
+            that: conversion.this.clone(),
+            relation: conversion.relation,
+        };
+        same.get(conversion)
+            .or_else(|| match conversion.relation {
+                Relation::Equal => same.get(&swapped()),
+                Relation::Below => None,
+            })
+            .cloned()
     }
 
-    pub fn same_insert(&mut self, this: Term, that: Term, plain: bool, same: bool) {
+    pub fn same_insert(&mut self, conversion: Conversion, plain: bool, converted: Converted) {
         self.settle_sorts();
-        self.same[usize::from(plain)].insert((this, that), same);
+        self.same[usize::from(plain)].insert(conversion, converted);
     }
 
     /// Empty the sorts and the verdicts where either stamp has moved since they were filed, and file what follows under the stamps as they stand.

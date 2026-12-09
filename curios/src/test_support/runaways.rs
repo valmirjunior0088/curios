@@ -35,6 +35,23 @@ pub enum Runaway {
     Pairs(u32),
     /// [`Runaway::Pairs`] with its sides swapped, read from the side that meets each pair's two atoms together, an order whose diagrams grow by a few nodes a pair.
     PairsTurned(u32),
+    /// `denote(env, plus(var(0), plus(var(1), …)))` against `add(a, add(b, …))` over so many leaves, `add` a recursion on its first operand: the denotation's call met against the sum is a match on a variable, whose two arms each pose the rest.
+    Denoted(u32),
+}
+
+/// The claim [`Runaway::Denoted`] states over so many leaves, at least one, of four variables in turn.
+fn denoted(leaves: u32) -> String {
+    let names = ["a", "b", "c", "d"];
+    let leaf = |index: u32| (index % 4, names[(index % 4) as usize]);
+    let (last, name) = leaf(leaves - 1);
+    let (mut syntax, mut sum) = (format!("E/var({last})"), name.to_string());
+    for index in (0..leaves - 1).rev() {
+        let (variable, name) = leaf(index);
+        syntax = format!("E/plus(E/var({variable}), {syntax})");
+        sum = format!("add({name}, {sum})");
+    }
+    let env = "(i: Nat) => match i | 0 => a | 1 => b | 2 => c | _ => d end";
+    format!("let claim(a: U, b: U, c: U, d: U) -> Eq()(denote({env}, {syntax}), {sum}) =>")
 }
 
 /// The claim [`Runaway::Pairs`] and [`Runaway::PairsTurned`] state over so many pairs, the side that meets every `xi` first on the left or the right.
@@ -171,6 +188,12 @@ pub fn runaway(shape: Runaway) -> String {
         }
         Runaway::Pairs(count) => ("Bool, Eq, Io", String::new(), pairs(count, false)),
         Runaway::PairsTurned(count) => ("Bool, Eq, Io", String::new(), pairs(count, true)),
+        Runaway::Denoted(leaves) => (
+            "Nat, Eq, Io",
+            "induct U: Type | z() | s(U) end\n\nlet add(a: U, b: U) -> U => match a | z() => b | s(p) => U/s(add(p, b)) end;\n\ninduct E: Type | var(Nat) | plus(E, E) end\n\nlet denote(env: (Nat) -> U, e: E) -> U =>\n    match e | var(i) => env(i) | plus(l, r) => add(denote(env, l), denote(env, r)) end;"
+                .to_string(),
+            denoted(leaves),
+        ),
     };
 
     fill!(

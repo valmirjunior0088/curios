@@ -2,6 +2,8 @@
 //!
 //! Reduction is plain or it asks. At a stuck fold, a missed equation or a stuck elimination's atoms it may put a question to the elaborator's conversion, whose answer rests on the solutions and the level constraints that stand; a question reduction puts to conversion is itself answered by plain reduction, which is what ends the regress, and a shared analysis reads a term plainly too, since totality may rest on no verdict of conversion's. [`Asking`] is the state of that protocol: whether reduction is plain now, whether conversion is answering a question with nothing committed, and the counts a remembered reduct is held against.
 
+use curios_core::Term;
+
 /// Where a context stands in the protocol by which reduction asks conversion.
 #[derive(Debug, Default)]
 pub struct Asking {
@@ -15,6 +17,10 @@ pub struct Asking {
     withheld: Option<bool>,
     /// How many pairs of heads conversion has met inside their own unfolding and left apart: a verdict reached across one rests on what was being unfolded there.
     apart: u64,
+    /// How many level equations conversion has withheld inside the questions it answered with nothing committed: an answer other than yes reached across one is what the solver's next join could answer otherwise.
+    withholdings: u64,
+    /// For each comparison filed on its own, innermost last, the pairs of heads its derivation has unfolded, each once: what the verdict it reaches rests on ([`Asking::end_unfolded`]).
+    unfolded: Vec<Vec<(Term, Term)>>,
 }
 
 impl Asking {
@@ -72,6 +78,39 @@ impl Asking {
     pub fn note_withheld(&mut self) {
         if let Some(withheld) = &mut self.withheld {
             *withheld = true;
+            self.withholdings += 1;
+        }
+    }
+
+    /// How many level equations have been withheld.
+    pub fn withholdings(&self) -> u64 {
+        self.withholdings
+    }
+
+    /// Begin a comparison filed on its own, whose derivation's unfolded pairs [`Asking::end_unfolded`] hands back.
+    pub fn begin_unfolded(&mut self) {
+        self.unfolded.push(Vec::new());
+    }
+
+    /// End the innermost comparison filed on its own, handing back the pairs its derivation unfolded, which the comparison around it rests on too.
+    pub fn end_unfolded(&mut self) -> Vec<(Term, Term)> {
+        let unfolded = self
+            .unfolded
+            .pop()
+            .expect("every comparison ended was begun");
+        self.rest_on(&unfolded);
+        unfolded
+    }
+
+    /// The comparison in hand rests on `pairs` having been unfolded.
+    pub fn rest_on(&mut self, pairs: &[(Term, Term)]) {
+        let Some(rested) = self.unfolded.last_mut() else {
+            return;
+        };
+        for pair in pairs {
+            if !rested.contains(pair) {
+                rested.push(pair.clone());
+            }
         }
     }
 }

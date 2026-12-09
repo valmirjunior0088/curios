@@ -10,7 +10,7 @@ use {
     curios_analysis::held_pairs,
     curios_core::{
         Argument, Families, Field, Free, FuncType, Instance, Level, Match, Proj, Quality,
-        ReduceError, StructType, Subterm, Term, TupleType, UniverseConstraintOrigin,
+        ReduceError, Shaped, StructType, Subterm, Term, TupleType, UniverseConstraintOrigin,
         instantiate_universes,
     },
     curios_tracing::{profile, sample},
@@ -392,6 +392,34 @@ impl Binders {
             type_,
             outer: self.clone(),
         })))
+    }
+
+    /// These binders outward from the newest label `terms` name: what a judgment of `terms` can read of them. A label is minted after every binder it is opened inside, so each binder opened after the newest label they name is one none of them names.
+    pub(super) fn named_by(&self, terms: &[&Term]) -> Binders {
+        let Some(newest) = terms
+            .iter()
+            .filter_map(|term| Shaped::newest_local(*term))
+            .max()
+        else {
+            return Binders::default();
+        };
+        let mut binders = self;
+        while let Some(binder) = &binders.0
+            && binder.name.index() > newest
+        {
+            binders = &binder.outer;
+        }
+
+        binders.clone()
+    }
+
+    /// Whether these are the very binders `other` are, one chain of openings.
+    pub(super) fn same(&self, other: &Binders) -> bool {
+        match (&self.0, &other.0) {
+            (None, None) => true,
+            (Some(this), Some(that)) => Rc::ptr_eq(this, that),
+            _ => false,
+        }
     }
 
     /// Whether `term` names one of these binders.

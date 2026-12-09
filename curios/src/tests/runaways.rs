@@ -111,6 +111,15 @@ fn an_order_that_costs_more_is_decided_by_a_larger_budget() {
     );
 }
 
+/// A sum denoted from its syntax is the sum it denotes at sixty leaves inside half a million units, in both checkers. The denotation's call met against the sum is a match on a variable, whose two arms each pose the rest, and the elaborator answers a comparison one of its runs decided as that run did, where deciding it again in each arm doubles with every leaf.
+#[test]
+fn a_sum_denoted_from_its_syntax_is_the_sum_inside_its_budget() {
+    assert_eq!(
+        typecheck_within(500_000, &runaway(Runaway::Denoted(60))),
+        Ok(())
+    );
+}
+
 /// Two types nested alike five hundred deep and apart at their core are told apart inside a million units.
 #[test]
 fn two_types_nested_alike_are_told_apart_inside_their_budget() {
