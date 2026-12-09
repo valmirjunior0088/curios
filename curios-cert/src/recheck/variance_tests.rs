@@ -1,8 +1,11 @@
 //! Variance of a family's universe levels: which instances the walk compares at a level and which it treats as one, what the walk files of each level, and a carried vector held to what the walk would file.
 
 use {
-    super::test_support::*, crate::*, curios_analysis::test_support::*, curios_common::fill,
-    curios_core::Global,
+    super::test_support::*,
+    crate::*,
+    curios_analysis::test_support::*,
+    curios_common::fill,
+    curios_core::{Global, ReduceError},
 };
 
 /// `, variances = [...]` where a declaration carries `variances`, and nothing where it carries none.
@@ -856,7 +859,7 @@ let /same : (n: #NatType, p: #{node = InductType} /Is((#{node = Rec} (let m: (B:
 /std/Bool/True/qed()
 "#;
 
-// A group that may not terminate holds every position, its unfolding being one neither checker makes, and before that a type position reaching it is refused: `same` is refused as not terminating, whatever the two instances' levels would have decided.
+// A group that may not terminate holds every position, its unfolding being one neither checker makes, and a declaration comparing two of its instances is refused before its positions are read: `same`'s judgment runs out of budget on the group, whatever the two instances' levels would have decided.
 #[test]
 fn two_instances_of_a_group_that_may_not_terminate_are_refused_in_a_type() {
     let verdicts = core_text_refusals(&fill!(
@@ -868,7 +871,7 @@ fn two_instances_of_a_group_that_may_not_terminate_are_refused_in_a_type() {
     assert!(
         refuses(&verdicts, Some("same"), |error| matches!(
             error,
-            Error::NotTotal { .. }
+            Error::Reduce(ReduceError::Exhausted { .. })
         )),
         "{verdicts:?}"
     );

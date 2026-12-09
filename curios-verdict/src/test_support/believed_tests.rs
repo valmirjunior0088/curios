@@ -6,7 +6,7 @@ use {
     curios_abi::ForeignStore,
     curios_cert::{Error, Refusal},
     curios_common::{Qualifier, RootKind, fill},
-    curios_core::{Anchors, Definitions, Entrypoint, Global, Program, Term, Universes},
+    curios_core::{Anchors, Definitions, Entrypoint, Global, Program, Term, Totality, Universes},
     curios_pipeline::{Earlier, Read, test_support::*},
     curios_surface::{CoreFile, to_core},
 };
@@ -985,12 +985,24 @@ fn no_fix_of_loop(unit: &str, at: &str) -> String {
     )
 }
 
-/// Whether `verdicts` refuse the closing term for its type alone: a mismatch there, and nothing it reaches read as not known to terminate.
-fn refused_for_its_equation_alone(verdicts: &[Refusal]) -> bool {
+/// Whether `verdicts` refuse the closing term for its type: a mismatch there, which stands alone, a refused judgment's positions being read by no obligation.
+fn refused_for_its_equation(verdicts: &[Refusal]) -> bool {
     verdicts
         .iter()
         .any(|verdict| verdict.name.is_none() && matches!(verdict.error, Error::Mismatch { .. }))
-        && !refused_as_partial(verdicts)
+}
+
+/// Whether the build `history` makes files `name` total, in whichever unit holds it.
+fn filed_total(history: &History, name: &Global) -> bool {
+    history
+        .built(|scope| {
+            scope
+                .units()
+                .iter()
+                .find_map(|unit| unit.certification().totality(name))
+        })
+        .expect("the history builds")
+        .is_some_and(Totality::is_total)
 }
 
 /// `loop` is graded through what `/lib`'s record files of how `apply` applies `k`: below `x`, so `loop` is total and `loop(0)` is `N/z()`. Edited at the same type to apply `k` at `0` itself, `apply` moves its summary and nothing else `loop` reads of it, so `/app`, compiled over its baseline, keeps `loop` total only where a read of `apply`'s signature digests no summary. Stepped back and forth, `/app` finds `loop`'s verdict among the records the cabinet filed of its item, one under each summary, and takes the one filed under the summary `/lib` files now. Mutation-check: leave `self.applications` out of the signature part `Readable::digest` archives (`curios-cert/src/baseline.rs`), and the proof over a library last stepped to apply `k` at `0` is admitted at `False`.
@@ -1021,13 +1033,15 @@ fn a_recursion_through_a_callees_summary_is_judged_again_where_the_callee_moves_
 
         let verdicts = put(&history, &no_fix_of_loop("app", "0"));
 
-        match steps.last() == Some(&true) {
-            true => assert!(
-                refused_for_its_equation_alone(&verdicts),
-                "{steps:?}: {verdicts:?}"
-            ),
-            false => assert!(refused_as_partial(&verdicts), "{steps:?}: {verdicts:?}"),
-        }
+        assert_eq!(
+            filed_total(&history, &named("app/loop")),
+            steps.last() == Some(&true),
+            "{steps:?}"
+        );
+        assert!(
+            refused_for_its_equation(&verdicts),
+            "{steps:?}: {verdicts:?}"
+        );
     }
 }
 
@@ -1099,13 +1113,15 @@ fn a_recursion_through_a_callees_summary_of_a_field_is_judged_again_where_the_ca
 
         let verdicts = put(&history, &no_fix_of_loop("app", "0"));
 
-        match steps.last() == Some(&true) {
-            true => assert!(
-                refused_for_its_equation_alone(&verdicts),
-                "{steps:?}: {verdicts:?}"
-            ),
-            false => assert!(refused_as_partial(&verdicts), "{steps:?}: {verdicts:?}"),
-        }
+        assert_eq!(
+            filed_total(&history, &named("app/loop")),
+            steps.last() == Some(&true),
+            "{steps:?}"
+        );
+        assert!(
+            refused_for_its_equation(&verdicts),
+            "{steps:?}: {verdicts:?}"
+        );
     }
 }
 
@@ -1155,10 +1171,8 @@ fn a_recursion_through_a_summary_is_judged_again_where_what_the_callees_grader_u
 
         let verdicts = put(&history, &no_fix_of_loop("one", "/base/N/s(/base/N/z())"));
 
-        match edited {
-            false => assert!(refused_for_its_equation_alone(&verdicts), "{verdicts:?}"),
-            true => assert!(refused_as_partial(&verdicts), "{verdicts:?}"),
-        }
+        assert_eq!(filed_total(&history, &named("one/loop")), !edited);
+        assert!(refused_for_its_equation(&verdicts), "{verdicts:?}");
     }
 }
 
@@ -1261,10 +1275,8 @@ fn a_recursion_through_a_summary_is_judged_again_where_a_unit_the_callee_read_mo
 
             let verdicts = put(&history, &no_fix_of_loop("app", "/base/N/s(/base/N/z())"));
 
-            match edited {
-                false => assert!(refused_for_its_equation_alone(&verdicts), "{verdicts:?}"),
-                true => assert!(refused_as_partial(&verdicts), "{verdicts:?}"),
-            }
+            assert_eq!(filed_total(&history, &named("app/loop")), !edited);
+            assert!(refused_for_its_equation(&verdicts), "{verdicts:?}");
         }
     }
 }

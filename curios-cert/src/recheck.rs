@@ -1237,6 +1237,7 @@ pub fn verdicts_visiting<'s>(
 
         // What the walk states of the item's binders and of its families' payloads, before the closed machine runs on any of its terms; its families are held as stated from here on.
         certifier.restore_budget();
+        let refusals = verdicts.len();
         let marked = stated_marks(certifier, item);
         for (name, declaration) in carried(&marked).0 {
             certifier.restate_induct(&name, &declaration);
@@ -1492,13 +1493,16 @@ pub fn verdicts_visiting<'s>(
                 error,
             });
         }
-        if let Err(error) = check_positions(
-            certifier,
-            &drained,
-            &totals,
-            &item.declared_names(),
-            &mut local_memo,
-        ) {
+        // A refused judgment stands by its refusal alone, as the elaborator settles obligations only for an item it published: what its walk recorded was taken back where `tried` held it and left half-built where a refusal stopped it.
+        if verdicts.len() == refusals
+            && let Err(error) = check_positions(
+                certifier,
+                &drained,
+                &totals,
+                &item.declared_names(),
+                &mut local_memo,
+            )
+        {
             verdicts.push(Refusal {
                 name: item_name,
                 error,
@@ -1545,6 +1549,7 @@ pub fn verdicts_visiting<'s>(
 
     // A unit with no entrypoint has nothing here to judge — being the entry is what having one *means*, and a scope unit is not it.
     certifier.restore_budget();
+    let refusals = verdicts.len();
     let entry = entry.map(|entry| stated_entrypoint(certifier, entry));
     if let Some(entry) = &entry {
         // What the entry mentions is read as an item's is, before it is judged.
@@ -1572,7 +1577,9 @@ pub fn verdicts_visiting<'s>(
     if let Some(error) = drained.failure.take() {
         verdicts.push(Refusal { name: None, error });
     }
-    if let Err(error) = check_positions(certifier, &drained, &totals, &[], &mut local_memo) {
+    if verdicts.len() == refusals
+        && let Err(error) = check_positions(certifier, &drained, &totals, &[], &mut local_memo)
+    {
         verdicts.push(Refusal { name: None, error });
     }
 
