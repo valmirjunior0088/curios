@@ -2606,7 +2606,7 @@ fn bound(context: &mut Context, statement: Lowered, body: Lowered) -> Lowered {
     Lowered::let_(&binder, statement, body, Lowered::free_var(&binder))
 }
 
-/// A comparison's carrier, relation and operands, for the eight the fragment reads, and for `Bool/not` of one as it unfolds, `Bool/xor(c, true)`, read as the comparison true exactly when `c` is false ([`Operation::negation`]): `Bool/not(a < b)` is `b <= a` and `Bool/not(a == b)` is `a != b`. Conversion holds the two one proposition, so a proof of either is a proof of the other, and a negation is read wherever its comparison is — a fact, a guard, the goal and a side of a disjunction.
+/// A comparison's carrier, relation and operands, for the six the fragment reads, and for `Bool/not` of one as it unfolds, `Bool/xor(c, true)`, read as the comparison true exactly when `c` is false ([`Operation::negation`]): `Bool/not(a < b)` is `b <= a`, and `Bool/not(a == b)` is `a != b`, which is how `!=` is spelled. Conversion holds the two one proposition, so a proof of either is a proof of the other, and a negation is read wherever its comparison is — a fact, a guard, the goal and a side of a disjunction.
 ///
 /// Read off the term as it stands and reduced no further: under a guard's own arm the comparison inside reduces to the case the arm decides.
 fn sides(comparison: &Intrinsic) -> Option<(Carrier, Operation, Term, Term)> {
@@ -2625,11 +2625,9 @@ fn sides(comparison: &Intrinsic) -> Option<(Carrier, Operation, Term, Term)> {
         Intrinsic::NatLt(left, right) => (Carrier::Natural, Operation::Less, left, right),
         Intrinsic::NatLe(left, right) => (Carrier::Natural, Operation::AtMost, left, right),
         Intrinsic::NatEql(left, right) => (Carrier::Natural, Operation::Equal, left, right),
-        Intrinsic::NatNeq(left, right) => (Carrier::Natural, Operation::Unequal, left, right),
         Intrinsic::IntLt(left, right) => (Carrier::Integer, Operation::Less, left, right),
         Intrinsic::IntLe(left, right) => (Carrier::Integer, Operation::AtMost, left, right),
         Intrinsic::IntEql(left, right) => (Carrier::Integer, Operation::Equal, left, right),
-        Intrinsic::IntNeq(left, right) => (Carrier::Integer, Operation::Unequal, left, right),
         _ => return None,
     };
     let (left, right) = (left.clone(), right.clone());
@@ -2648,11 +2646,11 @@ fn comparison_of(carrier: Carrier, relation: Operation, left: &Term, right: &Ter
     match (carrier, relation) {
         (Carrier::Natural, Operation::Less) => Intrinsic::NatLt(left, right),
         (Carrier::Natural, Operation::Equal) => Intrinsic::NatEql(left, right),
-        (Carrier::Natural, Operation::Unequal) => Intrinsic::NatNeq(left, right),
+        (Carrier::Natural, Operation::Unequal) => Intrinsic::NatEql(left, right).negated(),
         (Carrier::Natural, _) => Intrinsic::NatLe(left, right),
         (_, Operation::Less) => Intrinsic::IntLt(left, right),
         (_, Operation::Equal) => Intrinsic::IntEql(left, right),
-        (_, Operation::Unequal) => Intrinsic::IntNeq(left, right),
+        (_, Operation::Unequal) => Intrinsic::IntEql(left, right).negated(),
         _ => Intrinsic::IntLe(left, right),
     }
 }

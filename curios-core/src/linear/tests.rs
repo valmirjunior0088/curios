@@ -208,13 +208,15 @@ fn two_truth_values_conversion_holds_one_agree_at_every_valuation() {
         ("<=", |left, right| Intrinsic::NatLe(left, right)),
         ("<", |left, right| Intrinsic::nat_lt(left, right)),
         ("==", |left, right| Intrinsic::nat_eql(left, right)),
-        ("!=", |left, right| Intrinsic::nat_neq(left, right)),
+        ("!=", |left, right| {
+            Intrinsic::nat_eql(left, right).negated()
+        }),
     ];
     let int_relations: [(&str, Relation); 4] = [
         ("<=", |left, right| Intrinsic::IntLe(left, right)),
         ("<", |left, right| Intrinsic::IntLt(left, right)),
         ("==", |left, right| Intrinsic::IntEql(left, right)),
-        ("!=", |left, right| Intrinsic::IntNeq(left, right)),
+        ("!=", |left, right| Intrinsic::IntEql(left, right).negated()),
     ];
     let symbols = [(0, "x"), (1, "y"), (2, "i")];
     let valuations = (0..5u32)
@@ -304,7 +306,7 @@ fn a_bare_difference_is_read_across_its_comparison_where_the_adjunction_is_exact
             Intrinsic::NatLe(x.clone(), y.clone()),
         ),
         (
-            Intrinsic::nat_neq(difference.clone(), nat(0)),
+            Intrinsic::nat_eql(difference.clone(), nat(0)).negated(),
             Intrinsic::nat_lt(y.clone(), x.clone()),
         ),
         (
@@ -412,8 +414,8 @@ fn a_summand_both_sides_hold_moves_no_view() {
             Intrinsic::nat_eql(with_w(d), w.clone()),
         ),
         (
-            Intrinsic::nat_neq(d.clone(), nat(0)),
-            Intrinsic::nat_neq(with_w(d), w.clone()),
+            Intrinsic::nat_eql(d.clone(), nat(0)).negated(),
+            Intrinsic::nat_eql(with_w(d), w.clone()).negated(),
         ),
         (
             Intrinsic::nat_lt(d.clone(), floored(&z)),

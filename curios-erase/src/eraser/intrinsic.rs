@@ -247,7 +247,6 @@ impl Eraser<'_> {
                 ))
             }
             curios_core::Intrinsic::NatEql(..) => op!(curios_anf::Operation::NatEql),
-            curios_core::Intrinsic::NatNeq(..) => op!(curios_anf::Operation::NatNeq),
             curios_core::Intrinsic::NatAdd(..) => op!(curios_anf::Operation::NatAdd),
             curios_core::Intrinsic::NatSub(..) => op!(curios_anf::Operation::NatSub),
             curios_core::Intrinsic::NatMul(..) => op!(curios_anf::Operation::NatMul),
@@ -268,7 +267,6 @@ impl Eraser<'_> {
                 Ok(self.constant_outcome(curios_anf::Constant::Int(value.clone())))
             }
             curios_core::Intrinsic::IntEql(..) => op!(curios_anf::Operation::IntEql),
-            curios_core::Intrinsic::IntNeq(..) => op!(curios_anf::Operation::IntNeq),
             curios_core::Intrinsic::IntAdd(..) => op!(curios_anf::Operation::IntAdd),
             curios_core::Intrinsic::IntSub(..) => op!(curios_anf::Operation::IntSub),
             curios_core::Intrinsic::IntMul(..) => op!(curios_anf::Operation::IntMul),

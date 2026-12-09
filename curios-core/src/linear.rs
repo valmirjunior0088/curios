@@ -28,10 +28,8 @@
 //! A view is read-only: it prepares and reports, and it neither searches nor commits anything. A procedure outside the converters reads the carrier beside a view and the term behind an atom through the same reader, and never rebuilds either; one that proposes a term of its own over a view's atoms spells it through the reader too ([`LinearViews::spell`]), and what it proposes is the proposer's to have judged.
 
 use {
-    super::{
-        Atoms, Intrinsic, Nat, Operands, Subterm, Term, int_from_linear, int_monomial, int_terms,
-    },
-    crate::{Build, Declaration},
+    super::{Atoms, Intrinsic, Nat, Subterm, Term, int_from_linear, int_monomial, int_terms},
+    crate::Build,
     curios_algebra::{Atom, Carrier, Combination, LinearForm, Monomial, Operation, Part, Summand},
     curios_num::{Integer, Natural},
 };
@@ -50,7 +48,7 @@ pub struct LinearViews {
 }
 
 impl LinearViews {
-    /// The view of `comparison`, when it is a `Nat` or `Int` ordering or equality — `<`, `<=`, `==` or `!=`, which is every comparison the roster builds — and `None` for anything else.
+    /// The view of `comparison`, when it is a `Nat` or `Int` ordering or equality — `<`, `<=`, `==` or `!=`, which is every comparison the roster builds, the last read off the negated equality it is spelled as ([`Intrinsic::compared`]) — and `None` for anything else.
     pub fn view(&mut self, comparison: &Intrinsic) -> Option<LinearView> {
         self.read(comparison).map(|(_, view)| view)
     }
@@ -70,22 +68,7 @@ impl LinearViews {
         comparison: &Intrinsic,
         moving: bool,
     ) -> Option<(Carrier, LinearView)> {
-        let Declaration::Operation {
-            carrier,
-            operation,
-            operands: Operands::Two([left, right]),
-        } = comparison.algebra()
-        else {
-            return None;
-        };
-        if !matches!(carrier, Carrier::Natural | Carrier::Integer)
-            || !matches!(
-                operation,
-                Operation::Less | Operation::AtMost | Operation::Equal | Operation::Unequal
-            )
-        {
-            return None;
-        }
+        let (carrier, operation, [left, right]) = comparison.compared()?;
 
         let mut nonnegative = Vec::new();
         let left = side(&mut self.atoms, &mut nonnegative, carrier, left);
@@ -288,7 +271,7 @@ impl LinearViews {
                 match relation {
                     Operation::AtMost => Intrinsic::NatLe(left, right),
                     Operation::Equal => Intrinsic::NatEql(left, right),
-                    _ => Intrinsic::NatNeq(left, right),
+                    _ => Intrinsic::NatEql(left, right).negated(),
                 }
             }
             false => {
@@ -299,7 +282,7 @@ impl LinearViews {
                 match relation {
                     Operation::AtMost => Intrinsic::IntLe(left, right),
                     Operation::Equal => Intrinsic::IntEql(left, right),
-                    _ => Intrinsic::IntNeq(left, right),
+                    _ => Intrinsic::IntEql(left, right).negated(),
                 }
             }
         }

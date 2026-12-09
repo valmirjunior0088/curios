@@ -82,7 +82,6 @@ fn inside() -> Vec<Term> {
         "#NatMin(7, 2)".to_string(),
         "#NatMax(7, 2)".to_string(),
         "#NatEql(7, 2)".to_string(),
-        "#NatNeq(7, 2)".to_string(),
         "#NatAdd(7, 2)".to_string(),
         "#NatSub(7, 2)".to_string(),
         "#NatMul(7, 2)".to_string(),
@@ -97,7 +96,6 @@ fn inside() -> Vec<Term> {
         "#IntMin(-7, +2)".to_string(),
         "#IntMax(-7, +2)".to_string(),
         "#IntEql(-7, +2)".to_string(),
-        "#IntNeq(-7, +2)".to_string(),
         "#IntAdd(-7, +2)".to_string(),
         "#IntSub(-7, +2)".to_string(),
         "#IntMul(-7, +2)".to_string(),
@@ -358,7 +356,7 @@ fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
         assert_eq!((operands, result), stated, "{application:?}");
     }
 
-    assert_eq!(declared, 55);
+    assert_eq!(declared, 53);
 }
 
 /// The classification walks a declared operation by position: the operands its meaning reads are the first its traversal meets, in the declaration's order, and what the traversal meets after them is what the declaration leaves out. So a walk that reads as many children as the declaration has operands reads the declaration's, and rebuilds the operation by the same traversal.

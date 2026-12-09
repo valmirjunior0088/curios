@@ -159,14 +159,14 @@ fn peel_symmetric_decides_a_swapped_float_operation_equal_in_one_direction_alone
     }
 }
 
-// Two comparisons' sides are paired by identity, not by the positions the linear views' rank order put them in: `y != w` against `x != y` leaves `w` against `x`, which is what solves a metavariable standing for `w` wherever its number sorts it.
+// Two comparisons' sides are paired by identity, not by the positions the linear views' rank order put them in: `y == w` against `x == y` leaves `w` against `x`, which is what solves a metavariable standing for `w` wherever its number sorts it.
 #[test]
 fn peel_comparison_pairs_sides_by_identity_not_by_position() {
     let (w, x, y) = (sym(0, "w"), sym(1, "x"), sym(2, "y"));
     assert_eq!(
         peel_comparison(
-            &Intrinsic::NatNeq(y.clone(), w.clone()),
-            &Intrinsic::NatNeq(x.clone(), y)
+            &Intrinsic::NatEql(y.clone(), w.clone()),
+            &Intrinsic::NatEql(x.clone(), y)
         ),
         Some(Conclusion::Sufficient((w, x))),
     );
@@ -184,7 +184,7 @@ fn peel_comparison_decides_a_swapped_comparison_equal() {
     );
 }
 
-// No side in common is a pair the peel does not read, and neither is an equality against a disequality: the shape congruence keeps both.
+// No side in common is a pair the peel does not read, and neither is an equality against an order: the shape congruence keeps both.
 #[test]
 fn peel_comparison_declines_where_no_side_is_shared() {
     let (v, w, x, y) = (sym(0, "v"), sym(1, "w"), sym(2, "x"), sym(3, "y"));
@@ -198,7 +198,7 @@ fn peel_comparison_declines_where_no_side_is_shared() {
     assert!(
         peel_comparison(
             &Intrinsic::NatEql(x.clone(), y.clone()),
-            &Intrinsic::NatNeq(x, y)
+            &Intrinsic::NatLe(x, y)
         )
         .is_none()
     );
@@ -314,8 +314,8 @@ fn two_peels_that_part_over_a_pair_are_refused_whichever_is_asked_first() {
 fn the_list_declines_a_pair_a_sufficient_pairing_takes_apart() {
     let (w, x, y) = (sym(0, "w"), sym(1, "x"), sym(2, "y"));
 
-    let this = Intrinsic::NatNeq(y.clone(), w.clone());
-    let that = Intrinsic::NatNeq(x.clone(), y.clone());
+    let this = Intrinsic::NatEql(y.clone(), w.clone());
+    let that = Intrinsic::NatEql(x.clone(), y.clone());
     assert_eq!(
         peel_comparison(&this, &that),
         Some(Conclusion::Sufficient((w.clone(), x.clone()))),

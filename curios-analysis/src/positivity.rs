@@ -1517,7 +1517,6 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             | Intrinsic::BoolEql(..)
             | Intrinsic::Nat(_)
             | Intrinsic::NatEql(..)
-            | Intrinsic::NatNeq(..)
             | Intrinsic::NatAdd(..)
             | Intrinsic::NatSub(..)
             | Intrinsic::NatMul(..)
@@ -1538,7 +1537,6 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             | Intrinsic::NatToByte { .. }
             | Intrinsic::Int(_)
             | Intrinsic::IntEql(..)
-            | Intrinsic::IntNeq(..)
             | Intrinsic::IntAdd(..)
             | Intrinsic::IntSub(..)
             | Intrinsic::IntMul(..)

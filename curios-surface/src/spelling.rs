@@ -1292,6 +1292,23 @@ pub enum IntrinsicForm<T = Term> {
     Handle(u32),
 }
 
+/// The operands of the `a != b` a reader writes, where `xor(compared, negation)` is one: `a != b` elaborates to `Bool/not(a == b)`, which is `xor(a == b, true)`, so `compared` is an equality the table writes `==` and `negation` the literal `true`.
+fn negated_equality<T: IntrinsicOperand>(
+    compared: &T,
+    negation: &T,
+    grouped: bool,
+) -> Option<(T, T)> {
+    if !matches!(negation.as_intrinsic(), Some(Intrinsic::Bool(true))) {
+        return None;
+    }
+    // An equality holds no proof, so whether its reader states one is never asked.
+    let states: fn(&T) -> bool = |_| false;
+    match intrinsic_form(compared.as_intrinsic()?.clone(), grouped, states) {
+        IntrinsicForm::Infix(InfixOp::Eql, left, right) => Some((left, right)),
+        _ => None,
+    }
+}
+
 /// The absolute path a reader writes an intrinsic's `path` by: an operation at its own path, and a carrier's type at the root, where `/sys` hoists it — `/sys/Bool`.
 pub fn intrinsic_path(sys: &str, path: &str) -> Qualifier {
     Qualifier::from(iter::once(sys).chain(path.split('/')))
@@ -1443,10 +1460,13 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
         Intrinsic::Bool(value) => IntrinsicForm::Bool(value),
         Intrinsic::BoolAnd(l, r) => IntrinsicForm::Infix(operator("&&"), l, r),
         Intrinsic::BoolOr(l, r) => IntrinsicForm::Infix(operator("||"), l, r),
-        Intrinsic::BoolXor(l, r) => IntrinsicForm::Call {
-            path: "Bool/xor".into(),
-            implicits: vec![],
-            explicits: vec![l, r],
+        Intrinsic::BoolXor(l, r) => match negated_equality(&l, &r, grouped) {
+            Some((left, right)) => IntrinsicForm::Infix(operator("!="), left, right),
+            None => IntrinsicForm::Call {
+                path: "Bool/xor".into(),
+                implicits: vec![],
+                explicits: vec![l, r],
+            },
         },
         Intrinsic::BoolEql(l, r) => IntrinsicForm::Infix(operator("=="), l, r),
         Intrinsic::NatType => IntrinsicForm::Named("Nat"),
@@ -1459,7 +1479,6 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             }
         }
         Intrinsic::NatEql(l, r) => IntrinsicForm::Infix(operator("=="), l, r),
-        Intrinsic::NatNeq(l, r) => IntrinsicForm::Infix(operator("!="), l, r),
         Intrinsic::NatAdd(l, r) => IntrinsicForm::Infix(operator("+"), l, r),
         Intrinsic::NatSub(l, r) => IntrinsicForm::Infix(operator("-"), l, r),
         Intrinsic::NatMul(l, r) => IntrinsicForm::Infix(operator("*"), l, r),
@@ -1532,7 +1551,6 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
         Intrinsic::IntType => IntrinsicForm::Named("Int"),
         Intrinsic::Int(value) => IntrinsicForm::Int(value),
         Intrinsic::IntEql(l, r) => IntrinsicForm::Infix(operator("=="), l, r),
-        Intrinsic::IntNeq(l, r) => IntrinsicForm::Infix(operator("!="), l, r),
         Intrinsic::IntAdd(l, r) => IntrinsicForm::Infix(operator("+"), l, r),
         Intrinsic::IntSub(l, r) => IntrinsicForm::Infix(operator("-"), l, r),
         Intrinsic::IntMul(l, r) => IntrinsicForm::Infix(operator("*"), l, r),

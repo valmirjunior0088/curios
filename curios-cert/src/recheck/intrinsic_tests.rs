@@ -52,8 +52,8 @@ let /below : (b: #ByteType) -> /std/Bool/Holds(#NatLt(#ByteToNat(b), 256)) =
 let /absurd : (h: /std/Bool/Holds(#NatLt(300, 256))) -> #{node = InductType} /std/Bool/False() =
     (h: /std/Bool/Holds(#NatLt(300, 256))) => /below(#NatToByte(300, h));
 #{proof = true}
-let /divided : (h: /std/Bool/Holds(#NatNeq(0, 0))) -> /std/Bool/Holds(#NatEql(#NatDiv(7, 0, h), #NatDiv(7, 0, h))) =
-    (h: /std/Bool/Holds(#NatNeq(0, 0))) => /std/Bool/True/qed();
+let /divided : (h: /std/Bool/Holds(#BoolXor(#NatEql(0, 0), true))) -> /std/Bool/Holds(#NatEql(#NatDiv(7, 0, h), #NatDiv(7, 0, h))) =
+    (h: /std/Bool/Holds(#BoolXor(#NatEql(0, 0), true))) => /std/Bool/True/qed();
 "#;
 
 /// Mutation-checked: with either fold refusing past its domain, the declaration holding it is refused `Reduce`.

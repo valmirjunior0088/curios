@@ -170,10 +170,10 @@ impl Intrinsic {
 
             // Comparisons: same-typed operands in, a boolean out.
             Self::BoolEql(..) => bytes_op(bool_type(), bool_type()),
-            Self::NatEql(..) | Self::NatNeq(..) | Self::NatLt(..) | Self::NatLe(..) => {
+            Self::NatEql(..) | Self::NatLt(..) | Self::NatLe(..) => {
                 bytes_op(nat_type(), bool_type())
             }
-            Self::IntEql(..) | Self::IntNeq(..) | Self::IntLt(..) | Self::IntLe(..) => {
+            Self::IntEql(..) | Self::IntLt(..) | Self::IntLe(..) => {
                 bytes_op(int_type(), bool_type())
             }
             Self::FltEql(..) | Self::FltLt(..) | Self::FltLe(..) => {
@@ -229,15 +229,15 @@ impl Intrinsic {
                 flt_type(),
             ),
 
-            // The guarded divisions ask `divisor != 0` at both carriers, the proposition `/std`'s `NonZero` states and `Div` and `Rem` ask through it, so the row and the concept spell one bound.
+            // The guarded divisions ask `divisor != 0` at both carriers, spelled as `!=` elaborates, the proposition `/std`'s `NonZero` states and `Div` and `Rem` ask through it, so the row and the concept spell one bound.
             Self::NatDiv { divisor, .. } | Self::NatRem { divisor, .. } => sig(
                 vec![
                     Operand::At(nat_type()),
                     Operand::At(nat_type()),
-                    Operand::At(holds(Self::NatNeq(
-                        divisor.clone(),
-                        Term::intrinsic(Self::Nat(self::Nat::Zero)),
-                    ))),
+                    Operand::At(holds(
+                        Self::NatEql(divisor.clone(), Term::intrinsic(Self::Nat(self::Nat::Zero)))
+                            .negated(),
+                    )),
                 ],
                 nat_type(),
             ),
@@ -246,10 +246,13 @@ impl Intrinsic {
                 vec![
                     Operand::At(int_type()),
                     Operand::At(int_type()),
-                    Operand::At(holds(Self::IntNeq(
-                        divisor.clone(),
-                        Term::intrinsic(Self::Int(Integer::from(0))),
-                    ))),
+                    Operand::At(holds(
+                        Self::IntEql(
+                            divisor.clone(),
+                            Term::intrinsic(Self::Int(Integer::from(0))),
+                        )
+                        .negated(),
+                    )),
                 ],
                 match self {
                     Self::IntRem { .. } => nat_type(),

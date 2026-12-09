@@ -197,8 +197,21 @@ pub fn numeral_pattern<D: Dialect>(value: Numeral) -> MatchPattern<D> {
     })
 }
 
-/// `xor(a == b, true)` as the `a != b` a reader writes: `!=` elaborates to the negation of `==`, so where the negated operand is an equality, written by the operator or reduced to the comparison it dispatches to, `!=` is what elaborates to this term again. `None` for any other negation, which is the call it is.
+/// `xor(a == b, true)` as the `a != b` a reader writes, where `a == b` is written by the operator ([`negated_written_equality`]). `None` for any other negation, which the table writes.
 fn written_disequality(intrinsic: &curios_core::Intrinsic<Lowered>, frame: Frame) -> Option<Term> {
+    let (left, right) = negated_written_equality(intrinsic)?;
+    Some(infix(
+        (),
+        InfixOp::Neq,
+        sub(left.clone(), frame)?,
+        sub(right.clone(), frame)?,
+    ))
+}
+
+/// The two sides of `xor(a == b, true)` where `a == b` is written by the operator: the one `a != b` the table ([`intrinsic_form`]) cannot read, since the operator is a node of lowering's alone.
+fn negated_written_equality(
+    intrinsic: &curios_core::Intrinsic<Lowered>,
+) -> Option<(&Lowered, &Lowered)> {
     let curios_core::Intrinsic::BoolXor(compared, negation) = intrinsic else {
         return None;
     };
@@ -208,28 +221,15 @@ fn written_disequality(intrinsic: &curios_core::Intrinsic<Lowered>, frame: Frame
     ) {
         return None;
     }
-    let (left, right) = match &**compared {
-        Node::Transient(Transient::Infix(LoweredInfix {
-            op: InfixOp::Eql,
-            left,
-            right,
-        })) => (left.clone(), right.clone()),
-        Node::Core(curios_core::Subterm::Intrinsic(equality)) => {
-            match intrinsic_form(equality.clone(), frame.spelling.keeps_grouping(), |proof| {
-                states(frame.spelling, proof)
-            }) {
-                IntrinsicForm::Infix(InfixOp::Eql, left, right) => (left, right),
-                _ => return None,
-            }
-        }
-        _ => return None,
+    let Node::Transient(Transient::Infix(LoweredInfix {
+        op: InfixOp::Eql,
+        left,
+        right,
+    })) = &**compared
+    else {
+        return None;
     };
-    Some(infix(
-        (),
-        InfixOp::Neq,
-        sub(left, frame)?,
-        sub(right, frame)?,
-    ))
+    Some((left, right))
 }
 
 fn apply<D: Dialect>(head: Term<D>, arguments: Vec<Argument<D>>) -> Term<D> {

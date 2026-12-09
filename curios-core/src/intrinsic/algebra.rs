@@ -4,7 +4,7 @@
 
 use {
     super::Intrinsic,
-    crate::{Nat, Subterm, Term},
+    crate::{Build, Nat, Subterm, Term},
     curios_algebra::{Carrier, Family, Operation, declares},
     curios_num::Rounding,
 };
@@ -152,11 +152,6 @@ impl Intrinsic {
                 Operation::Equal,
                 Operands::Two([left, right]),
             ),
-            Intrinsic::NatNeq(left, right) => declared(
-                Carrier::Natural,
-                Operation::Unequal,
-                Operands::Two([left, right]),
-            ),
             Intrinsic::NatLt(left, right) => declared(
                 Carrier::Natural,
                 Operation::Less,
@@ -300,11 +295,6 @@ impl Intrinsic {
             Intrinsic::IntEql(left, right) => declared(
                 Carrier::Integer,
                 Operation::Equal,
-                Operands::Two([left, right]),
-            ),
-            Intrinsic::IntNeq(left, right) => declared(
-                Carrier::Integer,
-                Operation::Unequal,
                 Operands::Two([left, right]),
             ),
             Intrinsic::IntLt(left, right) => declared(
@@ -468,7 +458,46 @@ impl Intrinsic {
         }
     }
 
-    /// The comparison of `carrier` that `operation` names, over `left` and `right` — the way back from a declaration to the intrinsic it declares, for the comparisons the algebra hands back by operation: `<`, `<=`, `==` and `!=` over `Nat` and `Int`, and `==` and `xor` over `Bool`. `None` for any other pair.
+    /// The `Nat` or `Int` comparison this node states, as its carrier, its relation and its two sides: `<`, `<=` and `==` by their own nodes, and `!=` by the negated equality it is spelled as, `xor(a == b, true)` with its operands either way round, which is what `!=` and `Bool/not` of `==` elaborate to. What reads a comparison by its relation reads it here, so the one spelling of a disequality is read as the algebra's `Unequal`. `None` for anything else.
+    pub fn compared(&self) -> Option<(Carrier, Operation, [&Term; 2])> {
+        let Intrinsic::BoolXor(left, right) = self else {
+            return self.ordered();
+        };
+        let negated = match (left.as_bool(), right.as_bool()) {
+            (_, Some(true)) => left,
+            (Some(true), _) => right,
+            _ => return None,
+        };
+        let Subterm::Intrinsic(negated) = &**negated else {
+            return None;
+        };
+        match negated.ordered()? {
+            (carrier, Operation::Equal, operands) => Some((carrier, Operation::Unequal, operands)),
+            _ => None,
+        }
+    }
+
+    /// This comparison negated, as `Bool/not` unfolds: `xor(self, true)`, which is how `a != b` is spelled.
+    pub fn negated(self) -> Intrinsic {
+        Intrinsic::BoolXor(
+            Term::intrinsic(self),
+            Term::intrinsic(Intrinsic::Bool(true)),
+        )
+    }
+
+    /// A `Nat` or `Int` comparison by its own node: `<`, `<=` or `==`.
+    fn ordered(&self) -> Option<(Carrier, Operation, [&Term; 2])> {
+        match self.algebra() {
+            Declaration::Operation {
+                carrier: carrier @ (Carrier::Natural | Carrier::Integer),
+                operation: operation @ (Operation::Less | Operation::AtMost | Operation::Equal),
+                operands: Operands::Two(operands),
+            } => Some((carrier, operation, operands)),
+            _ => None,
+        }
+    }
+
+    /// The comparison of `carrier` that `operation` names, over `left` and `right` — the way back from a declaration to the intrinsic it declares, for the comparisons the algebra hands back by operation: `<`, `<=` and `==` over `Nat` and `Int`, and `==` and `xor` over `Bool`. `None` for any other pair, a disequality of `Nat` or `Int` among them, which no node declares ([`Intrinsic::compared`]).
     pub fn comparison(
         carrier: Carrier,
         operation: Operation,
@@ -479,11 +508,9 @@ impl Intrinsic {
             (Carrier::Natural, Operation::Less) => Intrinsic::NatLt(left, right),
             (Carrier::Natural, Operation::AtMost) => Intrinsic::NatLe(left, right),
             (Carrier::Natural, Operation::Equal) => Intrinsic::NatEql(left, right),
-            (Carrier::Natural, Operation::Unequal) => Intrinsic::NatNeq(left, right),
             (Carrier::Integer, Operation::Less) => Intrinsic::IntLt(left, right),
             (Carrier::Integer, Operation::AtMost) => Intrinsic::IntLe(left, right),
             (Carrier::Integer, Operation::Equal) => Intrinsic::IntEql(left, right),
-            (Carrier::Integer, Operation::Unequal) => Intrinsic::IntNeq(left, right),
             (Carrier::Boolean, Operation::Equal) => Intrinsic::BoolEql(left, right),
             (Carrier::Boolean, Operation::Xor) => Intrinsic::BoolXor(left, right),
             _ => return None,

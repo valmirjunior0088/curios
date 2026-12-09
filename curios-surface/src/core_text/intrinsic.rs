@@ -56,10 +56,6 @@ pub fn intrinsic_written<T: Printable, D: Rendered>(
             "NatEql",
             vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
         ),
-        Intrinsic::NatNeq(operand0, operand1) => called(
-            "NatNeq",
-            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
-        ),
         Intrinsic::NatAdd(operand0, operand1) => called(
             "NatAdd",
             vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
@@ -145,10 +141,6 @@ pub fn intrinsic_written<T: Printable, D: Rendered>(
         Intrinsic::IntType => called("IntType", Vec::new()),
         Intrinsic::IntEql(operand0, operand1) => called(
             "IntEql",
-            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
-        ),
-        Intrinsic::IntNeq(operand0, operand1) => called(
-            "IntNeq",
             vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
         ),
         Intrinsic::IntAdd(operand0, operand1) => called(
@@ -745,10 +737,6 @@ pub fn intrinsic_read(
             let [operand0, operand1] = operands(intrinsic, span)?;
             Intrinsic::NatEql(term(operand0, reader)?, term(operand1, reader)?)
         }
-        "NatNeq" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::NatNeq(term(operand0, reader)?, term(operand1, reader)?)
-        }
         "NatAdd" => {
             let [operand0, operand1] = operands(intrinsic, span)?;
             Intrinsic::NatAdd(term(operand0, reader)?, term(operand1, reader)?)
@@ -839,10 +827,6 @@ pub fn intrinsic_read(
         "IntEql" => {
             let [operand0, operand1] = operands(intrinsic, span)?;
             Intrinsic::IntEql(term(operand0, reader)?, term(operand1, reader)?)
-        }
-        "IntNeq" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::IntNeq(term(operand0, reader)?, term(operand1, reader)?)
         }
         "IntAdd" => {
             let [operand0, operand1] = operands(intrinsic, span)?;

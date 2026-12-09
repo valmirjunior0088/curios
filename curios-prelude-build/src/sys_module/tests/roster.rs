@@ -171,7 +171,10 @@ fn a_bound_is_the_tables_proposition_over_the_parameters_it_names() {
         parameters(&declaration)[2].type_,
         applied(
             Subterm::Name(Name::new(true, SYNTAX.proof.holds.qualifier())).into(),
-            vec![intrinsic(Intrinsic::NatNeq(name("b"), nat_lit(0)))]
+            vec![intrinsic(Intrinsic::BoolXor(
+                intrinsic(Intrinsic::NatEql(name("b"), nat_lit(0))),
+                intrinsic(Intrinsic::Bool(true)),
+            ))]
         )
     );
 }

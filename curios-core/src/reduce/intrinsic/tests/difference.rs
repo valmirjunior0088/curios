@@ -69,7 +69,9 @@ fn comparisons() -> Vec<(&'static str, Relation)> {
         ("<=", |left, right| Intrinsic::nat_le(left, right)),
         ("<", |left, right| Intrinsic::nat_lt(left, right)),
         ("==", |left, right| Intrinsic::nat_eql(left, right)),
-        ("!=", |left, right| Intrinsic::nat_neq(left, right)),
+        ("!=", |left, right| {
+            Intrinsic::nat_eql(left, right).negated()
+        }),
     ]
 }
 

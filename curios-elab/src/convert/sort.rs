@@ -194,7 +194,6 @@ fn classify_under(
             | Intrinsic::IntLt(..)
             | Intrinsic::IntLe(..)
             | Intrinsic::IntMul(..)
-            | Intrinsic::IntNeq(..)
             | Intrinsic::IntOr(..)
             | Intrinsic::IntRem { .. }
             | Intrinsic::IntShl(..)
@@ -228,7 +227,6 @@ fn classify_under(
             | Intrinsic::NatLt(..)
             | Intrinsic::NatLe(..)
             | Intrinsic::NatMul(..)
-            | Intrinsic::NatNeq(..)
             | Intrinsic::NatOr(..)
             | Intrinsic::NatPow(..)
             | Intrinsic::NatRem { .. }

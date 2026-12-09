@@ -310,10 +310,6 @@ fn a_form_the_rule_answers_from_an_equation_meets_its_threshold() {
             three.clone(),
             compare(Intrinsic::nat_eql(nat(3), local(&a))),
         ),
-        (
-            three.clone(),
-            compare(Intrinsic::nat_neq(local(&a), nat(3))),
-        ),
         (three.clone(), not(three.clone())),
         (below.clone(), compare(Intrinsic::nat_le(nat(5), local(&a)))),
         (

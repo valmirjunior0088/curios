@@ -1422,7 +1422,7 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             "x == y || x != y = true",
             Term::intrinsic(Intrinsic::BoolOr(
                 Term::intrinsic(Intrinsic::nat_eql(x.clone(), y.clone())),
-                Term::intrinsic(Intrinsic::NatNeq(x.clone(), y.clone())),
+                Term::intrinsic(Intrinsic::NatEql(x.clone(), y.clone()).negated()),
             )),
             boolean(true),
             vec![
@@ -1483,10 +1483,13 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
         ),
         (
             "4 * x + 6 != 2 * y + 1 = true",
-            Term::intrinsic(Intrinsic::NatNeq(
-                plus(mul(lit(4), x.clone()), lit(6)),
-                plus(mul(lit(2), y.clone()), lit(1)),
-            )),
+            Term::intrinsic(
+                Intrinsic::NatEql(
+                    plus(mul(lit(4), x.clone()), lit(6)),
+                    plus(mul(lit(2), y.clone()), lit(1)),
+                )
+                .negated(),
+            ),
             boolean(true),
             vec![
                 vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
@@ -1570,7 +1573,7 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
         ),
         (
             "i != i = false",
-            Term::intrinsic(Intrinsic::IntNeq(i.clone(), i.clone())),
+            Term::intrinsic(Intrinsic::IntEql(i.clone(), i.clone()).negated()),
             boolean(false),
             ints(),
         ),

@@ -259,7 +259,6 @@ impl Semantics {
             | Operation::BoolXor
             | Operation::BoolEql
             | Operation::NatEql
-            | Operation::NatNeq
             | Operation::NatAdd
             | Operation::NatSub
             | Operation::NatMul
@@ -276,7 +275,6 @@ impl Semantics {
             | Operation::ByteToNat
             | Operation::NatToByte
             | Operation::IntEql
-            | Operation::IntNeq
             | Operation::IntAdd
             | Operation::IntSub
             | Operation::IntMul
@@ -474,7 +472,6 @@ impl Semantics {
                 Operation::NatPow => Constant::Nat(nat(0)?.pow_within(nat(1)?, allowance)?),
                 Operation::NatShr => Constant::Nat(nat(0)? >> nat(1)?),
                 Operation::NatEql => Constant::Bool(nat(0)? == nat(1)?),
-                Operation::NatNeq => Constant::Bool(nat(0)? != nat(1)?),
                 Operation::NatLt => Constant::Bool(nat(0)? < nat(1)?),
                 Operation::NatLe => Constant::Bool(nat(0)? <= nat(1)?),
 
@@ -499,7 +496,6 @@ impl Semantics {
                 Operation::IntShl => Constant::Int(int(0)?.shl_within(nat(1)?, allowance)?),
                 Operation::IntShr => Constant::Int(int(0)? >> nat(1)?),
                 Operation::IntEql => Constant::Bool(int(0)? == int(1)?),
-                Operation::IntNeq => Constant::Bool(int(0)? != int(1)?),
                 Operation::IntLt => Constant::Bool(int(0)? < int(1)?),
                 Operation::IntLe => Constant::Bool(int(0)? <= int(1)?),
 
@@ -687,7 +683,6 @@ impl Semantics {
             Operation::IntMul => Some(Constant::Int(Integer::from(1u32))),
             Operation::IntAnd => Some(Constant::Int(Integer::from(-1i32))),
             Operation::NatEql
-            | Operation::NatNeq
             | Operation::NatSub
             | Operation::NatLt
             | Operation::NatDiv
@@ -701,7 +696,6 @@ impl Semantics {
             | Operation::ByteToNat
             | Operation::NatToByte
             | Operation::IntEql
-            | Operation::IntNeq
             | Operation::IntSub
             | Operation::IntDiv
             | Operation::IntRem

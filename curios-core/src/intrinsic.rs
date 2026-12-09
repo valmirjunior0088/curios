@@ -146,7 +146,6 @@ pub enum Intrinsic<T = Term> {
     NatType,
     Nat(Nat<T>),
     NatEql(T, T),
-    NatNeq(T, T),
     NatAdd(T, T),
     NatSub(T, T),
     NatMul(T, T),
@@ -187,7 +186,6 @@ pub enum Intrinsic<T = Term> {
     IntType,
     Int(Integer),
     IntEql(T, T),
-    IntNeq(T, T),
     IntAdd(T, T),
     IntSub(T, T),
     IntMul(T, T),
@@ -459,15 +457,6 @@ impl Intrinsic {
         S: Into<Term>,
     {
         Self::NatLe(left.into(), right.into())
-    }
-
-    /// A `NatNeq` node from anything term-shaped.
-    pub fn nat_neq<F, S>(left: F, right: S) -> Self
-    where
-        F: Into<Term>,
-        S: Into<Term>,
-    {
-        Self::NatNeq(left.into(), right.into())
     }
 
     /// A `NatAdd` node from anything term-shaped.
@@ -927,7 +916,6 @@ impl<T: Shaped> Intrinsic<T> {
             | Intrinsic::IoType(t) => visit(t),
 
             Intrinsic::NatEql(a, b)
-            | Intrinsic::NatNeq(a, b)
             | Intrinsic::NatAdd(a, b)
             | Intrinsic::NatSub(a, b)
             | Intrinsic::NatMul(a, b)
@@ -946,7 +934,6 @@ impl<T: Shaped> Intrinsic<T> {
             | Intrinsic::BoolXor(a, b)
             | Intrinsic::BoolEql(a, b)
             | Intrinsic::IntEql(a, b)
-            | Intrinsic::IntNeq(a, b)
             | Intrinsic::IntAdd(a, b)
             | Intrinsic::IntSub(a, b)
             | Intrinsic::IntMul(a, b)
@@ -1237,7 +1224,6 @@ impl<T> Intrinsic<T> {
                 Intrinsic::Nat(Nat::Succ(spine.clone(), operand(inner)?))
             }
             Intrinsic::NatEql(l, r) => try_binary(l, r, operand, Intrinsic::NatEql)?,
-            Intrinsic::NatNeq(l, r) => try_binary(l, r, operand, Intrinsic::NatNeq)?,
             Intrinsic::NatAdd(l, r) => try_binary(l, r, operand, Intrinsic::NatAdd)?,
             Intrinsic::NatSub(l, r) => try_binary(l, r, operand, Intrinsic::NatSub)?,
             Intrinsic::NatMul(l, r) => try_binary(l, r, operand, Intrinsic::NatMul)?,
@@ -1283,7 +1269,6 @@ impl<T> Intrinsic<T> {
             Intrinsic::IntType => Intrinsic::IntType,
             Intrinsic::Int(value) => Intrinsic::Int(value.clone()),
             Intrinsic::IntEql(l, r) => try_binary(l, r, operand, Intrinsic::IntEql)?,
-            Intrinsic::IntNeq(l, r) => try_binary(l, r, operand, Intrinsic::IntNeq)?,
             Intrinsic::IntAdd(l, r) => try_binary(l, r, operand, Intrinsic::IntAdd)?,
             Intrinsic::IntSub(l, r) => try_binary(l, r, operand, Intrinsic::IntSub)?,
             Intrinsic::IntMul(l, r) => try_binary(l, r, operand, Intrinsic::IntMul)?,

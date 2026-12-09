@@ -726,7 +726,7 @@ fn a_floored_le_meets_the_lt_it_spells() {
 #[test]
 fn a_natural_against_zero_meets_the_order_it_spells() {
     let x = sym(0, "x");
-    let apart = Intrinsic::NatNeq(x.clone(), lit(0));
+    let apart = Intrinsic::NatEql(x.clone(), lit(0)).negated();
     let positive = Intrinsic::nat_lt(lit(0), x.clone());
     let zero = Intrinsic::NatEql(x.clone(), lit(0));
     let least = Intrinsic::nat_le(x, lit(0));
@@ -746,7 +746,7 @@ fn a_natural_against_zero_meets_the_order_it_spells() {
 #[test]
 fn a_disequality_of_two_open_sides_meets_no_order() {
     let (x, y) = (sym(0, "x"), sym(1, "y"));
-    let apart = Intrinsic::NatNeq(x.clone(), y.clone());
+    let apart = Intrinsic::NatEql(x.clone(), y.clone()).negated();
     let below = Intrinsic::nat_lt(x, y);
 
     let aligned = align_comparisons(&mut Inert, &apart, &below).expect("reduces");

@@ -149,7 +149,7 @@ fn is_identity(reducer: &mut impl Reducer, function: &Term) -> Result<bool, Redu
     Ok(matches!(&*body, Subterm::Var(var) if var.as_free() == Some(&binder)))
 }
 
-/// Two stuck comparisons spelled across the family, aligned: a negated comparison — `Bool/not` is `xor(_, true)` once unfolded — first becomes its dual, `not(a < b)` reading `b <= a` and `not(a == b)` reading `a != b`; then two `Nat` or `Int` comparisons are read through their linear views, [`LinearViews::align`], and are one proposition where those agree and otherwise both respelled in the spelling the views give. `None` when nothing moved.
+/// Two stuck comparisons spelled across the family, aligned: a negated comparison — `Bool/not` is `xor(_, true)` once unfolded — first becomes its dual, `not(a < b)` reading `b <= a`, and `not(a == b)`, which is how `a != b` is spelled, staying as it is; then two `Nat` or `Int` comparisons are read through their linear views, a disequality among them, [`LinearViews::align`], and are one proposition where those agree and otherwise both respelled in the spelling the views give. `None` when nothing moved.
 ///
 /// Asked for by name in the conversion chain both checkers run, and **probe-side only**, on the record `documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md` keeps: a guard's refinement is keyed on the guard's written spelling, so a fold that respelled a comparison would take every later occurrence past it, where a probe respelled inside the judgment leaves every recorded key as written. Total orders only: on `Flt` every ordered comparison against a NaN is false in both directions, so its negation is not the mirror, and the negation of an `Flt` comparison stays a leaf.
 pub fn align_comparisons(
@@ -204,7 +204,7 @@ fn dual_of_negated(
     Ok(Some(dual))
 }
 
-/// The comparison that is true exactly when `comparison` is false, on a total order: `a < b` against `b <= a`, `a == b` against `a != b`, and on `Bool` an equality against the `xor` its inequality lowers to. `None` for anything else — a `Flt` comparison, whose negation against a NaN is not the mirror, or a `xor` with a literal operand, which is a negation and not a comparison.
+/// The comparison that is true exactly when `comparison` is false, on a total order: `a < b` against `b <= a`, and on `Bool` an equality against the `xor` its inequality lowers to. `None` for anything else — an equality of `Nat` or `Int`, whose negation is the `xor` with `true` that `a != b` is spelled as and no other comparison, a `Flt` comparison, whose negation against a NaN is not the mirror, or a `xor` with a literal operand, which is a negation and not a comparison.
 ///
 /// Its readers: [`align_comparisons`], which spells a negated probe as its dual; the Boolean laws, which read a comparison beside its dual, up to what `Bool`'s atoms are known by ([`same_atom`]), as one value and its negation; and both reducers' refinement probes, through [`probe_spellings`], which ask a case equation recorded on a guard's written spelling under the guard's dual as well — the false arm of `n < m` is the fact `m <= n`, read the other way.
 ///
@@ -495,17 +495,6 @@ pub fn reduce_intrinsic(
             },
             Intrinsic::nat_eql,
         ),
-        Intrinsic::NatNeq(left, right) => reduce_nat_compare(
-            reducer,
-            left,
-            right,
-            |c| match c {
-                Comparison::Eq => Some(false),
-                Comparison::Lt | Comparison::Gt | Comparison::Ne => Some(true),
-                Comparison::Le | Comparison::Ge | Comparison::Stuck => None,
-            },
-            Intrinsic::nat_neq,
-        ),
         // Addition combines the literal successor floors and recurses on the symbolic tails: `(il + sl) + (ir + sr) = (il + ir) + (sl + sr)`. A zero tail drops by the unit law; two non-zero tails stay as the neutral `add`. Lifting the combined floor back out with `rebuild` is what makes the unit laws and successor peeling *definitional* — `Nat/add(j + 1, m)` normalises to `(Nat/add(j, m)) + 1` — so an indexed constructor's target meets the goal's expected index without unification. The floor only ever moves outward, so the rewrite terminates.
         Intrinsic::NatAdd(left, right) => {
             let left = reducer.reduce_forced(left.clone())?;
@@ -692,17 +681,6 @@ pub fn reduce_intrinsic(
                 Comparison::Le | Comparison::Ge | Comparison::Stuck => None,
             },
             Intrinsic::IntEql,
-        ),
-        Intrinsic::IntNeq(left, right) => reduce_int_compare(
-            reducer,
-            left,
-            right,
-            |c| match c {
-                Comparison::Eq => Some(false),
-                Comparison::Lt | Comparison::Gt | Comparison::Ne => Some(true),
-                Comparison::Le | Comparison::Ge | Comparison::Stuck => None,
-            },
-            Intrinsic::IntNeq,
         ),
         // Addition, subtraction and negation all land in the signed sum normal form (`int_sum`): constants fold, like monomials merge by coefficient, and a subtraction is the sum with the subtrahend's coefficients negated, so `i - i` is `0` and `(i + 1) - 1` is `i` for a symbolic `i`, as `Nat`'s form decides them for its own carrier.
         Intrinsic::IntAdd(left, right) => {

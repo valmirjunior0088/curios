@@ -219,7 +219,7 @@ let /lemma : (
             /stall_r2(100000000000)
         | mk(x, y) =>
             #BoolOr(
-                #BoolOr(#NatNeq(x, 5), #NatNeq(y, 9)),
+                #BoolOr(#BoolXor(#NatEql(x, 5), true), #BoolXor(#NatEql(y, 9), true)),
                 #{
                     goal = #BoolType,
                     cases = {family = /Same, 
@@ -248,7 +248,7 @@ let /lemma : (
                 /stall_r2(100000000000)
             | mk(x, y) =>
                 #BoolOr(
-                    #BoolOr(#NatNeq(x, 5), #NatNeq(y, 9)),
+                    #BoolOr(#BoolXor(#NatEql(x, 5), true), #BoolXor(#NatEql(y, 9), true)),
                     #{
                         goal = #BoolType,
                         cases = {family = /Same, 

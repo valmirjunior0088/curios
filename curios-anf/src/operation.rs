@@ -13,7 +13,6 @@ pub enum Operation {
     BoolXor,
     BoolEql,
     NatEql,
-    NatNeq,
     NatAdd,
     NatSub,
     NatMul,
@@ -32,7 +31,6 @@ pub enum Operation {
     ByteToNat,
     NatToByte,
     IntEql,
-    IntNeq,
     IntAdd,
     IntSub,
     IntMul,
@@ -104,7 +102,6 @@ impl Operation {
             | Self::BoolXor
             | Self::BoolEql
             | Self::NatEql
-            | Self::NatNeq
             | Self::NatAdd
             | Self::NatSub
             | Self::NatMul
@@ -121,7 +118,6 @@ impl Operation {
             | Self::NatPow
             | Self::NatShr
             | Self::IntEql
-            | Self::IntNeq
             | Self::IntAdd
             | Self::IntSub
             | Self::IntMul

@@ -97,7 +97,7 @@ fn an_equality_is_read_as_what_it_states() {
     assert_eq!(atoms.signed(&at_most), (zero.clone(), false));
     let positive = Term::intrinsic(Intrinsic::nat_lt(nat(0), n.clone()));
     assert_eq!(atoms.signed(&positive), (zero.clone(), true));
-    let unequal = Term::intrinsic(Intrinsic::NatNeq(n, nat(0)));
+    let unequal = Term::intrinsic(Intrinsic::NatEql(n, nat(0)).negated());
     assert_eq!(atoms.signed(&unequal), (zero, true));
 
     let (i, j) = (sym(1, "i"), sym(2, "j"));
@@ -106,7 +106,7 @@ fn an_equality_is_read_as_what_it_states() {
     assert!(!negated);
     let swapped = Term::intrinsic(Intrinsic::IntEql(j.clone(), i.clone()));
     assert_eq!(atoms.signed(&swapped), (equal.clone(), false));
-    let unequal = Term::intrinsic(Intrinsic::IntNeq(j, i));
+    let unequal = Term::intrinsic(Intrinsic::IntEql(j, i).negated());
     assert_eq!(atoms.signed(&unequal), (equal, true));
 }
 

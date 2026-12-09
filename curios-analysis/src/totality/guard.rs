@@ -67,7 +67,6 @@ impl Guard {
             Subterm::Intrinsic(Intrinsic::NatLt(left, right)) => (left, right, Relation::Lt),
             Subterm::Intrinsic(Intrinsic::NatLe(left, right)) => (left, right, Relation::Le),
             Subterm::Intrinsic(Intrinsic::NatEql(left, right)) => (left, right, Relation::Eql),
-            Subterm::Intrinsic(Intrinsic::NatNeq(left, right)) => (left, right, Relation::Neq),
             _ => return None,
         };
 
