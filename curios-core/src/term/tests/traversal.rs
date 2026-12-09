@@ -617,3 +617,28 @@ fn the_first_picked_name_is_the_first_written() {
     );
     assert_eq!(applied(&zeta, &alpha).first_declaration(|_| false), None);
 }
+
+/// A term's universe metavariables are read alike as a value's and as its dependencies: a sort's level and an instance's universes, each once, beside the term metavariables its dependencies gather.
+#[test]
+fn a_terms_universe_metavariables_are_read_alike_as_a_value_and_as_its_dependencies() {
+    let (sorted, instanced) = (UniverseMetaId(0), UniverseMetaId(1));
+    let instance = Term::instance(
+        nominal("poly"),
+        Universes {
+            levels: vec![Level::meta(instanced)],
+            qualities: vec![],
+        },
+    );
+    let term = Term::tuple([
+        Term::type_at(Level::meta(sorted)),
+        instance.clone(),
+        instance,
+        Term::hole(3),
+    ]);
+
+    let (mut universes, mut term_metas) = (BTreeSet::new(), BTreeSet::new());
+    term.collect_universe_dependencies(&mut universes, &mut term_metas);
+    assert_eq!(universe_metas(&term), BTreeSet::from([sorted, instanced]));
+    assert_eq!(universes, BTreeSet::from([sorted, instanced]));
+    assert_eq!(term_metas, BTreeSet::from([MetavarId(3)]));
+}

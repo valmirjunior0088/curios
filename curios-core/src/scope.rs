@@ -585,16 +585,17 @@ pub fn instantiate_universes<B: Bound>(
     )
 }
 
+/// The universe metavariables the levels of `value` hold: each term it holds read by [`Term::any_universe_meta`], the one walk of a term's levels.
 pub fn universe_metas<B: Bound>(value: &B) -> BTreeSet<UniverseMetaId> {
-    let metas = Rc::new(RefCell::new(BTreeSet::new()));
-    let found = Rc::clone(&metas);
-    let _: Result<_, Infallible> = rewrite_universe_levels(value, move |level| {
-        found.borrow_mut().extend(level.metas());
-        Ok(level.clone())
+    let mut metas = BTreeSet::new();
+    value.any_term(&mut |term: &Term| {
+        term.any_universe_meta(|meta| {
+            metas.insert(meta);
+            false
+        });
+        false
     });
-    Rc::try_unwrap(metas)
-        .expect("the universe collector releases its traversal closure")
-        .into_inner()
+    metas
 }
 
 /// The universe parameters `value` mentions.

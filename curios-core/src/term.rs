@@ -375,30 +375,17 @@ impl Term {
         seen.len()
     }
 
-    /// Extend the two dependency sets in one explicit walk without rebuilding the term or warming its unrelated scalar caches. Declaration universe closure uses both sets together: direct level metas join the closure, while term metas lead to their result, telescope, and solved body in the context store. A metavariable's children are its spine entries, whose bare `Var`s carry nothing but dedup for free.
+    /// Extend the two dependency sets without rebuilding the term: its universe metavariables as [`Term::any_universe_meta`] reads them, and its term metavariables. Declaration universe closure uses both sets together: direct level metas join the closure, while term metas lead to their result, telescope, and solved body in the context store.
     pub fn collect_universe_dependencies(
         &self,
         universes: &mut BTreeSet<UniverseMetaId>,
         term_metas: &mut BTreeSet<MetavarId>,
     ) {
-        let mut seen: HashSet<*const Node> = HashSet::new();
-        self.walk(
-            &mut seen,
-            |seen, term| {
-                if !seen.insert(Rc::as_ptr(&term.inner)) {
-                    return Enter::Skip(());
-                }
-                term.look().any_direct_universe_meta(&mut |meta| {
-                    universes.insert(meta);
-                    false
-                });
-                if let Subterm::Metavar(Metavar { id, .. }) = term.look() {
-                    term_metas.insert(*id);
-                }
-                Enter::Descend
-            },
-            |_, _, _| (),
-        );
+        self.any_universe_meta(|meta| {
+            universes.insert(meta);
+            false
+        });
+        term_metas.extend(self.metavars());
     }
 
     /// Rewrite this node, if it is a nominal normal form of one of `names`, to denote the declaration instance `universes`, which it holds in its own universe vector. Returns `None` for every other node, leaving it to ordinary traversal.
