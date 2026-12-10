@@ -1100,10 +1100,12 @@ impl UniverseSolver {
     }
 
     /// Instantiate a closed context for one use, `occurrence`, returning its fresh argument vector after inserting the substituted residual constraints transactionally. The levels it mints are the use's own — `Provenance::Occurrence`.
-    pub fn instantiate(
+    pub fn instantiate<Q>(
         &mut self,
         context: &UniverseContext,
         occurrence: Occurrence,
+        asked: impl Fn(&UniverseConstraint) -> Q,
+        came_to: impl FnMut(Q, &Result<Constrained, UniverseError>),
     ) -> Result<Universes, UniverseError> {
         let levels = (0..context.parameter_count)
             .map(|_| Level::meta(self.mint(Provenance::Occurrence, None)))
@@ -1113,7 +1115,7 @@ impl UniverseSolver {
             .map(|_| self.fresh_quality(None))
             .collect::<Vec<_>>();
         let universes = Universes { levels, qualities };
-        self.instantiate_at(context, &universes, occurrence)?;
+        self.instantiate_at(context, &universes, occurrence, asked, came_to)?;
         Ok(universes)
     }
 
@@ -1122,11 +1124,15 @@ impl UniverseSolver {
     /// **A scheme's bounds are raised where an occurrence mints its instance, and nowhere else.** A term that holds an instance holds one whose bounds the occurrence that minted it raised, or one a definition's body states under the scheme that definition was checked under, whose bounds the restatement of that scheme at its own occurrence entails; so a reader of a facet at an instance a term already holds asks only that it states the scheme ([`UniverseContext::check_instance`]), and every bound restated names whose it is.
     ///
     /// A stored context is validated where it is built ([`Self::generalize`]) and where it is restored (`validate_universes`), not here: every occurrence of every polymorphic binding instantiates, and re-deciding a context's consistency per occurrence repeats a whole constraint solve for an invariant that cannot have changed.
-    pub fn instantiate_at(
+    ///
+    /// **What each restated constraint came to is handed back**, to whoever judges a constraint decided as it is asked: `asked` reads the constraint before it is raised, and `came_to` takes what that read beside what the store answered, a refusal included.
+    pub fn instantiate_at<Q>(
         &mut self,
         context: &UniverseContext,
         universes: &Universes,
         occurrence: Occurrence,
+        asked: impl Fn(&UniverseConstraint) -> Q,
+        mut came_to: impl FnMut(Q, &Result<Constrained, UniverseError>),
     ) -> Result<(), UniverseError> {
         context.check_instance(universes)?;
         let levels = &universes.levels;
@@ -1152,13 +1158,16 @@ impl UniverseSolver {
                 }
             };
             // A scheme stores its inequalities alone, so where its declaration raised one is no part of it. A conflict is found once the terms that forced it are checked and left behind, so nothing places it on its way out: the constraint is raised again where the occurrence that instantiates it is written and names the declaration instantiated, and the conflict it closes is reported at a term its reader wrote, with whose bound it is.
-            if let Err(error) = self.add_constraint(
+            let question = asked(&instantiated);
+            let constrained = self.add_constraint(
                 instantiated,
                 UniverseConstraintOrigin::Restated {
                     declaration: occurrence.instantiated,
                     extent: occurrence.extent,
                 },
-            ) {
+            );
+            came_to(question, &constrained);
+            if let Err(error) = constrained {
                 self.rollback(mark);
                 self.commit(mark);
                 return Err(error);

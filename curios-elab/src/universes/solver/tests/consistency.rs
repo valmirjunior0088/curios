@@ -40,6 +40,8 @@ fn a_constraint_an_occurrence_instantiates_takes_its_place_and_names_what_it_ins
                 instantiated: used,
                 extent: Some(written),
             },
+            |_| (),
+            |(), _| (),
         )
         .unwrap();
 

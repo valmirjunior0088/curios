@@ -796,6 +796,28 @@ fn a_declaration_whose_levels_conflict_reads_down_to_a_constraint_of_the_conflic
     );
 }
 
+/// A scheme that states a bound of its own, `lt`'s on the levels of its two arguments, used in a body, which closes at levels decided, and a bound whose second conjunct holds that use: the proof written for the conjunction names the use again, where its levels are decided already.
+const RESTATED: &str = "use /std/{Nat, Bool}\nuse /std/Bool/{Holds}\n\npub let tie(@T: Type, _: T) -> Type => T;\n\npub let lt(F: (Type) -> Type, G: (Type) -> Type) -> Type => G(tie(F));\n\npub let same(T: Type) -> Type => T;\n\npub let ok(_: Type, x: Nat) -> Bool => x < 5;\n\npub let two(x: Nat) -> Bool => ok(lt(same, same), x) && ok(lt(same, same), x + 1);\n\npub let small(x: Nat, @_: Holds(two(x))) -> Nat => x;\n\npub let twice(y: Nat, @a: Holds(y < 5), @b: Holds(y + 1 < 5)) -> Nat => small(y);\n";
+
+// A bound a scheme restates at a use whose levels are decided is decided as it is asked, and judged there as a constraint a comparison raises is: a level judgment of it, holding.
+#[test]
+fn a_bound_a_scheme_restates_at_decided_levels_is_a_level_judgment() {
+    let root = Temporary::new("profile", "restated");
+    let stream = root.join("stream.pftrace");
+    let output = judged(&root, &stream, "/stdin/twice", RESTATED);
+    assert!(output.status.success(), "{output:?}");
+
+    let timeline = read(&stream);
+    let levels = judgments(&timeline)
+        .map(|at| ruled(&timeline, at))
+        .filter(|(rule, ..)| *rule == Hearing::LEVEL)
+        .collect::<Vec<_>>();
+    assert!(
+        levels.contains(&(Hearing::LEVEL, "1 ≤ 1", Some(HOLDS))),
+        "the bound `lt` restates is not judged in {levels:#?}"
+    );
+}
+
 const ESCAPING: &str = "pub let escaping: Type =\n    let apply(@A: Type, _: (X: Type, x: X) -> A) -> Type => A;\n    apply((Y, x) => x);\n";
 
 // A candidate a scope check refuses names what it found out of the hole's scope: `apply`'s `A` is born outside the lambda, whose body offers it `Y`, the lambda's own binder.

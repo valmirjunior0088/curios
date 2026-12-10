@@ -1,6 +1,6 @@
 //! What a judgment writes to the universe solver while a declaration elaborates: the constraints a comparison raises, a scheme's instance at an occurrence, a fresh level or sort. Each write that moves the solver advances the elaboration cache's universe stamp, since an elaboration certified pure against the solver as it stood no longer is.
 //!
-//! **A constraint decided as it is asked is judged**, where a hearing is in force: held or refused, a `level` judgment of it written as the store answers. One the store records is decided with the rest where the declaration closes its levels, which is judged there.
+//! **A constraint decided as it is asked is judged**, where a hearing is in force, one a scheme restates at an occurrence as one a comparison raises: held or refused, a `level` judgment of it written as the store answers. One the store records is decided with the rest where the declaration closes its levels, which is judged there.
 //!
 //! Closing a declaration's levels into its scheme is none of these. The context alone holds the solver, so it alone closes them, beside the caches that closing rewrites.
 
@@ -124,7 +124,13 @@ impl<'a> UniverseMutation<'a> {
         context: &UniverseContext,
         occurrence: Occurrence,
     ) -> Result<Universes, UniverseError> {
-        self.solver.instantiate(context, occurrence)
+        let hearing = self.hearing.as_deref();
+        self.solver.instantiate(
+            context,
+            occurrence,
+            |restated| hearing.map(|hearing| hearing.bounds(&restated.lower, &restated.upper)),
+            constraint_judged,
+        )
     }
 
     pub fn instantiate_at(
@@ -133,7 +139,14 @@ impl<'a> UniverseMutation<'a> {
         universes: &Universes,
         occurrence: Occurrence,
     ) -> Result<(), UniverseError> {
-        self.solver.instantiate_at(context, universes, occurrence)
+        let hearing = self.hearing.as_deref();
+        self.solver.instantiate_at(
+            context,
+            universes,
+            occurrence,
+            |restated| hearing.map(|hearing| hearing.bounds(&restated.lower, &restated.upper)),
+            constraint_judged,
+        )
     }
 
     /// A fresh level standing for `beside` at an occurrence of its own ([`UniverseSolver::fresh_beside`]).
