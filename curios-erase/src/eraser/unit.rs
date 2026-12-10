@@ -271,9 +271,9 @@ pub fn erase_items(
     });
     match (&over, &readers) {
         (Some(over), Some(readers)) => {
-            revise_foreign(&mut asked, &unit, scope, over, &made, &others, readers);
+            revise_abroad(&mut asked, &unit, scope, over, &made, &others, readers);
         }
-        _ => note_foreign(&mut asked, &unit, scope),
+        _ => note_abroad(&mut asked, &unit, scope),
     }
     let unit = unit.asking(asked);
 
@@ -284,10 +284,10 @@ pub fn erase_items(
 }
 
 /// Record what erasing `unit`'s items read of declarations the unit does not hold, each part by the digest it has in `scope`: what a later erasure over this unit asks a read of another unit again by. What will not digest is recorded nowhere, and a read with no record does not stand.
-fn note_foreign(asked: &mut AskedItems, unit: &ErasedUnit, scope: Erasures<'_>) {
+fn note_abroad(asked: &mut AskedItems, unit: &ErasedUnit, scope: Erasures<'_>) {
     let parts = asked
         .records()
-        .flat_map(|(_, record)| foreign_parts(record, unit, scope))
+        .flat_map(|(_, record)| abroad_parts(record, unit, scope))
         .collect::<BTreeSet<_>>();
     for part in parts {
         if let Ok(digest) = scope.part_digest(part) {
@@ -296,8 +296,8 @@ fn note_foreign(asked: &mut AskedItems, unit: &ErasedUnit, scope: Erasures<'_>) 
     }
 }
 
-/// [`note_foreign`] for an erasure over a baseline: the baseline's table, revised where an item was erased again or dropped. Each part an item erased again reads now is recorded, digested again where nothing was recorded of it or the unit declaring it moved, and taken out where it will not digest; each part an item erased again or dropped read before is taken out where no item reads it now; and each part of a name the unit declares now and the baseline did not is taken out. A part a kept form's erasure read of a unit that moved digests to what it did, or the form would have been erased again, so its record stands; and an erasure that erased and dropped nothing, in a scope that did not move, holds the baseline's table.
-fn revise_foreign(
+/// [`note_abroad`] for an erasure over a baseline: the baseline's table, revised where an item was erased again or dropped. Each part an item erased again reads now is recorded, digested again where nothing was recorded of it or the unit declaring it moved, and taken out where it will not digest; each part an item erased again or dropped read before is taken out where no item reads it now; and each part of a name the unit declares now and the baseline did not is taken out. A part a kept form's erasure read of a unit that moved digests to what it did, or the form would have been erased again, so its record stands; and an erasure that erased and dropped nothing, in a scope that did not move, holds the baseline's table.
+fn revise_abroad(
     asked: &mut AskedItems,
     unit: &ErasedUnit,
     scope: Erasures<'_>,
@@ -307,51 +307,43 @@ fn revise_foreign(
     readers: &AskedBy,
 ) {
     let (earlier, baseline) = (over.earlier(), over.baseline());
-    asked.read_abroad_of(earlier.asked_items());
     if scope.settled() && made.is_empty() && over.lost().is_empty() {
+        asked.read_abroad_of(earlier.asked_items());
         return;
     }
 
     let read = made
         .iter()
         .filter_map(|name| asked.held(name))
-        .flat_map(|record| foreign_parts(record, unit, scope))
+        .flat_map(|record| abroad_parts(record, unit, scope))
         .collect::<BTreeSet<_>>();
     let dropped = made
         .iter()
         .chain(others)
         .chain(over.lost())
         .filter_map(|name| earlier.asked(name))
-        .flat_map(|record| foreign_parts(record, unit, scope))
+        .flat_map(|record| abroad_parts(record, unit, scope))
         .collect::<BTreeSet<_>>();
-    for (name, part) in read {
-        if asked.abroad(&name, part).is_some() && scope.unmoved(&name) {
-            continue;
-        }
-        match scope.part_digest((name, part)) {
-            Ok(digest) => asked.record_abroad((name, part), digest),
-            Err(_) => asked.forget_abroad((name, part)),
-        }
-    }
-    for (name, part) in dropped {
-        if !readers.asks(&name, part) {
-            asked.forget_abroad((name, part));
-        }
-    }
     // A name the unit declares now and the baseline did not is read of the unit, no other.
-    for name in baseline
+    let declared = baseline
         .made
         .iter()
         .filter(|name| baseline.places.place(name).is_none())
-    {
-        for part in Part::ALL {
-            asked.forget_abroad((*name, part));
-        }
-    }
+        .flat_map(|name| Part::ALL.into_iter().map(move |part| (*name, part)));
+    asked.revise_abroad_of(earlier.asked_items(), |abroad| {
+        abroad.revised(
+            read,
+            dropped,
+            declared,
+            |(name, _)| !scope.unmoved(name),
+            |part| scope.part_digest(*part),
+            |(name, part)| readers.asks(name, *part),
+        )
+    });
 }
 
 /// The parts `asked` reads of declarations `unit` does not hold, as the table of them records each: none of a declaration of a fixed unit.
-fn foreign_parts<'t>(
+fn abroad_parts<'t>(
     asked: &'t Asked,
     unit: &'t ErasedUnit,
     scope: Erasures<'t>,

@@ -1881,7 +1881,7 @@ fn elaborate_definitions_suffix<'s>(
         demand.all(context, &vocabulary);
     }
     if let Some(established) = established {
-        demand.note_foreign(established);
+        demand.note_abroad(established);
     }
     let made = demand.made_names();
     let publisher = demand.publisher();

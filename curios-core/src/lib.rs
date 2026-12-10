@@ -40,14 +40,13 @@ pub use declarations::Declarations;
 
 mod definitions;
 pub use definitions::{
-    Abroad, ArchivedAbroad, ArchivedCertification, ArchivedCertified, ArchivedDeclared,
-    ArchivedDefinition, ArchivedDefinitionKind, ArchivedDefinitions, ArchivedItem, ArchivedNominal,
-    ArchivedNominals, ArchivedParameterField, ArchivedRead, ArchivedReads, ArchivedRecDefinition,
-    ArchivedRecItem, ArchivedTotality, Certification, Certified, Concluded, Declared, Definition,
-    DefinitionKind, Definitions, Entrypoint, HeldReads, Item, Made, MadeKind, Nominal, Nominals,
-    ParameterField, Positional, Program, Read, ReadBy, ReadRecord, Reads, RecDefinition, RecItem,
-    Revision, Totality, former_spelling, free_locals_of, open_positions_of,
-    validate_stored_identities,
+    ArchivedCertification, ArchivedCertified, ArchivedDeclared, ArchivedDefinition,
+    ArchivedDefinitionKind, ArchivedDefinitions, ArchivedItem, ArchivedNominal, ArchivedNominals,
+    ArchivedParameterField, ArchivedRead, ArchivedReads, ArchivedRecDefinition, ArchivedRecItem,
+    ArchivedTotality, Certification, Certified, Concluded, Declared, Definition, DefinitionKind,
+    Definitions, Entrypoint, HeldReads, Item, Made, MadeKind, Nominal, Nominals, ParameterField,
+    Positional, Program, Read, ReadBy, ReadRecord, Reads, RecDefinition, RecItem, Revision,
+    Totality, former_spelling, free_locals_of, open_positions_of, validate_stored_identities,
 };
 
 mod places;
@@ -158,7 +157,7 @@ pub use witness::{
 };
 
 mod trace;
-pub use trace::{ArchivedTrace, ReadersOf, Task, TaskRecord, Trace};
+pub use trace::{Abroad, ArchivedAbroad, ArchivedTrace, ReadersOf, Task, TaskRecord, Trace};
 
 mod term;
 use term::*;

@@ -20,13 +20,13 @@ use {
         withhold,
     },
     crate::{
-        Answered, Classified, Compared, Concluded, Context, Error, Established, Foreign, GoalSite,
+        Answered, Classified, Compared, Concluded, Context, Error, Established, GoalSite,
         HeldTrace, Made, Parts, Question, Read, Readers, Same, TraceRecord, Traced, Traces, Walked,
         bytes_of, concepts_alike, declaration_input, entries_alike, found, inducts_alike,
         item_part_digest, items_of, lowered_digest, part_digest, structs_alike,
     },
     curios_common::{Candidates, Facet, recurse},
-    curios_core::{Declarations, Definitions, Global, Item, Nominal, Places, Trace},
+    curios_core::{Abroad, Declarations, Definitions, Global, Item, Nominal, Places, Trace},
     curios_surface::{Lowered, Minted},
     curios_tracing::{profile, sample},
     std::{
@@ -220,7 +220,7 @@ pub struct Demand<'a> {
 /// Whether the part `question` asks, of a declaration the unit does not hold, digests now to what the baseline recorded of it. A part the baseline recorded nothing of does not stand, and neither does one that will not digest.
 fn read_again(over: Over<'_>, question: &Question) -> bool {
     match (
-        over.traces.foreign().digest(question),
+        over.traces.abroad().digest(question),
         over.established.part_digest(question),
     ) {
         (Some(then), Ok(now)) => *then == now,
@@ -299,16 +299,16 @@ impl<'a> Demand<'a> {
             .collect()
     }
 
-    /// Record what the unit's declarations read of the declarations it does not hold, each part by the digest it has in `scope`: what a later compile over this unit asks a read of another unit again by ([`Foreign`]).
+    /// Record what the unit's declarations read of the declarations it does not hold, each part by the digest it has in `scope`: what a later compile over this unit asks a read of another unit again by ([`Abroad`]).
     ///
     /// Taken where the walk ends, off the traces that stood. A part that will not digest is recorded nowhere, and a read with no record does not stand.
     ///
     /// **Kept by its changes over a baseline.** The baseline's table records what the baseline's traces read, which the walk's traces began as and changed only at the declarations it made or dropped: a part one of those read and no declaration reads now is taken out, and so is every part of a name the unit now declares; a part a declaration made reads is recorded, digested again where the unit declaring it moved. A part a kept declaration read of a unit that moved digests to what it did, or the declaration would have been made, so its record stands; and a walk that made and dropped nothing, in a scope that did not move, holds the baseline's table. Compiled whole, every trace is read.
-    pub fn note_foreign(&mut self, scope: &Established<'_>) {
+    pub fn note_abroad(&mut self, scope: &Established<'_>) {
         let Some(over) = self.over else {
-            let mut read = Foreign::default();
+            let mut read = Abroad::default();
             for trace in self.traces.each() {
-                for part in self.foreign_parts(trace, scope) {
+                for part in self.abroad_parts(trace, scope) {
                     if read.digest(&part).is_none()
                         && let Ok(digest) = scope.part_digest(&part)
                     {
@@ -334,23 +334,23 @@ impl<'a> Demand<'a> {
             let names = self.names(declaration);
             for name in &names {
                 if let Some(earlier) = over.traces.of(name) {
-                    dropped.extend(self.foreign_parts(earlier, scope));
+                    dropped.extend(self.abroad_parts(earlier, scope));
                 }
             }
             if let Some(trace) = self.traces.of(&names[0]) {
-                read.extend(self.foreign_parts(trace, scope));
+                read.extend(self.abroad_parts(trace, scope));
             }
         }
         for name in over.dropped {
             if let Some(earlier) = over.traces.of(name) {
-                dropped.extend(self.foreign_parts(earlier, scope));
+                dropped.extend(self.abroad_parts(earlier, scope));
             }
         }
         let readers = self
             .readers
             .as_ref()
             .expect("a walk over a baseline keeps who asked what");
-        let revised = over.traces.foreign().revised(
+        let revised = over.traces.abroad().revised(
             read,
             dropped,
             self.gained
@@ -364,7 +364,7 @@ impl<'a> Demand<'a> {
     }
 
     /// The parts `trace` reads of declarations the unit does not hold, as the table of them records each: every part asked, and the signature of each witness found, which its own question does not ask; none of a declaration of a fixed unit.
-    fn foreign_parts<'t>(
+    fn abroad_parts<'t>(
         &'t self,
         trace: &'t Trace<Question, Answered>,
         scope: &'t Established<'_>,
@@ -1313,7 +1313,7 @@ impl<'a> Demand<'a> {
                 self.now.borrow_mut().insert(*question, Some(None));
                 return Some(None);
             }
-            None => match over.traces.foreign().digest(question) {
+            None => match over.traces.abroad().digest(question) {
                 Some(then) if over.established.unmoved(subject) => Ok(then.clone()),
                 _ => over.established.part_digest(question),
             },

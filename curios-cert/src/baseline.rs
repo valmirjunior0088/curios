@@ -403,11 +403,9 @@ impl Completing<'_> {
         let recorded = self
             .unit
             .certification
-            .abroad(read)
-            .and_then(|read| match body {
-                true => read.body.as_deref(),
-                false => read.signature.as_deref(),
-            });
+            .abroad()
+            .digest(&(*read, body))
+            .and_then(Option::as_deref);
 
         Some(recorded.map(bytes_of))
     }

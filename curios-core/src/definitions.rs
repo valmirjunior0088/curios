@@ -8,12 +8,12 @@
 
 use {
     super::{
-        Applications, Atom, Bound, Build, ConceptDecl, Cursor, Enter, Entry, Free, Func, FuncType,
-        Global, GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks, Members,
-        Mentions, Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable, ReadersOf,
-        RecGroup, RecMember, Shaped, Sharing, Storable, StructDecl, StructType, Subterm, Symbols,
-        Task, TaskRecord, Telescope, Term, Traverse, UniverseContext, UniverseError, UniverseParam,
-        Universes, Variance, Visitor, WitnessId, foreign_produced, wire_term,
+        Abroad, Applications, Atom, Bound, Build, ConceptDecl, Cursor, Enter, Entry, Free, Func,
+        FuncType, Global, GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks,
+        Members, Mentions, Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable,
+        ReadersOf, RecGroup, RecMember, Shaped, Sharing, Storable, StructDecl, StructType, Subterm,
+        Symbols, Task, TaskRecord, Telescope, Term, Traverse, UniverseContext, UniverseError,
+        UniverseParam, Universes, Variance, Visitor, WitnessId, foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
     curios_common::{
@@ -200,9 +200,8 @@ pub struct Read {
     /// What judging each definition read of other items: stored apart, a blob for each ([`ReadTable`]), and handed back where the record is restored ([`Records`]), what is archived with it being the rest.
     #[archived_skip]
     by: Sorted<Global, HeldReads>,
-    /// What the walk read of each declaration its unit does not hold, another unit's. See [`Abroad`].
-    #[archived_with(InKeyOrder)]
-    abroad: Sorted<Global, Abroad>,
+    /// What the walk read of each declaration its unit does not hold, another unit's: by the name, and whether it is the body that was read. See [`Abroad`].
+    abroad: Abroad<(Global, bool)>,
 }
 
 impl Read {
@@ -241,14 +240,6 @@ impl Records for Read {
 
         Ok(read)
     }
-}
-
-/// What a walk read of one declaration of another unit: the digest of what a signature read reads of it, and of what a body read does, each where some judgment read it. The certifier makes both, from the terms in its scope and its own verdict on them, and compares them where a walk over a baseline meets a unit that is not the one the baseline's walk read.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[curios_archive::archived]
-pub struct Abroad {
-    pub signature: Option<String>,
-    pub body: Option<String>,
 }
 
 /// Two records are one where they conclude the same of every definition and every entry and judging each read the same: a record's reads are part of what it says, wherever they are held.
@@ -307,7 +298,7 @@ impl Certification {
         definitions: impl IntoIterator<Item = (Global, Certified)>,
         polarities: impl IntoIterator<Item = (Global, Vec<Polarity>)>,
         variances: impl IntoIterator<Item = (Global, Vec<Variance>)>,
-        abroad: impl IntoIterator<Item = (Global, Abroad)>,
+        abroad: Abroad<(Global, bool)>,
     ) -> Self {
         let mut revision = Certification::default().revised();
         for (name, certified) in definitions {
@@ -319,9 +310,7 @@ impl Certification {
         for (name, vector) in variances {
             revision.variances.insert(name, vector);
         }
-        for (name, read) in abroad {
-            revision.abroad.insert(name, read);
-        }
+        revision.abroad = abroad;
 
         revision.filed()
     }
@@ -412,19 +401,14 @@ impl Certification {
         self.read().by.get(name).map(|held| &***held)
     }
 
-    /// What the walk read of `name`, a declaration of another unit, where it read it and recorded so.
-    pub fn abroad(&self, name: &Global) -> Option<&Abroad> {
-        self.read().abroad.get(name)
+    /// What the walk read of the declarations of other units, each part by the digest it had.
+    pub fn abroad(&self) -> &Abroad<(Global, bool)> {
+        &self.read().abroad
     }
 
     /// What judging each definition read, as the record holds it, in the order of the definitions' names: what a filing completes.
     pub fn records(&self) -> impl Iterator<Item = (&Global, &HeldReads)> {
         self.read().definitions()
-    }
-
-    /// The declarations of other units the walk recorded a read of.
-    pub fn read_abroad(&self) -> impl Iterator<Item = &Global> {
-        self.read().abroad.iter().map(|(name, _)| name)
     }
 
     /// Every classification this record holds.
@@ -444,7 +428,7 @@ pub struct Revision {
     polarities: Sorted<Global, Vec<Polarity>>,
     variances: Sorted<Global, Vec<Variance>>,
     by: Sorted<Global, HeldReads>,
-    abroad: Sorted<Global, Abroad>,
+    abroad: Abroad<(Global, bool)>,
 }
 
 impl Revision {
@@ -515,19 +499,14 @@ impl Revision {
         }
     }
 
-    /// What the record holds of what was read of `name`, a declaration of another unit.
-    pub fn abroad(&self, name: &Global) -> Option<&Abroad> {
-        self.abroad.get(name)
+    /// What the record holds of what was read of the declarations of other units.
+    pub fn abroad(&self) -> &Abroad<(Global, bool)> {
+        &self.abroad
     }
 
-    /// Record `read` as what was read of `name`, a declaration of another unit, or take out what was recorded of it where nothing reads it now.
-    pub fn read_abroad(&mut self, name: Global, read: Option<Abroad>) {
-        match read {
-            Some(read) => self.abroad.insert(name, read),
-            None => {
-                self.abroad.remove(&name);
-            }
-        }
+    /// Hold `abroad` as what was read of the declarations of other units, in place of what the record held.
+    pub fn read_abroad(&mut self, abroad: Abroad<(Global, bool)>) {
+        self.abroad = abroad;
     }
 
     /// The revised record, with who read what of it unmade until something asks.

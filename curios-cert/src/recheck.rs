@@ -1583,20 +1583,18 @@ pub fn verdicts_visiting<'s>(
         // A walk over no baseline visits every item and takes no cabinet's record, so it judged every name its module declares.
         None => {
             // What the walk read of each declaration of another unit, by the digest of the part read.
-            let mut read_abroad = BTreeMap::<Global, Abroad>::new();
+            let mut read_abroad = Abroad::default();
             for Certified { reads: read, .. } in certified.values() {
                 for (names, body) in [(&read.signatures, false), (&read.bodies, true)] {
                     for name in names {
                         if !globals.in_scope(name) || !globals.recorded(name) {
                             continue;
                         }
-                        let entry = read_abroad.entry(*name).or_default();
-                        let part = match body {
-                            true => &mut entry.body,
-                            false => &mut entry.signature,
-                        };
-                        if part.is_none() {
-                            *part = read_digest(globals, name, body).ok().flatten();
+                        let part = (*name, body);
+                        if read_abroad.digest(&part).is_none()
+                            && let Ok(digest) = read_digest(globals, name, body)
+                        {
+                            read_abroad.record(part, digest);
                         }
                     }
                 }
@@ -1674,48 +1672,38 @@ fn revised(
         read_by.replace(*name, baseline.certification.reads(name), None);
     }
 
+    // What the walk read of other units' declarations: the baseline's table, revised where a declaration was judged or is no longer held. No part is the unit's own to take out, a name the unit declares being no other unit's.
     let recorded = |name: &Global| globals.in_scope(name) && globals.recorded(name);
-    for (_, read) in judged.reads() {
-        for (names, body) in [(&read.signatures, false), (&read.bodies, true)] {
-            for read in names.iter().filter(|read| recorded(read)) {
-                let mut entry = revision.abroad(read).cloned().unwrap_or_default();
-                let part = match body {
-                    true => &mut entry.body,
-                    false => &mut entry.signature,
-                };
-                if part.is_none() || !globals.unmoved(read) {
-                    *part = read_digest(globals, read, body).ok().flatten();
-                }
-                revision.read_abroad(*read, Some(entry));
-            }
-        }
-    }
-    for name in judged.reads().map(|(name, _)| name).chain(&changed.lost) {
-        let Some(earlier) = baseline.certification.reads(name) else {
-            continue;
-        };
-        for (names, body) in [(&earlier.signatures, false), (&earlier.bodies, true)] {
-            for read in names.iter().filter(|read| recorded(read)) {
-                let readers = match body {
-                    true => read_by.body(read),
-                    false => read_by.signature(read),
-                };
-                let Some(mut entry) = revision
-                    .abroad(read)
-                    .cloned()
-                    .filter(|_| readers.is_empty())
-                else {
-                    continue;
-                };
-                match body {
-                    true => entry.body = None,
-                    false => entry.signature = None,
-                }
-                let still = !read_by.signature(read).is_empty() || !read_by.body(read).is_empty();
-                revision.read_abroad(*read, still.then_some(entry));
-            }
-        }
-    }
+    let parts = |reads: &Reads| {
+        [(&reads.signatures, false), (&reads.bodies, true)]
+            .into_iter()
+            .flat_map(|(names, body)| names.iter().map(move |name| (*name, body)))
+            .filter(|(name, _)| recorded(name))
+            .collect::<Vec<_>>()
+    };
+    let read = judged
+        .reads()
+        .flat_map(|(_, reads)| parts(reads))
+        .collect::<BTreeSet<_>>();
+    let dropped = judged
+        .reads()
+        .map(|(name, _)| name)
+        .chain(&changed.lost)
+        .filter_map(|name| baseline.certification.reads(name))
+        .flat_map(parts)
+        .collect::<BTreeSet<_>>();
+    let abroad = revision.abroad().revised(
+        read,
+        dropped,
+        [],
+        |(name, _)| !globals.unmoved(name),
+        |(name, body)| read_digest(globals, name, *body),
+        |(name, body)| match body {
+            true => !read_by.body(name).is_empty(),
+            false => !read_by.signature(name).is_empty(),
+        },
+    );
+    revision.read_abroad(abroad);
 
     revision.filed().reading(read_by)
 }
@@ -1914,11 +1902,9 @@ fn read_stands(
     let stands = {
         let then = baseline
             .certification
-            .abroad(name)
-            .and_then(|read| match body {
-                true => read.body.as_ref(),
-                false => read.signature.as_ref(),
-            });
+            .abroad()
+            .digest(&(*name, body))
+            .and_then(Option::as_ref);
 
         matches!(
             (then, read_digest(globals, name, body)),

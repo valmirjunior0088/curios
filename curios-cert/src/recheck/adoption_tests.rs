@@ -6,8 +6,8 @@ use {
     curios_analysis::test_support::*,
     curios_common::fill,
     curios_core::{
-        Applications, Certification, Certified, Definitions, Func, Item, Places, Reads, Subterm,
-        Totality,
+        Abroad, Applications, Certification, Certified, Definitions, Func, Item, Places, Reads,
+        Subterm, Totality,
     },
 };
 
@@ -412,7 +412,7 @@ fn a_forged_total_verdict_mounted_in_scope_admits_a_looping_proof() {
                 }),
             [(global("Absurd"), Vec::new())],
             [(global("Absurd"), Vec::new())],
-            [],
+            Abroad::default(),
         )
     };
 

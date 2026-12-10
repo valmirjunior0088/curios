@@ -194,7 +194,7 @@ impl<'a> Candidating<'a> {
             .ok()
             .map(|digest| digest.and_then(|digest| bytes_of(&digest))),
             // What a unit records of a read of another is every read but a fixed unit's.
-            None => match self.traces.foreign().digest(question) {
+            None => match self.traces.abroad().digest(question) {
                 Some(digest) => Some(digest.as_deref().and_then(bytes_of)),
                 None => return Some(None),
             },

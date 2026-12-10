@@ -18,8 +18,8 @@ use {
     curios_analysis::Undescended,
     curios_common::{Blob, Digest, Facet, InKeyOrder, Persistent, Records, Sorted},
     curios_core::{
-        Applications, Extent, Free, Global, Obtains, Order, ParameterField, ReadersOf, Sharing,
-        Subterm, Task, TaskRecord, Term, Totality, Trace, Traverse, Var, Variance, Visit,
+        Abroad, Applications, Extent, Free, Global, Obtains, Order, ParameterField, ReadersOf,
+        Sharing, Subterm, Task, TaskRecord, Term, Totality, Trace, Traverse, Var, Variance, Visit,
         WitnessKey, WrittenBinder,
     },
     curios_surface::Lint,
@@ -181,8 +181,8 @@ pub struct Traces {
     /// **Stored apart, a blob for each**, and handed back where the traces are restored ([`Records`]): what is archived with the unit is the rest.
     #[archived_skip]
     declarations: Sorted<Global, HeldTrace>,
-    /// What the declarations read of declarations the unit does not hold. See [`Foreign`].
-    foreign: Rc<Foreign>,
+    /// What the declarations read of declarations the unit does not hold, another unit's or no one's: each part by the question that asked it, with the digest it had (`part_digest`). See [`Abroad`].
+    abroad: Rc<Abroad<Question>>,
     /// The declarations settled before the unit's lemmas were offered to a proof the elaborator writes: the prover's vocabulary and everything it reads, by the names they are written as.
     ///
     /// **What a recompile keeps the offer by.** Where an edit reaches none of them, the vocabulary reads what it read, so each declaration stands on the side of the offer it was elaborated on, and the walk over the unit asks none of them again to learn it.
@@ -269,72 +269,6 @@ impl Classifications {
     }
 }
 
-/// What a unit's declarations read of declarations the unit does not hold, another unit's or no one's: each part asked of one, with the digest it had (`part_digest`), none where the name declared no such part.
-///
-/// **What a read of another unit stands on.** A trace's question holds no answer for a part, the declaration being the one to hold it; of a declaration in the unit that is the baseline's own, and of one in another unit it is this digest. A unit compiled over a baseline asks nothing of a unit that is the one the baseline was compiled after, and of any other asks each part again by what it digests to now.
-///
-/// **One table for a unit**, every declaration of one compile having read one scope: a part is digested once however many declarations asked it, and the table is read back in the order of its questions, so one made by reading every trace and one kept by the changes of a recompile's are one table.
-#[derive(Debug, Clone, Default)]
-#[curios_archive::archived]
-pub struct Foreign {
-    #[archived_with(InKeyOrder)]
-    read: Sorted<Question, Option<String>>,
-}
-
-impl Foreign {
-    /// The digest recorded of the part `question` asks: `None` where nothing asked it, `Some(None)` where the name declared no such part.
-    pub fn digest(&self, question: &Question) -> Option<&Option<String>> {
-        self.read.get(question)
-    }
-
-    /// Record `digest` as what the part `question` asks had, in place of what was recorded of it.
-    pub fn record(&mut self, question: Question, digest: Option<String>) {
-        self.read.insert(question, digest);
-    }
-
-    /// Take out what was recorded of the part `question` asks: no declaration reads it now.
-    pub fn forget(&mut self, question: &Question) {
-        self.read.remove(question);
-    }
-
-    /// This table as a walk revises it that made again or dropped some of the declarations it was read off, the table of every other standing: each part of `read` — one a declaration made again reads now — recorded, digested again where nothing was recorded of it or `moved` says the unit declaring it moved, and taken out where it will not digest; each part of `dropped` — one a declaration made again or dropped read before — taken out where `read_now` says no declaration reads it now; and each part of `declared` — one of a name the unit declares now — taken out.
-    pub fn revised(
-        &self,
-        read: impl IntoIterator<Item = Question>,
-        dropped: impl IntoIterator<Item = Question>,
-        declared: impl IntoIterator<Item = Question>,
-        moved: impl Fn(&Question) -> bool,
-        digest: impl Fn(&Question) -> Result<Option<String>, String>,
-        read_now: impl Fn(&Question) -> bool,
-    ) -> Foreign {
-        let mut revised = self.clone();
-        for part in read {
-            if revised.digest(&part).is_some() && !moved(&part) {
-                continue;
-            }
-            match digest(&part) {
-                Ok(digest) => revised.record(part, digest),
-                Err(_) => revised.forget(&part),
-            }
-        }
-        for part in dropped {
-            if !read_now(&part) {
-                revised.forget(&part);
-            }
-        }
-        for part in declared {
-            revised.forget(&part);
-        }
-
-        revised
-    }
-
-    /// The name each part recorded here was asked of.
-    pub fn subjects(&self) -> impl Iterator<Item = &Global> {
-        self.read.iter().filter_map(|(asked, _)| asked.subject())
-    }
-}
-
 impl Traces {
     /// File `record` as the declaration written as `name`'s, in place of the one filed under it: another unit's record of it, held where that unit holds it, or one a cabinet held.
     pub fn share(&mut self, name: Global, record: HeldTrace) {
@@ -379,13 +313,13 @@ impl Traces {
     }
 
     /// What the declarations read of declarations the unit does not hold.
-    pub fn foreign(&self) -> &Rc<Foreign> {
-        &self.foreign
+    pub fn abroad(&self) -> &Rc<Abroad<Question>> {
+        &self.abroad
     }
 
-    /// Hold `foreign` as what the declarations read of declarations the unit does not hold.
-    pub fn read(&mut self, foreign: Rc<Foreign>) {
-        self.foreign = foreign;
+    /// Hold `abroad` as what the declarations read of declarations the unit does not hold.
+    pub fn read(&mut self, abroad: Rc<Abroad<Question>>) {
+        self.abroad = abroad;
     }
 
     /// The declarations settled before the unit's lemmas were offered. See the field.

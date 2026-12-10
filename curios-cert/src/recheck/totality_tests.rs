@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_analysis::{Erased, test_support::*},
     curios_common::{Qualifier, fill},
-    curios_core::{Certification, Certified, Definitions, Global, Totality},
+    curios_core::{Abroad, Certification, Certified, Definitions, Global, Totality},
 };
 
 /// `Vouched`, a proposition of one case holding a unit, which is not defined.
@@ -175,7 +175,7 @@ fn covering_the_library(extra: bool) -> Certification {
         ));
     }
 
-    Certification::of(entries, [], [], [])
+    Certification::of(entries, [], [], Abroad::default())
 }
 
 /// [`carried_proof_definitions`] with `again : Vouched = held` beside the proof: a reader of `held` at a proof position, which a walk taking `held` for partial refuses.

@@ -9,8 +9,8 @@ use {
     curios_analysis::test_support::SYNTAX,
     curios_common::{Candidates, Qualifier, SyntaxRegistry, fill},
     curios_core::{
-        Certification, Certified, Definitions, Entrypoint, Global, Item, Places, Program, Reads,
-        Term,
+        Abroad, Certification, Certified, Definitions, Entrypoint, Global, Item, Places, Program,
+        Reads, Term,
     },
     std::collections::BTreeSet,
 };
@@ -347,7 +347,7 @@ pub fn doctored(
         }),
         [],
         [],
-        [],
+        Abroad::default(),
     )
 }
 

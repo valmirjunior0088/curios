@@ -14,7 +14,7 @@ pub use by::{AskedBy, Parts};
 
 use {
     crate::{ErasedUnit, constructor},
-    curios_common::{Blob, Digest, Facet, InKeyOrder, Records, Sorted, digest},
+    curios_common::{Blob, Digest, Facet, Records, Sorted, digest},
     std::{
         collections::{BTreeSet, HashMap},
         rc::Rc,
@@ -122,8 +122,7 @@ pub struct AskedItems {
     /// What the items read of declarations the unit does not hold, another unit's or no one's: each part with the digest it had, `None` where the name held no such part.
     ///
     /// **What a read of another unit stands on.** A record holds no answer for a part, the declaration being the one to hold it; of a declaration of the unit that is the baseline's own, and of one of another unit it is this digest. A unit erased over a baseline asks nothing of a unit that is the one the baseline was erased after, and of any other asks each part again by what it digests to now. One table for a unit, every item of one erasure having read one scope: a part is digested once however many items read it.
-    #[archived_with(InKeyOrder)]
-    abroad: Sorted<(curios_core::Global, Part), Option<String>>,
+    abroad: curios_core::Abroad<(curios_core::Global, Part)>,
 }
 
 impl AskedItems {
@@ -149,7 +148,7 @@ impl AskedItems {
 
     /// The digest recorded of `part` of `name`, a declaration the unit does not hold: `None` where nothing read it, `Some(None)` where the name held no such part.
     pub(super) fn abroad(&self, name: &curios_core::Global, part: Part) -> Option<&Option<String>> {
-        self.abroad.get(&(*name, part))
+        self.abroad.digest(&(*name, part))
     }
 
     /// Record `digest` as what `part` of `name` had, in place of what was recorded of it.
@@ -158,7 +157,7 @@ impl AskedItems {
         (name, part): (curios_core::Global, Part),
         digest: Option<String>,
     ) {
-        self.abroad.insert((name, part), digest);
+        self.abroad.record((name, part), digest);
     }
 
     /// Hold what `other` recorded of declarations its unit did not hold, in place of what this recorded: where a revision of the baseline's table starts.
@@ -166,9 +165,15 @@ impl AskedItems {
         self.abroad = other.abroad.clone();
     }
 
-    /// Take out what was recorded of `part` of `name`: no item reads it now.
-    pub(super) fn forget_abroad(&mut self, (name, part): (curios_core::Global, Part)) {
-        self.abroad.remove(&(name, part));
+    /// Hold what `other` recorded of declarations its unit did not hold as `revised` makes it, in place of what this recorded: what an erasure over `other`'s unit that erased some of its items again holds.
+    pub(super) fn revise_abroad_of(
+        &mut self,
+        other: &AskedItems,
+        revised: impl FnOnce(
+            &curios_core::Abroad<(curios_core::Global, Part)>,
+        ) -> curios_core::Abroad<(curios_core::Global, Part)>,
+    ) {
+        self.abroad = revised(&other.abroad);
     }
 }
 

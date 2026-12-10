@@ -5,11 +5,13 @@
 //! **A record is completed where it is filed.** A unit holds what a task read as a [`TaskRecord`], shared with every version of the unit that keeps it. A cabinet's filing completes it with what the task was made from and what it made, and a completed record is named as a candidate by the facet it is, that input and its own bytes (`curios_common::candidate_name`), which is how a later compile of the same input finds it. What a task read, what completes it and how it is stored are its stage's to say ([`Task`]); what a record is, is said once.
 
 //!
+//! **What a read of another unit stands on is one table.** A record holds no answer for a part of a declaration, the declaration being the one to hold it, and of a declaration its unit does not hold what the read stands on is the digest the part had: an [`Abroad`], keyed by the question each stage asks a part with.
+//!
 //! **Records are read backwards by one map.** What an edit reaches is found from the edit, by who read what moved, and never by asking every task whether it was reached. A stage's index of that is its own, since what it reads and who reads it are, and each of its maps is a [`ReadersOf`].
 
 use {
     crate::Global,
-    curios_common::{Digest, Facet, Persistent, candidate_name},
+    curios_common::{Digest, Facet, InKeyOrder, Persistent, Sorted, candidate_name},
     std::{cell::OnceCell, collections::BTreeMap, hash::Hash, ops::Deref},
 };
 
@@ -230,5 +232,74 @@ impl<K: Hash + Eq + Clone, E: Clone> ReadersOf<K, E> {
             held.push(entry);
             self.by.insert(key, held);
         }
+    }
+}
+
+/// What a walk read of declarations its unit does not hold, another unit's or no one's: each part asked of one, by the question its stage asks it with, beside the digest the part had, none where the name declared no such part.
+///
+/// **What a read of another unit stands on.** A record holds no answer for a part, the declaration being the one to hold it: of a declaration of the unit that is the baseline's own, and of one of another unit it is this digest. A walk over a baseline asks nothing of a unit that is the one the baseline was made after, and of any other asks each part again by what it digests to now.
+///
+/// **One table for a unit**, every task of one walk having read one scope: a part is digested once however many tasks asked it, and the table is read back in the order of its questions, so one made by reading every record and one kept by the changes of a walk over a baseline are one table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[curios_archive::archived]
+pub struct Abroad<Q> {
+    #[archived_with(InKeyOrder)]
+    read: Sorted<Q, Option<String>>,
+}
+
+impl<Q> Default for Abroad<Q> {
+    fn default() -> Self {
+        Self {
+            read: Sorted::default(),
+        }
+    }
+}
+
+impl<Q: Ord + Hash + Clone> Abroad<Q> {
+    /// The digest recorded of the part `question` asks: `None` where nothing asked it, `Some(None)` where the name declared no such part.
+    pub fn digest(&self, question: &Q) -> Option<&Option<String>> {
+        self.read.get(question)
+    }
+
+    /// Record `digest` as what the part `question` asks had, in place of what was recorded of it.
+    pub fn record(&mut self, question: Q, digest: Option<String>) {
+        self.read.insert(question, digest);
+    }
+
+    /// Take out what was recorded of the part `question` asks: no task reads it now.
+    pub fn forget(&mut self, question: &Q) {
+        self.read.remove(question);
+    }
+
+    /// This table as a walk revises it that made again or dropped some of the tasks it was read off, the table of every other standing: each part of `read`, one a task made again reads now, recorded, digested again where nothing was recorded of it or its unit `moved`, and forgotten where it will not digest; each part of `dropped`, one a task made again or dropped read before, forgotten where nothing is `read_now` of it; and each part of `declared`, one the unit holds itself now, forgotten.
+    pub fn revised<E>(
+        &self,
+        read: impl IntoIterator<Item = Q>,
+        dropped: impl IntoIterator<Item = Q>,
+        declared: impl IntoIterator<Item = Q>,
+        moved: impl Fn(&Q) -> bool,
+        digest: impl Fn(&Q) -> Result<Option<String>, E>,
+        read_now: impl Fn(&Q) -> bool,
+    ) -> Self {
+        let mut revised = self.clone();
+        for part in read {
+            if revised.digest(&part).is_some() && !moved(&part) {
+                continue;
+            }
+            match digest(&part) {
+                Ok(digest) => revised.record(part, digest),
+                Err(_) => revised.forget(&part),
+            }
+        }
+        for part in dropped {
+            if !read_now(&part) {
+                revised.forget(&part);
+            }
+        }
+        for part in declared {
+            revised.forget(&part);
+        }
+
+        revised
     }
 }
