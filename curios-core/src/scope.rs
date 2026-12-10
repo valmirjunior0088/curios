@@ -1181,8 +1181,6 @@ enum Mode {
     Capturing { oldest: u64 },
     /// A term-level pre-hook substitutes whole nodes before descending. A substituted node is not descended into.
     Rewriting(Rewrite),
-    /// [`Mode::Rewriting`], visiting only nodes that carry universe data.
-    RewritingUniverses(Rewrite),
     /// A level-level hook, visiting only nodes that carry universe data, and what the walk does with a quality beside it.
     RewritingLevels(LevelRewrite, Qualities),
     /// [`Mode::Masking`] that also stands every level of the node itself down to a sentinel, keeping what it removed: the children and the levels, in traversal order. Every node is visited, a ground `Type 0` included — a comparison that aligns levels by position has to see the one that carries no universe data. This is one node of [`Term::level_differences`]'s walk over a pair.
@@ -1301,17 +1299,6 @@ where
         }
     }
 
-    /// [`rewriting_shared`](Self::rewriting_shared), visiting only nodes that carry universe data. Memoized on node identity, so it is sound for a hook [`rewriting_shared`](Self::rewriting_shared) admits; its one caller latches the first invalid universe context it meets.
-    pub fn rewriting_universes_shared(visit: F, rewrite: Rewrite) -> Self {
-        Self {
-            term_depth: 0,
-            visit,
-            mode: Mode::RewritingUniverses(rewrite),
-            memo: Memo::ByNode(HashMap::new()),
-            spines: HashMap::new(),
-        }
-    }
-
     /// A level hook at every level of every node that carries universe data, and what the walk does with a quality beside it, memoized on node identity and the binder depth: for hooks each a function of what it is handed, or whose effect is idempotent.
     fn rewriting_levels_shared(visit: F, levels: LevelRewrite, qualities: Qualities) -> Self {
         Self {
@@ -1379,9 +1366,7 @@ where
     pub(crate) fn rewrite_term(&mut self, term: &Term) -> Option<Term> {
         let term_depth = self.term_depth;
         match &mut self.mode {
-            Mode::Rewriting(rewrite) | Mode::RewritingUniverses(rewrite) => {
-                rewrite(term_depth, term)
-            }
+            Mode::Rewriting(rewrite) => rewrite(term_depth, term),
             Mode::Masking {
                 placeholder,
                 children,
@@ -1447,10 +1432,7 @@ where
     }
 
     pub(crate) fn universes_only(&self) -> bool {
-        matches!(
-            self.mode,
-            Mode::RewritingUniverses(_) | Mode::RewritingLevels(..)
-        )
+        matches!(self.mode, Mode::RewritingLevels(..))
     }
 
     pub(crate) fn memoizes(&self) -> bool {
@@ -1539,10 +1521,7 @@ where
     }
 
     pub(crate) fn rewrites_terms(&self) -> bool {
-        matches!(
-            self.mode,
-            Mode::Rewriting(_) | Mode::RewritingUniverses(_) | Mode::Masking { .. }
-        )
+        matches!(self.mode, Mode::Rewriting(_) | Mode::Masking { .. })
     }
 
     /// Whether this visit hash-conses: a term it meets comes back as the canonical node of its spelling.
