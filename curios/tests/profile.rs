@@ -454,6 +454,36 @@ fn a_refused_comparison_reads_down_to_the_pair_the_readers_decided_nothing_of() 
     }
 }
 
+// The diagram both checkers put a `Bool` connective to beside a term that is no intrinsic is a judgment of the rule they share, as a pass of the chain is: each checker's tree of the absorbed pair holds the diagram's judgment of it, holding.
+#[test]
+fn a_pair_the_connectives_diagram_decides_holds_its_judgment_in_each_checker() {
+    let root = Temporary::new("profile", "diagram");
+    let stream = root.join("stream.pftrace");
+    let output = judged(&root, &stream, "/stdin/absorbed", ABSORBED);
+    assert!(output.status.success(), "{output:?}");
+
+    let timeline = read(&stream);
+    for checker in ["curios_elab", "curios_cert"] {
+        let diagrams = judgments(&timeline)
+            .filter(|&at| {
+                timeline.slices[outermost(&timeline, at)]
+                    .target
+                    .starts_with(checker)
+                    && ruled(&timeline, at).0 == Hearing::ALGEBRA
+                    && remarks(&timeline, at).contains(&("step", "diagram"))
+            })
+            .map(|at| ruled(&timeline, at))
+            .collect::<Vec<_>>();
+        assert!(
+            diagrams
+                .iter()
+                .any(|(_, question, outcome)| *outcome == Some(HOLDS)
+                    && question.starts_with("#BoolOr(")),
+            "{checker}'s diagram decided nothing in {diagrams:#?}"
+        );
+    }
+}
+
 /// A function type held below another apart two tuples deep in its codomain.
 const POSED: &str = "use /std/{Nat, Bool}\n\npub let wrong(g: (x: Nat) -> {Nat, {Nat, Nat}}) -> (Nat) -> {Nat, {Nat, Bool}} => g;\n";
 

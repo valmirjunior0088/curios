@@ -29,7 +29,10 @@ use {
         int_has_stuck_product, int_normalize, int_same, is_bool_connective, normalize_bool,
         peel_commutative, peel_comparison, peel_lattice_leaf, peel_monomial, peel_spine, same_atom,
     },
-    curios_tracing::{FAILED, HOLDS, MISMATCH, OUTCOME, REDUCED, judged, tracing::field::Empty},
+    curios_tracing::{
+        FAILED, HOLDS, MISMATCH, OUTCOME, REDUCED, judged,
+        tracing::{field::Empty, span::EnteredSpan},
+    },
 };
 
 /// What a checker supplies to [`convert_intrinsics`] beyond its reduction.
@@ -532,6 +535,8 @@ pub enum Agreement {
 /// Whether a `Bool` connective on either side agrees with the other side at every assignment of their atoms — the decision diagram both checkers put a connective to when the other side is no intrinsic at all, absorption's shape: `b || (b && c)` against the bare `b`, which the intrinsic chain never sees. Where each checker asks it is its own: the elaborator before its dispatch, the certifier in its fallback ahead of its unfolding retry.
 ///
 /// The diagram keys an opaque atom on its spelling, as every reader in the chain does, so a pair it does not decide hands its atoms back to be classed, as the chain's step 7 hands its own: `p(a + b) || (p(b + a) && q)` against `p(a + b)` is absorption once the two leaves are one atom.
+///
+/// **A pair the diagram is put is one judgment of the rule both checkers share** ([`Hearing::ALGEBRA`]), written through the reducer's hearing as a pass of the chain is, its step the diagram's: it holds where the diagram decides the pair, and is handed back where it decides nothing, its atoms to be classed or the pair left where it was.
 pub fn connectives_agree(
     reducer: &mut impl Reducer,
     this: &Term,
@@ -540,6 +545,40 @@ pub fn connectives_agree(
     if !(is_bool_connective(this) || is_bool_connective(that)) {
         return Ok(Agreement::Silent);
     }
+    let judged = diagram_judged(reducer, this, that);
+    let agreement = connectives_decided(reducer, this, that);
+    if let Some(judged) = judged {
+        judged.record(
+            OUTCOME,
+            match &agreement {
+                Ok(Agreement::Agree) => HOLDS,
+                Ok(Agreement::Silent | Agreement::Atoms(_)) => REDUCED,
+                Err(_) => FAILED,
+            },
+        );
+    }
+
+    agreement
+}
+
+/// The judgment of the pair the diagram is put, entered where a hearing is in force: the chain's rule, at the diagram's step.
+fn diagram_judged(reducer: &impl Reducer, this: &Term, that: &Term) -> Option<EnteredSpan> {
+    reducer.hearing().map(|hearing| {
+        judged!(
+            Hearing::ALGEBRA,
+            hearing.converts(this, that, None),
+            step = "diagram"
+        )
+        .entered()
+    })
+}
+
+/// What [`connectives_agree`] comes to, of a pair a connective stands on either side of.
+fn connectives_decided(
+    reducer: &mut impl Reducer,
+    this: &Term,
+    that: &Term,
+) -> Result<Agreement, ReduceError> {
     if decide_bool(reducer, this, that)? {
         return Ok(Agreement::Agree);
     }
@@ -549,7 +588,7 @@ pub fn connectives_agree(
     }
     // No two of the pair's atoms could be one to a checker: the pair is read once more as the readers class its nodes.
     Ok(
-        match connectives_agree_classed(reducer, this, that, &mut Classes::default())? {
+        match connectives_classed(reducer, this, that, &mut Classes::default())? {
             true => Agreement::Agree,
             false => Agreement::Silent,
         },
@@ -557,7 +596,32 @@ pub fn connectives_agree(
 }
 
 /// [`connectives_agree`] asked again of a pair as its partition spells it, each opaque atom as its class's representative and each node as the first node its readers hold it one with. `false` says nothing.
+///
+/// **One judgment more**, of the pair asked again, as [`connectives_agree`] writes its own.
 pub fn connectives_agree_classed(
+    reducer: &mut impl Reducer,
+    this: &Term,
+    that: &Term,
+    classes: &mut Classes,
+) -> Result<bool, ReduceError> {
+    let judged = diagram_judged(reducer, this, that);
+    let agree = connectives_classed(reducer, this, that, classes);
+    if let Some(judged) = judged {
+        judged.record(
+            OUTCOME,
+            match &agree {
+                Ok(true) => HOLDS,
+                Ok(false) => REDUCED,
+                Err(_) => FAILED,
+            },
+        );
+    }
+
+    agree
+}
+
+/// What [`connectives_agree_classed`] comes to.
+fn connectives_classed(
     reducer: &mut impl Reducer,
     this: &Term,
     that: &Term,
