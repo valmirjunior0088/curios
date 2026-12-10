@@ -52,10 +52,6 @@ That is 58,458 lines in eleven crates, and thirty-five crates of others beneath 
 
 - **The supply of fresh identities can be copied and started over by anyone who holds it.** `Entropy` derives `Clone` and `PartialEq` and offers `reset` (`curios-common/src/entropy.rs`), each a way to hand one identity out twice. The certifier's own use is sound as read: a local enters its context through two doors, each raising the counter past it (`Spend::reserve`), and the counter starts over a declaration with every open local reserved again.
 
-### What the text says that the code no longer does
-
-- **The certifier's typing names two refused forms the term language no longer holds.** `curios-cert/src/certifier/infer.rs` opens with "Three term forms are elaboration-only — a metavariable, an unresolved infix operator, and a polymorphic numeric literal". `Subterm` has nineteen kinds and the certifier refuses one as `Error::NotCore`, the metavariable; no type of `curios-core`, `curios-cert` or `curios-analysis` spells the other two.
-
 ### What a stored value costs
 
 - **A window of a byte buffer is stored as the whole buffer.** `Binary` archives its buffer by value beside the window's offset and length (`OwnedBuffer`, `curios-num/src/archive.rs`), as that module says, while its equality and its hash read the window alone. Two equal values, one a window and one owning its bytes, are stored as different bytes, and a buffer many windows read is written once for each. How much of the prelude's images that is has not been counted.

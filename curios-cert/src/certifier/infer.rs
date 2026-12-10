@@ -8,7 +8,7 @@
 //!
 //! # What the certifier refuses
 //!
-//! Three term forms are elaboration-only — a metavariable, an unresolved infix operator, and a polymorphic numeric literal — and reaching one means a term arrived here before elaboration finished with it. Refusing them is what makes "the certifier checks finished terms" a checked statement rather than a convention.
+//! One term form is elaboration-only, a metavariable, and reaching one means a term arrived here before elaboration finished with it. Refusing it is what makes "the certifier checks finished terms" a checked statement rather than a convention. Core's term holds nothing lowering writes, so an operator not yet resolved or a numeral not yet typed is no term this crate can be handed.
 //!
 //! Beyond those, the certifier refuses whatever it cannot determine. A type whose sort is unclear, a nominal name with no declaration: each is a refusal, never a default. The reason is in the [`certifier`](super) module documentation — a guessed answer from a second opinion is worse than no second opinion.
 
