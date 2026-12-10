@@ -18,6 +18,7 @@ test-support = [
     "curios-native/test-support",
     "curios-common/test-support",
     "curios-pipeline/test-support",
+    "curios-profile/test-support",
 ]
 
 [dependencies]

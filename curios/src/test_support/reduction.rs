@@ -1,8 +1,13 @@
 //! The programs the reduction suites build a sequence or a literal at the type level in, and what a program costs each checker, which the bench's measurements of reduction read too.
 
 use {
-    curios_common::fill, curios_core::Consumption, curios_module::RootSource,
-    curios_pipeline::Judging, curios_pipeline::test_support::*, curios_surface::Entrypoint,
+    crate::TALLIES,
+    curios_common::fill,
+    curios_core::{BUDGET_CONSUMED, BUDGET_DEPTH, Consumption},
+    curios_module::RootSource,
+    curios_pipeline::{Judging, test_support::*},
+    curios_profile::{Recorded, test_support::*, trace},
+    curios_surface::Entrypoint,
 };
 
 /// Both: the same transitions as the arm above, over an accumulator that grows by ten bytes a step. Its excess over that arm is constructed payload and nothing else.
@@ -56,24 +61,61 @@ pub fn str_literal(n: usize, uses: usize) -> String {
     )
 }
 
+/// The module the elaborator's samples are filed under, which a reading of what it consumed asks for.
+pub const ELABORATOR: &str = "curios_elab";
+
+/// The module the certifier's samples are filed under.
+pub const CERTIFIER: &str = "curios_cert";
+
 /// What both checkers spend on `source`, each reporting its own heaviest declaration.
 ///
-/// Reported rather than bisected. A budget floor found from outside costs one whole compile per probe, reports only the larger of the two checkers, and cannot separate depth from the rest at all — which is the separation that matters, because depth is the one row whose size is set by the reduction *strategy* rather than by the term.
+/// Reported rather than bisected. A budget floor found from outside costs one whole compile per probe, reports only the larger of the two checkers, and cannot separate depth from the rest at all — and the figure it would find is one each checker samples where it restores its budget, which a recording of the check hands back.
 pub fn declaration_cost(source: &str) -> (Consumption, Consumption) {
     let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
-    let checked = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
-        .expect("the program elaborates within the default budget");
-    let elaborator = checked.consumption;
-    let module = &checked.program;
-    let (verdicts, heaviest) =
-        recheck_with_prelude_measured(module, &Judging::default(), |certifier| {
-            certifier.heaviest_declaration()
-        });
+    let (checked, elaborator) = heaviest_within(ELABORATOR, || {
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+    });
+    let checked = checked.expect("the program elaborates within the default budget");
+    let (verdicts, certifier) = heaviest_within(CERTIFIER, || {
+        recheck_with_prelude(&checked.program, &Judging::default())
+    });
 
     assert!(
         verdicts.is_empty(),
         "the certifier accepts it: {verdicts:?}"
     );
 
-    (elaborator, heaviest)
+    (elaborator, certifier)
+}
+
+/// `work` run under a recording of its own, beside what the heaviest judgment `checker` made in it consumed, read off what the recording kept (`heaviest_judgment`): nothing spent and no depth reached, where it judged nothing.
+pub fn heaviest_within<T>(checker: &str, work: impl FnOnce() -> T) -> (T, Consumption) {
+    let capture = Capture::default();
+    let answer = trace(capture.clone(), Recorded::Costs(TALLIES), work);
+    let heaviest =
+        heaviest_judgment(&capture.timeline(), checker).unwrap_or(Consumption::new(0, 0));
+
+    (answer, heaviest)
+}
+
+/// What the heaviest judgment `checker` made consumed, read off what a recording of its work kept: of the declarations whose close it sampled, the one that spent the most units, with the depth it reached there, the two samples of one close being filed together. `None` where it sampled none.
+fn heaviest_judgment(timeline: &Timeline, checker: &str) -> Option<Consumption> {
+    let observed = |name: &'static str| {
+        timeline
+            .instants
+            .iter()
+            .filter(move |instant| instant.target.starts_with(checker) && instant.name == name)
+            .filter_map(|instant| instant.field("value")?.parse::<u64>().ok())
+    };
+
+    observed(BUDGET_CONSUMED)
+        .zip(observed(BUDGET_DEPTH))
+        .map(|(units, depth)| Consumption::new(units, usize::try_from(depth).unwrap_or(usize::MAX)))
+        // The first of the heaviest: a tie keeps the earlier declaration, so the reading follows the walk's order.
+        .fold(None, |heaviest: Option<Consumption>, consumed| {
+            Some(match heaviest {
+                Some(heaviest) if heaviest.units() >= consumed.units() => heaviest,
+                _ => consumed,
+            })
+        })
 }

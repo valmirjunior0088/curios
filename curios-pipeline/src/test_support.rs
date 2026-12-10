@@ -17,9 +17,9 @@ use {
         EntryTail, Examined, Judging, Obligation, Refused, elaborate_entry, examine_entrypoint,
         globals, lower_entry,
     },
-    curios_cert::{Certifier, Refusal, certify_program},
+    curios_cert::{Refusal, certify_program},
     curios_common::SyntaxRegistry,
-    curios_core::{Consumption, Program},
+    curios_core::Program,
     curios_elab::{Context, Established},
     curios_module::RootSource,
     curios_module::SYNTAX,
@@ -28,28 +28,6 @@ use {
     curios_surface::FormScope,
     curios_unit::Predecessors,
 };
-
-/// [`recheck`], handing the walk's own certifier to `read` for a measurement to take what it wants of it rather than only its verdicts. See `curios_cert::certify_program`.
-///
-/// A reader rather than the certifier handed back: the certifier reads its scope where the units hold it, so it lives no longer than the environment assembled here.
-pub fn recheck_measured<T>(
-    program: &Program,
-    judging: &Judging,
-    predecessors: Predecessors<'_>,
-    syntax: &SyntaxRegistry,
-    read: impl FnOnce(&Certifier<'_>) -> T,
-) -> (Vec<Refusal>, T) {
-    let globals = globals(predecessors);
-    let (rechecked, certifier) = certify_program(
-        program,
-        judging.budget,
-        judging.hearing(syntax),
-        &globals,
-        *syntax,
-    );
-
-    (rechecked.into_refusals(), read(&certifier))
-}
 
 /// Put `program` to the independent certifier with `predecessors` already in scope, so only what its units do not already answer for is judged — their own items resting on the verdict recorded when each was built: the compile path's rechecking, in the environment [`globals`] assembles for it, for a suite that puts a program whole.
 pub fn recheck(
@@ -75,8 +53,6 @@ pub struct Typechecked {
     pub program: Program,
     /// Type totality and proof totality as the elaborator decided them over the program, reported rather than raised. Empty when it carries none.
     pub obligations: Vec<Obligation>,
-    /// What the heaviest declaration consumed: the units and peak depth `DEFAULT_BUDGET` is set against, and the only figures that say whether a program's cost is depth or work. A measurement's, which nothing in the compiler reads.
-    pub consumption: Consumption,
 }
 
 /// Lower and type-check `entrypoint` as a compilation does, stopping short of the certifier, with the erasure obligations reported rather than raised.
@@ -114,7 +90,6 @@ pub fn typecheck_entrypoint(
     Ok(Typechecked {
         program,
         obligations,
-        consumption: context.heaviest_declaration(),
     })
 }
 
@@ -156,17 +131,6 @@ pub fn examine_with_prelude(
             loader,
             tail,
         )
-    })
-}
-
-/// Put `program` to the independent certifier with the fixed prelude in scope, handing the walk's own certifier to `read` for a measurement to take what it wants of it. See [`recheck_measured`].
-pub fn recheck_with_prelude_measured<T>(
-    program: &curios_core::Program,
-    judging: &Judging,
-    read: impl FnOnce(&curios_cert::Certifier<'_>) -> T,
-) -> (Vec<curios_cert::Refusal>, T) {
-    with_prelude(|prelude| {
-        recheck_measured(program, judging, Predecessors::over(prelude), &SYNTAX, read)
     })
 }
 

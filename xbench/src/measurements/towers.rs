@@ -1,6 +1,7 @@
 //! What each tower costs each checker, counted.
 
 use {
+    super::Heaviest,
     crate::{Measure, phase, read},
     curios::{TALLIES, test_support::*},
     curios_module::RootSource,
@@ -36,16 +37,14 @@ fn read_costs(name: &str, lines: u64, source: &str) {
         &format!("{name}/elaborator/units"),
         Measure::Count,
         size,
-        checked.consumption.units(),
+        Heaviest::of(&elaborating.profile, ELABORATOR).map_or(0, |heaviest| heaviest.units),
     );
 
     let certifying = phase(TALLIES, || {
-        recheck_with_prelude_measured(&checked.program, &Judging::default(), |certifier| {
-            certifier.heaviest_declaration()
-        })
+        recheck_with_prelude(&checked.program, &Judging::default())
     });
     certifying.read(&format!("{name}/certifier"), size);
-    let (verdicts, heaviest) = certifying.answer;
+    let verdicts = &certifying.answer;
     read(
         &format!("{name}/certifier/accepted"),
         Measure::Count,
@@ -56,7 +55,7 @@ fn read_costs(name: &str, lines: u64, source: &str) {
         &format!("{name}/certifier/units"),
         Measure::Count,
         size,
-        heaviest.units(),
+        Heaviest::of(&certifying.profile, CERTIFIER).map_or(0, |heaviest| heaviest.units),
     );
 }
 

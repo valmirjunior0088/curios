@@ -25,7 +25,10 @@ mod alternation;
 pub use alternation::{SIZES, alternation_programs};
 
 mod reduction;
-pub use reduction::{bytes_growing, declaration_cost, list_growing, str_literal};
+pub use reduction::{
+    CERTIFIER, ELABORATOR, bytes_growing, declaration_cost, heaviest_within, list_growing,
+    str_literal,
+};
 
 mod unfolding;
 pub use unfolding::{

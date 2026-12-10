@@ -69,15 +69,17 @@ fn an_items_verdict_is_the_same_compiled_alone_and_after_its_neighbours() {
 
     let elaborated = |source: &str, budget: u64| {
         let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
-        typecheck_with_prelude(
-            &Judging {
-                budget,
-                ..Judging::default()
-            },
-            &entrypoint,
-            &RootSource::none(),
-        )
-        .map(|checked| (checked.program, checked.consumption.units()))
+        let (checked, heaviest) = heaviest_within(ELABORATOR, || {
+            typecheck_with_prelude(
+                &Judging {
+                    budget,
+                    ..Judging::default()
+                },
+                &entrypoint,
+                &RootSource::none(),
+            )
+        });
+        checked.map(|checked| (checked.program, heaviest.units()))
     };
     let (alone_module, alone_units) =
         elaborated(&alone, DEFAULT_BUDGET).expect("`_b` elaborates alone");
@@ -98,14 +100,15 @@ fn an_items_verdict_is_the_same_compiled_alone_and_after_its_neighbours() {
     );
 
     let certified = |module: &curios_core::Program, budget: u64| {
-        let (verdicts, heaviest) = recheck_with_prelude_measured(
-            module,
-            &Judging {
-                budget,
-                ..Judging::default()
-            },
-            |certifier| certifier.heaviest_declaration(),
-        );
+        let (verdicts, heaviest) = heaviest_within(CERTIFIER, || {
+            recheck_with_prelude(
+                module,
+                &Judging {
+                    budget,
+                    ..Judging::default()
+                },
+            )
+        });
         (verdicts.is_empty(), heaviest.units())
     };
     let (accepted, alone_units) = certified(&alone_module, DEFAULT_BUDGET);
@@ -311,10 +314,11 @@ fn a_recursive_call_read_twice_is_evaluated_once() {
     let units = |width: usize, paired: bool| {
         let source = paired_fold(width, paired);
         let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
-        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
-            .expect("the fold elaborates within the default budget")
-            .consumption
-            .units()
+        let (checked, heaviest) = heaviest_within(ELABORATOR, || {
+            typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+        });
+        checked.expect("the fold elaborates within the default budget");
+        heaviest.units()
     };
 
     let paired = [5usize, 6, 7, 8].map(|width| units(width, true));

@@ -76,10 +76,10 @@ use {
     },
     curios_common::{Plicity, SyntaxRegistry, variants},
     curios_core::{
-        Advance, Applications, Atom, Build, Consumption, Cost, Exhaustion, Free, Global, Hearing,
-        InductDecl, Level, LevelHead, Names, Notation, Obtains, Polarity, Quality, Reads,
-        ReduceError, Reducer, StructDecl, Term, Totality, UniverseConstraint, UniverseContext,
-        UniverseError, Universes, Variance, instantiate_qualities,
+        Advance, Applications, Atom, Build, Cost, Exhaustion, Free, Global, Hearing, InductDecl,
+        Level, LevelHead, Names, Notation, Obtains, Polarity, Quality, Reads, ReduceError, Reducer,
+        StructDecl, Term, Totality, UniverseConstraint, UniverseContext, UniverseError, Universes,
+        Variance, instantiate_qualities,
     },
     curios_tracing::{FAILED, HOLDS, MISMATCH},
     std::{collections::HashMap, fmt, rc::Rc},
@@ -847,13 +847,6 @@ impl<'s> Certifier<'s> {
     /// What classifying the stuck operation `term` found, where it is remembered ([`Memos::classification`]).
     pub(crate) fn classification(&self, term: &Term) -> Option<Rc<Classification>> {
         self.memos.classification(term)
-    }
-
-    /// The heaviest declaration this certifier has walked — what it spent, and how deep it went.
-    ///
-    /// An observation for a measurement: nothing in the certifier reads it, and it exists so a figure can be stated with a probe beside it instead of bisected against a budget from outside the compiler. See [`Consumption`] for why depth is the row it separates out.
-    pub fn heaviest_declaration(&self) -> Consumption {
-        self.spend.heaviest()
     }
 
     /// Assume `universes`' constraints for the item about to be checked, and take the count of its parameters, replacing the previous item's. Like [`Certifier::restore_budget`], this is a declaration-boundary reset.

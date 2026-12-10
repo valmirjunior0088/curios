@@ -13,8 +13,8 @@ impl Certifier<'_> {
         }
     }
 
-    /// What the declaration under judgment has consumed so far ([`Spend::consumed`](super::Spend::consumed)), which this crate's tests read between two judgments, and a reader's suite through [`Reader::consumed`](crate::Reader::consumed).
-    pub(crate) fn consumed(&self) -> Consumption {
+    /// What the declaration under judgment has consumed so far (`Spend::consumed`), which this crate's tests read between two judgments, a reader's suite through [`Reader::consumed`](crate::Reader::consumed), and the elaborator's beside its own where it holds the two to one charge.
+    pub fn consumed(&self) -> Consumption {
         self.spend.consumed()
     }
 }

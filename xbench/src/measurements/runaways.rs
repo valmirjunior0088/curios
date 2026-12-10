@@ -3,21 +3,22 @@
 use {
     crate::{Measure, Profile, phase, read},
     curios::{TALLIES, test_support::*},
-    curios_core::{BUDGET_CONSUMED, TERM_LOOKS},
+    curios_core::{BUDGET_CONSUMED, BUDGET_DEPTH, TERM_LOOKS},
     curios_module::RootSource,
     curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
 };
 
-/// What one checker's heaviest judgment of a program spent and looked at.
-struct Heaviest {
-    units: u64,
-    looks: u64,
+/// The largest of what one checker sampled at its declarations' closes over a phase: what its heaviest judgment spent, the deepest any judgment went, and the most any looked at.
+pub struct Heaviest {
+    pub units: u64,
+    pub depth: u64,
+    pub looks: u64,
 }
 
 impl Heaviest {
-    /// The largest observation of each of the two samples a checker files where it restores its budget, or `None` where it filed neither: it judged nothing of the program.
-    fn of(report: &Profile, checker: &str) -> Option<Self> {
+    /// The largest observation of each of the three samples a checker files where it restores its budget, or `None` where it filed none: it judged nothing in the phase.
+    pub fn of(report: &Profile, checker: &str) -> Option<Self> {
         let largest = |name: &str| {
             report
                 .samples
@@ -29,6 +30,7 @@ impl Heaviest {
 
         Some(Self {
             units: largest(BUDGET_CONSUMED)?,
+            depth: largest(BUDGET_DEPTH)?,
             looks: largest(TERM_LOOKS)?,
         })
     }

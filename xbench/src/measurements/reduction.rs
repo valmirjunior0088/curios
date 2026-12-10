@@ -10,6 +10,7 @@ use {
     crate::{Measure, phase, read, turn},
     curios::{TALLIES, test_support::*},
     curios_common::fill,
+    curios_core::Cost,
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_pipeline::{Judging, test_support::*},
@@ -280,7 +281,9 @@ fn read_cost(label: &str, size: Option<u64>, source: &str) {
             // A refused judgment stops partway through a charge, so its frame bill may pass its units: the remainder floors at zero.
             (
                 "other",
-                consumed.units().saturating_sub(consumed.frame_units()),
+                consumed.units().saturating_sub(
+                    (consumed.peak_depth() as u64).saturating_mul(Cost::FRAME.get()),
+                ),
             ),
         ] {
             read(

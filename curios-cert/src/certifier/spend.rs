@@ -12,7 +12,9 @@
 
 use {
     curios_common::Entropy,
-    curios_core::{BUDGET_CONSUMED, Consumption, Cost, Free, ReduceError, TERM_LOOKS, looks},
+    curios_core::{
+        BUDGET_CONSUMED, BUDGET_DEPTH, Consumption, Cost, Free, ReduceError, TERM_LOOKS, looks,
+    },
     curios_tracing::sample,
 };
 
@@ -23,8 +25,6 @@ pub struct Spend {
     /// How many guarded reduction levels are live, and the deepest this judgment has reached. See [`Spend::enter_level`].
     depth: usize,
     peak_depth: usize,
-    /// The heaviest declaration walked so far, for a measurement to read. See [`Consumption`]; nothing in the certifier consults it.
-    heaviest: Consumption,
     /// The look count where the judgment under way began, which its [`TERM_LOOKS`] sample is read from ([`Spend::restore_budget`]).
     looked: u64,
     /// Identities for the binders the certifier opens itself, under a telescope as it types or compares and to eta-contract. Raised past every local the certifier is handed ([`Spend::reserve`]), so a binder it mints can never alias one in a term, and started over at each declaration boundary by [`Spend::restore_budget`].
@@ -38,7 +38,6 @@ impl Spend {
             remaining: budget,
             depth: 0,
             peak_depth: 0,
-            heaviest: Consumption::default(),
             looked: looks(),
             minted: Entropy::new(),
         }
@@ -96,13 +95,12 @@ impl Spend {
     ///
     /// **The identities start over with it.** No judgment reads how far the counter had run — the carriers' algebra orders an atom by the age of each identity it holds, never by its value — so started over here a declaration's identities are its own, and a counter that ran on across the walk would spend the identity space of every declaration judged before it. Freshness asks only that no two binders open together share one, and the caller raises the counter past whatever is still open ([`Certifier::restore_budget`](super::Certifier::restore_budget)).
     ///
-    /// **What the judgment it closes consumed is sampled while a recorder listens**, as [`BUDGET_CONSUMED`] — the profile-side reading of [`Spend::heaviest`], which a fold reports as that sample's `max` beside the elaborator's under the same name — with the nodes its walks looked at beside it, as [`TERM_LOOKS`]: the two are sampled at one point, so a declaration whose looks outgrow its units is one a walk paid per path for.
+    /// **What the judgment it closes consumed is sampled while a recorder listens**, as [`BUDGET_CONSUMED`] and [`BUDGET_DEPTH`] — the heaviest declaration of a recorded walk is the first sample's `max`, beside the elaborator's under the same name — with the nodes its walks looked at beside them, as [`TERM_LOOKS`]: the three are sampled at one point, so a declaration whose looks outgrow its units is one a walk paid per path for.
     pub fn restore_budget(&mut self) {
         sample!(BUDGET_CONSUMED, self.consumed().units());
+        sample!(BUDGET_DEPTH, self.peak_depth as u64);
         sample!(TERM_LOOKS, looks() - self.looked);
         self.looked = looks();
-        self.heaviest = self.heaviest.heavier_of(self.consumed());
-
         self.remaining = self.budget;
         self.depth = 0;
         self.peak_depth = 0;
@@ -112,13 +110,6 @@ impl Spend {
     /// What the declaration under judgment has consumed so far.
     pub fn consumed(&self) -> Consumption {
         Consumption::new(self.budget - self.remaining, self.peak_depth)
-    }
-
-    /// The heaviest declaration this certifier has walked, including the one under judgment.
-    ///
-    /// A measurement's read, never a control — see [`Consumption`]. It reports the heaviest rather than a sum because the budget is per declaration, which makes the heaviest the figure a default has to clear.
-    pub fn heaviest(&self) -> Consumption {
-        self.heaviest.heavier_of(self.consumed())
     }
 
     /// A fresh binder identity, rendering as `hint`.

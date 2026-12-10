@@ -839,22 +839,23 @@ and inner(n: Nat) -> True => outer(n);
 ";
     for source in [alone, grouped] {
         let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
-        let checked = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
-            .expect("the program elaborates, its obligations reported");
+        let (checked, heaviest) = heaviest_within(ELABORATOR, || {
+            typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+        });
+        let checked = checked.expect("the program elaborates, its obligations reported");
         assert!(
             !checked.obligations.is_empty(),
             "the elaborator refuses `outer`"
         );
         assert!(
-            checked.consumption.units() < DEFAULT_BUDGET / 100,
+            heaviest.units() < DEFAULT_BUDGET / 100,
             "the elaborator spends {} units",
-            checked.consumption.units()
+            heaviest.units()
         );
 
-        let (verdicts, heaviest) =
-            recheck_with_prelude_measured(&checked.program, &Judging::default(), |certifier| {
-                certifier.heaviest_declaration()
-            });
+        let (verdicts, heaviest) = heaviest_within(CERTIFIER, || {
+            recheck_with_prelude(&checked.program, &Judging::default())
+        });
         assert!(!verdicts.is_empty(), "the certifier refuses `outer`");
         assert!(
             heaviest.units() < DEFAULT_BUDGET / 100,
@@ -883,22 +884,23 @@ pub let Small(n: Nat) -> /std/Bool/True =>
 /std/print(\"ok\")
 ";
     let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
-    let checked = typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
-        .expect("the program elaborates");
+    let (checked, heaviest) = heaviest_within(ELABORATOR, || {
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+    });
+    let checked = checked.expect("the program elaborates");
     assert!(
         checked.obligations.is_empty(),
         "the elaborator accepts `Small`"
     );
     assert!(
-        checked.consumption.units() < DEFAULT_BUDGET / 100,
+        heaviest.units() < DEFAULT_BUDGET / 100,
         "the elaborator spends {} units",
-        checked.consumption.units()
+        heaviest.units()
     );
 
-    let (verdicts, heaviest) =
-        recheck_with_prelude_measured(&checked.program, &Judging::default(), |certifier| {
-            certifier.heaviest_declaration()
-        });
+    let (verdicts, heaviest) = heaviest_within(CERTIFIER, || {
+        recheck_with_prelude(&checked.program, &Judging::default())
+    });
     assert!(verdicts.is_empty(), "the certifier accepts `Small`");
     assert!(
         heaviest.units() < DEFAULT_BUDGET / 100,

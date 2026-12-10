@@ -113,7 +113,7 @@ mod cost;
 pub use cost::{Category, Cost};
 
 mod consumption;
-pub use consumption::{BUDGET_CONSUMED, Consumption};
+pub use consumption::{BUDGET_CONSUMED, BUDGET_DEPTH, Consumption};
 
 mod reduce;
 use reduce::*;

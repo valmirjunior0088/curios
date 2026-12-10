@@ -43,10 +43,11 @@ fn a_symbolic_web_compares_against_zero_in_linear_units() {
     let units = |rules: usize| {
         let source = numerics(rules);
         let entrypoint = source.parse::<Entrypoint>().expect("the web parses");
-        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
-            .expect("the web elaborates within the default budget")
-            .consumption
-            .units()
+        let (checked, heaviest) = heaviest_within(ELABORATOR, || {
+            typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+        });
+        checked.expect("the web elaborates within the default budget");
+        heaviest.units()
     };
 
     let curve = [6usize, 7, 8, 9].map(units);

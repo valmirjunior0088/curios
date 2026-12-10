@@ -1,10 +1,11 @@
 //! What the standard library's build does as it is built again: a recompile's census of what each edit reads, the images a build divides the library into, a replay's census, the library elaborated with every table cleared, and the slots a family's declarations take.
 
 use {
+    super::Heaviest,
     crate::{Measure, phase, read},
     curios_anf::FieldShape,
     curios_common::{Qualifier, digest},
-    curios_core::{Certification, Consumption, DefinitionKind, Definitions, Global, Item, Sharing},
+    curios_core::{Certification, DefinitionKind, Definitions, Global, Item, Sharing},
     curios_elab::{Context, DEFAULT_BUDGET, Established, Traces, elaborate_and_zonk_unit},
     curios_erase::ErasedUnit,
     curios_module::{Overlay, PreparedText, SYNTAX, UnitSource, into_core_unit},
@@ -661,36 +662,40 @@ pub fn std_memo_census() {
             "kept/heaviest judgment",
             Measure::Count,
             None,
-            kept_heaviest.units(),
+            kept_heaviest,
         );
         read(
             "cleared/heaviest judgment",
             Measure::Count,
             None,
-            cleared_heaviest.units(),
+            cleared_heaviest,
         );
     });
 }
 
-/// `lowered`, the library's lowering, elaborated whole in `context` over `established`: its module, and what the heaviest judgment of the elaboration spent.
+/// `lowered`, the library's lowering, elaborated whole in `context` over `established`, a phase: its module, and the units the heaviest judgment of the elaboration spent, the largest the elaborator sampled at a declaration's close.
 fn elaborated_whole<'s>(
     mut context: Context<'s>,
     established: &'s Established<'_>,
     lowered: &PreparedText,
-) -> (Definitions, Consumption) {
+) -> (Definitions, u64) {
     context.set_imports(lowered.imports().clone());
-    let definitions = elaborate_and_zonk_unit(
-        &mut context,
-        established,
-        None,
-        lowered.core(),
-        lowered.mounts(),
-        lowered.minted(),
-    )
-    .unwrap_or_else(|error| panic!("the library elaborates: {}", error.faithful(&SYNTAX)))
-    .definitions;
+    let elaborating = phase(&[], || {
+        elaborate_and_zonk_unit(
+            &mut context,
+            established,
+            None,
+            lowered.core(),
+            lowered.mounts(),
+            lowered.minted(),
+        )
+        .unwrap_or_else(|error| panic!("the library elaborates: {}", error.faithful(&SYNTAX)))
+        .definitions
+    });
+    let heaviest =
+        Heaviest::of(&elaborating.profile, "curios_elab").map_or(0, |heaviest| heaviest.units);
 
-    (definitions, context.heaviest_declaration())
+    (elaborating.answer, heaviest)
 }
 
 /// The family-slot probe: what typing a tagged family's reference fields would cost, family by family, over every family the prelude's units declare.

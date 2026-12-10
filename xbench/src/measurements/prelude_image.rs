@@ -1,9 +1,10 @@
 //! What the stored prelude costs to restore and to certify again, and what its images hold.
 
 use {
+    super::Heaviest,
     crate::{Measure, phase, read},
     curios_cert::certify_definitions,
-    curios_core::Item,
+    curios_core::{Cost, Item},
     curios_elab::DEFAULT_BUDGET,
     curios_erase::{Erasures, erase_unit},
     curios_module::SYNTAX,
@@ -15,7 +16,7 @@ use {
 ///
 /// # How to read it
 ///
-/// `cargo xbench measure stored_prelude_measurements` takes it: `cold restore`, both roots restored on a thread that had restored neither, and for each root `<root>/re-erasing` and `<root>/certifying`, each step's time, `<root>/refusals`, `<root>/heaviest declaration/units`, `/depth` and `/frame units`, and `<root>/items`, `/definitions`, `/witnesses`, `/inductives`, `/structures` and `/concepts`.
+/// `cargo xbench measure stored_prelude_measurements` takes it: `cold restore`, both roots restored on a thread that had restored neither, and for each root `<root>/re-erasing` and `<root>/certifying`, each step's time, `<root>/refusals`, `<root>/heaviest declaration/units`, the units its heaviest declaration spent, `<root>/deepest declaration/depth` and `/frame units`, the deepest level any declaration of it reached and what the frame row charged for that, and `<root>/items`, `/definitions`, `/witnesses`, `/inductives`, `/structures` and `/concepts`.
 ///
 /// It asserts nothing and cannot fail — a measurement that fails is a measurement with an opinion. What it does not cover: the elaboration figures come from the trace `cargo xbench sit prelude_build_measurements --profile <PATH>` writes and need no probe, and the witness inventory is a term walk this does not do.
 ///
@@ -52,8 +53,8 @@ pub fn stored_prelude_measurements() {
                 certify_definitions(core, DEFAULT_BUDGET, None, &globals, None, SYNTAX)
             });
             certification.read(&format!("{name}/certifying"), None);
+            let heaviest = Heaviest::of(&certification.profile, "curios_cert");
             let (rechecked, mut certifier) = certification.answer;
-            let heaviest = certifier.heaviest_declaration();
             let accepted = rechecked
                 .accepted()
                 .expect("a stored prelude root is certified");
@@ -81,9 +82,20 @@ pub fn stored_prelude_measurements() {
 
             for (figure, count) in [
                 ("refusals", rechecked.refusals().len() as u64),
-                ("heaviest declaration/units", heaviest.units()),
-                ("heaviest declaration/depth", heaviest.peak_depth() as u64),
-                ("heaviest declaration/frame units", heaviest.frame_units()),
+                (
+                    "heaviest declaration/units",
+                    heaviest.as_ref().map_or(0, |heaviest| heaviest.units),
+                ),
+                (
+                    "deepest declaration/depth",
+                    heaviest.as_ref().map_or(0, |heaviest| heaviest.depth),
+                ),
+                (
+                    "deepest declaration/frame units",
+                    heaviest.as_ref().map_or(0, |heaviest| {
+                        heaviest.depth.saturating_mul(Cost::FRAME.get())
+                    }),
+                ),
                 ("items", core.items.len() as u64),
                 ("definitions", definitions as u64),
                 ("witnesses", core.witnesses().len() as u64),

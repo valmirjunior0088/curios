@@ -3,7 +3,7 @@
 use {
     crate::{Answered, Context, Question},
     curios_common::Qualifier,
-    curios_core::{Consumption, Cost, Global, ReduceError, Trace},
+    curios_core::{Cost, Global, ReduceError, Trace},
     curios_surface::{Minted, island_as_named},
     std::rc::Rc,
 };
@@ -46,13 +46,6 @@ impl<'s> Context<'s> {
     pub(crate) fn restore_budget(&mut self) {
         self.typing.spend.restore();
         self.typing.caches.begin_declaration();
-    }
-
-    /// The heaviest single judgment this context has made, the one in progress included: a declaration's elaboration, or one of the judgments of its final terms, each of which spends a budget restored for it (`Context::restore_budget`).
-    ///
-    /// The counterpart of `curios-cert`'s `Certifier::heaviest_declaration` on the other side of the seam — the two are deliberately the same shape, because comparing them is the point. An observation for a measurement; nothing in elaboration reads it.
-    pub fn heaviest_declaration(&self) -> Consumption {
-        self.typing.spend.heaviest()
     }
 
     /// The module whose item is currently being elaborated (the qualifier prefix of its name; empty for the root), or `None` when no surface item is being elaborated — which suppresses the representation-privacy checks (see the field's invariant).

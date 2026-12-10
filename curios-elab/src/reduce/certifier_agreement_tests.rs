@@ -258,7 +258,7 @@ fn one_reduction_costs_both_reducers_the_same() {
         assert_eq!(elaborated, checked, "the two disagree on {named}");
         assert_eq!(
             elaborator.consumed().units(),
-            certifier.heaviest_declaration().units(),
+            certifier.consumed().units(),
             "the elaborator and the certifier charge {named} differently"
         );
     }
