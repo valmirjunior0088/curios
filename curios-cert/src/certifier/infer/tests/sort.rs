@@ -3,7 +3,9 @@
 use {
     crate::certifier::infer::{subsumes, test_support::*},
     crate::{test_support::*, *},
+    curios_analysis::test_support::*,
     curios_common::fill,
+    curios_core::Reducer,
 };
 
 /// Whether `this` stands where `that` is wanted, each read as text.
@@ -175,5 +177,24 @@ fn a_function_type_is_below_none_of_other_marks() {
     assert_eq!(
         below(&mut certifier, hidden, "(x: #NatType) -> #{level = 1} Type"),
         Ok(false)
+    );
+}
+
+/// A type subsumes itself before either side is run, as a term converts with itself: the type of a lemma a walk decides, passed where a parameter states the same words, is reduced for neither. The control is the budget, which does not reach the type's weak head.
+#[test]
+fn a_type_subsumes_itself_without_being_reduced() {
+    const BUDGET: u64 = 100;
+    // A type a recursion computes, four hundred steps from its weak head.
+    let computed = "#{node = Rec} (let member: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => member(pred) end; member(400))";
+
+    assert_eq!(
+        below(&mut Certifier::new(BUDGET, SYNTAX), computed, computed),
+        Ok(true)
+    );
+    assert!(
+        Certifier::new(BUDGET, SYNTAX)
+            .reduce_forced(term(computed))
+            .is_err(),
+        "the budget does not reach the type's weak head"
     );
 }

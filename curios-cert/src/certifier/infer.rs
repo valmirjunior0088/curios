@@ -1313,6 +1313,11 @@ fn subsumes(certifier: &mut Certifier, inferred: &Term, expected: &Term) -> Resu
 fn subsumed(certifier: &mut Certifier, inferred: &Term, expected: &Term) -> Result<bool, Error> {
     certifier.spend(Cost::STEP)?;
 
+    // A type subsumes itself, whatever it reduces to: conversion's first test ([`convert`]), asked here before either side is run. A lemma a walk decides states that walk in its type, and passed to a parameter stated in the same words it would otherwise be decided again at every use.
+    if inferred == expected {
+        return Ok(true);
+    }
+
     let lower = certifier.reduce_forced(inferred.clone())?;
     let upper = certifier.reduce_forced(expected.clone())?;
 
