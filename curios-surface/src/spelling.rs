@@ -1708,11 +1708,6 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             implicits: vec![],
             explicits: vec![i],
         },
-        Intrinsic::IntSign(i) => IntrinsicForm::Call {
-            path: "Int/sign".into(),
-            implicits: vec![],
-            explicits: vec![i],
-        },
         Intrinsic::NatToFlt(rounding, i) => IntrinsicForm::Call {
             path: flt_rounded(rounding, "of_nat"),
             implicits: vec![],

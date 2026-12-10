@@ -696,9 +696,8 @@ pub fn reduce_intrinsic(
             )?,
             |l, r| bitwise_laws(l, r, intrinsic),
         )),
-        // `abs` and `sign`: the operand read through what leaves each — a literal factor, a negation, a power — and what is left compared or stuck (`reduce_int_abs`, `reduce_int_sign`).
+        // `abs`: the operand read through what leaves it — a literal factor, a negation, a power — and what is left compared or stuck (`reduce_int_abs`).
         Intrinsic::IntAbs(operand) => reduce_int_abs(reducer, operand),
-        Intrinsic::IntSign(operand) => reduce_int_sign(reducer, operand),
         Intrinsic::IntShl(left, right) => {
             let shifted = then_laws(
                 reduce_int_shift(

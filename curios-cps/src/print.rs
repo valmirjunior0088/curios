@@ -988,7 +988,6 @@ fn intrinsic_name(op: &Intrinsic) -> String {
         Intrinsic::NatEqz => "Nat/eqz",
         Intrinsic::NatToInt => "Int/of_nat",
         Intrinsic::IntAbs => "Int/abs",
-        Intrinsic::IntSign => "Int/sign",
         Intrinsic::NatToFlt(rounding) => return flt_rounded(*rounding, "of_nat"),
         Intrinsic::IntEql => "Int/eql",
         Intrinsic::IntNeq => "Int/neq",

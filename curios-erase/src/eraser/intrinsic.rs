@@ -316,7 +316,6 @@ impl Eraser<'_> {
 
             curios_core::Intrinsic::NatToInt(..) => op!(curios_anf::Operation::NatToInt),
             curios_core::Intrinsic::IntAbs(..) => op!(curios_anf::Operation::IntAbs),
-            curios_core::Intrinsic::IntSign(..) => op!(curios_anf::Operation::IntSign),
             curios_core::Intrinsic::NatToFlt(rounding, ..) => {
                 op!(curios_anf::Operation::NatToFlt(*rounding))
             }

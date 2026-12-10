@@ -1,10 +1,12 @@
-pub use /sys/Int/{sign}
-
 use /std/{Int, Eq}
 use /std/Bool/{True, Holds}
 
--- Each is by [`Int/view`], whose arms are the forms a sign is computed of.
---- Conversion decides a sign where the operand's term alone decides the comparison; it reads no hypothesis, so under one a proof takes these laws.
+-- `sign` clamps its operand between `-1` and `+1`, a `min` inside a `max`, so its cases are theirs: both checkers step each by its comparison, an arm's equation included. Each law below is by [`Int/view`], in whose arms every comparison the clamp asks reduces.
+--- `-1`, `+0` or `+1` by the sign of `a`.
+pub let sign(a: Int) -> Int =>
+    Int/max(-1, Int/min(+1, a));
+
+--- A positive integer's sign is `+1`.
 pub let of_pos(a: Int, p: Holds(+0 < a)) -> Eq()(sign(a), +1) =>
     match Int/view(a)
     | nonneg(0) => match p end
@@ -46,16 +48,15 @@ pub let of_not_neg(a: Int, p: Holds(+0 <= a)) -> Holds(+0 <= sign(a)) =>
     | neg(_) => match p end
     end;
 
+-- Through `*`'s equation on each pair of forms, the product is a widened natural or its negation, whose comparison against `+1` the clamp asks reduces.
 --- A product's sign is the product of its factors' signs.
 pub let of_mul(a: Int, b: Int) -> Eq()(sign(a * b), sign(a) * sign(b)) =>
     match (Int/view(a), Int/view(b))
-    | (nonneg(0), _)
-    | (nonneg(_ + 1), nonneg(0))
-    | (nonneg(_ + 1), nonneg(_ + 1))
-    | (nonneg(_ + 1), neg(_))
-    | (neg(_), nonneg(0))
-    | (neg(_), nonneg(_ + 1))
-    | (neg(_), neg(_)) => Eq/refl()
+    | (nonneg(0), _) | (nonneg(_ + 1), nonneg(0)) | (neg(_), nonneg(0)) => Eq/refl()
+    | (nonneg(k + 1), nonneg(m + 1)) => Eq/cong(sign, Int/mul/nonneg_nonneg(k + 1, m + 1))
+    | (nonneg(k + 1), neg(m)) => Eq/cong(sign, Int/mul/nonneg_neg(k + 1, m))
+    | (neg(k), nonneg(m + 1)) => Eq/cong(sign, Int/mul/neg_nonneg(k, m + 1))
+    | (neg(k), neg(m)) => Eq/cong(sign, Int/mul/neg_neg(k, m))
     end;
 
 --- A sign is its own sign.
@@ -66,8 +67,6 @@ pub let of_sign(a: Int) -> Eq()(sign(sign(a)), sign(a)) =>
     end;
 
 --- An integer is its sign times its magnitude.
----
---- A product of two operations conversion reads no arm of, so a proof takes this where it rebuilds an integer from the two.
 pub let times_abs(a: Int) -> Eq()(a, sign(a) * Int/of_nat(Int/abs(a))) =>
     match Int/view(a)
     | nonneg(m) => match m | 0 | _ + 1 => Eq/refl() end

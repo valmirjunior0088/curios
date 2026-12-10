@@ -33,12 +33,7 @@ impl Scale {
         })
     }
 
-    /// Whether the combination is read as it stands: no factor past one and no negation.
-    pub fn is_unit(&self) -> bool {
-        self.factor.is_one() && !self.negated
-    }
-
-    /// What every coefficient is divided by to leave what `abs` and `sign` are read of: the factor, below zero where the combination is negated.
+    /// What every coefficient is divided by to leave what `abs` is read of: the factor, below zero where the combination is negated.
     pub fn divisor(&self) -> Integer {
         let factor = Integer::from(self.factor.clone());
         match self.negated {

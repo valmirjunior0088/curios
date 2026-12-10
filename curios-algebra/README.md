@@ -46,13 +46,13 @@ The carriers' algebra over abstract atoms: what conversion decides about the car
 
 **Rejected.** A sorted tree as the fold's normal form, which respells every node it is handed where two trees are compared once, as `&&` and `||` are; a `min` that asks the arm it stands in for the comparison of its two operands alone, under which its commutation holds outside the arm and not inside it ([The carriers' algebra stays in conversion](../documentation/design/arithmetic/the-carriers-algebra-stays-in-conversion.md)); and a sum with `min` and `max` decided whole, `min(a + c, b + c) = min(a, b) + c` at a symbolic `c`, since deciding the equations of idempotent semifields, of which the integers under `max` and `+` are one, is co-NP-complete ([Equational theories of idempotent semifields](https://arxiv.org/abs/2402.09876)).
 
-### An `abs` and a `sign` read their operand as a scale over what is left
+### An `abs` reads its operand as a scale over what is left
 
-**Decision.** `Scale` reads a combination's coefficients as the greatest literal that divides them all and whether the one that leads is below zero, and the combination is that scale's divisor times what is left: a combination that shares no literal factor and leads above zero. An `abs` is the factor times what is left's, and a `sign` is what is left's, flipped where the scale negates.
+**Decision.** `Scale` reads a combination's coefficients as the greatest literal that divides them all and whether the one that leads is below zero, and the combination is that scale's divisor times what is left: a combination that shares no literal factor and leads above zero. An `abs` is the factor times what is left's.
 
-**Rationale.** Dividing by the signed scale is what no substitution undoes: a literal factor of every coefficient divides every instance, and a combination and its negation leave one thing, so `abs(a - b)` and `abs(b - a)` are one term and `sign(a - b)` is `sign(b - a)` negated with no rule that pairs two nodes. Which coefficient leads is the caller's to say, as atom identity is: Core orders the monomials by their atoms.
+**Rationale.** Dividing by the signed scale is what no substitution undoes: a literal factor of every coefficient divides every instance, and a combination and its negation leave one thing, so `abs(a - b)` and `abs(b - a)` are one term with no rule that pairs two nodes. Which coefficient leads is the caller's to say, as atom identity is: Core orders the monomials by their atoms.
 
-**Rejected.** Negating only a combination whose every coefficient is below zero, which leaves `abs(a - b)` and `abs(b - a)` two terms and takes a pairing of opposite operands that `sign` cannot share, its two readings differing by a negation outside the node; and a homomorphism of the product, `abs(a * b) = abs(a) * abs(b)`, which is decided where the product still stands and refused where a fold has distributed it, so a verdict would follow a spelling.
+**Rejected.** Negating only a combination whose every coefficient is below zero, which leaves `abs(a - b)` and `abs(b - a)` two terms, for a rule pairing opposite operands to join; and a homomorphism of the product, `abs(a * b) = abs(a) * abs(b)`, which is decided where the product still stands and refused where a fold has distributed it, so a verdict would follow a spelling.
 
 ### A power's exponent is a morphism, and nothing is read of its base
 

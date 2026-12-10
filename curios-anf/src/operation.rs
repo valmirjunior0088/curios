@@ -43,7 +43,6 @@ pub enum Operation {
     IntMin,
     IntMax,
     IntAbs,
-    IntSign,
     IntShl,
     IntShr,
     FltAdd(Rounding),
@@ -86,7 +85,6 @@ impl Operation {
             | Self::FltRoundIntegral(_)
             | Self::NatToInt
             | Self::IntAbs
-            | Self::IntSign
             | Self::NatToFlt(_)
             | Self::IntToNat
             | Self::IntToFlt(_)

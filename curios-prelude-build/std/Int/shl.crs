@@ -12,7 +12,15 @@ pub let split(
 ) -> Eq()(shl(x, i), shl(shl(x, i - j), j)) =>
     Eq/cong((count: Nat) => shl(x, count), Eq/sym(Nat/le/add_sub_cancel(j, i, fits)));
 
--- The signed scale, carried from [`Nat/Scale/unique`] through the sign: a shift's magnitude is its operand's shifted and its sign its operand's, which conversion decides, so the magnitudes are one odd part at one count, the signs are one, and an integer is its sign times its magnitude.
+-- A shift multiplies by a power of two, which is at least one, so it keeps its operand's sign.
+let keeps_sign(m: Int, k: Nat) -> Eq()(Int/sign(shl(m, k)), Int/sign(m)) =>
+    match Int/view(m)
+    | nonneg(0) => Eq/refl()
+    | nonneg(_ + 1) => Int/sign/of_pos(shl(m, k), prove())
+    | neg(_) => Int/sign/of_neg(shl(m, k), prove())
+    end;
+
+-- The signed scale, carried from [`Nat/Scale/unique`] through the sign: a shift's magnitude is its operand's shifted, which conversion decides, and its sign its operand's, which [`keeps_sign`] states, so the magnitudes are one odd part at one count, the signs are one, and an integer is its sign times its magnitude.
 --- One value has one odd mantissa at one count: two integers of odd magnitude shifted to one value are one integer, shifted by one count.
 pub let unique(
     m: Int,
@@ -36,7 +44,8 @@ pub let unique(
     let inner = Nat/Scale/unique(k, Int/abs(m) / 2, j, Int/abs(n) / 2, shaped);
     let same_abs: Eq()(Int/abs(m), Int/abs(n)) =
         Eq/trans(left, Eq/trans(Eq/cong((h: Nat) => 2 * h + 1, inner.half), Eq/sym(right)));
-    let same_sign: Eq()(Int/sign(m), Int/sign(n)) = Eq/cong(Int/sign, e);
+    let same_sign: Eq()(Int/sign(m), Int/sign(n)) =
+        Eq/trans(Eq/sym(keeps_sign(m, k)), Eq/trans(Eq/cong(Int/sign, e), keeps_sign(n, j)));
     let rebuilt: Eq()(Int/sign(m) * Int/of_nat(Int/abs(m)), Int/sign(n) * Int/of_nat(Int/abs(n))) =
         Eq/subst(
             (s: Int) => Eq()(Int/sign(m) * Int/of_nat(Int/abs(m)), s * Int/of_nat(Int/abs(n))),

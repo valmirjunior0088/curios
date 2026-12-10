@@ -129,9 +129,8 @@ fn inside() -> Vec<Term> {
         "#ByteToNat(#Byte(255))".to_string(),
         proved("#NatToByte(255, ${qed})"),
         "#NatToInt(7)".to_string(),
-        // A magnitude and a sign of an integer below zero.
+        // A magnitude of an integer below zero.
         "#IntAbs(-7)".to_string(),
-        "#IntSign(-7)".to_string(),
         proved("#IntToNat(+0, ${qed})"),
         "#NatToFlt(TiesToEven, 7)".to_string(),
         "#IntToFlt(TiesToEven, -7)".to_string(),
@@ -329,9 +328,9 @@ fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
             | curios_algebra::Operation::Copysign => {
                 (vec![carrier.clone(), carrier.clone()], carrier)
             }
-            curios_algebra::Operation::Successor
-            | curios_algebra::Operation::Signum
-            | curios_algebra::Operation::Negation => (vec![carrier.clone()], carrier),
+            curios_algebra::Operation::Successor | curios_algebra::Operation::Negation => {
+                (vec![carrier.clone()], carrier)
+            }
             curios_algebra::Operation::Absolute => {
                 (vec![carried(curios_algebra::Carrier::Integer)], carrier)
             }
@@ -356,7 +355,7 @@ fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
         assert_eq!((operands, result), stated, "{application:?}");
     }
 
-    assert_eq!(declared, 53);
+    assert_eq!(declared, 52);
 }
 
 /// The classification walks a declared operation by position: the operands its meaning reads are the first its traversal meets, in the declaration's order, and what the traversal meets after them is what the declaration leaves out. So a walk that reads as many children as the declaration has operands reads the declaration's, and rebuilds the operation by the same traversal.

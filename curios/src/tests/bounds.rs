@@ -594,16 +594,25 @@ const ROWS: &[Row] = &[
         "a1: Int, b1: Int, a2: Int, b2: Int, a3: Int, b3: Int, a4: Int, b4: Int, a5: Int, b5: Int, a6: Int, b6: Int, a7: Int, b7: Int, a8: Int, b8: Int, a9: Int, b9: Int, a10: Int, b10: Int",
         "Holds(a1 + b2 + a3 + b4 + a5 + b6 + a7 + b8 + a9 + b10 <= Int/max(a1, b1) + Int/max(a2, b2) + Int/max(a3, b3) + Int/max(a4, b4) + Int/max(a5, b5) + Int/max(a6, b6) + Int/max(a7, b7) + Int/max(a8, b8) + Int/max(a9, b9) + Int/max(a10, b10))",
     ),
-    // And what both cases of an `abs` and of a `sign` state — a magnitude at least its operand and its negation, a sign within one of zero — each by a lemma: ten of either are no 1,024 cases.
+    // And what both cases of an `abs` state — a magnitude at least its operand and its negation — by a lemma: ten are no 1,024 cases.
     claim(
         "a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int",
         "Holds(a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 <= Int/of_nat(Int/abs(a1)) + Int/of_nat(Int/abs(a2)) + Int/of_nat(Int/abs(a3)) + Int/of_nat(Int/abs(a4)) + Int/of_nat(Int/abs(a5)) + Int/of_nat(Int/abs(a6)) + Int/of_nat(Int/abs(a7)) + Int/of_nat(Int/abs(a8)) + Int/of_nat(Int/abs(a9)) + Int/of_nat(Int/abs(a10)))",
+    ),
+    // And on the side no operand states, a `min` or a `max` is bounded by the literal its tree reads, its operation over its operands' where each has one, and a `min`'s from above or a `max`'s from below where one does: a clamp is within its two literals with no split, at `Nat` and at `Int`, and a `sign` is a clamp to `-1` and `+1`.
+    claim(
+        "a: Nat, b: Nat",
+        "Holds(Nat/max(Nat/min(a, 7), 3) + Nat/max(Nat/min(b, 7), 3) <= 14)",
+    ),
+    claim(
+        "i: Int, j: Int",
+        "Holds(-4 <= Int/min(Int/max(i, -2), +5) + Int/min(Int/max(j, -2), +5))",
     ),
     claim(
         "a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int",
         "Holds(Int/sign(a1) + Int/sign(a2) + Int/sign(a3) + Int/sign(a4) + Int/sign(a5) + Int/sign(a6) + Int/sign(a7) + Int/sign(a8) + Int/sign(a9) + Int/sign(a10) <= +10)",
     ),
-    // An `abs` and a `sign` are read through the cases their operand's sign makes, conversion deciding each from its operand as a term and reading no fact: a magnitude widened back is its operand where a fact holds that at least zero and is at least it wherever, an operand between a bound and its negation has its magnitude at most the bound, read at `Int` and at `Nat`, the triangle inequality opens three splits, and a sign is within one of zero and on the side its operand is, a difference's as its operands' order says.
+    // An `abs` is read through the cases its operand's sign makes and a `sign` through its `min`'s and its `max`'s, conversion deciding each from its operand as a term and reading no fact: a magnitude widened back is its operand where a fact holds that at least zero and is at least it wherever, an operand between a bound and its negation has its magnitude at most the bound, read at `Int` and at `Nat`, the triangle inequality opens three splits, and a sign is within one of zero and on the side its operand is, a difference's as its operands' order says.
     claim(
         "a: Int, p: Holds(+0 <= a)",
         "Holds(Int/of_nat(Int/abs(a)) <= a)",
@@ -859,6 +868,8 @@ const CONTROLS: &[Row] = &[
         "a: Nat, b: Nat, c: Nat, p: Holds(a <= c)",
         "Holds(Nat/max(a, b) <= c)",
     ),
+    // A `max` one of whose operands no literal bounds from above, whatever the other's literal.
+    claim("i: Int", "Holds(Int/max(i, +3) <= +3)"),
     // A magnitude widened back with nothing said of its operand, which is the operand's negation below zero; and the sign of an operand a fact holds only at least zero, which is zero at zero.
     claim("a: Int", "Holds(Int/of_nat(Int/abs(a)) <= a)"),
     claim("a: Int, p: Holds(+0 <= a)", "Holds(+0 < Int/sign(a))"),

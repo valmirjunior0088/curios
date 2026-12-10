@@ -209,8 +209,6 @@ pub enum Intrinsic<T = Term> {
     IntMax(T, T),
     /// An integer's magnitude, a natural.
     IntAbs(T),
-    /// `-1`, `+0` or `+1` as an integer is below zero, zero, or above it.
-    IntSign(T),
     IntShl(T, T),
     IntShr(T, T),
     FltType,
@@ -928,7 +926,6 @@ impl<T: Shaped> Intrinsic<T> {
             Intrinsic::FltToLeBytes(t)
             | Intrinsic::NatToInt(t)
             | Intrinsic::IntAbs(t)
-            | Intrinsic::IntSign(t)
             | Intrinsic::NatToFlt(_, t)
             | Intrinsic::IntToFlt(_, t)
             | Intrinsic::ByteToNat(t)
@@ -1357,7 +1354,6 @@ impl<T> Intrinsic<T> {
             },
             Intrinsic::NatToInt(inner) => Intrinsic::NatToInt(operand(inner)?),
             Intrinsic::IntAbs(inner) => Intrinsic::IntAbs(operand(inner)?),
-            Intrinsic::IntSign(inner) => Intrinsic::IntSign(operand(inner)?),
             Intrinsic::NatToFlt(rounding, inner) => Intrinsic::NatToFlt(*rounding, operand(inner)?),
             Intrinsic::IntToNat { int, non_neg } => Intrinsic::IntToNat {
                 int: operand(int)?,

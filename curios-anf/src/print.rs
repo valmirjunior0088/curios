@@ -1137,7 +1137,6 @@ fn operation_name(operation: Operation) -> String {
         }
         Operation::NatToInt => "Int/of_nat",
         Operation::IntAbs => "Int/abs",
-        Operation::IntSign => "Int/sign",
         Operation::NatToFlt(rounding) => return flt_rounded(rounding, "of_nat"),
         Operation::IntToNat => "Int/to_nat",
         Operation::IntToFlt(rounding) => return flt_rounded(rounding, "of_int"),

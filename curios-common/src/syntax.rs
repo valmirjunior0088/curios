@@ -451,7 +451,7 @@ pub struct EntailmentSyntax {
     pub int: OrderSyntax,
     /// What `Nat` alone needs: its subtraction truncates, and its quotients and remainders by a literal are read through their bounds.
     pub natural: NaturalSyntax,
-    /// What `Int` alone needs: its `abs` and its `sign`, each read through the cases its operand's sign makes.
+    /// What `Int` alone needs: its `abs`, read through the cases its operand's sign makes, and its quotients and remainders through their bounds.
     pub integer: IntegerSyntax,
 }
 
@@ -528,22 +528,10 @@ pub struct IntegerSyntax {
     pub abs_of_non_neg: SyntaxName,
     /// `a < +0` gives `Int/of_nat(abs(a)) = +0 - a`: the case it is the operand negated.
     pub abs_of_neg: SyntaxName,
-    /// `+0 < a` gives `sign(a) = +1`.
-    pub sign_of_pos: SyntaxName,
-    /// `a <= +0` gives `sign(a) <= +0`: what is left of a sign where its operand is not above zero.
-    pub sign_of_not_pos: SyntaxName,
-    /// `a < +0` gives `sign(a) = -1`.
-    pub sign_of_neg: SyntaxName,
-    /// `+0 <= a` gives `+0 <= sign(a)`: what is left of a sign where its operand is not below zero.
-    pub sign_of_not_neg: SyntaxName,
     /// `a <= Int/of_nat(abs(a))`: what both cases of a magnitude state of its operand.
     pub abs_at_least: SyntaxName,
     /// `+0 - a <= Int/of_nat(abs(a))`: what both cases of a magnitude state of its operand's negation.
     pub abs_at_least_negated: SyntaxName,
-    /// `-1 <= sign(a)`: what every case of a sign states from below.
-    pub sign_at_least: SyntaxName,
-    /// `sign(a) <= +1`: what every case of a sign states from above.
-    pub sign_at_most: SyntaxName,
     /// `a <= a + Int/of_nat(k)`: a quotient's multiple is at most its dividend, once conversion reads `d * (i / d) + i % d` as `i`.
     pub below: SyntaxName,
     /// `a < b` gives `n + a < n + b`: a dividend is below its quotient's multiple raised by its divisor's magnitude, from `i % d < |d|`.
@@ -557,14 +545,8 @@ impl IntegerSyntax {
         let Self {
             abs_of_non_neg,
             abs_of_neg,
-            sign_of_pos,
-            sign_of_not_pos,
-            sign_of_neg,
-            sign_of_not_neg,
             abs_at_least,
             abs_at_least_negated,
-            sign_at_least,
-            sign_at_most,
             below,
             above,
             shift,
@@ -573,14 +555,8 @@ impl IntegerSyntax {
         [
             abs_of_non_neg,
             abs_of_neg,
-            sign_of_pos,
-            sign_of_not_pos,
-            sign_of_neg,
-            sign_of_not_neg,
             abs_at_least,
             abs_at_least_negated,
-            sign_at_least,
-            sign_at_most,
             below,
             above,
             shift,

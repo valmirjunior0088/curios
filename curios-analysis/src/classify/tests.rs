@@ -559,23 +559,15 @@ fn folded(operation: Intrinsic) -> Term {
         .into()
 }
 
-/// A magnitude is spelled by its own fold over its classed operand. `h(i + j)` and `h((j + i) + 0)` are two spellings of one call of two shapes, which rank apart, and `e(n)` is picked so that they rank on the two sides of it: `sign(h(i + j) - e(n))` folds to a `sign`, `sign(h((j + i) + 0) - e(n))` to the negation of one, and each `abs` leads its operand the way its `sign` does. Classed, the second call is spelled as the first, and the fold taken again over it leads both sides alike.
+/// A magnitude is spelled by its own fold over its classed operand. `h(i + j)` and `h((j + i) + 0)` are two spellings of one call of two shapes, which rank apart, so for some `n` they rank on the two sides of `e(n)`, and `abs(h(i + j) - e(n))` and `abs(h((j + i) + 0) - e(n))` lead their operands apart. Classed, the second call is spelled as the first, and the fold taken again over it leads both sides alike at every `n` swept.
 ///
-/// Mutation-checked: with no magnitude's fold taken again, the second `sign` stays the negation of a `sign` over the other orientation, and the second `abs` stays oriented apart.
+/// Mutation-checked: with no magnitude's fold taken again, the two `abs`es stay oriented apart at some `n` of the sweep.
 #[test]
 fn a_magnitude_is_spelled_by_its_fold_over_its_classed_operand() {
     let (i, j) = (sym(1, "i"), sym(2, "j"));
     let zero = Term::intrinsic(Intrinsic::Int(0i32.into()));
     let first = applied(10, "h", int_add(i.clone(), j.clone()));
     let second = applied(10, "h", int_add(int_add(j, i), zero));
-    let leads = |term: &Term| matches!(&**term, Subterm::Intrinsic(Intrinsic::IntSign(_)));
-    let sign = |call: &Term, other: &Term| {
-        folded(Intrinsic::IntSign(int_sub(call.clone(), other.clone())))
-    };
-    let other = (0..64)
-        .map(|n| applied(11, "e", lit(n)))
-        .find(|other| leads(&sign(&first, other)) != leads(&sign(&second, other)))
-        .expect("some literal ranks a call of it between the two spellings of the call");
 
     let classed_pair = |this: &Term, that: &Term| {
         let Ok(mut classes) = Classes::of(&atoms(this, that), None, |_| {
@@ -586,12 +578,13 @@ fn a_magnitude_is_spelled_by_its_fold_over_its_classed_operand() {
             .expect("the second call is spelled as the first")
     };
 
-    let (this, that) = classed_pair(&sign(&first, &other), &sign(&second, &other));
-    assert!(int_same(&this, &that), "{this:?} against {that:?}");
-
-    let magnitude = |call: &Term| folded(Intrinsic::IntAbs(int_sub(call.clone(), other.clone())));
-    let (this, that) = classed_pair(&magnitude(&first), &magnitude(&second));
-    assert_eq!(this, that);
+    for n in 0..64 {
+        let other = applied(11, "e", lit(n));
+        let magnitude =
+            |call: &Term| folded(Intrinsic::IntAbs(int_sub(call.clone(), other.clone())));
+        let (this, that) = classed_pair(&magnitude(&first), &magnitude(&second));
+        assert_eq!(this, that, "e({n})");
+    }
 }
 
 /// An operation the table leaves an operand out of is its checker's: a quotient is handed out as an atom after its dividend and its divisor, and two quotients a judge holds one are spelled as the first is, over the first's operands.

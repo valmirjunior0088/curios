@@ -147,7 +147,6 @@ fn every_operation() -> Vec<Operation> {
         IntMin => IntMin,
         IntMax => IntMax,
         IntAbs => IntAbs,
-        IntSign => IntSign,
         IntShl => IntShl,
         IntShr => IntShr,
         FltAdd(_) => FltAdd(TiesToEven),

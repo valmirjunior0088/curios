@@ -7,7 +7,7 @@
 //! - A proof field of a tuple- or struct-typed application or field read the bound's own sides name, read as a hypothesis's is: `List/get(frame.list, y).counted`, so a bound holds of a call written in place as it does of one a `let` names.
 //! - A hypothesis or a field whose statement the arm's refinements reduce to an empty proposition — `in_range(n, 128, 191)` where a guard holds `n <= 127` — which refutes the scope by itself: read as `1 <= 0`, proved by its own zero-arm match.
 //! - A guard of an arm the hole sits in — the arm's at insertion, and at a retry the ones the hole was born under: a comparison scrutinee with the case it took, an `==` scrutinee's true arm, and a conjunction's true arm, a range check's among them, each conjunct through `and/first` or `and/second`, since a split in the guard's own arm meets the guard's key, which answers `true` for the whole check and never unfolds it. Its proof is stated over the operands the guard spells ([`Reader::guards`]), and a guard recorded under two spellings is one fact.
-//! - What an operation a fact or the goal is read over defines: a quotient's bounds, a truncated subtraction's cases, a `min`'s and a `max`'s, an `abs`'s and a `sign`'s, and that a power of a base conversion holds at least one is at least one ([`Reader::definitions`]). A subtraction, a `min` and a `max` are read too through what both of their cases state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `le/add_sub` proves, a `min` at most each operand, a `max` at least each — and an `abs` and a `sign` through what every case states and a lemma of their module proves — a magnitude at least its operand and its negation, a sign within one of zero — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
+//! - What an operation a fact or the goal is read over defines: a quotient's bounds, a truncated subtraction's cases, a `min`'s and a `max`'s — a `sign`'s among them, a `min` inside a `max` — an `abs`'s, and that a power of a base conversion holds at least one is at least one ([`Reader::definitions`]). A subtraction, a `min` and a `max` are read too through what both of their cases state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `le/add_sub` proves, a `min` at most each operand, a `max` at least each, and on its other side each the literal its tree reads — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
 //! - Where linear arithmetic over those finds an assignment, the product of each pair of them and the negated goal ([`products`]): what `nlinarith` adds, and what a multiplier that is no literal needs. A product of two sums, which the fold leaves standing, is read distributed ([`Reader::side`]).
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound conversion holds it to be, `n != 0` being `0 < n`, proved by what states it, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
 //! - That every monomial over naturals is at least zero, which conversion decides.
@@ -891,14 +891,14 @@ impl<'a> Reader<'a> {
             let subtracted = self.subtractions(context, target)?;
             let powered = self.powers(context, target)?;
             let split = self.extrema(context, target)?;
-            let signed = self.signs(context, target)?;
-            if !divided && !subtracted && !powered && !split && !signed {
+            let magnitudes = self.magnitudes(context, target)?;
+            if !divided && !subtracted && !powered && !split && !magnitudes {
                 return Ok(());
             }
         }
     }
 
-    /// Each `min` and `max` among the atoms read so far, at `Nat` and at `Int`, through the cases its operands' order makes: `a <= b`, where `min(a, b) = a` and `max(a, b) = b`, and `b < a`, where each is the other operand. A case the scope already decides is read as facts; otherwise the cases are kept as a split the search opens where it needs it, as a truncated subtraction's are, beside what both of them state and conversion decides ([`Facts::common`]): a `min` is at most each operand, and a `max` at least each. Whether it read one.
+    /// Each `min` and `max` among the atoms read so far, at `Nat` and at `Int`, through the cases its operands' order makes: `a <= b`, where `min(a, b) = a` and `max(a, b) = b`, and `b < a`, where each is the other operand. A case the scope already decides is read as facts; otherwise the cases are kept as a split the search opens where it needs it, as a truncated subtraction's are, beside what both of them state and conversion decides ([`Facts::common`]): a `min` is at most each operand, and a `max` at least each, and on its other side each is bounded by the literal its tree reads ([`literal_bound`]), so a clamp's bounds need no split. Whether it read one.
     ///
     /// Each is defined by a match on `a <= b`, which both checkers step where that comparison reduces, an arm's equation included, so a case's equation is `Eq/refl()` wherever the case is read. Reduction reads no hypothesis, so this is where a bound over one meets what the scope says of its operands.
     fn extrema(&mut self, context: &mut Context, target: Option<&Target>) -> Result<bool, Error> {
@@ -950,6 +950,23 @@ impl<'a> Reader<'a> {
                                 comparison_of(extremum.carrier, Operation::AtMost, low, high);
                             reader.admit(context, within, qed(context), Origin::Definition)?;
                         }
+                        let join = extremum.lattice == Lattice::Join;
+                        if let Some(bound) = literal_bound(extremum.carrier, &node, join) {
+                            let bound = match extremum.carrier {
+                                Carrier::Natural => Term::intrinsic(Intrinsic::Nat(Nat::new(
+                                    Natural::try_from(&bound)
+                                        .expect("a bound of a `Nat` tree is one of its literals"),
+                                ))),
+                                _ => Term::intrinsic(Intrinsic::Int(bound)),
+                            };
+                            let (low, high) = match extremum.lattice {
+                                Lattice::Meet => (&bound, &node),
+                                Lattice::Join => (&node, &bound),
+                            };
+                            let within =
+                                comparison_of(extremum.carrier, Operation::AtMost, low, high);
+                            reader.admit(context, within, qed(context), Origin::Definition)?;
+                        }
                         Ok(())
                     })?;
                     self.read.common.extend(both);
@@ -995,23 +1012,21 @@ impl<'a> Reader<'a> {
         self.equation(context, extremum.carrier, &node, kept, refl, origin)
     }
 
-    /// Each `abs` and `sign` of an `Int` among the atoms read so far, through what every case states, by `Int/abs/at_least` and `at_least_negated` and by `Int/sign/at_least` and `at_most`, and through the cases its operand's sign makes. An `abs` splits on `+0 <= a`: where it holds the magnitude widened is `a`, and where it fails it is `a` negated. A `sign` splits twice, on `+0 < a` and on `a < +0`: where either holds the sign is `+1` or `-1`, and where one fails the sign is at most or at least zero, so where both fail it is zero. Whether it read one.
+    /// Each `abs` of an `Int` among the atoms read so far, through what every case states, by `Int/abs/at_least` and `at_least_negated`, and through the cases its operand's sign makes: it splits on `+0 <= a`, where it holds the magnitude widened is `a`, and where it fails it is `a` negated. Whether it read one.
     ///
-    /// Conversion decides each from its operand as a term and reads no fact, so this is where a bound over one meets what the scope says of its operand.
-    fn signs(&mut self, context: &mut Context, target: Option<&Target>) -> Result<bool, Error> {
+    /// Conversion decides it from its operand as a term and reads no fact, so this is where a bound over one meets what the scope says of its operand. A `sign` is a `min` inside a `max`, read by [`Reader::extrema`].
+    fn magnitudes(
+        &mut self,
+        context: &mut Context,
+        target: Option<&Target>,
+    ) -> Result<bool, Error> {
         let integer = context.syntax().entailment.integer;
         let order = order(context, Carrier::Integer);
         let names = [
             integer.abs_of_non_neg,
             integer.abs_of_neg,
-            integer.sign_of_pos,
-            integer.sign_of_not_pos,
-            integer.sign_of_neg,
-            integer.sign_of_not_neg,
             integer.abs_at_least,
             integer.abs_at_least_negated,
-            integer.sign_at_least,
-            integer.sign_at_most,
             order.of_eq,
             context.syntax().equality.sym,
         ];
@@ -1022,11 +1037,8 @@ impl<'a> Reader<'a> {
         let mut pending: Vec<Term> = Vec::new();
         for atom in self.atoms(target) {
             let node = self.views.term(&atom).clone();
-            let signed = matches!(
-                &*node,
-                Subterm::Intrinsic(Intrinsic::IntAbs(_) | Intrinsic::IntSign(_))
-            );
-            if signed && !self.signed.contains(&node) && !pending.contains(&node) {
+            let magnitude = matches!(&*node, Subterm::Intrinsic(Intrinsic::IntAbs(_)));
+            if magnitude && !self.signed.contains(&node) && !pending.contains(&node) {
                 pending.push(node);
             }
         }
@@ -1035,69 +1047,34 @@ impl<'a> Reader<'a> {
         let zero = literal(Carrier::Integer, 0u32);
         for node in pending {
             self.signed.push(node.clone());
-            // What every case states, by a lemma conversion cannot stand in for, read beside the cases and asked before any of them is opened ([`Facts::common`]): a bound that turns on no case opens none.
-            let every = match &*node {
-                Subterm::Intrinsic(Intrinsic::IntAbs(a)) => {
-                    let widened = Term::intrinsic(Intrinsic::NatToInt(node.clone()));
-                    let negated = Term::intrinsic(Intrinsic::IntSub(zero.clone(), a.clone()));
-                    [
-                        (
-                            a,
-                            Intrinsic::IntLe(a.clone(), widened.clone()),
-                            integer.abs_at_least,
-                        ),
-                        (
-                            a,
-                            Intrinsic::IntLe(negated, widened),
-                            integer.abs_at_least_negated,
-                        ),
-                    ]
-                }
-                Subterm::Intrinsic(Intrinsic::IntSign(a)) => {
-                    let below = Term::intrinsic(Intrinsic::Int(Integer::from(-1i32)));
-                    let above = literal(Carrier::Integer, 1u32);
-                    [
-                        (
-                            a,
-                            Intrinsic::IntLe(below, node.clone()),
-                            integer.sign_at_least,
-                        ),
-                        (
-                            a,
-                            Intrinsic::IntLe(node.clone(), above),
-                            integer.sign_at_most,
-                        ),
-                    ]
-                }
-                _ => continue,
+            let Subterm::Intrinsic(Intrinsic::IntAbs(a)) = &*node else {
+                continue;
             };
+            // What every case states, by a lemma conversion cannot stand in for, read beside the cases and asked before any of them is opened ([`Facts::common`]): a bound that turns on no case opens none.
+            let widened = Term::intrinsic(Intrinsic::NatToInt(node.clone()));
+            let negated = Term::intrinsic(Intrinsic::IntSub(zero.clone(), a.clone()));
+            let every = [
+                (
+                    Intrinsic::IntLe(a.clone(), widened.clone()),
+                    integer.abs_at_least,
+                ),
+                (
+                    Intrinsic::IntLe(negated, widened),
+                    integer.abs_at_least_negated,
+                ),
+            ];
             let both = self.apart(context, |reader, context| {
-                for (a, statement, lemma) in every {
+                for (statement, lemma) in every {
                     let proof = Lowered::apply(global(lemma), [embed(a)]);
                     reader.admit(context, statement, proof, Origin::Definition)?;
                 }
                 Ok(())
             })?;
             self.read.common.extend(both);
-            match &*node {
-                Subterm::Intrinsic(Intrinsic::IntAbs(a)) => {
-                    let guard = Intrinsic::IntLe(zero.clone(), a.clone());
-                    self.cases(context, guard, |reader, context, holds| {
-                        reader.magnitude(context, a, holds)
-                    })?;
-                }
-                Subterm::Intrinsic(Intrinsic::IntSign(a)) => {
-                    let above = Intrinsic::int_lt(zero.clone(), a.clone());
-                    self.cases(context, above, |reader, context, holds| {
-                        reader.sign(context, a, true, holds)
-                    })?;
-                    let below = Intrinsic::int_lt(a.clone(), zero.clone());
-                    self.cases(context, below, |reader, context, holds| {
-                        reader.sign(context, a, false, holds)
-                    })?;
-                }
-                _ => {}
-            }
+            let guard = Intrinsic::IntLe(zero.clone(), a.clone());
+            self.cases(context, guard, |reader, context, holds| {
+                reader.magnitude(context, a, holds)
+            })?;
         }
         Ok(read)
     }
@@ -1150,49 +1127,6 @@ impl<'a> Reader<'a> {
                     equation,
                     origin,
                 )
-            }
-        }
-    }
-
-    /// One case of `sign(a)` on its operand standing `above` zero, `+0 < a`, or below it, `a < +0`. Where the guard holds: that, and `sign(a)` as `+1` or `-1`. Where it fails: the loose bound the other way, and `sign(a)` at most or at least zero by it.
-    fn sign(
-        &mut self,
-        context: &mut Context,
-        a: &Term,
-        above: bool,
-        holds: bool,
-    ) -> Result<(), Error> {
-        let integer = context.syntax().entailment.integer;
-        let zero = literal(Carrier::Integer, 0u32);
-        let node = Term::intrinsic(Intrinsic::IntSign(a.clone()));
-        // The guard's sides in order, and the lemmas of its two cases.
-        let (lower, upper, decided, left) = match above {
-            true => (&zero, a, integer.sign_of_pos, integer.sign_of_not_pos),
-            false => (a, &zero, integer.sign_of_neg, integer.sign_of_not_neg),
-        };
-        match holds {
-            true => {
-                let qed = qed(context);
-                let guard = Intrinsic::int_lt(lower.clone(), upper.clone());
-                self.admit(context, guard, qed.clone(), Origin::Definition)?;
-                let equation = Lowered::apply(global(decided), [embed(a), qed]);
-                let value = match above {
-                    true => literal(Carrier::Integer, 1u32),
-                    false => Term::intrinsic(Intrinsic::Int(Integer::from(-1i32))),
-                };
-                let origin = Origin::Definition;
-                self.equation(context, Carrier::Integer, &node, &value, equation, origin)
-            }
-            false => {
-                let loose = qed(context);
-                let guard = Intrinsic::IntLe(upper.clone(), lower.clone());
-                self.admit(context, guard, loose.clone(), Origin::Definition)?;
-                let bound = Lowered::apply(global(left), [embed(a), loose]);
-                let stated = match above {
-                    true => Intrinsic::IntLe(node, zero.clone()),
-                    false => Intrinsic::IntLe(zero.clone(), node),
-                };
-                self.admit(context, stated, bound, Origin::Definition)
             }
         }
     }
@@ -2599,6 +2533,33 @@ fn comparison_of(carrier: Carrier, relation: Operation, left: &Term, right: &Ter
         (_, Operation::Equal) => Intrinsic::IntEql(left, right),
         (_, Operation::Unequal) => Intrinsic::IntEql(left, right).negated(),
         _ => Intrinsic::IntLe(left, right),
+    }
+}
+
+/// The literal `term` lies at most at, `above`, or at least at otherwise, read off its `min` and `max` tree at `carrier` alone: a literal is its own, a node whose two operands each have one is its operation over the two, as both operations are monotone, and a `min` from above, or a `max` from below, is any one operand's. `None` where a leaf it needs is no literal.
+fn literal_bound(carrier: Carrier, term: &Term, above: bool) -> Option<Integer> {
+    let literal = match (carrier, &**term) {
+        (Carrier::Natural, Subterm::Intrinsic(Intrinsic::Nat(value))) => {
+            value.to_natural().map(Integer::from)
+        }
+        (Carrier::Integer, Subterm::Intrinsic(Intrinsic::Int(value))) => Some(value.clone()),
+        _ => None,
+    };
+    if literal.is_some() {
+        return literal;
+    }
+    let (lattice, [left, right]) = [Lattice::Meet, Lattice::Join]
+        .into_iter()
+        .find_map(|lattice| Some((lattice, Extremum { carrier, lattice }.operands(term)?)))?;
+    let left = recurse(|| literal_bound(carrier, &left, above));
+    let right = recurse(|| literal_bound(carrier, &right, above));
+    match (left, right) {
+        (Some(left), Some(right)) => Some(match lattice {
+            Lattice::Meet => left.min(right),
+            Lattice::Join => left.max(right),
+        }),
+        (Some(one), None) | (None, Some(one)) if (lattice == Lattice::Meet) == above => Some(one),
+        _ => None,
     }
 }
 

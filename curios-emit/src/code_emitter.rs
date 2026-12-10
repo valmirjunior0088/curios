@@ -684,31 +684,6 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         self.emit_settled(dest, &[&operand], fast, Fast::Wide32, slow);
     }
 
-    /// Lower an `Int`'s sign: `-1`, `0` or `1`, an i31 whatever the operand's size — two machine comparisons of an i31, and `big/cmp` against zero of a boxed value.
-    fn emit_sign(&mut self, dest: &Dest<'_>, operand: &EmissionValueName) {
-        let operand = self.operand(operand);
-        let zero = || vec![curios_wasm::Instr::I32Const { value: 0 }];
-        let fast = sequence([
-            operand.small(),
-            zero(),
-            vec![curios_wasm::Instr::I32GtS],
-            operand.small(),
-            zero(),
-            vec![curios_wasm::Instr::I32LtS, curios_wasm::Instr::I32Sub],
-        ]);
-        let slow = sequence([
-            operand.reference(),
-            vec![
-                curios_wasm::Instr::I32Const { value: 0 },
-                curios_wasm::Instr::RefI31,
-                self.big(BigHelper::Cmp),
-                curios_wasm::Instr::RefI31,
-            ],
-        ]);
-
-        self.emit_settled(dest, &[&operand], fast, Fast::Small, slow);
-    }
-
     /// Lower a zero test: an i31 compares, and a boxed value is never zero.
     fn emit_eqz(&mut self, dest: &Dest<'_>, operand: &EmissionValueName) {
         let operand = self.operand(operand);
@@ -2399,7 +2374,6 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 self.emit_extreme(dest, (&args[0], &args[1]), curios_wasm::Instr::I32GeS)
             }
             curios_cps::Intrinsic::IntAbs => self.emit_magnitude(dest, &args[0]),
-            curios_cps::Intrinsic::IntSign => self.emit_sign(dest, &args[0]),
             curios_cps::Intrinsic::NatShl | curios_cps::Intrinsic::IntShl => {
                 self.emit_shift_left(dest, &args[0], &args[1])
             }

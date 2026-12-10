@@ -59,7 +59,6 @@ fn every_intrinsic(row: curios_cps::RowId) -> Vec<Intrinsic> {
         IntMin => IntMin,
         IntMax => IntMax,
         IntAbs => IntAbs,
-        IntSign => IntSign,
         IntShl => IntShl,
         IntShr => IntShr,
         IntEqz => IntEqz,

@@ -1568,7 +1568,6 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             | Intrinsic::FltCopysign(..)
             | Intrinsic::NatToInt(..)
             | Intrinsic::IntAbs(..)
-            | Intrinsic::IntSign(..)
             | Intrinsic::NatToFlt(..)
             | Intrinsic::IntToNat { .. }
             | Intrinsic::IntToFlt(..)

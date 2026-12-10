@@ -200,7 +200,6 @@ pub fn intrinsic_written<T: Printable, D: Rendered>(
             vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
         ),
         Intrinsic::IntAbs(operand0) => called("IntAbs", vec![value(sub(operand0, frame))]),
-        Intrinsic::IntSign(operand0) => called("IntSign", vec![value(sub(operand0, frame))]),
         Intrinsic::IntShl(operand0, operand1) => called(
             "IntShl",
             vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
@@ -871,10 +870,6 @@ pub fn intrinsic_read(
         "IntAbs" => {
             let [operand0] = operands(intrinsic, span)?;
             Intrinsic::IntAbs(term(operand0, reader)?)
-        }
-        "IntSign" => {
-            let [operand0] = operands(intrinsic, span)?;
-            Intrinsic::IntSign(term(operand0, reader)?)
         }
         "IntShl" => {
             let [operand0, operand1] = operands(intrinsic, span)?;

@@ -307,11 +307,6 @@ impl Intrinsic {
                 Operation::Absolute,
                 Operands::One([operand]),
             ),
-            Intrinsic::IntSign(operand) => declared(
-                Carrier::Integer,
-                Operation::Signum,
-                Operands::One([operand]),
-            ),
             Intrinsic::FltNeg(operand) => declared(
                 Carrier::Float,
                 Operation::Negation,

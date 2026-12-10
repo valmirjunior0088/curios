@@ -11,6 +11,11 @@ fn scale(coefficients: &[i32]) -> Scale {
     Scale::of(&coefficients).expect("no coefficient is zero")
 }
 
+/// Whether a combination's scale reads it as it stands: no factor past one and no negation.
+fn is_unit(scale: &Scale) -> bool {
+    scale.factor.is_one() && !scale.negated
+}
+
 /// A scale's divisor as a machine integer.
 fn divisor(scale: &Scale) -> i64 {
     let factor = i64::try_from(u64::try_from(&scale.factor).expect("a small factor"))
@@ -38,7 +43,7 @@ fn a_combination_is_its_scale_over_what_is_left() {
                 });
                 let rest = left.map(|coefficient| i32::try_from(coefficient).expect("no larger"));
                 assert!(
-                    self::scale(&rest).is_unit(),
+                    is_unit(&self::scale(&rest)),
                     "{coefficients:?} leaves {rest:?}"
                 );
                 let opposite = coefficients.map(|coefficient| -coefficient);
@@ -70,8 +75,8 @@ fn a_combination_is_its_scale_over_what_is_left() {
 #[test]
 fn the_zero_combination_has_no_scale_and_a_primitive_one_the_unit() {
     assert_eq!(Scale::of(&[]), None);
-    assert!(scale(&[3, -2]).is_unit());
-    assert!(scale(&[1]).is_unit());
+    assert!(is_unit(&scale(&[3, -2])));
+    assert!(is_unit(&scale(&[1])));
     assert_eq!(
         scale(&[-4, 6]),
         Scale {

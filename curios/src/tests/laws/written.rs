@@ -768,7 +768,7 @@ const CARRIERS: &[Carrier] = &[
         ],
     },
     Carrier {
-        // `abs` and `sign` read their operand through what no substitution undoes: a literal factor of every coefficient, the sign of the one that leads, and a power every monomial holds.
+        // `abs` reads its operand through what no substitution undoes: a literal factor of every coefficient, the sign of the one that leads, and a power every monomial holds. `sign` is a clamp, a `min` inside a `max`, which steps where its operand's order to `-1` and `+1` is decided.
         name: "Int abs and sign",
         binders: "i: Int, j: Int, n: Nat, m: Nat",
         held: &[
@@ -790,38 +790,40 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Int/abs(-3), 3)",
             "Eq()(Int/sign(-3), -1)",
             "Eq()(Int/sign(+0), +0)",
-            // A negation leaves `abs` and flips `sign`, at a variable, at a widened natural and at a difference, which is read from one end whichever it was written from: so two `abs` of opposite operands are one term, under a sum as alone.
+            // A clamp of a clamp is the clamp: the inner one lies between the outer's bounds, which conversion decides, and the lattice drops a leaf an order decides.
+            "Eq()(Int/sign(Int/sign(i)), Int/sign(i))",
+            // A negation leaves `abs`, at a variable, at a widened natural and at a difference, which is read from one end whichever it was written from: so two `abs` of opposite operands are one term, under a sum as alone.
             "Eq()(Int/abs(+0 - i), Int/abs(i))",
-            "Eq()(Int/sign(+0 - i), +0 - Int/sign(i))",
             "Eq()(Int/abs(+0 - Int/of_nat(n)), n)",
             "Eq()(Int/abs(i - j), Int/abs(j - i))",
-            "Eq()(Int/sign(i - j), +0 - Int/sign(j - i))",
             "Eq()(Int/abs(i - j) + 1, Int/abs(j - i) + 1)",
-            // A literal factor leaves by its magnitude and its sign, out of a sum too, and a power as a literal does.
+            // A literal factor leaves by its magnitude, out of a sum too, and a power as a literal does.
             "Eq()(Int/abs(8 * i), 8 * Int/abs(i))",
             "Eq()(Int/abs(-8 * i), 8 * Int/abs(i))",
             "Eq()(Int/abs(2 * i - 2 * j), 2 * Int/abs(i - j))",
             "Eq()(Int/abs(6 * i + 9), 3 * Int/abs(2 * i + 3))",
-            "Eq()(Int/sign(8 * i), Int/sign(i))",
-            "Eq()(Int/sign(-8 * i), +0 - Int/sign(i))",
             "Eq()(Int/abs(Int/shl(i, n)), Nat/shl(Int/abs(i), n))",
-            "Eq()(Int/sign(Int/shl(i, n)), Int/sign(i))",
             "Eq()(Int/abs(Int/of_nat(Nat/pow(3, n)) * i), Nat/pow(3, n) * Int/abs(i))",
-            "Eq()(Int/sign(Int/of_nat(Nat/pow(3, n)) * i), Int/sign(i))",
             // Each read at a product of two sums, the one shape a fold leaves standing: the operand is normalized before it is read, so a law holds of it as written and as distributed.
             "Eq()(Int/abs(+0 - (i + 1) * (j + 1)), Int/abs((i + 1) * (j + 1)))",
-            "Eq()(Int/sign(+0 - (i + 1) * (j + 1)), +0 - Int/sign((i + 1) * (j + 1)))",
             "Eq()(Int/abs(8 * ((i + 1) * (j + 1))), 8 * Int/abs((i + 1) * (j + 1)))",
             "Eq()(Int/abs(Int/shl((i + 1) * (j + 1), n)), Nat/shl(Int/abs((i + 1) * (j + 1)), n))",
             "Eq()(Int/abs((i + 1) * (j + 1)), Int/abs(i * j + i + j + 1))",
         ],
         refused: &[
-            // Lemmas, which no stage moves: a product reaches either operation distributed, so deciding these takes factoring it; the decomposition is a product of the two; and a comparison of an `abs` with zero is a case split.
+            // Lemmas, which no stage moves: a product reaches `abs` distributed and the clamp's comparison whole, so deciding these takes factoring it; the decomposition is a product of the two; and a comparison of an `abs` with zero is a case split.
             "Eq()(Int/abs(i * j), Int/abs(i) * Int/abs(j))",
             "Eq()(Int/sign(i * j), Int/sign(i) * Int/sign(j))",
             "Eq()(Int/sign(i) * Int/of_nat(Int/abs(i)), i)",
             "Eq()(Int/abs(i) == 0, i == +0)",
-            "Eq()(Int/sign(Int/sign(i)), Int/sign(i))",
+            // Lemmas of the clamp: a negation or a factor moves the operand's order to `-1` and `+1`, which no step of a `min` or a `max` reads through.
+            "Eq()(Int/sign(+0 - i), +0 - Int/sign(i))",
+            "Eq()(Int/sign(i - j), +0 - Int/sign(j - i))",
+            "Eq()(Int/sign(8 * i), Int/sign(i))",
+            "Eq()(Int/sign(-8 * i), +0 - Int/sign(i))",
+            "Eq()(Int/sign(Int/shl(i, n)), Int/sign(i))",
+            "Eq()(Int/sign(Int/of_nat(Nat/pow(3, n)) * i), Int/sign(i))",
+            "Eq()(Int/sign(+0 - (i + 1) * (j + 1)), +0 - Int/sign((i + 1) * (j + 1)))",
             // A power of a symbolic base does not leave as one of a literal base does: at a literal exponent it is so many plain factors, which stay inside, so a rule that took it out would fail there.
             "Eq()(Int/abs(Int/of_nat(Nat/pow(m, n)) * i), Nat/pow(m, n) * Int/abs(i))",
             // Nor does it leave a sign: a symbolic base may be zero, which takes the sign to zero at `m = 0, n = 1, i = +1`.
@@ -2166,7 +2168,7 @@ fn a_lattice_node_steps_by_its_guard_and_a_lemma_converts_it_under_a_hypothesis(
 
     let header = "use /std/{Nat, Int, Eq, Io, prove}";
 
-    // An `abs` widened back and a `sign` read no arm: under a guard on `+0 <= a` each is the node it was, and `Int/abs/of_non_neg` and `Int/sign/of_not_neg` over the arm's fact are the step.
+    // An `abs` widened back reads no arm: under a guard on `+0 <= a` it is the node it was, and `Int/abs/of_non_neg` over the arm's fact is the step. A `sign` is a `min` inside a `max`, so under a guard on `+0 < a` it steps to `+1`, and under a guard on `a < +0` to `-1`.
     let widened = |proof: &str| {
         format!(
             "{header}\npub let row(a: Int) -> Nat => match +0 <= a | true => let _: Eq()(Int/of_nat(Int/abs(a)), a) = {proof}; 0 | false => 1 end;\nIo/pure(())"
@@ -2176,13 +2178,10 @@ fn a_lattice_node_steps_by_its_guard_and_a_lemma_converts_it_under_a_hypothesis(
     if let Err(error) = typecheck(&widened("Int/abs/of_non_neg(a, prove())")) {
         panic!("Int/abs/of_non_neg does not convert it under the guard:\n{error}");
     }
-    let signed = |proof: &str| {
-        format!(
-            "{header}\npub let row(a: Int) -> Nat => match +0 < a | true => let _: Eq()(Int/sign(a), +1) = {proof}; 0 | false => 1 end;\nIo/pure(())"
-        )
-    };
-    assert!(typecheck(&signed("Eq/refl()")).is_err());
-    if let Err(error) = typecheck(&signed("Int/sign/of_pos(a, prove())")) {
-        panic!("Int/sign/of_pos does not convert it under the guard:\n{error}");
+    let signed = format!(
+        "{header}\npub let row(a: Int) -> Nat => match +0 < a | true => let _: Eq()(Int/sign(a), +1) = Eq/refl(); 0 | false => match a < +0 | true => let _: Eq()(Int/sign(a), -1) = Eq/refl(); 1 | false => 2 end end;\nIo/pure(())"
+    );
+    if let Err(error) = typecheck(&signed) {
+        panic!("a `sign` does not step by its guard:\n{error}");
     }
 }

@@ -304,7 +304,6 @@ impl Semantics {
             | Operation::FltRoundIntegral(_)
             | Operation::NatToInt
             | Operation::IntAbs
-            | Operation::IntSign
             | Operation::NatToFlt(_)
             | Operation::IntToNat
             | Operation::IntToFlt(_)
@@ -520,7 +519,6 @@ impl Semantics {
 
                 Operation::NatToInt => Constant::Int(Integer::from(nat(0)?.clone())),
                 Operation::IntAbs => Constant::Nat(int(0)?.magnitude()),
-                Operation::IntSign => Constant::Int(int(0)?.sign()),
                 Operation::NatToFlt(rounding) => {
                     Constant::Flt(Floating::of_natural(nat(0)?, rounding))
                 }
@@ -701,7 +699,6 @@ impl Semantics {
             | Operation::IntMin
             | Operation::IntMax
             | Operation::IntAbs
-            | Operation::IntSign
             | Operation::IntShl
             | Operation::IntShr
             | Operation::FltAdd(_)

@@ -1,10 +1,10 @@
-//! The folds of `Int`'s `abs` and `sign`, and what leaves each.
+//! The fold of `Int`'s `abs`, and what leaves it.
 //!
-//! **An operand is read through what no substitution undoes.** A literal factor of every coefficient and the sign of the one that leads (`curios-algebra`'s `Scale`), and a power of a literal base at least two that every monomial holds, each leave an absolute value as a factor of it and a sign unchanged or flipped: `abs(8 * n)` is `8 * abs(n)`, `abs(+0 - n)` is `abs(n)`, `sign(shl(n, k))` is `sign(n)`. What is left shares no literal factor, leads with a coefficient above zero and holds no power in every monomial, so it is read once and reading it again changes nothing.
+//! **An operand is read through what no substitution undoes.** A literal factor of every coefficient and the sign of the one that leads (`curios-algebra`'s `Scale`), and a power of a literal base at least two that every monomial holds, each leave an absolute value as a factor of it: `abs(8 * n)` is `8 * abs(n)`, `abs(+0 - n)` is `abs(n)`, `abs(shl(n, k))` is `shl(abs(n), k)`. What is left shares no literal factor, leads with a coefficient above zero and holds no power in every monomial, so it is read once and reading it again changes nothing.
 //!
-//! **A combination is read from one end.** Its monomials are put in one order, by their factors' ranks as a product orders its factors, and the first of them leads: so `i - j` and `j - i` leave one operand under opposite signs, `abs` of either is one term, and `sign(+0 - n)` is `+0 - sign(n)` at every `n`, a difference among them. Two spellings of one factor rank apart, so two magnitudes over them may lead apart; conversion takes this fold again over the classes it reads a pair in (`curios-analysis`'s `classify`), and leads both alike.
+//! **A combination is read from one end.** Its monomials are put in one order, by their factors' ranks as a product orders its factors, and the first of them leads: so `i - j` and `j - i` leave one operand under opposite signs, and `abs` of either is one term. Two spellings of one factor rank apart, so two magnitudes over them may lead apart; conversion takes this fold again over the classes it reads a pair in (`curios-analysis`'s `classify`), and leads both alike.
 //!
-//! **What is left is a natural outright, or is compared, or stands.** `abs` of a non-negative combination of widened naturals is its preimage; `sign` of what the plain comparison holds above, at or below zero is `+1`, `+0` or `-1`; and anything else is the stuck node over what is left. Both compute from the operand as a term and read no arm, so `abs(i)` under a guard on `+0 <= i` is the node it was and a `/std` lemma converts it.
+//! **What is left is a natural outright, or is compared, or stands.** `abs` of a non-negative combination of widened naturals is its preimage, and anything else is the stuck node over what is left. It computes from the operand as a term and reads no arm, so `abs(i)` under a guard on `+0 <= i` is the node it was and a `/std` lemma converts it.
 //!
 //! The operand is normalized before it is read, a product of sums distributed by name, so one value has one reading.
 
@@ -19,22 +19,17 @@ use {
     curios_num::Integer,
 };
 
-/// A reduced `Int` as `abs` and `sign` read it.
+/// A reduced `Int` as `abs` reads it.
 struct Reading {
     /// The literal factor every coefficient shares, and whether the leading one is below zero.
     scale: Scale,
-    /// The powers every monomial holds, each as the `Nat` it widens: a power is at least one, so it is a factor of the absolute value and leaves the sign.
+    /// The powers every monomial holds, each as the `Nat` it widens: a power is at least one, so it is a factor of the absolute value.
     powers: Vec<Term>,
     /// The operand over its scale and its powers.
     rest: Term,
 }
 
 impl Reading {
-    /// Whether the operand is read as it stands.
-    fn is_plain(&self) -> bool {
-        self.scale.is_unit() && self.powers.is_empty()
-    }
-
     /// Whether the operand's magnitude is what is left of it, nothing standing outside: a negation leaves the magnitude as it is, so a unit factor leading below zero leaves no product for a reducer to fold. A fold taken over operands no reducer reduces again, as a classing takes one, builds its own normal form.
     fn is_plain_magnitude(&self) -> bool {
         self.scale.factor.is_one() && self.powers.is_empty()
@@ -161,42 +156,6 @@ pub fn reduce_int_abs(reducer: &mut impl Reducer, operand: &Term) -> Result<Subt
         Term::intrinsic(Intrinsic::nat_mul(product, power))
     });
     Ok(Term::unwrap_or_clone(reducer.reduce_forced(product)?))
-}
-
-/// Reduce `Int/sign`: a literal's sign; otherwise the sign of what is left of the operand, flipped where its leading coefficient was below zero —`+1`, `+0` or `-1` where the plain comparison holds what is left above, at or below zero, and the stuck node over it otherwise.
-pub fn reduce_int_sign(reducer: &mut impl Reducer, operand: &Term) -> Result<Subterm, ReduceError> {
-    let operand = operand_of(reducer, operand)?;
-    if let Some(value) = operand.as_int() {
-        return Ok(Subterm::Intrinsic(Intrinsic::Int(value.sign())));
-    }
-    let Some(reading) = read(reducer, &operand)? else {
-        return Ok(Subterm::Intrinsic(Intrinsic::Int(Integer::from(0i32))));
-    };
-
-    let zero = Term::intrinsic(Intrinsic::Int(Integer::from(0i32)));
-    let (verdict, _, _) = compare_int(reducer, reading.rest.clone(), zero)?;
-    let decided = match verdict {
-        Comparison::Gt => Some(1i32),
-        Comparison::Eq => Some(0),
-        Comparison::Lt => Some(-1),
-        _ => None,
-    };
-    let flipped = reading.scale.negated;
-    Ok(match decided {
-        Some(sign) => Subterm::Intrinsic(Intrinsic::Int(Integer::from(match flipped {
-            true => -sign,
-            false => sign,
-        }))),
-        None if reading.is_plain() => Subterm::Intrinsic(Intrinsic::IntSign(reading.rest)),
-        None => {
-            reducer.spend(Cost::term(2))?;
-            let left = Term::intrinsic(Intrinsic::IntSign(reading.rest));
-            match flipped {
-                true => Term::unwrap_or_clone(int_negate(&left)),
-                false => Term::unwrap_or_clone(left),
-            }
-        }
-    })
 }
 
 /// A stuck magnitude widened back, where the plain comparison decides its operand's sign: `to_int(abs(x))` is `x` where `x` is held at least zero and `-x` where at most. `None` for any other operand of the widening, and where the sign is not decided.

@@ -1007,7 +1007,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
     let int_min = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntMin(left, right));
     let int_max = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntMax(left, right));
     let int_abs = |operand: Term| Term::intrinsic(Intrinsic::IntAbs(operand));
-    let int_sign = |operand: Term| Term::intrinsic(Intrinsic::IntSign(operand));
     let pairs = || {
         vec![
             vec![(&int_i, integer(-3)), (&int_j, integer(5))],
@@ -2455,17 +2454,11 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                 vec![(&int_i, integer(5)), (&nat_x, lit(3))],
             ],
         ),
-        // `abs` and `sign` read their operand through what no substitution undoes — a literal factor of every coefficient, a negation of all of them, a power every monomial holds — and what is left is a preimage, a sign the comparison decides, or the stuck node over it.
+        // `abs` reads its operand through what no substitution undoes — a literal factor of every coefficient, a negation of all of them, a power every monomial holds — and what is left is a preimage or the stuck node over it.
         (
             "abs(0 - i) = abs(i)",
             int_abs(int_sub(integer(0), i.clone())),
             int_abs(i.clone()),
-            ints(),
-        ),
-        (
-            "sign(0 - i) = 0 - sign(i)",
-            int_sign(int_sub(integer(0), i.clone())),
-            int_sub(integer(0), int_sign(i.clone())),
             ints(),
         ),
         (
@@ -2511,18 +2504,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             pairs(),
         ),
         (
-            "sign(8 * i) = sign(i)",
-            int_sign(int_mul(integer(8), i.clone())),
-            int_sign(i.clone()),
-            ints(),
-        ),
-        (
-            "sign(-8 * i) = 0 - sign(i)",
-            int_sign(int_mul(integer(-8), i.clone())),
-            int_sub(integer(0), int_sign(i.clone())),
-            ints(),
-        ),
-        (
             "abs(to_int(x)) = x",
             int_abs(widen(x.clone())),
             x.clone(),
@@ -2542,34 +2523,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                 vec![(&int_i, integer(-3)), (&nat_x, lit(0))],
                 vec![(&int_i, integer(5)), (&nat_x, lit(3))],
             ],
-        ),
-        (
-            "sign(shl(i, x)) = sign(i)",
-            int_sign(Term::intrinsic(Intrinsic::IntShl(i.clone(), x.clone()))),
-            int_sign(i.clone()),
-            vec![
-                vec![(&int_i, integer(-3)), (&nat_x, lit(0))],
-                vec![(&int_i, integer(0)), (&nat_x, lit(2))],
-                vec![(&int_i, integer(5)), (&nat_x, lit(3))],
-            ],
-        ),
-        (
-            "sign(to_int(x) + 1) = 1",
-            int_sign(int_add(widen(x.clone()), integer(1))),
-            integer(1),
-            nats(),
-        ),
-        (
-            "sign(0 - to_int(x) - 1) = -1",
-            int_sign(int_sub(int_sub(integer(0), widen(x.clone())), integer(1))),
-            integer(-1),
-            nats(),
-        ),
-        (
-            "sign(to_int(shl(1, x))) = 1",
-            int_sign(widen(Term::intrinsic(Intrinsic::NatShl(lit(1), x.clone())))),
-            integer(1),
-            nats(),
         ),
         // A magnitude widened back is its operand as the fold read it, its monomials in the order of their ranks, where the operand as it is written holds them in the order it was written in: one sum under two spellings wherever the two orders differ. So the law is stated as their difference, which the fold cancels whichever order either holds.
         (

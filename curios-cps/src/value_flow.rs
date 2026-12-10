@@ -866,7 +866,6 @@ fn solve(
                         | Intrinsic::IntMin
                         | Intrinsic::IntMax
                         | Intrinsic::IntAbs
-                        | Intrinsic::IntSign
                         | Intrinsic::IntShl
                         | Intrinsic::IntShr
                         | Intrinsic::IntEqz

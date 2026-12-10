@@ -88,7 +88,6 @@ pub fn operation_lowering(operation: Operation) -> ScalarLowering {
         }
         Operation::NatToInt => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatToInt),
         Operation::IntAbs => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntAbs),
-        Operation::IntSign => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntSign),
         Operation::NatToFlt(rounding) => {
             ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatToFlt(rounding))
         }

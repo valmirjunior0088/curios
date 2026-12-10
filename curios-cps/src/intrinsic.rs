@@ -47,7 +47,6 @@ pub enum Intrinsic {
     IntMin,
     IntMax,
     IntAbs,
-    IntSign,
     IntShl,
     IntShr,
     IntEqz,
@@ -215,7 +214,6 @@ impl Intrinsic {
                 | Self::NatEqz
                 | Self::NatToInt
                 | Self::IntAbs
-                | Self::IntSign
                 | Self::NatToFlt(_)
                 | Self::IntEql
                 | Self::IntNeq
@@ -400,7 +398,6 @@ impl Intrinsic {
             | Self::IntShr
             | Self::NatToInt
             | Self::IntAbs
-            | Self::IntSign
             | Self::FltToInt
             | Self::FltMantissa
             | Self::FltExponent
@@ -515,7 +512,6 @@ impl Intrinsic {
             | Self::IntAnd
             | Self::IntOr
             | Self::IntXor
-            | Self::IntSign
             | Self::IntEqz
             | Self::IntToNat
             | Self::IntToFlt(_)
@@ -576,7 +572,6 @@ impl Intrinsic {
             Self::NatEqz
             | Self::NatToInt
             | Self::IntAbs
-            | Self::IntSign
             | Self::NatToFlt(_)
             | Self::IntEqz
             | Self::IntToNat
@@ -722,7 +717,6 @@ impl Intrinsic {
             | Self::NatPow
             | Self::NatToInt
             | Self::IntAbs
-            | Self::IntSign
             | Self::IntAdd
             | Self::IntSub
             | Self::IntMul
@@ -821,7 +815,6 @@ impl Intrinsic {
             | Self::IntMin
             | Self::IntMax
             | Self::IntAbs
-            | Self::IntSign
             | Self::IntShl
             | Self::IntShr
             | Self::IntEqz
