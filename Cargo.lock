@@ -984,6 +984,7 @@ dependencies = [
  "curios-cert",
  "curios-common",
  "curios-core",
+ "curios-cps",
  "curios-document",
  "curios-elab",
  "curios-erase",

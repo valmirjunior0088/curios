@@ -193,36 +193,21 @@ impl ScopeVerifier {
     }
 }
 
-/// The clauses a verification checks beside the structural ones.
-#[derive(Clone, Copy)]
-enum Clauses {
-    /// None: a round's close.
-    Structure,
-    /// The row vocabulary, but no rebuild's flow.
-    Vocabulary,
-    /// The row vocabulary, and every rebuild held to the module's value flow.
-    Flowing,
-}
-
 impl Module {
     pub fn verify(&self) -> Result<(), VerifyError> {
-        self.verify_with(Clauses::Flowing)
+        self.verify_structure()?;
+        self.verify_rows()?;
+        self.verify_rebuilds()
     }
 
     /// Every clause of [`Module::verify`] but the one a rebuild is held to by the value flow: what a module the frame bound rewrote is held to, its rebuilds verified over the module before it, which its twins keep, since a twin moves no read and adds no reader ([`bound_frames`](crate::bound_frames)).
     pub fn verify_unflowed(&self) -> Result<(), VerifyError> {
-        self.verify_with(Clauses::Vocabulary)
+        self.verify_structure()?;
+        self.verify_rows()
     }
 
-    /// The round-boundary subset of [`Module::verify`]: every structural clause, without the row-vocabulary one.
-    ///
-    /// A round's close leaves scoping, ownership and arities canonical, but the vocabulary clause holds only of the *converged* module: constant folding pushes a decided reply's payload into both arms of its dispatch, so until a later round threads the decided switch and prunes behind it, the dead arm legitimately reads that payload in the other vocabulary — the tag the fold decided is what keeps it honest, and no per-round rewrite is obliged to have cleaned it up yet. `/std/Parse`'s reply dispatches reach this state on every `pure`-fed combinator, so the full check at a round boundary would refuse half the cross-stage corpus that the exit gate admits. The entry and exit verifies keep the full set, so a mismatch that survives convergence is still refused where its premise actually holds.
-    pub fn verify_structure(&self) -> Result<(), VerifyError> {
-        self.verify_with(Clauses::Structure)
-    }
-
-    /// The structural clauses, and the row-vocabulary ones `clauses` asks for.
-    fn verify_with(&self, clauses: Clauses) -> Result<(), VerifyError> {
+    /// The structural clauses: scoping, ownership and arities, which every verification checks before the row vocabulary's, and which a round's close already holds where the vocabulary's wait for the settled module.
+    pub(crate) fn verify_structure(&self) -> Result<(), VerifyError> {
         let entry = self
             .entry()
             .ok_or_else(|| VerifyError("module has no entry function".into()))?;
@@ -272,12 +257,6 @@ impl Module {
             self.verify_function_body(id, function, &facts, &mut bound_continuations)?;
         }
         self.verify_lexical_scopes(entry)?;
-        if let Clauses::Vocabulary | Clauses::Flowing = clauses {
-            self.verify_rows()?;
-        }
-        if let Clauses::Flowing = clauses {
-            self.verify_rebuilds()?;
-        }
 
         let live_nodes = self.node_ids().collect::<BTreeSet<_>>();
         let owned_nodes = node_owners.keys().copied().collect::<BTreeSet<_>>();

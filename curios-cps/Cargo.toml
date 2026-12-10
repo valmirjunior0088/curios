@@ -8,6 +8,10 @@ description = "Curios/CPS: the arena-backed continuation-passing graph and its o
 [lints]
 workspace = true
 
+[features]
+# `test_support`: the module builders this crate's suites share, and the round-boundary verification `curios`'s suite holds every round of the optimizer to. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate's tests — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
+test-support = []
+
 [dependencies]
 curios-abi = { workspace = true }
 curios-common = { workspace = true }

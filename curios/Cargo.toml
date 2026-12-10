@@ -74,7 +74,8 @@ curios-analysis = { workspace = true }
 # The certifier's refusals, which the rules' suites hold a refusal to.
 curios-cert = { workspace = true }
 curios-core = { workspace = true }
-curios-cps = { workspace = true }
+# The round-boundary verification the codegen suite holds every round of the continuation optimizer to.
+curios-cps = { workspace = true, features = ["test-support"] }
 curios-emit = { workspace = true }
 # The names of the spans erasure opens, which the suites that read a profile ask for.
 curios-erase = { workspace = true }

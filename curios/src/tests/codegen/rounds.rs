@@ -1,7 +1,7 @@
 //! Every round of the continuation optimizer closes on a module of well-formed structure: each program of the corpus lowered to Curios/CPS as the pipeline lowers it, its [`Rounds`] run one at a time, the module held to its structure at each close and verified whole once they settle.
 
 use {
-    curios_cps::{ROUND_LIMIT, Rounds},
+    curios_cps::{ROUND_LIMIT, Rounds, test_support::*},
     curios_module::RootSource,
     curios_pipeline::{Judging, Stage, compile_with_prelude},
     curios_surface::Entrypoint,
@@ -104,7 +104,7 @@ fn rounds_close_well_formed(source: &str) {
     let mut rounds = Rounds::default();
     let settled = (1..=ROUND_LIMIT).find(|round| {
         let settled = rounds.run(&mut module);
-        if let Err(error) = module.verify_structure() {
+        if let Err(error) = verify_structure(&module) {
             panic!("round {round} closes on a module of broken structure: {error:?}");
         }
         settled

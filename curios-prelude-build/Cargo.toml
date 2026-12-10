@@ -37,3 +37,4 @@ curios-num = { workspace = true, features = ["test-support"] }
 curios-unicode = { workspace = true, features = ["test-support"] }
 curios-package = { workspace = true, features = ["test-support"] }
 curios-elab = { workspace = true, features = ["test-support"] }
+curios-cps = { workspace = true, features = ["test-support"] }

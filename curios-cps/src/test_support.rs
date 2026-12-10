@@ -2,7 +2,7 @@
 //!
 //! Every file here hand-assembles a `Module` node by node — there is no builder in the product to lean on, the way the ANF suites lean on `curios_anf::Builder` — and each would otherwise re-derive the same closing move: reserve a function, reserve its return continuation, define it as `main`, make it the entry. [`module_with`] is that move, and the rest are the shaped fixtures more than one suite reaches for.
 //!
-//! `pub(super)` rather than private: these are consumed by the suites across the crate, and by nothing outside it.
+//! Read by the suites across the crate, and one check by `curios`'s: what a round of the optimizer closes on ([`verify_structure`]).
 
 use {
     crate::*,
@@ -13,6 +13,13 @@ use {
         sync::Arc,
     },
 };
+
+/// The round-boundary subset of [`Module::verify`]: every structural clause, without the row-vocabulary ones.
+///
+/// A round's close leaves scoping, ownership and arities canonical, but the vocabulary clause holds only of the *converged* module: constant folding pushes a decided reply's payload into both arms of its dispatch, so until a later round threads the decided switch and prunes behind it, the dead arm legitimately reads that payload in the other vocabulary — the tag the fold decided is what keeps it honest, and no per-round rewrite is obliged to have cleaned it up yet. `/std/Parse`'s reply dispatches reach this state on every `pure`-fed combinator, so the full check at a round boundary would refuse half the cross-stage corpus that the exit gate admits. The entry and exit verifies keep the full set, so a mismatch that survives convergence is still refused where its premise actually holds.
+pub fn verify_structure(module: &Module) -> Result<(), VerifyError> {
+    module.verify_structure()
+}
 
 /// A halt reading `args`, through a row that does not return, `/exit: (Byte) -> Never` — the terminal a fixture ends a path with when what it passes must stay live.
 pub fn halt(args: Vec<Atom>) -> Node {
@@ -901,8 +908,13 @@ pub fn nest_helpers(module: &mut Module, owner: FunctionId, weight: usize) -> Fu
         body: module.function(owner).unwrap().body,
     });
     module.function_mut(owner).unwrap().body = body;
-    let size =
-        crate::CopyPlan::functions(module, std::collections::BTreeSet::from([owner])).weight();
+    let size = crate::CopyPlan::functions_with_limit(
+        module,
+        std::collections::BTreeSet::from([owner]),
+        usize::MAX,
+    )
+    .expect("an unlimited copy extent fits")
+    .weight();
     for _ in size..weight {
         let result = module.add_value(None);
         let body = module.add_node(Node::LetValue {
