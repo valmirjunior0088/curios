@@ -690,8 +690,8 @@ pub struct Certifier<'s> {
     assumed: Vec<UniverseConstraint>,
     /// How many universe parameters the item being checked binds, replaced with `assumed` at each declaration boundary: every level its scope states names one below it, so a parameter from here up is one nothing in scope names ([`Driver::universe_floor`]).
     universe_parameters: usize,
-    /// Whether the closed machine may run — false only in the differential fixture's strategy arm, which is what makes the machine's reducts checkable against the strategy's at all.
-    machine: bool,
+    /// Which terms the closed machine takes ([`Acceleration`]): every one in its domain, for a certifier a compile makes.
+    machine: &'static dyn Acceleration,
     /// The terms [`infer()`] is typing, each from where its typing begins to where it ends, with how many binders the walk had opened where each of its typings in progress began, innermost last: one asked for again in between, under the binders it named then, is refused ([`Error::NeedsItsOwnTyping`]).
     typing: HashMap<Term, Vec<u64>>,
     /// The hearing this walk was handed, where a declaration's judgments are asked for, open only while it judges an item declaring that one ([`Certifier::judging`]). Not a component of the judgment: nothing a judgment concludes reads it, and it writes what it is told of where it was asked.
@@ -736,7 +736,7 @@ impl<'s> Certifier<'s> {
             syntax,
             assumed: Vec::new(),
             universe_parameters: 0,
-            machine: true,
+            machine: &Accelerable,
             typing: HashMap::new(),
             hearing: None,
         }

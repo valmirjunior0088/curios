@@ -72,9 +72,18 @@ pub fn across_an_arm(certifier: &mut Certifier) -> [Term; 4] {
     ]
 }
 
-/// The strategy arm of the differential fixture below: the ordinary test certifier with its closed machine off, so every closed term is walked by the recursive strategy. Beside its one consumer on purpose — nothing else may evaluate with the machine disabled.
+/// No term: the closed machine takes none, so every closed term is walked by the recursive strategy.
+struct Strategy;
+
+impl Acceleration for Strategy {
+    fn takes(&self, _: &Term) -> bool {
+        false
+    }
+}
+
+/// The strategy arm of the differential fixture: the ordinary test certifier whose closed machine takes no term ([`Strategy`]). Beside its one consumer on purpose — nothing else may evaluate without the machine.
 pub fn strategy_certifier() -> Certifier<'static> {
     let mut certifier = certifier();
-    certifier.machine = false;
+    certifier.machine = &Strategy;
     certifier
 }

@@ -84,9 +84,21 @@ fn closed_run(certifier: &mut ByValue, term: Term, demand: Demand) -> Result<Ter
     value
 }
 
-/// Whether the closed machine may take `term` under this judgment: the certifier admits it at all (the `machine` field is false only in the differential fixture's strategy arm) and the representation-side gate ([`accelerable`]) holds. An equation in force is no reason to stand aside, since none answers a term that names no local: `Scope::refine` records only a local-bearing scrutinee and [`refined_reduct`] probes only a local-bearing form.
-fn machine_admissible(certifier: &Certifier, term: &Term) -> bool {
-    certifier.machine && accelerable(term)
+/// Which terms the closed machine takes for a certifier, the recursive strategy below walking the rest.
+///
+/// A trait and no switch, so that a certifier a compile makes holds no way to leave the machine out: [`Accelerable`] is the one value this crate's production code has, and the value that takes no term is the differential fixture's, in this module's test support, which is what makes the machine's reducts checkable against the strategy's at all.
+pub trait Acceleration {
+    /// Whether the closed machine takes `term`.
+    fn takes(&self, term: &Term) -> bool;
+}
+
+/// Every term in the machine's domain ([`accelerable`]), the representation-side gate and the whole of it. An equation in force is no reason to stand aside, since none answers a term that names no local: `Scope::refine` records only a local-bearing scrutinee and [`refined_reduct`] probes only a local-bearing form.
+pub struct Accelerable;
+
+impl Acceleration for Accelerable {
+    fn takes(&self, term: &Term) -> bool {
+        accelerable(term)
+    }
 }
 
 /// The certifier's reduction strategy: everything unfolds, and what a term unfolds to is remembered — for the declaration if it is local-free, for as long as the equations in force stand if it is not — see the `memos` and `spend` modules for what that does and does not concede, and for why a hit is free.
@@ -171,7 +183,7 @@ fn whnf_within(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError>
     }
 
     // A closed term takes the machine: same rules, same counter, machine depth instead of one native frame per element. Stored under the same memo entry a strategy-derived reduct would be.
-    if machine_admissible(certifier, &term) {
+    if certifier.machine.takes(&term) {
         let entry = term.clone();
         let value = closed_run(certifier, term, Demand::Whnf)?;
         certifier.whnf_store(entry, false, value.clone());
@@ -1134,7 +1146,7 @@ pub fn unfold_rec(certifier: &mut ByValue, rec: Rec) -> Result<Term, ReduceError
 /// A call of a definition the main loop kept ([`kept_call`]) is its own forced form, stuck as the `match` it unfolds to is: a folded call, as `documentation/design/soundness/conversion-recurrence.md` states one.
 fn force(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError> {
     // A closed term takes the machine at the eliminator's demand; the recursive loop below is the strategy for everything the gate declines.
-    if machine_admissible(certifier, &term) {
+    if certifier.machine.takes(&term) {
         // A forced value answers first, and a reduct that is no folded spelling is its own forced form and answers too, as the elaborator's `force_rec` reads its own table: a remembered answer is free in both checkers, so a demand of what was just reduced runs no machine.
         if let Some(remembered) = certifier.whnf_hit(&term, true).or_else(|| {
             certifier
