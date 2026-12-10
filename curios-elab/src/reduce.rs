@@ -511,7 +511,8 @@ pub fn unfold_rec_apply(context: &mut Context, apply: Apply) -> Result<Option<Te
         None => head,
     };
     let telescope = match Term::unwrap_or_clone(body) {
-        Subterm::Func(Func { telescope, .. }) => telescope,
+        // Applied to as many arguments as it binds, as [`reduce_apply`] takes its β step: a member applied in part is no call to unfold.
+        Subterm::Func(Func { telescope, .. }) if telescope.len() == arguments.len() => telescope,
         // The head is itself a folded call: a member whose result is a function, applied past its own parameters. Unfolding that call one step and applying what it becomes to what is left is this application's one step, which is what lets a demand reach through `f(a)(b)` to `f(a)` — read one level deep, the outer application would be a neutral nothing unfolds.
         Subterm::Apply(inner) => {
             return Ok(unfold_rec_apply(context, inner)?.map(|unfolded| {
@@ -849,8 +850,8 @@ fn reduce_apply(context: &mut Context, apply: Apply) -> Result<Reduce, ReduceErr
     }
 
     match Term::unwrap_or_clone(head) {
-        // A β step is charged what opening the body builds ([`Cost::beta`]), as the certifier's `step_apply` charges it.
-        Subterm::Func(Func { telescope, .. }) => {
+        // A β step is charged what opening the body builds ([`Cost::beta`]), as the certifier's `step_apply` charges it, and taken where the function is applied to as many arguments as it binds, as there: a family applied in part, `Parse(T)` in a witness's position, is no redex and stands as written.
+        Subterm::Func(Func { telescope, .. }) if telescope.len() == param_refs.len() => {
             context.spend(Cost::beta(param_refs.len() as u64))?;
 
             Ok(Reduce::Continue(telescope.open(&param_refs)))

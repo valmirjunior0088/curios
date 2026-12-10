@@ -467,6 +467,29 @@ fn a_missing_edge_between_aliased_monads_reports_them_as_written() {
     );
 }
 
+/// The same report over a region whose input is a type parameter. `Parse(T)` is a definition applied in part, which reduction leaves as written: a function is opened at as many arguments as it binds, so the report's normalization meets no call to unfold.
+#[test]
+fn a_missing_edge_in_a_region_over_a_type_parameter_is_reported_as_written() {
+    let source = r#"
+        use /std/{Byte, Parse}
+        use /std/Parse/{Input}
+        pub let mixed(@T: Type, use Input(T)) -> Parse(T, Byte) =>
+            let b = Parse/bytes/byte()!;
+            Parse/pure(b);
+        /std/Io/pure(())
+        "#;
+
+    let error =
+        typecheck(source).expect_err("a byte action in a region over any input must refuse");
+    assert!(
+        error.contains("wanted: `/std/ops/Monad/Lift(Parse(/std/Bytes), Parse(T))`")
+            && error.contains(
+                "needed to sequence a `Parse(/std/Bytes)` action in this `Parse(T)` region"
+            ),
+        "expected the embedding report with the region as written, got: {error}"
+    );
+}
+
 /// A chain of declared edges that reaches the target without a composite is reported hop by hop — embeddings never chain automatically, and the report says where each hop lives.
 #[test]
 fn a_missing_composite_reports_the_declared_chain() {
