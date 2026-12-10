@@ -431,17 +431,7 @@ pub(super) fn open_definition<D: Driver>(
     body: &Term,
 ) -> Result<Option<Vec<Part>>, D::Error> {
     let peeled = peel(driver, body.clone());
-    let mut applicable = false;
-    for type_ in &peeled.types {
-        if matches!(
-            &*driver.force(type_)?,
-            Subterm::FuncType(_) | Subterm::StructType(_) | Subterm::TupleType(_)
-        ) {
-            applicable = true;
-            break;
-        }
-    }
-    if !applicable {
+    if !any_applicable(driver, &peeled.types)? {
         return Ok(None);
     }
     let mut opening = Opening::default();
@@ -449,6 +439,33 @@ pub(super) fn open_definition<D: Driver>(
     let parts = opening.opened.parts;
     sample!(TOTALITY_PARTS, parts.len());
     Ok(Some(parts))
+}
+
+/// Whether any of `types` is of a type that is applied or projected — a function, a structure or a tuple — which is what a summary of applications can state anything of.
+pub(super) fn any_applicable<D: Driver>(driver: &mut D, types: &[Term]) -> Result<bool, D::Error> {
+    for type_ in types {
+        if matches!(
+            &*driver.force(type_)?,
+            Subterm::FuncType(_) | Subterm::StructType(_) | Subterm::TupleType(_)
+        ) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether `parts` can state nothing of any parameter: each is a member's leading lambdas, whose parameters' types are declared, and none of those is of a type that is applied or projected ([`any_applicable`]). A field lambda's parameters, a held part's and a stored member's are declared nowhere a part keeps, so a group that has one is walked.
+pub(super) fn apply_nothing<D: Driver>(driver: &mut D, parts: &[Part]) -> Result<bool, D::Error> {
+    for part in parts {
+        let leading = part.shape.path.is_empty()
+            && part.held.is_none()
+            && part.stored.is_none()
+            && part.types.len() == part.params.len();
+        if !leading || any_applicable(driver, &part.types)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// What a call of `group` is graded over and where a path leads, and what a field of its members' records holds.

@@ -122,6 +122,8 @@ const APPLICATIONS_LIMIT: usize = 64;
 /// How each part of each member of `group` applies its parameters ([`Applications`]): for a parameter at a position no part uses otherwise than as the head of an application, a field of it applied, or handed on unchanged, itself or a field of it — at that position to a member taking a parameter there, called or itself handed where its callee applies it, or to a definition whose summary applies what it is handed — every application of it the part makes, graded against the part's parameters, and every one reached through a path of the group's calls, graded through the path. A member's leading lambdas are one part, and each field lambda of the record under them another ([`PartShape`]), over the member's parameters and then its own; each states what its own call applies, the leading lambdas' what they apply as they answer the record whatever a field lambda applies, which a reader of a path into a field adds to the field's ([`handed`]).
 ///
 /// **Only where every use is seen.** A use the walk cannot follow — the parameter stored, returned, handed to a definition that states nothing of it, handed to a member at another position or past its parameters, or named in a type — leaves the position unsummarized in every part, and a call through it is graded as it is without a summary. A callee's applications at a place are counted in a part's summary only where the part hands its parameter on there; a member call handing that place something other than the parameter, from a part that hands the parameter on there in another call, hands the callee another function, whose applications the summary then counts as well: more matrices claim less, never more.
+///
+/// **Only where a parameter can be applied.** A group whose every part is a member's leading lambdas, none of a type that is applied or projected, summarizes nothing and its bodies are not walked, as [`definition_applications`] reads a definition: a walk of a body full of written proofs costs what the proofs weigh, and finds nothing a summary could state.
 pub fn group_applications<D: Driver>(
     driver: &mut D,
     group: &RecGroup,
@@ -133,6 +135,9 @@ pub fn group_applications<D: Driver>(
         members,
         ..
     } = open_parts(driver, group);
+    if apply_nothing(driver, &parts)? {
+        return Ok(vec![Applications::default(); members.len()]);
+    }
     summaries(driver, &members, parts, &stored)
 }
 
