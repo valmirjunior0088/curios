@@ -164,8 +164,8 @@ fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entai
     };
 
     let entailed = context.with_entailing(|context| {
-        if let Some(proof) = stated_by_a_fact(context, bound)? {
-            return Ok(Entailed::Proved(proof));
+        if let Some(entailed) = stated_by_a_fact(context, bound)? {
+            return Ok(entailed);
         }
         match &goal {
             Some(goal) => linear(context, goal, stated.as_ref(), bound),
@@ -197,46 +197,51 @@ pub fn facts_in_scope(context: &mut Context) -> Result<Vec<(Origin, Reported)>, 
         .collect())
 }
 
-/// The fact that states `bound` outright, as its proof: the first hypothesis, proof field one level down, or conjunct of a conjunction either states, in scope order, and then the first conjunct a live guard's true arm decides ([`conjuncts`], [`guard_conjuncts`]), whose statement converts with the bound and checks against it.
+/// What the fact that states `bound` outright makes of it, its proof where that checks: the first hypothesis, proof field one level down, or conjunct of a conjunction either states, in scope order, and then the first conjunct a live guard's true arm decides ([`conjuncts`], [`guard_conjuncts`]), whose statement converts with the bound and checks against it.
 ///
 /// **Conversion alone, and nothing solved.** A statement is put to the bound only where the two convert with no metavariable assigned and no universe constrained, so the step makes no solving choice: a bound still waiting on its subject is stated by no fact yet, and is asked again once the subject is known. Congruence and a fact's consequences are no part of it — within its fragment they are the linear half's, and past it the author's — but a conjunct is no consequence: a conjunction its heads open to states each conjunct as its own statement, at any type, as the linear half reads it for its comparisons.
 ///
 /// **Any proposition.** The bound need be nothing the search reads: a proposition is proof-irrelevant, so the fact that states it is as good a proof as any, and which fact is taken decides nothing.
-fn stated_by_a_fact(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
+///
+/// **A proof that does not check ends the search.** The procedure wrote the fact's proof, so a check that refuses it is the procedure's mistake, answered as a refusal that says what the check said ([`Refusal::rejected`]), as a certificate's is: no later fact is asked in its place.
+fn stated_by_a_fact(context: &mut Context, bound: &Term) -> Result<Option<Entailed>, Error> {
     profile!("entailment::stated_by_a_fact");
     for (name, type_) in binders(context) {
         for statement in statements(context, &name, &type_)? {
-            if let Some(proof) = stating(context, &statement, bound)? {
-                return Ok(Some(proof));
+            if let Some(entailed) = stating(context, &statement, bound)? {
+                return Ok(Some(entailed));
             }
             for conjunct in conjuncts(context, &statement)? {
-                if let Some(proof) = stating(context, &conjunct, bound)? {
-                    return Ok(Some(proof));
+                if let Some(entailed) = stating(context, &conjunct, bound)? {
+                    return Ok(Some(entailed));
                 }
             }
         }
     }
     for conjunct in guard_conjuncts(context)? {
-        if let Some(proof) = stating(context, &conjunct, bound)? {
-            return Ok(Some(proof));
+        if let Some(entailed) = stating(context, &conjunct, bound)? {
+            return Ok(Some(entailed));
         }
     }
     Ok(None)
 }
 
-/// `statement`'s proof, checked against `bound`, where what it states converts with the bound with nothing solved.
+/// What `statement` makes of `bound` where what it states converts with the bound with nothing solved: its proof, checked against the bound, or what the check said where it refuses.
 fn stating(
     context: &mut Context,
     statement: &Statement,
     bound: &Term,
-) -> Result<Option<Term>, Error> {
+) -> Result<Option<Entailed>, Error> {
     let states = same_uncommitted(context, &statement.stated, bound).map_err(|error| {
         Error::from_reduce(error, |refusal| {
             Error::reduce_exhausted(bound.clone(), refusal)
         })
     })?;
     match states {
-        true => Ok(check(context, &statement.proof, bound)?.ok()),
+        true => Ok(Some(match check(context, &statement.proof, bound)? {
+            Ok(proof) => Entailed::Proved(proof),
+            Err(checked) => Entailed::Refused(Refusal::rejected(checked)),
+        })),
         false => Ok(None),
     }
 }
@@ -251,7 +256,8 @@ fn conjoined(
 ) -> Result<Entailed, Error> {
     let both = context.syntax().conjunction.both;
     let proof = match context.with_entailing(|context| stated_by_a_fact(context, bound))? {
-        Some(proof) => proof,
+        Some(Entailed::Proved(proof)) => proof,
+        Some(refused) => return Ok(refused),
         None => {
             if !in_scope(context, &[both]) {
                 return Ok(Entailed::Refused(Refusal::default()));
@@ -304,9 +310,13 @@ fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option
     if !crossing_in_scope(context) {
         return Ok(None);
     }
-    if let Some(proof) = context.with_entailing(|context| stated_by_a_fact(context, bound))? {
-        context.credit(&proof);
-        return Ok(Some(Entailed::Proved(proof)));
+    match context.with_entailing(|context| stated_by_a_fact(context, bound))? {
+        Some(Entailed::Proved(proof)) => {
+            context.credit(&proof);
+            return Ok(Some(Entailed::Proved(proof)));
+        }
+        Some(refused) => return Ok(Some(refused)),
+        None => {}
     }
     // The decision, written as a program writes it and elaborated as one, its witness the one the sides' type resolves.
     let holds = context.syntax().proof.holds;

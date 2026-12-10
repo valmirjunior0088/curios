@@ -372,3 +372,27 @@ fn a_written_proof_its_check_refuses_is_reported_with_what_the_check_said() {
         "undischarged bound\n  the bound of `<function>` was not discharged\n  nothing discharged `Nat`\n  a proof was found and did not check\n  type mismatch\n    inferred: `Type.{1}`\n    expected: `Nat`\n    a type was given where a value of it was expected\n  that is the compiler's fault: please report it\n  supply it explicitly at the call site"
     );
 }
+
+/// A fact that states a bound outright and whose proof its check refuses is the procedure's mistake, answered with what the check said as a certificate's is, and no later fact is asked in its place. Here the fact states `Nat` and its proof is a type.
+#[test]
+fn a_fact_that_states_a_bound_and_does_not_check_is_answered_rejected() {
+    let mut context = Context::with_default_budget(SYNTAX);
+    let bound = Term::intrinsic(Intrinsic::NatType);
+    let statement = Statement {
+        stated: bound.clone(),
+        proof: embed(&Term::type_ground()),
+        origin: Origin::Natural,
+    };
+    let Ok(Some(Entailed::Refused(refusal))) = stating(&mut context, &statement, &bound) else {
+        panic!("a type checks as no number");
+    };
+    let report =
+        Error::undischarged_bound(Callee::Anonymous, None, bound, None, false, Some(refusal));
+
+    assert!(
+        report
+            .faithful(&SYNTAX)
+            .to_string()
+            .contains("a proof was found and did not check")
+    );
+}
