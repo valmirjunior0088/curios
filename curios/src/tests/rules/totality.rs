@@ -124,6 +124,28 @@ fn a_proof_resting_on_a_partial_definition_is_refused_however_it_is_reached() {
     }
 }
 
+/// A proof at a proposition its own declaration binds is a proof: `build(p, n).held` stands at `P` under `@P : Prop`, a type whose only word on its sort is its binder's, and with `build` calling itself the position rests on what may not terminate, as it would at `False`.
+#[test]
+fn a_proof_at_a_proposition_its_declaration_binds_is_refused_for_a_partial_definition() {
+    control(
+        r#"
+        use /std/{Nat}
+        struct Box(P : Prop) : pub Type { held : P }
+        let build(@P : Prop, p : P, n : Nat) -> Box(P) => Box { held = p };
+        let hand(@P : Prop, p : P, absurd : (q : P) -> Nat, n : Nat) -> Nat => absurd(build(p, n).held);
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("Box { held = p }", "build(p, n)")])
+    .by_elaborator_in("/hand", |error| {
+        matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+    })
+    .by_certifier_in("/hand", |error| {
+        matches!(error, curios_cert::Error::NotTotal { .. })
+    });
+}
+
 // A non-descending `rec` written *inline*, at a `Type`-sorted type so the certifier's local descent gate does not apply, inside a definition that is not itself a proof position. Nothing but the classification walk can see it: `make` has no name-level partiality to inherit and no proof-typed member to gate, so it is partial only if `locally_partial` descends into the `rec` group's member scopes rather than stopping at the node. The proof position is `bad`, which merely mentions `make`, refused as the evaluation cycle `make`'s term is, since `r` reads itself outside a lambda. The control binds `r` to a box it builds.
 #[test]
 fn a_recursion_written_inline_under_a_carrier_is_still_partial() {

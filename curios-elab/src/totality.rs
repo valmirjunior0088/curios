@@ -625,7 +625,7 @@ pub fn check_proof_totality(
 
 /// Proof totality's seed: every term elaboration settled at a `Prop`-sorted type.
 ///
-/// Takes what [`Context::record_checked`] collected since `mark` and keeps the propositions. This is the whole of proof totality's seeding. There is no walk, because there is nothing to look for — elaboration already decided, for every term in the program, what type that term has, and the only thing a later pass can do with that question is re-derive it, incompletely.
+/// Takes what [`Context::record_checked`] collected since `mark` and keeps the propositions, each type classed under the locals the declaration assumed ([`Context::checked_assumptions`]). This is the whole of proof totality's seeding. There is no walk, because there is nothing to look for — elaboration already decided, for every term in the program, what type that term has, and the only thing a later pass can do with that question is re-derive it, incompletely.
 ///
 /// Two properties follow from the seed rather than from care. **Coverage** is a consequence of elaboration being a typechecker: a position it never settles is a position the program was never typed at. And the **prelude boundary** is a consequence of replay — the archived prefix is defined into the context rather than elaborated, so it settles nothing and seeds nothing, and its verdicts arrive in what its unit filed of them instead ([`classify_totality`]).
 ///
@@ -635,6 +635,11 @@ fn checked_proof_positions(
     mark: usize,
     cache: &mut Zonked,
 ) -> Result<Vec<Position>, Error> {
+    // Each local the declaration assumed, opened in the order they were assumed, so at the type it was last assumed at, an arm's restatement over its binder's: what a recorded type headed by one is classed by, the scope that bound it gone. Without it a position at a proposition the declaration binds, `p: P` under `@P: Prop`, reads as no proof.
+    let mut opened = Opened::default();
+    for (local, type_) in context.checked_assumptions(mark) {
+        opened.push(local, zonked(context, cache, &type_)?);
+    }
     let labels = context.checked_labels(mark, Erased::Proof);
     let checked = context.split_checked(mark);
     // What each written place settled at, kept for the declaration's record: the last recorded at a place, which is the term as it stands in what holds it. Every place is one of its own text: what it reads of another declaration is read under no position, of its own unit (`Context::publish`) as of a unit in scope (`Established::published`).
@@ -671,7 +676,7 @@ fn checked_proof_positions(
         let held = match memo.get(&type_) {
             Some(held) => *held,
             None => {
-                let held = profile!("totality::proof_position" => proof_position(context, &type_))?;
+                let held = profile!("totality::proof_position" => proof_position(context, &mut opened, &type_))?;
                 memo.insert(type_, held);
                 held
             }

@@ -99,10 +99,19 @@ fn is_prop_in(
 
 /// The quality of the sort `type_` inhabits, as far as it is solved: the one its head's declaration settles where it settles one ([`declared_quality`]), read before anything is run, and otherwise `sort_of`'s, mapping an exhausted budget like the helpers above.
 pub fn quality_of(context: &mut Context, type_: &Term) -> Result<Quality, Error> {
-    declared_quality(context, &Binders::default(), &Opened::default(), type_)
+    quality_of_in(context, &mut Opened::default(), type_)
+}
+
+/// [`quality_of`] under the binders `opened` holds, each at its type: what a type naming one is read by where its scope is gone.
+fn quality_of_in(
+    context: &mut Context,
+    opened: &mut Opened,
+    type_: &Term,
+) -> Result<Quality, Error> {
+    declared_quality(context, &Binders::default(), opened, type_)
         .and_then(|declared| match declared {
             Some(quality) => Ok(quality),
-            None => sort_of(context, type_).map(|sort| sort.quality),
+            None => sort_of_in(context, opened, type_).map(|sort| sort.quality),
         })
         .map_err(|error| {
             Error::from_reduce(error, |refusal| {
@@ -123,9 +132,13 @@ pub fn hold_prop(context: &mut Context, type_: &Term, site: Option<Extent>) -> R
     })
 }
 
-/// What a term at `type_` is called where it owes what a proof owes, and `None` where it owes nothing: a proof where the type is a proposition, and a value at a sort its declaration leaves to a caller, which is a proof at the use that states `Prop`. What the termination of an erased position is taken by, where [`is_prop`] answers for what is known a proof.
-pub fn proof_position(context: &mut Context, type_: &Term) -> Result<Option<&'static str>, Error> {
-    let quality = quality_of(context, type_)?;
+/// What a term at `type_` is called where it owes what a proof owes, and `None` where it owes nothing: a proof where the type is a proposition, and a value at a sort its declaration leaves to a caller, which is a proof at the use that states `Prop`. What the termination of an erased position is taken by, where [`is_prop`] answers for what is known a proof. `opened` holds each local `type_` may name at its type: the question is asked once the scope that bound them is gone, and a type headed by one is a proposition by its local's type alone.
+pub fn proof_position(
+    context: &mut Context,
+    opened: &mut Opened,
+    type_: &Term,
+) -> Result<Option<&'static str>, Error> {
+    let quality = quality_of_in(context, opened, type_)?;
     SortReader::ProofPosition.answering(context, quality);
 
     Ok(match quality {

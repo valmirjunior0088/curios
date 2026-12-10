@@ -833,6 +833,15 @@ impl<'s> Context<'s> {
         locals
     }
 
+    /// Each local assumed since `mark` with the type it was assumed at, in the order they were assumed, an arm's restatement after its binder's: what a type recorded since is classed under where it is headed by one, once the scope that bound it is gone.
+    pub(crate) fn checked_assumptions(&self, mark: usize) -> Vec<(Free, Term)> {
+        self.underway
+            .checked
+            .locals_since(mark)
+            .map(|(_, local, type_)| (*local, type_.clone()))
+            .collect()
+    }
+
     /// Take the terms recorded since `mark`: a published declaration's, or the entry's, which proof totality reads last. The bindings recorded since, and the locals assumed since, go with them.
     pub(crate) fn split_checked(&mut self, mark: usize) -> Vec<(Term, Term, Option<Global>)> {
         self.underway.checked.drop_labels(mark);
