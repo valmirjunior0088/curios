@@ -125,6 +125,10 @@ pub fn waits_as_reference(
     let Some(type_) = type_ else {
         return Ok(false);
     };
+    // A reference whose type is the expectation as written is checked by that identity, whatever either reduces to: nothing is inserted between a type and itself, so nothing waits, and neither is run to learn it.
+    if type_ == *expected {
+        return Ok(false);
+    }
     let hidden = match &*reduce_with(context, &type_)? {
         Subterm::FuncType(ft) => {
             matches!(
@@ -157,6 +161,10 @@ pub fn insert_implicits_on_check(
         Node::Core(Subterm::Var(_) | Subterm::Proj(_))
             | Node::Transient(Transient::Name(_) | Transient::Method(_))
     ) {
+        return Ok((rebuilt, type_));
+    }
+    // The identity [`waits_as_reference`] reads, for its reason: a type takes no hidden argument to stand where itself is wanted.
+    if type_ == *expected {
         return Ok((rebuilt, type_));
     }
 

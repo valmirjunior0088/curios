@@ -602,3 +602,49 @@ fn a_recursion_through_an_intrinsics_operand_runs_at_constant_native_depth() {
         b"ok"
     );
 }
+
+/// Three lemmas, each a walk of about two thousand steps decided where it is declared, and a function that takes such a lemma, then `tail`.
+fn lemmas_then(tail: &str) -> String {
+    fill!(
+        r#"
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
+        let small(k: Nat) -> Bool => Nat/all_below(k, (i) => i < k);
+        let lemma_a: Holds(small(2000)) = True/qed();
+        let lemma_b: Holds(small(2001)) = True/qed();
+        let lemma_c: Holds(small(2002)) = True/qed();
+        let needs(k: Nat, _proof: Holds(small(k)), i: Nat) -> Nat => i;
+        ${tail}
+        /std/print("ok")
+        "#,
+        tail
+    )
+}
+
+/// A lemma a walk decides is passed on without being decided again: the walk stands in the lemma's type, and a parameter stated in the same words is that type as written, which neither checker runs to relate the two.
+///
+/// Three walks that each fit the budget and together do not are passed on by one declaration, which is accepted. The control decides the three in one declaration, which the same budget refuses, so an acceptance is no sign of a budget that affords them.
+#[test]
+fn a_declaration_that_passes_decided_lemmas_on_decides_none_of_them() {
+    const BUDGET: u64 = 1_000_000;
+
+    typecheck_within(
+        BUDGET,
+        &lemmas_then(
+            "pub let user(i: Nat) -> Nat => needs(2000, lemma_a, needs(2001, lemma_b, needs(2002, lemma_c, i)));",
+        ),
+    )
+    .expect("three lemmas passed on are decided by none of the calls");
+
+    let refusal = typecheck_within(
+        BUDGET,
+        &lemmas_then(
+            "pub let all: {Holds(small(2000)), Holds(small(2001)), Holds(small(2002))} = (True/qed(), True/qed(), True/qed());",
+        ),
+    )
+    .expect_err("three walks decided in one declaration do not fit");
+    assert!(
+        refusal.contains("budget spent"),
+        "expected a spent-budget refusal, got: {refusal}"
+    );
+}

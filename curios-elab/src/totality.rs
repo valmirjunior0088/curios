@@ -13,8 +13,8 @@ mod tests;
 use {
     super::{
         Binders, Cause, Context, Divergence, ErasedSite, Error, Followed, Hop, Opened,
-        SettledPlace, ZonkPass, local_head, pending, proof_position, reduce, synth_neutral,
-        zonk_solved_term_metas,
+        SettledPlace, ZonkPass, declared_quality, local_head, pending, proof_position, reduce,
+        synth_neutral, zonk_solved_term_metas,
     },
     curios_analysis::{
         Erased, LocalHead, Undescended, blocker, group_totality, known_to_terminate, local_heads,
@@ -22,7 +22,7 @@ use {
     },
     curios_core::{
         Bound, Definition, Definitions, Enter, Entrypoint, Extent, Free, Global, Item, MetavarId,
-        RecGroup, RecMember, Sharing, Subterm, Term, Totality,
+        Quality, RecGroup, RecMember, Sharing, Subterm, Term, Totality,
     },
     curios_tracing::{profile, sample},
     std::{
@@ -592,8 +592,14 @@ fn reduces_to_a_sort(context: &mut Context, cache: &mut Zonked, type_: &Term) ->
     if let Some(&sort) = cache.sorts.get(type_) {
         return sort;
     }
-    let sort =
-        reduce(context, type_.clone()).is_ok_and(|reduced| matches!(&*reduced, Subterm::Sort(_)));
+    // A type its head's declaration lands in `Prop` is a proposition, and no proposition is a sort: read as written ([`declared_quality`]), so the type of a lemma a walk decides is not run to learn that the lemma is no type.
+    let proposition = matches!(
+        declared_quality(context, &Binders::default(), &Opened::default(), type_),
+        Ok(Some(Quality::Prop))
+    );
+    let sort = !proposition
+        && reduce(context, type_.clone())
+            .is_ok_and(|reduced| matches!(&*reduced, Subterm::Sort(_)));
     cache.sorts.insert(type_.clone(), sort);
     sort
 }
