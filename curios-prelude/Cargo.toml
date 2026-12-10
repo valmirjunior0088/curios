@@ -10,8 +10,8 @@ build = "build.rs"
 workspace = true
 
 [features]
-# `test_support`: the scope a root is certified over and the items the roots hold, which this crate's suites and the bench's measurements of the prelude read. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness. **Never add this to `default`.**
-test-support = ["dep:curios-cert", "dep:curios-core"]
+# `test_support`: the scope a root is certified over and the items the roots hold, which this crate's suites and the bench's measurements of the prelude read. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness. It asks the test support of everything the build script links, of the script too, which a row of a feature reaches as a dependency's: a suite above the prelude asks this feature, and the script is then built over the crates the suite is built over. **Never add this to `default`.**
+test-support = ["dep:curios-cert", "dep:curios-core", "dep:curios-prelude-build", "curios-prelude-build/test-support"]
 
 [dependencies]
 curios-archive = { workspace = true }
@@ -22,6 +22,8 @@ curios-unit = { workspace = true }
 # The certifier's environment and the items a root holds, for the test support alone.
 curios-cert = { workspace = true, optional = true }
 curios-core = { workspace = true, optional = true }
+# What the build script links, under the feature alone: taken here so a test build asks one feature set of it in the program's graph and in the script's.
+curios-prelude-build = { workspace = true, optional = true }
 
 # The prelude's one build: `/sys` and `/std` lowered, elaborated, certified and erased by `curios-prelude-build`, each root imaged as the certified unit the crate restores. `curios-package` names the manifest beside `/std`, which the script watches.
 [build-dependencies]
@@ -38,7 +40,7 @@ curios-elab = { workspace = true }
 curios-module = { workspace = true }
 curios-native = { workspace = true, features = ["test-support"] }
 curios-package = { workspace = true }
-curios-pipeline = { workspace = true }
+curios-pipeline = { workspace = true, features = ["test-support"] }
 # Where `/std` is authored, its source as a package and `/sys`'s roster, which the suites hold the sources and the archived units to.
 curios-prelude-build = { workspace = true }
 curios-surface = { workspace = true }

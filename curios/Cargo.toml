@@ -89,7 +89,7 @@ curios-anf = { workspace = true, features = ["test-support"] }
 # Its test support too: the model's rounding of an exact value, which the rounding suite holds `/std`'s twin to.
 curios-num = { workspace = true, features = ["test-support"] }
 # The prelude's units, for the suites that read them whole.
-curios-prelude = { workspace = true }
+curios-prelude = { workspace = true, features = ["test-support"] }
 # Where the standard library is authored, for the transport test that asks about one of its files.
 curios-prelude-build = { workspace = true }
 # The directory of its own every suite here works in, canonical and removed however the test ends.

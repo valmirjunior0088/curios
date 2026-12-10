@@ -41,7 +41,7 @@ run = [
 ]
 
 [lint.features]
-what = "Fail where a package beneath the prelude's build is built at two feature sets in the compiler's build, which makes it twice and every crate above it, the checkers among them"
+what = "Fail where a package beneath the prelude's build is built at two feature sets in the compiler's build, or one of the workspace's among them in a member's own test build, which makes it twice and every crate above it, the checkers among them"
 run = [
     ["sh", "{.compiler.scripts.features}"],
 ]

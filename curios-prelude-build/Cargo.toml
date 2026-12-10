@@ -8,8 +8,33 @@ description = "The fixed prelude's build: /std as authored, the /sys roster, and
 [lints]
 workspace = true
 
-# What the work needs: this crate is `curios-prelude`'s build-dependency alone, so none of it reaches a crate above the prelude, and no recorder reaches the prelude's image key.
+[features]
+# The test support of every crate this build links, asked together. `curios-prelude`'s own `test-support` asks it of its build script, so where a suite above the prelude is built the script links the crates as the suite does, and none beneath it is made twice (`cargo xtask compiler lint features`). **Never add this to `default`.**
+test-support = [
+    "dep:curios-analysis",
+    "dep:curios-anf",
+    "dep:curios-cps",
+    "curios-analysis/test-support",
+    "curios-anf/test-support",
+    "curios-cert/test-support",
+    "curios-common/test-support",
+    "curios-core/test-support",
+    "curios-cps/test-support",
+    "curios-elab/test-support",
+    "curios-erase/test-support",
+    "curios-module/test-support",
+    "curios-num/test-support",
+    "curios-package/test-support",
+    "curios-unicode/test-support",
+    "curios-unit/test-support",
+]
+
+# What the work needs: this crate is `curios-prelude`'s build-dependency, and a dependency of it only under the feature above, so none of it reaches a crate above the prelude in a build that ships, and no recorder reaches the prelude's image key.
 [dependencies]
+# Named for their `test-support` alone, which the feature turns on: the build reaches each through a crate above it.
+curios-analysis = { workspace = true, optional = true }
+curios-anf = { workspace = true, optional = true }
+curios-cps = { workspace = true, optional = true }
 curios-abi = { workspace = true }
 curios-num = { workspace = true }
 curios-unicode = { workspace = true }
@@ -32,9 +57,3 @@ toml = { workspace = true }
 curios-module = { workspace = true, features = ["test-support"] }
 # The temporary directories the images' suite writes its workspaces in.
 curios-common = { workspace = true, features = ["test-support"] }
-# `test-support` asked of the crates a test build gives it in the program's graph alone. A test build resolves the script's graph under what every member's dev-dependencies ask, so with these rows the script links the builds the suites link and none is made twice. The script names nothing the feature holds, compiling as it does in a build where the feature is off.
-curios-num = { workspace = true, features = ["test-support"] }
-curios-unicode = { workspace = true, features = ["test-support"] }
-curios-package = { workspace = true, features = ["test-support"] }
-curios-elab = { workspace = true, features = ["test-support"] }
-curios-cps = { workspace = true, features = ["test-support"] }

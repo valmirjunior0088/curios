@@ -848,7 +848,11 @@ dependencies = [
  "curios-pipeline",
  "curios-surface",
  "curios-wasm",
+ "hashbrown 0.17.1",
+ "indexmap",
  "js-sys",
+ "memchr",
+ "rustc-hash",
  "wasm-bindgen",
 ]
 
@@ -980,6 +984,8 @@ name = "curios-prelude-build"
 version = "0.17.1"
 dependencies = [
  "curios-abi",
+ "curios-analysis",
+ "curios-anf",
  "curios-archive",
  "curios-cert",
  "curios-common",
