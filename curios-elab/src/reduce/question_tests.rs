@@ -616,7 +616,7 @@ fn a_fold_inside_a_question_is_not_taken_again() {
     );
 }
 
-/// A stuck elimination takes the arm the carriers' algebra reads its scrutinee as, in both reductions: a `Bool` match on `(a < b && c < b) && ¬(a < b)` is its false arm and a structural `Nat` match on `(a + b + 1) * (b + a + 1)` its successor arm, and plain reduction takes both. The controls are a connective the decision diagram leaves open and a product with no floor, whose matches stand. The certifier's `whnf::question_tests` holds this proposition under this name.
+/// A stuck elimination takes the arm the carriers' algebra reads its scrutinee as, in both reductions: a structural `Nat` match on `(a + b + 1) * (b + a + 1)` is its successor arm, and plain reduction takes it. The controls are a product with no floor and a `Bool` match on `(a < b && c < b) && ¬(a < b)`, a contradiction across connectives, which steps as its definition does and no further, so both matches stand. The certifier's `whnf::question_tests` holds this proposition under this name.
 #[test]
 fn a_stuck_elimination_takes_the_arm_the_algebra_reads() {
     let mut context = context();
@@ -647,65 +647,18 @@ fn a_stuck_elimination_takes_the_arm_the_algebra_reads() {
 
     let contradiction = on_bool(and(and(less(&a, &b), less(&c, &b)), not(less(&a, &b))));
     let successor = on_nat(product(1));
-    for decided in [&contradiction, &successor] {
-        let arm = reduce(&mut context, decided.clone()).expect("reduces");
-        assert!(arm.as_nat().is_some(), "{decided:?} stands as {arm:?}");
-        assert_eq!(
-            curios_analysis::Driver::force(&mut context, decided).ok(),
-            Some(arm),
-            "plain reduction takes the arm too"
-        );
-    }
-    assert_eq!(reduce(&mut context, contradiction), Ok(nat(2)));
-    assert_eq!(reduce(&mut context, successor), Ok(nat(20)));
+    let arm = reduce(&mut context, successor.clone()).expect("reduces");
+    assert_eq!(arm, nat(20));
+    assert_eq!(
+        curios_analysis::Driver::force(&mut context, &successor).ok(),
+        Some(arm),
+        "plain reduction takes the arm too"
+    );
 
-    for open in [on_bool(and(less(&a, &b), less(&c, &b))), on_nat(product(0))] {
+    for open in [contradiction, on_nat(product(0))] {
         let stuck = reduce(&mut context, open.clone()).expect("reduces");
         assert!(stuck.as_nat().is_none(), "{open:?} takes an arm: {stuck:?}");
     }
-}
-
-/// A stuck elimination classes its scrutinee's atoms in a judgment's reduction alone: a `Bool` match on `(f(a + b) < c && b < c) && ¬(f(b + a) < c)`, a contradiction once the elaborator's conversion holds the two calls one, is its false arm, and plain reduction, which asks nothing, leaves it standing. The control is the same connective over a call on another argument. The certifier's `whnf::question_tests` holds this proposition under this name.
-#[test]
-fn a_stuck_elimination_classes_its_scrutinees_atoms_in_a_judgments_reduction_alone() {
-    let mut context = context();
-    let asked = Asked::over(&mut context);
-    let [b, c] = [&asked.b, &asked.c].map(Term::free_var);
-    let less =
-        |left: &Term, right: &Term| Term::intrinsic(Intrinsic::nat_lt(left.clone(), right.clone()));
-    let and = |left: Term, right: Term| Term::intrinsic(Intrinsic::BoolAnd(left, right));
-    let not = |term: Term| {
-        Term::intrinsic(Intrinsic::BoolXor(
-            term,
-            Term::intrinsic(Intrinsic::Bool(true)),
-        ))
-    };
-    let on = |other: Term| {
-        let scrutinee = and(
-            and(less(&asked.call(&asked.a, &asked.b), &c), less(&b, &c)),
-            not(less(&other, &c)),
-        );
-        Term::bool_match(
-            scrutinee,
-            Term::intrinsic(Intrinsic::NatType),
-            nat(2),
-            nat(1),
-        )
-    };
-
-    let classed = on(asked.call(&asked.b, &asked.a));
-    assert_eq!(reduce(&mut context, classed.clone()), Ok(nat(2)));
-    let plain = curios_analysis::Driver::force(&mut context, &classed).ok();
-    assert!(
-        plain.as_ref().is_some_and(|plain| plain.as_nat().is_none()),
-        "plain reduction classed {classed:?}"
-    );
-
-    let other = reduce(&mut context, on(asked.call(&asked.a, &asked.c))).expect("reduces");
-    assert!(
-        other.as_nat().is_none(),
-        "a call on another argument classed: {other:?}"
-    );
 }
 
 /// A guard over a local definition answers a term spelled over the definition's value: under `let n = a + 0` and the guard `f(n) < 5`, `f(a) < 5` is `true`. The certifier holds the guard by value, so the filter in front of its equation reads `a`; the elaborator's key names `n`, and its filter reads the scrutinee as the certifier spells it, or the form is put to no equation. `curios`'s `tests::matching` holds a program of this shape under this name, through both checkers.

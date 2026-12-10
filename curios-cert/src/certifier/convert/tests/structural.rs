@@ -247,33 +247,38 @@ fn a_metavariable_does_not_convert_with_anything_else() {
     ));
 }
 
-/// A `Bool` connective against a term that is no intrinsic at all — absorption's shape — never reaches the intrinsic congruence, so the decision diagram over the two sides' atoms is asked at the head dispatch. The control differs at one assignment and stays apart.
+/// A `Bool` connective steps as its definition does, a match on its first operand, and stands as written where that operand is stuck: absorption's shape is apart from the bare term it equals at every assignment, a law of `/std`'s, and a disjunction whose first operand is `false` is its second. The elaborator's twin shares the name.
 #[test]
-fn a_bool_tree_converts_with_the_bare_term_it_equals_at_every_assignment() {
+fn a_bool_tree_converts_with_the_bare_term_only_where_its_definition_steps_to_it() {
     let mut certifier = certifier();
     let bool_type = term("#BoolType");
-    let [absorbed, b, disjunction] = terms("(#BoolOr(b, #BoolAnd(b, c)), b, #BoolOr(b, c))");
+    let [absorbed, b, stepped] = terms("(#BoolOr(b, #BoolAnd(b, c)), b, #BoolOr(false, b))");
 
-    assert_eq!(convert(&mut certifier, &bool_type, &absorbed, &b), Ok(true));
-    assert_eq!(convert(&mut certifier, &bool_type, &b, &absorbed), Ok(true));
     assert_eq!(
-        convert(&mut certifier, &bool_type, &disjunction, &b),
+        convert(&mut certifier, &bool_type, &absorbed, &b),
         Ok(false)
     );
+    assert_eq!(
+        convert(&mut certifier, &bool_type, &b, &absorbed),
+        Ok(false)
+    );
+    assert_eq!(convert(&mut certifier, &bool_type, &stepped, &b), Ok(true));
 }
 
-/// Two connectives are one only where they agree at every assignment of their atoms: `a && b` and `a || b` part at `a := true`, `b := false`. The control is a conjunction against its operands swapped, which agree everywhere. `tests::rules`'s twin shares the name.
+/// A connective is one with another term only where its definition steps it to that term: `a && b` and `a || b` part at `a := true`, `b := false`, and a conjunction against its operands swapped, which agree everywhere, is apart too, commutativity being `/std`'s to prove. The control is a conjunction whose first operand is `true`, which is its second. `tests::rules`'s twin shares the name.
 #[test]
 fn a_conjunction_does_not_convert_with_the_disjunction_of_its_operands() {
     let mut certifier = certifier();
     let bool_type = term("#BoolType");
-    let [and, swapped, or] = terms("(#BoolAnd(a, b), #BoolAnd(b, a), #BoolOr(a, b))");
+    let [and, swapped, or, stepped, b] =
+        terms("(#BoolAnd(a, b), #BoolAnd(b, a), #BoolOr(a, b), #BoolAnd(true, b), b)");
 
+    assert_eq!(convert(&mut certifier, &bool_type, &and, &or), Ok(false));
     assert_eq!(
         convert(&mut certifier, &bool_type, &and, &swapped),
-        Ok(true)
+        Ok(false)
     );
-    assert_eq!(convert(&mut certifier, &bool_type, &and, &or), Ok(false));
+    assert_eq!(convert(&mut certifier, &bool_type, &stepped, &b), Ok(true));
 }
 
 /// Two applications of one `Nat`-valued operation are one number where conversion holds their operands one: `len(n<0>)` and `len(n<1>)` are two, their instances decided apart, and `len(n<0>)` is one with itself. The control is two different operands at one instance, which stay apart. The elaborator's twin of this proposition shares the name.

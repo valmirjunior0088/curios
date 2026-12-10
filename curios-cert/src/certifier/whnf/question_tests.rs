@@ -463,7 +463,7 @@ fn a_fold_inside_a_question_is_not_taken_again() {
 /// A `Bool` match on `${scrutinee}` at `Nat`: `2` where it is false, `1` where it is true.
 const ON_BOOL: &str = "#{goal = #NatType} match ${scrutinee} | false => 2 | true => 1 end";
 
-/// A stuck elimination takes the arm the carriers' algebra reads its scrutinee as, in both reductions: a `Bool` match on `(a < b && c < b) && ¬(a < b)`, a contradiction across connectives no fold sees, is its false arm, and a structural `Nat` match on `(a + b + 1) * (b + a + 1)`, whose distribution has a floor, is its successor arm. Plain reduction takes both, the theory asking no judgment. The controls are a connective the decision diagram leaves open and a product with no floor, whose matches stand. `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
+/// A stuck elimination takes the arm the carriers' algebra reads its scrutinee as, in both reductions: a structural `Nat` match on `(a + b + 1) * (b + a + 1)`, whose distribution has a floor, is its successor arm, and plain reduction takes it, the theory asking no judgment. The controls are a product with no floor and a `Bool` match on `(a < b && c < b) && ¬(a < b)`, a contradiction across connectives, which steps as its definition does and no further, so both matches stand. `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
 #[test]
 fn a_stuck_elimination_takes_the_arm_the_algebra_reads() {
     let mut certifier = certifier();
@@ -474,69 +474,27 @@ fn a_stuck_elimination_takes_the_arm_the_algebra_reads() {
             floor
         )
     };
-    let [contradiction, successor, open_connective, open_product] = under(
+    let [contradiction, successor, open_product] = under(
         &mut certifier,
         ASKED,
         &[
             on_bool("#BoolAnd(#BoolAnd(#NatLe(#NatAdd(a, 1), b), #NatLe(#NatAdd(c, 1), b)), #BoolXor(#NatLe(#NatAdd(a, 1), b), true))"),
             on_product(1),
-            on_bool("#BoolAnd(#NatLe(#NatAdd(a, 1), b), #NatLe(#NatAdd(c, 1), b))"),
             on_product(0),
         ]
         .join(", "),
     );
 
-    for decided in [&contradiction, &successor] {
-        let arm = certifier.reduce(decided.clone()).expect("reduces");
-        assert!(arm.as_nat().is_some(), "{decided:?} stands as {arm:?}");
-        assert_eq!(
-            Driver::force(&mut certifier, decided),
-            Ok(arm),
-            "plain reduction takes the arm too"
-        );
-    }
-    assert_eq!(certifier.reduce(contradiction), Ok(term("2")));
-    assert_eq!(certifier.reduce(successor), Ok(term("20")));
+    let arm = certifier.reduce(successor.clone()).expect("reduces");
+    assert_eq!(arm, term("20"));
+    assert_eq!(
+        Driver::force(&mut certifier, &successor),
+        Ok(arm),
+        "plain reduction takes the arm too"
+    );
 
-    for open in [open_connective, open_product] {
+    for open in [contradiction, open_product] {
         let stuck = certifier.reduce(open.clone()).expect("reduces");
         assert!(stuck.as_nat().is_none(), "{open:?} takes an arm: {stuck:?}");
     }
-}
-
-/// A stuck elimination classes its scrutinee's atoms in a judgment's reduction alone: a `Bool` match on `(f(a + b) < c && b < c) && ¬(f(b + a) < c)`, a contradiction once the certifier's conversion holds the two calls one, is its false arm, and plain reduction, which asks nothing, leaves it standing. No fold law reads the two comparisons together, so the classing at the dispatch is what decides it. The control is the same connective over a call on another argument, which no classing makes a contradiction. `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
-#[test]
-fn a_stuck_elimination_classes_its_scrutinees_atoms_in_a_judgments_reduction_alone() {
-    let mut certifier = certifier();
-    let on = |other: &str| {
-        fill!(
-            ON_BOOL,
-            scrutinee = fill!(
-                "#BoolAnd(#BoolAnd(#NatLe(#NatAdd(f(#NatAdd(a, b)), 1), c), #NatLe(#NatAdd(b, 1), c)), #BoolXor(#NatLe(#NatAdd(${other}, 1), c), true))",
-                other
-            )
-        )
-    };
-    let [classed, other] = under(
-        &mut certifier,
-        ASKED,
-        &fill!(
-            "${classed}, ${other}",
-            classed = on("f(#NatAdd(b, a))"),
-            other = on("f(#NatAdd(a, c))")
-        ),
-    );
-
-    assert_eq!(certifier.reduce(classed.clone()), Ok(term("2")));
-    let plain = Driver::force(&mut certifier, &classed).expect("reduces");
-    assert!(
-        plain.as_nat().is_none(),
-        "plain reduction classed {classed:?}"
-    );
-
-    let other = certifier.reduce(other).expect("reduces");
-    assert!(
-        other.as_nat().is_none(),
-        "a call on another argument classed: {other:?}"
-    );
 }

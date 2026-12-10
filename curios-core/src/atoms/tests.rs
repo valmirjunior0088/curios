@@ -30,10 +30,10 @@ fn an_atom_is_known_as_written_at_every_carrier() {
         assert!(!same_atom(carrier, &this, &other), "{carrier:?}");
 
         let mut atoms = Atoms::default();
-        let handle = atoms.handle(carrier, &this);
-        assert!(handle == atoms.handle(carrier, &this), "{carrier:?}");
-        assert!(handle != atoms.handle(carrier, &that), "{carrier:?}");
-        assert!(handle != atoms.handle(carrier, &other), "{carrier:?}");
+        let handle = atoms.handle(&this);
+        assert!(handle == atoms.handle(&this), "{carrier:?}");
+        assert!(handle != atoms.handle(&that), "{carrier:?}");
+        assert!(handle != atoms.handle(&other), "{carrier:?}");
     }
 }
 
@@ -42,9 +42,9 @@ fn an_atom_is_known_as_written_at_every_carrier() {
 fn a_factor_as_written_is_two_at_two_instances() {
     let (this, that, _) = calls();
     let mut atoms = Atoms::default();
-    let handle = atoms.exact(&this);
-    assert!(handle == atoms.exact(&this));
-    assert!(handle != atoms.exact(&that));
+    let handle = atoms.handle(&this);
+    assert!(handle == atoms.handle(&this));
+    assert!(handle != atoms.handle(&that));
 }
 
 fn sym(index: u64, hint: &'static str) -> Term {
@@ -55,62 +55,39 @@ fn nat(value: u32) -> Term {
     Term::intrinsic(Intrinsic::Nat(Nat::new(value)))
 }
 
-/// A truth value that is a comparison is the atom of what it states: `x < y` and `x + 1 <= y` are one, to the direct comparison, to a table and to a signed table, and `y <= x` and `y < x + 1` are its negation — another handle, and the signed handle read negated.
+/// Two comparisons met as values of `Bool` are one where they state one proposition, `x < y` and `x + 2 <= y + 1`, and a comparison is never its dual; a table's handles are the terms as written.
 #[test]
-fn a_comparison_is_the_atom_of_what_it_states() {
+fn two_comparisons_that_state_one_proposition_are_one_value() {
     let (x, y) = (sym(0, "x"), sym(1, "y"));
     let less = Term::intrinsic(Intrinsic::nat_lt(x.clone(), y.clone()));
-    let successor = Term::intrinsic(Intrinsic::nat_le(
-        Nat::rebuild(1u32.into(), x.clone()),
-        y.clone(),
+    let floored = Term::intrinsic(Intrinsic::nat_le(
+        Nat::rebuild(2u32.into(), x.clone()),
+        Nat::rebuild(1u32.into(), y.clone()),
     ));
-    let dual = Term::intrinsic(Intrinsic::nat_le(y.clone(), x.clone()));
-    let dual_successor = Term::intrinsic(Intrinsic::nat_lt(y, Nat::rebuild(1u32.into(), x)));
+    let dual = Term::intrinsic(Intrinsic::nat_le(y, x));
 
-    assert!(same_atom(Carrier::Boolean, &less, &successor));
-    assert!(same_atom(Carrier::Boolean, &dual, &dual_successor));
+    assert!(same_atom(Carrier::Boolean, &less, &floored));
     assert!(!same_atom(Carrier::Boolean, &less, &dual));
 
     let mut atoms = Atoms::default();
-    let handle = atoms.handle(Carrier::Boolean, &less);
-    assert!(handle == atoms.handle(Carrier::Boolean, &successor));
-    let negation = atoms.handle(Carrier::Boolean, &dual);
-    assert!(negation != handle);
-    assert!(negation == atoms.handle(Carrier::Boolean, &dual_successor));
-
-    let mut atoms = Atoms::default();
-    let (atom, negated) = atoms.signed(&less);
-    assert!(!negated);
-    assert_eq!(atoms.signed(&successor), (atom.clone(), false));
-    assert_eq!(atoms.signed(&dual), (atom.clone(), true));
-    assert_eq!(atoms.signed(&dual_successor), (atom, true));
+    assert!(atoms.handle(&less) != atoms.handle(&floored));
 }
 
-/// An equality of a sum of naturals against zero is the order comparison it states, and an equality is one whichever way round it is written: `n == 0` is `n <= 0` and the negation of `0 < n` and of `n != 0`, and `j != i` is the negation of `i == j`.
+/// An equality of a sum of naturals against zero states what the order comparison against zero does, and an equality is one whichever way round it is written: `n == 0` is `n <= 0`, and `i == j` is `j == i`.
 #[test]
-fn an_equality_is_read_as_what_it_states() {
+fn an_equality_is_one_with_what_it_states() {
     let n = sym(0, "n");
-    let mut atoms = Atoms::default();
-    let (zero, negated) = atoms.signed(&Term::intrinsic(Intrinsic::nat_eql(n.clone(), nat(0))));
-    assert!(!negated);
-    let at_most = Term::intrinsic(Intrinsic::nat_le(n.clone(), nat(0)));
-    assert_eq!(atoms.signed(&at_most), (zero.clone(), false));
-    let positive = Term::intrinsic(Intrinsic::nat_lt(nat(0), n.clone()));
-    assert_eq!(atoms.signed(&positive), (zero.clone(), true));
-    let unequal = Term::intrinsic(Intrinsic::NatEql(n, nat(0)).negated());
-    assert_eq!(atoms.signed(&unequal), (zero, true));
+    let zero = Term::intrinsic(Intrinsic::nat_eql(n.clone(), nat(0)));
+    let at_most = Term::intrinsic(Intrinsic::nat_le(n, nat(0)));
+    assert!(same_atom(Carrier::Boolean, &zero, &at_most));
 
     let (i, j) = (sym(1, "i"), sym(2, "j"));
-    let mut atoms = Atoms::default();
-    let (equal, negated) = atoms.signed(&Term::intrinsic(Intrinsic::IntEql(i.clone(), j.clone())));
-    assert!(!negated);
-    let swapped = Term::intrinsic(Intrinsic::IntEql(j.clone(), i.clone()));
-    assert_eq!(atoms.signed(&swapped), (equal.clone(), false));
-    let unequal = Term::intrinsic(Intrinsic::IntEql(j, i).negated());
-    assert_eq!(atoms.signed(&unequal), (equal, true));
+    let equal = Term::intrinsic(Intrinsic::IntEql(i.clone(), j.clone()));
+    let swapped = Term::intrinsic(Intrinsic::IntEql(j, i));
+    assert!(same_atom(Carrier::Boolean, &equal, &swapped));
 }
 
-/// A comparison with no linear view is known as written: on `Flt` both `a < b` and `b <= a` are false against a NaN, so neither is the other's negation and they are two atoms read positive.
+/// A comparison with no linear view is known as written: on `Flt` both `a < b` and `b <= a` are false against a NaN, so neither is the other's negation and they are two atoms.
 #[test]
 fn a_comparison_with_no_view_is_known_as_written() {
     let (a, b) = (sym(0, "a"), sym(1, "b"));
@@ -119,8 +96,5 @@ fn a_comparison_with_no_view_is_known_as_written() {
     assert!(!same_atom(Carrier::Boolean, &less, &mirrored));
 
     let mut atoms = Atoms::default();
-    let (this, this_negated) = atoms.signed(&less);
-    let (that, that_negated) = atoms.signed(&mirrored);
-    assert!(this != that);
-    assert!(!this_negated && !that_negated);
+    assert!(atoms.handle(&less) != atoms.handle(&mirrored));
 }

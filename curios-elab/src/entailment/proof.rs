@@ -6,7 +6,7 @@
 //!
 //! **The direct form.** Where the goal is a `<` or a `<=` and its negation's multiplier is one, the facts' sum is the goal's view plus a constant `s >= 0` — `a <= b` and `b <= c` sum to `a <= c`, a strict fact to its successor's — and the sum with the literal fact `0 <= s` is a bound whose difference is the goal's: the equation between the two differences carries it to the goal's bound.
 //!
-//! **The refuting form.** Otherwise the proof splits on the goal's own decision, spelled as the bound's reduct spells it, so the arm's refinement is keyed where the bound reads it, unless a case split it stands in decides that decision already, its guard the goal's comparison or its negation: there the arm's refinement answers the goal, and the proof is the arm the split would have taken. The true arm is `True/qed()`. The false arm eliminates, with a zero-arm match, the sum of the facts with the negated goal, its difference spelled as the constant it is: `le(+0, k)` for a `k` below zero, which computes to `False`. The negated goal is the bound `le/of_not` gives from the arm's refinement where the goal is a `<=` as written, and otherwise `qed`, which conversion holds to show the goal's dual: `a <= b` from `2 * a <= 2 * b` scales the negated goal `b + 1 <= a` by two and leaves `2 <= 0`.
+//! **The refuting form.** Otherwise the proof splits on the goal's own decision, spelled as the bound's reduct spells it, so the arm's refinement is keyed where the bound reads it, unless a case split it stands in decides that decision already, its guard the goal's comparison or its negation: there the arm's refinement answers the goal, and the proof is the arm the split would have taken. A goal that is `Bool/not` of a comparison, `a != b` among them, splits on the comparison, so the arm the goal fails in refines the comparison its negation states, which no law of `Bool`'s need read through a double negation. The arm the goal holds in is `True/qed()`. The arm it fails in eliminates, with a zero-arm match, the sum of the facts with the negated goal, its difference spelled as the constant it is: `le(+0, k)` for a `k` below zero, which computes to `False`. The negated goal is the bound `le/of_not` gives from the arm's refinement where the goal is a `<=` as written, and otherwise `qed`, which conversion holds to show the goal's dual: `a <= b` from `2 * a <= 2 * b` scales the negated goal `b + 1 <= a` by two and leaves `2 <= 0`.
 //!
 //! **The absurd form.** Where the goal is itself an empty proposition, the sum of the facts carried to its constant is the proof, its type computing to that proposition; where the facts refute each other without the goal, it is eliminated by a zero-arm match in the goal's place.
 //!
@@ -256,11 +256,14 @@ impl Case<'_> {
                 .map(|refuted| eliminate(context, refuted)),
             None => {
                 proved(context, carrier, &with_goal, none, None, self.respelling).map(|refuted| {
-                    let false_arm = eliminate(context, refuted);
+                    let fails = eliminate(context, refuted);
                     // Computed first: `split` borrows the context mutably, and so would an argument written in the same call.
-                    let true_arm = qed(context);
-                    let decision = self.respelling.write(&goal.decision);
-                    split(context, &decision, false_arm, true_arm)
+                    let holds = qed(context);
+                    let guard = self.respelling.write(&goal.guard);
+                    match goal.negates {
+                        true => split(context, &guard, holds, fails),
+                        false => split(context, &guard, fails, holds),
+                    }
                 })
             }
         }

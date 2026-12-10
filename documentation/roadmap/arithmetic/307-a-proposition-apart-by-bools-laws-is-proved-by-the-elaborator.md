@@ -1,20 +1,20 @@
 # A proposition apart by `Bool`'s laws is proved by the elaborator
 
-**Not refined yet.** This specification keeps the step the elaborator would write where a term's type and the type expected are apart by a law of `Bool`'s alone — a unit or an absorber on the right operand, double negation, De Morgan, absorption, distribution — from `/std`'s `Bool` lemmas, as it writes `Int`'s, so that its author writes nothing for it. It waits for a consumer: [The trusted base computes, and the library proves](102-the-trusted-base-computes-and-the-library-proves.md) takes `Bool`'s laws out of both conversions with no step written for them, the few uses `/std` makes of them written by hand (decided by the user on 2026-12-10).
+**Not refined yet.** This specification keeps the step the elaborator would write where a term's type and the type expected are apart by a law of `Bool`'s alone — a unit or an absorber on the right operand, double negation, De Morgan, absorption, distribution — from `/std`'s `Bool` lemmas, as it writes `Int`'s, so that its author writes nothing for it. It waits for a consumer: [The trusted base computes, and the library proves](102-the-trusted-base-computes-and-the-library-proves.md) took `Bool`'s laws out of both conversions, the few uses `/std` made of them written by hand, and wrote no step that cites one: the prover reads a negated guard's false arm, and a decision negated twice, as the decision by a split on a decision, each case by `not`'s own steps (decided by the user on 2026-12-10).
 
 ## What is missing
 
-With `Bool`'s laws out of both conversions, as `arithmetic/102`'s stage 5 takes them, a proposition apart by one is refused, and its author carries it by `/std`'s lemmas: `Holds(b && a)` where `Holds(a && b)` is asked, or a hypothesis `Holds(Bool/not(a || b))` read as `Holds(Bool/not(a) && Bool/not(b))`.
+With `Bool`'s laws out of both conversions, a proposition apart by one is refused, and its author carries it by `/std`'s lemmas: `Holds(b && a)` where `Holds(a && b)` is asked, or a hypothesis `Holds(Bool/not(a || b))` read as `Holds(Bool/not(a) && Bool/not(b))`.
 
 ## What is known
 
-- **What is read of them today.** `/std` leans on `Bool`'s laws at six sites in five declarations, its tests and the 32 programs at none, and De Morgan, absorption and distribution at none but the law grid's own rows, as `arithmetic/102` counts them under *What was measured*.
-- **A procedure that decides them.** Conversion decided an identity of two `Bool` formulas by a decision diagram over their atoms, from `e2c8a7ecc` until `arithmetic/102`'s stage 5 removes it: agreement at every assignment of the atoms, taken as independent, is equality, and anything else is undecided. On the elaborator's side the same decision would say which identity holds, and the step writer of `arithmetic/102` would write it as steps of `/std`'s lemmas from a normal form of `Bool`'s, as it writes a ring's.
+- **What was read of them.** Where `arithmetic/102` took them out, `/std` leant on them at nine sites in seven declarations and the 32 programs at none: a proposition or a bound apart by `||`'s right absorber or unit, six, now written by hand (`Ordering/chains`'s `then` and `List/ord`'s `chains` two each, `Set/has`'s `either`, `http/Response`'s `empty`), and a proof the prover writes of an `!=` goal, three (`Map/internal/Node`'s `across`, `all_miss` and `two_keys`), which it now splits on the goal's comparison. The tests leant on them where they stated a law of `Bool`'s as conversion's, rows now on the refused side, and where the prover read a negated guard's false arm, which it now proves by a split. De Morgan, absorption and distribution were read nowhere but the law grid's own rows.
+- **A procedure that decides them.** Conversion decided an identity of two `Bool` formulas by a decision diagram over their atoms, from `e2c8a7ecc` until `arithmetic/102` took it out: agreement at every assignment of the atoms, taken as independent, is equality, and anything else is undecided. On the elaborator's side the same decision would say which identity holds, and the step writer of `arithmetic/102` would write it as steps of `/std`'s lemmas from a normal form of `Bool`'s, as it writes a ring's.
 
 ## Refinement
 
-- Which laws it writes, the census's right units, absorbers and double negation first, and De Morgan and absorption once a consumer meets them.
-- Where it meets the prover, which reads a negated comparison as its dual and splits a goal on a comparison.
+- Which laws it writes, the right units and absorbers `/std` met first, and De Morgan and absorption once a consumer meets them.
+- Where it meets the prover, which reads a negated comparison as its dual, splits a goal on a comparison and reads a negation undone by a split.
 - What the steps cost, read as `arithmetic/102` reads its own.
 
 It retires when a proposition apart by the laws refinement names is accepted with its step written by the elaborator, and the certifier checks that step.

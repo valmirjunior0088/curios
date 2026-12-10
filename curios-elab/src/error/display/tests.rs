@@ -108,7 +108,7 @@ fn a_spent_budget_names_what_it_was_spent_on() {
     let error = Error::ConvertExhausted {
         this: Box::new(family("Left", vec![]).into()),
         that: Box::new(family("Right", vec![]).into()),
-        refusal: ReduceError::exhausted(5, Cost::decision(8)),
+        refusal: ReduceError::exhausted(5, Cost::term(0)),
     };
     let spelling = Rc::new(
         Spelling::new(&SYNTAX)
@@ -119,7 +119,7 @@ fn a_spent_budget_names_what_it_was_spent_on() {
 
     assert!(shown.starts_with("budget spent\n  comparing: "), "{shown}");
     assert!(
-        shown.contains("deciding two Bool terms needed 8 units with 5 left"),
+        shown.contains("term reconstruction needed 8 units with 5 left"),
         "{shown}"
     );
 }

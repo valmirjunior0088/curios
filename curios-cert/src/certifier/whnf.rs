@@ -31,9 +31,8 @@ use {
         unread_payload,
     },
     curios_analysis::{
-        Answered, RESOLVED_SPELLING_LAYERS, ScrutineeRead, Thresholds, answers, answers_classed,
-        atoms_within, could_answer, probe_thresholds, read_operands, read_scrutinee,
-        read_scrutinee_classed, refold, tested_arm,
+        Answered, RESOLVED_SPELLING_LAYERS, Thresholds, answers, answers_classed, atoms_within,
+        could_answer, probe_thresholds, read_operands, read_scrutinee, refold, tested_arm,
     },
     curios_common::recurse,
     curios_core::{
@@ -617,7 +616,7 @@ fn answered(
 
 /// A stuck operation folded once more over its operands as classed, its opaque atoms by the certifier's own conversion and the operations among them by their own readers, where that decides more than the fold did (`curios_analysis::refold`): `None` where the algebra declares it no operation, or where the fold over the classed operands still stands at the operation. Conversion is asked only where some two of its atoms may be one.
 ///
-/// **Reduction asks conversion here, at a missed equation, at a stuck elimination's atoms ([`scrutinee_read`]) and at a one-arm match of a proposition ([`unread_payload`]), and nowhere else.** A fold pairs atoms by identity, so two atoms that convert without being identical — a call under two proofs of its bound, two calls whose arguments commute a sum — left `f(a + b) == f(b + a)` stuck where conversion holds its sides one term, and conversion was no congruence under the fold. Each checker asks its own conversion, the elaborator's reducer at the same point.
+/// **Reduction asks conversion here, at a missed equation and at a one-arm match of a proposition ([`unread_payload`]), and nowhere else.** A fold pairs atoms by identity, so two atoms that convert without being identical — a call under two proofs of its bound, two calls whose arguments commute a sum — left `f(a + b) == f(b + a)` stuck where conversion holds its sides one term, and conversion was no congruence under the fold. Each checker asks its own conversion, the elaborator's reducer at the same point.
 ///
 /// **Only of a term that names a local, and never by plain reduction.** A local-free term's reduct is remembered for the declaration and must be one function of the definition store whichever reduction takes it, so nothing is asked of it; and plain reduction asks nothing at all ([`ByValue::plainly`]), which is what answers a question and what a shared analysis reads by.
 ///
@@ -894,24 +893,15 @@ fn step_instance(certifier: &mut ByValue, instance: Instance) -> Result<Step, Re
     ))
 }
 
-/// The scrutinee `forced` as the elimination `cases` reads it, where the carriers' algebra decides more of it than the fold did (`curios_analysis::read_scrutinee`): a `Bool` connective as the literal its decision diagram is, a structural `Nat` as the successor its stuck products distribute to, and `forced` itself where the algebra decides nothing.
+/// The scrutinee `forced` as the elimination `cases` reads it, where the carriers' algebra decides more of it than the fold did (`curios_analysis::read_scrutinee`): a structural `Nat` as the successor its stuck products distribute to, and `forced` itself where the algebra decides nothing.
 ///
-/// **An elimination reads its scrutinee as conversion does.** Conversion holds the scrutinee equal to that value and is a congruence, so it holds the match equal to the value's arm, and a match left stuck there would be refused against its arm where two steps of conversion hold the two one. Both reductions take it, the diagram and the distribution asking no judgment, as a fold asks none. The elaborator's reducer reads at the same point by the same rule.
-///
-/// **Where the diagram hands back atoms that may be one, the certifier's conversion classes them** and the connective is read again over the classes, once for both literals: the third point reduction asks the certifier's conversion, under a stuck fold's two conditions ([`refolded`]) — only of a scrutinee that names a local, and never by plain reduction.
+/// **An elimination reads its scrutinee as conversion does.** Conversion holds the scrutinee equal to that value and is a congruence, so it holds the match equal to the value's arm, and a match left stuck there would be refused against its arm where two steps of conversion hold the two one. Both reductions take it, the distribution asking no judgment, as a fold asks none. The elaborator's reducer reads at the same point by the same rule.
 fn scrutinee_read(
     certifier: &mut ByValue,
     cases: &Cases,
     forced: Term,
 ) -> Result<Term, ReduceError> {
-    Ok(match read_scrutinee(certifier, cases, &forced)? {
-        ScrutineeRead::Value(value) => value,
-        ScrutineeRead::Atoms(atoms) if !certifier.plain() && forced.has_local_free() => {
-            let mut classes = asked_classes(certifier, &atoms)?;
-            read_scrutinee_classed(certifier, &forced, &mut classes)?.unwrap_or(forced)
-        }
-        ScrutineeRead::Silent | ScrutineeRead::Atoms(_) => forced,
-    })
+    Ok(read_scrutinee(certifier, cases, &forced)?.unwrap_or(forced))
 }
 
 /// The arm a dispatch [`step_match`] left stuck takes by the equations in force about its keys' tests (`curios_analysis::tested_arm`), each test decided by reducing it to a literal: asked only where an equation is in force and the scrutinee names a local, the one place a test of a value that is no literal can be decided. The elaborator's reducer asks it at the same point.

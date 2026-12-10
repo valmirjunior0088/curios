@@ -149,10 +149,10 @@ pub const SEEDS: &[Seeds] = &[
             ),
         ],
     },
-    // Iota modulo the theory: a scrutinee the carriers' algebra holds equal to a literal or a successor where the fold leaves it standing — a connective's right operand as written under a stuck left, a product of two symbolic sums undistributed — is that value where a match takes it apart, two calls under two proofs of one bound being one atom where each checker classes them. Each near miss is a scrutinee the theory leaves open.
+    // Iota modulo the theory: a scrutinee the carriers' algebra holds equal to a literal or a successor where the fold leaves it standing, a product of two symbolic sums undistributed, is that value where a match takes it apart. A connective is a match on its first operand and holds no law, so a scrutinee its definition steps is a value and one apart from a literal by a law of `Bool`'s is not. Each near miss is a scrutinee the theory leaves open.
     Seeds {
         type_: "(Nat) -> Nat",
-        binders: "g: (Nat) -> Nat, k: (Nat) -> Nat, b: Bool, c: Bool, x: Nat, y: Nat, h: (v: Nat, @_: Holds(0 < v)) -> Bool, n: Nat, p: Holds(0 < n), q: Holds(0 < n)",
+        binders: "g: (Nat) -> Nat, k: (Nat) -> Nat, b: Bool, x: Nat, y: Nat",
         compound: Some(Compound {
             binder: "g: (Nat) -> Nat",
             term: "(z: Nat) => k(z + 1)",
@@ -160,33 +160,13 @@ pub const SEEDS: &[Seeds] = &[
         }),
         seeds: &[
             held(
-                "iota at Bool over a contradiction",
-                "match b && Bool/not(b) | true => k | false => g end",
-                "g",
-            ),
-            held(
-                "iota at Bool over a contradiction across connectives",
-                "match (b || c) && Bool/not(b) && Bool/not(c) | true => k | false => g end",
-                "g",
-            ),
-            held(
-                "iota at Bool over a tautology",
-                "match b || Bool/not(b) | true => g | false => k end",
-                "g",
-            ),
-            held(
-                "iota at Bool over comparisons by what they state",
-                "match (x < y) && (y <= x) | true => k | false => g end",
-                "g",
-            ),
-            held(
-                "iota at Bool over atoms conversion classes one",
-                "match h(n, @p) && Bool/not(h(n, @q)) | true => k | false => g end",
+                "iota at Bool over a connective its definition steps",
+                "match false && b | true => k | false => g end",
                 "g",
             ),
             miss(
-                "iota at Bool over a connective the theory leaves open",
-                "match b && c | true => k | false => g end",
+                "iota at Bool over a connective apart from a literal by a law",
+                "match b && false | true => k | false => g end",
                 "g",
             ),
             held(
@@ -764,12 +744,12 @@ pub const SEEDS: &[Seeds] = &[
             held("two truth values apart in a level", "whole(t)", "whole(t)"),
             held(
                 "a literal that leaves a truth value alone",
-                "whole(t) && true",
+                "true && whole(t)",
                 "whole(t)",
             ),
             miss(
                 "a literal that moves a truth value",
-                "whole(t) && false",
+                "false && whole(t)",
                 "whole(t)",
             ),
             miss(

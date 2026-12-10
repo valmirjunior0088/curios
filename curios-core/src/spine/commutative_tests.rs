@@ -1,4 +1,4 @@
-//! Peels that decide a value up to the order of its operands: a conjunction's leaf set, the symmetric comparisons and bitwise operations, and two comparisons' sides paired by identity.
+//! Peels that decide a value up to the order of its operands: a lattice's leaf set, the symmetric comparisons and bitwise operations, and two comparisons' sides paired by identity.
 
 use {
     super::{test_support::*, *},
@@ -6,47 +6,9 @@ use {
     std::panic::{AssertUnwindSafe, catch_unwind},
 };
 
+/// The bitwise `and` on ℕ, a commutative operation.
 fn and(left: Term, right: Term) -> Intrinsic {
-    Intrinsic::BoolAnd(left, right)
-}
-
-// `&&` is a semilattice on its leaves, so a commuted, reassociated or repeated conjunction is the same set of leaves and the same value. Decided as a set rather than by spelling the tree one way, which is what the `&&`/`||` cliff was.
-#[test]
-fn peel_bool_decides_a_commuted_and_reassociated_conjunction_equal() {
-    let (x, y, z) = (sym(0, "x"), sym(1, "y"), sym(2, "z"));
-
-    let nested = and(Term::intrinsic(and(x.clone(), y.clone())), z.clone());
-    let commuted = and(z, Term::intrinsic(and(y.clone(), x.clone())));
-    assert!(
-        matches!(peel_bool(&nested, &commuted), Some(Deduction::Equal)),
-        "`(x && y) && z` and `z && (y && x)` are one value"
-    );
-
-    let repeated = and(Term::intrinsic(and(x.clone(), y.clone())), x.clone());
-    let once = and(y, x);
-    assert!(
-        matches!(peel_bool(&repeated, &once), Some(Deduction::Equal)),
-        "a repeated leaf is the leaf"
-    );
-}
-
-// The control: unlike leaf sets are undecided, not unequal, since the values may still agree — so the peel declines to the caller's congruence and never clashes.
-#[test]
-fn peel_bool_declines_unlike_leaf_sets_without_clashing() {
-    let (x, y, z) = (sym(0, "x"), sym(1, "y"), sym(2, "z"));
-
-    let this = and(x.clone(), y);
-    let that = and(x.clone(), z);
-    assert!(
-        matches!(peel_bool(&this, &that), Some(Deduction::Undecided)),
-        "`x && y` against `x && z` is the congruence's"
-    );
-
-    let disjunction = Intrinsic::BoolOr(x.clone(), x);
-    assert!(
-        peel_bool(&this, &disjunction).is_none(),
-        "a conjunction against a disjunction is not this peel's"
-    );
+    Intrinsic::NatAnd(left, right)
 }
 
 // A symmetric comparison is one value with its operands in either order, and it is decided here rather than respelled at the fold, since a guard's refinement is keyed on its written spelling.
@@ -75,7 +37,7 @@ fn peel_symmetric_decides_a_swapped_comparison_equal() {
     );
 }
 
-// The bitwise lattice on ℕ commutes as `xor` on `Bool` does, and for the same reason it is a peel and not a spelling: a bitwise operand may be what a guard refines on, and its key is recorded as written.
+// The bitwise lattice on ℕ commutes, and it is a peel and not a spelling for the reason a comparison is: a bitwise operand may be what a guard refines on, and its key is recorded as written.
 #[test]
 fn peel_symmetric_decides_a_swapped_bitwise_operation_equal() {
     let (x, y) = (sym(0, "x"), sym(1, "y"));
@@ -240,40 +202,27 @@ fn peel_commutative_declines_where_no_operand_is_paired_or_the_operation_does_no
         )
         .is_none()
     );
-    assert!(peel_commutative(&and(x.clone(), y), &Intrinsic::BoolOr(x, z)).is_none());
+    assert!(peel_commutative(&and(x.clone(), y), &Intrinsic::NatOr(x, z)).is_none());
 }
 
-// The one pair two peels of the list both read: a commuted, reassociated conjunction is one set of leaves to `peel_bool` and two operands out of order to `peel_symmetric`. The pair is answered as the stronger of the two concludes whichever is asked first, and so by the list. Mutation-checked with `strongest` answering as the first asked does: `peel_symmetric` before `peel_bool` leaves the pair undecided.
+// A pair two peels read is answered as the stronger of the two concludes whichever is asked first, and so by no place in the list. Two stand-ins are written here, one concluding the pair equal and one leaving it undecided.
 #[test]
 fn a_pair_two_peels_read_is_answered_as_the_stronger_does_whichever_is_asked_first() {
-    let (x, y, z) = (sym(0, "x"), sym(1, "y"), sym(2, "z"));
+    fn equal(_: &Intrinsic, _: &Intrinsic) -> Option<Verdict> {
+        Some(Deduction::Equal)
+    }
+    fn undecided(_: &Intrinsic, _: &Intrinsic) -> Option<Verdict> {
+        Some(Deduction::Undecided)
+    }
+    let (x, y) = (sym(0, "x"), sym(1, "y"));
+    let (this, that) = (and(x.clone(), y.clone()), and(y, x));
 
-    let nested = and(Term::intrinsic(and(x.clone(), y.clone())), z.clone());
-    let commuted = and(z, Term::intrinsic(and(y, x)));
-    assert!(
-        matches!(
-            peel_symmetric(&nested, &commuted),
-            Some(Deduction::Undecided)
-        ),
-        "two operands that are not one pair swapped"
-    );
-    assert!(
-        matches!(peel_bool(&nested, &commuted), Some(Deduction::Equal)),
-        "and one set of leaves"
-    );
-    for peels in [
-        [peel_bool as Peel, peel_symmetric],
-        [peel_symmetric, peel_bool],
-    ] {
+    for peels in [[equal as Peel, undecided], [undecided, equal]] {
         assert!(matches!(
-            strongest(&peels, &nested, &commuted),
+            strongest(&peels, &this, &that),
             Some(Deduction::Equal)
         ));
     }
-    assert!(matches!(
-        peel_spine(&nested, &commuted),
-        Some(Deduction::Equal)
-    ));
 }
 
 // Two peels that part over one pair, one concluding it equal and one impossible, are refused whichever is asked first, and with a residual between them: no honest peel is either of these two, so they are written here. Mutation-checked with the assertion out: the pair is answered as the first asked concludes.

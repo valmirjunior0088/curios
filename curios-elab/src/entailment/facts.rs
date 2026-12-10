@@ -2,11 +2,11 @@
 //!
 //! **Where a fact comes from.**
 //!
-//! - A hypothesis in scope whose type reduces to a decided comparison, a conjunction of comparisons — `&&`, and any `Bool` function unfolding to one as `in_range` and `Char/is_ascii_upper` do — or an equation at `Nat` or `Int`.
+//! - A hypothesis in scope whose type reduces to a decided comparison, a conjunction of comparisons — `&&`, and any `Bool` function unfolding to one as `in_range` and `Char/is_ascii_upper` do — or an equation at `Nat` or `Int`; one negating a decision twice is the decision, by the split that proves it of every decision ([`undone`]).
 //! - A proof field of a tuple- or struct-typed hypothesis, one level down, where the item may open the representation: `v.counted`, `hi.ok`.
 //! - A proof field of a tuple- or struct-typed application or field read the bound's own sides name, read as a hypothesis's is: `List/get(frame.list, y).counted`, so a bound holds of a call written in place as it does of one a `let` names.
 //! - A hypothesis or a field whose statement the arm's refinements reduce to an empty proposition — `in_range(n, 128, 191)` where a guard holds `n <= 127` — which refutes the scope by itself: read as `1 <= 0`, proved by its own zero-arm match.
-//! - A guard of an arm the hole sits in — the arm's at insertion, and at a retry the ones the hole was born under: a comparison scrutinee with the case it took, an `==` scrutinee's true arm, and a conjunction's true arm, a range check's among them, each conjunct through `and/first` or `and/second`, since a split in the guard's own arm meets the guard's key, which answers `true` for the whole check and never unfolds it. Its proof is stated over the operands the guard spells ([`Reader::guards`]), and a guard recorded under two spellings is one fact.
+//! - A guard of an arm the hole sits in — the arm's at insertion, and at a retry the ones the hole was born under: a comparison scrutinee with the case it took, a negated one's false arm as what it negates, by the same split, an `==` scrutinee's true arm, and a conjunction's true arm, a range check's among them, each conjunct through `and/first` or `and/second`, since a split in the guard's own arm meets the guard's key, which answers `true` for the whole check and never unfolds it. Its proof is stated over the operands the guard spells ([`Reader::guards`]), and a guard recorded under two spellings is one fact.
 //! - What an operation a fact or the goal is read over defines: a quotient's bounds, a truncated subtraction's cases, a `min`'s and a `max`'s — a `sign`'s among them, a `min` inside a `max` — an `abs`'s, and that a power of a base conversion holds at least one is at least one ([`Reader::definitions`]). A subtraction, a `min` and a `max` are read too through what both of their cases state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `le/add_sub` proves, a `min` at most each operand, a `max` at least each, and on its other side each the literal its tree reads — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
 //! - Where linear arithmetic over those finds an assignment, the product of each pair of them and the negated goal ([`products`]): what `nlinarith` adds, and what a multiplier that is no literal needs. A product of two sums, which the fold leaves standing, is read distributed ([`Reader::side`]).
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound conversion holds it to be, `n != 0` being `0 < n`, proved by what states it, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
@@ -183,8 +183,12 @@ pub struct Target {
     pub read: [Term; 2],
     /// `left - right`, aligned to `<=`: the goal's view where it is an order, and the view of `left <= right` where it is an equality or a disequality, which names the goal's atoms and holds whatever remainder is lifted out of them.
     pub form: LinearForm,
-    /// The decision as the bound's reduct spells it: what the refuting form splits on, so the refinement its arms install is keyed where the bound reads it.
+    /// The decision as the bound's reduct spells it, by which an arm that decides it is told.
     pub decision: Term,
+    /// What the refuting form splits on, so the refinement its arms install is keyed where the bound reads it: the decision, or where the decision is `Bool/not` of a comparison, `xor(c, true)`, that comparison `c`, whose arms answer what the goal and its negation state with no law of `Bool`'s between them.
+    pub guard: Term,
+    /// Whether the decision is [`Target::guard`]'s negation, the goal holding in the guard's `false` arm.
+    pub negates: bool,
 }
 
 /// What the scope states: the facts read, the case splits their operations define, the remainders lifted out of them, the comparisons kept for the last reading, and the propositions stating a decision the view does not read.
@@ -421,6 +425,10 @@ impl<'a> Reader<'a> {
         let Some((carrier, relation, left, right)) = sides(&comparison) else {
             return Ok(None);
         };
+        let (guard, negates) = match negation_of(&comparison) {
+            Some(negated) => (negated.clone(), true),
+            None => (decision.clone(), false),
+        };
         // An equality or a disequality conversion holds to be an order is asked as that order, which the facts' sum meets as it stands.
         let (relation, left, right) = match relation {
             Operation::Equal | Operation::Unequal => {
@@ -444,6 +452,8 @@ impl<'a> Reader<'a> {
             read,
             form,
             decision,
+            guard,
+            negates,
         }))
     }
 
@@ -526,7 +536,7 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// A decision `proof` shows `true`: a comparison, an equality, or a conjunction of them — at the spelling `decision` states, opened by its heads, and read reduced where that opens to none of them. One that reduces to `false` refutes the scope.
+    /// A decision `proof` shows `true`: a comparison, an equality, or a conjunction of them — at the spelling `decision` states, opened by its heads, and read reduced where that opens to none of them — and a decision negated twice, read as the decision by a split over `proof` ([`undone`]). One that reduces to `false` refutes the scope.
     fn decision(
         &mut self,
         context: &mut Context,
@@ -546,6 +556,18 @@ impl<'a> Reader<'a> {
         }
         let reduced = reduce_with(context, decision)?;
         let reduced = unfolded_with(context, &reduced)?;
+        if let Subterm::Intrinsic(negation) = &*reduced
+            && let Some(negated) = negation_of(negation)
+        {
+            let negated = reduce_with(context, negated)?;
+            if let Subterm::Intrinsic(negated) = &*negated
+                && let Some(twice) = negation_of(negated)
+            {
+                let twice = twice.clone();
+                let proof = undone(context, &twice, proof);
+                return self.decision(context, &twice, &twice, proof, origin);
+            }
+        }
         match &*reduced {
             Subterm::Intrinsic(Intrinsic::BoolAnd(first, second)) => {
                 self.conjunction(context, first, second, stated, proof, origin)
@@ -770,7 +792,14 @@ impl<'a> Reader<'a> {
             self.read.unread.push((origin, written.clone()));
             return Ok(());
         };
-        let qed = qed(context);
+        // A negation's false arm states what it negates, which the arm's refinement leaves `qed` a proof of only negated twice: there `Bool/not(Bool/not(c))` reduces to `true`, and `c` stands as written.
+        let qed = match negation_of(comparison) {
+            Some(negated) if !case => {
+                let arm = qed(context);
+                undone(context, negated, arm)
+            }
+            _ => qed(context),
+        };
         match (relation, case) {
             (Operation::Less | Operation::AtMost, true) => {
                 self.admit(context, comparison.clone(), qed, origin)
@@ -2559,21 +2588,17 @@ fn bound(context: &mut Context, statement: Lowered, body: Lowered) -> Lowered {
     Lowered::let_(&binder, statement, body, Lowered::free_var(&binder))
 }
 
-/// A comparison's carrier, relation and operands, for the four the fragment reads, a strict order among them as the `a + 1 <= b` it is spelled as, and for `Bool/not` of one as it unfolds, `Bool/xor(c, true)`, read as the comparison true exactly when `c` is false ([`Operation::negation`]): `Bool/not(a < b)` is `b <= a`, and `Bool/not(a == b)` is `a != b`, which is how `!=` is spelled. Conversion holds the two one proposition, so a proof of either is a proof of the other, and a negation is read wherever its comparison is — a fact, a guard, the goal and a side of a disjunction.
+/// A comparison's carrier, relation and operands, for the four the fragment reads, a strict order among them as the `a + 1 <= b` it is spelled as, and for `Bool/not` of one as it unfolds, `Bool/xor(c, true)`, read as the comparison true exactly when `c` is false ([`Operation::negation`]): `Bool/not(a < b)` is `b <= a`, and `Bool/not(a == b)` is `a != b`, which is how `!=` is spelled. Conversion holds the two one proposition, so a proof of either is a proof of the other, and a negation is read wherever its comparison is — a fact, a guard, the goal and a side of a disjunction. One negation is read here and no more: `Bool/not(Bool/not(c))` is `c` by a law of `Bool`'s, which neither checker takes, so a decision negated twice and a negation's false arm are read as `c` by a split the proof writes ([`undone`]).
 ///
 /// Read off the term as it stands and reduced no further: under a guard's own arm the comparison inside reduces to the case the arm decides.
 fn sides(comparison: &Intrinsic) -> Option<(Carrier, Operation, Term, Term)> {
-    let mut negated = false;
-    let mut comparison = comparison;
-    while let Intrinsic::BoolXor(inner, flag) = comparison {
-        let (Subterm::Intrinsic(inner), Subterm::Intrinsic(Intrinsic::Bool(true))) =
-            (&**inner, &**flag)
-        else {
-            return None;
-        };
-        comparison = inner;
-        negated = !negated;
-    }
+    let (comparison, negated) = match negation_of(comparison) {
+        Some(negated) => match &**negated {
+            Subterm::Intrinsic(negated) => (negated, true),
+            _ => return None,
+        },
+        None => (comparison, false),
+    };
     let (carrier, relation, left, right) = match comparison {
         Intrinsic::NatLe(left, right) => (Carrier::Natural, Operation::AtMost, left, right),
         Intrinsic::NatEql(left, right) => (Carrier::Natural, Operation::Equal, left, right),
@@ -2588,6 +2613,48 @@ fn sides(comparison: &Intrinsic) -> Option<(Carrier, Operation, Term, Term)> {
     match relation.negation(carrier)? {
         (relation, true) => Some((carrier, relation, right, left)),
         (relation, false) => Some((carrier, relation, left, right)),
+    }
+}
+
+/// `proof` of `Bool/not(Bool/not(negated))` as a proof of `negated`, by the split that proves it of every decision, `(b, h) => match b | true => True/qed() | false => h end` applied to `negated` and `proof`: where `b` is `true` nothing is asked, and where it is `false` the hypothesis is a proof of `False`, each by `not`'s own steps, so no law of the library's is cited.
+///
+/// **Over a variable, never on `negated` itself.** A negation's false arm reads `Bool/not(negated)` as `false` by the arm's equation wherever it is spelled, so inside a split on `negated` the arm's `qed` would still state `True` in the case `negated` is `false`, which no value reaches and nothing would prove.
+fn undone(context: &mut Context, negated: &Term, proof: Lowered) -> Lowered {
+    let holds = global(context.syntax().proof.holds);
+    let decision = context.fresh(None);
+    let hypothesis = context.fresh(None);
+    let not = |operand: Lowered| {
+        Lowered::intrinsic(Intrinsic::BoolXor(
+            operand,
+            Lowered::intrinsic(Intrinsic::Bool(true)),
+        ))
+    };
+    let twice = Lowered::apply(holds.clone(), [not(not(Lowered::free_var(&decision)))]);
+    let once = Lowered::apply(holds, [Lowered::free_var(&decision)]);
+    let cases = Lowered::bool_match(
+        Lowered::free_var(&decision),
+        Lowered::hole(context.mint_metavar()),
+        Lowered::free_var(&hypothesis),
+        qed(context),
+    );
+    let body = bound(context, once, cases);
+    Lowered::apply(
+        Lowered::func(
+            [
+                (decision, Lowered::intrinsic(Intrinsic::BoolType)),
+                (hypothesis, twice),
+            ],
+            body,
+        ),
+        [embed(negated), proof],
+    )
+}
+
+/// The comparison `decision` is `Bool/not` of, as it unfolds, `xor(c, true)`: `c`, or `None` where `decision` is no such negation.
+fn negation_of(decision: &Intrinsic) -> Option<&Term> {
+    match decision {
+        Intrinsic::BoolXor(negated, flag) if flag.as_bool() == Some(true) => Some(negated),
+        _ => None,
     }
 }
 

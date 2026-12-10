@@ -115,3 +115,14 @@ fn min_is_the_meet_and_max_the_join() {
     assert_eq!(Operation::Max.lattice(), Some(Lattice::Join));
     assert_eq!(Operation::And.lattice(), None);
 }
+
+// Two leaf sets are one set however many times, and in whatever order, a leaf repeats; one leaf more on either side is undecided.
+#[test]
+fn leaf_sets_agree_as_sets() {
+    let (a, b, c) = (Atom::new(0, 0), Atom::new(1, 1), Atom::new(2, 2));
+    assert!(same_leaves(
+        &[a.clone(), b.clone(), a.clone()],
+        &[b.clone(), a.clone()]
+    ));
+    assert!(!same_leaves(&[a.clone(), b.clone()], &[a, b, c]));
+}

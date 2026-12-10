@@ -1,7 +1,16 @@
 pub use /sys/Bool/{or}
 
-use /std/{Bool}
+use /std/{Bool, Eq}
 use /std/Bool/{True, Holds}
+
+-- `||` matches on its first operand, so these two are its definition: both checkers take each as a step, and the build certifying them holds both to it. Nothing else of it is: `b || false` is `b` by cases on `b`.
+--- `true` first: `true || b` is `true`.
+pub let true_l(b: Bool) -> Eq()(true || b, true) =>
+    Eq/refl();
+
+--- `false` first: `false || b` is `b`.
+pub let false_l(b: Bool) -> Eq()(false || b, b) =>
+    Eq/refl();
 
 -- By cases on `a`, since `||` reduces at each.
 --- A disjunction from its first decision: `a || b` holds where `a` does.

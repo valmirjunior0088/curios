@@ -2,7 +2,7 @@ use /std/{Bool, Eq, Ordering}
 use /std/ops/{Eql}
 use /std/Bool/{True, Holds}
 
--- Stated with `||`, of which conversion absorbs a `true` operand on either side: what a `gt` settles is settled whatever the other answers are, so a proof at `chains(first, Ordering/gt(), across)`, or at `chains(Ordering/lt(), second, Ordering/lt())`, takes no case of the answers left open.
+-- Stated with `||`, which matches on its first operand: a `gt` first answer settles the chain whatever the others are, and a `gt` second answer settles it once the first is known, so a proof takes the cases of an answer left open before it.
 --- Whether three answers chain: the first is `gt`, or the second is, or the third is the step of the first two ([`Ordering/then`]).
 ---
 --- A comparison's answers at `a` and `b`, at `b` and `c`, and at `a` and `c` chain ([`/std/ops/Ord/chains`]), and [`Ordering/then`] keeps that ([`then`]), so an order built of steps carries across a middle element ([`le`]) where each of its pieces does.
@@ -33,7 +33,7 @@ pub let then(
             end
         | eq() =>
             match pz
-            | lt() => True/qed()
+            | lt() => match y | lt() | eq() | gt() => True/qed() end
             | eq() | gt() => match prefix end
             end
         | gt() => True/qed()
@@ -51,7 +51,7 @@ pub let then(
             | eq() => piece(Eq/refl(), Eq/refl())
             | gt() => match prefix end
             end
-        | gt() => True/qed()
+        | gt() => match x | lt() | eq() | gt() => True/qed() end
         end
     | gt() => True/qed()
     end;

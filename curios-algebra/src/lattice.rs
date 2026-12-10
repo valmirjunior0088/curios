@@ -4,7 +4,7 @@
 //!
 //! **An operand another answers for is dropped.** `min(a, b)` is `a` where `a <= b`, so a leaf some other leaf is at most adds nothing to a meet, and [`Lattice::keeps`] says which of two leaves a verdict leaves standing. Dropping is by the comparison's verdicts alone, which is why the order they decide has to be transitive: a leaf dropped for one that is dropped in turn must have been at least the one that stays.
 
-use crate::{Comparison, Operation};
+use crate::{Atom, Comparison, Operation};
 
 /// A lattice operation of a total order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,6 +100,12 @@ fn all_at_most(verdicts: &[Comparison]) -> Option<Comparison> {
         .map(|verdict| at_most(*verdict))
         .collect::<Option<Vec<_>>>()?;
     (!steps.is_empty()).then(|| stepped(steps.into_iter().all(|strict| strict)))
+}
+
+/// Whether two leaf sets of one lattice operation are one set, which makes the two trees one value. Anything else is undecided and never unequal: two different leaf sets may still be one value, `min(x, y)` against `x` where `x <= y`.
+pub fn same_leaves(left: &[Atom], right: &[Atom]) -> bool {
+    let covers = |these: &[Atom], those: &[Atom]| these.iter().all(|leaf| those.contains(leaf));
+    covers(left, right) && covers(right, left)
 }
 
 #[cfg(test)]

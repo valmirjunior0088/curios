@@ -1,23 +1,23 @@
 //! What conversion does when two intrinsics meet, stated once for both checkers.
 //!
-//! Two intrinsics are equal when they are the same operation applied to convertible operands — a congruence, since both sides arrived reduced and a foldable operation would have folded. Before that congruence, the carriers' algebra decides what no operand-by-operand comparison can: a commuted sum, a De Morgan dual, a window of a window. [`convert_intrinsics`] runs that chain in one order for both checkers:
+//! Two intrinsics are equal when they are the same operation applied to convertible operands — a congruence, since both sides arrived reduced and a foldable operation would have folded. Before that congruence, the carriers' algebra decides what no operand-by-operand comparison can: a commuted sum, a comparison and its successor form, a window of a window. [`convert_intrinsics`] runs that chain in one order for both checkers:
 //!
 //! 1. the driver's preparation of each side ([`IntrinsicDriver::prepare`]);
 //! 2. a stuck product distributed, where neither side is a literal;
-//! 3. the decision diagram over two `Bool` terms;
-//! 4. two connective trees flattened, their leaves forced;
-//! 5. two comparisons read through their linear views — one proposition where the views agree, and otherwise both respelled alike;
-//! 6. the peels, the product-factor and comparison-side pairings first;
-//! 7. where steps 3 to 6 decided nothing, the pair's atoms handed back to be classed ([`Pass::Atoms`]), and steps 3 to 6 read once more with each atom spelled as its class's representative ([`convert_classed`]);
-//! 8. the elaborator's solving views ([`IntrinsicDriver::solving_view`]);
-//! 9. two applications of one operation compared as values of what they produce;
-//! 10. the congruence, each operand at the type its operation declares.
+//! 3. two comparisons read through their linear views — one proposition where the views agree, and otherwise both respelled alike;
+//! 4. the peels, the product-factor and comparison-side pairings first;
+//! 5. where steps 3 and 4 decided nothing, the pair's atoms handed back to be classed ([`Pass::Atoms`]), and steps 3 and 4 read once more with each atom spelled as its class's representative ([`convert_classed`]);
+//! 6. the elaborator's solving views ([`IntrinsicDriver::solving_view`]);
+//! 7. two applications of one operation compared as values of what they produce;
+//! 8. the congruence, each operand at the type its operation declares.
+//!
+//! `Bool`'s connectives are in no step: each is a match on its first operand, which reduction takes, and what one is equal to past that is a law `/std` states.
 //!
 //! **The chain decides; each checker discharges.** What it cannot settle comes back — a residual pair, the congruence's levels and operands, or the atoms it needs classed before it can read on — rather than being compared here, because the two checkers compare differently and must: the elaborator enqueues and may solve, while the certifier compares in order, inside the pairs its goal stands in. Nothing here calls a judgment.
 //!
 //! **Shared on the terms `curios-analysis` already states for itself.** The chain is algebra over the representation — the peels, the laws and the views are `curios-core`'s and `curios-algebra`'s, trusted by both checkers alike — and a second copy of it would be a second transcription of one function rather than a second opinion. What stays each checker's own is what does differ between them: the terms they are handed, how a residual is compared, and how levels are.
 //!
-//! **Two applications of one operation are one value where the reader of the carrier they produce holds them one** (step 9), wherever its values hold no type: a number through the cancellation, which reads every summand as written, so a bare pair is held one as the same pair inside a sum is, and any other value as [`same_atom`] knows an atom. What conversion holds one besides, one call at two instances among them, is the classing's to find.
+//! **Two applications of one operation are one value where the reader of the carrier they produce holds them one** (step 7), wherever its values hold no type: a number through the cancellation, which reads every summand as written, so a bare pair is held one as the same pair inside a sum is, and any other value as [`same_atom`] knows an atom. What conversion holds one besides, one call at two instances among them, is the classing's to find.
 
 use {
     crate::{By, Classes, atoms_of, classable, classed},
@@ -25,14 +25,11 @@ use {
     curios_common::SyntaxRegistry,
     curios_core::{
         Aligned, Build, Foreign, Hearing, Intrinsic, Nat, Operand, Probe, Produced, ReduceError,
-        Reducer, Subterm, Term, Var, Visit, align_comparisons, decide_bool, foreign_operands,
-        int_has_stuck_product, int_normalize, int_same, is_bool_connective, normalize_bool,
-        peel_commutative, peel_comparison, peel_lattice_leaf, peel_monomial, peel_spine, same_atom,
+        Reducer, Subterm, Term, Var, Visit, align_comparisons, foreign_operands,
+        int_has_stuck_product, int_normalize, int_same, peel_commutative, peel_comparison,
+        peel_lattice_leaf, peel_monomial, peel_spine, same_atom,
     },
-    curios_tracing::{
-        FAILED, HOLDS, MISMATCH, OUTCOME, REDUCED, judged,
-        tracing::{field::Empty, span::EnteredSpan},
-    },
+    curios_tracing::{FAILED, HOLDS, MISMATCH, OUTCOME, REDUCED, judged, tracing::field::Empty},
 };
 
 /// What a checker supplies to [`convert_intrinsics`] beyond its reduction.
@@ -130,7 +127,7 @@ pub fn foreign_congruence(
     )
 }
 
-/// Whether `this` and `that`, two intrinsics both checkers reached conversion with, are the same value — the chain the module documentation lays out, up to what only the driver can discharge, and stopping at step 7 where the pair has atoms to class.
+/// Whether `this` and `that`, two intrinsics both checkers reached conversion with, are the same value — the chain the module documentation lays out, up to what only the driver can discharge, and stopping at step 5 where the pair has atoms to class.
 pub fn convert_intrinsics(
     driver: &mut impl IntrinsicDriver,
     this: Intrinsic,
@@ -139,7 +136,7 @@ pub fn convert_intrinsics(
     chain(driver, this, that, None)
 }
 
-/// [`convert_intrinsics`] entered again with the partition its atoms were classed into: the whole chain, step 7 reading the pair as the partition spells it.
+/// [`convert_intrinsics`] entered again with the partition its atoms were classed into: the whole chain, step 5 reading the pair as the partition spells it.
 pub fn convert_classed(
     driver: &mut impl IntrinsicDriver,
     this: Intrinsic,
@@ -153,7 +150,7 @@ pub fn convert_classed(
     }
 }
 
-/// The chain over one pair: with no partition it stops at step 7 where there are atoms a checker could class, and with one it reads through.
+/// The chain over one pair: with no partition it stops at step 5 where there are atoms a checker could class, and with one it reads through.
 ///
 /// **A pass is one judgment of the rule both checkers share** ([`Hearing::ALGEBRA`]), written through the driver's hearing: the pair, what the chain concluded, and the step that concluded it. A residual, a congruence's operands and atoms to class are what it hands back, which the checker judges after it, beside it.
 fn chain(
@@ -218,7 +215,7 @@ fn chained(
         }
     };
 
-    // Steps 3 to 6 read the pair through the carriers' algebra ([`read`]); what they leave undecided is handed back for its atoms to be classed, and read once more as its partition spells it (step 7, [`read_classed`]), and what that leaves undecided goes on to the congruence as the first reading left it.
+    // Steps 3 and 4 read the pair through the carriers' algebra ([`read`]); what they leave undecided is handed back for its atoms to be classed, and read once more as its partition spells it (step 5, [`read_classed`]), and what that leaves undecided goes on to the congruence as the first reading left it.
     let (this, that) = match read(driver, this.clone(), that.clone())? {
         Read::Decided(outcome, step) => return Ok((Pass::Settled(outcome), step)),
         Read::Undecided(read) => {
@@ -334,7 +331,7 @@ fn prepared(
     })
 }
 
-/// Whether the carriers' readers hold two intrinsics equal outright: steps 1 to 6 of the chain deciding the pair equal, with nothing left for a checker to discharge. A residual, a congruence and a clash are each `false` here — a comparison still to make, or a verdict nothing asked for — so `false` says nothing of the pair.
+/// Whether the carriers' readers hold two intrinsics equal outright: one intrinsic twice, or steps 1 to 4 of the chain deciding the pair equal, with nothing left for a checker to discharge. A residual, a congruence and a clash are each `false` here — a comparison still to make, or a verdict nothing asked for — so `false` says nothing of the pair.
 ///
 /// What a case equation's lookup asks ([`answers`](crate::answers)): it runs inside reduction, where no judgment may be called, and the readers call none.
 pub fn intrinsics_agree(
@@ -342,6 +339,9 @@ pub fn intrinsics_agree(
     this: Intrinsic,
     that: Intrinsic,
 ) -> Result<bool, ReduceError> {
+    if this == that {
+        return Ok(true);
+    }
     let Prepared::Pair(pair) = prepared(driver, this, that)? else {
         return Ok(false);
     };
@@ -360,70 +360,20 @@ pub enum Read {
     Undecided(Box<(Intrinsic, Intrinsic)>),
 }
 
-/// Steps 3 to 6 over one pair: the decision diagram, the connective trees, the comparisons' views and the peels. It asks its reducer to reduce and nothing else, so the classification holds a node to another by it ([`agree`](crate::agree)) as the chain reads a pair by it.
+/// Steps 3 and 4 over one pair: the comparisons' views and the peels. It asks its reducer to reduce and nothing else, so the classification holds a node to another by it ([`agree`](crate::agree)) as the chain reads a pair by it.
 pub fn read(
     driver: &mut impl Reducer,
     this: Intrinsic,
     that: Intrinsic,
 ) -> Result<Read, ReduceError> {
-    // **Two `Bool` terms, one of them a connective, are first put to the decision diagram over their atoms**, which decides what no leaf set or local law relates — De Morgan, absorption, distribution — and changes no spelling. A metavariable among the leaves is an atom like any other, since agreement at every assignment holds whatever it is solved to. Undecided is not unequal, so a pair the table leaves undecided goes on to everything below.
-    if decide_bool(
-        driver,
-        &Term::intrinsic(this.clone()),
-        &Term::intrinsic(that.clone()),
-    )? {
-        return Ok(Read::Decided(Outcome::Equal, "decision diagram"));
-    }
-
-    // **Two `&&` trees, or two `||` trees, are flattened with their leaves forced before they are peeled** — the same demand by name as the stuck product's, because the fold leaves a stuck connective's right operand as written and the peel reads leaves without reducing. A tree against a `Bool` literal is flattened the same way: what decides it against `true` or `false` is a law on its leaves — an operand beside its own negation — and the fold left those leaves as written.
-    let (this, that) = match (
-        normalize_bool(driver, &this)?,
-        normalize_bool(driver, &that)?,
-    ) {
-        (Some(this_tree), Some(that_tree)) => {
-            match (as_intrinsic(&this_tree), as_intrinsic(&that_tree)) {
-                (Some(this), Some(that)) => (this, that),
-                _ => {
-                    return Ok(Read::Decided(
-                        Outcome::Residual(this_tree, that_tree),
-                        "connectives",
-                    ));
-                }
-            }
-        }
-        (Some(this_tree), None) if matches!(that, Intrinsic::Bool(_)) => {
-            match as_intrinsic(&this_tree) {
-                Some(this) => (this, that),
-                None => {
-                    return Ok(Read::Decided(
-                        Outcome::Residual(this_tree, Term::intrinsic(that)),
-                        "connectives",
-                    ));
-                }
-            }
-        }
-        (None, Some(that_tree)) if matches!(this, Intrinsic::Bool(_)) => {
-            match as_intrinsic(&that_tree) {
-                Some(that) => (this, that),
-                None => {
-                    return Ok(Read::Decided(
-                        Outcome::Residual(Term::intrinsic(this), that_tree),
-                        "connectives",
-                    ));
-                }
-            }
-        }
-        _ => (this, that),
-    };
-
-    // A negated comparison is read as its dual, and two `Nat` or `Int` comparisons through their linear views: one proposition where those agree, and otherwise both respelled in the one spelling their views give, so the congruence meets aligned operands. Probe-side, as the `&&`/`||` trees were, so no recorded refinement key is respelled.
+    // A negated comparison is read as its dual, and two `Nat` or `Int` comparisons through their linear views: one proposition where those agree, and otherwise both respelled in the one spelling their views give, so the congruence meets aligned operands. Probe-side, so no recorded refinement key is respelled.
     let (this, that) = match align_comparisons(driver, &this, &that)? {
         Some(Aligned::Same) => return Ok(Read::Decided(Outcome::Equal, "views")),
         Some(Aligned::Respelled(pair)) => *pair,
         None => (this, that),
     };
 
-    // `Nat`, `Bytes` and `List` are free monoids, so two values of one are equal exactly when they agree after their longest common prefix is peeled off; `&&` and `||` are semilattices, so two of one are equal when they hold one set of leaves; and two stuck `get`s are one element when they read one position of one root. This decides `x + 2 ≡ y + 2` by comparing `x` with `y` rather than two opaque literals. `Undecided` falls through to the congruence, which still compares like-shaped operands, so a peel can only strengthen conversion. A sufficient residual is compared exactly as an equivalent one is: conversion establishes the equation by establishing it, and a residual that fails leaves the pair to the refusal it would have met anyway.
+    // `Nat`, `Bytes` and `List` are free monoids, so two values of one are equal exactly when they agree after their longest common prefix is peeled off; and two stuck `get`s are one element when they read one position of one root. This decides `x + 2 ≡ y + 2` by comparing `x` with `y` rather than two opaque literals. `Undecided` falls through to the congruence, which still compares like-shaped operands, so a peel can only strengthen conversion. A sufficient residual is compared exactly as an equivalent one is: conversion establishes the equation by establishing it, and a residual that fails leaves the pair to the refusal it would have met anyway.
     // The two sufficient pairings are asked before the list because a peel of it answers undecided for a pair they take apart, and an answer ends the asking: `Int`'s reads a product as one summand, and a symmetric operation's reads a comparison's sides in the order they are held.
     if let Some(conclusion) = peel_monomial(&this, &that)
         .or_else(|| peel_comparison(&this, &that))
@@ -520,117 +470,6 @@ fn read_classed(
         Read::Decided(outcome, step) => Some((outcome, step)),
         Read::Undecided(..) => None,
     })
-}
-
-/// What [`connectives_agree`] came to.
-pub enum Agreement {
-    /// The two sides agree at every assignment of their atoms.
-    Agree,
-    /// Nothing decided, which says nothing of the pair and leaves it where it was.
-    Silent,
-    /// Nothing decided, and some two of the pair's atoms may be one: the checker classes them and asks [`connectives_agree_classed`].
-    Atoms(Vec<Term>),
-}
-
-/// Whether a `Bool` connective on either side agrees with the other side at every assignment of their atoms — the decision diagram both checkers put a connective to when the other side is no intrinsic at all, absorption's shape: `b || (b && c)` against the bare `b`, which the intrinsic chain never sees. Where each checker asks it is its own: the elaborator before its dispatch, the certifier in its fallback ahead of its unfolding retry.
-///
-/// The diagram keys an opaque atom on its spelling, as every reader in the chain does, so a pair it does not decide hands its atoms back to be classed, as the chain's step 7 hands its own: `p(a + b) || (p(b + a) && q)` against `p(a + b)` is absorption once the two leaves are one atom.
-///
-/// **A pair the diagram is put is one judgment of the rule both checkers share** ([`Hearing::ALGEBRA`]), written through the reducer's hearing as a pass of the chain is, its step the diagram's: it holds where the diagram decides the pair, and is handed back where it decides nothing, its atoms to be classed or the pair left where it was.
-pub fn connectives_agree(
-    reducer: &mut impl Reducer,
-    this: &Term,
-    that: &Term,
-) -> Result<Agreement, ReduceError> {
-    if !(is_bool_connective(this) || is_bool_connective(that)) {
-        return Ok(Agreement::Silent);
-    }
-    let judged = diagram_judged(reducer, this, that);
-    let agreement = connectives_decided(reducer, this, that);
-    if let Some(judged) = judged {
-        judged.record(
-            OUTCOME,
-            match &agreement {
-                Ok(Agreement::Agree) => HOLDS,
-                Ok(Agreement::Silent | Agreement::Atoms(_)) => REDUCED,
-                Err(_) => FAILED,
-            },
-        );
-    }
-
-    agreement
-}
-
-/// The judgment of the pair the diagram is put, entered where a hearing is in force: the chain's rule, at the diagram's step.
-fn diagram_judged(reducer: &impl Reducer, this: &Term, that: &Term) -> Option<EnteredSpan> {
-    reducer.hearing().map(|hearing| {
-        judged!(
-            Hearing::ALGEBRA,
-            hearing.converts(this, that, None),
-            step = "diagram"
-        )
-        .entered()
-    })
-}
-
-/// What [`connectives_agree`] comes to, of a pair a connective stands on either side of.
-fn connectives_decided(
-    reducer: &mut impl Reducer,
-    this: &Term,
-    that: &Term,
-) -> Result<Agreement, ReduceError> {
-    if decide_bool(reducer, this, that)? {
-        return Ok(Agreement::Agree);
-    }
-    let atoms = atoms_of(reducer, this, that)?;
-    if classable(&atoms) {
-        return Ok(Agreement::Atoms(atoms));
-    }
-    // No two of the pair's atoms could be one to a checker: the pair is read once more as the readers class its nodes.
-    Ok(
-        match connectives_classed(reducer, this, that, &mut Classes::default())? {
-            true => Agreement::Agree,
-            false => Agreement::Silent,
-        },
-    )
-}
-
-/// [`connectives_agree`] asked again of a pair as its partition spells it, each opaque atom as its class's representative and each node as the first node its readers hold it one with. `false` says nothing.
-///
-/// **One judgment more**, of the pair asked again, as [`connectives_agree`] writes its own.
-pub fn connectives_agree_classed(
-    reducer: &mut impl Reducer,
-    this: &Term,
-    that: &Term,
-    classes: &mut Classes,
-) -> Result<bool, ReduceError> {
-    let judged = diagram_judged(reducer, this, that);
-    let agree = connectives_classed(reducer, this, that, classes);
-    if let Some(judged) = judged {
-        judged.record(
-            OUTCOME,
-            match &agree {
-                Ok(true) => HOLDS,
-                Ok(false) => REDUCED,
-                Err(_) => FAILED,
-            },
-        );
-    }
-
-    agree
-}
-
-/// What [`connectives_agree_classed`] comes to.
-fn connectives_classed(
-    reducer: &mut impl Reducer,
-    this: &Term,
-    that: &Term,
-    classes: &mut Classes,
-) -> Result<bool, ReduceError> {
-    match classed(reducer, this, that, classes)? {
-        Some((this, that)) => Ok(this == that || decide_bool(reducer, &this, &that)?),
-        None => Ok(false),
-    }
 }
 
 /// Whether two applications of one operation are one value by the identity of the carrier they produce a value of ([`same_atom`]), wherever the carrier's values hold no type, and a number through the cancellation as well, which reads every summand as written.

@@ -153,12 +153,10 @@ const ATOMS_HELD: &[&str] = &[
     "Eq()(h(i + j) * e(k + l), e(l + k) * h(j + i))",
     "Eq()(h(i + j) == e(k + l), e(l + k) == h(j + i))",
     "Eq()(h(i + j) + e(k + l) <= i, e(l + k) + h(j + i) <= i)",
-    // A connective's leaves as a set, and the decision diagram's laws over them.
-    "Eq()(p(a + b) && q(c), q(c) && p(b + a))",
-    "Eq()(p(a + b) || q(c + d), q(d + c) || p(b + a))",
-    "Eq()(Bool/xor(p(a + b), q(c)), Bool/xor(q(c), p(b + a)))",
-    "Eq()(Bool/not(p(a + b) && q(c)), Bool/not(q(c)) || Bool/not(p(b + a)))",
-    "Eq()(p(a + b) || (p(b + a) && q(c)), p(a + b))",
+    // A connective's operands, each read in its place by its own reader.
+    "Eq()(p(a + b) && q(c), p(b + a) && q(c))",
+    "Eq()(p(a + b) || q(c + d), p(b + a) || q(d + c))",
+    "Eq()(Bool/xor(p(a + b), q(c)), Bool/xor(p(b + a), q(c)))",
     // Two stuck `match`es whose arms commute a sum: neither is an application, so nothing but a checker's conversion says they are one, and two on a side leave no pair to hand on as a residual.
     "Eq()((match n | 0 => a + b | _ => c end) + (match m | 0 => c + d | _ => a end), (match m | 0 => d + c | _ => a end) + (match n | 0 => b + a | _ => c end))",
     "Eq()((match n | 0 => a + b | _ => c end) * (match m | 0 => c + d | _ => a end), (match m | 0 => d + c | _ => a end) * (match n | 0 => b + a | _ => c end))",
@@ -228,12 +226,11 @@ const ATOMS_HELD: &[&str] = &[
     "Eq()(Nat/and(a + b, c + d) - Nat/and(b + a, d + c), 0)",
     "Eq()(Nat/xor(a + b, c) + Nat/xor(d, a + c), Nat/xor(d, c + a) + Nat/xor(b + a, c))",
     "Eq()(Nat/max(a + b, c + d) + Nat/min(a + c, b + d), Nat/min(d + b, c + a) + Nat/max(d + c, b + a))",
-    // A comparison under a connective.
-    "Eq()(Nat/eql(a, b) && Nat/eql(b, a), Nat/eql(a, b))",
-    "Eq()((a == b) && (b == a), a == b)",
-    "Eq()((a == b) && (c == d), (d == c) && (b == a))",
-    "Eq()((a != b) || (c != d), (d != c) || (b != a))",
-    "Eq()((a + b < c) && (d + n < m), (n + d < m) && (b + a < c))",
+    // A comparison under a connective, in its place.
+    "Eq()(Nat/eql(a, b) && Nat/eql(b, a), Nat/eql(b, a) && Nat/eql(a, b))",
+    "Eq()((a == b) && (c == d), (b == a) && (d == c))",
+    "Eq()((a != b) || (c != d), (b != a) || (d != c))",
+    "Eq()((a + b < c) && (d + n < m), (b + a < c) && (n + d < m))",
     // A float operation under another.
     "Eq()(Flt/min(r(a) + r(b), s(c) * s(d)), Flt/min(r(b) + r(a), s(d) * s(c)))",
     "Eq()((r(a) + r(b)) + (s(c) * s(d)), (s(d) * s(c)) + (r(b) + r(a)))",
@@ -253,13 +250,11 @@ const ATOMS_HELD: &[&str] = &[
     "Eq()(Nat/and(a, b) + Nat/and(c, d) + Nat/and(a, c), Nat/and(c, a) + Nat/and(b, a) + Nat/and(d, c))",
     // A comparison beside its dual, each over another spelling of one operation.
     "Eq()((Nat/and(a, b) < n) && Bool/not(n <= Nat/and(b, a) + c), (Nat/and(b, a) < n) && (Nat/and(a, b) + c < n))",
-    // A side's own root against an operation inside the other side.
-    "Eq()(Nat/eql(a, b) || (Nat/eql(a, b) && p(c)), Nat/eql(b, a))",
     // A stuck fold over two spellings of one operation, which a `match` on it reduces through.
     "Eq()(match Nat/and(a, b) == Nat/and(b, a) | true => 0 | false => 1 end, 0)",
 ];
 
-/// The controls beside the layer rows: what a node held to another by its own reader must still tell apart. Each is false, or is an association no reader of its operation holds, and each stands where a holding that asked too little would take it — operands of two operations crossed, an operand moved from one operation to the next, two operations of two kinds over one pair, a float's sum reassociated.
+/// The controls beside the layer rows: what a node held to another by its own reader must still tell apart. Each is false, or is an association no reader of its operation holds, or a law of `Bool`'s, which no reader holds, and each stands where a holding that asked too little would take it — operands of two operations crossed, an operand moved from one operation to the next, two operations of two kinds over one pair, a float's sum reassociated, a connective's operands commuted.
 const ATOMS_REFUSED: &[&str] = &[
     // Operands crossed between two operations of one kind.
     "Eq()(Nat/and(a, b) + Nat/and(c, d), Nat/and(a, d) + Nat/and(c, b))",
@@ -273,6 +268,15 @@ const ATOMS_REFUSED: &[&str] = &[
     "Eq()(Nat/and(a, b) - Nat/or(b, a), 0)",
     "Eq()(Nat/or(a, b), Nat/and(b, a))",
     "Eq()((a == b) || (p(c) && q(c)), (b == a) && (q(c) || p(c)))",
+    // A connective's operands commuted, repeated, or related to another connective's: laws of `Bool`'s, `/std`'s to prove however each operand is classed.
+    "Eq()(p(a + b) && q(c), q(c) && p(b + a))",
+    "Eq()(p(a + b) || q(c + d), q(d + c) || p(b + a))",
+    "Eq()(Bool/xor(p(a + b), q(c)), Bool/xor(q(c), p(b + a)))",
+    "Eq()(Bool/not(p(a + b) && q(c)), Bool/not(q(c)) || Bool/not(p(b + a)))",
+    "Eq()(p(a + b) || (p(b + a) && q(c)), p(a + b))",
+    "Eq()(Nat/eql(a, b) && Nat/eql(b, a), Nat/eql(a, b))",
+    "Eq()((a == b) && (c == d), (d == c) && (b == a))",
+    "Eq()(Nat/eql(a, b) || (Nat/eql(a, b) && p(c)), Nat/eql(b, a))",
     // A float's sum is no association: the inner sum is one value, rounded, and an atom of the outer.
     "Eq()((r(a) + r(b)) + r(c), r(a) + (r(b) + r(c)))",
     // Two heads are two atoms however their arguments are classed.
@@ -376,7 +380,6 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(x <= x, true)",
             "Eq()(x < x, false)",
             // The family is aligned probe-side: a negation reads as its dual, and `<=` as `<` of the successor.
-            "Eq()(Bool/not(Bool/not(x < y)), x < y)",
             "Eq()(x <= y, x < y + 1)",
             "Eq()(x >= y, y < x + 1)",
             "Eq()(x <= 3, x < 4)",
@@ -384,11 +387,6 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(x < y, x + 1 <= y)",
             "Eq()(x + y + 1 <= y + y, x < y)",
             "Eq()(Bool/not(x < y) && Bool/not(y < x), y <= x && x <= y)",
-            // A comparison beside its dual computes complementary booleans at every pair.
-            "Eq()(x < y && y <= x, false)",
-            "Eq()(x < y || y <= x, true)",
-            "Eq()(x == y && x != y, false)",
-            "Eq()(x == y || x != y, true)",
             // A bound met exactly is the non-strict verdict, on either side.
             "Eq()(x % 7 <= 6, true)",
             "Eq()(x % 7 > 6, false)",
@@ -436,6 +434,12 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(0 < x - y, true)",
             // The control for divisibility across a product, and not a law: an odd factor beside one whose coefficients share nothing with it leaves the divisor `1`, and the product is `12` at `x = 1, y = 0`.
             "Eq()((2 * x + 2 * y + 1) * (3 * x + 3 * y + 1) == 12, false)",
+            // Laws of `Bool`'s over comparisons, `/std`'s to prove: a negation undone, and a comparison beside its dual or its negation, which computes the complementary truth value at every pair.
+            "Eq()(Bool/not(Bool/not(x < y)), x < y)",
+            "Eq()(x < y && y <= x, false)",
+            "Eq()(x < y || y <= x, true)",
+            "Eq()(x == y && x != y, false)",
+            "Eq()(x == y || x != y, true)",
         ],
     },
     Carrier {
@@ -617,8 +621,6 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(i + j < i + k, j < k)",
             // The family aligned, as on `Nat`.
             "Eq()(i <= j, i < j + 1)",
-            "Eq()(i < j && j <= i, false)",
-            "Eq()(i <= j || j < i, true)",
             // Two comparisons of one relation meet through their difference, whatever cancels: the one-sided spelling, the successor across the `<`/`<=` seam, reversal under negation, and equality.
             "Eq()(i < j, +0 < j - i)",
             "Eq()(i < j, j - i - 1 >= +0)",
@@ -646,6 +648,9 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(i - (i / 3) * 3, i % 3)",
             // The control for the recombination, and not a law: a remainder taken off its multiple is no recombination, `-1` at `i = +1`.
             "Eq()(+2 * (i / +2) - i % +2, i)",
+            // Laws of `Bool`'s over comparisons, as on `Nat`.
+            "Eq()(i < j && j <= i, false)",
+            "Eq()(i <= j || j < i, true)",
         ],
     },
     Carrier {
@@ -958,16 +963,15 @@ const CARRIERS: &[Carrier] = &[
     Carrier {
         name: "Bool",
         binders: "b: Bool, c: Bool, d: Bool, x: Nat, y: Nat, p: (Nat) -> Bool",
-        held: &[
-            // A leaf meets its own spelling, as a summand does on `Nat`.
+        // `!=` at `Bool` is `xor` of the equality, which steps on its first operand: `true != b` is `Bool/not(b)`.
+        held: &["Eq()(true != b, Bool/not(b))"],
+        refused: &[
+            // Each connective is a match on its first operand and steps as its definition does, so every law past that is `/std`'s to prove and neither conversion holds it: a leaf beside its own spelling, an equality against a literal on the right, a negation undone, commuted, reassociated and repeated leaves, the laws that relate one connective to another, and a comparison beside its dual negated.
             "Eq()(p(x + 1) && p(y + 1), p(y + 1) && p(x + 1))",
-            // An equality against a literal is its operand or the operand's negation, and a negation undoes itself.
             "Eq()(b == false, Bool/not(b))",
             "Eq()(b != true, Bool/not(b))",
             "Eq()(Bool/not(Bool/not(b)), b)",
-            // `&&` and `||` are semilattices on their leaves, decided as sets by the peel: commuted, reassociated and repeated leaves are one value.
             "Eq()((b && c) && b, c && b)",
-            // The laws that relate one connective to another, which no single node sees and no leaf set holds: decided where two terms are compared, by a decision diagram over their atoms, so no spelling a guard was keyed on is ever changed. Absorption is the one whose other side is no connective at all.
             "Eq()(Bool/not(b && c), Bool/not(b) || Bool/not(c))",
             "Eq()(Bool/not(b || c), Bool/not(b) && Bool/not(c))",
             "Eq()(b || (b && c), b)",
@@ -975,10 +979,7 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(b, b || (b && c))",
             "Eq()(Bool/xor(b, c), (b || c) && Bool/not(b && c))",
             "Eq()((b && c) || Bool/not(b) || Bool/not(c), true)",
-            // A comparison and its dual are one atom at two polarities.
             "Eq()(Bool/not(x < y && c), y <= x || Bool/not(c))",
-        ],
-        refused: &[
             // Controls, and none is a law: each pair differs at an assignment, the last by reading a comparison and its dual at one polarity.
             "Eq()(b || c, b)",
             "Eq()(b && c, b || c)",
@@ -986,27 +987,12 @@ const CARRIERS: &[Carrier] = &[
         ],
     },
     Carrier {
-        name: "Bool, past eight atoms",
-        binders: "a0: Bool, a1: Bool, a2: Bool, a3: Bool, a4: Bool, a5: Bool, a6: Bool, a7: Bool, a8: Bool, a9: Bool",
-        // No pair is declined for the atoms it holds: absorption over eight atoms and over nine, and two contradictions over five atoms each, which agree with `false` and with each other, so a chain through `false` is whole however many atoms its ends hold between them.
-        held: &[
-            "Eq()(a0 || (a0 && a1 && a2 && a3 && a4 && a5 && a6 && a7), a0)",
-            "Eq()(a0 || (a0 && a1 && a2 && a3 && a4 && a5 && a6 && a7 && a8), a0)",
-            "Eq()((a0 || a1 || a2 || a3 || a4) && Bool/not(a0) && Bool/not(a1) && Bool/not(a2) && Bool/not(a3) && Bool/not(a4), false)",
-            "Eq()(false, (a5 || a6 || a7 || a8 || a9) && Bool/not(a5) && Bool/not(a6) && Bool/not(a7) && Bool/not(a8) && Bool/not(a9))",
-            "Eq()((a0 || a1 || a2 || a3 || a4) && Bool/not(a0) && Bool/not(a1) && Bool/not(a2) && Bool/not(a3) && Bool/not(a4), (a5 || a6 || a7 || a8 || a9) && Bool/not(a5) && Bool/not(a6) && Bool/not(a7) && Bool/not(a8) && Bool/not(a9))",
-        ],
-        // The control: a contradiction is not a conjunction that holds where its atoms do.
-        refused: &[
-            "Eq()((a0 || a1 || a2 || a3 || a4) && Bool/not(a0) && Bool/not(a1) && Bool/not(a2) && Bool/not(a3) && Bool/not(a4), a0 && a5)",
-        ],
-    },
-    Carrier {
         name: "Bool, comparisons by what they state",
         binders: "x: Nat, y: Nat, n: Nat, m: Nat, i: Int, j: Int, c: Bool, d: Bool",
-        // A comparison is the atom of what it states, so two spellings of one proposition are one atom and a spelling of its negation is that atom negated: across the `<`/`<=` seam, an equality either way round, a sum of naturals against zero, and a comparison of widened naturals.
-        held: &[
-            "Eq()((x < y) && (y < x + 1), (x < y) && (y <= x))",
+        // Two comparisons that state one proposition are one value of `Bool`, so a connective over one is the connective over the other.
+        held: &["Eq()((x < y) && (y < x + 1), (x < y) && (y <= x))"],
+        refused: &[
+            // A law of `Bool`'s over comparisons is `/std`'s to prove as it is over variables: absorption across the `<`/`<=` seam, a contradiction and a tautology across it, an equality either way round, a sum of naturals against zero, a comparison of widened naturals, and commuted leaves.
             "Eq()((x < y) || ((x + 1 <= y) && c), x < y)",
             "Eq()((i < j) || ((i + 1 <= j) && c), i < j)",
             "Eq()((x < y) && (y < x + 1), false)",
@@ -1019,9 +1005,7 @@ const CARRIERS: &[Carrier] = &[
             "Eq()((m < n) && (Int/of_nat(n) <= Int/of_nat(m)), false)",
             "Eq()(Bool/xor(x < y, x + 1 <= y), false)",
             "Eq()((x + 1 <= y) && c && d, d && c && (x < y))",
-        ],
-        // Controls: a comparison beside its dual read at one polarity, and a comparison beside one that states no negation of it, `y < x + 2` holding with `x < y` at `y = x + 1`.
-        refused: &[
+            // Controls: a comparison beside its dual read at one polarity, and a comparison beside one that states no negation of it, `y < x + 2` holding with `x < y` at `y = x + 1`.
             "Eq()((x < y) && c, (y <= x) && c)",
             "Eq()((x < y) && (y < x + 2), false)",
         ],
@@ -1311,9 +1295,9 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Char/le(c, d), Char/ge(d, c))",
             "Eq()(Bool/not(Char/lt(c, d)), Char/ge(c, d))",
             "Eq()(Bool/not(Char/le(c, d)), Char/gt(c, d))",
-            "Eq()(Char/lt(c, d) && Char/ge(c, d), false)",
         ],
-        refused: &[],
+        // A comparison beside its dual is a law of `Bool`'s, `/std`'s to prove.
+        refused: &["Eq()(Char/lt(c, d) && Char/ge(c, d), false)"],
     },
     Carrier {
         name: "Str, over Bytes",
@@ -1432,13 +1416,7 @@ const INSTANCE_BINDERS: &str = "@K: Type, l: Tree(K), r: Tree(K), t: Tree(K)";
 
 /// Equations over calls apart in a universe instance, each closed by `Eq/refl()`. Each written call of a universe-polymorphic definition takes a level of its own, and the classing the elaborator asks of a pair's atoms joins two open levels where that makes the two calls one (`curios_analysis::Classes::of`). A row is stated in a signature, where each call's level is its declaration's to close, so the certifier is handed the calls at the levels the elaborator joined: it holds the row by its own conversion, or the compilation is refused as the certifier's.
 const INSTANCES_HELD: &[&str] = &[
-    // A call commuted, at each carrier and under each reader that pairs operands: a connective's leaves, the decision diagram, the symmetric peel, a lattice's leaves, the fused pairing.
-    "Eq()(even(l) && even(r), even(r) && even(l))",
-    "Eq()(even(l) || even(r), even(r) || even(l))",
-    "Eq()(even(l) != even(r), even(r) != even(l))",
-    "Eq()(even(l) == even(r), even(r) == even(l))",
-    "Eq()(even(l) && even(r) && even(t), even(t) && even(l) && even(r))",
-    "Eq()(Bool/not(even(l) && even(r)), Bool/not(even(r)) || Bool/not(even(l)))",
+    // A call commuted, at each carrier and under each reader that pairs operands: the symmetric peel, a lattice's leaves, the fused pairing.
     "Eq()(Nat/and(size(l), size(r)), Nat/and(size(r), size(l)))",
     "Eq()(Nat/min(size(l), size(r)), Nat/min(size(r), size(l)))",
     "Eq()(heft(l) + heft(r), heft(r) + heft(l))",
@@ -1448,14 +1426,9 @@ const INSTANCES_HELD: &[&str] = &[
     "Eq()(even(l) && even(r), even(l) && even(r))",
     "Eq()(Nat/and(size(l), size(r)), Nat/and(size(l), size(r)))",
     // A fold over one call written twice, which answers a literal.
-    "Eq()(Bool/xor(even(l), even(l)), false)",
-    "Eq()(even(l) == even(l), true)",
     "Eq()(Nat/xor(size(l), size(l)), 0)",
-    "Eq()(match even(l) == even(l) | true => 0 | false => 1 end, 0)",
-    // Absorption, a connective against a side that is no operation.
-    "Eq()(even(l) || (even(l) && even(r)), even(l))",
+    "Eq()(match size(l) == size(l) | true => 0 | false => 1 end, 0)",
     // A fold that answers one of the calls: idempotence, over two calls written apart.
-    "Eq()(even(l) && even(l), even(l))",
     "Eq()(Nat/and(size(l), size(l)), size(l))",
     "Eq()(Nat/min(size(l), size(l)), size(l))",
 ];
@@ -1477,7 +1450,7 @@ const ARGUMENT_BINDERS: &str =
 const ARGUMENTS_HELD: &[&str] = &[
     "Eq()(size(f(x + y)) + size(f(z + w)), size(f(w + z)) + size(f(y + x)))",
     "Eq()(size(f(x + y)) == size(f(z + w)), size(f(w + z)) == size(f(y + x)))",
-    "Eq()(even(f(x + y)) && even(f(z + w)), even(f(w + z)) && even(f(y + x)))",
+    "Eq()(even(f(x + y)) && even(f(z + w)), even(f(y + x)) && even(f(w + z)))",
     "Eq()(Nat/and(size(f(x + y)), size(f(z + w))), Nat/and(size(f(w + z)), size(f(y + x))))",
     "Eq()(heft(f(x + y)) + heft(f(z + w)), heft(f(w + z)) + heft(f(y + x)))",
     "Eq()(size(f(x + y)) - size(f(y + x)), 0)",
@@ -1488,7 +1461,7 @@ const ARGUMENTS_HELD: &[&str] = &[
 const ARGUMENTS_REFUSED: &[&str] = &[
     "Eq()(size(f(x + y)) + size(f(z + w)), size(f(w + z)) + size(f(y + y)))",
     "Eq()(size(f(x + y)) + size(f(z + w)), size(f(w + z)) + size(g(y + x)))",
-    "Eq()(even(f(x + y)) && even(f(z + w)), even(f(w + z)) && even(g(y + x)))",
+    "Eq()(even(f(x + y)) && even(f(z + w)), even(f(y + x)) && even(g(w + z)))",
     "Eq()(size(f(x + y)) + 1, span(f(y + x)) + 1)",
     "Eq()(size(f(x + y)) - span(f(y + x)), 0)",
 ];
@@ -1547,10 +1520,10 @@ fn a_hypothesis_over_two_calls_is_handed_on_at_arguments_that_convert() {
 
 #[test]
 fn a_guard_over_two_calls_states_its_fact_in_either_order() {
-    // An arm's equation answers the terms the readers hold equal to its scrutinee, and they hold a conjunction of two calls one with its commutation written apart.
-    for fact in ["even(l) && even(r)", "even(r) && even(l)"] {
+    // An arm's equation answers the terms the readers hold equal to its scrutinee, and they hold an equality of two calls one with its sides swapped, written apart.
+    for fact in ["size(l) == size(r)", "size(r) == size(l)"] {
         let source = format!(
-            "{IMPORTS}\n{INSTANCES}\nlet guarded({INSTANCE_BINDERS}) -> Nat =>\n    match even(l) && even(r)\n    | true =>\n        let fact: Holds({fact}) = True/qed();\n        0\n    | false => 1\n    end;\nIo/pure(())"
+            "{IMPORTS}\n{INSTANCES}\nlet guarded({INSTANCE_BINDERS}) -> Nat =>\n    match size(l) == size(r)\n    | true =>\n        let fact: Holds({fact}) = True/qed();\n        0\n    | false => 1\n    end;\nIo/pure(())"
         );
         typecheck(&source).unwrap_or_else(|error| panic!("`{fact}`: {error}"));
     }

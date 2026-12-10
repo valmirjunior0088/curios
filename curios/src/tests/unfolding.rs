@@ -84,7 +84,7 @@ fn a_symbolic_web_compared_against_a_literal_elaborates_within_the_budget() {
     );
 }
 
-/// The proved door at twenty definitions, each naming the one before it twice: the `&&` and `||` web its comparison against `true` reads is a graph of a few dozen nodes and a tree of millions. It compiles because the decision diagram reads a term once; read once per path, the comparison runs the declaration out of its budget well short of this size. Not a measurement — a refusal to regress to not compiling.
+/// The proved door at twenty definitions, each naming the one before it twice: the `&&` and `||` web its comparison against `true` reads is a graph of a few dozen nodes and a tree of millions. It compiles because a connective steps on its first operand alone and keeps its second as written, so the comparison forces one path of the web, as deep as the web is. Not a measurement — a refusal to regress to not compiling.
 #[test]
 fn a_proved_web_of_twenty_definitions_compiles() {
     let outcome = compile_only(&predicates(20, Consumed::Proved, true));

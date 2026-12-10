@@ -406,7 +406,7 @@ fn side(
                     let factors = factors
                         .iter()
                         .map(|factor| {
-                            let atom = atoms.handle(Carrier::Natural, factor);
+                            let atom = atoms.handle(factor);
                             nonnegative.push(atom.clone());
                             atom
                         })
@@ -430,11 +430,11 @@ fn side(
                         .iter()
                         .map(|factor| match &**factor {
                             Subterm::Intrinsic(Intrinsic::NatToInt(natural)) => {
-                                let atom = atoms.handle(Carrier::Natural, natural);
+                                let atom = atoms.handle(natural);
                                 nonnegative.push(atom.clone());
                                 atom
                             }
-                            _ => atoms.handle(Carrier::Integer, factor),
+                            _ => atoms.handle(factor),
                         })
                         .collect();
                     Summand {

@@ -8,9 +8,8 @@ use {
     super::{Pairs, by_lookup, compare},
     crate::{ByValue, Certifier, Error},
     curios_analysis::{
-        Agreement, ClassFound, Classes, Congruence, IntrinsicDriver, Obligation, Outcome, Pass,
-        connectives_agree, connectives_agree_classed, convert_classed, convert_intrinsics,
-        foreign_congruence,
+        ClassFound, Classes, Congruence, IntrinsicDriver, Obligation, Outcome, Pass,
+        convert_classed, convert_intrinsics, foreign_congruence,
     },
     curios_common::SyntaxRegistry,
     curios_core::{Intrinsic, Reducer, Term},
@@ -70,28 +69,6 @@ fn obligations_convert(
         }
     }
     Ok(true)
-}
-
-/// Whether a `Bool` connective on either side of a pair that is not two intrinsics agrees with the other side: `curios-analysis`'s `connectives_agree`, its atoms classed here where it hands them back.
-pub fn connectives_convert(
-    certifier: &mut ByValue,
-    pairs: &mut Pairs,
-    this: &Term,
-    that: &Term,
-) -> Result<bool, Error> {
-    match connectives_agree(certifier, this, that)? {
-        Agreement::Agree => Ok(true),
-        Agreement::Silent => Ok(false),
-        Agreement::Atoms(atoms) => {
-            let mut classes = classes(certifier, pairs, &atoms)?;
-            Ok(connectives_agree_classed(
-                certifier,
-                this,
-                that,
-                &mut classes,
-            )?)
-        }
-    }
 }
 
 /// Which of `atoms` are one: each compared by a lookup with the representative of every class opened before it, inside the pairs of the goal the pair belongs to, as an operand of the congruence is. A comparison that fails leaves nothing behind, a pair being released where the comparison of its unfoldings returns.

@@ -1,7 +1,7 @@
 use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Parse, Json, Html, Spell, Fmt}
 use /std/ops/{Eql}
 use /std/http/{Method, Url, Field, Status, Version, Limits, Refusal, Framing, read, syntax}
-use /std/Bool/{Holds}
+use /std/Bool/{True, Holds}
 
 --- What came back: the status, the headers and the body.
 ---
@@ -97,7 +97,12 @@ pub let of(
 
 --- A reply with `code`, its usual reason, and neither headers nor content: what a 204 or a 304 is.
 pub let empty(code: Nat, @_: Holds(100 <= code && code <= 999)) -> Response =>
-    Response { status = Status/of(code), headers = [], body = 0x[] };
+    Response {
+        status = Status/of(code),
+        headers = [],
+        body = 0x[],
+        @bodied =
+            Bool/or/of_second(Status/carries_content(code), Bytes/is_empty(0x[]), True/qed()) };
 
 --- Plain text, under a status that carries content.
 pub let of_text(

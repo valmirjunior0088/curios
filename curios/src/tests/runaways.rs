@@ -84,33 +84,6 @@ fn a_recursion_that_ends_at_an_applied_variable_is_held_inside_its_budget() {
     );
 }
 
-/// Absorption over two hundred and fifty-six atoms is decided inside a million units, in both checkers: a decision diagram reads a chain of conjunctions in the square of its atoms, where a table over them would double with every one.
-#[test]
-fn a_comparison_over_many_atoms_is_decided_inside_its_budget() {
-    assert_eq!(
-        typecheck_within(1_000_000, &runaway(Runaway::Absorption(256))),
-        Ok(())
-    );
-}
-
-/// Sixteen pairs read from the side that meets every `xi` before any `yi` are one value at every budget that can decide them and at none that cannot: refused for a million units, the budget spent deciding them, and held inside four million, a larger budget deciding what a smaller one could not. The same pair posed from the other side is held inside four hundred thousand: the order a diagram reads its atoms in moves what a comparison costs and never what it answers.
-#[test]
-fn an_order_that_costs_more_is_decided_by_a_larger_budget() {
-    let report = refused(1_000_000, Runaway::Pairs(16));
-    assert!(
-        report.contains("budget spent") && report.contains("deciding two Bool terms"),
-        "{report}"
-    );
-    assert_eq!(
-        typecheck_within(4_000_000, &runaway(Runaway::Pairs(16))),
-        Ok(())
-    );
-    assert_eq!(
-        typecheck_within(400_000, &runaway(Runaway::PairsTurned(16))),
-        Ok(())
-    );
-}
-
 /// A sum denoted from its syntax is the sum it denotes at sixty leaves inside half a million units, in both checkers. The denotation's call met against the sum is a match on a variable, whose two arms each pose the rest, and the elaborator answers a comparison one of its runs decided as that run did, where deciding it again in each arm doubles with every leaf.
 #[test]
 fn a_sum_denoted_from_its_syntax_is_the_sum_inside_its_budget() {

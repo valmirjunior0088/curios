@@ -30,9 +30,9 @@ use {
     },
     curios_analysis::{
         Answered, ClassAsked, ClassFound, Classes, Driver, HeldHeads, IntrinsicDriver, Judge,
-        ReadsProofs, ScrutineeRead, Thresholds, Within, answers, answers_classed, atoms_within,
+        ReadsProofs, Thresholds, Within, answers, answers_classed, atoms_within,
         case_target_indices, could_answer, equation_threshold, pinned_instance, probe_thresholds,
-        read_operands, read_scrutinee, read_scrutinee_classed, refold, tested_arm,
+        read_operands, read_scrutinee, refold, tested_arm,
     },
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
@@ -1022,18 +1022,9 @@ fn unread_payload(
     Ok(Some(fires.then_some(payload)))
 }
 
-/// The scrutinee `forced` as the elimination `cases` reads it, where the carriers' algebra decides more of it than the fold did (`curios_analysis::read_scrutinee`): a `Bool` connective as the literal its decision diagram is, a structural `Nat` as the successor its stuck products distribute to, and `forced` itself where nothing decides it. The certifier's `scrutinee_read`, at the certifier's point. Both reductions take the algebra's answer, the diagram and the distribution asking no judgment.
-///
-/// **Where the diagram hands back atoms that may be one, the elaborator's conversion classes them** and the connective is read again over the classes, once for both literals: the third point a judgment's reduction asks its checker, under a stuck fold's two conditions ([`refolded`]) — only of a scrutinee that names a local, and never by plain reduction.
+/// The scrutinee `forced` as the elimination `cases` reads it, where the carriers' algebra decides more of it than the fold did (`curios_analysis::read_scrutinee`): a structural `Nat` as the successor its stuck products distribute to, and `forced` itself where nothing decides it. The certifier's `scrutinee_read`, at the certifier's point.
 fn scrutinee_read(context: &mut Context, cases: &Cases, forced: Term) -> Result<Term, ReduceError> {
-    Ok(match read_scrutinee(context, cases, &forced)? {
-        ScrutineeRead::Value(value) => value,
-        ScrutineeRead::Atoms(atoms) if !context.plain() && forced.has_local_free() => {
-            let mut classes = asked_classes(context, &atoms)?;
-            read_scrutinee_classed(context, &forced, &mut classes)?.unwrap_or(forced)
-        }
-        ScrutineeRead::Silent | ScrutineeRead::Atoms(_) => forced,
-    })
+    Ok(read_scrutinee(context, cases, &forced)?.unwrap_or(forced))
 }
 
 /// The arm a dispatch [`reduce_match`] left stuck takes by the equations in force about its keys' tests (`curios_analysis::tested_arm`), each test decided by reducing it to a literal: asked only where an equation is in force and the scrutinee names a local, the one place a test of a value that is no literal can be decided. The certifier's reducer asks it at the same point.

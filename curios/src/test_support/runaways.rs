@@ -29,12 +29,6 @@ pub enum Runaway {
     Stacks(u32),
     /// `walk(g, k, top)` at so many steps, against `g(top)`: a recursion whose last step applies a variable.
     Walks(u32),
-    /// `b || (b && (a0 && … ))` over so many atoms, against `b`: absorption, which a decision diagram decides in the square of its atoms.
-    Absorption(u32),
-    /// `(x0 && … && c) || P` against `P || (c && x0 && … )`, `P` the disjunction of so many pairs `xi && yi`: one value, read from a side that meets every `xi` before any `yi`, an order whose diagrams double with every pair.
-    Pairs(u32),
-    /// [`Runaway::Pairs`] with its sides swapped, read from the side that meets each pair's two atoms together, an order whose diagrams grow by a few nodes a pair.
-    PairsTurned(u32),
     /// `denote(env, plus(var(0), plus(var(1), …)))` against `add(a, add(b, …))` over so many leaves, `add` a recursion on its first operand: the denotation's call met against the sum is a match on a variable, whose two arms each pose the rest.
     Denoted(u32),
 }
@@ -52,29 +46,6 @@ fn denoted(leaves: u32) -> String {
     }
     let env = "(i: Nat) => match i | 0 => a | 1 => b | 2 => c | _ => d end";
     format!("let claim(a: U, b: U, c: U, d: U) -> Eq()(denote({env}, {syntax}), {sum}) =>")
-}
-
-/// The claim [`Runaway::Pairs`] and [`Runaway::PairsTurned`] state over so many pairs, the side that meets every `xi` first on the left or the right.
-fn pairs(count: u32, turned: bool) -> String {
-    let xs = (0..count)
-        .map(|index| format!("x{index}"))
-        .collect::<Vec<_>>();
-    let binders = (0..count)
-        .flat_map(|index| [format!("x{index}: Bool"), format!("y{index}: Bool")])
-        .chain(["c: Bool".to_string()])
-        .collect::<Vec<_>>()
-        .join(", ");
-    let pairs = (0..count)
-        .map(|index| format!("(x{index} && y{index})"))
-        .collect::<Vec<_>>()
-        .join(" || ");
-    let first = format!("({} && c) || ({pairs})", xs.join(" && "));
-    let second = format!("({pairs}) || (c && {})", xs.join(" && "));
-    let (left, right) = match turned {
-        false => (first, second),
-        true => (second, first),
-    };
-    format!("let claim({binders}) -> Eq()({left}, {right}) =>")
 }
 
 const POWER: &str =
@@ -170,24 +141,6 @@ pub fn runaway(shape: Runaway) -> String {
                 format!("let claim(g: (Nat) -> Nat, x: Nat) -> Eq()(walk(g, {steps}, x), g(x)) =>"),
             )
         }
-        Runaway::Absorption(atoms) => {
-            let names = (0..atoms).map(|index| format!("a{index}")).collect::<Vec<_>>();
-            let binders = names
-                .iter()
-                .map(|name| format!("{name}: Bool"))
-                .collect::<Vec<_>>()
-                .join(", ");
-            (
-                "Bool, Eq, Io",
-                String::new(),
-                format!(
-                    "let claim(b: Bool, {binders}) -> Eq()(b || (b && ({})), b) =>",
-                    names.join(" && ")
-                ),
-            )
-        }
-        Runaway::Pairs(count) => ("Bool, Eq, Io", String::new(), pairs(count, false)),
-        Runaway::PairsTurned(count) => ("Bool, Eq, Io", String::new(), pairs(count, true)),
         Runaway::Denoted(leaves) => (
             "Nat, Eq, Io",
             "induct U: Type | z() | s(U) end\n\nlet add(a: U, b: U) -> U => match a | z() => b | s(p) => U/s(add(p, b)) end;\n\ninduct E: Type | var(Nat) | plus(E, E) end\n\nlet denote(env: (Nat) -> U, e: E) -> U =>\n    match e | var(i) => env(i) | plus(l, r) => add(denote(env, l), denote(env, r)) end;"

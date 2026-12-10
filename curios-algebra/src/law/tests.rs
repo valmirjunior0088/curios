@@ -108,7 +108,6 @@ fn boolean_candidates() -> Vec<Family> {
         Family::Idempotence,
         Family::Commutativity,
         Family::Associativity,
-        Family::NestedCancellation,
     ];
     for constant in [Constant::True, Constant::False] {
         for side in [Position::Left, Position::Right] {
@@ -116,7 +115,6 @@ fn boolean_candidates() -> Vec<Family> {
             candidates.push(Family::Absorber(side, constant));
         }
         candidates.push(Family::SelfCancellation(constant));
-        candidates.push(Family::Complement(constant));
     }
     for over in CONNECTIVES {
         candidates.push(Family::Distribution(over));
@@ -182,20 +180,17 @@ fn holds(family: Family, operation: Operation) -> bool {
     })
 }
 
-/// Whether `family` follows from the families declared beside it, which leaves it undeclared: a commutative operation's dual with its operands swapped, given the dual as written, and an idempotent operation's distribution over itself.
-fn given(family: Family, operation: Operation) -> bool {
-    match family {
-        Family::Dual(over, true) => {
-            holds(Family::Commutativity, over) && holds(Family::Dual(over, false), operation)
-        }
-        Family::Distribution(over) => over == operation && holds(Family::Idempotence, operation),
-        _ => false,
-    }
+/// Whether `family` is a step a connective's definition takes: a unit or an absorber of the first operand, which the definition matches on.
+fn defining(family: Family) -> bool {
+    matches!(
+        family,
+        Family::Unit(Position::Left, _) | Family::Absorber(Position::Left, _)
+    )
 }
 
-/// The table declares of each `Bool` connective exactly the families that hold of it at every value, but for what declared families give: the rung decides every identity of the connectives, so a family left out is a law the audit never holds, and a family declared that fails is a law conversion would be asked to decide wrongly.
+/// The table declares of each `Bool` connective exactly the steps its definition takes at a literal first operand, which hold at every value: a step left out is one the fold never takes, and any other family that holds, a unit on the right or commutativity among them, is a law of `/std`'s, which declared would be a law of the trusted base's past the definition.
 #[test]
-fn every_boolean_family_that_holds_is_declared() {
+fn every_boolean_family_declared_is_a_step_of_the_connectives_definition() {
     for operation in CONNECTIVES {
         let declared = TABLE
             .iter()
@@ -205,13 +200,11 @@ fn every_boolean_family_that_holds_is_declared() {
             .flat_map(|declared| declared.families.iter().copied().flat_map(sides))
             .collect::<Vec<_>>();
         for candidate in boolean_candidates() {
-            let wanted = holds(candidate, operation) && !given(candidate, operation);
             assert_eq!(
                 declared.contains(&candidate),
-                wanted,
-                "{candidate:?} of {operation:?} at `Bool`: holds {}, given {}",
-                holds(candidate, operation),
-                given(candidate, operation)
+                defining(candidate) && holds(candidate, operation),
+                "{candidate:?} of {operation:?} at `Bool`: holds {}",
+                holds(candidate, operation)
             );
         }
     }

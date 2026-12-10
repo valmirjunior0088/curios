@@ -4,11 +4,11 @@
 //!
 //! **An atom is known by its term as written, and what conversion holds one besides is the classing's to find.** Two occurrences of one polymorphic name are instantiated independently, so `len(xs)` written twice stands at two levels until something joins them: the classing a reader asks of its atoms puts the two to the checker's conversion, which holds them one where they are, joining two open levels where that makes them one (`curios-analysis`'s `Classes::of`), and they reach a table spelled alike. A comparison that left the levels out would hold one two terms that conversion refuses at a level where their types differ, an answer of its own that no other comparison gives.
 //!
-//! **A product's factors are atoms as written** ([`Atoms::exact`]), ranked as the terms they are: distribution builds each product's spine from its factors in that order, so two spellings of one factor must stay two factors or the rebuilt spine would change which one it spells. The sum those products are merged into then keys them by the carrier, as every sum is.
+//! **A product's factors are atoms as written**, ranked as the terms they are: distribution builds each product's spine from its factors in that order, so two spellings of one factor must stay two factors or the rebuilt spine would change which one it spells.
 //!
-//! **A truth value that is a comparison is known by what it states.** A `Nat` or `Int` comparison is an atom of `Bool` known by its linear view ([`crate::LinearViews`]), aligned and read at a polarity (`curios-algebra`'s `LinearForm::polarized`), which is how conversion reads two comparisons: `x < y`, `x + 1 <= y` and `Int/of_nat(x) < Int/of_nat(y)` state one proposition, and `y <= x` and `y < x + 1` its negation. So [`same_atom`] holds two comparisons one where their aligned views agree, a table hands out one handle a proposition ([`Atoms::handle`]), a proposition and its negation being two, and one handle a polarized view with the polarity beside it ([`Atoms::signed`]), what a reader asks whose formulas hold a negation as a node of their own. Every reader of a `Bool` atom reads it through these, so none knows a comparison by how it is spelled. A view with no monomial left is decided by its constant, which the fold answers, and is known as its term.
+//! **Two comparisons that state one proposition are one value of `Bool`.** A `Nat` or `Int` comparison is read by its linear view ([`crate::LinearViews`]), which is how conversion reads two comparisons: `x < y`, `x + 1 <= y` and `Int/of_nat(x) < Int/of_nat(y)` state one proposition. So [`same_atom`] holds two comparisons one where their aligned views agree, which a reader asks of two values of `Bool` it compares directly; no table keys a `Bool`, whose connectives are matches on their first operand and no operation of the algebra's.
 //!
-//! **A collision never merges.** Every identity keys on a term or a view compared by equality, so two keys whose hashes collide are told apart: a collision costs a probe, and at most the order two atoms of one rank are put in.
+//! **A collision never merges.** Every identity keys on a term compared by equality, so two keys whose hashes collide are told apart: a collision costs a probe, and at most the order two atoms of one rank are put in.
 //!
 //! A table lives as long as the operation that made it, and its handles mean nothing outside that operation.
 
@@ -17,15 +17,8 @@ mod tests;
 
 use {
     super::{Aligned, LinearViews, Subterm, Term},
-    curios_algebra::{Atom, Carrier, LinearForm, Operation, Rank, Tie},
-    curios_num::Integer,
-    std::{
-        any::Any,
-        cmp::Ordering,
-        collections::{HashMap, hash_map::DefaultHasher},
-        hash::{Hash, Hasher},
-        rc::Rc,
-    },
+    curios_algebra::{Atom, Carrier},
+    std::collections::HashMap,
 };
 
 /// Whether `this` and `that` are one atom of `carrier`: one term, and at `Bool` two comparisons that state one proposition.
@@ -44,153 +37,27 @@ fn one_proposition(this: &Term, that: &Term) -> bool {
     )
 }
 
-/// What a table keys a handle by: a term, as its carrier knows one, or what a truth value that is a comparison states.
-#[derive(Clone, PartialEq, Eq, Hash)]
-enum Key {
-    Term(Term),
-    /// A comparison's polarized view, and whether the comparison states its negation.
-    View {
-        relation: Operation,
-        form: LinearForm,
-        negated: bool,
-    },
-}
-
-/// The handles one operation has handed out, keyed by the carrier's identity, with the first term each stood for.
+/// The handles one operation has handed out, keyed by the term each stands for as written.
 #[derive(Default)]
 pub struct Atoms {
-    index: HashMap<Key, Atom>,
+    index: HashMap<Term, Atom>,
     terms: Vec<Term>,
-    /// The reader every comparison this table keys is viewed by, so the atoms of two views are one reader's handles and the views compare.
-    views: Option<Box<LinearViews>>,
 }
 
 impl Atoms {
-    /// The handle for `term` as an atom of `carrier`: one handle for the terms [`same_atom`] holds one, ranked as what they are known by.
-    pub fn handle(&mut self, carrier: Carrier, term: &Term) -> Atom {
-        if carrier == Carrier::Boolean
-            && let Some((relation, form, negated)) = self.polarized(term)
-        {
-            return self.keyed(
-                Key::View {
-                    relation,
-                    form,
-                    negated,
-                },
-                term,
-            );
-        }
-        self.exact(term)
-    }
-
-    /// The handle for `term` as an atom of `Bool` read at a polarity, beside whether `term` is that handle's negation: a comparison and its negation, however each is spelled, are one handle at two polarities, and any other term is [`Atoms::handle`]'s, read positive.
-    pub fn signed(&mut self, term: &Term) -> (Atom, bool) {
-        match self.polarized(term) {
-            Some((relation, form, negated)) => {
-                let key = Key::View {
-                    relation,
-                    form,
-                    negated: false,
-                };
-                (self.keyed(key, term), negated)
-            }
-            None => (self.handle(Carrier::Boolean, term), false),
-        }
-    }
-
     /// The handle for `term` as written: one handle per term, ranked as itself.
-    pub fn exact(&mut self, term: &Term) -> Atom {
-        self.keyed(Key::Term(term.clone()), term)
+    pub fn handle(&mut self, term: &Term) -> Atom {
+        if let Some(atom) = self.index.get(term) {
+            return atom.clone();
+        }
+        let atom = Atom::new(self.terms.len() as u32, term.rank());
+        self.index.insert(term.clone(), atom.clone());
+        self.terms.push(term.clone());
+        atom
     }
 
     /// The first term `atom` was handed out for.
     pub fn term(&self, atom: &Atom) -> &Term {
         &self.terms[atom.index() as usize]
-    }
-
-    /// `term`'s view read at its polarity by this table's reader, where `term` is a comparison whose view keeps a monomial.
-    fn polarized(&mut self, term: &Term) -> Option<(Operation, LinearForm, bool)> {
-        let Subterm::Intrinsic(comparison) = &**term else {
-            return None;
-        };
-        self.views
-            .get_or_insert_with(Box::default)
-            .polarized(comparison)
-    }
-
-    fn keyed(&mut self, key: Key, term: &Term) -> Atom {
-        if let Some(atom) = self.index.get(&key) {
-            return atom.clone();
-        }
-        let rank = match &key {
-            Key::Term(known) => known.rank(),
-            Key::View {
-                relation,
-                form,
-                negated,
-            } => view_rank(*relation, form, *negated),
-        };
-        let atom = Atom::new(self.terms.len() as u32, rank);
-        self.index.insert(key, atom.clone());
-        self.terms.push(term.clone());
-        atom
-    }
-}
-
-/// A view's rank, read off what it states through its atoms' ranks and never through the order its reader handed them out in: a key over the relation, the polarity, the constant, the coefficients and the atoms' keys, and a tie over the same in the view's order, the atoms by their ranks, so two views of one key are ordered as their atoms are.
-fn view_rank(relation: Operation, form: &LinearForm, negated: bool) -> Rank {
-    let mut hasher = DefaultHasher::new();
-    (relation, negated, &form.constant).hash(&mut hasher);
-    let terms = form
-        .terms
-        .iter()
-        .map(|(coefficient, monomial)| {
-            coefficient.hash(&mut hasher);
-            let ranks = monomial
-                .atoms()
-                .iter()
-                .map(|atom| {
-                    hasher.write_u64(atom.rank().key());
-                    atom.rank().clone()
-                })
-                .collect::<Vec<_>>();
-            (coefficient.clone(), ranks)
-        })
-        .collect::<Vec<_>>();
-    Rank::Tied(
-        hasher.finish(),
-        Rc::new(ViewTie {
-            relation,
-            negated,
-            constant: form.constant.clone(),
-            terms,
-        }),
-    )
-}
-
-/// What breaks a tie between two views of one key: the view's parts compared in order, its atoms by their ranks.
-#[derive(Debug)]
-struct ViewTie {
-    relation: Operation,
-    negated: bool,
-    constant: Integer,
-    terms: Vec<(Integer, Vec<Rank>)>,
-}
-
-impl Tie for ViewTie {
-    fn tie(&self, other: &dyn Tie) -> Ordering {
-        let Some(other) = other.as_any().downcast_ref::<ViewTie>() else {
-            return Ordering::Equal;
-        };
-        (self.relation, self.negated, &self.constant, &self.terms).cmp(&(
-            other.relation,
-            other.negated,
-            &other.constant,
-            &other.terms,
-        ))
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
     }
 }

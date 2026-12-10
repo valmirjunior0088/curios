@@ -59,23 +59,7 @@ fn a_metavariable_is_solved_as_the_rest_of_a_split_packed_literal() {
     );
 }
 
-// A type that eliminates a connective the algebra decides is its arm: a binder at `match b && Bool/not(b)` is the function its false arm states, applied; and `/sys`'s `Holds`, a `Bool` match, is `False` at a contradiction, which a match with no arm takes apart, and `True` at a tautology, which `True/qed()` proves.
-#[test]
-fn a_type_that_eliminates_a_decided_connective_is_its_arm() {
-    assert_eq!(
-        run(r#"
-        use /std/{Bool, Eq, Nat}
-        use /std/Bool/{Holds, True}
-        let applied(b: Bool, f: match b && Bool/not(b) | true => Nat | false => (Nat) -> Nat end) -> Nat => f(1);
-        let absurd(b: Bool, h: Holds(b && Bool/not(b))) -> Eq()(0, 1) => match h end;
-        let excluded(b: Bool) -> Holds(b || Bool/not(b)) => True/qed();
-        /std/print(Nat/to_str(applied(true, (n: Nat) => n + 1)))
-        "#),
-        b"2"
-    );
-}
-
-// A scrutinee is read under the equations in force: in the true arm of `x < y`, the right leaf of `c || (x < y)`, which the fold leaves as written behind its stuck left, is `true` by the arm's equation, so a match on the disjunction takes its true arm.
+// A scrutinee is read under the equations in force: in the true arm of `x < y`, the first operand of `(x < y) || c` is `true` by the arm's equation, so the disjunction steps to `true` and a match on it takes its true arm.
 #[test]
 fn a_scrutinee_is_read_under_an_arms_equation() {
     assert_eq!(
@@ -84,7 +68,7 @@ fn a_scrutinee_is_read_under_an_arms_equation() {
         let in_arm(x: Nat, y: Nat, c: Bool) -> Nat =>
             match x < y
             | true =>
-                let e: Eq()(match c || (x < y) | true => 1 | false => 2 end, 1) = Eq/refl();
+                let e: Eq()(match (x < y) || c | true => 1 | false => 2 end, 1) = Eq/refl();
                 1
             | false => 0
             end;

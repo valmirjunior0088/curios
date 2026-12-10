@@ -1,0 +1,12 @@
+pub use /sys/Bool/{eql}
+
+use /std/{Bool, Eq}
+
+-- `eql` matches on its first operand, so these two are its definition: both checkers take each as a step, and the build certifying them holds both to it.
+--- `true` first: `eql(true, b)` is `b`.
+pub let true_l(b: Bool) -> Eq()(eql(true, b), b) =>
+    Eq/refl();
+
+--- `false` first: `eql(false, b)` is `Bool/not(b)`.
+pub let false_l(b: Bool) -> Eq()(eql(false, b), Bool/not(b)) =>
+    Eq/refl();

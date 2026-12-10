@@ -1,10 +1,10 @@
-//! The carriers' classification and the case equations through a real checker: atoms compared in whichever order they rank, a connective leaf as written, and an equation answering a term its readers hold equal to its key.
+//! The carriers' classification and the case equations through a real checker: atoms compared in whichever order they rank, a negated comparison's operand as written, and an equation answering a term its readers hold equal to its key.
 
 use {
     super::test_support::*,
     curios_analysis::{
-        Answered, ClassFound, Classes, ScrutineeRead, Thresholds, answers, answers_classed,
-        equation_threshold, group_totality, probe_thresholds, read_scrutinee, test_support::*,
+        Answered, ClassFound, Classes, Thresholds, answers, answers_classed, equation_threshold,
+        group_totality, probe_thresholds, read_scrutinee, test_support::*,
     },
     curios_cert::{Certifier, convert},
     curios_common::Qualifier,
@@ -50,32 +50,24 @@ fn a_size_the_budget_cannot_read_refuses_the_classification() {
     );
 }
 
-/// The conversion chain's respellings are probes: a connective's leaf with no value at the type level is read as written, an atom like any other, rather than turning the comparison into the leaf's own failure. The two sides differ by a unit the decision diagram sees through once the leaf is an atom.
+/// The conversion chain's respellings are probes: a negated comparison whose operand has no value at the type level is read as its dual over the operand as written, rather than turning the comparison into the operand's own failure. The two sides are a comparison's negation and its dual.
 #[test]
-fn a_connective_leaf_with_no_value_is_compared_as_written() {
+fn a_negated_comparison_over_an_operand_with_no_value_is_read_as_written() {
     let mut certifier = certifier();
-    let b = Free::local(900, Some("b"));
     let x = Free::local(901, Some("x"));
     let boolean = Term::intrinsic(Intrinsic::BoolType);
-    certifier.assume(&b, &boolean);
     certifier.assume(&x, &Term::intrinsic(Intrinsic::NatType));
     let nat = |k: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(k)));
-    let undefined = Term::intrinsic(Intrinsic::NatEql(
-        Term::intrinsic(Intrinsic::NatDiv {
-            dividend: nat(1),
-            divisor: nat(0),
-            non_zero: Term::free_var(&x),
-        }),
-        nat(0),
+    let undefined = Term::intrinsic(Intrinsic::NatDiv {
+        dividend: nat(1),
+        divisor: nat(0),
+        non_zero: Term::free_var(&x),
+    });
+    let this = Term::intrinsic(Intrinsic::BoolXor(
+        Term::intrinsic(Intrinsic::NatLe(undefined.clone(), nat(0))),
+        Term::intrinsic(Intrinsic::Bool(true)),
     ));
-    let this = Term::intrinsic(Intrinsic::BoolAnd(Term::free_var(&b), undefined.clone()));
-    let that = Term::intrinsic(Intrinsic::BoolAnd(
-        Term::free_var(&b),
-        Term::intrinsic(Intrinsic::BoolAnd(
-            undefined,
-            Term::intrinsic(Intrinsic::Bool(true)),
-        )),
-    ));
+    let that = Term::intrinsic(Intrinsic::nat_lt(nat(0), undefined));
 
     assert_eq!(convert(&mut certifier, &boolean, &this, &that), Ok(true));
 }
@@ -379,9 +371,9 @@ fn a_form_the_rule_answers_from_an_equation_meets_its_threshold() {
         .expect("the certifier reads both spellings");
 }
 
-/// One rule says what an elimination reads a stuck scrutinee as, and both reducers ask it: a `Bool` connective as the literal its decision diagram is at every assignment of its atoms — a contradiction across connectives `false`, a tautology `true` — and a structural `Nat` with no floor as the successor its products of two sums distribute to.
+/// One rule says what an elimination reads a stuck scrutinee as, and both reducers ask it: a structural `Nat` with no floor as the successor its products of two sums distribute to.
 ///
-/// The controls are what the rule must not answer: a connective the diagram leaves open, a product whose distribution has no floor, the same product under a literal switch, and a connective under a match of another kind.
+/// The controls are what the rule must not answer: a product whose distribution has no floor, the same product under a literal switch, and a `Bool` connective, which steps as its definition does and no further, so a contradiction across connectives leaves a `Bool` match stuck.
 #[test]
 fn an_elimination_reads_its_scrutinee_as_the_algebra_decides_it() {
     let mut certifier = certifier();
@@ -396,7 +388,6 @@ fn an_elimination_reads_its_scrutinee_as_the_algebra_decides_it() {
     let truth = |value: bool| Term::intrinsic(Intrinsic::Bool(value));
     let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
     let and = |left: Term, right: Term| Term::intrinsic(Intrinsic::BoolAnd(left, right));
-    let or = |left: Term, right: Term| Term::intrinsic(Intrinsic::BoolOr(left, right));
     let not = |term: Term| Term::intrinsic(Intrinsic::BoolXor(term, truth(true)));
     let add = |left: Term, right: Term| Term::intrinsic(Intrinsic::nat_add(left, right));
     let product = |floor: usize| {
@@ -425,22 +416,9 @@ fn an_elimination_reads_its_scrutinee_as_the_algebra_decides_it() {
         let forced = certifier
             .reduce_forced(scrutinee)
             .expect("the certifier forces it");
-        match read_scrutinee(&mut certifier, cases, &forced).expect("the certifier reads it") {
-            ScrutineeRead::Value(value) => Some(value),
-            ScrutineeRead::Silent | ScrutineeRead::Atoms(_) => None,
-        }
+        read_scrutinee(&mut certifier, cases, &forced).expect("the certifier reads it")
     };
 
-    assert_eq!(
-        read(&bools, and(and(b.clone(), c.clone()), not(b.clone()))),
-        Some(truth(false)),
-        "a contradiction across connectives"
-    );
-    assert_eq!(
-        read(&bools, or(b.clone(), not(and(b.clone(), c.clone())))),
-        Some(truth(true)),
-        "a tautology across connectives"
-    );
     assert!(
         read(&naturals, product(1)).is_some_and(|value| !Nat::decompose(&value).0.is_zero()),
         "a product of two sums with a floor is a successor"
@@ -451,10 +429,9 @@ fn an_elimination_reads_its_scrutinee_as_the_algebra_decides_it() {
         "and so is a sum that holds one"
     );
 
-    assert_eq!(read(&bools, and(b.clone(), c.clone())), None);
     assert_eq!(read(&naturals, product(0)), None);
     assert_eq!(read(&switch, product(1)), None);
-    assert_eq!(read(&naturals, and(and(b.clone(), c), not(b))), None);
+    assert_eq!(read(&bools, and(and(b.clone(), c), not(b))), None);
 }
 
 /// A stuck call the readers decide nothing of is handed back whole, whatever its head and its instance: `f.{1}(a)`, `f.{1}(b)` and `g.{0}(a)` beside a key `f.{0}(a)` whose equation assumes `true` are each the checker's to compare with the key, by its own conversion and nothing of the rule's.

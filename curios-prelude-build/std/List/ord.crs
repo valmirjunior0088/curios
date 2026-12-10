@@ -1,4 +1,4 @@
-use /std/{List, Bytes, Eq, Hash, Ordering}
+use /std/{List, Bytes, Bool, Eq, Hash, Ordering}
 use /std/ops/{Cmp, Ord}
 use /std/Bool/{True, Holds}
 
@@ -34,7 +34,7 @@ let flips(
         end
     end;
 
--- An empty list and a list that is not settle what is asked wherever they meet, a `gt` or an `lt` that [`Ordering/chains`] reads alone, and two empty lists leave the third's answer chaining with itself. A case of the third list is taken where the first is empty and the second is not: the third empty, the second answer is `gt`, and otherwise the third answer is `lt`.
+-- An empty list and a list that is not settle what is asked wherever they meet, a `gt` or an `lt` that [`Ordering/chains`] reads, past an answer of two conses left open before it by [`Bool/or`]'s lemmas, and two empty lists leave the third's answer chaining with itself. A case of the third list is taken where the first is empty and the second is not: the third empty, the second answer is `gt`, and otherwise the third answer is `lt`, the step of the first two.
 --- The answers of `ord` at `a` and `b`, at `b` and `c`, and at `a` and `c` chain ([`Ordering/chains`]).
 let chains(
     @T: Type,
@@ -48,14 +48,29 @@ let chains(
     | [] =>
         match b
         | [] => Ordering/chains/tied(ord(b, c))
-        | [_, .._] => match c | [] | [_, .._] => True/qed() end
+        | [_, .._] =>
+            match c
+            | [] => True/qed()
+            | [_, .._] =>
+                Bool/or/of_second(
+                    Ordering/is_gt(ord(b, c)),
+                    ord(a, c) == Ordering/then(ord(a, b), ord(b, c)),
+                    True/qed())
+            end
         end
     | [x, ..xs] =>
         match b
         | [] => True/qed()
         | [y, ..ys] =>
             match c
-            | [] => True/qed()
+            | [] =>
+                Bool/or/of_first(
+                    Ordering/is_gt(ord(a, b)) || Ordering/is_gt(ord(b, c)),
+                    ord(a, c) == Ordering/then(ord(a, b), ord(b, c)),
+                    Bool/or/of_second(
+                        Ordering/is_gt(ord(a, b)),
+                        Ordering/is_gt(ord(b, c)),
+                        True/qed()))
             | [z, ..zs] => Ordering/chains/then(Ord/chains(x, y, z), (_, _) => chains(xs, ys, zs))
             end
         end

@@ -243,7 +243,7 @@ fn every_law_holds_over_calls_apart_in_a_universe_instance() {
     }
 }
 
-/// The commutative operation a value of `carrier` is written two ways with, and the carrier of its two operands: an operation its own reader holds one with its operands swapped, and the reader of a law over it takes whole. A truth value is an equality of two naturals, which the decision diagram reads as an atom. `None` at a carrier with no such operation.
+/// The commutative operation a value of `carrier` is written two ways with, and the carrier of its two operands: an operation its own reader holds one with its operands swapped, and the reader of a law over it takes whole. A truth value is an equality of two naturals, which `Nat`'s laws commute. `None` at a carrier with no such operation.
 fn commuted(carrier: Carrier) -> Option<(Carrier, Operation)> {
     let commuted = match carrier {
         Carrier::Natural | Carrier::Integer => (carrier, Operation::And),
@@ -380,7 +380,7 @@ fn every_law_holds_over_atoms_spelled_two_ways() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
-/// Every law at `Bool` with each variable a comparison written one way on the claim's left and another on its right, and each negation of a variable written as a spelling of the comparison's dual: across the `<`/`<=` seam at `Nat` and at `Int`, a sum of naturals against zero, a comparison of widened naturals against its preimage, and an equality either way round. A comparison is the atom of what it states, so the row holds only where every reader of a `Bool` atom knows it so — the decision diagram, the leaf sets, the commutative pairing and the fold's complement law. It is stated at several orders of its binders.
+/// Every law at `Bool` with each variable a comparison written one way on the claim's left and another on its right: across the `<`/`<=` seam at `Nat` and at `Int`, a sum of naturals against zero, a comparison of widened naturals against its preimage, and an equality either way round. Two comparisons that state one proposition are one value of `Bool`, so the row holds only where conversion holds the two spellings one. It is stated at several orders of its binders.
 #[test]
 fn every_law_holds_at_comparisons_spelled_by_what_they_state() {
     const ORDERS: usize = 3;
@@ -427,110 +427,16 @@ fn every_law_holds_at_comparisons_spelled_by_what_they_state() {
     }
 }
 
-/// Every law at `Bool` with its first variable put to a conjunction of nine fresh atoms, and of thirty-two: an instance carries a law's pair past every number of atoms the law held, so the row holds only where no pair is declined for the atoms it holds.
-#[test]
-fn every_law_holds_with_a_variable_put_to_a_conjunction_of_many_atoms() {
-    for atoms in [9, 32] {
-        let conjunction = (0..atoms)
-            .map(|index| format!("a{index}"))
-            .collect::<Vec<_>>()
-            .join(" && ");
-        let binders = (0..atoms)
-            .map(|index| format!("a{index}: Bool"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let instances = rows(&declared())
-            .iter()
-            .filter(|row| row.carrier == Carrier::Boolean)
-            .filter_map(|row| {
-                let Expr::Var { index: first, .. } = first_var(&row.law.left)? else {
-                    unreachable!("a variable")
-                };
-                Some(spell_over(&row.law, |index, carrier| {
-                    match index == first && carrier == Carrier::Boolean {
-                        true => (format!("({conjunction})"), binders.clone()),
-                        false => {
-                            let name = name(index, carrier);
-                            (name.to_owned(), format!("{name}: {}", type_name(carrier)))
-                        }
-                    }
-                }))
-            })
-            .collect::<Vec<_>>();
-        assert!(!instances.is_empty());
-        if let Err(failures) = closes(IMPORTS, &instances) {
-            panic!("{}", failures.join("\n"));
-        }
-    }
-}
-
-/// Two contradictions over disjoint atoms, five and then sixteen a side, chained through `false`: each agrees with `false` and the two with each other, which is transitivity however many atoms the chain's ends hold between them.
-#[test]
-fn two_contradictions_chain_through_false_past_eight_atoms() {
-    let mut instances = Vec::new();
-    for side in [5, 16] {
-        let binders = (0..2 * side)
-            .map(|index| format!("a{index}: Bool"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let contradiction = |first: usize| {
-            let names = (first..first + side)
-                .map(|index| format!("a{index}"))
-                .collect::<Vec<_>>();
-            let negated = names
-                .iter()
-                .map(|name| format!("Bool/not({name})"))
-                .collect::<Vec<_>>();
-            format!("(({}) && {})", names.join(" || "), negated.join(" && "))
-        };
-        let (left, right) = (contradiction(0), contradiction(side));
-        for claim in [
-            format!("Eq()({left}, false)"),
-            format!("Eq()(false, {right})"),
-            format!("Eq()({left}, {right})"),
-        ] {
-            instances.push((binders.clone(), claim));
-        }
-    }
-    if let Err(failures) = closes(IMPORTS, &instances) {
-        panic!("{}", failures.join("\n"));
-    }
-}
-
-/// One proposition over fresh numbers in two spellings, and its negation in a third: what a truth value's variable is written as on each side of a claim, and wherever the law negates it.
+/// One proposition over fresh numbers in two spellings: what a truth value's variable is written as on each side of a claim.
 struct Stated {
     left: Expr,
     right: Expr,
-    negation: Expr,
 }
 
-/// `expr` with each truth-valued variable written as the comparison `spellings` gives its position, on the claim's left or right, and each negation of one as the spelling of the comparison's dual.
+/// `expr` with each truth-valued variable written as the comparison `spellings` gives its position, on the claim's left or right.
 fn by_what_it_states(expr: &Expr, spellings: fn(usize) -> Option<Stated>, left: bool) -> Expr {
     let stated = |index: usize| spellings(index).expect("a spelling for every variable of a law");
     match expr {
-        Expr::Apply {
-            carrier: Carrier::Boolean,
-            operation: Operation::Xor,
-            operands,
-        } if matches!(
-            operands.as_slice(),
-            [
-                Expr::Var {
-                    carrier: Carrier::Boolean,
-                    ..
-                },
-                Expr::Constant {
-                    value: Constant::True,
-                    ..
-                }
-            ]
-        ) =>
-        {
-            let Expr::Var { index, .. } = &operands[0] else {
-                unreachable!("a negated variable")
-            };
-            stated(*index).negation
-        }
         Expr::Var {
             index,
             carrier: Carrier::Boolean,
@@ -554,7 +460,7 @@ fn by_what_it_states(expr: &Expr, spellings: fn(usize) -> Option<Stated>, left: 
     }
 }
 
-/// Across the `<`/`<=` seam at `Nat` for a law's first variable and at `Int` for its second, and a natural against zero for its third: `x < y` against `x + 1 <= y`, negated as `y < x + 1`, and `z == 0` against `z <= 0`, negated as `0 < z`.
+/// Across the `<`/`<=` seam at `Nat` for a law's first variable and at `Int` for its second, and a natural against zero for its third: `x < y` against `x + 1 <= y`, and `z == 0` against `z <= 0`.
 fn seam_spellings(index: usize) -> Option<Stated> {
     let seam = |carrier: Carrier| Stated {
         left: compared(
@@ -569,12 +475,6 @@ fn seam_spellings(index: usize) -> Option<Stated> {
             successor(carrier, 0),
             fresh(1, carrier),
         ),
-        negation: compared(
-            carrier,
-            Operation::Less,
-            fresh(1, carrier),
-            successor(carrier, 0),
-        ),
     };
     let natural = Carrier::Natural;
     Some(match index {
@@ -583,13 +483,12 @@ fn seam_spellings(index: usize) -> Option<Stated> {
         2 => Stated {
             left: compared(natural, Operation::Equal, fresh(2, natural), zero(natural)),
             right: compared(natural, Operation::AtMost, fresh(2, natural), zero(natural)),
-            negation: compared(natural, Operation::Less, zero(natural), fresh(2, natural)),
         },
         _ => return None,
     })
 }
 
-/// A comparison of widened naturals against its preimage for a law's first variable, an equality either way round for its second, and a natural's inequality against zero for its third: `Int/of_nat(a) < Int/of_nat(w)` against `a < w`, negated as `w <= a`; `k == l` against `l == k`, negated as `l != k`; and `z != 0` against `0 < z`, negated as `z == 0`.
+/// A comparison of widened naturals against its preimage for a law's first variable, an equality either way round for its second, and a natural's inequality against zero for its third: `Int/of_nat(a) < Int/of_nat(w)` against `a < w`; `k == l` against `l == k`; and `z != 0` against `0 < z`.
 fn preimage_spellings(index: usize) -> Option<Stated> {
     let (natural, integer) = (Carrier::Natural, Carrier::Integer);
     let widened = |index: usize| Expr::Apply {
@@ -606,12 +505,6 @@ fn preimage_spellings(index: usize) -> Option<Stated> {
                 fresh(3, natural),
                 fresh(4, natural),
             ),
-            negation: compared(
-                natural,
-                Operation::AtMost,
-                fresh(4, natural),
-                fresh(3, natural),
-            ),
         },
         1 => Stated {
             left: compared(
@@ -626,12 +519,6 @@ fn preimage_spellings(index: usize) -> Option<Stated> {
                 fresh(3, integer),
                 fresh(2, integer),
             ),
-            negation: compared(
-                integer,
-                Operation::Unequal,
-                fresh(3, integer),
-                fresh(2, integer),
-            ),
         },
         2 => Stated {
             left: compared(
@@ -641,7 +528,6 @@ fn preimage_spellings(index: usize) -> Option<Stated> {
                 zero(natural),
             ),
             right: compared(natural, Operation::Less, zero(natural), fresh(2, natural)),
-            negation: compared(natural, Operation::Equal, fresh(2, natural), zero(natural)),
         },
         _ => return None,
     })
@@ -809,23 +695,9 @@ fn a_metavariable_is_solved_through_every_law_that_can_solve_it() {
     assert!(misplaced.is_empty(), "{}", misplaced.join("\n\n"));
 }
 
-/// Whether a metavariable standing for one of `row`'s atoms is solved through the law. A commutativity solves at every carrier: one operand of each side pairs by identity, in either position, and the two left over are compared, which is where the metavariable meets its partner (`peel_commutative`, and `peel_comparison` and the cancellations before it). A distribution at `Nat` or `Int` solves though no operand pairs, the metavariable standing in both of two summands: the equation is linear in it, and the elaborator solves it to the quotient. A Boolean distribution does not: the decision diagram reads a metavariable as one more atom, so it decides an equation between known atoms and proposes no solution for an unknown one, which is incompleteness in the refusing direction. Nor does an associativity of `xor`, `==` or `!=`, or a nested cancellation of `==` or `!=`: no reader flattens a nested `xor` or `==` as the leaf sets flatten `&&` and `||`, and the fold cancels a nested `xor` alone, which `!=` is not, being the negation of `==`, so the metavariable meets its partner in no comparison and the diagram reads it as one more atom. Nor does an exponent law: its metavariable is the base of two powers, atoms of a product no factor of which pairs by identity, and the equation is not linear in it, so nothing proposes a solution.
+/// Whether a metavariable standing for one of `row`'s atoms is solved through the law. A commutativity solves at every carrier: one operand of each side pairs by identity, in either position, and the two left over are compared, which is where the metavariable meets its partner (`peel_commutative`, and `peel_comparison` and the cancellations before it). A distribution at `Nat` or `Int` solves though no operand pairs, the metavariable standing in both of two summands: the equation is linear in it, and the elaborator solves it to the quotient. An exponent law does not: its metavariable is the base of two powers, atoms of a product no factor of which pairs by identity, and the equation is not linear in it, so nothing proposes a solution.
 fn solves(row: &Row) -> bool {
-    !matches!(
-        (row.carrier, row.operation, row.law.family),
-        (Carrier::Boolean, _, Family::Distribution(_))
-            | (
-                Carrier::Boolean,
-                Operation::Xor | Operation::Equal,
-                Family::Associativity
-            )
-            | (
-                Carrier::Boolean,
-                Operation::Equal,
-                Family::NestedCancellation
-            )
-            | (_, _, Family::Exponent(_))
-    )
+    !matches!(row.law.family, Family::Exponent(_))
 }
 
 /// The item that reads `row`'s law through a metavariable, where the law's first variable stands on both of its sides.

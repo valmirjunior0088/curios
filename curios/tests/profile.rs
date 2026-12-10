@@ -300,8 +300,8 @@ fn a_run_that_judged_nothing_declaring_the_path_asked_says_so() {
     );
 }
 
-/// Absorption over three atoms of one head: the decision diagram holds it once `p(a + b)` and `p(b + a)` are classed one, and the classing finds `p(c + 1)` apart from them.
-const ABSORBED: &str = "use /std/{Nat, Bool, Eq}\n\npub let absorbed(a: Nat, b: Nat, c: Nat, p: (Nat) -> Bool) -> Eq()(p(a + b) || (p(b + a) && p(c + 1)), p(a + b)) => Eq/refl();\n";
+/// A sum over three atoms of one head, commuted: the sums hold it once `p(a + b)` and `p(b + a)` are classed one, and the classing finds `p(c + 1)` apart from them.
+const CLASSED: &str = "use /std/{Nat, Eq}\n\npub let classed(a: Nat, b: Nat, c: Nat, p: (Nat) -> Nat) -> Eq()(p(a + b) + p(c + 1), p(c + 1) + p(b + a)) => Eq/refl();\n";
 
 /// The judgments `timeline` holds, each slice holding a question (`curios_tracing::judged!`), by its place among the timeline's slices, in the order they began.
 fn judgments(timeline: &Timeline) -> impl Iterator<Item = usize> + '_ {
@@ -418,9 +418,9 @@ fn spine(timeline: &Timeline, at: usize) -> Vec<usize> {
 // A classing finds two atoms apart by its checker's conversion, which hands their arguments to the carriers' algebra both checkers share: in each checker's tree, the refused question reads down its spine to the pair no reader of the algebra decided anything of, apart from their being no one operation.
 #[test]
 fn a_refused_comparison_reads_down_to_the_pair_the_readers_decided_nothing_of() {
-    let root = Temporary::new("profile", "absorbed");
+    let root = Temporary::new("profile", "classed");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/absorbed", ABSORBED);
+    let output = judged(&root, &stream, "/stdin/classed", CLASSED);
     assert!(output.status.success(), "{output:?}");
 
     let timeline = read(&stream);
@@ -450,36 +450,6 @@ fn a_refused_comparison_reads_down_to_the_pair_the_readers_decided_nothing_of() 
                 .iter()
                 .map(|&innermost| ruled(&timeline, innermost))
                 .collect::<Vec<_>>()
-        );
-    }
-}
-
-// The diagram both checkers put a `Bool` connective to beside a term that is no intrinsic is a judgment of the rule they share, as a pass of the chain is: each checker's tree of the absorbed pair holds the diagram's judgment of it, holding.
-#[test]
-fn a_pair_the_connectives_diagram_decides_holds_its_judgment_in_each_checker() {
-    let root = Temporary::new("profile", "diagram");
-    let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/absorbed", ABSORBED);
-    assert!(output.status.success(), "{output:?}");
-
-    let timeline = read(&stream);
-    for checker in ["curios_elab", "curios_cert"] {
-        let diagrams = judgments(&timeline)
-            .filter(|&at| {
-                timeline.slices[outermost(&timeline, at)]
-                    .target
-                    .starts_with(checker)
-                    && ruled(&timeline, at).0 == Hearing::ALGEBRA
-                    && remarks(&timeline, at).contains(&("step", "diagram"))
-            })
-            .map(|at| ruled(&timeline, at))
-            .collect::<Vec<_>>();
-        assert!(
-            diagrams
-                .iter()
-                .any(|(_, question, outcome)| *outcome == Some(HOLDS)
-                    && question.starts_with("#BoolOr(")),
-            "{checker}'s diagram decided nothing in {diagrams:#?}"
         );
     }
 }
@@ -678,7 +648,7 @@ fn a_declaration_judged_twice_is_written_alike() {
 fn a_solution_and_a_typing_are_each_a_judgment() {
     let root = Temporary::new("profile", "typed");
     let stream = root.join("stream.pftrace");
-    let output = judged(&root, &stream, "/stdin/absorbed", ABSORBED);
+    let output = judged(&root, &stream, "/stdin/classed", CLASSED);
     assert!(output.status.success(), "{output:?}");
 
     let timeline = read(&stream);
@@ -687,7 +657,7 @@ fn a_solution_and_a_typing_are_each_a_judgment() {
             let (rule, question, outcome) = ruled(&timeline, at);
             timeline.slices[at].target.starts_with("curios_elab")
                 && rule == Hearing::SOLUTION
-                && question.ends_with(" := #BoolType")
+                && question.ends_with(" := #NatType")
                 && outcome == Some(HOLDS)
         }),
         "{:#?}",

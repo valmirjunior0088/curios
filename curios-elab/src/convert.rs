@@ -2,7 +2,6 @@ mod inhabited;
 use inhabited::*;
 
 mod intrinsic;
-use intrinsic::*;
 
 mod linear;
 pub use linear::distributed;
@@ -3504,15 +3503,6 @@ impl Convert {
                 expanded,
                 "eta by a function, a record or a judged struct type enqueues its goals"
             );
-            return Ok(true);
-        }
-
-        // A `Bool` connective against a term that is no intrinsic at all — absorption's shape, `b || (b && c)` against the bare `b` — which the intrinsic congruence below never sees: `curios-analysis`'s `connectives_agree` decides it equal or says nothing, and saying nothing leaves the pair to the dispatch as it was. The certifier asks the same function in its own fallback.
-        if !matches!(
-            (&*this, &*that),
-            (Subterm::Intrinsic(_), Subterm::Intrinsic(_))
-        ) && connectives_convert(context, &posed_pairs, &this, &that)?
-        {
             return Ok(true);
         }
 

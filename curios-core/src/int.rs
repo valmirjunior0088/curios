@@ -122,10 +122,7 @@ fn int_summand(atoms: &mut Atoms, summand: &Term) -> Option<Summand<Integer, Int
     Some(Summand {
         coefficient,
         monomial: curios_algebra::Monomial::product(
-            factors
-                .iter()
-                .map(|factor| atoms.handle(Carrier::Integer, factor))
-                .collect(),
+            factors.iter().map(|factor| atoms.handle(factor)).collect(),
         ),
         origin: IntOrigin {
             spine,
@@ -537,7 +534,7 @@ pub fn int_multiply(left: &Term, right: &Term) -> Term {
         int_monomials(term)
             .into_iter()
             .map(|(coefficient, factors)| {
-                let factors = factors.iter().map(|factor| atoms.exact(factor)).collect();
+                let factors = factors.iter().map(|factor| atoms.handle(factor)).collect();
                 (coefficient, curios_algebra::Monomial::new(factors))
             })
             .collect::<Vec<_>>()

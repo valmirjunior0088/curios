@@ -290,7 +290,7 @@ impl Nat {
             .iter()
             .map(|summand| {
                 let (coefficient, factors) = Self::monomial(summand);
-                let factors = factors.iter().map(|factor| atoms.exact(factor)).collect();
+                let factors = factors.iter().map(|factor| atoms.handle(factor)).collect();
                 (coefficient, Monomial::new(factors))
             })
             .collect::<Vec<_>>();
@@ -358,7 +358,7 @@ impl Nat {
 
         let mut atoms = Atoms::default();
         let monomial =
-            Monomial::product(factors.iter().map(|factor| atoms.exact(factor)).collect());
+            Monomial::product(factors.iter().map(|factor| atoms.handle(factor)).collect());
         let ordered = monomial
             .atoms()
             .iter()
@@ -400,13 +400,8 @@ impl Nat {
         let (coefficient, factor) = Self::literal_factor(summand);
         let (inner, factors) = Self::monomial(&factor);
         let monomial = match inner.is_one() {
-            true => Monomial::product(
-                factors
-                    .iter()
-                    .map(|factor| atoms.handle(Carrier::Natural, factor))
-                    .collect(),
-            ),
-            false => Monomial::new(vec![atoms.handle(Carrier::Natural, &factor)]),
+            true => Monomial::product(factors.iter().map(|factor| atoms.handle(factor)).collect()),
+            false => Monomial::new(vec![atoms.handle(&factor)]),
         };
         let written = Self::scaled_as(summand, &coefficient, &factor)
             .then(|| (coefficient.clone(), summand.clone()));

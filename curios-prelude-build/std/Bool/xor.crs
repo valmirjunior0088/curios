@@ -1,0 +1,12 @@
+pub use /sys/Bool/{xor}
+
+use /std/{Bool, Eq}
+
+-- `xor` matches on its first operand, so these two are its definition: both checkers take each as a step, and the build certifying them holds both to it.
+--- `true` first: `xor(true, b)` is `Bool/not(b)`.
+pub let true_l(b: Bool) -> Eq()(xor(true, b), Bool/not(b)) =>
+    Eq/refl();
+
+--- `false` first: `xor(false, b)` is `b`.
+pub let false_l(b: Bool) -> Eq()(xor(false, b), b) =>
+    Eq/refl();

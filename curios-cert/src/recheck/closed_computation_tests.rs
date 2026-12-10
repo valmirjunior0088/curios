@@ -345,7 +345,7 @@ let /lemma : (
             ((x: #BoolType) => /pick(x)(x))(c)
         )
     )
-) -> /std/Bool/Holds(c) =
+) -> /std/Bool/Holds(#BoolOr(#BoolOr(c, c), #BoolOr(c, c))) =
     (
         c: #BoolType,
         h: /std/Bool/Holds(
@@ -362,7 +362,7 @@ let /lemma : (
 /lemma(false, /std/Bool/True/qed())
 "#;
 
-// Eta under the hosts' own probe contracts a literal only where it forwards each of its binders, in order and under its mark, to a head that names none: a literal forwarding them out of order, one forwarding a binder twice and one whose head names its binder are applied as they are, and each reads `c`. Contracted, the first is `/second(c, true)`, which is `true`; the mutation check is `eta_head` asking only that each argument be one of the binders, which admits the closing term.
+// Eta under the hosts' own probe contracts a literal only where it forwards each of its binders, in order and under its mark, to a head that names none: a literal forwarding them out of order, one forwarding a binder twice and one whose head names its binder are applied as they are, and each reads `c`, the last as `c || c`, which the lemma states. Contracted, the first is `/second(c, true)`, which is `true`; the mutation check is `eta_head` asking only that each argument be one of the binders, which admits the closing term.
 #[test]
 fn a_literal_that_only_looks_like_an_eta_redex_is_applied_as_it_is() {
     let verdicts = core_text_refusals(&fill!(

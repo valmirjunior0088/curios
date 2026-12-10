@@ -1,5 +1,5 @@
 pub use /sys/{let Bool}
-pub use /sys/Bool/{True, False, xor, eql, Holds}
+pub use /sys/Bool/{True, False, Holds}
 
 --- Conjunction, with what a proof of one holds of its halves.
 pub mod and
@@ -8,6 +8,14 @@ pub use and/{let and}
 --- Disjunction, with what makes one hold.
 pub mod or
 pub use or/{let or}
+
+--- Exclusive disjunction, which `!=` is at `Bool`.
+pub mod xor
+pub use xor/{let xor}
+
+--- Whether two decisions are one.
+pub mod eql
+pub use eql/{let eql}
 
 use /std/{Str, Option, Eq, Show, Spell, Ordering, Hash}
 use /std/ops/{Cmp, Ord, Eql, Or, And}

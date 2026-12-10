@@ -86,9 +86,9 @@ fn laws_derive_wherever_an_equality_does() {
     assert_eq!(run(&source), b"ok");
 }
 
-/// A pair compared field by field as a derivation compares it, or with the two comparisons swapped under `&&`, which is the same function: a law is of what `eql` computes and not of how it was declared, so both derive their laws.
+/// A pair compared field by field as a derivation compares it derives its laws, the written `eql` being the term the derivation writes. With the two comparisons swapped under `&&` it is the same function and another term, which conversion, holding no law of `Bool`'s, does not equate with the derivation's: the derivation is refused naming `Eql`.
 #[test]
-fn laws_derive_beside_a_written_equality_that_computes_what_a_derivation_writes() {
+fn laws_derive_beside_a_written_equality_that_is_the_term_a_derivation_writes() {
     let program = |first: &str, second: &str| {
         fill!(
             r#"${NAMES}
@@ -106,7 +106,12 @@ fn laws_derive_beside_a_written_equality_that_computes_what_a_derivation_writes(
     };
 
     assert_eq!(run(&program("one", "other")), b"ok");
-    assert_eq!(run(&program("other", "one")), b"ok");
+    let report = error(&program("other", "one"));
+    assert!(
+        report.contains("`Eql/Lawful` cannot be derived for Pair")
+            && report.contains("its `Eql` is not the one a derivation writes"),
+        "{report}"
+    );
 }
 
 /// An equality decided by another computation, here of two constructors' codes, has laws, and none a derivation proves of it: the derivation is refused naming `Eql`, and the same laws written are accepted.

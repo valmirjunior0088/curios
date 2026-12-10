@@ -9,8 +9,8 @@ use {
     crate::{Context, Declined, zonk_solved_term_metas},
     curios_algebra::{Cut, split},
     curios_analysis::{
-        Agreement, By, Classes, Congruence, IntrinsicDriver, Obligation, Outcome, Pass,
-        connectives_agree, connectives_agree_classed, convert_classed, convert_intrinsics,
+        By, Classes, Congruence, IntrinsicDriver, Obligation, Outcome, Pass, convert_classed,
+        convert_intrinsics,
     },
     curios_common::SyntaxRegistry,
     curios_core::{
@@ -94,23 +94,6 @@ impl Convert {
     }
 }
 
-/// Whether a `Bool` connective on either side of a pair that is not two intrinsics agrees with the other side: `curios-analysis`'s `connectives_agree`, its atoms classed here where it hands them back.
-pub fn connectives_convert(
-    context: &mut Context,
-    pairs: &Pairs,
-    this: &Term,
-    that: &Term,
-) -> Result<bool, ReduceError> {
-    match connectives_agree(context, this, that)? {
-        Agreement::Agree => Ok(true),
-        Agreement::Silent => Ok(false),
-        Agreement::Atoms(atoms) => {
-            let mut classes = classes(context, pairs, &atoms)?;
-            connectives_agree_classed(context, this, that, &mut classes)
-        }
-    }
-}
-
 /// Which of `atoms` are one, as a classing asks the elaborator's conversion ([`asked_of_atoms_inside`]): two atoms are one where they convert with nothing committed, a pair that would need a term metavariable solved staying two atoms, and classes an open level or sort stood between are joined in groups, whole or not at all.
 fn classes(context: &mut Context, pairs: &Pairs, atoms: &[Term]) -> Result<Classes, ReduceError> {
     profile!("convert::classes");
@@ -156,7 +139,7 @@ impl Reducer for Elaborating<'_, '_> {
 }
 
 impl IntrinsicDriver for Elaborating<'_, '_> {
-    /// **A summand meets its own spelling only once its solved metavariables are substituted.** Every peel pairs by identity — a summand cancels against a summand, a leaf joins a leaf set, an atom is a decision diagram's variable — and while the signature holding them is being checked, two occurrences of `a + 1` are two terms: an operator reaches its concept through a witness metavariable of its own, solved to the one witness and not yet spliced. Unprepared, `f(a + 1) + f(c + 1)` against its commutation would share no summand, fall to the positional congruence, and be refused there as `a` against `c` — where the certifier, handed zonked terms, accepts the equation.
+    /// **A summand meets its own spelling only once its solved metavariables are substituted.** Every peel pairs by identity — a summand cancels against a summand, a leaf joins a lattice's leaf set — and while the signature holding them is being checked, two occurrences of `a + 1` are two terms: an operator reaches its concept through a witness metavariable of its own, solved to the one witness and not yet spliced. Unprepared, `f(a + 1) + f(c + 1)` against its commutation would share no summand, fall to the positional congruence, and be refused there as `a` against `c` — where the certifier, handed zonked terms, accepts the equation.
     fn prepare(&mut self, intrinsic: Intrinsic) -> Intrinsic {
         let solved = zonk_solved_term_metas(self.context, &Term::intrinsic(intrinsic.clone()));
         match &*solved {

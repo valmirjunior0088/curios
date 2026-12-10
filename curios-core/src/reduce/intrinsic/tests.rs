@@ -11,4 +11,3 @@ mod magnitude;
 mod nat;
 mod power;
 mod shift;
-mod truth;

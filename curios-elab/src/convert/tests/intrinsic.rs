@@ -363,23 +363,21 @@ fn intrinsic_bytes_slice_recurses_into_operands() {
     assert_eq!(conv(&mut context, &this, &that), Ok(true));
 }
 
-// A `Bool` connective against a term that is no intrinsic at all — absorption's shape — never reaches the intrinsic congruence, so the decision diagram over the two sides' atoms is asked at the head dispatch. The control differs at one assignment and stays apart.
+// A `Bool` connective steps as its definition does, a match on its first operand, and stands as written where that operand is stuck: absorption's shape is apart from the bare term it equals at every assignment, a law of `/std`'s, and a disjunction whose first operand is `false` is its second. The certifier's twin shares the name.
 #[test]
-fn a_bool_tree_converts_with_the_bare_term_it_equals_at_every_assignment() {
+fn a_bool_tree_converts_with_the_bare_term_only_where_its_definition_steps_to_it() {
     let mut context = context();
     let (b, c) = (
         Term::free_var(&context.fresh(Some("b"))),
         Term::free_var(&context.fresh(Some("c"))),
     );
     let or = |left: Term, right: Term| Term::intrinsic(Intrinsic::BoolOr(left, right));
-    let absorbed = or(
-        b.clone(),
-        Term::intrinsic(Intrinsic::BoolAnd(b.clone(), c.clone())),
-    );
+    let absorbed = or(b.clone(), Term::intrinsic(Intrinsic::BoolAnd(b.clone(), c)));
+    let stepped = or(Term::intrinsic(Intrinsic::Bool(false)), b.clone());
 
-    assert_eq!(conv(&mut context, &absorbed, &b), Ok(true));
-    assert_eq!(conv(&mut context, &b, &absorbed), Ok(true));
-    assert_eq!(conv(&mut context, &or(b.clone(), c), &b), Ok(false));
+    assert_eq!(conv(&mut context, &absorbed, &b), Ok(false));
+    assert_eq!(conv(&mut context, &b, &absorbed), Ok(false));
+    assert_eq!(conv(&mut context, &stepped, &b), Ok(true));
 }
 
 /// Two applications of one `Nat`-valued operation are one number where conversion holds their operands one. Over `Wrap`, invariant in its level, `len(Wrap.{0}(Nat))` and `len(Wrap.{1}(Nat))` are not, their instances decided apart, and `len(Wrap.{u}(Nat))`, its level open, is one with `len(Wrap.{0}(Nat))` by joining `u` to `0`, a constraint the declaration's close decides as it decides every other (`variance`'s suite). The control is two different operands at one instance, which are apart. The certifier's twin of this proposition shares the name.

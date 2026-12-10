@@ -13,10 +13,9 @@ pub use by::By;
 
 mod case_equation;
 pub use case_equation::{
-    Answered, RESOLVED_SPELLING_LAYERS, ReadsProofs, ScrutineeRead, Threshold, Thresholds,
-    another_case, answers, answers_classed, catch_all_tests, constructed, could_answer,
-    equation_threshold, probe_thresholds, read_scrutinee, read_scrutinee_classed,
-    records_case_equation, tested_arm,
+    Answered, RESOLVED_SPELLING_LAYERS, ReadsProofs, Threshold, Thresholds, another_case, answers,
+    answers_classed, catch_all_tests, constructed, could_answer, equation_threshold,
+    probe_thresholds, read_scrutinee, records_case_equation, tested_arm,
 };
 
 mod classify;
@@ -29,8 +28,8 @@ pub use classify::{
 mod conversion;
 use conversion::*;
 pub use conversion::{
-    Agreement, Congruence, IntrinsicDriver, Obligation, Outcome, Pass, connectives_agree,
-    connectives_agree_classed, convert_classed, convert_intrinsics, foreign_congruence,
+    Congruence, IntrinsicDriver, Obligation, Outcome, Pass, convert_classed, convert_intrinsics,
+    foreign_congruence,
 };
 
 mod invert;

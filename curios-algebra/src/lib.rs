@@ -10,11 +10,6 @@ pub use atom::{Atom, Monomial, Rank, Tie};
 mod bitwise;
 pub use bitwise::{Pair, Reduct, power_of_two};
 
-mod boolean;
-pub use boolean::{
-    Agreement, BooleanPair, Connected, Formula, Nested, Node, Valuation, same_leaves,
-};
-
 mod combination;
 pub use combination::{Cancelled, Coefficient, Combination, Progress, Summand};
 
@@ -31,7 +26,7 @@ mod euclid;
 pub use euclid::{Recombination, Wanted};
 
 mod lattice;
-pub use lattice::{Kept, Lattice};
+pub use lattice::{Kept, Lattice, same_leaves};
 
 mod law;
 pub use law::{Constant, Declared, Expr, Family, Law, Position, TABLE, declares};

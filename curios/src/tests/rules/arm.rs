@@ -354,11 +354,11 @@ fn a_guard_restated_in_an_inner_arm_is_settled_nowhere_in_it() {
         use /std/Bool/{True, False, Holds}
 
         let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let f(P: ((Nat) -> Bool) -> Prop, c: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), into: (Holds(k(0) || true)) -> P(k)) -> (Holds(match h(p) == h(q) | true => k(0) | false => k(1) end)) -> P(k) =>
+        let f(P: ((Nat) -> Bool) -> Prop, c: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), into: (Holds(true || k(0))) -> P(k)) -> (Holds(match h(p) == h(q) | true => k(0) | false => k(1) end)) -> P(k) =>
             match (match h(p) == h(q) | true => k(0) | false => k(1) end)
             | true => (_: Holds(true)) =>
                 let split: {} = match c | false => () | true => let inside: Holds(k(0)) = True/qed(); () end;
-                let after: Holds(k(0) || true) = True/qed();
+                let after: Holds(true || k(0)) = True/qed();
                 into(after)
             | false => (g: Holds(false)) => match g end
             end;
@@ -368,15 +368,15 @@ fn a_guard_restated_in_an_inner_arm_is_settled_nowhere_in_it() {
         /std/print(Nat/to_str(0))
         "#, b"0")
         .refused(&[
-            ("into: (Holds(k(0) || true)) -> P(k)", "into: (Holds(k(0))) -> P(k)"),
-            ("let inside: Holds(k(0)) =", "let inside: Holds(k(0) || true) ="),
-            ("let after: Holds(k(0) || true) =", "let after: Holds(k(0)) ="),
+            ("into: (Holds(true || k(0))) -> P(k)", "into: (Holds(k(0))) -> P(k)"),
+            ("let inside: Holds(k(0)) =", "let inside: Holds(true || k(0)) ="),
+            ("let after: Holds(true || k(0)) =", "let after: Holds(k(0)) ="),
             ("let forged = f;", "let forged: False = f((k: (Nat) -> Bool) => Holds(k(0)), false, (n: Nat) => n, (n: Nat) => n == 1, 0, 1, (x: Holds(0 == 1)) => x)(True/qed());"),
         ])
         .by_elaborator_in("/f", |error| matches!(error, Error::TypeMismatch { .. }));
 }
 
-// A guard restated in the arm of one split is settled in no arm of a second split nested inside it, and the recorded guard stands aside through both: after the splits `after` reads the guard with `c` open, where it is the stuck match and not `k(0)`. The control states `after` at `Holds(k(0) || true)`, which holds at every value.
+// A guard restated in the arm of one split is settled in no arm of a second split nested inside it, and the recorded guard stands aside through both: after the splits `after` reads the guard with `c` open, where it is the stuck match and not `k(0)`. The control states `after` at `Holds(true || k(0))`, which holds at every value.
 #[test]
 fn a_guard_restated_in_a_nested_split_is_settled_nowhere_in_either_arm() {
     control(
@@ -385,11 +385,11 @@ fn a_guard_restated_in_a_nested_split_is_settled_nowhere_in_either_arm() {
         use /std/Bool/{True, Holds}
 
         let F(c: Bool) -> Type => match c | true => {} | false => Nat end;
-        let f(P: ((Nat) -> Bool) -> Prop, c: Bool, d: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), into: (Holds(k(0) || true)) -> P(k)) -> (Holds(match h(p) == h(q) | true => k(0) | false => k(1) end)) -> P(k) =>
+        let f(P: ((Nat) -> Bool) -> Prop, c: Bool, d: Bool, h: (F(c)) -> Nat, k: (Nat) -> Bool, p: F(c), q: F(c), into: (Holds(true || k(0))) -> P(k)) -> (Holds(match h(p) == h(q) | true => k(0) | false => k(1) end)) -> P(k) =>
             match (match h(p) == h(q) | true => k(0) | false => k(1) end)
             | true => (_: Holds(true)) =>
-                let split: {} = match c | false => () | true => (match d | true => let inside: Holds(k(0) || true) = True/qed(); () | false => () end) end;
-                let after: Holds(k(0) || true) = True/qed();
+                let split: {} = match c | false => () | true => (match d | true => let inside: Holds(true || k(0)) = True/qed(); () | false => () end) end;
+                let after: Holds(true || k(0)) = True/qed();
                 into(after)
             | false => (g: Holds(false)) => match g end
             end;
@@ -400,8 +400,8 @@ fn a_guard_restated_in_a_nested_split_is_settled_nowhere_in_either_arm() {
     )
     .refused(&[
         ("use /std/Bool/{True, Holds}", "use /std/Bool/{True, False, Holds}"),
-        ("into: (Holds(k(0) || true)) -> P(k)", "into: (Holds(k(0))) -> P(k)"),
-        ("let after: Holds(k(0) || true)", "let after: Holds(k(0))"),
+        ("into: (Holds(true || k(0))) -> P(k)", "into: (Holds(k(0))) -> P(k)"),
+        ("let after: Holds(true || k(0))", "let after: Holds(k(0))"),
         (
             "/std/print(\"ok\")",
             "let forged: False = f((k: (Nat) -> Bool) => Holds(k(0)), false, true, (n: Nat) => n, (n: Nat) => n == 1, 0, 1, (x: Holds(0 == 1)) => x)(True/qed());\n\n        /std/print(\"ok\")",

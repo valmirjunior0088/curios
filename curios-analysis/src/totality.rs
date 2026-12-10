@@ -1525,7 +1525,7 @@ pub fn yields_a_sort_where<D: Driver>(
     }
 }
 
-/// What a weak-head normal form waits on: what it applies, eliminates or projects, followed down to a variable, a metavariable or an intrinsic operation, or nothing where it reaches a former, a value or anything else no solution or definition could move. A type stuck on a member not known to terminate waits on that member, which only the head and the scrutinee say: a name an argument or a spine holds is no reason it is stuck.
+/// What a weak-head normal form waits on: what it applies, eliminates or projects, followed down to a variable, a metavariable or an intrinsic operation, a `Bool` connective followed into its first operand as the match on it that it is, or nothing where it reaches a former, a value or anything else no solution or definition could move. A type stuck on a member not known to terminate waits on that member, which only the head and the scrutinee say: a name an argument, a spine or a connective's second operand holds is no reason it is stuck.
 pub fn blocker(reduced: &Term) -> Option<&Term> {
     let mut term = reduced;
     loop {
@@ -1533,7 +1533,11 @@ pub fn blocker(reduced: &Term) -> Option<&Term> {
             Subterm::Apply(apply) => &apply.head,
             Subterm::Match(matched) => &matched.head,
             Subterm::Proj(proj) => &proj.head,
-            Subterm::Var(_) | Subterm::Metavar(_) | Subterm::Intrinsic(_) => return Some(term),
+            Subterm::Intrinsic(intrinsic) => match intrinsic.connective_scrutinee() {
+                Some(scrutinee) => scrutinee,
+                None => return Some(term),
+            },
+            Subterm::Var(_) | Subterm::Metavar(_) => return Some(term),
             _ => return None,
         };
     }

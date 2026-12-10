@@ -41,9 +41,6 @@ const fn body(binders: &'static str, result: &'static str, body: &'static str) -
 }
 
 const ROWS: &[Row] = &[
-    // A tautology no fold decides: `Holds` of it is `True` all the same, an elimination reading its connective as conversion does.
-    claim("b: Bool", "Holds(b || Bool/not(b))"),
-    claim("b: Bool", "Holds(Bool/not(b && Bool/not(b)))"),
     // A decision a fact in scope states outright, which is the proof whatever the decision is: an opaque `Bool`, a call the view reads nothing in, and a proof field one level down.
     claim("b: Bool, p: Holds(b)", "Holds(b)"),
     claim("f: (Nat) -> Bool, n: Nat, p: Holds(f(n))", "Holds(f(n))"),
@@ -793,8 +790,10 @@ const ROWS: &[Row] = &[
 
 /// What the procedure must refuse.
 const CONTROLS: &[Row] = &[
-    // A decision no tautology settles, with nothing in scope that could.
+    // A decision no tautology settles, with nothing in scope that could; and a tautology of `Bool`'s, whose connective steps on its first operand alone, so no fold decides it and its law is `/std`'s to prove.
     claim("b: Bool", "Holds(b)"),
+    claim("b: Bool", "Holds(b || Bool/not(b))"),
+    claim("b: Bool", "Holds(Bool/not(b && Bool/not(b)))"),
     // A decision no fact states outright: one of another operand, a conjunct of a conjunction only a match arm's reduct holds, and one stated two levels down.
     claim(
         "f: (Nat) -> Bool, n: Nat, m: Nat, p: Holds(f(n))",

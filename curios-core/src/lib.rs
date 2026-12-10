@@ -117,9 +117,8 @@ pub use consumption::{BUDGET_CONSUMED, BUDGET_DEPTH, Consumption};
 mod reduce;
 use reduce::*;
 pub use reduce::{
-    Exhaustion, Probe, ReduceError, Reducer, align_comparisons, bool_value, decide_bool,
-    dual_comparison, eta_head, is_bool_connective, normalize_bool, project_literal,
-    reduce_intrinsic, switch_arm,
+    Exhaustion, Probe, ReduceError, Reducer, align_comparisons, dual_comparison, eta_head,
+    project_literal, reduce_intrinsic, switch_arm,
 };
 
 mod machine;

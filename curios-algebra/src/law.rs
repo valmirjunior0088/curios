@@ -1,6 +1,6 @@
 //! Law families: what a kind of operation satisfies, stated once over variables and the constants a carrier supplies, and the table of which operation at which carrier implements which family.
 //!
-//! A [`Family`] states its laws over abstract operands, as [`Law`]s between [`Expr`]s. [`TABLE`] names, for each operation at each carrier, exactly the families conversion decides for it — `And` at `Bool` has the unit `true` and the absorber `false`, `And` at ℕ the absorber `0` and no unit — so a family is stated wherever it holds and nowhere it does not. A caller instantiates the laws, spells them at its own syntax, and holds each against the procedure that decides it and against the carrier's semantics at closed values.
+//! A [`Family`] states its laws over abstract operands, as [`Law`]s between [`Expr`]s. [`TABLE`] names, for each operation at each carrier, exactly the families conversion decides for it — `And` at `Bool` has the unit `true` and the absorber `false` on the left alone, its definition matching on its first operand, and `And` at ℕ the absorber `0` and no unit — so a family is stated wherever it holds and nowhere it does not. A caller instantiates the laws, spells them at its own syntax, and holds each against the procedure that decides it and against the carrier's semantics at closed values.
 //!
 //! **The table is a claim about the implementation, not about mathematics.** A law true of a carrier and not decided — the associativity of `and` at ℕ, a floating-point `min`'s associativity — has no row here: declaring it would state a law conversion refuses. The families a checker decides by rules reading `Intrinsic::algebra`'s declarations and those it decides by rules of its own sit in one table, since what the table records is what holds, whichever rule makes it hold.
 
@@ -45,10 +45,6 @@ pub enum Family {
     Commutativity,
     /// `(x ⋆ y) ⋆ z = x ⋆ (y ⋆ z)`.
     Associativity,
-    /// `x ⋆ ¬x = c` and `¬x ⋆ x = c`, over the Boolean negation.
-    Complement(Constant),
-    /// `(x ⋆ y) ⋆ y = x`.
-    NestedCancellation,
     /// `x ⋆ (y ⊕ z) = (x ⋆ y) ⊕ (x ⋆ z)` and its mirror, over the operation named.
     Distribution(Operation),
     /// `¬(x ⋈ y)` is the comparison named, over the same operands or swapped: `¬(x < y) = y <= x`.
@@ -235,7 +231,6 @@ pub const TABLE: &[Declared] = &[
         families: &[
             Family::SelfCancellation(Constant::False),
             Family::Commutativity,
-            Family::Dual(Operation::Equal, false),
         ],
     },
     Declared {
@@ -374,7 +369,6 @@ pub const TABLE: &[Declared] = &[
         families: &[
             Family::SelfCancellation(Constant::False),
             Family::Commutativity,
-            Family::Dual(Operation::Equal, false),
         ],
     },
     Declared {
@@ -405,55 +399,27 @@ pub const TABLE: &[Declared] = &[
         carrier: Carrier::Boolean,
         operation: Operation::And,
         families: &[
-            Family::Unit(Position::Both, Constant::True),
-            Family::Absorber(Position::Both, Constant::False),
-            Family::Idempotence,
-            Family::Commutativity,
-            Family::Associativity,
-            Family::Complement(Constant::False),
-            Family::Distribution(Operation::Or),
-            Family::Distribution(Operation::Xor),
+            Family::Unit(Position::Left, Constant::True),
+            Family::Absorber(Position::Left, Constant::False),
         ],
     },
     Declared {
         carrier: Carrier::Boolean,
         operation: Operation::Or,
         families: &[
-            Family::Unit(Position::Both, Constant::False),
-            Family::Absorber(Position::Both, Constant::True),
-            Family::Idempotence,
-            Family::Commutativity,
-            Family::Associativity,
-            Family::Complement(Constant::True),
-            Family::Distribution(Operation::And),
-            Family::Distribution(Operation::Equal),
+            Family::Unit(Position::Left, Constant::False),
+            Family::Absorber(Position::Left, Constant::True),
         ],
     },
     Declared {
         carrier: Carrier::Boolean,
         operation: Operation::Xor,
-        families: &[
-            Family::Unit(Position::Both, Constant::False),
-            Family::SelfCancellation(Constant::False),
-            Family::Commutativity,
-            Family::Associativity,
-            Family::Complement(Constant::True),
-            Family::NestedCancellation,
-            Family::Dual(Operation::Equal, false),
-        ],
+        families: &[Family::Unit(Position::Left, Constant::False)],
     },
     Declared {
         carrier: Carrier::Boolean,
         operation: Operation::Equal,
-        families: &[
-            Family::Unit(Position::Both, Constant::True),
-            Family::SelfCancellation(Constant::True),
-            Family::Commutativity,
-            Family::Associativity,
-            Family::Complement(Constant::False),
-            Family::NestedCancellation,
-            Family::Dual(Operation::Xor, false),
-        ],
+        families: &[Family::Unit(Position::Left, Constant::True)],
     },
     Declared {
         carrier: Carrier::Byte,
@@ -645,23 +611,6 @@ impl Family {
                     vec![apply(operation, vec![x.clone(), y.clone()]), z.clone()],
                 ),
                 apply(operation, vec![x, apply(operation, vec![y, z])]),
-            )],
-            Family::Complement(value) => vec![
-                law(
-                    apply(operation, vec![x.clone(), negated(x.clone())]),
-                    constant(value, result),
-                ),
-                law(
-                    apply(operation, vec![negated(x.clone()), x]),
-                    constant(value, result),
-                ),
-            ],
-            Family::NestedCancellation => vec![law(
-                apply(
-                    operation,
-                    vec![apply(operation, vec![x.clone(), y.clone()]), y],
-                ),
-                x,
             )],
             Family::Distribution(over) => vec![
                 law(

@@ -646,22 +646,6 @@ fn an_operation_is_read_only_against_operations_over_its_atoms() {
     assert!(buckets.iter().all(|(_, nodes)| nodes.len() == 1));
 }
 
-/// The decision diagram holds two formulas one over two sets of atoms, so an operation over truth values is read against every earlier one of its operation: `p && (p || q)` is `p && (p || r)`, and an equality of the two is `true` once its fold is taken again.
-///
-/// Mutation-checked: with a formula kept by its atoms, as every other operation is, the two are never read against each other and the equality stays stuck.
-#[test]
-fn a_formula_is_read_against_every_formula_of_its_operation() {
-    let (p, q, r) = (sym(1, "p"), sym(2, "q"), sym(3, "r"));
-    let absorbing = |other: &Term| {
-        Term::intrinsic(Intrinsic::BoolAnd(
-            p.clone(),
-            Term::intrinsic(Intrinsic::BoolOr(p.clone(), other.clone())),
-        ))
-    };
-    let equal = taken_again(Intrinsic::BoolEql(absorbing(&q), absorbing(&r)));
-    assert_eq!(equal.and_then(|term| term.as_bool()), Some(true));
-}
-
 /// A node under a node of its own operation is held where the law table does not declare that operation associative, and not where it does: the inner sum of `(a + b) + c` is no atom of the outer sum's reader, which flattens it, where the inner `Nat/and` of `Nat/and(Nat/and(a, b), c)` is one of the outer's.
 ///
 /// Mutation-checked: with every node held the inner sum is held too, and with no node held under its own operation the inner `Nat/and` is not.

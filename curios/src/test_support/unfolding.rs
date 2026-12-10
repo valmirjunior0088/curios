@@ -131,7 +131,7 @@ pub enum Consumed {
     ScrutinizedClosed,
     /// Named in the index of an `Eq` the declaration takes a proof of, and eliminated. No case equation is registered for the web at all — the scrutinee is the proof, a bare variable — and the web is reduced anyway, by `solve_indices` unifying `(top(n), true)` against `refl`'s `(z, z)`: the second position, read through the first, puts `top(n)` against `true`, and the walk forces it.
     ///
-    /// The second door onto the same reduction, and the one no refinement key reaches, in both checkers; what keeps it flat is weak-head reduction's, the closed machine's and the decision diagram's, not the inverter's, as the scrutinee-refinement measurement states. [`numerics`] is the same door over `Nat`, whose fold laws read both operands.
+    /// The second door onto the same reduction, and the one no refinement key reaches, in both checkers; what keeps it flat is weak-head reduction's and the closed machine's, not the inverter's, as the scrutinee-refinement measurement states. [`numerics`] is the same door over `Nat`, whose fold laws read both operands.
     Proved,
     /// Scrutinized by a `match` at that binder whose arm compares forms of the web at two other binders: stuck forms naming binders the case equation's subject does not, which the filter in front of the equation puts to none (`curios_analysis::could_answer`).
     Compared,

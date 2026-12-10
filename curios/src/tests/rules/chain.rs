@@ -25,21 +25,43 @@ fn a_difference_does_not_convert_with_its_operands_swapped() {
     );
 }
 
-// The decision diagram holds two connectives one only where they agree at every assignment of their atoms: `a && b` and `a || b` part at `a := true`, `b := false`, so a diagram that answered for one assignment, or read the two operations as one, would hold a false equation of `Bool`s. The control is a conjunction against its own operands swapped, which agree everywhere.
+// A proposition apart by a law of `Bool`'s alone is refused as its author wrote it: a conjunction against its operands swapped agrees at every assignment, but a connective steps as its definition does and no further, the law is `/std`'s to prove, and the refusal states the two sides untouched. The control is a conjunction whose first operand is `false`, which is `false`.
+#[test]
+fn a_proposition_apart_by_a_law_of_bools_is_refused_as_its_author_wrote_it() {
+    control(
+        r#"
+        use /std/{Bool, Eq}
+
+        let stepped(a: Bool, b: Bool) -> Eq()(false && (a || b), false) => Eq/refl();
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[
+        ("let stepped(", "let commuted("),
+        ("Eq()(false && (a || b), false)", "Eq()(a && b, b && a)"),
+    ])
+    .by_elaborator_in(
+        "/commuted",
+        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Bool)(a && b, b && a)"),
+    );
+}
+
+// A connective is one with another term only where its definition, a match on its first operand, steps it to that term: `a && b` and `a || b` part at `a := true`, `b := false`, and their agreeing elsewhere is no step. The control is a conjunction whose first operand is `true`, which is its second.
 #[test]
 fn a_conjunction_does_not_convert_with_the_disjunction_of_its_operands() {
     control(
         r#"
         use /std/{Bool, Eq}
 
-        let swapped(a: Bool, b: Bool) -> Eq()(a && b, b && a) => Eq/refl();
+        let stepped(a: Bool, b: Bool) -> Eq()(true && (a || b), a || b) => Eq/refl();
         /std/print("ok")
         "#,
         b"ok",
     )
     .refused(&[
-        ("let swapped(", "let confused("),
-        ("Eq()(a && b, b && a)", "Eq()(a && b, a || b)"),
+        ("let stepped(", "let confused("),
+        ("Eq()(true && (a || b), a || b)", "Eq()(a && b, a || b)"),
     ])
     .by_elaborator_in(
         "/confused",

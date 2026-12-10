@@ -194,20 +194,21 @@ impl Operation {
         }
     }
 
-    /// Whether this operation denotes one value with its operands in either order, as far as the reasoning that reads it goes: the equalities and inequalities, `and`, `or` and `xor`, `min` and `max`, and a binary64 sum or product in one rounding direction. The exact sum and product commute too, and their cancellation already reads them as combinations, so they are not listed here.
-    pub fn commutes(self) -> bool {
-        matches!(
-            self,
-            Operation::Equal
-                | Operation::Unequal
-                | Operation::And
-                | Operation::Or
-                | Operation::Xor
-                | Operation::Min
-                | Operation::Max
-                | Operation::RoundedSum(_)
-                | Operation::RoundedProduct(_)
-        )
+    /// Whether this operation, declared at `carrier`, denotes one value with its operands in either order, as far as the reasoning that reads it goes: the equalities and inequalities, the bitwise `and`, `or` and `xor`, `min` and `max`, and a binary64 sum or product in one rounding direction. The exact sum and product commute too, and their cancellation already reads them as combinations, so they are not listed here. Nothing at `Bool` does: its connectives match on their first operand, so that they commute is no step of either checker's.
+    pub fn commutes(self, carrier: Carrier) -> bool {
+        carrier != Carrier::Boolean
+            && matches!(
+                self,
+                Operation::Equal
+                    | Operation::Unequal
+                    | Operation::And
+                    | Operation::Or
+                    | Operation::Xor
+                    | Operation::Min
+                    | Operation::Max
+                    | Operation::RoundedSum(_)
+                    | Operation::RoundedProduct(_)
+            )
     }
 
     /// Whether this operation's fold reads its operand from one end, the order of its atoms deciding which end leads: an absolute value holds an operand and its negation one by orienting it, a choice no reader makes again, so a reading over atoms spelled anew takes the fold again.
@@ -215,7 +216,7 @@ impl Operation {
         matches!(self, Operation::Absolute)
     }
 
-    /// The comparison true exactly when this one is false, and whether its operands are swapped — on a total order `a < b` is false exactly when `b <= a`, and `==` and `!=` negate each other in place; on `Bool`, where `!=` is `xor`, an equality's negation is that `xor` and a `xor`'s is the equality, operands in place. `None` for anything that is no comparison of these carriers: a floating-point comparison is none, since against a NaN both directions of an ordered comparison are false and its negation is not the mirror.
+    /// The comparison true exactly when this one is false, and whether its operands are swapped — on a total order `a < b` is false exactly when `b <= a`, and `==` and `!=` negate each other in place. `None` for anything that is no comparison of these carriers, `Bool`'s among them, whose negation is a law it leaves to `/std`: a floating-point comparison is none, since against a NaN both directions of an ordered comparison are false and its negation is not the mirror.
     pub fn negation(self, carrier: Carrier) -> Option<(Operation, bool)> {
         match (carrier, self) {
             (Carrier::Natural | Carrier::Integer, Operation::Less) => {
@@ -230,8 +231,6 @@ impl Operation {
             (Carrier::Natural | Carrier::Integer, Operation::Unequal) => {
                 Some((Operation::Equal, false))
             }
-            (Carrier::Boolean, Operation::Equal) => Some((Operation::Xor, false)),
-            (Carrier::Boolean, Operation::Xor) => Some((Operation::Equal, false)),
             _ => None,
         }
     }

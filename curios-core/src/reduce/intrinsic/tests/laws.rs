@@ -807,104 +807,6 @@ fn every_position_verdict_holds_at_every_closed_instantiation() {
     );
 }
 
-// The decision diagram's one verdict, held over values: a pair it decides equal must be one `Bool` at every closed instantiation of its symbols — naturals as well as booleans, because the comparison atoms are *not* independent of one another and the table treats them as if they were, which is sound only in the direction it answers. The undecided pairs are tallied and promise nothing; among them is a law that is true of the values and invisible to the table, `x < y || x < y + 1` against `x < y + 1`, which is what declining costs.
-#[test]
-fn every_truth_table_decision_holds_at_every_closed_instantiation() {
-    let bool_b = Free::local(0, Some("b"));
-    let bool_c = Free::local(1, Some("c"));
-    let nat_x = Free::local(2, Some("x"));
-    let nat_y = Free::local(3, Some("y"));
-    let (b, c) = (Term::free_var(&bool_b), Term::free_var(&bool_c));
-    let (x, y) = (Term::free_var(&nat_x), Term::free_var(&nat_y));
-
-    let boolean = |value: bool| Term::intrinsic(Intrinsic::Bool(value));
-    let and = |left: Term, right: Term| Term::intrinsic(Intrinsic::BoolAnd(left, right));
-    let or = |left: Term, right: Term| Term::intrinsic(Intrinsic::BoolOr(left, right));
-    let xor = |left: Term, right: Term| Term::intrinsic(Intrinsic::BoolXor(left, right));
-    let not = |term: Term| xor(term, boolean(true));
-    let less = Term::intrinsic(Intrinsic::nat_lt(x.clone(), y.clone()));
-    let at_most = Term::intrinsic(Intrinsic::NatLe(y.clone(), x.clone()));
-    let below_next = Term::intrinsic(Intrinsic::nat_lt(x.clone(), plus(y.clone(), lit(1))));
-
-    let cases = [
-        (
-            "not(b && c) ~ not(b) || not(c)",
-            not(and(b.clone(), c.clone())),
-            or(not(b.clone()), not(c.clone())),
-        ),
-        (
-            "b || (b && c) ~ b",
-            or(b.clone(), and(b.clone(), c.clone())),
-            b.clone(),
-        ),
-        (
-            "xor(b, c) ~ (b || c) && not(b && c)",
-            xor(b.clone(), c.clone()),
-            and(or(b.clone(), c.clone()), not(and(b.clone(), c.clone()))),
-        ),
-        (
-            "not(x < y && c) ~ y <= x || not(c)",
-            not(and(less.clone(), c.clone())),
-            or(at_most.clone(), not(c.clone())),
-        ),
-        // Absorption over two atoms that are correlated: decided, and true of the values.
-        (
-            "(x < y && x < y + 1) || x < y + 1 ~ x < y + 1",
-            or(and(less.clone(), below_next.clone()), below_next.clone()),
-            below_next.clone(),
-        ),
-        // True of the values and invisible to the table, which sees two atoms where there is an implication.
-        (
-            "x < y || x < y + 1 ~ x < y + 1",
-            or(less.clone(), below_next.clone()),
-            below_next,
-        ),
-        ("b || c ~ b", or(b.clone(), c.clone()), b.clone()),
-        (
-            "x < y && c ~ y <= x && c",
-            and(less, c.clone()),
-            and(at_most, c.clone()),
-        ),
-    ];
-
-    let (mut equal, mut undecided) = (0, 0);
-
-    for (label, left, right) in cases {
-        let decided = decide_bool(&mut Folding, &left, &right).expect("reduces");
-        match decided {
-            true => equal += 1,
-            false => undecided += 1,
-        }
-
-        for (first, second) in [(false, false), (false, true), (true, false), (true, true)] {
-            for left_nat in [0u32, 1, 2] {
-                for right_nat in [0u32, 1, 2] {
-                    let close = |term: &Term| {
-                        let term = at(term.clone(), &bool_b, boolean(first));
-                        let term = at(term, &bool_c, boolean(second));
-                        let term = at(term, &nat_x, lit(left_nat));
-                        fold(at(term, &nat_y, lit(right_nat)))
-                    };
-
-                    if decided {
-                        assert_eq!(
-                            close(&left),
-                            close(&right),
-                            "`{label}` was decided equal but differs at b = {first}, c = {second}, x = {left_nat}, y = {right_nat}",
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    assert_eq!(
-        (equal, undecided),
-        (5, 3),
-        "the grid stopped reaching both answers",
-    );
-}
-
 // Soundness gate for the open-term reduction laws the code comments beside the folds assert and nothing else stated: the subtraction borrow within the floor, the literal-factor distribution of `·` on either side, the full-window collapse `slice(b, 0, len(b)) = b`, the empty window `slice(b, i, 0) = 0x[]` over a symbolic base and start, the cons peels of `get` and `slice` over a symbolic tail and symbolic bounds, and the `len`/`map` homomorphisms over an append and a concatenation. Each case states the law's own reduct and holds the pair to two obligations. The open fold must land on exactly that reduct — so the law demonstrably fired, and where its comment claims, which is what keeps a case from passing vacuously when a rule stops firing. And the original and the reduct must agree as values at every closed instantiation, which is what a definitional equation promises and the only thing a false one fails. Instantiations respect the operations' `/sys` preconditions (`i < len` for `get`, `s + l <= len` for `slice`), since a program outside them cannot be written.
 //
 // `map`'s ground truth is structural rather than numeric: the mapped function stays a free symbol, so both sides fold to element runs of identical stuck applications, and their agreement says no element was dropped, duplicated or reordered — which is the whole of what the distribution law claims. Mutation-checked: misstating the append measure (`nat_add(2, base)` for `nat_add(1, base)` in the `BytesLen` slot) fails the length case on both obligations at once.
@@ -1330,10 +1232,10 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                 vec![(&list_base, nat_list(&[1, 2])), (&nat_elem, lit(5))],
             ],
         ),
-        // The one-literal and identical-operand laws of `Bool`, the bitwise lattice on ℕ, and the ring `Int` — each the unit, absorber, idempotence or self-cancellation its operation has, taken after the two-literal fold declines.
+        // The steps of `Bool`'s connectives, each a match on its first operand: at a literal, the connective is its definition's arm, the second operand as written or negated.
         (
-            "p && true = p",
-            Term::intrinsic(Intrinsic::BoolAnd(p.clone(), boolean(true))),
+            "true && p = p",
+            Term::intrinsic(Intrinsic::BoolAnd(boolean(true), p.clone())),
             p.clone(),
             bools(),
         ),
@@ -1344,91 +1246,42 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             bools(),
         ),
         (
-            "p || p = p",
-            Term::intrinsic(Intrinsic::BoolOr(p.clone(), p.clone())),
-            p.clone(),
-            bools(),
-        ),
-        (
-            "p == p = true",
-            Term::intrinsic(Intrinsic::BoolEql(p.clone(), p.clone())),
+            "true || p = true",
+            Term::intrinsic(Intrinsic::BoolOr(boolean(true), p.clone())),
             boolean(true),
             bools(),
         ),
         (
-            "p == false = xor(p, true)",
-            Term::intrinsic(Intrinsic::BoolEql(p.clone(), boolean(false))),
+            "false || p = p",
+            Term::intrinsic(Intrinsic::BoolOr(boolean(false), p.clone())),
+            p.clone(),
+            bools(),
+        ),
+        (
+            "xor(true, p) = xor(p, true)",
+            Term::intrinsic(Intrinsic::BoolXor(boolean(true), p.clone())),
             Term::intrinsic(Intrinsic::BoolXor(p.clone(), boolean(true))),
             bools(),
         ),
         (
-            "xor(xor(p, true), true) = p",
-            Term::intrinsic(Intrinsic::BoolXor(
-                Term::intrinsic(Intrinsic::BoolXor(p.clone(), boolean(true))),
-                boolean(true),
-            )),
+            "xor(false, p) = p",
+            Term::intrinsic(Intrinsic::BoolXor(boolean(false), p.clone())),
             p.clone(),
             bools(),
         ),
         (
-            "xor(p, p) = false",
-            Term::intrinsic(Intrinsic::BoolXor(p.clone(), p.clone())),
-            boolean(false),
-            bools(),
-        ),
-        // The complement law on values: an operand beside its negation, spelled as `xor(_, true)` or as a comparison beside its dual, decided by cases on the `Bool` each side computes to.
-        (
-            "p && xor(p, true) = false",
-            Term::intrinsic(Intrinsic::BoolAnd(
-                p.clone(),
-                Term::intrinsic(Intrinsic::BoolXor(p.clone(), boolean(true))),
-            )),
-            boolean(false),
+            "true == p = p",
+            Term::intrinsic(Intrinsic::BoolEql(boolean(true), p.clone())),
+            p.clone(),
             bools(),
         ),
         (
-            "xor(p, true) || p = true",
-            Term::intrinsic(Intrinsic::BoolOr(
-                Term::intrinsic(Intrinsic::BoolXor(p.clone(), boolean(true))),
-                p.clone(),
-            )),
-            boolean(true),
+            "false == p = xor(p, true)",
+            Term::intrinsic(Intrinsic::BoolEql(boolean(false), p.clone())),
+            Term::intrinsic(Intrinsic::BoolXor(p.clone(), boolean(true))),
             bools(),
         ),
-        (
-            "p == xor(p, true) = false",
-            Term::intrinsic(Intrinsic::BoolEql(
-                p.clone(),
-                Term::intrinsic(Intrinsic::BoolXor(p.clone(), boolean(true))),
-            )),
-            boolean(false),
-            bools(),
-        ),
-        (
-            "x < y && y <= x = false",
-            Term::intrinsic(Intrinsic::BoolAnd(
-                Term::intrinsic(Intrinsic::nat_lt(x.clone(), y.clone())),
-                Term::intrinsic(Intrinsic::NatLe(y.clone(), x.clone())),
-            )),
-            boolean(false),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(2)), (&nat_y, lit(5))],
-                vec![(&nat_x, lit(5)), (&nat_y, lit(2))],
-            ],
-        ),
-        (
-            "x == y || x != y = true",
-            Term::intrinsic(Intrinsic::BoolOr(
-                Term::intrinsic(Intrinsic::nat_eql(x.clone(), y.clone())),
-                Term::intrinsic(Intrinsic::NatEql(x.clone(), y.clone()).negated()),
-            )),
-            boolean(true),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(2)), (&nat_y, lit(5))],
-            ],
-        ),
+        // The one-literal and identical-operand laws of the bitwise lattice on ℕ and of the ring `Int`, each the unit, absorber, idempotence or self-cancellation its operation has, taken after the two-literal fold declines.
         (
             "and(x, 0) = 0",
             Term::intrinsic(Intrinsic::NatAnd(x.clone(), lit(0))),

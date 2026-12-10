@@ -127,7 +127,7 @@ fn an_arms_goal_is_typed_wherever_it_is_written() {
     assert_eq!(run(&again), b"held");
 }
 
-// An arm is typed under the equations around it, and an instance may leave one of those computing to another case. In `h2` the inner arm solves `d`, and the outer equation it restates names no local at `c := true`. In `h3` the scrutinee still names `d` at the instance and computes to `false` all the same, where the proof spells it with its operands the other way round.
+// An arm is typed under the equations around it, and an instance may leave one of those computing to another case. In `h2` the inner arm solves `d`, and the outer equation it restates names no local at `c := true`. In `h3` the scrutinee still names `d` at the instance and computes to `false` all the same.
 #[test]
 fn a_result_is_typed_where_an_equation_around_an_arm_computes_to_another_case() {
     let restated = format!(
@@ -145,7 +145,7 @@ fn a_result_is_typed_where_an_equation_around_an_arm_computes_to_another_case() 
     );
     let respelled = format!(
         r#"{BOUNDED}
-        let h3(c: Bool, d: Bool) -> Holds((match Bool/not(c) && d | true => g(d && Bool/not(c), @True/qed()) | false => 0 end) <= 1) =>
+        let h3(c: Bool, d: Bool) -> Holds((match Bool/not(c) && d | true => g(Bool/not(c) && d, @True/qed()) | false => 0 end) <= 1) =>
             match c
             | true => True/qed()
             | false => match d | true => True/qed() | false => True/qed() end

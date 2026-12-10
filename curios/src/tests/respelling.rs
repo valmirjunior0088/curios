@@ -294,13 +294,6 @@ const GUARDS: &[Guard] = &[
         dual: None,
         refused: &[],
     },
-    // One call written on each side, apart in a universe instance: a `Bool`'s readers hold the two one atom, as a number's do.
-    Guard {
-        guard: "whole(xs) == flag",
-        respelled: "flag == whole(xs)",
-        dual: None,
-        refused: &[],
-    },
     // An operation one reader reads, respelled under the comparison another reads: the guard's atom is the bitwise operation, which its own reader holds one with its operands swapped.
     Guard {
         guard: "Nat/and(a, b) < 10",

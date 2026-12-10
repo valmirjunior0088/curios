@@ -29,9 +29,6 @@ use scalar::*;
 mod sign;
 use sign::*;
 
-mod truth;
-pub use truth::*;
-
 use {
     super::{ReduceError, Reducer},
     crate::{
@@ -43,70 +40,7 @@ use {
     },
     curios_algebra::{Carrier, Comparison, Deduction, Half},
     curios_num::{Binary, Floating, Integer, Natural},
-    std::collections::HashSet,
 };
-
-/// A `&&` or `||` tree with every leaf forced and the tree re-nested to the left, asked for by name where a comparison needs one set of leaves against another — the converters' rule for two conjunctions or two disjunctions, the twin of `Nat::normalize` for a stuck product. `None` for any other intrinsic.
-///
-/// The fold leaves a stuck connective's right operand as written, on the record `reduce_bool_binary` keeps of the `&&`/`||` cliff, so a leaf as the fold left it may be a spelling that reduces to a subtree — a witness projection standing for `c && d`. Forcing each leaf and descending is what makes the leaf set the value's rather than the spelling's, and it is paid once per comparison of two trees rather than at every reduction of one, which is the whole of the difference from the cliff. The rebuilt tree is reduced again, so a leaf that forced to a literal meets the lattice laws where it stands. Every forcing is a [`Probe`]: a leaf with no value at the type level stays the leaf it was written as.
-///
-/// **A term met again is passed over**, as written and as forced. `&&` and `||` are idempotent, so a subterm a second path reaches adds no leaf, and what is forced, kept and charged is the tree's graph: a web of definitions each naming the one before it twice is a graph of a few nodes a level and a tree of a path for every way down (`documentation/design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md`).
-pub fn normalize_bool(
-    reducer: &mut impl Reducer,
-    intrinsic: &Intrinsic,
-) -> Result<Option<Term>, ReduceError> {
-    let (conjunction, left, right) = match intrinsic {
-        Intrinsic::BoolAnd(left, right) => (true, left, right),
-        Intrinsic::BoolOr(left, right) => (false, left, right),
-        _ => return Ok(None),
-    };
-    let rebuild = |left: Term, right: Term| match conjunction {
-        true => Intrinsic::BoolAnd(left, right),
-        false => Intrinsic::BoolOr(left, right),
-    };
-
-    let mut written = HashSet::new();
-    let mut met = HashSet::new();
-    let mut leaves = Vec::new();
-    let mut pending = vec![right.clone(), left.clone()];
-    while let Some(term) = pending.pop() {
-        if !written.insert(term.clone()) {
-            continue;
-        }
-        let forced = reducer
-            .reduce_forced(term.clone())
-            .probed()?
-            .unwrap_or(term);
-        // A call the strategy keeps as its weak-head form is a spelling of the `match` it unfolds to, so the leaf is read at that `match`.
-        let forced = reducer
-            .unfold_kept(forced.clone())
-            .probed()?
-            .unwrap_or(forced);
-        if !met.insert(forced.clone()) {
-            continue;
-        }
-        match (&*forced, conjunction) {
-            (Subterm::Intrinsic(Intrinsic::BoolAnd(left, right)), true)
-            | (Subterm::Intrinsic(Intrinsic::BoolOr(left, right)), false) => {
-                pending.push(right.clone());
-                pending.push(left.clone());
-            }
-            _ => leaves.push(forced),
-        }
-    }
-    reducer.spend(Cost::collection(leaves.len() as u64))?;
-
-    let tree = leaves
-        .into_iter()
-        .reduce(|acc, leaf| Term::intrinsic(rebuild(acc, leaf)))
-        .expect("a connective has an operand, so at least one leaf");
-    Ok(Some(
-        reducer
-            .reduce_forced(tree.clone())
-            .probed()?
-            .unwrap_or(tree),
-    ))
-}
 
 /// The power atom over one monomial of a shift's count: `pow(2, m)` on `Nat`, which `Int` widens.
 fn nat_power(monomial: Term) -> Term {
@@ -204,11 +138,11 @@ fn dual_of_negated(
     Ok(Some(dual))
 }
 
-/// The comparison that is true exactly when `comparison` is false, on a total order: `a <= b` against `b < a`, spelled `b + 1 <= a` ([`Intrinsic::nat_lt`]), and on `Bool` an equality against the `xor` its inequality lowers to. `None` for anything else — an equality of `Nat` or `Int`, whose negation is the `xor` with `true` that `a != b` is spelled as and no other comparison, a `Flt` comparison, whose negation against a NaN is not the mirror, or a `xor` with a literal operand, which is a negation and not a comparison.
+/// The comparison that is true exactly when `comparison` is false, on a total order: `a <= b` against `b < a`, spelled `b + 1 <= a` ([`Intrinsic::nat_lt`]). `None` for anything else — an equality of `Nat` or `Int`, whose negation is the `xor` with `true` that `a != b` is spelled as and no other comparison, a `Flt` comparison, whose negation against a NaN is not the mirror, and a comparison of `Bool`'s, whose negation is a law `/std` states.
 ///
-/// Its readers: [`align_comparisons`], which spells a negated probe as its dual; the Boolean laws, which read a comparison beside its dual, up to what `Bool`'s atoms are known by ([`same_atom`]), as one value and its negation; and both reducers' refinement probes, which ask a case equation recorded on a guard's written spelling under the guard's dual as well — the false arm of `n <= m` is the fact `m < n`, read the other way.
+/// Its readers: [`align_comparisons`], which spells a negated probe as its dual, and both reducers' refinement probes, which ask a case equation recorded on a guard's written spelling under the guard's dual as well — the false arm of `n <= m` is the fact `m < n`, read the other way.
 ///
-/// Read through `curios-algebra`'s `Operation::negation`, the operands swapped where it says so. A `Bool` comparison with a literal operand is left out: a `xor` with a literal is a negation itself and not a comparison, and an equality against a literal the fold has already answered.
+/// Read through `curios-algebra`'s `Operation::negation`, the operands swapped where it says so.
 pub fn dual_comparison(comparison: &Intrinsic) -> Option<Intrinsic> {
     let Declaration::Operation {
         carrier,
@@ -218,9 +152,6 @@ pub fn dual_comparison(comparison: &Intrinsic) -> Option<Intrinsic> {
     else {
         return None;
     };
-    if carrier == Carrier::Boolean && (left.as_bool().is_some() || right.as_bool().is_some()) {
-        return None;
-    }
     let (negation, swapped) = operation.negation(carrier)?;
     let (left, right) = match swapped {
         true => (right, left),
@@ -311,50 +242,46 @@ pub fn reduce_intrinsic(
     match intrinsic {
         Intrinsic::BoolType => Ok(Subterm::Intrinsic(Intrinsic::BoolType)),
         Intrinsic::Bool(value) => Ok(Subterm::Intrinsic(Intrinsic::Bool(*value))),
-        Intrinsic::BoolAnd(left, right) => Ok(then_laws(
-            reduce_bool_binary(
-                reducer,
-                left,
-                right,
-                Right::AsWritten,
-                |l, r| l && r,
-                Intrinsic::BoolAnd,
-            )?,
-            |l, r| bool_laws(l, r, intrinsic),
-        )),
-        Intrinsic::BoolOr(left, right) => Ok(then_laws(
-            reduce_bool_binary(
-                reducer,
-                left,
-                right,
-                Right::AsWritten,
-                |l, r| l || r,
-                Intrinsic::BoolOr,
-            )?,
-            |l, r| bool_laws(l, r, intrinsic),
-        )),
-        Intrinsic::BoolXor(left, right) => Ok(then_laws(
-            reduce_bool_binary(
-                reducer,
-                left,
-                right,
-                Right::Reduced,
-                |l, r| l != r,
-                Intrinsic::BoolXor,
-            )?,
-            |l, r| bool_laws(l, r, intrinsic),
-        )),
-        Intrinsic::BoolEql(left, right) => Ok(then_laws(
-            reduce_bool_binary(
-                reducer,
-                left,
-                right,
-                Right::Reduced,
-                |l, r| l == r,
-                Intrinsic::BoolEql,
-            )?,
-            |l, r| bool_laws(l, r, intrinsic),
-        )),
+        Intrinsic::BoolAnd(left, right) => reduce_bool_binary(
+            reducer,
+            left,
+            right,
+            |first| match first {
+                true => Branch::Second,
+                false => Branch::Literal(false),
+            },
+            Intrinsic::BoolAnd,
+        ),
+        Intrinsic::BoolOr(left, right) => reduce_bool_binary(
+            reducer,
+            left,
+            right,
+            |first| match first {
+                true => Branch::Literal(true),
+                false => Branch::Second,
+            },
+            Intrinsic::BoolOr,
+        ),
+        Intrinsic::BoolXor(left, right) => reduce_bool_binary(
+            reducer,
+            left,
+            right,
+            |first| match first {
+                true => Branch::NegatedSecond,
+                false => Branch::Second,
+            },
+            Intrinsic::BoolXor,
+        ),
+        Intrinsic::BoolEql(left, right) => reduce_bool_binary(
+            reducer,
+            left,
+            right,
+            |first| match first {
+                true => Branch::Second,
+                false => Branch::NegatedSecond,
+            },
+            Intrinsic::BoolEql,
+        ),
         Intrinsic::NatType => Ok(Subterm::Intrinsic(Intrinsic::NatType)),
         Intrinsic::Nat(Nat::Zero) => Ok(Subterm::Intrinsic(Intrinsic::Nat(Nat::Zero))),
         Intrinsic::Nat(Nat::Succ(spine, inner)) => {

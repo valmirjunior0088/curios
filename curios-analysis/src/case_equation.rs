@@ -6,14 +6,14 @@ mod tests;
 use {
     crate::{
         Classes, Driver, IntrinsicDriver, Invert, Judge, atoms_in, atoms_of, classable, classed,
-        classed_in, intrinsics_agree, invert_indices,
+        intrinsics_agree, invert_indices,
     },
     curios_algebra::{Carrier, Operation},
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
         Apply, Atom, Bound, Build, Cases, Cost, Declaration, Free, Func, Global, Hearing, Instance,
         Intrinsic, Keys, LinearViews, Mention, Nat, ReduceError, Reducer, Subterm, Telescope, Term,
-        Variant, bool_value, int_has_stuck_product, is_bool_connective, value_former,
+        Variant, int_has_stuck_product, value_former,
     },
     curios_num::Integer,
     curios_tracing::profile,
@@ -152,70 +152,26 @@ fn called_constructor<D: Driver>(driver: &D, term: &Term) -> Option<(Global, Ato
     }
 }
 
-/// What [`read_scrutinee`] came to.
-pub enum ScrutineeRead {
-    /// The value the elimination takes apart: a literal, or a successor.
-    Value(Term),
-    /// Nothing decided, which leaves the elimination where it stood.
-    Silent,
-    /// Nothing decided, and some two of the scrutinee's atoms may be one: the checker classes them and asks [`read_scrutinee_classed`].
-    Atoms(Vec<Term>),
-}
-
-/// What the elimination `cases` reads its scrutinee as, `forced` being the scrutinee as reduction forced it, where the carriers' algebra decides more of it than the fold did: a `Bool` connective as the literal its decision diagram is ([`bool_value`]), and a structural `Nat` with no floor as the successor its products of two symbolic sums distribute to ([`Nat::normalize`]). Conversion holds the scrutinee equal to that value and is a congruence, so it holds the match equal to that value's arm; read here, reduction reaches the arm too.
+/// What the elimination `cases` reads its scrutinee as, `forced` being the scrutinee as reduction forced it, where the carriers' algebra decides more of it than the fold did: a structural `Nat` with no floor as the successor its products of two symbolic sums distribute to ([`Nat::normalize`]). Conversion holds the scrutinee equal to that value and is a congruence, so it holds the match equal to that value's arm; read here, reduction reaches the arm too.
 ///
-/// **A value only where the elimination then takes an arm**, a literal or a successor, so no stuck form is respelled; and never a disequality, a diagram that is no constant saying nothing. A literal switch reads a literal, which no distribution of a symbolic product makes, and a match of any other kind reads nothing here.
+/// **A value only where the elimination then takes an arm**, a successor, so no stuck form is respelled. A match of any other kind reads nothing here: a `Bool` connective is a match on its first operand, which the fold takes, and nothing past it is definitional.
 ///
-/// **Both checkers call it, in both reductions**, since the diagram and the distribution ask no judgment, as a fold asks none. Where the diagram decides nothing and some two of the connective's atoms may be one, they are handed back for a judgment's reduction to class; where none may, the readers class the connective's nodes and it is read again, as [`connectives_agree`](crate::connectives_agree) reads a pair.
+/// **Both checkers call it, in both reductions**, since the distribution asks no judgment, as a fold asks none.
 pub fn read_scrutinee(
     reducer: &mut impl Reducer,
     cases: &Cases,
     forced: &Term,
-) -> Result<ScrutineeRead, ReduceError> {
+) -> Result<Option<Term>, ReduceError> {
     match cases {
-        Cases::Bool { .. } if is_bool_connective(forced) => {
-            profile!("read_scrutinee");
-            if let Some(value) = bool_value(reducer, forced)? {
-                return Ok(ScrutineeRead::Value(Term::intrinsic(Intrinsic::Bool(
-                    value,
-                ))));
-            }
-            let atoms = atoms_in(reducer, forced)?;
-            if classable(&atoms) {
-                return Ok(ScrutineeRead::Atoms(atoms));
-            }
-            Ok(
-                match read_scrutinee_classed(reducer, forced, &mut Classes::default())? {
-                    Some(value) => ScrutineeRead::Value(value),
-                    None => ScrutineeRead::Silent,
-                },
-            )
-        }
         Cases::FreeMonoid {
             carrier: curios_core::Carrier::Nat { .. },
         } if Nat::decompose(forced).0.is_zero() && Nat::has_stuck_product(forced) => {
             profile!("read_scrutinee");
             let distributed = Nat::normalize(reducer, forced.clone())?;
-            Ok(match Nat::decompose(&distributed).0.is_zero() {
-                true => ScrutineeRead::Silent,
-                false => ScrutineeRead::Value(distributed),
-            })
+            Ok((!Nat::decompose(&distributed).0.is_zero()).then_some(distributed))
         }
-        _ => Ok(ScrutineeRead::Silent),
+        _ => Ok(None),
     }
-}
-
-/// [`read_scrutinee`]'s connective read again as its partition spells it, each opaque atom as its class's representative and each node as the first node its readers hold it one with: the literal it is then, or `None`, which says nothing.
-pub fn read_scrutinee_classed(
-    reducer: &mut impl Reducer,
-    forced: &Term,
-    classes: &mut Classes,
-) -> Result<Option<Term>, ReduceError> {
-    let classed = classed_in(reducer, forced, classes)?;
-    if classed == *forced {
-        return Ok(None);
-    }
-    Ok(bool_value(reducer, &classed)?.map(|value| Term::intrinsic(Intrinsic::Bool(value))))
 }
 
 /// The places, among `keys`, of those an equation keyed on which could answer `candidate`: those a reduct of which `candidate` could be a term conversion holds equal to, read as conversion reads it and reducing only what conversion would reduce to compare it. `proofs` is the binders `candidate` names that are themselves proofs. The reduction is the caller's, and plain.

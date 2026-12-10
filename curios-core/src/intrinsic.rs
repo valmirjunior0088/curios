@@ -455,6 +455,17 @@ impl Intrinsic {
         Self::NatLe(left.into(), right.into())
     }
 
+    /// The operand a `Bool` connective is a match on, its first: what it waits on where it is stuck. `None` for any other operation.
+    pub fn connective_scrutinee(&self) -> Option<&Term> {
+        match self {
+            Self::BoolAnd(first, _)
+            | Self::BoolOr(first, _)
+            | Self::BoolXor(first, _)
+            | Self::BoolEql(first, _) => Some(first),
+            _ => None,
+        }
+    }
+
     /// A `NatAdd` node from anything term-shaped.
     pub fn nat_add<F, S>(left: F, right: S) -> Self
     where

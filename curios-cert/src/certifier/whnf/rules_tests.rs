@@ -290,14 +290,14 @@ fn a_recursive_call_applied_past_its_parameters_unfolds_when_forced() {
     assert_eq!(certifier.reduce_forced(applied), Ok(y));
 }
 
-/// A boolean operation reduces its right operand only once its left is a literal. The left here is a local, so the right — a fold that would answer `true` — is handed back as written; with the left `true`, the same right folds and so does the whole. This is the rule that keeps weak-head reduction of a `&&`/`||` tree from being its full normalization, which on a web of predicate definitions naming each other twice would be `2^n` under every demand — see `reduce_bool_binary`.
+/// A boolean operation reduces its right operand only once its left is a literal, an equality as much as a connective, each being a match on its left operand. The left here is a local, so the right — a fold that would answer `true` — is handed back as written; with the left `true`, the same right folds and so does the whole. This is the rule that keeps weak-head reduction of a `&&`/`||` tree from being its full normalization, which on a web of predicate definitions naming each other twice would be `2^n` under every demand — see `reduce_bool_binary`.
 #[test]
 fn a_stuck_left_operand_leaves_the_right_as_written() {
     let mut certifier = certifier();
-    let [stuck, open] = under(
+    let [stuck, equality, open] = under(
         &mut certifier,
         "x: #BoolType",
-        "#BoolAnd(x, #BoolAnd(true, true)), #BoolAnd(true, #BoolAnd(true, true))",
+        "#BoolAnd(x, #BoolAnd(true, true)), #BoolEql(x, #BoolAnd(true, true)), #BoolAnd(true, #BoolAnd(true, true))",
     );
 
     assert_eq!(
@@ -306,26 +306,14 @@ fn a_stuck_left_operand_leaves_the_right_as_written() {
         "a stuck left settles the fold, and the right is not reduced for an answer it cannot change"
     );
     assert_eq!(
+        certifier.reduce(equality.clone()),
+        Ok(equality),
+        "an equality with a stuck left is as stuck, `x == true` being no step of its definition"
+    );
+    assert_eq!(
         certifier.reduce(open),
         Ok(term("true")),
         "a literal left reads the right and folds"
-    );
-}
-
-/// The line the rule above draws: an equality reads its right operand under a stuck left, because its laws read it — `x == true` is `x` — where a connective's laws would only meet a leaf the tree flattening forces later. No predicate web is built out of equalities, so the cliff the connectives step back from is not here.
-#[test]
-fn an_equality_reads_its_right_operand() {
-    let mut certifier = certifier();
-    let [x, equality] = under(
-        &mut certifier,
-        "x: #BoolType",
-        "x, #BoolEql(x, #BoolAnd(true, true))",
-    );
-
-    assert_eq!(
-        certifier.reduce(equality),
-        Ok(x),
-        "the right folds to `true`, and `x == true` is `x`"
     );
 }
 

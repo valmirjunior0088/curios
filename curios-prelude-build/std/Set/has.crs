@@ -64,7 +64,9 @@ let either(
     x: Option(A),
     y: Option(A),
 ) -> Eq()(Option/is_some(Option/or(y, x)), Option/is_some(x) || Option/is_some(y)) =>
-    match y | some(_) | none() => Eq/refl() end;
+    match x
+    | some(_) | none() => match y | some(_) | none() => Eq/refl() end
+    end;
 
 --- An element of `Set/union` is an element of either.
 pub let of_union(
