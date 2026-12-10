@@ -34,8 +34,8 @@ use {
     super::{
         Apply, Argument, Atom, Bound, Carrier, Cases, Cost, Exhaustion, Field, Free, FreeMonoid,
         Func, Global, Hearing, Intrinsic, Layer, LetBinding, Many, Match, Mention, Proj, Rec,
-        RecGroup, ReduceError, Reducer, Scope, Sharing, Subterm, Telescope, Term, Universes,
-        eta_head, instantiate_universes, project_literal, reduce_intrinsic, switch_arm,
+        RecGroup, ReduceError, Reducer, Scope, Subterm, Telescope, Term, Universes, eta_head,
+        instantiate_universes, project_literal, reduce_intrinsic, switch_arm,
     },
     crate::{Build, Foreign},
     curios_common::Plicity,
@@ -81,8 +81,6 @@ pub struct ClosedMemo {
     lasting: Answers,
     /// The answers that go with the host's scope.
     scoped: Answers,
-    /// The canonical node of each [`lasting`] term an answer is filed or asked under, for as long as the answers stand: a value built twice is one key, found by identity rather than compared node by node.
-    keys: Sharing,
 }
 
 /// A host's scoped answers, set aside while a bracket of its scope runs and handed back where the bracket closes ([`ClosedMemo::set_aside`]).
@@ -135,7 +133,6 @@ impl ClosedMemo {
     pub fn clear(&mut self) {
         self.lasting.clear();
         self.scoped.clear();
-        self.keys = Sharing::new();
     }
 
     /// Forget every answer that does not stand for the declaration.
@@ -159,16 +156,8 @@ impl ClosedMemo {
         self.scoped.retain_without(name);
     }
 
-    /// `term` as an answer is filed and asked under: its canonical node where it is [`lasting`].
-    fn key(&self, term: &Term) -> Term {
-        match lasting(term) {
-            true => self.keys.share(term),
-            false => term.clone(),
-        }
-    }
-
+    /// What `term` evaluates to at `demand`, where a run has answered it. The tables are asked by the term as it stands: a term's hash is kept on its node and its equality ends at the first shared child, so a key built again over the operands of the one filed is found without either being walked, and no canonical node is made of a term only to ask after it.
     fn remembered(&self, term: &Term, demand: Demand) -> Option<&Term> {
-        let term = &self.key(term);
         let plain = || self.lasting.plain(term).or_else(|| self.scoped.plain(term));
         match demand {
             Demand::Whnf => plain(),
@@ -186,7 +175,6 @@ impl ClosedMemo {
             return;
         }
 
-        let key = self.key(&key);
         let answers = match lasting(&key) && lasting(&value) {
             true => &mut self.lasting,
             false => &mut self.scoped,
