@@ -273,3 +273,23 @@ fn a_domain_nothing_ever_gives_is_reported_at_its_parameter() {
         "unexpected report:\n{report}"
     );
 }
+
+// A lambda's own binder cannot be what an implicit argument of the call it is handed to stands for: the binder is bound inside the argument, and the implicit argument outside it. The refusal is the solution's, said as one, with where the binder is written.
+#[test]
+fn a_binder_an_implicit_argument_would_carry_out_of_its_lambda_is_out_of_scope() {
+    let report = error(&program(
+        r#"
+        let apply(@A: Type, _: (X: Type, x: X) -> A) -> Type => A;
+        let escaping: Type = apply((Y, x) => x);
+        print("unreachable")
+        "#,
+    ));
+
+    assert!(
+        report.contains("binder out of scope")
+            && report.contains("the implicit argument `A` of `apply` cannot be `Y`")
+            && report.contains("`Y` is bound inside the argument, where `A` is not")
+            && report.contains("`Y` is bound here"),
+        "unexpected report:\n{report}"
+    );
+}

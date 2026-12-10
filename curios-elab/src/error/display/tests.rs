@@ -144,6 +144,27 @@ fn a_rejected_candidate_is_reported_with_the_check_that_refused_it() {
     );
 }
 
+/// A candidate that names a binder out of its metavariable's scope is reported as a refusal of its own: the metavariable by what it is, the candidate it cannot be, and the binder bound where the metavariable does not stand.
+#[test]
+fn a_binder_out_of_a_metavariables_scope_is_reported_as_one() {
+    let error = Error::binder_out_of_scope(
+        Watched::Described("an inferred hole".to_string()),
+        family("Candidate", vec![]),
+        family("Bound", vec![]),
+        None,
+    );
+    let spelling = Rc::new(
+        Spelling::new(&SYNTAX)
+            .with_erased_universes()
+            .with_anonymous_metavars(),
+    );
+
+    assert_eq!(
+        Displayed(&error, spelling, &[]).to_string(),
+        "binder out of scope\n  an inferred hole cannot be `/Candidate`\n  `/Bound` is bound beneath it, out of its scope"
+    );
+}
+
 /// A watched slot with no name is described rather than quoted: an implicit binder written `_` reads as the callee's implicit argument, and a witness slot, which never has a name, by what it is to the callee.
 #[test]
 fn a_watched_slot_with_no_name_is_described_rather_than_quoted() {

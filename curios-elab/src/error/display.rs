@@ -1094,6 +1094,40 @@ impl Displayed<'_> {
                 // One fact: what the check said, its own facts beneath its tag.
                 f.stating(Displayed(error.unwrapped(), Rc::clone(spelling), anchors).said());
             }
+            Error::BinderOutOfScope {
+                watched,
+                candidate,
+                binder,
+                ..
+            } => {
+                let candidate = candidate.spelled(spelling);
+                let binder = binder.spelled(spelling);
+                // The metavariable once more, by its binder's name where it has one.
+                let outside = match watched {
+                    Watched::Implicit {
+                        binder: Some(name), ..
+                    } => format!("`{name}`"),
+                    _ => "it".to_string(),
+                };
+                f.text("binder out of scope");
+                f.stating(format_args!(
+                    "{} cannot be {}",
+                    named(watched),
+                    Code(&candidate)
+                ));
+                match watched {
+                    Watched::Implicit { .. } | Watched::Witness { .. } => {
+                        f.stating(format_args!(
+                            "{} is bound inside the argument, where {outside} is not",
+                            Code(&binder)
+                        ));
+                    }
+                    Watched::Described(_) | Watched::Goal(_) => f.stating(format_args!(
+                        "{} is bound beneath it, out of its scope",
+                        Code(&binder)
+                    )),
+                }
+            }
             // "this sequencing", not "this `!`": a hand-written `/std/ops/Monad/bind` call reaches the same report, and nothing on the term records which spelling produced it.
             Error::StrandedSequencing { sequenced, region } => {
                 let region = region.spelled(spelling);

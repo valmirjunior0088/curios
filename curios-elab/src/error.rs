@@ -705,6 +705,12 @@ macro_rules! shown_terms {
                 $visit(candidate);
                 error.$recurse($visit);
             }
+            Self::BinderOutOfScope {
+                candidate, binder, ..
+            } => {
+                $visit(candidate);
+                $visit(binder);
+            }
             Self::NoWitness { goal, need, .. } => {
                 $visit(goal);
                 match need {
@@ -841,6 +847,16 @@ pub enum Error {
         candidate: Box<Reported>,
         /// Why the candidate does not check at the metavariable's type, where it was born, standing there ([`Error::InScope`]): where the candidate's reader stands, at the argument left out there.
         error: Box<Error>,
+    },
+    /// A candidate conversion found for a metavariable that names a binder out of the metavariable's scope: what a failed conversion reports in place of the pair it was comparing, which it did not find apart. The binder is bound inside a term the metavariable stands outside of, so no solution of it may name the binder.
+    BinderOutOfScope {
+        /// The metavariable, by what it is.
+        watched: Watched,
+        candidate: Box<Reported>,
+        /// The binder the candidate names, as its reader wrote it.
+        binder: Box<Reported>,
+        /// Where the binder is written, where the declaration under way writes it: a second place the report notes. Boxed, so a refusal stays the size every other is handed back at.
+        bound: Option<Box<Extent>>,
     },
     /// The `/std/ops/Monad/bind` application a postfix `!` desugars to, checked against a region that has nothing to sequence in: `bind` produces `M(B)` and the region's type stands over no result at all.
     ///
@@ -1462,6 +1478,7 @@ variants!(Error {
     TypeMismatch,
     MemberNotKnownToTerminate,
     RejectedCandidate,
+    BinderOutOfScope,
     StrandedSequencing,
     UnembeddedAction,
     NotAFunction,
@@ -1707,6 +1724,20 @@ impl Error {
             watched,
             candidate: Box::new(Reported::from(candidate)),
             error: Box::new(error),
+        }
+    }
+
+    pub fn binder_out_of_scope<T: Into<Term>, U: Into<Term>>(
+        watched: Watched,
+        candidate: T,
+        binder: U,
+        bound: Option<Extent>,
+    ) -> Self {
+        Self::BinderOutOfScope {
+            watched,
+            candidate: Box::new(Reported::from(candidate)),
+            binder: Box::new(Reported::from(binder)),
+            bound: bound.map(Box::new),
         }
     }
 
@@ -2924,6 +2955,13 @@ impl Error {
                     )
                 })
                 .collect(),
+            // Where the binder a candidate would carry out of its scope is written.
+            Self::BinderOutOfScope { binder, bound, .. } => note(
+                written(&bound.as_deref().copied()),
+                format!("`{}` is bound here", binder.spelled(spelling)),
+            )
+            .into_iter()
+            .collect(),
             // Every part's first member but the first part's, which is where the report itself stands.
             Self::GroupApart { parts } => parts
                 .iter()

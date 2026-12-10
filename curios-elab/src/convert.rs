@@ -131,6 +131,14 @@ pub struct Rejected {
     pub error: Error,
 }
 
+/// A candidate conversion found for a metavariable that names a binder out of the metavariable's scope: the occurrence it was offered at, the candidate in that occurrence's names, and the binder. The problem that offered it is then no pair found apart, and what is refused is a solution that would carry the binder out of the term that binds it.
+#[derive(Debug)]
+pub struct Escaping {
+    pub metavar: Metavar,
+    pub candidate: Term,
+    pub binder: Mention,
+}
+
 /// What a conversion run says beside a mismatch, of the problem the run ended on.
 #[derive(Debug)]
 pub enum Beside {
@@ -138,6 +146,8 @@ pub enum Beside {
     Declined(Declined),
     /// The candidate it found and the metavariable's birth refused: the two sides it was comparing were not found apart, and what is refused is a solution.
     Rejected(Box<Rejected>),
+    /// The candidate it found names a binder out of the metavariable's scope: the two sides it was comparing were not found apart, and what is refused is a solution.
+    Escaping(Box<Escaping>),
 }
 
 impl Beside {
@@ -145,7 +155,7 @@ impl Beside {
     pub fn declined(self) -> Option<Declined> {
         match self {
             Self::Declined(declined) => Some(declined),
-            Self::Rejected(_) => None,
+            Self::Rejected(_) | Self::Escaping(_) => None,
         }
     }
 }
@@ -656,6 +666,8 @@ struct Convert {
     declined: Option<Declined>,
     // The candidate the problem in hand found for a metavariable and saw refused where the metavariable was born. Cleared as each problem is taken up, as what it declined is.
     rejected: Option<Box<Rejected>>,
+    // The candidate the problem in hand found for a metavariable that names a binder out of the metavariable's scope. Cleared as each problem is taken up, as what it declined is.
+    escaping: Option<Box<Escaping>>,
     // Whether whoever handed this run its problem wrote that problem's judgment, which is written no second time: what its step poses or leaves waiting is taken up inside it, read beneath it with no flow.
     handed: bool,
     // Whether the problem in hand posed a problem to judge in its place, afresh or one already posed: what its judgment concludes where it neither waits nor refuses. Cleared as each problem is taken up, as what it declined is.
@@ -791,6 +803,7 @@ impl Convert {
             progress: false,
             declined: None,
             rejected: None,
+            escaping: None,
             handed: false,
             reduced: false,
             apart: Vec::new(),
@@ -2101,6 +2114,20 @@ impl Convert {
             }
         }
 
+        // A candidate the scope check refused is what the problem comes to where nothing else solves it: the binder it would carry out of its scope is said beside the mismatch.
+        if let Ok(Candidacy {
+            solved: Solved::Failed,
+            out_of_scope: Some(binder),
+            ..
+        }) = &candidacy
+        {
+            self.escaping = Some(Box::new(Escaping {
+                metavar: metavar.clone(),
+                candidate: t.clone(),
+                binder: *binder,
+            }));
+        }
+
         candidacy.map(|candidacy| candidacy.solved)
     }
 
@@ -2968,8 +2995,9 @@ impl Convert {
             if !self.drain(context)? {
                 // A candidate refused is what the problem came to, whatever it left uncompared on the way.
                 let rejected = self.rejected.take().map(Beside::Rejected);
+                let escaping = self.escaping.take().map(Beside::Escaping);
                 let declined = self.declined.take().map(Beside::Declined);
-                return Ok(Outcome::Mismatch(rejected.or(declined)));
+                return Ok(Outcome::Mismatch(rejected.or(escaping).or(declined)));
             }
 
             // Fixpoint: retry postponed constraints only when a fresh solution since the last sweep could have unblocked them.
@@ -3049,6 +3077,7 @@ impl Convert {
         } = problem;
         self.declined = None;
         self.rejected = None;
+        self.escaping = None;
         self.reduced = false;
         self.binders = posed.clone();
         self.pairs = posed_pairs.clone();
@@ -3185,6 +3214,7 @@ impl Convert {
                     match beside {
                         Some(Beside::Declined(declined)) => self.declined = Some(declined),
                         Some(Beside::Rejected(rejected)) => self.rejected = Some(rejected),
+                        Some(Beside::Escaping(escaping)) => self.escaping = Some(escaping),
                         None => {}
                     }
                     return Ok(false);

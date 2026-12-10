@@ -11,15 +11,16 @@ mod tests;
 
 use {
     super::{
-        Beside, Context, CycleMember, DeadArm, Error, Folded, HeldFrames, Rejected, callee,
-        circuit_through, decided_sort_of, is_monad, monad_shape, normalize, numeral_default,
-        quality_of, reduce_forced, refold_recs, settle_qualities, stuck_on_metavar, watched,
-        zonk_solved_term_metas,
+        Beside, Context, CycleMember, DeadArm, Error, Escaping, Folded, HeldFrames, Rejected,
+        callee, circuit_through, decided_sort_of, is_monad, monad_shape, normalize,
+        numeral_default, quality_of, reduce_forced, refold_recs, settle_qualities,
+        stuck_on_metavar, watched, zonk_solved_term_metas,
     },
     curios_analysis::blocker,
     curios_core::{
-        Apply, ArgumentSite, Bound, Build, Free, Global, Intrinsic, Metavar, MetavarOrigin,
-        Quality, RecGroup, Sort, Subterm, Term, Totality, Traverse, Visit,
+        Apply, ArgumentSite, Bound, Build, Free, Global, Intrinsic, Mention, Metavar,
+        MetavarOrigin, Quality, RecGroup, Sort, Subterm, Term, Totality, Traverse, Universes,
+        Visit,
     },
     curios_surface::{Lowered, Method, Node, Transient},
     std::{
@@ -217,6 +218,18 @@ fn held_beside(context: &Context, beside: Option<Beside>) -> Option<Beside> {
                 metavar,
                 candidate: held(context, &candidate),
                 error,
+            })))
+        }
+        Some(Beside::Escaping(escaping)) => {
+            let Escaping {
+                metavar,
+                candidate,
+                binder,
+            } = *escaping;
+            Some(Beside::Escaping(Box::new(Escaping {
+                metavar,
+                candidate: held(context, &candidate),
+                binder,
             })))
         }
         beside => beside,
@@ -462,6 +475,9 @@ fn said_beside(reporting: &mut Reporting, report: Error, beside: Option<Beside>)
         (Error::TypeMismatch { .. }, Some(Beside::Rejected(rejected))) => {
             rejected_candidate(reporting, *rejected)
         }
+        (Error::TypeMismatch { .. }, Some(Beside::Escaping(escaping))) => {
+            escaping_binder(reporting, *escaping)
+        }
         (report, beside) => report.declined(beside.and_then(Beside::declined)),
     }
 }
@@ -486,6 +502,32 @@ fn rejected_candidate(reporting: &mut Reporting, rejected: Rejected) -> Error {
         watched(reporting, metavar.id, Some(&metavar.origin)),
         resolved_for_display(reporting, &candidate),
         error.in_scope(scope),
+    )
+}
+
+/// The report of a candidate conversion found for a metavariable that names a binder out of the metavariable's scope ([`Escaping`]): the metavariable by what it is, the candidate and the binder as a report shows a term, and where the binder is written, which the report notes as a second place and speaks for.
+fn escaping_binder(reporting: &mut Reporting, escaping: Escaping) -> Error {
+    let Escaping {
+        metavar,
+        candidate,
+        binder,
+    } = escaping;
+    let bound = match &binder {
+        Mention::Local(local) => reporting
+            .written_of(local)
+            .and_then(|written| reporting.refused_binder(written.ordinal)),
+        Mention::Declaration(_) => None,
+    };
+    let named = match &binder {
+        Mention::Local(local) => Term::free_var(local),
+        Mention::Declaration(declaration) => Term::instance(*declaration, Universes::default()),
+    };
+
+    Error::binder_out_of_scope(
+        watched(reporting, metavar.id, Some(&metavar.origin)),
+        resolved_for_display(reporting, &candidate),
+        resolved_for_display(reporting, &named),
+        bound,
     )
 }
 
