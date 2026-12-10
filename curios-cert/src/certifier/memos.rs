@@ -115,9 +115,113 @@ pub struct Converted {
     pub unfolded: Rc<[(Term, Term)]>,
 }
 
+/// What the certifier asks of its memo: each answer it may be handed back in place of deriving it again, and each point where what was remembered stops standing.
+///
+/// **The certifier is right under any memo.** A memo answers nothing the certifier would not derive: a hit hands back what was stored under the same question, and a miss costs the derivation. So one that stores nothing changes no verdict but a resource's — where a budget runs out, and which identities are minted after a hit — and the certifier holds no switch for it: the memo a compile holds is [`Memos`], and the one that stores nothing is its test support's, which the suites holding each verdict the same under both put to it.
+pub trait Memo {
+    /// What classifying the stuck operation `term` found, where it is remembered.
+    fn classification(&self, term: &Term) -> Option<Rc<Classification>>;
+
+    /// Remember what classifying the stuck operation `term` found, for as long as what it read stands.
+    fn store_classification(&mut self, term: Term, classification: Classification);
+
+    /// What a climb of `group` found, where it is remembered: `Some(None)` where the group's unfolding is not read.
+    fn held(&self, group: &RecGroup) -> Option<Option<HeldHeads>>;
+
+    /// Remember what a climb of `group`, a group naming no local and holding no metavariable, found, for the rest of the declaration.
+    fn store_held(&mut self, group: RecGroup, held: Option<HeldHeads>);
+
+    /// The remembered weak-head reduct of `term` at the given entry point, as plain reduction took it where `plain` and as a judgment's did otherwise.
+    fn whnf(&self, term: &Term, forced: bool, plain: bool) -> Option<Term>;
+
+    /// Remember `term`'s weak-head reduct at the given entry point, for plain reduction where `plain` and for a judgment's otherwise.
+    fn store_whnf(&mut self, term: Term, forced: bool, plain: bool, reduct: Term);
+
+    /// The remembered sort of `type_` as plain reduction read it where `plain`, and as a judgment's did otherwise, `in_arm` saying whether a case equation is in force, with the binders it was read under where it was read off the scope, which the caller asks the scope about before taking the answer.
+    fn sort(&self, type_: &Term, in_arm: bool, plain: bool) -> Option<(Option<Prefix>, Sort)>;
+
+    /// Remember `type_`'s sort for the reduction that read it, in the table [`Memo::sort`] reads it from under the same `in_arm`, under the binders `prefix` holds.
+    fn store_sort(&mut self, type_: Term, in_arm: bool, plain: bool, prefix: Prefix, sort: Sort);
+
+    /// The remembered erased half of a position at `type_`, as [`Memo::sort`] hands back a sort.
+    fn half(&self, type_: &Term, in_arm: bool) -> Option<(Option<Prefix>, Option<Erased>)>;
+
+    /// Remember the erased half of a position at `type_`, read under the binders `prefix` holds.
+    fn store_half(&mut self, type_: Term, in_arm: bool, prefix: Prefix, half: Option<Erased>);
+
+    /// The remembered type of `term`, `in_arm` saying whether a case equation is in force, as [`Memo::sort`] hands back a sort.
+    fn infer(&self, term: &Term, in_arm: bool) -> Option<(Option<Prefix>, (Term, bool))>;
+
+    /// Remember `term`'s type, in the table [`Memo::infer`] reads it from under the same `in_arm`.
+    fn store_infer(&mut self, term: Term, in_arm: bool, prefix: Prefix, typed: (Term, bool));
+
+    /// Whether `term` is remembered to check at `expected`: `Some`, with the binders that was read under where it was read off the scope.
+    fn checked(&self, term: &Term, expected: &Term, in_arm: bool)
+    -> Option<(Option<Prefix>, bool)>;
+
+    /// Remember that `term` checks at `expected`, and whether its check closed a group that does not descend.
+    fn store_checked(
+        &mut self,
+        term: &Term,
+        expected: &Term,
+        in_arm: bool,
+        prefix: Prefix,
+        closed: bool,
+    );
+
+    /// The remembered verdict of comparing `this` with `that` by `by`, as [`Memo::infer`] hands back a type: the one plain reduction reached where `plain`, and a judgment's otherwise.
+    fn converted(
+        &self,
+        by: &By,
+        this: &Term,
+        that: &Term,
+        in_arm: bool,
+        plain: bool,
+    ) -> Option<(Option<Prefix>, Converted)>;
+
+    /// Remember the verdict of the comparison `goal` — what it is compared by, then its two sides — for the reduction it was reached under.
+    fn store_converted(
+        &mut self,
+        goal: (By, Term, Term),
+        in_arm: bool,
+        plain: bool,
+        prefix: Prefix,
+        converted: Converted,
+    );
+
+    /// The closed machine's memo, for the run in progress.
+    fn closed(&mut self) -> &mut ClosedMemo;
+
+    /// A run of the closed machine is about to start: what the memo sets aside for it, for [`Memo::end_closed_run`] to restore. A memo that remembers a closed term's value for the declaration sets nothing aside; one that remembers nothing hands over the table it holds, so the run starts from none and a run made inside another's fold leaves the outer one's as it found it.
+    fn begin_closed_run(&mut self) -> Option<ClosedMemo>;
+
+    /// The run [`Memo::begin_closed_run`] opened has ended: what it set aside is the memo again.
+    fn end_closed_run(&mut self, outer: Option<ClosedMemo>);
+
+    /// Discard every remembered reduct, sort, type, check and verdict. Called wherever the budget is restored, which is what makes a hit on them free rather than order-dependent.
+    fn begin_declaration(&mut self);
+
+    /// Discard what was read off the scope: the local-bearing reducts, the classifications the certifier's conversion classed, and the scoped sorts, types, checks and verdicts. Called wherever the set of case equations in force changes and wherever a local is re-typed, by an arm or by the bracket that closes it: the two things besides the definition store that each is a function of.
+    fn begin_equations(&mut self);
+
+    /// A settlement narrows the equations in force: the answers read off the scope under the ones it withholds are set aside, of the reductions it reaches — plain reduction's alone inside a span of it, since nothing else runs there, and every scoped table otherwise, as [`Memo::begin_equations`] reaches them — and the settlement starts from none.
+    ///
+    /// **What was set aside is what asking again gives once the equations are restored.** A settlement reduces, and a question it puts to conversion opens binders and assumes no equation, so nothing it does reaches what the answers set aside read; [`Memo::hand_back`] puts them back where it restores the equations, and what the settlement remembered under the narrowed ones goes.
+    fn set_aside(&mut self, plain: bool) -> Aside;
+
+    /// Put back what [`Memo::set_aside`] set aside, where the settlement restores the equations it narrowed: what was remembered under the narrowed ones goes.
+    fn hand_back(&mut self, aside: Aside);
+
+    /// Discard the typings read off the scope, and nothing else. Called wherever what the enclosing arms established for the call recorder changes: a group typed inside a term closes under it, so a type or a check remembered on one side of that change does not answer on the other. A reduct and a sort read none of it. Called too where an arm binds a `let`-bound local again: a typing of a term naming it read what it stood for, and a reduct, a sort and a verdict are keyed by value and name none.
+    fn begin_sizes(&mut self);
+
+    /// Discard every remembered type and check, the declaration's and the scope's, and nothing else. Called where a refused walk takes back the positions it recorded (`Certifier::tried`), and where a read ends (`Certifier::read`), whose typings recorded none: a hit records the position it answers and none inside its term, which the typing it stands for recorded, so a typing remembered there would answer for positions nothing recorded. A reduct, a sort, an erased half and a verdict record nothing.
+    ///
+    /// The typings remembered before the walk go too, though their positions stand. A refused walk outlives its refusal only at an arm no reduction takes, any other ending its item, so each typing lost costs one typing again there and nowhere else; keeping them would take a journal of what every walk remembers, kept for that one rare path.
+    fn discard_typings(&mut self);
+}
+
 pub struct Memos {
-    /// Whether the memos are consulted at all. On by default; `Certifier::uncached` exists so a test can assert that switching them off changes no *semantic* verdict — the property that makes them an evaluation strategy rather than a store.
-    enabled: bool,
     /// Weak-head reducts of local-free terms, per entry point: plain, and rec-forced. Free on a hit, and cleared at every declaration boundary — see the module documentation for why those two go together, and for why `whnf` reaches this at every level rather than only at the crate's edge.
     whnf: HashMap<Term, Term>,
     forced: HashMap<Term, Term>,
@@ -136,7 +240,7 @@ pub struct Memos {
     checked: Lives<Checked, bool>,
     /// The verdict of each comparison decided with no pair of heads left apart inside its own unfolding, at its type, with the pairs its derivation unfolded ([`Converted`]): `convert`'s own answer, both ways. Two terms that are equal graphs built apart are compared along every path that reaches a pair of their nodes, and remembered by pair each is compared once. A verdict that left a pair of heads apart is true of the path it was reached on, and is not kept — see `convert`'s `Pairs`. One for each of the two reductions, as the sorts have: a comparison reduces its sides, so a verdict plain reduction reached is not the verdict of a judgment's, which may have asked.
     converted: [Lives<Compared, Converted>; 2],
-    /// What the closed machine's runs have answered ([`ClosedMemo`]): a closed term's value is a function of the definition store, as a local-free reduct is, and lives the declaration with them. With the memos off it lives one run ([`Memos::begin_closed_run`]), which the machine cannot do without: a fold over a neutral accumulator is linear by it.
+    /// What the closed machine's runs have answered ([`ClosedMemo`]): a closed term's value is a function of the definition store, as a local-free reduct is, and lives the declaration with them. A memo that remembers nothing keeps one for a run ([`Memo::begin_closed_run`]), which the machine cannot do without: a fold over a neutral accumulator is linear by it.
     closed: ClosedMemo,
     /// What classifying each stuck operation found (`curios_analysis::Classification`), by the operation as reduction left it, for the stuck fold above it to extend rather than walk the operation again. One no conversion class entered reads the operation alone — its walk reduces nothing and asks nothing — so it lives the declaration, local-bearing as the operation is; one the certifier's conversion classed rests on what that question read, the equations in force and the types the locals stand at, as a local-bearing reduct does, and lives as long as they ([`Memos::begin_equations`]). Only a judgment's reduction takes a stuck fold again, so there is no table for plain reduction.
     classifications: HashMap<Term, Rc<Classification>>,
@@ -148,9 +252,8 @@ pub struct Memos {
 }
 
 impl Memos {
-    pub fn new(enabled: bool) -> Self {
+    pub fn new() -> Self {
         Self {
-            enabled,
             whnf: HashMap::new(),
             forced: HashMap::new(),
             local: [HashMap::new(), HashMap::new()],
@@ -175,23 +278,17 @@ impl Memos {
             false => self.keys.share(term),
         }
     }
+}
 
-    /// What classifying the stuck operation `term` found, where it is remembered.
-    pub fn classification(&self, term: &Term) -> Option<Rc<Classification>> {
-        if !self.enabled {
-            return None;
-        }
+impl Memo for Memos {
+    fn classification(&self, term: &Term) -> Option<Rc<Classification>> {
         self.classifications
             .get(term)
             .or_else(|| self.classified.get(term))
             .cloned()
     }
 
-    /// Remember what classifying the stuck operation `term` found, for as long as what it read stands.
-    pub fn store_classification(&mut self, term: Term, classification: Classification) {
-        if !self.enabled {
-            return;
-        }
+    fn store_classification(&mut self, term: Term, classification: Classification) {
         let table = match classification.classed() {
             true => &mut self.classified,
             false => &mut self.classifications,
@@ -199,28 +296,15 @@ impl Memos {
         table.insert(term, Rc::new(classification));
     }
 
-    /// What a climb of `group` found, where it is remembered: `Some(None)` where the group's unfolding is not read.
-    pub fn held(&self, group: &RecGroup) -> Option<Option<HeldHeads>> {
-        if !self.enabled {
-            return None;
-        }
+    fn held(&self, group: &RecGroup) -> Option<Option<HeldHeads>> {
         self.held.get(group).cloned()
     }
 
-    /// Remember what a climb of `group`, a group naming no local and holding no metavariable, found, for the rest of the declaration.
-    pub fn store_held(&mut self, group: RecGroup, held: Option<HeldHeads>) {
-        if !self.enabled {
-            return;
-        }
+    fn store_held(&mut self, group: RecGroup, held: Option<HeldHeads>) {
         self.held.insert(group, held);
     }
 
-    /// The remembered weak-head reduct of `term` at the given entry point, as plain reduction took it where `plain` and as a judgment's did otherwise.
-    pub fn whnf(&self, term: &Term, forced: bool, plain: bool) -> Option<Term> {
-        if !self.enabled {
-            return None;
-        }
-
+    fn whnf(&self, term: &Term, forced: bool, plain: bool) -> Option<Term> {
         // Dispatched by whether the term mentions a local, on the lookup as on the store, so a closed term is never answered from the scoped tables nor a local-bearing one from the tables that outlive a scope.
         match (term.has_local_free(), forced) {
             (false, false) => self.whnf.get(&self.key(term)).cloned(),
@@ -230,12 +314,7 @@ impl Memos {
         }
     }
 
-    /// Remember `term`'s weak-head reduct at the given entry point, for plain reduction where `plain` and for a judgment's otherwise.
-    pub fn store_whnf(&mut self, term: Term, forced: bool, plain: bool, reduct: Term) {
-        if !self.enabled {
-            return;
-        }
-
+    fn store_whnf(&mut self, term: Term, forced: bool, plain: bool, reduct: Term) {
         match (term.has_local_free(), forced) {
             (false, false) => self.whnf.insert(self.key(&term), reduct),
             (false, true) => self.forced.insert(self.key(&term), reduct),
@@ -244,73 +323,58 @@ impl Memos {
         };
     }
 
-    /// The remembered sort of `type_` as plain reduction read it where `plain`, and as a judgment's did otherwise, `in_arm` saying whether a case equation is in force, with the binders it was read under where it was read off the scope, which the caller asks the scope about before taking the answer.
-    pub fn sort(&self, type_: &Term, in_arm: bool, plain: bool) -> Option<(Option<Prefix>, Sort)> {
-        let life = self.judged(&[type_], in_arm)?;
+    fn sort(&self, type_: &Term, in_arm: bool, plain: bool) -> Option<(Option<Prefix>, Sort)> {
+        let life = judged(&[type_], in_arm)?;
 
         self.sorts[usize::from(plain)].get(&self.key(type_), life)
     }
 
-    /// Remember `type_`'s sort for the reduction that read it, in the table [`Memos::sort`] reads it from under the same `in_arm`, under the binders `prefix` holds.
-    pub fn store_sort(
-        &mut self,
-        type_: Term,
-        in_arm: bool,
-        plain: bool,
-        prefix: Prefix,
-        sort: Sort,
-    ) {
-        if let Some(life) = self.judged(&[&type_], in_arm) {
+    fn store_sort(&mut self, type_: Term, in_arm: bool, plain: bool, prefix: Prefix, sort: Sort) {
+        if let Some(life) = judged(&[&type_], in_arm) {
             let type_ = self.key(&type_);
             self.sorts[usize::from(plain)].insert(type_, life, prefix, sort);
         }
     }
 
-    /// The remembered erased half of a position at `type_`, as [`Memos::sort`] hands back a sort.
-    pub fn half(&self, type_: &Term, in_arm: bool) -> Option<(Option<Prefix>, Option<Erased>)> {
-        let life = self.judged(&[type_], in_arm)?;
+    fn half(&self, type_: &Term, in_arm: bool) -> Option<(Option<Prefix>, Option<Erased>)> {
+        let life = judged(&[type_], in_arm)?;
 
         self.halves.get(&self.key(type_), life)
     }
 
-    /// Remember the erased half of a position at `type_`, read under the binders `prefix` holds.
-    pub fn store_half(&mut self, type_: Term, in_arm: bool, prefix: Prefix, half: Option<Erased>) {
-        if let Some(life) = self.judged(&[&type_], in_arm) {
+    fn store_half(&mut self, type_: Term, in_arm: bool, prefix: Prefix, half: Option<Erased>) {
+        if let Some(life) = judged(&[&type_], in_arm) {
             let type_ = self.key(&type_);
             self.halves.insert(type_, life, prefix, half);
         }
     }
 
-    /// The remembered type of `term`, `in_arm` saying whether a case equation is in force, as [`Memos::sort`] hands back a sort.
-    pub fn infer(&self, term: &Term, in_arm: bool) -> Option<(Option<Prefix>, (Term, bool))> {
-        let life = self.judged(&[term], in_arm)?;
+    fn infer(&self, term: &Term, in_arm: bool) -> Option<(Option<Prefix>, (Term, bool))> {
+        let life = judged(&[term], in_arm)?;
 
         self.types.get(&self.key(term), life)
     }
 
-    /// Remember `term`'s type, in the table [`Memos::infer`] reads it from under the same `in_arm`.
-    pub fn store_infer(&mut self, term: Term, in_arm: bool, prefix: Prefix, typed: (Term, bool)) {
-        if let Some(life) = self.judged(&[&term], in_arm) {
+    fn store_infer(&mut self, term: Term, in_arm: bool, prefix: Prefix, typed: (Term, bool)) {
+        if let Some(life) = judged(&[&term], in_arm) {
             let term = self.key(&term);
             self.types.insert(term, life, prefix, typed);
         }
     }
 
-    /// Whether `term` is remembered to check at `expected`: `Some`, with the binders that was read under where it was read off the scope.
-    pub fn checked(
+    fn checked(
         &self,
         term: &Term,
         expected: &Term,
         in_arm: bool,
     ) -> Option<(Option<Prefix>, bool)> {
-        let life = self.judged(&[term, expected], in_arm)?;
+        let life = judged(&[term, expected], in_arm)?;
 
         self.checked
             .get(&Keyed::new((term.clone(), expected.clone())), life)
     }
 
-    /// Remember that `term` checks at `expected`, and whether its check closed a group that does not descend.
-    pub fn store_checked(
+    fn store_checked(
         &mut self,
         term: &Term,
         expected: &Term,
@@ -318,7 +382,7 @@ impl Memos {
         prefix: Prefix,
         closed: bool,
     ) {
-        if let Some(life) = self.judged(&[term, expected], in_arm) {
+        if let Some(life) = judged(&[term, expected], in_arm) {
             self.checked.insert(
                 Keyed::new((term.clone(), expected.clone())),
                 life,
@@ -328,8 +392,7 @@ impl Memos {
         }
     }
 
-    /// The remembered verdict of comparing `this` with `that` by `by`, as [`Memos::infer`] hands back a type: the one plain reduction reached where `plain`, and a judgment's otherwise.
-    pub fn converted(
+    fn converted(
         &self,
         by: &By,
         this: &Term,
@@ -337,14 +400,13 @@ impl Memos {
         in_arm: bool,
         plain: bool,
     ) -> Option<(Option<Prefix>, Converted)> {
-        let life = self.compared(by, this, that, in_arm)?;
+        let life = compared(by, this, that, in_arm)?;
 
         self.converted[usize::from(plain)]
             .get(&Keyed::new((by.clone(), this.clone(), that.clone())), life)
     }
 
-    /// Remember the verdict of the comparison `goal` — what it is compared by, then its two sides — for the reduction it was reached under.
-    pub fn store_converted(
+    fn store_converted(
         &mut self,
         goal: (By, Term, Term),
         in_arm: bool,
@@ -352,52 +414,22 @@ impl Memos {
         prefix: Prefix,
         converted: Converted,
     ) {
-        if let Some(life) = self.compared(&goal.0, &goal.1, &goal.2, in_arm) {
+        if let Some(life) = compared(&goal.0, &goal.1, &goal.2, in_arm) {
             self.converted[usize::from(plain)].insert(Keyed::new(goal), life, prefix, converted);
         }
     }
 
-    /// The life of a comparison's verdict ([`Memos::judged`]), over its two sides and the type they are compared at, where there is one. What a lookup reads of the scope it reads of a local the sides name.
-    fn compared(&self, by: &By, this: &Term, that: &Term, in_arm: bool) -> Option<Life> {
-        match by {
-            By::Type(type_) => self.judged(&[type_, this, that], in_arm),
-            By::Lookup | By::Structure => self.judged(&[this, that], in_arm),
-        }
-    }
-
-    /// The life of a judgment over `terms` — a sort, a typing, a verdict — `in_arm` saying whether a case equation is in force: the declaration's where every term is local-free and the judgment is made outside every arm, and the scope's otherwise. `None` where nothing is remembered — the memos off, or a loose index a binder outside the term gives meaning to.
-    fn judged(&self, terms: &[&Term], in_arm: bool) -> Option<Life> {
-        if !self.enabled || terms.iter().any(|term| term.reach() != 0) {
-            return None;
-        }
-
-        Some(
-            match !in_arm && terms.iter().all(|term| !term.has_local_free()) {
-                true => Life::Declaration,
-                false => Life::Scope,
-            },
-        )
-    }
-
-    /// The closed machine's memo.
-    pub fn closed(&mut self) -> &mut ClosedMemo {
+    fn closed(&mut self) -> &mut ClosedMemo {
         &mut self.closed
     }
 
-    /// A run of the closed machine is about to start. With the memos off it starts from nothing, as every reduction then does: the memo the certifier holds is set aside and handed back, for [`Memos::end_closed_run`] to restore, so a run made inside another's fold leaves the outer one's memo as it found it.
-    pub fn begin_closed_run(&mut self) -> Option<ClosedMemo> {
-        (!self.enabled).then(|| mem::take(&mut self.closed))
+    fn begin_closed_run(&mut self) -> Option<ClosedMemo> {
+        None
     }
 
-    /// The run [`Memos::begin_closed_run`] opened has ended: what it set aside is the memo again.
-    pub fn end_closed_run(&mut self, outer: Option<ClosedMemo>) {
-        if let Some(outer) = outer {
-            self.closed = outer;
-        }
-    }
+    fn end_closed_run(&mut self, _: Option<ClosedMemo>) {}
 
-    /// Discard every remembered reduct, sort, type, check and verdict. Called wherever the budget is restored, which is what makes a hit on them free rather than order-dependent.
-    pub fn begin_declaration(&mut self) {
+    fn begin_declaration(&mut self) {
         self.keys = Sharing::new();
         self.whnf.clear();
         self.forced.clear();
@@ -416,8 +448,7 @@ impl Memos {
         self.begin_equations();
     }
 
-    /// Discard what was read off the scope: the local-bearing reducts, the classifications the certifier's conversion classed, and the scoped sorts, types, checks and verdicts. Called wherever the set of case equations in force changes and wherever a local is re-typed, by an arm or by the bracket that closes it: the two things besides the definition store that each is a function of.
-    pub fn begin_equations(&mut self) {
+    fn begin_equations(&mut self) {
         for table in self.local.iter_mut().chain(&mut self.local_forced) {
             table.clear();
         }
@@ -433,10 +464,7 @@ impl Memos {
         }
     }
 
-    /// A settlement narrows the equations in force: the answers read off the scope under the ones it withholds are set aside, of the reductions it reaches — plain reduction's alone inside a span of it, since nothing else runs there, and every scoped table otherwise, as [`Memos::begin_equations`] reaches them — and the settlement starts from none.
-    ///
-    /// **What was set aside is what asking again gives once the equations are restored.** A settlement reduces, and a question it puts to conversion opens binders and assumes no equation, so nothing it does reaches what the answers set aside read; [`Memos::hand_back`] puts them back where it restores the equations, and what the settlement remembered under the narrowed ones goes.
-    pub fn set_aside(&mut self, plain: bool) -> Aside {
+    fn set_aside(&mut self, plain: bool) -> Aside {
         let mut aside = Aside {
             plain,
             local: Default::default(),
@@ -464,8 +492,7 @@ impl Memos {
         aside
     }
 
-    /// Put back what [`Memos::set_aside`] set aside, where the settlement restores the equations it narrowed: what was remembered under the narrowed ones goes.
-    pub fn hand_back(&mut self, mut aside: Aside) {
+    fn hand_back(&mut self, mut aside: Aside) {
         for index in reached(aside.plain) {
             self.local[index] = mem::take(&mut aside.local[index]);
             self.local_forced[index] = mem::take(&mut aside.local_forced[index]);
@@ -480,19 +507,37 @@ impl Memos {
         }
     }
 
-    /// Discard the typings read off the scope, and nothing else. Called wherever what the enclosing arms established for the call recorder changes: a group typed inside a term closes under it, so a type or a check remembered on one side of that change does not answer on the other. A reduct and a sort read none of it. Called too where an arm binds a `let`-bound local again: a typing of a term naming it read what it stood for, and a reduct, a sort and a verdict are keyed by value and name none.
-    pub fn begin_sizes(&mut self) {
+    fn begin_sizes(&mut self) {
         self.types.begin_equations();
         self.checked.begin_equations();
     }
 
-    /// Discard every remembered type and check, the declaration's and the scope's, and nothing else. Called where a refused walk takes back the positions it recorded (`Certifier::tried`), and where a read ends (`Certifier::read`), whose typings recorded none: a hit records the position it answers and none inside its term, which the typing it stands for recorded, so a typing remembered there would answer for positions nothing recorded. A reduct, a sort, an erased half and a verdict record nothing.
-    ///
-    /// The typings remembered before the walk go too, though their positions stand. A refused walk outlives its refusal only at an arm no reduction takes, any other ending its item, so each typing lost costs one typing again there and nowhere else; keeping them would take a journal of what every walk remembers, kept for that one rare path.
-    pub fn discard_typings(&mut self) {
+    fn discard_typings(&mut self) {
         self.types.begin_declaration();
         self.checked.begin_declaration();
     }
+}
+
+/// The life of a comparison's verdict ([`judged`]), over its two sides and the type they are compared at, where there is one. What a lookup reads of the scope it reads of a local the sides name.
+fn compared(by: &By, this: &Term, that: &Term, in_arm: bool) -> Option<Life> {
+    match by {
+        By::Type(type_) => judged(&[type_, this, that], in_arm),
+        By::Lookup | By::Structure => judged(&[this, that], in_arm),
+    }
+}
+
+/// The life of a judgment over `terms` — a sort, a typing, a verdict — `in_arm` saying whether a case equation is in force: the declaration's where every term is local-free and the judgment is made outside every arm, and the scope's otherwise. `None` where nothing is remembered: a loose index a binder outside the term gives meaning to.
+fn judged(terms: &[&Term], in_arm: bool) -> Option<Life> {
+    if terms.iter().any(|term| term.reach() != 0) {
+        return None;
+    }
+
+    Some(
+        match !in_arm && terms.iter().all(|term| !term.has_local_free()) {
+            true => Life::Declaration,
+            false => Life::Scope,
+        },
+    )
 }
 
 /// The reductions whose scoped tables a narrowing reaches: plain reduction's alone inside a span of it, and both otherwise.

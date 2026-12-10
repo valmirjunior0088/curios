@@ -670,8 +670,8 @@ pub struct Certifier<'s> {
     scope: Scope,
     /// What a judgment may consume, and what it has.
     spend: Spend,
-    /// Remembered answers, handed back rather than re-derived.
-    memos: Memos,
+    /// Remembered answers, handed back rather than re-derived: the certifier asks them of a memo it is right under whatever that remembers ([`Memo`]), and a compile's remembers each for as long as what it read stands ([`Memos`]).
+    memos: Box<dyn Memo>,
     /// The erased positions this walk recorded — an output, not an input.
     positions: Positions,
     /// The recursive calls this walk typed, and each checked group's verdict — an output, not an input.
@@ -728,7 +728,7 @@ impl<'s> Certifier<'s> {
         Self {
             scope: Scope::default(),
             spend: Spend::new(budget),
-            memos: Memos::new(true),
+            memos: Box::new(Memos::new()),
             positions: Positions::default(),
             calls: Calls::default(),
             reads: ReadRecorder::default(),
