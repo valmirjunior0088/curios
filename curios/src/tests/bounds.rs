@@ -718,6 +718,11 @@ const ROWS: &[Row] = &[
         "a: Int, b: Int, k: Int, p: Holds(b * k <= a * k), q: Holds(k < +0)",
         "Holds(a <= b)",
     ),
+    // A goal over a product of two sums, which the reader distributes and conversion leaves standing: the sum's bound is carried to the goal as written across the equation the two spellings are proved one by.
+    claim(
+        "k: Nat, m: Nat",
+        "Holds((Int/of_nat(k) + +1) * (-1 - Int/of_nat(m)) < +0)",
+    ),
     // A disequality is a goal, its negation the equation's two bounds: `Int`'s division asks one, and an order of its divisor against zero answers it, on either side and through a sum.
     body(
         "a: Int, b: Int",

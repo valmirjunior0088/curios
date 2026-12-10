@@ -77,8 +77,8 @@ pub use syntax::{
     EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
     KeyDerivation, LiftSyntax, MethodForm, MonadSyntax, NaturalSyntax, OperatorMethod,
     OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax,
-    ReportSyntax, RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry,
-    TestSyntax,
+    ReportSyntax, RingSyntax, RootSyntax, SpellDerivation, StringSyntax, SyntaxName,
+    SyntaxRegistry, TestSyntax,
 };
 
 mod recurse;

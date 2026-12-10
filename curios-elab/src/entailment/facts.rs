@@ -18,7 +18,7 @@
 //!
 //! **A remainder by a literal is lifted away.** Conversion reads `k * (x / k) + x % k` as `x` wherever one side of a comparison holds both, so a sum of facts that holds a remainder beside its quotient's multiple is not the sum of their views. Every fact over `x % k` is therefore raised by the multiple on both sides, which conversion reads as a fact over `x` ([`Lift`]), and the remainder stays out of every form the search reads.
 //!
-//! **A statement is written as it is stated and read as it reduces.** A hypothesis, a field, a guard and the goal are opened by their heads alone, as a guard's resolved spelling is, to the comparison, range check or conjunction they state ([`opened`]) — `Bool/not` of a comparison being the comparison true exactly where it fails, `Bool/not(a < b)` being `b <= a` ([`sides`]) — and their sides are the operands as stated; only the view reads their reducts, each with the metavariables elaboration has solved substituted and its atoms classed by the elaborator's conversion among those of every operand read before it ([`Reader::reading`]), so a call is one atom however each statement spells it. A reduct is no spelling to write: a call reduced to the body it unfolds to carries that body's own arms, which elaborate only where they were written, and a local definition reduced to its value names locals the arm's key does not. What the facts invent over atoms is written through the spellings the atoms were read from ([`Facts::respelling`]). Where opening reaches none of the three, the statement is read reduced.
+//! **A statement is written as it is stated and read as it reduces.** A hypothesis, a field, a guard and the goal are opened by their heads alone, as a guard's resolved spelling is, to the comparison, range check or conjunction they state ([`opened`]) — `Bool/not` of a comparison being the comparison true exactly where it fails, `Bool/not(a < b)` being `b <= a` ([`sides`]) — and their sides are the operands as stated; only the view reads their reducts, each with the metavariables elaboration has solved substituted and its atoms classed by the elaborator's conversion among those of every operand read before it ([`reading`]), so a call is one atom however each statement spells it. A reduct is no spelling to write: a call reduced to the body it unfolds to carries that body's own arms, which elaborate only where they were written, and a local definition reduced to its value names locals the arm's key does not. What the facts invent over atoms is written through the spellings the atoms were read from ([`Facts::respelling`]). Where opening reaches none of the three, the statement is read reduced.
 //!
 //! **A fact is `left <= right` at its carrier**, as the proof's lemmas take it: a strict fact is the loose one of its successor, which conversion reads as one proposition at `Nat` as at `Int`, and an equation is two facts. Its form is `left - right` aligned to `<=`, read by the one reader every fact and the goal share, so their atoms are one table's.
 //!
@@ -139,6 +139,8 @@ pub struct Fact {
     pub carrier: Carrier,
     pub left: Term,
     pub right: Term,
+    /// `left` and `right` as the search read them ([`reading`]), a strict fact's left as its successor's and a lifted fact's sides read again ([`Lift::apply`]): what the step writer spells a sum of facts by.
+    pub read: [Term; 2],
     /// `left - right`, aligned to `<=`.
     pub form: LinearForm,
     /// A term whose type conversion aligns with `left <= right`.
@@ -148,13 +150,26 @@ pub struct Fact {
 impl Fact {
     /// Its sides at `carrier`: widened where the fact is at `Nat` and `carrier` is `Int`, the proposition conversion aligns it with.
     pub fn sides_at(&self, carrier: Carrier) -> (Term, Term) {
-        let widen = |side: &Term| match (self.carrier, carrier) {
+        (
+            self.widened_to(carrier, &self.left),
+            self.widened_to(carrier, &self.right),
+        )
+    }
+
+    /// Its readings at `carrier`, widened as [`Self::sides_at`] widens its sides.
+    pub fn read_at(&self, carrier: Carrier) -> [Term; 2] {
+        self.read
+            .each_ref()
+            .map(|side| self.widened_to(carrier, side))
+    }
+
+    fn widened_to(&self, carrier: Carrier, side: &Term) -> Term {
+        match (self.carrier, carrier) {
             (Carrier::Natural, Carrier::Integer) => {
                 Term::intrinsic(Intrinsic::NatToInt(side.clone()))
             }
             _ => side.clone(),
-        };
-        (widen(&self.left), widen(&self.right))
+        }
     }
 }
 
@@ -164,6 +179,8 @@ pub struct Target {
     pub relation: Operation,
     pub left: Term,
     pub right: Term,
+    /// `left` and `right` as the search read them ([`reading`]).
+    pub read: [Term; 2],
     /// `left - right`, aligned to `<=`: the goal's view where it is an order, and the view of `left <= right` where it is an equality or a disequality, which names the goal's atoms and holds whatever remainder is lifted out of them.
     pub form: LinearForm,
     /// The decision as the bound's reduct spells it: what the refuting form splits on, so the refinement its arms install is keyed where the bound reads it.
@@ -266,13 +283,17 @@ impl Facts {
 }
 
 /// Reducts, each beside the operand stated in its place, in the order they are written back: an outer reduct before one inside it. A reduct spelled twice takes its first spelling: two equal reducts would each hold the other, and every reduct inside them, unreplaced. Ordered once, for every term written through it.
+///
+/// **A proof is written in one spelling.** The operands a proof names come from the bound and the hypotheses as stated, where an operator's witness may still stand as the metavariable its resolution solved, and from the reducts the facts were read through, where it is the witness. A fold pairs by identity — Euclid's recombination pairs a quotient with a remainder of one dividend — so a proof naming one call both ways would not check. A reading is written through it where the proof names one: a leaf and a fact's proof, which the proof's function is applied to ([`Leaves`](super::Leaves)), a split's guard and the goal's decision, and nothing beneath a binder the proof writes, which is over the leaves' variables.
+///
+/// **A constant is no reduct it holds.** A numeral or a truth value is named by its value, and conversion computes every operand that reduces to it, so none is written back: a constant written back as the one operand read through it would be written so wherever it stands, whatever it was read from.
 pub struct Respelling<'a>(Vec<&'a (Term, Term)>);
 
 impl<'a> Respelling<'a> {
     pub fn of(spelled: &'a [(Term, Term)]) -> Self {
         let mut pending: Vec<&(Term, Term)> = Vec::new();
         for spelling in spelled {
-            if !pending.iter().any(|(known, _)| *known == spelling.0) {
+            if !constant(&spelling.0) && !pending.iter().any(|(known, _)| *known == spelling.0) {
                 pending.push(spelling);
             }
         }
@@ -294,6 +315,15 @@ impl<'a> Respelling<'a> {
         self.0.iter().fold(term.clone(), |term, (reduct, stated)| {
             term.replace_term(reduct, stated)
         })
+    }
+}
+
+/// Whether `reduct` is a numeral or a truth value ([`Respelling`]).
+fn constant(reduct: &Term) -> bool {
+    match &**reduct {
+        Subterm::Intrinsic(Intrinsic::Nat(value)) => value.to_natural().is_some(),
+        Subterm::Intrinsic(Intrinsic::Int(_) | Intrinsic::Bool(_)) => true,
+        _ => false,
     }
 }
 
@@ -403,7 +433,7 @@ impl<'a> Reader<'a> {
             Operation::Less => Operation::Less,
             _ => Operation::AtMost,
         };
-        let Some(form) = self.form(context, carrier, viewed, &left, &right)? else {
+        let Some((form, read)) = self.form(context, carrier, viewed, &left, &right)? else {
             return Ok(None);
         };
         Ok(Some(Target {
@@ -411,6 +441,7 @@ impl<'a> Reader<'a> {
             relation,
             left,
             right,
+            read,
             form,
             decision,
         }))
@@ -745,13 +776,14 @@ impl<'a> Reader<'a> {
                 self.admit(context, comparison.clone(), qed, origin)
             }
             // A comparison that came back `false` is the other one.
-            (Operation::Less, false) => {
-                let dual = comparison_of(carrier, Operation::AtMost, &right, &left);
-                self.admit(context, dual, qed, origin)
-            }
-            (Operation::AtMost, false) => {
-                let dual = comparison_of(carrier, Operation::Less, &right, &left);
-                self.admit(context, dual, qed, origin)
+            (Operation::Less | Operation::AtMost, false) => {
+                let proof = of_failed(context, comparison).unwrap_or(qed);
+                self.admit(
+                    context,
+                    dual(carrier, relation, &left, &right),
+                    proof,
+                    origin,
+                )
             }
             (Operation::Equal, true) if crossing_in_scope(context) => {
                 let equation = crossed(context, &carrier_type(carrier), &left, &right, qed);
@@ -1258,7 +1290,7 @@ impl<'a> Reader<'a> {
                 .flat_map(|split| split.holds.iter_mut().chain(&mut split.fails));
             let common = self.read.common.iter_mut();
             for fact in self.read.facts.iter_mut().chain(common).chain(cases) {
-                lift.apply(fact);
+                lift.apply(context, self.classes, fact)?;
             }
             self.read.lifts.push(lift);
         }
@@ -1555,13 +1587,15 @@ impl<'a> Reader<'a> {
         else {
             return Ok(());
         };
-        let Some(form) = self.form(context, carrier, relation, &left, &right)? else {
+        let Some((form, [read_left, read_right])) =
+            self.form(context, carrier, relation, &left, &right)?
+        else {
             return Ok(());
         };
         // A strict fact is the loose one of its successor, which is the spelling the lemmas take; the stated sides are the proof's, not the reduct's.
-        let left = match relation {
-            Operation::Less => successor(carrier, left),
-            _ => left,
+        let (left, read_left) = match relation {
+            Operation::Less => (successor(carrier, left), successor(carrier, read_left)),
+            _ => (left, read_left),
         };
         let mut fact = Fact {
             origin,
@@ -1569,17 +1603,18 @@ impl<'a> Reader<'a> {
             carrier,
             left,
             right,
+            read: [read_left, read_right],
             form,
             proof,
         };
         for lift in &self.read.lifts {
-            lift.apply(&mut fact);
+            lift.apply(context, self.classes, &mut fact)?;
         }
         self.read.facts.push(fact);
         Ok(())
     }
 
-    /// The form of `left ⋈ right` at `carrier`, aligned to `<=`: its operands read reduced — in the fold's normal form, a local definition unfolded, a refined variable read as what its arm refined it to, an atom as the one conversion holds it one with, a product of two sums distributed ([`Reader::side`]) — so its view is the one conversion computes, and each reduct recorded beside the spelling it was read from ([`spell`]). `None` where the view does not read it.
+    /// The form of `left ⋈ right` at `carrier`, aligned to `<=`, beside the two operands' readings: its operands read reduced — in the fold's normal form, a local definition unfolded, a refined variable read as what its arm refined it to, an atom as the one conversion holds it one with ([`reading`]), a product of two sums distributed ([`distributed_reading`]) — so its view is the one conversion computes, and each reduct recorded beside the spelling it was read from ([`spell`]). The readings are handed back before their products are distributed, which the step writer does by its own moves. `None` where the view does not read it.
     fn form(
         &mut self,
         context: &mut Context,
@@ -1587,63 +1622,78 @@ impl<'a> Reader<'a> {
         relation: Operation,
         left: &Term,
         right: &Term,
-    ) -> Result<Option<LinearForm>, Error> {
+    ) -> Result<Option<(LinearForm, [Term; 2])>, Error> {
         spell(context, left, &mut self.read.spelled)?;
         spell(context, right, &mut self.read.spelled)?;
-        let read = comparison_of(
+        let read = [
+            reading(context, self.classes, left)?,
+            reading(context, self.classes, right)?,
+        ];
+        let compared = comparison_of(
             carrier,
             relation,
-            &self.side(context, carrier, left)?,
-            &self.side(context, carrier, right)?,
+            &distributed_reading(context, carrier, &read[0], left)?,
+            &distributed_reading(context, carrier, &read[1], right)?,
         );
         // A bare difference is the atom it is, and never moved across ([`LinearViews::read_atomic`]): a proof is summed over the facts as stated, and a difference a fact states bare stands inside the sum, where the view keeps it an atom whatever it did with the fact alone. What is known of the atom is what its cases and `Facts::common` state.
-        let Some((_, view)) = self.views.read_atomic(&read) else {
+        let Some((_, view)) = self.views.read_atomic(&compared) else {
             return Ok(None);
         };
         let (aligned, form) = view.form().clone().aligned(view.relation());
-        Ok((aligned == Operation::AtMost).then_some(form))
+        Ok((aligned == Operation::AtMost).then_some((form, read)))
     }
 
-    /// One side of a comparison at `carrier` as the view reads it: its reading ([`Reader::reading`]) with its products distributed, as conversion's own linear solving reads a side ([`distributed`]).
+    /// One side of a comparison at `carrier` as the view reads it: its reading ([`reading`]) with its products distributed ([`distributed_reading`]).
     fn side(
         &mut self,
         context: &mut Context,
         carrier: Carrier,
         term: &Term,
     ) -> Result<Term, Error> {
-        let read = self.reading(context, term)?;
-        distributed(context, carrier, read).map_err(|error| {
-            Error::from_reduce(error, |refusal| {
-                Error::reduce_exhausted(term.clone(), refusal)
-            })
-        })
-    }
-
-    /// `term` as the view reads it: reduced, the reduct with the metavariables elaboration has solved substituted, and each of its atoms spelled as the first atom read that the elaborator's conversion holds it one with, as a classing asks it (`asked_of_atoms`): nothing committed, and classes an open level or sort stood between joined in groups, whole or not at all.
-    ///
-    /// The view pairs atoms by identity, and which atoms are one is conversion's to say (`documentation/design/arithmetic/a-term-is-one-where-conversion-says-so.md`): a call whose argument one statement writes as a sum and another reads as the successor an arm refined a variable to is one number, and reduction opens neither inside the stuck call. So the atoms of every operand are classed among those read before it, and the operand is handed to the view one spelling to a class, as the conversion chain hands a pair's to its readers. The substitution comes first, as the chain prepares a pair: an operator's witness stands in a signature as the metavariable its resolution solved and in a bound as the witness itself, and a recursive member's slot stands where its name does, which is a spelling and no question. A comparison with no value at the type level is that the two are not known to be one.
-    fn reading(&mut self, context: &mut Context, term: &Term) -> Result<Term, Error> {
-        profile!("entailment::reading");
-        let solved = solved(context, term)?;
-        let classes = &mut *self.classes;
-        let classed = atoms_in(context, &solved)
-            .and_then(|atoms| {
-                classing_among(context, classes, &atoms, |context, asked| {
-                    Ok(asked_of_atoms(context, asked)
-                        .probed()?
-                        .unwrap_or(ClassFound::Apart))
-                })
-            })
-            .and_then(|()| classed_in(context, &solved, classes));
-        classed.map_err(|error| {
-            Error::from_reduce(error, |refusal| {
-                Error::reduce_exhausted(term.clone(), refusal)
-            })
-        })
+        let read = reading(context, self.classes, term)?;
+        distributed_reading(context, carrier, &read, term)
     }
 }
 
+/// `read`, the reading of `term` at `carrier`, with its products distributed, as conversion's own linear solving reads a side ([`distributed`]).
+fn distributed_reading(
+    context: &mut Context,
+    carrier: Carrier,
+    read: &Term,
+    term: &Term,
+) -> Result<Term, Error> {
+    distributed(context, carrier, read.clone()).map_err(|error| {
+        Error::from_reduce(error, |refusal| {
+            Error::reduce_exhausted(term.clone(), refusal)
+        })
+    })
+}
+
+/// `term` as the view reads it: reduced, the reduct with the metavariables elaboration has solved substituted, and each of its atoms spelled as the first atom read that the elaborator's conversion holds it one with, among `classes`, as a classing asks it (`asked_of_atoms`): nothing committed, and classes an open level or sort stood between joined in groups, whole or not at all. What the reader hands the view, and keeps beside a fact's sides and the goal's for the step writer to spell a sum by ([`Moves`](super::Moves)).
+///
+/// The view pairs atoms by identity, and which atoms are one is conversion's to say (`documentation/design/arithmetic/a-term-is-one-where-conversion-says-so.md`): a call whose argument one statement writes as a sum and another reads as the successor an arm refined a variable to is one number, and reduction opens neither inside the stuck call. So the atoms of every operand are classed among those read before it, and the operand is handed to the view one spelling to a class, as the conversion chain hands a pair's to its readers. The substitution comes first, as the chain prepares a pair: an operator's witness stands in a signature as the metavariable its resolution solved and in a bound as the witness itself, and a recursive member's slot stands where its name does, which is a spelling and no question. A comparison with no value at the type level is that the two are not known to be one.
+fn reading(context: &mut Context, classes: &mut Classes, term: &Term) -> Result<Term, Error> {
+    profile!("entailment::reading");
+    let solved = solved(context, term)?;
+    let classed = atoms_in(context, &solved)
+        .and_then(|atoms| {
+            classing_among(context, classes, &atoms, |context, asked| {
+                Ok(asked_of_atoms(context, asked)
+                    .probed()?
+                    .unwrap_or(ClassFound::Apart))
+            })
+        })
+        .and_then(|()| classed_in(context, &solved, classes));
+    classed.map_err(|error| {
+        Error::from_reduce(error, |refusal| {
+            Error::reduce_exhausted(term.clone(), refusal)
+        })
+    })
+}
+
 /// Each leaf of `stated` — what is no intrinsic, walked to through the intrinsics around it — recorded in `spelled` beside its reduct where the two differ, for [`Respelling::write`] to write what is built from the reduct over the leaf.
+///
+/// A leaf that is an application reducing to an intrinsic, as an operator's call through its concept does, has its explicit arguments spelled in turn: the view reads the reduct's operands, and the step writer applies its moves to each atom among them ([`Moves`](super::Moves)), so an atom inside the reduct is written as the argument it was read from, and never as its own reduct, which may be any size.
 fn spell(
     context: &mut Context,
     stated: &Term,
@@ -1656,8 +1706,18 @@ fn spell(
         return Ok(());
     }
     let reduct = solved(context, stated)?;
+    let opened = matches!(&*reduct, Subterm::Intrinsic(_));
     if reduct != *stated && !spelled.iter().any(|(known, _)| *known == reduct) {
         spelled.push((reduct, stated.clone()));
+    }
+    if opened && let Subterm::Apply(apply) = &**stated {
+        let operands = apply
+            .arguments
+            .iter()
+            .filter(|argument| argument.plicity == Plicity::Explicit);
+        for argument in operands {
+            recurse(|| spell(context, &argument.term, spelled))?;
+        }
     }
     Ok(())
 }
@@ -1969,13 +2029,13 @@ pub fn negated(
     reader.read.splits = std::mem::take(&mut facts.splits);
     let open = reader.read.splits.len();
     match target.relation {
-        Operation::Less => {
-            let dual = comparison_of(carrier, Operation::AtMost, right, left);
-            reader.admit(context, dual, qed, Origin::Negated)?;
-        }
-        Operation::AtMost => {
-            let dual = comparison_of(carrier, Operation::Less, right, left);
-            reader.admit(context, dual, qed, Origin::Negated)?;
+        Operation::Less | Operation::AtMost => {
+            let failed = match &*target.decision {
+                Subterm::Intrinsic(decision) => of_failed(context, decision),
+                _ => None,
+            };
+            let bound = dual(carrier, target.relation, left, right);
+            reader.admit(context, bound, failed.unwrap_or(qed), Origin::Negated)?;
         }
         Operation::Unequal if crossing_in_scope(context) => {
             let equation = crossed(context, &carrier_type(carrier), left, right, qed);
@@ -2246,13 +2306,18 @@ impl Lift {
             .map(|(coefficient, _)| coefficient.clone())
     }
 
-    /// `fact` raised by `c * d * (x / d)` on both sides, `c` the remainder's coefficient in it, through `le/add_mono_l` at the division's carrier: the remainder's `c` copies then stand beside as many multiples, which conversion reads as `c * x`. A fact of the other carrier holds no atom of this one and is left as it is.
-    fn apply(&self, fact: &mut Fact) {
+    /// `fact` raised by `c * d * (x / d)` on both sides, `c` the remainder's coefficient in it, through `le/add_mono_l` at the division's carrier: the remainder's `c` copies then stand beside as many multiples, which conversion reads as `c * x`, and so do its sides' readings, which are read again ([`reading`]). A fact of the other carrier holds no atom of this one and is left as it is.
+    fn apply(
+        &self,
+        context: &mut Context,
+        classes: &mut Classes,
+        fact: &mut Fact,
+    ) -> Result<(), Error> {
         let Some(coefficient) = self.coefficient(&fact.form) else {
-            return;
+            return Ok(());
         };
         if fact.carrier != self.carrier {
-            return;
+            return Ok(());
         }
         // The remainder stands on one side `|c|` times, and only as many multiples beside it recombine to the dividend, whichever side that is.
         let copies = coefficient.magnitude();
@@ -2280,7 +2345,12 @@ impl Lift {
         );
         fact.left = added(raise.clone(), fact.left.clone());
         fact.right = added(raise, fact.right.clone());
+        fact.read = [
+            reading(context, classes, &fact.left)?,
+            reading(context, classes, &fact.right)?,
+        ];
         fact.form = self.substituted(&fact.form, &coefficient);
+        Ok(())
     }
 
     /// `form` with its `coefficient · remainder` replaced by `coefficient · (x - d * (x / d))`.
@@ -2518,6 +2588,31 @@ fn sides(comparison: &Intrinsic) -> Option<(Carrier, Operation, Term, Term)> {
     match relation.negation(carrier)? {
         (relation, true) => Some((carrier, relation, right, left)),
         (relation, false) => Some((carrier, relation, left, right)),
+    }
+}
+
+/// The proof of its dual ([`dual`]) a `<=` that came back `false` gives: `r + 1 <= l` from `l <= r`, by the order's `of_not` over `qed`, which the arm's refinement makes a proof of `Bool/not(l <= r)`, where `comparison` is a `<=` as it stands and the lemma is in scope. The dual of a strict `a < b`, which is `a + 1 <= b`, is `b <= a`, which conversion holds one with the `b + 1 <= a + 1` the lemma states, so a fact is stated as its reader writes it.
+fn of_failed(context: &Context, comparison: &Intrinsic) -> Option<Lowered> {
+    let (carrier, left, right) = match comparison {
+        Intrinsic::NatLe(left, right) => (Carrier::Natural, left, right),
+        Intrinsic::IntLe(left, right) => (Carrier::Integer, left, right),
+        _ => return None,
+    };
+    let of_not = order(context, carrier).of_not;
+    if !in_scope(context, &[of_not]) {
+        return None;
+    }
+    Some(Lowered::apply(
+        global(of_not),
+        [embed(left), embed(right), qed(context)],
+    ))
+}
+
+/// The other order of `left ⋈ right`, `⋈` being `<` or `<=`: what the comparison coming back `false` states.
+fn dual(carrier: Carrier, relation: Operation, left: &Term, right: &Term) -> Intrinsic {
+    match relation {
+        Operation::Less => comparison_of(carrier, Operation::AtMost, right, left),
+        _ => comparison_of(carrier, Operation::Less, right, left),
     }
 }
 

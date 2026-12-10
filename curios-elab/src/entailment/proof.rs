@@ -1,12 +1,14 @@
 //! The proof a certificate stands for, written as the term an author would write, so that elaboration and both checkers judge it as they judge written code.
 //!
-//! **A certificate is a sum of facts.** Each fact enters as a `Le` at its carrier — a strict fact as its successor, a guard's false arm through its dual, an equation as its two bounds — scaled by its multiplier through `le/mul_mono_r`, and `le/add` adds two. Conversion's cancellation does the rest: a sum whose sides differ by a constant reduces to `True` or `False`, which is clause 1 of what `curios-core`'s `linear` module says conversion decides.
+//! **A certificate is a sum of facts.** Each fact enters as a `Le` at its carrier — a strict fact as its successor, a `<=` guard's false arm as the bound `le/of_not` gives, any other through its dual, an equation as its two bounds — scaled by its multiplier through `le/mul_mono_r`, and `le/add` adds two. The sum is closed by an equation the elaborator proves a step at a time ([`Moves`]): its bound `le(L, R)` is `le(+0, R - L)` by `Int/le/sub_nonneg`, and `R - L` is taken to what the form needs, each move a law of `/std` applied.
 //!
-//! **The direct form.** Where the goal is a `<` or a `<=` and its negation's multiplier is one, the facts' sum is the goal's view plus a constant `s >= 0` — `a <= b` and `b <= c` sum to `a <= c`, a strict fact to its successor's — and the sum with the literal fact `0 <= s` is the proof, one proposition with the goal by clause 5.
+//! **The proof is written over variables.** The sum and the moves are written between the sides as the search read them, which each fact and the goal keep beside their sides as written ([`Fact::read`]), each atom the first of its class, so two spellings of one atom are one leaf; and each leaf of those sides is put for a variable, each fact's proof for a variable at its bound between them, and the proof is the function of the variables applied once to the leaves and the proofs ([`Leaves`]). A sum restates its operands at each step and a move names the terms it relates, so a side written out where they stand would be written a time for each, with whatever it holds: a reduct of any size, or a call holding a proof of its own, such as `log2(n / 2)`'s of `0 < n / 2`, itself a written proof. The proof's type is the bound between the goal's readings, the leaves put back, which conversion holds one with the bound as stated, as it holds each fact's proof at the bound between that fact's readings; what is left to conversion is computation, the literals folded and each side reduced, and each atom one with the first of its class, which is how the search read it.
 //!
-//! **The refuting form.** Otherwise the proof splits on the goal's own decision, spelled as the bound's reduct spells it, so the arm's refinement is keyed where the bound reads it, unless a case split it stands in decides that decision already, its guard the goal's comparison or its negation: there the arm's refinement answers the goal, and the proof is the arm the split would have taken. The true arm is `True/qed()`. The false arm eliminates, with a zero-arm match, the sum of the facts with the negated goal — proved there by `qed`, which conversion holds to show the goal's dual — whose type reduces to `False`: `a <= b` from `2 * a <= 2 * b` scales the negated goal `b + 1 <= a` by two and leaves `2 <= 0`.
+//! **The direct form.** Where the goal is a `<` or a `<=` and its negation's multiplier is one, the facts' sum is the goal's view plus a constant `s >= 0` — `a <= b` and `b <= c` sum to `a <= c`, a strict fact to its successor's — and the sum with the literal fact `0 <= s` is a bound whose difference is the goal's: the equation between the two differences carries it to the goal's bound.
 //!
-//! **The absurd form.** Where the goal is itself an empty proposition, the sum of the facts is the proof, its type reducing to that proposition; where the facts refute each other without the goal, the sum is eliminated by a zero-arm match in the goal's place.
+//! **The refuting form.** Otherwise the proof splits on the goal's own decision, spelled as the bound's reduct spells it, so the arm's refinement is keyed where the bound reads it, unless a case split it stands in decides that decision already, its guard the goal's comparison or its negation: there the arm's refinement answers the goal, and the proof is the arm the split would have taken. The true arm is `True/qed()`. The false arm eliminates, with a zero-arm match, the sum of the facts with the negated goal, its difference spelled as the constant it is: `le(+0, k)` for a `k` below zero, which computes to `False`. The negated goal is the bound `le/of_not` gives from the arm's refinement where the goal is a `<=` as written, and otherwise `qed`, which conversion holds to show the goal's dual: `a <= b` from `2 * a <= 2 * b` scales the negated goal `b + 1 <= a` by two and leaves `2 <= 0`.
+//!
+//! **The absurd form.** Where the goal is itself an empty proposition, the sum of the facts carried to its constant is the proof, its type computing to that proposition; where the facts refute each other without the goal, it is eliminated by a zero-arm match in the goal's place.
 //!
 //! **A product with the negated goal** is proved from the negation's proof, which holds only in the false arm of the split on the goal, so a certificate that uses the negation at all — directly or through a product — is written in the refuting form, whatever its multiplier.
 //!
@@ -16,12 +18,12 @@
 //!
 //! **A certificate over case splits** is written as the split on each opened guard, `b <= a` for a truncated `a - b`, with each arm's proof over the facts that case adds. One over what every case states opens none: `a - b <= a` and `a <= b + (a - b)` are facts as they stand, and the combination that weighs them is written as one over the facts is.
 //!
-//! **The carrier of a sum** is `Int` where the goal or any fact it sums is at `Int`, and `Nat` otherwise. A `Nat` fact enters an `Int` sum as its sides widened, the proposition conversion aligns it with. `Nat` addition never truncates, so a `Nat` sum is exact.
+//! **The carrier of a sum** is `Int` where the goal or any fact it sums is at `Int`, and `Nat` otherwise. A `Nat` fact enters an `Int` sum as its sides widened, the proposition `le` at `Int` steps to by its definition. `Nat` addition never truncates, so a `Nat` sum is exact, and its equation is proved at `Int` over its sides widened, the bound carried there and back by `Int/le/nonneg_nonneg`.
 
 use {
     super::{
-        Certificate, Disjunction, Fact, Facts, Split, Target, add, eliminate, global, in_scope,
-        literal, multiply, order, qed, solved, split,
+        Certificate, Disjunction, Equation, Fact, Facts, Leaves, Moves, Respelling, Split, Target,
+        add, eliminate, global, in_scope, literal, multiply, order, qed, solved, split,
     },
     crate::{Context, answered_guard},
     curios_algebra::{Carrier, Operation},
@@ -39,18 +41,26 @@ pub enum Written {
     Unwritten,
 }
 
-/// The proof of the disjunction `tree`, from `last`, a proof of its last side written where every other side fails: a split on each other side in turn, left to right, whose arm where the side holds proves the disjunction from it by `or/of_first` and `or/of_second` up the tree, and whose arm where it fails holds the next split, the last of them holding `last`.
-pub fn disjoined(context: &mut Context, tree: &Disjunction, last: Lowered) -> Lowered {
+/// The proof of the disjunction `tree`, from `last`, a proof of its last side written where every other side fails: a split on each other side in turn, left to right, whose arm where the side holds proves the disjunction from it by `or/of_first` and `or/of_second` up the tree, and whose arm where it fails holds the next split, the last of them holding `last`. Each side's decision is a reduct, written through `respelling`.
+pub fn disjoined(
+    context: &mut Context,
+    tree: &Disjunction,
+    last: Lowered,
+    respelling: &Respelling,
+) -> Lowered {
     match tree {
         Disjunction::Side(_) => last,
         Disjunction::Or { left, right, .. } => {
-            let (first, second) = (left.decision().clone(), right.decision().clone());
+            let (first, second) = (
+                respelling.write(left.decision()),
+                respelling.write(right.decision()),
+            );
             let fails = Lowered::apply(
                 global(context.syntax().entailment.or_second),
                 [
                     embed(&first),
                     embed(&second),
-                    recurse(|| disjoined(context, right, last)),
+                    recurse(|| disjoined(context, right, last, respelling)),
                 ],
             );
             let or_first = context.syntax().entailment.or_first;
@@ -61,6 +71,7 @@ pub fn disjoined(context: &mut Context, tree: &Disjunction, last: Lowered) -> Lo
                     Lowered::apply(global(or_first), [embed(&first), embed(&second), proof])
                 },
                 fails,
+                respelling,
             )
         }
     }
@@ -72,15 +83,19 @@ fn each_side(
     tree: &Disjunction,
     holds: &dyn Fn(Lowered) -> Lowered,
     fails: Lowered,
+    respelling: &Respelling,
 ) -> Lowered {
     match tree {
         Disjunction::Side(side) => {
             let qed = qed(context);
-            split(context, side, fails, holds(qed))
+            split(context, &respelling.write(side), fails, holds(qed))
         }
         Disjunction::Or { left, right, .. } => {
             let entailment = context.syntax().entailment;
-            let (first, second) = (left.decision().clone(), right.decision().clone());
+            let (first, second) = (
+                respelling.write(left.decision()),
+                respelling.write(right.decision()),
+            );
             let (or_first, or_second) = (entailment.or_first, entailment.or_second);
             let by_second = |proof: Lowered| {
                 holds(Lowered::apply(
@@ -88,22 +103,23 @@ fn each_side(
                     [embed(&first), embed(&second), proof],
                 ))
             };
-            let fails = recurse(|| each_side(context, right, &by_second, fails));
+            let fails = recurse(|| each_side(context, right, &by_second, fails, respelling));
             let by_first = |proof: Lowered| {
                 holds(Lowered::apply(
                     global(or_first),
                     [embed(&first), embed(&second), proof],
                 ))
             };
-            recurse(|| each_side(context, left, &by_first, fails))
+            recurse(|| each_side(context, left, &by_first, fails, respelling))
         }
     }
 }
 
-/// The proof `certificate` stands for over `facts`, the goal where there is one, and what its negation states.
+/// The proof `certificate` stands for over `facts`, the goal where there is one, and what its negation states, each reading it names written through `respelling`.
 pub fn write(
     context: &mut Context,
     facts: &Facts,
+    respelling: &Respelling,
     goal: Option<&Target>,
     negated: &[Fact],
     certificate: &Certificate,
@@ -120,6 +136,7 @@ pub fn write(
         common: facts.common(),
         lifted,
         asked,
+        respelling,
     };
     let mut arms = Vec::new();
     match case.write(
@@ -144,6 +161,8 @@ struct Case<'a> {
     lifted: bool,
     /// The goal's decision as reduction leaves it, by which an enclosing arm that decides it is told, as [`Split::asked`] tells a split.
     asked: Option<Term>,
+    /// What a reading the proof names outside the function of its leaves is written through: a split's guard and the goal's decision, which the search read reduced.
+    respelling: &'a Respelling<'a>,
 }
 
 impl Case<'_> {
@@ -172,7 +191,8 @@ impl Case<'_> {
                 arms.extend(opened.asked().map(|key| (key.clone(), false)));
                 let fails = self.write(context, with(opened.fails()), later, fails, arms)?;
                 arms.truncate(depth);
-                Some(split(context, opened.guard(), fails, holds))
+                let guard = self.respelling.write(opened.guard());
+                Some(split(context, &guard, fails, holds))
             }
         }
     }
@@ -212,33 +232,38 @@ impl Case<'_> {
         let through_goal = used.iter().any(|(fact, _)| fact.origin.negates());
 
         let Some(goal) = self.goal else {
-            // The goal is empty, and the facts' sum is a proof of it.
-            return sum(context, carrier, &used, none);
+            // The goal is empty, and the facts' sum refutes: a proof of a proposition that computes to it.
+            return proved(context, carrier, &used, none, None, self.respelling);
         };
         // The facts refute each other without the goal.
         if negations.is_empty() && !through_goal {
-            return sum(context, carrier, &used, none).map(|refuted| eliminate(context, refuted));
+            return proved(context, carrier, &used, none, None, self.respelling)
+                .map(|refuted| eliminate(context, refuted));
         }
         let direct = matches!(goal.relation, Operation::Less | Operation::AtMost)
             && matches!(negations.as_slice(), [(_, weight)] if **weight == Natural::from(1u32))
             && !through_goal
             && !self.lifted;
         if direct {
-            return sum(context, carrier, &used, slack(&used, goal));
+            let slack = slack(&used, goal);
+            return proved(context, carrier, &used, slack, Some(goal), self.respelling);
         }
         let with_goal = used.into_iter().chain(negations).collect::<Vec<_>>();
-        let decided = self.decided(context, arms);
-        sum(context, carrier, &with_goal, none).map(|refuted| match decided {
+        match self.decided(context, arms) {
             // An enclosing arm decides the goal: its refinement proves it, or the negation `qed` proves there.
-            Some(true) => qed(context),
-            Some(false) => eliminate(context, refuted),
+            Some(true) => summable(context, carrier, &with_goal).then(|| qed(context)),
+            Some(false) => proved(context, carrier, &with_goal, none, None, self.respelling)
+                .map(|refuted| eliminate(context, refuted)),
             None => {
-                let false_arm = eliminate(context, refuted);
-                // Computed first: `split` borrows the context mutably, and so would an argument written in the same call.
-                let true_arm = qed(context);
-                split(context, &goal.decision, false_arm, true_arm)
+                proved(context, carrier, &with_goal, none, None, self.respelling).map(|refuted| {
+                    let false_arm = eliminate(context, refuted);
+                    // Computed first: `split` borrows the context mutably, and so would an argument written in the same call.
+                    let true_arm = qed(context);
+                    let decision = self.respelling.write(&goal.decision);
+                    split(context, &decision, false_arm, true_arm)
+                })
             }
-        })
+        }
     }
 }
 
@@ -259,87 +284,293 @@ fn slack(used: &[(&Fact, &Natural)], goal: &Target) -> Integer {
     total - goal.form.constant.clone()
 }
 
-/// The weighted sum of `used` at `carrier`, closed by the literal fact `0 <= slack` where the slack is positive: a proof of `Le(L, R)` whose `L - R` is the weighted sum of the facts' forms, less the slack.
-fn sum(
-    context: &Context,
+/// A bound `left <= right` at `carrier`, between terms over the proof's variables ([`Leaves`]).
+struct Bound {
+    carrier: Carrier,
+    left: Term,
+    right: Term,
+}
+
+/// A bound the facts' weighted sum proves, by `proof`.
+struct Chain {
+    bound: Bound,
+    proof: Lowered,
+}
+
+/// Whether every name a sum of `used` at `carrier` and its closing apply is in scope: inside `/std`, an item compiled before the vocabulary has none of them.
+fn summable(context: &Context, carrier: Carrier, used: &[(&Fact, &Natural)]) -> bool {
+    let order = order(context, carrier);
+    let syntax = context.syntax();
+    let mut names = vec![
+        order.add,
+        syntax.equality.subst,
+        syntax.entailment.ring.sub_nonneg,
+    ];
+    if used
+        .iter()
+        .any(|(_, weight)| **weight != Natural::from(1u32))
+    {
+        names.push(order.scale);
+    }
+    names.extend(Moves::names(context));
+    in_scope(context, &names)
+}
+
+/// The proof the weighted sum of `used` at `carrier`, less `slack`, closes to ([`closed`]): of `target`'s bound where it meets one, and otherwise of `le(+0, k)` for the constant `k` its difference is. `None` where a name it applies is not in scope.
+///
+/// It is written over variables ([`Leaves`]): each leaf of the facts' readings and the target's, and each fact's proof at its bound between its readings, so the sum, which restates its operands at each step, and the moves, which name the terms they relate, write each leaf once. Its type is the bound between the target's readings, the leaves put back, which conversion holds one with the bound as stated, as it holds each fact's. The leaves and the proofs are put back through `respelling`, each reduct as the operand stated beside it, and nothing over the variables is.
+fn proved(
+    context: &mut Context,
     carrier: Carrier,
     used: &[(&Fact, &Natural)],
     slack: Integer,
+    target: Option<&Target>,
+    respelling: &Respelling,
 ) -> Option<Lowered> {
-    let order = order(context, carrier);
-    let scaling = used
-        .iter()
-        .any(|(_, weight)| **weight != Natural::from(1u32));
-    let names = match scaling {
-        true => vec![order.add, order.scale],
-        false => vec![order.add],
-    };
-    if !in_scope(context, &names) {
+    if !summable(context, carrier, used) {
         return None;
     }
-
-    let mut terms = used
-        .iter()
-        .map(|(fact, weight)| scaled(context, carrier, fact, weight))
-        .collect::<Vec<_>>();
-    if slack > Integer::from(0) {
-        terms.push((
-            literal(carrier, 0u32),
-            literal(carrier, slack.magnitude()),
-            qed(context),
-        ));
+    let holds = context.syntax().proof.holds;
+    let mut leaves = Leaves::default();
+    let mut chains = Vec::with_capacity(used.len() + 1);
+    for (fact, weight) in used {
+        let [left, right] = fact
+            .read_at(carrier)
+            .map(|side| leaves.at(context, carrier, &side));
+        let type_ = Lowered::apply(
+            global(holds),
+            [embed(&le(carrier, left.clone(), right.clone()))],
+        );
+        let proof = leaves.hypothesis(context, type_, fact.proof.clone());
+        let bound = Bound {
+            carrier,
+            left,
+            right,
+        };
+        chains.push(scaled(context, Chain { bound, proof }, weight));
     }
-
-    let (_, _, proof) = terms.into_iter().reduce(
-        |(left, right, proof), (next_left, next_right, next_proof)| {
-            let summed = Lowered::apply_marked(
-                global(order.add),
-                [
-                    (Plicity::Implicit, embed(&left)),
-                    (Plicity::Implicit, embed(&right)),
-                    (Plicity::Implicit, embed(&next_left)),
-                    (Plicity::Implicit, embed(&next_right)),
-                    (Plicity::Explicit, proof),
-                    (Plicity::Explicit, next_proof),
-                ],
-            );
-            (
-                add(carrier, left, next_left),
-                add(carrier, right, next_right),
-                summed,
-            )
-        },
-    )?;
-    Some(proof)
+    // The literal fact `0 <= slack`, which conversion decides.
+    if slack > Integer::from(0) {
+        chains.push(Chain {
+            bound: Bound {
+                carrier,
+                left: literal(carrier, 0u32),
+                right: literal(carrier, slack.magnitude()),
+            },
+            proof: qed(context),
+        });
+    }
+    let chain = sum(context, chains)?;
+    let target = target.map(|goal| bound_of(context, &mut leaves, goal));
+    let proof = closed(context, chain, target);
+    Some(leaves.over(proof, respelling))
 }
 
-/// One fact at `carrier`, scaled by `weight`: its sides — widened where the fact is at `Nat` and the sum at `Int` — and its proof.
-fn scaled(
-    context: &Context,
-    carrier: Carrier,
-    fact: &Fact,
-    weight: &Natural,
-) -> (Term, Term, Lowered) {
-    let (left, right) = fact.sides_at(carrier);
-    if *weight == Natural::from(1u32) {
-        return (left, right, fact.proof.clone());
-    }
+/// The sum of `chains`, each a bound at one carrier: a proof of `Le(L, R)` whose `L - R` is the sum of theirs. `None` where there are none.
+fn sum(context: &Context, chains: Vec<Chain>) -> Option<Chain> {
+    chains.into_iter().reduce(|chain, next| {
+        let carrier = chain.bound.carrier;
+        let proof = Lowered::apply_marked(
+            global(order(context, carrier).add),
+            [
+                (Plicity::Implicit, embed(&chain.bound.left)),
+                (Plicity::Implicit, embed(&chain.bound.right)),
+                (Plicity::Implicit, embed(&next.bound.left)),
+                (Plicity::Implicit, embed(&next.bound.right)),
+                (Plicity::Explicit, chain.proof),
+                (Plicity::Explicit, next.proof),
+            ],
+        );
+        Chain {
+            bound: Bound {
+                carrier,
+                left: add(carrier, chain.bound.left, next.bound.left),
+                right: add(carrier, chain.bound.right, next.bound.right),
+            },
+            proof,
+        }
+    })
+}
 
+/// The goal as the `<=` it is proved as, at its carrier, between its readings with each leaf put for its variable: a strict one's left as its successor's.
+fn bound_of(context: &mut Context, leaves: &mut Leaves, goal: &Target) -> Bound {
+    let carrier = goal.carrier;
+    let [left, right] = goal.read.clone();
+    let left = match goal.relation {
+        Operation::Less => add(carrier, left, literal(carrier, 1u32)),
+        _ => left,
+    };
+    Bound {
+        carrier,
+        left: leaves.at(context, carrier, &left),
+        right: leaves.at(context, carrier, &right),
+    }
+}
+
+/// The proof `chain` closes to: of the bound `target` where it meets one, and otherwise of `le(+0, k)` for the constant `k` its difference is, which computes to `False` where the chain refutes.
+///
+/// The chain's bound is carried across an equation of its difference by `Int/le/sub_nonneg`, `le(x, y) = le(+0, y - x)`: to the target's difference, which the step writer equates with it ([`Moves::equate`]), and back to the target's bound by the same law; or to the constant, which it spells ([`Moves::spelled`]). Each is at `Int`, a bound at `Nat` carried to the bound between its sides widened and back by `Int/le/nonneg_nonneg`.
+fn closed(context: &mut Context, chain: Chain, target: Option<Bound>) -> Lowered {
+    let syntax = context.syntax();
+    let (equality, holds, ring) = (syntax.equality, syntax.proof.holds, syntax.entailment.ring);
+    let mut moves = Moves::new(context);
+    let carried = |left: Term, right: Term| Equation {
+        type_: bool_type(),
+        left: int_le(left.clone(), right.clone()),
+        right: int_le(int_zero(), difference(left.clone(), right.clone())),
+        proof: Some(Lowered::apply(
+            global(ring.sub_nonneg),
+            [embed(&left), embed(&right)],
+        )),
+    };
+    // A bound at `Nat` is the bound between its sides widened by a lemma, not by `le`'s step at `Int`: a side such as `Int/to_nat(i)` widened is one conversion's laws respell, after which the step meets no widened natural.
+    let narrowed = |bound: &Bound| {
+        (bound.carrier == Carrier::Natural).then(|| Equation {
+            type_: bool_type(),
+            left: int_le(
+                widened(bound.carrier, bound.left.clone()),
+                widened(bound.carrier, bound.right.clone()),
+            ),
+            right: Term::intrinsic(Intrinsic::NatLe(bound.left.clone(), bound.right.clone())),
+            proof: Some(Lowered::apply(
+                global(ring.nonneg_nonneg),
+                [embed(&bound.left), embed(&bound.right)],
+            )),
+        })
+    };
+    let Chain {
+        bound,
+        proof: summed,
+    } = chain;
+    let start = narrowed(&bound).map(|equation| moves.sym(equation));
+    let Bound {
+        carrier,
+        left,
+        right,
+    } = bound;
+    let (left, right) = (widened(carrier, left), widened(carrier, right));
+    let chained = difference(left.clone(), right.clone());
+    let (equation, back) = match target {
+        Some(target) => {
+            let end = narrowed(&target);
+            let Bound {
+                carrier,
+                left: target_left,
+                right: target_right,
+            } = target;
+            let (target_left, target_right) = (
+                widened(carrier, target_left),
+                widened(carrier, target_right),
+            );
+            let target = difference(target_left.clone(), target_right.clone());
+            let equation = moves.equate(context, &chained, &target);
+            let back = moves.sym(carried(target_left, target_right));
+            let back = match end {
+                Some(end) => moves.trans(back, end),
+                None => back,
+            };
+            (equation, Some(back))
+        }
+        None => (moves.spelled(context, &chained), None),
+    };
+    let equation = moves.under_at(
+        context,
+        &bool_type(),
+        |hole| int_le(int_zero(), hole),
+        equation,
+    );
+    let mut equation = moves.trans(carried(left, right), equation);
+    if let Some(start) = start {
+        equation = moves.trans(start, equation);
+    }
+    if let Some(back) = back {
+        equation = moves.trans(equation, back);
+    }
+    let binder = context.fresh(None);
+    let motive = Lowered::func(
+        [(binder, embed(&bool_type()))],
+        Lowered::apply(global(holds), [Lowered::free_var(&binder)]),
+    );
+    let proof = equation
+        .proof
+        .unwrap_or_else(|| Lowered::apply(global(equality.refl), Vec::<Lowered>::new()));
+    Lowered::apply_marked(
+        global(equality.subst),
+        [
+            (Plicity::Implicit, embed(&bool_type())),
+            (Plicity::Implicit, embed(&equation.left)),
+            (Plicity::Implicit, embed(&equation.right)),
+            (Plicity::Explicit, motive),
+            (Plicity::Explicit, proof),
+            (Plicity::Explicit, summed),
+        ],
+    )
+}
+
+/// `side` as an integer: widened where it is at `Nat`.
+fn widened(carrier: Carrier, side: Term) -> Term {
+    match carrier {
+        Carrier::Natural => Term::intrinsic(Intrinsic::NatToInt(side)),
+        _ => side,
+    }
+}
+
+/// `right - left` at `Int`, the difference `le(left, right)` is carried across.
+fn difference(left: Term, right: Term) -> Term {
+    Term::intrinsic(Intrinsic::IntSub(right, left))
+}
+
+fn int_le(left: Term, right: Term) -> Term {
+    Term::intrinsic(Intrinsic::IntLe(left, right))
+}
+
+fn int_zero() -> Term {
+    literal(Carrier::Integer, 0u32)
+}
+
+fn bool_type() -> Term {
+    Term::intrinsic(Intrinsic::BoolType)
+}
+
+/// `chain` scaled by `weight`.
+fn scaled(context: &Context, chain: Chain, weight: &Natural) -> Chain {
+    if *weight == Natural::from(1u32) {
+        return chain;
+    }
+    let Chain {
+        bound: Bound {
+            carrier,
+            left,
+            right,
+        },
+        proof,
+    } = chain;
     let k = literal(carrier, weight.clone());
     let mut arguments = vec![
         (Plicity::Implicit, embed(&left)),
         (Plicity::Implicit, embed(&right)),
         (Plicity::Explicit, embed(&k)),
-        (Plicity::Explicit, fact.proof.clone()),
+        (Plicity::Explicit, proof),
     ];
     // `Int`'s scaling asks that the factor is not negative, which conversion decides of a literal.
     if carrier == Carrier::Integer {
         arguments.push((Plicity::Explicit, qed(context)));
     }
     let proof = Lowered::apply_marked(global(order(context, carrier).scale), arguments);
-    (
-        multiply(carrier, left, k.clone()),
-        multiply(carrier, right, k),
+    Chain {
+        bound: Bound {
+            carrier,
+            left: multiply(carrier, left, k.clone()),
+            right: multiply(carrier, right, k),
+        },
         proof,
-    )
+    }
+}
+
+/// `left <= right` at `carrier`.
+fn le(carrier: Carrier, left: Term, right: Term) -> Term {
+    match carrier {
+        Carrier::Natural => Term::intrinsic(Intrinsic::NatLe(left, right)),
+        _ => int_le(left, right),
+    }
 }

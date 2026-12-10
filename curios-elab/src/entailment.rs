@@ -26,6 +26,9 @@ mod facts;
 pub use facts::Origin;
 use facts::*;
 
+mod identity;
+use identity::*;
+
 mod proof;
 use proof::*;
 
@@ -559,24 +562,29 @@ fn linear(
         Ok(certificate) => certificate,
         Err(outcome) => return refused(context, &views, outcome),
     };
+    let respelling = facts.respelling();
     let written = match (
         goal,
-        write(context, &facts, target.as_ref(), &negated, &certificate),
+        write(
+            context,
+            &facts,
+            &respelling,
+            target.as_ref(),
+            &negated,
+            &certificate,
+        ),
     ) {
         (Goal::Disjunction(tree), Written::Proof(last)) => {
-            Written::Proof(disjoined(context, tree, last))
+            Written::Proof(disjoined(context, tree, last, &respelling))
         }
         (_, written) => written,
     };
     let candidate = match written {
-        // In one spelling: the operands a proof names come from the bound and the hypotheses as stated, where an operator's witness may still stand as the metavariable its resolution solved, and from the reducts the facts were read through, where it is the witness. A fold pairs by identity — Euclid's recombination pairs a quotient with a remainder of one dividend — so a proof naming one call both ways would not check.
-        Written::Proof(candidate) => {
-            let respelling = facts.respelling();
-            candidate.map_core(|operand| {
-                let spelled = zonk_solved_term_metas(context, &respelling.write(operand));
-                embed(&named_members(context, &spelled))
-            })
-        }
+        // Each operand with the metavariables elaboration has solved substituted, and a recursive member's slot as its name: an operand as stated may still hold the metavariable an operator's witness resolved, and the proof writes its readings as the operands stated beside them where it names them (`Respelling`).
+        Written::Proof(candidate) => candidate.map_core(|operand| {
+            let solved = zonk_solved_term_metas(context, operand);
+            embed(&named_members(context, &solved))
+        }),
         Written::Unwritten => return refused(context, &views, SearchOutcome::Unwritten),
     };
     // What a written proof costs its checkers grows with its size: the nodes of each proof, as written and before either checks it.

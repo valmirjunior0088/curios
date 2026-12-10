@@ -743,7 +743,7 @@ fn the_check_of_a_proof_written_for_a_bound_reads_beneath_the_bound_s_entailment
                 && asked(&timeline, proved).into_iter().any(|checked| {
                     let (rule, question, outcome) = ruled(&timeline, checked);
                     rule == Hearing::TYPING
-                        && question.starts_with("/std/Nat/le/add(")
+                        && question.contains("/std/Nat/le/add(")
                         && outcome == Some(HOLDS)
                 })
         }),

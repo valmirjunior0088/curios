@@ -397,20 +397,32 @@ impl ProofSyntax {
     }
 }
 
-/// Propositional equality, `/std/Eq`: the family, its one constructor, and an equation read the other way round.
+/// Propositional equality, `/std/Eq`: the family, its one constructor, and what an equation is used by: turned round, chained, carried under a function of one or two arguments, and a proposition carried along one.
 ///
-/// A group of its own because more than one feature writes these names: the procedure that proves a bound reads an equation and turns one round, and a derived witness's laws conclude one and close on its constructor. Each reads this group, so the names are filled once.
+/// A group of its own because more than one feature writes these names: the procedure that proves a bound reads an equation and turns one round, and proves the equation it closes its sum by a step at a time; and a derived witness's laws conclude one and close on its constructor. Each reads this group, so the names are filled once.
 #[derive(Debug, Clone, Copy)]
 pub struct EqualitySyntax {
     pub family: SyntaxName,
     pub refl: SyntaxName,
     pub sym: SyntaxName,
+    pub trans: SyntaxName,
+    pub cong: SyntaxName,
+    pub cong2: SyntaxName,
+    pub subst: SyntaxName,
 }
 
 impl EqualitySyntax {
     fn targets(self) -> impl Iterator<Item = SyntaxName> {
-        let Self { family, refl, sym } = self;
-        [family, refl, sym].into_iter()
+        let Self {
+            family,
+            refl,
+            sym,
+            trans,
+            cong,
+            cong2,
+            subst,
+        } = self;
+        [family, refl, sym, trans, cong, cong2, subst].into_iter()
     }
 }
 
@@ -453,10 +465,12 @@ pub struct EntailmentSyntax {
     pub natural: NaturalSyntax,
     /// What `Int` alone needs: its `abs`, read through the cases its operand's sign makes, and its quotients and remainders through their bounds.
     pub integer: IntegerSyntax,
+    /// `Int`'s laws as a ring, which the equation a sum is closed by is proved by, and the bound its difference carries.
+    pub ring: RingSyntax,
 }
 
 impl EntailmentSyntax {
-    /// Every lemma the procedure writes or reads: its vocabulary, which `Eql/Lawful`'s law it crosses to an equation by ([`SyntaxRegistry::eql`]) is no part of, a concept's method whose witness resolves where a proof names it. `equality` is [`SyntaxRegistry::equality`]: a hypothesis states an equation in the family, the procedure reads one the other way round for its second bound, and a case of a `min` or a `max` is its definition's step, `refl`. `conjunction` is [`SyntaxRegistry::conjunction`]: a conjunction's guard is read a conjunct at a time, where a split on the first conjunct would meet the guard's own key, and a bound that is a conjunction is proved conjunct by conjunct and joined.
+    /// Every lemma the procedure writes or reads: its vocabulary, which `Eql/Lawful`'s law it crosses to an equation by ([`SyntaxRegistry::eql`]) is no part of, a concept's method whose witness resolves where a proof names it. `equality` is [`SyntaxRegistry::equality`]: a hypothesis states an equation in the family, the procedure reads one the other way round for its second bound, a case of a `min` or a `max` is its definition's step, `refl`, and the equation a sum is closed by is chained, carried and applied by `trans`, `cong`, `cong2` and `subst`. `conjunction` is [`SyntaxRegistry::conjunction`]: a conjunction's guard is read a conjunct at a time, where a split on the first conjunct would meet the guard's own key, and a bound that is a conjunction is proved conjunct by conjunct and joined.
     pub fn targets(
         self,
         equality: EqualitySyntax,
@@ -470,12 +484,17 @@ impl EntailmentSyntax {
             int,
             natural,
             integer,
+            ring,
         } = self;
 
         [
             equality.family,
             equality.refl,
             equality.sym,
+            equality.trans,
+            equality.cong,
+            equality.cong2,
+            equality.subst,
             or_first,
             or_second,
             prove,
@@ -486,6 +505,7 @@ impl EntailmentSyntax {
         .chain(int.targets())
         .chain(natural.targets())
         .chain(integer.targets())
+        .chain(ring.targets())
     }
 }
 
@@ -565,6 +585,83 @@ impl IntegerSyntax {
     }
 }
 
+/// `Int`'s laws as a commutative ring, each stated over its operands as arguments: the moves by which the elaborator takes the two sides of an equation to one spelling — `curios-elab`'s `identity` — and the laws a bound is carried across its difference's equation by.
+#[derive(Debug, Clone, Copy)]
+pub struct RingSyntax {
+    /// `x + y + z = x + (y + z)`.
+    pub add_assoc: SyntaxName,
+    /// `x + (y + z) = y + (x + z)`.
+    pub add_left_comm: SyntaxName,
+    /// `x + +0 = x`.
+    pub add_zero: SyntaxName,
+    /// `+0 + x = x`.
+    pub add_zero_l: SyntaxName,
+    /// `x * y * z = x * (y * z)`.
+    pub mul_assoc: SyntaxName,
+    /// `x * y = y * x`.
+    pub mul_comm: SyntaxName,
+    /// `x * (y * z) = y * (x * z)`.
+    pub mul_left_comm: SyntaxName,
+    /// `x * +1 = x`.
+    pub mul_one: SyntaxName,
+    /// `x * +0 = +0`.
+    pub mul_zero: SyntaxName,
+    /// `x * (y + z) = x * y + x * z`.
+    pub distrib_l: SyntaxName,
+    /// `(x + y) * z = x * z + y * z`.
+    pub distrib_r: SyntaxName,
+    /// `(w * x) * (y * z) = (w * y) * (x * z)`.
+    pub interchange: SyntaxName,
+    /// `x - y = x + -1 * y`.
+    pub minus_one: SyntaxName,
+    /// `le(x, y) = le(+0, y - x)`: a bound is its difference no less than zero.
+    pub sub_nonneg: SyntaxName,
+    /// `le(of_nat(a), of_nat(b)) = a <= b`: a bound between naturals is the bound between the two widened, by which one at `Nat` is carried to `Int` and back.
+    pub nonneg_nonneg: SyntaxName,
+}
+
+impl RingSyntax {
+    /// Every law the group names.
+    pub fn targets(self) -> impl Iterator<Item = SyntaxName> {
+        let Self {
+            add_assoc,
+            add_left_comm,
+            add_zero,
+            add_zero_l,
+            mul_assoc,
+            mul_comm,
+            mul_left_comm,
+            mul_one,
+            mul_zero,
+            distrib_l,
+            distrib_r,
+            interchange,
+            minus_one,
+            sub_nonneg,
+            nonneg_nonneg,
+        } = self;
+
+        [
+            add_assoc,
+            add_left_comm,
+            add_zero,
+            add_zero_l,
+            mul_assoc,
+            mul_comm,
+            mul_left_comm,
+            mul_one,
+            mul_zero,
+            distrib_l,
+            distrib_r,
+            interchange,
+            minus_one,
+            sub_nonneg,
+            nonneg_nonneg,
+        ]
+        .into_iter()
+    }
+}
+
 /// One carrier's order lemmas, as the procedure applies them: each takes its operands as arguments, and the procedure passes them all, so nothing is left to inference.
 #[derive(Debug, Clone, Copy)]
 pub struct OrderSyntax {
@@ -576,6 +673,8 @@ pub struct OrderSyntax {
     pub mul: SyntaxName,
     /// An equation's bound: `a = b` gives `a <= b`, the equation a decided equality is by `Eql/Lawful`'s law ([`SyntaxRegistry::eql`]) among them.
     pub of_eq: SyntaxName,
+    /// `Bool/not(a <= b)` gives `b + 1 <= a`: the bound a `<=` that came back `false` gives, in a guard's false arm and in the negated goal's.
+    pub of_not: SyntaxName,
     /// `a <= b` and `a == b` failing give `a < b`: the case of a disequality its loose bound holds in.
     pub of_le_ne: SyntaxName,
 }
@@ -587,10 +686,11 @@ impl OrderSyntax {
             scale,
             mul,
             of_eq,
+            of_not,
             of_le_ne,
         } = self;
 
-        [add, scale, mul, of_eq, of_le_ne].into_iter()
+        [add, scale, mul, of_eq, of_not, of_le_ne].into_iter()
     }
 }
 

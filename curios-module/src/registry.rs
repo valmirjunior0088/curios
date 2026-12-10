@@ -4,8 +4,8 @@ use curios_common::{
     CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
     EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
     KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax,
-    OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax,
-    SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
+    OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RingSyntax,
+    RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
 };
 
 /// Each target is stated as its module segments, so no stage has to split a path back apart to learn where the name lives.
@@ -77,6 +77,10 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         family: name(&[STD, "Eq", "Eq"]),
         refl: name(&[STD, "Eq", "Eq", "refl"]),
         sym: name(&[STD, "Eq", "sym"]),
+        trans: name(&[STD, "Eq", "trans"]),
+        cong: name(&[STD, "Eq", "cong"]),
+        cong2: name(&[STD, "Eq", "cong2"]),
+        subst: name(&[STD, "Eq", "subst"]),
     },
     conjunction: ConjunctionSyntax {
         first: name(&[STD, "Bool", "and", "first"]),
@@ -149,6 +153,7 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             scale: name(&[STD, "Nat", "le", "mul_mono_r"]),
             mul: name(&[STD, "Nat", "le", "mul"]),
             of_eq: name(&[STD, "Nat", "le", "of_eq"]),
+            of_not: name(&[STD, "Nat", "le", "of_not"]),
             of_le_ne: name(&[STD, "Nat", "lt", "of_le_ne"]),
         },
         int: OrderSyntax {
@@ -156,6 +161,7 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             scale: name(&[STD, "Int", "le", "mul_mono_r"]),
             mul: name(&[STD, "Int", "le", "mul"]),
             of_eq: name(&[STD, "Int", "le", "of_eq"]),
+            of_not: name(&[STD, "Int", "le", "of_not"]),
             of_le_ne: name(&[STD, "Int", "lt", "of_le_ne"]),
         },
         natural: NaturalSyntax {
@@ -174,6 +180,23 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             below: name(&[STD, "Int", "le", "add_r"]),
             above: name(&[STD, "Int", "lt", "add_mono_l"]),
             shift: name(&[STD, "Int", "le", "add_mono_l"]),
+        },
+        ring: RingSyntax {
+            add_assoc: name(&[STD, "Int", "add", "assoc"]),
+            add_left_comm: name(&[STD, "Int", "add", "left_comm"]),
+            add_zero: name(&[STD, "Int", "add", "zero"]),
+            add_zero_l: name(&[STD, "Int", "add", "zero_l"]),
+            mul_assoc: name(&[STD, "Int", "mul", "assoc"]),
+            mul_comm: name(&[STD, "Int", "mul", "comm"]),
+            mul_left_comm: name(&[STD, "Int", "mul", "left_comm"]),
+            mul_one: name(&[STD, "Int", "mul", "one"]),
+            mul_zero: name(&[STD, "Int", "mul", "zero"]),
+            distrib_l: name(&[STD, "Int", "mul", "distrib_l"]),
+            distrib_r: name(&[STD, "Int", "mul", "distrib_r"]),
+            interchange: name(&[STD, "Int", "mul", "interchange"]),
+            minus_one: name(&[STD, "Int", "mul", "minus_one"]),
+            sub_nonneg: name(&[STD, "Int", "le", "sub_nonneg"]),
+            nonneg_nonneg: name(&[STD, "Int", "le", "nonneg_nonneg"]),
         },
     },
 };

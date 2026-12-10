@@ -1,8 +1,8 @@
 # The compiler names the language, and no theorem
 
-**Adopted, and not refined yet.** The elaborator reaches every law it cites through the witness that dispatches the form the law is of, so `SyntaxRegistry` (`curios-common/src/syntax.rs`) names the language — each syntax form's concept and method, the form's `Lawful` face and its fields, and the logic's own constants — and never a carrier's theorem. A law then has the one public name `/std`'s layout gives it, that of the concept that holds it (`curios-prelude-build/README.md`), and a carrier opts into what the prover cites by `satisfy` alone, with no attribute and no tactic. The user adopted it on 2026-12-09, from [The trusted base computes, and the library proves](102-the-trusted-base-computes-and-the-library-proves.md)'s stage 4.
+**Adopted, and not refined yet.** The elaborator reaches every law it cites through the witness that dispatches the form the law is of, so `SyntaxRegistry` (`curios-common/src/syntax.rs`) names the language — each syntax form's concept and method, the form's `Lawful` face and its fields, and the logic's own constants — and never a carrier's theorem. A law then has the one public name `/std`'s layout gives it, that of the concept that holds it (`curios-prelude-build/README.md`), and a carrier opts into what the prover cites by `satisfy` alone, with no attribute and no tactic. The user adopted it on 2026-12-09, from the prover's step writer of [The trusted base computes, and the library proves](102-the-trusted-base-computes-and-the-library-proves.md).
 
-**Its next step is refinement**, which needs nothing of `arithmetic/102`: each question under *Open* settled. Its first stage is released by `arithmetic/102`'s stage 4, whose citations it re-points.
+**Its next step is refinement**, which needs nothing of `arithmetic/102`: each question under *Open* settled. Its first stage re-points the citations the prover's step writer landed with.
 
 ## The rule
 
@@ -10,12 +10,12 @@ Each fact the elaborator uses of the library comes from one of four places, by i
 
 - **A syntax form reaches `/std` through its concept**, as [Syntax forms are closed, semantics extend by witness](../../design/surface/syntax-forms-are-closed-semantics-extend-by-witness.md) already has it.
 - **A law of a form reaches the elaborator through the form's `Lawful` face**, by the witness that dispatches the form. `==` is so already: the prover crosses a decided equality by `Eql/Lawful`'s `eq` (`crossed`, `curios-elab/src/entailment.rs`), which [A bound that follows from the facts in scope is proved by the elaborator](../../design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md) chose over an order lemma at each carrier.
-- **What a function decides reaches it through the function's definition**: the elaborator splits on what the definition is stuck on, and each case holds by computation. `arithmetic/102`'s stage 4 takes `min`, `max`, `sign` and `in_range` so, and its stage 7 `abs`, through `Int`'s view.
+- **What a function decides reaches it through the function's definition**: the elaborator splits on what the definition is stuck on, and each case holds by computation. `min`, `max`, `sign` and `in_range` are read so, and `arithmetic/102`'s stage 7 reads `abs` so, through `Int`'s view.
 - **The logic is named**: `Eq` and its combinators, `Holds`, `True`, `False` and the rules of `&&` and `||`, and the elaborator's door `prove`, what [the language](../../language.md) teaches as its own.
 
 ## What was measured
 
-At `4c13894d7`. The prover's vocabulary, `EntailmentSyntax::targets`, is 48 names it writes into its proofs. 8 are the logic's: `Eq` and its symmetry, the rules of `&&` and `||`, and `prove`. 20 are cases of a definition: `min` and `max` at `Nat` and `Int`, `abs` and `sign`, and the range check; `arithmetic/102`'s stage 4 takes 16 of them out, and its stage 7 the 4 of `abs`. 20 are laws of the operators, `OrderSyntax` at each carrier and the `natural` and `integer` groups, each a lemma's path at one carrier; stage 4's step writer adds the ring's laws and `of_not` beside them.
+At `4c13894d7`. The prover's vocabulary, `EntailmentSyntax::targets`, is 48 names it writes into its proofs. 8 are the logic's: `Eq` and its symmetry, the rules of `&&` and `||`, and `prove`. 20 are cases of a definition: `min` and `max` at `Nat` and `Int`, `abs` and `sign`, and the range check; `arithmetic/102` has taken 16 of them out since, and its stage 7 takes the 4 of `abs`. 20 are laws of the operators, `OrderSyntax` at each carrier and the `natural` and `integer` groups, each a lemma's path at one carrier; the prover's step writer has added `Eq`'s combinators, `Int`'s laws as a ring and `of_not` beside them since, 53 names in all.
 
 ## Settled
 
@@ -35,9 +35,9 @@ At `4c13894d7`. The prover's vocabulary, `EntailmentSyntax::targets`, is 48 name
 
 The laws the prover names by path, each re-pointed to a face's field:
 
-- `OrderSyntax`, at `Nat` and at `Int`: `add`, `scale`, `mul`, `of_eq` and `of_le_ne`.
+- `OrderSyntax`, at `Nat` and at `Int`: `add`, `scale`, `mul`, `of_eq`, `of_not` and `of_le_ne`.
 - `NaturalSyntax`: `below`, `above`, `shift`, `difference`, `residual` and `of_lt`; `IntegerSyntax`: `below`, `above` and `shift`.
-- What `arithmetic/102`'s stage 4 names for its step writer, the ring's laws and `of_not`, listed here as it lands.
+- `RingSyntax`, `Int`'s laws as a ring, by which the prover's step writer takes a sum's two sides to one spelling: `add_assoc`, `add_left_comm`, `add_zero`, `add_zero_l`, `mul_assoc`, `mul_comm`, `mul_left_comm`, `mul_one`, `mul_zero`, `distrib_l`, `distrib_r`, `interchange` and `minus_one`; `sub_nonneg`, which carries a bound across its difference's equation; and `nonneg_nonneg`, which carries a bound at `Nat` to the bound between its sides widened.
 
 ## Weighed against it
 
