@@ -272,7 +272,6 @@ fn a_value_is_computed_again_where_a_form_its_evaluation_ran_is_another() {
             places: &curios_core::Places::of(&before),
             certification: &certified(&before),
             erased: &baseline,
-            made: &BTreeSet::from([nominal("step")]),
             dropped: &BTreeSet::new(),
             now: &curios_core::Places::of(&edited),
             recorded: &certified(&edited),
@@ -298,7 +297,6 @@ fn a_computed_value_is_kept_where_what_it_ran_was_erased_again_to_what_it_was() 
             places: &curios_core::Places::of(&before),
             certification: &certified(&before),
             erased: &baseline,
-            made: &BTreeSet::from([nominal("step")]),
             dropped: &BTreeSet::new(),
             now: &curios_core::Places::of(&edited),
             recorded: &certified(&edited),
@@ -341,9 +339,9 @@ fn form(unit: &ErasedUnit, name: &str) -> String {
     )
 }
 
-/// A unit erased over a baseline erases the items the elaborator made again and keeps the others. `kept` is given another body since the baseline was erased and is not named among the made, so what the unit holds for it is still what the baseline erased it to: an item erased again would show the new body.
+/// A unit erased over a baseline erases the items it holds otherwise than the baseline's and keeps the others, whatever a stage before it made again: `kept` is built again as the declaration it was and holds the baseline's own erased form, and `redone`, given another body, is erased again.
 #[test]
-fn a_unit_erased_over_a_baseline_erases_what_was_elaborated_again_and_no_other() {
+fn a_unit_erased_over_a_baseline_erases_what_it_holds_otherwise_and_no_other() {
     let nat = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
     let unit = |kept: usize, redone: usize| {
         module(
@@ -358,7 +356,7 @@ fn a_unit_erased_over_a_baseline_erases_what_was_elaborated_again_and_no_other()
 
     let before = unit(1, 2);
     let baseline = erase_alone(&before).expect("the baseline erases");
-    let edited = unit(3, 4);
+    let edited = unit(1, 4);
     let whole = erase_alone(&edited).expect("the unit erases whole");
     let over = erase_over(
         &edited,
@@ -367,7 +365,6 @@ fn a_unit_erased_over_a_baseline_erases_what_was_elaborated_again_and_no_other()
             places: &curios_core::Places::of(&before),
             certification: &certified(&before),
             erased: &baseline,
-            made: &BTreeSet::from([nominal("redone")]),
             dropped: &BTreeSet::new(),
             now: &curios_core::Places::of(&edited),
             recorded: &certified(&edited),
@@ -375,13 +372,19 @@ fn a_unit_erased_over_a_baseline_erases_what_was_elaborated_again_and_no_other()
         },
     )
     .expect("the unit erases over its baseline");
+    let held = |unit: &ErasedUnit| {
+        std::ptr::from_ref(
+            unit.find(&nominal("kept"), Sorts::NONE)
+                .expect("the unit declares it"),
+        )
+    };
 
-    assert_eq!(form(&over, "kept"), form(&baseline, "kept"));
-    assert_ne!(form(&over, "kept"), form(&whole, "kept"));
+    assert_eq!(held(&over), held(&baseline), "`kept` was erased again");
+    assert_ne!(form(&over, "redone"), form(&baseline, "redone"));
     assert_eq!(form(&over, "redone"), form(&whole, "redone"));
 }
 
-/// An erased form the elaborator kept is erased again where a name it uses is bound another way: `caller` reads `callee` as the constant it is bound to, so with `callee` elaborated again to another constant, `caller`'s erased form is the one a whole erasure makes, though its declaration is the baseline's.
+/// An erased form of a declaration that is the baseline's is erased again where a name it uses is bound another way: `caller` reads `callee` as the constant it is bound to, so with `callee` elaborated again to another constant, `caller`'s erased form is the one a whole erasure makes, though its declaration is the baseline's.
 ///
 /// Mutation-checked against the question about a binding: with no erased form's reads noted, `caller` keeps the baseline's, which holds the old constant.
 #[test]
@@ -396,7 +399,6 @@ fn an_erased_form_is_erased_again_where_a_name_it_uses_is_bound_another_way() {
             places: &curios_core::Places::of(&before),
             certification: &certified(&before),
             erased: &baseline,
-            made: &BTreeSet::from([nominal("callee")]),
             dropped: &BTreeSet::new(),
             now: &curios_core::Places::of(&edited),
             recorded: &certified(&edited),
@@ -409,7 +411,7 @@ fn an_erased_form_is_erased_again_where_a_name_it_uses_is_bound_another_way() {
     assert_eq!(form(&over, "caller"), form(&whole, "caller"));
 }
 
-/// An erased form the elaborator kept is kept where everything its erasure read digests as it did, whatever was elaborated again beside it: `callee` is elaborated again to the constant it was, so `caller`, which read that binding, holds the baseline's own erased form.
+/// An erased form of a declaration that is the baseline's is kept where everything its erasure read digests as it did, whatever was elaborated again beside it: `callee` is elaborated again to the constant it was, so `caller`, which read that binding, holds the baseline's own erased form.
 #[test]
 fn an_erased_form_is_kept_where_what_it_read_came_out_as_it_was() {
     let (before, baseline) = calling(1);
@@ -422,7 +424,6 @@ fn an_erased_form_is_kept_where_what_it_read_came_out_as_it_was() {
             places: &curios_core::Places::of(&before),
             certification: &certified(&before),
             erased: &baseline,
-            made: &BTreeSet::from([nominal("callee")]),
             dropped: &BTreeSet::new(),
             now: &curios_core::Places::of(&edited),
             recorded: &certified(&edited),
@@ -438,6 +439,85 @@ fn an_erased_form_is_kept_where_what_it_read_came_out_as_it_was() {
     };
 
     assert_eq!(held(&over), held(&baseline), "`caller` was erased again");
+}
+
+/// An item elaborated again to the declaration it was still hands what the walk finds of it on to its readers. `callee` is bound to another constant and `middle`, which is `callee`, is elaborated again to what it was: its erased form read the constant, so it is erased again, and `caller`, which is `middle` and which no stage before erasure made again, is reached through it and erased again too. The unit is certified over its baseline, as a recompile certifies one, so `caller` is held as the baseline holds it.
+#[test]
+fn an_item_elaborated_again_to_what_it_was_is_read_through_by_its_readers() {
+    let nat = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
+    let item = |name, body| definition(name, nat.clone(), body);
+    let globals = Globals::default();
+
+    let mut before = module(
+        vec![
+            item("callee", nat_lit(1)),
+            item("middle", reference("callee")),
+            item("caller", reference("middle")),
+        ],
+        nat_lit(0),
+    )
+    .definitions;
+    before.items = before.items.version();
+    let (rechecked, mut certifier) =
+        certify_definitions(&before, DEFAULT_BUDGET, None, &globals, None, SYNTAX);
+    let earlier = accepted(rechecked);
+    let baseline = erase_unit(&mut certifier, Erasures::nothing(), &earlier, None)
+        .expect("the baseline erases");
+    let (before, certification) = earlier.into_parts();
+    let then = curios_core::Places::of(&before);
+
+    let places = before.items.places().collect::<Vec<_>>();
+    let mut edited = before.clone();
+    edited.items.replace(places[0], item("callee", nat_lit(2)));
+    edited
+        .items
+        .replace(places[1], item("middle", reference("callee")));
+    let now = curios_core::Places::of(&edited);
+    let whole = erase_alone(&edited).expect("the unit erases whole");
+    let (rechecked, mut certifier) = certify_definitions(
+        &edited,
+        DEFAULT_BUDGET,
+        None,
+        &globals,
+        Some(curios_cert::CertifiedBaseline {
+            baseline: curios_cert::Filed {
+                definitions: &before,
+                places: &then,
+                certification: &certification,
+            },
+            places: &now,
+            candidates: None,
+        }),
+        SYNTAX,
+    );
+    let later = accepted(rechecked);
+    let changes = later
+        .as_definitions()
+        .items
+        .changed_since(&before.items)
+        .expect("the unit is a version of its baseline's");
+    assert_eq!(changes.replaced, places[..2], "`caller` is held anew");
+
+    let over = erase_unit(
+        &mut certifier,
+        Erasures::nothing(),
+        &later,
+        Some(ErasedBaseline {
+            core: &before,
+            places: &then,
+            certification: &certification,
+            erased: &baseline,
+            dropped: &BTreeSet::new(),
+            now: &now,
+            recorded: later.certification(),
+            candidates: None,
+        }),
+    )
+    .expect("the unit erases over its baseline");
+
+    assert_ne!(form(&whole, "caller"), form(&baseline, "caller"));
+    assert_eq!(form(&over, "middle"), form(&whole, "middle"));
+    assert_eq!(form(&over, "caller"), form(&whole, "caller"));
 }
 
 #[test]

@@ -8,11 +8,18 @@
 //! **What a read of another unit stands on is one table.** A record holds no answer for a part of a declaration, the declaration being the one to hold it, and of a declaration its unit does not hold what the read stands on is the digest the part had: an [`Abroad`], keyed by the question each stage asks a part with.
 //!
 //! **Records are read backwards by one map.** What an edit reaches is found from the edit, by who read what moved, and never by asking every task whether it was reached. A stage's index of that is its own, since what it reads and who reads it are, and each of its maps is a [`ReadersOf`].
+//!
+//! **What an edit reaches is one walk.** The items a walk over a baseline asks again are found alike in every stage, a [`Visited`]: seeded with what the stage's own comparison of its input and its baseline says moved, and closed over the stage's own readers.
 
 use {
-    crate::Global,
+    crate::{Global, Items, Places},
     curios_common::{Digest, Facet, InKeyOrder, Persistent, Sorted, candidate_name},
-    std::{cell::OnceCell, collections::BTreeMap, hash::Hash, ops::Deref},
+    std::{
+        cell::OnceCell,
+        collections::{BTreeMap, BTreeSet},
+        hash::Hash,
+        ops::Deref,
+    },
 };
 
 /// The questions one task put to what it read, each with its answer, in the order they were asked.
@@ -232,6 +239,91 @@ impl<K: Hash + Eq + Clone, E: Clone> ReadersOf<K, E> {
             held.push(entry);
             self.by.insert(key, held);
         }
+    }
+}
+
+/// The places of a module's items an edit could have reached, found from the edit by who read what moved: the items a walk over a baseline asks again, every other keeping what the baseline holds of it unasked, nothing it read having moved.
+///
+/// **Seeded alike in every stage, and closed over the stage's own readers.** A stage hands the walk what moved, in any order: each item its input holds otherwise than its baseline's, by its own comparison of the two ([`Visited::visit`]); each name the baseline declared and the module does not ([`Visited::lose`]); and each reader of a part of another unit that moved, visited as an item is. The walk finds for itself a declaration stored ahead of one it read ([`Visited::visit_ahead`]), and [`Visited::close`] visits every reader of a name handed on, and every reader of what those declare, by the index the stage reads its records backwards with.
+///
+/// **A place visited has handed its names on.** No place is held here that has not: an item a stage walks for a reason of its own, one it holds at another place than its baseline did, is the stage's to hold beside this, so an item reached through a reader is never passed over for being walked already.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Visited {
+    places: BTreeSet<usize>,
+    /// The names whose readers are still to be visited: those the items visited declare, and those lost.
+    frontier: Vec<Global>,
+}
+
+impl Visited {
+    /// The walk that visits `places` and nothing they reach: a choice of items, and no edit's reach.
+    pub fn of(places: BTreeSet<usize>) -> Self {
+        Self {
+            places,
+            frontier: Vec::new(),
+        }
+    }
+
+    /// Visit the item `items` holds at `place`, and hand on each name it declares, whose readers [`Visited::close`] visits: nothing where the place is visited already.
+    pub fn visit(&mut self, items: &Items, place: usize) {
+        if self.places.insert(place) {
+            self.frontier.extend(items.names(place));
+        }
+    }
+
+    /// Hand on `name`, one the baseline declared and the module does not: its readers are visited.
+    pub fn lose(&mut self, name: Global) {
+        self.frontier.push(name);
+    }
+
+    /// Visit each of `places` whose item is stored ahead of a declaration it read: `read` is what the baseline's record of a name read, and `held` where the module holds each name. A walk in the module's order adopts nothing of such an item, what it read being unsettled in its turn.
+    pub fn visit_ahead<R: IntoIterator<Item = Global>>(
+        &mut self,
+        items: &Items,
+        held: &Places,
+        places: impl IntoIterator<Item = usize>,
+        read: impl Fn(&Global) -> R,
+    ) {
+        for place in places {
+            let ahead = items.names(place).iter().any(|name| {
+                read(name)
+                    .into_iter()
+                    .any(|read| held.place(&read).is_some_and(|at| at.item() > place))
+            });
+            if ahead {
+                self.visit(items, place);
+            }
+        }
+    }
+
+    /// Visit every reader of a name handed on, and every reader of the names those declare, until none is left: `readers` is who read a name, by the stage's index, and `held` where the module holds each.
+    pub fn close<R: IntoIterator<Item = Global>>(
+        &mut self,
+        items: &Items,
+        held: &Places,
+        readers: impl Fn(&Global) -> R,
+    ) {
+        while let Some(name) = self.frontier.pop() {
+            for reader in readers(&name) {
+                if let Some(place) = held.place(&reader) {
+                    self.visit(items, place.item());
+                }
+            }
+        }
+    }
+
+    /// Whether the item at `place` is visited.
+    pub fn holds(&self, place: usize) -> bool {
+        self.places.contains(&place)
+    }
+
+    /// The places visited, in the order the module stores them.
+    pub fn places(&self) -> impl Iterator<Item = usize> + '_ {
+        self.places.iter().copied()
+    }
+
+    /// The names the items visited declare, as `items` holds them.
+    pub fn names<'a>(&'a self, items: &'a Items) -> impl Iterator<Item = Global> + 'a {
+        self.places.iter().flat_map(|place| items.names(*place))
     }
 }
 

@@ -157,7 +157,9 @@ pub use witness::{
 };
 
 mod trace;
-pub use trace::{Abroad, ArchivedAbroad, ArchivedTrace, ReadersOf, Task, TaskRecord, Trace};
+pub use trace::{
+    Abroad, ArchivedAbroad, ArchivedTrace, ReadersOf, Task, TaskRecord, Trace, Visited,
+};
 
 mod term;
 use term::*;

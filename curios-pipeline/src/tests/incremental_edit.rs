@@ -84,6 +84,38 @@ pub let unrelated: Nat = 7;
     assert_stored_alike(&unit_of(&edited), &incremental);
 }
 
+/// A value elaborated again to the declaration it was still hands what erasure finds of it on to what was computed over it. `held` is checked by computing `double(2)`, so it is elaborated again where `double`'s body is edited, and comes out the declaration it was; what it erased to is `double(3)` computed where the unit is erased, which is another value now, and `over`, computed over it and elaborated from its signature alone, is erased again with it.
+#[test]
+fn a_value_elaborated_again_to_what_it_was_reaches_the_value_computed_over_it() {
+    let base = "use /std/{Nat, Eq}
+
+pub let double(n: Nat) -> Nat => n + n;
+
+pub let proved(n: Nat, same: Eq()(double(2), 4)) -> Nat => double(n);
+
+pub let held: Nat = proved(3, Eq/refl());
+
+pub let over: Nat = held + 1;
+
+pub let unrelated: Nat = 7;
+";
+    let edited = base.replace("n + n", "n * n");
+    let baseline = unit_of(base);
+
+    let incremental = recompile_over(&edited, &baseline).unwrap();
+
+    assert!(
+        !reuses_body(&baseline, &incremental, "held"),
+        "a declaration that unfolded the edited body was reused"
+    );
+    assert!(
+        reuses_body(&baseline, &incremental, "over"),
+        "a declaration that read the signature alone was elaborated again"
+    );
+    assert_definitions_agree(unit_of(&edited).core(), incremental.core());
+    assert_stored_alike(&unit_of(&edited), &incremental);
+}
+
 /// An edited body reaches the declaration that unfolded it: `two` is checked by computing `double(1)`, so what it asked of `double`'s body is answered another way, and it is elaborated again. `four` reads `two` by its signature, which came out as it was, and is reused: the edit stops where what it changed was read.
 #[test]
 fn an_edited_body_reaches_the_declaration_that_unfolded_it_and_stops_there() {

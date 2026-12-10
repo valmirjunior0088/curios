@@ -321,11 +321,7 @@ pub fn refusals_of_chosen<'s>(
         touched: BTreeSet::new(),
         items: chosen.clone(),
         lost: Vec::new(),
-        visited: chosen.clone(),
-        visited_names: chosen
-            .iter()
-            .flat_map(|place| definitions.items.names(*place))
-            .collect(),
+        visited: curios_core::Visited::of(chosen.clone()),
         redeclares: false,
     };
     let mut certifier = match memoized {

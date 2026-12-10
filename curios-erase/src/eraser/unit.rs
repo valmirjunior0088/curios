@@ -110,7 +110,7 @@ pub const ERASE_ITEM: &str = "erase_item";
 ///
 /// What every reading reads is the certifier's: the unit's definitions as its walk defined them and the units in scope it mounted, each item read at each assignment of the sorts it leaves open, as the walk judged it. The items erase in the order the module stores them, every item after the items it reaches — so the erased form of every name an item uses is in hand when it is asked for.
 ///
-/// **Over a `baseline`, the unit compiled over an earlier text of itself, an item is erased only where it must be**: it keeps the erased forms `baseline` has for it, the baseline's own and no copy of them, where the elaborator kept its declaration and everything its erasure read there digests as it did (`over`), and every other is erased. The walk visits the items an edit could reach and no other; where the module is a version of the baseline's, the unit is a version of the baseline's unit. Over none the unit is compiled whole, and every item is erased.
+/// **Over a `baseline`, the unit compiled over an earlier text of itself, an item is erased only where it must be**: it keeps the erased forms `baseline` has for it, the baseline's own and no copy of them, where its declaration is the baseline's and everything its erasure read there digests as it did (`over`), and every other is erased. The walk visits the items an edit could reach and no other; where the module is a version of the baseline's, the unit is a version of the baseline's unit. Over none the unit is compiled whole, and every item is erased.
 ///
 /// **A unit and a program are erased by one walk, and only a program is linked.** The entry is not a unit's to carry: a program is its module and the term it closes with ([`Program`](curios_core::Program)), so [`erase_program`] runs this same walk, erases the entry at the type it states, which the walk that accepted it holds it to ([`Accepted`](curios_cert::Accepted)), and links what the entry reaches.
 pub fn erase_unit(
@@ -188,7 +188,7 @@ pub fn erase_items(
     });
     let (mut unit, mut asked) = match &shared {
         Some((baseline, changes)) => {
-            // What the baseline held where the module holds another item or none is taken out, names and all: every item the module holds anew is one the walk visits, made again by the elaborator.
+            // What the baseline held where the module holds another item or none is taken out, names and all: every item the module holds anew is one the walk comes to, and one of the baseline's own is kept at the place the module holds it at.
             let mut unit = baseline.erased.version();
             for place in changes.replaced.iter().chain(&changes.removed) {
                 unit.forget(*place, &baseline.core.items.names(*place));
@@ -306,7 +306,7 @@ fn revise_abroad(
     others: &[curios_core::Global],
     readers: &AskedBy,
 ) {
-    let (earlier, baseline) = (over.earlier(), over.baseline());
+    let earlier = over.earlier();
     if scope.settled() && made.is_empty() && over.lost().is_empty() {
         asked.read_abroad_of(earlier.asked_items());
         return;
@@ -325,11 +325,9 @@ fn revise_abroad(
         .flat_map(|record| abroad_parts(record, unit, scope))
         .collect::<BTreeSet<_>>();
     // A name the unit declares now and the baseline did not is read of the unit, no other.
-    let declared = baseline
-        .made
-        .iter()
-        .filter(|name| baseline.places.place(name).is_none())
-        .flat_map(|name| Part::ALL.into_iter().map(move |part| (*name, part)));
+    let declared = over
+        .declared_anew()
+        .flat_map(|name| Part::ALL.into_iter().map(move |part| (name, part)));
     asked.revise_abroad_of(earlier.asked_items(), |abroad| {
         abroad.revised(
             read,

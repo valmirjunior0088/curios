@@ -105,13 +105,13 @@ use {
         Definition, Definitions, Enter, Entrypoint, Field, Global, Hearing, HeldReads, InductDecl,
         Item, ItemRun, Level, Match, MetavarId, Notation, Obtains, Places, Polarity, Program, Proj,
         ReadRecord, ReadTable, Reads, Sharing, StructDecl, Subterm, Term, Totality, Variance,
-        free_locals_of, open_positions_of, open_quality, rewrite_universe_levels, universe_metas,
+        Visited, free_locals_of, open_positions_of, open_quality, rewrite_universe_levels,
+        universe_metas,
     },
     curios_tracing::profile,
     std::{
         cell::{OnceCell, RefCell},
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
-        mem,
         rc::Rc,
     },
 };
@@ -816,7 +816,7 @@ pub fn verdicts_visiting<'s>(
     over: Option<(CertifiedBaseline<'s>, Changed)>,
     abroad: &RefCell<HashMap<(Global, bool), bool>>,
 ) -> Walk {
-    let (over, mut changed) = over.unzip();
+    let (over, changed) = over.unzip();
     // A module that declares a name twice, its environment's among them, is refused here, whole, before anything of it is judged. Over a baseline every item is asked only where an item it changed may have declared a held name.
     if changed.as_ref().is_none_or(|changed| changed.redeclares) {
         let redeclared = redeclarations(definitions, globals);
@@ -833,12 +833,15 @@ pub fn verdicts_visiting<'s>(
 
     // The items the walk visits, by place, in the order the module stores them: every item, where it walks over no baseline.
     let walk = match &changed {
-        Some(changed) => changed.visited.iter().copied().collect::<Vec<_>>(),
+        Some(changed) => changed.visited.places().collect::<Vec<_>>(),
         None => definitions.items.places().collect(),
     };
-    let visited = changed
-        .as_mut()
-        .map(|changed| mem::take(&mut changed.visited_names));
+    let visited = changed.as_ref().map(|changed| {
+        changed
+            .visited
+            .names(&definitions.items)
+            .collect::<HashSet<_>>()
+    });
     // Whether the walk holds the terms of the item at a place to the rules a declaration's own terms decide — its universe contexts, the levels and binders it mentions, elaboration's residue: every item's over no baseline, and over one the items whose terms are not the baseline's, the walk that filed the baseline having held its own to them.
     let own_terms = |place: &usize| {
         changed
@@ -1718,10 +1721,8 @@ pub struct Changed {
     pub items: BTreeSet<usize>,
     /// The names the baseline declared and the module does not.
     pub lost: Vec<Global>,
-    /// The places of the declarations the walk visits: the items above, and every declaration an edit could reach.
-    pub visited: BTreeSet<usize>,
-    /// The names the visited declarations declare.
-    pub visited_names: HashSet<Global>,
+    /// The declarations the walk visits: the items above, and every declaration an edit could reach.
+    pub visited: Visited,
     /// Whether an item the module holds where the baseline held another or none declares a name another item or a unit in scope declares, or nothing says which items those are: then every item is asked whether it redeclares a name.
     pub redeclares: bool,
 }
@@ -1769,44 +1770,33 @@ impl Changed {
         let items = touched
             .iter()
             .copied()
-            .filter(|place| {
-                let item = &definitions.items[*place];
-
-                !baseline.holds(item) || stored_otherwise(baseline, item)
-            })
+            .filter(|place| !baseline.owns(&definitions.items[*place]))
             .collect::<BTreeSet<_>>();
         let lost = earlier
             .into_iter()
             .filter(|name| places.place(name).is_none())
             .collect::<Vec<_>>();
 
-        let mut changed = Changed {
-            visited: BTreeSet::new(),
-            visited_names: HashSet::new(),
-            touched,
-            items,
-            lost,
-            redeclares,
-        };
-        let mut frontier = changed.lost.clone();
-        for place in changed.items.clone() {
-            changed.visit(definitions, place, &mut frontier);
+        let mut visited = Visited::default();
+        for name in &lost {
+            visited.lose(*name);
+        }
+        for place in &items {
+            visited.visit(&definitions.items, *place);
         }
         // A declaration the baseline holds, now stored ahead of one it read, is no adoption a walk in the module's order makes: in its turn what it read is not settled yet, so it is asked, as that walk would ask it.
-        for place in changed.touched.clone() {
-            let reads_ahead = definitions.items.names(place).into_iter().any(|name| {
-                baseline.certification.reads(&name).is_some_and(|reads| {
-                    reads
-                        .signatures
-                        .iter()
-                        .chain(&reads.bodies)
-                        .any(|read| places.place(read).is_some_and(|held| held.item() > place))
-                })
-            });
-            if reads_ahead {
-                changed.visit(definitions, place, &mut frontier);
-            }
-        }
+        visited.visit_ahead(
+            &definitions.items,
+            places,
+            touched.iter().copied(),
+            |name| {
+                baseline
+                    .certification
+                    .reads(name)
+                    .into_iter()
+                    .flat_map(|reads| reads.signatures.iter().chain(&reads.bodies).copied())
+            },
+        );
         if !globals.settled() {
             let foreign = read_by
                 .names()
@@ -1825,30 +1815,26 @@ impl Changed {
                     }
                     for reader in readers {
                         if let Some(place) = places.place(reader) {
-                            changed.visit(definitions, place.item(), &mut frontier);
+                            visited.visit(&definitions.items, place.item());
                         }
                     }
                 }
             }
         }
-        while let Some(name) = frontier.pop() {
-            for reader in read_by.signature(&name).iter().chain(read_by.body(&name)) {
-                if let Some(place) = places.place(reader) {
-                    changed.visit(definitions, place.item(), &mut frontier);
-                }
-            }
-        }
-        changed
-    }
+        visited.close(&definitions.items, places, |name| {
+            read_by
+                .signature(name)
+                .iter()
+                .chain(read_by.body(name))
+                .copied()
+        });
 
-    /// Visit the declaration at `place`, whole, and hand each of its names on to `frontier`, where it is not visited yet.
-    fn visit(&mut self, definitions: &Definitions, place: usize, frontier: &mut Vec<Global>) {
-        if !self.visited.insert(place) {
-            return;
-        }
-        for name in definitions.items.names(place) {
-            self.visited_names.insert(name);
-            frontier.push(name);
+        Changed {
+            touched,
+            items,
+            lost,
+            visited,
+            redeclares,
         }
     }
 }
@@ -2157,6 +2143,13 @@ fn stored_otherwise(baseline: Filed<'_>, item: &Item) -> bool {
     };
 
     ItemRun::identity(&carried_marks(item, held)).ok() != stored
+}
+
+impl Filed<'_> {
+    /// Whether `item` is the baseline's own as a unit stores one: its terms the baseline's (`Filed::holds`), and stored as the baseline stores it, a binder's name told apart. What a stage walking a module over the baseline asks of an item the module holds where the baseline held another or none.
+    pub fn owns(&self, item: &Item) -> bool {
+        self.holds(item) && !stored_otherwise(*self, item)
+    }
 }
 
 /// `item` at `place` of `definitions`, in place of what it held there and at the place it had: a version keeps sharing its other items with the module it was made from.

@@ -1800,16 +1800,13 @@ pub fn compile_lowered(
             Some(over),
             Some((_, dropped)),
             Some(Recompiled {
-                places,
-                readers,
-                made,
+                places, readers, ..
             }),
         ) => Some(Revision {
             over,
             // Where the module holds each name: its baseline's with what elaboration changed placed again, or made now where its items were put in order anew.
             places: places.unwrap_or_else(|| Places::of(&core)),
             readers,
-            made,
             dropped,
         }),
         _ => None,
@@ -1851,12 +1848,11 @@ pub fn compile_lowered(
     let certifications = predecessors.certifications();
     let erased = predecessors.erased();
     let scope = Erasures::of(&cores, &places, &certifications, &erased).fixed(&fixed);
-    // Over a baseline, erasure decides what it keeps by its own record: an erased form stands where the elaborator kept its declaration and everything its erasure read digests as it did.
+    // Over a baseline, erasure decides what it keeps by its own record: an erased form stands where its declaration is the baseline's and everything its erasure read digests as it did.
     let (scope, baseline) = match &revision {
         Some(Revision {
             over,
             places,
-            made,
             dropped,
             ..
         }) => (
@@ -1866,7 +1862,6 @@ pub fn compile_lowered(
                 places: over.baseline.places(),
                 certification: over.baseline.certification(),
                 erased: over.baseline.erased(),
-                made,
                 dropped,
                 now: places,
                 recorded: core.certification(),
@@ -1904,12 +1899,11 @@ pub fn compile_lowered(
     ))
 }
 
-/// What a unit compiled over a baseline is judged and erased over, past its elaboration: the baseline, and what the walk made of it — where the unit's module holds each name, who asked what of its traces, every name elaborated again — with the names its lowering dropped.
+/// What a unit compiled over a baseline is judged and erased over, past its elaboration: the baseline, and what the walk made of it — where the unit's module holds each name and who asked what of its traces — with the names its lowering dropped.
 struct Revision<'a> {
     over: Over<'a>,
     places: Places,
     readers: Readers,
-    made: BTreeSet<Global>,
     dropped: &'a BTreeSet<Global>,
 }
 
