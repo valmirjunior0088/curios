@@ -4,7 +4,11 @@
 #
 #   curl -fsSL {.repository}/releases/latest/download/install.sh | sh
 #
-# The version is fixed at release time and this script takes no options: it installs the release it shipped with, into ~/.local/bin. To install a different release, fetch that release's own copy of this script — the URL is the version selector, so a pinned script and a pinned binary cannot drift apart.
+# The version is fixed at release time: it installs the release it shipped with, into ~/.local/bin. To install a different release, fetch that release's own copy of this script — the URL is the version selector, so a pinned script and a pinned binary cannot drift apart.
+#
+# Its one option takes the install back:
+#
+#   curl -fsSL {.repository}/releases/latest/download/install.sh | sh -s -- --uninstall
 
 set -eu
 
@@ -17,6 +21,29 @@ die() {
     echo "install: $*" >&2
     exit 1
 }
+
+# The one option. Anything else is refused by name rather than passed over: a mistyped flag that goes on to install does the opposite of what its writer asked.
+uninstall=""
+for argument in "$@"; do
+    case "$argument" in
+        --uninstall) uninstall=1 ;;
+        *) die "unknown argument: $argument (the one option is --uninstall)" ;;
+    esac
+done
+
+# Taking an install back removes the one file an install wrote, and downloads nothing. The PATH is left as it is, ~/.local/bin being a directory other programs share, and nothing a project holds is touched: a `.curios/` is its project's, not the binary's.
+if [ -n "$uninstall" ]; then
+    if [ ! -e "$BIN_DIR/curios" ] && [ ! -L "$BIN_DIR/curios" ]; then
+        echo "nothing to uninstall: there is no $BIN_DIR/curios"
+        exit 0
+    fi
+
+    # Read before the file is gone, as an install reads the one it replaces.
+    removed=$("$BIN_DIR/curios" --version 2> /dev/null) || removed="a binary that does not run"
+    rm -f "$BIN_DIR/curios"
+    echo "$removed uninstalled from $BIN_DIR/curios"
+    exit 0
+fi
 
 # The three platforms the release workflow builds. Anything else is refused by name rather than guessed at: a binary for the wrong architecture fails much less clearly than this line does.
 os=$(uname -s)
