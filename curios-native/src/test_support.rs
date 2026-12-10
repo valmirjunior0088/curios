@@ -195,12 +195,12 @@ pub struct Collected {
 }
 
 /// What the engine has said of its collector since a count opened, where one is open.
-static HEARD: Mutex<Option<Vec<String>>> = Mutex::new(None);
+static RECORDS: Mutex<Option<Vec<String>>> = Mutex::new(None);
 
 /// The process's logger: it keeps what the engine says of its collector while a count is open and drops everything else unformatted.
-struct Hearing;
+struct CollectorRecorder;
 
-impl Log for Hearing {
+impl Log for CollectorRecorder {
     /// Whatever the facade's level lets through: the level is raised only while a count is open.
     fn enabled(&self, _metadata: &Metadata<'_>) -> bool {
         true
@@ -212,8 +212,8 @@ impl Log for Hearing {
             return;
         }
 
-        if let Some(heard) = HEARD.lock().expect("the count's lock holds").as_mut() {
-            heard.push(record.args().to_string());
+        if let Some(records) = RECORDS.lock().expect("the count's lock holds").as_mut() {
+            records.push(record.args().to_string());
         }
     }
 
@@ -222,34 +222,35 @@ impl Log for Hearing {
 
 /// Run `operation` and report what the engine's collector did meanwhile, from the engine's own records, on whatever thread they were written.
 ///
-/// The facade admits one logger for the process, so this one is installed where a count is first taken and stays, with the facade's level at `Off` between counts: a build that never counts pays nothing, and a process that counts pays one relaxed atomic load for each suppressed record. A count raises the level for its duration, which prices every record the engine writes, so a duration taken inside one is no timing. Counts are taken one at a time: the level and what is heard are the process's.
+/// The facade admits one logger for the process, so this one is installed where a count is first taken and stays, with the facade's level at `Off` between counts: a build that never counts pays nothing, and a process that counts pays one relaxed atomic load for each suppressed record. A count raises the level for its duration, which prices every record the engine writes, so a duration taken inside one is no timing. Counts are taken one at a time: the level and what is records are the process's.
 pub fn collected<T>(operation: impl FnOnce() -> T) -> (T, Collected) {
     static INSTALL: Once = Once::new();
     static COUNTING: Mutex<()> = Mutex::new(());
 
     INSTALL.call_once(|| {
         set_max_level(LevelFilter::Off);
-        set_logger(&Hearing).expect("a process that counts collections has no other logger");
+        set_logger(&CollectorRecorder)
+            .expect("a process that counts collections has no other logger");
     });
 
     let _counting = COUNTING.lock().expect("the count's turn is held");
-    *HEARD.lock().expect("the count's lock holds") = Some(Vec::new());
+    *RECORDS.lock().expect("the count's lock holds") = Some(Vec::new());
 
     set_max_level(LevelFilter::Trace);
     let result = operation();
     set_max_level(LevelFilter::Off);
 
-    let heard = HEARD
+    let records = RECORDS
         .lock()
         .expect("the count's lock holds")
         .take()
         .unwrap_or_default();
     let collected = Collected {
-        collections: heard
+        collections: records
             .iter()
             .filter(|message| message.contains(GC_BEGAN))
             .count(),
-        grown: heard
+        grown: records
             .iter()
             .filter(|message| message.contains(GC_GREW))
             .map(|message| {
