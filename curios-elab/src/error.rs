@@ -593,6 +593,7 @@ macro_rules! shown_terms {
             | Self::InDeclaration { error, .. }
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
+            | Self::Undecided { error: Some(error) }
             | Self::KeptFolded { error, .. }
             | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. } => error.$recurse($visit),
@@ -1398,6 +1399,10 @@ pub enum Error {
     Poisoned,
     /// A read of a declaration that has not elaborated. Never reported: the attempt that met it is void and is made again once the declaration has, and this exists only to cut the attempt short — what voids it is the need the read recorded (`Context::need`), whatever becomes of this.
     Unfinished,
+    /// A question an oracle asked that would have waited. Inside an oracle nothing may park, so the site that would park ends the question here, undecided, beside the refusal it has to say where it has one. Read by the oracle that asked: a typing's verdict as `blocked`, a candidate's re-validation as undecided, a witness's resolution as none.
+    Undecided {
+        error: Option<Box<Error>>,
+    },
     /// A report its raise held and did not build. Never reported: where a refusal stands, `Error::shown` builds it into the report it stands for, and one thrown away with the attempt that raised it is never built.
     Pending(Box<Pending>),
     Located {
@@ -1565,6 +1570,7 @@ variants!(Error {
     MissingArmNotImpossible,
     Poisoned,
     Unfinished,
+    Undecided,
     Pending,
     Located,
     InDeclaration,
@@ -1586,6 +1592,7 @@ impl Error {
         | Error::InDeadArm { error: inner, .. }
         | Error::InAlternative { error: inner, .. }
         | Error::CheckedAs { error: inner, .. }
+        | Error::Undecided { error: Some(inner) }
         | Error::KeptFolded { error: inner, .. }
         | Error::BeingDeclared { error: inner, .. }
         | Error::InScope { error: inner, .. } = error
@@ -1604,6 +1611,7 @@ impl Error {
             | Error::InDeadArm { error, .. }
             | Error::InAlternative { error, .. }
             | Error::CheckedAs { error, .. }
+            | Error::Undecided { error: Some(error) }
             | Error::KeptFolded { error, .. }
             | Error::BeingDeclared { error, .. }
             | Error::InScope { error, .. } => error.declared_in(),
@@ -1798,6 +1806,9 @@ impl Error {
             Self::CheckedAs { site, error } => Self::CheckedAs {
                 site,
                 error: Box::new(error.pointing_at_function(hint)),
+            },
+            Self::Undecided { error: Some(error) } => Self::Undecided {
+                error: Some(Box::new(error.pointing_at_function(hint))),
             },
             error => error,
         }
@@ -2382,6 +2393,7 @@ impl Error {
             | Self::InDeadArm { error, .. }
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
+            | Self::Undecided { error: Some(error) }
             | Self::KeptFolded { error, .. }
             | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. } => error.is_incomplete(),
@@ -2569,6 +2581,7 @@ impl Error {
             | Self::InDeadArm { error, .. }
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
+            | Self::Undecided { error: Some(error) }
             | Self::KeptFolded { error, .. }
             | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. } => error.owner(),
@@ -2620,6 +2633,7 @@ impl Error {
             | Self::InDeadArm { error, .. }
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
+            | Self::Undecided { error: Some(error) }
             | Self::KeptFolded { error, .. }
             | Self::BeingDeclared { error, .. } => error.reader_scope(),
             _ => None,
@@ -2653,6 +2667,7 @@ impl Error {
             | Self::InDeadArm { error, .. }
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
+            | Self::Undecided { error: Some(error) }
             | Self::KeptFolded { error, .. }
             | Self::BeingDeclared { error, .. }
             | Self::RejectedCandidate { error, .. } => error.let_go_of_frames(),
@@ -2696,6 +2711,7 @@ impl Error {
             | Self::InDeadArm { error, .. }
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
+            | Self::Undecided { error: Some(error) }
             | Self::KeptFolded { error, .. }
             | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. }
@@ -2725,6 +2741,7 @@ impl Error {
             | Self::InDeclaration { error, .. }
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
+            | Self::Undecided { error: Some(error) }
             | Self::KeptFolded { error, .. }
             | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. } => error.write_terms(context),
@@ -3025,7 +3042,36 @@ impl Error {
             | Self::KeptFolded { error, .. }
             | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. } => error.unwrapped(),
+            Self::Undecided { error: Some(error) } => error.unwrapped(),
             error => error,
+        }
+    }
+
+    /// This refusal as the end of an oracle's question that would have waited: raised where a site would park and may not.
+    pub fn undecided(self) -> Self {
+        Self::Undecided {
+            error: Some(Box::new(self)),
+        }
+    }
+
+    /// The end of an oracle's question that would have waited, where the site that would park has no refusal of its own to say.
+    pub fn would_wait() -> Self {
+        Self::Undecided { error: None }
+    }
+
+    /// Whether this is the end of an oracle's question that would have waited, under whatever located or scoped it.
+    pub fn is_undecided(&self) -> bool {
+        match self {
+            Self::Undecided { .. } => true,
+            Self::Located { error, .. }
+            | Self::InDeclaration { error, .. }
+            | Self::InDeadArm { error, .. }
+            | Self::InAlternative { error, .. }
+            | Self::CheckedAs { error, .. }
+            | Self::KeptFolded { error, .. }
+            | Self::BeingDeclared { error, .. }
+            | Self::InScope { error, .. } => error.is_undecided(),
+            _ => false,
         }
     }
 
@@ -3039,6 +3085,7 @@ impl Error {
             | Self::InDeadArm { error, .. }
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
+            | Self::Undecided { error: Some(error) }
             | Self::KeptFolded { error, .. }
             | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. } => error.innermost_extent(),
@@ -3072,6 +3119,7 @@ impl Error {
             | Self::InDeadArm { error, .. }
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
+            | Self::Undecided { error: Some(error) }
             | Self::KeptFolded { error, .. }
             | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. }
@@ -3147,6 +3195,7 @@ impl Exhaustion for Error {
             | Self::InDeadArm { error, .. }
             | Self::InAlternative { error, .. }
             | Self::CheckedAs { error, .. }
+            | Self::Undecided { error: Some(error) }
             | Self::KeptFolded { error, .. }
             | Self::BeingDeclared { error, .. }
             | Self::InScope { error, .. } => error.refusal(),

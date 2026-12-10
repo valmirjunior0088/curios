@@ -209,7 +209,10 @@ pub fn insert_implicit_argument(
             note_dead_guard(context, slot);
         }
     }
-    if (waiting || scope_waits) && context.may_park() {
+    if waiting || scope_waits {
+        if !context.may_park() {
+            return Err(Error::would_wait());
+        }
         context.park(
             ParkedWork::Discharge {
                 slot,

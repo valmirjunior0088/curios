@@ -1097,7 +1097,10 @@ fn instantiate(
     // A bound in the telescope is decided by the parameters the goal just pinned, so it is tried only now; one still waiting on a metavariable is parked like a premise on a flex key.
     for (slot, bound, provenance) in bounds {
         let at = BoundAt::Argument(provenance);
-        if attempt_discharge(context, slot, &bound, &at)? && context.may_park() {
+        if attempt_discharge(context, slot, &bound, &at)? {
+            if !context.may_park() {
+                return Err(Error::would_wait());
+            }
             context.park(ParkedWork::Discharge { slot, bound, at }, origin.clone());
         }
     }
@@ -1173,10 +1176,10 @@ pub fn resolve_witness_goal_or(
             context.solve_metavar(slot, term);
             Ok(())
         }
-        // Inside an oracle nothing waits, so a goal that would is refused there, a refusal its reader takes for undecided ([`Context::declined_to_park`]): parked, it would outlive the rollback that ends the oracle and be answered against solutions that no longer stand.
-        Resolution::Flex if !context.may_park() => {
-            Err(missing(context, &provenance).at_opt(origin.extent()))
-        }
+        // Inside an oracle nothing waits, so a goal that would is refused there, a refusal its reader takes for undecided ([`Error::undecided`]): parked, it would outlive the rollback that ends the oracle and be answered against solutions that no longer stand.
+        Resolution::Flex if !context.may_park() => Err(missing(context, &provenance)
+            .at_opt(origin.extent())
+            .undecided()),
         Resolution::Flex => {
             context.park(
                 ParkedWork::Witness {

@@ -403,8 +403,11 @@ pub fn elaborate_num_lit(
         true => {
             // A type some term awaits may still be given by what that term has yet to read, so the numeral waits for it and takes its default with the others that term awaits ([`Context::complete`]). Parked at the spelling the solutions so far give, so that what it watches is what the type is stuck on.
             let spelled = zonk_solved_term_metas(context, &expected.type_);
-            if context.awaits_any(&spelled) && context.may_park() {
-                return park_checking(context, term, &expected.at(spelled));
+            if context.awaits_any(&spelled) {
+                return match context.may_park() {
+                    true => park_checking(context, term, &expected.at(spelled)),
+                    false => Err(Error::would_wait()),
+                };
             }
             // No term awaits the type, so nothing more is coming: the shape default, at once. The closing `expect` solves a bare metavariable to it, and parks the comparison with a type stuck on one.
             Term::unwrap_or_clone(default_type.clone())
@@ -1178,8 +1181,13 @@ pub fn elaborate_func_check(
     let reduced_expected = reduce_with(context, &expectation.type_)?;
     let ft = match Term::unwrap_or_clone(reduced_expected) {
         Subterm::FuncType(ft) => ft,
-        Subterm::Metavar(_) if context.may_park() => {
-            return park_checking(context, term, &expectation);
+        Subterm::Metavar(_) => {
+            return match context.may_park() {
+                true => park_checking(context, term, &expectation),
+                false => Err(Error::not_a_function_type(expectation.type_.clone())
+                    .checked_as(expectation.site.as_ref())
+                    .undecided()),
+            };
         }
         _ => {
             return Err(Error::not_a_function_type(expectation.type_.clone())

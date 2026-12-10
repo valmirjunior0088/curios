@@ -395,8 +395,8 @@ pub struct Solutions {
     solved_log: Vec<(MetavarId, u64)>,
     /// How many serials the journal has handed out: the one before the next.
     serials: u64,
-    /// `Some` inside an oracle, where work may not park: elaboration is being asked a question (re-validation, a candidate's fit) and provisional success would leak into the answer. The flag is whether a site inside it wanted to park and was refused, which makes that oracle's refusal no verdict on the term it was asked about.
-    oracle: Option<bool>,
+    /// Whether an oracle is in progress, where work may not park: elaboration is being asked a question (re-validation, a candidate's fit) and provisional success would leak into the answer. A site that would park ends the question where it stands, undecided ([`Error::Undecided`](crate::Error::Undecided)).
+    oracle: bool,
     /// Whether a completing term is holding the spines of a conversion it awaits ([`Solutions::set_holding`]): conversion then takes what two spines of one definition would solve, which it otherwise leaves to that term.
     holding: bool,
     /// Whether a `!` is reading its region's monad ([`Solutions::set_imitating`]): conversion then imitates an application of an unsolved metavariable where it meets one.
@@ -439,7 +439,7 @@ impl Solutions {
             newly_solved: Vec::new(),
             solved_log: Vec::new(),
             serials: 0,
-            oracle: None,
+            oracle: false,
             holding: false,
             imitating: false,
             awaiting: Vec::new(),
@@ -1115,12 +1115,12 @@ impl Solutions {
     }
 
     pub fn parking_suppressed(&self) -> bool {
-        self.oracle.is_some()
+        self.oracle
     }
 
     /// Whether conversion may take what two spines would solve: a completing term is holding them, and no oracle has been entered since, whose question is no part of that term's.
     pub fn holds_spines(&self) -> bool {
-        self.holding && self.oracle.is_none()
+        self.holding && !self.oracle
     }
 
     /// Whether conversion may imitate an application of an unsolved metavariable against a type former's node: a completing term is holding spines, the imitation being one more answer they give, or a `!` is reading its region's monad, which is all the region has to say.
@@ -1138,29 +1138,18 @@ impl Solutions {
         mem::replace(&mut self.holding, holding)
     }
 
-    /// A site wants to park. Answers whether it may, and inside an oracle, where it may not, records that it wanted to.
-    pub fn may_park(&mut self) -> bool {
-        match &mut self.oracle {
-            Some(declined) => {
-                *declined = true;
-                false
-            }
-            None => true,
-        }
+    /// A site wants to park. Answers whether it may: inside an oracle it may not, and ends the oracle's question undecided where it stands.
+    pub fn may_park(&self) -> bool {
+        !self.oracle
     }
 
-    /// Whether a site inside the oracle in progress wanted to park.
-    pub fn declined_to_park(&self) -> bool {
-        self.oracle == Some(true)
+    /// Enter an oracle, returning whether one was in progress for [`Solutions::leave_oracle`] — `Context::with_suppressed_parking`'s bracket intrinsic.
+    pub fn enter_oracle(&mut self) -> bool {
+        mem::replace(&mut self.oracle, true)
     }
 
-    /// Enter an oracle with nothing declined yet, returning the enclosing state for [`Solutions::leave_oracle`] — `Context::with_suppressed_parking`'s bracket intrinsic.
-    pub fn enter_oracle(&mut self) -> Option<bool> {
-        self.oracle.replace(false)
-    }
-
-    /// Leave an oracle for the state it was entered from. What the inner one declined is its own reader's to act on, and is not the enclosing oracle's record.
-    pub fn leave_oracle(&mut self, enclosing: Option<bool>) {
+    /// Leave an oracle for the state it was entered from.
+    pub fn leave_oracle(&mut self, enclosing: bool) {
         self.oracle = enclosing;
     }
 }

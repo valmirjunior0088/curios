@@ -267,6 +267,9 @@ impl Error {
                 site,
                 error: Box::new(error.shown(context)),
             },
+            Self::Undecided { error: Some(error) } => Self::Undecided {
+                error: Some(Box::new(error.shown(context))),
+            },
             Self::InScope { scope, error } => Self::InScope {
                 scope,
                 error: Box::new(error.shown(context)),

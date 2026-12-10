@@ -327,7 +327,9 @@ pub fn expect_as(
         // Undecided: blocked on unsolved metavariables. Park the goals to be retried when a watched metavariable is solved and succeed provisionally — unless this is inside an oracle, where provisional success may not leak into the answer: the turnaround fails there, and the oracle records that it would have parked.
         Outcome::Blocked(goals) => {
             if !context.may_park() {
-                return Err(mismatch(context, term, inferred, expected, None).checked_as(site));
+                return Err(mismatch(context, term, inferred, expected, None)
+                    .checked_as(site)
+                    .undecided());
             }
 
             for goal in goals {

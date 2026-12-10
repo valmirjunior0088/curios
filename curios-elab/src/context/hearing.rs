@@ -16,6 +16,9 @@ use {
     std::{fmt, rc::Rc},
 };
 
+#[cfg(test)]
+mod tests;
+
 /// A hearing as the elaborator is handed it: what both checkers write through, beside the spelling its notation is, which writes a lowered term as the hearing writes Core.
 #[derive(Clone)]
 pub struct SpelledHearing {
@@ -161,6 +164,7 @@ impl Context<'_> {
                 MISMATCH
             }
             Err(error) if error.refusal().is_some() => FAILED,
+            Err(error) if error.is_undecided() => BLOCKED,
             Err(_) => MISMATCH,
         };
         self.conclude(entailment, outcome);
@@ -290,8 +294,9 @@ impl Context<'_> {
         match done {
             Ok(_) if self.underway.attempt.solutions.waits_inside(number) => BLOCKED,
             Ok(_) => HOLDS,
-            // A spent budget is no verdict on the term; every other refusal, a report built only where it is shown included, is the term refused at the type.
+            // A spent budget is no verdict on the term, and a question an oracle left undecided where a site would have parked waits as parked work does; every other refusal, a report built only where it is shown included, is the term refused at the type.
             Err(error) if error.refusal().is_some() => FAILED,
+            Err(error) if error.is_undecided() => BLOCKED,
             Err(_) => MISMATCH,
         }
     }

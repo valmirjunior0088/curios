@@ -2912,6 +2912,13 @@ impl Displayed<'_> {
                 f.text("unfinished declaration");
                 f.stating("a declaration that has not elaborated was read");
             }
+            Error::Undecided { error: Some(error) } => {
+                Displayed(error, Rc::clone(spelling), anchors).say(f);
+            }
+            Error::Undecided { error: None } => {
+                f.text("undecided");
+                f.stating("a term here would wait for what nothing has decided yet");
+            }
             Error::Pending(_) => {
                 f.text("compiler fault");
                 f.stating("a refusal's report was not built");

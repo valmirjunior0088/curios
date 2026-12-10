@@ -117,7 +117,7 @@ fn mention_term(name: &Mention) -> Term {
 enum Revalidated {
     /// It checks, and this is the term the check rebuilt.
     Fits(Term),
-    /// The check failed where it wanted to park: a type it met still waits on a metavariable, and nothing has been judged.
+    /// The check ended where a site would have parked: a type it met still waits on a metavariable, and nothing has been judged.
     Undecided,
     /// It does not check, and this is the check's refusal.
     Refused(Error),
@@ -2357,7 +2357,7 @@ impl Convert {
             context.with_frame(|context| {
                 context.assume_birth_scope(&telescope, scoped, &born);
 
-                // The check has three answers. A candidate that checks fits. One that fails where the check wanted to park has not been judged: a type it met — the frozen type itself, while the metavariable's own type is unsolved, or one inside it — still waits on a metavariable, and outside the oracle the same check would have waited for it. Read as a rejection, that would make the verdict follow the order parked work is retried in, a candidate refused one retry short of the solution that types it. Any other failure is a meta-free, well-scoped candidate that is not validly typed here. The check is a [`Probe`]: a candidate it could not afford is no rejected candidate, and the budget's refusal propagates instead.
+                // The check has three answers. A candidate that checks fits. One whose check ends where a site would have parked ([`Error::is_undecided`]) has not been judged: a type it met — the frozen type itself, while the metavariable's own type is unsolved, or one inside it — still waits on a metavariable, and outside the oracle the same check would have waited for it. Read as a rejection, that would make the verdict follow the order parked work is retried in, a candidate refused one retry short of the solution that types it. Any other failure is a meta-free, well-scoped candidate that is not validly typed here. The check is a [`Probe`]: a candidate it could not afford is no rejected candidate, and the budget's refusal propagates instead.
                 context.with_oracle(|context| {
                     let error = match check(context, &embed(&inverted), result.clone()) {
                         Ok(rebuilt) => return Ok(Revalidated::Fits(rebuilt)),
@@ -2368,7 +2368,7 @@ impl Convert {
                     }
 
                     // The refusal is what explains a rejected candidate that looks correct where it was offered, and the report of the problem that offered it ([`Rejected`]).
-                    Ok(match context.declined_to_park() {
+                    Ok(match error.is_undecided() {
                         true => Revalidated::Undecided,
                         false => Revalidated::Refused(error),
                     })

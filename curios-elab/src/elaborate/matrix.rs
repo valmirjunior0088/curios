@@ -1093,7 +1093,13 @@ impl<'m> Compiler<'m> {
             Entailed::Refused(refusal) => refusal,
         };
         let frames = context.hold_frames();
-        if context.any_unsolved(frames.terms()) && context.may_park() {
+        if context.any_unsolved(frames.terms()) {
+            if !context.may_park() {
+                return Err(case
+                    .refused(refusal)
+                    .in_scope(context.reader_scope())
+                    .undecided());
+            }
             let at = case.at().or(self.term.extent());
             let (slot, hole) = context.fresh_case_slot(bound.clone(), at, case);
             context.note_refusal(slot, refusal);

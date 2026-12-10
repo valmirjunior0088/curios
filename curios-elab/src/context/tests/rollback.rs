@@ -165,28 +165,23 @@ fn an_oracle_elaborates_a_term_that_writes_once() {
     assert_eq!(inside, 1);
 }
 
-/// What an oracle declined is that oracle's record. A site that wants to park inside one is refused and the oracle records it; an oracle inside it starts with nothing declined and leaves the enclosing record as it found it; and outside every oracle a site may park and nothing is recorded.
+/// Nothing may park inside an oracle, nor inside one entered within it, and leaving the outer one is leaving both: outside every oracle a site may park.
 #[test]
-fn a_declined_park_is_recorded_by_the_oracle_it_was_declined_in() {
+fn nothing_may_park_inside_an_oracle_or_one_inside_it() {
     let mut context = context();
     assert!(context.may_park());
-    assert!(!context.declined_to_park());
 
-    let recorded = context.with_oracle(|context| {
-        let before = context.declined_to_park();
-        let inner = context.with_oracle(|context| (context.may_park(), context.declined_to_park()));
-        let after = context.declined_to_park();
-        let may = context.may_park();
+    let inside = context.with_oracle(|context| {
+        let inner = context.with_oracle(|context| context.may_park());
 
-        (before, inner, after, may, context.declined_to_park())
+        (inner, context.may_park())
     });
 
-    assert_eq!(recorded, (false, (false, true), false, false, true));
-    assert!(!context.declined_to_park());
+    assert_eq!(inside, (false, false));
     assert!(context.may_park());
 }
 
-/// A witness goal whose key is still a metavariable waits for it, and inside an oracle nothing waits: posed there, the goal is refused, the oracle records the park it declined, and the rollback that ends the oracle leaves nothing parked to be answered against solutions it took back. Outside every oracle the same goal parks.
+/// A witness goal whose key is still a metavariable waits for it, and inside an oracle nothing waits: posed there, the goal ends the oracle's question undecided, and the rollback that ends the oracle leaves nothing parked to be answered against solutions it took back. Outside every oracle the same goal parks.
 #[test]
 fn a_witness_goal_on_a_flexible_key_is_refused_inside_an_oracle_and_parks_outside_it() {
     let mut context = context();
@@ -209,19 +204,19 @@ fn a_witness_goal_on_a_flexible_key_is_refused_inside_an_oracle_and_parks_outsid
         )
     };
 
-    let inside = context.asking(|context| (pose(context).is_err(), context.declined_to_park()));
+    let inside = context.asking(|context| pose(context).is_err_and(|error| error.is_undecided()));
 
-    assert_eq!(inside, (true, true));
+    assert!(inside);
     assert_eq!(context.parked_len(), 0);
     pose(&mut context).expect("a goal on a flexible key parks outside an oracle");
     assert_eq!(context.parked_len(), 1);
 }
 
-/// A witness found with a bound of its own that still waits leaves an answer not yet known, as a goal on a flexible key does: `Show(List(t))` stands under `P(t)`, and is asked for at a list of lists, whose element is a metavariable. Inside an oracle the bound is not parked and the oracle records that it declined to, and outside one it parks.
+/// A witness found with a bound of its own that still waits leaves an answer not yet known, as a goal on a flexible key does: `Show(List(t))` stands under `P(t)`, and is asked for at a list of lists, whose element is a metavariable. Inside an oracle the bound is not parked and the question ends there, the witness not found, and outside one it parks.
 ///
-/// Mutation-checked: where the oracle is not asked whether the bound may park, and where no solution of its statement is read through, nothing is recorded as declined.
+/// Mutation-checked: where the oracle is not asked whether the bound may park, and where no solution of its statement is read through, the witness is found inside the oracle.
 #[test]
-fn a_witness_whose_bound_waits_is_declined_inside_an_oracle_and_parks_outside_it() {
+fn a_witness_whose_bound_waits_is_not_found_inside_an_oracle_and_parks_outside_it() {
     let mut context = context();
     let concept = named("Show");
     let [element, proof, parameter, decided] =
@@ -275,9 +270,9 @@ fn a_witness_whose_bound_waits_is_declined_inside_an_oracle_and_parks_outside_it
         )
     };
 
-    let inside = context.asking(|context| (found(context), context.declined_to_park()));
+    let inside = context.asking(|context| found(context));
 
-    assert_eq!(inside, (true, true));
+    assert!(!inside);
     assert_eq!(context.parked_len(), 0);
     assert!(found(&mut context));
     assert_eq!(context.parked_len(), 1);

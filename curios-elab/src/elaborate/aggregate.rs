@@ -131,8 +131,13 @@ pub fn elaborate_tuple(
             return Ok((rebuilt, inferred));
         }
         // Not a tuple type *yet*. An expectation stuck on an unsolved metavariable has decided nothing — `Count(?L)`, a description-indexed payload waiting on its index — so refusing here would refuse one step before the turnaround that solves it.
-        _ if stuck_on_metavar(context, &reduced) && context.may_park() => {
-            return park_checking(context, term, &expected);
+        _ if stuck_on_metavar(context, &reduced) => {
+            return match context.may_park() {
+                true => park_checking(context, term, &expected),
+                false => Err(Error::not_a_tuple_type(expected.type_.clone(), false)
+                    .checked_as(expected.site.as_ref())
+                    .undecided()),
+            };
         }
         _ => {
             // `()` where a universe is expected is the unit value written for the unit type.

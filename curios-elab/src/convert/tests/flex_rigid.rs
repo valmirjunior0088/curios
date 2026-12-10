@@ -182,7 +182,7 @@ fn a_candidate_is_committed_as_its_check_rebuilt_it() {
 
 /// A candidate re-validation cannot judge yet is postponed, not refused. `?1 : ?0` against a lambda has no function type to be checked at while `?0` is unsolved — the check would park, and inside the oracle may not — and the candidate is committed once `?0` is solved. The same holds one level down: the lambda inside a pair at `{?0, Nat}`, where the frozen type is a record and only its field waits. The control is a candidate at a type that contradicts it, which nothing leaves undecided and which is refused outright.
 ///
-/// Mutation-checked: with a declined park not recorded the two waiting goals are mismatches, and with every failed check read as undecided the control is blocked.
+/// Mutation-checked: with the check's end at a site that would park read as a refusal the two waiting goals are mismatches, and with every failed check read as undecided the control is blocked.
 #[test]
 fn a_candidate_waits_for_the_type_it_is_checked_at() {
     let mut context = context();

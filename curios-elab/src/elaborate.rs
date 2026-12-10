@@ -189,9 +189,11 @@ fn elaborate_subterm(
     // A bare variable whose type leads with a hidden binder waits where its expectation has not decided whether that binder is inserted.
     if let Mode::Check(expected) = &mode
         && waits_as_reference(context, term, &expected.type_)?
-        && context.may_park()
     {
-        return park_checking(context, term, expected);
+        return match context.may_park() {
+            true => park_checking(context, term, expected),
+            false => Err(Error::would_wait()),
+        };
     }
 
     // An intrinsic former written by its name and applied in full is elaborated as its node.

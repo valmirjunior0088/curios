@@ -352,7 +352,7 @@ fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option
 
 /// Whether a witness of `goal` resolves where the bound stands, with everything it rests on: asked as the proof's own check asks, where nothing waits, so the two answer alike.
 ///
-/// **Undecided is not resolved.** A goal or a premise that would wait is refused there, and a witness found with a bound of its own that would is handed back with that bound open, so a question that declined to park anything has not been answered. What it waits on is the statement's or the scope's, and the bound refused for it is asked again once that is solved.
+/// **Undecided is not resolved.** A goal, a premise or a witness's own bound that would wait ends the question where it stands ([`Error::Undecided`]), so a question something would have waited in has not been answered. What it waits on is the statement's or the scope's, and the bound refused for it is asked again once that is solved.
 ///
 /// **A refused declaration's witness is not a missing one.** Where the witness, or one it rests on at whatever depth, was itself refused, the bound is that refusal's dependent and raises [`Error::Poisoned`], as a program that names the witness's method does.
 fn resolves(context: &mut Context, goal: &Term, origin: &Lowered) -> Result<bool, Error> {
@@ -363,7 +363,7 @@ fn resolves(context: &mut Context, goal: &Term, origin: &Lowered) -> Result<bool
             found => found.probed()?,
         };
 
-        Ok(matches!(found, Some(Resolution::Solved(_))) && !context.declined_to_park())
+        Ok(matches!(found, Some(Resolution::Solved(_))))
     })
 }
 
