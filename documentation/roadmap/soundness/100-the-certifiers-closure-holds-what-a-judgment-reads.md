@@ -72,7 +72,7 @@ A recursion through a definition that is no list operation is no longer known to
 
 ## Beside it
 
-[The trusted base computes, and the library proves](../arithmetic/102-the-trusted-base-computes-and-the-library-proves.md) takes the carriers' laws out of both conversions, and with them `curios-algebra`, the normal forms and atoms of `curios-core`, and the classing and law steps of `curios-analysis`. [A step both checkers take alike is stated once](202-a-step-both-checkers-take-alike-is-stated-once.md) owns its own. This specification names nothing of what those remove, and a defect met on their ground is filed as any finding is.
+[The compiler names the language, and no theorem](../arithmetic/103-the-compiler-names-the-language-and-no-theorem.md) takes the carriers' laws out of both conversions, and with them `curios-algebra`, the normal forms and atoms of `curios-core`, and the classing and law steps of `curios-analysis`. [A step both checkers take alike is stated once](202-a-step-both-checkers-take-alike-is-stated-once.md) owns its own. This specification names nothing of what those remove, and a defect met on their ground is filed as any finding is.
 
 ## Where the reading stands
 
