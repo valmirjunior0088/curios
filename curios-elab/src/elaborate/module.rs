@@ -1811,7 +1811,7 @@ struct ElaboratedSuffix {
 /// A scope is read through and nothing of it is elaborated ([`Context::read_through`]): a declaration of it is consed in the table the unit publishes through as it is first read ([`Established::published`]). Nor is a declaration a unit compiled `over` a baseline keeps: `established` holds the baseline as its last layer ([`Established::keeping`]), answering for every declaration the walk does not hold, and for each it holds from where the walk keeps it. `declarations` are the ones `module`'s items make, by which the walk asks for one.
 fn elaborate_definitions_suffix<'s>(
     context: &mut Context<'s>,
-    established: Option<&'s Established<'_>>,
+    established: &'s Established<'_>,
     over: Option<Over<'_>>,
     (definitions, mounts): (&Definitions<Lowered>, &[Mount]),
     declarations: &Declarations,
@@ -1820,12 +1820,10 @@ fn elaborate_definitions_suffix<'s>(
 ) -> Result<ElaboratedSuffix, Error> {
     profile!("elaborate_definitions_suffix");
     // The scope is read through, and nothing of it goes in but each unit's mounts, which a privilege question is answered out of and which the unit's own items may ask while they elaborate. `register_*` rejects a key the scope holds, and the unit declares only its own, so the two cannot collide: a baseline answers for no name before the walk keeps its declaration.
-    if let Some(established) = established {
-        established.coherent()?;
-        context.read_through(established);
-        for unit in established.mounts() {
-            context.mount(unit);
-        }
+    established.coherent()?;
+    context.read_through(established);
+    for unit in established.mounts() {
+        context.mount(unit);
     }
     // The unit's own mounts, after its scope's. Mount sets are pairwise disjoint, so the order only fixes which entry a lookup finds first among equals, and there are none.
     context.mount(mounts);
@@ -1880,9 +1878,7 @@ fn elaborate_definitions_suffix<'s>(
         profile!("demand::all");
         demand.all(context, &vocabulary);
     }
-    if let Some(established) = established {
-        demand.note_abroad(established);
-    }
+    demand.note_abroad(established);
     let made = demand.made_names();
     let publisher = demand.publisher();
     let (poison, mut survivors, traces, readers) = demand.into_parts();
@@ -2368,7 +2364,7 @@ fn elaborate_and_zonk<'s>(
         };
         let elaborated = elaborate_definitions_suffix(
             context,
-            Some(established),
+            established,
             over,
             (definitions, mounts),
             declarations,

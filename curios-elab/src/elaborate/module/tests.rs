@@ -24,7 +24,7 @@ fn elaborate_and_zonk_definitions(
         let declarations = Declarations::of(definitions);
         let suffix = elaborate_definitions_suffix(
             context,
-            None,
+            nothing(),
             None,
             (definitions, mounts),
             &declarations,
@@ -44,6 +44,14 @@ fn elaborate_and_zonk_definitions(
 
         raise(finalized?).map(|(definitions, _)| definitions)
     })
+}
+
+/// The scope of a unit elaborated from scratch, which holds nothing: one a thread, for the contexts of the whole suite.
+fn nothing() -> &'static Established<'static> {
+    thread_local! {
+        static NOTHING: &'static Established<'static> = Box::leak(Box::new(Established::nothing()));
+    }
+    NOTHING.with(|nothing| *nothing)
 }
 
 fn context() -> Context<'static> {
