@@ -277,6 +277,30 @@ fn a_proof_field_of_what_a_library_call_builds_from_a_parameter_obtains_from_no_
     );
 }
 
+// The same through a recursion the program writes: `mine(xs, g)` applies `g` in its own body, which the proof never unfolds at a list no literal fixes, so the proof field projected out of what it builds is obtained from an application of a definition handed a function no checker judged.
+#[test]
+fn a_proof_field_of_what_a_programs_recursion_builds_from_a_parameter_obtains_from_no_value() {
+    let program = control(HANDED, b"computed first");
+    refused_as_obtaining_from_no_value(
+        &program.refused(&[
+            (
+                "use /std/{Nat, Str, Eq, print}",
+                "use /std/{Nat, Str, Eq, List, print}",
+            ),
+            ("use /std/Bool/{False}", "use /std/Bool/{False, Holds, True}"),
+            (
+                "let refute(e : Empty) -> False => match e end;",
+                "struct Never : Type { n : Nat, ok : Holds(n < 0) }\n\n    let mine(xs : List(Nat), g : (Nat) -> Never) -> List(Never) =>\n        match xs | [] => [] | [h, ..t] => [g(h), ..mine(t, g)] end;\n\n    let refute(xs : List(Nat), g : (Nat) -> Never, at : Holds(0 < List/length(mine(xs, g)))) -> False =>\n        List/get(mine(xs, g), 0, @at).ok;\n\n    let never(k : Nat) -> Never => never(k);",
+            ),
+            (
+                "let e = f(n);\n            cast(match refute(e) end, 5)",
+                "cast(match refute([1], never, True/qed()) end, 5)",
+            ),
+        ]),
+        "/refute",
+    );
+}
+
 // A part an arm binds of what a function answers is no value either: `Wrap`'s one case holds what no total term builds, so a match with no arm on the payload obtains `False` from what `g` answers, whether the arm is on the application or on a local a `let` binds to it, and each checker's refusal names `g`, whose application the payload is a part of.
 #[test]
 fn a_payload_of_what_a_parameter_answers_obtains_from_no_value() {

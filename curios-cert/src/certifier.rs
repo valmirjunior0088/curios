@@ -77,9 +77,9 @@ use {
     curios_common::{Plicity, SyntaxRegistry, variants},
     curios_core::{
         Advance, Applications, Atom, Build, Cost, Exhaustion, Free, Global, Hearing, InductDecl,
-        Level, LevelHead, Names, Notation, Obtains, Polarity, Quality, Reads, ReduceError, Reducer,
-        StructDecl, Term, Totality, UniverseConstraint, UniverseContext, UniverseError, Universes,
-        Variance, instantiate_qualities,
+        Level, LevelHead, Names, Notation, Obtains, Polarity, Produced, Quality, Reads,
+        ReduceError, Reducer, StructDecl, Subterm, Term, Totality, UniverseConstraint,
+        UniverseContext, UniverseError, Universes, Variance, instantiate_qualities,
     },
     curios_tracing::{FAILED, HOLDS, MISMATCH},
     std::{collections::HashMap, fmt, rc::Rc},
@@ -655,6 +655,25 @@ impl Judge for Certifier<'_> {
     /// Conversion's lookup, by value (`ByValue::looked_up`).
     fn looked_up(&mut self, term: &Term) -> Result<Option<Term>, Self::Error> {
         looked_up(self, term)
+    }
+
+    /// An operation's off its signature, and a call's as a neutral's, by value (`ByValue::synth_neutral`).
+    fn answered_type(&mut self, term: &Term) -> Result<Option<Term>, Self::Error> {
+        match &**term {
+            Subterm::Intrinsic(intrinsic) => {
+                Ok(match intrinsic.signature(&self.syntax()).produced {
+                    Produced::Fixed(produced) => Some(produced),
+                    Produced::Sort => None,
+                })
+            }
+            Subterm::Apply(apply)
+                if matches!(&*apply.head, Subterm::Instance(_))
+                    || apply.head.as_rec_proj().is_some() =>
+            {
+                synth_neutral(self, term)
+            }
+            _ => Ok(None),
+        }
     }
 }
 

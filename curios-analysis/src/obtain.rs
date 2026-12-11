@@ -2,7 +2,7 @@
 //!
 //! **A proof obtains a proposition only from a value.** Strict evaluation hands every variable a value, but a function value may not return where it is applied, and erasure deletes the proof that applied it: a proof obtaining `False` from `f(0)`, `f` a function the program handed it, never runs `f`, and the program acts on what the proof claimed. A proof obtains a proposition from a term ([`Obtaining`]) by a match with no arm, a match refining an index, an arm using a payload its constructor holds as a proof, a projection of a proof field, a lemma handed it at a parameter the lemma's body obtains from, and a law handed it.
 //!
-//! **What is no value.** An application of a function no checker judged — a local bound outside the proof, or a field of one, answering a type no total term is known to inhabit ([`known_inhabited`]) — a variable the reading bound to a part of one, and an application of anything but a proof that is handed one, which the program computes argument first. A variable, a lambda, a type and a proof's application are values: strict evaluation computed the first, and erasure deletes the last unevaluated.
+//! **What is no value.** An application of a function no checker judged — a local bound outside the proof, or a field of one, answering a type no total term is known to inhabit ([`known_inhabited`]) — a variable the reading bound to a part of one, and an application of anything but a proof that is handed one, which the program computes argument first. At a type no total term is known to inhabit, one more: an application or an operation handed such a function, or a lambda applying or handing one, which it may apply where the proof reads no application of it, as `List/get(List/map(xs, g), 0)` applies `g`. The checker answers the type, off the operation's signature or the declaration's ([`Judge::answered_type`]), since what a total term inhabits decides whether an answer exists whatever the function does; and an argument that is a type, a proof or a scalar hands the part nothing to apply, the first two deleted by erasure unevaluated and the last holding no function and no part of what one answered. A variable, a lambda, a type and a proof's application are values: strict evaluation computed the first, and erasure deletes the last unevaluated.
 //!
 //! **What a checker did not say is no value.** The reading is handed, for each head a proof applies that is rooted at a local — the local, or a field projected out of it — what the checker's own typing found it to be ([`LocalHead`]); a head it says nothing of reads as a function no checker judged and as a law at once, so a gap refuses. Which half of the erased program a function's result belongs to is a judgment, each checker's own ([`Driver`] answers none), and whether a total term inhabits a datum's type is read off declarations, here, once.
 //!
@@ -11,7 +11,7 @@
 //! **Under a binder the reading reads by name.** A part the reading reaches under a binder the proof writes is read without reducing, its bound variables values: whatever an arm's body or a lambda's obtains from its own binders, both checkers read where they typed it, a proof position of its own with those binders in scope. An arm on a scrutinee that is no value is opened, its binders bound to parts of what is none, and so is a `let` binding one; each such binder is read as the head whose application it is a part of, which a refusal through it names.
 
 use {
-    crate::{Driver, forceable},
+    crate::{Driver, Judge, forceable},
     curios_common::recurse,
     curios_core::{
         Advance, Atom, Bound, Build, Carrier, Cases, Entry, Exhaustion, Field, Free, Func,
@@ -19,7 +19,10 @@ use {
         RecGroup, Subterm, Telescope, Term, TupleType,
     },
     curios_tracing::profile,
-    std::collections::{HashMap, HashSet},
+    std::{
+        collections::{HashMap, HashSet},
+        iter,
+    },
 };
 
 /// How a proof obtains a proposition from a term.
@@ -217,7 +220,7 @@ fn forced<D: Driver>(driver: &mut D, term: &Term) -> Result<Term, D::Error> {
 /// Where `term`, a proof, obtains a proposition from no value, as the checkers reduce it: the first place found, or `None` where it obtains every proposition from a value. `heads` answers what the checker found each head rooted at a local to be, `None` where it found nothing.
 ///
 /// The budget's refusal is handed back; any other failure to reduce a part reads it as it stands.
-pub fn obtained_from_no_value<D: Driver>(
+pub fn obtained_from_no_value<D: Judge>(
     driver: &mut D,
     term: &Term,
     heads: &dyn Fn(&Term) -> Option<LocalHead>,
@@ -226,8 +229,18 @@ pub fn obtained_from_no_value<D: Driver>(
     Reading::new(driver, heads).obtained(term)
 }
 
+/// The first head rooted at a local that `arguments` hold and the checker found a function no checker judged. A head it found nothing of is no such finding here: it is no application, so the gap a refusal of an applied head closes is not open, and a local an arm restates is found nothing of by the two typings that disagree.
+fn handed_unjudged<'t>(
+    arguments: impl Iterator<Item = &'t Term>,
+    heads: &dyn Fn(&Term) -> Option<LocalHead>,
+) -> Option<Term> {
+    local_heads(arguments)
+        .into_iter()
+        .find(|head| heads(head) == Some(LocalHead::Unjudged))
+}
+
 /// Whether a proof's body `body` obtains a proposition from each parameter of its leading lambdas, in order: a parameter bound to a proof never, since what built it is read where it was built.
-pub fn definition_obtains<D: Driver>(driver: &mut D, body: &Term) -> Result<Vec<bool>, D::Error> {
+pub fn definition_obtains<D: Judge>(driver: &mut D, body: &Term) -> Result<Vec<bool>, D::Error> {
     profile!("definition_obtains");
     let summary = |_: &Term| Some(LocalHead::Value);
     let (params, proofs, body) = peel(driver, body.clone());
@@ -236,7 +249,7 @@ pub fn definition_obtains<D: Driver>(driver: &mut D, body: &Term) -> Result<Vec<
 }
 
 /// What applying each member of `group` is ([`Obtains`]), `proofs` saying which members are proofs: each proof's summary read off its body as [`definition_obtains`] reads one, a call of the group read by what its members obtain from so far, from nothing up to where no member obtains from more.
-pub fn group_obtains<D: Driver>(
+pub fn group_obtains<D: Judge>(
     driver: &mut D,
     group: &RecGroup,
     proofs: &[bool],
@@ -302,7 +315,7 @@ fn peel<D: Driver>(driver: &mut D, mut body: Term) -> (Vec<Free>, Vec<bool>, Ter
 }
 
 /// One reading of a proof: what the checker found each head rooted at a local to be, the variables it bound to parts of what is no value, each with the head whose application it is a part of, the group a summary is read over, and what it found of each part, so a part shared across the proof is read once. Each binder is minted once for what it stands for, a part of an origin at its place or the value a `let` binds, so a reading that meets one origin again, beneath another arm, holds the same binders and finds the term it already read.
-struct Reading<'a, D: Driver> {
+struct Reading<'a, D: Judge> {
     driver: &'a mut D,
     heads: &'a dyn Fn(&Term) -> Option<LocalHead>,
     tainted: HashMap<Free, Term>,
@@ -315,7 +328,7 @@ struct Reading<'a, D: Driver> {
     fields: HashMap<Global, Vec<bool>>,
 }
 
-impl<'a, D: Driver> Reading<'a, D> {
+impl<'a, D: Judge> Reading<'a, D> {
     fn new(driver: &'a mut D, heads: &'a dyn Fn(&Term) -> Option<LocalHead>) -> Self {
         Self {
             driver,
@@ -385,23 +398,34 @@ impl<'a, D: Driver> Reading<'a, D> {
                     .and_then(|free| self.tainted.get(free))
                     .cloned(),
                 Subterm::Apply(apply) => match self.filed(&apply.head) {
-                    // A proof's application is a value, erased unevaluated; a computed one, or one nothing is filed of, is none where it is handed none.
+                    // A proof's application is a value, erased unevaluated; a computed one, or one nothing is filed of, is none where what it is handed may not return.
                     Filed::Summary(Obtains::Proof(_)) => None,
                     Filed::Summary(Obtains::Computed) | Filed::Nothing => {
-                        self.first_nonvalue(apply.params())?
+                        match self.first_nonvalue(apply.params())? {
+                            Some(found) => Some(found),
+                            None => self.handed_uninhabited(term, apply.params())?,
+                        }
                     }
                     Filed::NoDefinition => match local_root(&apply.head) {
                         Some(root) => match self.tainted.get(root) {
                             Some(origin) => Some(origin.clone()),
                             None => match (self.heads)(&apply.head) {
                                 Some(LocalHead::Law) => None,
-                                Some(LocalHead::Value) => self.first_nonvalue(apply.params())?,
+                                Some(LocalHead::Value) => {
+                                    match self.first_nonvalue(apply.params())? {
+                                        Some(found) => Some(found),
+                                        None => self.handed_uninhabited(term, apply.params())?,
+                                    }
+                                }
                                 Some(LocalHead::Unjudged) | None => Some(apply.head.clone()),
                             },
                         },
                         None => match self.nonvalue(&apply.head)? {
                             Some(found) => Some(found),
-                            None => self.first_nonvalue(apply.params())?,
+                            None => match self.first_nonvalue(apply.params())? {
+                                Some(found) => Some(found),
+                                None => self.handed_uninhabited(term, apply.params())?,
+                            },
                         },
                     },
                 },
@@ -412,6 +436,18 @@ impl<'a, D: Driver> Reading<'a, D> {
                 | Subterm::TupleType(_)
                 | Subterm::InductType(_)
                 | Subterm::StructType(_) => None,
+                // An operation may apply what it is handed, as a definition's call may: a map applies its function to each element.
+                Subterm::Intrinsic(_) => {
+                    let mut parts = Vec::new();
+                    evaluated_parts(term, &mut |part| {
+                        parts.push(part.clone());
+                        false
+                    });
+                    match self.first_nonvalue(parts.iter())? {
+                        Some(found) => Some(found),
+                        None => self.handed_uninhabited(term, parts.iter())?,
+                    }
+                }
                 _ => {
                     let mut found = Ok(None);
                     evaluated_parts(term, &mut |part| {
@@ -424,6 +460,84 @@ impl<'a, D: Driver> Reading<'a, D> {
             self.nonvalues.insert(term.clone(), found.clone());
             Ok(found)
         })
+    }
+
+    /// Where `term`, an application or an operation of `arguments` each a value, is none all the same: where it is handed a function no checker judged, a lambda applying or handing one among them, which it may apply where the proof reads no application of it, at a type no total term is known to inhabit. The function is the answer, the head the application would be of. At a type a total term inhabits, what it answers is that term's kind, `List/length(List/map(xs, f))` a natural whatever `f` does; and an argument that is a type, a proof or a scalar hands it nothing to apply ([`Reading::hands_nothing`]).
+    fn handed_uninhabited<'t>(
+        &mut self,
+        term: &Term,
+        arguments: impl Iterator<Item = &'t Term>,
+    ) -> Result<Option<Term>, D::Error> {
+        for argument in arguments {
+            let Some(handed) = handed_unjudged(iter::once(argument), self.heads) else {
+                continue;
+            };
+            if !self.hands_nothing(argument)? {
+                return Ok((!self.inhabits(term)?).then_some(handed));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Whether `argument` hands a callee nothing a function no checker judged is or answered: a type, a lambda answering one as a motive does, and a proof, each deleted by erasure unevaluated; and a carrier with no type operand, a natural or a boolean, which holds no function and no part of what one answered. Each is read off what the checker answers of it ([`Judge::answered_type`]); under a lambda, over fresh variables. A part of such an argument is read as what it is on its own.
+    fn hands_nothing(&mut self, argument: &Term) -> Result<bool, D::Error> {
+        let mut body = argument.clone();
+        while let Subterm::Func(Func { telescope, .. }) = &*body {
+            body = past_every_entry(self.driver, telescope);
+        }
+        if matches!(
+            &*body,
+            Subterm::Sort(_)
+                | Subterm::FuncType(_)
+                | Subterm::TupleType(_)
+                | Subterm::InductType(_)
+                | Subterm::StructType(_)
+        ) {
+            return Ok(true);
+        }
+        let Some(answered) = self.answered(&body)? else {
+            return Ok(false);
+        };
+        Ok(match &*answered {
+            Subterm::Sort(_) => true,
+            Subterm::Intrinsic(carrier) => carrier.operands().is_empty(),
+            Subterm::InductType(family) => self
+                .driver
+                .induct_decl(&family.name)
+                .is_some_and(|declaration| at_prop(declaration.result_sort())),
+            Subterm::StructType(record) => self
+                .driver
+                .struct_decl(&record.name)
+                .is_some_and(|declaration| at_prop(&declaration.result_sort)),
+            _ => false,
+        })
+    }
+
+    /// Whether a total term is known to inhabit the type of `term`, an application or an operation: what a value-headed local answers is ([`LocalHead::Value`]), and otherwise the type the checker answers of it, read as [`known_inhabited`] reads one. A type that does not read is none.
+    fn inhabits(&mut self, term: &Term) -> Result<bool, D::Error> {
+        if let Subterm::Apply(apply) = &**term
+            && local_root(&apply.head).is_some()
+        {
+            return Ok((self.heads)(&apply.head) == Some(LocalHead::Value));
+        }
+        let Some(answered) = self.answered(term)? else {
+            return Ok(false);
+        };
+        match known_inhabited(self.driver, &answered) {
+            Ok(inhabited) => Ok(inhabited),
+            Err(error) if error.is_exhausted() => Err(error),
+            Err(_) => Ok(false),
+        }
+    }
+
+    /// The type the checker answers of `term` where it is an operation or a call of a declaration ([`Judge::answered_type`]), reduced to its head: `None` where it reads none. Only the budget's refusal is handed back.
+    fn answered(&mut self, term: &Term) -> Result<Option<Term>, D::Error> {
+        match self.driver.answered_type(term) {
+            Ok(Some(answered)) => Ok(Some(forced(self.driver, &answered)?)),
+            Ok(None) => Ok(None),
+            Err(error) if error.is_exhausted() => Err(error),
+            Err(_) => Ok(None),
+        }
     }
 
     /// The first of `terms` that is no value.

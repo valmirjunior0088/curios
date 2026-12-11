@@ -1,4 +1,4 @@
-//! Where a proof obtains a proposition from what is no value, through a real certifier: whether a total term is known to inhabit a type, what a proof's summary says it obtains a proposition from, and how the reading takes a head rooted at a local by what the checker found it to be.
+//! Where a proof obtains a proposition from what is no value, through a real certifier: whether a total term is known to inhabit a type, what a proof's summary says it obtains a proposition from, how the reading takes a head rooted at a local by what the checker found it to be, and what an operation handed such a head builds.
 
 use {
     super::test_support::*,
@@ -7,6 +7,7 @@ use {
         obtained_from_no_value,
     },
     curios_cert::{Certifier, test_support::*},
+    curios_common::fill,
     curios_core::{Build, Free, Func, Subterm, Term},
 };
 
@@ -156,4 +157,63 @@ fn a_redex_that_drops_what_is_no_value_obtains_nothing_from_it() {
             applied: Term::free_var(&f),
         })
     );
+}
+
+/// The proof the lambda `text` writes opens to over its two parameters, a list `xs` and a function `f`, with the checker having found `xs` a value's head and `f` read as `head`.
+fn read_handed(text: &str, head: LocalHead) -> (Free, Option<FromNoValue>) {
+    let lambda = term(text);
+    let Subterm::Func(Func { telescope, .. }) = &*lambda else {
+        panic!("the fixture writes a lambda");
+    };
+    let xs = Free::local(1_000_000, Some("xs"));
+    let f = Free::local(1_000_001, Some("f"));
+    let mut cursor = telescope.cursor();
+    cursor.advance(Term::free_var(&xs));
+    cursor.advance(Term::free_var(&f));
+    let proof = cursor.body().expect("the lambda has two parameters");
+    let applied = Term::free_var(&f);
+    let found = obtained_from_no_value(&mut over_declarations(), &proof, &|seen| {
+        Some(match *seen == applied {
+            true => head,
+            false => LocalHead::Value,
+        })
+    })
+    .expect("the reading is within its budget");
+
+    (f, found)
+}
+
+/// A proof taking apart the first element of `f` mapped over `xs`, a function answering `element` handed as `function` writes it.
+fn first_mapped(element: &str, function: &str) -> String {
+    fill!(
+        "(xs: #ListType(#NatType), f: (n: #NatType) -> #{node = InductType} /${element}()) => #{goal = #{node = InductType} /False(), cases = {family = /${element}}} match #ListGet(#{node = InductType} /${element}(), #ListMap(#NatType, #{node = InductType} /${element}(), xs, ${function}), 0, /True/qed()) end",
+        element,
+        function
+    )
+}
+
+// A map over a list no literal fixes applies `f` to each element where the proof reads no application of it, so an element of what it builds is no value where `f` is a function no checker judged, handed bare or inside a lambda, at a type no total term is known to inhabit, which the checker reads off the operation's signature, and a match with no arm on one obtains `False` from it. At a type a total term inhabits, what is read is that term's kind whatever `f` does, and where the checker found `f` a value's head, the map is a value.
+#[test]
+fn an_operation_handed_a_function_no_checker_judged_is_no_value_at_an_uninhabited_type() {
+    for function in ["f", "(n: #NatType) => f(n)"] {
+        let (f, found) = read_handed(&first_mapped("Empty", function), LocalHead::Unjudged);
+        assert_eq!(
+            found,
+            Some(FromNoValue {
+                obtaining: Obtaining::NoArm,
+                applied: Term::free_var(&f),
+            }),
+            "handed {function}"
+        );
+        assert_eq!(
+            read_handed(&first_mapped("Box", function), LocalHead::Unjudged).1,
+            None,
+            "handed {function} at an inhabited type"
+        );
+        assert_eq!(
+            read_handed(&first_mapped("Empty", function), LocalHead::Value).1,
+            None,
+            "handed {function} as a value's head"
+        );
+    }
 }

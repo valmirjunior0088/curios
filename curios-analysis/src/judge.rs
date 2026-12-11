@@ -136,4 +136,9 @@ pub trait Judge: Driver {
     ///
     /// **Inversion takes a literal apart against such a side alone** ([`invert_indices`](crate::invert_indices)), as conversion takes a literal's eta against it and against no side by its shape. A lookup, as [`Judge::sort_below`]'s classification is, and no inference.
     fn looked_up(&mut self, term: &Term) -> Result<Option<Term>, Self::Error>;
+
+    /// The type `term` answers where it is an operation or a call of a declaration: an operation's off its signature, which states it whatever the operands are, and a call's off the declaration's type opened at the arguments, as a lookup reads a neutral's. `None` for any other term, and where the type does not read.
+    ///
+    /// **Proof totality asks it of what may apply a function no checker judged** ([`obtained_from_no_value`](crate::obtained_from_no_value)): such a part answers something only where a total term inhabits its type, and the reading takes the term reduced, by spellings no typing recorded, so it asks the checker of the term in hand. The signature and the declarations are each checker's own, as the type a lookup reads is.
+    fn answered_type(&mut self, term: &Term) -> Result<Option<Term>, Self::Error>;
 }

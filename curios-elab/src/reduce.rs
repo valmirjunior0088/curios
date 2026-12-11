@@ -25,8 +25,9 @@ use {
         hold_at_one_instance, levels_clash_to_conversion, zonk_solved_term_metas,
     },
     crate::{
-        Binders, Error, apply_param_types, asked_of_atoms, classing, is_prop,
-        locals_outside_spines, looked_up, reduce_with, same_uncommitted, sort_of, unfolded_with,
+        Binders, Error, Opened, apply_param_types, asked_of_atoms, classing, is_prop,
+        locals_outside_spines, looked_up, reduce_with, same_uncommitted, sort_of, synth_neutral,
+        unfolded_with,
     },
     curios_analysis::{
         Answered, ClassAsked, ClassFound, Classes, Driver, HeldHeads, IntrinsicDriver, Judge,
@@ -39,8 +40,8 @@ use {
         Advance, Applications, Apply, Argument, Atom, Bound, Build, Carrier, Cases, ClosedHost,
         ClosedMemo, Cost, Demand, Entry, Free, FreeMonoid, Func, FuncType, Global, Hearing,
         InductDecl, InductType, Instance, Intrinsic, Layer, Let, Match, Metavar, Obtains, Operand,
-        Polarity, Probe, Proj, Quality, Rec, RecGroup, ReduceError, Reducer, Sort, Struct,
-        StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
+        Polarity, Probe, Produced, Proj, Quality, Rec, RecGroup, ReduceError, Reducer, Sort,
+        Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
         UniverseConstraintOrigin, UniverseParam, Universes, Var, Variance, Variant, Visit,
         accelerable, dual_comparison, eta_head, instantiate_universes, project_literal,
         reduce_closed, reduce_intrinsic, switch_arm, universe_params, weak_head_value,
@@ -322,6 +323,31 @@ impl Judge for Context<'_> {
                 Error::reduce_exhausted(term.clone(), refusal)
             })
         })
+    }
+
+    /// An operation's off its signature, and a call's as a neutral's (`synth_neutral`), under no binder.
+    fn answered_type(&mut self, term: &Term) -> Result<Option<Term>, Self::Error> {
+        match &**term {
+            Subterm::Intrinsic(intrinsic) => {
+                Ok(match intrinsic.signature(&self.syntax()).produced {
+                    Produced::Fixed(produced) => Some(produced),
+                    Produced::Sort => None,
+                })
+            }
+            Subterm::Apply(apply)
+                if matches!(&*apply.head, Subterm::Instance(_))
+                    || apply.head.as_rec_proj().is_some() =>
+            {
+                synth_neutral(self, &Binders::default(), &Opened::default(), term).map_err(
+                    |error| {
+                        Error::from_reduce(error, |refusal| {
+                            Error::reduce_exhausted(term.clone(), refusal)
+                        })
+                    },
+                )
+            }
+            _ => Ok(None),
+        }
     }
 }
 
