@@ -31,16 +31,17 @@ use {
         unread_payload,
     },
     curios_analysis::{
-        Answered, RESOLVED_SPELLING_LAYERS, Thresholds, answers, answers_classed, atoms_within,
-        could_answer, probe_thresholds, read_operands, read_scrutinee, refold, tested_arm,
+        Answered, RESOLVED_SPELLING_LAYERS, ReductionDriver, Thresholds, answers, answers_classed,
+        atoms_within, could_answer, expose_rec_tail, forced_group, probe_thresholds, read_operands,
+        read_scrutinee, refold, tested_dispatch, unfold_rec, unfold_rec_apply, unfold_rec_proj,
     },
     curios_common::recurse,
     curios_core::{
         Apply, Atom, Bound, Build, Carrier, Cases, ClosedHost, ClosedMemo, Cost, Demand, Free,
-        FreeMonoid, Func, Global, Hearing, Instance, Intrinsic, Keys, Layer, Let, Match, Nat,
-        Probe, Proj, Rec, RecGroup, ReduceError, Reducer, Subterm, Term, Universes, Var, Variant,
-        Visit, accelerable, dual_comparison, eta_head, instantiate_universes, project_literal,
-        reduce_closed, reduce_intrinsic, weak_head_value,
+        FreeMonoid, Func, Global, Hearing, Instance, Intrinsic, Layer, Let, Match, Probe, Proj,
+        RecGroup, ReduceError, Reducer, Subterm, Term, Universes, Var, Variant, Visit, accelerable,
+        dual_comparison, eta_head, instantiate_universes, project_literal, reduce_closed,
+        reduce_intrinsic, switch_arm, weak_head_value,
     },
     curios_tracing::{profile, sample},
     std::{collections::HashMap, ops::ControlFlow, rc::Rc},
@@ -81,6 +82,17 @@ fn closed_run(certifier: &mut ByValue, term: Term, demand: Demand) -> Result<Ter
     certifier.end_closed_run(outer);
 
     value
+}
+
+/// The certifier's strategy as the steps both reductions take alike enter it again ([`ReductionDriver`]).
+impl ReductionDriver for ByValue<'_, '_> {
+    fn whnf(&mut self, term: Term) -> Result<Term, ReduceError> {
+        ByValue::whnf(self, term)
+    }
+
+    fn force_rec(&mut self, term: Term) -> Result<Term, ReduceError> {
+        force(self, term)
+    }
 }
 
 /// Which terms the closed machine takes for a certifier, the recursive strategy below walking the rest.
@@ -268,8 +280,10 @@ fn whnf_within(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError>
                         let value = certifier.whnf(head)?;
                         let forced = force(certifier, value)?;
 
-                        match step_match(scrutinee_read(certifier, &cases, forced)?, goal, cases) {
-                            Step::Stop(stuck) => match tested(certifier, &stuck)? {
+                        let read = read_scrutinee(certifier, &cases, &forced)?.unwrap_or(forced);
+
+                        match step_match(read, goal, cases) {
+                            Step::Stop(stuck) => match tested_dispatch(certifier, &stuck)? {
                                 Some(arm) => Step::Continue(arm),
                                 None => Step::Stop(stuck),
                             },
@@ -860,36 +874,6 @@ fn step_instance(certifier: &mut ByValue, instance: Instance) -> Result<Step, Re
     ))
 }
 
-/// The scrutinee `forced` as the elimination `cases` reads it, where the carriers' algebra decides more of it than the fold did (`curios_analysis::read_scrutinee`): a structural `Nat` as the successor its stuck products distribute to, and `forced` itself where the algebra decides nothing.
-///
-/// **An elimination reads its scrutinee as conversion does.** Conversion holds the scrutinee equal to that value and is a congruence, so it holds the match equal to the value's arm, and a match left stuck there would be refused against its arm where two steps of conversion hold the two one. Both reductions take it, the distribution asking no judgment, as a fold asks none. The elaborator's reducer reads at the same point by the same rule.
-fn scrutinee_read(
-    certifier: &mut ByValue,
-    cases: &Cases,
-    forced: Term,
-) -> Result<Term, ReduceError> {
-    Ok(read_scrutinee(certifier, cases, &forced)?.unwrap_or(forced))
-}
-
-/// The arm a dispatch [`step_match`] left stuck takes by the equations in force about its keys' tests (`curios_analysis::tested_arm`), each test decided by reducing it to a literal: asked only where an equation is in force and the scrutinee names a local, the one place a test of a value that is no literal can be decided. The elaborator's reducer asks it at the same point.
-fn tested(certifier: &mut ByValue, stuck: &Term) -> Result<Option<Term>, ReduceError> {
-    let Subterm::Match(Match {
-        head,
-        cases: Cases::Switch { keys, default },
-        ..
-    }) = &**stuck
-    else {
-        return Ok(None);
-    };
-    if !certifier.has_refinements() || !head.has_local_free() {
-        return Ok(None);
-    }
-
-    tested_arm(keys, default, head, |test| {
-        Ok(certifier.whnf(test)?.as_bool())
-    })
-}
-
 /// Iota: dispatch a `match` on the value `forced` its scrutinee reduced to.
 ///
 /// An arm binds that value's payload components directly, as the elaborator's does. They are themselves unreduced — a `Variant` is a weak-head normal form whose sub-terms this strategy never entered — so binding them is call-by-name, not call-by-value.
@@ -911,82 +895,13 @@ fn step_match(forced: Term, goal: Term, cases: Cases) -> Step {
             }))),
         },
 
-        // A literal `Nat` is a floor over a `Zero` inner, so a zero inner is exactly "this is a concrete `k`": it takes its case, or the default when no case names it. A symbolic inner over a floor past every key is no key whatever it stands for, so it takes the default too; anything else rebuilds the neutral switch. Stated apart from `curios_core::switch_arm`, which the closed machine and the elaborator read.
-        Cases::Switch {
-            keys: Keys::Nat(keyed),
-            default,
-        } => {
-            let arms = keyed.arms();
-            let (floor, inner) = Nat::decompose(&forced);
-
-            match (
-                Nat::is_zero(&inner),
-                arms.iter().all(|(key, _)| *key < floor),
-            ) {
-                (true, _) => Step::Continue(
-                    arms.iter()
-                        .find(|(key, _)| *key == floor)
-                        .map(|(_, body)| body)
-                        .unwrap_or(&default)
-                        .clone(),
-                ),
-                (false, true) => Step::Continue(default),
-                (false, false) => Step::Stop(Term::from(Subterm::Match(Match {
-                    head: forced,
-                    goal,
-                    cases: Cases::Switch {
-                        keys: Keys::Nat(keyed),
-                        default,
-                    },
-                }))),
-            }
-        }
-
-        // An `Int` literal takes its key's case, or the default when no key names it; an integer that is no literal is stuck whatever its sum, since no floor bounds it.
-        Cases::Switch {
-            keys: Keys::Int(keyed),
-            default,
-        } => match &*forced {
-            Subterm::Intrinsic(Intrinsic::Int(value)) => Step::Continue(
-                keyed
-                    .arms()
-                    .iter()
-                    .find(|(key, _)| key == value)
-                    .map(|(_, body)| body)
-                    .unwrap_or(&default)
-                    .clone(),
-            ),
-            _ => Step::Stop(Term::from(Subterm::Match(Match {
+        // A dispatch takes its arm by the rule the closed machine and the elaborator take it by ([`switch_arm`]): a key's where the scrutinee is that literal, the catch-all where it is a literal no key names or, for a natural, a successor floor past every key, and none where it may yet be a key.
+        Cases::Switch { keys, default } => match switch_arm(&keys, &default, &forced) {
+            Some(arm) => Step::Continue(arm.clone()),
+            None => Step::Stop(Term::from(Subterm::Match(Match {
                 head: forced,
                 goal,
-                cases: Cases::Switch {
-                    keys: Keys::Int(keyed),
-                    default,
-                },
-            }))),
-        },
-
-        // A `Byte` literal takes its key's case, or the default when no key names it; a byte that is no literal is stuck.
-        Cases::Switch {
-            keys: Keys::Byte(keyed),
-            default,
-        } => match &*forced {
-            Subterm::Intrinsic(Intrinsic::Byte(value)) => Step::Continue(
-                keyed
-                    .arms()
-                    .iter()
-                    .find(|(key, _)| key == value)
-                    .map(|(_, body)| body)
-                    .unwrap_or(&default)
-                    .clone(),
-            ),
-            _ => Step::Stop(Term::from(Subterm::Match(Match {
-                head: forced,
-                goal,
-                cases: Cases::Switch {
-                    keys: Keys::Byte(keyed),
-                    default,
-                },
+                cases: Cases::Switch { keys, default },
             }))),
         },
 
@@ -1057,35 +972,6 @@ fn step_match(forced: Term, goal: Term, cases: Cases) -> Step {
             }
         }
     }
-}
-
-/// Strip `rec` binding syntax without unfolding a member's fixed point, leaving the projection that `rec f = ...; f` denotes.
-fn expose_rec_tail(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError> {
-    let mut term = term;
-
-    loop {
-        // A projection already *is* the member it denotes: opening its tail over the group yields the same term, so this is where stripping stops rather than a step it could take.
-        if term.as_rec_proj().is_some() {
-            return Ok(term);
-        }
-
-        match Term::unwrap_or_clone(term) {
-            Subterm::Rec(rec) => {
-                let tail = unfold_rec(certifier, rec)?;
-                term = certifier.whnf(tail)?;
-            }
-            other => return Ok(other.into()),
-        }
-    }
-}
-
-/// Open a `rec` group's tail over its members. A pure binder operation: it mints nothing and unfolds no fixed point, and it is charged what the elaborator's is ([`Cost::unfolding`]).
-pub fn unfold_rec(certifier: &mut ByValue, rec: Rec) -> Result<Term, ReduceError> {
-    let members = rec.group().members();
-    certifier.spend(Cost::unfolding(members.len() as u64))?;
-    let refs = members.iter().collect::<Vec<_>>();
-
-    Ok(rec.tail().open(&refs))
 }
 
 /// Unfold a `rec` head that some eliminator demands the value of.
@@ -1270,48 +1156,6 @@ fn kept_call(call: Option<&Term>, value: Term) -> Term {
     }
 }
 
-/// Whether one unfolding of the folded call `folded`, at its weak-head form `reduct`, re-sticks: a stuck form, no folded call, that still mentions the group `folded` is a call on — what [`force`] asks of where its chain ends, asked of one step. A head constructor, a reduct free of the group, or another folded call is an unfolding that took its match apart.
-pub fn restuck(certifier: &mut ByValue, folded: &Term, reduct: &Term) -> Result<bool, ReduceError> {
-    Ok(forced_group(certifier, folded)?.is_some_and(|group| stuck_naming(reduct, &group)))
-}
-
-/// Whether `reduct` is stuck, no folded call, and still names a member of `group`: an unfolding of a call on `group` that re-sticks ([`restuck`]).
-fn stuck_naming(reduct: &Term, group: &RecGroup) -> bool {
-    // An application or a projection no unfolding opens is stuck as a `match` on a variable is, as `force` reads one.
-    let stuck = !reduct.is_folded()
-        && matches!(
-            &**reduct,
-            Subterm::Match(_)
-                | Subterm::Var(_)
-                | Subterm::Metavar(_)
-                | Subterm::Proj(_)
-                | Subterm::Apply(_)
-        );
-
-    stuck && reduct.mentions_rec_member(group)
-}
-
-/// The group `folded` denotes a call on, which is the first [`force`] enters and the one [`restuck`] asks about.
-///
-/// Read off the term three ways because a folded call has three spellings: a member selection carries the group on the projection, a `rec` value carries it directly, and an application or a field's projection carries it at the root of its call's path — the same place [`unfold_rec_apply`] and [`unfold_rec_proj`] read it, reached again through the evaluation memo rather than by a fresh walk. A term that denotes no recursive call answers `None`, and nothing can restick in it.
-fn forced_group(certifier: &mut ByValue, folded: &Term) -> Result<Option<RecGroup>, ReduceError> {
-    // A path whose root is reduced already names its group: a projection's head reduced further would be forced to the record the call answers, and name none.
-    if let Some((group, _)) = folded.called_member() {
-        return Ok(Some(group.clone()));
-    }
-
-    let head = match &**folded {
-        Subterm::Rec(rec) => return Ok(Some(rec.group().clone())),
-        Subterm::Apply(Apply { head, .. }) => head,
-        Subterm::Proj(Proj { head, .. }) => head,
-        _ => return Ok(None),
-    };
-    let head = certifier.whnf(head.clone())?;
-    let head = expose_rec_tail(certifier, head)?;
-
-    Ok(head.called_member().map(|(group, _)| group.clone()))
-}
-
 /// The one definitional unfolding [`force`] withholds: a folded recursive spelling — a `rec` value, a member selection, or a member application — stepped to the weak-head form of its body. `None` for every other shape.
 ///
 /// `force` keeps the folded spelling as a recursive call's normal form, while the same call reached by unfolding is the member's body at the argument, a match stuck where the argument is a variable; conversion consults this to see the two spellings as one.
@@ -1337,82 +1181,4 @@ pub fn unfold_spelling(certifier: &mut ByValue, term: &Term) -> Result<Option<Te
         Some(unfolded) => Ok(Some(certifier.whnf(unfolded)?)),
         None => Ok(None),
     }
-}
-
-/// Unfold one folded recursive application, when its result shape is demanded.
-fn unfold_rec_apply(certifier: &mut ByValue, apply: Apply) -> Result<Option<Term>, ReduceError> {
-    let Apply { head, arguments } = apply;
-
-    let head = certifier.whnf(head)?;
-    let head = expose_rec_tail(certifier, head)?;
-
-    // A projection is the shape a *recursive* member keeps: opening the group's tail over its own members reproduces it, which is where `expose_rec_tail` stops. A member that does not occur in its own body has no fixed point to keep, so the same opening reduces past the projection to the member's value, and the applicable term is then the exposed head itself. Both are the one beta step this function exists to take, and the elaborator's twin takes them the same way — an `induct`'s type constructor lowers into a `rec` whatever its arity, since otherwise a caller reaching the unfolded spelling would see a nominal type where one reaching the folded spelling sees a stuck application.
-    let body = match head.as_rec_proj() {
-        Some((group, index)) => {
-            let body = certifier.whnf(group.member_body(index))?;
-
-            force(certifier, body)?
-        }
-        None => head,
-    };
-
-    let telescope = match Term::unwrap_or_clone(body) {
-        Subterm::Func(Func { telescope, .. }) => telescope,
-        // The head is itself a folded call: a member whose result is a function, applied past its own parameters. Unfolding that call one step and applying what it becomes to what is left is this application's one step, as the elaborator's twin takes it — read one level deep, `f(a)(b)` would be a neutral no demand unfolds.
-        Subterm::Apply(inner) => {
-            return Ok(unfold_rec_apply(certifier, inner)?.map(|unfolded| {
-                Subterm::Apply(Apply {
-                    head: unfolded,
-                    arguments,
-                })
-                .into()
-            }));
-        }
-        // The head is a folded call projected by a field: a member whose result is a record, its field applied, as a recursive witness's method is called. Unfolding the projected call one step and applying what the field becomes is this application's one step, as the elaborator's twin takes it.
-        Subterm::Proj(inner) => {
-            return Ok(unfold_rec_proj(certifier, inner)?.map(|unfolded| {
-                Subterm::Apply(Apply {
-                    head: unfolded,
-                    arguments,
-                })
-                .into()
-            }));
-        }
-        _ => return Ok(None),
-    };
-    // Saturation, for the reason `step_apply` needs it: this is the recursive twin of the β step, and `Telescope::open` asserts. An application that does not saturate its member declines to unfold rather than aborting the walk.
-    if telescope.len() != arguments.len() {
-        return Ok(None);
-    }
-
-    certifier.spend(Cost::beta(arguments.len() as u64))?;
-    let refs = arguments
-        .iter()
-        .map(|argument| &argument.term)
-        .collect::<Vec<_>>();
-    Ok(Some(telescope.open(&refs)))
-}
-
-/// Unfold one folded call projected by a field: the call unfolded one step, and the field of the record it becomes. `None` where the projection is of no folded call, or the step exposes no record that holds the field.
-fn unfold_rec_proj(certifier: &mut ByValue, proj: Proj) -> Result<Option<Term>, ReduceError> {
-    let Proj { head, field } = proj;
-    let head = certifier.whnf(head)?;
-    let head = expose_rec_tail(certifier, head)?;
-
-    let unfolded = match head.as_rec_proj() {
-        Some((group, index)) => certifier.whnf(group.member_body(index))?,
-        None => {
-            let step = match Term::unwrap_or_clone(head) {
-                Subterm::Apply(inner) => unfold_rec_apply(certifier, inner)?,
-                Subterm::Proj(inner) => unfold_rec_proj(certifier, inner)?,
-                _ => None,
-            };
-            match step {
-                Some(step) => certifier.whnf(step)?,
-                None => return Ok(None),
-            }
-        }
-    };
-
-    Ok(project_literal(&field, force(certifier, unfolded)?).ok())
 }

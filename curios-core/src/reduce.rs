@@ -154,7 +154,7 @@ pub fn project_literal(field: &Field, value: Term) -> Result<Term, Term> {
 
 /// The arm a dispatch over `keys` and `default` takes at `scrutinee`, a term in weak-head normal form: a key's arm where the scrutinee is that literal, the catch-all where it is a literal no key names or, for a natural, a successor floor past every key, and `None` where it may yet be a key, so the dispatch stays stuck. An integer or a byte that is no literal is stuck, since no floor bounds it.
 ///
-/// A floor past every key decides the dispatch whatever stands under it: `k + 2` is no `0` and no `1` for any `k`. The closed machine and the elaborator take a dispatch's arm through here, and the certifier states the rule for itself.
+/// A floor past every key decides the dispatch whatever stands under it: `k + 2` is no `0` and no `1` for any `k`. Both checkers and the closed machine take a dispatch's arm through here.
 pub fn switch_arm<'c>(keys: &'c Keys, default: &'c Term, scrutinee: &Term) -> Option<&'c Term> {
     match keys {
         Keys::Nat(keyed) => {

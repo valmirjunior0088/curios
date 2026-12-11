@@ -5,15 +5,15 @@ mod tests;
 
 use {
     crate::{
-        Classes, Driver, IntrinsicDriver, Invert, Judge, atoms_in, atoms_of, classable, classed,
-        intrinsics_agree, invert_indices,
+        Classes, Driver, IntrinsicDriver, Invert, Judge, ReductionDriver, atoms_in, atoms_of,
+        classable, classed, intrinsics_agree, invert_indices,
     },
     curios_algebra::{Carrier, Operation},
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
         Apply, Atom, Bound, Build, Cases, Cost, Declaration, Free, Func, Global, Hearing, Instance,
-        Intrinsic, Keys, LinearViews, Mention, Nat, ReduceError, Reducer, Subterm, Telescope, Term,
-        Variant, int_has_stuck_product, value_former,
+        Intrinsic, Keys, LinearViews, Match, Mention, Nat, ReduceError, Reducer, Subterm,
+        Telescope, Term, Variant, int_has_stuck_product, value_former,
     },
     curios_num::Integer,
     curios_tracing::profile,
@@ -61,7 +61,7 @@ pub fn catch_all_tests<'c>(head: &'c Term, keys: &'c Keys) -> impl Iterator<Item
 /// **It reads what a catch-all assumes.** A catch-all is typed under each key's test at `false`, and a value reaches it exactly where each test is false, so a dispatch on the same scrutinee inside it takes its own catch-all wherever the arm is taken; a test at `true`, a guard's, is a value that is that key. Without it, a function written over a byte's keys has no proof of what it answers past them short of an arm for each of the 256 bytes.
 ///
 /// **Both checkers read it, each deciding a test by its own reduction**, which consults the equations in force under every spelling it meets an equation's key by, so a test is answered by both or by neither. Each asks it only where an equation is in force and `head` names a local: nothing else decides a test of a value that is no literal and no floor past every key, which a dispatch takes by its keys alone.
-pub fn tested_arm<E>(
+fn tested_arm<E>(
     keys: &Keys,
     default: &Term,
     head: &Term,
@@ -156,7 +156,7 @@ fn called_constructor<D: Driver>(driver: &D, term: &Term) -> Option<(Global, Ato
 ///
 /// **A value only where the elimination then takes an arm**, a successor, so no stuck form is respelled. A match of any other kind reads nothing here: a `Bool` connective is a match on its first operand, which the fold takes, and nothing past it is definitional.
 ///
-/// **Both checkers call it, in both reductions**, since the distribution asks no judgment, as a fold asks none.
+/// **An elimination reads its scrutinee as conversion does.** Conversion holds the scrutinee equal to that value and is a congruence, so it holds the match equal to the value's arm, and a match left stuck there would be refused against its arm where two steps of conversion hold the two one. Both checkers call it, in both reductions and at one point, since the distribution asks no judgment, as a fold asks none.
 pub fn read_scrutinee(
     reducer: &mut impl Reducer,
     cases: &Cases,
@@ -665,4 +665,24 @@ impl<D: IntrinsicDriver> IntrinsicDriver for Reduced<'_, D> {
     fn syntax(&self) -> SyntaxRegistry {
         self.0.syntax()
     }
+}
+
+/// The arm a dispatch its checker's reduction left stuck takes by the equations in force about its keys' tests (`tested_arm`), each test decided by reducing it to a literal: asked only where an equation is in force and the scrutinee names a local, the one place a test of a value that is no literal can be decided.
+pub fn tested_dispatch(
+    driver: &mut impl ReductionDriver,
+    stuck: &Term,
+) -> Result<Option<Term>, ReduceError> {
+    let Subterm::Match(Match {
+        head,
+        cases: Cases::Switch { keys, default },
+        ..
+    }) = &**stuck
+    else {
+        return Ok(None);
+    };
+    if !driver.equations_in_force() || !head.has_local_free() {
+        return Ok(None);
+    }
+
+    tested_arm(keys, default, head, |test| Ok(driver.whnf(test)?.as_bool()))
 }

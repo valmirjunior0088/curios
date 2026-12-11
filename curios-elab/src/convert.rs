@@ -30,15 +30,17 @@ mod tests;
 
 use {
     super::{
-        Context, applied_head, check, kept_unfolding, reduce, reduce_forced, restuck,
-        unfold_kept_call, unfold_rec, unfold_rec_apply,
+        Context, applied_head, check, kept_unfolding, reduce, reduce_forced, unfold_kept_call,
     },
     crate::{
         Conversion, Converted, Declined, Error, Occurrence, Scoped, locals_outside_spines,
         metavar_origins, metavar_spines, named_members, read_outside_spines,
         zonk_solved_term_metas,
     },
-    curios_analysis::{By, ClassAsked, ClassFound, Classes, foreign_congruence},
+    curios_analysis::{
+        By, ClassAsked, ClassFound, Classes, foreign_congruence, restuck, unfold_rec,
+        unfold_rec_apply,
+    },
     curios_common::{Keyed, Plicity, recurse},
     curios_core::{
         Advance, Apply, ArgumentSite, Atom, Bound, Build, CalleeId, Carrier, Cases, Cost, Cursor,

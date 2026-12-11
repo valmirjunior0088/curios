@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_analysis::test_support::*,
+    curios_analysis::{test_support::*, unfold_rec, unfold_rec_apply},
     curios_common::Qualifier,
     curios_core::{
         Apply, Atom, Bound, Build, Cost, DefinitionKind, Exhaustion, Free, Global, InductDecl,

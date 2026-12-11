@@ -31,17 +31,18 @@ use {
     },
     curios_analysis::{
         Answered, ClassAsked, ClassFound, Classes, Driver, HeldHeads, IntrinsicDriver, Judge,
-        ReadsProofs, Thresholds, Within, answers, answers_classed, atoms_within,
-        case_target_indices, could_answer, equation_threshold, pinned_instance, probe_thresholds,
-        read_operands, read_scrutinee, refold, tested_arm,
+        ReadsProofs, ReductionDriver, Thresholds, Within, answers, answers_classed, atoms_within,
+        case_target_indices, could_answer, equation_threshold, expose_rec_tail, forced_group,
+        pinned_instance, probe_thresholds, read_operands, read_scrutinee, refold, tested_dispatch,
+        unfold_rec, unfold_rec_apply, unfold_rec_proj,
     },
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
         Advance, Applications, Apply, Argument, Atom, Bound, Build, Carrier, Cases, ClosedHost,
         ClosedMemo, Cost, Demand, Entry, Free, FreeMonoid, Func, FuncType, Global, Hearing,
         InductDecl, InductType, Instance, Intrinsic, Layer, Let, Match, Metavar, Obtains, Operand,
-        Polarity, Probe, Produced, Proj, Quality, Rec, RecGroup, ReduceError, Reducer, Sort,
-        Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
+        Polarity, Probe, Produced, Proj, Quality, RecGroup, ReduceError, Reducer, Sort, Struct,
+        StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
         UniverseConstraintOrigin, UniverseParam, Universes, Var, Variance, Variant, Visit,
         accelerable, dual_comparison, eta_head, instantiate_universes, project_literal,
         reduce_closed, reduce_intrinsic, switch_arm, universe_params, weak_head_value,
@@ -165,6 +166,17 @@ impl Reducer for Context<'_> {
 
     fn equations_in_force(&self) -> bool {
         self.has_scrutinee_refinements()
+    }
+}
+
+/// The elaborator's strategy as the steps both reductions take alike enter it again ([`ReductionDriver`]).
+impl ReductionDriver for Context<'_> {
+    fn whnf(&mut self, term: Term) -> Result<Term, ReduceError> {
+        reduce(self, term)
+    }
+
+    fn force_rec(&mut self, term: Term) -> Result<Term, ReduceError> {
+        force_rec(self, term)
     }
 }
 
@@ -497,107 +509,6 @@ enum Reduce {
     Break(Term),
 }
 
-/// Open a `rec` group's tail over structural folded member terms. This is a pure binder operation: it neither mints names nor mutates the context.
-pub fn unfold_rec(context: &mut Context, rec: Rec) -> Result<Term, ReduceError> {
-    let members = rec.group().members();
-    context.spend(Cost::unfolding(members.len() as u64))?;
-
-    let refs = members.iter().collect::<Vec<_>>();
-
-    Ok(rec.tail().open(&refs))
-}
-
-/// Expose only `Rec` binding syntax, without unfolding a selected member's fixed point. This strips down to the projection `rec f = ...; f` denotes, preserving the folded recursive call as the canonical neutral.
-fn expose_rec_tail(context: &mut Context, mut term: Term) -> Result<Term, ReduceError> {
-    loop {
-        // A projection is the fixed point of this unfolding: opening its tail over the group yields the same term, so stripping stops here.
-        if term.as_rec_proj().is_some() {
-            return Ok(term);
-        }
-
-        match Term::unwrap_or_clone(term) {
-            Subterm::Rec(rec) => {
-                let tail = unfold_rec(context, rec)?;
-                term = reduce(context, tail)?;
-            }
-            other => return Ok(other.into()),
-        }
-    }
-}
-
-/// Delta-unfold one folded recursive application. Ordinary reduction does not call this: eliminators and conversion use it only when the folded call's result shape is demanded or must be compared with a differently-shaped term.
-pub fn unfold_rec_apply(context: &mut Context, apply: Apply) -> Result<Option<Term>, ReduceError> {
-    let Apply { head, arguments } = apply;
-    let head = reduce(context, head)?;
-    let head = expose_rec_tail(context, head)?;
-
-    // A projection is the shape a *recursive* member keeps: opening the group's tail over its own members reproduces it, which is where `expose_rec_tail` stops. A member that does not occur in its own body has no fixed point to keep, so the same opening reduces past the projection to the member's value, and the applicable term is then the exposed head itself. Both are the one beta step this function exists to take, and taking only the first would leave the other spelling folded with its answer in hand — an `induct`'s type constructor lowers into a `rec` whatever its arity, so a caller reaching the unfolded spelling would see a nominal type and one reaching the folded spelling a stuck application, and a checker reading the two would disagree about the same declaration.
-    let body = match head.as_rec_proj() {
-        Some((group, index)) => {
-            let body = reduce(context, group.member_body(index))?;
-
-            force_rec(context, body)?
-        }
-        None => head,
-    };
-    let telescope = match Term::unwrap_or_clone(body) {
-        // Applied to as many arguments as it binds, as [`reduce_apply`] takes its β step: a member applied in part is no call to unfold.
-        Subterm::Func(Func { telescope, .. }) if telescope.len() == arguments.len() => telescope,
-        // The head is itself a folded call: a member whose result is a function, applied past its own parameters. Unfolding that call one step and applying what it becomes to what is left is this application's one step, which is what lets a demand reach through `f(a)(b)` to `f(a)` — read one level deep, the outer application would be a neutral nothing unfolds.
-        Subterm::Apply(inner) => {
-            return Ok(unfold_rec_apply(context, inner)?.map(|unfolded| {
-                Subterm::Apply(Apply {
-                    head: unfolded,
-                    arguments,
-                })
-                .into()
-            }));
-        }
-        // The head is a folded call projected by a field: a member whose result is a record, its field applied, as a recursive witness's method is called. Unfolding the projected call one step and applying what the field becomes is this application's one step.
-        Subterm::Proj(inner) => {
-            return Ok(unfold_rec_proj(context, inner)?.map(|unfolded| {
-                Subterm::Apply(Apply {
-                    head: unfolded,
-                    arguments,
-                })
-                .into()
-            }));
-        }
-        _ => return Ok(None),
-    };
-    context.spend(Cost::beta(arguments.len() as u64))?;
-    let param_refs = arguments
-        .iter()
-        .map(|argument| &argument.term)
-        .collect::<Vec<_>>();
-
-    Ok(Some(telescope.open(&param_refs)))
-}
-
-/// Delta-unfold one folded call projected by a field: the call unfolded one step, and the field of the record it becomes. `None` where the projection is of no folded call, or the step exposes no record that holds the field.
-fn unfold_rec_proj(context: &mut Context, proj: Proj) -> Result<Option<Term>, ReduceError> {
-    let Proj { head, field } = proj;
-    let head = reduce(context, head)?;
-    let head = expose_rec_tail(context, head)?;
-
-    let unfolded = match head.as_rec_proj() {
-        Some((group, index)) => reduce(context, group.member_body(index))?,
-        None => {
-            let step = match Term::unwrap_or_clone(head) {
-                Subterm::Apply(inner) => unfold_rec_apply(context, inner)?,
-                Subterm::Proj(inner) => unfold_rec_proj(context, inner)?,
-                _ => None,
-            };
-            match step {
-                Some(step) => reduce(context, step)?,
-                None => return Ok(None),
-            }
-        }
-    };
-
-    Ok(project_literal(&field, force_rec(context, unfolded)?).ok())
-}
-
 /// Force a `rec` group in WHNF position. The main loop treats a `Rec` node as a normal form, so an eliminator that demands its value unfolds it here and re-reduces, repeating if the opened tail is itself a `rec`. A non-productive group spins until the step budget runs out — exactly as a top-level `rec` does.
 ///
 /// The force either reaches a value some eliminator can absorb or keeps a call it unfolded. What it keeps is decided by whether an unfolding got anywhere, and there are three ways for it to have done so: a **head constructor** is progress by productivity, a reduct **free of the group** is progress by termination, and **another call** is progress by computation, its match taken apart. So of the calls it unfolds, the force keeps the last whose group the neutral form it ends on still names, and that form where it names none: what is discarded is the unfolding of the call kept, which is its body stuck at the call's arguments, and which a reader would read again on every path that reaches it where it reads the call once, by its group ([`Unfolded`]).
@@ -641,7 +552,7 @@ fn force_rec(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
         return force_rec(context, solved);
     }
 
-    let mut calls = Unfolded::forced(demanded_group(context, &term)?, &term);
+    let mut calls = Unfolded::forced(forced_group(context, &term)?, &term);
     let mut term = term;
     loop {
         context.spend(Cost::STEP)?;
@@ -754,54 +665,6 @@ impl Unfolded {
             Some((_, call)) => call.clone(),
             None => reduct,
         }
-    }
-}
-
-/// Whether one unfolding of the folded call `folded`, reduced to `reduct`, re-sticks: a neutral form, no folded call, that still mentions the group `folded` is a call on — what [`force_rec`] asks of where its chain ends, asked of one step. A head constructor, a reduct free of the group, or another folded call is an unfolding that took its match apart.
-pub fn restuck(context: &mut Context, folded: &Term, reduct: &Term) -> Result<bool, ReduceError> {
-    Ok(demanded_group(context, folded)?.is_some_and(|group| stuck_naming(reduct, &group)))
-}
-
-/// Whether `reduct` is neutral, no folded call, and still names a member of `group`: an unfolding of a call on `group` that re-sticks ([`restuck`]).
-fn stuck_naming(reduct: &Term, group: &RecGroup) -> bool {
-    // An application or a projection no unfolding opens is neutral as a `match` on a variable is, as `force_rec` reads one.
-    let neutral = !reduct.is_folded()
-        && matches!(
-            &**reduct,
-            Subterm::Match(_)
-                | Subterm::Var(_)
-                | Subterm::Metavar(_)
-                | Subterm::Proj(_)
-                | Subterm::Apply(_)
-        );
-
-    neutral && reduct.mentions_rec_member(group)
-}
-
-/// The group whose call `folded` is, for [`force_rec`]'s first entry ([`Unfolded::forced`]) and for [`restuck`].
-///
-/// A member selection and a bare `rec` value carry it directly; an application or a field's projection carries it at the root of its call's path, which is where `unfold_rec_apply` and `unfold_rec_proj` already looked — and looking again is a reduction-cache hit rather than a second traversal. `None` for a term that is not a recursive call at all, where nothing can restick and the reduct is kept.
-fn demanded_group(context: &mut Context, folded: &Term) -> Result<Option<RecGroup>, ReduceError> {
-    // A path whose root is reduced already names its group: a projection's head reduced further would be forced to the record the call answers, and name none.
-    if let Some((group, _)) = folded.called_member() {
-        return Ok(Some(group.clone()));
-    }
-
-    match &**folded {
-        Subterm::Rec(rec) => Ok(Some(rec.group().clone())),
-        Subterm::Apply(Apply { head, .. }) => {
-            let head = reduce(context, head.clone())?;
-            let head = expose_rec_tail(context, head)?;
-
-            Ok(head.called_member().map(|(group, _)| group.clone()))
-        }
-        Subterm::Proj(Proj { head, .. }) => {
-            let head = reduce(context, head.clone())?;
-            let head = expose_rec_tail(context, head)?;
-
-            Ok(head.called_member().map(|(group, _)| group.clone()))
-        }
-        _ => Ok(None),
     }
 }
 
@@ -1041,30 +904,6 @@ fn unread_payload(
     };
 
     Ok(Some(fires.then_some(payload)))
-}
-
-/// The scrutinee `forced` as the elimination `cases` reads it, where the carriers' algebra decides more of it than the fold did (`curios_analysis::read_scrutinee`): a structural `Nat` as the successor its stuck products distribute to, and `forced` itself where nothing decides it. The certifier's `scrutinee_read`, at the certifier's point.
-fn scrutinee_read(context: &mut Context, cases: &Cases, forced: Term) -> Result<Term, ReduceError> {
-    Ok(read_scrutinee(context, cases, &forced)?.unwrap_or(forced))
-}
-
-/// The arm a dispatch [`reduce_match`] left stuck takes by the equations in force about its keys' tests (`curios_analysis::tested_arm`), each test decided by reducing it to a literal: asked only where an equation is in force and the scrutinee names a local, the one place a test of a value that is no literal can be decided. The certifier's reducer asks it at the same point.
-fn tested(context: &mut Context, stuck: &Term) -> Result<Option<Term>, ReduceError> {
-    let Subterm::Match(Match {
-        head,
-        cases: Cases::Switch { keys, default },
-        ..
-    }) = &**stuck
-    else {
-        return Ok(None);
-    };
-    if !context.has_scrutinee_refinements() || !head.has_local_free() {
-        return Ok(None);
-    }
-
-    tested_arm(keys, default, head, |test| {
-        Ok(reduce(context, test)?.as_bool())
-    })
 }
 
 /// Dispatch a `match` over its scrutinee's already-reduced-and-forced value, where `forced` is what `reduce_forced` produced for it.
@@ -2155,11 +1994,11 @@ fn reduce_within(context: &mut Context, mut term: Term) -> Result<Term, ReduceEr
                             let forced = force_rec(context, value)?;
 
                             match reduce_match(
-                                scrutinee_read(context, &m.cases, forced)?,
+                                read_scrutinee(context, &m.cases, &forced)?.unwrap_or(forced),
                                 m.goal,
                                 m.cases,
                             ) {
-                                Reduce::Break(stuck) => match tested(context, &stuck)? {
+                                Reduce::Break(stuck) => match tested_dispatch(context, &stuck)? {
                                     Some(arm) => Reduce::Continue(arm),
                                     None => Reduce::Break(stuck),
                                 },

@@ -18,7 +18,7 @@ use {
 };
 
 /// Every function of the shared layer a judgment of this crate calls, by its crate's path.
-const ROSTER: [&str; 74] = [
+const ROSTER: [&str; 81] = [
     "curios_analysis::another_case",
     "curios_analysis::answers",
     "curios_analysis::answers_classed",
@@ -37,6 +37,8 @@ const ROSTER: [&str; 74] = [
     "curios_analysis::definition_obtains",
     "curios_analysis::entails",
     "curios_analysis::equation_threshold",
+    "curios_analysis::expose_rec_tail",
+    "curios_analysis::forced_group",
     "curios_analysis::foreign_congruence",
     "curios_analysis::grade",
     "curios_analysis::group_applications",
@@ -63,13 +65,17 @@ const ROSTER: [&str; 74] = [
     "curios_analysis::refined_by_arm",
     "curios_analysis::refold",
     "curios_analysis::relevance",
+    "curios_analysis::restuck",
     "curios_analysis::retyped",
     "curios_analysis::ruled_out",
     "curios_analysis::satisfiable",
     "curios_analysis::scrutinee_solution",
     "curios_analysis::solve_indices",
     "curios_analysis::stored_calls",
-    "curios_analysis::tested_arm",
+    "curios_analysis::tested_dispatch",
+    "curios_analysis::unfold_rec",
+    "curios_analysis::unfold_rec_apply",
+    "curios_analysis::unfold_rec_proj",
     "curios_analysis::variance_vectors",
     "curios_analysis::wholly_pinned",
     "curios_analysis::yields_a_sort_where",
@@ -91,6 +97,7 @@ const ROSTER: [&str; 74] = [
     "curios_core::reduce_closed",
     "curios_core::reduce_intrinsic",
     "curios_core::rewrite_universe_levels",
+    "curios_core::switch_arm",
     "curios_core::universe_metas",
     "curios_core::weak_head_value",
 ];

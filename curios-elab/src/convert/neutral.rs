@@ -6,8 +6,8 @@
 mod tests;
 
 use {
-    crate::{Context, EveryPosition, Structural, reduce_forced, unfold_rec},
-    curios_analysis::held_pairs,
+    crate::{Context, EveryPosition, Structural, reduce_forced},
+    curios_analysis::{held_pairs, unfold_rec},
     curios_core::{
         Argument, Families, Field, Free, FuncType, Instance, Level, Match, Proj, Quality,
         ReduceError, Shaped, StructType, Subterm, Term, TupleType, UniverseConstraintOrigin,

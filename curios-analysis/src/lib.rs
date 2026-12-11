@@ -15,7 +15,13 @@ mod case_equation;
 pub use case_equation::{
     Answered, RESOLVED_SPELLING_LAYERS, ReadsProofs, Threshold, Thresholds, another_case, answers,
     answers_classed, catch_all_tests, constructed, could_answer, equation_threshold,
-    probe_thresholds, read_scrutinee, records_case_equation, tested_arm,
+    probe_thresholds, read_scrutinee, records_case_equation, tested_dispatch,
+};
+
+mod reduction;
+pub use reduction::{
+    ReductionDriver, expose_rec_tail, forced_group, restuck, unfold_rec, unfold_rec_apply,
+    unfold_rec_proj,
 };
 
 mod classify;

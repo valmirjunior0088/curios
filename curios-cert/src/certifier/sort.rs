@@ -23,7 +23,8 @@ mod classification_tests;
 mod memo_tests;
 
 use {
-    super::{ByValue, Certifier, Counted, Error, infer_type, unfold_rec},
+    super::{ByValue, Certifier, Counted, Error, infer_type},
+    curios_analysis::unfold_rec,
     curios_common::recurse,
     curios_core::{
         Advance, Bound, Build, Entry, Field, Free, FuncType, Instance, Intrinsic, Level, Match,
