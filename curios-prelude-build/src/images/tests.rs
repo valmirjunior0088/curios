@@ -88,7 +88,7 @@ fn a_file_under_an_entry_whose_name_begins_with_a_dot_leaves_the_key() {
     let root = workspace("hidden");
     let before = key_of(&root);
     written(&root, "a/.artifacts/tables.rs", "");
-    written(&root, "p/.artifacts/images/marker", "");
+    written(&root, "p/.artifacts/images/lock", "");
     written(&root, "p/std/.curios/memo", "");
 
     assert_eq!(key_of(&root), before);
@@ -283,7 +283,7 @@ fn an_entry_is_reused_for_its_key_alone() {
 }
 
 #[test]
-fn an_image_other_than_the_one_its_marker_names_is_not_reused() {
+fn an_image_other_than_the_one_its_lock_names_is_not_reused() {
     let root = Temporary::new("prelude-images", "altered");
     let (images, _) = filled(&root);
     written(&root, "images/std.rkyv", "altered");
@@ -301,4 +301,34 @@ fn images_made_while_a_source_moved_are_not_filed() {
     let taken = taken(&root);
     images.reuse("state", &taken);
     assert_eq!(fs::read(taken.join("std.rkyv")).unwrap(), b"std");
+}
+
+#[test]
+fn an_empty_lock_is_no_hit() {
+    let root = Temporary::new("prelude-images", "empty");
+    let images = Images::open(root.join("images"));
+
+    assert_eq!(images.reuse("", &taken(&root)), None);
+}
+
+#[test]
+fn a_lock_with_no_last_line_is_no_hit() {
+    let root = Temporary::new("prelude-images", "cut-short");
+    let (images, _) = filled(&root);
+    let text = fs::read_to_string(root.join("images/lock")).unwrap();
+    let cut = text.strip_suffix("end\n").expect("a fill ends its lock");
+    written(&root, "images/lock", cut);
+
+    assert_eq!(images.reuse("state", &taken(&root)), None);
+}
+
+/// A fill writes over the lock it holds, so nothing of a longer one before it is left past its end.
+#[test]
+fn a_fill_leaves_nothing_of_the_lock_before_it() {
+    let root = Temporary::new("prelude-images", "refilled");
+    let (images, out) = filled(&root);
+    images.fill("s", &out, &[]);
+
+    assert_eq!(images.reuse("state", &taken(&root)), None);
+    assert_eq!(images.reuse("s", &taken(&root)), Some(Vec::new()));
 }

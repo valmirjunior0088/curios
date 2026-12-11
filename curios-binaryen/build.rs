@@ -2,12 +2,13 @@
 //!
 //! The source is kept in `.artifacts/binaryen-<version>/` beside this crate: `cargo xtask` fetches it there at the digest `xtask/tasks.toml` pins, `[data.binaryen]`, before the first step of any run, and this script reads it where it has a library to build and fetches nothing.
 //!
-//! Cargo gives distinct build-script fingerprints their own `OUT_DIR`, so that directory cannot cache an expensive C++ build shared by ordinary builds, tests, and Clippy. This script builds in `OUT_DIR`, then keeps only the static library in one locked cache per compilation target in `.artifacts/` beside this crate — outside Cargo's target tree, so `cargo clean` does not take a build measured in minutes with it — and empties `OUT_DIR` again. A cache entry is complete only once its library is in place and the script writes its versioned `done` marker.
+//! Cargo gives distinct build-script fingerprints their own `OUT_DIR`, so that directory cannot cache an expensive C++ build shared by ordinary builds, tests, and Clippy. This script builds in `OUT_DIR`, then keeps only the static library in one locked cache per compilation target in `.artifacts/` beside this crate — outside Cargo's target tree, so `cargo clean` does not take a build measured in minutes with it — and empties `OUT_DIR` again. A cache entry is complete only once its library is in place and the script writes the build's marker into its `lock`, the file the entry is locked by.
 
 use std::{
     env,
     fs::{self, File, OpenOptions},
     hash::{DefaultHasher, Hasher},
+    io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     process::Command,
 };
@@ -56,13 +57,14 @@ fn build_marker() -> String {
     format!("version={BINARYEN_VERSION}\nschema={schema}\ntarget={target}\ntoolchain={toolchain}\n")
 }
 
-/// Where a cache entry records that it is done: written last by [`build`], so its presence is what says the entry is usable.
+/// The file a cache entry is locked by, where it records that it is done: emptied by [`build`] before it fills the entry and written last, so what it holds is what says the entry is usable.
 ///
-/// Spelled here rather than at each use because [`main`] declares it to Cargo as a rerun input and [`build`] reads and writes it, and the two must be the same file.
-fn done_marker(entry: &Path) -> PathBuf {
-    entry.join("done")
+/// Spelled here rather than at each use because [`main`] declares it to Cargo as a rerun input and opens it, and the two must be the same file.
+fn lock_file(entry: &Path) -> PathBuf {
+    entry.join("lock")
 }
 
+/// The lock at `path`, made empty where there is none, opened and held: no two units of the checkout fill or read the entry at once, and dropping it lets it go.
 fn lock(path: &Path) -> File {
     let file = OpenOptions::new()
         .create(true)
@@ -111,19 +113,17 @@ fn source() -> PathBuf {
     kept
 }
 
-/// Fill the cache `entry` unless its marker already names this build: build the kept source in `out` and install it there, keep the static library alone in the entry's `lib/`, and empty `out` again.
-fn build(entry: &Path, out: &Path) {
-    let done = done_marker(entry);
+/// Fill the cache `entry` unless `lock`, held, already names this build: build the kept source in `out` and install it there, keep the static library alone in the entry's `lib/`, and empty `out` again. The lock is emptied before the entry is filled and written last, so an entry cut short holds an empty one or a part of one, which names no build.
+fn build(entry: &Path, mut lock: &File, out: &Path) {
     let cached = entry.join("lib");
     let marker = build_marker();
 
-    if fs::read_to_string(&done).is_ok_and(|contents| contents == marker)
-        && library_in(&cached).is_some()
-    {
+    let mut held = String::new();
+    if lock.read_to_string(&mut held).is_ok() && held == marker && library_in(&cached).is_some() {
         return;
     }
 
-    let _ = fs::remove_file(&done);
+    lock.set_len(0).expect("empty the Binaryen cache's lock");
     if cached.exists() {
         fs::remove_dir_all(&cached).expect("remove the cached Binaryen library");
     }
@@ -161,7 +161,9 @@ fn build(entry: &Path, out: &Path) {
     fs::create_dir_all(&cached).expect("create the cached Binaryen library's directory");
     fs::copy(&installed, cached.join(installed.file_name().unwrap()))
         .expect("keep the Binaryen library in the cache");
-    fs::write(done, marker).expect("mark Binaryen cache done");
+    lock.seek(SeekFrom::Start(0))
+        .and_then(|_| lock.write_all(marker.as_bytes()))
+        .expect("mark Binaryen cache done");
 
     fresh(out);
 }
@@ -178,13 +180,17 @@ fn main() {
     // Every directive this script emits is an absolute path into the entry below, and the entry sits outside Cargo's target tree — so nothing else tells Cargo when it goes away. Without this, deleting `.artifacts` by hand replays stale `-L` paths into a directory that no longer exists instead of rebuilding it. `curios/build.rs` declares its launcher for the same reason, and states it.
     println!(
         "cargo:rerun-if-changed={}",
-        done_marker(&binaryen_dir).display()
+        lock_file(&binaryen_dir).display()
     );
 
     fs::create_dir_all(&binaryen_dir).expect("create Binaryen cache entry");
-    let _lock = lock(&binaryen_dir.join("lock"));
+    let held = lock(&lock_file(&binaryen_dir));
 
-    build(&binaryen_dir, &PathBuf::from(env::var("OUT_DIR").unwrap()));
+    build(
+        &binaryen_dir,
+        &held,
+        &PathBuf::from(env::var("OUT_DIR").unwrap()),
+    );
 
     println!(
         "cargo:rustc-link-search=native={}",

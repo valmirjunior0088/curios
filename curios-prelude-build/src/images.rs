@@ -12,6 +12,7 @@ use {
     std::{
         collections::{BTreeMap, BTreeSet},
         fs::{self, File, OpenOptions},
+        io::{Read, Seek, SeekFrom, Write},
         path::{Path, PathBuf},
     },
     toml::{Table, Value},
@@ -20,8 +21,11 @@ use {
 /// The files at the workspace's root that every crate's build reads: the manifest, the lock, and the toolchain file naming the compiler.
 const ROOT_FILES: [&str; 3] = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"];
 
-/// The file that names the images' key, each image and the files the lowering read in, written last.
-const MARKER: &str = "marker";
+/// The file that names the images' key, each image and the files the lowering read in, and the file the images are locked by: emptied before a fill and written last, its last line [`END`].
+const LOCK: &str = "lock";
+
+/// The lock's last line, which says the fill that wrote it ran to its end.
+const END: &str = "end";
 
 /// How the script that reads a key was itself built, beside its sources: each a thing that changes the code those sources compile to, or what that code reads, and so what the walk that makes the images runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -212,11 +216,11 @@ fn tests_place(crate_root: &Path, file: &Path) -> bool {
     beneath || matches!(name, "tests.rs" | "test_support.rs") || name.ends_with("_tests.rs")
 }
 
-/// The checkout's images, held: those one state of the sources made, beside the marker that names the state's key, each image's digest and the files the lowering read. The marker is written last, so images cut short anywhere hold none and are no hit. The lock is taken where the images are opened and let go where it is dropped, so no two units of the checkout fill or read it at once.
+/// The checkout's images, held: those one state of the sources made, beside the lock that names the state's key, each image's digest and the files the lowering read. What names them is the file locked: a fill empties it first and writes it last through the handle that holds it, so images cut short anywhere hold an empty lock or one with no last line, and are no hit, as a missing one is none. It is taken where the images are opened and let go where it is dropped, so no two units of the checkout fill or read them at once.
 pub struct Images {
     directory: PathBuf,
-    /// Held, never read: dropping it lets the lock go.
-    _lock: File,
+    /// The lock, opened and held: dropping it lets it go.
+    lock: File,
 }
 
 /// What a run that made its images did with them ([`Images::settle`]).
@@ -228,9 +232,9 @@ pub enum Settled {
     Moved,
 }
 
-/// What the images' marker names.
+/// What the images' lock names.
 #[derive(Default)]
-struct Marker {
+struct Lock {
     pub key: String,
     /// Each image by its name, with its digest.
     pub images: BTreeMap<String, String>,
@@ -243,41 +247,41 @@ impl Images {
     pub fn open(directory: PathBuf) -> Self {
         fs::create_dir_all(&directory)
             .unwrap_or_else(|error| panic!("create {}: {error}", directory.display()));
-        let path = directory.join("lock");
-        let lock = OpenOptions::new()
+        let path = directory.join(LOCK);
+        let file = OpenOptions::new()
             .create(true)
             .truncate(false)
             .read(true)
             .write(true)
             .open(&path)
             .unwrap_or_else(|error| panic!("open {}: {error}", path.display()));
-        lock.lock()
+        file.lock()
             .unwrap_or_else(|error| panic!("lock {}: {error}", path.display()));
 
         Self {
             directory,
-            _lock: lock,
+            lock: file,
         }
     }
 
-    /// The files the lowering read, named under `std/`, where they are `key`'s images whole, each then copied into `out`. `None` where it holds another key or none, and where an image is not the one its marker names, which a warning says, since the run that misses files them again.
+    /// The files the lowering read, named under `std/`, where they are `key`'s images whole, each then copied into `out`. `None` where it holds another key or none, and where an image is not the one its lock names, which a warning says, since the run that misses files them again.
     pub fn reuse(&self, key: &str, out: &Path) -> Option<Vec<PathBuf>> {
-        let marker = self.marker().filter(|marker| marker.key == key)?;
-        for (name, held) in &marker.images {
+        let filed = self.filed().filter(|filed| filed.key == key)?;
+        for (name, held) in &filed.images {
             let path = self.directory.join(name);
             if fs::read(&path).ok().map(|bytes| digest(&bytes)).as_ref() != Some(held) {
                 println!(
-                    "cargo:warning={} is not the image its marker names, so the prelude is made again",
+                    "cargo:warning={} is not the image its lock names, so the prelude is made again",
                     path.display()
                 );
                 return None;
             }
         }
-        for name in marker.images.keys() {
+        for name in filed.images.keys() {
             copy(&self.directory.join(name), &out.join(name));
         }
 
-        Some(marker.reads)
+        Some(filed.reads)
     }
 
     /// What a run does with the images it made in `out` of the state `key` names, `again` being the key read once the work was done and `reads` the files the lowering read: nothing, where `again` names another state, since a source read after the work began may be in the images or not, and otherwise the ones made filed.
@@ -290,13 +294,12 @@ impl Images {
         Settled::Filed
     }
 
-    /// File every file of `out` as `key`'s images, with `reads`, the files the lowering read, named under `std/`: the marker is removed first and written last.
+    /// File every file of `out` as `key`'s images, with `reads`, the files the lowering read, named under `std/`: the lock is emptied first and written last.
     fn fill(&self, key: &str, out: &Path, reads: &[PathBuf]) {
-        let marker = self.directory.join(MARKER);
-        if marker.exists() {
-            fs::remove_file(&marker)
-                .unwrap_or_else(|error| panic!("remove {}: {error}", marker.display()));
-        }
+        let path = self.directory.join(LOCK);
+        let mut lock = &self.lock;
+        lock.set_len(0)
+            .unwrap_or_else(|error| panic!("empty {}: {error}", path.display()));
 
         let mut text = format!("key {key}\n");
         for image in files(out) {
@@ -312,27 +315,37 @@ impl Images {
         for read in reads {
             text += &format!("read {}\n", read.display());
         }
-        fs::write(&marker, text)
-            .unwrap_or_else(|error| panic!("write {}: {error}", marker.display()));
+        text += END;
+        text += "\n";
+        lock.seek(SeekFrom::Start(0))
+            .and_then(|_| lock.write_all(text.as_bytes()))
+            .unwrap_or_else(|error| panic!("write {}: {error}", path.display()));
     }
 
-    /// The marker the images were filed under, or `None` where there is none or it says what no fill writes.
-    fn marker(&self) -> Option<Marker> {
-        let text = fs::read_to_string(self.directory.join(MARKER)).ok()?;
-        let mut marker = Marker::default();
-        for line in text.lines() {
+    /// What the lock names, or `None` where it is empty, has no last line, or says what no fill writes.
+    fn filed(&self) -> Option<Lock> {
+        let mut text = String::new();
+        let mut held = &self.lock;
+        held.seek(SeekFrom::Start(0)).ok()?;
+        held.read_to_string(&mut text).ok()?;
+        let mut lines = text.lines();
+        if lines.next_back() != Some(END) {
+            return None;
+        }
+        let mut filed = Lock::default();
+        for line in lines {
             match line.split_once(' ')? {
-                ("key", key) => marker.key = key.to_owned(),
+                ("key", key) => filed.key = key.to_owned(),
                 ("image", image) => {
                     let (name, digest) = image.split_once(' ')?;
-                    marker.images.insert(name.to_owned(), digest.to_owned());
+                    filed.images.insert(name.to_owned(), digest.to_owned());
                 }
-                ("read", read) => marker.reads.push(PathBuf::from(read)),
+                ("read", read) => filed.reads.push(PathBuf::from(read)),
                 _ => return None,
             }
         }
 
-        Some(marker)
+        Some(filed)
     }
 }
 
