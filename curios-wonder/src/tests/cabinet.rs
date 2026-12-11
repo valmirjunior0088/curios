@@ -630,16 +630,19 @@ fn folded_through(root: &Path, overlay: &Overlay, cache: &dyn Cache) -> Vec<Stri
 
     let mut events = Vec::new();
     Fold::new(&Judging::default(), &units, Some(cache))
-        .check_units(|progress| match progress {
-            Progress::Compiling { unit: prefix, .. } => {
-                events.push(format!("compiling {}", prefix.join()))
-            }
-            Progress::Recompiling { unit: prefix, .. } => {
-                events.push(format!("recompiling {}", prefix.join()));
-            }
-            Progress::Reused(prefix) => events.push(format!("reused {}", prefix.join())),
-            _ => {}
-        })
+        .units(
+            |progress| match progress {
+                Progress::Compiling { unit: prefix, .. } => {
+                    events.push(format!("compiling {}", prefix.join()))
+                }
+                Progress::Recompiling { unit: prefix, .. } => {
+                    events.push(format!("recompiling {}", prefix.join()));
+                }
+                Progress::Reused(prefix) => events.push(format!("reused {}", prefix.join())),
+                _ => {}
+            },
+            |_, _| Ok(()),
+        )
         .expect("two compiling units");
 
     events
@@ -768,16 +771,19 @@ fn a_file_no_package_declares_is_compiled_over_what_its_session_kept() {
             &units,
             Some(&Overlaid::over(&verdicts, overlay)),
         )
-        .check_units(|progress| match progress {
-            Progress::Compiling { unit: prefix, .. } => {
-                events.push(format!("compiling {}", prefix.join()))
-            }
-            Progress::Recompiling { unit: prefix, .. } => {
-                events.push(format!("recompiling {}", prefix.join()))
-            }
-            Progress::Reused(prefix) => events.push(format!("reused {}", prefix.join())),
-            _ => {}
-        })
+        .units(
+            |progress| match progress {
+                Progress::Compiling { unit: prefix, .. } => {
+                    events.push(format!("compiling {}", prefix.join()))
+                }
+                Progress::Recompiling { unit: prefix, .. } => {
+                    events.push(format!("recompiling {}", prefix.join()))
+                }
+                Progress::Reused(prefix) => events.push(format!("reused {}", prefix.join())),
+                _ => {}
+            },
+            |_, _| Ok(()),
+        )
         .expect("a compiling module");
 
         events

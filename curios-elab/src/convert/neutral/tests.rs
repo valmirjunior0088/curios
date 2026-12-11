@@ -3,7 +3,10 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_core::{Build, DefinitionKind, Free, Intrinsic, RecGroup, RecMember, Term, Universes},
+    curios_core::{
+        Build, DefinitionKind, Free, Intrinsic, RecGroup, RecMember, Term, Universes,
+        test_support::BuildMatch,
+    },
 };
 
 /// A name opened again is read at its innermost type while that stands, and at the one before once it is closed.

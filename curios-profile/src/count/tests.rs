@@ -3,7 +3,7 @@
 //! Each test runs in a process of its own, as nextest runs them, so no other test's recorder listens beside it.
 
 use {
-    super::*,
+    super::{test_support::*, *},
     crate::*,
     std::{hint::black_box, io, panic},
 };

@@ -30,9 +30,4 @@ impl Obtains {
             false => Obtains::Computed,
         }
     }
-
-    /// Whether the definition is a proof.
-    pub fn is_proof(&self) -> bool {
-        matches!(self, Obtains::Proof(_))
-    }
 }

@@ -432,15 +432,7 @@ impl<'a> Fold<'a> {
         })
     }
 
-    /// The fold with nothing on top: each unit lowered, elaborated, judged and erased against everything before it and the prelude. What a build of a library runs, whose last unit's verdicts are the answer and whose units before it are its predecessors.
-    pub fn check_units<P>(self, progress: P) -> Result<(), CompileError>
-    where
-        P: FnMut(Progress<'_>),
-    {
-        self.scoped(progress, |_, _, _, _| Ok(()))
-    }
-
-    /// The test paths of the last unit, in the order its test program schedules them — what `wonder --tests` answers for a library, whose last unit it marks tested, since a built one holds none. The same fold [`Fold::check_units`] runs, read for its lowered module's tests instead of its verdicts, since its elaborated module stores its items in dependency order; nothing executes.
+    /// The test paths of the last unit, in the order its test program schedules them — what `wonder --tests` answers for a library, whose last unit it marks tested, since a built one holds none. The same fold [`Fold::units`] runs, read for its lowered module's tests instead of its verdicts, since its elaborated module stores its items in dependency order; nothing executes.
     pub fn test_paths<P>(self, progress: P) -> Result<Vec<String>, CompileError>
     where
         P: FnMut(Progress<'_>),
@@ -454,7 +446,7 @@ impl<'a> Fold<'a> {
         })
     }
 
-    /// The fold with nothing on top, handed to `then` as the prelude's roots in dependency order and the units produced in order — for a reader of what the fold established, such as a question answering from the last unit's own tables. The same fold [`Fold::check_units`] runs; nothing executes.
+    /// The fold with nothing on top: each unit lowered, elaborated, judged and erased against everything before it and the prelude, then handed to `then` as the prelude's roots in dependency order and the units produced in order — for a reader of what the fold established, such as a question answering from the last unit's own tables. Nothing executes.
     pub fn units<P, T>(
         self,
         progress: P,
@@ -538,7 +530,7 @@ impl<'a> Fold<'a> {
         )
     }
 
-    /// The interface of the last unit — a package's library, compiled against everything before it — for its consumers. The same fold [`Fold::check_units`] runs, the certifier included, so a library that does not check is not documented and reports what stopped it as `run` would. The record is then made from the unit's stored tables and its sources ([`document_unit`]), whether the unit was compiled now or reused from the cabinet: no unit carries one.
+    /// The interface of the last unit — a package's library, compiled against everything before it — for its consumers. The same fold [`Fold::units`] runs, the certifier included, so a library that does not check is not documented and reports what stopped it as `run` would. The record is then made from the unit's stored tables and its sources ([`document_unit`]), whether the unit was compiled now or reused from the cabinet: no unit carries one.
     ///
     /// **The prelude's records are the ones handed over.** A unit adopts a root no consumer can name, and the prelude holds the only one: `/sys`, which a package named `std` adopts as the archived `/std` does.
     pub fn documentation<P>(self, progress: P) -> Result<Documentation, CompileError>

@@ -10,7 +10,7 @@ use {
     curios_common::Qualifier,
     curios_core::{
         Build, Cases, Exhaustion, Free, Global, Intrinsic, Keyed, Keys, Level, Match, Nat,
-        RecMember, ReduceError, Reducer, Subterm, Term, Totality,
+        RecMember, ReduceError, Reducer, Subterm, Term, Totality, test_support::BuildMatch,
     },
     curios_num::{Integer, Natural, Rounding},
 };

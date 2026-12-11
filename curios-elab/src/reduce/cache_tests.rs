@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_core::{
         Build, DefinitionKind, Intrinsic, Level, MetavarId, Quality, QualityMetaId, QualityParam,
-        Term, UniverseContext, UniverseMetaId, UniverseParam, Universes,
+        Term, UniverseContext, UniverseMetaId, UniverseParam, Universes, test_support::BuildMatch,
     },
 };
 

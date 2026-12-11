@@ -12,7 +12,7 @@ use {
     curios_common::Qualifier,
     curios_core::{
         Build, DefinitionKind, Free, Global, Intrinsic, Nat, RecGroup, RecMember, Reducer, Subterm,
-        Term, UniverseContext, Universes,
+        Term, UniverseContext, Universes, test_support::BuildMatch,
     },
 };
 

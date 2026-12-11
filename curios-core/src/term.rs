@@ -722,43 +722,9 @@ impl PartialEq for Term {
 impl Eq for Term {}
 
 impl Term {
-    /// Structural equality with some subterms standing for anything: `self` and `other` are equal up to `is_wildcard` when they agree at every position where neither side is a wildcard. This is [`PartialEq`]'s masking walk without its hash shortcut, which a wildcard invalidates — a wildcard's hash says nothing about what it stands for.
-    pub fn equal_up_to(&self, other: &Term, mut is_wildcard: impl FnMut(&Term) -> bool) -> bool {
-        let mut visit = Visit::masking(|_, _| None, Term::prop());
-        let mut mask = |subterm: &Subterm| {
-            let masked = subterm.traverse(&mut visit);
-            (masked, visit.take_masked_children())
-        };
-
-        let mut work = vec![(self.clone(), other.clone())];
-        let mut entered: HashSet<(*const Node, *const Node)> = HashSet::new();
-
-        while let Some((this, that)) = work.pop() {
-            if Rc::ptr_eq(&this.inner, &that.inner) || is_wildcard(&this) || is_wildcard(&that) {
-                continue;
-            }
-            if held_twice(&this)
-                && held_twice(&that)
-                && !entered.insert((Rc::as_ptr(&this.inner), Rc::as_ptr(&that.inner)))
-            {
-                continue;
-            }
-
-            let (this_masked, this_children) = mask(this.look());
-            let (that_masked, that_children) = mask(that.look());
-            if this_masked != that_masked || this_children.len() != that_children.len() {
-                return false;
-            }
-
-            work.extend(this_children.into_iter().zip(that_children));
-        }
-
-        true
-    }
-
     /// Where `self` and `other` differ in nothing but universe levels — at every position where neither side is a wildcard — the level pairs they differ in, each with its universe-binder depth, in traversal order; `None` where they differ in anything else.
     ///
-    /// **A walk over the pair, not a strip of each side.** Rebuilding each side with every level replaced by a sentinel, collecting the levels in traversal order, comparing the two skeletons and zipping the two vectors is a walk per *path*: a reduct is a graph whose tree can be exponential in its depth — a text position built a character at a time mentions the position before it four times — and stripping it rebuilds and records every path. This walks the two sides together, one node at a time as [`equal_up_to`](Self::equal_up_to) does, skips a pair that is one allocation, and enters a pair of shared nodes once per binder depth, so the cost is the graph's.
+    /// **A walk over the pair, not a strip of each side.** Rebuilding each side with every level replaced by a sentinel, collecting the levels in traversal order, comparing the two skeletons and zipping the two vectors is a walk per *path*: a reduct is a graph whose tree can be exponential in its depth — a text position built a character at a time mentions the position before it four times — and stripping it rebuilds and records every path. This walks the two sides together, one node at a time as [`PartialEq`]'s walk does, skips a pair that is one allocation, and enters a pair of shared nodes once per binder depth, so the cost is the graph's.
     ///
     /// **Aligned by correspondence, not by position in two vectors.** Each pair of levels is taken from one pair of corresponding nodes, so the alignment holds whatever sharing either side has. Two stripped vectors agree only when both sides are walked as trees; a walk that skipped repeated nodes would record a side's shared subterm once and the other's unshared copies twice, and zip unrelated levels together.
     ///

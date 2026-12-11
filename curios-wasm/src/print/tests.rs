@@ -16,7 +16,7 @@ fn a_function_nested_ten_thousand_blocks_deep_prints() {
             }),
         },
     );
-    let mut instrs = vec![Instr::Nop];
+    let mut instrs = vec![Instr::Unreachable];
     for _ in 0..10_000 {
         instrs = vec![Instr::Block {
             label_name: LabelName::from("block"),
@@ -34,7 +34,7 @@ fn a_function_nested_ten_thousand_blocks_deep_prints() {
         },
     );
 
-    assert!(module.to_string().contains("nop"));
+    assert!(module.to_string().contains("unreachable"));
 }
 
 /// A module of one empty function type, a function of it under each name in `names`, and a passive data segment.
@@ -59,7 +59,7 @@ fn named(names: &[&str]) -> Module {
                 type_name: type_name.clone(),
                 params: vec![],
                 locals: vec![],
-                expr: Expr::from(vec![Instr::Nop]),
+                expr: Expr::from(vec![Instr::Unreachable]),
             },
         );
     }

@@ -2,11 +2,11 @@
 
 use {
     crate::{
-        Apply, Argument, Atom, Carrier, Cases, Field, Foreign, Free, Func, FuncType, Global,
-        InductArm, InductType, Instance, Intrinsic, Keyed, Keys, Labelled, Let, LetBinding, Level,
-        Many, Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, One, Proj, Quality, Rec,
-        RecGroup, RecMember, Scope, Shaped, Sort, Struct, StructType, Subterm, Telescope, Tuple,
-        TupleType, Universes, Var, Variant,
+        Apply, Argument, Atom, Cases, Field, Foreign, Free, Func, FuncType, Global, InductArm,
+        InductType, Instance, Intrinsic, Keyed, Keys, Labelled, Let, LetBinding, Level, Many,
+        Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Proj, Quality, Rec, RecGroup,
+        RecMember, Scope, Shaped, Sort, Struct, StructType, Subterm, Telescope, Tuple, TupleType,
+        Universes, Var, Variant,
     },
     curios_abi::ForeignFunction,
     curios_common::Plicity,
@@ -356,27 +356,7 @@ pub trait Build: Shaped + From<Subterm<Self>> {
         }))
     }
 
-    /// Build the intrinsic eliminator of `family`, a nominal inductive ([`Cases::Induct`]), at `goal`: one arm per constructor tag, each closed over its payload binders (all-explicit). `Term::induct_match_marked` carries per-binder plicity.
-    fn induct_match<H, G, I, A, B>(family: Global, head: H, goal: G, cases: I) -> Self
-    where
-        H: Into<Self>,
-        G: Into<Self>,
-        I: IntoIterator<Item = (A, Vec<Free>, B)>,
-        A: Into<Atom>,
-        B: Into<Self>,
-    {
-        Self::induct_match_marked(
-            family,
-            head,
-            goal,
-            cases
-                .into_iter()
-                .map(|(atom, binders, body)| (atom, explicit_arm(binders), body)),
-            None,
-        )
-    }
-
-    /// [`Self::induct_match`] carrying the written constructor-pattern plicity of each payload binder, with the optional `| _ =>` catch-all folded in.
+    /// Build the intrinsic eliminator of `family`, a nominal inductive ([`Cases::Induct`]), at `goal`: one arm per constructor tag, each closed over its payload binders under the plicity its constructor pattern wrote, with the optional `| _ =>` catch-all folded in.
     fn induct_match_marked<H, G, I, A, B>(
         family: Global,
         head: H,
@@ -421,33 +401,7 @@ pub trait Build: Shaped + From<Subterm<Self>> {
         )
     }
 
-    /// Build the `Nat` case split ([`Carrier::Nat`]) at `goal`: a zero arm plus a successor arm closed over its predecessor — `Nat`'s generator carries no payload, so the cons arm binds one fewer variable than `Bytes`/`List`'s.
-    fn nat_match<H, G, ZC, SC>(
-        head: H,
-        goal: G,
-        zero_case: ZC,
-        pred_binder: &Free,
-        succ_case: SC,
-    ) -> Self
-    where
-        H: Into<Self>,
-        G: Into<Self>,
-        ZC: Into<Self>,
-        SC: Into<Self>,
-    {
-        match_at(
-            head.into(),
-            goal.into(),
-            Cases::FreeMonoid {
-                carrier: Carrier::Nat {
-                    empty_case: zero_case.into(),
-                    cons_case: Scope::close(One, &[pred_binder], succ_case.into()),
-                },
-            },
-        )
-    }
-
-    /// Build a [`Cases::Switch`] match at `goal`: sparse dispatch on specific literal `Nat` values, one at least and each once, with a mandatory default arm. The arms bind nothing — unlike [`Self::nat_match`], whose successor arm binds its predecessor.
+    /// Build a [`Cases::Switch`] match at `goal`: sparse dispatch on specific literal `Nat` values, one at least and each once, with a mandatory default arm. The arms bind nothing, where the successor arm of a `Nat` case split ([`Carrier::Nat`](crate::Carrier::Nat)) binds its predecessor.
     fn switch<H, G, I, K, B, D>(head: H, goal: G, cases: I, default: D) -> Self
     where
         H: Into<Self>,
@@ -630,13 +584,5 @@ where
                 ),
             )
         })
-        .collect()
-}
-
-/// Stamp one arm's payload binders with [`Plicity::Explicit`], the shape the plicity-marked inductive-match builders consume — the all-explicit builders' per-arm adapter.
-fn explicit_arm<L>(binders: Vec<L>) -> Vec<(Plicity, L)> {
-    binders
-        .into_iter()
-        .map(|label| (Plicity::Explicit, label))
         .collect()
 }

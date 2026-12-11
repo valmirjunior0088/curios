@@ -6,7 +6,7 @@ use {
     curios_analysis::{By, test_support::*},
     curios_core::{
         Build, Exhaustion, Free, Intrinsic, Level, MetavarId, RecMember, Subterm, Telescope, Term,
-        UniverseMetaId, UniverseRole,
+        UniverseMetaId, UniverseRole, test_support::BuildMatch,
     },
 };
 

@@ -6,7 +6,7 @@ use {
     curios_common::Plicity,
     curios_core::{
         Atom, Build, Cases, Free, InductArm, InductDecl, Many, Match, Scope, Subterm, Telescope,
-        Term, UniverseContext,
+        Term, UniverseContext, test_support::BuildMatch,
     },
     curios_surface::embed,
 };

@@ -7,7 +7,7 @@ use {
     curios_common::Plicity,
     curios_core::{
         Atom, Build, DefinitionKind, Free, InductDecl, Intrinsic, Level, ReduceError, Subterm,
-        Telescope, Term, UniverseContext, UniverseMetaId, UniverseRole,
+        Telescope, Term, UniverseContext, UniverseMetaId, UniverseRole, test_support::BuildMatch,
     },
     curios_num::{Binary, Integer},
 };

@@ -80,7 +80,9 @@ fn a_function_literals_binders_are_asked_under_the_binders_before_them() {
     );
     let mut sorts = Sorts::default();
 
-    let stated = function.stating_proofs(&mut sorts).expect("answers");
+    let stated = function
+        .stating_proofs_under(&mut sorts, &[])
+        .expect("answers");
 
     assert_eq!(proofs(&stated), [true, false, true]);
     assert_eq!(stated, function, "a mark is no part of the term");
@@ -106,7 +108,9 @@ fn a_lets_binders_are_asked() {
     );
     let mut sorts = Sorts::default();
 
-    let stated = block.stating_proofs(&mut sorts).expect("answers");
+    let stated = block
+        .stating_proofs_under(&mut sorts, &[])
+        .expect("answers");
 
     let Subterm::Let(let_) = &*stated else {
         panic!("not a `let`: {stated:?}");
@@ -132,7 +136,9 @@ fn a_scope_inside_a_let_reads_the_blocks_binders_in_its_order() {
     );
     let mut sorts = Sorts::default();
 
-    let stated = block.stating_proofs(&mut sorts).expect("answers");
+    let stated = block
+        .stating_proofs_under(&mut sorts, &[])
+        .expect("answers");
 
     let Subterm::Let(let_) = &*stated else {
         panic!("not a `let`: {stated:?}");
@@ -151,7 +157,9 @@ fn a_function_types_binders_are_entered_and_not_asked() {
     let type_ = Term::func_type([(p, Term::prop())], inner);
     let mut sorts = Sorts::default();
 
-    let stated = type_.stating_proofs(&mut sorts).expect("answers");
+    let stated = type_
+        .stating_proofs_under(&mut sorts, &[])
+        .expect("answers");
 
     let Subterm::FuncType(FuncType { telescope }) = &*stated else {
         panic!("not a function type: {stated:?}");
@@ -172,7 +180,7 @@ fn a_term_with_nothing_to_state_is_handed_back_as_it_was() {
     );
 
     let stated = applied
-        .stating_proofs(&mut Sorts::default())
+        .stating_proofs_under(&mut Sorts::default(), &[])
         .expect("answers");
 
     assert_eq!(stated.identity(), applied.identity());
@@ -222,7 +230,7 @@ fn written(names: [&str; 3]) -> Term {
 fn a_carried_literal_states_what_its_twin_states_under_its_own_names() {
     let incoming = written(["P", "n", "h"]);
     let stated = written(["Q", "m", "k"])
-        .stating_proofs(&mut Sorts::default())
+        .stating_proofs_under(&mut Sorts::default(), &[])
         .expect("answers");
     assert_eq!(incoming, stated, "twins but for their labels");
 
@@ -252,7 +260,7 @@ fn a_carried_lets_binders_and_the_literals_under_it_state_what_its_twins_do() {
     };
     let incoming = block(["P", "proof", "x"]);
     let stated = block(["Q", "lemma", "y"])
-        .stating_proofs(&mut Sorts::default())
+        .stating_proofs_under(&mut Sorts::default(), &[])
         .expect("answers");
     assert_eq!(incoming, stated, "twins but for their labels");
 
@@ -275,7 +283,7 @@ fn a_carried_lets_binders_and_the_literals_under_it_state_what_its_twins_do() {
 fn a_carried_term_whose_marks_agree_is_handed_back_as_it_was() {
     let stating = |names| {
         written(names)
-            .stating_proofs(&mut Sorts::default())
+            .stating_proofs_under(&mut Sorts::default(), &[])
             .expect("answers")
     };
     let (incoming, stated) = (stating(["P", "n", "h"]), stating(["Q", "m", "k"]));
@@ -300,7 +308,7 @@ fn a_carried_groups_members_state_what_their_twins_do() {
     let incoming = group(written(["P", "n", "h"]));
     let stated = group(
         written(["Q", "m", "k"])
-            .stating_proofs(&mut Sorts::default())
+            .stating_proofs_under(&mut Sorts::default(), &[])
             .expect("answers"),
     );
     assert_eq!(incoming, stated, "twins but for their labels");

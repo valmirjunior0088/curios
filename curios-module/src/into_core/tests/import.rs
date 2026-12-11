@@ -382,7 +382,8 @@ fn imports_record_each_binding_under_the_spelling_it_resolves_by() {
     let spelling = |path: &str| {
         let global = global_name(path);
         imports
-            .everywhere()
+            .entries()
+            .flat_map(|import| imports.brought(import))
             .filter(|imported| imported.global == global)
             .map(|imported| imported.spelling())
             .min_by_key(|spelling| spelling.len())

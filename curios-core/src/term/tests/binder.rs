@@ -1,7 +1,7 @@
 //! Closing and opening binders, and the hints and labels that are not part of a term's identity.
 
 use {
-    crate::*,
+    crate::{test_support::BuildMatch, *},
     curios_common::Plicity,
     std::{collections::hash_map::RandomState, hash::BuildHasher, rc::Rc},
 };

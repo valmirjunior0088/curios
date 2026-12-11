@@ -76,7 +76,6 @@ pub struct MemArg {
 #[derive(Debug, Clone)]
 pub enum Instr {
     Unreachable,
-    Nop,
     Block {
         label_name: LabelName,
         block_type: BlockType,
@@ -537,7 +536,6 @@ macro_rules! mnemonics {
 
 mnemonics! {
     Unreachable => "unreachable",
-    Nop => "nop",
     Return => "return",
     RefIsNull => "ref.is_null",
     RefEq => "ref.eq",

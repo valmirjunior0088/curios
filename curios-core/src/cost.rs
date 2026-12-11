@@ -99,9 +99,6 @@ impl Cost {
     /// One unit: the transition itself, which every reducer step already spends.
     pub const STEP: Self = Self::of(1, Category::Transition);
 
-    /// A charge no budget affords, for a size that overflowed before anything was allocated.
-    pub const REFUSED: Self = Self::of(u64::MAX, Category::Construction);
-
     /// One level of guarded reducer recursion, priced at the native frame it pushes.
     ///
     /// This is the row that brings *depth* inside the contract. `curios_common::recurse` grows the native stack rather than aborting, and nothing else bounds total depth, so a data-shaped walk takes real memory the transition counter never observed — one unit per level is already spent, and what this adds is a price commensurate with the stack that level takes.
@@ -181,7 +178,7 @@ impl Cost {
             .saturating_add(Self::term(1).saturating_mul(members))
     }
 
-    /// This charge and `other` together, saturating into [`Cost::REFUSED`].
+    /// This charge and `other` together, saturating into a charge no budget affords ([`Cost::is_refused`]).
     ///
     /// **The larger contributor keeps its category**, ties to the left. A composite charge — a value plus the two temporaries building it takes — should name the row that made it expensive, and "larger of the two" is the only rule here that is both deterministic and says something. It is not a claim about what dominated the *declaration*; see [`Category`].
     pub const fn saturating_add(self, other: Self) -> Self {
@@ -194,7 +191,7 @@ impl Cost {
         }
     }
 
-    /// This charge `factor` times over, saturating into [`Cost::REFUSED`], keeping its own category.
+    /// This charge `factor` times over, saturating into a charge no budget affords ([`Cost::is_refused`]), keeping its own category.
     pub const fn saturating_mul(self, factor: u64) -> Self {
         Self {
             units: self.units.saturating_mul(factor),

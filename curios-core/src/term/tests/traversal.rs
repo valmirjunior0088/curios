@@ -519,29 +519,6 @@ fn level_differences_skip_what_a_wildcard_covers() {
     );
 }
 
-/// Equality up to a wildcard ignores exactly the wildcard positions: a hole against anything is a match, and everything else still has to agree.
-#[test]
-fn equality_up_to_a_wildcard_ignores_only_the_wildcard_positions() {
-    let nat = Term::intrinsic(Intrinsic::NatType);
-    let bool_ = Term::intrinsic(Intrinsic::BoolType);
-    let is_hole = |term: &Term| matches!(&**term, Subterm::Metavar(_));
-
-    assert!(
-        Term::tuple([Term::hole(0), nat.clone()])
-            .equal_up_to(&Term::tuple([nat.clone(), nat.clone()]), is_hole),
-        "a hole did not stand for the term in its position",
-    );
-    assert!(
-        !Term::tuple([Term::hole(0), nat.clone()])
-            .equal_up_to(&Term::tuple([nat.clone(), bool_.clone()]), is_hole),
-        "a difference outside the wildcard was ignored",
-    );
-    assert!(
-        !Term::tuple([nat.clone(), nat.clone()]).equal_up_to(&Term::tuple([nat, bool_]), |_| false),
-        "with no wildcards the comparison stopped being structural equality",
-    );
-}
-
 /// A term holds a group where a `Rec` node stands in it, at any depth, and nowhere else. There is one spelling: a group binds no universe, so a member has no scheme for an instance to satisfy, and an [`Instance`] names a declaration, which a member is not.
 #[test]
 fn a_term_holds_a_group_where_a_rec_node_stands() {

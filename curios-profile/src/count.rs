@@ -2,10 +2,12 @@
 //!
 //! A program that reads the counts installs [`CountingAllocator`] as its `#[global_allocator]`; a library that installed it would put it in every binary linked to the compiler, the certifier's and the browser bundle's among them, where nothing reads a count.
 //!
-//! **It counts only while someone reads the counts**: a recorder, [`install`](crate::install)'s for the rest of the process and [`trace`](crate::trace())'s for its closure, or a measurement that asked with [`count_allocations`]. Otherwise a trip through it costs one relaxed load: counting is four atomic read-modify-writes, each a locked instruction on x86, and two thread-local additions, which every compile would pay for a count nobody reads. So the live bytes are counted from where counting began, and a block taken before it and returned since lowers them, below zero where more was returned than taken. Their peak is counted from the same place, or from where a measurement started it over ([`peak_from_here`]), so one stretch of a run reads its own.
+//! **It counts only while someone reads the counts**: a recorder, [`install`](crate::install)'s for the rest of the process and [`trace`](crate::trace())'s for its closure. Otherwise a trip through it costs one relaxed load: counting is four atomic read-modify-writes, each a locked instruction on x86, and two thread-local additions, which every compile would pay for a count nobody reads. So the live bytes are counted from where counting began, and a block taken before it and returned since lowers them, below zero where more was returned than taken. Their peak is counted from the same place, or from where a measurement started it over ([`peak_from_here`]), so one stretch of a run reads its own.
 //!
 //! **Each thread counts what it takes, and the process what all of them hold.** Bytes taken and trips through the allocator are counted for the thread that asked as well as for the process, so a span is charged what its own thread took; live bytes and their peak are the process's alone, since a block one thread takes another may return. A thread's counts live in thread-locals initialized as constants with no destructor, which never allocate and stand for the whole of the thread's life, so the allocator reaches them without re-entering itself.
 
+#[cfg(test)]
+mod test_support;
 #[cfg(test)]
 mod tests;
 
@@ -15,7 +17,7 @@ use std::{
     sync::atomic::{AtomicIsize, AtomicUsize, Ordering},
 };
 
-/// How many recorders and measurements the allocator counts for: it counts while this is above zero.
+/// How many recorders the allocator counts for: it counts while this is above zero.
 static LISTENERS: AtomicUsize = AtomicUsize::new(0);
 static LIVE: AtomicIsize = AtomicIsize::new(0);
 static ALLOCATED: AtomicUsize = AtomicUsize::new(0);
@@ -121,24 +123,9 @@ pub fn allocator_counts() -> bool {
     ALLOCATIONS.load(Ordering::Relaxed) != before
 }
 
-/// Count every allocation from here to the end of the process, for a measurement that reads [`allocation_count`] and [`allocated_bytes`] with no recorder listening. Nothing ends it, so a process that asks pays the count for the rest of its life, which a measurement, run alone in its process, does.
-pub fn count_allocations() {
-    begin_counting();
-}
-
 /// Bytes taken and not yet returned since counting began, below zero where more was returned than taken since.
 pub fn live_bytes() -> isize {
     LIVE.load(Ordering::Relaxed)
-}
-
-/// Bytes taken while counting, counting each reallocation's growth once and never decreasing.
-pub fn allocated_bytes() -> usize {
-    ALLOCATED.load(Ordering::Relaxed)
-}
-
-/// Trips through the allocator while counting, never decreasing. Read against [`allocated_bytes`] for the average request size.
-pub fn allocation_count() -> usize {
-    ALLOCATIONS.load(Ordering::Relaxed)
 }
 
 /// The greatest [`live_bytes`] reached since counting began, or since the peak was last started over ([`peak_from_here`]): never below what was live then, which may itself be below zero.
@@ -154,12 +141,12 @@ pub fn peak_from_here() -> isize {
     live
 }
 
-/// Bytes the calling thread took while counting, each reallocation's growth once, never decreasing: its share of [`allocated_bytes`].
+/// Bytes the calling thread took while counting, each reallocation's growth once, never decreasing: its share of what the process took.
 pub fn thread_allocated_bytes() -> u64 {
     THREAD_ALLOCATED.with(Cell::get)
 }
 
-/// Trips the calling thread made through the allocator while counting, never decreasing: its share of [`allocation_count`].
+/// Trips the calling thread made through the allocator while counting, never decreasing: its share of the process's trips.
 pub fn thread_allocation_count() -> u64 {
     THREAD_ALLOCATIONS.with(Cell::get)
 }

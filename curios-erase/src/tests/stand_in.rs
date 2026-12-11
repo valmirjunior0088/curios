@@ -5,7 +5,7 @@ use {
     crate::*,
     curios_analysis::test_support::*,
     curios_cert::{Globals, certify_definitions},
-    curios_core::Build,
+    curios_core::{Build, test_support::BuildMatch},
     curios_elab::DEFAULT_BUDGET,
     std::collections::BTreeMap,
 };

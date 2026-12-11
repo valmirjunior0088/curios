@@ -7,7 +7,7 @@ use {
     curios_common::Plicity,
     curios_core::{
         Atom, Build, Constructors, InductDecl, Intrinsic, Level, MetavarId, Telescope, Term,
-        UniverseContext,
+        UniverseContext, test_support::BuildMatch,
     },
     curios_surface::embed,
 };

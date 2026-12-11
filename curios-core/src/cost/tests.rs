@@ -46,7 +46,6 @@ fn overflow_saturates_into_a_refusal() {
     assert!(huge.saturating_add(Cost::STEP).is_refused());
     assert!(huge.saturating_add(huge).is_refused());
     assert!(huge.saturating_mul(2).is_refused());
-    assert!(Cost::REFUSED.is_refused());
     assert!(!Cost::units(u64::MAX - 1).is_refused());
 }
 

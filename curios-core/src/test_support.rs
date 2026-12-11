@@ -336,7 +336,7 @@ impl Intrinsic {
 
 /// Case splits other crates' suites build, which no judgment does.
 impl Term {
-    /// The intrinsic eliminator of a nominal inductive with an explicit `| _ =>` catch-all ([`Cases::Induct`]'s `default`): the enumerated arms of `family` plus a binding-free default standing in for every other constructor tag. The dispatching analogue of [`Build::induct_match`], mirroring how [`Build::switch`] relates to [`Build::nat_match`].
+    /// The intrinsic eliminator of a nominal inductive with an explicit `| _ =>` catch-all ([`Cases::Induct`]'s `default`): the enumerated arms of `family` plus a binding-free default standing in for every other constructor tag. The dispatching analogue of [`BuildMatch::induct_match`], mirroring how [`Build::switch`] relates to [`BuildMatch::nat_match`].
     pub fn induct_match_default<H, G, I, A, B, D>(
         family: Global,
         head: H,
@@ -427,3 +427,58 @@ impl Term {
 fn match_at(head: Term, goal: Term, cases: Cases) -> Term {
     Term::from(Subterm::Match(Match { head, goal, cases }))
 }
+
+/// The match builders a suite writes a match by, where production writes each payload binder's plicity as its pattern states it.
+pub trait BuildMatch: Build {
+    /// Build the intrinsic eliminator of `family`, a nominal inductive ([`Cases::Induct`]), at `goal`: one arm per constructor tag, each closed over its payload binders, every one explicit.
+    fn induct_match<H, G, I, A, B>(family: Global, head: H, goal: G, cases: I) -> Self
+    where
+        H: Into<Self>,
+        G: Into<Self>,
+        I: IntoIterator<Item = (A, Vec<Free>, B)>,
+        A: Into<Atom>,
+        B: Into<Self>,
+    {
+        Self::induct_match_marked(
+            family,
+            head,
+            goal,
+            cases.into_iter().map(|(atom, binders, body)| {
+                let marked = binders
+                    .into_iter()
+                    .map(|binder| (Plicity::Explicit, binder))
+                    .collect::<Vec<_>>();
+                (atom, marked, body)
+            }),
+            None,
+        )
+    }
+
+    /// Build the `Nat` case split ([`Carrier::Nat`]) at `goal`: a zero arm plus a successor arm closed over its predecessor.
+    fn nat_match<H, G, ZC, SC>(
+        head: H,
+        goal: G,
+        zero_case: ZC,
+        pred_binder: &Free,
+        succ_case: SC,
+    ) -> Self
+    where
+        H: Into<Self>,
+        G: Into<Self>,
+        ZC: Into<Self>,
+        SC: Into<Self>,
+    {
+        Self::from(Subterm::Match(Match {
+            head: head.into(),
+            goal: goal.into(),
+            cases: Cases::FreeMonoid {
+                carrier: Carrier::Nat {
+                    empty_case: zero_case.into(),
+                    cons_case: Scope::close(One, &[pred_binder], succ_case.into()),
+                },
+            },
+        }))
+    }
+}
+
+impl<T: Build> BuildMatch for T {}

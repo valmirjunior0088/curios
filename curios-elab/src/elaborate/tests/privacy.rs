@@ -4,7 +4,7 @@ use {
     crate::elaborate::test_support::*,
     crate::*,
     curios_common::Qualifier,
-    curios_core::{Atom, Build, Free, InductDecl, Term},
+    curios_core::{Atom, Build, Free, InductDecl, Term, test_support::BuildMatch},
     curios_surface::{Lowered, Minted, Mints, embed},
     std::rc::Rc,
 };

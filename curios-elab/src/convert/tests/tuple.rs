@@ -8,7 +8,7 @@ use {
     curios_core::{
         Build, Cases, Constructors, DefinitionKind, Exhaustion, Free, Global, InductDecl,
         Intrinsic, Match, MetavarId, RecMember, StructDecl, StructType, Subterm, Telescope, Term,
-        UniverseContext, Universes,
+        UniverseContext, Universes, test_support::BuildMatch,
     },
 };
 

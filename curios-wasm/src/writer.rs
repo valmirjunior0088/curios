@@ -545,7 +545,6 @@ where
     fn write_instr<'f, 'l>(&mut self, state: &mut State<'f, 'l>, instr: &'l Instr) -> Result<()> {
         match instr {
             Instr::Unreachable => self.buffer.push_byte(0x00)?,
-            Instr::Nop => self.buffer.push_byte(0x01)?,
             Instr::Block {
                 label_name,
                 block_type,

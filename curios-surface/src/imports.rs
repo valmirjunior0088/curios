@@ -296,11 +296,6 @@ impl Imports {
         self.members.remove(module);
     }
 
-    /// Every binding some scope of the unit has imported, under each spelling it was imported by.
-    pub fn everywhere(&self) -> impl Iterator<Item = Imported<'_>> {
-        self.entries().flat_map(|import| self.brought(import))
-    }
-
     /// Record that the module body `body` holds `imports`, in the order they were written, in place of what it held.
     pub fn hold(&mut self, body: Qualifier, imports: Vec<Import>) {
         match imports.is_empty() {

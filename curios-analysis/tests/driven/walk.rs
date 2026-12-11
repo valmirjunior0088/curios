@@ -13,7 +13,7 @@ use {
         Apply, Argument, Build, Carrier, Cases, Field, Free, Global, InductArm, InductType,
         Instance, Intrinsic, Keyed, Keys, Level, Many, Match, Metavar, MetavarId, MetavarOrigin,
         MetavarSpine, Nat, One, Proj, RecMember, Scope, Struct, StructType, Subterm, Term,
-        Totality, Tuple, Two, UniverseContext, Universes, Variant,
+        Totality, Tuple, Two, UniverseContext, Universes, Variant, test_support::BuildMatch,
     },
     curios_num::Natural,
     std::{collections::BTreeMap, slice, sync::Arc},

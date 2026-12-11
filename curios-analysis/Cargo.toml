@@ -24,6 +24,8 @@ curios-num = { workspace = true }
 [dev-dependencies]
 # The foreign row `tests/driven/walk.rs` forges to put a call in a foreign call's argument, the one child position no `curios-core` constructor reaches without one.
 curios-abi = { workspace = true }
+# `BuildMatch`, by which `tests/driven/walk.rs` and `tests/driven/classification.rs` state an eliminator. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
+curios-core = { workspace = true, features = ["test-support"] }
 curios-cert = { workspace = true, features = ["test-support"] }
 # This crate on itself, only to turn `test-support` on for its own tests: `tests/driven/` links the library as an external crate, so `#[cfg(test)]` inside the lib would not reach it and the feature is the only switch that does.
 curios-analysis = { path = ".", features = ["test-support"] }

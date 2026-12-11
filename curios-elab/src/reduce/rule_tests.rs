@@ -8,7 +8,7 @@ use {
     curios_core::{
         Apply, Atom, Bound, Build, Cost, DefinitionKind, Exhaustion, Free, Global, InductDecl,
         Intrinsic, Level, MetavarId, MetavarOrigin, Nat, RecGroup, RecMember, Subterm, Telescope,
-        Term, UniverseContext, UniverseParam, Universes, looks,
+        Term, UniverseContext, UniverseParam, Universes, looks, test_support::BuildMatch,
     },
 };
 

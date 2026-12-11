@@ -42,11 +42,8 @@ pub trait ProofBinders {
 
 impl Term {
     /// This term with every binder a function literal or a `let` binds stating whether it binds a proof, as `asked` answers of the binder's type. The module documentation states what is asked and what a binder left unasked costs.
-    pub fn stating_proofs<E: ProofBinders>(&self, asked: &mut E) -> Result<Term, E::Refusal> {
-        self.stating_proofs_under(asked, &[])
-    }
-
-    /// [`Term::stating_proofs`] for a scope's body read where it stands, `binders[k]` standing for its loose index `k`: how a recursive group's member is walked under the names its members are published as, with no scope opened or closed for it.
+    ///
+    /// A scope's body is read where it stands, `binders[k]` standing for its loose index `k`: how a recursive group's member is walked under the names its members are published as, with no scope opened or closed for it. A term that stands under no binder is read under none.
     pub fn stating_proofs_under<E: ProofBinders>(
         &self,
         asked: &mut E,

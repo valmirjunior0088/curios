@@ -7,7 +7,7 @@ use {
     curios_core::{
         Build, Constructors, Exhaustion, Free, InductDecl, Intrinsic, Level, MetavarId, Quality,
         Telescope, Term, UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam,
-        UniverseRole, Universes, Variance,
+        UniverseRole, Universes, Variance, test_support::BuildMatch,
     },
     curios_surface::Faithful,
 };

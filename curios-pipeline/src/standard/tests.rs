@@ -204,7 +204,8 @@ fn the_withheld_root_is_offered_to_the_unit_taking_its_place() {
     for (claim, offered) in [("std", true), ("other", false)] {
         let units = [supplied(claim)];
         let recording = Recording(RefCell::new(Vec::new()));
-        let _ = Fold::new(&Judging::default(), &units, Some(&recording)).check_units(|_| {});
+        let _ =
+            Fold::new(&Judging::default(), &units, Some(&recording)).units(|_| {}, |_, _| Ok(()));
 
         assert_eq!(*recording.0.borrow(), [offered], "a unit claiming /{claim}");
     }
