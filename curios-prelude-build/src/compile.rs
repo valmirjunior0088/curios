@@ -32,12 +32,16 @@ pub fn prelude_roots() -> [&'static str; 2] {
     [sys, std]
 }
 
-/// The files the image of `root` is filed in, under the directory [`compile`] is handed: its unit, framed as a stored unit is, then the pack of the blobs its index names.
-pub fn image_files(root: &str) -> [String; 2] {
-    [format!("{root}.rkyv"), format!("{root}.pack")]
+/// The files the images of `root` are filed in, under the directory [`compile`] is handed: its unit, framed as a stored unit is, then the pack of the blobs its index names, then its documentation record.
+pub fn image_files(root: &str) -> [String; 3] {
+    [
+        format!("{root}.rkyv"),
+        format!("{root}.pack"),
+        format!("{root}.documentation.rkyv"),
+    ]
 }
 
-/// Compile the prelude's two roots and file their images, with the documentation's records, in `out`. Answers each source file the lowering of `/std` read: what a build that ran this is run again for.
+/// Compile the prelude's two roots and file their images, each with its documentation record, in `out`. Answers each source file the lowering of `/std` read: what a build that ran this is run again for.
 pub fn compile(out: &Path) -> Vec<PathBuf> {
     let sys_modules = sys_source();
     let std_modules = std_source();
@@ -58,7 +62,7 @@ pub fn compile(out: &Path) -> Vec<PathBuf> {
         &[&sys],
     );
 
-    // The records `document --std` renders, made once each root is checked, since a page says which declarations are proven total, and filed as an image of their own: nothing that compiles reads one, so neither unit holds one. `/sys` first, because `/std` adopts its intrinsic declarations out of that record.
+    // The records `document --std` renders, made once each root is checked, since a page says which declarations are proven total, and filed each as an image of its own beside its root's: nothing that compiles reads one, so neither unit holds one. `/sys` first, because `/std` adopts its intrinsic declarations out of that record.
     let sys_record = documented(sys_root, &sys_modules, &sys, &[], &[]);
     let std_record = documented(std_root, &std_modules, &std, &[&sys], &[&sys_record]);
 
@@ -72,7 +76,8 @@ pub fn compile(out: &Path) -> Vec<PathBuf> {
         std_modules.reads(),
         vec![(sys_prefix, sys_digest)],
     );
-    write_documentation(out, &vec![sys_record, std_record]);
+    write_documentation(out, sys_root, &sys_record);
+    write_documentation(out, std_root, &std_record);
 
     std_modules
         .reads()
@@ -359,7 +364,7 @@ fn write_image(
     let recorded = curios_archive::to_bytes(&record)
         .unwrap_or_else(|error| panic!("/{root} record serialization failed: {error}"));
 
-    let [image_file, pack_file] = image_files(root);
+    let [image_file, pack_file, _] = image_files(root);
     let path = directory.join(image_file);
     println!(
         "/{root} archived to {} bytes, its blobs to {}",
@@ -375,22 +380,23 @@ fn write_image(
     record.unit
 }
 
-/// Serialize the roots' documentation records, in the fold's order, to `documentation.rkyv`, twice, refusing a serializer that does not agree with itself.
+/// Serialize `root`'s documentation record to the last of its [`image_files`], twice, refusing a serializer that does not agree with itself.
 ///
 /// Unframed, where a root's image is framed as a unit the cabinet keeps is: a record is no unit, nothing compiles against one, and no object holds one.
-fn write_documentation(directory: &Path, records: &Vec<Documentation>) {
-    let first = curios_archive::to_bytes(records)
-        .unwrap_or_else(|error| panic!("documentation serialization failed: {error}"));
-    let second = curios_archive::to_bytes(records)
-        .unwrap_or_else(|error| panic!("documentation repeat serialization failed: {error}"));
-    assert_eq!(&*first, &*second, "the documentation is not deterministic");
-
-    let path = directory.join("documentation.rkyv");
-    let [sys, std] = prelude_roots();
-    println!(
-        "/{sys} and /{std} documentation archived to {} bytes",
-        first.len()
+fn write_documentation(directory: &Path, root: &str, record: &Documentation) {
+    let first = curios_archive::to_bytes(record)
+        .unwrap_or_else(|error| panic!("/{root} documentation serialization failed: {error}"));
+    let second = curios_archive::to_bytes(record).unwrap_or_else(|error| {
+        panic!("/{root} documentation repeat serialization failed: {error}")
+    });
+    assert_eq!(
+        &*first, &*second,
+        "/{root} documentation is not deterministic"
     );
+
+    let [_, _, file] = image_files(root);
+    let path = directory.join(file);
+    println!("/{root} documentation archived to {} bytes", first.len());
     fs::write(&path, &first)
         .unwrap_or_else(|error| panic!("failed to write {}: {error}", path.display()));
 }

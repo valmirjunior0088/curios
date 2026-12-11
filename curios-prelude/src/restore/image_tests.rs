@@ -243,10 +243,13 @@ fn every_public_name_of_std_carries_its_documentation() {
 fn no_image_holds_the_directory_it_was_built_in() {
     let built_in = std_directory();
     let built_in = built_in.to_string_lossy();
-    let images = ROOTS
-        .into_iter()
-        .flat_map(|(root, bytes, pack)| [(root, bytes), (root, pack)])
-        .chain([("documentation", DOCUMENTATION_BYTES)]);
+    let images =
+        ROOTS
+            .into_iter()
+            .zip(DOCUMENTATION)
+            .flat_map(|((root, bytes, pack), documentation)| {
+                [(root, bytes), (root, pack), (root, documentation)]
+            });
 
     for (image, bytes) in images {
         assert!(

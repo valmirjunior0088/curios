@@ -22,12 +22,13 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed={FLAGS}");
 
-    // The restorer includes each root's image and pack by the names the build files them under, and names each root by its word, every one read off what the prelude's build answers, by the root's place in the fold, so the restorer spells none of them.
+    // The restorer includes each root's image, pack and documentation record by the names the build files them under, and names each root by its word, every one read off what the prelude's build answers, by the root's place in the fold, so the restorer spells none of them.
     for (place, root) in prelude_roots().into_iter().enumerate() {
-        let [image, pack] = image_files(root);
+        let [image, pack, documentation] = image_files(root);
         println!("cargo:rustc-env=CURIOS_PRELUDE_ROOT_{place}={root}");
         println!("cargo:rustc-env=CURIOS_PRELUDE_IMAGE_{place}={image}");
         println!("cargo:rustc-env=CURIOS_PRELUDE_PACK_{place}={pack}");
+        println!("cargo:rustc-env=CURIOS_PRELUDE_DOCUMENTATION_{place}={documentation}");
     }
 
     // Filed under `OUT_DIR`, where Cargo keeps a build script's outputs, because the library that includes them is their one reader: nothing outside the build opens an image.

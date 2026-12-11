@@ -33,8 +33,19 @@ static SYS_PACK: &[u8] =
 static STD_PACK: &[u8] =
     include_bytes!(concat!(env!("OUT_DIR"), "/", env!("CURIOS_PRELUDE_PACK_1")));
 
-/// The documentation record of each root, in the fold's order: an image of its own, which nothing that compiles reads.
-static DOCUMENTATION_BYTES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/documentation.rkyv"));
+/// The documentation record of each root, in the fold's order: an image of its own beside the root's unit and its pack, which nothing that compiles reads.
+static DOCUMENTATION: [&[u8]; 2] = [
+    include_bytes!(concat!(
+        env!("OUT_DIR"),
+        "/",
+        env!("CURIOS_PRELUDE_DOCUMENTATION_0")
+    )),
+    include_bytes!(concat!(
+        env!("OUT_DIR"),
+        "/",
+        env!("CURIOS_PRELUDE_DOCUMENTATION_1")
+    )),
+];
 
 /// The prelude's roots in dependency order, as the build script folded them, each by the word the build script names it by (`curios_prelude_build::prelude_roots`): `/sys` is lowered against nothing and `/std` against `/sys`, so restoring them in any other order would hand a successor a scope its own names were never resolved in.
 static ROOTS: [(&str, &[u8], &[u8]); 2] = [
@@ -139,8 +150,14 @@ fn restore_archives() -> [(Record, Unit); 2] {
 /// Apart from [`with_prelude`], because no unit carries a record: a compilation restores none, and a command that documents restores these and no unit for them. Restored on each call and kept by nothing here, since a process documents once.
 pub fn documentation() -> Vec<Documentation> {
     profile!("restore::documentation");
-    curios_archive::from_bytes::<Vec<Documentation>>(DOCUMENTATION_BYTES)
-        .unwrap_or_else(|error| panic!("the prelude's documentation failed to restore: {error}"))
+    DOCUMENTATION
+        .into_iter()
+        .map(|record| {
+            curios_archive::from_bytes::<Documentation>(record).unwrap_or_else(|error| {
+                panic!("the prelude's documentation failed to restore: {error}")
+            })
+        })
+        .collect()
 }
 
 /// The prefix each of the prelude's roots claims, in the fold's order — `/sys`, then `/std` — read off the words the build script names the roots by, so a caller asking which root a unit takes the place of restores none of them. A root claims the one prefix its word spells, which the crate's tests hold to the mounts of the unit restored for it and to the registry's roots.
