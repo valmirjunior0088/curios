@@ -63,4 +63,3 @@ A row linked typed reaches its host in less time than one linked untyped, as eve
 1. **The rows that cross no array.** The 17 are linked by `func_wrap`, their imports and the browser's unchanged. Check: `curios-native`'s and `curios`'s suites, and the bench's `host_boundary` loops compiled and run under both forms.
 2. **The rows that take an array and answer none.** The 16 are linked typed, their imports declaring the array abstract in `curios-emit` and in the browser harness. Check: as stage 1's, with `curios-emit`'s and `curios-browser`'s suites.
 3. **The rows that answer an array.** The 9 are linked typed, the guest casting each array it is answered, and the decision's sentence on the cast is the rule the emitter writes. Check: as stage 2's.
-
