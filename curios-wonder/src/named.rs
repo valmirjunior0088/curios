@@ -782,7 +782,7 @@ impl<'s> Saying<'s> {
         let lexicon = own.lexicon();
         let spelling = spelling_for(
             own.core(),
-            Some((&lexicon, own.places())),
+            (&lexicon, own.places()),
             &lexicons,
             &Rc::new(spellings),
             own.minted(),

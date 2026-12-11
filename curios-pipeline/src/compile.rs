@@ -428,10 +428,10 @@ pub fn spelling_at<T: Build + 'static>(
     })
 }
 
-/// How a term of `definitions`, a unit's module kept under `kept` where it keeps one, is spelled for a reader of that unit before the reader is placed ([`Spelling::for_reader`]): every name as resolution reaches it from where the reader will stand, through what `spellings` say each of the unit's names is written as and where ([`Reading::spelling`]) and the module `minted`, what the unit's lowering recorded, says each is declared in, each unit of `scope` read by the lexicon it keeps. What a question about a place prints a type in, its reader placed in the text the place stands in.
+/// How a term of `definitions`, a unit's module kept under `kept`, is spelled for a reader of that unit before the reader is placed ([`Spelling::for_reader`]): every name as resolution reaches it from where the reader will stand, through what `spellings` say each of the unit's names is written as and where ([`Reading::spelling`]) and the module `minted`, what the unit's lowering recorded, says each is declared in, each unit of `scope` read by the lexicon it keeps. What a question about a place prints a type in, its reader placed in the text the place stands in.
 pub fn spelling_for<T: Build + 'static>(
     definitions: &curios_core::Definitions<T>,
-    kept: Option<(&curios_core::Lexicon, &curios_core::Places)>,
+    kept: (&curios_core::Lexicon, &curios_core::Places),
     scope: &[&curios_core::Lexicon],
     spellings: &Rc<Spellings>,
     minted: &Minted,
@@ -439,7 +439,7 @@ pub fn spelling_for<T: Build + 'static>(
 ) -> Spelling {
     Reading {
         definitions,
-        kept,
+        kept: Some(kept),
         scope,
         syntax,
         spellings: Some(spellings),
@@ -1892,7 +1892,7 @@ pub fn compile_lowered(
         match revision {
             Some(Revision {
                 places, readers, ..
-            }) => unit.reading(readers).placing(Some(places)),
+            }) => unit.reading(readers).placing(places),
             None => unit,
         },
         entry,

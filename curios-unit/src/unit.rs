@@ -452,10 +452,8 @@ impl Unit {
     }
 
     /// This unit, holding `places` as where its module holds each name, where they were handed on: what the recompile that made it carries over from its baseline, with the names of what it changed placed again, in place of placing every name again.
-    pub fn placing(mut self, places: Option<Places>) -> Self {
-        if let Some(places) = places {
-            self.unit.places = Rc::new(OnceCell::from(places));
-        }
+    pub fn placing(mut self, places: Places) -> Self {
+        self.unit.places = Rc::new(OnceCell::from(places));
         self
     }
 
