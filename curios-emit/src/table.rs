@@ -245,14 +245,17 @@ pub enum Position {
 }
 
 impl Position {
-    /// The position a value held at `carrier` takes — a register's, or `None` for a reference.
-    pub fn of(carrier: Option<curios_cps::Repr>) -> Self {
-        match carrier {
-            None => Self::Reference,
-            Some(curios_cps::Repr::Nat) => Self::Word,
-            Some(curios_cps::Repr::Length) => Self::Length,
-            Some(curios_cps::Repr::Flt) => Self::Float,
-            Some(other) => panic!("a register holds a word, a length or a float, never {other:?}"),
+    /// The position a value takes: its register's where the representation holds it at `carrier`, a closure's where it is one of the arity `closure` states, and a reference otherwise.
+    pub fn of(carrier: Option<curios_cps::Repr>, closure: Option<usize>) -> Self {
+        match (carrier, closure) {
+            (Some(curios_cps::Repr::Nat), _) => Self::Word,
+            (Some(curios_cps::Repr::Length), _) => Self::Length,
+            (Some(curios_cps::Repr::Flt), _) => Self::Float,
+            (Some(other), _) => {
+                panic!("a register holds a word, a length or a float, never {other:?}")
+            }
+            (None, Some(arity)) => Self::Closure(arity),
+            (None, None) => Self::Reference,
         }
     }
 
@@ -316,14 +319,18 @@ impl Signature {
             params: func
                 .params
                 .iter()
-                .map(|param| match raw.get(&param.name) {
-                    Some(&carrier) => Position::of(Some(carrier)),
-                    None => closures
-                        .get(&param.name)
-                        .map_or(Position::Reference, |&arity| Position::Closure(arity)),
+                .map(|param| {
+                    Position::of(
+                        raw.get(&param.name).copied(),
+                        closures.get(&param.name).copied(),
+                    )
                 })
                 .collect(),
-            results: func.results.iter().copied().map(Position::of).collect(),
+            results: func
+                .results
+                .iter()
+                .map(|&carrier| Position::of(carrier, None))
+                .collect(),
         }
     }
 
