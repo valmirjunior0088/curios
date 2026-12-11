@@ -901,7 +901,7 @@ pub fn wonder_at(
                 drawn(
                     described,
                     brought.as_deref(),
-                    Some(listing(&described.asked, Some(place.subject()))),
+                    listing(&described.asked, Some(place.subject())),
                     &reader
                 )
             ));
@@ -915,7 +915,7 @@ pub fn wonder_at(
             };
             let report = Report::about(about, Said::line(path))
                 .stating("module")
-                .trying(naming(path, Some(place.subject())));
+                .trying(naming(path, place.subject()));
             answer(format_args!("{}\n", report.rendered(Kind::Module, &reader)));
 
             return Ok(());
@@ -1017,7 +1017,7 @@ pub fn wonder_name(
             drawn(
                 described,
                 None,
-                Some(listing(&path.faithful().to_string(), subject)),
+                listing(&path.faithful().to_string(), subject),
                 &reader
             )
         ));
@@ -1095,11 +1095,8 @@ fn module_block(path: &Qualifier, exported: &Exported, more: bool) -> Report {
 }
 
 /// The command that answers what `path` names, asked in the scope of `subject` as the command line wrote it.
-fn naming(path: &str, subject: Option<&str>) -> String {
-    match subject {
-        Some(subject) => format!("curios wonder --name {path} {subject}"),
-        None => format!("curios wonder --name {path}"),
-    }
+fn naming(path: &str, subject: &str) -> String {
+    format!("curios wonder --name {path} {subject}")
 }
 
 /// The command that lists the witnesses of the declaration at `path`, asked in the scope of `subject` as the command line wrote it.
@@ -1198,7 +1195,7 @@ fn block(described: &Described, listing: Option<String>) -> Report {
 fn drawn(
     described: &Described,
     brought: Option<&Brought>,
-    listing: Option<String>,
+    listing: String,
     reader: &Style,
 ) -> String {
     let line = |brought: &Brought| {
@@ -1214,7 +1211,7 @@ fn drawn(
         .chain(brought.map(line))
         .collect::<Vec<_>>();
 
-    block(described, listing).listing(Kind::Declaration, reader, &entries)
+    block(described, Some(listing)).listing(Kind::Declaration, reader, &entries)
 }
 
 /// A fact as a block states it: its lead, then its values, several laid over as many lines as keep each within a block's width.
