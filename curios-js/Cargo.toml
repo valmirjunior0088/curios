@@ -23,8 +23,3 @@ curios-elab = { workspace = true }
 curios-wasm = { workspace = true }
 wasm-bindgen = { workspace = true }
 js-sys = { workspace = true }
-# Taken for their features alone, and named by nothing here: the rows the root manifest holds to one feature set in the prelude's build script's graph and in the program's, which `curios-package` takes for every program that links it and this crate's does not.
-hashbrown = { workspace = true }
-indexmap = { workspace = true }
-memchr = { workspace = true }
-rustc-hash = { workspace = true }

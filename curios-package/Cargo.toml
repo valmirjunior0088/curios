@@ -27,13 +27,7 @@ curios-surface = { workspace = true }
 serde = { workspace = true }
 toml = { workspace = true }
 toml_edit = { workspace = true }
-semver = { workspace = true }
-# Taken for their features alone, and named by nothing here: the rows the root manifest holds to one feature set in the prelude's build script's graph and in the program's, both of which this crate stands in, as `serde` and `semver` above are taken at theirs.
-hashbrown = { workspace = true }
-indexmap = { workspace = true }
-memchr = { workspace = true }
-rustc-hash = { workspace = true }
-winnow = { workspace = true }
+semver = { version = "1.0.28", features = ["serde"] }
 
 [dev-dependencies]
 # The directory of its own every suite here works in, canonical and removed however the test ends.

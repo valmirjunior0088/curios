@@ -41,8 +41,6 @@ lsp-types = "0.97.0"
 serde_json = { workspace = true }
 
 [dev-dependencies]
-# The prelude's test support, which carries to its build script the features this suite builds the crates beneath it with (`cargo xtask compiler lint features`).
-curios-prelude = { workspace = true, features = ["test-support"] }
 # The directory of its own every suite here works in, canonical and removed however the test ends.
 curios-common = { workspace = true, features = ["test-support"] }
 # The directory a cabinet files its objects in, which the cabinet's suite lists, removes and blocks.

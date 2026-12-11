@@ -113,18 +113,11 @@ rustls = { version = "0.23.45", default-features = false, features = ["aws_lc_rs
 # Each a dependency two or more manifests take, its version stated once: `documentation/design/a-dependency-is-stated-once-and-taken-where-it-is-needed.md`.
 askama = { version = "0.16.1", default-features = false, features = ["derive", "std"] }
 clap = { version = "4.6.1", features = ["derive"] }
-serde = { version = "1.0.228", features = ["alloc", "derive"] }
+serde = { version = "1.0.228", features = ["derive"] }
 serde_json = { version = "1.0.154" }
 sha2 = { version = "0.11.0" }
 toml = { version = "1.1.8", default-features = false, features = ["parse", "serde", "std"] }
 toml_edit = { version = "0.25.15" }
-# Each held to one feature set in the prelude's build script's graph and in the program's, which resolve a dependency's features apart: a package the two reach at two feature sets is built twice, and every crate above it with it, the checkers among them. Each row asks the union of what the two graphs ask, `serde` above asking `alloc` for the same reason; `curios-package`, which stands in both graphs, takes them all, and `compiler lint features` holds them.
-hashbrown = { version = "0.17.1", default-features = false, features = ["default-hasher", "serde"] }
-indexmap = { version = "2.14.2", features = ["serde"] }
-memchr = { version = "2.8.3" }
-rustc-hash = { version = "2.1.3" }
-semver = { version = "1.0.28", features = ["serde"] }
-winnow = { version = "1.0.4", features = ["simd"] }
 
 [profile.dev]
 opt-level = 3

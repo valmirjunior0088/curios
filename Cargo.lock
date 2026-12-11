@@ -848,11 +848,7 @@ dependencies = [
  "curios-pipeline",
  "curios-surface",
  "curios-wasm",
- "hashbrown 0.17.1",
- "indexmap",
  "js-sys",
- "memchr",
- "rustc-hash",
  "wasm-bindgen",
 ]
 
@@ -910,15 +906,10 @@ dependencies = [
  "curios-common",
  "curios-module",
  "curios-surface",
- "hashbrown 0.17.1",
- "indexmap",
- "memchr",
- "rustc-hash",
  "semver",
  "serde",
  "toml",
  "toml_edit",
- "winnow",
 ]
 
 [[package]]
@@ -984,13 +975,10 @@ name = "curios-prelude-build"
 version = "0.17.1"
 dependencies = [
  "curios-abi",
- "curios-analysis",
- "curios-anf",
  "curios-archive",
  "curios-cert",
  "curios-common",
  "curios-core",
- "curios-cps",
  "curios-document",
  "curios-elab",
  "curios-erase",

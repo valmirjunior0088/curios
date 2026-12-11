@@ -10,7 +10,7 @@ workspace = true
 
 [features]
 # `test_support`: the puts, a program handed to the checkers with the fixed prelude in scope, for `curios`'s suites that judge what the checkers judge. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
-test-support = ["dep:curios-archive", "dep:curios-prelude-build", "curios-prelude/test-support"]
+test-support = ["dep:curios-archive", "dep:curios-prelude-build"]
 
 [dependencies]
 # Where the standard library is authored, and the bytes a unit stores, for the test support's package of the library and its stored halves alone.
@@ -36,8 +36,6 @@ curios-wasm = { workspace = true }
 curios-prelude = { workspace = true }
 
 [dev-dependencies]
-# The prelude's test support, which carries to its build script the features this suite builds the crates beneath it with (`cargo xtask compiler lint features`).
-curios-prelude = { workspace = true, features = ["test-support"] }
 # Where the standard library is authored, for the suites that compile it from its tree.
 curios-prelude-build = { workspace = true }
 # A finished term printed as a report spells it, for the suites that print a declaration. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
