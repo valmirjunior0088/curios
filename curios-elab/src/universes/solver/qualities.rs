@@ -49,12 +49,12 @@ impl UniverseSolver {
     }
 
     /// Mint the quality of a sort left to inference: an unannotated binder's type's, a match's goal's where nothing expects a type, a parked term's, a sort a use of another declaration states.
-    pub fn fresh_quality(&mut self, origin: Option<UniverseConstraintOrigin>) -> Quality {
+    pub fn fresh_quality(&mut self) -> Quality {
         let id = QualityMetaId(self.qualities.len());
         self.qualities.push(QualityMeta {
             solution: None,
             solved_at: None,
-            origin,
+            origin: None,
             written: false,
         });
         Quality::Meta(id)

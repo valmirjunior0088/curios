@@ -683,7 +683,7 @@ impl Writing {
                 self.entered.truncate(before);
 
                 let binder = context.fresh(tail.hint(index));
-                context.define_assuming(&binder, &opened_type, &opened_value, None);
+                context.define_assuming(&binder, &opened_type, &opened_value);
                 binders.push(Term::free_var(&binder));
                 walked.push(LetBinding::new(type_, value));
             }

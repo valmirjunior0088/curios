@@ -96,7 +96,7 @@ fn a_candidate_names_a_lets_local_by_its_value() {
     context.birth_metavar(MetavarId(0), Vec::new(), nat_type.clone());
 
     context.with_frame(|context| {
-        context.define_assuming(&n, &nat_type, &nat(2), None);
+        context.define_assuming(&n, &nat_type, &nat(2));
         let candidate = Term::apply(
             Term::instance(f, Universes::default()),
             [Term::free_var(&n)],

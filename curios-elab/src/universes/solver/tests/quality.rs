@@ -16,7 +16,7 @@ fn writing(count: usize) -> (UniverseSolver, Vec<Quality>) {
 #[test]
 fn an_unsolved_quality_is_solved_to_the_one_it_is_held_to() {
     let mut solver = UniverseSolver::new(0);
-    let quality = solver.fresh_quality(None);
+    let quality = solver.fresh_quality();
 
     assert!(solver.unify_qualities(quality, Quality::Prop, None));
     assert_eq!(solver.quality(quality), Quality::Prop);
@@ -25,7 +25,7 @@ fn an_unsolved_quality_is_solved_to_the_one_it_is_held_to() {
 #[test]
 fn two_qualities_that_state_different_sorts_are_not_held_one() {
     let mut solver = UniverseSolver::new(0);
-    let quality = solver.fresh_quality(None);
+    let quality = solver.fresh_quality();
 
     assert!(solver.unify_qualities(quality, Quality::Prop, None));
     assert!(!solver.unify_qualities(quality, Quality::Type, None));
@@ -36,8 +36,8 @@ fn two_qualities_that_state_different_sorts_are_not_held_one() {
 #[test]
 fn two_unsolved_qualities_held_one_are_decided_together() {
     let mut solver = UniverseSolver::new(0);
-    let this = solver.fresh_quality(None);
-    let that = solver.fresh_quality(None);
+    let this = solver.fresh_quality();
+    let that = solver.fresh_quality();
 
     assert!(solver.unify_qualities(this, that, None));
     assert!(solver.unify_qualities(that, Quality::Prop, None));
@@ -47,8 +47,8 @@ fn two_unsolved_qualities_held_one_are_decided_together() {
 #[test]
 fn a_rollback_takes_back_the_qualities_solved_since_its_mark() {
     let mut solver = UniverseSolver::new(0);
-    let before = solver.fresh_quality(None);
-    let after = solver.fresh_quality(None);
+    let before = solver.fresh_quality();
+    let after = solver.fresh_quality();
     assert!(solver.unify_qualities(before, Quality::Type, None));
 
     let mark = solver.mark();
@@ -64,8 +64,8 @@ fn a_rollback_takes_back_the_qualities_solved_since_its_mark() {
 #[test]
 fn a_quality_nothing_decided_closes_as_a_types() {
     let mut solver = UniverseSolver::new(0);
-    let decided = solver.fresh_quality(None);
-    let open = solver.fresh_quality(None);
+    let decided = solver.fresh_quality();
+    let open = solver.fresh_quality();
     assert!(solver.unify_qualities(decided, Quality::Prop, None));
 
     solver.default_qualities();
@@ -77,7 +77,7 @@ fn a_quality_nothing_decided_closes_as_a_types() {
 #[test]
 fn solving_a_quality_moves_the_state_a_cache_is_filed_under() {
     let mut solver = UniverseSolver::new(0);
-    let quality = solver.fresh_quality(None);
+    let quality = solver.fresh_quality();
     let before = solver.state_token();
 
     assert!(solver.unify_qualities(quality, Quality::Prop, None));
@@ -107,7 +107,7 @@ fn two_written_sorts_held_one_close_as_one_parameter() {
 #[test]
 fn an_invented_quality_held_to_a_written_one_is_its_parameter() {
     let (mut solver, written) = writing(1);
-    let invented = solver.fresh_quality(None);
+    let invented = solver.fresh_quality();
     assert!(solver.unify_qualities(written[0], invented, None));
 
     assert_eq!(solver.generalize_qualities(), Ok(1));
@@ -119,7 +119,7 @@ fn an_invented_quality_is_solved_to_the_written_sort_it_is_held_one_with() {
     // Whichever side the written one stands on, so what is held one with a written `Sort` ends in a written one.
     for written_first in [true, false] {
         let (mut solver, written) = writing(1);
-        let invented = solver.fresh_quality(None);
+        let invented = solver.fresh_quality();
         let (this, that) = match written_first {
             true => (written[0], invented),
             false => (invented, written[0]),
@@ -134,7 +134,7 @@ fn an_invented_quality_is_solved_to_the_written_sort_it_is_held_one_with() {
 #[test]
 fn a_written_sort_a_term_decided_is_read_through_what_is_held_one_with_it() {
     let (mut solver, written) = writing(2);
-    let (beside, apart) = (solver.fresh_quality(None), solver.fresh_quality(None));
+    let (beside, apart) = (solver.fresh_quality(), solver.fresh_quality());
     assert!(solver.unify_qualities(beside, written[0], None));
     assert_eq!(solver.written_decision(beside), None);
 
@@ -153,7 +153,7 @@ fn a_written_sort_a_term_decided_is_read_through_what_is_held_one_with_it() {
 #[test]
 fn an_invented_quality_alone_is_no_parameter() {
     let mut solver = UniverseSolver::new(0);
-    let invented = solver.fresh_quality(None);
+    let invented = solver.fresh_quality();
 
     assert_eq!(solver.generalize_qualities(), Ok(0));
     assert_eq!(solver.quality(invented), invented);
@@ -162,7 +162,7 @@ fn an_invented_quality_alone_is_no_parameter() {
 #[test]
 fn a_written_sort_its_declaration_decides_is_refused_with_what_it_is() {
     let (mut solver, written) = writing(1);
-    let between = solver.fresh_quality(None);
+    let between = solver.fresh_quality();
     assert!(solver.unify_qualities(written[0], between, None));
     assert!(solver.unify_qualities(between, Quality::Prop, None));
 

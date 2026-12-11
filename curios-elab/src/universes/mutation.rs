@@ -160,7 +160,7 @@ impl<'a> UniverseMutation<'a> {
 
     /// The sort of a type left to inference: its quality and its level each a metavariable of its own ([`UniverseSolver::fresh_quality`]), so the first sort it is held to decides whether it is a proposition's or a type's.
     pub fn fresh_sort(&mut self) -> Term {
-        let quality = self.solver.fresh_quality(None);
+        let quality = self.solver.fresh_quality();
         let level = self.solver.fresh(UniverseRole::Flexible, None);
         Term::sort_at(quality, Level::meta(level))
     }

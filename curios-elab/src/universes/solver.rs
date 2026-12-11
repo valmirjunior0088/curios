@@ -1112,7 +1112,7 @@ impl UniverseSolver {
             .collect::<Vec<_>>();
         // A sort the declaration leaves to its caller is this use's to state: a quality nothing has decided yet.
         let qualities = (0..context.quality_count)
-            .map(|_| self.fresh_quality(None))
+            .map(|_| self.fresh_quality())
             .collect::<Vec<_>>();
         let universes = Universes { levels, qualities };
         self.instantiate_at(context, &universes, occurrence, asked, came_to)?;

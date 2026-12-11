@@ -74,7 +74,7 @@ pub fn elaborate_let(
             let computed = binds_a_value(context, &type_elaborated);
             match computed {
                 true => context.define_computed(&label, &type_elaborated, &body_elaborated),
-                false => context.define_assuming(&label, &type_elaborated, &body_elaborated, None),
+                false => context.define_assuming(&label, &type_elaborated, &body_elaborated),
             }
 
             label_terms.push(Lowered::free_var(&label));

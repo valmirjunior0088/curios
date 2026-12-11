@@ -167,7 +167,7 @@ fn a_judgment_reads_the_definitions_of_the_frames_its_metavariable_was_born_unde
     let two = Term::intrinsic(Intrinsic::Nat(Nat::new(2_usize)));
 
     let born = context.with_frame(|context| {
-        context.define_assuming(&n, &nat_type(), &two, None);
+        context.define_assuming(&n, &nat_type(), &two);
         context.hold_frames()
     });
 

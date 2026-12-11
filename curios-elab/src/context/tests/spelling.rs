@@ -45,7 +45,7 @@ fn a_local_definition_is_read_by_value_outside_a_metavariables_occurrence_alone(
 
     context.with_frame(|context| {
         context.assume(&d, &nat_type());
-        context.define_assuming(&n, &nat_type(), &nat(2), None);
+        context.define_assuming(&n, &nat_type(), &nat(2));
         let (telescope, spine) = context.identity_snapshot();
         context.birth_metavar(MetavarId(0), telescope, nat_type());
         let born = Term::metavar_birthed(0, MetavarOrigin::Hole, spine);

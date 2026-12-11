@@ -51,7 +51,7 @@ fn a_metavariable_is_restricted_to_the_binders_before_the_blocks_labels() {
     context.with_frame(|context| {
         context.assume(&d, &nat_type());
         context.with_frame(|context| {
-            context.define_assuming(&n, &nat_type(), &two(), None);
+            context.define_assuming(&n, &nat_type(), &two());
             let result = Term::apply(Term::free_var(&family), [Term::free_var(&n)]);
             let spine = born(context, 0, result);
             let values = [(n, two())];
@@ -90,7 +90,7 @@ fn a_metavariable_born_under_a_binder_of_the_tail_is_not_restricted() {
     let y = context.fresh(Some("y"));
 
     context.with_frame(|context| {
-        context.define_assuming(&n, &nat_type(), &two(), None);
+        context.define_assuming(&n, &nat_type(), &two());
         context.with_frame(|context| {
             context.assume(&y, &nat_type());
             let spine = born(context, 0, nat_type());
@@ -114,7 +114,7 @@ fn an_occurrence_read_away_from_its_birth_is_not_restricted() {
 
     context.with_frame(|context| {
         context.assume(&d, &nat_type());
-        context.define_assuming(&n, &nat_type(), &two(), None);
+        context.define_assuming(&n, &nat_type(), &two());
         let _ = born(context, 0, nat_type());
         let away = MetavarSpine::from(vec![two(), Term::free_var(&n)]);
         let values = [(n, two())];
@@ -134,7 +134,7 @@ fn a_hole_something_else_fills_is_not_restricted() {
     let n = context.fresh(Some("n"));
 
     context.with_frame(|context| {
-        context.define_assuming(&n, &nat_type(), &two(), None);
+        context.define_assuming(&n, &nat_type(), &two());
         let spine = born(context, 0, nat_type());
         let values = [(n, two())];
 
@@ -153,7 +153,7 @@ fn a_metavariable_waits_for_the_one_its_type_holds() {
     let n = context.fresh(Some("n"));
 
     context.with_frame(|context| {
-        context.define_assuming(&n, &nat_type(), &two(), None);
+        context.define_assuming(&n, &nat_type(), &two());
         let type_spine = born(context, 0, Term::type_ground());
         let type_ = Term::metavar_birthed(0, MetavarOrigin::Hole, type_spine.clone());
         let occurrences = [born(context, 1, type_)];

@@ -344,15 +344,9 @@ impl<'s> Context<'s> {
         self.define_declaration_entry(name, DefEntry::new(term.clone(), Some(kind.clone())));
     }
 
-    pub(crate) fn define_assuming(
-        &mut self,
-        name: &Free,
-        type_: &Term,
-        term: &Term,
-        kind: Option<&DefinitionKind>,
-    ) {
+    pub(crate) fn define_assuming(&mut self, name: &Free, type_: &Term, term: &Term) {
         self.assume(name, type_);
-        self.define(name, term, kind);
+        self.define(name, term, None);
     }
 
     /// [`Context::define_assuming`] for a `let` of retained code that binds a value the program computes before its tail: a proof position reads it by its name, a value, and so does one reading a local definition bound after it ([`DefEntry::recorded`](super::DefEntry::recorded)).
