@@ -116,7 +116,8 @@ fn stated(text: &str) -> Program {
         .parse::<curios_surface::CoreFile>()
         .unwrap_or_else(|error| panic!("{}", error.format()));
     let (definitions, entrypoint) =
-        curios_surface::to_core(&file, None).unwrap_or_else(|error| panic!("{error}"));
+        curios_surface::to_core(&file, &curios_surface::FormScope::over(SYNTAX, []))
+            .unwrap_or_else(|error| panic!("{error}"));
 
     Program {
         definitions,

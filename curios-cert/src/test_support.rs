@@ -7,6 +7,7 @@ use {
         Certifier, Filed, Globals, Rechecked, Refusal, certify_definitions,
         recheck::{CertifiedBaseline, Changed, refusals_from, verdicts_visiting},
     },
+    curios_analysis::test_support::*,
     curios_common::{Candidates, SyntaxRegistry, fill, grown},
     curios_core::{
         Build, Certification, Definitions, Entry, Entrypoint, Free, Global, Item, Obtains, Places,
@@ -38,13 +39,22 @@ pub enum Unread {
 }
 
 impl Put<'_> {
+    /// `read` handed what a text's forms are made against: [`Put::scope`], or an empty scope of [`Put::syntax`] where nothing is in scope.
+    fn over_scope<R>(&self, read: impl FnOnce(&FormScope) -> R) -> R {
+        match self.scope {
+            Some(scope) => read(scope),
+            None => read(&FormScope::over(self.syntax, [])),
+        }
+    }
+
     /// What `text` writes, Curios/Core read against [`Put::scope`]: the module, and the term it closes with where it closes with one.
     pub fn read(&self, text: &str) -> Result<(Definitions, Option<Entrypoint>), Unread> {
         let file = text
             .parse::<CoreFile>()
             .map_err(|error| Unread::Text(error.format()))?;
 
-        to_core(&file, self.scope).map_err(Unread::Read)
+        self.over_scope(|scope| to_core(&file, scope))
+            .map_err(Unread::Read)
     }
 
     /// What the walk says of `text` put as a proof of `False`: Curios/Core closing with a term put at the `False` the registry names, which the text states no other type for, by the reader's rule ([`to_core_at`]).
@@ -56,8 +66,9 @@ impl Put<'_> {
             Global::Authored(self.syntax.proof.false_type.qualifier()),
             Universes::default(),
         );
-        let (definitions, entry) =
-            to_core_at(&file, self.scope, &empty, &self.syntax).map_err(Unread::Read)?;
+        let (definitions, entry) = self
+            .over_scope(|scope| to_core_at(&file, scope, &empty, &self.syntax))
+            .map_err(Unread::Read)?;
         let entry =
             entry.ok_or_else(|| Unread::Text("the text closes with no term to put".to_string()))?;
 
@@ -129,7 +140,7 @@ fn read_alone(text: &str) -> (Definitions, Option<Entrypoint>) {
         .parse::<CoreFile>()
         .unwrap_or_else(|error| panic!("{}", error.format()));
 
-    to_core(&file, None).unwrap_or_else(|refusal| panic!("{refusal:?}"))
+    to_core(&file, &FormScope::over(SYNTAX, [])).unwrap_or_else(|refusal| panic!("{refusal:?}"))
 }
 
 /// The module `text` writes, Curios/Core read with nothing in scope and closing with no term: what a suite below the walk hands a judgment of a whole item or entry.

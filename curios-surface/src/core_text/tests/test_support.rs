@@ -1,7 +1,10 @@
 //! What the suites of `core_text` share: the terms and modules they write and read back.
 
 use {
-    crate::{CoreText, ReadError, Refusal, Spellable, Spelling, core_text::*, parse_whole_term},
+    crate::{
+        CoreText, FormScope, ReadError, Refusal, Spellable, Spelling, core_text::*,
+        parse_whole_term,
+    },
     curios_common::{Qualifier, Source},
     curios_core::{
         Atom, Build, Constructors, Definition, Definitions, Free, Global, InductDecl, InductParam,
@@ -13,7 +16,7 @@ use {
 
 /// The term `term` writes, read on its own.
 pub fn term_to_core(term: &crate::Term<CoreText>) -> Result<Term, ReadError> {
-    core_read(term, &mut Reader::new(None))
+    core_read(term, &mut Reader::new(&FormScope::over(SYNTAX, [])))
 }
 
 /// `term` as Curios/Core proper writes it.

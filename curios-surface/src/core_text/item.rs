@@ -23,10 +23,10 @@ use {
     std::{rc::Rc, sync::Arc},
 };
 
-/// The module `file` writes, and the entry it closes with where it is a program's: read over `scope` where it is handed one, which a test's and a foreign row's forms are made against and a call across the wire is made through.
+/// The module `file` writes, and the entry it closes with where it is a program's: read over `scope`, which a test's and a foreign row's forms are made against and a call across the wire is made through.
 pub fn to_core(
     file: &CoreFile,
-    scope: Option<&FormScope>,
+    scope: &FormScope,
 ) -> Result<(Definitions, Option<Entrypoint>), ReadError> {
     let mut reader = Reader::new(scope);
     // A row is named by every call across the wire in the text, wherever its form stands.
@@ -83,7 +83,7 @@ pub fn to_core(
 /// [`to_core`], the closing term put at `at`, the type a question puts it at: where the text states a type for it, that type held to `at` by Core's equality, which reads no position, and refused at the place it is written where it is another.
 pub fn to_core_at(
     file: &CoreFile,
-    scope: Option<&FormScope>,
+    scope: &FormScope,
     at: &Term,
     syntax: &SyntaxRegistry,
 ) -> Result<(Definitions, Option<Entrypoint>), ReadError> {
@@ -144,7 +144,7 @@ fn foreign_definition_read(
         return Ok(None);
     }
     fields.finish()?;
-    let scope = reader.scope("a foreign row's form", span)?;
+    let scope = reader.scope();
     let function = reader
         .row(&row.core.name)
         .cloned()
@@ -161,7 +161,7 @@ fn foreign_definition_read(
 fn test_read(test: &TopTest<CoreText>, reader: &mut Reader<'_>) -> Result<Definition, ReadError> {
     let span = test.label.span();
     Fields::of(&test.core.fields, span)?.finish()?;
-    let scope = reader.scope("a test's form", span)?;
+    let scope = reader.scope();
     let family = Global::Authored(scope.syntax.test.test_type.qualifier());
     let declaration = scope
         .entries

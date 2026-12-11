@@ -22,7 +22,7 @@ fn put(history: &History, proof: &str) -> Vec<Refusal> {
         .built(|predecessors| {
             let file = proof.parse::<CoreFile>().expect("the proof parses");
             let (definitions, entry) =
-                to_core(&file, Some(&FormScope::over(SYNTAX, predecessors.cores())))
+                to_core(&file, &FormScope::over(SYNTAX, predecessors.cores()))
                     .expect("the proof reads over the units in scope");
             let program = Program {
                 definitions,
@@ -740,7 +740,7 @@ fn a_proof_over_a_unit_a_session_kept_is_judged_again_where_what_it_read_moved()
 "
         .parse::<CoreFile>()
         .expect("the item parses");
-        let (replacing, _) = to_core(&text, Some(&FormScope::over(SYNTAX, predecessors.cores())))
+        let (replacing, _) = to_core(&text, &FormScope::over(SYNTAX, predecessors.cores()))
             .expect("the item reads over the prelude");
         items.replace(place, replacing.items[0].clone());
 

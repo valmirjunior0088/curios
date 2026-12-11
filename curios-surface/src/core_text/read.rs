@@ -55,8 +55,6 @@ pub enum Refusal {
     UnknownIntrinsic(String),
     /// A name Curios/Core writes by its absolute path, or a binder's word, written relative.
     RelativeName(String),
-    /// A form that implies a definition, read with no scope to make it against.
-    NoScope(&'static str),
     /// A declaration a form implies from, which the text and its scope do not hold.
     Undeclared(String),
     /// A closing term the text states a type for other than the one its question puts it at, spelled here.
@@ -96,10 +94,6 @@ impl fmt::Display for ReadError {
                 formatter,
                 "`{name}` is neither an absolute path nor a binder's word"
             ),
-            Refusal::NoScope(form) => write!(
-                formatter,
-                "{form} is made against the scope a reader is handed, and none was"
-            ),
             Refusal::Undeclared(name) => write!(formatter, "`{name}` is declared nowhere in scope"),
             Refusal::PutElsewhere(put) => write!(
                 formatter,
@@ -123,7 +117,7 @@ pub const READ_MINTED: u64 = 1 << 62;
 
 /// What a read threads: the binders in scope by their words, innermost last, the free locals the text names, and what a form that implies a definition is made against.
 pub struct Reader<'s> {
-    scope: Option<&'s FormScope>,
+    scope: &'s FormScope,
     /// The rows a foreign call names, by their declarations: the scope's, and the text's own forms.
     rows: HashMap<Global, Arc<ForeignFunction>>,
     bound: Vec<(String, Free)>,
@@ -136,11 +130,11 @@ pub struct Reader<'s> {
 }
 
 impl<'s> Reader<'s> {
-    /// A reader of a text standing over `scope`, where it is handed one.
-    pub fn new(scope: Option<&'s FormScope>) -> Self {
+    /// A reader of a text standing over `scope`.
+    pub fn new(scope: &'s FormScope) -> Self {
         Self {
             scope,
-            rows: scope.map(|scope| scope.rows.clone()).unwrap_or_default(),
+            rows: scope.rows.clone(),
             bound: Vec::new(),
             free: HashMap::new(),
             minted: READ_MINTED,
@@ -174,14 +168,9 @@ impl<'s> Reader<'s> {
         Ok((read?, held))
     }
 
-    /// What forms are made against, or the refusal of `form` where there is no scope.
-    pub fn scope(
-        &self,
-        form: &'static str,
-        span: Option<&Span>,
-    ) -> Result<&'s FormScope, ReadError> {
+    /// What forms are made against.
+    pub fn scope(&self) -> &'s FormScope {
         self.scope
-            .ok_or_else(|| ReadError::at(Refusal::NoScope(form), span))
     }
 
     /// The row the foreign declaration `name` states.

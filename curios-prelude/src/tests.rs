@@ -472,7 +472,7 @@ fn every_unit_reads_back(sharing: bool, from: ReadFrom) {
                 .spelled(&spelling)
                 .to_string()
             };
-            let (read, entry) = to_core(&file, Some(&scope))
+            let (read, entry) = to_core(&file, &scope)
                 .unwrap_or_else(|error| panic!("from its {from}: {}", refusal(&error)));
             assert!(entry.is_none(), "a unit closes with no entry");
             for (place, (read, written)) in read.items.iter().zip(written.items.iter()).enumerate()

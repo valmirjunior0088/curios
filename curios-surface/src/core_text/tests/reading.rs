@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::{
-        CoreFile, CoreText, Faithful, ReadError, Refusal, Spellable, Spelling, parse_whole_term,
+        CoreFile, CoreText, Faithful, FormScope, Refusal, Spellable, Spelling, parse_whole_term,
         to_core,
     },
     curios_common::{Qualifier, Source},
@@ -24,7 +24,8 @@ fn module_read_back(definitions: &Definitions) -> Definitions {
     let file = text
         .parse::<CoreFile>()
         .unwrap_or_else(|error| panic!("{text}\n{}", error.format()));
-    let (read, entry) = to_core(&file, None).unwrap_or_else(|error| panic!("{text}\n{error}"));
+    let (read, entry) = to_core(&file, &FormScope::over(SYNTAX, []))
+        .unwrap_or_else(|error| panic!("{text}\n{error}"));
     assert!(entry.is_none(), "{text}");
 
     read
@@ -35,7 +36,9 @@ fn module_read_back(definitions: &Definitions) -> Definitions {
 fn a_definition_stating_itself_a_constructor_is_refused_where_it_is_read() {
     let text = "induct /Bit: pub Type\n| one()\nend\n#{kind = InductiveConstructor { owner = /Bit, tag = two }} let /Bit/two: /Bit = 1;\n";
     let file = text.parse::<CoreFile>().unwrap();
-    let error = to_core(&file, None).map(|_| ()).expect_err(text);
+    let error = to_core(&file, &FormScope::over(SYNTAX, []))
+        .map(|_| ())
+        .expect_err(text);
 
     assert!(
         matches!(&error.refusal, Refusal::Malformed(what) if what.contains("`Witness` or `Test`")),
@@ -239,7 +242,8 @@ fn a_node_met_again_is_written_once_and_read_back_as_that_node() {
     let file = text
         .parse::<CoreFile>()
         .unwrap_or_else(|error| panic!("{text}\n{}", error.format()));
-    let (read, _) = to_core(&file, None).unwrap_or_else(|error| panic!("{text}\n{error}"));
+    let (read, _) = to_core(&file, &FormScope::over(SYNTAX, []))
+        .unwrap_or_else(|error| panic!("{text}\n{error}"));
 
     assert_eq!(read, definitions, "{text}");
     let Item::Let(definition) = &read.items[0] else {
@@ -274,27 +278,14 @@ fn a_familys_match_names_its_family_and_no_other_match_names_one() {
     }
 }
 
-/// A test's form and a foreign row's are made against the scope a reader is handed, and none is refused.
-#[test]
-fn a_form_that_implies_a_definition_needs_a_scope() {
-    for text in ["test /t => 1;\n", "foreign /f(Bytes) -> Bytes;\n"] {
-        let file = text.parse::<CoreFile>().unwrap();
-        assert!(matches!(
-            to_core(&file, None).map(|_| ()),
-            Err(ReadError {
-                refusal: Refusal::NoScope(_),
-                ..
-            })
-        ));
-    }
-}
-
 /// A family's cases are under distinct tags ([`curios_core::Constructors`]), so a case whose tag a case before it has is refused by name where it stands rather than read hidden behind the earlier one, which every reader of the family would resolve the tag to.
 #[test]
 fn a_family_naming_one_case_twice_is_refused_where_the_repeat_stands() {
     let text = "induct /Two: pub Type\n| a()\n| a()\nend\n";
     let file = text.parse::<CoreFile>().unwrap();
-    let error = to_core(&file, None).map(|_| ()).expect_err(text);
+    let error = to_core(&file, &FormScope::over(SYNTAX, []))
+        .map(|_| ())
+        .expect_err(text);
 
     assert_eq!(
         (error.refusal, error.span.map(|span| span.start)),

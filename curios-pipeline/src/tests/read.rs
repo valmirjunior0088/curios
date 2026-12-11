@@ -201,8 +201,7 @@ fn closing_over(units: &[&Unit], text: &str) -> Vec<curios_cert::Refusal> {
         let predecessors = Predecessors::over(&scope);
         let file = text.parse::<CoreFile>().expect("the text parses");
         let (definitions, entry) =
-            to_core(&file, Some(&FormScope::over(SYNTAX, predecessors.cores())))
-                .expect("the text reads");
+            to_core(&file, &FormScope::over(SYNTAX, predecessors.cores())).expect("the text reads");
         let program = Program {
             definitions,
             entrypoint: Entrypoint {
