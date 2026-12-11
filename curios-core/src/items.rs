@@ -453,14 +453,14 @@ impl<T: Shaped> Items<T> {
         }
     }
 
-    /// The place of the item after the one at `place`, or of the first where it is `None`.
-    pub fn place_after(&self, place: Option<usize>) -> Option<usize> {
+    /// The place of the item after the one at `place`.
+    pub fn place_after(&self, place: usize) -> Option<usize> {
         match &self.0 {
             Held::Placed(placed) => placed
-                .after(place.map_or(-1, position))
+                .after(position(place))
                 .map(|(next, _)| place_of(next)),
             Held::Made(_) | Held::Stored(_) => {
-                let next = place.map_or(0, |place| place + 1);
+                let next = place + 1;
                 (next < self.len()).then_some(next)
             }
         }

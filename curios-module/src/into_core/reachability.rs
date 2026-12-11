@@ -59,7 +59,7 @@ impl<'u> Items<'u> {
         while at != place {
             at = self
                 .items
-                .place_after(Some(at))
+                .place_after(at)
                 .expect("a declaration's items stand together");
             index += 1;
         }

@@ -619,7 +619,7 @@ fn run(items: &curios_core::Items<Lowered>, first: usize, count: usize) -> Vec<u
     for _ in 0..count {
         let at = place.expect("a declaration's items stand together");
         places.push(at);
-        place = items.place_after(Some(at));
+        place = items.place_after(at);
     }
 
     places

@@ -124,7 +124,7 @@ impl PreparedText {
                             break;
                         };
                         names.extend(items.names(at));
-                        place = items.place_after(Some(at));
+                        place = items.place_after(at);
                     }
                     // A concept's methods are names its declaration writes, which no item declares; a family's constructors, the other members a former writes, its item declares already.
                     let methods = record

@@ -389,7 +389,7 @@ impl Census<'_> {
         for _ in 0..record.items.len() {
             let at = place?;
             places.push(at);
-            place = items.place_after(Some(at));
+            place = items.place_after(at);
         }
         let held_names = places
             .iter()

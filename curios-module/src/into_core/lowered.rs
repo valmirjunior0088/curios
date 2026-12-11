@@ -514,7 +514,7 @@ impl<'a> Baseline<'a> {
             for _ in 0..record.facts().len() {
                 let at = place?;
                 names.extend(items.names(at));
-                place = items.place_after(Some(at));
+                place = items.place_after(at);
             }
             Some(record.body())
         };
@@ -702,7 +702,7 @@ impl<'a> Baseline<'a> {
         let mut place = usize::try_from(first).ok();
         for _ in 0..declaration.items.len() {
             let at = place.expect("a declaration's items stand together");
-            place = items.place_after(Some(at));
+            place = items.place_after(at);
             let item = self.unit.lowered_item(at);
             let kept = match item {
                 curios_core::Item::Let(definition) => FlatItem::Let(kept_let(definition, context)),
