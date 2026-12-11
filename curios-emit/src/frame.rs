@@ -6,15 +6,11 @@ use {
 #[derive(Debug, Clone)]
 pub struct LocalData {
     pub local_name: curios_wasm::LocalName,
-    pub is_nullable: bool,
 }
 
 impl LocalData {
-    pub fn new(local_name: curios_wasm::LocalName, is_nullable: bool) -> Self {
-        Self {
-            local_name,
-            is_nullable,
-        }
+    pub fn new(local_name: curios_wasm::LocalName) -> Self {
+        Self { local_name }
     }
 }
 

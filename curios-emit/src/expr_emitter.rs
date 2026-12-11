@@ -388,7 +388,7 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
                     .map(|name| {
                         let val_type = self.context.table().local_type(name);
                         let local_name = self.context.push_local(name.as_str(), val_type);
-                        (name, LocalData::new(local_name, true))
+                        (name, LocalData::new(local_name))
                     })
                     .collect()
             })

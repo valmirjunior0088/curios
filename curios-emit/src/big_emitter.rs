@@ -453,7 +453,7 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
         let magnitude = scope.local(&format!("small_magnitude_{name}"), i64_type());
         let boxed = scope.local(&format!("small_boxed_{name}"), self.big_type());
         let limbs = scope.local(&format!("small_limbs_{name}"), self.words_type());
-        let i31 = Table::int_type(false);
+        let i31 = Table::int_type();
         let instrs = wasm![
             get(x),
             curios_wasm::Instr::RefTest {
@@ -1199,7 +1199,7 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
         let sticky = scope.local("sticky", i32_type());
         let i = scope.local("i", i32_type());
         let w = scope.local("w", i64_type());
-        let i31 = Table::int_type(false);
+        let i31 = Table::int_type();
         let from = |offset: i32| wasm![get(&skip), i32_const(offset), curios_wasm::Instr::I32Add];
 
         // At most 64 bits: the magnitude is the significand, exact, with nothing sticky.
@@ -1626,7 +1626,7 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
         let mut scope = Scope::default();
         let x = scope.param("x", Table::top_type(true));
         let v = scope.local("v", i32_type());
-        let i31 = Table::int_type(false);
+        let i31 = Table::int_type();
         let instrs = wasm![
             get(&x),
             curios_wasm::Instr::RefTest {

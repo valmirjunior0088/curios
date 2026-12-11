@@ -825,9 +825,9 @@ impl<'a> Table<'a> {
         })
     }
 
-    pub fn int_type(is_nullable: bool) -> curios_wasm::RefType {
+    pub fn int_type() -> curios_wasm::RefType {
         curios_wasm::RefType {
-            is_nullable,
+            is_nullable: false,
             heap_type: curios_wasm::HeapType::Abstract(curios_wasm::AbsHeapType::I31),
         }
     }

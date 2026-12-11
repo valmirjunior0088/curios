@@ -1362,7 +1362,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         let mut immediate = vec![
             get(&r),
             curios_wasm::Instr::RefCast {
-                ref_type: Table::int_type(false),
+                ref_type: Table::int_type(),
             },
             curios_wasm::Instr::I31GetU,
             set(&v),
@@ -1396,7 +1396,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         let instrs = vec![
             get(&r),
             curios_wasm::Instr::RefTest {
-                ref_type: Table::int_type(false),
+                ref_type: Table::int_type(),
             },
             curios_wasm::Instr::If {
                 label_name: curios_wasm::LabelName::from("immediate"),
@@ -1537,7 +1537,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         let i = curios_wasm::LocalName::from("i");
         let x = curios_wasm::LocalName::from("x");
         let i31 = || curios_wasm::Instr::RefCast {
-            ref_type: Table::int_type(false),
+            ref_type: Table::int_type(),
         };
 
         let narrow = match leaf {
@@ -1550,7 +1550,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
                 vec![
                     get(&x),
                     curios_wasm::Instr::RefTest {
-                        ref_type: Table::int_type(false),
+                        ref_type: Table::int_type(),
                     },
                     either(
                         curios_wasm::ValType::Num(curios_wasm::NumType::I64),

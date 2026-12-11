@@ -36,7 +36,7 @@ impl Operand {
             Operand::Reference(local) => Some(vec![
                 get(local),
                 curios_wasm::Instr::RefTest {
-                    ref_type: Table::int_type(false),
+                    ref_type: Table::int_type(),
                 },
             ]),
         }
@@ -49,7 +49,7 @@ impl Operand {
             Operand::Reference(local) => vec![
                 get(local),
                 curios_wasm::Instr::RefCast {
-                    ref_type: Table::int_type(false),
+                    ref_type: Table::int_type(),
                 },
                 curios_wasm::Instr::I31GetS,
             ],
@@ -544,7 +544,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                     .into_iter()
                     .chain([
                         curios_wasm::Instr::RefCast {
-                            ref_type: Table::int_type(false),
+                            ref_type: Table::int_type(),
                         },
                         curios_wasm::Instr::I31GetS,
                     ])
@@ -1389,7 +1389,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
     /// The i31 cast every immediate arm opens with.
     fn imm_cast() -> curios_wasm::Instr {
         curios_wasm::Instr::RefCast {
-            ref_type: Table::int_type(false),
+            ref_type: Table::int_type(),
         }
     }
 
@@ -1399,7 +1399,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         let rope = self.context.table().bytes_rope();
         self.emit_instrs(self.context.load_value_instrs(carrier, LoadAs::NonNull));
         self.emit_instr(curios_wasm::Instr::RefTest {
-            ref_type: Table::int_type(false),
+            ref_type: Table::int_type(),
         });
 
         let mut imm_arm = self.context.load_value_instrs(carrier, LoadAs::NonNull);
@@ -1513,7 +1513,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
 
         self.emit_instrs(self.context.load_value_instrs(carrier, LoadAs::NonNull));
         self.emit_instr(curios_wasm::Instr::RefTest {
-            ref_type: Table::int_type(false),
+            ref_type: Table::int_type(),
         });
         self.emit_instr(curios_wasm::Instr::If {
             label_name: curios_wasm::LabelName::from("bytes_get"),
@@ -1612,7 +1612,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             Some(immediate) => wasm![
                 rope_value.clone(),
                 curios_wasm::Instr::RefTest {
-                    ref_type: Table::int_type(false),
+                    ref_type: Table::int_type(),
                 },
                 either(element.clone(), immediate, resolved),
             ],
@@ -1651,7 +1651,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         let rope = self.context.table().bytes_rope();
         let eql = self.context.table().bytes_eql_func();
         let i31 = || curios_wasm::Instr::RefTest {
-            ref_type: Table::int_type(false),
+            ref_type: Table::int_type(),
         };
         let unpack = [Self::imm_cast(), curios_wasm::Instr::I31GetU];
         let i32_result =
@@ -1768,7 +1768,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         };
         let is_rope = [
             curios_wasm::Instr::RefTest {
-                ref_type: Table::int_type(false),
+                ref_type: Table::int_type(),
             },
             curios_wasm::Instr::I32Eqz,
             br_if("bytes_concat_rope"),
@@ -1894,7 +1894,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
 
         self.emit_instrs(self.context.load_value_instrs(carrier, LoadAs::NonNull));
         self.emit_instr(curios_wasm::Instr::RefTest {
-            ref_type: Table::int_type(false),
+            ref_type: Table::int_type(),
         });
 
         // Immediate, full: node over the boxed base and the element leaf.
@@ -3007,7 +3007,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
                 let big = self.context.table().big().big;
                 self.emit_instrs(self.context.load_value_instrs(&args[0], LoadAs::NonNull));
                 self.emit_instr(curios_wasm::Instr::RefTest {
-                    ref_type: Table::int_type(false),
+                    ref_type: Table::int_type(),
                 });
                 let boxed = self
                     .context

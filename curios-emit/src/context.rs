@@ -107,12 +107,12 @@ impl<'a, 'b> Context<'a, 'b> {
             Self::Closure { data, .. } => data
                 .params()
                 .into_iter()
-                .map(|(value_name, local_name)| (value_name, LocalData::new(local_name, true)))
+                .map(|(value_name, local_name)| (value_name, LocalData::new(local_name)))
                 .collect(),
             Self::Function { data, .. } => data
                 .params()
                 .into_iter()
-                .map(|(value_name, local_name)| (value_name, LocalData::new(local_name, true)))
+                .map(|(value_name, local_name)| (value_name, LocalData::new(local_name)))
                 .collect(),
         }
     }
@@ -214,7 +214,7 @@ impl<'a, 'b> Context<'a, 'b> {
                     frame
                         .values
                         .get(value_name)
-                        .map(|local_name| LocalData::new(local_name.clone(), true))
+                        .map(|local_name| LocalData::new(local_name.clone()))
                         .or_else(|| frame.params.get(value_name).cloned())
                 })
             }
@@ -338,7 +338,7 @@ impl<'a, 'b> Context<'a, 'b> {
             curios_wasm::Instr::BrOnCastFail {
                 label_name: large.clone(),
                 source_type: any.clone(),
-                target_type: Table::int_type(false),
+                target_type: Table::int_type(),
             },
             curios_wasm::Instr::I31GetS,
         ]
@@ -510,7 +510,7 @@ impl<'a, 'b> Context<'a, 'b> {
                 Some(carrier) => self.raw_as_instrs(producer, carrier, load_as),
                 None => {
                     let load_as = self.declared_as(value_name, load_as);
-                    self.load_as_instrs(producer, load_as, local_data.is_nullable)
+                    self.load_as_instrs(producer, load_as, true)
                 }
             }
         } else {
