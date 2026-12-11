@@ -41,7 +41,7 @@ fn main() {
     let workspace = prelude
         .parent()
         .expect("the prelude's crate sits at the workspace's root");
-    let images = prelude.join(".artifacts").join("images");
+    let images = prelude.join(".artifacts");
     // Held until the images are in `out` and filed: a unit of another profile may run beside this one, and it waits for these images rather than making its own.
     let kept = Images::open(images.clone());
     let rustc = rustc_identity();

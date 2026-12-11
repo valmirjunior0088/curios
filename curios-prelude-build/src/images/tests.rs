@@ -88,7 +88,7 @@ fn a_file_under_an_entry_whose_name_begins_with_a_dot_leaves_the_key() {
     let root = workspace("hidden");
     let before = key_of(&root);
     written(&root, "a/.artifacts/tables.rs", "");
-    written(&root, "p/.artifacts/images/lock", "");
+    written(&root, "p/.artifacts/lock", "");
     written(&root, "p/std/.curios/memo", "");
 
     assert_eq!(key_of(&root), before);
