@@ -23,7 +23,7 @@ pub const BYTES: Carrier = Carrier {
     slice: "Bytes/slice",
     at: "match Bytes/try_get(run, i) | some(byte) => Byte/to_nat(byte) + 1 | none() => 0 end",
     leaf: "l",
-    settled: "Bytes/xor(run, Bytes/replicate(Bytes/length(run), 0x00))",
+    settled: "let filled = Bytes/replicate/length(Bytes/length(run), 0x00);\n        Bytes/xor(run, Bytes/replicate(Bytes/length(run), 0x00))",
 };
 
 pub const LIST: Carrier = Carrier {

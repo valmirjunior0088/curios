@@ -65,11 +65,12 @@ pub let sort_by(@T: Type, l: List(T), ord: (T, T) -> Ordering) -> List(T) =>
 let held(@T: Type, top: Option(List(T))) -> List(T) =>
     match top | none() => [] | some(run) => run end;
 
--- The stack's runs end to end, the oldest first.
+-- The stack's runs end to end, the oldest first. A level holding none adds nothing, by its own case rather than as an empty run after the rest, which would stand behind them.
 let flat(@T: Type, stack: List(Option(List(T)))) -> List(T) =>
     match stack
     | [] => []
-    | [top, ..rest] => [..flat(rest), ..held(top)]
+    | [none(), ..rest] => flat(rest)
+    | [some(run), ..rest] => [..flat(rest), ..run]
     end;
 
 -- A merge permutes what it was given.
@@ -82,14 +83,20 @@ let merge_permutes(
 ) -> Permutation()([..acc, ..a, ..b], merge(ord, a, b, acc)) =>
     match (a, b)
     | ([], _) => Permutation/refl([..acc, ..b])
-    | ([x, ..xs], []) => Permutation/refl([..acc, x, ..xs])
+    | ([_, .._], []) =>
+        Permutation/of_eq(Eq/cong((r: List(T)) => [..acc, ..r], List/concat/empty_r(a)))
     | ([x, ..xs], [y, ..ys]) =>
         match ord(x, y)
         | gt() =>
             Permutation/trans(
                 Permutation/prefixed(acc, Permutation/fronted(y, [x, ..xs], ys)),
-                merge_permutes(ord, a, ys, [..acc, y]))
-        | lt() | eq() => merge_permutes(ord, xs, b, [..acc, x])
+                Permutation/trans(
+                    Permutation/of_eq(Eq/sym(List/concat/assoc(acc, [y], [..a, ..ys]))),
+                    merge_permutes(ord, a, ys, [..acc, y])))
+        | lt() | eq() =>
+            Permutation/trans(
+                Permutation/of_eq(Eq/sym(List/concat/assoc(acc, [x], [..xs, ..b]))),
+                merge_permutes(ord, xs, b, [..acc, x]))
         end
     end;
 
@@ -108,11 +115,17 @@ let merge_accumulates(
         | gt() =>
             Eq/trans(
                 merge_accumulates(ord, a, ys, [..acc, y]),
-                Eq/sym(Eq/cong((r: List(T)) => [..acc, ..r], merge_accumulates(ord, a, ys, [y]))))
+                Eq/trans(
+                    List/concat/assoc(acc, [y], merge(ord, a, ys, [])),
+                    Eq/sym(
+                        Eq/cong((r: List(T)) => [..acc, ..r], merge_accumulates(ord, a, ys, [y])))))
         | lt() | eq() =>
             Eq/trans(
                 merge_accumulates(ord, xs, b, [..acc, x]),
-                Eq/sym(Eq/cong((r: List(T)) => [..acc, ..r], merge_accumulates(ord, xs, b, [x]))))
+                Eq/trans(
+                    List/concat/assoc(acc, [x], merge(ord, xs, b, [])),
+                    Eq/sym(
+                        Eq/cong((r: List(T)) => [..acc, ..r], merge_accumulates(ord, xs, b, [x])))))
         end
     end;
 
@@ -274,8 +287,10 @@ let push_permutes(
     | [none(), ..rest] => Permutation/refl([..flat(rest), ..run])
     | [some(older), ..rest] =>
         Permutation/trans(
-            Permutation/prefixed(flat(rest), merge_permutes(ord, older, run, [])),
-            push_permutes(ord, rest, merge(ord, older, run, [])))
+            Permutation/of_eq(List/concat/assoc(flat(rest), older, run)),
+            Permutation/trans(
+                Permutation/prefixed(flat(rest), merge_permutes(ord, older, run, [])),
+                push_permutes(ord, rest, merge(ord, older, run, []))))
     end;
 
 -- A flush keeps them too.
@@ -290,8 +305,10 @@ let flush_permutes(
     | [none(), ..rest] => flush_permutes(ord, rest, newer)
     | [some(run), ..rest] =>
         Permutation/trans(
-            Permutation/prefixed(flat(rest), merge_permutes(ord, run, newer, [])),
-            flush_permutes(ord, rest, merge(ord, run, newer, [])))
+            Permutation/of_eq(List/concat/assoc(flat(rest), run, newer)),
+            Permutation/trans(
+                Permutation/prefixed(flat(rest), merge_permutes(ord, run, newer, [])),
+                flush_permutes(ord, rest, merge(ord, run, newer, []))))
     end;
 
 -- The stack's runs and the input left are, at every step, the answer rearranged.
@@ -305,8 +322,10 @@ let drive_permutes(
     | [] => flush_permutes(ord, stack, [])
     | [h, ..t] =>
         Permutation/trans(
-            Permutation/suffixed(t, push_permutes(ord, stack, [h])),
-            drive_permutes(ord, push(ord, stack, [h]), t))
+            Permutation/of_eq(Eq/sym(List/concat/assoc(flat(stack), [h], t))),
+            Permutation/trans(
+                Permutation/suffixed(t, push_permutes(ord, stack, [h])),
+                drive_permutes(ord, push(ord, stack, [h]), t)))
     end;
 
 --- The sort's answer is its input rearranged, whatever `ord` is.

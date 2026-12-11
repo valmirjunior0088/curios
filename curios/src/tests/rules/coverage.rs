@@ -45,7 +45,7 @@ fn a_truncated_difference_against_zero_is_no_clash() {
     });
 }
 
-// The same over the free monoid: a concatenation of chunks is empty wherever every chunk is, so `[..xs, ..xs]` against `[]` is no clash. The control appends an element, which no value leaves empty.
+// The same over the free monoid: a concatenation of chunks is empty wherever every chunk is, so `[..xs, ..xs]` against `[]` is no clash. The control opens with an element, which no value leaves empty.
 #[test]
 fn a_concatenation_of_chunks_against_the_empty_list_is_no_clash() {
     control(
@@ -53,13 +53,13 @@ fn a_concatenation_of_chunks_against_the_empty_list_is_no_clash() {
         use /std/{Nat, Eq, List}
         use /std/Bool/{False}
 
-        let absurd(xs: List(Nat), p: Eq()([..xs, 1], [])) -> False => match p end;
+        let absurd(xs: List(Nat), p: Eq()([1, ..xs], [])) -> False => match p end;
 
         /std/print(Nat/to_str(0))
         "#,
         b"0",
     )
-    .refused(&[("[..xs, 1]", "[..xs, ..xs]")])
+    .refused(&[("[1, ..xs]", "[..xs, ..xs]")])
     .by_elaborator_in("/absurd", |error| {
         matches!(error, Error::MatrixUncovered { indexed: true, .. })
     });
@@ -94,7 +94,7 @@ fn an_arm_absent_where_a_sum_may_meet_its_target_is_refused() {
     }
 }
 
-// The carriers' algebra concludes a clash only where every value of the scrutinee's variables keeps the two apart, and each index below meets its one case's target at some value: a floorless sum, a product and a truncated difference are each a successor somewhere, a power of a base that may be zero is zero at `a = 0`, and a window, a concatenation of chunks and a fill of unknown count are each empty somewhere. So no arm is excused and each empty match is refused. `curios_cert`'s `recheck::case_tests` puts the module to the certifier under this name, with the controls a clash does excuse beside it. Each control's index clashes with its case's target at every value — `0`, `a * 0` and `0 - b` against a successor, a successor against zero, and a window, a run and a fill each ending in or counting a byte against the empty value — so each empty match is excused.
+// The carriers' algebra concludes a clash only where every value of the scrutinee's variables keeps the two apart, and each index below meets its one case's target at some value: a floorless sum, a product and a truncated difference are each a successor somewhere, a power of a base that may be zero is zero at `a = 0`, and a window, a concatenation of chunks and a fill of unknown count are each empty somewhere. So no arm is excused and each empty match is refused. `curios_cert`'s `recheck::case_tests` puts the module to the certifier under this name, with the controls a clash does excuse beside it. Each control's index clashes with its case's target at every value — `0`, `a * 0` and `0 - b` against a successor, a successor against zero, and a window, a run and a fill each opening with or counting a byte against the empty value — so each empty match is excused.
 #[test]
 fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
     let refusals = control(
@@ -124,10 +124,10 @@ fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
             s: Nat,
             l: Nat,
             @p: Holds(s + l <= Bytes/length(xs)),
-            v: By(0x[..Bytes/slice(xs, s, l), 1]),
+            v: By(0x[1, ..Bytes/slice(xs, s, l)]),
         ) -> False =>
             match v end;
-        pub let chunks(xs: Bytes, ys: Bytes, v: By(0x[..xs, 1])) -> False => match v end;
+        pub let chunks(xs: Bytes, ys: Bytes, v: By(0x[1, ..xs])) -> False => match v end;
         pub let fill(n: Nat, c: Byte, v: By(Bytes/replicate(n + 1, c))) -> False => match v end;
 
         let forged = sum;
@@ -141,8 +141,8 @@ fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
         ("Ix(a * 0)", "Ix(a * b)"),
         ("Ix(0 - b)", "Ix(a - b)"),
         ("pow(a, b + 1) + 1", "pow(a, b + 1)"),
-        ("0x[..Bytes/slice(xs, s, l), 1]", "Bytes/slice(xs, s, l)"),
-        ("0x[..xs, 1]", "0x[..xs, ..ys]"),
+        ("0x[1, ..Bytes/slice(xs, s, l)]", "Bytes/slice(xs, s, l)"),
+        ("0x[1, ..xs]", "0x[..xs, ..ys]"),
         ("Bytes/replicate(n + 1, c)", "Bytes/replicate(n, c)"),
         (
             "let forged = sum;",
@@ -165,7 +165,7 @@ fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
     }
 }
 
-// The control the refusals above would be worthless without: where every value keeps the index apart from the target — a successor against zero, a run behind a chunk, an appended byte and a fill of a successor count against the empty value — the empty match is excused, and the program runs.
+// The control the refusals above would be worthless without: where every value keeps the index apart from the target — a successor against zero, a run opening with a constant byte or a symbolic one, and a fill of a successor count against the empty value — the empty match is excused, and the program runs.
 #[test]
 fn an_arm_absent_where_a_carriers_index_clashes_with_its_target_is_excused() {
     assert_eq!(
@@ -182,8 +182,8 @@ fn an_arm_absent_where_a_carriers_index_clashes_with_its_target_is_excused() {
             end
 
             pub let successor(a: Nat, v: Iz(a + 1)) -> False => match v end;
-            pub let trailing(xs: Bytes, v: By(0x[..xs, 1])) -> False => match v end;
-            pub let single(xs: Bytes, c: Byte, v: By(0x[..xs, c])) -> False => match v end;
+            pub let leading(xs: Bytes, v: By(0x[1, ..xs])) -> False => match v end;
+            pub let single(xs: Bytes, c: Byte, v: By(0x[c, ..xs])) -> False => match v end;
             pub let filled(n: Nat, c: Byte, v: By(Bytes/replicate(n + 1, c))) -> False => match v end;
 
             /std/print("ok")
@@ -248,7 +248,7 @@ fn two_list_literals_apart_in_an_element_or_in_length_clash() {
     );
 }
 
-// Two `List` literals of one length are decided pointwise and two whose lengths differ by their lengths, and neither reads a clash where a value meets the case: two of a proposition's constructors are one value wherever they stand, in a list, in a pair or forced twice, and a chunk, an appended base and a window hold lengths no literal fixes. `curios_cert`'s `recheck::case_tests` puts the module to the certifier under this name. The control's elements are values of a type, whose constructors clash, each list index faces the empty list, which a run and an appended element are longer than, and the symbolic run forced beside a literal byte is two bytes long.
+// Two `List` literals of one length are decided pointwise and two whose lengths differ by their lengths, and neither reads a clash where a value meets the case: two of a proposition's constructors are one value wherever they stand, in a list, in a pair or forced twice, and a chunk and a window hold lengths no literal fixes. `curios_cert`'s `recheck::case_tests` puts the module to the certifier under this name. The control's elements are values of a type, whose constructors clash, each list index faces the empty list, which a run opening with an element is longer than, and the symbolic run forced beside a literal byte is two bytes long.
 #[test]
 fn two_lists_that_meet_their_case_at_some_value_are_no_clash() {
     let refusals = control(
@@ -285,8 +285,7 @@ fn two_lists_that_meet_their_case_at_some_value_are_no_clash() {
         pub let mixed(v: Mx([(Pr/b(), 0)])) -> False => match v end;
         pub let open(x: Nat, v: Ln([x])) -> False => match v end;
         pub let spread(x: Nat, xs: List(Nat), v: Ln([x, ..xs])) -> False => match v end;
-        pub let appended(x: Nat, xs: List(Nat), v: Ln([..xs, x])) -> False => match v end;
-        pub let window(xs: List(Nat), s: Nat, @p: Holds(s + 1 <= List/length(xs)), v: Ln([..List/slice(xs, s, 1), 0])) -> False =>
+        pub let window(xs: List(Nat), s: Nat, @p: Holds(s + 1 <= List/length(xs)), v: Ln([0, ..List/slice(xs, s, 1)])) -> False =>
             match v end;
         pub let twice(v: D([Pr/a()], [Pr/b()])) -> False => match v end;
         pub let bytes(c: Byte, v: E(0x[c, c], 0x[1])) -> False => match v end;
@@ -300,20 +299,13 @@ fn two_lists_that_meet_their_case_at_some_value_are_no_clash() {
     .refused(&[
         ("induct Pr: Type", "induct Pr: Prop"),
         ("| one(): ([])", "| one(): ([0])"),
-        ("Ln([..List/slice(xs, s, 1), 0])", "Ln(List/slice(xs, s, 1))"),
+        ("Ln([0, ..List/slice(xs, s, 1)])", "Ln(List/slice(xs, s, 1))"),
         ("E(0x[c, c], 0x[1])", "E(0x[c], 0x[1])"),
         ("let forged = swapped;", "let forged: False = swapped(Ix/mk());"),
     ]);
 
     for at in [
-        "/swapped",
-        "/mixed",
-        "/open",
-        "/spread",
-        "/appended",
-        "/window",
-        "/twice",
-        "/bytes",
+        "/swapped", "/mixed", "/open", "/spread", "/window", "/twice", "/bytes",
     ] {
         refusals.by_elaborator_in(at, |error| {
             matches!(error, Error::MatrixUncovered { indexed: true, .. })

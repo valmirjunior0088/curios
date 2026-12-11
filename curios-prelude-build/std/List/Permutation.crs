@@ -29,6 +29,10 @@ pub let refl(@T: Type, l: List(T)) -> Permutation()(l, l) =>
     | [_, ..t] => Permutation/skip(refl(t))
     end;
 
+--- Equal lists are rearrangements of each other.
+pub let of_eq(@T: Type, @l: List(T), @m: List(T), e: Eq()(l, m)) -> Permutation()(l, m) =>
+    Eq/subst((k: List(T)) => Permutation()(l, k), e, refl(l));
+
 --- A permutation read the other way.
 pub let sym(@T: Type, @l: List(T), @m: List(T), p: Permutation()(l, m)) -> Permutation()(m, l) =>
     match p

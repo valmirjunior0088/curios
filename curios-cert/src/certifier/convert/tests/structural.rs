@@ -157,17 +157,21 @@ fn a_shared_successor_floor_is_peeled_before_comparing() {
     assert_eq!(convert(&mut certifier, &nat, &left, &same), Ok(true));
 }
 
-/// The heads are one number spelled two ways, so the peel cannot strip them, and a peel handing the nesting back intact would leave shape congruence a two-operand concatenation against a three-operand one. Regrouping in the peel is what lets the pair reach the operand comparison that decides `n + m ≡ m + n`.
+/// A concatenation computes on its first operand, so one standing last is read after the operands before it and is the flat spelling, past heads that are one number spelled two ways and that only the operand comparison decides, `n + m ≡ m + n`. One standing first is no part of the flat run: its regrouping is `/std`'s `List/concat/assoc`, and no step. `curios_elab`'s twin shares the name.
 #[test]
-fn a_nested_concatenation_converts_with_its_flat_spelling_past_unlike_heads() {
+fn a_concatenation_standing_last_converts_with_its_flat_spelling_past_unlike_heads() {
     let mut certifier = certifier();
-    let [nested, flat] = terms(
-        "(#ListConcat(#NatType, [#ListConcat(#NatType, [g(#NatAdd(n, m)), t]), #List(#NatType, [h])]), #ListConcat(#NatType, [g(#NatAdd(m, n)), t, #List(#NatType, [h])]))",
+    let [last, first, flat] = terms(
+        "(#ListConcat(#NatType, [g(#NatAdd(n, m)), #ListConcat(#NatType, [t, #List(#NatType, [h])])]), #ListConcat(#NatType, [#ListConcat(#NatType, [g(#NatAdd(n, m)), t]), #List(#NatType, [h])]), #ListConcat(#NatType, [g(#NatAdd(m, n)), t, #List(#NatType, [h])]))",
     );
 
     assert_eq!(
-        convert_by(&mut certifier, &By::Lookup, &nested, &flat),
+        convert_by(&mut certifier, &By::Lookup, &last, &flat),
         Ok(true)
+    );
+    assert_eq!(
+        convert_by(&mut certifier, &By::Lookup, &first, &flat),
+        Ok(false)
     );
 }
 

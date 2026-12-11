@@ -207,12 +207,6 @@ impl Spelling<'_> {
                 operation,
                 operands,
             } => {
-                // The one operand a spelling cannot type on its own: an empty list's length names its element.
-                if let (Carrier::List, Operation::Length, [Expr::Constant { .. }]) =
-                    (carrier, operation, operands.as_slice())
-                {
-                    return "List/length(@Nat, [])".to_owned();
-                }
                 let operands = operands
                     .iter()
                     .map(|operand| self.expr(operand))
@@ -234,7 +228,6 @@ impl Spelling<'_> {
                 operands.join(", ")
             )
         };
-        let append = |open: &str| format!("{open}..{}, {}]", operands[0], operands[1]);
         match (carrier, operation) {
             (_, Operation::Sum) => infix("+"),
             (_, Operation::Difference) => infix("-"),
@@ -269,10 +262,6 @@ impl Spelling<'_> {
             (Carrier::Float, Operation::Max) => call("Flt/max"),
             (Carrier::Bytes, Operation::Concat) => concat("0x["),
             (Carrier::List, Operation::Concat) => concat("["),
-            (Carrier::Bytes, Operation::Append) => append("0x["),
-            (Carrier::List, Operation::Append) => append("["),
-            (Carrier::Bytes, Operation::Length) => call("Bytes/length"),
-            (Carrier::List, Operation::Length) => call("List/length"),
             (
                 Carrier::Natural,
                 Operation::Conversion {

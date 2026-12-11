@@ -95,14 +95,10 @@ pub use intrinsic::{
 };
 
 mod spine;
-use spine::*;
 pub use spine::{
-    WordContents, leading_element, peel_commutative, peel_comparison, peel_intrinsic,
-    peel_lattice_leaf, peel_monomial, peel_spine, word_contents,
+    SequenceContents, leading_element, peel_commutative, peel_comparison, peel_intrinsic,
+    peel_lattice_leaf, peel_monomial, peel_spine, sequence_contents, sequence_parts,
 };
-
-mod words;
-use words::*;
 
 mod free_monoid;
 use free_monoid::*;

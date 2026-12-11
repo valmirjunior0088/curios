@@ -15,12 +15,17 @@ fn occurrences(term: &Term, wanted: &Term) -> usize {
         .count()
 }
 
+/// The terms a cancellation of `left` against `right` leaves.
+fn cancelled(left: &Term, right: &Term) -> (Term, Term) {
+    Nat::rebuild_cancelled(Nat::cancellation(left, right), left, right)
+}
+
 // Soundness gate on the cancellation: it is a *multiset* operation. A summand held twice on one side against once on the other must leave one behind, because reading `a + b ⋈ c` off `a + a + b ⋈ a + c` is a false definitional equation — the route this file's board records as reaching `False` by congruence.
 #[test]
 fn cancellation_removes_one_occurrence_per_match() {
     let (a, b, c) = (sym(0, "a"), sym(1, "b"), sym(2, "c"));
 
-    let (left, right) = Nat::cancel_common(
+    let (left, right) = cancelled(
         &add(add(a.clone(), a.clone()), b.clone()),
         &add(a.clone(), c.clone()),
     );
@@ -37,7 +42,7 @@ fn cancellation_is_stable_when_nothing_is_shared() {
     let (a, b, c, d) = (sym(0, "a"), sym(1, "b"), sym(2, "c"), sym(3, "d"));
     let left = add(a, add(b, c));
 
-    let (settled_left, settled_right) = Nat::cancel_common(&left, &d);
+    let (settled_left, settled_right) = cancelled(&left, &d);
 
     assert_eq!(
         settled_left, left,
@@ -123,7 +128,7 @@ fn a_residual_keeps_the_terms_it_was_read_from() {
     };
     let (kept, other) = (application(&b, &c), application(&c, &c));
 
-    let (left, right) = Nat::cancel_common(
+    let (left, right) = cancelled(
         &add(a.clone(), kept.clone()),
         &add(a.clone(), other.clone()),
     );

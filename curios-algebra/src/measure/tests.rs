@@ -1,9 +1,6 @@
-//! Measures over known and symbolic lengths: a located window, a window on a concatenation's seams, a concatenation's normal form, and a literal's split.
+//! Measures over known lengths: a located window, a concatenation's normal form, and a literal's split.
 
-use {
-    crate::{test_support::*, *},
-    std::convert::Infallible,
-};
+use crate::*;
 
 #[test]
 fn a_located_window_takes_covered_operands_whole_and_narrows_its_edges() {
@@ -31,66 +28,8 @@ fn a_window_past_the_end_reports_the_total() {
     assert_eq!(locate(&[usize::MAX, 1], 0, 1), None);
 }
 
-fn seam(toy: &Toy, measures: &[Number], start: Number, length: Number) -> Option<Seam<Number>> {
-    let operands = (0..measures.len())
-        .map(|index| ["a", "b", "c", "d"][index])
-        .collect::<Vec<_>>();
-    let measure = |operand: &&'static str| {
-        let at = operands.iter().position(|held| held == operand).unwrap();
-        Ok::<_, Infallible>(measures[at].clone())
-    };
-    let Ok(found) = seam_window(toy, &operands, &start, &length, measure);
-    found
-}
-
 #[test]
-fn a_window_on_two_seams_is_the_operands_between() {
-    let toy = Toy::default();
-    let measures = [n(0, &["x"]), n(0, &["y"]), n(0, &["z"])];
-    assert_eq!(
-        seam(&toy, &measures, n(0, &["x"]), n(0, &["y"])),
-        Some(Seam::Parts(1..2))
-    );
-    assert_eq!(
-        seam(&toy, &measures, n(0, &[]), n(0, &["x", "y", "z"])),
-        Some(Seam::Parts(0..3))
-    );
-}
-
-#[test]
-fn a_window_inside_the_last_operand_narrows_to_it() {
-    let toy = Toy::default();
-    let measures = [n(0, &["x"]), n(0, &["y"])];
-    assert_eq!(
-        seam(&toy, &measures, n(0, &["i", "x"]), n(1, &[])),
-        Some(Seam::Inside {
-            operand: 1,
-            start: n(0, &["i"])
-        })
-    );
-    assert_eq!(
-        seam(&toy, &measures, n(0, &["x"]), n(1, &[])),
-        Some(Seam::Inside {
-            operand: 1,
-            start: n(0, &[])
-        })
-    );
-}
-
-#[test]
-fn a_window_off_the_seams_declines() {
-    let toy = Toy::default();
-    let measures = [n(0, &["x"]), n(0, &["y"]), n(0, &["z"])];
-    assert_eq!(seam(&toy, &measures, n(0, &["i"]), n(1, &[])), None);
-    assert_eq!(
-        seam(&toy, &measures, n(0, &[]), n(0, &["x", "i"])),
-        None,
-        "a window ending inside an operand past the first it began at"
-    );
-}
-
-#[test]
-fn a_concatenation_drops_the_identity_and_fuses_only_all_literal_survivors() {
+fn a_concatenation_reads_away_an_empty_operand_and_fuses_only_all_literal_survivors() {
     assert_eq!(
         join(&[Joining::Empty, Joining::Fusible, Joining::Fusible]),
         Concatenated::Fused(vec![1, 2])
@@ -100,11 +39,37 @@ fn a_concatenation_drops_the_identity_and_fuses_only_all_literal_survivors() {
         Concatenated::Fused(vec![])
     );
     assert_eq!(
-        join(&[Joining::Empty, Joining::Standing, Joining::Empty]),
+        join(&[Joining::Empty, Joining::Standing]),
         Concatenated::Lone(1)
     );
     assert_eq!(
         join(&[Joining::Fusible, Joining::Standing]),
+        Concatenated::Kept(vec![0, 1])
+    );
+    assert_eq!(
+        join(&[Joining::Standing, Joining::Empty, Joining::Fusible]),
+        Concatenated::Kept(vec![0, 2]),
+        "an empty operand before another is read away wherever it stands"
+    );
+}
+
+// `a ++ []` is `a` by a step of the definition for each generator of `a`, so only where `a` is read to its end: after an operand that stands, the empty one stays, and that the two are one is a lemma.
+#[test]
+fn an_empty_operand_that_ends_a_concatenation_is_read_away_only_after_one_read_whole() {
+    assert_eq!(
+        join(&[Joining::Standing, Joining::Empty]),
+        Concatenated::Kept(vec![0, 1])
+    );
+    assert_eq!(
+        join(&[Joining::Empty, Joining::Standing, Joining::Empty]),
+        Concatenated::Kept(vec![1, 2])
+    );
+    assert_eq!(
+        join(&[Joining::Whole, Joining::Empty]),
+        Concatenated::Lone(0)
+    );
+    assert_eq!(
+        join(&[Joining::Standing, Joining::Whole, Joining::Empty]),
         Concatenated::Kept(vec![0, 1])
     );
 }

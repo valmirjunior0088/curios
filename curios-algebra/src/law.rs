@@ -53,8 +53,6 @@ pub enum Family {
     SuccessorSeam(Operation),
     /// `(x ⋆ y) ⊖ y = x` and `(x ⋆ y) ⊖ x = y`, the difference named taking off what the operation added.
     Cancellation(Operation),
-    /// A word's length onto `(ℕ, +, 0)`: the length of a concatenation is the sum of the lengths, the empty word's is zero, and an appended element adds one.
-    Homomorphism,
     /// A conversion undoes the conversion back: `this(back(x)) = x`.
     InversePair,
     /// An exponent onto the operation named, from `(ℕ, +, 0)`: `x ⋆ 0` is that operation's unit, `x ⋆ (y + z) = (x ⋆ y) ⊗ (x ⋆ z)`, and so `x ⋆ (y + 1) = (x ⋆ y) ⊗ x`.
@@ -517,36 +515,12 @@ pub const TABLE: &[Declared] = &[
     Declared {
         carrier: Carrier::Bytes,
         operation: Operation::Concat,
-        families: &[
-            Family::Unit(Position::Both, Constant::Empty),
-            Family::Associativity,
-        ],
-    },
-    Declared {
-        carrier: Carrier::Bytes,
-        operation: Operation::Length,
-        families: &[Family::Homomorphism],
+        families: &[Family::Unit(Position::Left, Constant::Empty)],
     },
     Declared {
         carrier: Carrier::List,
         operation: Operation::Concat,
-        families: &[
-            Family::Unit(Position::Both, Constant::Empty),
-            Family::Associativity,
-        ],
-    },
-    Declared {
-        carrier: Carrier::List,
-        operation: Operation::Length,
-        families: &[Family::Homomorphism],
-    },
-    Declared {
-        carrier: Carrier::Bytes,
-        operation: Operation::Equal,
-        families: &[
-            Family::SelfCancellation(Constant::True),
-            Family::Commutativity,
-        ],
+        families: &[Family::Unit(Position::Left, Constant::Empty)],
     },
 ];
 
@@ -671,43 +645,6 @@ impl Family {
                     law(apply(difference, vec![combined, x]), y),
                 ]
             }
-            Family::Homomorphism => {
-                let element = element_carrier(carrier)
-                    .expect("a length homomorphism is declared at a word carrier");
-                let length = |word| Expr::Apply {
-                    carrier,
-                    operation: Operation::Length,
-                    operands: vec![word],
-                };
-                let sum = |left, right| Expr::Apply {
-                    carrier: Carrier::Natural,
-                    operation: Operation::Sum,
-                    operands: vec![left, right],
-                };
-                let word = |operation, operands| Expr::Apply {
-                    carrier,
-                    operation,
-                    operands,
-                };
-                let element = Expr::Var {
-                    index: 3,
-                    carrier: element,
-                };
-                vec![
-                    law(
-                        length(word(Operation::Concat, vec![x.clone(), y.clone()])),
-                        sum(length(x.clone()), length(y)),
-                    ),
-                    law(
-                        length(constant(Constant::Empty, carrier)),
-                        constant(Constant::Zero, Carrier::Natural),
-                    ),
-                    law(
-                        length(word(Operation::Append, vec![x.clone(), element])),
-                        sum(length(x), constant(Constant::One, Carrier::Natural)),
-                    ),
-                ]
-            }
             Family::Exponent(onto) => {
                 let sum = |left, right| apply(Operation::Sum, vec![left, right]);
                 let one = constant(Constant::One, second);
@@ -770,23 +707,13 @@ fn second_carrier(carrier: Carrier, operation: Operation) -> Carrier {
     }
 }
 
-/// The carrier an operation's result is of: a comparison's is the Boolean algebra and a length's ℕ, and every other operation's is the carrier it is declared at.
+/// The carrier an operation's result is of: a comparison's is the Boolean algebra, and every other operation's is the carrier it is declared at.
 fn result_carrier(carrier: Carrier, operation: Operation) -> Carrier {
     match operation {
         Operation::Equal | Operation::Unequal | Operation::Less | Operation::AtMost => {
             Carrier::Boolean
         }
-        Operation::Length => Carrier::Natural,
         _ => carrier,
-    }
-}
-
-/// The carrier a word's elements are of, and `None` for a carrier that is no word.
-fn element_carrier(carrier: Carrier) -> Option<Carrier> {
-    match carrier {
-        Carrier::Bytes => Some(Carrier::Byte),
-        Carrier::List => Some(Carrier::Natural),
-        _ => None,
     }
 }
 

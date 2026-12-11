@@ -46,7 +46,7 @@ fn a_disagreement_only_in_universe_instances_shows_them() {
     );
 }
 
-/// One run grouped two ways. The splice that quotes a program rather than its lowering renders both as `[..a, ..b, ..c]`, so the report has to keep the nesting — the shape a proof about a structural fold meets on its first inductive step.
+/// One run grouped two ways. A concatenation computes on its first operand, so a nested first operand is no part of a flat run to conversion, and the print keeps the nesting the term is read back as rather than splicing both into `[..a, ..b, ..c]` — the shape a proof about a structural fold meets on its first inductive step.
 #[test]
 fn a_disagreement_only_in_grouping_shows_it() {
     let list = |index: u64, name: &'static str| Term::free_var(&Free::local(index, Some(name)));

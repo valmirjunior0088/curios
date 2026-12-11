@@ -3,7 +3,23 @@ pub use /sys/List/{set}
 use /std/{List, Nat, Eq, prove}
 use /std/Bool/{Holds}
 
---- An update keeps the length, by reduction: the measure passes through it.
+-- `set` recurses on the list and the index, so `head` and `tail` are its definition: both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them by induction on the list.
+--- An update of the first element: `set([h, ..t], 0, x)` is `[x, ..t]`.
+pub let head(@T: Type, h: T, t: List(T), x: T) -> Eq()(set([h, ..t], 0, x), [x, ..t]) =>
+    Eq/refl();
+
+--- An update past the first element: `set([h, ..t], i + 1, x)` is `[h, ..set(t, i, x)]`.
+pub let tail(
+    @T: Type,
+    h: T,
+    t: List(T),
+    i: Nat,
+    x: T,
+    @ok: Holds(i < List/length(t)),
+) -> Eq()(set([h, ..t], i + 1, x), [h, ..set(t, i, x)]) =>
+    Eq/refl();
+
+--- An update keeps the length.
 pub let length(
     @T: Type,
     l: List(T),
@@ -11,7 +27,27 @@ pub let length(
     x: T,
     @ok: Holds(i < List/length(l)),
 ) -> Eq()(List/length(List/set(l, i, x)), List/length(l)) =>
-    Eq/refl();
+    match l
+    | [] => match ok end
+    | [_, ..t] =>
+        match i
+        | 0 => Eq/refl()
+        | j + 1 => Eq/cong((n: Nat) => n + 1, length(t, j, x, @prove()))
+        end
+    end;
+
+--- An index within a list is within its update.
+pub let within(
+    @T: Type,
+    l: List(T),
+    i: Nat,
+    x: T,
+    j: Nat,
+    @ok: Holds(i < List/length(l)),
+    @at: Holds(j < List/length(l)),
+) -> Holds(j < List/length(List/set(l, i, x))) =>
+    let kept = length(l, i, x);
+    prove();
 
 --- The element at the index an update writes is the one written.
 pub let at(
@@ -20,7 +56,7 @@ pub let at(
     i: Nat,
     x: T,
     @ok: Holds(i < List/length(l)),
-) -> Eq()(List/get(List/set(l, i, x), i), x) =>
+) -> Eq()(List/get(List/set(l, i, x), i, @within(l, i, x, i)), x) =>
     match l
     | [] => match ok end
     | [_, ..t] =>
@@ -37,7 +73,7 @@ pub let other(
     @ok: Holds(i < List/length(l)),
     @within: Holds(j < List/length(l)),
     apart: Holds(i != j),
-) -> Eq()(List/get(List/set(l, i, x), j), List/get(l, j)) =>
+) -> Eq()(List/get(List/set(l, i, x), j, @List/set/within(l, i, x, j)), List/get(l, j)) =>
     match l
     | [] => match ok end
     | [_, ..t] =>

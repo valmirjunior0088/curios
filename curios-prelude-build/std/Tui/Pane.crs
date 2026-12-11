@@ -21,6 +21,7 @@ pub let Pane: Type =
 pub let rows(parts: List({Constraint, Pane})) -> Pane =>
     (w, h) =>
         let constraints = List/map(parts, (part) => part.0);
+        let counted = List/map/length(parts, (part: {Constraint, Pane}) => part.0);
         let heights = Constraint/distribute(constraints, h);
         let sharing: Vec({Constraint, Pane}, List/length(constraints)) = Vec { list = parts };
         let stacked =
@@ -34,6 +35,7 @@ pub let rows(parts: List({Constraint, Pane})) -> Pane =>
 pub let cols(parts: List({Constraint, Pane})) -> Pane =>
     (w, h) =>
         let constraints = List/map(parts, (part) => part.0);
+        let counted = List/map/length(parts, (part: {Constraint, Pane}) => part.0);
         let widths = Constraint/distribute(constraints, w);
         let sharing: Vec({Constraint, Pane}, List/length(constraints)) = Vec { list = parts };
         let set =

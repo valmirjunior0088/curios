@@ -1,0 +1,26 @@
+pub use /sys/Bytes/{eql}
+
+use /std/{Bytes, Byte, Bool, Eq}
+use /std/Bool/{True, False, Holds}
+
+-- `eql` recurses on both runs, so `empty` and `cons` are its definition, beside a byte against the end, which is `false`: both checkers take each as a step, and the build certifying them holds both to it.
+--- Two empty runs are equal.
+pub let empty() -> Eq()(eql(0x[], 0x[]), true) =>
+    Eq/refl();
+
+--- Two runs opening with a byte are equal where the bytes are and what follows them is.
+pub let cons(
+    h: Byte,
+    a: Bytes,
+    k: Byte,
+    b: Bytes,
+) -> Eq()(eql(0x[h, ..a], 0x[k, ..b]), Byte/to_nat(h) == Byte/to_nat(k) && eql(a, b)) =>
+    Eq/refl();
+
+--- Every run equals itself.
+pub let refl(b: Bytes) -> Holds(eql(b, b)) =>
+    match b | 0x[] => True/qed() | 0x[_, ..t] => refl(t) end;
+
+--- No run is apart from itself.
+pub let irrefl(b: Bytes, apart: Holds(Bool/not(eql(b, b)))) -> False =>
+    Eq/subst((c: Bool) => Holds(Bool/not(c)), Bool/eq_of_holds(eql(b, b), refl(b)), apart);

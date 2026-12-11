@@ -1,0 +1,63 @@
+pub use /sys/List/{slice}
+
+use /std/{List, Nat, Eq, prove}
+use /std/Bool/{Holds}
+
+-- `slice` recurses on the list, its start and its count together, so `none`, `cons` and `skip` are its definition: both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them by induction on the list.
+--- A window of nothing: `slice(l, s, 0)` is `[]`.
+pub let none(
+    @T: Type,
+    l: List(T),
+    s: Nat,
+    @within: Holds(s <= List/length(l)),
+) -> Eq()(slice(l, s, 0), []) =>
+    Eq/refl();
+
+--- A window opening at the first element: `slice([h, ..t], 0, n + 1)` is `[h, ..slice(t, 0, n)]`.
+pub let cons(
+    @T: Type,
+    h: T,
+    t: List(T),
+    n: Nat,
+    @within: Holds(n <= List/length(t)),
+) -> Eq()(slice([h, ..t], 0, n + 1), [h, ..slice(t, 0, n)]) =>
+    Eq/refl();
+
+--- A window opening past the first element: `slice([h, ..t], s + 1, n)` is `slice(t, s, n)`.
+pub let skip(
+    @T: Type,
+    h: T,
+    t: List(T),
+    s: Nat,
+    n: Nat,
+    @within: Holds(s + n <= List/length(t)),
+) -> Eq()(slice([h, ..t], s + 1, n), slice(t, s, n)) =>
+    Eq/refl();
+
+--- A window is as long as it is asked to be: `length(slice(l, s, n))` is `n`.
+pub let length(
+    @T: Type,
+    l: List(T),
+    s: Nat,
+    n: Nat,
+    @within: Holds(s + n <= List/length(l)),
+) -> Eq()(List/length(slice(l, s, n)), n) =>
+    match n
+    | 0 => Eq/refl()
+    | k + 1 =>
+        match l
+        | [] => match within end
+        | [_, ..t] =>
+            match s
+            | 0 => Eq/cong((m: Nat) => m + 1, length(t, 0, k, @prove()))
+            | r + 1 => length(t, r, k + 1, @prove())
+            end
+        end
+    end;
+
+--- The window of a whole list is the list: `slice(l, 0, length(l))` is `l`.
+pub let whole(@T: Type, l: List(T)) -> Eq()(slice(l, 0, List/length(l)), l) =>
+    match l
+    | [] => Eq/refl()
+    | [h, ..t] => Eq/cong((r: List(T)) => [h, ..r], whole(t))
+    end;

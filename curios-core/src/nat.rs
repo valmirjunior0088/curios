@@ -746,21 +746,6 @@ impl Nat {
         Self::rebuild(floor, inner)
     }
 
-    /// Strip what both operands carry in common, so residuals decide where the originals could not: `x + a` against `x + b` becomes `a` against `b`.
-    ///
-    /// **Why it is sound for every consumer.** `Nat` under `+` is a cancellative commutative monoid. Every order relation reads through it — `x + a ⋈ x + b` iff `a ⋈ b` — and so does truncated subtraction: either `a ≥ b`, where both differences are `a - b` because the `x` cancels in the borrow, or `a < b`, where `x + a < x + b` makes both sides zero. So removing a common addend preserves the answer rather than approximating it.
-    ///
-    /// **A multiset, never a set.** `a + a + b` against `a + c` cancels *one* `a` and leaves `a + b` against `c`. Cancelling both would read `a + b ⋈ c` off `a + a + b ⋈ a + c`, which is false — and false definitional equations are the route this file's soundness board records as reaching `False` by congruence.
-    ///
-    /// **Summands pair by equality as written.** A definitionally equal pair spelled two ways still does not cancel — the match does not reduce candidates against each other, so incompleteness in that direction costs reductions and never correctness. Two occurrences of a polymorphic name at two instances are two summands too: whether they are one number is conversion's to say, and a checker that holds them one hands the reader operands it has classed, one spelling to a class (`curios_analysis::Classes`).
-    ///
-    /// The literal floors cancel by the same law, which is why the minimum comes off both: it is the one-summand case of the same rule, and doing it here rather than at each consumer is what keeps the two spellings from drifting.
-    ///
-    /// The mathematics is `curios-algebra`'s `Combination::cancel_common`; what is decided here is which terms are one atom, and which terms the residuals are rebuilt from.
-    pub(crate) fn cancel_common(left: &Term, right: &Term) -> (Term, Term) {
-        Self::rebuild_cancelled(Self::cancellation(left, right), left, right)
-    }
-
     /// What `left = right` concludes over `Nat`, with its residuals rebuilt as terms: the cancellation as the peel reads it, timed under the one span every cancellation passes through.
     pub(crate) fn cancellation_deduced(left: &Term, right: &Term) -> Deduction<(Term, Term)> {
         Self::cancellation(left, right)
@@ -779,7 +764,17 @@ impl Nat {
         )
     }
 
-    /// `left` against `right` read over one table of atoms, with what they share taken off both.
+    /// `left` against `right` read over one table of atoms, with what they share taken off both, so residuals decide where the originals could not: `x + a` against `x + b` becomes `a` against `b`.
+    ///
+    /// **Why it is sound for every consumer.** `Nat` under `+` is a cancellative commutative monoid. Every order relation reads through it — `x + a ⋈ x + b` iff `a ⋈ b` — and so does truncated subtraction: either `a ≥ b`, where both differences are `a - b` because the `x` cancels in the borrow, or `a < b`, where `x + a < x + b` makes both sides zero. So removing a common addend preserves the answer rather than approximating it.
+    ///
+    /// **A multiset, never a set.** `a + a + b` against `a + c` cancels *one* `a` and leaves `a + b` against `c`. Cancelling both would read `a + b ⋈ c` off `a + a + b ⋈ a + c`, which is false — and false definitional equations are the route this file's soundness board records as reaching `False` by congruence.
+    ///
+    /// **Summands pair by equality as written.** A definitionally equal pair spelled two ways still does not cancel — the match does not reduce candidates against each other, so incompleteness in that direction costs reductions and never correctness. Two occurrences of a polymorphic name at two instances are two summands too: whether they are one number is conversion's to say, and a checker that holds them one hands the reader operands it has classed, one spelling to a class (`curios_analysis::Classes`).
+    ///
+    /// The literal floors cancel by the same law, which is why the minimum comes off both: it is the one-summand case of the same rule, and doing it here rather than at each consumer is what keeps the two spellings from drifting.
+    ///
+    /// The mathematics is `curios-algebra`'s `Combination::cancel_common`; what is decided here is which terms are one atom, and which terms the residuals are rebuilt from.
     pub(crate) fn cancellation(left: &Term, right: &Term) -> Cancelled<Natural, NatOrigin> {
         profile!("nat::cancellation");
         let mut atoms = Atoms::default();

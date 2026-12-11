@@ -303,7 +303,7 @@ fn a_non_finite_flt_prints_as_what_reads_back_as_it() {
     assert!(payload.contains("of_le_bytes(0x["), "{payload}");
 }
 
-/// An append prints as the literal a program writes it with, `0x[..acc, b]`, since the surface has no named form for one, and a chain of appends splices into one literal. A list append prints the same way over `[…]`.
+/// An append prints as the literal a program writes it with, `0x[..acc, b]`, since the surface has no named form for one, and each append of a chain as its own: `0x[..acc, b, c]` appends its atoms to the empty value and concatenates them after `acc`, which conversion holds apart from appending them to `acc`. A list append prints the same way over `[…]`.
 #[test]
 fn an_append_prints_as_the_literal_that_writes_it() {
     let var = |index, hint| Term::free_var(&Free::local(index, Some(hint)));
@@ -320,7 +320,7 @@ fn an_append_prints_as_the_literal_that_writes_it() {
         append(append(var(0, "acc"), var(1, "b")), var(2, "c"))
             .faithful(&SYNTAX)
             .to_string(),
-        "0x[..acc, b, c]"
+        "0x[..0x[..acc, b], c]"
     );
 
     let list = Term::intrinsic(Intrinsic::ListAppend {
@@ -329,6 +329,44 @@ fn an_append_prints_as_the_literal_that_writes_it() {
         item: var(1, "x"),
     });
     assert_eq!(list.faithful(&SYNTAX).to_string(), "[..xs, x]");
+}
+
+/// An empty operand of a concatenation prints as the operand it is, `[..xs, ..[]]`: conversion computes a concatenation on its first operand, so behind one that stands an empty operand is no unit it reads away, and a print that dropped it would show `[..xs]` for a term that is not `xs`. An atom appended to the empty value is that atom alone.
+#[test]
+fn an_empty_operand_of_a_concatenation_is_printed() {
+    let var = |index, hint| Term::free_var(&Free::local(index, Some(hint)));
+    let nat = || Term::intrinsic(Intrinsic::NatType);
+    let no_items = || {
+        Term::intrinsic(Intrinsic::List {
+            element: nat(),
+            items: Vec::new(),
+        })
+    };
+    let no_bytes = || Term::intrinsic(Intrinsic::Bytes(Binary::empty()));
+
+    let list = Term::intrinsic(Intrinsic::ListConcat {
+        element: nat(),
+        operands: vec![var(0, "xs"), no_items()],
+    });
+    assert_eq!(list.faithful(&SYNTAX).to_string(), "[..xs, ..[]]");
+
+    let bytes = Term::intrinsic(Intrinsic::BytesConcat {
+        operands: vec![var(0, "bs"), no_bytes()],
+    });
+    assert_eq!(bytes.faithful(&SYNTAX).to_string(), "0x[..bs, ..0x[]]");
+
+    let atom = Term::intrinsic(Intrinsic::BytesAppend {
+        bytes: no_bytes(),
+        element: var(1, "b"),
+    });
+    assert_eq!(atom.faithful(&SYNTAX).to_string(), "0x[b]");
+
+    let item = Term::intrinsic(Intrinsic::ListAppend {
+        element: nat(),
+        list: no_items(),
+        item: var(1, "x"),
+    });
+    assert_eq!(item.faithful(&SYNTAX).to_string(), "[x]");
 }
 
 /// `base` paired with itself `depth` times over: a graph of `depth + 1` nodes whose print is a tree of `2^depth` leaves.
@@ -536,4 +574,41 @@ fn a_rows_guards_print_after_its_pattern_and_a_match_over_the_unit_value_prints_
         headless.spelled(&spelling).to_string(),
         "match | true => 1 | _ => 0 end"
     );
+}
+
+/// A concatenation's operands are spliced into the enclosing literal only where the literal reads back as the same value: a concatenation standing last is read after the operands before it, so `[..a, ..[..b, ..c]]` is `[..a, ..b, ..c]`, while one standing first is no part of a flat run, `[..[..a, ..b], ..c]`, and neither is the base of an element appended to a value that stands, `[..[..a, ..b], x]`. A run whose elements are all written splices wherever it stands.
+#[test]
+fn a_nesting_is_spliced_only_where_the_literal_reads_back_as_it() {
+    let var = |index, hint| Term::free_var(&Free::local(index, Some(hint)));
+    let nat = || Term::intrinsic(Intrinsic::NatType);
+    let concat = |operands: Vec<Term>| {
+        Term::intrinsic(Intrinsic::ListConcat {
+            element: nat(),
+            operands,
+        })
+    };
+    let (a, b, c) = (|| var(0, "a"), || var(1, "b"), || var(2, "c"));
+
+    let last = concat(vec![a(), concat(vec![b(), c()])]);
+    assert_eq!(last.faithful(&SYNTAX).to_string(), "[..a, ..b, ..c]");
+
+    let first = concat(vec![concat(vec![a(), b()]), c()]);
+    assert_eq!(first.faithful(&SYNTAX).to_string(), "[..[..a, ..b], ..c]");
+
+    let appended = Term::intrinsic(Intrinsic::ListAppend {
+        element: nat(),
+        list: concat(vec![a(), b()]),
+        item: var(3, "x"),
+    });
+    assert_eq!(appended.faithful(&SYNTAX).to_string(), "[..[..a, ..b], x]");
+
+    let written = concat(vec![
+        a(),
+        Term::intrinsic(Intrinsic::List {
+            element: nat(),
+            items: vec![var(3, "x")],
+        }),
+        b(),
+    ]);
+    assert_eq!(written.faithful(&SYNTAX).to_string(), "[..a, x, ..b]");
 }

@@ -1,0 +1,30 @@
+pub use /sys/List/{fold}
+
+use /std/{List, Eq}
+
+-- `fold` recurses on the list, so `empty` and `cons` are its definition: both checkers take each as a step, and the build certifying them holds both to it.
+--- The empty list folds to where it started: `fold([], z, f)` is `z`.
+pub let empty(@T: Type, @A: Type, z: A, f: (T, A) -> A) -> Eq()(fold(@T, @A, [], z, f), z) =>
+    Eq/refl();
+
+--- An element before a list is folded in first: `fold([h, ..t], z, f)` is `fold(t, f(h, z), f)`.
+pub let cons(
+    @T: Type,
+    @A: Type,
+    h: T,
+    t: List(T),
+    z: A,
+    f: (T, A) -> A,
+) -> Eq()(fold([h, ..t], z, f), fold(t, f(h, z), f)) =>
+    Eq/refl();
+
+--- A fold goes through a concatenation: `fold([..a, ..b], z, f)` is `fold(b, fold(a, z, f), f)`.
+pub let concat(
+    @T: Type,
+    @A: Type,
+    a: List(T),
+    b: List(T),
+    z: A,
+    f: (T, A) -> A,
+) -> Eq()(fold([..a, ..b], z, f), fold(b, fold(a, z, f), f)) =>
+    match a | [] => Eq/refl() | [h, ..t] => concat(t, b, f(h, z), f) end;

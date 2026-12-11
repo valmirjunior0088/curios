@@ -1,0 +1,19 @@
+pub use /sys/Bytes/{replicate}
+
+use /std/{Bytes, Byte, Nat, Eq}
+
+-- `replicate` recurses on its count, so `zero` and `succ` are its definition: both checkers take each as a step, and the build certifying them holds both to it.
+--- No copies: `replicate(0, x)` is `0x[]`.
+pub let zero(x: Byte) -> Eq()(replicate(0, x), 0x[]) =>
+    Eq/refl();
+
+--- One more copy: `replicate(n + 1, x)` is `0x[x, ..replicate(n, x)]`.
+pub let succ(n: Nat, x: Byte) -> Eq()(replicate(n + 1, x), 0x[x, ..replicate(n, x)]) =>
+    Eq/refl();
+
+--- A fill is as long as its count: `length(replicate(n, x))` is `n`.
+pub let length(n: Nat, x: Byte) -> Eq()(Bytes/length(replicate(n, x)), n) =>
+    match n
+    | 0 => Eq/refl()
+    | k + 1 => Eq/cong((m: Nat) => m + 1, length(k, x))
+    end;

@@ -200,7 +200,7 @@ let seam_after(
     match k
     | 0 =>
         match s
-        | lead() => d
+        | lead() => Eq/subst((x: Bytes) => Valid(x), Eq/sym(Bytes/drop/none(b)), d)
         | bad() => match from_bad(@b, d) end
         | cont(rem, lo, hi) =>
             match b

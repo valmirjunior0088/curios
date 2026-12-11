@@ -1,8 +1,8 @@
 //! Measures: where a window lies among a concatenation's operands, what a concatenation normalizes to, and where a literal splits against one.
 //!
-//! A length is a homomorphism from a word into `(ℕ, +, 0)`, and everything here reads a concatenation through it. Over lengths known as numbers, [`locate`] places a window exactly and [`split`] cuts a literal against a spine. Over lengths known only symbolically, [`seam_window`] places a window where it meets the operands' seams, consuming a distance by the alphabet's [`Alphabet::difference`]. What the operands are, and what a located piece is rebuilt as, is the caller's.
+//! Over lengths known as numbers, [`locate`] places a window exactly and [`split`] cuts a literal against a spine. [`join`] says which operands of a concatenation its definition on the first operand reads away.
 
-use {crate::Alphabet, std::ops::Range};
+use std::ops::Range;
 
 /// The total of `lengths`, or `None` where it does not fit a `usize`.
 pub fn total(lengths: &[usize]) -> Option<usize> {
@@ -50,81 +50,20 @@ pub fn locate(lengths: &[usize], start: usize, count: usize) -> Option<Result<Ve
     Some(Ok(spans))
 }
 
-/// Where a window aligned to a concatenation's seams lies: the operands between two seams, or inside one operand at a distance into it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Seam<N> {
-    Parts(Range<usize>),
-    Inside { operand: usize, start: N },
-}
-
-/// The window of `length` at `start` over `operands` when it meets their seams: `slice(xs ++ ys, 0, len(xs))` is `xs` and `slice(xs ++ ys, len(xs), len(ys))` is `ys`, whatever those lengths are. `measure` hands over each operand's length as the walk reaches it, so a walk that stops early measures nothing past where it stopped. `None` where no seam matches.
-///
-/// **The walk consumes a distance rather than growing a prefix.** Each operand's measure is taken off the distance still to cover by [`Alphabet::difference`], which reads that operand's own measure rather than every measure before it; the window's end, a sum of the start and the length, is never built.
-///
-/// **A measure the distance cannot absorb is an overshoot**: the seam is already behind, and a prefix only grows, so the walk declines there, exactly rather than conservatively.
-///
-/// **An overshoot on the last operand is a narrowing, not a decline.** A window that has consumed every operand before the last and still has distance to cover lies inside the last one, at whatever distance remains: `get(xs ++ ys, len(xs) + i)` is `get(ys, i)`. The caller's bound, `start + length <= len(whole)`, with the consumed prefix taken off both sides, is exactly the bound on that operand, so the caller's proof proves the narrowed operation and nothing is derived. Inside an earlier operand, the later operands' measures would be left standing in that bound, which is why that case still declines.
-pub fn seam_window<A: Alphabet, E>(
-    alphabet: &A,
-    operands: &[A::Symbol],
-    start: &A::Number,
-    length: &A::Number,
-    mut measure: impl FnMut(&A::Symbol) -> Result<A::Number, E>,
-) -> Result<Option<Seam<A::Number>>, E> {
-    let mut remaining = start.clone();
-    let mut begin = None;
-
-    for (index, operand) in operands.iter().enumerate() {
-        if begin.is_none() && alphabet.is_zero(&remaining) {
-            begin = Some(index);
-            remaining = length.clone();
-        }
-        if let Some(begin) = begin
-            && alphabet.is_zero(&remaining)
-        {
-            return Ok(Some(Seam::Parts(begin..index)));
-        }
-        let measured = measure(operand)?;
-        match alphabet.difference(&remaining, &measured) {
-            Some(rest) => remaining = rest,
-            None if index + 1 == operands.len() => {
-                return Ok(match begin {
-                    // The window begins at this operand's seam and ends inside it.
-                    Some(begin) if begin == index => Some(Seam::Inside {
-                        operand: index,
-                        start: alphabet.count(0),
-                    }),
-                    // The window begins and ends inside this operand, `remaining` into it.
-                    None => Some(Seam::Inside {
-                        operand: index,
-                        start: remaining,
-                    }),
-                    // The window began at an earlier seam and ends inside this operand.
-                    Some(_) => None,
-                });
-            }
-            None => return Ok(None),
-        }
-    }
-
-    Ok(match begin {
-        Some(begin) if alphabet.is_zero(&remaining) => Some(Seam::Parts(begin..operands.len())),
-        _ => None,
-    })
-}
-
 /// What one operand of a concatenation is to its normal form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Joining {
-    /// The empty value: the identity, dropped.
+    /// The empty value.
     Empty,
     /// A literal run the caller may fuse.
     Fusible,
-    /// Anything else, which stays standing.
+    /// A value read whole that does not fuse: a run past the caller's cap, a value of one generator, a concatenation of such.
+    Whole,
+    /// Anything else, which no generator is read off.
     Standing,
 }
 
-/// A concatenation's normal form under the unit and associativity laws.
+/// A concatenation's normal form by its definition on the first operand.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Concatenated {
     /// Every surviving operand fuses into one literal, in order; none survives when all were empty.
@@ -135,14 +74,21 @@ pub enum Concatenated {
     Kept(Vec<usize>),
 }
 
-/// What a concatenation of operands like `operands` normalizes to: the empty identity dropped, every survivor fused where all are literal, and a lone survivor collapsed to itself. Fusion is all or nothing — the first operand that stands stops it — which is what keeps a literal from being copied into a concatenation that stays standing anyway.
+/// What a concatenation of operands like `operands` normalizes to, read as `x1 ++ (x2 ++ …)`: an empty operand dropped where the definition reads it away, every survivor fused where all are literal, and a lone survivor collapsed to itself. Fusion is all or nothing — the first operand that stands stops it — which is what keeps a literal from being copied into a concatenation that stays standing anyway.
+///
+/// **An empty operand is read away before another, and after one read whole.** `[] ++ b` is `b`, the definition's first equation, so an empty operand before another is no operand; and `a ++ []` is `a` where `a` is read to its end, each generator of it a step of the second. After a standing operand it stays: that `a ++ []` is `a` for every `a` is a law, proved by induction and no step of the definition.
 pub fn join(operands: &[Joining]) -> Concatenated {
-    let kept = operands
-        .iter()
-        .enumerate()
-        .filter(|(_, joining)| **joining != Joining::Empty)
-        .map(|(index, _)| index)
-        .collect::<Vec<_>>();
+    let mut kept = Vec::with_capacity(operands.len());
+    for (index, joining) in operands.iter().enumerate() {
+        let read_away = *joining == Joining::Empty
+            && (index + 1 < operands.len()
+                || kept
+                    .last()
+                    .is_none_or(|&previous| operands[previous] != Joining::Standing));
+        if !read_away {
+            kept.push(index);
+        }
+    }
 
     match kept
         .iter()

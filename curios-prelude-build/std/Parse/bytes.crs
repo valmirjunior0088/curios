@@ -121,6 +121,7 @@ pub let take_while(pred: (Byte) -> Bool) -> Parse(Bytes, Bytes) =>
             let rest = Bytes/drop(input, at.offset, @at.holds);
             let taken = leading(rest, pred, 0);
             let fits = leading_within(rest, pred, 0);
+            let left = Bytes/drop/length(input, at.offset, @at.holds);
             Result/success((
                 At { offset = at.offset + taken, holds = prove() },
                 Bytes/slice(input, at.offset, taken))) };

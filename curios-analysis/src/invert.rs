@@ -31,7 +31,7 @@ use {
     curios_core::{
         Bound, Build, Entry, Field, Free, Global, Names, Nat, Proj, Quality, Sort, StructType,
         Subterm, Telescope, Term, TupleType, Universes, leading_element, peel_intrinsic,
-        word_contents,
+        sequence_contents,
     },
     curios_tracing::profile,
     std::{
@@ -977,7 +977,7 @@ impl<'f> Unifier<'f> {
                         return Ok(true);
                     }
                     let Some(contents) = (match &*resolved {
-                        Subterm::Intrinsic(intrinsic) => word_contents(intrinsic),
+                        Subterm::Intrinsic(intrinsic) => sequence_contents(intrinsic),
                         _ => None,
                     }) else {
                         continue;

@@ -537,7 +537,7 @@ pub const A_POSITIVE_SEGMENT_STILL_CLASHES_WITH_THE_EMPTY_VALUE: &str = r#"
     use /std/{Eq, Bytes}
     use /std/Bool/{False}
 
-    let absurd(b : Bytes, h : Eq()(0x[..b, 0x01], 0x[])) -> False =>
+    let absurd(b : Bytes, h : Eq()(0x[0x01, ..b], 0x[])) -> False =>
         match h end;
 
     /std/print("ok")
@@ -1287,8 +1287,8 @@ pub const A_PROOF_FIELD_DOES_NOT_DISTINGUISH_TWO_LITERALS: &str = r#"
     let field(n : Nat, p : P, q : P) -> Eq()(S { n = n, p = p }, S { n = n, p = q }) => Eq/refl();
     let payload(n : Nat, p : P, q : P) -> Eq()(W/wrap(n, p), W/wrap(n, q)) => Eq/refl();
     let some(p : P, q : P) -> Eq()(Option/some(p), Option/some(q)) => Eq/refl();
-    let assoc(a : Str, b : Str, c : Str)
-        -> Eq()(Str/concat(Str/concat(a, b), c), Str/concat(a, Str/concat(b, c))) => Eq/refl();
+    let assoc(b : Str, c : Str)
+        -> Eq()(Str/concat(Str/concat("x", b), c), Str/concat("x", Str/concat(b, c))) => Eq/refl();
 
     /std/print(Nat/to_str(1))
     "#;

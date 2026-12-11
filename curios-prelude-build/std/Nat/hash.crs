@@ -59,11 +59,16 @@ let from_count(
         (m, ih) =>
             (l) =>
                 match m < 16
-                | true => Eq/refl()
+                | true => Eq/sym(Bytes/concat/empty_r(first(l + rank(m), top(m), @top_below(m))))
                 | false =>
-                    Eq/cong(
-                        (z: Bytes) => 0x[..z, Byte/of_nat(m % 256)],
-                        ih(m / 256, prove())(l + 1))
+                    Eq/trans(
+                        Eq/cong(
+                            (z: Bytes) => 0x[..z, Byte/of_nat(m % 256)],
+                            ih(m / 256, prove())(l + 1)),
+                        Bytes/concat/assoc(
+                            first(l + rank(m), top(m), @top_below(m)),
+                            rest(m / 256),
+                            0x[Byte/of_nat(m % 256)]))
                 end,
         n)(
         l);

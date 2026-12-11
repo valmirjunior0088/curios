@@ -1,4 +1,4 @@
-//! The free-monoid prefix step `Bytes` and `List` share: how a run is grouped, regrouping a spelling it cannot enter, the clashes it may and may not report, and a fill against the cons it equals.
+//! The front two values of `Bytes` or of `List` are read by: how a literal run is grouped, what an operand no generator is read off leaves unread, the generators the reading may and may not hold apart, and a fill against the cons it equals.
 
 use {
     super::{test_support::*, *},
@@ -17,11 +17,11 @@ fn nats(run: impl IntoIterator<Item = u32>) -> Term {
     })
 }
 
-// **How a literal run is grouped is invisible to the peel, and that is the premise the fusion cap rests on.** Reduction fuses an all-literal concatenation into one value up to the cap and leaves the `Concat` node standing past it, so a capped spelling and the literal it would have fused to must still decide equal. They do because `crate::words` flattens a concatenation into segments and `curios-algebra`'s `Word::push` merges every pair of adjacent runs, so both groupings reach the same segment list before anything is compared.
+// **How a literal run is grouped is invisible to the reading, and that is the premise the fusion cap rests on.** Reduction fuses an all-literal concatenation into one value up to the cap and leaves the `Concat` node standing past it, so a capped spelling and the literal it would have fused to must still decide equal. They do because a reading takes a value a stretch at a time, whatever operand a generator sits in.
 //
 // A trailing symbolic operand is what makes this a test rather than a tautology: without it both sides are all-literal, reduction fuses each into one value on the way in, and the assertion holds without the peel having decided anything. With it, neither side fuses and the peel is the only thing that can equate them.
 #[test]
-fn peel_bytes_decides_a_split_literal_run_against_a_whole_one() {
+fn a_literal_run_split_across_operands_is_the_whole_run() {
     let tail = sym(0, "b");
 
     let split = Intrinsic::BytesConcat {
@@ -32,14 +32,14 @@ fn peel_bytes_decides_a_split_literal_run_against_a_whole_one() {
     };
 
     assert!(
-        matches!(peel_bytes(&split, &whole), Some(Deduction::Equal)),
+        matches!(peel_sequence(&split, &whole), Some(Deduction::Equal)),
         "a run split across operands is the run"
     );
 }
 
-// The same premise one level deeper, over the shape the cap actually produces. An accumulation appends to its own result, so what it builds is *left-nested* — `concat(concat(concat(a, b), c), d)` — never a flat operand list. Flattening has to see through that nesting, or the cap would hold for a spelling nobody writes.
+// The same premise one level deeper, over the shape the cap actually produces. An accumulation appends to its own result, so what it builds is *left-nested* — `concat(concat(concat(a, b), c), d)` — never a flat operand list. A reading enters a concatenation it meets as an operand, or the cap would hold for a spelling nobody writes.
 #[test]
-fn peel_bytes_decides_a_left_nested_concat_against_a_flat_one() {
+fn a_left_nested_literal_run_is_the_flat_run() {
     let tail = sym(0, "b");
     let nest = |left: Term, right: Term| {
         Term::intrinsic(Intrinsic::BytesConcat {
@@ -61,14 +61,14 @@ fn peel_bytes_decides_a_left_nested_concat_against_a_flat_one() {
     };
 
     assert!(
-        matches!(peel_bytes(&nested, &flat), Some(Deduction::Equal)),
-        "nesting is associativity, and the peel is flat"
+        matches!(peel_sequence(&nested, &flat), Some(Deduction::Equal)),
+        "a nesting of runs read to their ends is the run"
     );
 }
 
-// The `List` twin. Its literal runs hold *terms* rather than decided bytes, so the elements here are symbols compared syntactically — which is all the premise needs, since regrouping never changes an element, only which run it sits in.
+// The `List` twin. Its literal runs hold *terms* rather than decided bytes, so the elements here are symbols compared as written — which is all the premise needs, since regrouping never changes an element, only which run it sits in.
 #[test]
-fn peel_list_decides_a_split_literal_run_against_a_whole_one() {
+fn an_element_run_split_across_operands_is_the_whole_run() {
     let tail = sym(0, "xs");
 
     let split = Intrinsic::ListConcat {
@@ -81,14 +81,14 @@ fn peel_list_decides_a_split_literal_run_against_a_whole_one() {
     };
 
     assert!(
-        matches!(peel_list(&split, &whole), Some(Deduction::Equal)),
-        "a run split across segments is the run"
+        matches!(peel_sequence(&split, &whole), Some(Deduction::Equal)),
+        "a run split across operands is the run"
     );
 }
 
-// The control the three above would be worthless without: the peel must not decide *everything* equal. Regrouping preserves the element order, so a genuine reordering has to clash rather than merge.
+// The control the three above would be worthless without: the peel must not decide *everything* equal. Regrouping preserves the order of the generators, so a genuine reordering has to clash rather than merge.
 #[test]
-fn peel_bytes_still_clashes_a_reordered_run() {
+fn a_reordered_run_is_apart() {
     let split = Intrinsic::BytesConcat {
         operands: vec![bytes([0x30]), bytes([0x31])],
     };
@@ -96,73 +96,66 @@ fn peel_bytes_still_clashes_a_reordered_run() {
 
     assert!(
         matches!(
-            peel_bytes(&split, as_intrinsic(&swapped)),
+            peel_sequence(&split, as_intrinsic(&swapped)),
             Some(Deduction::Impossible)
         ),
         "`0x30 ++ 0x31` is not `0x31 0x30`"
     );
 }
 
-// **A nesting the prefix step cannot enter still comes back flat.** Two sides whose leading chunks are unlike — convertible or not, the peel cannot tell — declined as `Undecided` with the nesting intact would let the caller's shape congruence refuse a two-operand concatenation against a three-operand one before comparing a single chunk. Regrouping is the identity on values, so both segment lists ride back on `Equivalent` and the caller's next round compares one operand list against another.
+// What follows the generators two values share is handed back for the caller to compare, each side's as one value.
 #[test]
-fn peel_bytes_regroups_a_nested_concat_whose_leading_chunks_differ() {
-    let (x, y, z) = (sym(0, "x"), sym(1, "y"), sym(2, "z"));
+fn a_shared_run_leaves_what_follows_it() {
+    let (x, y) = (sym(0, "x"), sym(1, "y"));
+
+    let this = Intrinsic::BytesConcat {
+        operands: vec![bytes([0x30, 0x31]), x.clone()],
+    };
+    let that = Intrinsic::BytesConcat {
+        operands: vec![bytes([0x30]), bytes([0x31]), y.clone(), bytes([0x32])],
+    };
+
+    let Some(Deduction::Equivalent((left, right))) = peel_sequence(&this, &that) else {
+        panic!("two values that open with one run leave what follows it")
+    };
+    assert_eq!(left, x);
+    assert_eq!(
+        right,
+        Term::intrinsic(Intrinsic::BytesConcat {
+            operands: vec![y, bytes([0x32])],
+        })
+    );
+}
+
+// **A concatenation is read as its definition computes it, on its first operand, and no further.** `(x ++ 0x[30]) ++ y` and `x ++ 0x[30] ++ y` are one value by associativity, which is a lemma of `/std`'s `Bytes` proved by induction on `x`, and no step: nothing is read off `x`, so nothing of either side is, and the two are compared by their parts, which here differ.
+#[test]
+fn a_nesting_under_an_operand_that_stands_is_not_regrouped() {
+    let (x, y) = (sym(0, "x"), sym(1, "y"));
     let cat = |operands: Vec<Term>| Intrinsic::BytesConcat { operands };
 
     let nested = cat(vec![
         Term::intrinsic(cat(vec![x.clone(), bytes([0x30])])),
         y.clone(),
     ]);
-    let flat = cat(vec![z, bytes([0x30]), y.clone()]);
-
-    let Some(Deduction::Equivalent((left, right))) = peel_bytes(&nested, &flat) else {
-        panic!("a nesting against a flat spelling regroups")
-    };
-    assert_eq!(left, Term::intrinsic(cat(vec![x, bytes([0x30]), y])));
-    assert_eq!(right, Term::intrinsic(flat));
-}
-
-// The `List` twin, over the other spelling the segment list absorbs: an append is its base followed by a one-element run, so an append against a concatenation with an unlike head comes back as two concatenations the caller can compare operand by operand.
-#[test]
-fn peel_list_regroups_an_append_whose_leading_chunk_differs() {
-    let (xs, ys, e) = (sym(0, "xs"), sym(1, "ys"), sym(2, "e"));
-    let elem = sym(1000, "T");
-    let cat = |operands: Vec<Term>| Intrinsic::ListConcat {
-        element: elem.clone(),
-        operands,
-    };
-    let single = Term::intrinsic(Intrinsic::List {
-        element: elem.clone(),
-        items: vec![e.clone()],
-    });
-
-    let appended = Intrinsic::list_append(elem.clone(), xs.clone(), e);
-    let flat = cat(vec![ys, single.clone()]);
-
-    let Some(Deduction::Equivalent((left, right))) = peel_list(&appended, &flat) else {
-        panic!("an append against a flat spelling regroups")
-    };
-    assert_eq!(left, Term::intrinsic(cat(vec![xs, single])));
-    assert_eq!(right, Term::intrinsic(flat));
-}
-
-// The termination witness for the two above: an `Equivalent` hands back flat spellings, so the round after it is this pair, and it must decline rather than regroup again. Both sides are already their own segment lists, so nothing peels and nothing regroups.
-#[test]
-fn peel_bytes_declines_a_flat_pair_whose_leading_chunks_differ() {
-    let (x, y, z) = (sym(0, "x"), sym(1, "y"), sym(2, "z"));
-    let cat = |operands: Vec<Term>| Intrinsic::BytesConcat { operands };
-
-    let this = cat(vec![x, bytes([0x30]), y.clone()]);
-    let that = cat(vec![z, bytes([0x30]), y]);
+    let flat = cat(vec![x.clone(), bytes([0x30]), y.clone()]);
 
     assert!(
-        matches!(peel_bytes(&this, &that), Some(Deduction::Undecided)),
-        "a flat pair with unlike heads is the caller's"
+        matches!(peel_sequence(&nested, &flat), Some(Deduction::Undecided)),
+        "associativity under a standing operand is a lemma"
     );
+    let Some([(_, first, other_first), (_, rest, other_rest)]) = sequence_parts(&nested, &flat)
+    else {
+        panic!("two concatenations that open with a standing operand are compared by their parts")
+    };
+    assert_eq!(first, Term::intrinsic(cat(vec![x.clone(), bytes([0x30])])));
+    assert_eq!(other_first, x);
+    assert_eq!(rest, y.clone());
+    assert_eq!(other_rest, Term::intrinsic(cat(vec![bytes([0x30]), y])));
 }
 
+// The `List` twin of the parts: two concatenations whose first operands stand are one where those operands are and what follows them is, each pair compared at the list's type.
 #[test]
-fn peel_list_declines_a_flat_pair_whose_leading_chunks_differ() {
+fn two_concatenations_opening_with_standing_operands_are_compared_operand_by_operand() {
     let (xs, ys, e) = (sym(0, "xs"), sym(1, "ys"), sym(2, "e"));
     let elem = sym(1000, "T");
     let cat = |operands: Vec<Term>| Intrinsic::ListConcat {
@@ -174,18 +167,53 @@ fn peel_list_declines_a_flat_pair_whose_leading_chunks_differ() {
         items: vec![e],
     });
 
-    let this = cat(vec![xs, single.clone()]);
-    let that = cat(vec![ys, single]);
+    let this = cat(vec![xs.clone(), single.clone()]);
+    let that = cat(vec![ys.clone(), single.clone()]);
 
     assert!(
-        matches!(peel_list(&this, &that), Some(Deduction::Undecided)),
-        "a flat pair with unlike heads is the caller's"
+        matches!(peel_sequence(&this, &that), Some(Deduction::Undecided)),
+        "a pair with unlike first operands is the caller's"
+    );
+    let list = Term::intrinsic(Intrinsic::list_type(elem));
+    assert_eq!(
+        sequence_parts(&this, &that),
+        Some([(list.clone(), xs, ys), (list, single.clone(), single),])
     );
 }
 
-// The identity check reads the whole residual: a literal run behind a symbolic chunk gives the value a positive length whatever the chunk takes, so the pair is impossible — the suffix twin of the prefix clash, which the head-only read decided while leaving this one undecided.
+// Two elements that are different terms may still convert, so they are no clash: they come back as the pair to compare, at the element's type, beside what follows each.
 #[test]
-fn peel_bytes_clashes_a_positive_run_behind_a_symbolic_chunk_against_the_identity() {
+fn two_unlike_leading_elements_are_compared_with_what_follows_them() {
+    let elem = sym(1000, "T");
+    let tail = sym(0, "xs");
+    let cat = |operands: Vec<Term>| Intrinsic::ListConcat {
+        element: elem.clone(),
+        operands,
+    };
+
+    let this = cat(vec![nats([1]), tail.clone()]);
+    let that = cat(vec![nats([2]), tail.clone()]);
+
+    assert!(
+        matches!(peel_sequence(&this, &that), Some(Deduction::Undecided)),
+        "two elements as written are no clash"
+    );
+    assert_eq!(
+        sequence_parts(&this, &that),
+        Some([
+            (elem.clone(), sym(1, "e"), sym(2, "e")),
+            (
+                Term::intrinsic(Intrinsic::list_type(elem)),
+                tail.clone(),
+                tail
+            ),
+        ])
+    );
+}
+
+// A run behind an operand that stands is never read: that `x ++ 0x[05]` holds a byte whatever `x` is follows from a length's sum over a concatenation, a lemma of `/std`'s `Bytes`, and nothing here holds the pair apart.
+#[test]
+fn a_run_behind_an_operand_that_stands_is_not_read_against_the_end() {
     let x = sym(0, "x");
     let suffixed = Intrinsic::BytesConcat {
         operands: vec![x, bytes([0x05])],
@@ -193,36 +221,39 @@ fn peel_bytes_clashes_a_positive_run_behind_a_symbolic_chunk_against_the_identit
 
     assert!(
         matches!(
-            peel_bytes(&suffixed, as_intrinsic(&bytes([]))),
-            Some(Deduction::Impossible)
+            peel_sequence(&suffixed, as_intrinsic(&bytes([]))),
+            Some(Deduction::Undecided)
         ),
-        "`x ++ 0x[05]` is never empty"
+        "nothing is read past an operand that stands"
     );
 }
 
-// A symbolic appended byte is one byte long whatever it is, so an append against its own base leaves a single element against the identity, and that is a clash rather than an opaque chunk of unknown length.
+// A symbolic byte is one generator whatever it is, so the value of one against the end is a clash, as a constructor's application against another constructor is.
 #[test]
-fn peel_bytes_clashes_a_symbolic_byte_against_the_identity() {
-    let (x, c) = (sym(0, "x"), sym(1, "c"));
-    let appended = Intrinsic::bytes_append(x.clone(), c);
-    let base = Intrinsic::BytesConcat { operands: vec![x] };
+fn a_symbolic_byte_against_the_end_is_apart() {
+    let c = sym(1, "c");
+    let one = Intrinsic::bytes_append(bytes([]), c);
 
     assert!(
-        matches!(peel_bytes(&appended, &base), Some(Deduction::Impossible)),
-        "`append(x, c)` is one byte longer than `x`"
+        matches!(
+            peel_sequence(&one, as_intrinsic(&bytes([]))),
+            Some(Deduction::Impossible)
+        ),
+        "a generator is no end"
     );
 }
 
-// A fill is the one packed shape whose leading generator is known without its length being: `replicate(n + 1, a)` certainly starts with `a` however large `n` is. Deciding it against the cons it equals is what lets a proof induct on a fill's count, which nothing else here can reach — a `Window` carries a length and a literal run carries its bytes, while this carries neither and is still not opaque.
+// A fill is the one packed shape whose leading generator is known without its length being: `replicate(n + 1, a)` certainly starts with `a` however large `n` is. Comparing it against the cons it equals by its atom and a fill one shorter is what lets a proof induct on a fill's count.
 #[test]
-fn peel_bytes_decides_a_fill_of_a_successor_against_the_cons_it_equals() {
+fn a_fill_of_a_successor_is_compared_as_its_atom_before_a_shorter_fill() {
     let count = sym(0, "n");
     let tail = sym(1, "t");
+    let atom = Term::intrinsic(Intrinsic::Byte(0x30));
 
     let fill = |n: Term| {
         Term::intrinsic(Intrinsic::BytesReplicate {
             count: n,
-            atom: Term::intrinsic(Intrinsic::Byte(0x30)),
+            atom: atom.clone(),
         })
     };
 
@@ -234,18 +265,25 @@ fn peel_bytes_decides_a_fill_of_a_successor_against_the_cons_it_equals() {
         ],
     };
     let consed = Intrinsic::BytesConcat {
-        operands: vec![bytes([0x30]), fill(count), tail],
+        operands: vec![bytes([0x30]), fill(count.clone()), tail.clone()],
     };
 
-    assert!(
-        matches!(peel_bytes(&filled, &consed), Some(Deduction::Equal)),
+    let rest = Term::intrinsic(Intrinsic::BytesConcat {
+        operands: vec![fill(count), tail],
+    });
+    assert_eq!(
+        sequence_parts(&filled, &consed),
+        Some([
+            (Term::intrinsic(Intrinsic::ByteType), atom.clone(), atom),
+            (Term::intrinsic(Intrinsic::BytesType), rest.clone(), rest),
+        ]),
         "a fill of a successor is its atom over a shorter fill"
     );
 }
 
 // The other half of the same rule, and the one that keeps it sound: a count carrying no floor might be zero, so the fill might be empty and its leading generator is *not* known. Declining is the refusing direction — the caller falls back to a structural comparison — where clashing would call two equal values unequal.
 #[test]
-fn peel_bytes_declines_a_fill_whose_count_is_not_a_successor() {
+fn a_fill_whose_count_is_no_successor_opens_with_no_generator() {
     let count = sym(0, "n");
     let atom = Term::intrinsic(Intrinsic::Byte(0x30));
 
@@ -261,26 +299,8 @@ fn peel_bytes_declines_a_fill_whose_count_is_not_a_successor() {
     };
 
     assert!(
-        !matches!(peel_bytes(&fill, &consed), Some(Deduction::Impossible)),
+        matches!(peel_sequence(&fill, &consed), Some(Deduction::Undecided)),
         "a fill that might be empty exposes no generator to clash on"
     );
-}
-
-// The same law at nought: a fill of one is its byte alone, whatever the byte, since a rest of nought is read as no chunk. An empty fill beside the byte would be a chunk that may be empty, and the pair left undecided, where the law at a variable count is decided.
-//
-// Mutation-checked: with the rest read as a chunk whatever it is, the pair is undecided.
-#[test]
-fn peel_bytes_decides_a_fill_of_one_against_its_byte() {
-    let atom = sym(0, "a");
-    let one = Intrinsic::BytesReplicate {
-        count: Term::intrinsic(Intrinsic::Nat(Nat::new(1usize))),
-        atom: atom.clone(),
-    };
-    let Subterm::Intrinsic(byte) =
-        &*Term::intrinsic(Intrinsic::bytes_append(bytes(Vec::new()), atom))
-    else {
-        unreachable!("an append is an intrinsic");
-    };
-
-    assert!(matches!(peel_bytes(&one, byte), Some(Deduction::Equal)));
+    assert_eq!(sequence_parts(&fill, &consed), None);
 }

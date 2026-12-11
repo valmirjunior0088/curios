@@ -118,7 +118,7 @@ pub fn compare_nat_among(
     let (left, right) = Nat::rebuild_cancelled(cancelled, &left, &right);
     let (left, right) = (Operand::of(left), Operand::of(right));
 
-    // The floors decide where one symbolic part stands on both sides, or where a side is bare. Two inners are one part where they are one atom, as [`Nat::cancel_common`] matches summands.
+    // The floors decide where one symbolic part stands on both sides, or where a side is bare. Two inners are one part where they are one atom, as [`Nat::cancellation`] matches summands.
     let same = same_atom(Carrier::Natural, &left.inner, &right.inner);
     let outcome = Comparison::of_floors(left.side(), right.side(), same);
 

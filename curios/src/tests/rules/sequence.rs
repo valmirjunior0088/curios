@@ -32,7 +32,7 @@ fn a_fill_and_its_snoc_spelling_are_never_told_apart() {
     .refused(&[
         (") -> Holds(Bytes/eql(Bytes/replicate(n + 1, a), 0x[..Bytes/replicate(n, a), a])) =>", ") -> False =>"),
     ])
-    .by_elaborator_in("/absurd", |error| matches!(error, curios_elab::Error::TypeMismatch { inferred, .. } if pinned(inferred) == "/sys/Bool/Holds(0x[a, ..Bytes/replicate(n, a)] == 0x[..Bytes/replicate(n, a), a])"));
+    .by_elaborator_in("/absurd", |error| matches!(error, curios_elab::Error::TypeMismatch { inferred, .. } if pinned(inferred) == "/sys/Bool/Holds(Bytes/replicate(n + 1, a) == 0x[..Bytes/replicate(n, a), a])"));
 }
 
 // A fill of a count nothing decides may be the empty value, so it is no clash against `0x[]`, as a window of such a count is not (`a_window_that_may_be_empty_does_not_clash_with_the_empty_value`): the word strip reads it as one chunk of unknown length. Read as its leading atom, the arm would be excused and `absurd(0, 7, Eq/refl())` would prove `False`. The control's fill is of a successor, which opens with its atom and clashes.
@@ -66,74 +66,42 @@ fn a_fill_that_may_be_empty_does_not_clash_with_the_empty_value() {
     });
 }
 
-// Two windows of one base fuse only where the second begins where the first ends; across a gap of one the concatenation skips a byte the single window holds. Fused anyway, `fused` would hold of every base, and at `0x[1, 2, 3]` it states `0x[1, 3] == 0x[1, 2]`, which is `False`. The control's windows meet, and fuse.
+// A concatenation computes on its first operand and no further, so what holds of one past an operand that stands is a lemma of `/std` by induction on it and never a step: associativity and the right unit, a `Bytes` one and a `List` one here. Held as steps they would be laws both checkers decide beside the library that proves them. The control cites each lemma.
 #[test]
-fn two_windows_across_a_gap_are_not_one_window() {
+fn a_law_past_a_standing_operand_is_its_lemma_and_no_step() {
     control(
         r#"
-        use /std/{Nat, Bytes}
-        use /std/Bool/{True, False, Holds}
+        use /std/{Eq, Bytes, List}
 
-        let fused(
-            b: Bytes,
-            m: Nat,
-            n: Nat,
-            @ok: Holds(m + 1 + n <= Bytes/length(b)),
-        ) -> Holds(Bytes/eql(0x[..Bytes/slice(b, 0, m), ..Bytes/slice(b, m, n)], Bytes/slice(b, 0, m + n))) =>
-            True/qed();
+        let regrouped(a: Bytes, b: Bytes, c: Bytes) -> Eq()(0x[..0x[..a, ..b], ..c], 0x[..a, ..b, ..c]) =>
+            Bytes/concat/assoc(a, b, c);
 
-        let at = fused(0x[1, 2, 3], 1, 1);
-        /std/print("ok")
-        "#,
-        b"ok",
-    )
-    .refused(&[
-        ("..Bytes/slice(b, m, n)]", "..Bytes/slice(b, m + 1, n)]"),
-    ])
-    .by_elaborator_in("/fused", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Bool/Holds(0x[..Bytes/slice(b, 0, m), ..Bytes/slice(b, m + 1, n)] == Bytes/slice(b, 0, m + n))"));
-}
-
-// An index into a concatenation lies inside its second operand once it has passed the first one's whole length, and the seam is read by cancelling that length off the index. The second operand's own length is no such seam: read as one, `get(b ++ c, len(c))` would be `get(c, 0)` everywhere, which at `0x[1] ++ 0x[2, 3]` is `3` against `2`. The control cancels the first operand's length, and reads `2` at both ends.
-#[test]
-fn an_index_past_the_wrong_operand_is_no_seam() {
-    control(
-        r#"
-        use /std/{Nat, Bytes, Eq, Byte}
-        use /std/Bool/{True, Holds}
-
-        let shifted(
-            b: Bytes,
-            c: Bytes,
-            @inside: Holds(Bytes/length(b) < Bytes/length(0x[..b, ..c])),
-            @first: Holds(0 < Bytes/length(c)),
-        ) -> Eq()(Bytes/get(0x[..b, ..c], Bytes/length(b)), Bytes/get(c, 0)) =>
-            Eq/refl();
-
-        let read: Eq()(Byte/to_nat(Bytes/get(0x[1, 2, 3], 1)), Byte/to_nat(Bytes/get(0x[2, 3], 0))) =
-            Eq/cong((y: Byte) => Byte/to_nat(y), shifted(0x[1], 0x[2, 3]));
+        let ended(@T: Type, a: List(T)) -> Eq()([..a, ..[]], a) =>
+            List/concat/empty_r(a);
 
         /std/print("ok")
         "#,
         b"ok",
     )
     .refused(&[
-        ("Holds(Bytes/length(b) < Bytes/length(0x[..b, ..c]))", "Holds(Bytes/length(c) < Bytes/length(0x[..b, ..c]))"),
-        ("Bytes/get(0x[..b, ..c], Bytes/length(b))", "Bytes/get(0x[..b, ..c], Bytes/length(c))"),
-        ("Bytes/get(0x[1, 2, 3], 1)", "Bytes/get(0x[1, 2, 3], 2)"),
+        ("Bytes/concat/assoc(a, b, c)", "Eq/refl()"),
+        ("List/concat/empty_r(a)", "Eq/refl()"),
     ])
-    .by_elaborator_in("/shifted", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(Byte)(Bytes/get(0x[..b, ..c], Bytes/length(c)), Bytes/get(c, 0))"));
+    .by_elaborator_in("/regrouped", |error| matches!(error, curios_elab::Error::TypeMismatch { .. }))
+    .by_elaborator_in("/ended", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(List(T))([..a, ..[]], a)"));
 }
 
-// A bound is discharged by the folds its proposition reduces through, and a length past an operand that may be empty is not strictly past it: the sum's shared summand cancels, and `1 <= Bytes/length(c)` is what is left. Discharged anyway, `longer(0x[], 0x[])` would be a closed proof of `0 < 0`. The control's bound is not strict, and what is left, `0 <= Bytes/length(c)`, holds.
+// A length's sum over a concatenation is `/std`'s lemma, and with it a fact a bound past an operand that may be empty follows only where it is not strict: the sum's shared summand cancels, and `1 <= Bytes/length(c)` is what a strict one leaves, which nothing gives. Discharged anyway, `longer(0x[], 0x[])` would be a closed proof of `0 < 0`. The control's bound is not strict, and what is left, `0 <= Bytes/length(c)`, holds.
 #[test]
 fn a_length_past_an_operand_that_may_be_empty_is_no_strict_bound() {
     control(
         r#"
-        use /std/{Bytes}
-        use /std/Bool/{True, Holds}
+        use /std/{Bytes, prove}
+        use /std/Bool/{Holds}
 
         let longer(b: Bytes, c: Bytes) -> Holds(Bytes/length(b) <= Bytes/length(0x[..b, ..c])) =>
-            True/qed();
+            let sum = Bytes/concat/length(b, c);
+            prove();
 
         let at = longer(0x[], 0x[]);
         /std/print("ok")
@@ -143,19 +111,18 @@ fn a_length_past_an_operand_that_may_be_empty_is_no_strict_bound() {
     .refused(&[
         ("Bytes/length(b) <= Bytes/length(", "Bytes/length(b) < Bytes/length("),
     ])
-    .by_elaborator_in("/longer", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Bool/Holds(1 <= Bytes/length(c))"));
+    .by_elaborator_in("/longer", |error| matches!(error, curios_elab::Error::UndischargedBound { bound, .. } if pinned(bound) == "/sys/Bool/Holds(/sys/Bytes/length(b) < /sys/Bytes/length(0x[..b, ..c]))"));
 }
 
-// `map` by a function whose body reduces to its binder is the list itself, and only then: `v - 1 + 1` is `v` everywhere but at `0`, where truncation makes it `1`. Read as the identity, `moved([0])` would hold `[1]` one value with `[0]`. The control maps by `v + 1 - 1`, which is `v` everywhere.
+// `map` by the identity is the list itself, `/std`'s `List/map/identity`, and the lemma meets a map only by a function whose body reduces to its binder: `v - 1 + 1` is `v` everywhere but at `0`, where truncation makes it `1`. Read as the identity, `moved([0])` would hold `[1]` one value with `[0]`. The control maps by `v + 1 - 1`, which is `v` everywhere.
 #[test]
 fn a_map_by_a_function_that_is_the_identity_almost_everywhere_is_not_its_list() {
     control(
         r#"
         use /std/{Nat, List, Eq}
-        use /std/Bool/{True, Holds}
 
         let moved(xs: List(Nat)) -> Eq()(List/map(xs, (v: Nat) => v + 1 - 1), xs) =>
-            Eq/refl();
+            List/map/identity(xs);
 
         let sum(ys: List(Nat)) -> Nat => List/fold(ys, 0, (y: Nat, acc: Nat) => y + acc);
 
@@ -173,18 +140,17 @@ fn a_map_by_a_function_that_is_the_identity_almost_everywhere_is_not_its_list() 
     .by_elaborator_in("/moved", |error| matches!(error, curios_elab::Error::TypeMismatch { expected, .. } if pinned(expected) == "/std/Eq/Eq(List(Nat))(List/map(@?, @?, xs, (v) => v - 1 + 1), xs)"));
 }
 
-// A left fold over a concatenation threads its accumulator through the operands in order; read in the other order, the fold of `[1] ++ [2]` by a step that does not commute would be `21` where it is `12`. The control states the order the fold threads.
+// A left fold over a concatenation threads its accumulator through the operands in order, `/std`'s `List/fold/concat`; read in the other order, the fold of `[1] ++ [2]` by a step that does not commute would be `21` where it is `12`. The control states the order the lemma threads.
 #[test]
 fn a_fold_over_a_concatenation_threads_its_operands_in_order() {
     control(
         r#"
         use /std/{Nat, List, Eq}
-        use /std/Bool/{True, Holds}
 
         let step(x: Nat, acc: Nat) -> Nat => acc * 10 + x;
 
         let swapped(xs: List(Nat), ys: List(Nat)) -> Eq()(List/fold([..xs, ..ys], 0, step), List/fold(ys, List/fold(xs, 0, step), step)) =>
-            Eq/refl();
+            List/fold/concat(xs, ys, 0, step);
 
         let at = swapped([1], [2]);
         /std/print(Nat/to_str(List/fold([1, 2], 0, step)))
@@ -194,7 +160,7 @@ fn a_fold_over_a_concatenation_threads_its_operands_in_order() {
     .refused(&[
         ("List/fold(ys, List/fold(xs, 0, step), step)", "List/fold(xs, List/fold(ys, 0, step), step)"),
     ])
-    .by_elaborator_in("/swapped", |error| matches!(error, curios_elab::Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/std/Eq/Eq(Nat)(List/fold(@Nat, @Nat, ys, List/fold(@Nat, @Nat, xs, 0, (x, acc) => acc * 10 + x), (x2, acc2) => acc2 * 10 + x2), List/fold(@Nat, @Nat, ys, List/fold(@Nat, @Nat, xs, 0, (x3, acc3) => acc3 * 10 + x3), (x4, acc4) => acc4 * 10 + x4))" && pinned(expected) == "/std/Eq/Eq(Nat)(List/fold(@Nat, @Nat, ys, List/fold(@Nat, @Nat, xs, 0, (x, acc) => acc * 10 + x), (x2, acc2) => acc2 * 10 + x2), List/fold(@Nat, @Nat, xs, List/fold(@Nat, @Nat, ys, 0, (x3, acc3) => acc3 * 10 + x3), (x4, acc4) => acc4 * 10 + x4))"));
+    .by_elaborator_in("/swapped", |error| matches!(error, curios_elab::Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/std/Eq/Eq(Nat)(List/fold(@Nat, @Nat, [..xs, ..ys], 0, (x, acc) => acc * 10 + x), List/fold(@Nat, @Nat, ys, List/fold(@Nat, @Nat, xs, 0, (x2, acc2) => acc2 * 10 + x2), (x3, acc3) => acc3 * 10 + x3))" && pinned(expected) == "/std/Eq/Eq(Nat)(List/fold(@Nat, @Nat, [..xs, ..ys], 0, (x, acc) => acc * 10 + x), List/fold(@Nat, @Nat, xs, List/fold(@Nat, @Nat, ys, 0, (x2, acc2) => acc2 * 10 + x2), (x3, acc3) => acc3 * 10 + x3))"));
 }
 
 // A pointwise operation reads the bytes its operands' runs spell, wherever the runs past the fusion cap split them: `not` over a 65-byte run beside a 66-byte one flips the first 65 bytes of one value and the next 66 of the other. A fold that placed the seam at 64 would answer `misaligned`; carried along `grouping` to the same bytes grouped otherwise, the claim becomes `not(regrouped) == misaligned`, which the fold over the other grouping refutes, so the closing term would be a proof of `False`. The control claims the bytes the runs spell, flipped.
@@ -390,7 +356,7 @@ fn a_match_or_a_projection_forces_the_call_a_fold_answers() {
     );
 }
 
-// Two byte runs are apart by their lengths only where those lengths differ: `0x[c, d]` against `0x[1, 2]` is one value at `c = 1` and `d = 2`, so the fold of `!=` stays stuck on the two bytes and `qed` does not inhabit it, where `forged` would be `False`. `curios_cert`'s `recheck::intrinsic_tests` puts the module to the certifier under this name. The control's literal run is three bytes long, which no two bytes meet.
+// Two byte runs are apart by their lengths only where those lengths differ: behind the byte they share, `0x[1, d]` against `0x[1]` faces a byte with the end, and against `0x[1, 2]` it is one value at `d = 2`, so the fold of `!=` stays stuck on that byte and `qed` does not inhabit it, where `forged` would be `False`. `curios_cert`'s `recheck::intrinsic_tests` puts the module to the certifier under this name. The control's literal run is one byte long, which no two bytes meet.
 #[test]
 fn byte_runs_of_one_length_are_not_apart_by_their_lengths() {
     control(
@@ -398,7 +364,7 @@ fn byte_runs_of_one_length_are_not_apart_by_their_lengths() {
         use /std/{Byte}
         use /std/Bool/{True, False, Holds}
 
-        pub let apart(c: Byte, d: Byte) -> Holds(0x[c, d] != 0x[1, 2, 3]) => True/qed();
+        pub let apart(d: Byte) -> Holds(0x[1, d] != 0x[1]) => True/qed();
 
         let forged = apart;
 
@@ -407,8 +373,8 @@ fn byte_runs_of_one_length_are_not_apart_by_their_lengths() {
         b"ok",
     )
     .refused(&[
-        ("0x[1, 2, 3]", "0x[1, 2]"),
-        ("let forged = apart;", "let forged: False = apart(1, 2);"),
+        ("0x[1])", "0x[1, 2])"),
+        ("let forged = apart;", "let forged: False = apart(2);"),
     ])
     .by_elaborator_in("/apart", |error| {
         matches!(error, curios_elab::Error::TypeMismatch { .. })

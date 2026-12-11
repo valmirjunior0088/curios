@@ -1,0 +1,92 @@
+use /std/{Bytes, Nat, Eq, prove}
+use /std/Bool/{Holds}
+
+--- Everything from `k` on, under the evidence that `k` is within the length.
+pub let drop(b: Bytes, k: Nat, @ok: Holds(k <= Bytes/length(b))) -> Bytes =>
+    Bytes/slice(b, k, Bytes/length(b) - k);
+
+--- Nothing dropped is the run: `drop(b, 0)` is `b`.
+pub let none(b: Bytes) -> Eq()(drop(b, 0), b) =>
+    Bytes/slice/whole(b);
+
+--- What a drop leaves is as long as the run less what it dropped.
+pub let length(
+    b: Bytes,
+    k: Nat,
+    @ok: Holds(k <= Bytes/length(b)),
+) -> Eq()(Bytes/length(drop(b, k)), Bytes/length(b) - k) =>
+    Bytes/slice/length(b, k, Bytes/length(b) - k);
+
+--- `k` lies within what `j` leaves of `b` where `j + k` lies within `b`.
+pub let room(
+    b: Bytes,
+    j: Nat,
+    k: Nat,
+    @within: Holds(j + k <= Bytes/length(b)),
+) -> Holds(k <= Bytes/length(drop(b, j))) =>
+    let left = length(b, j);
+    prove();
+
+--- A drop of a drop drops both: `drop(drop(b, j), k)` is `drop(b, j + k)`.
+pub let again(
+    b: Bytes,
+    j: Nat,
+    k: Nat,
+    @within: Holds(j + k <= Bytes/length(b)),
+) -> Eq()(drop(drop(b, j), k, @room(b, j, k)), drop(b, j + k)) =>
+    match j
+    | 0 =>
+        Eq/subst(
+            (x: Bytes) => (q: Holds(k <= Bytes/length(x))) -> Eq()(drop(x, k, @q), drop(b, k)),
+            Eq/sym(none(b)),
+            (_) => Eq/refl())(
+            room(b, 0, k))
+    | i + 1 =>
+        match b
+        | 0x[] => match within end
+        | 0x[_, ..t] => again(t, i, k, @prove())
+        end
+    end;
+
+--- A window at the front of what a drop leaves is the window past the drop: `slice(drop(b, j), 0, n)` is `slice(b, j, n)`.
+pub let window(
+    b: Bytes,
+    j: Nat,
+    n: Nat,
+    @within: Holds(j + n <= Bytes/length(b)),
+) -> Eq()(Bytes/slice(drop(b, j), 0, n, @room(b, j, n)), Bytes/slice(b, j, n)) =>
+    match j
+    | 0 =>
+        Eq/subst(
+            (x: Bytes) =>
+                (
+                    q: Holds(n <= Bytes/length(x)),
+                ) -> Eq()(Bytes/slice(x, 0, n, @q), Bytes/slice(b, 0, n)),
+            Eq/sym(none(b)),
+            (_) => Eq/refl())(
+            room(b, 0, n))
+    | i + 1 =>
+        match b
+        | 0x[] => match within end
+        | 0x[_, ..t] => window(t, i, n, @prove())
+        end
+    end;
+
+--- `length(a) + k` lies within `0x[..a, ..b]` where `k` lies within `b`.
+pub let fits(
+    a: Bytes,
+    b: Bytes,
+    k: Nat,
+    @ok: Holds(k <= Bytes/length(b)),
+) -> Holds(Bytes/length(a) + k <= Bytes/length(0x[..a, ..b])) =>
+    let sum = Bytes/concat/length(a, b);
+    prove();
+
+--- A drop past a first operand is a drop of what follows it: `drop(0x[..a, ..b], length(a) + k)` is `drop(b, k)`.
+pub let past(
+    a: Bytes,
+    b: Bytes,
+    k: Nat,
+    @ok: Holds(k <= Bytes/length(b)),
+) -> Eq()(drop(0x[..a, ..b], Bytes/length(a) + k, @fits(a, b, k)), drop(b, k)) =>
+    match a | 0x[] => Eq/refl() | 0x[_, ..t] => past(t, b, k) end;

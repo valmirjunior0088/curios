@@ -665,9 +665,7 @@ fn reader_intrinsic<T: Printable, D: Rendered>(
     frame: Frame<'_, D>,
     leave: D::Leave,
 ) -> crate::Term<D> {
-    let form = intrinsic_form(intrinsic, frame.spelling.keeps_grouping(), |proof| {
-        states(frame.spelling, proof)
-    });
+    let form = intrinsic_form(intrinsic, |proof| states(frame.spelling, proof));
     match form {
         IntrinsicForm::Handle(token) => verbatim(leave, format!("Handle({token})")),
         form => {

@@ -2,7 +2,10 @@
 
 use {
     crate::reduce::intrinsic::test_support::*,
-    crate::{spine::test_support::peel_nat_terms, test_support::*, *},
+    crate::{
+        spine::{peel_int_pair, peel_sequence, test_support::peel_nat_terms},
+        *,
+    },
     curios_algebra::Deduction,
     curios_num::Integer,
 };
@@ -147,28 +150,23 @@ fn every_nat_peel_verdict_holds_at_every_closed_instantiation() {
     );
 }
 
-// Soundness gate for the `Bytes` peel's verdicts over values — the `Bytes` half of what `every_nat_peel_verdict_holds_at_every_closed_instantiation` states for `Nat`, since these laws are otherwise argued only in code comments. The obligations are the same three. A `Deduction::Equal` reaches conversion as a definitional equation, and congruence carries a false one to `False`. A `Deduction::Impossible` reaches inversion as *impossible*, which excuses an omitted arm — the vacuous-elimination route. A `Deduction::Equivalent`'s residuals must be equi-satisfiable with the pair they replaced, since the caller compares the residuals and reports their verdict as the originals'. `Deduction::Undecided` promises nothing and is only tallied.
+// Soundness gate for what two `Bytes` values read from their fronts conclude, over values — the `Bytes` half of what `every_nat_peel_verdict_holds_at_every_closed_instantiation` states for `Nat`, since a reading's steps are otherwise argued only in code comments.
 //
-// The shapes reach the laws the code comments assert and nothing else stated: symbolic chunks cancelling by syntactic equality with a byte clash surviving past them, window fusion across a shared seam (`slice(w, s, l₁) ++ slice(w, s + l₁, l₂) = slice(w, s, l₁ + l₂)`), the empty-window drop (`slice(w, i, 0)` vanishing), append-as-concatenation (`append(b, c) = b ++ append(0x[], c)`), and a near-miss control beside each: windows meeting at no seam must not fuse, and a one-byte symbolic cons against the identity clashes — as does a positive run behind a symbolic chunk, since the identity check reads the whole residual and not its head. Ground truth is the folded value at every closed instantiation of the symbols — instantiations respect `/sys/slice`'s `s + l <= len(b)` precondition, since a program outside them cannot be written, and that typing fact is exactly what makes the window laws unconditional.
+// Each conclusion has its own obligation. An `Equal` reaches conversion as a definitional equation, an `Impossible` reaches inversion as an arm nothing reaches, and an `Equivalent` hands its residuals over in the pair's place, so they must hold exactly where the pair does. The parts a pair is compared by where nothing is read off it are a sufficient condition alone, conversion's and never inversion's: where both hold, the pair must.
 //
-// Mutation-checked: fusing two windows of one base without the seam check (`*seam == lo` dropped from `push`) turns the no-seam control into a false `Equal` and this grid fails it at the first anchor whose seam bytes differ. The tally is the anti-inertness assertion the soundness board asks of a sole-reach fixture: `Undecided` is where a pair falls when nothing fires, so a grid that decided nothing would otherwise pass while checking nothing.
+// The shapes reach every step a reading takes — literal bytes against literal bytes, one symbolic generator against itself, a nesting entered at its front, a fill of a successor count opened once — and beside them the pairs a reading leaves to a law: an operand standing first on one side only, a run behind a standing operand against the empty value, a fill whose count carries no floor. Those conclude nothing, and the grid holds them so that a reading which starts to decide one is checked at the instantiation that refutes it.
 #[test]
 fn every_bytes_peel_verdict_holds_at_every_closed_instantiation() {
     let bytes_left = Free::local(0, Some("x"));
     let bytes_right = Free::local(1, Some("y"));
     let byte_free = Free::local(2, Some("c"));
-    let anchor_free = Free::local(3, Some("w"));
-    let count_free = Free::local(4, Some("n"));
+    let count_free = Free::local(3, Some("n"));
     let x = Term::free_var(&bytes_left);
     let y = Term::free_var(&bytes_right);
-    let w = Term::free_var(&anchor_free);
     let c = Term::free_var(&byte_free);
     let n = Term::free_var(&count_free);
 
     let cat = |parts: Vec<Term>| Term::intrinsic(Intrinsic::BytesConcat { operands: parts });
-    let window = |lo: u32, hi: u32| {
-        Term::intrinsic(Intrinsic::bytes_slice(w.clone(), lit(lo), lit(hi), qed()))
-    };
     let chunk = Term::intrinsic(Intrinsic::bytes_append(run_bytes(&[]), c.clone()));
     let fill = |count: Term| {
         Term::intrinsic(Intrinsic::BytesReplicate {
@@ -176,24 +174,33 @@ fn every_bytes_peel_verdict_holds_at_every_closed_instantiation() {
             atom: c.clone(),
         })
     };
-    // A count written as the successor it is: `peel_succ` reads the floor a reduced `n + 1` carries, which is what a fill has to expose to be taken apart at all.
-    let succ = |inner: Term| Term::intrinsic(Intrinsic::Nat(Nat::Succ(1u32.into(), inner)));
+    // A count written as the successor it is: `peel_succ` reads the floor a reduced `n + k` carries, which is what a fill has to expose to be opened at all.
+    let over =
+        |floor: u32, inner: Term| Term::intrinsic(Intrinsic::Nat(Nat::Succ(floor.into(), inner)));
 
     let cases = [
         (
-            "x ++ 0x[05] ~ x ++ 0x[05]",
-            cat(vec![x.clone(), run_bytes(&[5])]),
-            cat(vec![x.clone(), run_bytes(&[5])]),
+            "0x[05] ++ x ~ 0x[05] ++ x",
+            cat(vec![run_bytes(&[5]), x.clone()]),
+            cat(vec![run_bytes(&[5]), x.clone()]),
+        ),
+        // A nesting is entered at its front, so what follows the byte read is one term on both sides.
+        (
+            "(0x[05] ++ x) ++ y ~ 0x[05] ++ x ++ y",
+            cat(vec![cat(vec![run_bytes(&[5]), x.clone()]), y.clone()]),
+            cat(vec![run_bytes(&[5]), x.clone(), y.clone()]),
         ),
         (
             "0x[05] ++ x ~ 0x[09] ++ x",
             cat(vec![run_bytes(&[5]), x.clone()]),
             cat(vec![run_bytes(&[9]), x.clone()]),
         ),
+        ("append(0x[], c) ~ 0x[]", chunk.clone(), run_bytes(&[])),
+        // A fill of a successor count opens with its atom, whatever the atom is, which the empty value does not.
         (
-            "x ++ 0x[05] ~ x ++ 0x[09]",
-            cat(vec![x.clone(), run_bytes(&[5])]),
-            cat(vec![x.clone(), run_bytes(&[9])]),
+            "replicate(n + 2, c) ~ 0x[]",
+            fill(over(2, n.clone())),
+            run_bytes(&[]),
         ),
         (
             "0x[05] ++ x ~ 0x[05] ++ y",
@@ -206,73 +213,53 @@ fn every_bytes_peel_verdict_holds_at_every_closed_instantiation() {
             cat(vec![run_bytes(&[5]), x.clone()]),
         ),
         (
-            "0x[05] ++ x ~ x ++ 0x[05]",
-            cat(vec![run_bytes(&[5]), x.clone()]),
-            cat(vec![x.clone(), run_bytes(&[5])]),
-        ),
-        (
-            "append(x, c) ~ x ++ append(0x[], c)",
-            Term::intrinsic(Intrinsic::bytes_append(x.clone(), c.clone())),
-            cat(vec![x.clone(), chunk.clone()]),
-        ),
-        (
-            "slice(w, 0, 2) ++ slice(w, 2, 2) ~ slice(w, 0, 4)",
-            cat(vec![window(0, 2), window(2, 2)]),
-            window(0, 4),
-        ),
-        // The near miss: the second window starts at 3 where the first ends at 0 + 2, so nothing fuses and the two sides genuinely differ.
-        (
-            "slice(w, 0, 2) ++ slice(w, 3, 1) ~ slice(w, 0, 3)",
-            cat(vec![window(0, 2), window(3, 1)]),
-            window(0, 3),
-        ),
-        // A window of a window is the window it names in the root, read through both starts; the near miss names a start one short and must not be decided equal.
-        (
-            "slice(slice(w, 1, 3), 1, 2) ~ slice(w, 2, 2)",
-            Term::intrinsic(Intrinsic::bytes_slice(window(1, 3), lit(1), lit(2), qed())),
-            window(2, 2),
-        ),
-        (
-            "slice(slice(w, 1, 3), 1, 2) ~ slice(w, 1, 2)",
-            Term::intrinsic(Intrinsic::bytes_slice(window(1, 3), lit(1), lit(2), qed())),
-            window(1, 2),
-        ),
-        (
-            "slice(w, 1, 0) ++ x ~ x ++ slice(w, 2, 0)",
-            cat(vec![window(1, 0), x.clone()]),
-            cat(vec![x.clone(), window(2, 0)]),
-        ),
-        (
             "append(0x[], c) ++ x ~ append(0x[], c) ++ y",
             cat(vec![chunk.clone(), x.clone()]),
             cat(vec![chunk.clone(), y.clone()]),
         ),
-        ("append(0x[], c) ~ 0x[]", chunk.clone(), run_bytes(&[])),
-        // A positive run behind a symbolic chunk: whatever `x` takes, the left side has a byte the empty bytestring does not.
+        // Two concatenations that each open with a standing operand are compared operand by operand.
         (
-            "x ++ 0x[05] ~ 0x[]",
+            "x ++ 0x[05] ~ x ++ 0x[05]",
             cat(vec![x.clone(), run_bytes(&[5])]),
-            run_bytes(&[]),
+            cat(vec![x.clone(), run_bytes(&[5])]),
         ),
-        // A nesting whose leading chunks the prefix step cannot match regroups: the residuals are both flat spellings, and regrouping is the identity on values, so they hold the same obligation as any `Equivalent`.
+        (
+            "x ++ 0x[05] ~ x ++ 0x[09]",
+            cat(vec![x.clone(), run_bytes(&[5])]),
+            cat(vec![x.clone(), run_bytes(&[9])]),
+        ),
+        // Operands that pair off differently on the two sides: the parts hold only where `x` and `y` are one value, and there the pair does.
         (
             "(x ++ 0x[05]) ++ y ~ y ++ 0x[05] ++ x",
             cat(vec![cat(vec![x.clone(), run_bytes(&[5])]), y.clone()]),
             cat(vec![y.clone(), run_bytes(&[5]), x.clone()]),
         ),
-        // The flat twin — what the residuals above are — declines, which is what keeps a regroup from re-entering.
         (
             "x ++ 0x[05] ++ y ~ y ++ 0x[05] ++ x",
             cat(vec![x.clone(), run_bytes(&[5]), y.clone()]),
             cat(vec![y.clone(), run_bytes(&[5]), x.clone()]),
         ),
-        // A fill of a successor count is its atom over a fill one shorter — the one shape whose leading generator is known without its length being.
+        // A literal byte against a symbolic one is a pair of generators, held where the symbol takes that byte.
+        ("0x[05] ~ append(0x[], c)", run_bytes(&[5]), chunk.clone()),
+        // A fill of a successor count is its atom over a fill one shorter, `replicate`'s second equation.
         (
             "replicate(n + 1, c) ~ append(0x[], c) ++ replicate(n, c)",
-            fill(succ(n.clone())),
+            fill(over(1, n.clone())),
             cat(vec![chunk.clone(), fill(n.clone())]),
         ),
-        // The control that keeps that admission honest: a fill whose count carries no floor may be empty, so it must not clash against the identity the way a `Single` does. The two sides agree at `n = 0`, so a clash here would be a false impossibility.
+        // Left to a law, each: a standing operand first on one side only says nothing of where the other's byte falls.
+        (
+            "0x[05] ++ x ~ x ++ 0x[05]",
+            cat(vec![run_bytes(&[5]), x.clone()]),
+            cat(vec![x.clone(), run_bytes(&[5])]),
+        ),
+        // Whatever `x` takes, the left side holds a byte the empty value does not, which is a length's sum over a concatenation and no step of a reading.
+        (
+            "x ++ 0x[05] ~ 0x[]",
+            cat(vec![x.clone(), run_bytes(&[5])]),
+            run_bytes(&[]),
+        ),
+        // A fill whose count carries no floor may be empty, and the two sides agree at `n = 0`, so a clash here is refuted at that count.
         ("replicate(n, c) ~ 0x[]", fill(n.clone()), run_bytes(&[])),
     ];
 
@@ -282,59 +269,72 @@ fn every_bytes_peel_verdict_holds_at_every_closed_instantiation() {
     };
 
     let runs: [&[u8]; 5] = [&[], &[5], &[9], &[9, 8], &[1, 1]];
-    let anchors: [&[u8]; 2] = [&[9, 8, 7, 6], &[9, 8, 7, 7, 3]];
-    // Zero is the count that makes the fill control's two sides agree, which is the instantiation a false clash is caught at.
+    // Five is the byte a literal generator is compared with, and zero the count that makes the fill control's two sides agree.
+    let bytes = [0u8, 5, 255];
     let counts: [u32; 3] = [0, 1, 3];
 
-    let (mut equal, mut clash, mut carried, mut stuck) = (0, 0, 0, 0);
+    let (mut equal, mut clash, mut carried, mut parted, mut stuck) = (0, 0, 0, 0, 0);
 
     for (label, left, right) in &cases {
-        let peel =
-            peel_bytes(&as_intrinsic(left), &as_intrinsic(right)).expect("two Bytes values peel");
+        let peel = peel_sequence(&as_intrinsic(left), &as_intrinsic(right))
+            .expect("two Bytes values are read together");
+        let parts = match &peel {
+            Deduction::Undecided => sequence_parts(&as_intrinsic(left), &as_intrinsic(right)),
+            _ => None,
+        };
 
-        match &peel {
-            Deduction::Equal => equal += 1,
-            Deduction::Impossible => clash += 1,
-            Deduction::Equivalent(_) => carried += 1,
-            Deduction::Undecided => stuck += 1,
+        match (&peel, &parts) {
+            (Deduction::Equal, _) => equal += 1,
+            (Deduction::Impossible, _) => clash += 1,
+            (Deduction::Equivalent(_), _) => carried += 1,
+            (Deduction::Undecided, Some(_)) => parted += 1,
+            (Deduction::Undecided, None) => stuck += 1,
         }
 
         for left_run in runs {
             for right_run in runs {
-                for byte_value in [0u8, 7, 255] {
-                    for anchor in anchors {
-                        for count in counts {
-                            let close = |term: &Term| {
-                                let term = at(term.clone(), &bytes_left, run_bytes(left_run));
-                                let term = at(term, &bytes_right, run_bytes(right_run));
-                                let term = at(
-                                    term,
-                                    &byte_free,
-                                    Term::intrinsic(Intrinsic::Byte(byte_value)),
-                                );
-                                let term = at(term, &anchor_free, run_bytes(anchor));
-                                bytes_value(at(term, &count_free, lit(count)))
-                            };
+                for byte_value in bytes {
+                    for count in counts {
+                        let close = |term: &Term| {
+                            let term = at(term.clone(), &bytes_left, run_bytes(left_run));
+                            let term = at(term, &bytes_right, run_bytes(right_run));
+                            let term = at(
+                                term,
+                                &byte_free,
+                                Term::intrinsic(Intrinsic::Byte(byte_value)),
+                            );
+                            bytes_value(at(term, &count_free, lit(count)))
+                        };
 
-                            let agree = close(left) == close(right);
+                        let agree = close(left) == close(right);
 
-                            match &peel {
-                                Deduction::Equal => assert!(
+                        match &peel {
+                            Deduction::Equal => assert!(
+                                agree,
+                                "`{label}` was decided equal but differs at x = {left_run:?}, y = {right_run:?}, c = {byte_value}, n = {count}",
+                            ),
+                            Deduction::Impossible => assert!(
+                                !agree,
+                                "`{label}` was decided impossible but holds at x = {left_run:?}, y = {right_run:?}, c = {byte_value}, n = {count}",
+                            ),
+                            Deduction::Equivalent((residual_left, residual_right)) => {
+                                assert_eq!(
+                                    close(residual_left) == close(residual_right),
                                     agree,
-                                    "`{label}` was decided equal but differs at x = {left_run:?}, y = {right_run:?}, c = {byte_value}, w = {anchor:?}",
-                                ),
-                                Deduction::Impossible => assert!(
-                                    !agree,
-                                    "`{label}` was decided impossible but holds at x = {left_run:?}, y = {right_run:?}, c = {byte_value}, w = {anchor:?}",
-                                ),
-                                Deduction::Equivalent((residual_left, residual_right)) => {
-                                    assert_eq!(
-                                        close(residual_left) == close(residual_right),
+                                    "`{label}`'s residuals disagree with the pair they replaced at x = {left_run:?}, y = {right_run:?}, c = {byte_value}, n = {count}",
+                                )
+                            }
+                            Deduction::Undecided => {
+                                if let Some(parts) = &parts
+                                    && parts
+                                        .iter()
+                                        .all(|(_, this, that)| close(this) == close(that))
+                                {
+                                    assert!(
                                         agree,
-                                        "`{label}`'s residuals disagree with the pair they replaced at x = {left_run:?}, y = {right_run:?}, c = {byte_value}, w = {anchor:?}",
-                                    )
+                                        "`{label}`'s parts hold where the pair does not at x = {left_run:?}, y = {right_run:?}, c = {byte_value}, n = {count}",
+                                    );
                                 }
-                                Deduction::Undecided => {}
                             }
                         }
                     }
@@ -344,9 +344,9 @@ fn every_bytes_peel_verdict_holds_at_every_closed_instantiation() {
     }
 
     assert_eq!(
-        (equal, clash, carried, stuck),
-        (6, 4, 4, 5),
-        "the grid stopped reaching every peel verdict",
+        (equal, clash, carried, parted, stuck),
+        (2, 3, 3, 6, 3),
+        "the grid stopped reaching every conclusion of a reading",
     );
 }
 
@@ -468,19 +468,17 @@ fn as_intrinsic_int(term: &Term) -> Intrinsic {
     }
 }
 
-// The `List` half of the grid above, separate because the two carriers differ exactly where a copied rule would be wrong: `List` literals hold *terms*, so two leading runs whose heads differ syntactically are NOT a clash — the elements may still be convertible — while a leftover run against the exhausted identity is still a definite length clash whatever its elements are. The first shape pins that difference over values: `[a + b]` and `[b + a]` denote one list at every instantiation, so the `Bytes` byte-disagreement rule applied here would be a false impossibility, which is the vacuous-elimination route to `False`. Mutation-checked: clashing two differing literal heads the way `peel_bytes` does fails that shape at its first instantiation. The other shapes and the tally mirror the `Bytes` grid's obligations: append-as-concatenation with a symbolic element, window fusion over the element carrier, a genuine length clash, and residual equi-satisfiability.
+// The `List` half of the grid above, separate because the two carriers differ exactly where a copied rule would be wrong: a `List` literal holds *terms*, so two elements that differ as written may still be one value, and a reading never holds them apart. `[a + b]` against `[b + a]` is a pair of generators handed to conversion, never a clash, while a run against the empty value still is one, a length being read off the spelling.
 #[test]
 fn every_list_peel_verdict_holds_at_every_closed_instantiation() {
     let list_left = Free::local(0, Some("xs"));
     let list_right = Free::local(1, Some("ys"));
     let nat_a = Free::local(2, Some("a"));
     let nat_b = Free::local(3, Some("b"));
-    let anchor_free = Free::local(4, Some("ws"));
     let xs = Term::free_var(&list_left);
     let ys = Term::free_var(&list_right);
     let a = Term::free_var(&nat_a);
     let b = Term::free_var(&nat_b);
-    let ws = Term::free_var(&anchor_free);
 
     let elem = symbol(1000, "T");
     let cat = |parts: Vec<Term>| {
@@ -495,71 +493,34 @@ fn every_list_peel_verdict_holds_at_every_closed_instantiation() {
             items: vec![element],
         })
     };
-    let window = |lo: u32, hi: u32| {
-        Term::intrinsic(Intrinsic::list_slice(
-            elem.clone(),
-            ws.clone(),
-            lit(lo),
-            lit(hi),
-            qed(),
-        ))
-    };
 
     let cases = [
         (
-            "[a + b] ++ xs ~ [b + a] ++ xs",
-            cat(vec![one(plus(a.clone(), b.clone())), xs.clone()]),
-            cat(vec![one(plus(b.clone(), a.clone())), xs.clone()]),
+            "[7] ++ xs ~ [7] ++ xs",
+            cat(vec![nat_list(&[7]), xs.clone()]),
+            cat(vec![nat_list(&[7]), xs.clone()]),
         ),
-        (
-            "xs ++ [7] ~ xs ++ []",
-            cat(vec![xs.clone(), nat_list(&[7])]),
-            cat(vec![xs.clone(), nat_list(&[])]),
-        ),
+        // A run against the empty value is a clash whatever its element is.
+        ("[a] ~ []", one(a.clone()), nat_list(&[])),
         (
             "[7] ++ xs ~ [7] ++ ys",
             cat(vec![nat_list(&[7]), xs.clone()]),
             cat(vec![nat_list(&[7]), ys.clone()]),
         ),
         (
-            "append(xs, a) ~ xs ++ [a]",
-            Term::intrinsic(Intrinsic::list_append(elem.clone(), xs.clone(), a.clone())),
-            cat(vec![xs.clone(), one(a.clone())]),
-        ),
-        (
-            "slice(ws, 0, 2) ++ slice(ws, 2, 2) ~ slice(ws, 0, 4)",
-            cat(vec![window(0, 2), window(2, 2)]),
-            window(0, 4),
-        ),
-        // A window of a window, as in the `Bytes` grid: the window it names in the root, and the near miss one short of it.
-        (
-            "slice(slice(ws, 1, 3), 1, 2) ~ slice(ws, 2, 2)",
-            Term::intrinsic(Intrinsic::list_slice(
-                elem.clone(),
-                window(1, 3),
-                lit(1),
-                lit(2),
-                qed(),
-            )),
-            window(2, 2),
-        ),
-        (
-            "slice(slice(ws, 1, 3), 1, 2) ~ slice(ws, 1, 2)",
-            Term::intrinsic(Intrinsic::list_slice(
-                elem.clone(),
-                window(1, 3),
-                lit(1),
-                lit(2),
-                qed(),
-            )),
-            window(1, 2),
-        ),
-        (
             "[7, 8] ~ [7] ++ xs",
             nat_list(&[7, 8]),
             cat(vec![nat_list(&[7]), xs.clone()]),
         ),
-        // The regrouping shape over the element carrier, and one that is equal at every instantiation while the peel cannot see it: the heads are one number spelled two ways, so nothing peels, and only the flat residuals let the caller compare them.
+        // A run longer than another is held apart where the shorter ends.
+        ("[7, 8] ~ [7]", nat_list(&[7, 8]), nat_list(&[7])),
+        // One number spelled two ways: no element is read off as written, and the pair of generators is conversion's to compare.
+        (
+            "[a + b] ++ xs ~ [b + a] ++ xs",
+            cat(vec![one(plus(a.clone(), b.clone())), xs.clone()]),
+            cat(vec![one(plus(b.clone(), a.clone())), xs.clone()]),
+        ),
+        // The same behind a nesting, whose front is entered: what follows the element is one concatenation on both sides.
         (
             "([a + b] ++ xs) ++ ys ~ [b + a] ++ xs ++ ys",
             cat(vec![
@@ -573,17 +534,20 @@ fn every_list_peel_verdict_holds_at_every_closed_instantiation() {
             ]),
         ),
         (
-            "[a + b] ++ xs ++ ys ~ [b + a] ++ xs ++ ys",
-            cat(vec![
-                one(plus(a.clone(), b.clone())),
-                xs.clone(),
-                ys.clone(),
-            ]),
-            cat(vec![
-                one(plus(b.clone(), a.clone())),
-                xs.clone(),
-                ys.clone(),
-            ]),
+            "xs ++ [7] ~ xs ++ []",
+            cat(vec![xs.clone(), nat_list(&[7])]),
+            cat(vec![xs.clone(), nat_list(&[])]),
+        ),
+        (
+            "xs ++ [a] ~ ys ++ [b]",
+            cat(vec![xs.clone(), one(a.clone())]),
+            cat(vec![ys.clone(), one(b.clone())]),
+        ),
+        // Left to a law: a standing operand first on one side only.
+        (
+            "xs ++ [7] ~ [7] ++ xs",
+            cat(vec![xs.clone(), nat_list(&[7])]),
+            cat(vec![nat_list(&[7]), xs.clone()]),
         ),
     ];
 
@@ -593,53 +557,65 @@ fn every_list_peel_verdict_holds_at_every_closed_instantiation() {
     };
 
     let runs: [&[u32]; 4] = [&[], &[8], &[7, 8], &[1, 2]];
-    let anchors: [&[u32]; 2] = [&[9, 8, 7, 6], &[6, 6, 5, 4, 3]];
 
-    let (mut equal, mut clash, mut carried, mut stuck) = (0, 0, 0, 0);
+    let (mut equal, mut clash, mut carried, mut parted, mut stuck) = (0, 0, 0, 0, 0);
 
     for (label, left, right) in &cases {
-        let peel =
-            peel_list(&as_intrinsic(left), &as_intrinsic(right)).expect("two List values peel");
+        let peel = peel_sequence(&as_intrinsic(left), &as_intrinsic(right))
+            .expect("two List values are read together");
+        let parts = match &peel {
+            Deduction::Undecided => sequence_parts(&as_intrinsic(left), &as_intrinsic(right)),
+            _ => None,
+        };
 
-        match &peel {
-            Deduction::Equal => equal += 1,
-            Deduction::Impossible => clash += 1,
-            Deduction::Equivalent(_) => carried += 1,
-            Deduction::Undecided => stuck += 1,
+        match (&peel, &parts) {
+            (Deduction::Equal, _) => equal += 1,
+            (Deduction::Impossible, _) => clash += 1,
+            (Deduction::Equivalent(_), _) => carried += 1,
+            (Deduction::Undecided, Some(_)) => parted += 1,
+            (Deduction::Undecided, None) => stuck += 1,
         }
 
         for left_run in runs {
             for right_run in runs {
                 for first in [0u32, 1, 2] {
                     for second in [0u32, 1, 2] {
-                        for anchor in anchors {
-                            let close = |term: &Term| {
-                                let term = at(term.clone(), &list_left, nat_list(left_run));
-                                let term = at(term, &list_right, nat_list(right_run));
-                                let term = at(term, &nat_a, lit(first));
-                                let term = at(term, &nat_b, lit(second));
-                                list_value(at(term, &anchor_free, nat_list(anchor)))
-                            };
+                        let close = |term: &Term| {
+                            let term = at(term.clone(), &list_left, nat_list(left_run));
+                            let term = at(term, &list_right, nat_list(right_run));
+                            let term = at(term, &nat_a, lit(first));
+                            closed_value(at(term, &nat_b, lit(second)))
+                        };
 
-                            let agree = close(left) == close(right);
+                        let agree = close(left) == close(right);
 
-                            match &peel {
-                                Deduction::Equal => assert!(
+                        match &peel {
+                            Deduction::Equal => assert!(
+                                agree,
+                                "`{label}` was decided equal but differs at xs = {left_run:?}, ys = {right_run:?}, a = {first}, b = {second}",
+                            ),
+                            Deduction::Impossible => assert!(
+                                !agree,
+                                "`{label}` was decided impossible but holds at xs = {left_run:?}, ys = {right_run:?}, a = {first}, b = {second}",
+                            ),
+                            Deduction::Equivalent((residual_left, residual_right)) => {
+                                assert_eq!(
+                                    close(residual_left) == close(residual_right),
                                     agree,
-                                    "`{label}` was decided equal but differs at xs = {left_run:?}, ys = {right_run:?}, a = {first}, b = {second}",
-                                ),
-                                Deduction::Impossible => assert!(
-                                    !agree,
-                                    "`{label}` was decided impossible but holds at xs = {left_run:?}, ys = {right_run:?}, a = {first}, b = {second}",
-                                ),
-                                Deduction::Equivalent((residual_left, residual_right)) => {
-                                    assert_eq!(
-                                        close(residual_left) == close(residual_right),
+                                    "`{label}`'s residuals disagree with the pair they replaced at xs = {left_run:?}, ys = {right_run:?}, a = {first}, b = {second}",
+                                )
+                            }
+                            Deduction::Undecided => {
+                                if let Some(parts) = &parts
+                                    && parts
+                                        .iter()
+                                        .all(|(_, this, that)| close(this) == close(that))
+                                {
+                                    assert!(
                                         agree,
-                                        "`{label}`'s residuals disagree with the pair they replaced at xs = {left_run:?}, ys = {right_run:?}, a = {first}, b = {second}",
-                                    )
+                                        "`{label}`'s parts hold where the pair does not at xs = {left_run:?}, ys = {right_run:?}, a = {first}, b = {second}",
+                                    );
                                 }
-                                Deduction::Undecided => {}
                             }
                         }
                     }
@@ -649,167 +625,15 @@ fn every_list_peel_verdict_holds_at_every_closed_instantiation() {
     }
 
     assert_eq!(
-        (equal, clash, carried, stuck),
-        (3, 1, 3, 3),
-        "the grid stopped reaching every peel verdict",
+        (equal, clash, carried, parted, stuck),
+        (1, 2, 2, 4, 1),
+        "the grid stopped reaching every conclusion of a reading",
     );
 }
 
-// A position through a window, held over values: `get(slice(w, s, l), i)` is decided the same element as `get(w, s + i)`, at `Bytes` and at `List`, and the near miss one position short must not be. So is a position inside an operand of a concatenation: `get(v ++ w, 2)` is `get(v, 2)` and `get(v ++ w, len(v) + 1)` is `get(w, 1)`, while the other operand at the same offset, and a position one short, are not. An `Equal` must hold at every anchor, inside the reads' own preconditions — `v` is never shorter than three, so every read of it here is in range; the tally says both verdicts were reached.
-#[test]
-fn every_position_verdict_holds_at_every_closed_instantiation() {
-    let anchor_free = Free::local(0, Some("w"));
-    let w = Term::free_var(&anchor_free);
-    let operand_free = Free::local(1, Some("v"));
-    let v = Term::free_var(&operand_free);
-    let elem = symbol(1000, "T");
-
-    let bytes_window = Term::intrinsic(Intrinsic::bytes_slice(w.clone(), lit(1), lit(3), qed()));
-    let list_window = Term::intrinsic(Intrinsic::list_slice(
-        elem.clone(),
-        w.clone(),
-        lit(1),
-        lit(3),
-        qed(),
-    ));
-    let bytes_get = |bytes: Term, index: u32| Intrinsic::BytesGet {
-        bytes,
-        index: lit(index),
-        in_range: qed(),
-    };
-    let list_get = |list: Term, index: u32| Intrinsic::ListGet {
-        element: elem.clone(),
-        list,
-        index: lit(index),
-        in_range: qed(),
-    };
-
-    let bytes_get_at = |bytes: Term, index: Term| Intrinsic::BytesGet {
-        bytes,
-        index,
-        in_range: qed(),
-    };
-    let bytes_joined = Term::intrinsic(Intrinsic::BytesConcat {
-        operands: vec![v.clone(), w.clone()],
-    });
-    let list_joined = Term::intrinsic(Intrinsic::ListConcat {
-        element: elem.clone(),
-        operands: vec![v.clone(), w.clone()],
-    });
-    // `len(v) + 1` as reduction spells it, a floor over the length, which is the spelling conversion hands the peel.
-    let past_v = Term::intrinsic(Intrinsic::Nat(Nat::Succ(
-        1u32.into(),
-        Term::intrinsic(Intrinsic::BytesLen(v.clone())),
-    )));
-
-    let bytes_anchors: [&[u8]; 2] = [&[9, 8, 7, 6], &[9, 8, 7, 7, 3]];
-    let list_anchors: [&[u32]; 2] = [&[9, 8, 7, 6], &[9, 8, 7, 7, 3]];
-    let bytes_operands: [&[u8]; 2] = [&[1, 2, 3], &[4, 5, 6, 7]];
-    let list_operands: [&[u32]; 2] = [&[1, 2, 3], &[4, 5, 6, 7]];
-
-    let cases = [
-        (
-            "get(v ++ w, 2) ~ get(v, 2)",
-            bytes_get(bytes_joined.clone(), 2),
-            bytes_get(v.clone(), 2),
-            true,
-        ),
-        (
-            "get(v ++ w, len(v) + 1) ~ get(w, 1)",
-            bytes_get_at(bytes_joined.clone(), past_v),
-            bytes_get(w.clone(), 1),
-            true,
-        ),
-        (
-            "get(v ++ w, 2) ~ get(w, 2)",
-            bytes_get(bytes_joined, 2),
-            bytes_get(w.clone(), 2),
-            true,
-        ),
-        (
-            "get(vs ++ ws, 2) ~ get(vs, 2)",
-            list_get(list_joined.clone(), 2),
-            list_get(v.clone(), 2),
-            false,
-        ),
-        (
-            "get(vs ++ ws, 1) ~ get(vs, 2)",
-            list_get(list_joined, 1),
-            list_get(v.clone(), 2),
-            false,
-        ),
-        (
-            "get(slice(w, 1, 3), 2) ~ get(w, 3)",
-            bytes_get(bytes_window.clone(), 2),
-            bytes_get(w.clone(), 3),
-            true,
-        ),
-        (
-            "get(slice(w, 1, 3), 2) ~ get(w, 2)",
-            bytes_get(bytes_window, 2),
-            bytes_get(w.clone(), 2),
-            true,
-        ),
-        (
-            "get(slice(ws, 1, 3), 2) ~ get(ws, 3)",
-            list_get(list_window.clone(), 2),
-            list_get(w.clone(), 3),
-            false,
-        ),
-        (
-            "get(slice(ws, 1, 3), 2) ~ get(ws, 2)",
-            list_get(list_window, 2),
-            list_get(w.clone(), 2),
-            false,
-        ),
-    ];
-
-    let (mut equal, mut stuck) = (0, 0);
-
-    for (label, left, right, packed) in cases {
-        let peel = peel_position(&left, &right).expect("two gets of one carrier");
-        match &peel {
-            Deduction::Equal => equal += 1,
-            Deduction::Undecided => stuck += 1,
-            _ => unreachable!("`{label}`: a position is decided equal or declined, never more"),
-        }
-
-        for index in 0..2 {
-            let close = |side: &Intrinsic| {
-                let (anchor, operand) = match packed {
-                    true => (
-                        run_bytes(bytes_anchors[index]),
-                        run_bytes(bytes_operands[index]),
-                    ),
-                    false => (
-                        nat_list(list_anchors[index]),
-                        nat_list(list_operands[index]),
-                    ),
-                };
-                let side = at(Term::intrinsic(side.clone()), &operand_free, operand);
-                fold(at(side, &anchor_free, anchor))
-            };
-
-            if matches!(peel, Deduction::Equal) {
-                assert_eq!(
-                    close(&left),
-                    close(&right),
-                    "`{label}` was decided equal but differs at anchor {index}",
-                );
-            }
-        }
-    }
-
-    assert_eq!(
-        (equal, stuck),
-        (5, 4),
-        "the grid stopped reaching both position verdicts",
-    );
-}
-
-// Soundness gate for the open-term reduction laws the code comments beside the folds assert and nothing else stated: the subtraction borrow within the floor, the literal-factor distribution of `·` on either side, the full-window collapse `slice(b, 0, len(b)) = b`, the empty window `slice(b, i, 0) = 0x[]` over a symbolic base and start, the cons peels of `get` and `slice` over a symbolic tail and symbolic bounds, and the `len`/`map` homomorphisms over an append and a concatenation. Each case states the law's own reduct and holds the pair to two obligations. The open fold must land on exactly that reduct — so the law demonstrably fired, and where its comment claims, which is what keeps a case from passing vacuously when a rule stops firing. And the original and the reduct must agree as values at every closed instantiation, which is what a definitional equation promises and the only thing a false one fails. Instantiations respect the operations' `/sys` preconditions (`i < len` for `get`, `s + l <= len` for `slice`), since a program outside them cannot be written.
+// Soundness gate for the open-term reduction laws the code comments beside the folds assert and nothing else stated: the subtraction borrow within the floor, the literal-factor distribution of `·` on either side, the empty window `slice(b, i, 0) = 0x[]` over a symbolic base and start, the cons peels of `len`, `get`, `slice`, `map` and `fold` over a symbolic tail and symbolic bounds, and an append as the concatenation it is defined as. Each case states the law's own reduct and holds the pair to two obligations. The open fold must land on exactly that reduct — so the law demonstrably fired, and where its comment claims, which is what keeps a case from passing vacuously when a rule stops firing. And the original and the reduct must agree as values at every closed instantiation, which is what a definitional equation promises and the only thing a false one fails. Instantiations respect the operations' `/sys` preconditions (`i < len` for `get`, `s + l <= len` for `slice`), since a program outside them cannot be written.
 //
-// `map`'s ground truth is structural rather than numeric: the mapped function stays a free symbol, so both sides fold to element runs of identical stuck applications, and their agreement says no element was dropped, duplicated or reordered — which is the whole of what the distribution law claims. Mutation-checked: misstating the append measure (`nat_add(2, base)` for `nat_add(1, base)` in the `BytesLen` slot) fails the length case on both obligations at once.
+// `map`'s ground truth is structural rather than numeric: the mapped function stays a free symbol, so both sides fold to element runs of identical stuck applications, and their agreement says no element was dropped, duplicated or reordered — which is the whole of what its step claims.
 #[test]
 fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
     let nat_x = Free::local(0, Some("x"));
@@ -825,7 +649,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
     let bool_p = Free::local(10, Some("p"));
     let int_i = Free::local(11, Some("i"));
     let nat_z = Free::local(12, Some("z"));
-    let list_tail = Free::local(13, Some("ys"));
     let int_j = Free::local(14, Some("j"));
     let j = Term::free_var(&int_j);
     let int_add = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntAdd(left, right));
@@ -939,7 +762,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
         Term::intrinsic(Intrinsic::list_get(elem.clone(), base, index, qed()))
     };
     let list_cat = |parts: Vec<Term>| Term::intrinsic(Intrinsic::list_concat(elem.clone(), parts));
-    let ys = Term::free_var(&list_tail);
     let stepper = Free::local(15, Some("g"));
     let g = Term::free_var(&stepper);
     let seed = Free::local(16, Some("z"));
@@ -1057,15 +879,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             mul(lit(6), x.clone()),
             vec![vec![(&nat_x, lit(0))], vec![(&nat_x, lit(5))]],
         ),
-        (
-            "slice(b, 0, len(b)) = b",
-            bytes_slice(b.clone(), lit(0), bytes_len(b.clone())),
-            b.clone(),
-            vec![
-                vec![(&bytes_base, run_bytes(&[]))],
-                vec![(&bytes_base, run_bytes(&[9, 8, 7]))],
-            ],
-        ),
         // Decided on the *length* alone, where a `(start, end)` window would compare two subjects — which is what a count buys.
         (
             "slice(b, e, 0) = 0x[]",
@@ -1167,69 +980,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                     (&byte_free, byte(7)),
                     (&nat_end, lit(1)),
                 ],
-            ],
-        ),
-        (
-            "len(append(b, c)) = len(b) + 1",
-            bytes_len(Term::intrinsic(Intrinsic::bytes_append(
-                b.clone(),
-                c.clone(),
-            ))),
-            plus(bytes_len(b.clone()), lit(1)),
-            vec![
-                vec![(&bytes_base, run_bytes(&[])), (&byte_free, byte(0))],
-                vec![(&bytes_base, run_bytes(&[9, 8])), (&byte_free, byte(255))],
-            ],
-        ),
-        (
-            "len(b ++ 0x[0509] ++ t) = len(b) + len(t) + 2",
-            bytes_len(cat(vec![b.clone(), run_bytes(&[5, 9]), t.clone()])),
-            plus(plus(bytes_len(b.clone()), bytes_len(t.clone())), lit(2)),
-            vec![
-                vec![(&bytes_base, run_bytes(&[])), (&bytes_tail, run_bytes(&[]))],
-                vec![
-                    (&bytes_base, run_bytes(&[7])),
-                    (&bytes_tail, run_bytes(&[1, 2])),
-                ],
-            ],
-        ),
-        (
-            "map(append(xs, a), f) = append(map(xs, f), f(a))",
-            list_map(list_append(xs.clone(), a.clone())),
-            list_append(list_map(xs.clone()), Term::apply(f.clone(), [a.clone()])),
-            vec![
-                vec![(&list_base, nat_list(&[])), (&nat_elem, lit(5))],
-                vec![(&list_base, nat_list(&[1, 2])), (&nat_elem, lit(5))],
-            ],
-        ),
-        // A map by a function whose body *reduces* to its binder is the list: the identity is read as conversion reads it, so `(v) => v + 0` collapses as `(v) => v` does.
-        (
-            "map(xs, (v) => v + 0) = xs",
-            {
-                let binder = Free::local(15, Some("v"));
-                Term::intrinsic(Intrinsic::list_map(
-                    nat_type(),
-                    nat_type(),
-                    xs.clone(),
-                    Term::func(
-                        [(binder, nat_type())],
-                        plus(Term::free_var(&binder), lit(0)),
-                    ),
-                ))
-            },
-            xs.clone(),
-            vec![
-                vec![(&list_base, nat_list(&[]))],
-                vec![(&list_base, nat_list(&[1, 2]))],
-            ],
-        ),
-        (
-            "len(append(xs, a)) = len(xs) + 1",
-            list_len(list_append(xs.clone(), a.clone())),
-            plus(list_len(xs.clone()), lit(1)),
-            vec![
-                vec![(&list_base, nat_list(&[])), (&nat_elem, lit(5))],
-                vec![(&list_base, nat_list(&[1, 2])), (&nat_elem, lit(5))],
             ],
         ),
         // The steps of `Bool`'s connectives, each a match on its first operand: at a literal, the connective is its definition's arm, the second operand as written or negated.
@@ -2453,95 +2203,108 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                 vec![(&int_i, integer(4)), (&int_j, integer(-3))],
             ],
         ),
-        // The free monoid's seam windows over symbolic operands, and the measure through a map.
+        // Each operation's own step on a generator, over a symbolic tail: a length counts it, a map applies its function to it, an index and a window pass it, and an append is the concatenation it is defined as. What an operation is over a concatenation whose first operand stands is a lemma of `/std`, and no row here.
         (
-            "slice(b ++ t, 0, len(b)) = b",
-            bytes_slice(
-                cat(vec![b.clone(), t.clone()]),
-                lit(0),
-                bytes_len(b.clone()),
+            "len(cons(c, b)) = len(b) + 1",
+            bytes_len(cat(vec![chunk.clone(), b.clone()])),
+            plus(bytes_len(b.clone()), lit(1)),
+            vec![
+                vec![(&bytes_base, run_bytes(&[])), (&byte_free, byte(0))],
+                vec![(&bytes_base, run_bytes(&[9, 8])), (&byte_free, byte(255))],
+            ],
+        ),
+        (
+            "len(0x[0509] ++ t) = len(t) + 2",
+            bytes_len(cat(vec![run_bytes(&[5, 9]), t.clone()])),
+            plus(bytes_len(t.clone()), lit(2)),
+            vec![
+                vec![(&bytes_tail, run_bytes(&[]))],
+                vec![(&bytes_tail, run_bytes(&[1, 2]))],
+            ],
+        ),
+        (
+            "append(b, c) = b ++ cons(c, 0x[])",
+            Term::intrinsic(Intrinsic::bytes_append(b.clone(), c.clone())),
+            cat(vec![b.clone(), chunk.clone()]),
+            vec![
+                vec![(&bytes_base, run_bytes(&[])), (&byte_free, byte(0))],
+                vec![(&bytes_base, run_bytes(&[9, 8])), (&byte_free, byte(255))],
+            ],
+        ),
+        (
+            "len(cons(a, xs)) = len(xs) + 1",
+            list_len(list_cat(vec![one_of(a.clone()), xs.clone()])),
+            plus(list_len(xs.clone()), lit(1)),
+            vec![
+                vec![(&list_base, nat_list(&[])), (&nat_elem, lit(5))],
+                vec![(&list_base, nat_list(&[1, 2])), (&nat_elem, lit(5))],
+            ],
+        ),
+        (
+            "append(xs, a) = xs ++ cons(a, [])",
+            list_append(xs.clone(), a.clone()),
+            list_cat(vec![xs.clone(), one_of(a.clone())]),
+            vec![
+                vec![(&list_base, nat_list(&[])), (&nat_elem, lit(5))],
+                vec![(&list_base, nat_list(&[1, 2])), (&nat_elem, lit(5))],
+            ],
+        ),
+        (
+            "map(cons(a, xs), f) = cons(f(a), map(xs, f))",
+            list_map(list_cat(vec![one_of(a.clone()), xs.clone()])),
+            list_cat(vec![
+                one_of(Term::apply(f.clone(), [a.clone()])),
+                list_map(xs.clone()),
+            ]),
+            vec![
+                vec![(&list_base, nat_list(&[])), (&nat_elem, lit(5))],
+                vec![(&list_base, nat_list(&[1, 2])), (&nat_elem, lit(5))],
+            ],
+        ),
+        (
+            "get(cons(a, xs), e + 1) = get(xs, e)",
+            list_get(
+                list_cat(vec![one_of(a.clone()), xs.clone()]),
+                plus(e.clone(), lit(1)),
             ),
-            b.clone(),
+            list_get(xs.clone(), e.clone()),
             vec![
                 vec![
-                    (&bytes_base, run_bytes(&[])),
-                    (&bytes_tail, run_bytes(&[7])),
-                ],
-                vec![
-                    (&bytes_base, run_bytes(&[1, 2])),
-                    (&bytes_tail, run_bytes(&[3, 4, 5])),
-                ],
-            ],
-        ),
-        (
-            "slice(b ++ t, len(b), len(t)) = t",
-            bytes_slice(
-                cat(vec![b.clone(), t.clone()]),
-                bytes_len(b.clone()),
-                bytes_len(t.clone()),
-            ),
-            t.clone(),
-            vec![
-                vec![
-                    (&bytes_base, run_bytes(&[9])),
-                    (&bytes_tail, run_bytes(&[])),
-                ],
-                vec![
-                    (&bytes_base, run_bytes(&[1, 2])),
-                    (&bytes_tail, run_bytes(&[3, 4, 5])),
-                ],
-            ],
-        ),
-        (
-            "len(map(xs, f)) = len(xs)",
-            list_len(list_map(xs.clone())),
-            list_len(xs.clone()),
-            vec![
-                vec![(&list_base, nat_list(&[]))],
-                vec![(&list_base, nat_list(&[1, 2, 3]))],
-            ],
-        ),
-        // A window's length is the count it was cut to, and a map moves inside a window. Both rest on `slice`'s own precondition, which is the domain the instantiations below keep to, and both were stuck at literal bounds while a slice was filed as opaque.
-        (
-            "len(slice(b, s, e)) = e",
-            bytes_len(bytes_slice(b.clone(), s.clone(), e.clone())),
-            e.clone(),
-            vec![
-                vec![
-                    (&bytes_base, run_bytes(&[9, 8, 7])),
-                    (&nat_start, lit(1)),
-                    (&nat_end, lit(2)),
-                ],
-                vec![
-                    (&bytes_base, run_bytes(&[9, 8, 7])),
-                    (&nat_start, lit(0)),
+                    (&list_base, nat_list(&[1, 2])),
+                    (&nat_elem, lit(5)),
                     (&nat_end, lit(0)),
                 ],
                 vec![
-                    (&bytes_base, run_bytes(&[9, 8, 7])),
-                    (&nat_start, lit(0)),
-                    (&nat_end, lit(3)),
+                    (&list_base, nat_list(&[1, 2])),
+                    (&nat_elem, lit(5)),
+                    (&nat_end, lit(1)),
                 ],
             ],
         ),
         (
-            "len(slice(xs, s, e)) = e",
-            list_len(list_slice(xs.clone(), s.clone(), e.clone())),
-            e.clone(),
+            "slice(cons(a, xs), s + 1, e) = slice(xs, s, e)",
+            list_slice(
+                list_cat(vec![one_of(a.clone()), xs.clone()]),
+                plus(s.clone(), lit(1)),
+                e.clone(),
+            ),
+            list_slice(xs.clone(), s.clone(), e.clone()),
             vec![
                 vec![
-                    (&list_base, nat_list(&[1, 2, 3])),
-                    (&nat_start, lit(1)),
+                    (&list_base, nat_list(&[1, 2])),
+                    (&nat_elem, lit(5)),
+                    (&nat_start, lit(0)),
                     (&nat_end, lit(2)),
                 ],
                 vec![
-                    (&list_base, nat_list(&[1, 2, 3])),
-                    (&nat_start, lit(3)),
+                    (&list_base, nat_list(&[1, 2])),
+                    (&nat_elem, lit(5)),
+                    (&nat_start, lit(2)),
                     (&nat_end, lit(0)),
                 ],
             ],
         ),
-        // The left fold over the shape: a cons steps once and folds the tail from there, and a concatenation folds its operands in order. Ground truth is structural, as for `map`: `g` stays a free symbol, so both sides fold to the same nest of applications.
+        // The left fold over the shape: a cons steps once and folds the tail from there. Ground truth is structural, as for `map`: `g` stays a free symbol, so both sides fold to the same nest of applications.
         (
             "fold([a, ..xs], z, g) = fold(xs, g(a, z), g)",
             list_fold(
@@ -2555,112 +2318,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             vec![
                 vec![(&list_base, nat_list(&[])), (&nat_elem, lit(5))],
                 vec![(&list_base, nat_list(&[1, 2])), (&nat_elem, lit(5))],
-            ],
-        ),
-        (
-            "fold(xs ++ ys, z, g) = fold(ys, fold(xs, z, g), g)",
-            list_fold(list_cat(vec![xs.clone(), ys.clone()]), z_free.clone()),
-            list_fold(ys.clone(), list_fold(xs.clone(), z_free.clone())),
-            vec![
-                vec![(&list_base, nat_list(&[])), (&list_tail, nat_list(&[3]))],
-                vec![
-                    (&list_base, nat_list(&[1, 2])),
-                    (&list_tail, nat_list(&[3, 4])),
-                ],
-            ],
-        ),
-        // A window past every operand but the last lies inside the last one, at the distance that remains: the seam walk narrows there because the caller's bound cancels to exactly that operand's length. Instantiations keep to the bound the narrowed operation states.
-        (
-            "get(b ++ t, len(b) + s) = get(t, s)",
-            bytes_get(
-                cat(vec![b.clone(), t.clone()]),
-                plus(bytes_len(b.clone()), s.clone()),
-            ),
-            bytes_get(t.clone(), s.clone()),
-            vec![
-                vec![
-                    (&bytes_base, run_bytes(&[9, 8])),
-                    (&bytes_tail, run_bytes(&[7, 6, 5])),
-                    (&nat_start, lit(0)),
-                ],
-                vec![
-                    (&bytes_base, run_bytes(&[])),
-                    (&bytes_tail, run_bytes(&[7, 6, 5])),
-                    (&nat_start, lit(2)),
-                ],
-            ],
-        ),
-        (
-            "slice(b ++ t, len(b) + s, e) = slice(t, s, e)",
-            bytes_slice(
-                cat(vec![b.clone(), t.clone()]),
-                plus(bytes_len(b.clone()), s.clone()),
-                e.clone(),
-            ),
-            bytes_slice(t.clone(), s.clone(), e.clone()),
-            vec![
-                vec![
-                    (&bytes_base, run_bytes(&[9, 8])),
-                    (&bytes_tail, run_bytes(&[7, 6, 5])),
-                    (&nat_start, lit(1)),
-                    (&nat_end, lit(2)),
-                ],
-                vec![
-                    (&bytes_base, run_bytes(&[9])),
-                    (&bytes_tail, run_bytes(&[7, 6, 5])),
-                    (&nat_start, lit(0)),
-                    (&nat_end, lit(0)),
-                ],
-            ],
-        ),
-        (
-            "get(xs ++ ys, len(xs)) = get(ys, 0)",
-            list_get(list_cat(vec![xs.clone(), ys.clone()]), list_len(xs.clone())),
-            list_get(ys.clone(), lit(0)),
-            vec![
-                vec![
-                    (&list_base, nat_list(&[1, 2])),
-                    (&list_tail, nat_list(&[3, 4])),
-                ],
-                vec![(&list_base, nat_list(&[])), (&list_tail, nat_list(&[3]))],
-            ],
-        ),
-        (
-            "slice(xs ++ ys, len(xs), e) = slice(ys, 0, e)",
-            list_slice(
-                list_cat(vec![xs.clone(), ys.clone()]),
-                list_len(xs.clone()),
-                e.clone(),
-            ),
-            list_slice(ys.clone(), lit(0), e.clone()),
-            vec![
-                vec![
-                    (&list_base, nat_list(&[1, 2])),
-                    (&list_tail, nat_list(&[3, 4, 5])),
-                    (&nat_end, lit(2)),
-                ],
-                vec![
-                    (&list_base, nat_list(&[1])),
-                    (&list_tail, nat_list(&[3, 4, 5])),
-                    (&nat_end, lit(3)),
-                ],
-            ],
-        ),
-        (
-            "map(slice(xs, s, e), f) = slice(map(xs, f), s, e)",
-            list_map(list_slice(xs.clone(), s.clone(), e.clone())),
-            list_slice(list_map(xs.clone()), s.clone(), e.clone()),
-            vec![
-                vec![
-                    (&list_base, nat_list(&[1, 2, 3])),
-                    (&nat_start, lit(1)),
-                    (&nat_end, lit(2)),
-                ],
-                vec![
-                    (&list_base, nat_list(&[1, 2, 3])),
-                    (&nat_start, lit(0)),
-                    (&nat_end, lit(3)),
-                ],
             ],
         ),
         // The signed sum normal form: a subtraction is a negative coefficient, so a difference cancels in full, a constant folds to one trailing literal, and a single monomial distributes over a sum.

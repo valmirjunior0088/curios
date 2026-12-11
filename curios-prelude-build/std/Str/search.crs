@@ -5,6 +5,7 @@ use /std/Bool/{Holds}
 --- The first character at or after `from` that `pred` accepts, and where it is, or `none`: one walk over the bytes from `from`, which stops before it.
 pub let seek(s: Str, from: At(s), pred: (Char) -> Bool) -> Option({at: At(s), char: Char}) =>
     let rest = Str/after(s, from);
+    let left = Bytes/drop/length(s.bytes, from.offset, @from.within);
     let walked =
         Str/leading(
             rest.bytes,
@@ -13,11 +14,19 @@ pub let seek(s: Str, from: At(s), pred: (Char) -> Bool) -> Option({at: At(s), ch
             0,
             @rest.bytes,
             @prove(),
-            @Eq/refl());
+            @Bytes/drop/none(rest.bytes));
     match walked.stop
     | some(c) =>
         Option/some((
-            at = At { offset = from.offset + walked.taken, @_, @boundary = walked.boundary },
+            at =
+                At {
+                    offset = from.offset + walked.taken,
+                    @_,
+                    @boundary =
+                        Eq/subst(
+                            (x: Bytes) => Holds(At/starts(x)),
+                            Bytes/drop/again(s.bytes, from.offset, walked.taken),
+                            walked.boundary) },
             char = c))
     | none() => Option/none()
     end;
@@ -59,14 +68,18 @@ let found_at(
 ) -> Found(s, from) =>
     let rest = Str/after(s, from);
     let n = Bytes/length(needle.bytes);
+    let left = Bytes/drop/length(s.bytes, from.offset, @from.within);
     let fits: Holds(n <= Bytes/length(b)) =
-        Eq/subst((x: Bytes) => Holds(n <= Bytes/length(x)), e, prove());
+        Eq/subst(
+            (x: Bytes) => Holds(n <= Bytes/length(x)),
+            e,
+            Bytes/drop/room(rest.bytes, k, n, @inside));
     let held: Eq()(Bytes/slice(b, 0, n, @fits), needle.bytes) =
         Eq/subst(
             (x: Bytes) =>
                 (q: Holds(n <= Bytes/length(x))) -> Eq()(Bytes/slice(x, 0, n, @q), needle.bytes),
             e,
-            (_) => prove())(
+            (_) => Eq/trans(Bytes/drop/window(rest.bytes, k, n, @inside), prove()))(
             fits);
     let split: Eq()(b, 0x[..needle.bytes, ..Bytes/drop(b, n, @fits)]) =
         Eq/trans(
@@ -98,8 +111,26 @@ let found_at(
             (_) => Str/Valid/begins(past_valid))(
             room);
     (
-        start = At { offset = from.offset + k, @_, @boundary = begins },
-        past = At { offset = from.offset + k + n, @_, @boundary = ends },
+        start =
+            At {
+                offset = from.offset + k,
+                @_,
+                @boundary =
+                    Eq/subst(
+                        (x: Bytes) => Holds(At/starts(x)),
+                        Bytes/drop/again(s.bytes, from.offset, k),
+                        begins) },
+        past =
+            At {
+                offset = from.offset + k + n,
+                @_,
+                @boundary =
+                    Eq/subst(
+                        (x: Bytes) => Holds(At/starts(x)),
+                        Eq/trans(
+                            Bytes/drop/again(rest.bytes, k, n, @inside),
+                            Bytes/drop/again(s.bytes, from.offset, k + n)),
+                        ends) },
         ordered = prove(),
         progress = prove());
 
@@ -141,7 +172,7 @@ pub let occurrence(
                 end
             end
         end;
-    go(rest.bytes, 0, @prove(), @Eq/refl());
+    go(rest.bytes, 0, @prove(), @Bytes/drop/none(rest.bytes));
 
 --- The first occurrence of `needle` in `s`: where it starts and the position past it, or `none`. An empty needle occurs at the start.
 pub let first_occurrence(s: Str, needle: Str) -> Option({start: At(s), past: At(s)}) =>

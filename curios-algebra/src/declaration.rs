@@ -55,12 +55,8 @@ pub enum Operation {
     Unequal,
     Less,
     AtMost,
-    /// Two words juxtaposed.
+    /// Two sequences juxtaposed, which their definition computes on the first.
     Concat,
-    /// A word's length, a natural.
-    Length,
-    /// A word with one element after it.
-    Append,
     /// A binary64 sum rounded in one direction. The direction is part of the operation, so two sums in two directions are two operations to every reader that keys on one.
     RoundedSum(Rounding),
     /// A binary64 product rounded in one direction.

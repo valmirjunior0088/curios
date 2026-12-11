@@ -160,6 +160,7 @@ fn a_run_whose_payload_holds_room_crosses_to_a_host_as_its_run() {
         use /std/{Bytes, Io, Try, Proc}
 
         let settled(run: Bytes) -> Bytes =>
+            let filled = Bytes/replicate/length(Bytes/length(run), 0x00);
             Bytes/xor(run, Bytes/replicate(Bytes/length(run), 0x00));
 
         let main() -> Io({}) =>

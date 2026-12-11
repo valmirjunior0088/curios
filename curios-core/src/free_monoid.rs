@@ -1,10 +1,10 @@
-//! The free-monoid destructors. `Nat`, `Bytes`, and `List` are the native intrinsics that are free monoids on their generators (the unary unit, bytes, elements). Their structural eliminator (`Cases::FreeMonoid`) reduces by a one-step decode — peel the empty identity or a single leading generator off the scrutinee — and that decode is `uncons`, one match arm per carrier; the catamorphism driver in `reduce` consumes the `Layer` it returns and never inspects the carrier's representation again. The eliminator-side analogue of `spine::peel_intrinsic`: a new free-monoid carrier is one `FreeMonoid` variant and its `uncons` arm.
+//! The free-monoid destructors. `Nat`, `Bytes`, and `List` are the native intrinsics that are free monoids on their generators (the unary unit, bytes, elements). Their structural eliminator (`Cases::FreeMonoid`) reduces by a one-step decode — peel the empty identity or a single leading generator off the scrutinee — and that decode is `uncons`; the catamorphism driver in `reduce` consumes the `Layer` it returns and never inspects the carrier's representation again. The eliminator-side analogue of `spine::peel_intrinsic`: a new free-monoid carrier is one `FreeMonoid` variant and its `uncons` arm.
 //!
-//! For `Bytes` and `List`, the same front decode also feeds the operation level: `Bytes/get`/`Bytes/slice` and `List/get`/`List/slice` peel one generator at a time via `peel_first_atom`/`peel_first_elem`. Each carrier's two destructors share one structural traversal (`peel_front`, `peel_front_list`); `Bytes` reflects the peeled head two ways — a `Byte` for the eliminator, a one-byte `Bytes` chunk for the operations — while `List`'s head is the element term for both.
+//! For `Bytes` and `List`, the same front decode also feeds the operation level: `Bytes/get`/`Bytes/slice` and `List/get`/`List/slice` peel one generator at a time via `peel_first_atom`/`peel_first_elem`. Every one of them reads the value through one traversal ([`Reading`]); `Bytes` reflects the peeled head two ways — a `Byte` for the eliminator, a one-byte `Bytes` chunk for the operations — while `List`'s head is the element term for both.
 //!
-//! Beside the destructors, this module owns the free monoid's *product* and its *measure*, because both are walks over the same spine. [`normalize_concat`] is the product: it collapses a concatenation under the unit and associativity laws and fuses literal operands up to [`FUSION_CAP`], past which a value keeps its `Concat` node rather than being recopied into a longer run. The measure is how many generators a value carries, folded off the spine, and it is read two ways: `get` and `slice` locate a window through [`FreeMonoid::segments`], which yields the operands they will read *into*, while `len` goes through `bytes_measure`, which answers for strictly more values because a length can be known where a generator cannot. Neither takes a [`crate::Reducer`]: measuring or peeling cannot re-enter reduction, and that is enforced by the signatures rather than asserted in a comment. The two-strategy entry that *does* take one — `reduce::intrinsic`'s `FreeMonoid::window` — reaches its symbolic half only once these have declined, so a measurable value still costs no budget.
+//! Beside the destructors, this module owns the free monoid's *product*, its *measure* and its *front*, because all three are walks over the same spine. [`normalize_concat`] is the product: it reads away the empty operands a concatenation's definition on its first operand does and fuses literal operands up to [`FUSION_CAP`], past which a value keeps its `Concat` node rather than being recopied into a longer run. The measure is how many generators a value read whole carries, folded off the spine: `get` and `slice` locate a window through [`FreeMonoid::segments`], which yields the operands they will read *into*, while `len` goes through `bytes_measure`, which answers for strictly more values because a length can be known where a generator cannot. The front is the generators a value opens with ([`Sequence::counted`], [`Sequence::items`], [`fronts`]): a concatenation is read as `x1 ++ (x2 ++ …)`, its generators those of `x1` and, where `x1` is read to its end, of what follows it, which is the definition's two equations, `[] ++ b` is `b` and `[h, ..t] ++ b` is `[h, ..(t ++ b)]`, and nothing a law of the monoid adds. None takes a [`crate::Reducer`]: measuring or reading cannot re-enter reduction, and that is enforced by the signatures rather than asserted in a comment.
 //!
-//! **What belongs on the carrier and what does not.** A reader folds into [`FreeMonoid`] exactly when it needs nothing the carrier does not already hold. The spine walk, the joined walk and the one-generator read all qualify, and are methods here. The two that do not are `reduce::intrinsic`'s `bytes_shape`/`list_shape`, which answer different types and differ in fallibility, and its `bytes_piece`/`list_piece`, which must restate a `List`'s element type — a term the `List` variant does not carry. The criterion settles the question in advance rather than per pair.
+//! **No law of the free monoid is read here.** Associativity, the right unit and a length's sum over a concatenation are lemmas of `/std`'s `List` and `Bytes` subjects, proved by induction from the equations these readers compute, and a reader that took one would hold two values one that no step of a definition does.
 
 use {
     super::{Build, Intrinsic, Nat, Subterm, Term},
@@ -20,7 +20,7 @@ pub enum Layer {
 }
 
 /// A native intrinsic that is the free monoid on a generator set, named by its generator: `Unary` is `Nat` on the unit, `Bytes` is `Bytes` on its bytes, `List` is `List` on its elements. A closed set — the value-level twin of the `Carrier` the eliminator already carries (`reduce` maps one to the other). `uncons` is the only seam the structural eliminator needs; the recursion scheme around it is carrier-generic and lives in `reduce`.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum FreeMonoid {
     /// The free monoid on one payload-less generator: the unary naturals. `succ` peels to its predecessor with no head.
     Unary,
@@ -35,8 +35,7 @@ impl FreeMonoid {
     pub fn uncons(self, scrutinee: Subterm) -> Layer {
         match self {
             FreeMonoid::Unary => Self::uncons_unary(scrutinee),
-            FreeMonoid::Bytes => Self::uncons_bytes(scrutinee),
-            FreeMonoid::List => Self::uncons_list(scrutinee),
+            FreeMonoid::Bytes | FreeMonoid::List => Self::uncons_sequence(scrutinee),
         }
     }
 
@@ -54,331 +53,61 @@ impl FreeMonoid {
         }
     }
 
-    fn uncons_bytes(scrutinee: Subterm) -> Layer {
-        let term = scrutinee.into();
-
-        match peel_front(&term) {
-            Front::Empty => Layer::Empty,
-            // The peeled byte is the eliminator's `Byte`-typed head generator.
-            Front::Cons { head, tail } => Layer::Cons {
-                head: Some(head.into_atom()),
-                tail,
-            },
-            Front::Opaque => Layer::Stuck(Term::unwrap_or_clone(term)),
-        }
-    }
-
-    fn uncons_list(scrutinee: Subterm) -> Layer {
-        let term = scrutinee.into();
-
-        match peel_front_list(&term) {
-            ListFront::Empty => Layer::Empty,
-            // The peeled element is the eliminator's head generator directly.
-            ListFront::Cons { head, tail } => Layer::Cons {
-                head: Some(head),
-                tail,
-            },
-            ListFront::Opaque => Layer::Stuck(Term::unwrap_or_clone(term)),
-        }
-    }
-}
-
-/// A leading generator peeled off a `Bytes` value: a concrete byte (`LiteralByte`) or the symbolic byte of a cons `append(0x[], c)`, the head `0x[c, ..t]` lowers to (`Symbolic`). Kept abstract so each destructor reflects it into the shape its consumer wants — the eliminator into a `Byte`, `Bytes/get`/`Bytes/slice` into a one-byte `Bytes` chunk.
-enum Head {
-    LiteralByte(u8),
-    Symbolic(Term),
-}
-
-impl Head {
-    /// Reflect into the eliminator's carrier-specific element type.
-    fn into_atom(self) -> Term {
-        match self {
-            Head::LiteralByte(byte) => Subterm::Intrinsic(Intrinsic::Byte(byte)).into(),
-            Head::Symbolic(atom) => atom,
-        }
-    }
-
-    /// Reflect into a length-1 `Bytes` chunk — the cons head `Bytes/get`/`Bytes/slice` rebuild as `head ++ tail` (`get(head, 0)` is the byte; a symbolic cons head stays `append(0x[], c)`).
-    fn into_chunk(self) -> Term {
-        match self {
-            Head::LiteralByte(byte) => {
-                Subterm::Intrinsic(Intrinsic::Bytes(Binary::from_bytes(vec![byte]))).into()
-            }
-            Head::Symbolic(atom) => Term::intrinsic(Intrinsic::bytes_append(
-                Subterm::Intrinsic(Intrinsic::Bytes(Binary::empty())),
-                atom,
-            )),
-        }
-    }
-}
-
-/// One step of the `Bytes` front decode. `Empty` is the identity (`0x[]`); `Cons` peels a leading generator and the residual tail; `Opaque` is a value exposing no leading generator (a variable, a slice, a non-`0x[]`-based append, a fill whose count is neither zero nor a successor).
-enum Front {
-    Empty,
-    Cons { head: Head, tail: Term },
-    Opaque,
-}
-
-/// One pending level of a leading-edge descent — what that level has to put back once the generator underneath it has been peeled. `Appended` is a `BytesAppend`'s trailing atom; `Concat` is the operands a `BytesConcat` carried after its first.
-///
-/// **The descent is explicit rather than recursive because this depth is *data*-shaped.** `FUSION_CAP` stops an accumulation fusing, so what it builds is a concatenation nested as deeply as the loop is long, and the leading edge of that is what these walks descend. [`curios_common::recurse`] is taken at the *entry point* of each checker's reduction and checked between its frames, never per level of a helper it calls, so a hundred thousand native frames here would spend one granted segment without ever reaching a check. `curios-emit`'s `$<carrier>/force` walks the same shape on the same kind of explicit worklist, for the same reason — and `documentation/design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md` does not reach here: what that entry defends is the two reduction and conversion strategies written deliberately *twice*, so that a person can diff them, and these are single-implementation helpers both of them share.
-enum BytesLevel<'a> {
-    Appended(&'a Term),
-    Concat(&'a [Term]),
-}
-
-/// The structural traversal shared by both `Bytes` destructors ([`FreeMonoid::uncons`] for the eliminator, [`peel_first_atom`] for `Bytes/get`/`Bytes/slice`): peel the leading generator off an already-reduced value. A literal run yields its first byte; a cons `append(0x[], c)` yields its symbolic byte; a fill yields its atom over a fill one shorter; a concatenation descends into its first operand so a literal- or cons-led `BytesConcat` decodes too, the residual first-operand tail rejoining the rest — normalised (an empty first-operand tail drops, a lone survivor collapses) so a cons-led concat decodes to the same tail the bare cons would. The empty bytestring is `Empty`; anything else (a variable, a slice, a non-`0x[]`-based append, a fill of unknown count) is `Opaque`.
-///
-/// Two phases over a [`BytesLevel`] stack: descend the leading edge to the value that actually carries the first generator, then rebuild outward, each level rejoining what it was holding. `Opaque` propagates through both level kinds, and a concatenation whose first operand exposes no generator is itself opaque — a reduced `BytesConcat` has no empty operands, so that case is a leading variable or slice.
-fn peel_front(bytes: &Term) -> Front {
-    let mut levels: Vec<BytesLevel<'_>> = Vec::new();
-    let mut current = bytes;
-
-    let mut front = loop {
-        match &**current {
-            Subterm::Intrinsic(Intrinsic::Bytes(run)) => {
-                let tail = || {
-                    Subterm::Intrinsic(Intrinsic::Bytes(run.slice(1, run.len()).unwrap())).into()
-                };
-
-                break match run.byte(0) {
-                    None => Front::Empty,
-                    Some(byte) => Front::Cons {
-                        head: Head::LiteralByte(byte),
-                        tail: tail(),
-                    },
-                };
-            }
-            // `append(base, atom) = base ++ [atom]`: peel the base's leading generator, and the appended atom rejoins the residual. An empty base is the canonical one-atom chunk, which is where the symbolic head comes from; any other base decodes as far as it can, so a chained `append(append(0x[], a), b)` and a run-based `append(0x[0x48], b)` both expose their first generator instead of going opaque. `core::spine`'s two-value peel has always decoded an append this way, so without this level the same term was transparent to conversion and opaque to reduction.
-            Subterm::Intrinsic(Intrinsic::BytesAppend {
-                bytes: base,
-                element: atom,
-            }) => {
-                levels.push(BytesLevel::Appended(atom));
-                current = base;
-            }
-            Subterm::Intrinsic(Intrinsic::BytesConcat { operands }) => {
-                match operands.split_first() {
-                    Some((first, rest)) => {
-                        levels.push(BytesLevel::Concat(rest));
-                        current = first;
-                    }
-                    None => break Front::Empty,
+    /// A `Bytes` or `List` scrutinee's first generator and what follows it, read off its front ([`Reading`]): `Empty` where it is read to its end with none, and `Stuck` where it opens with an operand no generator is read off.
+    fn uncons_sequence(scrutinee: Subterm) -> Layer {
+        let term: Term = scrutinee.into();
+        let layer = match &*term {
+            Subterm::Intrinsic(intrinsic) => Sequence::of(intrinsic).and_then(|sequence| {
+                let reading = Reading::of(&term);
+                match reading.ended() {
+                    true => Some(Layer::Empty),
+                    false => reading.head(&sequence).map(|(head, tail)| Layer::Cons {
+                        head: Some(head),
+                        tail,
+                    }),
                 }
-            }
-            // `replicate(n, a)` is `n` copies of one generator, so the leading one is `a` and what remains is a shorter fill of the same atom — no descent, because a fill carries its generator directly rather than under a spine. The count is read as [`FreeMonoid::uncons_unary`] reads a scrutinee, which is what makes a *symbolic* successor peel: a closed count folded to a run long before it reached here, so what arrives is the fill `/std`'s `not`, `shl` and `shr` build over an operand's own length, and leaving it opaque made a fill the one packed shape no eliminator could take apart.
-            Subterm::Intrinsic(Intrinsic::BytesReplicate { count, atom }) => {
-                break match Nat::peel_succ(count) {
-                    Some(rest) => Front::Cons {
-                        head: Head::Symbolic(atom.clone()),
-                        tail: Term::intrinsic(Intrinsic::BytesReplicate {
-                            count: rest,
-                            atom: atom.clone(),
-                        }),
-                    },
-                    None => match Nat::is_zero(count) {
-                        true => Front::Empty,
-                        false => Front::Opaque,
-                    },
-                };
-            }
-            _ => break Front::Opaque,
-        }
-    };
-
-    while let Some(level) = levels.pop() {
-        front = match (level, front) {
-            (BytesLevel::Appended(atom), Front::Empty) => Front::Cons {
-                head: Head::Symbolic(atom.clone()),
-                tail: Subterm::Intrinsic(Intrinsic::Bytes(Binary::empty())).into(),
-            },
-            (BytesLevel::Appended(atom), Front::Cons { head, tail }) => Front::Cons {
-                head,
-                tail: Subterm::Intrinsic(Intrinsic::BytesAppend {
-                    bytes: tail,
-                    element: atom.clone(),
-                })
-                .into(),
-            },
-            (
-                BytesLevel::Concat(rest),
-                Front::Cons {
-                    head,
-                    tail: first_tail,
-                },
-            ) => {
-                let mut segments = Vec::with_capacity(rest.len() + 1);
-                if !is_empty_bytes(&first_tail) {
-                    segments.push(first_tail);
-                }
-                segments.extend(rest.iter().cloned());
-                let tail = match segments.len() {
-                    0 => Subterm::Intrinsic(Intrinsic::Bytes(Binary::empty())).into(),
-                    1 => segments.into_iter().next().unwrap(),
-                    _ => Subterm::Intrinsic(Intrinsic::BytesConcat { operands: segments }).into(),
-                };
-                Front::Cons { head, tail }
-            }
-            (BytesLevel::Appended(_), Front::Opaque)
-            | (BytesLevel::Concat(_), Front::Empty | Front::Opaque) => Front::Opaque,
+            }),
+            _ => None,
         };
-    }
 
-    front
+        layer.unwrap_or_else(|| Layer::Stuck(Term::unwrap_or_clone(term)))
+    }
 }
 
-/// Split the first byte off a reduced `Bytes` value, returning a length-1 head chunk and the residual tail. Where `peel_bytes` (`core::spine`) strips a common prefix of *two* values, this decomposes *one* — the operation-level destructors `Bytes/get` and `Bytes/slice` walk an atom at a time, exposing the cons structure a symbolic `0x[h, ..t]` builds (`concat(append(0x[], h), t)`) along with literal runs and concatenations. `None` for the empty bytestring or an opaque symbolic value, where no first byte is statically exposed.
+/// Split the first byte off a reduced `Bytes` value, returning a length-1 head chunk and the residual tail: the cons head `Bytes/get` and `Bytes/slice` rebuild as `head ++ tail`. A literal byte's chunk is the run of that byte, and a symbolic one's stays `append(0x[], c)`, the head `0x[c, ..t]` lowers to.
 pub fn peel_first_atom(bytes: &Term) -> Option<(Term, Term)> {
-    match peel_front(bytes) {
-        Front::Cons { head, tail } => Some((head.into_chunk(), tail)),
-        Front::Empty | Front::Opaque => None,
-    }
-}
-
-/// One step of the `List` front decode — the element-typed analogue of [`Front`]. `Empty` is the identity (`[]`); `Cons` peels the leading element and the residual tail; `Opaque` is a value exposing no leading element (a variable, a slice). Unlike `Bytes`, the head needs no reflection — a `List` generator IS its element term, used directly by both the eliminator and the operations.
-enum ListFront {
-    Empty,
-    Cons { head: Term, tail: Term },
-    Opaque,
-}
-
-/// [`BytesLevel`] over the element carrier: `Appended` is a `ListAppend`'s trailing element, `Concat` the segments a `ListConcat` carried after its first. Each level also carries the element type, since every `List`-valued producer holds one and the residual has to be rebuilt with it.
-enum ListLevel<'a> {
-    Appended { elem: &'a Term, appended: &'a Term },
-    Concat { elem: &'a Term, rest: &'a [Term] },
-}
-
-/// The structural traversal shared by both `List` destructors ([`FreeMonoid::uncons`] for the eliminator, [`peel_first_elem`] for `List/get`/`List/slice`) — the element-typed twin of [`peel_front`], iterative for the same reason and in the same two phases. Peel the leading element off an already-reduced value: a literal run yields its first element; `append(base, e)` decodes through its base, the appended element rejoining the residual; a concatenation descends into its first segment — so the symbolic cons `concat([h], t)`, a cons-led concat, and an append over a decodable base all expose their first element, the residual renormalised (an empty first-segment tail drops, a lone survivor collapses) so each decodes to the same tail its flattened form would. The empty list is `Empty`; anything else (a variable, a slice) is `Opaque`.
-fn peel_front_list(list: &Term) -> ListFront {
-    let mut levels: Vec<ListLevel<'_>> = Vec::new();
-    let mut current = list;
-
-    let mut front = loop {
-        match &**current {
-            Subterm::Intrinsic(Intrinsic::List {
-                element: elem,
-                items: elems,
-            }) => {
-                break match elems.split_first() {
-                    None => ListFront::Empty,
-                    Some((head, rest)) => ListFront::Cons {
-                        head: head.clone(),
-                        tail: Subterm::Intrinsic(Intrinsic::List {
-                            element: elem.clone(),
-                            items: rest.to_vec(),
-                        })
-                        .into(),
-                    },
-                };
-            }
-            // `append(base, e) = base ++ [e]`: peel the base's leading element, and the appended element rejoins the residual. An empty base's front is the appended element itself; a decodable base exposes its own head instead. The element-typed twin of the `BytesAppend` level above, closing the same gap: `core::spine`'s two-value peel decodes an append as `concat(base, [e])`, so without this level the same term was transparent to conversion and opaque to reduction.
-            Subterm::Intrinsic(Intrinsic::ListAppend {
-                element: elem,
-                list: base,
-                item: appended,
-            }) => {
-                levels.push(ListLevel::Appended { elem, appended });
-                current = base;
-            }
-            Subterm::Intrinsic(Intrinsic::ListConcat {
-                element: elem,
-                operands: segments,
-            }) => match segments.split_first() {
-                Some((first, rest)) => {
-                    levels.push(ListLevel::Concat { elem, rest });
-                    current = first;
-                }
-                None => break ListFront::Empty,
-            },
-            _ => break ListFront::Opaque,
+    let (head, tail) = Reading::of(bytes).head(&Sequence::Bytes)?;
+    let chunk = match &*head {
+        Subterm::Intrinsic(Intrinsic::Byte(byte)) => {
+            Term::intrinsic(Intrinsic::Bytes(Binary::from_bytes(vec![*byte])))
         }
+        _ => Term::intrinsic(Intrinsic::bytes_append(
+            Term::intrinsic(Intrinsic::Bytes(Binary::empty())),
+            head,
+        )),
     };
 
-    while let Some(level) = levels.pop() {
-        front = match (level, front) {
-            (ListLevel::Appended { elem, appended }, ListFront::Empty) => ListFront::Cons {
-                head: appended.clone(),
-                tail: Subterm::Intrinsic(Intrinsic::List {
-                    element: elem.clone(),
-                    items: vec![],
-                })
-                .into(),
-            },
-            (ListLevel::Appended { elem, appended }, ListFront::Cons { head, tail }) => {
-                ListFront::Cons {
-                    head,
-                    tail: Subterm::Intrinsic(Intrinsic::ListAppend {
-                        element: elem.clone(),
-                        list: tail,
-                        item: appended.clone(),
-                    })
-                    .into(),
-                }
-            }
-            (
-                ListLevel::Concat { elem, rest },
-                ListFront::Cons {
-                    head,
-                    tail: first_tail,
-                },
-            ) => {
-                let mut kept = Vec::with_capacity(rest.len() + 1);
-                if !is_empty_list(&first_tail) {
-                    kept.push(first_tail);
-                }
-                kept.extend(rest.iter().cloned());
-                let tail = match kept.len() {
-                    0 => Subterm::Intrinsic(Intrinsic::List {
-                        element: elem.clone(),
-                        items: vec![],
-                    })
-                    .into(),
-                    1 => kept.into_iter().next().unwrap(),
-                    _ => Subterm::Intrinsic(Intrinsic::ListConcat {
-                        element: elem.clone(),
-                        operands: kept,
-                    })
-                    .into(),
-                };
-                ListFront::Cons { head, tail }
-            }
-            // A reduced `ListConcat` has no empty segments, so a first segment that exposes no element is opaque (a leading variable/slice) — and an `Opaque` from any level below stays opaque all the way out.
-            (ListLevel::Appended { .. }, ListFront::Opaque)
-            | (ListLevel::Concat { .. }, ListFront::Empty | ListFront::Opaque) => ListFront::Opaque,
-        };
-    }
-
-    front
+    Some((chunk, tail))
 }
 
-/// Split the first element off a reduced `List` value, returning the head element and the residual tail — the element-typed twin of [`peel_first_atom`]. Lets `List/get` and `List/slice` peel a symbolic cons one element at a time, exactly as `Bytes/get`/`Bytes/slice` walk an atom at a time. `None` for the empty array or an opaque symbolic value, where no first element is statically exposed.
+/// Split the first element off a reduced `List` value, returning the head element and the residual tail — the element-typed twin of [`peel_first_atom`]. Lets `List/get` and `List/slice` peel a symbolic cons one element at a time, exactly as `Bytes/get`/`Bytes/slice` do.
 pub fn peel_first_elem(list: &Term) -> Option<(Term, Term)> {
-    match peel_front_list(list) {
-        ListFront::Cons { head, tail } => Some((head, tail)),
-        ListFront::Empty | ListFront::Opaque => None,
-    }
+    let Subterm::Intrinsic(intrinsic) = &**list else {
+        return None;
+    };
+
+    Reading::of(list).head(&Sequence::of(intrinsic)?)
 }
 
-// `cons` injects a byte at the front as `append(0x[], c)` (a one-byte `Bytes`); `peel_front` recognises that encoding to decode a symbolic cons head.
+// `cons` injects a byte at the front as `append(0x[], c)` (a one-byte `Bytes`); a reading recognises that encoding as the value of one symbolic generator.
 fn is_empty_bytes(term: &Term) -> bool {
     matches!(&**term, Subterm::Intrinsic(Intrinsic::Bytes( bytes)) if bytes.is_empty())
-}
-
-// `cons` injects an element at the front as the singleton literal `[h]`; `peel_front_list`'s concat recursion decodes that encoding through the literal case.
-fn is_empty_list(term: &Term) -> bool {
-    matches!(&**term, Subterm::Intrinsic(Intrinsic::List { element: _, items: elems }) if elems.is_empty())
 }
 
 /// One node of a measured spine: a literal run of that many generators, or a concatenation's operands to walk into.
 enum Spine<'a> {
     Run(usize),
     Operands(&'a [Term]),
-}
-
-/// One node of a juxtaposition: a concatenation's operands, or an append's base beside the one-generator value it adds, already built.
-enum Joined<'a> {
-    Operands(&'a [Term]),
-    Append { base: &'a Term, singleton: Term },
 }
 
 impl FreeMonoid {
@@ -413,92 +142,13 @@ impl FreeMonoid {
         }
     }
 
-    /// How this carrier reads one *joined* node — a concatenation's operands, or an append's base beside the one-generator value it adds. `None` for anything that is neither.
-    ///
-    /// The seam [`FreeMonoid::concatenated`] walks, beside the one [`FreeMonoid::spine`] walks. They differ in what they admit rather than in how they recurse: a spine node must be *measurable*, so an append is not one, while a joined node need only be a juxtaposition, which an append is by the peel's own law.
-    fn joined<'a>(self, value: &'a Term) -> Option<Joined<'a>> {
-        match (self, &**value) {
-            (FreeMonoid::Bytes, Subterm::Intrinsic(Intrinsic::BytesConcat { operands })) => {
-                Some(Joined::Operands(operands))
-            }
-            (
-                FreeMonoid::Bytes,
-                Subterm::Intrinsic(Intrinsic::BytesAppend {
-                    bytes: base,
-                    element,
-                }),
-            ) => Some(Joined::Append {
-                base,
-                singleton: Term::intrinsic(Intrinsic::bytes_append(
-                    Term::intrinsic(Intrinsic::Bytes(Binary::empty())),
-                    element.clone(),
-                )),
-            }),
-            (
-                FreeMonoid::List,
-                Subterm::Intrinsic(Intrinsic::ListConcat {
-                    element: _,
-                    operands,
-                }),
-            ) => Some(Joined::Operands(operands)),
-            (
-                FreeMonoid::List,
-                Subterm::Intrinsic(Intrinsic::ListAppend {
-                    element,
-                    list: base,
-                    item,
-                }),
-            ) => Some(Joined::Append {
-                base,
-                singleton: Term::intrinsic(Intrinsic::list_append(
-                    element.clone(),
-                    Term::intrinsic(Intrinsic::List {
-                        element: element.clone(),
-                        items: Vec::new(),
-                    }),
-                    item.clone(),
-                )),
-            }),
-            _ => None,
-        }
-    }
-
-    /// A value read as a concatenation's operands, flattened: a concatenation's own, and an append's base beside the one-generator run it adds. `None` for anything that is neither.
-    ///
-    /// **An append *is* a concatenation, and the locator agrees.** `append(b, k) = b ++ append(0x[], k)` is the peel's own law, conversion's spine flattens both spellings to one atom list, and `0x[..p, k]` and `0x[..p, ..0x[k]]` are definitionally equal terms. A locator gated on the concatenation node alone would decline a window it had already decided for the other spelling of the same value — incompleteness with nothing on the refusing side to justify it. The law is the peel's, not one caller's, so a snoc has to locate.
-    ///
-    /// **The reading flattens, so a seam is a seam however it is nested.** A carrier that flattened only its outermost node would present an inner seam as an operand's interior, which is a window it can already decide declined for the way it happens to be spelled.
-    pub(crate) fn concatenated(self, value: &Term) -> Option<Vec<Term>> {
-        fn flatten(carrier: FreeMonoid, value: &Term, into: &mut Vec<Term>) {
-            match carrier.joined(value) {
-                Some(Joined::Operands(operands)) => {
-                    for operand in operands {
-                        flatten(carrier, operand, into);
-                    }
-                }
-                Some(Joined::Append { base, singleton }) => {
-                    flatten(carrier, base, into);
-                    into.push(singleton);
-                }
-                None => into.push(value.clone()),
-            }
-        }
-
-        self.joined(value).is_some().then(|| {
-            let mut operands = Vec::new();
-            flatten(self, value, &mut operands);
-            operands
-        })
-    }
-
     /// The operands of an already-reduced value, left to right, each with the number of generators it carries — `None` where any operand's length is not statically known.
     ///
     /// **The free monoid's measure, and the one thing `len`, `get` and `slice` all actually want.** A length is a homomorphism into `(ℕ, +, 0)`, and over a value already in normal form it is a *fold over the spine*: no reduction, no rebuilding, no budget. That is what this is, where building `Bytes/length(operand)` terms and handing them back to the reducer would cost a full re-walk of each sub-spine, so a spine of depth n would cost Σk = O(n²) where the answer is one linear pass.
     ///
     /// **It takes no [`crate::Reducer`], and that is the enforcement rather than a comment.** A function that cannot reach the reducer cannot re-enter reduction, cannot spend budget, and cannot rebuild a term to ask about it. The audit is the signature.
     ///
-    /// **Conversion has the same notion.** `curios-algebra`'s `Segment::Window` is a stretch whose contents are unknown and whose length is known, so deciding equality measures what it cannot read, as reduction does here.
-    fn segments(self, value: &Term) -> Option<Vec<(&Term, usize)>> {
+    pub(crate) fn segments(self, value: &Term) -> Option<Vec<(&Term, usize)>> {
         let mut segments = Vec::new();
         let mut pending = vec![value];
 
@@ -615,7 +265,7 @@ fn window(
 ///
 /// So the corpus fuses little, and what it does fuse is one to seven generators; the pathological case is unbounded. Any cap of eight or more leaves every normal form the rest of the corpus reaches untouched, and this one clears the observed maximum by nine times while stopping the accumulation within a handful of steps: the five tests that accumulate (`tests::reduction`'s two, `tests::numeric::bound`' two and `tests::runtime`'s `accumulation_loops_are_linear_by_construction`) fuse no operand past 60, and `bytes_growing(800)` at the cap fuses seven times a walk. The last row is the whole defect in one line: operands of 10, 20, 30 … 7990, the accumulator recopied every step.
 ///
-/// **What declining to fuse costs is completeness, not soundness.** It removes a normalization step rather than adding an equation, so the risk is a proof that would close by literal equality failing to close through the peel. It does not: `crate::words` flattens a concatenation into segments and `curios-algebra`'s `Word::push` merges adjacent runs, so a capped spelling and the literal it would have fused to decompose identically. The folds that read bytes rather than the spine — `Bytes/and`, `Bytes/or` and `Bytes/xor` — fuse a capped spelling's runs where they combine them (`reduce::intrinsic`'s `reduce_bytes_pointwise`), so they answer it as they answer the literal. `curios-core`'s `spine` tests state that per carrier, `curios`'s `tests::aggregates::monoid::a_literal_run_is_the_same_value_however_it_is_grouped` states it where both checkers see it, and a workspace build — which elaborates, erases and certifies the whole standard library — is the detector for anything they miss.
+/// **What declining to fuse costs is completeness, not soundness.** It removes a normalization step rather than adding an equation, so the risk is a proof that would close by literal equality failing to close. It does not: [`fronts`] reads a value a stretch at a time, so a capped spelling and the literal it would have fused to are read as the same generators. The folds that read bytes rather than the spine — `Bytes/and`, `Bytes/or` and `Bytes/xor` — fuse a capped spelling's runs where they combine them (`reduce::intrinsic`'s `reduce_bytes_pointwise`), so they answer it as they answer the literal. `curios-core`'s `spine` tests state that per carrier, `curios`'s `tests::aggregates::monoid::a_literal_run_is_the_same_value_however_it_is_grouped` states it where both checkers see it, and a workspace build — which elaborates, erases and certifies the whole standard library — is the detector for anything they miss.
 pub const FUSION_CAP: usize = 64;
 
 /// The literal run a normalized concatenation inspects — each carrier's own representation of a generator sequence (`Binary` for `Bytes`, the element vector for `List`), exposing only the emptiness [`normalize_concat`] drops.
@@ -635,20 +285,19 @@ impl Run for Vec<Term> {
     }
 }
 
-/// The free monoid's normalising *product* — the constructor dual of [`FreeMonoid::uncons`] (the destructor) — shared by `BytesConcat` and `ListConcat` reduction. Collapse a concatenation's already-reduced `operands` to a normal form under the unit and associativity laws: drop the empty identity (`0x[]`, `[]`), fuse an all-*fusible*-literal survivor set into one literal, and collapse a lone surviving operand to itself (an `n`-ary concat of one *is* that one). `literal` lends an operand's run when it is a literal this may fuse (`None` for a symbolic chunk *or* for a literal past [`FUSION_CAP`], which is how the cap is applied without this function knowing the carrier's size unit); `merge` fuses the runs in the carrier's own representation — `Binary::concat`'s bulk copy, `List`'s flatten — and must fuse zero runs to the empty literal; `into_concat` rebuilds the surviving mixed operands. Which operands are dropped, fused or kept is `curios-algebra`'s `join`, over what `literal` says each one is; this reads them for it and builds what it decides.
+/// The free monoid's normalising *product* — the constructor dual of [`FreeMonoid::uncons`] (the destructor) — shared by `BytesConcat` and `ListConcat` reduction. Normalize a concatenation's already-reduced `operands` as its definition on the first operand computes them: read away the empty operands it reads away (`curios-algebra`'s `join` states which), fuse an all-*fusible*-literal survivor set into one literal, and collapse a lone surviving operand to itself (an `n`-ary concat of one *is* that one). `literal` lends an operand's run when it is a literal this may fuse (`None` for a symbolic chunk *or* for a literal past [`FUSION_CAP`], which is how the cap is applied without this function knowing the carrier's size unit); `whole` says of any other operand whether it is read to its end ([`FreeMonoid::whole`]); `merge` fuses the runs in the carrier's own representation — `Binary::concat`'s bulk copy, `List`'s flatten — and must fuse zero runs to the empty literal; `into_concat` rebuilds the surviving mixed operands.
 ///
-/// An over-cap operand therefore reads exactly like a symbolic one here: not droppable as empty, not fusible, and left standing by `into_concat`. That is the whole of the cap's implementation, and it is why the emptiness filter below is unaffected — an over-cap run is never empty.
+/// **A nesting stays as it is written.** `x1 ++ (x2 ++ x3)` and the three operands in a row are one reading, and `(x1 ++ x2) ++ x3` is another only a law holds one with it where `x1` is standing; neither is respelled here, since every reader takes a concatenation a stretch at a time and an accumulation that appends to its own result would otherwise recopy its operands at every step.
 ///
 /// **`merge` is fallible and the other two are not**, and the asymmetry is the price list's rather than this function's: fusing is the only branch that *constructs* anything, so it is the only one that has to charge before it does. Dropping an empty operand and rebuilding the survivors both hand back storage that already exists. That makes this function fallible for its caller, which is the shape the audit says to expect at every fusing seam rather than only at this one.
-///
-/// Window fusion (adjacent `Bytes/slice`s of one base) is deliberately NOT done here: that is the word strip's job when *deciding equality* (`curios-algebra`'s `Word::push`); reduction only needs a normal form, and conversion closes any residual gap.
 pub fn normalize_concat<C: Run, E>(
     mut operands: Vec<Term>,
     literal: impl Fn(&Term) -> Option<&C>,
+    whole: impl Fn(&Term) -> bool,
     merge: impl FnOnce(Vec<&C>) -> Result<Subterm, E>,
     into_concat: impl FnOnce(Vec<Term>) -> Subterm,
 ) -> Result<Subterm, E> {
-    let joining = operands
+    let mut joining = operands
         .iter()
         .map(|operand| match literal(operand) {
             Some(run) if run.is_empty() => Joining::Empty,
@@ -656,6 +305,16 @@ pub fn normalize_concat<C: Run, E>(
             None => Joining::Standing,
         })
         .collect::<Vec<_>>();
+    // Whether an operand is read whole decides one thing, whether an empty operand ending the concatenation is read away after it, so only the operand kept before one is walked: a recursion building `[h, ..rest]` would otherwise walk all it built at every step.
+    if let [before @ .., Joining::Empty] = joining.as_slice()
+        && let Some(at) = before
+            .iter()
+            .rposition(|joining| *joining != Joining::Empty)
+        && joining[at] == Joining::Standing
+        && whole(&operands[at])
+    {
+        joining[at] = Joining::Whole;
+    }
     match join(&joining) {
         Concatenated::Fused(kept) => merge(
             kept.iter()
@@ -671,6 +330,482 @@ pub fn normalize_concat<C: Run, E>(
                     .collect(),
             ))
         }
+    }
+}
+
+impl FreeMonoid {
+    /// Whether an already-reduced `value` is read to its end: a literal run of any length, a value of one symbolic byte, a fill of a counted length, and a concatenation of such. A walk over a worklist, a concatenation's depth being data-shaped as [`Reading`] states.
+    pub(crate) fn whole(self, value: &Term) -> bool {
+        let mut pending = vec![value];
+        while let Some(term) = pending.pop() {
+            match (self, &**term) {
+                (FreeMonoid::Bytes, Subterm::Intrinsic(Intrinsic::Bytes(_)))
+                | (FreeMonoid::List, Subterm::Intrinsic(Intrinsic::List { .. })) => {}
+                (FreeMonoid::Bytes, Subterm::Intrinsic(Intrinsic::BytesAppend { bytes, .. }))
+                    if is_empty_bytes(bytes) => {}
+                (
+                    FreeMonoid::Bytes,
+                    Subterm::Intrinsic(Intrinsic::BytesReplicate { count, .. }),
+                ) if matches!(&**count, Subterm::Intrinsic(Intrinsic::Nat(Nat::Succ(_, inner))) if Nat::is_zero(inner)) =>
+                    {}
+                (FreeMonoid::Bytes, Subterm::Intrinsic(Intrinsic::BytesConcat { operands }))
+                | (FreeMonoid::List, Subterm::Intrinsic(Intrinsic::ListConcat { operands, .. })) => {
+                    pending.extend(operands.iter());
+                }
+                _ => return false,
+            }
+        }
+
+        true
+    }
+}
+
+/// A sequence carrier with what a value of it restates: a `List`'s element type, which every value rebuilt carries.
+#[derive(Clone)]
+pub enum Sequence {
+    Bytes,
+    List(Term),
+}
+
+impl Sequence {
+    /// The carrier `intrinsic` is a value of, where it is a form a front is read off: a literal, a concatenation, a fill, or the byte appended to a run, which stands reduced only over the empty one. `None` for any other intrinsic, a window and an image among them, which are compared as the operations they are.
+    pub fn of(intrinsic: &Intrinsic) -> Option<Self> {
+        match intrinsic {
+            Intrinsic::Bytes(_)
+            | Intrinsic::BytesConcat { .. }
+            | Intrinsic::BytesAppend { .. }
+            | Intrinsic::BytesReplicate { .. } => Some(Sequence::Bytes),
+            Intrinsic::List { element, .. } | Intrinsic::ListConcat { element, .. } => {
+                Some(Sequence::List(element.clone()))
+            }
+            _ => None,
+        }
+    }
+
+    /// The carrier's destructor.
+    pub fn carrier(&self) -> FreeMonoid {
+        match self {
+            Sequence::Bytes => FreeMonoid::Bytes,
+            Sequence::List(_) => FreeMonoid::List,
+        }
+    }
+
+    /// The type a value is of.
+    pub fn type_(&self) -> Term {
+        match self {
+            Sequence::Bytes => Term::intrinsic(Intrinsic::BytesType),
+            Sequence::List(element) => Term::intrinsic(Intrinsic::list_type(element.clone())),
+        }
+    }
+
+    /// The type a generator is of.
+    pub fn generator(&self) -> Term {
+        match self {
+            Sequence::Bytes => Term::intrinsic(Intrinsic::ByteType),
+            Sequence::List(element) => element.clone(),
+        }
+    }
+
+    /// The empty value.
+    pub fn empty(&self) -> Term {
+        match self {
+            Sequence::Bytes => Term::intrinsic(Intrinsic::Bytes(Binary::empty())),
+            Sequence::List(element) => Term::intrinsic(Intrinsic::List {
+                element: element.clone(),
+                items: Vec::new(),
+            }),
+        }
+    }
+
+    /// `operands` in order as one value: the empty value of none, the operand of one, and the concatenation of more.
+    pub fn concat(&self, mut operands: Vec<Term>) -> Term {
+        match (operands.len(), self) {
+            (0, _) => self.empty(),
+            (1, _) => operands.pop().expect("one operand"),
+            (_, Sequence::Bytes) => Term::intrinsic(Intrinsic::BytesConcat { operands }),
+            (_, Sequence::List(element)) => Term::intrinsic(Intrinsic::ListConcat {
+                element: element.clone(),
+                operands,
+            }),
+        }
+    }
+
+    /// How many generators an already-reduced `value` opens with, and what follows them: `length`'s own steps taken together, `length([h, ..t])` being `length(t) + 1`. `None` where it opens with none.
+    pub fn counted(&self, value: &Term) -> Option<(usize, Term)> {
+        let mut reading = Reading::of(value);
+        let mut count = 0usize;
+        while let Some(stretch) = &reading.stretch {
+            let length = stretch.len();
+            count = count.checked_add(length)?;
+            reading.skip(length);
+        }
+        // A fill of a count that stands on a floor opens with that many of its atom, which no stretch holds.
+        match reading.filled(self) {
+            Some((floor, rest)) => Some((count.checked_add(floor)?, rest)),
+            None => (count > 0).then(|| (count, reading.rest(self))),
+        }
+    }
+
+    /// The elements an already-reduced list opens with, and what follows them. `None` where it opens with none.
+    pub fn items(&self, value: &Term) -> Option<(Vec<Term>, Term)> {
+        let mut reading = Reading::of(value);
+        let mut items = Vec::new();
+        while let Some(Stretch::Items(run)) = &reading.stretch {
+            let length = run.len();
+            items.extend(run.iter().cloned());
+            reading.skip(length);
+        }
+
+        (!items.is_empty()).then(|| (items, reading.rest(self)))
+    }
+
+    /// What an already-reduced value certainly holds: the generators it opens with that are terms, whether it opens with any, and what follows them where anything does.
+    pub fn spelled(&self, value: &Term) -> (Vec<Term>, bool, Option<Term>) {
+        let mut reading = Reading::of(value);
+        let mut elements = Vec::new();
+        let mut spelled = false;
+        while let Some(stretch) = &reading.stretch {
+            let length = stretch.len();
+            match stretch {
+                Stretch::Bytes(..) => {}
+                Stretch::Items(run) => elements.extend(run.iter().cloned()),
+                Stretch::Atom(atom) => elements.push((*atom).clone()),
+            }
+            spelled = true;
+            reading.skip(length);
+        }
+        let rest = (!reading.ended()).then(|| reading.rest(self));
+
+        (elements, spelled, rest)
+    }
+}
+
+/// One stretch of generators a reduced sequence opens with.
+#[derive(Clone)]
+enum Stretch<'a> {
+    /// A literal run of bytes, from an offset inside it.
+    Bytes(&'a Binary, usize),
+    /// A literal run of elements, those still to read.
+    Items(&'a [Term]),
+    /// One symbolic byte, a one-generator value's.
+    Atom(&'a Term),
+}
+
+impl Stretch<'_> {
+    /// How many generators are still to read, never none.
+    fn len(&self) -> usize {
+        match self {
+            Stretch::Bytes(run, at) => run.len() - at,
+            Stretch::Items(items) => items.len(),
+            Stretch::Atom(_) => 1,
+        }
+    }
+}
+
+/// A reduced sequence read from its front, a stretch at a time, down to the operand no generator is read off.
+///
+/// A concatenation is `x1 ++ (x2 ++ …)`, so its generators are `x1`'s and, where `x1` is read to its end, those of what follows it: an empty operand met on the way holds none, and a concatenation met as an operand is entered as any other, what follows it waiting a level out. The reading stops at the first operand that is neither a literal, a one-generator value nor a concatenation, and whatever stands after that operand is never read, at any level.
+///
+/// **The descent is explicit rather than recursive because this depth is *data*-shaped.** `FUSION_CAP` stops an accumulation fusing, so what it builds is a concatenation nested as deeply as the loop is long, and the leading edge of that is what a reading descends. [`curios_common::recurse`] is taken at the *entry point* of each checker's reduction and checked between its frames, never per level of a helper it calls, so a hundred thousand native frames here would spend one granted segment without ever reaching a check. `curios-emit`'s `$<carrier>/force` walks the same shape on the same kind of explicit worklist, for the same reason — and `documentation/design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md` does not reach here: what that entry defends is the two reduction and conversion strategies written deliberately *twice*, so that a person can diff them, and this is a single-implementation helper both of them share.
+#[derive(Clone)]
+struct Reading<'a> {
+    /// What follows the operand being read, innermost last: at each concatenation entered, its operands after that one.
+    levels: Vec<&'a [Term]>,
+    /// The stretch in hand, never an empty one.
+    stretch: Option<Stretch<'a>>,
+    /// The operand the reading stopped at.
+    stuck: Option<&'a Term>,
+}
+
+impl<'a> Reading<'a> {
+    fn of(value: &'a Term) -> Self {
+        let mut reading = Reading {
+            levels: Vec::new(),
+            stretch: None,
+            stuck: None,
+        };
+        reading.enter(value);
+
+        reading
+    }
+
+    /// Stands at the first generator of `value`, or of what follows it where it holds none, or at the operand that stops the reading.
+    fn enter(&mut self, mut value: &'a Term) {
+        loop {
+            match &**value {
+                Subterm::Intrinsic(Intrinsic::Bytes(run)) => {
+                    if !run.is_empty() {
+                        self.stretch = Some(Stretch::Bytes(run, 0));
+                        return;
+                    }
+                }
+                Subterm::Intrinsic(Intrinsic::List { items, .. }) => {
+                    if !items.is_empty() {
+                        self.stretch = Some(Stretch::Items(items));
+                        return;
+                    }
+                }
+                Subterm::Intrinsic(Intrinsic::BytesAppend { bytes, element })
+                    if is_empty_bytes(bytes) =>
+                {
+                    self.stretch = Some(Stretch::Atom(element));
+                    return;
+                }
+                Subterm::Intrinsic(
+                    Intrinsic::BytesConcat { operands } | Intrinsic::ListConcat { operands, .. },
+                ) => {
+                    if let Some((first, rest)) = operands.split_first() {
+                        self.levels.push(rest);
+                        value = first;
+                        continue;
+                    }
+                }
+                _ => {
+                    self.stuck = Some(value);
+                    return;
+                }
+            }
+            match self.following() {
+                Some(next) => value = next,
+                None => return,
+            }
+        }
+    }
+
+    /// The operand after the one read to its end, at the innermost level that holds one.
+    fn following(&mut self) -> Option<&'a Term> {
+        while let Some(level) = self.levels.last_mut() {
+            let operands: &'a [Term] = level;
+            if let Some((first, rest)) = operands.split_first() {
+                *level = rest;
+                return Some(first);
+            }
+            self.levels.pop();
+        }
+
+        None
+    }
+
+    /// Whether the value is read to its end.
+    fn ended(&self) -> bool {
+        self.stretch.is_none() && self.stuck.is_none()
+    }
+
+    /// Reads `count` generators of the stretch in hand, no more than it holds, and stands at what follows where that ends it.
+    fn skip(&mut self, count: usize) {
+        let ended = match &mut self.stretch {
+            Some(Stretch::Bytes(run, at)) => {
+                *at += count;
+                *at == run.len()
+            }
+            Some(Stretch::Items(items)) => {
+                let run: &'a [Term] = items;
+                *items = &run[count..];
+                items.is_empty()
+            }
+            Some(Stretch::Atom(_)) => true,
+            None => return,
+        };
+        if ended {
+            self.stretch = None;
+            if let Some(next) = self.following() {
+                self.enter(next);
+            }
+        }
+    }
+
+    /// What is still to read, as one value.
+    fn rest(&self, sequence: &Sequence) -> Term {
+        let inner = match (&self.stretch, self.stuck) {
+            (Some(Stretch::Bytes(run, at)), _) => Some(Term::intrinsic(Intrinsic::Bytes(
+                run.slice(*at, run.len()).expect("an offset inside its run"),
+            ))),
+            (Some(Stretch::Items(items)), _) => Some(match sequence {
+                Sequence::List(element) => Term::intrinsic(Intrinsic::List {
+                    element: element.clone(),
+                    items: items.to_vec(),
+                }),
+                Sequence::Bytes => unreachable!("a run of elements is a list's"),
+            }),
+            (Some(Stretch::Atom(atom)), _) => Some(Term::intrinsic(Intrinsic::bytes_append(
+                Term::intrinsic(Intrinsic::Bytes(Binary::empty())),
+                (*atom).clone(),
+            ))),
+            (None, Some(stuck)) => Some(stuck.clone()),
+            (None, None) => None,
+        };
+
+        self.around(sequence, inner)
+    }
+
+    /// `inner`, the value in the place of what is being read, with what follows it at each level: the levels entered are a concatenation's operands each, so the innermost's stand after it first.
+    fn around(&self, sequence: &Sequence, mut inner: Option<Term>) -> Term {
+        for level in self.levels.iter().rev() {
+            if level.is_empty() {
+                continue;
+            }
+            let mut operands = Vec::with_capacity(level.len() + 1);
+            operands.extend(inner);
+            operands.extend(level.iter().cloned());
+            inner = Some(sequence.concat(operands));
+        }
+
+        inner.unwrap_or_else(|| sequence.empty())
+    }
+
+    /// How many generators a reading stopped at a fill opens with, and what follows them: a fill of `n + k` is `k` of its atom before a fill of `n`, `replicate`'s second equation taken `k` times.
+    fn filled(&self, sequence: &Sequence) -> Option<(usize, Term)> {
+        let Subterm::Intrinsic(Intrinsic::BytesReplicate { count, atom }) = &**self.stuck? else {
+            return None;
+        };
+        let (floor, inner) = Nat::decompose(count);
+        let floor = usize::try_from(&floor).ok().filter(|floor| *floor > 0)?;
+        let shorter = Term::intrinsic(Intrinsic::BytesReplicate {
+            count: inner,
+            atom: atom.clone(),
+        });
+
+        Some((floor, self.around(sequence, Some(shorter))))
+    }
+
+    /// The generator a reading stopped at a fill opens with, and what follows it: a fill of a successor count is its atom before a fill one shorter, `replicate`'s second equation.
+    fn fill(&self, sequence: &Sequence) -> Option<(Term, Term)> {
+        let Subterm::Intrinsic(Intrinsic::BytesReplicate { count, atom }) = &**self.stuck? else {
+            return None;
+        };
+        let shorter = Term::intrinsic(Intrinsic::BytesReplicate {
+            count: Nat::peel_succ(count)?,
+            atom: atom.clone(),
+        });
+
+        Some((atom.clone(), self.around(sequence, Some(shorter))))
+    }
+
+    /// The generator the reading stands at, as a term, and what follows it.
+    fn head(&self, sequence: &Sequence) -> Option<(Term, Term)> {
+        let head = match &self.stretch {
+            Some(Stretch::Bytes(run, at)) => Term::intrinsic(Intrinsic::Byte(run.byte(*at)?)),
+            Some(Stretch::Items(items)) => items.first()?.clone(),
+            Some(Stretch::Atom(atom)) => (*atom).clone(),
+            None => return self.fill(sequence),
+        };
+        let mut after = self.clone();
+        after.skip(1);
+
+        Some((head, after.rest(sequence)))
+    }
+}
+
+/// The generators two stretches share where they start, and whether the first past those is a byte against a different one. Two literal bytes are compared as values; any other two generators are one only as written where `symbols` says so, and otherwise shared by none.
+fn shared(this: &Stretch<'_>, that: &Stretch<'_>, symbols: bool) -> (usize, bool) {
+    match (this, that) {
+        (Stretch::Bytes(one, here), Stretch::Bytes(other, there)) => {
+            let length = (one.len() - here).min(other.len() - there);
+            let agreed = (0..length)
+                .take_while(|at| one.byte(here + at) == other.byte(there + at))
+                .count();
+
+            (agreed, agreed < length)
+        }
+        (Stretch::Items(one), Stretch::Items(other)) if symbols => (
+            one.iter()
+                .zip(other.iter())
+                .take_while(|(this, that)| this == that)
+                .count(),
+            false,
+        ),
+        (Stretch::Atom(one), Stretch::Atom(other)) if symbols && one == other => (1, false),
+        _ => (0, false),
+    }
+}
+
+/// What two reduced values of one sequence carrier come to, read together from their fronts.
+pub enum Fronts {
+    /// Each generator of one is the other's, and both end together or go on as one term.
+    Equal,
+    /// A byte faces a different one, or a generator faces the end.
+    Apart,
+    /// Generators came off both, and these follow them.
+    Rest(Term, Term),
+    /// Each opens with a generator the reading holds one with the other's by nothing: the two, and what follows each.
+    Heads {
+        heads: (Term, Term),
+        tails: (Term, Term),
+    },
+    /// Each is a concatenation opening with an operand no generator is read off: the two operands, and what follows each.
+    Operands {
+        firsts: (Term, Term),
+        rests: (Term, Term),
+    },
+    /// Nothing is read off the two together.
+    Undecided,
+}
+
+/// Two reduced values of `sequence` read together from their fronts: a free monoid's generators are constructors, so `[a, ..u]` and `[b, ..v]` are one exactly where `a` and `b` are and `u` and `v` are, a generator and the end are apart, and two ends are one.
+///
+/// `symbols` says whether two generators that are terms are held one where they are one term, as conversion holds them; without it only two literal bytes are compared, which is all a fold that decides may read.
+///
+/// What is handed back is smaller than what was read wherever anything is: a `Rest` lost a generator at least, a `Heads` splits one generator off each side, and an `Operands` splits one operand off each, so a reader that carries on with them ends.
+pub fn fronts(sequence: &Sequence, left: &Term, right: &Term, symbols: bool) -> Fronts {
+    let (mut this, mut that) = (Reading::of(left), Reading::of(right));
+    let mut read = false;
+    while let (Some(one), Some(other)) = (&this.stretch, &that.stretch) {
+        let (count, apart) = shared(one, other, symbols);
+        if apart {
+            return Fronts::Apart;
+        }
+        if count == 0 {
+            break;
+        }
+        this.skip(count);
+        that.skip(count);
+        read = true;
+    }
+
+    match (this.ended(), that.ended()) {
+        (true, true) => return Fronts::Equal,
+        // A generator against the end, a fill's atom as a run's byte.
+        (true, false) if that.head(sequence).is_some() => return Fronts::Apart,
+        (false, true) if this.head(sequence).is_some() => return Fronts::Apart,
+        _ => {}
+    }
+    if read {
+        let (left, right) = (this.rest(sequence), that.rest(sequence));
+        // What follows the generators read is one term on both sides, which a reader that holds a term one with itself takes as read.
+        return match symbols && left == right {
+            true => Fronts::Equal,
+            false => Fronts::Rest(left, right),
+        };
+    }
+    if let (Some((head, tail)), Some((other_head, other_tail))) =
+        (this.head(sequence), that.head(sequence))
+    {
+        return Fronts::Heads {
+            heads: (head, other_head),
+            tails: (tail, other_tail),
+        };
+    }
+
+    // A concatenation is its first operand before what follows it, so two that each open with a standing operand are one where the operands are and what follows them is.
+    let parted = |value: &Term| match &**value {
+        Subterm::Intrinsic(
+            Intrinsic::BytesConcat { operands } | Intrinsic::ListConcat { operands, .. },
+        ) => match operands.split_first() {
+            Some((first, rest)) if !rest.is_empty() => {
+                Some((first.clone(), sequence.concat(rest.to_vec())))
+            }
+            _ => None,
+        },
+        _ => None,
+    };
+    match (this.stuck, that.stuck, parted(left), parted(right)) {
+        (Some(_), Some(_), Some((first, rest)), Some((other_first, other_rest))) => {
+            Fronts::Operands {
+                firsts: (first, other_first),
+                rests: (rest, other_rest),
+            }
+        }
+        _ => Fronts::Undecided,
     }
 }
 

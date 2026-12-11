@@ -488,7 +488,7 @@ fn negation(key: &Term) -> Term {
     ))
 }
 
-/// What an operation produces, as far as its declaration says: a `Bool` for a comparison and for every operation on `Bool`, a `Nat` for a length, and otherwise a value of the carrier it is declared at. `None` for an intrinsic the algebra does not declare.
+/// What an operation produces, as far as its declaration says: a `Bool` for a comparison and for every operation on `Bool`, and otherwise a value of the carrier it is declared at. `None` for an intrinsic the algebra does not declare.
 fn produces(intrinsic: &Intrinsic) -> Option<Carrier> {
     match intrinsic.algebra() {
         Declaration::Operation {
@@ -497,7 +497,6 @@ fn produces(intrinsic: &Intrinsic) -> Option<Carrier> {
             Operation::Equal | Operation::Unequal | Operation::Less | Operation::AtMost => {
                 Carrier::Boolean
             }
-            Operation::Length => Carrier::Natural,
             _ => carrier,
         }),
         Declaration::Opaque => None,

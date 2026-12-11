@@ -1012,155 +1012,98 @@ const CARRIERS: &[Carrier] = &[
     },
     Carrier {
         name: "List, the free monoid",
-        binders: "xs: List(Nat), ys: List(Nat), zs: List(Nat), a: Nat, f: (Nat) -> Nat, s: Nat, l: Nat, ok: Holds(s + l <= List/length(xs)), at: Holds(s < List/length(xs)), head: Holds(0 < List/length(ys)), into: Holds(s < List/length(ys)), fits: Holds(l <= List/length(ys)), z: Nat, g: (Nat, Nat) -> Nat, h: (Nat) -> Nat",
+        binders: "xs: List(Nat), ys: List(Nat), zs: List(Nat), a: Nat, f: (Nat) -> Nat, s: Nat, l: Nat, ok: Holds(s + l <= List/length(xs)), at: Holds(s < List/length(xs)), mapped: Holds(s < List/length(List/map(xs, f))), z: Nat, g: (Nat, Nat) -> Nat, h: (Nat) -> Nat",
         held: &[
-            "Eq()([..[..xs, ..ys], ..zs], [..xs, ..ys, ..zs])",
+            // A concatenation computes on its first operand: the empty list before a list is the list, and a concatenation standing last is read as its operands in turn, `xs ++ (ys ++ zs)` being what three operands in a row are.
+            "Eq()([..[], ..xs], xs)",
             "Eq()([..xs, ..[..ys, ..zs]], [..xs, ..ys, ..zs])",
+            // Each operation's own equations at a list that opens: the empty list and a cons.
             "Eq()(List/length([a, ..xs]), List/length(xs) + 1)",
             "Eq()(List/length([1, 2, ..xs]), List/length(xs) + 2)",
             "Eq()(List/map(@Nat, @Nat, [], f), [])",
-            // The identity is beta, not extensionality: `map` sends every element to itself and the list is returned whole. It is recognised by what the function's body reduces to under its binder, as conversion reads it, and not by how the lambda is spelled.
-            "Eq()(List/map(xs, (v) => v), xs)",
-            "Eq()(List/map(xs, (v) => v + 0), xs)",
-            "Eq()(List/map(xs, (v) => ((w: Nat) => w)(v)), xs)",
-            "Eq()(List/length(List/map(xs, (v) => v * 1)), List/length(xs))",
-            // An index into a map is the function at the index into its argument; the bound is the argument's, since `len(map(xs, f))` is `len(xs)`.
-            "Eq()(List/get(@Nat, List/map(xs, f), s, @at), f(List/get(@Nat, xs, s, @at)))",
             "Eq()(List/map([a, ..xs], f), [f(a), ..List/map(xs, f)])",
-            "Eq()(List/map([..xs, ..ys], f), [..List/map(xs, f), ..List/map(ys, f)])",
-            "Eq()(List/slice(xs, 0, List/length(xs)), xs)",
             "Eq()(List/slice(xs, 0, 0), [])",
-            "Eq()(List/slice([a, ..xs], 1, List/length(xs)), xs)",
             "Eq()(List/get([a, ..xs], 0), a)",
-            "Eq()(List/length(List/map(xs, f)), List/length(xs))",
-            "Eq()(List/slice([..xs, ..ys], 0, List/length(xs)), xs)",
-            "Eq()(List/slice([..xs, ..ys], List/length(xs), List/length(ys)), ys)",
-            "Eq()(List/slice([..xs, ..ys, ..zs], List/length(xs), List/length(ys)), ys)",
-            "Eq()(List/slice([..xs, ..ys, ..zs], 0, List/length(xs) + List/length(ys)), [..xs, ..ys])",
-            // An append is the concatenation the peel's own law says it is, so a window at its seam locates like any other — held here as it is at `Bytes`.
-            "Eq()(List/slice([..xs, a], 0, List/length(xs)), xs)",
-            // An index at a symbolic seam, where the operand beginning there carries exactly one element. The same walk that locates the window above, asked for a window of one.
-            "Eq()(List/get([..xs, a, ..ys], List/length(xs)), a)",
-            "Eq()(List/get([..xs, a], List/length(xs)), a)",
-            // A window's length is the count it was cut to, and a map moves inside a window with the same bound, since `len(map(xs, f))` is `len(xs)`. Both rest on `slice`'s own precondition, which the binder `ok` states.
-            "Eq()(List/length(List/slice(@Nat, xs, s, l, @ok)), l)",
-            "Eq()(List/map(List/slice(@Nat, xs, s, l, @ok), f), List/slice(@Nat, List/map(xs, f), s, l, @ok))",
-            // A window past every operand but the last is that window into the last operand. The bound cancels the consumed prefix off both sides, so the same proof places the narrowed operation.
-            "Eq()(List/get(@Nat, [..xs, ..ys], List/length(xs), @head), List/get(@Nat, ys, 0, @head))",
-            "Eq()(List/get(@Nat, [..xs, ..ys], List/length(xs) + s, @into), List/get(@Nat, ys, s, @into))",
-            "Eq()(List/slice(@Nat, [..xs, ..ys], List/length(xs), l, @fits), List/slice(@Nat, ys, 0, l, @fits))",
-            // A left fold reduces over the shape: the empty run is the seed, a cons steps once and folds the tail from there, and a concatenation folds its operands in order.
+            // A left fold reduces over the shape: the empty run is the seed, and a cons steps once and folds the tail from there.
             "Eq()(List/fold(@Nat, @Nat, [], z, g), z)",
             "Eq()(List/fold([a], z, g), g(a, z))",
             "Eq()(List/fold([a, ..xs], z, g), List/fold(xs, g(a, z), g))",
-            "Eq()(List/fold([..xs, ..ys], z, g), List/fold(ys, List/fold(xs, z, g), g))",
-            "Eq()(List/fold([..xs, a], z, g), g(a, List/fold(xs, z, g)))",
         ],
         refused: &[
+            // The monoid's laws past an operand that stands, each true and each `/std`'s by induction on that operand, `List/concat/assoc` and `List/concat/empty_r`: a step reads the first operand's generators and no more, and a symbolic one shows none.
+            "Eq()([..[..xs, ..ys], ..zs], [..xs, ..ys, ..zs])",
+            "Eq()([..xs, ..[]], xs)",
+            // What an operation is of a list that stands, each `/std`'s by induction on the list: `List/map/identity`, `List/map/length`, `List/map/at`, `List/map/concat`, `List/slice/whole`, `List/slice/length` and `List/fold/concat`, the last at a one-element operand too.
+            "Eq()(List/map(xs, (v) => v), xs)",
+            "Eq()(List/length(List/map(xs, f)), List/length(xs))",
+            "Eq()(List/get(@Nat, List/map(xs, f), s, @mapped), f(List/get(@Nat, xs, s, @at)))",
+            "Eq()(List/map([..xs, ..ys], f), [..List/map(xs, f), ..List/map(ys, f)])",
+            "Eq()(List/slice(xs, 0, List/length(xs)), xs)",
+            "Eq()(List/length(List/slice(@Nat, xs, s, l, @ok)), l)",
+            "Eq()(List/fold([..xs, ..ys], z, g), List/fold(ys, List/fold(xs, z, g), g))",
+            "Eq()(List/fold([..xs, a], z, g), g(a, List/fold(xs, z, g)))",
             // Function extensionality, and not one to take: a function that is the identity only pointwise has a stuck match for a body, which reduces to no binder, and nothing short of induction on every element says otherwise.
             "Eq()(List/map(xs, (v) => match v | 0 => 0 | k + 1 => k + 1 end), xs)",
-            // Fusion: a map of a map is one map by the composite, a law of the functor and not of the monoid. A candidate — a fold would build the composite lambda, and nothing makes the equation inadmissible — that no consumer has asked for.
+            // Fusion: a map of a map is one map by the composite, a law of the functor and not of the monoid, which no consumer has asked `/std` for.
             "Eq()(List/map(List/map(xs, f), h), List/map(xs, (v) => h(f(v))))",
-            // Fusion's other half: a fold over a map is one fold whose step applies the function first. The same candidate for the same reason — the fold would build the composite step — and `len(map(xs, f)) = len(xs)`, held above, is the one instance of it a consumer has asked for.
+            // Fusion's other half: a fold over a map is one fold whose step applies the function first, as little asked for.
             "Eq()(List/fold(List/map(xs, f), z, g), List/fold(xs, z, (v, acc) => g(f(v), acc)))",
         ],
     },
     Carrier {
         name: "Bytes, the free monoid",
-        binders: "bs: Bytes, cs: Bytes, ds: Bytes, h: Byte, k: Byte, s: Nat, l: Nat, ok: Holds(s + l <= Bytes/length(bs)), head: Holds(0 < Bytes/length(cs)), into: Holds(s < Bytes/length(cs)), fits: Holds(l <= Bytes/length(cs))",
+        binders: "bs: Bytes, cs: Bytes, ds: Bytes, h: Byte, k: Byte, s: Nat, l: Nat, ok: Holds(s + l <= Bytes/length(bs))",
         held: &[
-            "Eq()(0x[..0x[..bs, ..cs], ..ds], 0x[..bs, ..cs, ..ds])",
+            // The `List` rows, over `Bytes`: a concatenation computes on its first operand, and each operation at a run that opens with a byte.
+            "Eq()(0x[..0x[], ..bs], bs)",
+            "Eq()(0x[..bs, ..0x[..cs, ..ds]], 0x[..bs, ..cs, ..ds])",
             "Eq()(Bytes/length(0x[k, ..bs]), Bytes/length(bs) + 1)",
             "Eq()(Bytes/length(0x[1, 2, ..bs]), Bytes/length(bs) + 2)",
-            "Eq()(Bytes/slice(bs, 0, Bytes/length(bs)), bs)",
             "Eq()(Bytes/slice(bs, 0, 0), 0x[])",
-            "Eq()(Bytes/slice(0x[k, ..bs], 1, Bytes/length(bs)), bs)",
             "Eq()(Bytes/get(0x[k, ..bs], 0), k)",
-            "Eq()(Bytes/eql(bs, bs), true)",
-            "Eq()(Bytes/slice(0x[..bs, ..cs], 0, Bytes/length(bs)), bs)",
-            "Eq()(Bytes/slice(0x[..bs, ..cs], Bytes/length(bs), Bytes/length(cs)), cs)",
-            "Eq()(Bytes/slice(0x[..bs, ..cs, ..ds], Bytes/length(bs), Bytes/length(cs)), cs)",
-            // An index at a symbolic seam, which the same walk finds as a window of one. The operand beginning there carries a single generator, read out of it directly rather than through an inner `get` that would need a bound nothing states.
-            "Eq()(Bytes/get(0x[..bs, k, ..cs], Bytes/length(bs)), k)",
-            "Eq()(Bytes/get(0x[..bs, k], Bytes/length(bs)), k)",
-            // An append is the concatenation the peel's own law says it is, so a window at its seam locates like any other.
-            "Eq()(Bytes/slice(0x[..bs, k], 0, Bytes/length(bs)), bs)",
-            // A window's length is the count it was cut to: `slice` takes `s + l <= len(b)`, so the count is the measure at every well-typed instance. Taken where the homomorphism reads the window rather than in `free_monoid`'s measure, which counts only literal runs.
-            "Eq()(Bytes/length(Bytes/slice(bs, s, l, @ok)), l)",
-            // A window past every operand but the last is that window into the last operand, under the caller's own bound.
-            "Eq()(Bytes/get(0x[..bs, ..cs], Bytes/length(bs), @head), Bytes/get(cs, 0, @head))",
-            "Eq()(Bytes/get(0x[..bs, ..cs], Bytes/length(bs) + s, @into), Bytes/get(cs, s, @into))",
-            "Eq()(Bytes/slice(0x[..bs, ..cs], Bytes/length(bs), l, @fits), Bytes/slice(cs, 0, l, @fits))",
-            // A positive segment anywhere in a value decides it against the empty one, and against a value it extends.
-            "Eq()(0x[..bs, k] == 0x[], false)",
-            "Eq()(0x[..bs, 1] == 0x[], false)",
-            "Eq()(0x[..bs, k] == bs, false)",
-            "Eq()(0x[..bs, ..cs, 1] == bs, false)",
-            // Equality is read past what two runs share, as `Nat`'s comparisons are read past their common floor; and two runs that each open with a byte are equal exactly when the bytes and the rest are, which is what lets `Bytes`'s proof of `Eql/Lawful`'s law take an equality apart a byte at a time.
+            // Equality is read from the two fronts: two runs that each open with a byte are equal exactly when the bytes and the rest are, which is what lets `Bytes`'s proof of `Eql/Lawful`'s law take an equality apart a byte at a time, and a byte two runs share is read past.
             "Eq()(0x[1, ..bs] == 0x[1, ..cs], bs == cs)",
             "Eq()(0x[k, ..bs] == 0x[k, ..cs], bs == cs)",
             "Eq()(0x[h, ..bs] == 0x[k, ..cs], h == k && bs == cs)",
             "Eq()(0x[2, 3, ..bs] == 0x[k, ..cs], 2 == Byte/to_nat(k) && 0x[3, ..bs] == cs)",
-            // A fill of a successor count is its generator consed onto the shorter fill, which is how two fills meet without either being unrolled; its length is its count, and a positive fill is not the empty one.
+            // A fill of a successor count is its generator consed onto the shorter fill, which is how two fills meet without either being unrolled, and a positive fill is not the empty run.
             "Eq()(Bytes/replicate(l + 1, k), 0x[k, ..Bytes/replicate(l, k)])",
-            "Eq()(Bytes/length(Bytes/replicate(l, k)), l)",
             "Eq()(Bytes/replicate(l + 1, k) == 0x[], false)",
-            // The same law at a literal count of a byte that is none: a fill of one is its byte, a fill of two that byte twice, and a fill of nought the empty run, which is no part of the run it stands beside.
+            // The same equation at a literal count of a byte that is none: a fill of one is its byte, a fill of two that byte twice, and a fill of nought the empty run, which is no part of the run it stands before.
             "Eq()(Bytes/replicate(1, k), 0x[k])",
             "Eq()(Bytes/replicate(2, k), 0x[k, k])",
             "Eq()(Bytes/replicate(0, k), 0x[])",
-            "Eq()(0x[..bs, ..Bytes/replicate(0, k)], bs)",
+            "Eq()(0x[..Bytes/replicate(0, k), ..bs], bs)",
         ],
         refused: &[
+            // The monoid's laws past an operand that stands, `/std`'s `Bytes/concat/assoc` and `Bytes/concat/empty_r`, and what an operation is of a run that stands, `Bytes/slice/whole`, `Bytes/slice/length`, `Bytes/replicate/length` and `Bytes/eql/refl`: each true, and each by induction on the run or the count.
+            "Eq()(0x[..0x[..bs, ..cs], ..ds], 0x[..bs, ..cs, ..ds])",
+            "Eq()(0x[..bs, ..0x[]], bs)",
+            "Eq()(Bytes/slice(bs, 0, Bytes/length(bs)), bs)",
+            "Eq()(Bytes/length(Bytes/slice(bs, s, l, @ok)), l)",
+            "Eq()(Bytes/length(Bytes/replicate(l, k)), l)",
+            "Eq()(Bytes/eql(bs, bs), true)",
+            // A byte after a run that stands: the value is empty nowhere and is no run it extends, each true by cases of the run, and an equality reads two fronts, of which a run that stands shows none.
+            "Eq()(0x[..bs, k] == 0x[], false)",
+            "Eq()(0x[..bs, k] == bs, false)",
             // Controls, and neither is a law: a count carrying no floor may be zero, where the fill is empty. The first is the peel's side of that line and the second the equality fold's.
             "Eq()(Bytes/replicate(l, k), 0x[k, ..Bytes/replicate(l - 1, k)])",
             "Eq()(Bytes/replicate(l, k) == 0x[], false)",
             // Controls, and neither is a law: two runs that open with two bytes are not equal for their tails alone, and a run that shows no byte may be the cons it is compared with.
             "Eq()(0x[h, ..bs] == 0x[k, ..cs], bs == cs)",
             "Eq()(bs == 0x[k, ..cs], false)",
-            // A candidate: a fill of a successor count ends in its generator as surely as it begins with one, but the peel emits only the leading one.
+            // A fill of a successor count ends in its generator as surely as it begins with one, a law by induction on the count that no consumer has asked `/std` for.
             "Eq()(Bytes/replicate(l + 1, k), 0x[..Bytes/replicate(l, k), k])",
-        ],
-    },
-    Carrier {
-        name: "List, through a window",
-        binders: "xs: List(Nat), ys: List(Nat), s: Nat, l: Nat, i: Nat, t: Nat, m: Nat, ok: Holds(s + l <= List/length(xs)), first: Holds(0 < l), at: Holds(s < List/length(xs)), inside: Holds(i < l), deep: Holds(s + i < List/length(xs)), next: Holds(s + 1 < List/length(xs)), other: Holds(s < List/length(ys)), inner: Holds(t + m <= l), whole: Holds(s + t + m <= List/length(xs))",
-        held: &[
-            // A position inside a window is the position it names in the base, and a window of a window is the window it names there. Decided where two are compared, never by rewriting one: the rewritten node would owe a bound no term in hand proves, and a comparison builds nothing, so the two bounds are never read. A carrier of its own because these rows take more binders than the monoid's do, and every goal's candidate search pays for the whole scope.
-            "Eq()(List/get(@Nat, List/slice(@Nat, xs, s, l, @ok), 0, @first), List/get(@Nat, xs, s, @at))",
-            "Eq()(List/get(@Nat, List/slice(@Nat, xs, s, l, @ok), i, @inside), List/get(@Nat, xs, s + i, @deep))",
-            "Eq()(List/slice(@Nat, List/slice(@Nat, xs, s, l, @ok), t, m, @inner), List/slice(@Nat, xs, s + t, m, @whole))",
-        ],
-        refused: &[
-            // Controls, and neither is a law: the position one past the window's first, and the same position of another list.
-            "Eq()(List/get(@Nat, List/slice(@Nat, xs, s, l, @ok), 0, @first), List/get(@Nat, xs, s + 1, @next))",
-            "Eq()(List/get(@Nat, List/slice(@Nat, xs, s, l, @ok), 0, @first), List/get(@Nat, ys, s, @other))",
-        ],
-    },
-    Carrier {
-        name: "Bytes, through a window",
-        binders: "bs: Bytes, cs: Bytes, s: Nat, l: Nat, i: Nat, t: Nat, m: Nat, ok: Holds(s + l <= Bytes/length(bs)), first: Holds(0 < l), at: Holds(s < Bytes/length(bs)), inside: Holds(i < l), deep: Holds(s + i < Bytes/length(bs)), next: Holds(s + 1 < Bytes/length(bs)), other: Holds(s < Bytes/length(cs)), inner: Holds(t + m <= l), whole: Holds(s + t + m <= Bytes/length(bs))",
-        held: &[
-            // The `List` rows, over `Bytes`.
-            "Eq()(Bytes/get(Bytes/slice(bs, s, l, @ok), 0, @first), Bytes/get(bs, s, @at))",
-            "Eq()(Bytes/get(Bytes/slice(bs, s, l, @ok), i, @inside), Bytes/get(bs, s + i, @deep))",
-            "Eq()(Bytes/slice(Bytes/slice(bs, s, l, @ok), t, m, @inner), Bytes/slice(bs, s + t, m, @whole))",
-        ],
-        refused: &[
-            // The `List` controls, over `Bytes`.
-            "Eq()(Bytes/get(Bytes/slice(bs, s, l, @ok), 0, @first), Bytes/get(bs, s + 1, @next))",
-            "Eq()(Bytes/get(Bytes/slice(bs, s, l, @ok), 0, @first), Bytes/get(cs, s, @other))",
         ],
     },
     Carrier {
         name: "List, through a concatenation",
         binders: "xs: List(Nat), ys: List(Nat), i: Nat, s: Nat, l: Nat, joined: Holds(i < List/length([..xs, ..ys])), left: Holds(i < List/length(xs)), right: Holds(i < List/length(ys)), spans: Holds(s + l <= List/length([..xs, ..ys])), inside: Holds(s + l <= List/length(xs))",
-        held: &[
-            // A position inside an operand of a concatenation is that operand's position, and so is a window inside one. Decided where two are compared, as a position through a window is: the concatenation's bound reaches past the operand, so rewriting the read would owe a bound no term in hand proves, while the operand's own read is typed by the bound that places the position inside it.
+        held: &[],
+        refused: &[
+            // A position inside the first operand of a concatenation is that operand's position, `/std`'s `List/get/left`, and so is a window inside it: each true by induction on the operand, which a read past a list that stands takes no step into.
             "Eq()(List/get(@Nat, [..xs, ..ys], i, @joined), List/get(@Nat, xs, i, @left))",
             "Eq()(List/slice(@Nat, [..xs, ..ys], s, l, @spans), List/slice(@Nat, xs, s, l, @inside))",
-        ],
-        refused: &[
             // Control, and no law: the other operand at the same offset, which begins at `len(xs)` rather than at `0`.
             "Eq()(List/get(@Nat, [..xs, ..ys], i, @joined), List/get(@Nat, ys, i, @right))",
         ],
@@ -1168,12 +1111,11 @@ const CARRIERS: &[Carrier] = &[
     Carrier {
         name: "Bytes, through a concatenation",
         binders: "bs: Bytes, cs: Bytes, i: Nat, s: Nat, l: Nat, joined: Holds(i < Bytes/length(0x[..bs, ..cs])), left: Holds(i < Bytes/length(bs)), right: Holds(i < Bytes/length(cs)), spans: Holds(s + l <= Bytes/length(0x[..bs, ..cs])), inside: Holds(s + l <= Bytes/length(bs))",
-        held: &[
+        held: &[],
+        refused: &[
             // The `List` rows, over `Bytes`.
             "Eq()(Bytes/get(0x[..bs, ..cs], i, @joined), Bytes/get(bs, i, @left))",
             "Eq()(Bytes/slice(0x[..bs, ..cs], s, l, @spans), Bytes/slice(bs, s, l, @inside))",
-        ],
-        refused: &[
             // The `List` control, over `Bytes`.
             "Eq()(Bytes/get(0x[..bs, ..cs], i, @joined), Bytes/get(cs, i, @right))",
         ],
@@ -1303,15 +1245,17 @@ const CARRIERS: &[Carrier] = &[
         name: "Str, over Bytes",
         binders: "s: Str",
         held: &[
-            "Eq()(Str/concat(s, \"\"), s)",
+            // A string computes as its bytes do, on the operand that stands first.
             "Eq()(Str/concat(\"\", s), s)",
             "Eq()(Str/length(\"\"), 0)",
-            "Eq()(s == s, true)",
-            // The bytes decide a suffix as they decide a prefix: a string with a character appended is not the empty one.
-            "Eq()(Str/concat(s, \"a\") == \"\", false)",
             "Eq()(Str/concat(\"a\", s) == \"\", false)",
         ],
-        refused: &[],
+        refused: &[
+            // The bytes' laws past a string that stands: the right unit, reflexivity, and a character appended, each `/std`'s to prove over the bytes.
+            "Eq()(Str/concat(s, \"\"), s)",
+            "Eq()(s == s, true)",
+            "Eq()(Str/concat(s, \"a\") == \"\", false)",
+        ],
     },
 ];
 

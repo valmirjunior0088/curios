@@ -1,0 +1,12 @@
+pub use /sys/List/{length}
+
+use /std/{List, Eq}
+
+-- `length` recurses on the list, so `empty` and `cons` are its definition: both checkers take each as a step, and the build certifying them holds both to it. What a length is of a concatenation, a map, an update and a window is a law of that operation, proved in its subject by induction.
+--- The empty list holds nothing: `length([])` is `0`.
+pub let empty(@T: Type) -> Eq()(length(@T, []), 0) =>
+    Eq/refl();
+
+--- An element before a list adds one: `length([h, ..t])` is `length(t) + 1`.
+pub let cons(@T: Type, h: T, t: List(T)) -> Eq()(length([h, ..t]), length(t) + 1) =>
+    Eq/refl();

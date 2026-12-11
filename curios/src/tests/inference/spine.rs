@@ -168,7 +168,7 @@ fn a_constructors_index_is_not_taken_from_a_recursions_spine_at_a_cons() {
     let source = r#"
         use /std/{List, Nat, Option, Eq, print}
         let flat(l: List(Option(Nat))) -> List(Nat) =>
-            match l | [] => [] | [o, ..rest] => [..flat(rest), ..match o | none() => [] | some(n) => [n] end] end;
+            match l | [] => [] | [o, ..rest] => [..match o | none() => [] | some(n) => [n] end, ..flat(rest)] end;
         induct Lay: (List(Option(Nat))) -> Prop
         | bottom(): ([])
         | level(@top: Option(Nat), @rest: List(Option(Nat)), seen: Eq()(flat(rest), flat(rest)), below: Lay(rest)): ([top, ..rest])

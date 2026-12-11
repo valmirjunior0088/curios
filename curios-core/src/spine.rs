@@ -1,18 +1,14 @@
-//! The free-monoid peel shared by inversion (`invert`) and conversion (`convert`). An intrinsic whose values are a literal run of generators over a symbolic tail — a `Nat` count or sum, a `Bytes` byte run, a `List` element run — reduces two values by stripping what they carry in common; the residual tails go back to the caller's own recursion. `Bool`/`Int` are the degenerate, zero-generator spines. The point of the seam: a new instance is one `peel_intrinsic` arm and nothing else — the drivers, the verdict vocabulary (`curios-algebra`'s `Deduction`), and the termination argument are shared, and `Bytes`/`List` further share `curios-algebra`'s word strip itself (they differ only in their runs, and whether two runs whose heads differ are a clash).
+//! The peels shared by inversion (`invert`) and conversion (`convert`). An intrinsic whose values are a literal run of generators over a symbolic tail — a `Nat` count or sum, a `Bytes` byte run, a `List` element run — reduces two values by stripping what they carry in common; the residual tails go back to the caller's own recursion. `Bool`/`Int` are the degenerate, zero-generator spines. The point of the seam: a new instance is one `peel_intrinsic` arm and nothing else — the drivers, the verdict vocabulary (`curios-algebra`'s `Deduction`), and the termination argument are shared. `Bytes` and `List` are read as their constructors alone ([`peel_sequence`]): no law of the free monoid is a peel's.
 //!
 //! `Nat` is the one whose gate is a *shape* rather than a carrier, because it is the one commutative member: its values are also spelled as `NatAdd` spines, which no `Intrinsic::Nat` arm can match. See [`peel_nat_pair`].
 
 use {
     super::{
-        Atoms, Build, Bytes, Declaration, Element, Extremum, Intrinsic, Nat, Operands, Sequence,
-        Subterm, Term, Words, int_cancellation, int_monomial, int_negate, int_preimage,
-        int_rebuild_cancelled, is_bytes_word, list_element, same_atom,
+        Atoms, Build, Declaration, Extremum, Fronts, Intrinsic, Layer, Nat, Operands, Sequence,
+        Subterm, Term, fronts, int_cancellation, int_monomial, int_negate, int_preimage,
+        int_rebuild_cancelled, same_atom,
     },
-    curios_algebra::{
-        Carrier, Conclusion, Deduction, Operation, Packed, Run, Segment, Stripped, Word,
-        pair_factors, same_leaves, same_position,
-    },
-    curios_num::Binary,
+    curios_algebra::{Carrier, Conclusion, Deduction, Operation, pair_factors, same_leaves},
 };
 
 /// What a peel concludes, over the pair of residuals it hands back. Every peel here is at [`Deduction`]'s strength — a residual it hands back holds exactly when the pair does, a common prefix or summand peeled off or a side regrouped — except [`peel_monomial`]'s and [`peel_comparison`]'s, which are merely sufficient and are therefore [`Conclusion`]s only conversion reads. `Undecided` is a pair the peel reads and makes no progress on, which every reader treats as the refusing direction, so declining can only cost reductions; `None` beside it is a pair the peel does not read at all.
@@ -31,15 +27,13 @@ pub fn peel_intrinsic(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
 /// One of the peels at [`Deduction`]'s strength: what it concludes of a pair, or `None` for a pair that is not its shape.
 type Peel = fn(&Intrinsic, &Intrinsic) -> Option<Verdict>;
 
-/// The peels at [`Deduction`]'s strength: `Nat` the free commutative monoid on its summands, `Int` the group, `Bytes` and `List` the free monoids on their bytes and elements, a symmetric operation's two orders, two reads of one position, and a widened natural's division against the natural's own. Each answers `None` for a pair that is not its shape, so the eight are one set of alternatives.
-const PEELS: [Peel; 8] = [
+/// The peels at [`Deduction`]'s strength: `Nat` the free commutative monoid on its summands, `Int` the group, `Bytes` and `List` read by their generators, a symmetric operation's two orders, and a widened natural's division against the natural's own. Each answers `None` for a pair that is not its shape, so the six are one set of alternatives.
+const PEELS: [Peel; 6] = [
     peel_nat_pair,
     peel_int_pair,
-    peel_bytes,
-    peel_list,
+    peel_sequence,
     peel_lattice,
     peel_symmetric,
-    peel_position,
     peel_widened_division,
 ];
 
@@ -274,11 +268,11 @@ fn decide(equal: bool) -> Verdict {
 ///
 /// **The gate is a shape, not a carrier, and that is the whole of what floorless sums needed.** `Nat::decompose` reads a successor floor and `Nat::summands` reads a `NatAdd` spine; those two shapes are what the cancellation acts on, and a `Nat`-valued operation that is neither rides in as an opaque summand either way. Admitting a pair where *one* side is one of them is what reaches the mixed case — `(s + 1) + l` reduces to a floored `Succ(1, s + l)` while `s + l` stays a bare `NatAdd`, so a gate demanding both sides be `Intrinsic::Nat` sees neither the reassociation nor the shared floor and hands the pair to a shape congruence that refuses it.
 ///
-/// Sound at that width for the reason [`peel_bytes`] and [`peel_list`] already rest on: conversion and inversion ask about pairs that inhabit one type, so a side carrying a floor or a sum spine makes both sides `Nat`s.
+/// Sound at that width for the reason [`peel_sequence`] already rests on: conversion and inversion ask about pairs that inhabit one type, so a side carrying a floor or a sum spine makes both sides `Nat`s.
 ///
 /// `Nat` is the free commutative monoid on its symbolic summands: `k + a ~ k' + t` cancels everything the two sides carry in common and the leftover rides on whichever side kept it — `2 ~ ?n + 1` becomes `1 ~ ?n`, and `x + a ~ x + b` becomes `a ~ b`.
 ///
-/// The cancellation itself is `curios-algebra`'s, the one `Nat::cancel_common` runs for the reduction-side comparison and subtraction folds — one law, three readers — and so is what it concludes: both residuals gone is equality, a surviving positive floor against nothing is impossible, and anything else is a smaller pair for the caller to keep comparing. `Nat::cancellation_deduced` rebuilds that pair as terms, and this function only gates it. A non-canonical `Succ(0, _)` needs no guard of its own: `Nat::rebuild` collapses a zero floor, so no arm states it.
+/// The cancellation itself is `curios-algebra`'s, the one `Nat::cancellation` runs for the reduction-side comparison and subtraction folds — one law, three readers — and so is what it concludes: both residuals gone is equality, a surviving positive floor against nothing is impossible, and anything else is a smaller pair for the caller to keep comparing. `Nat::cancellation_deduced` rebuilds that pair as terms, and this function only gates it. A non-canonical `Succ(0, _)` needs no guard of its own: `Nat::rebuild` collapses a zero floor, so no arm states it.
 ///
 /// Cancelling *summands* rather than only the successor spine is what lets a commuted sum decide equal here instead of being handed to a structural comparison that would refuse it.
 ///
@@ -307,52 +301,9 @@ fn int_shaped_intrinsic(intrinsic: &Intrinsic) -> bool {
     )
 }
 
-/// Two stuck `get`s are one value when they read one position of one root: `get(slice(xs, s, l), i)` is `xs`'s element at `s + i`, which is `get(xs, s + i)`, and `get(xs ++ ys, i)` is `get(xs, i)` where the second read's own bound places `i` inside `xs`. `Equal` when `curios-algebra`'s `same_position` finds the two positions one, `Undecided` otherwise and never `Impossible` — two unlike positions may still hold one element. `None` for a pair that is not two `get`s of one carrier.
-///
-/// Decided here, as a comparison, because reduction cannot take it: rewriting the node would owe `s + i < len(xs)`, which follows from the window's bound and the index's by transitivity and is convertible with neither, and a reducer that derives a proof is the defect window fusion was reparameterised to avoid. Comparing builds no term, so it owes no proof — the two bounds are never read, which is proof irrelevance, the line a window's proof already draws.
-pub fn peel_position(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
-    let same = match (left, right) {
-        (
-            Intrinsic::ListGet {
-                element,
-                list: this,
-                index: here,
-                ..
-            },
-            Intrinsic::ListGet {
-                list: that,
-                index: there,
-                ..
-            },
-        ) => same_position(
-            &Words::new(Element(element.clone())),
-            (this, here),
-            (that, there),
-        ),
-        (
-            Intrinsic::BytesGet {
-                bytes: this,
-                index: here,
-                ..
-            },
-            Intrinsic::BytesGet {
-                bytes: that,
-                index: there,
-                ..
-            },
-        ) => same_position(&Words::new(Bytes), (this, here), (that, there)),
-        _ => return None,
-    };
-
-    Some(match same {
-        true => Deduction::Equal,
-        false => Deduction::Undecided,
-    })
-}
-
 /// A widened natural's `Int` remainder or quotient against the natural's own: Euclid's division of a dividend that is no negative number is the natural's, so `Int/rem(Int/of_nat(a), d)` is `a % |d|` at every nonzero `d`, and `Int/of_nat(a) / d` is `Int/of_nat(a / d)` at every positive one. `Equal` where the `Int` dividend is the image of the natural one ([`int_preimage`]) and the divisors one magnitude — a literal and its absolute value, or `Int/of_nat(k)` and `k` — read as numbers ([`Nat::same`]); `Undecided` for any other pair of the two shapes, and never `Impossible`, since two unlike spellings may still hold one value; `None` for a pair of no such shape.
 ///
-/// Decided here, as a comparison, because reduction cannot take it: each division carries a proof that its divisor is nonzero, `Int`'s stating `d != 0` and `Nat`'s `0 < |d|`, so a fold of one into the other would owe a proof no term in hand is (`documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md`). Comparing builds no term, so it owes no proof, as [`peel_position`] owes none. A quotient by a negative divisor is the negation of the natural's, a sum no single atom faces, and is left to the comparisons that read sums.
+/// Decided here, as a comparison, because reduction cannot take it: each division carries a proof that its divisor is nonzero, `Int`'s stating `d != 0` and `Nat`'s `0 < |d|`, so a fold of one into the other would owe a proof no term in hand is (`documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md`). Comparing builds no term, so it owes no proof. A quotient by a negative divisor is the negation of the natural's, a sum no single atom faces, and is left to the comparisons that read sums.
 pub fn peel_widened_division(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
     let paired = |left: &Intrinsic, right: &Intrinsic| match (left, right) {
         (
@@ -396,161 +347,91 @@ fn widened(int: &Term, nat: &Term) -> bool {
     int_preimage(int).is_some_and(|preimage| Nat::same(&preimage, nat))
 }
 
-/// `Bytes` is the free monoid on its bytes: two values reduce by stripping their longest common prefix — `curios-algebra`'s `Word::strip_common_prefix` over the words `crate::words` reads — and the residual tails ride back on `Equivalent`, so the inverter can solve a flex binder forced to equal a leftover suffix and conversion can enqueue the rest. A definite element disagreement, or a residual with a positive segment facing the empty value, is `Impossible`; a chunk or window facing an unlike one is `Undecided`, and so is a residual of nothing but those facing the empty value, whose lengths are unknown. `None` means the pair is not two `Bytes` values, so the caller keeps its own handling.
+/// `Bytes` and `List` are the free monoids on their bytes and elements, and a generator is a constructor: two values are read together from their fronts ([`fronts`]), every generator they share as written comes off both, and what follows rides back on `Equivalent`, so the inverter can solve a flex binder forced to equal a leftover suffix and conversion can enqueue the rest. A byte facing a different one, or a generator facing the end, is `Impossible`, and two ends are `Equal`. `Undecided` where nothing comes off: two generators that are different terms, which may still convert, and an operand no generator is read off, of which nothing is known — that it is no longer than the value it stands in is a law, and no law is read here. `None` means the pair is not two values of one carrier, so the caller keeps its own handling.
+pub fn peel_sequence(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
+    let (sequence, left, right) = paired_sequences(left, right)?;
+
+    Some(match fronts(&sequence, &left, &right, true) {
+        Fronts::Equal => Deduction::Equal,
+        Fronts::Apart => Deduction::Impossible,
+        Fronts::Rest(left, right) => Deduction::Equivalent((left, right)),
+        Fronts::Heads { .. } | Fronts::Operands { .. } | Fronts::Undecided => Deduction::Undecided,
+    })
+}
+
+/// Two intrinsics as the values of one sequence carrier they are, or `None`.
+fn paired_sequences(left: &Intrinsic, right: &Intrinsic) -> Option<(Sequence, Term, Term)> {
+    let sequence = Sequence::of(left)?;
+    let other = Sequence::of(right)?;
+
+    (sequence.carrier() == other.carrier()).then(|| {
+        (
+            sequence,
+            Term::intrinsic(left.clone()),
+            Term::intrinsic(right.clone()),
+        )
+    })
+}
+
+/// The parts two values of one sequence carrier are compared by where `peel_sequence` reads nothing off them, each pair beside the type it is compared at: a generator of each and what follows it, or, a concatenation being its first operand before what follows, the two first operands and what follows each. `None` for any other pair.
 ///
-/// Prefix-only: a common *suffix* (`x ++ 0x[0x01] ~ y ++ 0x[0x01]`) is sound to cancel but not yet attempted. Chunks and single elements are matched as written, so two convertible-but-unequal elements (`append(0x[], h1)` against `append(0x[], h2)`) are left to the caller's structural comparison, and they reach it *flat*: see `regroup`.
-pub fn peel_bytes(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
-    if !is_bytes_word(left) || !is_bytes_word(right) {
-        return None;
+/// **Conversion's alone**, as the monomial pairing is: two concatenations whose first operands differ may still be one value, so the pairs are a sufficient condition and no inversion.
+pub fn sequence_parts(left: &Intrinsic, right: &Intrinsic) -> Option<[(Term, Term, Term); 2]> {
+    let (sequence, left, right) = paired_sequences(left, right)?;
+
+    match fronts(&sequence, &left, &right, true) {
+        Fronts::Heads { heads, tails } => Some([
+            (sequence.generator(), heads.0, heads.1),
+            (sequence.type_(), tails.0, tails.1),
+        ]),
+        Fronts::Operands { firsts, rests } => Some([
+            (sequence.type_(), firsts.0, firsts.1),
+            (sequence.type_(), rests.0, rests.1),
+        ]),
+        Fronts::Equal | Fronts::Apart | Fronts::Rest(..) | Fronts::Undecided => None,
     }
-
-    Some(peel_words(&Words::new(Bytes), left, right))
 }
 
-/// `List` is the free monoid on its elements — [`peel_bytes`]'s strip, with two differences. Its runs hold *terms*, not decided values, so two leading runs whose heads differ are not a clash (the elements may still be convertible): the peel defers, and the caller's element-wise comparison settles it. And every `List`-valued producer carries its element type, which residuals are rebuilt with. A leftover run against the empty list (`[x] ~ []`) is still a definite length clash.
-pub fn peel_list(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
-    let element = list_element(left)?;
-    list_element(right)?;
-
-    Some(peel_words(&Words::new(Element(element)), left, right))
-}
-
-/// A `List` or `Bytes` value's first element and the value after it, where its word starts with one: a literal's first element or byte, or a symbolic byte. `None` where the word starts with a chunk or a window, whose first element is unknown, where it is empty, and where `intrinsic` is no word.
+/// A `List` or `Bytes` value's first generator and the value after it, where it opens with one: a literal's first element or byte, a symbolic byte, a fill's atom. `None` where it opens with an operand no generator is read off, where it is empty, and where `intrinsic` is no such value.
 ///
-/// The piece the inverter's injectivity for a word reads: a free monoid cancels a generator, so `[a, ..u] = [b, ..v]` holds exactly where `a = b` and `u = v`. The peels above keep their one residual; which pair to cancel is the caller's.
+/// The piece the inverter's injectivity for a sequence reads: a generator is a constructor, so `[a, ..u] = [b, ..v]` holds exactly where `a = b` and `u = v`. The peel above keeps its one residual; which pair to cancel is the caller's.
 pub fn leading_element(intrinsic: &Intrinsic) -> Option<(Term, Term)> {
-    if is_bytes_word(intrinsic) {
-        let words = Words::new(Bytes);
-        let empty = Term::intrinsic(Intrinsic::Bytes(Binary::empty()));
-        let first = |run: &Packed| Some(Term::intrinsic(Intrinsic::Byte(run.bytes.byte(0)?)));
-        return split_first(&words, words.read(intrinsic), first, empty);
-    }
+    let sequence = Sequence::of(intrinsic)?;
 
-    let element = list_element(intrinsic)?;
-    let empty = Term::intrinsic(Intrinsic::List {
-        element: element.clone(),
-        items: Vec::new(),
-    });
-    let words = Words::new(Element(element));
-    split_first(
-        &words,
-        words.read(intrinsic),
-        |run: &Vec<Term>| run.first().cloned(),
-        empty,
-    )
+    match sequence
+        .carrier()
+        .uncons(Subterm::Intrinsic(intrinsic.clone()))
+    {
+        Layer::Cons {
+            head: Some(head),
+            tail,
+        } => Some((head, tail)),
+        _ => None,
+    }
 }
 
-/// What a `List` or `Bytes` value certainly holds, read off its word ([`word_contents`]).
-pub struct WordContents {
-    /// The elements it spells out as terms: a literal's, an appended element, a symbolic byte. A literal byte is a value, no term.
+/// What a `List` or `Bytes` value certainly holds, read off its front ([`sequence_contents`]).
+pub struct SequenceContents {
+    /// The generators it opens with that are terms: a literal's elements, a symbolic byte. A literal byte is a value, no term.
     pub elements: Vec<Term>,
-    /// The stretches whose contents and length are unknown.
+    /// What follows the generators it opens with, where anything does: one stretch whose contents and length are unknown.
     pub chunks: Vec<Term>,
-    /// Whether it spells out any element at all, a literal byte among them, which makes it longer than any one of its chunks.
+    /// Whether it opens with any generator at all, a literal byte among them, which makes it longer than what follows them.
     pub spelled: bool,
 }
 
-/// A `List` or `Bytes` value read for what it certainly holds. `None` where `intrinsic` is no word. A window of a base is neither an element nor a chunk: its contents are its base's, and its length may be zero.
+/// A `List` or `Bytes` value read for what it certainly holds. `None` where `intrinsic` is no such value.
 ///
-/// The piece the inverter's cycle rule reads: a word that spells out an element and holds `x` as a chunk is longer than `x`, so `x ~ [1, ..x]` has no solution, and an element is a part of the value as a constructor's payload is.
-pub fn word_contents(intrinsic: &Intrinsic) -> Option<WordContents> {
-    if is_bytes_word(intrinsic) {
-        let words = Words::new(Bytes);
-        return Some(contents(words.read(intrinsic), |_: Packed| Vec::new()));
-    }
+/// The piece the inverter's cycle rule reads: a value that opens with a generator before `x` is longer than `x`, as a constructor's application is larger than its payload, so `x ~ [1, ..x]` has no solution, and an element is a part of the value as a constructor's payload is. What follows the generators is one chunk, whatever it is spelled as: that a concatenation is no shorter than an operand of it is a law, and no cycle is read off one.
+pub fn sequence_contents(intrinsic: &Intrinsic) -> Option<SequenceContents> {
+    let sequence = Sequence::of(intrinsic)?;
+    let (elements, spelled, rest) = sequence.spelled(&Term::intrinsic(intrinsic.clone()));
 
-    let element = list_element(intrinsic)?;
-    let words = Words::new(Element(element));
-    Some(contents(words.read(intrinsic), |items: Vec<Term>| items))
-}
-
-/// `word`'s segments sorted into what [`WordContents`] holds; a run is never empty in a word's normal form, so each one spells.
-fn contents<S: Sequence>(
-    word: Word<Words<S>>,
-    elements_of: impl Fn(S::Run) -> Vec<Term>,
-) -> WordContents {
-    let mut contents = WordContents {
-        elements: Vec::new(),
-        chunks: Vec::new(),
-        spelled: false,
-    };
-    for segment in word.into_segments() {
-        match segment {
-            Segment::Run(run) => {
-                contents.spelled = true;
-                contents.elements.append(&mut elements_of(run));
-            }
-            Segment::Single(element) => {
-                contents.spelled = true;
-                contents.elements.push(element);
-            }
-            Segment::Chunk(chunk) => contents.chunks.push(chunk),
-            Segment::Window(_) => {}
-        }
-    }
-
-    contents
-}
-
-/// `word`'s first element and the word after it rebuilt, `empty` where nothing is left.
-fn split_first<S: Sequence>(
-    words: &Words<S>,
-    word: Word<Words<S>>,
-    first: impl Fn(&S::Run) -> Option<Term>,
-    empty: Term,
-) -> Option<(Term, Term)> {
-    let mut segments = word.into_segments();
-    let element = match segments.pop_front()? {
-        Segment::Run(mut run) => {
-            let element = first(&run)?;
-            run.skip(1);
-            segments.push_front(Segment::Run(run));
-            element
-        }
-        Segment::Single(element) => element,
-        Segment::Window(_) | Segment::Chunk(_) => return None,
-    };
-
-    let mut rest = Word::default();
-    for segment in segments {
-        rest.push(words, segment);
-    }
-    let rest = match rest.segments().is_empty() {
-        true => empty,
-        false => words.rebuild(rest),
-    };
-
-    Some((element, rest))
-}
-
-/// The verdict [`peel_bytes`] and [`peel_list`] share: what the strip decided, or its residuals rebuilt — handed back where a prefix came off, regrouped where none did.
-fn peel_words<S: Sequence>(words: &Words<S>, left: &Intrinsic, right: &Intrinsic) -> Verdict {
-    let (mut this, mut that) = (words.read(left), words.read(right));
-    match this.strip_common_prefix(words, &mut that) {
-        Stripped::Equal => Deduction::Equal,
-        Stripped::Impossible => Deduction::Impossible,
-        Stripped::Undecided => Deduction::Undecided,
-        Stripped::Residual { peeled } => {
-            let (flat_left, flat_right) = (words.rebuild(this), words.rebuild(that));
-            match peeled {
-                true => Deduction::Equivalent((flat_left, flat_right)),
-                false => regroup(left, flat_left, right, flat_right),
-            }
-        }
-    }
-}
-
-/// The verdict for a pair whose leading segments the strip could not match. A side spelled as anything but its own segment list — a nesting, an append, a run split across operands, an empty operand — is handed back as that list, and the pair carries on as `Equivalent`: regrouping is the identity on values, so the residuals hold the same obligation as any other `Equivalent`'s, and what the caller then sees is one operand list against another rather than a nesting against its flattening, which its shape congruence refused on operand count before comparing a single chunk. A pair already spelled flat declines as `Undecided`, exactly as [`peel_nat_pair`] declines an unchanged pair — an `Equivalent` that changed nothing would re-enter the caller on the same terms and never settle. The round after a regroup is that flat pair, so the two arms are the whole termination argument.
-fn regroup(left: &Intrinsic, flat_left: Term, right: &Intrinsic, flat_right: Term) -> Verdict {
-    let flat = |written: &Intrinsic, spelled: &Term| match &**spelled {
-        Subterm::Intrinsic(intrinsic) => intrinsic == written,
-        _ => false,
-    };
-
-    match flat(left, &flat_left) && flat(right, &flat_right) {
-        true => Deduction::Undecided,
-        false => Deduction::Equivalent((flat_left, flat_right)),
-    }
+    Some(SequenceContents {
+        elements,
+        chunks: rest.into_iter().collect(),
+        spelled,
+    })
 }
 
 #[cfg(test)]
@@ -559,8 +440,6 @@ mod commutative_tests;
 mod monoid_tests;
 #[cfg(test)]
 mod nat_tests;
-#[cfg(test)]
-mod position_tests;
 #[cfg(test)]
 pub mod test_support;
 #[cfg(test)]

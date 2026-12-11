@@ -32,13 +32,12 @@ use sign::*;
 use {
     super::{ReduceError, Reducer},
     crate::{
-        Aligned, Build, Bytes, Cost, Declaration, Element, Extremum, FUSION_CAP, FreeMonoid, Func,
-        Intrinsic, Layer, LinearViews, Nat, Operands, Probe, Subterm, Telescope, Term, Words,
-        int_distributes, int_footprint, int_multiply, int_negate, int_of_nat, int_preimage,
-        int_sum, int_terms, normalize_concat, peel_bytes, peel_first_atom, peel_first_elem,
-        same_atom,
+        Aligned, Build, Cost, Declaration, Extremum, FUSION_CAP, FreeMonoid, Fronts, Intrinsic,
+        LinearViews, Nat, Operands, Probe, Sequence, Subterm, Term, fronts, int_distributes,
+        int_footprint, int_multiply, int_negate, int_of_nat, int_preimage, int_sum, int_terms,
+        normalize_concat, peel_first_atom, peel_first_elem,
     },
-    curios_algebra::{Carrier, Comparison, Deduction, Half},
+    curios_algebra::{Comparison, Half},
     curios_num::{Binary, Floating, Integer, Natural},
 };
 
@@ -48,39 +47,6 @@ fn nat_power(monomial: Term) -> Term {
         Term::intrinsic(Intrinsic::Nat(Nat::new(2usize))),
         monomial,
     ))
-}
-
-/// Whether a function is the identity: one binder, whose body is that binder once it is weak-head reduced, so `(v) => v + 0` and `(v) => ((w) => w)(v)` are the identity as `(v) => v` is. This is beta and the folds under the binder, never extensionality: a function that is the identity only *pointwise* — `(v) => match v | 0 => 0 | k + 1 => k + 1 end` — has a stuck match for a body, and stays a function nothing here recognises.
-///
-/// The body is read as conversion would read it, which is what makes the test agree with what both checkers already say of the function itself: `(v) => v + 0` converts with `(v) => v`, so a `map` by one that stayed stuck while a `map` by the other collapsed was a test of the *spelling* where the value was meant. The lambda as written is asked first, since it costs nothing; past it the binder is opened on a fresh identity, charged as the closed machine's eta probe charges the same opening, and the body reduced to weak-head form and not forced — a body whose head is a recursive call is no binder, and unfolding it to find that out would be paid at every `map`. The reduction is a [`Probe`]: a body with no value at the type level is no identity the law can read.
-fn is_identity(reducer: &mut impl Reducer, function: &Term) -> Result<bool, ReduceError> {
-    let Subterm::Func(Func { telescope, .. }) = &**function else {
-        return Ok(false);
-    };
-    let Telescope::Cons(_, _, rest, ..) = telescope else {
-        return Ok(false);
-    };
-    let Telescope::Done(body) = rest.body() else {
-        return Ok(false);
-    };
-    if matches!(&***body, Subterm::Var(var) if var.as_bound() == Some(0)) {
-        return Ok(true);
-    }
-
-    reducer.spend(
-        Cost::collection(1)
-            .saturating_mul(3)
-            .saturating_add(Cost::term(1)),
-    )?;
-    let binder = reducer.fresh_binder(None);
-    let Some(body) = reducer
-        .reduce(telescope.open(&[&Term::free_var(&binder)]))
-        .probed()?
-    else {
-        return Ok(false);
-    };
-
-    Ok(matches!(&*body, Subterm::Var(var) if var.as_free() == Some(&binder)))
 }
 
 /// Two stuck comparisons spelled across the family, aligned: a negated comparison — `Bool/not` is `xor(_, true)` once unfolded — first becomes its dual, `not(a < b)` reading `b <= a`, and `not(a == b)`, which is how `a != b` is spelled, staying as it is; then two `Nat` or `Int` comparisons are read through their linear views, a disequality among them, [`LinearViews::align`], and are one proposition where those agree and otherwise both respelled in the spelling the views give. `None` when nothing moved.
@@ -959,93 +925,49 @@ pub fn reduce_intrinsic(
         Intrinsic::Bytes(run) => Ok(Subterm::Intrinsic(Intrinsic::Bytes(run.clone()))),
         Intrinsic::BytesLen(bytes) => {
             let bytes = reducer.reduce_forced(bytes.clone())?;
-            // The measure answers a wholly-literal spine by folding it, without rebuilding a `Bytes/length` per operand and handing each back to the reducer, which would make a length over a deep concatenation re-walk every sub-spine. It agrees with the homomorphism below by construction on the shapes it accepts (a literal run's length, summed over a concatenation's operands) and declines everything else, which the homomorphism reduces.
+            // A value read whole is counted by folding its spine, without a `Bytes/length` rebuilt per operand and handed back to the reducer, which would re-walk every sub-spine of a deep concatenation.
             if let Some(total) = FreeMonoid::Bytes.measure(&bytes) {
                 return Ok(Subterm::Intrinsic(Intrinsic::Nat(Nat::new(total))));
             }
-            // `len(replicate(count, x)) = count`, which the measure above answers only once the count is a literal. It has to hold symbolically too, because a fill is how a program builds a run as long as another one: `/std`'s `not` is an `xor` against a fill of its operand's length, and the equal-length bound that guards it has nothing to reduce to without this.
-            if let Subterm::Intrinsic(Intrinsic::BytesReplicate { count, .. }) = &*bytes {
-                return Ok(Term::unwrap_or_clone(count.clone()));
+            // `length`'s own steps, `length([h, ..t])` being `length(t) + 1`, taken together over the generators the value opens with. Past them it is stuck: that a length is a sum over a concatenation, and what a fill's or a window's is, are lemmas of `/std`'s `Bytes`.
+            match Sequence::Bytes.counted(&bytes) {
+                Some((count, rest)) => reducer
+                    .reduce(Term::intrinsic(Intrinsic::nat_add(
+                        Term::intrinsic(Intrinsic::bytes_len(rest)),
+                        Term::intrinsic(Intrinsic::Nat(Nat::new(count))),
+                    )))
+                    .map(Term::unwrap_or_clone),
+                None => Ok(Subterm::Intrinsic(Intrinsic::bytes_len(bytes))),
             }
-            let shape = bytes_shape(reducer, bytes)?;
-
-            reduce_homomorphism(
-                reducer,
-                shape,
-                |run| Term::intrinsic(Intrinsic::Nat(Nat::new(run.len()))),
-                nat_sum,
-                |base_len, _| {
-                    Term::intrinsic(Intrinsic::nat_add(
-                        Term::intrinsic(Intrinsic::Nat(Nat::new(1usize))),
-                        base_len,
-                    ))
-                },
-                // A window's length is the count it was cut to: `slice` carries `start + length <= len(base)`, so the count is the measure at every well-typed instance.
-                |_, _, length, _| length,
-                |sub| Term::intrinsic(Intrinsic::bytes_len(sub)),
-            )
         }
         Intrinsic::BytesEql(left, right) => {
             let left = reducer.reduce_forced(left.clone())?;
             let right = reducer.reduce_forced(right.clone())?;
 
-            // Reflexivity: any value equals itself. Catches a shared variable before the peel, which would otherwise read it as two identical chunks and say the same.
-            if same_atom(Carrier::Bytes, &left, &right) {
-                return Ok(Subterm::Intrinsic(Intrinsic::Bool(true)));
-            }
-
-            // A bare side — a variable, a projection, anything that is not an intrinsic — is read as the one-chunk spine it is: `0x[..bs]` is `bs` on values, so the peel's verdict on the wrapped pair is its verdict on the original. What the wrap decides is the clash on a positive residual, `append(bs, k) ~ bs`; the peel reads a word off a head, and a variable has none. The fold's alone: conversion can only refuse such a pair, and inversion solves a bare side as a binder.
-            let spine = |side: &Term| match &**side {
-                Subterm::Intrinsic(intrinsic) => intrinsic.clone(),
-                _ => Intrinsic::BytesConcat {
-                    operands: vec![side.clone()],
-                },
-            };
-
-            // Structural decision via the free-monoid peel (`core::spine`): a peeled-equal pair is `true`, a definite generator or length clash is `false` (so `eql([1] ++ x, [2] ++ x) = false` regardless of `x`), and a pair with a common prefix is the pair of what follows it, which holds exactly when the pair does — `eql(0x[1, ..a], 0x[1, ..b]) = eql(a, b)`, as `Nat`'s comparisons are read past their common floor. The residual is followed only where it is not the pair as given: a bare side is wrapped above and handed back bare, which a re-entry would wrap again. What is left is strictly smaller where a prefix came off, and flat where a nesting was regrouped, which the peel declines the round after, so the re-entry ends.
-            match peel_bytes(&spine(&left), &spine(&right)) {
-                Some(Deduction::Equal) => return Ok(Subterm::Intrinsic(Intrinsic::Bool(true))),
-                Some(Deduction::Impossible) => {
-                    return Ok(Subterm::Intrinsic(Intrinsic::Bool(false)));
+            // Equality's own steps over two values read together from their fronts: two ends are equal, a generator and an end are not, and two generators are the bytes' own comparison before that of what follows them, `eql([h, ..a], [k, ..b])` being `h == k && eql(a, b)`, two literal bytes compared here. Where neither a generator nor an end is read off both it is stuck, a value against itself as any other: that every run equals itself is a lemma of `/std`'s `Bytes`, by induction.
+            match fronts(&Sequence::Bytes, &left, &right, false) {
+                Fronts::Equal => Ok(Subterm::Intrinsic(Intrinsic::Bool(true))),
+                Fronts::Apart => Ok(Subterm::Intrinsic(Intrinsic::Bool(false))),
+                Fronts::Rest(left, right) => reducer
+                    .reduce(Term::intrinsic(Intrinsic::bytes_eql(left, right)))
+                    .map(Term::unwrap_or_clone),
+                Fronts::Heads { heads, tails } => {
+                    let heads = Intrinsic::nat_eql(
+                        Term::intrinsic(Intrinsic::ByteToNat(heads.0)),
+                        Term::intrinsic(Intrinsic::ByteToNat(heads.1)),
+                    );
+                    let tails = Intrinsic::bytes_eql(tails.0, tails.1);
+                    reducer
+                        .reduce(Term::intrinsic(Intrinsic::BoolAnd(
+                            Term::intrinsic(heads),
+                            Term::intrinsic(tails),
+                        )))
+                        .map(Term::unwrap_or_clone)
                 }
-                Some(Deduction::Equivalent((rest_left, rest_right)))
-                    if rest_left != left || rest_right != right =>
-                {
-                    return reducer
-                        .reduce(Term::intrinsic(Intrinsic::bytes_eql(rest_left, rest_right)))
-                        .map(Term::unwrap_or_clone);
+                Fronts::Operands { .. } | Fronts::Undecided => {
+                    Ok(Subterm::Intrinsic(Intrinsic::BytesEql(left, right)))
                 }
-                Some(Deduction::Equivalent(_)) | Some(Deduction::Undecided) | None => {}
             }
-
-            // Two runs that each open with a byte are equal exactly when the bytes are and the rest are, since the free monoid cancels and a byte is one generator: `eql(0x[h, ..a], 0x[k, ..b]) = to_nat(h) == to_nat(k) && eql(a, b)`, the bytes compared as `/std/Byte`'s `==` compares them. A pair whose openings the peel already decided never reaches here, so this is the case of a byte it cannot read.
-            if let (
-                Layer::Cons {
-                    head: Some(this_head),
-                    tail: this_tail,
-                },
-                Layer::Cons {
-                    head: Some(that_head),
-                    tail: that_tail,
-                },
-            ) = (
-                FreeMonoid::Bytes.uncons(Term::unwrap_or_clone(left.clone())),
-                FreeMonoid::Bytes.uncons(Term::unwrap_or_clone(right.clone())),
-            ) {
-                let heads = Intrinsic::nat_eql(
-                    Term::intrinsic(Intrinsic::ByteToNat(this_head)),
-                    Term::intrinsic(Intrinsic::ByteToNat(that_head)),
-                );
-                let tails = Intrinsic::bytes_eql(this_tail, that_tail);
-                return reducer
-                    .reduce(Term::intrinsic(Intrinsic::BoolAnd(
-                        Term::intrinsic(heads),
-                        Term::intrinsic(tails),
-                    )))
-                    .map(Term::unwrap_or_clone);
-            }
-
-            Ok(Subterm::Intrinsic(Intrinsic::BytesEql(left, right)))
         }
         Intrinsic::BytesGet {
             bytes,
@@ -1076,14 +998,13 @@ pub fn reduce_intrinsic(
             {
                 return reducer.reduce(element.clone()).map(Term::unwrap_or_clone);
             }
-            // An index is a window of one, so the same two strategies that place a window place an index — see `FreeMonoid::window`. The concrete one narrows the operand holding it down to that single generator; the symbolic one takes a whole operand that already carries exactly one, which is the seam case `get([..p, k], len(p)) = k`.
+            // An index into a value measured whole is a window of one, placed by counting: the run holding it narrowed to that generator.
             match FreeMonoid::Bytes.window(
                 reducer,
                 &bytes,
                 &index_reduced,
                 &Term::intrinsic(Intrinsic::Nat(Nat::new(1usize))),
                 bytes_piece,
-                &Words::new(Bytes),
             )? {
                 Some(Windowed::Parts(parts)) => {
                     if let [only] = parts.as_slice()
@@ -1091,16 +1012,6 @@ pub fn reduce_intrinsic(
                     {
                         return reducer.reduce(generator).map(Term::unwrap_or_clone);
                     }
-                }
-                // The index lies inside the last operand: the same `get` over that operand, under the same bound — which the seam walk's cancellation has already turned into a bound on that operand alone.
-                Some(Windowed::Inside { operand, start }) => {
-                    return reducer
-                        .reduce(Term::intrinsic(Intrinsic::bytes_get(
-                            operand,
-                            start,
-                            in_range.clone(),
-                        )))
-                        .map(Term::unwrap_or_clone);
                 }
                 // Past the operand's end: as a literal run's, stuck.
                 Some(Windowed::Past) => {
@@ -1163,15 +1074,7 @@ pub fn reduce_intrinsic(
                     within.clone(),
                 ))
             };
-            // The full slice is the identity: `slice(b, 0, len b) = b`. Sound even for a symbolic `b` — a window covering everything is always in range, never trapping — and the runtime partner of `core::spine`'s window-collapse: it lets a bare full-window `BytesSlice` reduce to its base, so a `Bytes/slice` over the whole value costs no copy and converts against the base directly.
-            if matches!(
-                &*start_reduced,
-                Subterm::Intrinsic(Intrinsic::Nat(Nat::Zero))
-            ) && matches!(&*length_reduced, Subterm::Intrinsic(Intrinsic::BytesLen( whole)) if *whole == bytes)
-            {
-                return Ok(Term::unwrap_or_clone(bytes));
-            }
-            // The empty slice is empty: `slice(b, i, 0)` is the empty run. The dual of the full-window identity and equally sound — a zero-length window yields no generators regardless of `b` or `i`, and never equates two distinct literals. It lets a codepoint take collapse its zero-width base (`take 0`) to the empty string even over a symbolic cons. Reading a *count* is what makes this one test rather than a comparison of two subjects.
+            // A window of no generators is the empty run, whatever it is cut from and wherever: `slice`'s own step on its count, taken before the value is read. It lets a codepoint take collapse its zero-width base (`take 0`) to the empty string even over a symbolic cons. That the window of a whole value is the value is a lemma of `/std`'s `Bytes`, by induction.
             if Nat::is_zero(&length_reduced) {
                 return Ok(Subterm::Intrinsic(Intrinsic::Bytes(Binary::empty())));
             }
@@ -1184,29 +1087,17 @@ pub fn reduce_intrinsic(
                     None => stuck(&bytes, &start_reduced, &length_reduced),
                 });
             }
-            // The window, by whichever strategy reaches it — see `FreeMonoid::window`.
+            // A window over a value measured whole, placed by counting.
             match FreeMonoid::Bytes.window(
                 reducer,
                 &bytes,
                 &start_reduced,
                 &length_reduced,
                 bytes_piece,
-                &Words::new(Bytes),
             )? {
                 Some(Windowed::Parts(parts)) => {
                     return reducer
                         .reduce(Term::intrinsic(Intrinsic::bytes_concat(parts)))
-                        .map(Term::unwrap_or_clone);
-                }
-                // The window lies inside the last operand: the same window into that operand, under the same bound.
-                Some(Windowed::Inside { operand, start }) => {
-                    return reducer
-                        .reduce(Term::intrinsic(Intrinsic::bytes_slice(
-                            operand,
-                            start,
-                            length_reduced,
-                            within.clone(),
-                        )))
                         .map(Term::unwrap_or_clone);
                 }
                 Some(Windowed::Past) => {
@@ -1258,27 +1149,38 @@ pub fn reduce_intrinsic(
         }
         Intrinsic::BytesAppend { bytes, element } => {
             let bytes = reducer.reduce_forced(bytes.clone())?;
-            // A concrete generator is a literal `Byte`, taken as the runtime's packed-`i8` store and the optimizer's `as u8` take it. A symbolic operand reads as no generator, so it stays stuck rather than truncating.
+            // A concrete generator is a literal `Byte`, taken as the runtime's packed-`i8` store and the optimizer's `as u8` take it. A symbolic operand reads as no generator, so it is never truncated into a run.
             let element = reducer.reduce_forced(element.clone())?;
-            if let Subterm::Intrinsic(Intrinsic::Bytes(run)) = &*bytes
-                && let Some(generator) = Generator::read(&element)
-            {
-                // Twice the whole rebuilt value: an append copies the packed payload out and then copies the extended run into a fresh buffer. Appending one generator therefore costs the length of everything appended so far, twice — which is the shape that makes a naive accumulation quadratic, and the reason it is charged rather than treated as an increment. Charged before the copy, which is why the generator is read first.
-                reducer.spend(Cost::packed_bytes(run.len() as u64 + 1).saturating_mul(2))?;
+            if let Subterm::Intrinsic(Intrinsic::Bytes(run)) = &*bytes {
+                if let Some(generator) = Generator::read(&element) {
+                    // Twice the whole rebuilt value: an append copies the packed payload out and then copies the extended run into a fresh buffer. Appending one generator therefore costs the length of everything appended so far, twice — which is the shape that makes a naive accumulation quadratic, and the reason it is charged rather than treated as an increment. Charged before the copy, which is why the generator is read first.
+                    reducer.spend(Cost::packed_bytes(run.len() as u64 + 1).saturating_mul(2))?;
 
-                return Ok(Subterm::Intrinsic(Intrinsic::Bytes(
-                    generator.appended_to(run),
-                )));
+                    return Ok(Subterm::Intrinsic(Intrinsic::Bytes(
+                        generator.appended_to(run),
+                    )));
+                }
+                // A symbolic byte after nothing is the value of that one generator, which no literal spells.
+                if run.is_empty() {
+                    return Ok(Subterm::Intrinsic(Intrinsic::bytes_append(bytes, element)));
+                }
             }
 
-            Ok(Subterm::Intrinsic(Intrinsic::bytes_append(bytes, element)))
+            // `append(b, k)` is `b` before the one generator `k`, by its definition, so an append is no form of its own past the one above.
+            let one = Term::intrinsic(Intrinsic::bytes_append(
+                Term::intrinsic(Intrinsic::Bytes(Binary::empty())),
+                element,
+            ));
+            reducer
+                .reduce(Term::intrinsic(Intrinsic::bytes_concat([bytes, one])))
+                .map(Term::unwrap_or_clone)
         }
         Intrinsic::BytesConcat { operands } => {
             let reduced: Vec<Term> = operands
                 .iter()
                 .map(|e| reducer.reduce_forced(e.clone()))
                 .collect::<Result<_, _>>()?;
-            // Normalise by the monoid unit/associativity laws — drop the empty identity (so `concat(0x[], a)`/`concat(a, 0x[])` collapse to `a`), fuse an all-literal survivor set with `Binary::concat`, collapse a lone operand. The definitional partner of `peel_bytes`'s `0x[]`-handling (`core::spine`); see `normalize_concat`.
+            // Normalise as the definition on the first operand computes — read away the empty operands it reads away (so `concat(0x[], a)` is `a`, and `concat(a, 0x[])` where `a` is read whole), fuse an all-literal survivor set with `Binary::concat`, collapse a lone operand; see `normalize_concat`.
             //
             // A run past `FUSION_CAP` declines to lend itself, so the concatenation keeps its node instead of copying both operands into a third.
             // The reduced operand vector, and the survivor vector the normalizer filters out of it — two collections whose length is the operand count, charged together before either exists.
@@ -1292,6 +1194,7 @@ pub fn reduce_intrinsic(
                     }
                     _ => None,
                 },
+                |operand| FreeMonoid::Bytes.whole(operand),
                 |runs| {
                     Ok(Subterm::Intrinsic(Intrinsic::Bytes(bytes_fused(
                         reducer, &runs,
@@ -1304,7 +1207,7 @@ pub fn reduce_intrinsic(
             let count = reducer.reduce_forced(count.clone())?;
             let atom = reducer.reduce_forced(atom.clone())?;
 
-            // A fill of nought is the empty word whatever its byte, which nothing of it reads: the law of a successor count, `replicate(n + 1, a) = [a] ++ replicate(n, a)`, then holds at nought as at a variable, and an empty fill is no operand a concatenation keeps.
+            // A fill of nought is the empty run whatever its byte, which nothing of it reads: `replicate`'s first equation, as a successor count's, `replicate(n + 1, a)` being `[a, ..replicate(n, a)]`, is the second, which the readers of a front take.
             if Nat::is_zero(&count) {
                 return Ok(Subterm::Intrinsic(Intrinsic::Bytes(Binary::empty())));
             }
@@ -1385,43 +1288,16 @@ pub fn reduce_intrinsic(
             if let Some(total) = FreeMonoid::List.measure(&list) {
                 return Ok(Subterm::Intrinsic(Intrinsic::Nat(Nat::new(total))));
             }
-            // `len(map(xs, f)) = len(xs)`: a map is elementwise, so the measure passes through it whatever `f` does.
-            if let Subterm::Intrinsic(Intrinsic::ListMap {
-                from, list: inner, ..
-            }) = &*list
-            {
-                return reduce_intrinsic(
-                    reducer,
-                    &Intrinsic::list_len(from.clone(), inner.clone()),
-                );
+            // `length`'s own steps over the elements the list opens with, as `BytesLen`'s. Past them it is stuck: that a length is a sum over a concatenation, and that a map, an update and a window keep or state one, are lemmas of `/std`'s `List`.
+            match Sequence::List(type_.clone()).counted(&list) {
+                Some((count, rest)) => reducer
+                    .reduce(Term::intrinsic(Intrinsic::nat_add(
+                        Term::intrinsic(Intrinsic::list_len(type_, rest)),
+                        Term::intrinsic(Intrinsic::Nat(Nat::new(count))),
+                    )))
+                    .map(Term::unwrap_or_clone),
+                None => Ok(Subterm::Intrinsic(Intrinsic::list_len(type_, list))),
             }
-            // `len(set(xs, i, x)) = len(xs)`: an update writes one element and keeps the rest, so the measure passes through it as through a map.
-            if let Subterm::Intrinsic(Intrinsic::ListSet {
-                element,
-                list: inner,
-                ..
-            }) = &*list
-            {
-                return reduce_intrinsic(
-                    reducer,
-                    &Intrinsic::list_len(element.clone(), inner.clone()),
-                );
-            }
-            reduce_homomorphism(
-                reducer,
-                list_shape(list),
-                |run| Term::intrinsic(Intrinsic::Nat(Nat::new(run.len()))),
-                nat_sum,
-                |base_len, _| {
-                    Term::intrinsic(Intrinsic::nat_add(
-                        Term::intrinsic(Intrinsic::Nat(Nat::new(1usize))),
-                        base_len,
-                    ))
-                },
-                // The `List` twin of `BytesLen`'s window law: the count a window was cut to is its length.
-                |_, _, length, _| length,
-                |sub| Term::intrinsic(Intrinsic::list_len(type_.clone(), sub)),
-            )
         }
         Intrinsic::ListGet {
             element: type_,
@@ -1452,32 +1328,13 @@ pub fn reduce_intrinsic(
                     )),
                 });
             }
-            // An index into a map is the function at the index into its argument: a map is elementwise, and the bound carries over unchanged because `len(map(xs, f))` reduces to `len(xs)` and a bound is a proof. The `get` twin of the `len` law above.
-            if let Subterm::Intrinsic(Intrinsic::ListMap {
-                from,
-                list: inner,
-                function,
-                ..
-            }) = &*list
-            {
-                let inner_get = Term::intrinsic(Intrinsic::list_get(
-                    from.clone(),
-                    inner.clone(),
-                    index.clone(),
-                    in_range.clone(),
-                ));
-                return reducer
-                    .reduce(Term::apply(function.clone(), [inner_get]))
-                    .map(Term::unwrap_or_clone);
-            }
-            // An index is a window of one, so the same two strategies that place a window place an index — see `FreeMonoid::window`. The `List` twin of `BytesGet`'s, down to the seam case `get([..p, k], len(p)) = k`.
+            // An index into a value measured whole is a window of one, placed by counting, as `BytesGet`'s is.
             match FreeMonoid::List.window(
                 reducer,
                 &list,
                 &index_reduced,
                 &Term::intrinsic(Intrinsic::Nat(Nat::new(1usize))),
                 |piece| list_piece(&type_, piece),
-                &Words::new(Element(type_.clone())),
             )? {
                 Some(Windowed::Parts(parts)) => {
                     if let [only] = parts.as_slice()
@@ -1485,17 +1342,6 @@ pub fn reduce_intrinsic(
                     {
                         return reducer.reduce(generator).map(Term::unwrap_or_clone);
                     }
-                }
-                // The `List` twin of `BytesGet`'s: the index lies inside the last operand, so it is the same `get` over that operand under the same bound.
-                Some(Windowed::Inside { operand, start }) => {
-                    return reducer
-                        .reduce(Term::intrinsic(Intrinsic::list_get(
-                            type_,
-                            operand,
-                            start,
-                            in_range.clone(),
-                        )))
-                        .map(Term::unwrap_or_clone);
                 }
                 Some(Windowed::Past) => {
                     return Ok(Subterm::Intrinsic(Intrinsic::list_get(
@@ -1574,35 +1420,32 @@ pub fn reduce_intrinsic(
                     in_range.clone(),
                 )));
             }
-            // An index into a concatenation or an append is written into the operand `get` would read it from, under the same bound, the rest kept: an update is located where a read is.
-            let written = match FreeMonoid::List.locate(
-                reducer,
-                &list,
-                &index_reduced,
-                &Words::new(Element(type_.clone())),
-            )? {
-                Some(Located::Whole { mut operands, at }) => {
-                    operands[at] = Term::intrinsic(Intrinsic::List {
-                        element: type_.clone(),
-                        items: vec![item.clone()],
-                    });
-                    Some(operands)
+            // An index into a value measured whole is written into the run that holds it, found by counting, the runs around it kept.
+            if let (Some(i), Some(segments)) = (i, FreeMonoid::List.segments(&list)) {
+                let mut before = 0usize;
+                let mut written = false;
+                let mut operands = Vec::with_capacity(segments.len());
+                for (run, length) in segments {
+                    match !written && i - before < length {
+                        true => {
+                            written = true;
+                            operands.push(Term::intrinsic(Intrinsic::list_set(
+                                type_.clone(),
+                                run.clone(),
+                                Term::intrinsic(Intrinsic::Nat(Nat::new(i - before))),
+                                item.clone(),
+                                in_range.clone(),
+                            )));
+                        }
+                        false => {
+                            operands.push(run.clone());
+                            if !written {
+                                before += length;
+                            }
+                        }
+                    }
                 }
-                Some(Located::Inside {
-                    mut operands,
-                    at,
-                    start,
-                }) => {
-                    operands[at] = Term::intrinsic(Intrinsic::list_set(
-                        type_.clone(),
-                        operands[at].clone(),
-                        start,
-                        item.clone(),
-                        in_range.clone(),
-                    ));
-                    Some(operands)
-                }
-                Some(Located::Past) => {
+                if !written {
                     return Ok(Subterm::Intrinsic(Intrinsic::list_set(
                         type_,
                         list,
@@ -1611,9 +1454,7 @@ pub fn reduce_intrinsic(
                         in_range.clone(),
                     )));
                 }
-                None => None,
-            };
-            if let Some(operands) = written {
+                reducer.spend(Cost::collection(operands.len() as u64))?;
                 return reducer
                     .reduce(Term::intrinsic(Intrinsic::list_concat(type_, operands)))
                     .map(Term::unwrap_or_clone);
@@ -1678,15 +1519,7 @@ pub fn reduce_intrinsic(
             let list = reducer.reduce_forced(list.clone())?;
             let start_reduced = reducer.reduce_forced(start.clone())?;
             let length_reduced = reducer.reduce_forced(length.clone())?;
-            // The full slice is the identity: `slice(a, 0, len a) = a`. Sound even for a symbolic `a` — a window covering everything is always in range — the `List` twin of `BytesSlice`'s full-window identity, letting a full-length `List/slice` reduce to its base instead of copying.
-            if matches!(
-                &*start_reduced,
-                Subterm::Intrinsic(Intrinsic::Nat(Nat::Zero))
-            ) && matches!(&*length_reduced, Subterm::Intrinsic(Intrinsic::ListLen { element: _, list: whole }) if *whole == list)
-            {
-                return Ok(Term::unwrap_or_clone(list));
-            }
-            // The empty slice is empty: `slice(a, i, 0) = []`. Sound for a symbolic `a` — a zero-length window yields no elements regardless — and the base case the cons peel below bottoms out on (the `List` twin of `BytesSlice`'s empty-slice identity).
+            // A window of no elements is the empty list, whatever it is cut from and wherever: `slice`'s own step on its count, and the base case the cons peel below bottoms out on. That the window of a whole list is the list is a lemma of `/std`'s `List`, by induction.
             if Nat::is_zero(&length_reduced) {
                 return Ok(Subterm::Intrinsic(Intrinsic::List {
                     element: type_.clone(),
@@ -1724,30 +1557,17 @@ pub fn reduce_intrinsic(
                     ))),
                 };
             }
-            // The window, by whichever strategy reaches it — see `FreeMonoid::window`.
+            // A window over a value measured whole, placed by counting.
             match FreeMonoid::List.window(
                 reducer,
                 &list,
                 &start_reduced,
                 &length_reduced,
                 |piece| list_piece(&type_, piece),
-                &Words::new(Element(type_.clone())),
             )? {
                 Some(Windowed::Parts(parts)) => {
                     return reducer
                         .reduce(Term::intrinsic(Intrinsic::list_concat(type_, parts)))
-                        .map(Term::unwrap_or_clone);
-                }
-                // The `List` twin of `BytesSlice`'s: the window lies inside the last operand, so it is the same window into that operand under the same bound.
-                Some(Windowed::Inside { operand, start }) => {
-                    return reducer
-                        .reduce(Term::intrinsic(Intrinsic::list_slice(
-                            type_,
-                            operand,
-                            start,
-                            length_reduced,
-                            within.clone(),
-                        )))
                         .map(Term::unwrap_or_clone);
                 }
                 Some(Windowed::Past) => {
@@ -1818,7 +1638,7 @@ pub fn reduce_intrinsic(
             let type_ = reducer.reduce(type_.clone())?;
             let list = reducer.reduce_forced(list.clone())?;
             let elem = reducer.reduce(elem.clone())?;
-            let appended = match Term::unwrap_or_clone(list) {
+            match Term::unwrap_or_clone(list) {
                 Subterm::Intrinsic(Intrinsic::List {
                     element: list_elem,
                     items: mut elems,
@@ -1827,15 +1647,25 @@ pub fn reduce_intrinsic(
                     reducer.spend(Cost::collection(elems.len() as u64 + 1))?;
                     elems.push(elem);
 
-                    Subterm::Intrinsic(Intrinsic::List {
+                    Ok(Subterm::Intrinsic(Intrinsic::List {
                         element: list_elem,
                         items: elems,
-                    })
+                    }))
                 }
-                list => Subterm::Intrinsic(Intrinsic::list_append(type_, list, elem)),
-            };
-
-            Ok(appended)
+                // `append(l, x)` is `l` before the one element `x`, by its definition, so an append over anything but a literal is that concatenation.
+                list => {
+                    let one = Term::intrinsic(Intrinsic::List {
+                        element: type_.clone(),
+                        items: vec![elem],
+                    });
+                    reducer
+                        .reduce(Term::intrinsic(Intrinsic::list_concat(
+                            type_,
+                            [Term::from(list), one],
+                        )))
+                        .map(Term::unwrap_or_clone)
+                }
+            }
         }
         Intrinsic::ListConcat {
             element: type_,
@@ -1846,7 +1676,7 @@ pub fn reduce_intrinsic(
                 .iter()
                 .map(|e| reducer.reduce_forced(e.clone()))
                 .collect::<Result<_, _>>()?;
-            // The `List` twin of `BytesConcat` normalisation: drop the empty list (so `concat([], a)`/`concat(a, [])` collapse to `a`), fuse an all-literal survivor set into one flattened literal, collapse a lone operand — the definitional partner of `peel_list`'s `[]`-handling (`spine`); see `normalize_concat`.
+            // The `List` twin of `BytesConcat` normalisation: read away the empty lists the definition on the first operand reads away, fuse an all-literal survivor set into one flattened literal, collapse a lone operand; see `normalize_concat`.
             // A run past `FUSION_CAP` declines to lend itself, exactly as on the `Bytes` side, so a growing accumulation stops flattening its element vector into a longer one every step.
             fn literal(operand: &Term) -> Option<&Vec<Term>> {
                 match &**operand {
@@ -1862,6 +1692,7 @@ pub fn reduce_intrinsic(
             normalize_concat(
                 reduced,
                 literal,
+                |operand| FreeMonoid::List.whole(operand),
                 |runs| {
                     // One flattened vector of every operand's elements, each a retained reference rather than a rebuilt term — so this is the collection row and not the term row, and the elements it clones are reference-count bumps.
                     let slots = runs
@@ -1878,7 +1709,7 @@ pub fn reduce_intrinsic(
                 |kept| Subterm::Intrinsic(Intrinsic::list_concat(type_.clone(), kept)),
             )
         }
-        // `map`: the eliminator homomorphism. The literal case applies `f` elementwise; the spine cases distribute (`map f (concat segs) = concat (map f segs)`, `map f (append b x) = append (map f b) (f x)`) — the same normal form a structural `foldr (\x ih. f x :: ih) []` produces, so map-based proofs still reduce. A symbolic list stays neutral (the `Opaque` case), so there is no unfold of a variable.
+        // `map` by its own steps: a literal run is its elements each through `f`, and a list that opens with elements is their images before the image of what follows them, `map([h, ..t], f)` being `[f(h), ..map(t, f)]`. Past them it is stuck, so there is no unfold of a variable: that a map distributes over a concatenation whose first operand is standing, and that mapping the identity changes nothing, are lemmas of `/std`'s `List`.
         Intrinsic::ListMap {
             from: a,
             to: b,
@@ -1889,44 +1720,37 @@ pub fn reduce_intrinsic(
             let b = reducer.reduce(b.clone())?;
             let list = reducer.reduce_forced(list.clone())?;
             let f = reducer.reduce(f.clone())?;
-            // `map` with the identity is the list itself, whatever its shape: a function whose body reduces to its one binder sends every element to itself.
-            if is_identity(reducer, &f)? {
-                return Ok(Term::unwrap_or_clone(list));
+            let image = |items: Vec<Term>| {
+                Term::intrinsic(Intrinsic::List {
+                    element: b.clone(),
+                    items: items
+                        .into_iter()
+                        .map(|item| Term::apply(f.clone(), [item]))
+                        .collect(),
+                })
+            };
+            if let Subterm::Intrinsic(Intrinsic::List { items, .. }) = &*list {
+                return reducer
+                    .reduce(image(items.clone()))
+                    .map(Term::unwrap_or_clone);
             }
-            reduce_homomorphism(
-                reducer,
-                list_shape(list),
-                |elems| {
-                    Term::intrinsic(Intrinsic::List {
-                        element: b.clone(),
-                        items: elems
-                            .into_iter()
-                            .map(|x| Term::apply(f.clone(), [x]))
-                            .collect(),
-                    })
-                },
-                |images| Term::intrinsic(Intrinsic::list_concat(b.clone(), images)),
-                |base_map, generator| {
-                    Term::intrinsic(Intrinsic::list_append(
-                        b.clone(),
-                        base_map,
-                        Term::apply(f.clone(), [generator]),
-                    ))
-                },
-                // `map(f, slice(xs, s, n)) = slice(map(f, xs), s, n)`: a map is elementwise, so the window moves inside it unchanged, and so does its bound — `len(map(f, xs))` reduces to `len(xs)`, so the proof that placed the window on `xs` places it on the image, and nothing here derives one.
-                |base, start, length, within| {
-                    Term::intrinsic(Intrinsic::list_slice(
-                        b.clone(),
-                        Term::intrinsic(Intrinsic::list_map(a.clone(), b.clone(), base, f.clone())),
-                        start,
-                        length,
-                        within,
-                    ))
-                },
-                |sub| Term::intrinsic(Intrinsic::list_map(a.clone(), b.clone(), sub, f.clone())),
-            )
+            match Sequence::List(a.clone()).items(&list) {
+                Some((items, rest)) => {
+                    // The image of the elements read, one term each beside the node that holds them.
+                    reducer.spend(Cost::collection(items.len() as u64))?;
+                    let rest =
+                        Term::intrinsic(Intrinsic::list_map(a.clone(), b.clone(), rest, f.clone()));
+                    reducer
+                        .reduce(Term::intrinsic(Intrinsic::list_concat(
+                            b.clone(),
+                            [image(items), rest],
+                        )))
+                        .map(Term::unwrap_or_clone)
+                }
+                None => Ok(Subterm::Intrinsic(Intrinsic::list_map(a, b, list, f))),
+            }
         }
-        // A left fold over the free-monoid shape: a literal run applies `f` element by element from the left, a concatenation folds its operands in order threading the accumulator, and an append folds its base and then the appended element — so `fold([h, ..t], z, f) = fold(t, f(h, z), f)` and `fold([..a, ..b], z, f) = fold(b, fold(a, z, f), f)` are definitional. A window or an opaque value stays neutral: the fold's value depends on every element, and none is in hand. Not a homomorphism — the accumulator threads through — so it does not go through `reduce_homomorphism`.
+        // A left fold by its own steps: a literal run applies `f` element by element from the left, and a list that opens with elements folds them into the accumulator before what follows them, `fold([h, ..t], z, f)` being `fold(t, f(h, z), f)`. Past them it is stuck: that a fold threads through a concatenation whose first operand is standing is a lemma of `/std`'s `List`.
         Intrinsic::ListFold {
             element,
             result,
@@ -1939,54 +1763,33 @@ pub fn reduce_intrinsic(
             let list = reducer.reduce_forced(list.clone())?;
             let init = reducer.reduce(init.clone())?;
             let function = reducer.reduce(function.clone())?;
-            let fold = |list: Term, init: Term| {
-                Term::intrinsic(Intrinsic::list_fold(
+            let step = |item: Term, acc: Term| Term::apply(function.clone(), [item, acc]);
+            if let Subterm::Intrinsic(Intrinsic::List { items, .. }) = &*list {
+                reducer.spend(Cost::collection(items.len() as u64))?;
+                let folded = items
+                    .iter()
+                    .cloned()
+                    .fold(init, |acc, item| step(item, acc));
+                return reducer.reduce(folded).map(Term::unwrap_or_clone);
+            }
+            match Sequence::List(element.clone()).items(&list) {
+                Some((items, rest)) => {
+                    reducer.spend(Cost::collection(items.len() as u64))?;
+                    let folded = items.into_iter().fold(init, |acc, item| step(item, acc));
+                    reducer
+                        .reduce(Term::intrinsic(Intrinsic::list_fold(
+                            element.clone(),
+                            result.clone(),
+                            rest,
+                            folded,
+                            function.clone(),
+                        )))
+                        .map(Term::unwrap_or_clone)
+                }
+                None => Ok(Subterm::Intrinsic(Intrinsic::list_fold(
                     element.clone(),
                     result.clone(),
                     list,
-                    init,
-                    function.clone(),
-                ))
-            };
-            let step = |item: Term, acc: Term| Term::apply(function.clone(), [item, acc]);
-            match list_shape(list) {
-                Shape::Literal(items) => {
-                    reducer.spend(Cost::collection(items.len() as u64))?;
-                    let folded = items.into_iter().fold(init, |acc, item| step(item, acc));
-                    reducer.reduce(folded).map(Term::unwrap_or_clone)
-                }
-                Shape::Concat(operands) => {
-                    reducer.spend(Cost::collection(operands.len() as u64))?;
-                    let folded = operands
-                        .into_iter()
-                        .fold(init, |acc, operand| fold(operand, acc));
-                    reducer.reduce(folded).map(Term::unwrap_or_clone)
-                }
-                Shape::Append(base, item) => reducer
-                    .reduce(step(item, fold(base, init)))
-                    .map(Term::unwrap_or_clone),
-                Shape::Window {
-                    base,
-                    start,
-                    length,
-                    within,
-                } => Ok(Subterm::Intrinsic(Intrinsic::list_fold(
-                    element.clone(),
-                    result.clone(),
-                    Term::intrinsic(Intrinsic::list_slice(
-                        element.clone(),
-                        base,
-                        start,
-                        length,
-                        within,
-                    )),
-                    init,
-                    function.clone(),
-                ))),
-                Shape::Opaque(value) => Ok(Subterm::Intrinsic(Intrinsic::list_fold(
-                    element.clone(),
-                    result.clone(),
-                    value,
                     init,
                     function.clone(),
                 ))),

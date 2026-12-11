@@ -253,107 +253,78 @@ fn a_list_length_window_and_index_do_not_depend_on_grouping() {
     }
 }
 
-/// **A seam is found by consuming the distance, and a span that overshoots one declines at once.** The walk cancels each operand's measure off the distance still to cover rather than growing a prefix and comparing whole terms. Stopping at the first overshoot is exact rather than conservative because a prefix only grows: a seam already passed cannot come back, so there is nothing later to find. The control is the same window one byte wider — a span no seam matches, which must stay neutral rather than settle for the nearer seam, since locating a run it does not cover would be a false equation in the admitting direction.
+/// **The reducer computes, and states no law.** Each term here is equal to a simpler one by a lemma `/std` proves by induction, and none is a step of its operation's definition, which reads only the generators a value opens with. So over a value that opens with none, a length, a window, an update, a map and an equality stay the operation they are, whatever the laws say of them.
 #[test]
-fn a_window_on_a_symbolic_seam_is_its_run_and_a_span_past_the_seam_declines() {
-    let left = symbol(0, "l");
-    let right = symbol(1, "r");
-    let spine = Term::intrinsic(Intrinsic::BytesConcat {
-        operands: vec![left.clone(), right.clone()],
+fn an_operation_over_a_value_that_opens_with_no_generator_is_stuck() {
+    let elem = symbol(1000, "T");
+    let (bs, cs, k) = (sym(0, "bs"), sym(1, "cs"), sym(2, "k"));
+    let (xs, index, written) = (symbol(3, "xs"), symbol(4, "i"), symbol(77, "x"));
+    let binder = Free::local(5, Some("v"));
+    let joined = Term::intrinsic(Intrinsic::BytesConcat {
+        operands: vec![bs.clone(), cs.clone()],
     });
     let measure = |bytes: &Term| Term::intrinsic(Intrinsic::bytes_len(bytes.clone()));
+    let updated = Term::intrinsic(Intrinsic::list_set(
+        elem.clone(),
+        xs.clone(),
+        index,
+        written,
+        qed(),
+    ));
 
-    let window = Intrinsic::bytes_slice(spine.clone(), measure(&left), measure(&right), qed());
-    let located = reduce_intrinsic(&mut Folding, &window).expect("a seam window reduces");
-
-    assert_eq!(
-        Term::from(located),
-        right,
-        "the window from the first seam to the end is the second operand",
+    let length = fold(measure(&joined));
+    assert!(
+        matches!(&*length, Subterm::Intrinsic(Intrinsic::BytesLen(..))),
+        "`length(0x[..bs, ..cs])` is no sum: {length:?}"
     );
 
-    let past = Intrinsic::bytes_slice(spine, measure(&left), plus(measure(&right), lit(1)), qed());
-    let declined = reduce_intrinsic(&mut Folding, &past).expect("an unmatched span reduces");
-
-    assert_ne!(
-        Term::from(declined),
-        right,
-        "a span reaching past the last seam locates no run",
+    let window = fold(Term::intrinsic(Intrinsic::bytes_slice(
+        joined.clone(),
+        measure(&bs),
+        measure(&cs),
+        qed(),
+    )));
+    assert!(
+        matches!(&*window, Subterm::Intrinsic(Intrinsic::BytesSlice { .. })),
+        "the window from the seam of `0x[..bs, ..cs]` to its end is not `cs`: {window:?}"
     );
-}
 
-// A bare side is the one-chunk spine it is: the peel reads a `Bytes` word off a head, and a variable has none, so the equality fold wraps it as one. What that decides is the clash on a positive residual — `append(bs, k)` is one byte longer than `bs` whatever both take — and nothing more: a residual that may be empty stays neutral, as it would inside a concatenation.
-#[test]
-fn a_spine_against_a_bare_variable_clashes_on_a_positive_residual() {
-    let (bs, cs, k) = (sym(0, "bs"), sym(1, "cs"), sym(2, "k"));
+    let kept = fold(Term::intrinsic(Intrinsic::ListLen {
+        element: elem.clone(),
+        list: updated,
+    }));
+    assert!(
+        matches!(
+            &*kept,
+            Subterm::Intrinsic(Intrinsic::ListLen { list, .. })
+                if matches!(&**list, Subterm::Intrinsic(Intrinsic::ListSet { .. }))
+        ),
+        "`length(set(xs, i, x))` is not `length(xs)`: {kept:?}"
+    );
+
+    let mapped = fold(Term::intrinsic(Intrinsic::list_map(
+        elem.clone(),
+        elem.clone(),
+        xs,
+        Term::func([(binder, elem)], Term::free_var(&binder)),
+    )));
+    assert!(
+        matches!(&*mapped, Subterm::Intrinsic(Intrinsic::ListMap { .. })),
+        "a map by the identity is not its list: {mapped:?}"
+    );
 
     let appended = Term::intrinsic(Intrinsic::bytes_append(bs.clone(), k));
-    let folded = fold(Term::intrinsic(Intrinsic::bytes_eql(appended, bs.clone())));
-    assert_eq!(
-        folded.as_bool(),
-        Some(false),
-        "`append(bs, k) == bs` is false for every `bs` and `k`"
-    );
-
-    let extended = Term::intrinsic(Intrinsic::BytesConcat {
-        operands: vec![bs.clone(), cs],
-    });
-    let folded = fold(Term::intrinsic(Intrinsic::bytes_eql(extended, bs)));
+    let longer = fold(Term::intrinsic(Intrinsic::bytes_eql(appended, bs.clone())));
     assert!(
-        matches!(&*folded, Subterm::Intrinsic(Intrinsic::BytesEql(..))),
-        "`0x[..bs, ..cs] == bs` is undecided while `cs` may be empty"
+        matches!(&*longer, Subterm::Intrinsic(Intrinsic::BytesEql(..))),
+        "`append(bs, k) == bs` is not decided by the lengths: {longer:?}"
     );
-}
 
-// The identity is recognised by what a function's body reduces to under its binder, not by how the lambda is spelled: `(v) => v + 0` is the identity as `(v) => v` is, and a `map` by either is the list. The controls are the two ways a looser test would go wrong — a body that reduces to a *successor* of the binder, and one that reduces to a variable which is not the binder, a constant function no list survives.
-#[test]
-fn a_map_by_a_function_whose_body_reduces_to_its_binder_is_the_list() {
-    let xs = sym(0, "xs");
-    let other = sym(1, "w");
-    let binder = Free::local(2, Some("v"));
-    let v = Term::free_var(&binder);
-    let zero = Term::intrinsic(Intrinsic::Nat(Nat::Zero));
-    let map_by = |body: Term| {
-        Term::intrinsic(Intrinsic::list_map(
-            nat_type(),
-            nat_type(),
-            xs.clone(),
-            Term::func([(binder, nat_type())], body),
-        ))
-    };
-    let is_map = |term: &Term| matches!(&**term, Subterm::Intrinsic(Intrinsic::ListMap { .. }));
-
-    assert_eq!(fold(map_by(v.clone())), xs, "the lambda as written");
-    assert_eq!(
-        fold(map_by(add(v.clone(), zero.clone()))),
-        xs,
-        "`v + 0` reduces to the binder"
-    );
+    let extended = fold(Term::intrinsic(Intrinsic::bytes_eql(joined, bs)));
     assert!(
-        is_map(&fold(map_by(add(v, lit(1))))),
-        "`v + 1` is not the binder"
+        matches!(&*extended, Subterm::Intrinsic(Intrinsic::BytesEql(..))),
+        "`0x[..bs, ..cs] == bs` is undecided: {extended:?}"
     );
-    assert!(
-        is_map(&fold(map_by(add(other, zero)))),
-        "a variable that is not the binder is a constant function"
-    );
-}
-
-// A function whose body is an index past its own binder names nothing the probe opened, so it is no identity and the map stays, as for a body that is some other variable, rather than aborting where the probe reads the body's identity.
-#[test]
-fn a_map_by_a_function_whose_body_is_an_index_past_its_binder_stays_a_map() {
-    let binder = Free::local(2, Some("v"));
-    let map = Term::intrinsic(Intrinsic::list_map(
-        nat_type(),
-        nat_type(),
-        sym(0, "xs"),
-        Term::func([(binder, nat_type())], Term::var(Var::bound(3))),
-    ));
-
-    assert!(matches!(
-        &*fold(map),
-        Subterm::Intrinsic(Intrinsic::ListMap { .. })
-    ));
 }
 
 /// `0x[h, ..t]` as lowering spells a cons: `h` appended to no bytes, then the rest.
@@ -572,90 +543,7 @@ fn an_update_past_a_part_of_unknown_length_is_the_rests() {
     );
 }
 
-/// **On symbolic seams an update narrows where a read does, and only there.** At the seam before a last operand of one element it replaces that operand, and inside the last operand it is that operand's update at the distance left. The control is an index inside an earlier operand, which declines: the later operands' lengths would stand in the narrowed bound, which no proof in hand states.
-#[test]
-fn an_update_on_a_symbolic_seam_narrows_as_a_read_does() {
-    let elem = symbol(1000, "T");
-    let (xs, ys, zs) = (symbol(0, "xs"), symbol(1, "ys"), symbol(2, "zs"));
-    let (kept, written) = (symbol(3, "k"), symbol(77, "x"));
-    let concat = |parts: Vec<Term>| {
-        Term::intrinsic(Intrinsic::ListConcat {
-            element: elem.clone(),
-            operands: parts,
-        })
-    };
-    let single = |item: &Term| {
-        Term::intrinsic(Intrinsic::List {
-            element: elem.clone(),
-            items: vec![item.clone()],
-        })
-    };
-    let len = |list: &Term| {
-        Term::intrinsic(Intrinsic::ListLen {
-            element: elem.clone(),
-            list: list.clone(),
-        })
-    };
-    let set = |list: Term, index: Term| {
-        Term::intrinsic(Intrinsic::list_set(
-            elem.clone(),
-            list,
-            index,
-            written.clone(),
-            qed(),
-        ))
-    };
-
-    assert_eq!(
-        fold(set(concat(vec![xs.clone(), single(&kept)]), len(&xs))),
-        fold(concat(vec![xs.clone(), single(&written)])),
-        "an update at the seam before a last element replaces it",
-    );
-    assert_eq!(
-        fold(set(
-            concat(vec![xs.clone(), ys.clone()]),
-            plus(len(&xs), lit(1))
-        )),
-        fold(concat(vec![xs.clone(), set(ys.clone(), lit(1))])),
-        "an update inside the last operand is that operand's",
-    );
-
-    let earlier = fold(set(
-        concat(vec![xs.clone(), ys, zs]),
-        plus(len(&xs), lit(1)),
-    ));
-
-    assert!(
-        matches!(&*earlier, Subterm::Intrinsic(Intrinsic::ListSet { .. })),
-        "an update inside an earlier operand declines: {earlier:?}",
-    );
-}
-
-/// `len(set(xs, i, x))` is `len(xs)` whatever `xs` and `i` are: an update writes one element and keeps the rest, so the measure passes through it, as through a map.
-#[test]
-fn a_length_passes_through_an_update() {
-    let elem = symbol(1000, "T");
-    let (xs, index) = (symbol(0, "xs"), symbol(1, "i"));
-    let len = |list: Term| {
-        Term::intrinsic(Intrinsic::ListLen {
-            element: elem.clone(),
-            list,
-        })
-    };
-    let updated = Term::intrinsic(Intrinsic::list_set(
-        elem.clone(),
-        xs.clone(),
-        index,
-        symbol(77, "x"),
-        qed(),
-    ));
-
-    assert_eq!(fold(len(updated)), fold(len(xs)));
-}
-
-// A fill of nought is the empty word whatever its byte, and so no operand of a concatenation: the law of a successor count at nought, where a fill left standing for want of a literal byte would be an operand the concatenation keeps.
-//
-// Mutation-checked: with a fill folding only where its byte is a literal, the fill of `b` stands and `bs ++ replicate(0, b)` is not `bs`.
+// A fill of nought is the empty word whatever its byte, `replicate`'s own step at nought, and so no first operand of a concatenation: a fill left standing for want of a literal byte would be an operand the concatenation's definition could not read past.
 #[test]
 fn a_fill_of_nought_is_the_empty_word_whatever_its_byte() {
     let byte = Term::free_var(&Free::local(0, Some("b")));
@@ -666,9 +554,9 @@ fn a_fill_of_nought_is_the_empty_word_whatever_its_byte() {
     let folded = reduce_intrinsic(&mut Folding, &fill).expect("a fill reduces");
     assert_eq!(Term::from(folded), empty);
 
-    let beside = Intrinsic::BytesConcat {
-        operands: vec![bytes.clone(), Term::intrinsic(fill)],
+    let before = Intrinsic::BytesConcat {
+        operands: vec![Term::intrinsic(fill), bytes.clone()],
     };
-    let folded = reduce_intrinsic(&mut Folding, &beside).expect("a concatenation reduces");
+    let folded = reduce_intrinsic(&mut Folding, &before).expect("a concatenation reduces");
     assert_eq!(Term::from(folded), bytes);
 }

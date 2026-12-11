@@ -291,20 +291,8 @@ fn apply(carrier: Carrier, operation: Operation, operands: &[Value]) -> Option<V
         (Carrier::Bytes, Operation::Concat, [Value::Bytes(a), Value::Bytes(b)]) => {
             Value::Bytes(Binary::concat([a, b]))
         }
-        (Carrier::Bytes, Operation::Length, [Value::Bytes(word)]) => {
-            Value::Natural(Natural::from(word.len()))
-        }
-        (Carrier::Bytes, Operation::Append, [Value::Bytes(word), Value::Byte(byte)]) => {
-            Value::Bytes(word.append_byte(*byte))
-        }
         (Carrier::List, Operation::Concat, [Value::List(a), Value::List(b)]) => {
             Value::List(a.iter().chain(b).cloned().collect())
-        }
-        (Carrier::List, Operation::Length, [Value::List(items)]) => {
-            Value::Natural(Natural::from(items.len()))
-        }
-        (Carrier::List, Operation::Append, [Value::List(items), Value::Natural(item)]) => {
-            Value::List(items.iter().chain([item]).cloned().collect())
         }
         _ => panic!("no semantics for {operation:?} at {carrier:?} over {operands:?}"),
     })

@@ -37,7 +37,7 @@ use normalization/{normalized}
 use /std/{Char, Nat, Byte, Bytes, Bool, List, Option, Result, Eq, Show, Spell, Ordering, Hash,
     prove}
 use /std/ops/{Cmp, Ord, Eql}
-use /std/Bool/{True, Holds}
+use /std/Bool/{Holds}
 
 --- Text: bytes certified as UTF-8.
 pub struct Str: pub Type {
@@ -323,19 +323,24 @@ let passing(
 ) -> {
     within: Holds(taken + Bytes/length(passed) <= Bytes/length(whole)),
     cut: Eq()(Bytes/drop(whole, taken + Bytes/length(passed), @within), t)} =>
+    let sum = Bytes/concat/length(passed, t);
+    let left = Bytes/drop/length(whole, taken, @w);
     let room: Holds(Bytes/length(passed) <= Bytes/length(Bytes/drop(whole, taken, @w))) =
         Eq/subst((b: Bytes) => Holds(Bytes/length(passed) <= Bytes/length(b)), Eq/sym(e), prove());
+    let within: Holds(taken + Bytes/length(passed) <= Bytes/length(whole)) = prove();
     (
-        within = prove(),
+        within = within,
         cut =
-            Eq/subst(
-                (b: Bytes) =>
-                    (
-                        q: Holds(Bytes/length(passed) <= Bytes/length(b)),
-                    ) -> Eq()(Bytes/drop(b, Bytes/length(passed), @q), t),
-                Eq/sym(e),
-                (_) => Eq/refl())(
-                room));
+            Eq/trans(
+                Eq/sym(Bytes/drop/again(whole, taken, Bytes/length(passed), @within)),
+                Eq/subst(
+                    (b: Bytes) =>
+                        (
+                            q: Holds(Bytes/length(passed) <= Bytes/length(b)),
+                        ) -> Eq()(Bytes/drop(b, Bytes/length(passed), @q), t),
+                    Eq/sym(e),
+                    (_) => Eq/trans(Bytes/drop/past(passed, t, 0), Bytes/drop/none(t)))(
+                    room)));
 
 --- Where a walk over the bytes of `whole` stops, `taken` bytes in, before `b` and the character `stop` begins it with: valid bytes begin where a character may.
 let stopped(
@@ -514,7 +519,7 @@ let split_at(
     within: Holds(k <= Bytes/length(b)),
 ) -> Eq()(b, 0x[..Bytes/slice(b, 0, k, @within), ..Bytes/drop(b, k, @within)]) =>
     match k
-    | 0 => Eq/refl()
+    | 0 => Eq/sym(Bytes/drop/none(b))
     | j + 1 =>
         match b
         | 0x[] => match within end
@@ -531,6 +536,7 @@ pub let follows(
 ) -> Option({past: At(s), reach: Holds(from.offset <= past.offset)}) =>
     let rest = after(s, from);
     let n = Bytes/length(piece.bytes);
+    let left = Bytes/drop/length(s.bytes, from.offset, @from.within);
     match Bool/holds(n <= Bytes/length(rest.bytes))
     | some(fits), Bytes/slice(rest.bytes, 0, n, @fits) == piece.bytes =>
         let onward: Valid(Bytes/drop(rest.bytes, n, @fits)) =
@@ -541,7 +547,15 @@ pub let follows(
                     prove(@Eq()(Bytes/slice(rest.bytes, 0, n, @fits), piece.bytes)),
                     Eq/subst((w: Bytes) => Valid(w), split_at(rest.bytes, n, fits), rest.valid)));
         Option/some((
-            past = At { offset = from.offset + n, @_, @boundary = Valid/begins(onward) },
+            past =
+                At {
+                    offset = from.offset + n,
+                    @_,
+                    @boundary =
+                        Eq/subst(
+                            (x: Bytes) => Holds(At/starts(x)),
+                            Bytes/drop/again(s.bytes, from.offset, n),
+                            Valid/begins(onward)) },
             reach = prove()))
     | _ => Option/none()
     end;
@@ -553,9 +567,26 @@ pub let span(
     pred: (Char) -> Bool,
 ) -> {past: At(s), reach: Holds(from.offset <= past.offset)} =>
     let rest = after(s, from);
-    let walked = leading(rest.bytes, rest.valid, pred, 0, @rest.bytes, @prove(), @Eq/refl());
+    let left = Bytes/drop/length(s.bytes, from.offset, @from.within);
+    let walked =
+        leading(
+            rest.bytes,
+            rest.valid,
+            pred,
+            0,
+            @rest.bytes,
+            @prove(),
+            @Bytes/drop/none(rest.bytes));
     (
-        past = At { offset = from.offset + walked.taken, @_, @boundary = walked.boundary },
+        past =
+            At {
+                offset = from.offset + walked.taken,
+                @_,
+                @boundary =
+                    Eq/subst(
+                        (x: Bytes) => Holds(At/starts(x)),
+                        Bytes/drop/again(s.bytes, from.offset, walked.taken),
+                        walked.boundary) },
         reach = prove());
 
 --- Without leading and trailing whitespace: what `Char/is_whitespace` accepts, Unicode's `White_Space`.
@@ -719,7 +750,7 @@ satisfy Eql(Str) {
 
 satisfy Eql/Lawful(Str) {
     eq = eq_of_eql,
-    refl(_) => True/qed(),
+    refl(s) => Bytes/eql/refl(to_bytes(s)),
 }
 
 satisfy Show(Str) {

@@ -1,7 +1,29 @@
 mod tests
 
 pub use /sys/{let List}
-pub use /sys/List/{get, length, slice, map, fold}
+
+--- A concatenation's laws: its definition on its first operand, its units, its associativity and its length.
+pub mod concat
+
+--- How many a list holds, by recursion on the list.
+pub mod length
+pub use length/{let length}
+
+--- The element at an index, by recursion on the list and the index, and its laws.
+pub mod get
+pub use get/{let get}
+
+--- A window of a list, by recursion on the list, its start and its count, and its laws.
+pub mod slice
+pub use slice/{let slice}
+
+--- Each element through a function, by recursion on the list, and its laws.
+pub mod map
+pub use map/{let map}
+
+--- A left fold, by recursion on the list, and its laws.
+pub mod fold
+pub use fold/{let fold}
 
 --- A list with one element replaced, with its laws: the length kept, the element written read back, every other read as before.
 pub mod set

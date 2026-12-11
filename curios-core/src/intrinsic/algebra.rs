@@ -228,11 +228,6 @@ impl Intrinsic {
                 Operation::Equal,
                 Operands::Two([left, right]),
             ),
-            Intrinsic::BytesEql(left, right) => declared(
-                Carrier::Bytes,
-                Operation::Equal,
-                Operands::Two([left, right]),
-            ),
             Intrinsic::IntAdd(left, right) => declared(
                 Carrier::Integer,
                 Operation::Sum,
@@ -344,6 +339,7 @@ impl Intrinsic {
             | Intrinsic::BytesType
             | Intrinsic::Bytes { .. }
             | Intrinsic::BytesLen { .. }
+            | Intrinsic::BytesEql { .. }
             | Intrinsic::BytesGet { .. }
             | Intrinsic::BytesSlice { .. }
             | Intrinsic::BytesAppend { .. }

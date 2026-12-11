@@ -92,10 +92,13 @@ pub let of_insert(
     v: V,
 ) -> Eq()(try_get(Map/insert(m, key, v), key), Option/some(v)) =>
     match Node/insert(m.root, key, Hash/hash(key), v, @Eq/refl(), @m.sound)
-    | vacant(_) => Eq/refl()
-    | added(_, @_, @answers, @_) | replaced(_, @_, @answers, @_) => answers(Hash/hash(key))
+    | vacant(_) => Node/leaf_found(key, v)
+    | added(_, @_, @answers, @_) | replaced(_, @_, @answers, @_) =>
+        Node/answered(Hash/hash(key), answers)
     | parted(n2, c, d, @back, @wedging) =>
-        parted_answers(m.root, n2, key, v, c, d, back, m.sound, wedging)(Hash/hash(key))
+        Node/answered(
+            Hash/hash(key),
+            parted_answers(m.root, n2, key, v, c, d, back, m.sound, wedging))
     end;
 
 --- `Map/insert` leaves the value at every other key as it was.
@@ -148,12 +151,12 @@ pub let of_remove(
 ) -> Eq()(try_get(Map/remove(m, key), key), Option/none(@V)) =>
     match Node/remove(m.root, Hash/hash(key), @m.sound)
     | gone(_) => Eq/refl()
-    | kept(_, @_, @answers, @_) => answers(Hash/hash(key))
+    | kept(_, @_, @answers, @_) => Node/answered(Hash/hash(key), answers)
     | absent(_, @back, answers) =>
         Eq/subst(
             (t: Node(K, V)) => Eq()(Node/find(t, Hash/hash(key)), Option/none(@V)),
             Eq/sym(back),
-            answers(Hash/hash(key)))
+            Node/answered(Hash/hash(key), answers))
     end;
 
 --- `Map/remove` leaves the value at every other key as it was.

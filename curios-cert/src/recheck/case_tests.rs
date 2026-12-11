@@ -563,7 +563,7 @@ fn an_ill_typed_arm_is_excused_only_where_no_reduction_takes_it() {
     );
 }
 
-/// One family a carrier indexes for each shape, each with one case: `Ix` at a successor, `Iz` at zero and `By` at the empty value. The near misses meet that case's target at some value of their variables — a floorless sum, a product and a truncated difference are successors somewhere, a power of a base that may be zero is zero at `a = 0`, a window, a concatenation of chunks and a fill of unknown count are empty somewhere — and the controls at none: a successor against zero, a run behind a chunk, an appended byte and a fill of a successor count against the empty value. The term the module closes with types at `False` through `/sum`.
+/// One family a carrier indexes for each shape, each with one case: `Ix` at a successor, `Iz` at zero and `By` at the empty value. The near misses meet that case's target at some value of their variables — a floorless sum, a product and a truncated difference are successors somewhere, a power of a base that may be zero is zero at `a = 0`, a window, a concatenation of chunks and a fill of unknown count are empty somewhere — and the controls at none: a successor against zero, a run opening with a constant byte or a symbolic one, and a fill of a successor count against the empty value. The term the module closes with types at `False` through `/sum`.
 const AN_ARM_ABSENT_WHERE_A_CARRIERS_INDEX_MAY_MEET_ITS_TARGET: &str = r#"
 induct /Ix: (i: #NatType) -> pub Type
 | succ(k: #NatType): (#NatAdd(k, 1))
@@ -704,17 +704,17 @@ let /successor : (
     ) =>
         #{goal = /std/Bool/False, cases = {family = /Iz}} match v
         end;
-let /trailing : (
+let /leading : (
     xs: #BytesType,
     v:
         #{node = InductType}
-        /By()(#BytesConcat([xs, 0x[0x01]]))
+        /By()(#BytesConcat([0x[0x01], xs]))
 ) -> /std/Bool/False =
     (
         xs: #BytesType,
         v:
             #{node = InductType}
-            /By()(#BytesConcat([xs, 0x[0x01]]))
+            /By()(#BytesConcat([0x[0x01], xs]))
     ) =>
         #{goal = /std/Bool/False, cases = {family = /By}} match v
         end;
@@ -723,14 +723,14 @@ let /single : (
     c: #ByteType,
     v:
         #{node = InductType}
-        /By()(#BytesAppend(xs, c))
+        /By()(#BytesConcat([#BytesAppend(0x[], c), xs]))
 ) -> /std/Bool/False =
     (
         xs: #BytesType,
         c: #ByteType,
         v:
             #{node = InductType}
-            /By()(#BytesAppend(xs, c))
+            /By()(#BytesConcat([#BytesAppend(0x[], c), xs]))
     ) =>
         #{goal = /std/Bool/False, cases = {family = /By}} match v
         end;
@@ -760,7 +760,7 @@ let /filled : (
 
 // An absent arm is excused only where the carriers' algebra concludes a clash that holds at every value, so each near miss keeps its case mandatory and each control's case is excused; the closing term types, so the seven refusals are all that stand between the module and `False`. `curios`'s `tests::rules::coverage` puts the program to the elaborator under this name.
 //
-// Mutation-checked at `Cancelled::<Natural, _>::deduction` (`curios-algebra/src/combination.rs`): with an impossible arm asking only that the emptied side's constant be zero, `self.left.constant.is_zero()` for `self.left.is_zero()` and its mirror, `/sum`, `/product` and `/difference` are excused. At `Word::against_identity` (`curios-algebra/src/word.rs`): with a window and a chunk counted positive, `/window`, `/chunks` and `/fill` are excused.
+// Mutation-checked at `Cancelled::<Natural, _>::deduction` (`curios-algebra/src/combination.rs`): with an impossible arm asking only that the emptied side's constant be zero, `self.left.constant.is_zero()` for `self.left.is_zero()` and its mirror, `/sum`, `/product` and `/difference` are excused.
 #[test]
 fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
     let verdicts = core_text_refusals(&fill!(

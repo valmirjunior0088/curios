@@ -188,6 +188,7 @@ fn a_solution_whose_reduct_does_not_recheck_is_committed_as_written() {
             end;
 
         let reach(b: Bytes, k: Nat, @within: Holds(k <= Bytes/length(b)), @here: Holds(k < Bytes/length(b))) -> Nat =>
+            let left = Bytes/drop/length(b, k);
             k + hop(@Bytes/drop(b, k, @within), prove());
 
         pub let same(b: Bytes, k: Nat, @within: Holds(k <= Bytes/length(b)), @here: Holds(k < Bytes/length(b)))

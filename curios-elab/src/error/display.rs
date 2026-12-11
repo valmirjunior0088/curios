@@ -52,7 +52,7 @@ fn spent(f: &mut Said, refusal: &ReduceError) {
 
 /// A mismatch's two sides, what was found before what was expected, the found side named `side`.
 ///
-/// Reports erase universe instances and splice nested concatenations, which reads better everywhere except here: when the instances or the grouping *are* the disagreement, both sides render as one string and the message states nothing. Detected on the rendering rather than on the terms, so it covers every axis that could collapse two sides into one spelling and not merely the ones that are known to. Grouping is tried first because it changes nothing where no nesting is present, whereas two polymorphic instances always differ once their levels are shown, so trying the universes first would answer with two metavariable ids where the nesting was the difference.
+/// Reports erase universe instances, which reads better everywhere except here: when the instances *are* the disagreement, both sides render as one string and the message states nothing. Detected on the rendering rather than on the terms, so it covers every axis that could collapse two sides into one spelling and not merely the ones that are known to. Grouping is tried first because it changes nothing where no nesting is present, whereas two polymorphic instances always differ once their levels are shown, so trying the universes first would answer with two metavariable ids where the nesting was the difference.
 fn sides(f: &mut Said, spelling: &Rc<Spelling>, side: &str, found: &Reported, expected: &Reported) {
     let plain = (
         found.spelled(spelling).to_string(),
@@ -66,12 +66,8 @@ fn sides(f: &mut Said, spelling: &Rc<Spelling>, side: &str, found: &Reported, ex
                 expected.spelled(&spelling).to_string(),
             )
         };
-        let grouped = render(spelling.as_ref().clone().with_faithful_grouping());
-        if grouped.0 != grouped.1 {
-            return grouped;
-        }
         let shown = render(spelling.as_ref().clone().with_shown_universes());
-        // Neither grouping nor universes was the axis that collapsed them: fall back to core's own spelling, which abbreviates nothing. Unreadable beside the shortened form, and better than a message that says two things are unequal in identical words.
+        // The universes were not the axis that collapsed them: fall back to core's own spelling, which abbreviates nothing. Unreadable beside the shortened form, and better than a message that says two things are unequal in identical words.
         match shown.0 == shown.1 {
             false => shown,
             true => render(spelling.unabbreviated()),

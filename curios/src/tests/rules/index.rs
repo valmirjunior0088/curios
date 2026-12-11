@@ -510,7 +510,7 @@ fn an_int_successor_does_not_clash_with_zero() {
     });
 }
 
-// The same question at a sequence carrier, where the strip decides a residual against the empty value by whether anything left in it has a positive length. A window has none to state: `Bytes/slice(b, 0, n)` is the empty value at `n` zero, so a run or a single element clashes with `0x[]` and a window does not. Counted positive, the arm would be excused and `absurd(0x[], 0, Eq/refl())` would prove `False`. The control's window is followed by a byte, a positive segment that clashes with `0x[]`.
+// The same question at a sequence carrier, where the strip decides a residual against the empty value by whether anything left in it has a positive length. A window has none to state: `Bytes/slice(b, 0, n)` is the empty value at `n` zero, so a run or a single element clashes with `0x[]` and a window does not. Counted positive, the arm would be excused and `absurd(0x[], 0, Eq/refl())` would prove `False`. The control's window follows a byte, a run opening with a generator, which clashes with `0x[]`.
 #[test]
 fn a_window_that_may_be_empty_does_not_clash_with_the_empty_value() {
     control(
@@ -522,7 +522,7 @@ fn a_window_that_may_be_empty_does_not_clash_with_the_empty_value() {
             b : Bytes,
             n : Nat,
             @ok : Holds(0 + n <= Bytes/length(b)),
-            h : Eq()(0x[..Bytes/slice(b, 0, n), 0x01], 0x[]),
+            h : Eq()(0x[0x01, ..Bytes/slice(b, 0, n)], 0x[]),
         ) -> False =>
             match h end;
 
@@ -531,7 +531,7 @@ fn a_window_that_may_be_empty_does_not_clash_with_the_empty_value() {
         b"ok",
     )
     .refused(&[(
-        "Eq()(0x[..Bytes/slice(b, 0, n), 0x01], 0x[])",
+        "Eq()(0x[0x01, ..Bytes/slice(b, 0, n)], 0x[])",
         "Eq()(Bytes/slice(b, 0, n), 0x[])",
     )])
     .by_elaborator_in("/absurd", |error| {
@@ -560,7 +560,7 @@ fn a_value_extended_at_one_end_does_not_clash_with_one_extended_at_the_other() {
     });
 }
 
-// The strip's accepting rung, as `an_unmentioned_payload_binder_is_not_forced` is the pinning rule's: a byte appended onto an opaque tail has a positive length wherever that tail stands, so it does clash with the empty value and the arm is excused. Without it a strip that read every sequence residual as undecided would satisfy the two refusals above and nothing else here would notice.
+// The strip's accepting rung, as `an_unmentioned_payload_binder_is_not_forced` is the pinning rule's: a byte an opaque tail follows is a generator wherever that tail stands, so the run clashes with the empty value and the arm is excused. Without it a strip that read every sequence residual as undecided would satisfy the two refusals above and nothing else here would notice.
 #[test]
 fn a_positive_segment_still_clashes_with_the_empty_value() {
     assert_eq!(

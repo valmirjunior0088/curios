@@ -193,8 +193,10 @@ fn a_run_built_from_a_window_and_read_once_holds_no_room() {
                 | none() => 0
                 end;
             let base = Bytes/replicate(mib * 1048576 + 1, 0x41);
+            let filled = Bytes/replicate/length(mib * 1048576 + 1, 0x41);
             let window = Bytes/slice(base, 1, mib * 1048576);
             let built = 0x[..window, ..Bytes/replicate(16, 0x42)];
+            let joined = Bytes/concat/length(window, Bytes/replicate(16, 0x42));
             let cut = Bytes/drop(built, 1);
             /std/print(Nat/to_str(Bytes/length(cut)));
         entry()

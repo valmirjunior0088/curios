@@ -1,0 +1,12 @@
+pub use /sys/Bytes/{length}
+
+use /std/{Bytes, Byte, Eq}
+
+-- `length` recurses on the run, so `empty` and `cons` are its definition: both checkers take each as a step, and the build certifying them holds both to it. What a length is of a concatenation, a fill and a window is a law of that operation, proved in its subject by induction.
+--- The empty run holds nothing: `length(0x[])` is `0`.
+pub let empty() -> Eq()(length(0x[]), 0) =>
+    Eq/refl();
+
+--- A byte before a run adds one: `length(0x[h, ..t])` is `length(t) + 1`.
+pub let cons(h: Byte, t: Bytes) -> Eq()(length(0x[h, ..t]), length(t) + 1) =>
+    Eq/refl();

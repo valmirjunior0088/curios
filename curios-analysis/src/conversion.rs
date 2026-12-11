@@ -27,7 +27,7 @@ use {
         Aligned, Build, Foreign, Hearing, Intrinsic, Nat, Operand, Probe, Produced, ReduceError,
         Reducer, Subterm, Term, Var, Visit, align_comparisons, foreign_operands,
         int_has_stuck_product, int_normalize, int_same, peel_commutative, peel_comparison,
-        peel_lattice_leaf, peel_monomial, peel_spine, same_atom,
+        peel_lattice_leaf, peel_monomial, peel_spine, same_atom, sequence_parts,
     },
     curios_tracing::{FAILED, HOLDS, MISMATCH, OUTCOME, REDUCED, judged, tracing::field::Empty},
 };
@@ -373,7 +373,7 @@ pub fn read(
         None => (this, that),
     };
 
-    // `Nat`, `Bytes` and `List` are free monoids, so two values of one are equal exactly when they agree after their longest common prefix is peeled off; and two stuck `get`s are one element when they read one position of one root. This decides `x + 2 ≡ y + 2` by comparing `x` with `y` rather than two opaque literals. `Undecided` falls through to the congruence, which still compares like-shaped operands, so a peel can only strengthen conversion. A sufficient residual is compared exactly as an equivalent one is: conversion establishes the equation by establishing it, and a residual that fails leaves the pair to the refusal it would have met anyway.
+    // `Nat`, `Bytes` and `List` are free monoids, so two values of one are equal exactly when they agree after their longest common prefix is peeled off, `Bytes` and `List` read by their generators alone. This decides `x + 2 ≡ y + 2` by comparing `x` with `y` rather than two opaque literals. `Undecided` falls through to the congruence, which still compares like-shaped operands, so a peel can only strengthen conversion. A sufficient residual is compared exactly as an equivalent one is: conversion establishes the equation by establishing it, and a residual that fails leaves the pair to the refusal it would have met anyway.
     // The two sufficient pairings are asked before the list because a peel of it answers undecided for a pair they take apart, and an answer ends the asking: `Int`'s reads a product as one summand, and a symmetric operation's reads a comparison's sides in the order they are held.
     if let Some(conclusion) = peel_monomial(&this, &that)
         .or_else(|| peel_comparison(&this, &that))
@@ -387,6 +387,24 @@ pub fn read(
             }
             Conclusion::Undecided => {}
         }
+    }
+
+    // Two values of one sequence carrier the peel reads nothing off together are compared by their parts: a generator of each and what follows it, or, a concatenation being its first operand before what follows, the two first operands and what follows each.
+    if let Some(parts) = sequence_parts(&this, &that) {
+        let operands = parts
+            .into_iter()
+            .map(|(type_, this, that)| Obligation {
+                by: By::Type(type_),
+                this,
+                that,
+            })
+            .collect();
+        return Ok(Read::Decided(
+            Outcome::Congruence(Congruence {
+                operands: Some(operands),
+            }),
+            "sequence",
+        ));
     }
 
     // A commutative operation with one operand paired on each side: the other two are what is left to compare. Asked last, since every reader above pairs more than one operand where it pairs any. Two `min` or `max` trees are paired by their leaves, however each is nested, where all but one leaf of each is shared.

@@ -1,0 +1,37 @@
+use /std/{Bytes, Byte, Nat, Eq}
+
+-- `0x[..a, ..b]` recurses on `a`, so `empty` and `cons` are its definition: both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them by induction on `a`.
+--- Nothing before a run: `0x[..0x[], ..b]` is `b`.
+pub let empty(b: Bytes) -> Eq()(0x[..0x[], ..b], b) =>
+    Eq/refl();
+
+--- A byte before two runs: `0x[..0x[h, ..t], ..b]` is `0x[h, ..t, ..b]`.
+pub let cons(h: Byte, t: Bytes, b: Bytes) -> Eq()(0x[..0x[h, ..t], ..b], 0x[h, ..t, ..b]) =>
+    Eq/refl();
+
+--- Nothing after a run: `0x[..a, ..0x[]]` is `a`.
+pub let empty_r(a: Bytes) -> Eq()(0x[..a, ..0x[]], a) =>
+    match a
+    | 0x[] => Eq/refl()
+    | 0x[h, ..t] => Eq/cong((r: Bytes) => 0x[h, ..r], empty_r(t))
+    end;
+
+--- Associativity: `0x[..0x[..a, ..b], ..c]` is `0x[..a, ..b, ..c]`.
+pub let assoc(a: Bytes, b: Bytes, c: Bytes) -> Eq()(0x[..0x[..a, ..b], ..c], 0x[..a, ..b, ..c]) =>
+    match a
+    | 0x[] => Eq/refl()
+    | 0x[h, ..t] => Eq/cong((r: Bytes) => 0x[h, ..r], assoc(t, b, c))
+    end;
+
+--- A length is a sum over a concatenation: `length(0x[..a, ..b])` is `length(a) + length(b)`.
+pub let length(
+    a: Bytes,
+    b: Bytes,
+) -> Eq()(Bytes/length(0x[..a, ..b]), Bytes/length(a) + Bytes/length(b)) =>
+    match a
+    | 0x[] => Eq/sym(Nat/add/zero_l(Bytes/length(b)))
+    | 0x[_, ..t] =>
+        Eq/trans(
+            Eq/cong((n: Nat) => n + 1, length(t, b)),
+            Eq/sym(Nat/add/succ_l(Bytes/length(t), Bytes/length(b))))
+    end;

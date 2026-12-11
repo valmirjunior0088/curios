@@ -277,9 +277,9 @@ fn intrinsic_bytes_concat_recurses_into_operands() {
     assert_eq!(conv(&mut context, &this, &that), Ok(true));
 }
 
-// The heads are one number spelled two ways, so the peel cannot strip them, and a peel handing the nesting back intact would leave shape congruence a two-operand concatenation against a three-operand one. Regrouping in the peel is what lets the pair reach the operand comparison that decides `n + m ≡ m + n`.
+// A concatenation computes on its first operand, so one standing last is read after the operands before it and is the flat spelling, past heads that are one number spelled two ways and that only the operand comparison decides, `n + m ≡ m + n`. One standing first is no part of the flat run: its regrouping is `/std`'s `List/concat/assoc`, and no step. `curios_cert`'s twin shares the name.
 #[test]
-fn a_nested_concatenation_converts_with_its_flat_spelling_past_unlike_heads() {
+fn a_concatenation_standing_last_converts_with_its_flat_spelling_past_unlike_heads() {
     let mut context = context();
     let g = context.fresh(Some("g"));
     let n = context.fresh(Some("n"));
@@ -302,7 +302,11 @@ fn a_nested_concatenation_converts_with_its_flat_spelling_past_unlike_heads() {
     });
     let cat = |operands: Vec<Term>| Term::intrinsic(Intrinsic::list_concat(nat_type(), operands));
 
-    let nested = cat(vec![
+    let last = cat(vec![
+        head(&n, &m),
+        cat(vec![Term::free_var(&t), single.clone()]),
+    ]);
+    let first = cat(vec![
         cat(vec![head(&n, &m), Term::free_var(&t)]),
         single.clone(),
     ]);
@@ -311,10 +315,18 @@ fn a_nested_concatenation_converts_with_its_flat_spelling_past_unlike_heads() {
     assert_eq!(
         conv(
             &mut context,
-            &func([&g, &n, &m, &t, &h], nested),
-            &func([&g, &n, &m, &t, &h], flat),
+            &func([&g, &n, &m, &t, &h], last),
+            &func([&g, &n, &m, &t, &h], flat.clone()),
         ),
         Ok(true)
+    );
+    assert_eq!(
+        conv(
+            &mut context,
+            &func([&g, &n, &m, &t, &h], first),
+            &func([&g, &n, &m, &t, &h], flat),
+        ),
+        Ok(false)
     );
 }
 

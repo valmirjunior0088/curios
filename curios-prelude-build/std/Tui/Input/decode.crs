@@ -207,6 +207,7 @@ let scalar(bytes: Bytes, i: Nat, more: Nat) -> Step =>
         | none() => Step/skip(i + 1)
         | some(valid) =>
             let s = Str { bytes = piece, @valid = valid };
+            let cut = Bytes/slice/length(bytes, i, more + 1, @within);
             let first = Str/At/next(s, Str/At/start(s));
             pressed(Key/plain(Key/Code/char(first.char)), i + (more + 1))
         end
@@ -232,7 +233,8 @@ let paste(bytes: Bytes, start: Nat) -> Step =>
     | none() => Step/cut()
     | some(marker) =>
         let before = Bytes/slice(bytes, 0, marker.at);
-        match Str/try_of_bytes(Bytes/drop(before, start, @marker.onward))
+        let cut = Bytes/slice/length(bytes, 0, marker.at);
+        match Str/try_of_bytes(Bytes/drop(before, start))
         | success(s) => Step/input(Input/paste(s), marker.at + 6)
         | failure(_) => Step/skip(marker.at + 6)
         end

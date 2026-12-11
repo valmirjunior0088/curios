@@ -309,6 +309,7 @@ let pass(
                 let (after, _) = pass(more, flags, settled)!;
                 pure((kept(stepped, after), true))
             | waiting(on, tripped, _, rest) =>
+                let sum = List/concat/length(on, handles(more));
                 let ready = split(flags, List/length(on));
                 let woken = any_tripped(tripped)!;
                 match ready.any || woken
@@ -406,6 +407,7 @@ pub let all(@A: Type, actions: List(Io(A))) -> Io(Vec(A, List/length(actions))) 
             nothing_more(),
             pure(false))!;
     let answers = awaited(List/map(pairs.list, (p: {Io(A), Future(A)}) => p.1))!;
+    let kept = List/map/length(pairs.list, (p: {Io(A), Future(A)}) => p.1);
     pure(Vec { list = answers.list });
 
 --- The answer of the first of `actions` to finish; every other one is cancelled where it waits. They are stepped in list order, so of two that can answer at once the earlier wins: `select([a, Io/pure(d)])` tries `a` and answers `d` rather than wait, and in a loop an action that is always ready starves the ones after it. Which action answered is its answer's to say. With no action, nothing answers.

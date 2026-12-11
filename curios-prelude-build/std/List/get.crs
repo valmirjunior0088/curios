@@ -1,0 +1,51 @@
+pub use /sys/List/{get}
+
+use /std/{List, Nat, Eq, prove}
+use /std/Bool/{Holds}
+
+-- `get` recurses on the list and the index together, so `head` and `tail` are its definition: both checkers take each as a step, and the build certifying them holds both to it.
+--- The first element: `get([h, ..t], 0)` is `h`.
+pub let head(@T: Type, h: T, t: List(T)) -> Eq()(get([h, ..t], 0), h) =>
+    Eq/refl();
+
+--- An element past the first: `get([h, ..t], i + 1)` is `get(t, i)`.
+pub let tail(
+    @T: Type,
+    h: T,
+    t: List(T),
+    i: Nat,
+    @ok: Holds(i < List/length(t)),
+) -> Eq()(get([h, ..t], i + 1), get(t, i)) =>
+    Eq/refl();
+
+--- An element of the first of two lists is the concatenation's at its index.
+pub let left(
+    @T: Type,
+    a: List(T),
+    b: List(T),
+    i: Nat,
+    @ok: Holds(i < List/length(a)),
+    @within: Holds(i < List/length([..a, ..b])),
+) -> Eq()(get([..a, ..b], i), get(a, i)) =>
+    match a
+    | [] => match ok end
+    | [_, ..t] =>
+        match i
+        | 0 => Eq/refl()
+        | j + 1 => left(t, b, j, @prove(), @prove())
+        end
+    end;
+
+--- An element of the second of two lists is the concatenation's past the first's length.
+pub let right(
+    @T: Type,
+    a: List(T),
+    b: List(T),
+    i: Nat,
+    @ok: Holds(i < List/length(b)),
+    @within: Holds(List/length(a) + i < List/length([..a, ..b])),
+) -> Eq()(get([..a, ..b], List/length(a) + i), get(b, i)) =>
+    match a
+    | [] => Eq/refl()
+    | [_, ..t] => right(t, b, i, @prove(), @prove())
+    end;

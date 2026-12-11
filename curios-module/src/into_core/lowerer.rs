@@ -1784,20 +1784,21 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         }
     }
 
-    /// Flush the pending elements onto `operands`.
+    /// Flush the pending elements onto `operands`, `last` where no entry follows them.
     ///
-    /// A single element following an operand is an *append* onto it: the surface wrote one generator, and `ListAppend` is what one generator is — the same reading `\.` takes on the packed side, so `[..xs, y]` and `0x[..xs, y]` lower alike. Two or more go into an `List` chunk, which the carrier holds directly; the packed literal chunks its atoms the same way whenever it can represent them, and reaches for `BytesAppend` only where it cannot.
+    /// A literal reads right-nested, as a concatenation computes on its first operand: `[..acc, x, ..xs]` is `acc ++ ([x] ++ xs)`, so a run between two operands is an operand of its own, a `List` chunk however many elements it holds. A single element that ends the literal after an operand is an *append* onto that operand, `[..acc, x]`, which is `acc ++ [x]` by the append's own step: the surface wrote one generator, and `ListAppend` is what one generator is — the same reading `\.` takes on the packed side, so `[..acc, y]` and `0x[..acc, y]` lower alike.
     fn flush_list_run(
         &self,
         span: Option<&Span>,
         operands: &mut Vec<Lowered>,
         run: &mut Vec<Lowered>,
+        last: bool,
     ) {
         let element = || self.element_type(span);
 
         match (run.len(), operands.last()) {
             (0, _) => {}
-            (1, Some(_)) => {
+            (1, Some(_)) if last => {
                 let base = operands.pop().expect("the operand just matched");
                 let elem = run.pop().expect("the run just measured one");
                 operands.push(Lowered::intrinsic(curios_core::Intrinsic::ListAppend {
@@ -1829,7 +1830,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             match entry {
                 ListEntry::Elem(term) => run.push(lower(term)?),
                 ListEntry::Spread(term) => {
-                    self.flush_list_run(span, &mut operands, &mut run);
+                    self.flush_list_run(span, &mut operands, &mut run, false);
                     operands.push(lower(term)?);
                 }
             }
@@ -1842,7 +1843,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             });
         }
 
-        self.flush_list_run(span, &mut operands, &mut run);
+        self.flush_list_run(span, &mut operands, &mut run, true);
 
         match operands.len() {
             // A lone list-shaped operand is the value itself; the concatenation would only be normalised away. Only the family the literal builds may collapse: any other lone operand keeps its wrapper, which is what makes elaboration check a spread (`[..b]`) against a list type instead of adopting the operand's own — `[..true]` would collapse to `true` and typecheck as `Bool`.
@@ -1884,7 +1885,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
 
     /// The `Bytes` sibling of [`Self::lower_list_literal`]: a constant literal lowers to one packed value, and atom and spread segments splice into an n-ary `BytesConcat` (the shared internal intrinsic has no element-type slot). Adjacent constant atoms — the values [`Self::bytes_constant_atom`] recognizes — fold into packed runs as they are met, so `0x[0x48, 0x69]` is the one packed value it is rather than a chain of appends.
     ///
-    /// A non-constant atom is the free monoid's generator at a value lowering cannot know, so it lowers to a `BytesAppend` onto whatever precedes it, with no carve-out: `0x[0x48, b]` is one append rather than a two-operand concatenation, `0x[..acc, b]` is the append it spells out, and adjacent atoms chain. Leading a literal it appends onto the empty packed value — the singleton spelling `curios_elab`'s packed-match refinement builds for a cons scrutinee, so `0x[h, ..t]` meets a refined goal without unfolding anything.
+    /// A non-constant atom is the free monoid's generator at a value lowering cannot know, so it lowers to a `BytesAppend` onto the atoms written before it since the last spread: `0x[0x48, b]` is one append rather than a two-operand concatenation, and adjacent atoms chain. A spread it appends onto only where it is the literal's last entry, `0x[..acc, b]` being the append it spells out; between two spreads the atoms are an operand of their own, as a list's elements are ([`Self::flush_list_run`]), so the literal reads right-nested, as a concatenation computes. Leading a literal it appends onto the empty packed value — the singleton spelling `curios_elab`'s packed-match refinement builds for a cons scrutinee, so `0x[h, ..t]` meets a refined goal without unfolding anything.
     pub fn lower_bytes_literal(
         segments: &[BytesSegment],
         mut lower: impl FnMut(&Term) -> Result<Lowered, Error>,
@@ -1898,17 +1899,21 @@ impl<'a, 'b> Lowerer<'a, 'b> {
 
         let mut operands: Vec<Lowered> = Vec::new();
         let mut run: Vec<u8> = Vec::new();
+        // Where the operands built of the atoms written since the last spread begin, and how many atoms those are: an atom appends onto such an operand and never onto a spread.
+        let (mut group, mut atoms) = (0, 0);
         for segment in segments {
             match segment {
                 BytesSegment::Atom(term) => {
+                    atoms += 1;
                     if let Some(atom) = Self::bytes_constant_atom(term) {
                         run.push(atom);
                         continue;
                     }
                     flush(&mut operands, &mut run);
-                    let base = operands.pop().unwrap_or_else(|| {
-                        Lowered::intrinsic(curios_core::Intrinsic::Bytes(Binary::empty()))
-                    });
+                    let base = match operands.len() > group {
+                        true => operands.pop().expect("an operand of the atoms"),
+                        false => Lowered::intrinsic(curios_core::Intrinsic::Bytes(Binary::empty())),
+                    };
                     let atom = lower(term)?;
                     operands.push(Lowered::intrinsic(curios_core::Intrinsic::BytesAppend {
                         bytes: base,
@@ -1918,6 +1923,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 BytesSegment::Spread(term) => {
                     flush(&mut operands, &mut run);
                     operands.push(lower(term)?);
+                    (group, atoms) = (operands.len(), 0);
                 }
             }
         }
@@ -1927,6 +1933,23 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             return Ok(curios_core::Intrinsic::Bytes(Binary::from_bytes(run)));
         }
         flush(&mut operands, &mut run);
+
+        // A lone non-constant atom ending the literal after a spread appends onto the spread, `0x[..acc, b]`.
+        if group > 0
+            && atoms == 1
+            && operands.len() == group + 1
+            && let Node::Core(curios_core::Subterm::Intrinsic(
+                curios_core::Intrinsic::BytesAppend { element, .. },
+            )) = &*operands[group]
+        {
+            let element = element.clone();
+            operands.pop();
+            let base = operands.pop().expect("the spread before the atom");
+            operands.push(Lowered::intrinsic(curios_core::Intrinsic::BytesAppend {
+                bytes: base,
+                element,
+            }));
+        }
 
         // A lone packed-shaped operand is the value itself; wrapping it in a concatenation only leaves reduction something to normalise away. Only that family may collapse: any other lone operand keeps its wrapper, which is what makes elaboration check a spread (`0x[..b]`) against the packed type instead of adopting the operand's own — `0x[..true]` would collapse to `true`.
         if operands.len() == 1

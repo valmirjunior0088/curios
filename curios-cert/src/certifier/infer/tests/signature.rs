@@ -345,17 +345,15 @@ fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
                 vec![carrier.clone(), carrier.clone(), carrier.clone()],
                 carrier,
             ),
-            curios_algebra::Operation::Concat
-            | curios_algebra::Operation::Length
-            | curios_algebra::Operation::Append => {
-                unreachable!("no intrinsic is declared as an operation on words")
+            curios_algebra::Operation::Concat => {
+                unreachable!("no intrinsic is declared as a concatenation")
             }
         };
 
         assert_eq!((operands, result), stated, "{application:?}");
     }
 
-    assert_eq!(declared, 52);
+    assert_eq!(declared, 51);
 }
 
 /// The classification walks a declared operation by position: the operands its meaning reads are the first its traversal meets, in the declaration's order, and what the traversal meets after them is what the declaration leaves out. So a walk that reads as many children as the declaration has operands reads the declaration's, and rebuilds the operation by the same traversal.

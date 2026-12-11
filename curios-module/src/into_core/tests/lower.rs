@@ -107,6 +107,18 @@ fn constant_atoms_fold_into_the_packed_run() {
 }
 
 #[test]
+fn a_literal_reads_right_nested_and_appends_only_its_last_element() {
+    // A concatenation computes on its first operand, so a literal is the operands it writes in a row, `acc ++ ([x] ++ xs)`: a run between two spreads is an operand of its own, whatever it holds, and a single element ends a literal as an append onto the spread before it. Written as an append in the middle, `[..acc, x, ..xs]` would be `(acc ++ [x]) ++ xs`, which conversion does not regroup. (Names need not resolve: lowering precedes name resolution.)
+    assert_eq!(run("[..acc, x, ..xs]"), run("[..acc, ..[x], ..xs]"));
+    assert!(format!("{:?}", run("[..acc, x]")).contains("ListAppend"));
+    assert!(!format!("{:?}", run("[..acc, x, ..xs]")).contains("ListAppend"));
+
+    assert_eq!(run(r"0x[..acc, b, ..bs]"), run(r"0x[..acc, ..0x[b], ..bs]"));
+    assert!(format!("{:?}", run(r"0x[..acc, b]")).contains("BytesAppend"));
+    assert_eq!(run(r"0x[..acc, b, c]"), run(r"0x[..acc, ..0x[b, c]]"));
+}
+
+#[test]
 fn a_lone_non_sequence_spread_keeps_its_concat_wrapper() {
     // `[..true]` must not collapse to the bare operand, which would lower the literal to `true` and typecheck it as `Bool`, never having been a list at all. Only the family the literal itself builds may collapse; anything else keeps its `ListConcat`/`BytesConcat` wrapper so elaboration checks the spread against the sequence type. (Names need not resolve: lowering precedes name resolution.)
     assert!(format!("{:?}", run("[..true]")).contains("ListConcat"));

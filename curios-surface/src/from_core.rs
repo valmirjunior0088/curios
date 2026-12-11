@@ -270,9 +270,7 @@ fn written_shape(subterm: curios_core::Subterm<Lowered>, frame: Frame) -> Option
             {
                 return Some(written);
             }
-            let form = intrinsic_form(intrinsic, frame.spelling.keeps_grouping(), |proof| {
-                states(frame.spelling, proof)
-            });
+            let form = intrinsic_form(intrinsic, |proof| states(frame.spelling, proof));
 
             recurse(|| written_intrinsic((), form, &frame))?
         }
@@ -1228,9 +1226,7 @@ pub fn written_operator(term: &Lowered, spelling: &Spelling) -> Option<InfixOp> 
             if written_successor_bound(intrinsic).is_some() {
                 return Some(InfixOp::Lt);
             }
-            match intrinsic_form(intrinsic.clone(), spelling.keeps_grouping(), |proof| {
-                states(spelling, proof)
-            }) {
+            match intrinsic_form(intrinsic.clone(), |proof| states(spelling, proof)) {
                 IntrinsicForm::Infix(op, ..) => Some(op),
                 _ => None,
             }

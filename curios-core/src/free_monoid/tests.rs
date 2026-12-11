@@ -66,9 +66,9 @@ fn a_deep_list_concatenation_peels_its_first_element() {
     );
 }
 
-// The conversion side of the same depth: `peel_bytes`/`peel_list` flatten a value into segments before comparing, so they meet the nesting through a different walk than the destructors above and need their own evidence. Comparing a value against itself is the cheapest thing that forces both sides to flatten in full.
+// The conversion side of the same depth: [`fronts`] reads both values a stretch at a time through the levels of each, a different walk than one generator's, so it needs its own evidence. Comparing a value against itself is the cheapest thing that forces both sides through it.
 #[test]
-fn a_deep_concatenation_flattens_for_conversion() {
+fn a_deep_concatenation_is_read_for_conversion() {
     const DEEP: usize = 100_000;
 
     let bytes = deep_bytes(DEEP);
@@ -78,7 +78,7 @@ fn a_deep_concatenation_flattens_for_conversion() {
 
     assert!(
         matches!(
-            crate::peel_bytes(intrinsic, intrinsic),
+            crate::spine::peel_sequence(intrinsic, intrinsic),
             Some(Deduction::Equal)
         ),
         "a value is itself, however deeply it is nested"
@@ -91,7 +91,7 @@ fn a_deep_concatenation_flattens_for_conversion() {
 
     assert!(
         matches!(
-            crate::peel_list(intrinsic, intrinsic),
+            crate::spine::peel_sequence(intrinsic, intrinsic),
             Some(Deduction::Equal)
         ),
         "the `List` twin"

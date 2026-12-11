@@ -1,0 +1,43 @@
+use /std/{List, Nat, Eq}
+
+-- `[..a, ..b]` recurses on `a`, so `empty` and `cons` are its definition: both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them by induction on `a`.
+--- Nothing before a list: `[..[], ..b]` is `b`.
+pub let empty(@T: Type, b: List(T)) -> Eq()([..[], ..b], b) =>
+    Eq/refl();
+
+--- An element before two lists: `[..[h, ..t], ..b]` is `[h, ..t, ..b]`.
+pub let cons(@T: Type, h: T, t: List(T), b: List(T)) -> Eq()([..[h, ..t], ..b], [h, ..t, ..b]) =>
+    Eq/refl();
+
+--- Nothing after a list: `[..a, ..[]]` is `a`.
+pub let empty_r(@T: Type, a: List(T)) -> Eq()([..a, ..[]], a) =>
+    match a
+    | [] => Eq/refl()
+    | [h, ..t] => Eq/cong((l: List(T)) => [h, ..l], empty_r(t))
+    end;
+
+--- Associativity: `[..[..a, ..b], ..c]` is `[..a, ..b, ..c]`.
+pub let assoc(
+    @T: Type,
+    a: List(T),
+    b: List(T),
+    c: List(T),
+) -> Eq()([..[..a, ..b], ..c], [..a, ..b, ..c]) =>
+    match a
+    | [] => Eq/refl()
+    | [h, ..t] => Eq/cong((l: List(T)) => [h, ..l], assoc(t, b, c))
+    end;
+
+--- A length is a sum over a concatenation: `length([..a, ..b])` is `length(a) + length(b)`.
+pub let length(
+    @T: Type,
+    a: List(T),
+    b: List(T),
+) -> Eq()(List/length([..a, ..b]), List/length(a) + List/length(b)) =>
+    match a
+    | [] => Eq/sym(Nat/add/zero_l(List/length(b)))
+    | [_, ..t] =>
+        Eq/trans(
+            Eq/cong((n: Nat) => n + 1, length(t, b)),
+            Eq/sym(Nat/add/succ_l(List/length(t), List/length(b))))
+    end;

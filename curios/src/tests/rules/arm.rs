@@ -528,7 +528,7 @@ fn a_bind_guards_fall_through_is_checked_where_its_string_was_missed() {
         use /std/{Str}
         use /std/Bool/{True, Holds}
 
-        let bogus(s: Str, g: (Str) -> Str) -> Holds(g(s) == g(s)) =>
+        let bogus(s: Str, g: (Str) -> Str) -> Holds(Str/length(g(s)) == Str/length(g(s))) =>
             match s
             | x, "ok" = g(x) => True/qed()
             | _ => True/qed()
@@ -538,7 +538,10 @@ fn a_bind_guards_fall_through_is_checked_where_its_string_was_missed() {
         "#,
         b"ok",
     )
-    .refused(&[("-> Holds(g(s) == g(s)) =>", "-> Holds(g(s) == \"ok\") =>")])
+    .refused(&[(
+        "-> Holds(Str/length(g(s)) == Str/length(g(s))) =>",
+        "-> Holds(g(s) == \"ok\") =>",
+    )])
     .by_elaborator_in("/bogus", |error| {
         matches!(error, Error::TypeMismatch { .. })
     });

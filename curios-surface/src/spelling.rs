@@ -48,8 +48,6 @@ use {
 //
 // axis (f) — string literals: the identity of the certified `Str` declaration, so a literal spells as the text it stands for rather than as the struct over its bytes. A `Str` is bytes beside the proof certifying them, and a report that spells one structurally — `Str { 0x[0x62, 0x6F, 0x64, 0x79], True/qed() }` for `"body"` — buries the one thing the reader wrote under the representation that certifies it. The identity is supplied rather than spelled: this crate sits below `curios-module`, which holds the prelude, so it may not name a prelude declaration and takes the one the syntax registry names instead. Diagnostics and goal reports set it; `wonder --stage`'s dumps do not, for axis (c)'s reason.
 //
-// axis (g) — grouping: a flag under which a nested concatenation spells as the operand it is, `[..[..a, ..b], ..c]`, rather than splicing its entries into the enclosing literal. The splice is right everywhere the reader wants the program quoted rather than its lowering, and it is what makes two terms that differ only in how a run is grouped render as one string — which a mismatch report cannot afford, since grouping is a difference conversion can refuse on. The report's escalation sets it, first, because it changes nothing unless a nesting is present; nothing else does.
-//
 // axis (h) — witnesses: the witness binders in scope where a reader stands ([`ReaderPosition`]), so that a reader's printer declines a term that refers to one, the grammar writing no name beside the witness mark. Which witnesses a report's term leaves out is settled before the term reaches a printer: the elaborator writes it as a program writes it where the reader stands, a witness resolution puts back there an open slot (`curios-elab`'s `written`). This printer prints a witness as it stands, which is what a dump, a certifier's refusal and a term a reader's printer declines are read as. Reports set it. Why is `documentation/design/tooling/a-diagnostic-spells-what-its-reader-can-write.md`.
 //
 // axis (i) — proofs: a flag under which the proof an intrinsic holds of its bound is written, a call taking it after its operands under `@` and an operator giving way to its function's call, wherever the proof is no place left to elaboration (`states`). A report sets it: its terms reach a printer through the elaborator's walk (`curios-elab`'s `written`), which leaves a proof elaboration proves again where the reader stands as a held place, so what is written is what the reader must write and `n / d` stays `n / d` where its bound is a fact in scope. A render the walk never saw — an answer's type, a dump — leaves it off, and writes no proof, as a program whose bounds discharge writes none.
@@ -73,8 +71,6 @@ pub struct Spelling {
     anonymous_metavars: bool,
     /// axis (f) — the certified-string declaration, so a `Str` literal spells as its own text.
     string_literal: Option<Global>,
-    /// axis (g) — whether a nested concatenation keeps its grouping instead of being spliced into the enclosing literal.
-    grouped: bool,
     /// axis (i) — whether the proof an intrinsic holds is written where it is no place left to elaboration.
     stated_proofs: bool,
     /// axis (b) for a reader: how the unit's names can be written and where its definitions sit, so a global is spelled as resolution would find it from where the reader stands. Takes precedence over the shorten map, which stays what a render without a reader — a dump, a certifier refusal — spells by.
@@ -226,7 +222,6 @@ impl Spelling {
             nominal_plicities: Vec::new(),
             anonymous_metavars: false,
             string_literal: None,
-            grouped: false,
             stated_proofs: false,
             names: None,
             reader: ReaderPosition::default(),
@@ -273,14 +268,6 @@ impl Spelling {
     /// Spell every metavariable as a bare `?` (axis (e)).
     pub fn with_anonymous_metavars(mut self) -> Self {
         self.anonymous_metavars = true;
-        self
-    }
-
-    /// Keep a nested concatenation's grouping instead of splicing it (axis (g)).
-    ///
-    /// For the report that has found two sides rendering as one string: a nesting is a difference conversion can refuse on, and the splice is what hid it. A consumer that has detected that case re-renders under this before it reaches for the universe instances, since grouping changes nothing where no nesting is present.
-    pub fn with_faithful_grouping(mut self) -> Self {
-        self.grouped = true;
         self
     }
 
@@ -463,11 +450,6 @@ impl Spelling {
     /// The certified-string declaration (axis (f)), where one is set.
     pub fn string_declaration(&self) -> Option<&Global> {
         self.string_literal.as_ref()
-    }
-
-    /// Whether a nested concatenation keeps its grouping (axis (g)).
-    pub fn keeps_grouping(&self) -> bool {
-        self.grouped
     }
 
     /// Whether the proof an intrinsic holds is written where it is no place left to elaboration (axis (i)).
@@ -1199,49 +1181,71 @@ fn packed_atoms<T>(packed: &Binary) -> Vec<LiteralEntry<T>> {
         .collect()
 }
 
-/// The entries of a list concatenation as the surface spells them: a literal operand contributes its items in place, a nested concatenation its own entries, and anything else a `..` spread. Lowering turns the `[h, ..t]` a reader wrote into a concatenation of the literal `[h]` with `t`, and substitution nests one concatenation inside another; splicing both back is what lets the report quote the program rather than its lowering. Concatenation is associative, so the splice changes no value — which is exactly why axis (g) exists: a report that has found two groupings rendering alike keeps the nesting instead.
-fn list_entries<T: IntrinsicOperand>(
-    operands: Vec<T>,
-    grouped: bool,
-    entries: &mut Vec<LiteralEntry<T>>,
-) {
-    for operand in operands {
-        match operand.as_intrinsic() {
-            Some(Intrinsic::List { items, .. }) => {
-                entries.extend(items.iter().cloned().map(LiteralEntry::Item));
-            }
-            Some(Intrinsic::ListConcat { operands, .. }) if !grouped => {
-                list_entries(operands.clone(), grouped, entries);
-            }
-            Some(Intrinsic::ListAppend { list, item, .. }) if !grouped => {
-                list_entries(vec![list.clone()], grouped, entries);
-                entries.push(LiteralEntry::Item(item.clone()));
-            }
-            _ => entries.push(LiteralEntry::Spread(operand)),
+/// The entries of a list concatenation as the surface spells them, each as the literal's lowering reads it back: a run whose elements are all written, a nonempty literal or one with elements appended, contributes them in place; the last operand, which a concatenation reads after every other, contributes its own entries where it is a concatenation and its base spread before its element where it is an append; and anything else is a `..` spread, an empty literal among them. A concatenation computes on its first operand, so `[..[..a, ..b], ..c]` is no `[..a, ..b, ..c]` and `[..a, ..[]]` no `a` to conversion, and a print that spliced either would spell another value.
+fn list_entries<T: IntrinsicOperand>(operands: Vec<T>, entries: &mut Vec<LiteralEntry<T>>) {
+    let last = operands.len().saturating_sub(1);
+    for (index, operand) in operands.into_iter().enumerate() {
+        match list_run(&operand) {
+            Some(run) if !run.is_empty() => entries.extend(run),
+            _ => match operand.as_intrinsic() {
+                Some(Intrinsic::ListConcat { operands, .. }) if index == last => {
+                    list_entries(operands.clone(), entries);
+                }
+                Some(Intrinsic::ListAppend { list, item, .. }) if index == last => {
+                    entries.push(LiteralEntry::Spread(list.clone()));
+                    entries.push(LiteralEntry::Item(item.clone()));
+                }
+                _ => entries.push(LiteralEntry::Spread(operand)),
+            },
         }
     }
 }
 
-/// [`list_entries`] for a packed concatenation: a constant operand contributes its atoms in place.
-fn packed_entries<T: IntrinsicOperand>(
-    operands: Vec<T>,
-    grouped: bool,
-    entries: &mut Vec<LiteralEntry<T>>,
-) {
-    for operand in operands {
-        match operand.as_intrinsic() {
-            Some(Intrinsic::Bytes(packed)) => {
-                entries.extend(packed_atoms(packed));
-            }
-            Some(Intrinsic::BytesConcat { operands, .. }) if !grouped => {
-                packed_entries(operands.clone(), grouped, entries);
-            }
-            Some(Intrinsic::BytesAppend { bytes, element, .. }) if !grouped => {
-                packed_entries(vec![bytes.clone()], grouped, entries);
-                entries.push(LiteralEntry::Item(element.clone()));
-            }
-            _ => entries.push(LiteralEntry::Spread(operand)),
+/// The elements of `operand` where every one is written, a literal or a literal with elements appended, the empty literal's none among them; `None` where a value stands in it.
+fn list_run<T: IntrinsicOperand>(operand: &T) -> Option<Vec<LiteralEntry<T>>> {
+    match operand.as_intrinsic()? {
+        Intrinsic::List { items, .. } => {
+            Some(items.iter().cloned().map(LiteralEntry::Item).collect())
         }
+        Intrinsic::ListAppend { list, item, .. } => {
+            let mut run = list_run(list)?;
+            run.push(LiteralEntry::Item(item.clone()));
+            Some(run)
+        }
+        _ => None,
+    }
+}
+
+/// [`list_entries`] for a packed concatenation: a constant operand contributes its atoms in place.
+fn packed_entries<T: IntrinsicOperand>(operands: Vec<T>, entries: &mut Vec<LiteralEntry<T>>) {
+    let last = operands.len().saturating_sub(1);
+    for (index, operand) in operands.into_iter().enumerate() {
+        match packed_run(&operand) {
+            Some(run) if !run.is_empty() => entries.extend(run),
+            _ => match operand.as_intrinsic() {
+                Some(Intrinsic::BytesConcat { operands, .. }) if index == last => {
+                    packed_entries(operands.clone(), entries);
+                }
+                Some(Intrinsic::BytesAppend { bytes, element, .. }) if index == last => {
+                    entries.push(LiteralEntry::Spread(bytes.clone()));
+                    entries.push(LiteralEntry::Item(element.clone()));
+                }
+                _ => entries.push(LiteralEntry::Spread(operand)),
+            },
+        }
+    }
+}
+
+/// [`list_run`] for a packed value: its constant atoms and the atoms appended to them.
+fn packed_run<T: IntrinsicOperand>(operand: &T) -> Option<Vec<LiteralEntry<T>>> {
+    match operand.as_intrinsic()? {
+        Intrinsic::Bytes(packed) => Some(packed_atoms(packed)),
+        Intrinsic::BytesAppend { bytes, element } => {
+            let mut run = packed_run(bytes)?;
+            run.push(LiteralEntry::Item(element.clone()));
+            Some(run)
+        }
+        _ => None,
     }
 }
 
@@ -1293,17 +1297,13 @@ pub enum IntrinsicForm<T = Term> {
 }
 
 /// The operands of the `a != b` a reader writes, where `xor(compared, negation)` is one: `a != b` elaborates to `Bool/not(a == b)`, which is `xor(a == b, true)`, so `compared` is an equality the table writes `==` and `negation` the literal `true`.
-fn negated_equality<T: IntrinsicOperand>(
-    compared: &T,
-    negation: &T,
-    grouped: bool,
-) -> Option<(T, T)> {
+fn negated_equality<T: IntrinsicOperand>(compared: &T, negation: &T) -> Option<(T, T)> {
     if !matches!(negation.as_intrinsic(), Some(Intrinsic::Bool(true))) {
         return None;
     }
     // An equality holds no proof, so whether its reader states one is never asked.
     let states: fn(&T) -> bool = |_| false;
-    match intrinsic_form(compared.as_intrinsic()?.clone(), grouped, states) {
+    match intrinsic_form(compared.as_intrinsic()?.clone(), states) {
         IntrinsicForm::Infix(InfixOp::Eql, left, right) => Some((left, right)),
         _ => None,
     }
@@ -1346,7 +1346,7 @@ pub fn carrier_former(sys: &str, head: &HeadKey) -> Option<Global> {
         HeadKey::Nominal(_) | HeadKey::TupleType(_) => return None,
     };
 
-    match intrinsic_form(former, false, |_| false) {
+    match intrinsic_form(former, |_| false) {
         IntrinsicForm::Named(path) => Some(intrinsic_global(sys, path)),
         IntrinsicForm::Call { path, .. } => Some(intrinsic_global(sys, &path)),
         _ => None,
@@ -1393,7 +1393,7 @@ pub fn intrinsic_former<T: Clone>(
                         IntrinsicFormer::Closed(former) => former(),
                         IntrinsicFormer::OverOne(former) => former(Term::type_ground()),
                     };
-                    let path = match intrinsic_form(spelled, false, |_| false) {
+                    let path = match intrinsic_form(spelled, |_| false) {
                         IntrinsicForm::Named(path) => path.to_owned(),
                         IntrinsicForm::Call { path, .. } => path,
                         _ => unreachable!("a type former is written by its name"),
@@ -1432,10 +1432,9 @@ impl IntrinsicFormer {
     }
 }
 
-/// How `intrinsic` is written: see [`IntrinsicForm`]. Under `grouped` a nested concatenation stays the operand it is (axis (g)), where the splice would hide how a run is grouped. `states` answers, of the proof an operation holds of its bound, whether its reader must write it (axis (i)): the operation is then its call with the proof ([`IntrinsicForm::Proved`]), and otherwise the call or the operator that leaves the proof to elaboration.
+/// How `intrinsic` is written: see [`IntrinsicForm`]. `states` answers, of the proof an operation holds of its bound, whether its reader must write it (axis (i)): the operation is then its call with the proof ([`IntrinsicForm::Proved`]), and otherwise the call or the operator that leaves the proof to elaboration.
 pub fn intrinsic_form<T: IntrinsicOperand>(
     intrinsic: Intrinsic<T>,
-    grouped: bool,
     states: impl Fn(&T) -> bool,
 ) -> IntrinsicForm<T> {
     let operator = |symbol: &str| InfixOp::from_symbol(symbol).expect("an operator's symbol");
@@ -1460,7 +1459,7 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
         Intrinsic::Bool(value) => IntrinsicForm::Bool(value),
         Intrinsic::BoolAnd(l, r) => IntrinsicForm::Infix(operator("&&"), l, r),
         Intrinsic::BoolOr(l, r) => IntrinsicForm::Infix(operator("||"), l, r),
-        Intrinsic::BoolXor(l, r) => match negated_equality(&l, &r, grouped) {
+        Intrinsic::BoolXor(l, r) => match negated_equality(&l, &r) {
             Some((left, right)) => IntrinsicForm::Infix(operator("!="), left, right),
             None => IntrinsicForm::Call {
                 path: "Bool/xor".into(),
@@ -1748,14 +1747,15 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
         } => bounded("Bytes/slice", vec![], vec![bytes, start, length], within),
         // An append has no named form in the surface: `0x[..acc, b]` is how a program writes one, and so how a report does.
         Intrinsic::BytesAppend { bytes, element } => {
-            let mut entries = Vec::new();
-            packed_entries(vec![bytes], grouped, &mut entries);
+            // An atom appended to a run whose atoms are all written is that run and the atom, `0x[b]` over the empty one; to any other value, that value spread before it.
+            let mut entries =
+                packed_run(&bytes).unwrap_or_else(|| vec![LiteralEntry::Spread(bytes)]);
             entries.push(LiteralEntry::Item(element));
             IntrinsicForm::Bytes(entries)
         }
         Intrinsic::BytesConcat { operands } => {
             let mut entries = Vec::new();
-            packed_entries(operands, grouped, &mut entries);
+            packed_entries(operands, &mut entries);
             IntrinsicForm::Bytes(entries)
         }
         // The bound is dropped like every other proof operand — it is not what the program wrote.
@@ -1819,8 +1819,7 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             list,
             item,
         } => {
-            let mut entries = Vec::new();
-            list_entries(vec![list], grouped, &mut entries);
+            let mut entries = list_run(&list).unwrap_or_else(|| vec![LiteralEntry::Spread(list)]);
             entries.push(LiteralEntry::Item(item));
             IntrinsicForm::List(entries)
         }
@@ -1829,7 +1828,7 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             operands,
         } => {
             let mut entries = Vec::new();
-            list_entries(operands, grouped, &mut entries);
+            list_entries(operands, &mut entries);
             IntrinsicForm::List(entries)
         }
         Intrinsic::ListMap {

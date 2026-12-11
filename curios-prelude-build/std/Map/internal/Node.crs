@@ -132,6 +132,19 @@ pub let find(@K: Type, use Hash/Key(K), @V: Type, t: Node(K, V), k: Bytes) -> Op
         find(Vec/get(tw, digit(k, at)), k)
     end;
 
+--- A leaf finds its value at its own key's encoding.
+pub let leaf_found(
+    @K: Type,
+    use Hash/Key(K),
+    @V: Type,
+    k: K,
+    v: V,
+) -> Eq()(find(Node/leaf(k, v), Hash/hash(k)), Option/some(v)) =>
+    match Hash/hash(k) == Hash/hash(k)
+    | true => Eq/refl()
+    | false => match Bytes/eql/refl(Hash/hash(k)) end
+    end;
+
 --- The keys under a node, its twigs' in order.
 pub let keys(@K: Type, @V: Type, t: Node(K, V)) -> List(K) =>
     match t
@@ -243,7 +256,10 @@ pub let found(
                 Eq/subst(
                     (y: K) => Holds(Option/is_some(find(Node/leaf(k0, v0), Hash/hash(y)))),
                     Eq/sym(e),
-                    True/qed()),
+                    Eq/subst(
+                        (o: Option(V)) => Holds(Option/is_some(o)),
+                        Eq/sym(leaf_found(k0, v0)),
+                        True/qed())),
             (rest) => match Member/absent(rest) end)
     | branch(at, tw) =>
         let s = small(Hash/hash(x), at);
@@ -629,6 +645,22 @@ pub let Answers(
         find(n, j),
         match k == j | true => x | false => find(t, j) end);
 
+--- A node that answers `x` at `k` finds `x` there, an encoding being equal to itself.
+pub let answered(
+    @K: Type,
+    use Hash/Key(K),
+    @V: Type,
+    @n: Node(K, V),
+    @t: Node(K, V),
+    k: Bytes,
+    @x: Option(V),
+    answers: Answers(n, t, k, x),
+) -> Eq()(find(n, k), x) =>
+    match k == k
+    | true => answers(k)
+    | false => match Bytes/eql/refl(k) end
+    end;
+
 --- What a node keeps of the one it stands in for, at a position the old one forked past: it forks past it too, and its first key agrees with the old one's through it.
 pub struct Held(a: Bytes, b: Bytes, c: Nat, past: Bool): pub Prop {
     under: Holds(past),
@@ -843,6 +875,7 @@ pub let branch_answers(
         let dj = digit(j, at);
         let s = small(j, at);
         let old = picked(l, dj, @prove());
+        let kept = List/set/length(l, i, n);
         let new =
             Eq/trans(picked(List/set(l, i, n), dj, @prove()), pick_set(l, i, @prove(), n, dj));
         match i == dj
@@ -981,6 +1014,7 @@ let wedge_twigs(
     let Wedging { full, apart, past, at_d } = wedging;
     let s = small(k, c);
     let e = empties(@K, @V).list;
+    let kept = List/set/length(e, d, h);
     let twig_h =
         placing(
             h,
@@ -1033,6 +1067,7 @@ let wedge_count(
     let s = small(k, c);
     let e = empties(@K, @V).list;
     let one = List/set(e, d, h);
+    let kept = List/set/length(e, d, h);
     let apart_d: Holds(digit(k, c) != d) =
         Eq/subst((m: Nat) => Holds(digit(k, c) != m), at_d, apart.differs);
     let last = count_set(one, digit(k, c), @prove(), Node/leaf(key, v));
@@ -1135,7 +1170,9 @@ pub let wedge_answers(
         let sj = small(j, c);
         let e = empties(@K, @V).list;
         let one = List/set(e, d, h);
+        let kept = List/set/length(e, d, h);
         let w = List/set(one, digit(k, c), Node/leaf(key, v));
+        let both = List/set/length(one, digit(k, c), Node/leaf(key, v));
         let read =
             Eq/trans(
                 picked(w, digit(j, c), @prove()),
@@ -1386,7 +1423,9 @@ let leaf_inserted(
         let found: Parting(k, e0, crit(k, e0)) = parting(k, e0);
         match crit(k, e0)
         | same() =>
-            match Eq/subst((b: Bytes) => Holds(Bool/not(e0 == b)), found, True/qed())
+            match Bytes/eql/irrefl(
+                e0,
+                Eq/subst((b: Bytes) => Holds(Bool/not(e0 == b)), found, True/qed()))
             end
         | at(c) =>
             Inserted/parted(
@@ -2330,6 +2369,7 @@ pub let map(@K: Type, @V: Type, @W: Type, t: Node(K, V), f: (V) -> W) -> Node(K,
     | empty() => Node/empty()
     | leaf(k, v) => Node/leaf(k, f(v))
     | branch(at, tw) =>
+        let kept = List/map/length(tw.list, (c: Node(K, V)) => map(c, f));
         Node/branch(at, Vec { list = List/map(tw.list, (c: Node(K, V)) => map(c, f)) })
     end;
 
@@ -2351,7 +2391,8 @@ pub let collected(
     acc: List(K),
 ) -> Eq()(collect(t, acc), [..acc, ..keys(t)]) =>
     match t
-    | empty() | leaf(_, _) => Eq/refl()
+    | empty() => Eq/sym(List/concat/empty_r(acc))
+    | leaf(_, _) => Eq/refl()
     | branch(_, tw) => collected_in(tw.list, acc)
     end
 pub and collected_in(
@@ -2361,11 +2402,13 @@ pub and collected_in(
     acc: List(K),
 ) -> Eq()(collect_in(l, acc), [..acc, ..keys_in(l)]) =>
     match l
-    | [] => Eq/refl()
+    | [] => Eq/sym(List/concat/empty_r(acc))
     | [h, ..r] =>
         Eq/trans(
-            collected_in(r, collect(h, acc)),
-            Eq/cong((m: List(K)) => [..m, ..keys_in(r)], collected(h, acc)))
+            Eq/trans(
+                collected_in(r, collect(h, acc)),
+                Eq/cong((m: List(K)) => [..m, ..keys_in(r)], collected(h, acc))),
+            List/concat/assoc(acc, keys(h), keys_in(r)))
     end;
 
 --- The entries under a node, in the order of their keys.
@@ -2386,7 +2429,8 @@ pub let listed(
     acc: List({K, V}),
 ) -> Eq()(fold(t, acc, (k: K, v: V, a: List({K, V})) => [..a, (k, v)]), [..acc, ..entries(t)]) =>
     match t
-    | empty() | leaf(_, _) => Eq/refl()
+    | empty() => Eq/sym(List/concat/empty_r(acc))
+    | leaf(_, _) => Eq/refl()
     | branch(_, tw) => listed_in(tw.list, acc)
     end
 pub and listed_in(
@@ -2398,11 +2442,13 @@ pub and listed_in(
     fold_in(l, acc, (k: K, v: V, a: List({K, V})) => [..a, (k, v)]),
     [..acc, ..entries_in(l)]) =>
     match l
-    | [] => Eq/refl()
+    | [] => Eq/sym(List/concat/empty_r(acc))
     | [h, ..r] =>
         Eq/trans(
-            listed_in(r, fold(h, acc, (k: K, v: V, a: List({K, V})) => [..a, (k, v)])),
-            Eq/cong((m: List({K, V})) => [..m, ..entries_in(r)], listed(h, acc)))
+            Eq/trans(
+                listed_in(r, fold(h, acc, (k: K, v: V, a: List({K, V})) => [..a, (k, v)])),
+                Eq/cong((m: List({K, V})) => [..m, ..entries_in(r)], listed(h, acc))),
+            List/concat/assoc(acc, entries(h), entries_in(r)))
     end;
 
 --- Twigs with their values rewritten keep their first key.
@@ -2531,7 +2577,12 @@ pub let mapped_find(
         match Hash/hash(k0) == k | true | false => Eq/refl() end
     | branch(at, tw) =>
         let s = small(k, at);
-        mapped_find(Vec/get(tw, digit(k, at)), f, k)
+        let kept = List/map/length(tw.list, (c: Node(K, V)) => map(c, f));
+        Eq/trans(
+            Eq/cong(
+                (n: Node(K, W)) => find(n, k),
+                List/map/at(tw.list, (c: Node(K, V)) => map(c, f), digit(k, at))),
+            mapped_find(Vec/get(tw, digit(k, at)), f, k))
     end;
 
 --- A key under a twig standing at the digit `d` has that digit at the branch's position.
@@ -3143,7 +3194,7 @@ pub let entry_found(
                 Eq/subst(
                     (p: {K, V}) => Eq()(find(Node/leaf(k, v), Hash/hash(p.0)), Option/some(p.1)),
                     Eq/sym(same),
-                    Eq/refl()),
+                    leaf_found(k, v)),
             (rest) => match Member/absent(rest) end)
     | branch(at, tw) =>
         let s = small(Hash/hash(e.0), at);
@@ -3580,8 +3631,11 @@ pub let canonical(
     | empty() =>
         match n2
         | empty() => Eq/refl()
-        | leaf(k, _) =>
-            match Eq/subst((o: Option(V)) => Holds(Option/is_none(o)), same(k), True/qed())
+        | leaf(k, v) =>
+            match Eq/subst(
+                (o: Option(V)) => Holds(Option/is_none(o)),
+                Eq/trans(same(k), leaf_found(k, v)),
+                True/qed())
             end
         | branch(_, _) =>
             match empty_against(n2, s2, True/qed(), (x) => Eq/sym(same(x))) end
@@ -3589,18 +3643,25 @@ pub let canonical(
     | leaf(k1, v1) =>
         match n2
         | empty() =>
-            match Eq/subst((o: Option(V)) => Holds(Option/is_some(o)), same(k1), True/qed())
+            match Eq/subst(
+                (o: Option(V)) => Holds(Option/is_some(o)),
+                Eq/trans(Eq/sym(leaf_found(k1, v1)), same(k1)),
+                True/qed())
             end
         | leaf(k2, v2) =>
             match Hash/hash(k2) == Hash/hash(k1)
             | true =>
                 let key: Eq()(k2, k1) = Hash/Key/same(k2, k1, True/qed());
-                let value: Eq()(v1, v2) = Option/some_inj(same(k1));
+                let value: Eq()(v1, v2) =
+                    Option/some_inj(Eq/trans(Eq/sym(leaf_found(k1, v1)), same(k1)));
                 Eq/trans(
                     Eq/cong((w: V) => Node/leaf(k1, w), value),
                     Eq/cong((y: K) => Node/leaf(y, v2), Eq/sym(key)))
             | false =>
-                match Eq/subst((o: Option(V)) => Holds(Option/is_some(o)), same(k1), True/qed())
+                match Eq/subst(
+                    (o: Option(V)) => Holds(Option/is_some(o)),
+                    Eq/trans(Eq/sym(leaf_found(k1, v1)), same(k1)),
+                    True/qed())
                 end
             end
         | branch(at2, tw2) =>

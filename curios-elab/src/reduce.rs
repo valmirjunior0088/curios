@@ -2476,7 +2476,7 @@ fn unwritten_unfolding(context: &Context, written: &Term, reduced: &Term) -> boo
         return false;
     };
 
-    match intrinsic_form(operation.clone(), false, |_| false) {
+    match intrinsic_form(operation.clone(), |_| false) {
         IntrinsicForm::Named(path) => {
             !context.reader_writes(&intrinsic_global(context.syntax().roots.sys, path))
         }

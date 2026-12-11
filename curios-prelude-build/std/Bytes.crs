@@ -1,7 +1,34 @@
 mod tests
 
 pub use /sys/{let Bytes}
-pub use /sys/Bytes/{get, length, eql, slice, replicate, and, or, xor}
+pub use /sys/Bytes/{and, or, xor}
+
+--- A concatenation's laws: its definition on its first operand, its units, its associativity and its length.
+pub mod concat
+
+--- How many a run holds, by recursion on the run.
+pub mod length
+pub use length/{let length}
+
+--- Whether two runs hold the same bytes in the same order, by recursion on both, and its reflexivity.
+pub mod eql
+pub use eql/{let eql}
+
+--- The byte at an index, by recursion on the run and the index.
+pub mod get
+pub use get/{let get}
+
+--- A window of a run, by recursion on the run, its start and its count, and its laws.
+pub mod slice
+pub use slice/{let slice}
+
+--- A fill of one byte, by recursion on its count, and its length.
+pub mod replicate
+pub use replicate/{let replicate}
+
+--- Everything from an offset on, and its laws: its length, a drop of a drop, a drop past a first operand.
+pub mod drop
+pub use drop/{let drop}
 
 --- The number a minimal encoding denotes, which is `of_nat`'s inverse, with the bound a run's length puts on it.
 pub mod to_nat
@@ -190,10 +217,6 @@ pub let of_nat_inj(a: Nat, b: Nat, same: Eq()(of_nat(a), of_nat(b))) -> Eq()(a, 
         b,
         same);
 
---- Everything from `k` on, under the evidence that `k` is within the length.
-pub let drop(b: Bytes, k: Nat, @ok: Holds(k <= length(b))) -> Bytes =>
-    slice(b, k, length(b) - k);
-
 --- `b` without `prefix` at its front, or `none` when it does not begin with it.
 pub let strip_prefix(b: Bytes, prefix: Bytes) -> Option(Bytes) =>
     match Bool/holds(length(prefix) <= length(b))
@@ -202,9 +225,10 @@ pub let strip_prefix(b: Bytes, prefix: Bytes) -> Option(Bytes) =>
     | _ => Option/none()
     end;
 
--- An `xor` against a run of all-ones bytes as long as this one, so the width is a fact about the operand rather than a number written here. `Bytes/length` reduces a fill to its own count, so the equal-length bound the `xor` states discharges without a guard.
+-- An `xor` against a run of all-ones bytes as long as this one, so the width is a fact about the operand rather than a number written here. A fill is as long as its count, `replicate/length`, which is the equal-length bound the `xor` states.
 --- Every bit of every byte flipped.
 pub let not(b: Bytes) -> Bytes =>
+    let filled = replicate/length(length(b), 0xFF);
     xor(b, replicate(length(b), 0xFF));
 
 --- The concatenation, in order.
@@ -271,6 +295,7 @@ pub let split(b: Bytes, sep: Byte) -> List(Bytes) =>
             match index_of(c.rest, sep)
             | none() => List/reverse([c.rest, ..c.found])
             | some(cut) =>
+                let left = drop/length(c.rest, cut.at + 1);
                 ih(
                     Cutting {
                         rest = drop(c.rest, cut.at + 1),
@@ -285,7 +310,7 @@ satisfy Eql(Bytes) {
 
 satisfy Eql/Lawful(Bytes) {
     eq = eq_of_eql,
-    refl(_) => True/qed(),
+    refl = eql/refl,
 }
 
 --- Hexadecimal, two digits per byte.

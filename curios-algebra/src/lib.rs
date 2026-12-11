@@ -1,6 +1,6 @@
 //! The carriers' algebra over abstract atoms: what conversion decides about the carriers, stated without the terms it is decided over.
 //!
-//! An [`Atom`] is a handle its caller hands out, one per value the caller's identity decides is one, and a [`Monomial`] is a product of them. A [`Combination`] is a constant beside a linear combination of monomials, collected so each monomial is held once, and this crate cancels two of them at the strength each carrier admits: a cancellative commutative monoid at `Nat`, a group at `Int`. What a comparison concludes is a [`Deduction`] where inversion may read it and a [`Conclusion`] where only conversion may, so a residual that is merely sufficient cannot be read as an equation to deduce. A [`Word`] is the free monoid a sequence carrier is, over its caller's [`Alphabet`]: runs of known elements beside stretches whose contents are unknown, compared by stripping what two words certainly share. An [`Operation`] is what an intrinsic is declared to be, [`TABLE`] names the law families conversion decides for each operation at each carrier, and a [`LinearForm`] is a comparison read as the difference of its sides.
+//! An [`Atom`] is a handle its caller hands out, one per value the caller's identity decides is one, and a [`Monomial`] is a product of them. A [`Combination`] is a constant beside a linear combination of monomials, collected so each monomial is held once, and this crate cancels two of them at the strength each carrier admits: a cancellative commutative monoid at `Nat`, a group at `Int`. What a comparison concludes is a [`Deduction`] where inversion may read it and a [`Conclusion`] where only conversion may, so a residual that is merely sufficient cannot be read as an equation to deduce. A sequence carrier's concatenation is measured over lengths alone: [`join`] says which operands its definition on the first operand reads away, and [`locate`] and [`split`] place a window or a literal against its operands. An [`Operation`] is what an intrinsic is declared to be, [`TABLE`] names the law families conversion decides for each operation at each carrier, and a [`LinearForm`] is a comparison read as the difference of its sides.
 //!
 //! No term is named here, and the crate depends on `curios-num` alone, which `README.md` decides and states what the crate may and may not grow into.
 
@@ -35,9 +35,7 @@ mod magnitude;
 pub use magnitude::Scale;
 
 mod measure;
-pub use measure::{
-    Concatenated, Cut, Joining, Seam, Span, Split, join, locate, seam_window, split, total,
-};
+pub use measure::{Concatenated, Cut, Joining, Span, Split, join, locate, split, total};
 
 mod order;
 pub use order::{Comparison, Modular, Side};
@@ -53,9 +51,3 @@ pub use sign::{SignBit, SignForm, SignMagnitude};
 
 mod view;
 pub use view::{LinearForm, Part};
-
-mod word;
-pub use word::{Alphabet, Packed, Run, Segment, Stripped, Window, Word, same_position};
-
-#[cfg(test)]
-mod test_support;

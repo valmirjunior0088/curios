@@ -1,0 +1,18 @@
+pub use /sys/Bytes/{get}
+
+use /std/{Bytes, Byte, Nat, Eq}
+use /std/Bool/{Holds}
+
+-- `get` recurses on the run and the index together, so `head` and `tail` are its definition: both checkers take each as a step, and the build certifying them holds both to it.
+--- The first byte: `get(0x[h, ..t], 0)` is `h`.
+pub let head(h: Byte, t: Bytes) -> Eq()(get(0x[h, ..t], 0), h) =>
+    Eq/refl();
+
+--- A byte past the first: `get(0x[h, ..t], i + 1)` is `get(t, i)`.
+pub let tail(
+    h: Byte,
+    t: Bytes,
+    i: Nat,
+    @ok: Holds(i < Bytes/length(t)),
+) -> Eq()(get(0x[h, ..t], i + 1), get(t, i)) =>
+    Eq/refl();

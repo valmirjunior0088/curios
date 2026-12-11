@@ -215,18 +215,6 @@ pub fn bytes_value(term: Term) -> Term {
     folded
 }
 
-/// Fold a closed `List` term to its element run, folding each element too — a fused literal keeps its elements as written, so `[2 + 3]` and `[5]` are one value and must compare as one.
-pub fn list_value(term: Term) -> Vec<Term> {
-    let folded = fold(term);
-    match &*folded {
-        Subterm::Intrinsic(Intrinsic::List {
-            element: _,
-            items: elems,
-        }) => elems.iter().map(|elem| fold(elem.clone())).collect(),
-        other => unreachable!("a closed List folds to a literal run, got {other:?}"),
-    }
-}
-
 /// Fold a closed term to the value the commutation grid compares: a `List` literal folds its elements too, since a fused run keeps them as written, and every other carrier's closed fold is already the value.
 pub fn closed_value(term: Term) -> Term {
     let folded = fold(term);

@@ -53,7 +53,9 @@ let shuffled(@T: Type, l: List(T), i: Nat, @within: Holds(i < List/length(l))) -
         let j = drawn(i + 1, @prove())!;
         let a = List/get(l, i);
         let b = List/get(l, j.value);
+        let once = List/set/length(l, i, b);
         let traded = List/set(List/set(l, i, b), j.value, a);
+        let twice = List/set/length(List/set(l, i, b), j.value, a);
         shuffled(traded, k, @prove())
     end;
 

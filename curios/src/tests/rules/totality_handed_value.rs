@@ -266,11 +266,11 @@ fn a_proof_field_of_what_a_library_call_builds_from_a_parameter_obtains_from_no_
             ("use /std/Bool/{False}", "use /std/Bool/{False, Holds, True}"),
             (
                 "let refute(e : Empty) -> False => match e end;",
-                "struct Never : Type { n : Nat, ok : Holds(n < 0) }\n\n    let refute(xs : List(Nat), at : Holds(0 < List/length(xs)), g : (Nat) -> Never) -> False =>\n        List/get(List/map(xs, g), 0, @at).ok;\n\n    let never(k : Nat) -> Never => never(k);",
+                "struct Never : Type { n : Nat, ok : Holds(n < 0) }\n\n    let refute(xs : List(Nat), g : (Nat) -> Never, at : Holds(0 < List/length(List/map(xs, g)))) -> False =>\n        List/get(List/map(xs, g), 0, @at).ok;\n\n    let never(k : Nat) -> Never => never(k);",
             ),
             (
                 "let e = f(n);\n            cast(match refute(e) end, 5)",
-                "cast(match refute([1], True/qed(), never) end, 5)",
+                "cast(match refute([1], never, True/qed()) end, 5)",
             ),
         ]),
         "/refute",

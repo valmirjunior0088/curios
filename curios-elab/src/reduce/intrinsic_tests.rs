@@ -251,9 +251,9 @@ fn list_slice_peels_symbolic_cons() {
     );
 }
 
-// `List/length` distributes over the monoid like `Bytes/length`: a symbolic cons or append reduces its length to a `succ` spine instead of stalling.
+// `List/length` reduces through a symbolic cons like `Bytes/length`, to a `succ` spine instead of stalling; an append onto a list that stands is one longer by `/std`'s `List/concat/length`, and its length stays.
 #[test]
-fn list_len_distributes_over_cons_and_append() {
+fn a_lists_length_reduces_through_a_cons_and_not_past_a_standing_list() {
     let mut context = context();
     let xs_binder = context.fresh(Some("xs"));
     let xs = Term::free_var(&xs_binder);
@@ -298,13 +298,13 @@ fn list_len_distributes_over_cons_and_append() {
         succ_len(&mut context),
     );
 
-    // `len(append(xs, 9)) = 1 + len(xs)`.
+    // `len(append(xs, 9))` is no step.
     let appended = Term::intrinsic(Intrinsic::list_append(
         Term::intrinsic(Intrinsic::NatType),
         xs.clone(),
         lit(9),
     ));
-    assert_eq!(
+    assert_ne!(
         reduced(
             &mut context,
             Term::intrinsic(Intrinsic::list_len(
@@ -316,32 +316,7 @@ fn list_len_distributes_over_cons_and_append() {
     );
 }
 
-// The full slice is the identity even over a symbolic array: `slice(xs, 0, len xs) = xs` (the `List` twin of `BytesSlice`'s full-window identity).
-#[test]
-fn list_slice_full_window_is_identity() {
-    let mut context = context();
-    let xs_binder = context.fresh(Some("xs"));
-    let xs = Term::free_var(&xs_binder);
-    let len = Term::intrinsic(Intrinsic::list_len(
-        Term::intrinsic(Intrinsic::NatType),
-        xs.clone(),
-    ));
-    assert_eq!(
-        reduced(
-            &mut context,
-            Term::intrinsic(Intrinsic::list_slice(
-                Term::intrinsic(Intrinsic::NatType),
-                xs.clone(),
-                lit(0),
-                len,
-                qed(),
-            )),
-        ),
-        reduced(&mut context, xs.clone()),
-    );
-}
-
-// `Bytes/eql` decides definitional equality through the spine peel: reflexivity and a peeled-equal pair fold to `true`, a definite byte/length clash to `false`, and a genuinely undecided pair stays neutral.
+// `Bytes/eql` decides what the two fronts read: equal literals fold to `true`, a definite byte clash to `false`, and a pair no front decides stays neutral, the same symbolic value twice among them, whose reflexivity is `/std`'s `Bytes/eql/refl`.
 #[test]
 fn bytes_eql_decides_structurally() {
     let mut context = context();
@@ -350,14 +325,14 @@ fn bytes_eql_decides_structurally() {
     let bytes = |values: Vec<u8>| Term::intrinsic(Intrinsic::Bytes(Binary::from_bytes(values)));
     let x = Term::free_var(&x_binder);
 
-    // Reflexivity over a symbolic value: `eql(x, x) = true`.
-    assert_eq!(
+    // Reflexivity over a symbolic value is a lemma: `eql(x, x)` stays neutral.
+    assert!(matches!(
         reduced(
             &mut context,
             Term::intrinsic(Intrinsic::bytes_eql(x.clone(), x.clone()))
         ),
-        Subterm::Intrinsic(Intrinsic::Bool(true)),
-    );
+        Subterm::Intrinsic(Intrinsic::BytesEql(..)),
+    ));
 
     // Literal decisions: equal folds true, unequal folds false.
     assert_eq!(
@@ -439,6 +414,7 @@ fn bytes_reduce_through_symbolic_free_monoid_spines() {
         ),
         Subterm::Intrinsic(Intrinsic::Bool(false)),
     );
+    // The empty run before a value is read away, and one after a value that stands is an operand still.
     assert_eq!(
         reduced(
             &mut context,
@@ -448,6 +424,6 @@ fn bytes_reduce_through_symbolic_free_monoid_spines() {
                 bytes(&[])
             ],))
         ),
-        Term::unwrap_or_clone(tail),
+        Term::unwrap_or_clone(Term::intrinsic(Intrinsic::bytes_concat([tail, bytes(&[])]))),
     );
 }

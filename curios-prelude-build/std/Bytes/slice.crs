@@ -1,0 +1,59 @@
+pub use /sys/Bytes/{slice}
+
+use /std/{Bytes, Byte, Nat, Eq, prove}
+use /std/Bool/{Holds}
+
+-- `slice` recurses on the run, its start and its count together, so `none`, `cons` and `skip` are its definition: both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them by induction on the run.
+--- A window of nothing: `slice(b, s, 0)` is `0x[]`.
+pub let none(
+    b: Bytes,
+    s: Nat,
+    @within: Holds(s <= Bytes/length(b)),
+) -> Eq()(slice(b, s, 0), 0x[]) =>
+    Eq/refl();
+
+--- A window opening at the first byte: `slice(0x[h, ..t], 0, n + 1)` is `0x[h, ..slice(t, 0, n)]`.
+pub let cons(
+    h: Byte,
+    t: Bytes,
+    n: Nat,
+    @within: Holds(n <= Bytes/length(t)),
+) -> Eq()(slice(0x[h, ..t], 0, n + 1), 0x[h, ..slice(t, 0, n)]) =>
+    Eq/refl();
+
+--- A window opening past the first byte: `slice(0x[h, ..t], s + 1, n)` is `slice(t, s, n)`.
+pub let skip(
+    h: Byte,
+    t: Bytes,
+    s: Nat,
+    n: Nat,
+    @within: Holds(s + n <= Bytes/length(t)),
+) -> Eq()(slice(0x[h, ..t], s + 1, n), slice(t, s, n)) =>
+    Eq/refl();
+
+--- A window is as long as it is asked to be: `length(slice(b, s, n))` is `n`.
+pub let length(
+    b: Bytes,
+    s: Nat,
+    n: Nat,
+    @within: Holds(s + n <= Bytes/length(b)),
+) -> Eq()(Bytes/length(slice(b, s, n)), n) =>
+    match n
+    | 0 => Eq/refl()
+    | k + 1 =>
+        match b
+        | 0x[] => match within end
+        | 0x[_, ..t] =>
+            match s
+            | 0 => Eq/cong((m: Nat) => m + 1, length(t, 0, k, @prove()))
+            | r + 1 => length(t, r, k + 1, @prove())
+            end
+        end
+    end;
+
+--- The window of a whole run is the run: `slice(b, 0, length(b))` is `b`.
+pub let whole(b: Bytes) -> Eq()(slice(b, 0, Bytes/length(b)), b) =>
+    match b
+    | 0x[] => Eq/refl()
+    | 0x[h, ..t] => Eq/cong((r: Bytes) => 0x[h, ..r], whole(t))
+    end;
