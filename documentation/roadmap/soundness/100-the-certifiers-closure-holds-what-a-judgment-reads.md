@@ -2,7 +2,7 @@
 
 **Adopted, and not refined yet.** What Curios trusts is `curios-cert`'s dependency closure ([`curios-cert`'s README](../../../curios-cert/README.md)), so every line in it is a line a reader of the trusted base reads, if only to learn that no judgment reaches it, and a crate that enters it for one name brings the rest of itself and its dependencies. The closure sheds what no judgment reads, and what stays is held so that a slip of the hand does not reach a verdict. A review of its eleven workspace crates, begun on 2026-12-10 and still reading, states here what it finds; the user adopted it the same day.
 
-**Its next step is a bounded investigation**: the review's remaining reading, listed under *Where the reading stands*. It ends when each crate is read whole and each point below is a stage of this specification, an entry of a findings file, or dropped with its reason. No stage is drawn before the user has settled its point.
+**Its next step is a bounded investigation**: the review's remaining reading, listed under *Where the reading stands*. It ends when each crate is read whole and each point below is a stage of this specification, an entry of a findings file, or dropped with its reason. No stage is drawn before the user has settled its point, but the summary rule's leave, whose two stages were drawn where it stood on its own and wait on its three open points.
 
 ## What is wrong today
 
@@ -38,6 +38,20 @@ That is 58,458 lines in eleven crates, and thirty-five crates of others beneath 
 
 - **The closed machine.** `curios-core/src/machine.rs`, about 1,250 lines, evaluates a closed term on a stack of its own, a second evaluator beside each checker's reduction that both run, and [`curios-cert`'s README](../../../curios-cert/README.md) leaves its place in the certifier open on a criterion the library does not decide: "If the strategy alone certifies `/std` within the budget every item has, the machine leaves the certifier's path". It does. Read in a scratch tree at `bb56374dc` holding what `main` took at `83abe0378` (a type related as written before it is run, the machine's answers asked by the term as it stands), the library builds with no machine in either checker and refuses nothing, at 946,447,429 allocations where the same tree's build with the machine makes 939,662,615, so the machine buys the library no work. What it buys is depth and what depth is charged. Each checker's reduction re-enters itself an operand of a nested operation and a link of a tower of matches, a level priced at 1,024 units where the machine's frame is priced at 2, so a walk of some 29,000 elements spends a declaration's default budget, a string literal's scan among them, and certified by its strategy alone the library's deepest declaration reaches a guarded depth of 5,854 where it reaches 55; and it substitutes an argument unreduced, so an accumulation's entries grow with the walk. With no machine, of 4,263 tests of `curios`, `curios-prelude`, `curios-cert` and `curios-elab` eleven fail: a sequence of 100,000 elements an obligation reads (`a_sequence_built_under_its_recursion_is_a_loop`); an accumulation at a thirtieth of the budget and the literal's price itself (`a_growing_accumulation_is_bounded_by_what_it_has_already_built`, `a_str_literal_costs_transitions_rather_than_frames`); a budget's edge that moves (`a_declarations_verdict_does_not_follow_a_warm_neighbour`, `a_variance_walk_the_budget_cuts_short_is_refused_and_files_no_vector`); the two reductions pricing one call three units apart (`one_reduction_costs_both_reducers_the_same`); two reports whose reduct is spelled otherwise (`a_default_its_reader_cannot_show_is_refused_where_it_is_written`, `a_problem_beneath_a_group_refuses_the_group_where_it_is_written`); the machine's own fixture and a control that leans on it (`the_closed_machine_keeps_a_witness_named_at_an_instance_as_written`, `an_application_of_a_declaration_into_prop_is_a_proposition_unreduced`); and one on a panic `341724a81` has since closed, not read again without the machine (`a_missing_edge_between_aliased_monads_reports_them_as_written`).
 
+### A rule nothing needs
+
+Both checkers carry a rule that nothing in the library, its tests or the corpus's programs needs beyond three laws no declaration uses: each definition publishes how it applies its function parameters, and a recursion that hands itself to another definition is graded by what that one publishes ([Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md)). The rule is the most intricate part of the walk the certifier trusts, and seven of the totality part's twelve tickets stood in it (`xboard/tickets/totality/`). Removing it takes the summary's parts, field paths and handing out of the trusted base and keeps the list operations' own rule.
+
+Each answer below was taken at `abe55fba0`, in a scratch tree whose two checkers read a published summary only of a definition under `/sys`.
+
+- **Three laws and two tests are all that rest on the rule.** `/std` stops at five places, each an equality through a list: `Eql/Lawful(Json)` and `Eql/Lawful(Html)` are no longer derived, `Eql/Lawful(Toml)` is refused where it refutes a case, `==` no longer reducing there (`curios-prelude-build/std/Toml.crs`), and one test each of `Json` and `Toml` asks a type to decide `==` (`_two_documents_are_equal_in_a_type`). Each of the three `Eql` witnesses hands itself to `List`'s, Toml's to `Map`'s too, and is kept folded once that recursion is not known to descend.
+- **Nothing else needs it.** With those three laws and two tests taken out, `/std` elaborates and certifies, its tests pass, each of the 32 programs under `programs/` checks, and the pages `curios document --std` writes state `total` and `partial` of the same `let`s as before. No declaration of `/std` or of `programs/` uses one of the three laws.
+- **Not known: which witnesses turn partial.** No command states a witness's totality, so the witnesses the removal leaves partial beyond the three `Eql`s are not listed; nothing above needs one total. The papers were not checked.
+- **The list operations state their rule through the summary.** `/sys/List/map` and `/sys/List/fold` are definitions over `Intrinsic::ListMap` and `Intrinsic::ListFold`, whose walk records the function operand as applied below the list (`element_applied`, `curios-analysis/src/totality.rs`), and a caller reads that as it reads any summary. With `/sys`'s summaries unread too, `/std/Map/internal/Node/map` is kept folded and three lemmas about it are refused.
+- **Where the rule lives.** `Applications` and its parts (`curios-core/src/call_matrix.rs`); `handed`, `handed_within`, `Applied` and `binder_bounds` (`curios-analysis/src/totality/grade.rs`); `handed_member` and the definitions a field holds (`curios-analysis/src/totality/part.rs`); the summarizing walk of `curios-analysis/src/totality.rs`; and the certifier's recorder, `handed_to`, `record_handed` and `assume_handed` among it (`curios-cert/src/certifier/calls.rs`).
+
+A recursion through a definition that is no list operation is no longer known to descend: a tree's through `/std/List/any` over its children, a witness's through `List`'s or `Map`'s. Its definition is partial, so no type unfolds it and no law is stated of it; it still runs. A traversal written out over a list's own cases descends as any match does, and one through `map` or `fold` as today. A recursion through an abstract container, `Map`'s, has no such spelling. Agda and Idris 2 grade this way and Rocq inlines the callee in its kernel; Isabelle and Lean 4 keep the fact as a theorem a function, checked outside their kernels, which is the form the capability would return in.
+
 ### What a slip of the hand reaches
 
 - **`Natural` exports operators that panic beside the checked forms of the same name.** `-`, `/` and `%` forward to `num-bigint`'s, which panic on an underflow and on a zero divisor (`binary_op!`, `curios-num/src/natural.rs`); the carrier's `monus`, `div` and `rem` answer the monus and a `ScalarTrap`. So `a.div(&b)` is checked and `a / &b` is not, in the crate every constant folder shares; `Integer` exports no `/` or `%`. A panic refuses, so no verdict is wrong by it.
@@ -58,7 +72,7 @@ That is 58,458 lines in eleven crates, and thirty-five crates of others beneath 
 
 ## Beside it
 
-[The trusted base computes, and the library proves](../arithmetic/102-the-trusted-base-computes-and-the-library-proves.md) takes the carriers' laws out of both conversions, and with them `curios-algebra`, the normal forms and atoms of `curios-core`, and the classing and law steps of `curios-analysis`. [Totality grades no call by a summary its callee publishes](201-totality-grades-no-call-by-a-summary-its-callee-publishes.md) and [A step both checkers take alike is stated once](202-a-step-both-checkers-take-alike-is-stated-once.md) own theirs. This specification names nothing of what those remove, and a defect met on their ground is filed as any finding is.
+[The trusted base computes, and the library proves](../arithmetic/102-the-trusted-base-computes-and-the-library-proves.md) takes the carriers' laws out of both conversions, and with them `curios-algebra`, the normal forms and atoms of `curios-core`, and the classing and law steps of `curios-analysis`. [A step both checkers take alike is stated once](202-a-step-both-checkers-take-alike-is-stated-once.md) owns its own. This specification names nothing of what those remove, and a defect met on their ground is filed as any finding is.
 
 ## Where the reading stands
 
@@ -82,11 +96,27 @@ Read whole: `curios-archive` and its derive, whose every entry is the checked on
 
 - **Whether a restored unit is checked again by anything.** A stored unit's terms are validated as bytes and trusted as terms, as an `.olean` and a `.vo` are; Lean 4 and Rocq each ship a checker that replays them.
 
+- **How the list operations keep their rule, once the summary goes.** Recommended: a call of a definition whose body is a list operation over its own parameters is graded as the operation, the fact read off the body where the call is met and published nowhere. The alternatives are a published summary of that one row and nothing else, which keeps `Applications` in a stored unit for two definitions, and the two rows known by their registry slots, which reads a definition's kind off its name where the tree reads it off its body.
+- **How far the removal goes.** Recommended: every published summary goes. The alternative keeps the first rung, a parameter applied in the definition's own body or handed on at its own place to its own group, so a recursion through `/std/List/any` stays total, at the cost of a published fact and its reading at each call; nothing in `/std` or `programs/` asks for it.
+- **What becomes of the three laws.** Recommended: they are deleted, `Json`, `Html` and `Toml` keeping `Eql`, and the two tests are restated as tests that run. The alternative has the derivation write a list's traversal out for a nested type, so `Json` and `Html` keep a derived law, and deletes Toml's, which goes through `Map`.
+
 - **Each point above**: whether it is taken, and how.
 
 ## Stages
 
-None is drawn. Each point the user settles becomes a stage with its own check, an entry of a findings file where it lands in two commits at most, or leaves this text with its reason.
+The summary rule's leave is drawn, the rest is not: each other point the user settles becomes a stage with its own check, an entry of a findings file where it lands in two commits at most, or leaves this text with its reason.
+
+### Stage 1: the library leaves the summary rule
+
+The three laws and the two tests go as the open points on the summary rule decide, the rule still standing. The witnesses the removal leaves partial are listed by a scratch build that prints each verdict the two builds give apart, and each is named in the commit that moves it.
+
+**Check.** `/std` builds and its tests pass under a compiler that reads no summary outside `/sys`.
+
+### Stage 2: the summary rule leaves both checkers
+
+Neither checker publishes or reads a summary; the list operations are graded as those points decide; the code *A rule nothing needs* names where the rule lives is deleted, with `Applications` out of a stored unit; [Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md) is restated without it.
+
+**Check.** The seven tickets' programs are refused by both checkers, the board's report unchanged; `curios-analysis`'s, `curios-cert`'s and `curios-elab`'s tests; `/std`'s tests; each program of `programs/` checks.
 
 ## Verification and retirement
 

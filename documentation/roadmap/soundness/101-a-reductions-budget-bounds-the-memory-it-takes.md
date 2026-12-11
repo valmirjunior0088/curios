@@ -1,6 +1,6 @@
 # A reduction's budget bounds the memory it takes
 
-A total program that both checkers accept takes the memory of the machine before its budget refuses it. [A reduction step costs what it builds](../../design/soundness/a-reduction-step-costs-what-it-builds.md) has one counter price "construction as well as transitions", "a value a reduction builds" at "its logical size", and a step is charged today by the arguments it takes. The default budget's floor names no record.
+**Adopted: it breaks today.** A total program that both checkers accept takes the memory of the machine before its budget refuses it, where the budget is what promises a compilation ends. [A reduction step costs what it builds](../../design/soundness/a-reduction-step-costs-what-it-builds.md) has one counter price "construction as well as transitions", "a value a reduction builds" at "its logical size", and a step is charged today by the arguments it takes. The default budget's floor names no record.
 
 **Its next step is stage 2, a design, put to the user before any of it is built.** Only a crafted program shows the growth, so what it proposes is weighed on real declarations first.
 

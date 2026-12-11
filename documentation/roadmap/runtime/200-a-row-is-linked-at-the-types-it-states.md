@@ -1,12 +1,12 @@
 # A row is linked at the types it states
 
-**Not refined yet.** A row linked typed reaches its host in less time than one linked untyped, as every row is, and where it crosses no array, a value of another Wasm type than its import's does not compile or does not link. Whether a row is linked typed is weighed by what that makes impossible first and by its time second (decided by the user on 2026-11-30). Every row is linked by the one form that states an array exactly ([`curios-native`'s README](../../../curios-native/README.md#a-host-call-takes-the-memory-its-operands-and-its-reply-hold)), and [A host operation is a foreign declaration whose types are its whole contract](../../design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md) rejects a reply held to its row in the adapter and has the guest check none: "The guest therefore checks no reply".
+A row linked typed reaches its host in less time than one linked untyped, as every row is, and where it crosses no array, a value of another Wasm type than its import's does not compile or does not link. Whether a row is linked typed is weighed by what that makes impossible first and by its time second (decided by the user on 2026-11-30), and every one of the host's 42 rows is linked typed (decided by the user on 2026-12-11). Every row is linked today by the one form that states an array exactly ([`curios-native`'s README](../../../curios-native/README.md#a-host-call-takes-the-memory-its-operands-and-its-reply-hold)); [A host operation is a foreign declaration whose types are its whole contract](../../design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md) has the guest check no reply's value, and cast an array a typed row answers to the array it reads.
 
-**Its next step is a bounded decision of the user's: which rows are linked typed, if any, among the choices below. It ends with the choice stated here and the stages it leaves.**
+**Its next step is stage 1, a delivery.**
 
 ## What is wrong today
 
-- **An operand is handed over untyped.** Every import is defined by `Linker::func_new` (`link`, `curios-native/src/engine.rs`), which hands each operand over as a `Val`, and an adapter reads each back by its place (`Lift`, `curios-native/src/lift.rs`), through closures whose types are erased (`Trampoline`, `Entered`). That a type is read and written as it states is [a finding](000-findings.md), which waits on no choice here.
+- **An operand is handed over untyped.** Every import is defined by `Linker::func_new` (`link`, `curios-native/src/engine.rs`), which hands each operand over as a `Val`, and an adapter reads each back by its place (`Lift`, `curios-native/src/lift.rs`), through closures whose types are erased (`Trampoline`, `Entered`).
 - **A result is checked again as it returns.** Wasmtime holds every result to the import's type (`store_untyped_results`, its `func.rs`, 50.0.0), after the adapter wrote it from a value of the row's type. It is how Wasmtime keeps an untyped function safe, and none of the checks the decision rejects, which would be Curios's own.
 
 ## Known
@@ -51,13 +51,16 @@
 
 - **Wasmtime** calls `Func::wrap` the more performant form, since it can optimize a signature it knows, and gives no figure ([`Func`](https://docs.wasmtime.dev/api/wasmtime/struct.Func.html)).
 
-## Choices
+## Decided
 
-- **Which rows are typed.** None, every import stating its arrays exactly as today; the 17 that cross no array, each stated exactly; those and the 16 that take one and answer none, whose imports then say less than today's and whose guest casts nothing; or all 42, the 9 that answer one cast in the guest.
-- **Whether two forms of linking stand side by side**, the untyped one standing for a module's answers whatever is chosen, and which of them an embedder's closure takes.
-- **What the browser's host is handed**, one module serving both targets. A row typed with an array changes what its import declares in both; a row of the 17 changes neither.
-- **Whether a row that crosses an array waits** for a typed function that states it exactly.
+- **Every row is typed**, by `Linker::func_wrap`: the 17 that cross no array, each stated exactly; the 16 that take an array and answer none, their imports declaring the array at the abstract type, less than today's state; and the 9 that answer one, the guest casting what it is answered to the array it reads.
+- **The untyped form stands beside it** for a module's answers, whose signature is read where it is linked, whatever a host's rows are.
+- **The browser's host is handed the same imports**, one module serving both targets: a row typed with an array changes what its import declares in both.
+- **No row waits** for a typed function that states an array exactly ([`Func::wrap_with_type`](https://github.com/bytecodealliance/wasmtime/issues/9848)); where Wasmtime gives one, the imports may state their arrays exactly again.
 
-## Waits on
+## Stages
 
-The user's decision among the choices.
+1. **The rows that cross no array.** The 17 are linked by `func_wrap`, their imports and the browser's unchanged. Check: `curios-native`'s and `curios`'s suites, and the bench's `host_boundary` loops compiled and run under both forms.
+2. **The rows that take an array and answer none.** The 16 are linked typed, their imports declaring the array abstract in `curios-emit` and in the browser harness. Check: as stage 1's, with `curios-emit`'s and `curios-browser`'s suites.
+3. **The rows that answer an array.** The 9 are linked typed, the guest casting each array it is answered, and the decision's sentence on the cast is the rule the emitter writes. Check: as stage 2's.
+

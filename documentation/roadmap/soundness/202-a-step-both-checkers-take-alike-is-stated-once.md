@@ -12,6 +12,7 @@ At `9a44fa65b`:
 - **A function's eta.** `step_func` (`curios-cert/src/certifier/whnf.rs`) contracts by `eta_head`'s text (`curios-core/src/reduce.rs`), written again beside its charge.
 - **Which call a reduction keeps folded.** `is_call` is one text, with one doc, in `curios-cert/src/certifier/whnf.rs` and `curios-elab/src/reduce.rs`.
 - **The forcing of a folded recursive call.** `unfold_rec`, `unfold_rec_apply`, `unfold_rec_proj`, `expose_rec_tail`, `restuck`, `stuck_naming`, `tested`, `scrutinee_read` and `refolded` are each written in both files under one name, the two texts apart by a few lines where they differ at all.
+- **A drift in what a probe costs.** The certifier's filter lets go of what it reduced (`ByValue::withholding`), where the elaborator's keeps it (`Frame::filter_windows`), so a probe whose filter reduces a part costs the certifier more, and the two are to cost alike ([A reduction step costs what it builds](../../design/soundness/a-reduction-step-costs-what-it-builds.md)).
 - **A drift.** `stuck_naming` counts a reduct that is a bare `Instance` as stuck in the elaborator and not in the certifier, so the two may answer apart on whether an unfolding sticks again, and no comment says which is meant.
 - **Comments that defend the copies.** `step_func`'s doc calls itself "the certifier's own statement of the rule", and `Term::mentions_rec_member`'s (`curios-core/src/term.rs`) says the two reducers write their own rules around it.
 
