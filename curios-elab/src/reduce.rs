@@ -683,11 +683,7 @@ fn force_rec(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
             other => {
                 let neutral = matches!(
                     other,
-                    Subterm::Match(_)
-                        | Subterm::Var(_)
-                        | Subterm::Instance(_)
-                        | Subterm::Metavar(_)
-                        | Subterm::Proj(_)
+                    Subterm::Match(_) | Subterm::Var(_) | Subterm::Metavar(_) | Subterm::Proj(_)
                 );
                 let reduct: Term = other.into();
 
@@ -774,7 +770,6 @@ fn stuck_naming(reduct: &Term, group: &RecGroup) -> bool {
             &**reduct,
             Subterm::Match(_)
                 | Subterm::Var(_)
-                | Subterm::Instance(_)
                 | Subterm::Metavar(_)
                 | Subterm::Proj(_)
                 | Subterm::Apply(_)
