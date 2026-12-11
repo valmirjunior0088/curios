@@ -1,7 +1,7 @@
 //! What a recursive function's summary says about divergence, and what decides it.
 
 use {
-    crate::*,
+    crate::{test_support::*, *},
     curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
     std::sync::Arc,
 };
@@ -124,7 +124,7 @@ fn a_call_through_a_constructed_products_field_is_judged_as_that_field() {
     let mut builder = Builder::new();
     let schema = builder.product(ProductSchema {
         debug_name: Some("Dict".into()),
-        fields: ProductFields::Declared(vec![Field::opaque(Some("method".into()))]),
+        fields: ProductFields::Declared(vec![named_opaque("method")]),
     });
 
     // fn method() = method

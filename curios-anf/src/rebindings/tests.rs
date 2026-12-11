@@ -10,7 +10,7 @@ fn fixture(matching: bool) -> (Rebindings, Atom, Atom) {
     });
     let other = builder.product(ProductSchema {
         debug_name: None,
-        fields: ProductFields::Declared(vec![Field::opaque(None)]),
+        fields: ProductFields::Declared(vec![Field::opaque()]),
     });
     let unit = Atom::Constant(builder.constant(Constant::Unit));
     builder.open_block();

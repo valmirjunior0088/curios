@@ -141,7 +141,7 @@ fn pair() -> (Module, ProductId) {
     let mut builder = Builder::new();
     let schema = builder.product(ProductSchema {
         debug_name: Some("Pair".into()),
-        fields: ProductFields::Declared(vec![Field::opaque(None), Field::opaque(None)]),
+        fields: ProductFields::Declared(vec![Field::opaque(), Field::opaque()]),
     });
     let one = nat(&mut builder, 1);
     builder.item_value(

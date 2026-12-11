@@ -1,6 +1,6 @@
 use {
     super::*,
-    crate::*,
+    crate::{test_support::*, *},
     curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
     curios_num::{Binary, Natural},
     std::sync::Arc,
@@ -127,10 +127,7 @@ fn a_block_candidates_copy_is_bound_at_item_level() {
 fn define_knot(builder: &mut Builder) -> (ValueId, FunctionId, FunctionId) {
     let schema = builder.product(ProductSchema {
         debug_name: Some("Dict".into()),
-        fields: ProductFields::Declared(vec![
-            Field::opaque(Some("method".into())),
-            Field::opaque(Some("mark".into())),
-        ]),
+        fields: ProductFields::Declared(vec![named_opaque("method"), named_opaque("mark")]),
     });
     let dict = builder.value(Some("dict".into()));
     let method = builder.reserve_function();

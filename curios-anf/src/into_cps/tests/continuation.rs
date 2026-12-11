@@ -2,7 +2,7 @@
 
 use {
     super::test_support::*,
-    crate::*,
+    crate::{test_support::*, *},
     curios_common::{Lineage, Qualifier},
 };
 
@@ -24,11 +24,7 @@ fn every_lowered_continuation_carries_the_role_it_fills() {
 
     let family = builder.family(Some("Opt".into()));
     let none = builder.constructor(family, Some("none".into()), vec![]);
-    let some = builder.constructor(
-        family,
-        Some("some".into()),
-        vec![Field::opaque(Some("x".into()))],
-    );
+    let some = builder.constructor(family, Some("some".into()), vec![named_opaque("x")]);
 
     builder.open_block();
     let six = nat(&mut builder, 6);
@@ -111,11 +107,7 @@ fn a_functions_continuations_are_of_its_lineage() {
     let mut builder = Builder::new();
     let family = builder.family(Some("Opt".into()));
     let none = builder.constructor(family, Some("none".into()), vec![]);
-    let some = builder.constructor(
-        family,
-        Some("some".into()),
-        vec![Field::opaque(Some("x".into()))],
-    );
+    let some = builder.constructor(family, Some("some".into()), vec![named_opaque("x")]);
 
     let before = builder.declaring(Declaring::of(Some(Qualifier::from(["pick"]))));
     let pick = builder.reserve_function();

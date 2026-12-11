@@ -79,7 +79,7 @@ fn shared_reconstruction_chains_settle_in_one_invocation() {
 fn variant_fixture(wrapper: bool, effect: bool, default: bool) -> Module {
     let mut builder = Builder::new();
     let family = builder.family(None);
-    let some = builder.constructor(family, None, vec![Field::opaque(None)]);
+    let some = builder.constructor(family, None, vec![Field::opaque()]);
     let none = builder.constructor(family, None, vec![]);
     let wrap = builder.reserve_function();
     let payload = builder.value(None);
@@ -564,7 +564,7 @@ fn a_prefix_or_another_schema_is_not_the_original_product() {
         let mut module = product_fixture(&[0, 1], 1);
         let schema = module.add_product(ProductSchema {
             debug_name: None,
-            fields: ProductFields::Declared(vec![Field::opaque(None); width]),
+            fields: ProductFields::Declared(vec![Field::opaque(); width]),
         });
         let (id, mut statement) = module
             .statements()

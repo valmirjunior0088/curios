@@ -1,5 +1,5 @@
 use {
-    crate::*,
+    crate::{test_support::*, *},
     curios_num::{Binary, Floating, Integer, Natural, Rounding},
 };
 
@@ -124,16 +124,9 @@ fn functions_reserve_before_they_define() {
 fn constructors_register_in_discriminant_order() {
     let mut module = Module::new();
     let family = module.add_family(Some("Shape".into()));
-    let circle = module.add_constructor(
-        family,
-        Some("circle".into()),
-        vec![Field::opaque(Some("radius".into()))],
-    );
-    let square = module.add_constructor(
-        family,
-        Some("square".into()),
-        vec![Field::opaque(Some("side".into()))],
-    );
+    let circle =
+        module.add_constructor(family, Some("circle".into()), vec![named_opaque("radius")]);
+    let square = module.add_constructor(family, Some("square".into()), vec![named_opaque("side")]);
     assert_eq!(
         module.family(family).unwrap().constructors,
         vec![circle, square]

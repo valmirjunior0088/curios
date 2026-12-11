@@ -549,7 +549,7 @@ impl Printer<'_, '_, '_, '_> {
                 (Some(width), _) => format!(" of width {width}, imported"),
                 (None, ProductFields::Declared(listed)) => format!("({})", fields(listed)),
                 (None, ProductFields::Shared(width)) => {
-                    format!("({})", fields(&vec![Field::opaque(None); *width]))
+                    format!("({})", fields(&vec![Field::opaque(); *width]))
                 }
             };
             self.line(

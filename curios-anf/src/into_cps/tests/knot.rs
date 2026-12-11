@@ -1,6 +1,11 @@
 //! A recursive group lowered through cells: a knot of values and functions, a top-level value run by its force, a construction by need, and the protocol a force keeps — every initializer set first, the cached and the reentrant paths, captures of storage alone.
 
-use {super::test_support::*, crate::*, curios_num::Natural, std::collections::BTreeSet};
+use {
+    super::test_support::*,
+    crate::{test_support::*, *},
+    curios_num::Natural,
+    std::collections::BTreeSet,
+};
 
 /// `f() = 1`, an item `x = f()` and the functions `g() = x` and `h() = x`, read by an entry `g() + h()`.
 fn read_twice() -> curios_cps::Module {
@@ -182,10 +187,7 @@ fn a_value_only_knot_lowers_through_cells() {
     let mut builder = Builder::new();
     let schema = builder.product(ProductSchema {
         debug_name: Some("Lazy".into()),
-        fields: ProductFields::Declared(vec![
-            Field::opaque(Some("force".into())),
-            Field::opaque(Some("mark".into())),
-        ]),
+        fields: ProductFields::Declared(vec![named_opaque("force"), named_opaque("mark")]),
     });
     let lazy = builder.value(Some("lazy".into()));
     builder.open_block();
@@ -223,10 +225,7 @@ fn a_knot_member_read_only_by_an_item_is_kept() {
     let mut builder = Builder::new();
     let schema = builder.product(ProductSchema {
         debug_name: Some("Lazy".into()),
-        fields: ProductFields::Declared(vec![
-            Field::opaque(Some("force".into())),
-            Field::opaque(Some("mark".into())),
-        ]),
+        fields: ProductFields::Declared(vec![named_opaque("force"), named_opaque("mark")]),
     });
     let lazy = builder.value(Some("lazy".into()));
     builder.open_block();
@@ -294,10 +293,7 @@ fn a_construction_is_by_need_where_it_holds_a_value_lowered_so() {
     let mut builder = Builder::new();
     let schema = builder.product(ProductSchema {
         debug_name: Some("Pair".into()),
-        fields: ProductFields::Declared(vec![
-            Field::opaque(Some("left".into())),
-            Field::opaque(Some("right".into())),
-        ]),
+        fields: ProductFields::Declared(vec![named_opaque("left"), named_opaque("right")]),
     });
     let f = builder.reserve_function();
     builder.open_block();

@@ -2,7 +2,7 @@
 
 use {
     super::test_support::*,
-    crate::*,
+    crate::{test_support::*, *},
     curios_abi::{ForeignFunction, WireReturn, WireSignature, WireType},
     curios_num::{Binary, Integer},
     std::sync::Arc,
@@ -173,11 +173,7 @@ fn a_variant_match_lowers_to_tag_dispatch() {
     let mut builder = Builder::new();
     let family = builder.family(Some("Opt".into()));
     let none = builder.constructor(family, Some("none".into()), vec![]);
-    let some = builder.constructor(
-        family,
-        Some("some".into()),
-        vec![Field::opaque(Some("x".into()))],
-    );
+    let some = builder.constructor(family, Some("some".into()), vec![named_opaque("x")]);
 
     builder.open_block();
     let six = nat(&mut builder, 6);
@@ -316,8 +312,8 @@ fn an_immediate_constructor_rides_its_payload() {
         Some("node".into()),
         vec![
             Field::immediate(Some("v".into())),
-            Field::opaque(Some("l".into())),
-            Field::opaque(Some("r".into())),
+            named_opaque("l"),
+            named_opaque("r"),
         ],
     );
 
@@ -409,10 +405,7 @@ fn an_immediate_family_with_two_boxed_constructors_keeps_the_inner_tag_dispatch(
     let pair = builder.constructor(
         family,
         Some("pair".into()),
-        vec![
-            Field::opaque(Some("a".into())),
-            Field::opaque(Some("b".into())),
-        ],
+        vec![named_opaque("a"), named_opaque("b")],
     );
 
     builder.open_block();

@@ -460,7 +460,7 @@ impl Module {
         debug_name: Option<String>,
         width: usize,
     ) -> ConstructorId {
-        let id = self.add_constructor(family, debug_name, vec![Field::opaque(None); width]);
+        let id = self.add_constructor(family, debug_name, vec![Field::opaque(); width]);
         let position = u32::try_from(position).expect("constructor position exhausted");
         self.imports.constructors.insert(id, position);
         self.imported_at.insert((family, position), id);

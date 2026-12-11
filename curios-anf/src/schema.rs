@@ -98,9 +98,9 @@ impl Field {
     }
 
     /// A field with no shape guarantee — the conservative entry.
-    pub fn opaque(debug_name: Option<String>) -> Self {
+    pub fn opaque() -> Self {
         Self {
-            debug_name,
+            debug_name: None,
             shape: FieldShape::Opaque,
         }
     }

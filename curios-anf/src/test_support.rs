@@ -354,3 +354,11 @@ fn constant_(constant: &Constant) -> String {
         Constant::Handle(token) => format!("Handle({token})"),
     }
 }
+
+/// An opaque field named `name`, which a printed module shows by its name.
+pub fn named_opaque(name: &str) -> Field {
+    Field {
+        debug_name: Some(name.to_string()),
+        shape: FieldShape::Opaque,
+    }
+}

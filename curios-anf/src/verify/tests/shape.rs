@@ -1,6 +1,10 @@
 //! A module's well-formedness: carriers stated where they may be, scope, arity and saturation, a match's coverage and keys, a block's owner, a projection's range, and a deep module checked without native stack.
 
-use {crate::verify::test_support::*, crate::*, curios_num::Natural};
+use {
+    crate::verify::test_support::*,
+    crate::{test_support::*, *},
+    curios_num::Natural,
+};
 
 /// An operation names its result's carrier, so a register stated on its result would state one fact twice, and could state it otherwise than the operation computes it.
 #[test]
@@ -37,10 +41,7 @@ fn a_carrier_stated_on_a_field_read_verifies() {
     let mut builder = Builder::new();
     let schema = builder.product(ProductSchema {
         debug_name: Some("Pair".into()),
-        fields: ProductFields::Declared(vec![
-            Field::opaque(Some("a".into())),
-            Field::opaque(Some("b".into())),
-        ]),
+        fields: ProductFields::Declared(vec![named_opaque("a"), named_opaque("b")]),
     });
     builder.open_block();
     let one = nat_atom(&mut builder, 1);
@@ -218,8 +219,8 @@ fn a_two_parameter_mapper_is_rejected() {
 fn a_match_missing_a_constructor_is_rejected() {
     let mut builder = Builder::new();
     let family = builder.family(Some("Shape".into()));
-    let circle = builder.constructor(family, Some("circle".into()), vec![Field::opaque(None)]);
-    let _square = builder.constructor(family, Some("square".into()), vec![Field::opaque(None)]);
+    let circle = builder.constructor(family, Some("circle".into()), vec![Field::opaque()]);
+    let _square = builder.constructor(family, Some("square".into()), vec![Field::opaque()]);
 
     builder.open_block();
     let one = nat_atom(&mut builder, 1);
@@ -368,7 +369,7 @@ fn a_projection_out_of_range_is_rejected() {
     let mut builder = Builder::new();
     let schema = builder.product(ProductSchema {
         debug_name: None,
-        fields: ProductFields::Declared(vec![Field::opaque(None), Field::opaque(None)]),
+        fields: ProductFields::Declared(vec![Field::opaque(), Field::opaque()]),
     });
     builder.open_block();
     let zero = nat_atom(&mut builder, 0);

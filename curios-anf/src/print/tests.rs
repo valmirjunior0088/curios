@@ -1,7 +1,7 @@
 //! What the ANF-Curios rendering promises: exact layout for representative modules, the header's reachability, the elision rule's two holes (`_` binders and undeclared rows), and the faithfulness boundary it stops at.
 
 use {
-    crate::*,
+    crate::{test_support::*, *},
     curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
     curios_num::{Floating, Natural},
     std::sync::Arc,
@@ -144,17 +144,10 @@ fn schemas_and_constants_print_deterministically() {
     let mut builder = Builder::new();
     let schema = builder.product(ProductSchema {
         debug_name: Some("Pair".into()),
-        fields: ProductFields::Declared(vec![
-            Field::opaque(Some("lhs".into())),
-            Field::opaque(None),
-        ]),
+        fields: ProductFields::Declared(vec![named_opaque("lhs"), Field::opaque()]),
     });
     let family = builder.family(Some("Shape".into()));
-    let circle = builder.constructor(
-        family,
-        Some("circle".into()),
-        vec![Field::opaque(Some("radius".into()))],
-    );
+    let circle = builder.constructor(family, Some("circle".into()), vec![named_opaque("radius")]);
     builder.open_block();
     let negative_zero = builder.constant(Constant::Flt(Floating::from(-0.0)));
     let byte = builder.constant(Constant::Byte(7));
@@ -436,11 +429,11 @@ fn an_unreached_schema_or_foreign_row_is_not_declared() {
     let mut builder = Builder::new();
     let used = builder.product(ProductSchema {
         debug_name: Some("Used".into()),
-        fields: ProductFields::Declared(vec![Field::opaque(Some("only".into()))]),
+        fields: ProductFields::Declared(vec![named_opaque("only")]),
     });
     let _unused = builder.product(ProductSchema {
         debug_name: Some("Unused".into()),
-        fields: ProductFields::Declared(vec![Field::opaque(Some("gone".into()))]),
+        fields: ProductFields::Declared(vec![named_opaque("gone")]),
     });
     let _unused_family = builder.family(Some("Unreached".into()));
     let _unused_foreign = builder.foreign(Arc::new(ForeignFunction {
@@ -523,11 +516,11 @@ fn a_projection_qualifies_a_field_name_two_reached_rows_share() {
     let mut builder = Builder::new();
     let left = builder.product(ProductSchema {
         debug_name: Some("Left".into()),
-        fields: ProductFields::Declared(vec![Field::opaque(Some("shared".into()))]),
+        fields: ProductFields::Declared(vec![named_opaque("shared")]),
     });
     let right = builder.product(ProductSchema {
         debug_name: Some("Right".into()),
-        fields: ProductFields::Declared(vec![Field::opaque(Some("shared".into()))]),
+        fields: ProductFields::Declared(vec![named_opaque("shared")]),
     });
 
     let one = builder.constant(nat(1));

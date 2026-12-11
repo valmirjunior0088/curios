@@ -2,7 +2,7 @@
 
 use {
     crate::verify::test_support::*,
-    crate::*,
+    crate::{test_support::*, *},
     curios_abi::{ForeignFunction, WireReturn, WireSignature, WireType},
     curios_num::Natural,
     std::sync::Arc,
@@ -53,7 +53,7 @@ fn a_self_referential_lazy_value_verifies() {
     let mut builder = Builder::new();
     let schema = builder.product(ProductSchema {
         debug_name: Some("Lazy".into()),
-        fields: ProductFields::Declared(vec![Field::opaque(Some("force".into()))]),
+        fields: ProductFields::Declared(vec![named_opaque("force")]),
     });
 
     // rec { lazy = Lazy { force: fn() = lazy } }
@@ -320,7 +320,7 @@ fn a_stepper_handed_to_a_combinator_that_stores_it_stays_dormant() {
     let mut builder = Builder::new();
     let schema = builder.product(ProductSchema {
         debug_name: Some("Box".into()),
-        fields: ProductFields::Declared(vec![Field::opaque(Some("held".into()))]),
+        fields: ProductFields::Declared(vec![named_opaque("held")]),
     });
     let keep = builder.reserve_function();
     let step = builder.reserve_function();
