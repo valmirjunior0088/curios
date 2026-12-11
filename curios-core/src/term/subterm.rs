@@ -81,6 +81,16 @@ impl Subterm {
         term.as_rec_proj()
     }
 
+    /// Whether this term is a call of a global definition: an application whose path ([`Subterm::inward`]) roots in a declaration's name, the one shape each checker's reduction keeps folded where what it unfolds to is a stuck `match`.
+    pub fn is_call(&self) -> bool {
+        let mut root = self;
+        while let Some((_, inner)) = root.inward() {
+            root = inner;
+        }
+
+        matches!(self, Subterm::Apply(_)) && matches!(root, Subterm::Instance(_))
+    }
+
     /// Every argument applied along this term's path ([`inward`](Self::inward)), the outermost first: what a folded call waits on where unfolding cannot choose an arm, since it does not wear its blocker on its head.
     pub fn call_arguments(&self) -> Vec<&Term> {
         let mut arguments = Vec::new();

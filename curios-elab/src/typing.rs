@@ -12,8 +12,8 @@ use {
         terms_differ, unfold_kept_call, waits_as_reference, zonk_solved_term_metas,
     },
     crate::{
-        TupleLiteral, at_one_instance, declared_quality, is_call, is_prop_to, key_spelling,
-        sort_of, sort_of_in, tuple_literal,
+        TupleLiteral, at_one_instance, declared_quality, is_prop_to, key_spelling, sort_of,
+        sort_of_in, tuple_literal,
     },
     curios_analysis::{
         Invert, LocalHead, RESOLVED_SPELLING_LAYERS, another_case, known_inhabited,
@@ -371,7 +371,7 @@ pub fn waits_on_unsolved_metavar(context: &Context, term: &Term, matches: MatchW
     };
 
     // A folded recursive call, and a call of a definition reduction kept, does not wear its blocker on its head, since `force_rec` hands the call itself back when unfolding cannot choose an arm, so what reduction is waiting for sits in an *argument* — any of the call's ([`Subterm::call_arguments`]), a member's own, one applied past them, or one a field of it is applied to. The argument is read as unfolding reads it, after reduction, which its unreduced shape does not foretell — `measure(?c % 3)` is an application of a lambda — so one mentioning an unsolved metavariable blocks the call.
-    if term.called_member().is_some() || is_call(term) {
+    if term.called_member().is_some() || term.is_call() {
         return term.call_arguments().into_iter().any(unsolved);
     }
 

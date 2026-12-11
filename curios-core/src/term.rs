@@ -318,7 +318,7 @@ impl Term {
 
     /// Put to `visit` the group of each member this term mentions — anywhere, at any depth — until it breaks: one walk, however many groups are asked after. A group is put once for each node that selects a member of it.
     ///
-    /// A member reference materializes as a `Rec` node carrying the whole group with a projecting tail, so this is a structural question about what a term *says*, not a judgment about what it means. That is why both reducers may share it while writing their own rules around it: like [`reduce_intrinsic`](crate::reduce_intrinsic), it cannot admit anything on its own — the rule that consults it decides, and there are deliberately two of those.
+    /// A member reference materializes as a `Rec` node carrying the whole group with a projecting tail, so this is a structural question about what a term *says*, not a judgment about what it means. Like [`reduce_intrinsic`](crate::reduce_intrinsic), it cannot admit anything on its own: the rule that consults it decides.
     ///
     /// Iterative and pointer-deduplicated, like [`Term::any_universe_meta`]: the terms this runs on are reducts, which may be data-shaped.
     pub fn try_rec_members<B>(

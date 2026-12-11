@@ -161,7 +161,7 @@ fn the_closed_machine_agrees_with_the_strategy() {
         call = past_parameters
     );
 
-    // Two closed forwardings under a hidden mark, which the machine contracts through `eta_head` and the strategy through its own statement of the rule: one whose argument stands under its binder's mark contracts, `(@n) => ((@m) => m)(@n)` to `(@m) => m`, and one whose argument does not stays as written.
+    // Two closed forwardings under a hidden mark, which the machine and the strategy each contract through `eta_head`: one whose argument stands under its binder's mark contracts, `(@n) => ((@m) => m)(@n)` to `(@m) => m`, and one whose argument does not stays as written.
     let forwarded_under_its_mark = "(@n: #NatType) => ((@m: #NatType) => m)(@n)";
     let forwarded_across_a_mark = "(@n: #NatType) => ((x: #NatType) => x)(n)";
 

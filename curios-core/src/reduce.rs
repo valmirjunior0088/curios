@@ -131,7 +131,7 @@ pub trait Reducer {
 
 /// The component `field` reads off `value`, a term in weak-head normal form: a tuple literal's by a tuple's slot, a literal of the structure a structure's slot names by that slot, and a constructor value's payload by a tuple's slot through the flat runtime view `(tag, payload...)`, where slot `i + 1` is payload component `i` and a structure has no tag to skip.
 ///
-/// `value` is handed back where the two do not meet, and the projection stays stuck: a neutral, a written form, a slot past the literal, or a slot of one thing over a literal of another, which elaboration never builds. The closed machine and the elaborator answer a projection through here. The certifier states the rule for itself where it reduces an open term, so a mistake in either statement shows where the two checkers reduce one term.
+/// `value` is handed back where the two do not meet, and the projection stays stuck: a neutral, a written form, a slot past the literal, or a slot of one thing over a literal of another, which elaboration never builds. Both checkers and the closed machine answer a projection through here.
 pub fn project_literal(field: &Field, value: Term) -> Result<Term, Term> {
     let component = match (&*value, field) {
         (Subterm::Tuple(tuple), Field::Tuple(index)) => tuple.fields.get(*index),
@@ -154,7 +154,7 @@ pub fn project_literal(field: &Field, value: Term) -> Result<Term, Term> {
 
 /// The arm a dispatch over `keys` and `default` takes at `scrutinee`, a term in weak-head normal form: a key's arm where the scrutinee is that literal, the catch-all where it is a literal no key names or, for a natural, a successor floor past every key, and `None` where it may yet be a key, so the dispatch stays stuck. An integer or a byte that is no literal is stuck, since no floor bounds it.
 ///
-/// A floor past every key decides the dispatch whatever stands under it: `k + 2` is no `0` and no `1` for any `k`. The closed machine and the elaborator take a dispatch's arm through here; the certifier states the rule for itself, as it does a projection's ([`project_literal`]).
+/// A floor past every key decides the dispatch whatever stands under it: `k + 2` is no `0` and no `1` for any `k`. The closed machine and the elaborator take a dispatch's arm through here, and the certifier states the rule for itself.
 pub fn switch_arm<'c>(keys: &'c Keys, default: &'c Term, scrutinee: &Term) -> Option<&'c Term> {
     match keys {
         Keys::Nat(keyed) => {
@@ -195,7 +195,7 @@ pub fn switch_arm<'c>(keys: &'c Keys, default: &'c Term, scrutinee: &Term) -> Op
 
 /// What `func` contracts to under η: `f`, where its body opened at `binders` is `f` applied to them in order, each argument under its binder's mark, and `f` mentions none of them. A forwarding across a mark is none: `(@x) => f(x)` is a function at `(@x: A) -> B` and `f` one at `(x: A) -> B`, two types plicity holds apart. `binders` are fresh identities, one per binder, which the caller mints and charges for.
 ///
-/// The closed machine and the elaborator contract a function through here. The certifier states the rule for itself where it reduces an open term, as it does a projection's ([`project_literal`]).
+/// Both checkers and the closed machine contract a function through here.
 pub fn eta_head(func: &Func, binders: &[Free]) -> Option<Term> {
     let occurrences = binders.iter().map(Term::free_var).collect::<Vec<_>>();
     let refs = occurrences.iter().collect::<Vec<_>>();

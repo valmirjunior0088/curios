@@ -661,7 +661,7 @@ fn force_rec(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
                 term = reduce(context, tail)?;
             }
             // A call of a definition reduction kept is neutral as the stuck `match` it unfolds to is: plain reduction has unfolded it already, so unfolding it again here would only reach the call once more, at the cost of an unfolding at every demand.
-            Subterm::Apply(apply) if is_call(&Subterm::Apply(apply.clone()).into()) => {
+            Subterm::Apply(apply) if Subterm::Apply(apply.clone()).is_call() => {
                 return Ok(calls.kept(Subterm::Apply(apply).into()));
             }
             // An application no unfolding opens is neutral as a `match` on a variable is, and kept by the same test.
@@ -2083,7 +2083,7 @@ fn reduce_within(context: &mut Context, mut term: Term) -> Result<Term, ReduceEr
 
     loop {
         context.spend(Cost::STEP)?;
-        if call.is_none() && is_call(&term) {
+        if call.is_none() && term.is_call() {
             call = Some(term.clone());
         }
         // Whether a step from here only unfolds what stands — a call's head, a `let`, a name — rather than taking an arm or a field, which is progress past the call.
@@ -2233,17 +2233,12 @@ fn kept_call(call: Option<&Term>, reduct: Term) -> Term {
     }
 }
 
-/// Whether `term` is a call of a global definition, the one shape [`kept_call`] keeps, and which a reader of what a stuck form waits on reads as it reads a folded recursive call.
-pub fn is_call(term: &Term) -> bool {
-    matches!(&**term, Subterm::Apply(_)) && matches!(&**term.call_root(), Subterm::Instance(_))
-}
-
 /// One unfolding of a call [`kept_call`] kept, reduced: `None` for any other term, a call of a global no value stands for among them. Taken where the call meets a reader of what its unfolding is — conversion against another shape, a reader of a stuck `match`'s inside — as a recursive member's folded call is forced there.
 pub fn kept_unfolding(context: &mut Context, term: &Term) -> Result<Option<Term>, ReduceError> {
     let Subterm::Apply(apply) = &**term else {
         return Ok(None);
     };
-    if !is_call(term) {
+    if !term.is_call() {
         return Ok(None);
     }
     match unfold_rec_apply(context, apply.clone())? {

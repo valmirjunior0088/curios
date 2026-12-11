@@ -36,11 +36,11 @@ use {
     },
     curios_common::recurse,
     curios_core::{
-        Apply, Atom, Bound, Build, Carrier, Cases, ClosedHost, ClosedMemo, Cost, Demand, Field,
-        Free, FreeMonoid, Func, Global, Hearing, Instance, Intrinsic, Keys, Layer, Let, Match, Nat,
-        Probe, Proj, Rec, RecGroup, ReduceError, Reducer, Struct, Subterm, Term, Tuple, Universes,
-        Var, Variant, Visit, accelerable, dual_comparison, instantiate_universes, reduce_closed,
-        reduce_intrinsic, weak_head_value,
+        Apply, Atom, Bound, Build, Carrier, Cases, ClosedHost, ClosedMemo, Cost, Demand, Free,
+        FreeMonoid, Func, Global, Hearing, Instance, Intrinsic, Keys, Layer, Let, Match, Nat,
+        Probe, Proj, Rec, RecGroup, ReduceError, Reducer, Subterm, Term, Universes, Var, Variant,
+        Visit, accelerable, dual_comparison, eta_head, instantiate_universes, project_literal,
+        reduce_closed, reduce_intrinsic, weak_head_value,
     },
     curios_tracing::{profile, sample},
     std::{collections::HashMap, ops::ControlFlow, rc::Rc},
@@ -203,7 +203,7 @@ fn whnf_within(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError>
 
     loop {
         certifier.spend(Cost::STEP)?;
-        if call.is_none() && is_call(&term) {
+        if call.is_none() && term.is_call() {
             call = Some(term.clone());
         }
 
@@ -773,7 +773,7 @@ pub fn resolved_spelling(
 ///
 /// A slot reads the literal of what it is a slot of: a tuple's slot a tuple literal's field or, through the flat runtime view `(tag, payload...)`, a constructor's payload, where slot `i + 1` is payload component `i`; and a structure's slot a field of that structure's literal, which has no tag to skip. A slot over anything else stays stuck: a slot past the literal, or a slot of one thing over a literal of another.
 ///
-/// The rule is stated here for the certifier and in `curios_core::project_literal` for the closed machine and the elaborator, so the two checkers read a slot by two statements of it, held together where both reduce one term (`curios-elab`'s `certifier_agreement_tests`).
+/// Both checkers and the closed machine read a slot by one statement of the rule, [`project_literal`].
 fn step_proj(certifier: &mut ByValue, proj: Proj) -> Result<Step, ReduceError> {
     let Proj { head, field } = proj;
 
@@ -790,31 +790,13 @@ fn step_proj(certifier: &mut ByValue, proj: Proj) -> Result<Step, ReduceError> {
     }
     let head = force(certifier, head)?;
 
-    Ok(match slot_of(&head, &field) {
-        Some(component) => Step::Continue(component),
-        None => Step::Stop(Term::from(Subterm::Proj(Proj { head, field }))),
+    Ok(match project_literal(&field, head) {
+        Ok(component) => Step::Continue(component),
+        Err(head) => Step::Stop(Term::from(Subterm::Proj(Proj { head, field }))),
     })
 }
 
-/// The component `field` reads of the literal `head` is, where `head` is one that holds it ([`step_proj`]'s rule).
-fn slot_of(head: &Term, field: &Field) -> Option<Term> {
-    let component = match (&**head, field) {
-        (Subterm::Tuple(Tuple { fields, .. }), Field::Tuple(index)) => fields.get(*index),
-        (Subterm::Variant(Variant { payload, .. }), Field::Tuple(index)) => index
-            .checked_sub(1)
-            .and_then(|component| payload.get(component)),
-        (Subterm::Struct(Struct { name, fields, .. }), Field::Struct(structure, index))
-            if name == structure =>
-        {
-            fields.get(*index)
-        }
-        _ => None,
-    };
-
-    component.cloned()
-}
-
-/// Eta for functions: `(x) => f(x)` is `f`, provided each argument stands under its binder's mark and `f` does not itself mention `x`. Across a mark the two are functions at two types plicity holds apart, so `(@x) => f(x)` stays as written. The closed machine and the elaborator contract through `curios_core::eta_head`, and this is the certifier's own statement of the rule, so a mistake in either shows where the two checkers reduce one term.
+/// Eta for functions: `(x) => f(x)` is `f`, provided each argument stands under its binder's mark and `f` does not itself mention `x`. Across a mark the two are functions at two types plicity holds apart, so `(@x) => f(x)` stays as written. Both checkers and the closed machine contract by one statement of the rule, [`eta_head`]; the charge for the probe is this checker's.
 ///
 /// Contracting here rather than only at conversion means the two spellings have one normal form, so every consumer of a weak-head normal form sees them as the same term without having to know the rule.
 fn step_func(certifier: &mut ByValue, func: Func) -> Result<Step, ReduceError> {
@@ -830,25 +812,10 @@ fn step_func(certifier: &mut ByValue, func: Func) -> Result<Step, ReduceError> {
     let binders = (0..arity)
         .map(|_| certifier.fresh(None))
         .collect::<Vec<_>>();
-    let occurrences = binders.iter().map(Term::free_var).collect::<Vec<_>>();
-    let refs = occurrences.iter().collect::<Vec<_>>();
 
-    Ok(match Term::unwrap_or_clone(func.telescope.open(&refs)) {
-        Subterm::Apply(Apply { head, arguments })
-            if arguments.len() == arity
-                && arguments
-                    .iter()
-                    .zip(&binders)
-                    .zip(func.telescope.members())
-                    .all(|((argument, binder), (mark, _))| {
-                        argument.plicity == mark
-                            && matches!(argument.term.as_ref(), Subterm::Var(var) if var.as_free() == Some(binder))
-                    })
-                && binders.iter().all(|binder| !head.mentions_free(binder)) =>
-        {
-            Step::Continue(head)
-        }
-        _ => Step::Stop(Term::from(Subterm::Func(func))),
+    Ok(match eta_head(&func, &binders) {
+        Some(head) => Step::Continue(head),
+        None => Step::Stop(Term::from(Subterm::Func(func))),
     })
 }
 
@@ -1180,7 +1147,7 @@ fn force(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError> {
                 term = certifier.whnf(tail)?;
             }
             // A call of a definition the main loop kept is stuck as the `match` it unfolds to is: the main loop has unfolded it already, so unfolding it again here would only reach the call once more, at the cost of an unfolding at every demand.
-            Subterm::Apply(apply) if is_call(&Subterm::Apply(apply.clone()).into()) => {
+            Subterm::Apply(apply) if Subterm::Apply(apply.clone()).is_call() => {
                 return Ok(unfolded.keep(Subterm::Apply(apply).into()));
             }
             // An application no unfolding opens is stuck as a `match` on a variable is, and ends the chain as one does.
@@ -1283,7 +1250,7 @@ pub fn unfold_kept_call(certifier: &mut ByValue, mut term: Term) -> Result<Term,
         let Subterm::Apply(apply) = &*term else {
             return Ok(term);
         };
-        if !is_call(&term) {
+        if !term.is_call() {
             return Ok(term);
         }
         match unfold_rec_apply(certifier, apply.clone())? {
@@ -1301,11 +1268,6 @@ fn kept_call(call: Option<&Term>, value: Term) -> Term {
         (Some(call), Subterm::Match(_)) => call.clone(),
         _ => value,
     }
-}
-
-/// Whether `term` is a call of a global definition, the one shape [`kept_call`] keeps.
-fn is_call(term: &Term) -> bool {
-    matches!(&**term, Subterm::Apply(_)) && matches!(&**term.call_root(), Subterm::Instance(_))
 }
 
 /// Whether one unfolding of the folded call `folded`, at its weak-head form `reduct`, re-sticks: a stuck form, no folded call, that still mentions the group `folded` is a call on — what [`force`] asks of where its chain ends, asked of one step. A head constructor, a reduct free of the group, or another folded call is an unfolding that took its match apart.
@@ -1452,5 +1414,5 @@ fn unfold_rec_proj(certifier: &mut ByValue, proj: Proj) -> Result<Option<Term>, 
         }
     };
 
-    Ok(slot_of(&force(certifier, unfolded)?, &field))
+    Ok(project_literal(&field, force(certifier, unfolded)?).ok())
 }
