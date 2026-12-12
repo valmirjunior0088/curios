@@ -1184,7 +1184,7 @@ impl Convert {
 
     /// [`Self::compare_apply`] of two stuck applications, taken at once where neither waits on a metavariable, and otherwise asked in a run of its own, `waiting` being the pair under its raw spelling.
     ///
-    /// **A congruence under a head a metavariable holds stuck is sufficient and never necessary.** `?w.eql(x, y)` against `d.eql(x.root, y.root)` are one once `?w` is solved as a record's witness, whose method unfolds to the other side, and posed argument by argument they are apart at `x` against `x.root`, which no solution repairs. So where the run holds, what it solved stays, and what it left waiting waits as it would have; where it finds the two apart the pair waits whole, what the run solved on its way there withdrawn with it, and is refused once the metavariable is solved and the two are apart still.
+    /// **A congruence under a head a metavariable holds stuck is sufficient and never necessary.** `?w.eql(x, y)` against `d.eql(x.root, y.root)` are one once `?w` is solved as a record's witness, whose method unfolds to the other side, and posed argument by argument they are apart at `x` against `x.root`, which no solution repairs. So where the run holds, what it solved stays. Where it leaves an argument undecided the pair waits whole, what the run solved standing: an argument's pair waiting alone is refused once the metavariable is solved and the arguments are apart, whatever the head makes of them, as `?v.add(?v.add(a, b), c)` against `?w.add(a, ?w.add(b, c))` are one once both are `Int`'s witness, and apart at `?v.add(a, b)` against `a`. And where it finds the two apart the pair waits whole, what the run solved on its way there withdrawn with it, and is refused once the metavariable is solved and the two are apart still.
     fn compare_stuck_apply(
         &mut self,
         context: &mut Context,
@@ -1216,8 +1216,7 @@ impl Convert {
         self.progress |= context.solutions_committed() != committed;
         match outcome? {
             Outcome::Converts => {}
-            Outcome::Blocked(left) => self.blocked.extend(left),
-            Outcome::Mismatch(_) => self.blocked.push(waiting),
+            Outcome::Blocked(_) | Outcome::Mismatch(_) => self.blocked.push(waiting),
         }
 
         Ok(true)

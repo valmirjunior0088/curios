@@ -302,6 +302,32 @@ fn two_stuck_calls_wait_for_the_witness_one_is_stuck_on() {
     assert!(report.contains("type mismatch"), "{report}");
 }
 
+// Two sums checked against each other while each is its own call's slot's method: `x1 + x0 + 2` under `add_assoc`'s `+` and `x1 + (x0 + 2)` under `add_left_comm`'s are one by the associativity conversion holds of `Int`'s sum, once both slots are `Int`'s. Argument by argument the two are apart, `x1 + x0` against `x1`, which no solution repairs, so the pair waits for the slots whole.
+//
+// The refusal beside it is what says the wait is no acceptance: the same call over another summand is apart once the slots are resolved, and is a mismatch of the two sums.
+#[test]
+fn two_calls_wait_for_the_witnesses_an_argument_is_stuck_on() {
+    let held = r#"
+        use /std/{Int, Eq}
+        use /std/ops/{Semiring}
+        let _held(x0: Int, x1: Int) -> Eq()(x0 + (x1 + +2), x1 + (x0 + +2)) =>
+            Eq/trans(Semiring/add_left_comm(@Int, x0, x1, +2), Semiring/add_assoc(@Int, x1, x0, +2));
+        /std/print("ok")
+        "#;
+    let apart = r#"
+        use /std/{Int, Eq}
+        use /std/ops/{Semiring}
+        let _apart(x0: Int, x1: Int) -> Eq()(x0 + (x1 + +2), x1 + (x0 + +3)) =>
+            Eq/trans(Semiring/add_left_comm(@Int, x0, x1, +2), Semiring/add_assoc(@Int, x1, x0, +3));
+        /std/print("ok")
+        "#;
+
+    assert_eq!(run(held), b"ok");
+    let report = error(apart);
+    assert!(report.contains("term mismatch"), "{report}");
+    assert!(report.contains("x1 + x0 + +3"), "{report}");
+}
+
 // A remainder checked against another while a witness slot is open in its operand: the call's `+` and `-` are its own slots' methods until the enclosing call has read its parts, and the remainder of `4 + (j - 4)` by four is the remainder of `j - 4` only once they are `Nat`'s. Operand by operand the two are apart, `j - 4 + 4` against `j - 4`, which no solution repairs, so the pair waits for the slots whole.
 //
 // The refusal beside it is what says the wait is no acceptance: the same call against the remainder of `j - 3` is apart once the slots are resolved, and is a mismatch.
