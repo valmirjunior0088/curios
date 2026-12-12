@@ -284,29 +284,33 @@ impl Images {
         Some(filed.reads)
     }
 
-    /// What a run does with the images it made in `out` of the state `key` names, `again` being the key read once the work was done and `reads` the files the lowering read: nothing, where `again` names another state, since a source read after the work began may be in the images or not, and otherwise the ones made filed.
-    pub fn settle(&self, key: &str, again: &str, out: &Path, reads: &[PathBuf]) -> Settled {
+    /// What a run does with the images it made in `out` of the state `key` names, `images` being their names, `again` the key read once the work was done and `reads` the files the lowering read: nothing, where `again` names another state, since a source read after the work began may be in the images or not, and otherwise the ones made filed.
+    pub fn settle(
+        &self,
+        key: &str,
+        again: &str,
+        out: &Path,
+        images: &[String],
+        reads: &[PathBuf],
+    ) -> Settled {
         if again != key {
             return Settled::Moved;
         }
-        self.fill(key, out, reads);
+        self.fill(key, out, images, reads);
 
         Settled::Filed
     }
 
-    /// File every file of `out` as `key`'s images, with `reads`, the files the lowering read, named under `std/`: the lock is emptied first and written last.
-    fn fill(&self, key: &str, out: &Path, reads: &[PathBuf]) {
+    /// File `images`, the files of `out` a run made under those names, as `key`'s images, with `reads`, the files the lowering read, named under `std/`: the lock is emptied first and written last. Nothing else of `out` is filed, where a build before this one may have left a file under a name no run writes now.
+    fn fill(&self, key: &str, out: &Path, images: &[String], reads: &[PathBuf]) {
         let path = self.directory.join(LOCK);
         let mut lock = &self.lock;
         lock.set_len(0)
             .unwrap_or_else(|error| panic!("empty {}: {error}", path.display()));
 
         let mut text = format!("key {key}\n");
-        for image in files(out) {
-            let name = image
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or_else(|| panic!("{} is named in no text", image.display()));
+        for name in images {
+            let image = out.join(name);
             copy(&image, &self.directory.join(name));
             let bytes = fs::read(&image)
                 .unwrap_or_else(|error| panic!("read {}: {error}", image.display()));

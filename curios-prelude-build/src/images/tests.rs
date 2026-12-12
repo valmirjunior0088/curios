@@ -249,13 +249,21 @@ fn the_key_is_the_same_wherever_the_workspace_stands() {
     assert_eq!(key_of(&workspace("here")), key_of(&workspace("there")));
 }
 
+/// The names of the images [`filled`] makes up.
+const MADE: [&str; 2] = ["sys.rkyv", "std.rkyv"];
+
 /// Images under `root` filed for the key `state`, two made up, with the directory they were made in.
 fn filled(root: &Path) -> (Images, PathBuf) {
     written(root, "out/sys.rkyv", "sys");
     written(root, "out/std.rkyv", "std");
     let out = root.join("out");
     let images = Images::open(root.join("images"));
-    images.fill("state", &out, &[PathBuf::from("lib.crs")]);
+    images.fill(
+        "state",
+        &out,
+        &MADE.map(String::from),
+        &[PathBuf::from("lib.crs")],
+    );
 
     (images, out)
 }
@@ -282,6 +290,22 @@ fn an_entry_is_reused_for_its_key_alone() {
     assert_eq!(fs::read(taken.join("std.rkyv")).unwrap(), b"std");
 }
 
+/// A build before this one may have left a file in the directory under a name no run writes now, which is no image of this state.
+#[test]
+fn a_file_beside_the_images_a_run_made_is_not_filed() {
+    let root = Temporary::new("prelude-images", "left");
+    written(&root, "out/left.rkyv", "left");
+    let (images, _) = filled(&root);
+    let taken = taken(&root);
+
+    assert_eq!(
+        images.reuse("state", &taken),
+        Some(vec![PathBuf::from("lib.crs")])
+    );
+    assert!(!root.join("images/left.rkyv").exists());
+    assert!(!taken.join("left.rkyv").exists());
+}
+
 #[test]
 fn an_image_other_than_the_one_its_lock_names_is_not_reused() {
     let root = Temporary::new("prelude-images", "altered");
@@ -297,7 +321,10 @@ fn images_made_while_a_source_moved_are_not_filed() {
     let (images, out) = filled(&root);
     written(&root, "out/std.rkyv", "otherwise");
 
-    assert_eq!(images.settle("state", "moved", &out, &[]), Settled::Moved);
+    assert_eq!(
+        images.settle("state", "moved", &out, &MADE.map(String::from), &[]),
+        Settled::Moved
+    );
     let taken = taken(&root);
     images.reuse("state", &taken);
     assert_eq!(fs::read(taken.join("std.rkyv")).unwrap(), b"std");
@@ -327,7 +354,7 @@ fn a_lock_with_no_last_line_is_no_hit() {
 fn a_fill_leaves_nothing_of_the_lock_before_it() {
     let root = Temporary::new("prelude-images", "refilled");
     let (images, out) = filled(&root);
-    images.fill("s", &out, &[]);
+    images.fill("s", &out, &MADE.map(String::from), &[]);
 
     assert_eq!(images.reuse("state", &taken(&root)), None);
     assert_eq!(images.reuse("s", &taken(&root)), Some(Vec::new()));
