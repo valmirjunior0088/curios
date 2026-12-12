@@ -1,0 +1,52 @@
+use /std/{Int, Eq}
+use /std/Bool/{Holds}
+use /std/ops/{Semiring, OrderedSemiring}
+
+--- What `b - a` took off is added back whole: `a + (b - a)` is `b`, with no premise, an integer's `-` truncating nothing.
+pub let sub_cancel(a: Int, b: Int) -> Eq()(a + (b - a), b) =>
+    Eq/trans(Semiring/add_comm(a, b - a), Int/add/sub_cancel(b, a));
+
+--- `a <= b + (a - b)`: the two are one integer.
+pub let le_add_sub(a: Int, b: Int) -> Holds(a <= b + (a - b)) =>
+    Int/le/of_eq(Eq/sym(sub_cancel(b, a)));
+
+-- `a < m` is `a + 1 <= m`, which scales by `n` to `a * n + n <= m * n`; and `b < n` is `b + 1 <= n`, which [`Int/le/add_mono_l`] carries to `a * n + (b + 1) <= a * n + n`.
+--- Two bounded digits in adjacent places stay under the product of their radices: `a < m` and `b < n` give `a * n + b < m * n`, where `n` is no less than nought.
+pub let lt_add_mul(
+    a: Int,
+    b: Int,
+    m: Int,
+    n: Int,
+    pa: Holds(a < m),
+    pb: Holds(b < n),
+    q: Holds(+0 <= n),
+) -> Holds(a * n + b < m * n) =>
+    let scaled: Holds((a + +1) * n <= m * n) = Int/le/mul_mono_r(n, pa, q);
+    let shifted: Holds(a * n + (b + +1) <= a * n + n) = Int/le/add_mono_l(a * n, pb);
+    let one: Eq()(+1 * n, n) = Eq/trans(Semiring/mul_comm(+1, n), Semiring/mul_one(n));
+    let spread: Eq()((a + +1) * n, a * n + n) =
+        Eq/trans(Semiring/distrib_r(a, +1, n), Eq/cong((t: Int) => a * n + t, one));
+    let below: Holds(a * n + (b + +1) <= m * n) =
+        Int/le/trans(
+            @a * n + (b + +1),
+            @a * n + n,
+            @m * n,
+            shifted,
+            Eq/subst((t: Int) => Holds(t <= m * n), spread, scaled));
+    Eq/subst((t: Int) => Holds(t <= m * n), Eq/sym(Semiring/add_assoc(a * n, b, +1)), below);
+
+satisfy OrderedSemiring(Int) {
+    le_add = Int/le/add,
+    le_scale = Int/le/mul_mono_r,
+    le_mul = Int/le/mul,
+    le_of_eq = Int/le/of_eq,
+    le_of_not = Int/le/of_not,
+    lt_of_le_ne = Int/lt/of_le_ne,
+    le_of_lt = Int/le/of_lt,
+    le_add_r = Int/le/add_r,
+    le_add_mono_l = Int/le/add_mono_l,
+    lt_add_mono_l = Int/lt/add_mono_l,
+    lt_add_mul = lt_add_mul,
+    sub_cancel(a, b, _) => sub_cancel(a, b),
+    le_add_sub = le_add_sub,
+}

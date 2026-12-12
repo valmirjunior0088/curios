@@ -1,0 +1,24 @@
+use /std/{Nat}
+use /std/Bool/{Holds}
+use /std/ops/{OrderedSemiring}
+
+-- `n + a + 1` is `n + (a + 1)` by `+`'s own equation, so the strict bound is [`Nat/le/add_mono_l`]'s at `a + 1`.
+--- Adding on the left keeps a strict bound: `a < b` gives `n + a < n + b`.
+pub let lt_add_mono_l(n: Nat, @a: Nat, @b: Nat, p: Holds(a < b)) -> Holds(n + a < n + b) =>
+    Nat/le/add_mono_l(n, p);
+
+satisfy OrderedSemiring(Nat) {
+    le_add = Nat/le/add,
+    le_scale(k, p, _) => Nat/le/mul_mono_r(k, p),
+    le_mul = Nat/le/mul,
+    le_of_eq = Nat/le/of_eq,
+    le_of_not = Nat/le/of_not,
+    lt_of_le_ne = Nat/lt/of_le_ne,
+    le_of_lt = Nat/le/of_lt,
+    le_add_r = Nat/le/add_r,
+    le_add_mono_l = Nat/le/add_mono_l,
+    lt_add_mono_l = lt_add_mono_l,
+    lt_add_mul(a, b, m, n, pa, pb, _) => Nat/lt/add_mul_lt(a, b, m, n, pa, pb),
+    sub_cancel = Nat/le/add_sub_cancel,
+    le_add_sub = Nat/le/add_sub,
+}

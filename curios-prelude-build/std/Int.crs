@@ -62,6 +62,18 @@ pub use ord/{let ord}
 pub mod hash
 pub use hash/{let hash}
 
+--- `Int`'s witness of `Semiring` beside the proofs it holds: a `pub` inside it reaches all of `Int` and no further.
+mod semiring
+
+--- `Int`'s witness of `Ring`, private as [`semiring`] is.
+mod ring
+
+--- `Int`'s witness of `OrderedSemiring` beside the proofs it holds, private as [`semiring`] is.
+mod ordered_semiring
+
+--- `Int`'s witness of `OrderedRing`, private as [`semiring`] is.
+mod ordered_ring
+
 use /std/{Nat, Bool, Str, Option, Show, Spell, Hash, Eq}
 use /std/ops/{Eql, Add, Sub, Mul, Div, Rem}
 use /std/Bool/{True, Holds}

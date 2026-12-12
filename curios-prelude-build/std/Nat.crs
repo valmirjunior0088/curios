@@ -92,6 +92,12 @@ pub use Coprime/{let Coprime}
 pub mod Scale
 pub use Scale/{let Scale}
 
+--- `Nat`'s witness of `Semiring` beside the proofs it holds: a `pub` inside it reaches all of `Nat` and no further.
+mod semiring
+
+--- `Nat`'s witness of `OrderedSemiring` beside the proofs it holds, private as [`semiring`] is.
+mod ordered_semiring
+
 use /std/{Str, Option, Char, Bool, Show, Spell, Hash, Eq}
 use /std/ops/{Eql, Add, Sub, Mul, Div, Rem}
 use /std/Bool/{True, Holds}

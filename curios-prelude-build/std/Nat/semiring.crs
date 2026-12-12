@@ -1,0 +1,38 @@
+use /std/{Nat, Eq}
+use /std/ops/{Semiring}
+
+--- The first two of three summands trade places: `x + (y + z)` is `y + (x + z)`.
+pub let add_left_comm(x: Nat, y: Nat, z: Nat) -> Eq()(x + (y + z), y + (x + z)) =>
+    Eq/trans(
+        Eq/sym(Nat/add/assoc(x, y, z)),
+        Eq/trans(Eq/cong((t: Nat) => t + z, Nat/add/comm(x, y)), Nat/add/assoc(y, x, z)));
+
+--- The first two of three factors trade places: `x * (y * z)` is `y * (x * z)`.
+pub let mul_left_comm(x: Nat, y: Nat, z: Nat) -> Eq()(x * (y * z), y * (x * z)) =>
+    Eq/trans(
+        Eq/sym(Nat/mul/assoc(x, y, z)),
+        Eq/trans(Eq/cong((t: Nat) => t * z, Nat/mul/comm(x, y)), Nat/mul/assoc(y, x, z)));
+
+--- The middle factors of two products trade places: `(w * x) * (y * z)` is `(w * y) * (x * z)`.
+pub let interchange(w: Nat, x: Nat, y: Nat, z: Nat) -> Eq()(w * x * (y * z), w * y * (x * z)) =>
+    Eq/trans(
+        Nat/mul/assoc(w, x, y * z),
+        Eq/trans(
+            Eq/cong((t: Nat) => w * t, mul_left_comm(x, y, z)),
+            Eq/sym(Nat/mul/assoc(w, y, x * z))));
+
+satisfy Semiring(Nat) {
+    add_assoc = Nat/add/assoc,
+    add_comm = Nat/add/comm,
+    add_left_comm = add_left_comm,
+    add_zero = Nat/add/zero,
+    add_zero_l = Nat/add/zero_l,
+    mul_assoc = Nat/mul/assoc,
+    mul_comm = Nat/mul/comm,
+    mul_left_comm = mul_left_comm,
+    mul_one = Nat/mul/one,
+    mul_zero = Nat/mul/zero,
+    distrib_l = Nat/mul/distrib_l,
+    distrib_r = Nat/mul/distrib_r,
+    interchange = interchange,
+}

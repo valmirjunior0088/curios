@@ -1,0 +1,6 @@
+use /std/{Int}
+use /std/ops/{Ring}
+
+satisfy Ring(Int) {
+    sub_eq = Int/mul/minus_one,
+}

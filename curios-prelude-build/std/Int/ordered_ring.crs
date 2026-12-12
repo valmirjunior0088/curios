@@ -1,0 +1,6 @@
+use /std/{Int}
+use /std/ops/{OrderedRing}
+
+satisfy OrderedRing(Int) {
+    le_sub_nonneg = Int/le/sub_nonneg,
+}
