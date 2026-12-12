@@ -301,3 +301,38 @@ fn two_stuck_calls_wait_for_the_witness_one_is_stuck_on() {
     let report = error(&apart);
     assert!(report.contains("type mismatch"), "{report}");
 }
+
+// A remainder checked against another while a witness slot is open in its operand: the call's `+` and `-` are its own slots' methods until the enclosing call has read its parts, and the remainder of `4 + (j - 4)` by four is the remainder of `j - 4` only once they are `Nat`'s. Operand by operand the two are apart, `j - 4 + 4` against `j - 4`, which no solution repairs, so the pair waits for the slots whole.
+//
+// The refusal beside it is what says the wait is no acceptance: the same call against the remainder of `j - 3` is apart once the slots are resolved, and is a mismatch.
+#[test]
+fn two_operations_wait_for_the_witness_an_operand_is_stuck_on() {
+    let declarations = r#"
+        use /std/{Nat, Eq}
+        use /std/ops/{Add, Sub}
+        let cancel(@A: Type, use Add(A), use Sub(A), a: A, b: A, e: Eq()(a + (b - a), b)) -> Eq()(a + (b - a), b) =>
+            e;
+        "#;
+    let held = fill!(
+        r#"
+        ${declarations}
+        let _held(j: Nat, e: Eq()(4 + (j - 4), j)) -> Eq()(j % 4, (j - 4) % 4) =>
+            Eq/subst((v: Nat) => Eq()(v % 4, (j - 4) % 4), cancel(4, j, e), Eq/refl());
+        /std/print("ok")
+        "#,
+        declarations
+    );
+    let apart = fill!(
+        r#"
+        ${declarations}
+        let _apart(j: Nat, e: Eq()(4 + (j - 4), j)) -> Eq()(j % 4, (j - 3) % 4) =>
+            Eq/subst((v: Nat) => Eq()(v % 4, (j - 3) % 4), cancel(4, j, e), Eq/refl());
+        /std/print("ok")
+        "#,
+        declarations
+    );
+
+    assert_eq!(run(&held), b"ok");
+    let report = error(&apart);
+    assert!(report.contains("mismatch"), "{report}");
+}

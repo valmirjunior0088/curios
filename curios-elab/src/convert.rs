@@ -1223,6 +1223,46 @@ impl Convert {
         Ok(true)
     }
 
+    /// [`Self::convert_intrinsic`] of two operations, taken at once where neither waits on a metavariable, and otherwise asked in a run of its own, `waiting` being the pair under its raw spelling.
+    ///
+    /// **A congruence under an operation a metavariable holds stuck is sufficient and never necessary**, as one under a head is ([`Self::compare_stuck_apply`]). `?w.add(4, j - 4) % 4` against `(j - 4) % 4` are one once `?w` is solved as `Nat`'s witness, where the left operand is `j - 4 + 4` and its remainder is the right side's, and posed operand by operand they are apart at `j - 4 + 4` against `j - 4`, which no solution repairs. So where the run holds, what it solved stays. Where it leaves an operand undecided the pair waits whole, what the run solved standing: an operand's pair waiting alone is refused once the metavariable is solved and the operands are apart, whatever the operation makes of them. And where it finds the two apart the pair waits whole, what the run solved on its way there withdrawn with it, and is refused once the metavariable is solved and the two are apart still.
+    fn convert_stuck_intrinsic(
+        &mut self,
+        context: &mut Context,
+        this: Intrinsic,
+        that: Intrinsic,
+        waiting: Option<Problem>,
+    ) -> Result<bool, ReduceError> {
+        let Some(waiting) = waiting else {
+            return self.convert_intrinsic(context, this, that);
+        };
+
+        let mark = context.solution_mark();
+        let committed = context.solutions_committed();
+        let mut run = Self::under(
+            self.binders.clone(),
+            self.pairs.clone(),
+            self.extent,
+            self.site.clone(),
+        );
+        let outcome = match run.convert_intrinsic(context, this, that) {
+            Ok(true) => run.outcome(context),
+            Ok(false) => Ok(Outcome::Mismatch(None)),
+            Err(error) => Err(error),
+        };
+        if matches!(outcome, Ok(Outcome::Mismatch(_))) {
+            context.rollback_solutions(mark);
+        }
+        context.end_solutions(mark);
+        self.progress |= context.solutions_committed() != committed;
+        match outcome? {
+            Outcome::Converts => {}
+            Outcome::Blocked(_) | Outcome::Mismatch(_) => self.blocked.push(waiting),
+        }
+
+        Ok(true)
+    }
+
     /// The arguments of two applications of one length, each pair posed at the type the left head's telescope gives it: what is left of two applications whose heads are posed, or held one.
     fn compare_spines(
         &mut self,
@@ -3560,7 +3600,11 @@ impl Convert {
 
         let ok = match (Term::unwrap_or_clone(this), Term::unwrap_or_clone(that)) {
             (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => {
-                self.convert_intrinsic(context, this, that)?
+                // The pair as it waits where a metavariable holds a side stuck and its congruence does not hold ([`Self::convert_stuck_intrinsic`]).
+                let waiting = (blocked_on_unsolved_metavar(context, &problem.this)
+                    || blocked_on_unsolved_metavar(context, &problem.that))
+                .then(|| raw_problem(&problem.by));
+                self.convert_stuck_intrinsic(context, this, that, waiting)?
             }
             // A host call is its declaration and its operands, each compared at the type its row demands of it, as the certifier compares two.
             (this @ Subterm::Foreign(_), that @ Subterm::Foreign(_)) => {
