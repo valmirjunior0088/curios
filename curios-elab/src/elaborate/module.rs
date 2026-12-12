@@ -1776,7 +1776,7 @@ fn vocabulary(
     });
     syntax
         .entailment
-        .targets(syntax.equality, syntax.conjunction)
+        .targets(syntax.equality, syntax.conjunction, syntax.eql)
         .map(|name| Global::Authored(name.qualifier()))
         .filter(|name| declarations.item(name).is_some())
         .chain(witnesses)

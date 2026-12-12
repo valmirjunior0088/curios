@@ -80,8 +80,13 @@ fn mention(path: &str) -> Lowered {
 
 /// `let <path> : <type_> = <body>`, as lowering hands a declaration over.
 fn let_item(path: &str, type_: Term, body: Lowered) -> Item<Lowered> {
+    let_named(nominal(path), type_, body)
+}
+
+/// [`let_item`] under `name`, which a path of one segment does not spell.
+fn let_named(name: Global, type_: Term, body: Lowered) -> Item<Lowered> {
     Item::Let(Box::new(Definition {
-        name: nominal(path),
+        name,
         kind: DefinitionKind::Authored,
         universe_context: UniverseContext::empty(),
         proof: false,
@@ -219,6 +224,31 @@ fn an_item_written_before_what_it_reads_elaborates_and_is_stored_after_it() {
             .collect::<Vec<_>>(),
         ["/a", "/b"]
     );
+}
+
+/// The concept whose law a proof crosses a decided equality to an equation by is of the prover's vocabulary, which the walk settles before it offers the unit's lemmas: a proof asks whether the concept is in scope before it writes the crossing and waits for nothing, so a declaration elaborated ahead of the concept would be proved without it, and refused where its proof is that crossing.
+#[test]
+fn the_concept_a_proof_crosses_to_an_equation_by_is_settled_before_the_lemmas_are_offered() {
+    let crossing = Global::Authored(SYNTAX.eql.lawful.eq.concept.qualifier());
+    let definitions = definitions(vec![
+        let_item("a", nat(), nat_lit(1)),
+        let_named(crossing, nat(), nat_lit(2)),
+    ]);
+
+    let suffix = grown(|| {
+        elaborate_definitions_suffix(
+            &mut context(),
+            nothing(),
+            None,
+            (&definitions, &[]),
+            &Declarations::of(&definitions),
+            &Rc::default(),
+            None,
+        )
+    })
+    .expect("nothing was refused");
+
+    assert_eq!(*suffix.traces.before(), BTreeSet::from([crossing]));
 }
 
 /// Two items that read each other have no order to elaborate in: one report, at the first of them as written, naming both, and nothing from what reaches either.

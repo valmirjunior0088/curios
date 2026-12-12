@@ -116,7 +116,7 @@ impl SyntaxRegistry {
             .chain(program.targets())
             .chain(report.targets())
             .chain(rows)
-            .chain(entailment.targets(equality, conjunction))
+            .chain(entailment.targets(equality, conjunction, eql))
     }
 
     /// Every registered concept method, for the prelude build's field check. A concept can exist under the registered name and still not declare the field the compiler projects, which is the drift a presence check alone cannot see.
@@ -492,11 +492,12 @@ pub struct EntailmentSyntax {
 }
 
 impl EntailmentSyntax {
-    /// Every declaration the procedure writes or reads by name: its vocabulary, with the witnesses of the four structure concepts at `Nat` and `Int`, which no path names and `curios-elab`'s walk finds by their keys. `Eql/Lawful`'s law, which the procedure crosses to an equation by ([`SyntaxRegistry::eql`]), is no part of it, a concept's method whose witness resolves where a proof names it. `equality` is [`SyntaxRegistry::equality`]: a hypothesis states an equation in the family, the procedure reads one the other way round for its second bound, a case of a `min` or a `max` is its definition's step, `refl`, and the equation a sum is closed by is chained, carried and applied by `trans`, `cong`, `cong2` and `subst`. `conjunction` is [`SyntaxRegistry::conjunction`]: a conjunction's guard is read a conjunct at a time, where a split on the first conjunct would leave the second unread, and a conjunction that is a bound is proved conjunct by conjunct and joined.
+    /// Every declaration the procedure writes or reads by name: its vocabulary, with the witnesses of the four structure concepts at `Nat` and `Int`, which no path names and `curios-elab`'s walk finds by their keys. `eql` is [`SyntaxRegistry::eql`]: the procedure crosses a decided equality to an equation by `Eql/Lawful`'s law, and asks whether that concept is in scope before it writes the crossing, so the concept is of the vocabulary, where its witness at a type resolves as any witness does, where a proof names it. `equality` is [`SyntaxRegistry::equality`]: a hypothesis states an equation in the family, the procedure reads one the other way round for its second bound, a case of a `min` or a `max` is its definition's step, `refl`, and the equation a sum is closed by is chained, carried and applied by `trans`, `cong`, `cong2` and `subst`. `conjunction` is [`SyntaxRegistry::conjunction`]: a conjunction's guard is read a conjunct at a time, where a split on the first conjunct would leave the second unread, and a conjunction that is a bound is proved conjunct by conjunct and joined.
     pub fn targets(
         self,
         equality: EqualitySyntax,
         conjunction: ConjunctionSyntax,
+        eql: EqlSyntax,
     ) -> impl Iterator<Item = SyntaxName> {
         let Self {
             or_first,
@@ -510,6 +511,7 @@ impl EntailmentSyntax {
         } = self;
 
         [
+            eql.lawful.eq.concept,
             equality.family,
             equality.refl,
             equality.sym,
