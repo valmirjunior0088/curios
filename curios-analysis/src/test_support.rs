@@ -9,9 +9,10 @@ use {
     curios_common::{
         CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
         EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
-        KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax,
-        OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RingSyntax,
-        RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
+        KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, NumberSyntax, OperatorSyntax,
+        OptionSyntax, OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax,
+        ReportSyntax, RingSyntax, RootSyntax, SpellDerivation, StringSyntax, SyntaxName,
+        SyntaxRegistry, TestSyntax,
     },
     curios_core::{
         Applications, Free, Global, InductDecl, Obtains, Polarity, RecGroup, StructDecl, Term,
@@ -65,6 +66,9 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             eq: field(&["std", "Equal", "Lawful"], "eq"),
             refl: field(&["std", "Equal", "Lawful"], "refl"),
         },
+    },
+    number: NumberSyntax {
+        number: field(&["std", "Number"], "number"),
     },
     character: CharacterSyntax {
         character: name(&["std", "Char", "Char"]),

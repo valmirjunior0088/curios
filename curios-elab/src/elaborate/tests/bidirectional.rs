@@ -182,6 +182,16 @@ fn a_num_lit_that_overflows_flt_is_refused() {
     assert_eq!(term, Term::intrinsic(Intrinsic::Flt(Floating::from(42.0))));
 }
 
+// Beneath the library no `/std/ops/Number` is declared, so a numeral at a type that realizes none has no call to be and is refused against the type.
+#[test]
+fn a_num_lit_at_a_type_that_realizes_none_is_refused_where_number_is_not_declared() {
+    let mut context = context();
+    let bytes = Term::intrinsic(Intrinsic::BytesType);
+    let five = Lowered::num_lit(Numeral::Natural(Natural::from(5u32)));
+
+    assert!(elaborate(&mut context, &five, Mode::Check(Expectation::own(bytes))).is_err());
+}
+
 #[test]
 fn a_num_lit_realizes_at_bool_only_for_zero_and_one() {
     let mut context = context();

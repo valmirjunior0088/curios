@@ -55,6 +55,7 @@ pub struct SyntaxRegistry {
     pub lift: LiftSyntax,
     pub operator: OperatorSyntax,
     pub eql: EqlSyntax,
+    pub number: NumberSyntax,
     pub character: CharacterSyntax,
     pub string: StringSyntax,
     pub proof: ProofSyntax,
@@ -84,6 +85,7 @@ impl SyntaxRegistry {
             lift,
             operator,
             eql,
+            number,
             character,
             string,
             proof,
@@ -102,6 +104,7 @@ impl SyntaxRegistry {
             .chain(lift.targets())
             .chain(operator.targets())
             .chain(eql.targets())
+            .chain(number.targets())
             .chain(character.targets())
             .chain(string.targets())
             .chain(proof.targets())
@@ -116,7 +119,7 @@ impl SyntaxRegistry {
 
     /// Every registered concept method, for the prelude build's field check. A concept can exist under the registered name and still not declare the field the compiler projects, which is the drift a presence check alone cannot see.
     ///
-    /// Only six groups hold concept methods; the other ten are bound and discarded rather than elided with `..`, so a group added with methods of its own cannot quietly miss this check.
+    /// Only seven groups hold concept methods; the other ten are bound and discarded rather than elided with `..`, so a group added with methods of its own cannot quietly miss this check.
     pub fn concept_fields(self) -> impl Iterator<Item = ConceptField> {
         let rows = self
             .derivation_rows()
@@ -129,6 +132,7 @@ impl SyntaxRegistry {
             lift,
             operator,
             eql,
+            number,
             character: _,
             string: _,
             proof: _,
@@ -144,6 +148,7 @@ impl SyntaxRegistry {
         operator
             .concept_fields()
             .chain(eql.concept_fields())
+            .chain([number.number])
             .chain([monad.bind])
             .chain([lift.lift])
             .chain([program.execute])
@@ -340,6 +345,20 @@ pub enum MethodForm {
     Negated,
     /// The method's answer over the operands swapped, which are elaborated in the order written: `a > b` is `lt(b, a)`.
     Swapped,
+}
+
+/// The method an unsigned numeral is a call of at a type that is none of the literal's own: `/std/ops/Number`'s `number`, projected from the witness the type resolves and applied to the natural the numeral spells. The door to polymorphic numerals: a numeral at a type parameter stands under a premise of the concept, the elaborator writes the call, and a report folds it back to the numeral.
+#[derive(Debug, Clone, Copy)]
+pub struct NumberSyntax {
+    pub number: ConceptField,
+}
+
+impl NumberSyntax {
+    fn targets(self) -> impl Iterator<Item = SyntaxName> {
+        let Self { number } = self;
+
+        [number.concept].into_iter()
+    }
 }
 
 /// The name a character literal builds: `/std/Char`, whose decided `Valid` field the literal closes with [`ProofSyntax::true_qed`].

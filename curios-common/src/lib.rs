@@ -75,10 +75,10 @@ mod syntax;
 pub use syntax::{
     CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, Derivation, DerivationSyntax,
     EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
-    KeyDerivation, LiftSyntax, MethodForm, MonadSyntax, NaturalSyntax, OperatorMethod,
-    OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax,
-    ReportSyntax, RingSyntax, RootSyntax, SpellDerivation, StringSyntax, SyntaxName,
-    SyntaxRegistry, TestSyntax,
+    KeyDerivation, LiftSyntax, MethodForm, MonadSyntax, NaturalSyntax, NumberSyntax,
+    OperatorMethod, OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws, OrderSyntax,
+    ProgramSyntax, ProofSyntax, ReportSyntax, RingSyntax, RootSyntax, SpellDerivation,
+    StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
 };
 
 mod recurse;

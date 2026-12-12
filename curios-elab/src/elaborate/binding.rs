@@ -8,7 +8,7 @@ use {
         Mode, Occurrence, Opened, ParkedWork, Provenance, Restriction, SlotPositions, Turns,
         callee, check, check_is_sort, convert, elaborate, expect, expect_as, is_proof_in,
         metavar_origins, metavar_spines, mismatch, read_by_value, reduce_with,
-        resolve_witness_goal, resolve_witness_goal_or, stuck_on_metavar, written_monad,
+        resolve_witness_goal, resolve_witness_goal_or, resolves, stuck_on_metavar, written_monad,
         written_place, zonk_solved_term_metas,
     },
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol},
@@ -17,7 +17,7 @@ use {
         HeadKey, Intrinsic, Let, MetavarId, Names, Nat, Probe, Proj, Rec, RecGroup, RecMember,
         Subterm, Telescope, Term, WitnessKey, WitnessOrigin, WitnessRole, method_labels,
     },
-    curios_num::{Floating, Integer, Rounding},
+    curios_num::{Floating, Integer, Natural, Rounding},
     curios_surface::{Bang, Lowered, LoweredInfix, LoweredNumLit, Node, Numeral, embed},
     curios_tracing::profile,
     std::collections::BTreeMap,
@@ -417,8 +417,13 @@ pub fn elaborate_num_lit(
 
     let intrinsic = match (realize(num_lit, &target)?, num_lit) {
         (Some(intrinsic), _) => intrinsic,
-        // A concrete expected type that is non-numeric — or `Nat` for a negative literal — has no realization: report against the literal's own shape, through the rendering every mismatch gets. Built from the raw expected term, the report would name the placeholder an operator's operand type arrives through rather than its solution: `"a" + 1` would refuse `1` against `?`.
+        // A concrete expected type that is none of the literal's own. An unsigned numeral is a call of `/std/ops/Number`'s method there, where the type has a witness of it ([`numbered`]). Any other — a type with none, or `Nat` for a negative literal — has no realization: report against the literal's own shape, through the rendering every mismatch gets. Built from the raw expected term, the report would name the placeholder an operator's operand type arrives through rather than its solution: `"a" + 1` would refuse `1` against `?`.
         (None, LoweredNumLit::Number(numeral)) => {
+            if let Numeral::Natural(natural) = numeral
+                && let Some(call) = numbered(context, natural, &Term::from(target), term)?
+            {
+                return elaborate(context, &call, mode);
+            }
             let inferred = if numeral.is_negative() {
                 int_type
             } else {
@@ -437,6 +442,46 @@ pub fn elaborate_num_lit(
     expect_as(context, term, &type_, expected)?;
 
     Ok((Term::intrinsic(intrinsic), type_))
+}
+
+/// The call an unsigned numeral is at `carrier`, a type that is none of the literal's own, where a witness of `/std/ops/Number` resolves at it: the concept's method on the natural the numeral spells, the carrier written, so the witness's slot is resolved where it is born. This is the one door to a numeral at a type parameter: the parameter's `Number` premise is the witness. `None` where no witness resolves, and where the concept is not declared, as in a unit elaborated beneath the library: the numeral is then refused against the type.
+fn numbered(
+    context: &mut Context,
+    natural: &Natural,
+    carrier: &Term,
+    term: &Lowered,
+) -> Result<Option<Lowered>, Error> {
+    let number = context.syntax().number.number;
+    let concept = Global::Authored(number.concept.qualifier());
+    if context.concept(&concept).is_none() {
+        return Ok(None);
+    }
+    let Some(declaration) = context.struct_decl(&concept).cloned() else {
+        return Ok(None);
+    };
+    let occurrence = Occurrence {
+        instantiated: concept,
+        extent: term.extent(),
+    };
+    let (_, universes) =
+        context.instantiate_universe_bound(&declaration.universe_context, &(), occurrence)?;
+    let goal = Term::struct_type_at(concept, universes, vec![carrier.clone()]);
+    if !resolves(context, &goal, term)? {
+        return Ok(None);
+    }
+    let spelled = Term::intrinsic(Intrinsic::Nat(Nat::new(natural.clone())));
+    let call = Lowered::apply_marked(
+        Lowered::registered_method(number),
+        [
+            (Plicity::Implicit, embed(carrier)),
+            (Plicity::Explicit, embed(&spelled)),
+        ],
+    );
+
+    Ok(Some(match term.extent() {
+        Some(extent) => Lowered::placed(extent, call),
+        None => call,
+    }))
 }
 
 /// A numeral's value at the carrier its variant names, the default it takes inferred: an unsigned numeral's at `Nat`, a signed one's at `Int`.

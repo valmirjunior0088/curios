@@ -789,6 +789,23 @@ pub fn resolve_witness(
     instantiate(context, &witness, &goal_whnf, origin)
 }
 
+/// Whether a witness of `goal` resolves where the context stands, with everything it rests on: asked as the check of a term that names the witness asks, where nothing waits, so the two answer alike. What the question solved is rolled back ([`Context::asking`]).
+///
+/// **Undecided is not resolved.** A goal, a premise or a witness's own bound that would wait ends the question where it stands ([`Error::Undecided`]), so a question something would have waited in has not been answered. What it waits on is the statement's or the scope's, and what was refused for it is asked again once that is solved.
+///
+/// **A refused declaration's witness is not a missing one.** Where the witness, or one it rests on at whatever depth, was itself refused, what asked is that refusal's dependent and raises [`Error::Poisoned`], as a program that names the witness's method does.
+pub fn resolves(context: &mut Context, goal: &Term, origin: &Lowered) -> Result<bool, Error> {
+    context.asking(|context| {
+        let found = match resolve_witness(context, goal, origin) {
+            Ok(Resolution::Poisoned) => return Err(Error::Poisoned),
+            Err(error) if matches!(error.unwrapped(), Error::Poisoned) => return Err(error),
+            found => curios_core::Probe::probed(found)?,
+        };
+
+        Ok(matches!(found, Some(Resolution::Solved(_))))
+    })
+}
+
 /// The key of a goal's parameter at its weak-head form `head`, a function read beneath its binders.
 ///
 /// [`HeadKey::of_whnf`] reads a function's body as it stands, since weak-head reduction stops at a binder, and the body spells its former only where it was written as one. One that reaches the former through a definition, `(A) => f(Nat, A)`, names the definition; and one a closed run built, which evaluates what it substitutes, applies the former's value and names nothing, where the same function built by substitution names the former. Read at its own weak-head form beneath the binders, the body gives the key conversion holds the goal to, whichever reduction spelled the function.

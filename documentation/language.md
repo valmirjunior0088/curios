@@ -87,7 +87,7 @@ A unit reaches the prefixes it declares a dependency on, and `/std`, and no othe
 
 `/sys` is the compiler's own root, which only the standard library may name. It holds the intrinsic types and their operations, the propositions a bound is stated in, `Option`, the codes a host's replies are read by, and the Unicode tables `/std/Char` reads; the host's own operations are `foreign` declarations of `/std`. A program naming it is refused as for any name that does not resolve, with the path that carries what it reached for: `Nat` is `/std/Nat`.
 
-The forms the language spells with symbols dispatch through ordinary `/std` declarations: `+` through `/std/ops/Add`, `!` through `/std/ops/Monad`, and `test` through `/std/Test`.
+The forms the language spells with symbols dispatch through ordinary `/std` declarations: `+` through `/std/ops/Add`, a numeral at a type parameter through `/std/ops/Number`, `!` through `/std/ops/Monad`, and `test` through `/std/Test`.
 
 ## Literals
 
@@ -105,6 +105,15 @@ An integer literal is decimal, hexadecimal after `0x`, or binary after `0b`. A s
 ```
 
 A numeral takes its type from where it stands: `Nat`, `Int`, `Byte`, `Bool` or `Flt`. A `-` rules out `Nat`, `Byte` and `Bool`. `Byte` is taken only where a `Byte` is expected, from `0` through `255`, and `Bool` only where a `Bool` is expected, `0` or `1`. Where nothing gives it a type, a numeral is `Nat`, or `Int` when it is written with either sign.
+
+At any other type, a numeral written without a sign is a call of `/std/ops/Number`'s `number` on the natural it spells, where the type has a witness of the concept, and is refused where it has none. `Number` is sealed and its witnesses are `Nat`'s and `Int`'s, so the type such a numeral stands at is a parameter under the premise `use Number(A)`: a function over `A` writes its `0` and its `1` at `A`. A numeral written with a sign is refused there.
+
+```crs
+use /std/ops/{Add, Number}
+
+pub let successor(@A: Type, use Add(A), use Number(A), a: A) -> A =>
+    a + 1;
+```
 
 `-42` is one literal. `- 42` is none: between two operands it is a subtraction, and with no operand before it it is refused. The space is load-bearing.
 

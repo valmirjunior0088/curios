@@ -4,9 +4,10 @@ use {
     curios_common::{
         CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
         EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
-        KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax,
-        OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RingSyntax,
-        RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
+        KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, NumberSyntax, OperatorSyntax,
+        OptionSyntax, OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax,
+        ReportSyntax, RingSyntax, RootSyntax, SpellDerivation, StringSyntax, SyntaxName,
+        SyntaxRegistry, TestSyntax,
     },
     curios_surface::Minted,
     std::collections::HashSet,
@@ -60,6 +61,9 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             eq: registry_field(&["std", "Equal", "Lawful"], "eq"),
             refl: registry_field(&["std", "Equal", "Lawful"], "refl"),
         },
+    },
+    number: NumberSyntax {
+        number: registry_field(&["std", "Number"], "number"),
     },
     character: CharacterSyntax {
         character: registry_name(&["std", "Char", "Char"]),

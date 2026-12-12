@@ -44,8 +44,8 @@ mod tests;
 
 use {
     crate::{
-        Context, Error, Expectation, Mode, Reported, Resolution, elaborate, is_prop, named_members,
-        reduce_with, resolve_witness, same_uncommitted, trivially_inhabited, unfolded_with,
+        Context, Error, Expectation, Mode, Reported, elaborate, is_prop, named_members,
+        reduce_with, resolves, same_uncommitted, trivially_inhabited, unfolded_with,
         zonk_solved_term_metas,
     },
     curios_algebra::{LinearForm, Monomial},
@@ -351,23 +351,6 @@ fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option
         }
         Err(checked) => Entailed::Refused(Refusal::rejected(checked)),
     }))
-}
-
-/// Whether a witness of `goal` resolves where the bound stands, with everything it rests on: asked as the proof's own check asks, where nothing waits, so the two answer alike.
-///
-/// **Undecided is not resolved.** A goal, a premise or a witness's own bound that would wait ends the question where it stands ([`Error::Undecided`]), so a question something would have waited in has not been answered. What it waits on is the statement's or the scope's, and the bound refused for it is asked again once that is solved.
-///
-/// **A refused declaration's witness is not a missing one.** Where the witness, or one it rests on at whatever depth, was itself refused, the bound is that refusal's dependent and raises [`Error::Poisoned`], as a program that names the witness's method does.
-fn resolves(context: &mut Context, goal: &Term, origin: &Lowered) -> Result<bool, Error> {
-    context.asking(|context| {
-        let found = match resolve_witness(context, goal, origin) {
-            Ok(Resolution::Poisoned) => return Err(Error::Poisoned),
-            Err(error) if matches!(error.unwrapped(), Error::Poisoned) => return Err(error),
-            found => found.probed()?,
-        };
-
-        Ok(matches!(found, Some(Resolution::Solved(_))))
-    })
 }
 
 /// The equation `left = right` at `carrier`, from `proof` that `left == right` holds: the law of `Eql/Lawful` applied as a program applies it, the one crossing the procedure writes, for an equation it proves ([`equated`]) and for a decided equality a fact states ([`Reader`]). The call names the type, so the law's witness slot is resolved where it is born: a candidate is checked where nothing waits, and a slot left to the first argument would. Where it may be written is [`crossing_in_scope`]'s.

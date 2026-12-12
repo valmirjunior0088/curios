@@ -23,8 +23,8 @@ use {
     },
     curios_num::Binary,
     curios_surface::{
-        FieldLabel, Lowered, Method, Transient, WrittenAt, WrittenField, WrittenPlace, WrittenProj,
-        embed,
+        FieldLabel, Lowered, Method, Numeral, Transient, WrittenAt, WrittenField, WrittenPlace,
+        WrittenProj, embed,
     },
     std::{
         collections::HashMap,
@@ -450,7 +450,7 @@ impl Writing {
         })
     }
 
-    /// The method at field `index` of `concept`, projected off `dictionary` and called with `arguments` where it heads a call, as a program calls it — its operator where the field has one and every proof the operator leaves out is proved again where the walk stands, its call by its path otherwise — with the dictionary left to resolution where it would put it back, and written where it would not. `None` where the field is no method, which leaves the projection as it stands: a superclass edge is a dictionary.
+    /// The method at field `index` of `concept`, projected off `dictionary` and called with `arguments` where it heads a call, as a program calls it — its operator where the field has one and every proof the operator leaves out is proved again where the walk stands, the numeral where it is the call one is at its type, its call by its path otherwise — with the dictionary left to resolution where it would put it back, and written where it would not. `None` where the field is no method, which leaves the projection as it stands: a superclass edge is a dictionary.
     fn method(
         &mut self,
         context: &mut Context,
@@ -490,6 +490,19 @@ impl Writing {
             let right = self.term(context, &right.term);
 
             return Some(Lowered::infix(op, left, right));
+        }
+
+        // A numeral takes no written argument either: the call elaboration writes for one at a type that is none of the literal's own stands as the numeral, where resolution would put the dictionary back.
+        let number = context.syntax().number.number;
+        if restored
+            && number.concept.qualifier() == path
+            && number.field == label
+            && let Some([spelled]) = arguments
+            && spelled.plicity == Plicity::Explicit
+            && let Subterm::Intrinsic(Intrinsic::Nat(natural)) = &*spelled.term
+            && let Some(natural) = natural.to_natural()
+        {
+            return Some(Lowered::num_lit(Numeral::Natural(natural)));
         }
 
         // A method's call takes the concept's parameters, then the witness, then — where it takes the method's own in its one group — the method's.

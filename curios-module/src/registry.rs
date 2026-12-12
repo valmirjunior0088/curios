@@ -3,9 +3,9 @@
 use curios_common::{
     CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
     EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
-    KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax,
-    OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RingSyntax,
-    RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
+    KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, NumberSyntax, OperatorSyntax,
+    OptionSyntax, OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax,
+    RingSyntax, RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
 };
 
 /// Each target is stated as its module segments, so no stage has to split a path back apart to learn where the name lives.
@@ -60,6 +60,9 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             eq: field(&[STD, "ops", "Eql", "Lawful"], "eq"),
             refl: field(&[STD, "ops", "Eql", "Lawful"], "refl"),
         },
+    },
+    number: NumberSyntax {
+        number: field(&[STD, "ops", "Number", "Number"], "number"),
     },
     character: CharacterSyntax {
         character: name(&[STD, "Char", "Char"]),
