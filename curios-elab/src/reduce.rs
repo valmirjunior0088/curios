@@ -314,6 +314,10 @@ impl Judge for Context<'_> {
                 Error::reduce_exhausted(type_.clone(), refusal)
             })
         })?;
+        // A type no sort is read of is not known to sit below any universe.
+        let Some(below) = below else {
+            return Ok(false);
+        };
 
         Ok(below.quality == above
             && self.universes_mut().settle_leq(

@@ -10,8 +10,8 @@ use {
     crate::{
         Binders, Context, Entailed, InductCase, Occurrence, Opened, Outcome, Resolution,
         convert_outcome, entail, enter_induct_case, is_prop, method_type, reduce_with, reference,
-        refine_head, resolve_witness, sort_term, subsume_outcome, synth_neutral,
-        trivially_inhabited, zonk_solved_term_metas,
+        refine_head, resolve_witness, sort_of, subsume_outcome, synth_neutral, trivially_inhabited,
+        zonk_solved_term_metas,
     },
     curios_common::{Plicity, recurse},
     curios_core::{
@@ -1189,9 +1189,11 @@ fn typed_again(
     slot: usize,
 ) -> bool {
     let operand = &operands[slot];
-    let Ok(sort) = sort_term(context, operand) else {
+    // An operand no sort is read of, one naming a local this writer opened, is not one elaboration infers.
+    let Ok(Some(sort)) = sort_of(context, operand) else {
         return false;
     };
+    let sort = sort.term();
     let trial = context.solution_mark();
     let hole = context.fresh_hole_metavar(sort.clone(), None);
     let mut met = false;

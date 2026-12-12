@@ -3244,11 +3244,13 @@ impl Convert {
         if let By::Type(type_) = &by
             && !this.has_metavar()
             && !that.has_metavar()
-            && is_prop_to(
-                &sort_of_under(context, &posed, &mut Opened::default(), type_)?,
+            && is_prop_under(
                 context,
+                &posed,
+                &mut Opened::default(),
+                type_,
                 SortReader::ConvertDrain,
-            )
+            )?
         {
             return Ok(true);
         }
@@ -3448,11 +3450,13 @@ impl Convert {
 
         // Definitional proof irrelevance: any two inhabitants of a strict proposition are convertible. Placed after the metavar dispatch so a flexible side is still solved against the other (a metavar is not left dangling merely because its type is a proposition); a pair with neither side flexible was decided before either was reduced, above.
         if let By::Type(type_) = &by
-            && is_prop_to(
-                &sort_of_under(context, &posed, &mut Opened::default(), type_)?,
+            && is_prop_under(
                 context,
+                &posed,
+                &mut Opened::default(),
+                type_,
                 SortReader::ConvertDrain,
-            )
+            )?
         {
             return Ok(true);
         }
@@ -4016,11 +4020,13 @@ fn directs(context: &mut Context, binders: &Binders, type_: &Term) -> Result<boo
     let at = reduce_forced(context, type_.clone())?;
 
     Ok(at.has_eta()
-        || is_prop_to(
-            &sort_of_under(context, binders, &mut Opened::default(), &at)?,
+        || is_prop_under(
             context,
+            binders,
+            &mut Opened::default(),
+            &at,
             SortReader::Directs,
-        ))
+        )?)
 }
 
 /// The type a lookup reads for one side of a pair its position handed no type: a neutral's, off its head's binder or declaration ([`synth_neutral`]), and a constructor's value's off its declaration — the family at the value's parameters and at the index targets its constructor states for its payload. `curios-cert`'s function of the same name reads the same two.

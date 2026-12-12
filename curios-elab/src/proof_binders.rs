@@ -85,7 +85,7 @@ fn proves(context: &mut Context, kind: &DefinitionKind, type_: &Term) -> Result<
         && is_proof_in(context, &mut Opened::default(), type_)?)
 }
 
-/// The sort `definition`'s value inhabits, where it takes no parameter and its type is written as a sort ([`curios_core::Definition::value_sort`]): its value is then a type, and this is that type's own sort, read off the value. `None` where the sort's quality is one nothing has decided, or it names a universe nothing has solved.
+/// The sort `definition`'s value inhabits, where it takes no parameter and its type is written as a sort ([`curios_core::Definition::value_sort`]): its value is then a type, and this is that type's own sort, read off the value. `None` where no sort is read of the value, the sort's quality is one nothing has decided, or it names a universe nothing has solved.
 ///
 /// The type is read as written, never reduced: every definition is asked, and running each type to learn it is no sort would spend on all of them what only a type alias reads back.
 fn value_sort(context: &mut Context, definition: &Definition) -> Result<Option<Term>, Error> {
@@ -97,9 +97,9 @@ fn value_sort(context: &mut Context, definition: &Definition) -> Result<Option<T
             Error::reduce_exhausted(definition.body.clone(), refusal)
         })
     })?;
-    if matches!(sort.quality, Quality::Meta(_)) {
+    let Some(sort) = sort.filter(|sort| !matches!(sort.quality, Quality::Meta(_))) else {
         return Ok(None);
-    }
+    };
     let sort = sort.term();
 
     Ok((!sort.has_universe_meta()).then_some(sort))

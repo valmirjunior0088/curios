@@ -602,7 +602,7 @@ fn implicit_at_other_sort(context: &mut Context, this: &Term, that: &Term) -> Op
     if stuck_on_metavar(context, &given) {
         return None;
     }
-    let proposition = match (quality_of(context, this).ok()?, declared) {
+    let proposition = match (quality_of(context, this).ok()??, declared) {
         (Quality::Prop, Quality::Type) => true,
         (Quality::Type, Quality::Prop) => false,
         _ => return None,

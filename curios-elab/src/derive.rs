@@ -25,7 +25,7 @@ use {
         Context, Error, Mode, Opened, Underivable, elaborate, method_type, reduce_with,
         solve_case_indices,
     },
-    crate::{SortReader, differ, is_prop_to, same_uncommitted, sort_of_in},
+    crate::{SortReader, differ, is_prop_in, same_uncommitted},
     curios_analysis::Invert,
     curios_common::{
         CmpDerivation, ConceptField, Derivation, EqlSyntax, HashDerivation, InfixOp, KeyDerivation,
@@ -328,12 +328,7 @@ fn classify(
         }));
     }
 
-    let sort = sort_of_in(context, opened, type_).map_err(|error| {
-        Error::from_reduce(error, |refusal| {
-            Error::reduce_exhausted(type_.clone(), refusal)
-        })
-    })?;
-    if is_prop_to(&sort, context, SortReader::DeriveClassify) {
+    if is_prop_in(context, opened, type_, SortReader::DeriveClassify)? {
         return Ok(Classified {
             position,
             payload,

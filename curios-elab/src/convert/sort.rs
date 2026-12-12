@@ -17,8 +17,21 @@ pub fn is_prop_to(sort: &Sort, context: &Context, reader: SortReader) -> bool {
     sort.is_prop()
 }
 
-/// The sort of `type_`. Any two inhabitants of a `Prop` are definitionally equal (proof irrelevance), so a conversion problem at a prop type is discharged without comparing the sides. Conservative where it answers without reading: an inductive or record type whose declaration is not found, and a neutral whose type is not synthesized, are reported as `Type` — under-approximating prop-ness is sound; the reverse (a non-prop reported as a prop) is the unsound direction and never happens. An unsolved metavariable is classified by its own type rather than defaulted, at the quality and the level that type states, so one whose type is `Prop` is a proposition before it is solved — which is what makes `p` in `@P: Prop, @p: P` a bound at its insertion, parked and filled once `P` is known, where defaulting would read it as an ordinary implicit nothing retries. A quality still open is handed back as it stands, a metavariable or a declaration's parameter, and is no proposition's to [`Sort::is_prop`].
-pub fn sort_of(context: &mut Context, type_: &Term) -> Result<Sort, ReduceError> {
+/// Whether `type_` is known to be a strict proposition, as `reader` asks it under the binders a problem is posed under and those a walk has opened: its sort is read ([`sort_of_under`]) and is `Prop`. A type no sort is read of is not known to be one, and its asker goes on as for a type: it compares, keeps or computes what a proposition would have spared it.
+pub fn is_prop_under(
+    context: &mut Context,
+    binders: &Binders,
+    opened: &mut Opened,
+    type_: &Term,
+    reader: SortReader,
+) -> Result<bool, ReduceError> {
+    let sort = sort_of_under(context, binders, opened, type_)?;
+
+    Ok(sort.is_some_and(|sort| is_prop_to(&sort, context, reader)))
+}
+
+/// The sort of `type_`, `None` where none is read: a type headed by a local whose type is not in hand, a binder a walk or a comparison opened that this reading was not handed, or by a declaration not found, and any type built over one. Any two inhabitants of a `Prop` are definitionally equal (proof irrelevance), so a conversion problem at a prop type is discharged without comparing the sides. No sort is made up where none is read: each asker says what a miss is where it asks, and one that takes it for no proposition under-approximates prop-ness, which is sound; the reverse (a non-prop reported as a prop) is the unsound direction and never happens. An unsolved metavariable is classified by its own type rather than defaulted, at the quality and the level that type states, so one whose type is `Prop` is a proposition before it is solved — which is what makes `p` in `@P: Prop, @p: P` a bound at its insertion, parked and filled once `P` is known, where defaulting would read it as an ordinary implicit nothing retries. A quality still open is handed back as it stands, a metavariable or a declaration's parameter, and is no proposition's to [`Sort::is_prop`].
+pub fn sort_of(context: &mut Context, type_: &Term) -> Result<Option<Sort>, ReduceError> {
     sort_of_in(context, &mut Opened::default(), type_)
 }
 
@@ -27,19 +40,47 @@ pub fn sort_of_in(
     context: &mut Context,
     opened: &mut Opened,
     type_: &Term,
-) -> Result<Sort, ReduceError> {
+) -> Result<Option<Sort>, ReduceError> {
     sort_of_under(context, &Binders::default(), opened, type_)
 }
 
 /// [`sort_of_in`] for a type a conversion problem holds, under the binders the problem is posed under ([`Binders`]) as well.
-///
-/// Remembered per type while the context stands as it did (`Caches::sorts`), for a type with no loose index that names none of `opened` and none of `binders`: such a type's sort is a function of the context alone, and probing here, at every field and domain the rules below ask about, is what makes a record of two fields at one type cost one classification. A type that names a problem's binder is classified each time: read where the binders are not in hand it falls to the conservative answer, and that answer remembered would be served to a reading that has them, a verdict following the order of questions.
 pub fn sort_of_under(
     context: &mut Context,
     binders: &Binders,
     opened: &mut Opened,
     type_: &Term,
-) -> Result<Sort, ReduceError> {
+) -> Result<Option<Sort>, ReduceError> {
+    match read_under(context, binders, opened, type_) {
+        Ok(sort) => Ok(Some(sort)),
+        Err(NoSort::Untyped) => Ok(None),
+        Err(NoSort::Refused(refusal)) => Err(refusal),
+    }
+}
+
+/// Why [`read_under`] reads no sort.
+enum NoSort {
+    /// Reduction refused: the budget ran out, or a universe instance did not fit its scheme.
+    Refused(ReduceError),
+    /// The type is headed by a local or a declaration whose type is not in hand, or is built over a type that is.
+    Untyped,
+}
+
+impl From<ReduceError> for NoSort {
+    fn from(refusal: ReduceError) -> Self {
+        Self::Refused(refusal)
+    }
+}
+
+/// [`sort_of_under`], a type no sort is read of a failure of its own, so each former hands it up from the part it was met in.
+///
+/// Remembered per type while the context stands as it did (`Caches::sorts`), for a type with no loose index that names none of `opened` and none of `binders`: such a type's sort is a function of the context alone, and probing here, at every field and domain the rules below ask about, is what makes a record of two fields at one type cost one classification. A type that names a problem's binder is classified each time, and a miss is never remembered: read where the binders are not in hand no sort is read of it, and that answer remembered would be served to a reading that has them, a verdict following the order of questions.
+fn read_under(
+    context: &mut Context,
+    binders: &Binders,
+    opened: &mut Opened,
+    type_: &Term,
+) -> Result<Sort, NoSort> {
     let remembered = type_.reach() == 0
         && (!type_.has_local_free()
             || (!opened.names_one_in(type_) && !binders.names_one_in(type_)));
@@ -56,13 +97,13 @@ pub fn sort_of_under(
     Ok(sort)
 }
 
-/// [`sort_of_under`]'s rules, one per type former.
+/// [`read_under`]'s rules, one per type former.
 fn classify_under(
     context: &mut Context,
     binders: &Binders,
     opened: &mut Opened,
     type_: &Term,
-) -> Result<Sort, ReduceError> {
+) -> Result<Sort, NoSort> {
     // Asked of the type as written, before anything is run to classify it.
     if let Some(level) = declared_into_prop(context, binders, opened, type_)? {
         return Ok(Sort::prop_at(level));
@@ -81,7 +122,7 @@ fn classify_under(
                 let result_sort = result_sort.map_err(ReduceError::Universe)?;
                 sort_from_universe(context, &result_sort)?
             }
-            None => Sort::type_at(Level::zero()),
+            None => return Err(NoSort::Untyped),
         },
         Subterm::StructType(StructType {
             name, universes, ..
@@ -90,22 +131,22 @@ fn classify_under(
                 let result_sort = result_sort.map_err(ReduceError::Universe)?;
                 sort_from_universe(context, &result_sort)?
             }
-            None => Sort::type_at(Level::zero()),
+            None => return Err(NoSort::Untyped),
         },
         // A *non-empty* record of propositions is a proposition. The empty tuple `{}` is unit, not a prop: it is the result type of effects (`/std/print : .. -> {}`), so it stays `Type` (the `_` arm) and is kept at runtime rather than erased.
         Subterm::TupleType(TupleType { telescope, .. }) if !telescope.is_empty() => {
-            // A later field may mention an earlier one, so each opened binder joins `opened` before the walk descends. See the `FuncType` arm below for why leaving it out is not merely imprecise but silently wrong. Each field is opened once, at every binder before it: opening binder by binder would rewrite every later field, whose metavariable spines name every earlier one.
+            // A later field may mention an earlier one, so each opened binder joins `opened` before the walk descends. See the `FuncType` arm below for what leaving it out costs. Each field is opened once, at every binder before it: opening binder by binder would rewrite every later field, whose metavariable spines name every earlier one.
             let mut levels = Vec::new();
             let mut quality = Quality::Prop;
             let mark = opened.len();
             telescope.walk_producing(|_, hint, ty| {
-                let field = sort_of_under(context, binders, opened, &ty)?;
+                let field = read_under(context, binders, opened, &ty)?;
                 quality = Sort::join(quality, field.quality);
                 levels.push(field.level);
                 let binder = context.fresh(hint);
                 let variable = Term::free_var(&binder);
                 opened.push(binder, ty);
-                Ok(variable)
+                Ok::<_, NoSort>(variable)
             })?;
             opened.truncate(mark);
 
@@ -133,7 +174,7 @@ fn classify_under(
             | Intrinsic::IoType(element) => {
                 let element = element.clone();
                 // A list, box, or description of proofs is not itself a proposition — it has length, identity, or an effect, so its inhabitants are distinguishable and proof irrelevance does not apply. It lands at `Type` whatever its element's quality, at the element's level. For `Io` that is what keeps sort-driven erasure from dropping a description of a proof and its host effect with it.
-                Sort::type_at(sort_of_under(context, binders, opened, &element)?.level)
+                Sort::type_at(read_under(context, binders, opened, &element)?.level)
             }
             // An intrinsic *value* in type position is not a shape this can classify, and unlike the formers above it is not expected.
             //
@@ -255,18 +296,18 @@ fn classify_under(
         Subterm::Foreign(_) => unreachable!("a type is asked its sort, and a host call is a value"),
         // Π into a proposition is a proposition.
         Subterm::FuncType(FuncType { telescope, .. }) => {
-            // Each opened binder must carry its domain type, not merely be substituted in. Opening with a free variable nothing can type leaves `synth_neutral` returning `None` for every occurrence of it in the codomain, and that `None` is read as level 0 — so the sort of every dependent codomain would collapse to `Type 0` regardless of the binder's real level, silently under-generalizing exactly the declarations whose codomain mentions a binder: every concept wrapper, and every higher-order polymorphic function.
+            // Each opened binder must carry its domain type, not merely be substituted in. Opening with a free variable nothing can type leaves `synth_neutral` returning `None` for every occurrence of it in the codomain, and no sort is read of a type headed by one — so no sort would be read of exactly the declarations whose codomain mentions a binder: every concept wrapper, and every higher-order polymorphic function.
             let mut domains = Vec::new();
             let mark = opened.len();
             let (_, output) = telescope.walk_producing(|_, hint, domain| {
-                domains.push(sort_of_under(context, binders, opened, &domain)?.level);
+                domains.push(read_under(context, binders, opened, &domain)?.level);
                 let binder = context.fresh(hint);
                 let variable = Term::free_var(&binder);
                 opened.push(binder, domain);
-                Ok(variable)
+                Ok::<_, NoSort>(variable)
             })?;
             // A function type takes its codomain's quality, a proposition where it answers one, at the join of its domains' levels and the codomain's.
-            let output = sort_of_under(context, binders, opened, &output)?;
+            let output = read_under(context, binders, opened, &output)?;
             domains.push(output.level);
             opened.truncate(mark);
             Sort {
@@ -276,11 +317,11 @@ fn classify_under(
         }
         // A type-valued match (`Lt = match _ | ..` at `Prop`): its sort is its goal — `Prop` when the arms are propositions.
         Subterm::Match(m) => sort_from_universe(context, &m.goal)?,
-        // A neutral type (a `Prop` hypothesis, or a stuck family application): its synthesized type is its sort.
+        // A neutral type (a `Prop` hypothesis, or a stuck family application): its synthesized type is its sort, and one whose head has no type in hand is read none.
         Subterm::Var(_) | Subterm::Instance(_) | Subterm::Apply(_) | Subterm::Proj(_) => {
             match synth_neutral(context, binders, opened, &reduced)? {
                 Some(sort) => sort_from_universe(context, &sort)?,
-                None => Sort::type_at(Level::zero()),
+                None => return Err(NoSort::Untyped),
             }
         }
         Subterm::Sort(Sort { level, .. }) => {

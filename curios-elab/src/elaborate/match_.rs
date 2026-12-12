@@ -1009,7 +1009,10 @@ impl NominalSplit {
         Ok(match self.proposition && !permitted {
             false => false,
             true => {
-                let quality = quality_of(context, &self.goal)?;
+                // A result no sort is read of is one nothing has decided: it waits for the arms as an unsolved one does, and is held to `Prop` after them.
+                let Some(quality) = quality_of(context, &self.goal)? else {
+                    return Ok(true);
+                };
                 SortReader::ElaborateInductMatch.answering(context, quality);
                 match quality {
                     Quality::Prop => false,

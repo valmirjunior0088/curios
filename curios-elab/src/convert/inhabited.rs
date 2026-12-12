@@ -2,7 +2,7 @@
 
 use {
     super::{Binders, Opened},
-    crate::{Context, SortReader, is_prop_to, reduce_forced, sort_of_under},
+    crate::{Context, SortReader, is_prop_under, reduce_forced},
     curios_common::recurse,
     curios_core::{
         Build, Cost, FuncType, Global, ReduceError, StructType, Subterm, Telescope, Term, TupleType,
@@ -45,11 +45,7 @@ fn inhabited_once(
 
         let at = reduce_forced(context, type_.clone())?;
         let proposition = |context: &mut Context, opened: &mut Opened| {
-            Ok(is_prop_to(
-                &sort_of_under(context, binders, opened, &at)?,
-                context,
-                SortReader::OneInhabitant,
-            ))
+            is_prop_under(context, binders, opened, &at, SortReader::OneInhabitant)
         };
 
         match &*at {

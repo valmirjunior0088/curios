@@ -12,7 +12,7 @@ use {
         terms_differ, unfold_kept_call, waits_as_reference, zonk_solved_term_metas,
     },
     crate::{
-        TupleLiteral, at_one_instance, declared_quality, is_prop_to, key_spelling, sort_of,
+        TupleLiteral, at_one_instance, declared_quality, is_prop_under, key_spelling, sort_of,
         sort_of_in, tuple_literal,
     },
     curios_analysis::{
@@ -65,40 +65,44 @@ pub fn unfolded_with(context: &mut Context, term: &Term) -> Result<Term, Error> 
     })
 }
 
-/// The sort term (`Type`/`Prop`) `type_` inhabits — what a type-former reports as its type-of-a-type, so a proposition checks against `Prop`. Wraps `sort_of`, mapping an exhausted budget to an error like the helpers above.
+/// The sort term (`Type`/`Prop`) `type_` inhabits — what a type-former reports as its type-of-a-type, so a proposition checks against `Prop`. Wraps `sort_of`, mapping an exhausted budget to an error like the helpers above. Asked of a type built where the context stands, every local it names in scope, so no sort is read of it only where the attempt read a declaration before it finished, which cuts the attempt short ([`Error::Unfinished`]).
 pub fn sort_term(context: &mut Context, type_: &Term) -> Result<Term, Error> {
-    sort_of(context, type_).map(Sort::term).map_err(|error| {
+    let sort = sort_of(context, type_).map_err(|error| {
+        Error::from_reduce(error, |refusal| {
+            Error::reduce_exhausted(type_.clone(), refusal)
+        })
+    })?;
+
+    match sort {
+        Some(sort) => Ok(sort.term()),
+        None if !context.needs_nothing() => Err(Error::Unfinished),
+        None => unreachable!("a type built where the context stands is read its sort"),
+    }
+}
+
+/// Whether `type_` is known to be a strict proposition: its sort is read and is `Prop` ([`is_prop_under`]). Wraps `sort_of`, mapping an exhausted budget like the helpers above.
+pub fn is_prop(context: &mut Context, type_: &Term) -> Result<bool, Error> {
+    is_prop_in(context, &mut Opened::default(), type_, SortReader::IsProp)
+}
+
+/// [`is_prop`] under the binders a surrounding walk has opened, asked by the reader named `reader` ([`is_prop_under`]).
+///
+/// The binders are threaded rather than assumed into the [`Context`], because `Context::assume` bumps the mutation stamp that validates the memoization caches. A seeding walk that assumed instead would invalidate them at every binder it descended through.
+pub fn is_prop_in(
+    context: &mut Context,
+    opened: &mut Opened,
+    type_: &Term,
+    reader: SortReader,
+) -> Result<bool, Error> {
+    is_prop_under(context, &Binders::default(), opened, type_, reader).map_err(|error| {
         Error::from_reduce(error, |refusal| {
             Error::reduce_exhausted(type_.clone(), refusal)
         })
     })
 }
 
-/// Whether `type_` is a strict proposition (its sort is `Prop`). Wraps `sort_of`, mapping an exhausted budget like the helpers above.
-pub fn is_prop(context: &mut Context, type_: &Term) -> Result<bool, Error> {
-    is_prop_in(context, &mut Opened::default(), type_, SortReader::IsProp)
-}
-
-/// [`is_prop`] under the binders a surrounding walk has opened, asked by the reader named `reader` ([`is_prop_to`]).
-///
-/// The binders are threaded rather than assumed into the [`Context`], because `Context::assume` bumps the mutation stamp that validates the memoization caches. A seeding walk that assumed instead would invalidate them at every binder it descended through.
-fn is_prop_in(
-    context: &mut Context,
-    opened: &mut Opened,
-    type_: &Term,
-    reader: SortReader,
-) -> Result<bool, Error> {
-    sort_of_in(context, opened, type_)
-        .map(|sort| is_prop_to(&sort, context, reader))
-        .map_err(|error| {
-            Error::from_reduce(error, |refusal| {
-                Error::reduce_exhausted(type_.clone(), refusal)
-            })
-        })
-}
-
-/// The quality of the sort `type_` inhabits, as far as it is solved: the one its head's declaration settles where it settles one ([`declared_quality`]), read before anything is run, and otherwise `sort_of`'s, mapping an exhausted budget like the helpers above.
-pub fn quality_of(context: &mut Context, type_: &Term) -> Result<Quality, Error> {
+/// The quality of the sort `type_` inhabits, as far as it is solved: the one its head's declaration settles where it settles one ([`declared_quality`]), read before anything is run, and otherwise `sort_of`'s, `None` where that reads no sort, mapping an exhausted budget like the helpers above.
+pub fn quality_of(context: &mut Context, type_: &Term) -> Result<Option<Quality>, Error> {
     quality_of_in(context, &mut Opened::default(), type_)
 }
 
@@ -107,11 +111,11 @@ fn quality_of_in(
     context: &mut Context,
     opened: &mut Opened,
     type_: &Term,
-) -> Result<Quality, Error> {
+) -> Result<Option<Quality>, Error> {
     declared_quality(context, &Binders::default(), opened, type_)
         .and_then(|declared| match declared {
-            Some(quality) => Ok(quality),
-            None => sort_of_in(context, opened, type_).map(|sort| sort.quality),
+            Some(quality) => Ok(Some(quality)),
+            None => sort_of_in(context, opened, type_).map(|sort| sort.map(|sort| sort.quality)),
         })
         .map_err(|error| {
             Error::from_reduce(error, |refusal| {
@@ -120,9 +124,11 @@ fn quality_of_in(
         })
 }
 
-/// Hold `type_` to a proposition where a rule admits nothing else of it: answers whether it is one, having decided its sort where that was a quality nothing had solved. A type, and a sort its declaration leaves to a caller, is none. `site` is the term the rule is asked of, which a `Sort` this decides is reported with.
+/// Hold `type_` to a proposition where a rule admits nothing else of it: answers whether it is one, having decided its sort where that was a quality nothing had solved. A type, a sort its declaration leaves to a caller, and a type no sort is read of, is none. `site` is the term the rule is asked of, which a `Sort` this decides is reported with.
 pub fn hold_prop(context: &mut Context, type_: &Term, site: Option<Extent>) -> Result<bool, Error> {
-    let quality = quality_of(context, type_)?;
+    let Some(quality) = quality_of(context, type_)? else {
+        return Ok(false);
+    };
     SortReader::HoldProp.answering(context, quality);
 
     Ok(match quality {
@@ -138,7 +144,10 @@ pub fn proof_position(
     opened: &mut Opened,
     type_: &Term,
 ) -> Result<Option<&'static str>, Error> {
-    let quality = quality_of_in(context, opened, type_)?;
+    // A type no sort is read of is not known to owe: one headed by a local the declaration's record forgot, a discarded candidate's.
+    let Some(quality) = quality_of_in(context, opened, type_)? else {
+        return Ok(None);
+    };
     SortReader::ProofPosition.answering(context, quality);
 
     Ok(match quality {
@@ -856,7 +865,7 @@ impl Context<'_> {
             };
             let refused = self.standing_on(&shaped.frames, |context| {
                 let product = zonk_solved_term_metas(context, &shaped.expected.type_);
-                if quality_of(context, &product)? != Quality::Prop {
+                if quality_of(context, &product)? != Some(Quality::Prop) {
                     return Ok(None);
                 }
 
