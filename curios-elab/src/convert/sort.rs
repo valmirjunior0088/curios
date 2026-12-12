@@ -17,7 +17,7 @@ pub fn is_prop_to(sort: &Sort, context: &Context, reader: SortReader) -> bool {
     sort.is_prop()
 }
 
-/// The sort of `type_`. Any two inhabitants of a `Prop` are definitionally equal (proof irrelevance), so a conversion problem at a prop type is discharged without comparing the sides. Conservative: a shape this cannot classify is reported as `Type` — under-approximating prop-ness is sound; the reverse (a non-prop reported as a prop) is the unsound direction and never happens. An unsolved metavariable is classified by its own type rather than defaulted, at the quality and the level that type states, so one whose type is `Prop` is a proposition before it is solved — which is what makes `p` in `@P: Prop, @p: P` a bound at its insertion, parked and filled once `P` is known, where defaulting would read it as an ordinary implicit nothing retries. A quality still open is handed back as it stands, a metavariable or a declaration's parameter, and is no proposition's to [`Sort::is_prop`].
+/// The sort of `type_`. Any two inhabitants of a `Prop` are definitionally equal (proof irrelevance), so a conversion problem at a prop type is discharged without comparing the sides. Conservative where it answers without reading: an inductive or record type whose declaration is not found, and a neutral whose type is not synthesized, are reported as `Type` — under-approximating prop-ness is sound; the reverse (a non-prop reported as a prop) is the unsound direction and never happens. An unsolved metavariable is classified by its own type rather than defaulted, at the quality and the level that type states, so one whose type is `Prop` is a proposition before it is solved — which is what makes `p` in `@P: Prop, @p: P` a bound at its insertion, parked and filled once `P` is known, where defaulting would read it as an ordinary implicit nothing retries. A quality still open is handed back as it stands, a metavariable or a declaration's parameter, and is no proposition's to [`Sort::is_prop`].
 pub fn sort_of(context: &mut Context, type_: &Term) -> Result<Sort, ReduceError> {
     sort_of_in(context, &mut Opened::default(), type_)
 }
@@ -246,12 +246,13 @@ fn classify_under(
                         quality: context.universes().quality(*quality),
                         level: level.clone(),
                     },
-                    _ => Sort::type_at(Level::zero()),
+                    _ => unreachable!(
+                        "a type is asked its sort, and an operation producing no sort is none"
+                    ),
                 }
             }
         },
-        // A host call is a value, never a type, so it takes the same ground level the non-type intrinsics above do.
-        Subterm::Foreign(_) => Sort::type_at(Level::zero()),
+        Subterm::Foreign(_) => unreachable!("a type is asked its sort, and a host call is a value"),
         // Π into a proposition is a proposition.
         Subterm::FuncType(FuncType { telescope, .. }) => {
             // Each opened binder must carry its domain type, not merely be substituted in. Opening with a free variable nothing can type leaves `synth_neutral` returning `None` for every occurrence of it in the codomain, and that `None` is read as level 0 — so the sort of every dependent codomain would collapse to `Type 0` regardless of the binder's real level, silently under-generalizing exactly the declarations whose codomain mentions a binder: every concept wrapper, and every higher-order polymorphic function.
@@ -301,10 +302,12 @@ fn classify_under(
             };
             match stated {
                 Some((quality, level)) => Sort { quality, level },
-                None => Sort::type_at(Level::zero()),
+                None => unreachable!(
+                    "a metavariable standing for a type is made with a sort for its type"
+                ),
             }
         }
-        _ => Sort::type_at(Level::zero()),
+        _ => unreachable!("a type is asked its sort, and every former of one is read above"),
     })
 }
 
@@ -387,6 +390,6 @@ fn sort_from_universe(context: &mut Context, universe: &Term) -> Result<Sort, Re
             quality: context.universes().quality(*quality),
             level: level.clone(),
         },
-        _ => Sort::type_at(Level::zero()),
+        _ => unreachable!("a type's type reduces to a sort"),
     })
 }
