@@ -548,3 +548,44 @@ fn a_law_read_out_of_a_recursive_familys_refined_proof_is_a_law() {
         b"agreed",
     );
 }
+
+/// A program whose proof binds a law read out of a witness and refines an index by it: `Flipped`'s law at `Empty` is the lemma `flip`, which holds its first argument and obtains from its proof alone.
+const WITNESSED: &str = r#"
+    use /std/{Nat, Eq, print}
+
+    induct Empty : Type end
+
+    let flip(_ : Empty, @n : Nat, @m : Nat, e : Eq()(n, m)) -> Eq()(m, n) => Eq/sym(e);
+
+    concept Flipped(A : Type): Prop {
+        flipped(held : A, @n : Nat, @m : Nat, e : Eq()(n, m)) -> Eq()(m, n),
+    }
+
+    satisfy Flipped(Empty) {
+        flipped = flip,
+    }
+
+    let read(f : (Nat) -> Empty, n : Nat, m : Nat, e : Eq()(n, m)) -> Eq()(0, 0) =>
+        let refl() = Flipped/flipped(f(0), e);
+        Eq/refl();
+
+    print("read as its lemma")
+    "#;
+
+// A law read out of a witness is the call its field holds: `Flipped/flipped(f(0), e)` reduces to `flip(f(0), e)`, a lemma's call, which holds what `f(0)` is and obtains from `e` alone, so the match refining an index on it obtains from a value, as it does with the lemma named in the law's place. Where the lemma takes its first argument apart, the law is handed what `f` answers as the lemma is, and each checker refuses by the lemma.
+#[test]
+fn a_law_read_out_of_a_witness_is_read_as_the_call_its_field_holds() {
+    let program = control(WITNESSED, b"read as its lemma");
+    let by_flip = |obtaining: &Obtaining| obtaining == &Obtaining::Lemma(global("/flip"));
+    program
+        .refused(&[(
+            "let flip(_ : Empty, @n : Nat, @m : Nat, e : Eq()(n, m)) -> Eq()(m, n) => Eq/sym(e);",
+            "let flip(held : Empty, @n : Nat, @m : Nat, _ : Eq()(n, m)) -> Eq()(m, n) => match held end;",
+        )])
+        .by_elaborator_in("/read", |error| {
+            matches!(error, curios_elab::Error::FromNoValue { found, .. } if by_flip(&found.obtaining))
+        })
+        .by_certifier_in("/read", |error| {
+            matches!(error, curios_cert::Error::FromNoValue { found } if by_flip(&found.obtaining))
+        });
+}

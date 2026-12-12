@@ -6,7 +6,7 @@
 //!
 //! **What a checker did not say is no value.** The reading is handed, for each head a proof applies that is rooted at a local — the local, or a field projected out of it — what the checker's own typing found it to be ([`LocalHead`]); a head it says nothing of reads as a function no checker judged and as a law at once, so a gap refuses. Which half of the erased program a function's result belongs to is a judgment, each checker's own ([`Driver`] answers none), and whether a total term inhabits a datum's type is read off declarations, here, once.
 //!
-//! **A lemma is read by what it obtains from.** Both checkers withhold a proof's body from reduction, so a call of a definition is read by what its checker filed of it ([`Obtains`], [`Driver::obtains`]), which [`definition_obtains`] and [`group_obtains`] read off its body: a lemma handed what is no value obtains from it where its body obtains from that parameter, and a definition with nothing filed obtains from every argument and is no value where it is handed one.
+//! **A lemma is read by what it obtains from.** Both checkers withhold a proof's body from reduction, so a call of a definition is read by what its checker filed of it ([`Obtains`], [`Driver::obtains`]), which [`definition_obtains`] and [`group_obtains`] read off its body: a lemma handed what is no value obtains from it where its body obtains from that parameter, and a definition with nothing filed obtains from every argument and is no value where it is handed one. A field of a computed definition's value applied, as a law read out of a witness is, is read as it reduces: by the call its field holds, so a law is a value and obtains what its lemma does whether a proof names the lemma or the witness that cites it.
 //!
 //! **Under a binder the reading reads by name.** A part the reading reaches under a binder the proof writes is read without reducing, its bound variables values: whatever an arm's body or a lambda's obtains from its own binders, both checkers read where they typed it, a proof position of its own with those binders in scope. An arm on a scrutinee that is no value is opened, its binders bound to parts of what is none, and so is a `let` binding one; each such binder is read as the head whose application it is a part of, which a refusal through it names.
 
@@ -420,11 +420,14 @@ impl<'a, D: Judge> Reading<'a, D> {
                                 Some(LocalHead::Unjudged) | None => Some(apply.head.clone()),
                             },
                         },
-                        None => match self.nonvalue(&apply.head)? {
-                            Some(found) => Some(found),
-                            None => match self.first_nonvalue(apply.params())? {
+                        None => match self.reduced_field(term)? {
+                            Some(reduct) => self.nonvalue(&reduct)?,
+                            None => match self.nonvalue(&apply.head)? {
                                 Some(found) => Some(found),
-                                None => self.handed_uninhabited(term, apply.params())?,
+                                None => match self.first_nonvalue(apply.params())? {
+                                    Some(found) => Some(found),
+                                    None => self.handed_uninhabited(term, apply.params())?,
+                                },
                             },
                         },
                     },
@@ -460,6 +463,22 @@ impl<'a, D: Judge> Reading<'a, D> {
             self.nonvalues.insert(term.clone(), found.clone());
             Ok(found)
         })
+    }
+
+    /// `term` as it reduces, where it applies a field of a computed definition's value ([`field_of_definition`]) and reduces: a law read out of a witness is the proof its field holds, the lemma's call where the witness cites one, and it is a value or none as that term is, whichever of the two a proof spells. `None` for any other term, and for one that does not reduce.
+    fn reduced_field(&mut self, term: &Term) -> Result<Option<Term>, D::Error> {
+        let Subterm::Apply(apply) = &**term else {
+            return Ok(None);
+        };
+        let Some(name) = field_of_definition(&apply.head) else {
+            return Ok(None);
+        };
+        if !matches!(self.driver.obtains(&name), Some(Obtains::Computed)) {
+            return Ok(None);
+        }
+        let reduct = forced(self.driver, term)?;
+
+        Ok((reduct != *term).then_some(reduct))
     }
 
     /// Where `term`, an application or an operation of `arguments` each a value, is none all the same: where it is handed a function no checker judged, a lambda applying or handing one among them, which it may apply where the proof reads no application of it, at a type no total term is known to inhabit. The function is the answer, the head the application would be of. At a type a total term inhabits, what it answers is that term's kind, `List/length(List/map(xs, f))` a natural whatever `f` does; and an argument that is a type, a proof or a scalar hands it nothing to apply ([`Reading::hands_nothing`]).
@@ -530,9 +549,10 @@ impl<'a, D: Judge> Reading<'a, D> {
         }
     }
 
-    /// The type the checker answers of `term` where it is an operation or a call of a declaration ([`Judge::answered_type`]), reduced to its head: `None` where it reads none. Only the budget's refusal is handed back.
+    /// The type the checker answers of `term` where it is an operation or a call of a declaration ([`Judge::answered_type`]), reduced to its head: `None` where it reads none. A field of a computed definition's value applied is asked as it reduces ([`Reading::reduced_field`]), a call of a declaration where its field holds one. Only the budget's refusal is handed back.
     fn answered(&mut self, term: &Term) -> Result<Option<Term>, D::Error> {
-        match self.driver.answered_type(term) {
+        let reduct = self.reduced_field(term)?;
+        match self.driver.answered_type(reduct.as_ref().unwrap_or(term)) {
             Ok(Some(answered)) => Ok(Some(forced(self.driver, &answered)?)),
             Ok(None) => Ok(None),
             Err(error) if error.is_exhausted() => Err(error),

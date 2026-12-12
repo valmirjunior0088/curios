@@ -11,7 +11,7 @@ use {
     curios_core::{Build, Free, Func, Subterm, Term},
 };
 
-/// A family with no case, one holding a natural, one whose only case needs one of itself, a proposition with no case and one with a case, a family at an index, and one holding a value of the family with no case.
+/// A family with no case, one holding a natural, one whose only case needs one of itself, a proposition with no case and one with a case, a family at an index, one holding a value of the family with no case, a record of two laws, and a definition whose value holds them: one that drops what it is handed and one that takes it apart.
 const DECLARATIONS: &str = r#"
 induct /Empty: pub Type
 end
@@ -38,6 +38,16 @@ end
 induct /Hold: pub Type
 | hold(e: #{node = InductType} /Empty())
 end
+
+struct /Laws: pub Prop {
+    held: (d: #{node = InductType} /Empty(), n: #NatType) -> #{node = InductType} /True(),
+    apart: (d: #{node = InductType} /Empty()) -> #{node = InductType} /False(),
+}
+
+let /laws: #{node = StructType} /Laws() =
+    /Laws {
+        (d: #{node = InductType} /Empty(), n: #NatType) => /True/qed(),
+        (d: #{node = InductType} /Empty()) => #{goal = #{node = InductType} /False(), cases = {family = /Empty}} match d end };
 "#;
 
 fn over_declarations() -> Certifier<'static> {
@@ -216,4 +226,45 @@ fn an_operation_handed_a_function_no_checker_judged_is_no_value_at_an_uninhabite
             "handed {function} as a value's head"
         );
     }
+}
+
+/// The proof the lambda `text` writes opens to over its two parameters, a function `f` the checker found one no checker judged and a law `g`.
+fn read_under_a_law(text: &str) -> (Free, Option<FromNoValue>) {
+    let lambda = term(text);
+    let Subterm::Func(Func { telescope, .. }) = &*lambda else {
+        panic!("the fixture writes a lambda");
+    };
+    let f = Free::local(1_000_000, Some("f"));
+    let g = Free::local(1_000_001, Some("g"));
+    let mut cursor = telescope.cursor();
+    cursor.advance(Term::free_var(&f));
+    cursor.advance(Term::free_var(&g));
+    let proof = cursor.body().expect("the lambda has two parameters");
+    let law = Term::free_var(&g);
+    let found = obtained_from_no_value(&mut over_declarations(), &proof, &|seen| {
+        Some(match *seen == law {
+            true => LocalHead::Law,
+            false => LocalHead::Unjudged,
+        })
+    })
+    .expect("the reading is within its budget");
+
+    (f, found)
+}
+
+// A law obtains from whatever it is handed, and a field of a computed definition's value applied is handed to it as it reduces. `laws.held(f(0), 0)` reduces to `qed()`, which drops what `f(0)` is, so the law is handed a value; `laws.apart(f(0))` reduces to a match with no arm on `f(0)`, which is none.
+#[test]
+fn a_field_of_a_definitions_value_applied_is_a_value_or_none_as_its_reduct_is() {
+    let dropped = "(f: (n: #NatType) -> #{node = InductType} /Empty(), g: (p: #{node = InductType} /True()) -> #{node = InductType} /False()) => g((#{field = Struct(/Laws, 0)} /laws.0)(f(0), 0))";
+    let apart = "(f: (n: #NatType) -> #{node = InductType} /Empty(), g: (p: #{node = InductType} /False()) -> #{node = InductType} /False()) => g((#{field = Struct(/Laws, 1)} /laws.1)(f(0)))";
+
+    assert_eq!(read_under_a_law(dropped).1, None);
+    let (f, found) = read_under_a_law(apart);
+    assert_eq!(
+        found,
+        Some(FromNoValue {
+            obtaining: Obtaining::Law,
+            applied: Term::free_var(&f),
+        })
+    );
 }
