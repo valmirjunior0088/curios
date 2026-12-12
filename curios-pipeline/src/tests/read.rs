@@ -35,14 +35,16 @@ fn read(text: &str) -> Read {
 /// The unit `read` is, claiming `/lib` over the prelude, over `baseline` where one is handed.
 fn compiled_read(read: &Read, baseline: Option<&Earlier>) -> Result<Unit, Unmade> {
     with_prelude(|prelude| {
-        compile_read(
-            &Judging::default(),
-            Predecessors::over(prelude),
-            &SYNTAX,
-            vec![Mount::new(Qualifier::from(["lib"]), RootKind::Ordinary)],
-            read,
-            baseline,
-        )
+        let judging = Judging::default();
+        let predecessors = Predecessors::over(prelude);
+        let mounts = vec![Mount::new(Qualifier::from(["lib"]), RootKind::Ordinary)];
+
+        match baseline {
+            Some(earlier) => {
+                compiled_read_over(&judging, predecessors, &SYNTAX, mounts, read, earlier)
+            }
+            None => compile_read(&judging, predecessors, &SYNTAX, mounts, read),
+        }
     })
 }
 

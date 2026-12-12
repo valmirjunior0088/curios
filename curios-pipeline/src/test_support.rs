@@ -1,4 +1,4 @@
-//! The puts: a program handed to the checkers with the fixed prelude in scope, and the scope Curios/Core is read over in front of it, for the suites that judge what the checkers judge. Beside them, what a compile answers that only those suites read.
+//! The puts: a program handed to the checkers with the fixed prelude in scope, and the scope Curios/Core is read over in front of it, for the suites that judge what the checkers judge. Beside them, what a compile answers that only those suites read, and a unit read from Curios/Core compiled over a baseline, which no command does and the soundness board's histories do.
 //!
 //! Behind the `test-support` feature, so no build that ships holds it, and compiled for this crate's own tests.
 
@@ -14,20 +14,53 @@ pub use stored::{
 
 use {
     crate::{
-        EntryTail, Examined, Judging, Obligation, Refused, elaborate_entry, examine_entrypoint,
-        globals, lower_entry,
+        Earlier, EntryTail, Examined, Judging, Obligation, Over, Read, Refused, Unmade,
+        elaborate_entry, examine_entrypoint, globals, globals_after, lower_entry,
     },
-    curios_cert::{Refusal, certify_program},
-    curios_common::SyntaxRegistry,
-    curios_core::Program,
+    curios_cert::{Refusal, certify_definitions, certify_program},
+    curios_common::{Mount, SyntaxRegistry},
+    curios_core::{Places, Program},
     curios_elab::{Context, Established},
     curios_module::RootSource,
     curios_module::SYNTAX,
     curios_prelude::with_prelude,
     curios_surface::Entrypoint,
     curios_surface::FormScope,
-    curios_unit::Predecessors,
+    curios_unit::{Predecessors, Unit},
 };
+
+/// [`compile_read`](crate::compile_read) over `earlier`, the unit a cabinet offers for the text's earlier spelling: the certifier is handed its module and record whole and adopts each verdict that still stands, the units in scope it was not compiled after being moved, as a recompile over a baseline is judged (`Over::certified`). No command reads Curios/Core over a baseline, so the soundness board's histories, which walk a unit's text step by step, compile it here.
+pub fn compiled_read_over(
+    judging: &Judging,
+    predecessors: Predecessors<'_>,
+    syntax: &SyntaxRegistry,
+    mounts: Vec<Mount>,
+    read: &Read,
+    earlier: &Earlier,
+) -> Result<Unit, Unmade> {
+    let moved = predecessors
+        .units()
+        .iter()
+        .map(|unit| earlier.after.moved(unit))
+        .collect::<Vec<_>>();
+    let globals = globals_after(predecessors, &moved);
+    let places = Places::of(&read.definitions);
+    let over = Over {
+        baseline: &earlier.unit,
+        moved: &moved,
+        candidates: earlier.candidates.as_deref(),
+    };
+    let (rechecked, certifier) = certify_definitions(
+        &read.definitions,
+        judging.budget,
+        judging.hearing(syntax),
+        &globals,
+        Some(over.certified(&places)),
+        *syntax,
+    );
+
+    read.made(rechecked, certifier, predecessors, mounts)
+}
 
 /// Put `program` to the independent certifier with `predecessors` already in scope, so only what its units do not already answer for is judged — their own items resting on the verdict recorded when each was built: the compile path's rechecking, in the environment [`globals`] assembles for it, for a suite that puts a program whole.
 pub fn recheck(

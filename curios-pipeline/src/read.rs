@@ -4,14 +4,14 @@
 
 use {
     crate::{
-        CompileError, DumpScope, Earlier, Judging, Over, Placing, Progress, Stage,
-        certifier_refusal, erasure_reported, globals_after, judged,
+        CompileError, DumpScope, Judging, Placing, Progress, Stage, certifier_refusal,
+        erasure_reported, globals, judged,
     },
     curios_abi::ForeignStore,
-    curios_cert::{Rechecked, Refusal, certify_definitions},
+    curios_cert::{Certifier, Rechecked, Refusal, certify_definitions},
     curios_common::{Mount, Qualifier, Report, RootKind, Said, Source, Span, SyntaxRegistry},
     curios_core::{
-        Anchor, Anchored, Build, Definitions, Entrypoint, Global, Intrinsic, Places, Program, Term,
+        Anchor, Anchored, Build, Definitions, Entrypoint, Global, Intrinsic, Program, Term,
     },
     curios_erase::{Erasures, erase_unit},
     curios_module::Compiled,
@@ -173,7 +173,6 @@ pub fn enter_core_text(
         syntax,
         vec![Mount::new(mount, RootKind::Ordinary)],
         &read,
-        None,
     )
     .map_err(|unmade| unmade.reported(&read, predecessors, syntax))?;
     let Some(entry) = read.entry else {
@@ -248,63 +247,62 @@ impl Unmade {
     }
 }
 
-/// Compile a unit read from Curios/Core, `read` being what the reader made of its text: what stands where a program's unit holds its lowering and its elaboration, judged and erased as any unit is from there, over `predecessors`, and claiming `mounts`. Over `baseline`, the unit the cabinet offers for the text's earlier spelling, the certifier is handed its module and record whole and adopts each verdict that still stands, the units in scope it was not compiled after being moved, as a recompile over a baseline is judged (`Over::certified`).
+/// Compile a unit read from Curios/Core, `read` being what the reader made of its text: what stands where a program's unit holds its lowering and its elaboration, judged whole and erased as any unit is from there, over `predecessors`, and claiming `mounts`.
 pub fn compile_read(
     judging: &Judging,
     predecessors: Predecessors<'_>,
     syntax: &SyntaxRegistry,
     mounts: Vec<Mount>,
     read: &Read,
-    baseline: Option<&Earlier>,
 ) -> Result<Unit, Unmade> {
-    let core = &read.definitions;
-    let moved = predecessors
-        .units()
-        .iter()
-        .map(|unit| baseline.is_some_and(|earlier| earlier.after.moved(unit)))
-        .collect::<Vec<_>>();
-    let globals = globals_after(predecessors, &moved);
-    let places = Places::of(core);
-    let (rechecked, mut certifier) = certify_definitions(
-        core,
+    let globals = globals(predecessors);
+    let (rechecked, certifier) = certify_definitions(
+        &read.definitions,
         judging.budget,
         judging.hearing(syntax),
         &globals,
-        baseline.map(|earlier| {
-            Over {
-                baseline: &earlier.unit,
-                moved: &moved,
-                candidates: earlier.candidates.as_deref(),
-            }
-            .certified(&places)
-        }),
+        None,
         *syntax,
     );
-    // The unit is the module the certifier stated, so every mark it carries is the walk's own.
-    let core = match rechecked {
-        Rechecked::Accepted(accepted) => *accepted,
-        Rechecked::Refused(verdicts) => {
-            let verdict = verdicts.into_iter().next();
-            return Err(Unmade::Certifier(Box::new(
-                verdict.expect("a walk that accepted nothing refused something"),
-            )));
-        }
-    };
 
-    let cores = predecessors.cores();
-    let scope_places = predecessors.places();
-    let certifications = predecessors.certifications();
-    let erased = predecessors.erased();
-    let fixed = predecessors.fixed();
-    let scope = Erasures::of(&cores, &scope_places, &certifications, &erased).fixed(&fixed);
-    let anf = erase_unit(&mut certifier, scope, &core, None)
-        .map_err(|error| Unmade::Erased(Box::new(error)))?;
+    read.made(rechecked, certifier, predecessors, mounts)
+}
 
-    Ok(Unit::read(
-        mounts,
-        read.foreigns.clone(),
-        core,
-        anf,
-        read.anchors.clone(),
-    ))
+impl Read {
+    /// The unit this reading makes of the certifier's verdict on its module, `rechecked`, by the walk `certifier` that reached it: unmade where the walk refused any of it, and otherwise the module the certifier stated, erased through that walk over `predecessors`, claiming `mounts`.
+    pub(crate) fn made(
+        &self,
+        rechecked: Rechecked<Definitions>,
+        mut certifier: Certifier<'_>,
+        predecessors: Predecessors<'_>,
+        mounts: Vec<Mount>,
+    ) -> Result<Unit, Unmade> {
+        // The unit is the module the certifier stated, so every mark it carries is the walk's own.
+        let core = match rechecked {
+            Rechecked::Accepted(accepted) => *accepted,
+            Rechecked::Refused(verdicts) => {
+                let verdict = verdicts.into_iter().next();
+                return Err(Unmade::Certifier(Box::new(
+                    verdict.expect("a walk that accepted nothing refused something"),
+                )));
+            }
+        };
+
+        let cores = predecessors.cores();
+        let scope_places = predecessors.places();
+        let certifications = predecessors.certifications();
+        let erased = predecessors.erased();
+        let fixed = predecessors.fixed();
+        let scope = Erasures::of(&cores, &scope_places, &certifications, &erased).fixed(&fixed);
+        let anf = erase_unit(&mut certifier, scope, &core, None)
+            .map_err(|error| Unmade::Erased(Box::new(error)))?;
+
+        Ok(Unit::read(
+            mounts,
+            self.foreigns.clone(),
+            core,
+            anf,
+            self.anchors.clone(),
+        ))
+    }
 }

@@ -16,6 +16,7 @@ test-support = [
     "dep:curios-surface",
     "curios-common/test-support",
     "curios-module/test-support",
+    "curios-pipeline/test-support",
     "curios-unit/test-support",
 ]
 

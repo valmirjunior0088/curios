@@ -750,13 +750,13 @@ fn a_proof_over_a_unit_a_session_kept_is_judged_again_where_what_it_read_moved()
             anchors: Anchors::default(),
             entry: None,
         };
-        compile_read(
+        compiled_read_over(
             &Judging::default(),
             predecessors,
             &SYNTAX,
             source.claims(),
             &read,
-            Some(&earlier),
+            &earlier,
         )
         .err()
     });

@@ -15,7 +15,7 @@ use {
     curios_package::Cabinet,
     curios_pipeline::{
         Cache, CompileError, Judging, Listeners, Unmade, Unread, compile_read, compile_units,
-        fold_sources, read_core_text, stood_in_for,
+        fold_sources, read_core_text, stood_in_for, test_support::compiled_read_over,
     },
     curios_prelude::{root_prefixes, with_prelude},
     curios_surface::{FormScope, ReadError, WrittenIn},
@@ -208,15 +208,18 @@ fn read(
             "a unit's Curios/Core closes with no term".to_string(),
         ));
     }
-    let baseline = verdicts.baseline(source, None);
-    let unit = compile_read(
-        &Judging::default(),
-        predecessors,
-        &SYNTAX,
-        source.claims(),
-        &read,
-        baseline.as_ref(),
-    )
+    let judging = Judging::default();
+    let unit = match verdicts.baseline(source, None) {
+        Some(earlier) => compiled_read_over(
+            &judging,
+            predecessors,
+            &SYNTAX,
+            source.claims(),
+            &read,
+            &earlier,
+        ),
+        None => compile_read(&judging, predecessors, &SYNTAX, source.claims(), &read),
+    }
     .map_err(Unbuilt::Unmade)?;
     verdicts.put(source, &unit);
 
