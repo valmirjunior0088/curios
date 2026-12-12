@@ -307,3 +307,20 @@ fn a_goal_on_an_equation_names_the_laws_it_wants() {
         );
     }
 }
+
+/// An equation of a carrier's own `==` is crossed by that equality's laws, which the table holds: a dictionary of `Eql(Nat)` a premise brings into scope is another's, and the comparison the hypothesis states is not of it.
+#[test]
+fn an_equation_of_a_carriers_own_equality_is_crossed_under_another_dictionary() {
+    let source = r#"
+        use /std/{Nat, print, prove}
+        use /std/Bool/{Holds}
+        use /std/ops/{Eql}
+
+        let _alike(use Eql(Nat), i: Nat, n: Nat, h: Holds(Nat/eql(i, n))) -> Holds(Nat/le(i, n)) =>
+            prove();
+
+        print("ok")
+        "#;
+
+    assert_eq!(run(source), b"ok");
+}

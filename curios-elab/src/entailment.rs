@@ -353,7 +353,7 @@ fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option
     }))
 }
 
-/// The equation `left = right` at `carrier`, from `proof` that `left == right` holds: the law of `Eql/Lawful` applied as a program applies it, the one crossing the procedure writes, for an equation it proves ([`equated`]) and for a decided equality a fact states ([`Reader`]). The call names the type, so the law's witness slot is resolved where it is born: a candidate is checked where nothing waits, and a slot left to the first argument would. Where it may be written is [`crossing_in_scope`]'s.
+/// The equation `left = right` at `carrier`, from `proof` that `left == right` holds: the law of `Eql/Lawful` applied as a program applies it, the crossing of an equation the procedure proves ([`equated`]), at whatever type, through the dictionary `==` resolves where it is asked; an equality a carrier's own `==` decides, which a fact states, is crossed through the laws the table holds at the carrier ([`Reader`]). The call names the type, so the law's witness slot is resolved where it is born: a candidate is checked where nothing waits, and a slot left to the first argument would. Where it may be written is [`crossing_in_scope`]'s.
 fn crossed(
     context: &Context,
     carrier: &Term,

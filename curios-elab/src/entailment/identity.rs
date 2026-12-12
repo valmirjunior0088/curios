@@ -2,20 +2,20 @@
 //!
 //! **The spelling.** A polynomial is spelled `c₁ * m₁ + (c₂ * m₂ + (… + k))`: each monomial `mᵢ` a product of atoms nested to the right, `a * (b * c)`, its atoms in the order the writer met them; its coefficient `cᵢ` a literal that is not zero; the monomials in the order of their atoms; and the constant `k` last, `+0` included. Two sides that are one polynomial over the integers have one spelling, so the equation between them is the proof of each side's spelling, the second's turned round.
 //!
-//! **The moves.** Two spellings are summed a monomial at a time, by the associativity of `+` and its left commutativity, two monomials over one product of atoms joining by the distributivity of `*` on the right; a product is distributed by the two distributivities of `*`, two monomials are multiplied by its interchange of factors, and their atoms put in order by its associativity, commutativity and left commutativity; a difference is the sum with the subtrahend times `-1`. Each law is a field of `Semiring`, the difference's of `Ring`, cited through the witness that resolves at `Int` ([`cited_at`]), so the writer names no theorem of the library. Each move is carried to where it stands by `Eq/cong`, and the moves are chained by `Eq/trans`. What is left to conversion is computation: the literals folded, and the sum or the product of two widened naturals, which `Int`'s definition steps to the widened sum or product.
+//! **The moves.** Two spellings are summed a monomial at a time, by the associativity of `+` and its left commutativity, two monomials over one product of atoms joining by the distributivity of `*` on the right; a product is distributed by the two distributivities of `*`, two monomials are multiplied by its interchange of factors, and their atoms put in order by its associativity, commutativity and left commutativity; a difference is the sum with the subtrahend times `-1`. Each law is a field of `Semiring`, the difference's of `Ring`, cited through the witness the table holds at `Int` ([`cited_at`]), so the writer names no theorem of the library. Each move is carried to where it stands by `Eq/cong`, and the moves are chained by `Eq/trans`. What is left to conversion is computation: the literals folded, and the sum or the product of two widened naturals, which `Int`'s definition steps to the widened sum or product.
 //!
 //! **An atom** is any other term: a call, a variable, a truncated difference of naturals widened. Two atoms are one where they are one term as written, so the sides are handed in as the prover's search read them, reduced and each atom the first of its class: two that are one only up to conversion stay two, and conversion pairs no operands of a sum that are not one term, so two spellings of one atom would leave two spellings of one polynomial no equation joins.
 //!
 //! **The moves are written over variables.** The proof they stand in is written over a variable for each leaf of the sides it relates — each term the spelling reads as it stands, a natural's under a widening at `Nat` — and the function of the variables is applied to the leaves once ([`Leaves`]), so the leaves are taken apart here, as the spelling takes the sides apart, and the proof writer says why (`proof.rs`).
 
 use {
-    super::{Respelling, cited_at, global},
+    super::{Respelling, cited_at, citing, global},
     crate::Context,
     curios_algebra::Carrier,
     curios_common::{
         ConceptField, EqualitySyntax, Plicity, RingSyntax, SemiringSyntax, SyntaxName, recurse,
     },
-    curios_core::{Build, Free, Intrinsic, Nat, Subterm, Term},
+    curios_core::{Build, Free, Global, Intrinsic, Nat, Subterm, Term},
     curios_num::Integer,
     curios_surface::{Lowered, embed},
     std::cmp::Ordering,
@@ -48,19 +48,27 @@ struct Scaled {
 pub struct Moves {
     equality: EqualitySyntax,
     semiring: SemiringSyntax,
+    /// `Int`'s witness of the concept `semiring`'s laws are fields of, which each is cited through.
+    semiring_witness: Global,
     ring: RingSyntax,
+    /// `Int`'s witness of the concept `ring`'s law is a field of.
+    ring_witness: Global,
     atoms: Vec<Term>,
 }
 
 impl Moves {
-    pub fn new(context: &Context) -> Self {
+    /// The moves, where `Int`'s witnesses of the concepts their laws are fields of are in scope ([`citing`]).
+    pub fn new(context: &Context) -> Option<Self> {
         let syntax = context.syntax();
-        Moves {
+        let (semiring, ring) = (syntax.entailment.semiring, syntax.entailment.ring);
+        Some(Moves {
             equality: syntax.equality,
-            semiring: syntax.entailment.semiring,
-            ring: syntax.entailment.ring,
+            semiring,
+            semiring_witness: citing(context, semiring.concept(), Carrier::Integer)?,
+            ring,
+            ring_witness: citing(context, ring.concept(), Carrier::Integer)?,
             atoms: Vec::new(),
-        }
+        })
     }
 
     /// Every name a move may apply: the equality's, and the concepts its laws are fields of.
@@ -92,7 +100,7 @@ impl Moves {
 
     fn spell(&mut self, context: &mut Context, term: &Term) -> (Polynomial, Equation) {
         let Subterm::Intrinsic(intrinsic) = &**term else {
-            return self.atom(context, term);
+            return self.atom(term);
         };
         match intrinsic {
             Intrinsic::Int(value) => (
@@ -116,7 +124,7 @@ impl Moves {
             Intrinsic::IntSub(left, right) => {
                 let negated = plus(left.clone(), times(int(-1), right.clone()));
                 let step = law(
-                    context,
+                    self.ring_witness,
                     self.ring.sub_eq,
                     [embed(left), embed(right)],
                     term.clone(),
@@ -136,14 +144,14 @@ impl Moves {
                     let (spelling, rest) = recurse(|| self.spell(context, &spread));
                     (spelling, self.trans(step, rest))
                 }
-                None => self.atom(context, term),
+                None => self.atom(term),
             },
-            _ => self.atom(context, term),
+            _ => self.atom(term),
         }
     }
 
     /// `term` as an atom: `+1 * term + +0`, from `term * +1 = term`, `+1 * term = term * +1` and `+1 * term + +0 = +1 * term` turned round.
-    fn atom(&mut self, context: &mut Context, term: &Term) -> (Polynomial, Equation) {
+    fn atom(&mut self, term: &Term) -> (Polynomial, Equation) {
         let index = match self.atoms.iter().position(|atom| atom == term) {
             Some(index) => index,
             None => {
@@ -154,21 +162,21 @@ impl Moves {
         let one = int(1);
         let scaled = times(one.clone(), term.clone());
         let unpadded = law(
-            context,
+            self.semiring_witness,
             self.semiring.add_zero,
             [embed(&scaled)],
             plus(scaled.clone(), int(0)),
             scaled.clone(),
         );
         let turned = law(
-            context,
+            self.semiring_witness,
             self.semiring.mul_comm,
             [embed(&one), embed(term)],
             scaled,
             times(term.clone(), one.clone()),
         );
         let unit = law(
-            context,
+            self.semiring_witness,
             self.semiring.mul_one,
             [embed(term)],
             times(term.clone(), one),
@@ -199,7 +207,7 @@ impl Moves {
         let (head_term, rest_term, second_term) =
             (self.scaled_term(head), self.term(&rest), self.term(second));
         let moved = law(
-            context,
+            self.semiring_witness,
             self.semiring.add_assoc,
             [embed(&head_term), embed(&rest_term), embed(&second_term)],
             plus(
@@ -233,7 +241,7 @@ impl Moves {
         };
         if constant.is_zero() {
             let dropped = law(
-                context,
+                self.semiring_witness,
                 self.semiring.add_zero_l,
                 [embed(&spelling_term)],
                 sum,
@@ -243,7 +251,7 @@ impl Moves {
         }
         let (head_term, rest_term) = (self.scaled_term(head), self.term(&rest));
         let moved = law(
-            context,
+            self.semiring_witness,
             self.semiring.add_left_comm,
             [embed(&constant_term), embed(&head_term), embed(&rest_term)],
             sum,
@@ -277,7 +285,7 @@ impl Moves {
             ),
             Ordering::Greater => {
                 let moved = law(
-                    context,
+                    self.semiring_witness,
                     self.semiring.add_left_comm,
                     [embed(&scaled_term), embed(&head_term), embed(&rest_term)],
                     sum,
@@ -291,7 +299,7 @@ impl Moves {
                 let atoms = self.atoms_term(&scaled.atoms);
                 let coefficient = scaled.coefficient.clone() + head.coefficient.clone();
                 let joined = law(
-                    context,
+                    self.semiring_witness,
                     self.semiring.add_assoc,
                     [embed(&scaled_term), embed(&head_term), embed(&rest_term)],
                     plus(
@@ -303,7 +311,7 @@ impl Moves {
                 let joined = self.sym(joined);
                 // `(a + b) * m = a * m + b * m` turned round, its sum of literals spelled folded.
                 let collected = law(
-                    context,
+                    self.semiring_witness,
                     self.semiring.distrib_r,
                     [
                         embed(&int(scaled.coefficient.clone())),
@@ -324,10 +332,10 @@ impl Moves {
                     };
                     return (rest.after(joined_head), joined);
                 }
-                let vanished = self.zero_times(context, &atoms);
+                let vanished = self.zero_times(&atoms);
                 let vanished = self.under(context, |hole| plus(hole, rest_term.clone()), vanished);
                 let dropped = law(
-                    context,
+                    self.semiring_witness,
                     self.semiring.add_zero_l,
                     [embed(&rest_term)],
                     plus(int(0), rest_term.clone()),
@@ -352,7 +360,7 @@ impl Moves {
         let (head_term, rest_term, second_term) =
             (self.scaled_term(head), self.term(&rest), self.term(second));
         let spread = law(
-            context,
+            self.semiring_witness,
             self.semiring.distrib_r,
             [embed(&head_term), embed(&rest_term), embed(&second_term)],
             times(
@@ -383,7 +391,7 @@ impl Moves {
         if constant.is_zero() {
             return (
                 Polynomial::constant(Integer::from(0)),
-                self.zero_times(context, &spelling_term),
+                self.zero_times(&spelling_term),
             );
         }
         let product = times(constant_term.clone(), spelling_term);
@@ -396,7 +404,7 @@ impl Moves {
         };
         let (head_term, rest_term) = (self.scaled_term(head), self.term(&rest));
         let spread = law(
-            context,
+            self.semiring_witness,
             self.semiring.distrib_l,
             [embed(&constant_term), embed(&head_term), embed(&rest_term)],
             product,
@@ -409,7 +417,7 @@ impl Moves {
         let coefficient = constant.clone() * head.coefficient.clone();
         // `(k * c) * m = k * (c * m)` turned round, its product of literals spelled folded.
         let regrouped = law(
-            context,
+            self.semiring_witness,
             self.semiring.mul_assoc,
             [
                 embed(&constant_term),
@@ -441,7 +449,7 @@ impl Moves {
         let Some((head, rest)) = spelling.split_first() else {
             if spelling.constant.is_zero() {
                 let vanished = law(
-                    context,
+                    self.semiring_witness,
                     self.semiring.mul_zero,
                     [embed(&scaled_term)],
                     product,
@@ -455,14 +463,14 @@ impl Moves {
             let coefficient = spelling.constant.clone() * scaled.coefficient.clone();
             let folded = times(int(coefficient.clone()), atoms.clone());
             let turned = law(
-                context,
+                self.semiring_witness,
                 self.semiring.mul_comm,
                 [embed(&scaled_term), embed(&constant_term)],
                 product,
                 times(constant_term.clone(), scaled_term),
             );
             let regrouped = law(
-                context,
+                self.semiring_witness,
                 self.semiring.mul_assoc,
                 [
                     embed(&constant_term),
@@ -474,7 +482,7 @@ impl Moves {
             );
             let regrouped = self.sym(regrouped);
             let padded = law(
-                context,
+                self.semiring_witness,
                 self.semiring.add_zero,
                 [embed(&folded)],
                 plus(folded.clone(), int(0)),
@@ -493,7 +501,7 @@ impl Moves {
         };
         let (head_term, rest_term) = (self.scaled_term(head), self.term(&rest));
         let spread = law(
-            context,
+            self.semiring_witness,
             self.semiring.distrib_l,
             [embed(&scaled_term), embed(&head_term), embed(&rest_term)],
             product,
@@ -527,7 +535,7 @@ impl Moves {
             int(second.coefficient.clone()),
         );
         let swapped = law(
-            context,
+            self.semiring_witness,
             self.semiring.interchange,
             [
                 embed(&first_coefficient),
@@ -567,7 +575,7 @@ impl Moves {
             self.atoms_term(second),
         );
         let moved = law(
-            context,
+            self.semiring_witness,
             self.semiring.mul_assoc,
             [embed(&head_term), embed(&rest_term), embed(&second_term)],
             times(
@@ -602,7 +610,7 @@ impl Moves {
         let head_term = self.atoms[head].clone();
         if rest.is_empty() {
             let turned = law(
-                context,
+                self.semiring_witness,
                 self.semiring.mul_comm,
                 [embed(&atom_term), embed(&head_term)],
                 product,
@@ -612,7 +620,7 @@ impl Moves {
         }
         let rest_term = self.atoms_term(rest);
         let moved = law(
-            context,
+            self.semiring_witness,
             self.semiring.mul_left_comm,
             [embed(&atom_term), embed(&head_term), embed(&rest_term)],
             product,
@@ -625,17 +633,17 @@ impl Moves {
     }
 
     /// `+0 * term = +0`, as `+0 * term = term * +0` and `term * +0 = +0`.
-    fn zero_times(&mut self, context: &mut Context, term: &Term) -> Equation {
+    fn zero_times(&mut self, term: &Term) -> Equation {
         let zero = int(0);
         let turned = law(
-            context,
+            self.semiring_witness,
             self.semiring.mul_comm,
             [embed(&zero), embed(term)],
             times(zero.clone(), term.clone()),
             times(term.clone(), zero.clone()),
         );
         let vanished = law(
-            context,
+            self.semiring_witness,
             self.semiring.mul_zero,
             [embed(term)],
             times(term.clone(), zero.clone()),
@@ -1019,9 +1027,9 @@ fn widened(natural: &Term) -> Option<Widened> {
     }
 }
 
-/// The law `field` at `operands`, stating `left = right` at `Int`: cited there through its concept's witness ([`cited_at`]).
+/// The law `field` at `operands`, stating `left = right` at `Int`: cited through `witness`, its concept's there ([`cited_at`]).
 fn law(
-    context: &mut Context,
+    witness: Global,
     field: ConceptField,
     operands: impl IntoIterator<Item = Lowered>,
     left: Term,
@@ -1031,7 +1039,7 @@ fn law(
         type_: int_type(),
         left,
         right,
-        proof: Some(cited_at(context, field, Carrier::Integer, operands)),
+        proof: Some(cited_at(witness, field, operands)),
     }
 }
 

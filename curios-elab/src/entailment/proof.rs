@@ -23,12 +23,13 @@
 use {
     super::{
         Certificate, Disjunction, Equation, Fact, Facts, Leaves, Moves, Respelling, Split, Target,
-        add, cited, cited_at, eliminate, global, in_scope, literal, multiply, qed, solved, split,
+        add, cited, cited_at, citing, eliminate, global, in_scope, literal, multiply, qed, solved,
+        split,
     },
     crate::{Context, answered_guard},
     curios_algebra::{Carrier, Operation},
     curios_common::{Plicity, recurse},
-    curios_core::{Build, Intrinsic, Subterm, Term},
+    curios_core::{Build, Global, Intrinsic, Subterm, Term},
     curios_num::{Integer, Natural},
     curios_surface::{Lowered, embed},
 };
@@ -327,6 +328,10 @@ fn proved(
     if !summable(context) {
         return None;
     }
+    let entailment = context.syntax().entailment;
+    let order = citing(context, entailment.ordered_semiring.concept(), carrier)?;
+    let ring_order = citing(context, entailment.ordered_ring.concept(), Carrier::Integer)?;
+    let moves = Moves::new(context)?;
     let holds = context.syntax().proof.holds;
     let mut leaves = Leaves::default();
     let mut chains = Vec::with_capacity(used.len() + 1);
@@ -344,7 +349,7 @@ fn proved(
             left,
             right,
         };
-        chains.push(scaled(context, Chain { bound, proof }, weight));
+        chains.push(scaled(context, order, Chain { bound, proof }, weight));
     }
     // The literal fact `0 <= slack`, which conversion decides.
     if slack > Integer::from(0) {
@@ -357,14 +362,14 @@ fn proved(
             proof: qed(context),
         });
     }
-    let chain = sum(context, chains)?;
+    let chain = sum(context, order, chains)?;
     let target = target.map(|goal| bound_of(context, &mut leaves, goal));
-    let proof = closed(context, chain, target);
+    let proof = closed(context, moves, ring_order, chain, target);
     Some(leaves.over(proof, respelling))
 }
 
 /// The sum of `chains`, each a bound at one carrier: a proof of `Le(L, R)` whose `L - R` is the sum of theirs. `None` where there are none.
-fn sum(context: &mut Context, chains: Vec<Chain>) -> Option<Chain> {
+fn sum(context: &mut Context, witness: Global, chains: Vec<Chain>) -> Option<Chain> {
     let le_add = context.syntax().entailment.ordered_semiring.le_add;
     chains.into_iter().reduce(|chain, next| {
         let carrier = chain.bound.carrier;
@@ -376,7 +381,7 @@ fn sum(context: &mut Context, chains: Vec<Chain>) -> Option<Chain> {
             (Plicity::Explicit, chain.proof),
             (Plicity::Explicit, next.proof),
         ];
-        let proof = cited(context, le_add, carrier, arguments);
+        let proof = cited(witness, le_add, arguments);
         Chain {
             bound: Bound {
                 carrier,
@@ -406,19 +411,23 @@ fn bound_of(context: &mut Context, leaves: &mut Leaves, goal: &Target) -> Bound 
 /// The proof `chain` closes to: of the bound `target` where it meets one, and otherwise of `le(+0, k)` for the constant `k` its difference is, which computes to `False` where the chain refutes.
 ///
 /// The chain's bound is carried across an equation of its difference by `le_sub_nonneg` at `Int`, `le(x, y) = le(+0, y - x)`: to the target's difference, which the step writer equates with it ([`Moves::equate`]), and back to the target's bound by the same law; or to the constant, which it spells ([`Moves::spelled`]). Each is at `Int`, a bound at `Nat` carried to the bound between its sides widened and back by `le`'s own step at `Int`, `le(of_nat(a), of_nat(b)) = (a <= b)`, which `Eq/refl()` proves at its statement.
-fn closed(context: &mut Context, chain: Chain, target: Option<Bound>) -> Lowered {
+fn closed(
+    context: &mut Context,
+    mut moves: Moves,
+    witness: Global,
+    chain: Chain,
+    target: Option<Bound>,
+) -> Lowered {
     let syntax = context.syntax();
     let (equality, holds) = (syntax.equality, syntax.proof.holds);
     let le_sub_nonneg = syntax.entailment.ordered_ring.le_sub_nonneg;
-    let mut moves = Moves::new(context);
-    let carried = |context: &mut Context, left: Term, right: Term| Equation {
+    let carried = |left: Term, right: Term| Equation {
         type_: bool_type(),
         left: int_le(left.clone(), right.clone()),
         right: int_le(int_zero(), difference(left.clone(), right.clone())),
         proof: Some(cited_at(
-            context,
+            witness,
             le_sub_nonneg,
-            Carrier::Integer,
             [embed(&left), embed(&right)],
         )),
     };
@@ -460,7 +469,7 @@ fn closed(context: &mut Context, chain: Chain, target: Option<Bound>) -> Lowered
             );
             let target = difference(target_left.clone(), target_right.clone());
             let equation = moves.equate(context, &chained, &target);
-            let back = moves.sym(carried(context, target_left, target_right));
+            let back = moves.sym(carried(target_left, target_right));
             let back = match end {
                 Some(end) => moves.trans(back, end),
                 None => back,
@@ -475,7 +484,7 @@ fn closed(context: &mut Context, chain: Chain, target: Option<Bound>) -> Lowered
         |hole| int_le(int_zero(), hole),
         equation,
     );
-    let carried = carried(context, left, right);
+    let carried = carried(left, right);
     let mut equation = moves.trans(carried, equation);
     if let Some(start) = start {
         equation = moves.trans(start, equation);
@@ -530,7 +539,7 @@ fn bool_type() -> Term {
 }
 
 /// `chain` scaled by `weight`.
-fn scaled(context: &mut Context, chain: Chain, weight: &Natural) -> Chain {
+fn scaled(context: &mut Context, witness: Global, chain: Chain, weight: &Natural) -> Chain {
     if *weight == Natural::from(1u32) {
         return chain;
     }
@@ -552,7 +561,7 @@ fn scaled(context: &mut Context, chain: Chain, weight: &Natural) -> Chain {
         (Plicity::Explicit, qed(context)),
     ];
     let le_scale = context.syntax().entailment.ordered_semiring.le_scale;
-    let proof = cited(context, le_scale, carrier, arguments);
+    let proof = cited(witness, le_scale, arguments);
     Chain {
         bound: Bound {
             carrier,
