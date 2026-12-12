@@ -1,0 +1,13 @@
+use /std/{Eq}
+use /std/ops/{Add, Mul, Sub, Number, Semiring}
+
+--- What `-` is of `+` and `*` at `A`: the law a ring adds to its semiring's.
+---
+--- Its superclass is the semiring's laws at the same dictionaries, so a premise of it gives those too. A carrier whose `-` truncates is no ring: `Int` satisfies it, and `Nat` does not.
+pub concept Ring(A: Type, use Add(A), use Mul(A), use Sub(A), use Number(A)): pub Prop {
+    use Semiring(A),
+    --- A difference is the sum with its subtrahend scaled by minus one, written `0 - 1`.
+    sub_eq(x: A, y: A) -> Eq()(x - y, x + (0 - 1) * y),
+}
+
+pub use Ring/*

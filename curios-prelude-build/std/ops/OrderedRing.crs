@@ -1,0 +1,22 @@
+use /std/{Eq}
+use /std/ops/{Add, Mul, Sub, Eql, Cmp, Number, Ring, OrderedSemiring}
+
+--- What `<=` is of `-` at `A`: the law that ties an order to its ring.
+---
+--- Stated over the ring's laws it takes, as [`OrderedSemiring`] is over a semiring's, so a signature names both: `use Ring(A), use OrderedRing(A)`. Its superclass is the order's laws at the ring's own semiring.
+pub concept OrderedRing(
+    A: Type,
+    use Add(A),
+    use Mul(A),
+    use Sub(A),
+    use Number(A),
+    use Eql(A),
+    use Cmp(A),
+    use Ring(A),
+): pub Prop {
+    use OrderedSemiring(A),
+    --- A bound is its difference being no less than nought.
+    le_sub_nonneg(x: A, y: A) -> Eq()(x <= y, 0 <= y - x),
+}
+
+pub use OrderedRing/*
