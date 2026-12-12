@@ -177,3 +177,26 @@ fn a_row_reached_at_two_leaves_is_typed_at_each() {
 
     assert_eq!(run(source), b"521");
 }
+
+// What inference solved in such a row's body is written out before a leaf takes the body, so a solution that names a binder of the row's own walk names the leaf's in each instance. `(some(_), _ + 1)` is reached where `some`'s payload is `0` and where it is a successor, cases the rows before it wrote, and the proposition its `prove()` leaves to inference is the goal at `some` of that payload.
+#[test]
+fn a_row_reached_at_two_leaves_holds_what_inference_solved_at_each() {
+    let source = r#"
+        use /std/{Nat, Option, prove}
+        use /std/Bool/{True, Holds}
+        let weight(x: Option(Nat)) -> Nat => match x | none() => 0 | some(n) => n end;
+        let held(x: Option(Nat), y: Nat) -> Holds(weight(x) <= weight(x)) =>
+            match (x, y)
+            | (none(), _) => True/qed()
+            | (some(0), 0) => True/qed()
+            | (some(_ + 1), 0) => True/qed()
+            | (some(_), _ + 1) => prove()
+            end;
+        let checked(x: Option(Nat), y: Nat) -> Nat =>
+            let _ = held(x, y);
+            weight(x) + y;
+        /std/print(Nat/to_str(checked(Option/some(4), 1)))
+        "#;
+
+    assert_eq!(run(source), b"5");
+}

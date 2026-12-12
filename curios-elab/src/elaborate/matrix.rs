@@ -2697,6 +2697,8 @@ impl<'m> Compiler<'m> {
             }
             let leaf = self.body_of(context, line);
             let (body, _) = elaborate(context, &leaf, Mode::Check(expected))?;
+            // Materialized before a leaf puts its binders in the places of the walk's, as a row with guards is in place: a solution committed under the walk's binders names them, and a substitution reaches no solution.
+            let body = zonk_solved_term_metas(context, &body);
 
             return Ok(Walked { binders, body });
         }
