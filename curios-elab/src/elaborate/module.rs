@@ -31,11 +31,11 @@ use {
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown, recurse},
     curios_core::{
         Advance, Apply, Argument, Bound, Build, Constructors, Declarations, Definition,
-        DefinitionKind, Definitions, Entry, Entrypoint, Free, Func, FuncType, Global, InductDecl,
-        InductParam, Intrinsic, Item, Items, Level, Made, MetavarId, MetavarOrigin, Names, Nominal,
-        Nominals, Obtains, Order, Places, Quality, RecItem, Revised, Sort, StructDecl, Subterm,
-        Telescope, Term, Totality, UniverseConstraintOrigin, UniverseContext, Universes, Visit,
-        stamp_declaration_instance,
+        DefinitionKind, Definitions, Entry, Entrypoint, Free, Func, FuncType, Global, HeadKey,
+        InductDecl, InductParam, Intrinsic, Item, Items, Level, Made, MetavarId, MetavarOrigin,
+        Names, Nominal, Nominals, Obtains, Order, Places, Quality, RecItem, Revised, Sort,
+        StructDecl, Subterm, Telescope, Term, Totality, UniverseConstraintOrigin, UniverseContext,
+        Universes, Visit, stamp_declaration_instance,
     },
     curios_surface::{Lowered, Minted, Node, Transient},
     curios_tracing::profile,
@@ -1758,6 +1758,31 @@ fn alone(context: &Context, item: &Item) -> Definitions {
     }
 }
 
+/// The prover's vocabulary, as far as the unit declares it: the names its proofs write or read ([`EntailmentSyntax::targets`](curios_common::EntailmentSyntax::targets)), and the witnesses at `Nat` and `Int` of the structure concepts it cites a law through, which no path names and the key each one's name states finds ([`Global::witness_key`]). A witness of one at another carrier is no part of it: the procedure cites at those two alone, and its proofs are as free to ask the procedure as any other declaration's.
+fn vocabulary(
+    context: &Context,
+    definitions: &Definitions<Lowered>,
+    declarations: &Declarations,
+) -> BTreeSet<Global> {
+    let syntax = context.syntax();
+    let concepts = syntax
+        .entailment
+        .concepts()
+        .map(|concept| Global::Authored(concept.qualifier()));
+    let witnesses = definitions.witnesses().into_iter().filter(|name| {
+        name.witness_key().is_some_and(|(concept, key)| {
+            concepts.contains(&concept) && matches!(key.heads(), [HeadKey::Nat | HeadKey::Int, ..])
+        })
+    });
+    syntax
+        .entailment
+        .targets(syntax.equality, syntax.conjunction)
+        .map(|name| Global::Authored(name.qualifier()))
+        .filter(|name| declarations.item(name).is_some())
+        .chain(witnesses)
+        .collect()
+}
+
 /// Each witness declared among `items`, under the concept and the key its name states ([`WitnessId`](curios_core::WitnessId)), at the place `declarations` gives its name. The lowering read both off how the signature is spelled, over every item of the unit, so a whole compile and a recompile hold one key.
 fn declared_witnesses(
     context: &Context,
@@ -1832,13 +1857,7 @@ fn elaborate_definitions_suffix<'s>(
     context.seed(minted);
 
     // The prover's vocabulary, as far as the unit declares it: asked for first, each member bringing in what it reads.
-    let syntax = context.syntax();
-    let vocabulary = syntax
-        .entailment
-        .targets(syntax.equality, syntax.conjunction)
-        .map(|name| Global::Authored(name.qualifier()))
-        .filter(|name| declarations.item(name).is_some())
-        .collect::<BTreeSet<_>>();
+    let vocabulary = vocabulary(context, definitions, declarations);
 
     // Every item, because `module` carries only its own: the prefix arrived as scope through the replay above rather than as a run of leading items to skip. Each elaborates when it is asked for, after what it reads, which is `demand`'s; over a baseline, the walk holds what the edit could reach, and every other declaration is kept, published from the baseline as it is first read.
     //

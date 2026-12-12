@@ -41,11 +41,11 @@ mod tests;
 
 use {
     super::{Context, Error, Occurrence, check, check_is_sort, elaborate_derive, expect_as},
-    curios_common::{Plicity, recurse},
+    curios_common::{ConceptField, Plicity, recurse},
     curios_core::{
-        ArgumentSite, Bound, Build, Entry, Extent, Func, FuncType, Global, Subterm, Term, Tuple,
-        Universes, foreign_operands, foreign_produced, former_spelling, instantiate_universes,
-        method_spelling,
+        ArgumentSite, Bound, Build, Entry, Extent, Func, FuncType, Global, StructDecl, Subterm,
+        Term, Tuple, Universes, foreign_operands, foreign_produced, former_spelling,
+        instantiate_universes, method_spelling,
     },
     curios_surface::{Ascribed, Lowered, Method, Node, Transient, WrittenTuple, intrinsic_former},
     std::sync::Arc,
@@ -427,6 +427,20 @@ pub fn method_type(context: &Context, method: &Method) -> Option<Term> {
     let record = context.struct_decl(&method.concept)?;
 
     method_spelling(method.concept, record, &method.field).map(|(type_, _)| type_)
+}
+
+/// The plicities of `field`'s concept's own parameters, which its methods take ahead of the witness. A call the compiler writes past them writes each, hidden members being written in order from the first of their run: one it leaves to the elaborator is a hole, a dictionary the concept is stated over among them, which resolution fills as it fills `use _`, and the witness is the slot past them, however many are witnesses.
+pub fn concept_parameters(context: &Context, field: ConceptField) -> Vec<Plicity> {
+    let method = Method::from(field);
+    let count = context
+        .struct_decl(&method.concept)
+        .map_or(0, StructDecl::param_count);
+    match method_type(context, &method).as_deref() {
+        Some(Subterm::FuncType(function)) => {
+            function.plicities().iter().copied().take(count).collect()
+        }
+        _ => Vec::new(),
+    }
 }
 
 /// A call of a method's η-form `form` at `arguments`, one to each parameter of its one group: the form opened at them, the projection off the witness among them. `None` where `form` is no function taking exactly those.

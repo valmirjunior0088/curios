@@ -28,14 +28,14 @@ use {
     super::{crossed, crossing_in_scope, decision_of, global, in_scope, is_empty, stated},
     crate::{
         Binders, Context, Error, Reported, answered_guard, asked_of_atoms, classing_among,
-        distributed, open_layer, reduce_with, synth_neutral, true_qed, unfolded_with,
-        zonk_solved_term_metas,
+        concept_parameters, distributed, open_layer, reduce_with, synth_neutral, true_qed,
+        unfolded_with, zonk_solved_term_metas,
     },
     curios_algebra::{Carrier, Half, Lattice, LinearForm, Monomial, Operation},
     curios_analysis::{
         ClassFound, Classes, RESOLVED_SPELLING_LAYERS, atoms_in, classed_in, is_node,
     },
-    curios_common::{OrderSyntax, Plicity, SyntaxName, recurse},
+    curios_common::{ConceptField, Plicity, recurse},
     curios_core::{
         Aligned, Apply, Build, Cases, Entry, Extremum, Free, Global, InductType, Instance,
         Intrinsic, LinearViews, Match, Nat, Probe, Proj, StructType, Subterm, Term, TupleType,
@@ -338,7 +338,7 @@ pub struct Split {
     guard: Term,
     /// The guard as reduction leaves it, by which a second guard is told to be this one or its negation ([`Reader::open`]); `None` where it is no operation left standing.
     asked: Option<Term>,
-    /// Where it holds: the guard, and for a subtraction `b + (a - b) = a` by `le/add_sub_cancel`, for a `min` or a `max` the operand it is there.
+    /// Where it holds: the guard, and for a subtraction `b + (a - b) = a` by `OrderedSemiring/sub_cancel`, for a `min` or a `max` the operand it is there.
     holds: Vec<Fact>,
     /// Where it fails: the guard's strict dual, and for a subtraction `a - b <= 0`, proved by `a <= b` since conversion holds the two one, for a `min` or a `max` the other operand.
     fails: Vec<Fact>,
@@ -672,20 +672,18 @@ impl<'a> Reader<'a> {
         proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
-        let of_eq = order(context, carrier).of_eq;
+        let ordered = context.syntax().entailment.ordered_semiring;
         let sym = context.syntax().equality.sym;
-        if !in_scope(context, &[of_eq, sym]) {
+        if !in_scope(context, &[ordered.concept(), sym]) {
             return Ok(());
         }
-        let bound = |left: &Term, right: &Term, proof: Lowered| {
-            Lowered::apply_marked(
-                global(of_eq),
-                [
-                    (Plicity::Implicit, embed(left)),
-                    (Plicity::Implicit, embed(right)),
-                    (Plicity::Explicit, proof),
-                ],
-            )
+        let bound = |context: &mut Context, left: &Term, right: &Term, proof: Lowered| {
+            let arguments = [
+                (Plicity::Implicit, embed(left)),
+                (Plicity::Implicit, embed(right)),
+                (Plicity::Explicit, proof),
+            ];
+            cited(context, ordered.le_of_eq, carrier, arguments)
         };
         let reversed = Lowered::apply_marked(
             global(sym),
@@ -697,9 +695,11 @@ impl<'a> Reader<'a> {
             ],
         );
         let forward = comparison_of(carrier, Operation::AtMost, left, right);
-        self.admit(context, forward, bound(left, right, proof), origin.clone())?;
+        let proof = bound(context, left, right, proof);
+        self.admit(context, forward, proof, origin.clone())?;
         let backward = comparison_of(carrier, Operation::AtMost, right, left);
-        self.admit(context, backward, bound(right, left, reversed), origin)
+        let reversed = bound(context, right, left, reversed);
+        self.admit(context, backward, reversed, origin)
     }
 
     /// The guards live now — the arm's at insertion, the birth's at a retry, since the caller installed those.
@@ -861,7 +861,7 @@ impl<'a> Reader<'a> {
     /// A disequality `a != b`, by what the scope says of the order of its two sides.
     ///
     /// - **Conversion holds it to be a strict bound**: a sum of naturals against zero is its order comparison (`LinearForm::aligned`), so `n != 0` and `0 < n` are one proposition and the disequality's own proof proves the bound.
-    /// - **Reduction decides the order**: where `a <= b` reduces to `true` the bound is `a < b`, by `lt/of_le_ne`, and where it reduces to `false` it is `b < a`, by `qed`, since conversion holds a comparison's negation one with its dual — and the same of `b <= a`.
+    /// - **Reduction decides the order**: where `a <= b` reduces to `true` the bound is `a < b`, by `OrderedSemiring/lt_of_le_ne`, and where it reduces to `false` it is `b < a`, by `qed`, since conversion holds a comparison's negation one with its dual — and the same of `b <= a`.
     /// - **Neither**: the split on `a <= b`, whose case that holds adds `a < b` and whose case that fails adds `b < a`, opened only where the search needs it, as `omega` splits a disjunction ([`Reader::open`]).
     fn distinct(&mut self, context: &mut Context, kept: Kept) -> Result<(), Error> {
         let (carrier, a, b) = (kept.carrier, &kept.left, &kept.right);
@@ -873,8 +873,8 @@ impl<'a> Reader<'a> {
             return self.admit(context, bound, kept.proof, kept.origin);
         }
 
-        let order = order(context, carrier);
-        if !in_scope(context, &[order.of_le_ne]) {
+        let ordered = context.syntax().entailment.ordered_semiring;
+        if !in_scope(context, &[ordered.concept()]) {
             self.read.unread.push((kept.origin, kept.stated));
             return Ok(());
         }
@@ -884,14 +884,14 @@ impl<'a> Reader<'a> {
             Term::intrinsic(comparison_of(carrier, Operation::AtMost, low, high))
         };
         // `low <= high` holding: the two apart, so `low < high`.
-        let bounded = |low: &Term, high: &Term| {
+        let bounded = |context: &mut Context, low: &Term, high: &Term| {
             let arguments = [embed(low), embed(high), qed.clone(), kept.proof.clone()];
-            Lowered::apply(global(order.of_le_ne), arguments)
+            cited_at(context, ordered.lt_of_le_ne, carrier, arguments)
         };
         for (low, high) in [(a, b), (b, a)] {
             match &*reduce_with(context, &loose(low, high))? {
                 Subterm::Intrinsic(Intrinsic::Bool(true)) => {
-                    let proof = bounded(low, high);
+                    let proof = bounded(context, low, high);
                     return self.admit(context, strict(low, high), proof, kept.origin);
                 }
                 Subterm::Intrinsic(Intrinsic::Bool(false)) => {
@@ -903,7 +903,8 @@ impl<'a> Reader<'a> {
         }
         let origin = &kept.origin;
         let mut holds = self.apart(context, |reader, context| {
-            reader.admit(context, strict(a, b), bounded(a, b), origin.clone())
+            let proof = bounded(context, a, b);
+            reader.admit(context, strict(a, b), proof, origin.clone())
         })?;
         let mut fails = self.apart(context, |reader, context| {
             reader.admit(context, strict(b, a), qed.clone(), origin.clone())
@@ -981,7 +982,7 @@ impl<'a> Reader<'a> {
         for (extremum, a, b) in pending {
             let equality = context.syntax().equality;
             let names = [
-                order(context, extremum.carrier).of_eq,
+                context.syntax().entailment.ordered_semiring.concept(),
                 equality.refl,
                 equality.sym,
             ];
@@ -1082,13 +1083,12 @@ impl<'a> Reader<'a> {
         target: Option<&Target>,
     ) -> Result<bool, Error> {
         let integer = context.syntax().entailment.integer;
-        let order = order(context, Carrier::Integer);
         let names = [
             integer.abs_of_non_neg,
             integer.abs_of_neg,
             integer.abs_at_least,
             integer.abs_at_least_negated,
-            order.of_eq,
+            context.syntax().entailment.ordered_semiring.concept(),
             context.syntax().equality.sym,
         ];
         if !in_scope(context, &names) {
@@ -1218,17 +1218,12 @@ impl<'a> Reader<'a> {
 
     /// The bounds of each quotient and remainder among the atoms read so far — `d * (x / d) <= x` and `x < d * (x / d) + d` — with the remainder lifted out of every fact ([`Lift`]). Whether it read one.
     ///
-    /// The bounds are `le/add_r(d * (x / d), x % d)` and `lt/add_mul_lt(x / d, x % d, x / d + 1, d, qed, qed)`, whose types hold the remainder beside its quotient's multiple, which conversion reads as the dividend; their stated sides hold neither. The second asks for `x % d < d`, which conversion decides at any divisor, where it decides the aligned `x % d + 1 <= d` only at a literal. A division is read only once no other still to be read divides its remainder, so the bounds of `(x % 4096) / 64`, which hold `x % 4096`, are read before that remainder is lifted out of them. Where the divisor is no literal its multiple is a product, which linear arithmetic reads as an unknown of its own and [`products`] relate to its factors.
+    /// The bounds are `le_add_r(d * (x / d), x % d)` and `lt_add_mul(x / d, x % d, x / d + 1, d, qed, qed, qed)`, whose types hold the remainder beside its quotient's multiple, which conversion reads as the dividend; their stated sides hold neither. The second asks for `x % d < d`, which conversion decides at any divisor, where it decides the aligned `x % d + 1 <= d` only at a literal. A division is read only once no other still to be read divides its remainder, so the bounds of `(x % 4096) / 64`, which hold `x % 4096`, are read before that remainder is lifted out of them. Where the divisor is no literal its multiple is a product, which linear arithmetic reads as an unknown of its own and [`products`] relate to its factors.
     ///
-    /// At `Int` the remainder is a widened natural and the bounds are `Int/le/add_r(d * (i / d), i % d)` and `Int/lt/add_mono_l(d * (i / d), qed)` over `i % d < |d|`, the second read at a literal divisor alone, where conversion decides that bound; the lift raises a fact by any multiple, `Int` cancelling a summand at either sign.
+    /// At `Int` the remainder is a widened natural and the bounds are `le_add_r(d * (i / d), i % d)`, the law's natural being the remainder before it is widened, and `lt_add_mono_l(d * (i / d), qed)` over `i % d < |d|`, the second read at a literal divisor alone, where conversion decides that bound; the lift raises a fact by any multiple, `Int` cancelling a summand at either sign.
     fn quotients(&mut self, context: &mut Context, target: Option<&Target>) -> Result<bool, Error> {
-        let (natural, integer) = (
-            context.syntax().entailment.natural,
-            context.syntax().entailment.integer,
-        );
-        let at_nat = in_scope(context, &[natural.below, natural.above, natural.shift]);
-        let at_int = in_scope(context, &[integer.below, integer.above, integer.shift]);
-        if !at_nat && !at_int {
+        let ordered = context.syntax().entailment.ordered_semiring;
+        if !in_scope(context, &[ordered.concept()]) {
             return Ok(false);
         }
         let (mut read, positive) = (false, true_qed(context)?);
@@ -1236,10 +1231,6 @@ impl<'a> Reader<'a> {
             let mut pending: Vec<Division> = Vec::new();
             for atom in self.atoms(target) {
                 if let Some(division) = Division::of(self.views.term(&atom), &positive)
-                    && match division.carrier {
-                        Carrier::Integer => at_int,
-                        _ => at_nat,
-                    }
                     && !self.divided.contains(&division)
                     && !pending.contains(&division)
                 {
@@ -1265,46 +1256,41 @@ impl<'a> Reader<'a> {
             let (multiple, remainder) = (division.multiple(), division.remainder());
             match division.carrier {
                 Carrier::Integer => {
-                    let below = Lowered::apply(
-                        global(integer.below),
-                        [embed(&multiple), embed(&division.natural)],
-                    );
+                    let operands = [embed(&multiple), embed(&division.natural)];
+                    let below = cited_at(context, ordered.le_add_r, Carrier::Integer, operands);
                     let floor = Intrinsic::IntLe(multiple.clone(), division.dividend.clone());
                     self.admit(context, floor, below, Origin::Definition)?;
                     if let Some(magnitude) = division.magnitude() {
-                        let above = Lowered::apply_marked(
-                            global(integer.above),
-                            [
-                                (Plicity::Explicit, embed(&multiple)),
-                                (Plicity::Implicit, embed(&remainder)),
-                                (Plicity::Implicit, embed(&magnitude)),
-                                (Plicity::Explicit, qed(context)),
-                            ],
-                        );
+                        let arguments = [
+                            (Plicity::Explicit, embed(&multiple)),
+                            (Plicity::Implicit, embed(&remainder)),
+                            (Plicity::Implicit, embed(&magnitude)),
+                            (Plicity::Explicit, qed(context)),
+                        ];
+                        let above =
+                            cited(context, ordered.lt_add_mono_l, Carrier::Integer, arguments);
                         let ceiling = Term::intrinsic(Intrinsic::IntAdd(multiple, magnitude));
                         let ceiling = Intrinsic::int_lt(division.dividend.clone(), ceiling);
                         self.admit(context, ceiling, above, Origin::Definition)?;
                     }
                 }
                 _ => {
-                    let below = Lowered::apply(
-                        global(natural.below),
-                        [embed(&multiple), embed(&remainder)],
-                    );
+                    let operands = [embed(&multiple), embed(&remainder)];
+                    let below = cited_at(context, ordered.le_add_r, Carrier::Natural, operands);
                     let floor = Intrinsic::NatLe(multiple.clone(), division.dividend.clone());
                     self.admit(context, floor, below, Origin::Definition)?;
                     let quotient = division.quotient();
-                    let above = Lowered::apply(
-                        global(natural.above),
-                        [
-                            embed(&quotient),
-                            embed(&remainder),
-                            embed(&successor(Carrier::Natural, quotient)),
-                            embed(&division.divisor),
-                            qed(context),
-                            qed(context),
-                        ],
-                    );
+                    // The law's third premise, that the divisor is no less than nought, is one conversion decides of every natural.
+                    let operands = [
+                        embed(&quotient),
+                        embed(&remainder),
+                        embed(&successor(Carrier::Natural, quotient)),
+                        embed(&division.divisor),
+                        qed(context),
+                        qed(context),
+                        qed(context),
+                    ];
+                    let above = cited_at(context, ordered.lt_add_mul, Carrier::Natural, operands);
                     let ceiling =
                         Term::intrinsic(Intrinsic::NatAdd(multiple, division.divisor.clone()));
                     let ceiling = Intrinsic::nat_lt(division.dividend.clone(), ceiling);
@@ -1344,16 +1330,12 @@ impl<'a> Reader<'a> {
         else {
             return Ok(None);
         };
-        let entailment = context.syntax().entailment;
         Ok(Some(Lift {
             carrier,
             remainder: monomial,
             denotes,
             multiple: division.multiple(),
-            shift: match carrier {
-                Carrier::Integer => entailment.integer.shift,
-                _ => entailment.natural.shift,
-            },
+            shift: context.syntax().entailment.ordered_semiring.le_add_mono_l,
         }))
     }
 
@@ -1363,16 +1345,8 @@ impl<'a> Reader<'a> {
         context: &mut Context,
         target: Option<&Target>,
     ) -> Result<bool, Error> {
-        let natural = context.syntax().entailment.natural;
-        let order = order(context, Carrier::Natural);
-        let names = [
-            natural.difference,
-            natural.residual,
-            natural.of_lt,
-            order.of_eq,
-            context.syntax().equality.sym,
-        ];
-        if !in_scope(context, &names) {
+        let ordered = context.syntax().entailment.ordered_semiring;
+        if !in_scope(context, &[ordered.concept(), context.syntax().equality.sym]) {
             return Ok(false);
         }
         let mut pending: Vec<(Term, Term)> = Vec::new();
@@ -1399,7 +1373,8 @@ impl<'a> Reader<'a> {
                         a.clone(),
                         Term::intrinsic(Intrinsic::NatAdd(b.clone(), difference)),
                     );
-                    let lower = Lowered::apply(global(natural.residual), [embed(&a), embed(&b)]);
+                    let operands = [embed(&a), embed(&b)];
+                    let lower = cited_at(context, ordered.le_add_sub, Carrier::Natural, operands);
                     let both = self.apart(context, |reader, context| {
                         reader.admit(context, within, qed(context), Origin::Definition)?;
                         reader.admit(context, raised, lower, Origin::Definition)
@@ -1416,26 +1391,28 @@ impl<'a> Reader<'a> {
         Ok(read)
     }
 
-    /// The case of `a - b` that does not truncate: `b <= a`, and `b + (a - b) = a` by `le/add_sub_cancel`, each proved from `b <= a` by `qed` where the scope decides it.
+    /// The case of `a - b` that does not truncate: `b <= a`, and `b + (a - b) = a` by `sub_cancel`, each proved from `b <= a` by `qed` where the scope decides it.
     fn exact(&mut self, context: &mut Context, a: &Term, b: &Term) -> Result<(), Error> {
-        let difference = context.syntax().entailment.natural.difference;
+        let sub_cancel = context.syntax().entailment.ordered_semiring.sub_cancel;
         let qed = qed(context);
         let guard = Intrinsic::NatLe(b.clone(), a.clone());
         self.admit(context, guard, qed.clone(), Origin::Definition)?;
-        let cancelled = Lowered::apply(global(difference), [embed(b), embed(a), qed]);
+        let operands = [embed(b), embed(a), qed];
+        let cancelled = cited_at(context, sub_cancel, Carrier::Natural, operands);
         let subtracted = Term::intrinsic(Intrinsic::NatSub(a.clone(), b.clone()));
         let summed = Term::intrinsic(Intrinsic::NatAdd(b.clone(), subtracted));
         let origin = Origin::Definition;
         self.equation(context, Carrier::Natural, &summed, a, cancelled, origin)
     }
 
-    /// The case that truncates: `a < b`, by `qed` where the scope decides `b <= a` fails, and `a - b <= 0`, stated of the atom and proved by `a <= b` through `lt/of_lt`, which conversion holds to be that very proposition, a bare difference moved across its comparison (`curios_core::LinearViews`'s `moved`).
+    /// The case that truncates: `a < b`, by `qed` where the scope decides `b <= a` fails, and `a - b <= 0`, stated of the atom and proved by `a <= b` through `le_of_lt`, which conversion holds to be that very proposition, a bare difference moved across its comparison (`curios_core::LinearViews`'s `moved`).
     fn truncated(&mut self, context: &mut Context, a: &Term, b: &Term) -> Result<(), Error> {
         let below = qed(context);
         let guard = Intrinsic::nat_lt(a.clone(), b.clone());
         self.admit(context, guard, below.clone(), Origin::Definition)?;
-        let of_lt = context.syntax().entailment.natural.of_lt;
-        let loosened = Lowered::apply(global(of_lt), [embed(a), embed(b), below]);
+        let le_of_lt = context.syntax().entailment.ordered_semiring.le_of_lt;
+        let operands = [embed(a), embed(b), below];
+        let loosened = cited_at(context, le_of_lt, Carrier::Natural, operands);
         let subtracted = Term::intrinsic(Intrinsic::NatSub(a.clone(), b.clone()));
         let truncation = Intrinsic::NatLe(subtracted, literal(Carrier::Natural, 0u32));
         self.admit(context, truncation, loosened, Origin::Definition)
@@ -2094,7 +2071,7 @@ pub fn negated(
     Ok(read.facts)
 }
 
-/// The product of each pair of `facts` and the negated goal, through `le/mul`: `a <= b` and `c <= d` give `a * d + b * c <= a * c + b * d`, read as every fact is — the products Mathlib's `nlinarith` adds before its linear search, each a fact whose monomials that search reads as unknowns.
+/// The product of each pair of `facts` and the negated goal, through `OrderedSemiring/le_mul`: `a <= b` and `c <= d` give `a * d + b * c <= a * c + b * d`, read as every fact is — the products Mathlib's `nlinarith` adds before its linear search, each a fact whose monomials that search reads as unknowns.
 ///
 /// A natural's sign is a factor only over one atom, and never beside another natural's, whose product conversion decides; a pair at two carriers is taken at `Int`, the `Nat` factor's sides widened as a sum's are. A pair whose `le/mul` is not in scope is left out.
 pub fn products(
@@ -2162,7 +2139,7 @@ impl Facts {
     }
 }
 
-/// The product of `first` and `second` through `le/mul`, admitted by `reader`; nothing for two naturals' signs, or where `le/mul` is not in scope.
+/// The product of `first` and `second` through `le_mul`, admitted by `reader`; nothing for two naturals' signs, or where the law's concept is not in scope.
 fn product(
     context: &mut Context,
     reader: &mut Reader<'_>,
@@ -2176,22 +2153,20 @@ fn product(
         (Carrier::Natural, Carrier::Natural) => Carrier::Natural,
         _ => Carrier::Integer,
     };
-    let mul = order(context, carrier).mul;
-    if !in_scope(context, &[mul]) {
+    let ordered = context.syntax().entailment.ordered_semiring;
+    if !in_scope(context, &[ordered.concept()]) {
         return Ok(());
     }
     let ((a, b), (c, d)) = (first.sides_at(carrier), second.sides_at(carrier));
-    let proof = Lowered::apply_marked(
-        global(mul),
-        [
-            (Plicity::Implicit, embed(&a)),
-            (Plicity::Implicit, embed(&b)),
-            (Plicity::Implicit, embed(&c)),
-            (Plicity::Implicit, embed(&d)),
-            (Plicity::Explicit, first.proof.clone()),
-            (Plicity::Explicit, second.proof.clone()),
-        ],
-    );
+    let arguments = [
+        (Plicity::Implicit, embed(&a)),
+        (Plicity::Implicit, embed(&b)),
+        (Plicity::Implicit, embed(&c)),
+        (Plicity::Implicit, embed(&d)),
+        (Plicity::Explicit, first.proof.clone()),
+        (Plicity::Explicit, second.proof.clone()),
+    ];
+    let proof = cited(context, ordered.le_mul, carrier, arguments);
     let times = |left: &Term, right: &Term| multiply(carrier, left.clone(), right.clone());
     let statement = comparison_of(
         carrier,
@@ -2322,8 +2297,8 @@ pub struct Lift {
     denotes: LinearForm,
     /// `d * (x / d)`.
     multiple: Term,
-    /// `le/add_mono_l`, at the carrier.
-    shift: SyntaxName,
+    /// `le_add_mono_l`, cited at the carrier.
+    shift: ConceptField,
 }
 
 impl Lift {
@@ -2335,7 +2310,7 @@ impl Lift {
             .map(|(coefficient, _)| coefficient.clone())
     }
 
-    /// `fact` raised by `c * d * (x / d)` on both sides, `c` the remainder's coefficient in it, through `le/add_mono_l` at the division's carrier: the remainder's `c` copies then stand beside as many multiples, which conversion reads as `c * x`, and so do its sides' readings, which are read again ([`reading`]). A fact of the other carrier holds no atom of this one and is left as it is.
+    /// `fact` raised by `c * d * (x / d)` on both sides, `c` the remainder's coefficient in it, through `le_add_mono_l` at the division's carrier: the remainder's `c` copies then stand beside as many multiples, which conversion reads as `c * x`, and so do its sides' readings, which are read again ([`reading`]). A fact of the other carrier holds no atom of this one and is left as it is.
     fn apply(
         &self,
         context: &mut Context,
@@ -2363,15 +2338,13 @@ impl Lift {
             Carrier::Integer => Term::intrinsic(Intrinsic::IntAdd(left, right)),
             _ => Term::intrinsic(Intrinsic::NatAdd(left, right)),
         };
-        fact.proof = Lowered::apply_marked(
-            global(self.shift),
-            [
-                (Plicity::Explicit, embed(&raise)),
-                (Plicity::Implicit, embed(&fact.left)),
-                (Plicity::Implicit, embed(&fact.right)),
-                (Plicity::Explicit, fact.proof.clone()),
-            ],
-        );
+        let arguments = [
+            (Plicity::Explicit, embed(&raise)),
+            (Plicity::Implicit, embed(&fact.left)),
+            (Plicity::Implicit, embed(&fact.right)),
+            (Plicity::Explicit, fact.proof.clone()),
+        ];
+        fact.proof = cited(context, self.shift, self.carrier, arguments);
         fact.left = added(raise.clone(), fact.left.clone());
         fact.right = added(raise, fact.right.clone());
         fact.read = [
@@ -2658,21 +2631,19 @@ fn negation_of(decision: &Intrinsic) -> Option<&Term> {
     }
 }
 
-/// The proof of its dual ([`dual`]) a `<=` that came back `false` gives: `r + 1 <= l` from `l <= r`, by the order's `of_not` over `qed`, which the arm's refinement makes a proof of `Bool/not(l <= r)`, where `comparison` is a `<=` as it stands and the lemma is in scope. The dual of a strict `a < b`, which is `a + 1 <= b`, is `b <= a`, which conversion holds one with the `b + 1 <= a + 1` the lemma states, so a fact is stated as its reader writes it.
-fn of_failed(context: &Context, comparison: &Intrinsic) -> Option<Lowered> {
+/// The proof of its dual ([`dual`]) a `<=` that came back `false` gives: `r + 1 <= l` from `l <= r`, by the order's `le_of_not` over `qed`, which the arm's refinement makes a proof of `Bool/not(l <= r)`, where `comparison` is a `<=` as it stands and the lemma is in scope. The dual of a strict `a < b`, which is `a + 1 <= b`, is `b <= a`, which conversion holds one with the `b + 1 <= a + 1` the lemma states, so a fact is stated as its reader writes it.
+fn of_failed(context: &mut Context, comparison: &Intrinsic) -> Option<Lowered> {
     let (carrier, left, right) = match comparison {
         Intrinsic::NatLe(left, right) => (Carrier::Natural, left, right),
         Intrinsic::IntLe(left, right) => (Carrier::Integer, left, right),
         _ => return None,
     };
-    let of_not = order(context, carrier).of_not;
-    if !in_scope(context, &[of_not]) {
+    let ordered = context.syntax().entailment.ordered_semiring;
+    if !in_scope(context, &[ordered.concept()]) {
         return None;
     }
-    Some(Lowered::apply(
-        global(of_not),
-        [embed(left), embed(right), qed(context)],
-    ))
+    let operands = [embed(left), embed(right), qed(context)];
+    Some(cited_at(context, ordered.le_of_not, carrier, operands))
 }
 
 /// The other order of `left ⋈ right`, `⋈` being `<` or `<=`: what the comparison coming back `false` states.
@@ -2770,13 +2741,37 @@ fn carrier_of(type_: &Term) -> Option<Carrier> {
     }
 }
 
-/// The order vocabulary at `carrier`.
-pub fn order(context: &Context, carrier: Carrier) -> OrderSyntax {
-    let entailment = context.syntax().entailment;
-    match carrier {
-        Carrier::Natural => entailment.nat,
-        _ => entailment.int,
-    }
+/// `Concept/field(@carrier, use _, …, arguments…)`: the law `field` states, cited at `carrier` as a program cites it, through the witness of its concept that resolves there, as [`crossed`] cites `Eql/Lawful`'s. A method's call takes its concept's parameters ahead of its witness, and hidden members are written in order from the first of their run, so the procedure, which writes a law's hidden operands as it writes every operand, writes that run whole: the carrier for the concept's first parameter, then a hole for each dictionary the concept is stated over ([`concept_parameters`]) and one for the witness, which resolution fills where they are born, the call naming the type.
+pub fn cited(
+    context: &mut Context,
+    field: ConceptField,
+    carrier: Carrier,
+    arguments: impl IntoIterator<Item = (Plicity, Lowered)>,
+) -> Lowered {
+    let run = concept_parameters(context, field)
+        .into_iter()
+        .skip(1)
+        .chain([Plicity::Witness])
+        .map(|mark| (mark, Lowered::hole(context.mint_metavar())))
+        .collect::<Vec<_>>();
+    let carrier = (Plicity::Implicit, embed(&carrier_type(carrier)));
+    Lowered::apply_marked(
+        Lowered::registered_method(field),
+        std::iter::once(carrier).chain(run).chain(arguments),
+    )
+}
+
+/// [`cited`] at `operands`, each of them written plain.
+pub fn cited_at(
+    context: &mut Context,
+    field: ConceptField,
+    carrier: Carrier,
+    operands: impl IntoIterator<Item = Lowered>,
+) -> Lowered {
+    let arguments = operands
+        .into_iter()
+        .map(|operand| (Plicity::Explicit, operand));
+    cited(context, field, carrier, arguments)
 }
 
 /// `True/qed()`.

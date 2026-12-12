@@ -22,7 +22,7 @@
 
 use {
     super::{
-        Context, Error, Mode, Opened, Underivable, elaborate, method_type, reduce_with,
+        Context, Error, Mode, Opened, Underivable, concept_parameters, elaborate, reduce_with,
         solve_case_indices,
     },
     crate::{SortReader, differ, is_prop_in, same_uncommitted},
@@ -38,7 +38,7 @@ use {
         WantedPremise, WitnessOrigin, WitnessRole,
     },
     curios_num::{Binary, Natural},
-    curios_surface::{Lowered, Method, Numeral, StructEntry, embed, str_literal, syn_call},
+    curios_surface::{Lowered, Numeral, StructEntry, embed, str_literal, syn_call},
     std::rc::Rc,
 };
 
@@ -569,20 +569,6 @@ fn lemma_call(
         Lowered::written(Global::Authored(lemma.qualifier())),
         arguments,
     ))
-}
-
-/// The plicities of `field`'s concept's own parameters, which its methods take ahead of the witness. Every one is a hole at a call, a dictionary it takes among them, which resolution fills as it fills `use _`: the goal is the slot past them, however many are witnesses.
-fn concept_parameters(context: &Context, field: ConceptField) -> Vec<Plicity> {
-    let method = Method::from(field);
-    let count = context
-        .struct_decl(&method.concept)
-        .map_or(0, StructDecl::param_count);
-    match method_type(context, &method).as_deref() {
-        Some(Subterm::FuncType(function)) => {
-            function.plicities().iter().copied().take(count).collect()
-        }
-        _ => Vec::new(),
-    }
 }
 
 /// `C/method(@_, …, use ?w, args…)`: the concept's method applied to `args`, its `use` argument a witness goal born with the payload's provenance — how a missing witness is reported against the constructor and payload rather than against the method. A method's call takes the concept's parameters ahead of its witness, and hidden members are written in order from the first of their run, so each parameter is written as the placeholder that leaves it to the elaborator.

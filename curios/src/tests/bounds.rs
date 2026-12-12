@@ -432,7 +432,7 @@ const ROWS: &[Row] = &[
         "a1: Nat, b1: Nat, a2: Nat, b2: Nat, a3: Nat, b3: Nat, a4: Nat, b4: Nat, a5: Nat, b5: Nat, a6: Nat, b6: Nat, a7: Nat, b7: Nat, a8: Nat, b8: Nat, a9: Nat, b9: Nat, a10: Nat, b10: Nat",
         "Holds((a1 - b1) + (a2 - b2) + (a3 - b3) + (a4 - b4) + (a5 - b5) + (a6 - b6) + (a7 - b7) + (a8 - b8) + (a9 - b9) + (a10 - b10) <= a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10)",
     ),
-    // And the lower half, `a <= b + (a - b)`, which conversion does not decide and `le/add_sub` proves: ten of them are no 1,024 cases either.
+    // And the lower half, `a <= b + (a - b)`, which conversion does not decide and `OrderedSemiring/le_add_sub` proves: ten of them are no 1,024 cases either.
     claim(
         "a1: Nat, b1: Nat, a2: Nat, b2: Nat, a3: Nat, b3: Nat, a4: Nat, b4: Nat, a5: Nat, b5: Nat, a6: Nat, b6: Nat, a7: Nat, b7: Nat, a8: Nat, b8: Nat, a9: Nat, b9: Nat, a10: Nat, b10: Nat",
         "Holds(a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 <= b1 + (a1 - b1) + b2 + (a2 - b2) + b3 + (a3 - b3) + b4 + (a4 - b4) + b5 + (a5 - b5) + b6 + (a6 - b6) + b7 + (a7 - b7) + b8 + (a8 - b8) + b9 + (a9 - b9) + b10 + (a10 - b10))",
@@ -1105,8 +1105,8 @@ Io/pure(())";
     let first = core_elab(omitted);
     assert_eq!(core_elab(omitted), first);
     assert!(
-        first.contains("mul_mono_r"),
-        "the byte row is proved by a sum over a scaled fact:\n{first}"
+        first.contains("Struct(/std/ops/OrderedSemiring/OrderedSemiring, 1)"),
+        "the byte row is proved by a sum over a scaled fact, `OrderedSemiring/le_scale`, the concept's second field:\n{first}"
     );
 }
 
@@ -1139,7 +1139,7 @@ fn a_certificate_corrupted_by_one_multiplier_is_refused_by_both_checkers() {
     // The byte row's proof in the shape the procedure writes it, `16 · (a + 1) <= 16 · 16` summed with `b + 1 <= 16`, then with the multiplier moved off 16 and the two facts swapped: a wrong certificate is a term that does not check.
     let proof = |k: u32, first: &str, second: &str| {
         format!(
-            "Nat/le/add(@(a + 1) * {k}, @16 * {k}, @b + 1, @16, Nat/le/mul_mono_r(@a + 1, @16, {k}, {first}), {second})"
+            "/std/ops/OrderedSemiring/le_add(@Nat, /std/ops/OrderedSemiring/le_scale(@Nat, {k}, {first}, /std/Bool/True/qed()), {second})"
         )
     };
     let program = |proof: String| BYTE.replace("PROOF", &proof);

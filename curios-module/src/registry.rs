@@ -3,9 +3,10 @@
 use curios_common::{
     CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
     EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
-    KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, NumberSyntax, OperatorSyntax,
-    OptionSyntax, OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax,
-    RingSyntax, RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
+    KeyDerivation, LiftSyntax, MonadSyntax, NumberSyntax, OperatorSyntax, OptionSyntax,
+    OrdDerivation, OrdLaws, OrderedRingSyntax, OrderedSemiringSyntax, ProgramSyntax, ProofSyntax,
+    ReportSyntax, RingSyntax, RootSyntax, SemiringSyntax, SpellDerivation, StringSyntax,
+    SyntaxName, SyntaxRegistry, TestSyntax,
 };
 
 /// Each target is stated as its module segments, so no stage has to split a path back apart to learn where the name lives.
@@ -151,55 +152,85 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         or_first: name(&[STD, "Bool", "or", "of_first"]),
         or_second: name(&[STD, "Bool", "or", "of_second"]),
         prove: name(&[STD, "prove"]),
-        nat: OrderSyntax {
-            add: name(&[STD, "Nat", "le", "add"]),
-            scale: name(&[STD, "Nat", "le", "mul_mono_r"]),
-            mul: name(&[STD, "Nat", "le", "mul"]),
-            of_eq: name(&[STD, "Nat", "le", "of_eq"]),
-            of_not: name(&[STD, "Nat", "le", "of_not"]),
-            of_le_ne: name(&[STD, "Nat", "lt", "of_le_ne"]),
-        },
-        int: OrderSyntax {
-            add: name(&[STD, "Int", "le", "add"]),
-            scale: name(&[STD, "Int", "le", "mul_mono_r"]),
-            mul: name(&[STD, "Int", "le", "mul"]),
-            of_eq: name(&[STD, "Int", "le", "of_eq"]),
-            of_not: name(&[STD, "Int", "le", "of_not"]),
-            of_le_ne: name(&[STD, "Int", "lt", "of_le_ne"]),
-        },
-        natural: NaturalSyntax {
-            below: name(&[STD, "Nat", "le", "add_r"]),
-            above: name(&[STD, "Nat", "lt", "add_mul_lt"]),
-            shift: name(&[STD, "Nat", "le", "add_mono_l"]),
-            difference: name(&[STD, "Nat", "le", "add_sub_cancel"]),
-            residual: name(&[STD, "Nat", "le", "add_sub"]),
-            of_lt: name(&[STD, "Nat", "le", "of_lt"]),
-        },
         integer: IntegerSyntax {
             abs_of_non_neg: name(&[STD, "Int", "abs", "of_non_neg"]),
             abs_of_neg: name(&[STD, "Int", "abs", "of_neg"]),
             abs_at_least: name(&[STD, "Int", "abs", "at_least"]),
             abs_at_least_negated: name(&[STD, "Int", "abs", "at_least_negated"]),
-            below: name(&[STD, "Int", "le", "add_r"]),
-            above: name(&[STD, "Int", "lt", "add_mono_l"]),
-            shift: name(&[STD, "Int", "le", "add_mono_l"]),
+        },
+        semiring: SemiringSyntax {
+            add_assoc: field(&[STD, "ops", "Semiring", "Semiring"], "add_assoc"),
+            add_left_comm: field(&[STD, "ops", "Semiring", "Semiring"], "add_left_comm"),
+            add_zero: field(&[STD, "ops", "Semiring", "Semiring"], "add_zero"),
+            add_zero_l: field(&[STD, "ops", "Semiring", "Semiring"], "add_zero_l"),
+            mul_assoc: field(&[STD, "ops", "Semiring", "Semiring"], "mul_assoc"),
+            mul_comm: field(&[STD, "ops", "Semiring", "Semiring"], "mul_comm"),
+            mul_left_comm: field(&[STD, "ops", "Semiring", "Semiring"], "mul_left_comm"),
+            mul_one: field(&[STD, "ops", "Semiring", "Semiring"], "mul_one"),
+            mul_zero: field(&[STD, "ops", "Semiring", "Semiring"], "mul_zero"),
+            distrib_l: field(&[STD, "ops", "Semiring", "Semiring"], "distrib_l"),
+            distrib_r: field(&[STD, "ops", "Semiring", "Semiring"], "distrib_r"),
+            interchange: field(&[STD, "ops", "Semiring", "Semiring"], "interchange"),
         },
         ring: RingSyntax {
-            add_assoc: name(&[STD, "Int", "add", "assoc"]),
-            add_left_comm: name(&[STD, "Int", "add", "left_comm"]),
-            add_zero: name(&[STD, "Int", "add", "zero"]),
-            add_zero_l: name(&[STD, "Int", "add", "zero_l"]),
-            mul_assoc: name(&[STD, "Int", "mul", "assoc"]),
-            mul_comm: name(&[STD, "Int", "mul", "comm"]),
-            mul_left_comm: name(&[STD, "Int", "mul", "left_comm"]),
-            mul_one: name(&[STD, "Int", "mul", "one"]),
-            mul_zero: name(&[STD, "Int", "mul", "zero"]),
-            distrib_l: name(&[STD, "Int", "mul", "distrib_l"]),
-            distrib_r: name(&[STD, "Int", "mul", "distrib_r"]),
-            interchange: name(&[STD, "Int", "mul", "interchange"]),
-            minus_one: name(&[STD, "Int", "mul", "minus_one"]),
-            sub_nonneg: name(&[STD, "Int", "le", "sub_nonneg"]),
-            nonneg_nonneg: name(&[STD, "Int", "le", "nonneg_nonneg"]),
+            sub_eq: field(&[STD, "ops", "Ring", "Ring"], "sub_eq"),
+        },
+        ordered_semiring: OrderedSemiringSyntax {
+            le_add: field(
+                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
+                "le_add",
+            ),
+            le_scale: field(
+                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
+                "le_scale",
+            ),
+            le_mul: field(
+                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
+                "le_mul",
+            ),
+            le_of_eq: field(
+                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
+                "le_of_eq",
+            ),
+            le_of_not: field(
+                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
+                "le_of_not",
+            ),
+            lt_of_le_ne: field(
+                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
+                "lt_of_le_ne",
+            ),
+            le_of_lt: field(
+                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
+                "le_of_lt",
+            ),
+            le_add_r: field(
+                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
+                "le_add_r",
+            ),
+            le_add_mono_l: field(
+                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
+                "le_add_mono_l",
+            ),
+            lt_add_mono_l: field(
+                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
+                "lt_add_mono_l",
+            ),
+            lt_add_mul: field(
+                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
+                "lt_add_mul",
+            ),
+            sub_cancel: field(
+                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
+                "sub_cancel",
+            ),
+            le_add_sub: field(
+                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
+                "le_add_sub",
+            ),
+        },
+        ordered_ring: OrderedRingSyntax {
+            le_sub_nonneg: field(&[STD, "ops", "OrderedRing", "OrderedRing"], "le_sub_nonneg"),
         },
     },
 };

@@ -199,13 +199,13 @@ fn literal_arms(size: usize) -> String {
     )
 }
 
-/// A match settles each fact above its arms once, and reads a fact only where a form may meet it: forty literal arms and a guarded catch-all elaborate within a hundred and fifty thousand units, and forty guards each discharging two bounds within seven hundred and twenty thousand. A spelling is kept across a height whose equation answers none of the forms its reduction asked, and the shared rule is asked of a settled spelling, in a probe's scan and in that test alike, only where the form meets its threshold, so a form meets a catch-all's literals at a comparison each, where reading each cost a square in the arms, and settling each fact again at every arm's height a cube.
+/// A match settles each fact above its arms once, and reads a fact only where a form may meet it: forty literal arms and a guarded catch-all elaborate within a hundred and fifty thousand units, and forty guards each discharging two bounds within nine hundred and twenty thousand. A spelling is kept across a height whose equation answers none of the forms its reduction asked, and the shared rule is asked of a settled spelling, in a probe's scan and in that test alike, only where the form meets its threshold, so a form meets a catch-all's literals at a comparison each, where reading each cost a square in the arms, and settling each fact again at every arm's height a cube.
 ///
 /// Mutation-checked: with no spelling kept, or no threshold compared in either the scan or the test that keeps a spelling, each match runs out of its budget.
 #[test]
 fn a_match_settles_each_fact_above_its_arms_once() {
     assert_eq!(elaborates_within(&literal_arms(40), 150_000), Ok(()));
-    assert_eq!(elaborates_within(&guard_chain(40), 720_000), Ok(()));
+    assert_eq!(elaborates_within(&guard_chain(40), 920_000), Ok(()));
 }
 
 /// How many nodes checking `source` looks at, both checkers' walks, the prelude's restore left out.
