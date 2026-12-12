@@ -1,6 +1,6 @@
 //! The canonical formatter behind `curios format`: parse with comments, render the file as one document, verify, emit.
 //!
-//! The laws: formatting never changes a program — the output is reparsed and compared structurally, and a mismatch refuses to emit; every captured comment appears in the output exactly once — the verifier recounts them; nothing is ever reordered; **a comment stays where it was written** — one on a line of its own between the two tokens it stood between, one after code on the line that code lands on; and **the result is idempotent**. `format/place_tests.rs` checks the last two from every position a comment can be written in, in its fixtures and across the sources of the tree, rather than leaving them to be believed.
+//! The laws: formatting never changes a program — an output that differs from the text it was read from is reparsed and compared structurally, and a mismatch refuses to emit; every captured comment appears in the output exactly once — the verifier recounts them; nothing is ever reordered; **a comment stays where it was written** — one on a line of its own between the two tokens it stood between, one after code on the line that code lands on; and **the result is idempotent**. `format/place_tests.rs` checks the last two from every position a comment can be written in, in its fixtures and across the sources of the tree, rather than leaving them to be believed.
 //!
 //! **A comment's place is decided by the renderer, from the source text.** Where a comment goes is a fact about the *output*: one riding a line's end follows whatever was written last there — frequently punctuation the enclosing printer emits, which no node of the tree owns — and one on its own line stands between two tokens, either of which may be such punctuation. So the printer says nothing about comments at all: the renderer is handed the text the file was read from as an [`Original`] and follows it as it writes, and a comment is due exactly when everything written before it has gone out. `README.md` states the decision and what it rejected.
 //!
@@ -238,7 +238,7 @@ pub enum Formatted {
 }
 
 impl Formatted {
-    /// Format `source`, written in `written`, canonically within `format`, each intrinsic under the root `syntax` mounts `/sys` at. `Err` is the report of a refusal: a parse failure, where the text stops being one, or a verification failure — the output failing to reparse to the same file with the same comments — in which case nothing should be written.
+    /// Format `source`, written in `written`, canonically within `format`, each intrinsic under the root `syntax` mounts `/sys` at. `Err` is the report of a refusal: a parse failure, where the text stops being one, or a verification failure — an output that differs from the text failing to reparse to the same file with the same comments — in which case nothing should be written.
     pub fn from_source(
         source: &Arc<Source>,
         written: WrittenIn,
@@ -246,15 +246,10 @@ impl Formatted {
         syntax: &SyntaxRegistry,
     ) -> Result<Self, Box<Report>> {
         let sys = syntax.roots.sys;
-        let output = match written {
-            WrittenIn::CoreText => core_text_formatted(source, format, sys)?,
-            WrittenIn::Program => program_formatted(source, format, sys)?,
-        };
-
-        Ok(match output == source.text() {
-            true => Formatted::Unchanged(output),
-            false => Formatted::Changed(output),
-        })
+        match written {
+            WrittenIn::CoreText => core_text_formatted(source, format, sys),
+            WrittenIn::Program => program_formatted(source, format, sys),
+        }
     }
 
     /// [`Formatted::from_source`] for the file at `path`, written in what its name says ([`WrittenIn::of`]), which a refusal is about. Writing a `Changed` result back is the caller's policy.
@@ -285,20 +280,23 @@ fn original<'a>(source: &'a Source, comments: &[Span]) -> Original<'a> {
     }
 }
 
-/// A program or a module, formatted within `format`, each intrinsic under `sys`, and verified.
+/// A program or a module, formatted within `format`, each intrinsic under `sys`, and verified where formatting changed it: an output that is the text it was read from reads back as what that text was read as, with its comments, so only one that differs is read again.
 fn program_formatted(
     source: &Arc<Source>,
     format: Format,
     sys: &'static str,
-) -> Result<String, Box<Report>> {
+) -> Result<Formatted, Box<Report>> {
     let input = parse_for_format(source).map_err(|error| error.report())?;
     // Every comment goes to the renderer with the text it was written in, which is all that decides its place — see `Original`.
     let original = original(source, &input.comments);
     let expected_comments = original.comments.len();
     let output = emit(&input, &original, format, sys);
+    if output == source.text() {
+        return Ok(Formatted::Unchanged(output));
+    }
 
     verify(&input, expected_comments, &output).map_err(|words| unverified(source, &words))?;
-    Ok(output)
+    Ok(Formatted::Changed(output))
 }
 
 /// A file of Curios/Core, formatted within `format` and verified as a program is. It is read and not checked: a file its reader would refuse — a field its node does not hold, a form Curios/Core refuses — is formatted all the same.
@@ -306,15 +304,18 @@ fn core_text_formatted(
     source: &Arc<Source>,
     format: Format,
     sys: &'static str,
-) -> Result<String, Box<Report>> {
+) -> Result<Formatted, Box<Report>> {
     let input = parse_core_for_format(source).map_err(|error| error.report())?;
     let original = original(source, &input.comments);
     let expected_comments = original.comments.len();
     let output = emit_core_text(&input, &original, format, sys);
+    if output == source.text() {
+        return Ok(Formatted::Unchanged(output));
+    }
 
     verify_core_text(&input, expected_comments, &output)
         .map_err(|words| unverified(source, &words))?;
-    Ok(output)
+    Ok(Formatted::Changed(output))
 }
 
 /// The refusal of an output that failed its verification, which is the formatter's own fault and no fault of `source`: about the file it was read from, where it was read from one, and the text it is named as otherwise.

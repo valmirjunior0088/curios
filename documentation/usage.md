@@ -527,7 +527,7 @@ There is one canonical style, and four settings: `line-width`, the width a line 
 
 The canonical form writes no byte-order mark, and writes a character that prints as nothing or as a blank inside a literal by its escape, `\u{200D}`.
 
-Formatting is verified before anything is written — the output must reparse to exactly the same program or Curios/Core, with every comment preserved — so a formatter defect refuses rather than corrupts.
+What formatting changes is verified before anything is written — the output must reparse to exactly the same program or Curios/Core, with every comment preserved — so a formatter defect refuses rather than corrupts.
 
 A file that changes is a subject, spelled from where the invocation stands, with one node saying what became of it: `rewritten`, or `would change` under `--check`, which writes nothing and exits 1 where anything would. A file already canonical says nothing, and the last line counts both:
 
