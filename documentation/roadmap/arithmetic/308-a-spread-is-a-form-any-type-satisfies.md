@@ -9,7 +9,7 @@
 
 ## What is known
 
-- **The form names no `/std` name today**, so the rule of [The compiler names the language, and no theorem](103-the-compiler-names-the-language-and-no-theorem.md) does not reach it: what it lacks is a carrier's door, and no path leaves the registry by this.
+- **The form names no `/std` name today**, so the rule that the compiler names the language and no theorem ([Syntax forms are closed, semantics extend by witness](../../design/surface/syntax-forms-are-closed-semantics-extend-by-witness.md)) does not reach it: what it lacks is a carrier's door, and no path leaves the registry by this.
 - **The step writer for it is the one a ring has.** A free monoid's normal form is a list of its atoms, each move an application of associativity or a unit, and [The trusted base computes, and the library proves](104-the-trusted-base-computes-and-the-library-proves.md) builds the writer this would extend, each law a field of a concept reached by the carrier's witness.
 - **C# is the peer that made it a form.** A collection expression spreads any enumerable into any type that states how it is built, by a `CollectionBuilder` attribute or a constructor and an `Add` method ([collection expressions](https://learn.microsoft.com/dotnet/csharp/language-reference/operators/collection-expressions)).
 
