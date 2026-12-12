@@ -1363,19 +1363,15 @@ impl<F> Visit<F>
 where
     F: FnMut(usize, &Var) -> Option<Subterm>,
 {
-    pub(crate) fn rewrite_term(&mut self, term: &Term) -> Option<Term> {
-        let term_depth = self.term_depth;
+    /// What a visit that stands terms down answers for `term`, which it never looks inside: a masking visit its placeholder, keeping `term` among the children it removed, and a filling one the next child it was handed. `None` for every other visit.
+    pub(crate) fn stood_down(&mut self, term: &Term) -> Option<Term> {
         match &mut self.mode {
-            Mode::Rewriting(rewrite) => rewrite(term_depth, term),
             Mode::Masking {
                 placeholder,
                 children,
                 ..
-            } => {
-                children.push(term.clone());
-                Some(placeholder.clone())
             }
-            Mode::MaskingLevels {
+            | Mode::MaskingLevels {
                 placeholder,
                 children,
                 ..
@@ -1390,8 +1386,24 @@ where
             ),
             Mode::Pruning
             | Mode::Capturing { .. }
+            | Mode::Rewriting(_)
             | Mode::RewritingLevels(..)
             | Mode::Sharing { .. } => None,
+        }
+    }
+
+    /// The node a rewriting visit's hook puts in `term`'s place, which is then not descended into. `None` where the hook leaves `term` to be looked inside, and for a visit with no such hook.
+    pub(crate) fn rewrite_term(&mut self, term: &Term) -> Option<Term> {
+        let term_depth = self.term_depth;
+        match &mut self.mode {
+            Mode::Rewriting(rewrite) => rewrite(term_depth, term),
+            Mode::Pruning
+            | Mode::Capturing { .. }
+            | Mode::RewritingLevels(..)
+            | Mode::MaskingLevels { .. }
+            | Mode::Filling { .. }
+            | Mode::Sharing { .. }
+            | Mode::Masking { .. } => None,
         }
     }
 
@@ -1521,7 +1533,7 @@ where
     }
 
     pub(crate) fn rewrites_terms(&self) -> bool {
-        matches!(self.mode, Mode::Rewriting(_) | Mode::Masking { .. })
+        matches!(self.mode, Mode::Rewriting(_))
     }
 
     /// Whether this visit hash-conses: a term it meets comes back as the canonical node of its spelling.
