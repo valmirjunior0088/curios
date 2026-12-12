@@ -1,6 +1,7 @@
 pub use /sys/Int/{add}
 
 use /std/{Nat, Int, Eq}
+use /std/ops/{Semiring}
 use /std/Bool/{True, Holds}
 
 -- `+` is defined on the two forms [`Int/view`] names: widened naturals add as naturals, two negatives add one below, and a widened natural beside a negative is a difference of two widened naturals, which `-`'s definition takes on. These four are its definition: both checkers take each as a step, and the build certifying them holds both to it.
@@ -38,7 +39,8 @@ let of_nats_nonneg(
     | 0 => Eq/refl()
     | bp + 1 =>
         match a
-        | 0 => Eq/cong((x: Nat) => Int/of_nat(x) - Int/of_nat(bp + 1), Eq/sym(Nat/add/zero_l(c)))
+        | 0 =>
+            Eq/cong((x: Nat) => Int/of_nat(x) - Int/of_nat(bp + 1), Eq/sym(Semiring/add_zero_l(c)))
         | ap + 1 =>
             Eq/trans(
                 of_nats_nonneg(ap, bp, c),
@@ -56,7 +58,7 @@ let of_nats_neg(
     Int/of_nat(a) - Int/of_nat(b) + (-1 - Int/of_nat(c)),
     Int/of_nat(a) - Int/of_nat(b + (c + 1))) =>
     match b
-    | 0 => Eq/cong((x: Nat) => Int/of_nat(a) - Int/of_nat(x + 1), Eq/sym(Nat/add/zero_l(c)))
+    | 0 => Eq/cong((x: Nat) => Int/of_nat(a) - Int/of_nat(x + 1), Eq/sym(Semiring/add_zero_l(c)))
     | bp + 1 =>
         match a
         | 0 => Eq/cong((x: Nat) => -1 - Int/of_nat(x), Eq/sym(Nat/add/succ_l(bp, c)))
@@ -99,8 +101,8 @@ pub let comm(x: Int, y: Int) -> Eq()(x + y, y + x) =>
                         Eq/trans(
                             Eq/cong2(
                                 (s: Nat, t: Nat) => Int/of_nat(s) - Int/of_nat(t),
-                                Nat/add/comm(a, c),
-                                Nat/add/comm(b, e)),
+                                Semiring/add_comm(a, c),
+                                Semiring/add_comm(b, e)),
                             Eq/sym(of_nats(c, e, a, b)))),
                 y),
         x);
@@ -140,8 +142,8 @@ pub let assoc(x: Int, y: Int, z: Int) -> Eq()(x + y + z, x + (y + z)) =>
                                 Eq/trans(
                                     Eq/cong2(
                                         (s: Nat, t: Nat) => Int/of_nat(s) - Int/of_nat(t),
-                                        Nat/add/assoc(a, c, f),
-                                        Nat/add/assoc(b, e, g)),
+                                        Semiring/add_assoc(a, c, f),
+                                        Semiring/add_assoc(b, e, g)),
                                     Eq/sym(right))),
                         z),
                 y),
@@ -174,9 +176,9 @@ pub let sub_cancel(x: Int, y: Int) -> Eq()(x - y + y, x) =>
                         Eq/cong2(
                             (s: Nat, t: Nat) => Int/of_nat(s) - Int/of_nat(t),
                             Eq/trans(
-                                Nat/add/assoc(a, e, c),
-                                Eq/cong((t: Nat) => a + t, Nat/add/comm(e, c))),
-                            Nat/add/assoc(b, c, e));
+                                Semiring/add_assoc(a, e, c),
+                                Eq/cong((t: Nat) => a + t, Semiring/add_comm(e, c))),
+                            Semiring/add_assoc(b, c, e));
                     Eq/trans(
                         Eq/cong(
                             (t: Int) => t + (Int/of_nat(c) - Int/of_nat(e)),

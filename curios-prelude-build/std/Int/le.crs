@@ -1,6 +1,7 @@
 pub use /sys/Int/{le}
 
 use /std/{Nat, Int, Bool, Eq}
+use /std/ops/{Semiring, OrderedSemiring}
 use /std/Bool/{True, Holds}
 
 -- `le` is defined on the two forms [`Int/view`] names: widened naturals compare as naturals, every negative is below every widened natural, and two negatives compare as their naturals the other way. These four are its definition: both checkers take each as a step, and the build certifying them holds both to it.
@@ -47,7 +48,7 @@ let of_nats_neg(
     | 0 => Eq/refl()
     | ep + 1 =>
         match c
-        | 0 => Eq/cong((x: Nat) => ep <= x, Eq/sym(Nat/add/zero_l(bp)))
+        | 0 => Eq/cong((x: Nat) => ep <= x, Eq/sym(Semiring/add_zero_l(bp)))
         | cp + 1 =>
             Eq/trans(
                 of_nats_neg(bp, cp, ep),
@@ -69,7 +70,7 @@ pub let of_nats(
         | 0 =>
             Eq/trans(
                 of_nats_neg(bp, c, e),
-                Eq/cong((x: Nat) => x <= c + (bp + 1), Eq/sym(Nat/add/zero_l(e))))
+                Eq/cong((x: Nat) => x <= c + (bp + 1), Eq/sym(Semiring/add_zero_l(e))))
         | ap + 1 =>
             Eq/trans(
                 of_nats(ap, bp, c, e),
@@ -93,7 +94,7 @@ pub let sub_nonneg(x: Int, y: Int) -> Eq()(le(x, y), le(+0, y - x)) =>
                             Eq/cong((t: Int) => le(+0, t), Int/sub/of_nats(c, e, a, b)),
                             Eq/trans(
                                 of_nats_zero(c + b, e + a),
-                                Eq/cong((t: Nat) => t <= c + b, Nat/add/comm(e, a))));
+                                Eq/cong((t: Nat) => t <= c + b, Semiring/add_comm(e, a))));
                     Eq/trans(of_nats(a, b, c, e), Eq/sym(moved)),
                 y),
         x);
@@ -162,7 +163,7 @@ pub let of_not(a: Int, b: Int, h: Holds(Bool/not(le(a, b)))) -> Holds(le(b + +1,
                             Eq/subst(
                                 (x: Bool) => Holds(x),
                                 Eq/sym(moved),
-                                Nat/le/of_not(p + t, s + q, failed)),
+                                OrderedSemiring/le_of_not(p + t, s + q, failed)),
                     b),
             a);
     given(h);

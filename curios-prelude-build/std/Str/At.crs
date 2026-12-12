@@ -2,7 +2,7 @@
 mod grapheme
 
 use /std/{Nat, Bytes, Bool, Char, Option, Str, Eq, prove}
-use /std/ops/{Cmp, Ord, Eql}
+use /std/ops/{Cmp, Ord, Eql, OrderedSemiring}
 use /std/Char/{GraphemeBreak}
 use /std/Str/{utf8}
 use /std/Bool/{True, Holds}
@@ -82,7 +82,7 @@ pub let to_after(
     p: At(s),
     @ordered: Holds(at.offset <= p.offset),
 ) -> At(Str/after(s, at)) =>
-    let back = Eq/sym(Nat/le/add_sub_cancel(at.offset, p.offset, ordered));
+    let back = Eq/sym(OrderedSemiring/sub_cancel(at.offset, p.offset, ordered));
     let left = Bytes/drop/length(s.bytes, at.offset, @at.within);
     At {
         offset = p.offset - at.offset,

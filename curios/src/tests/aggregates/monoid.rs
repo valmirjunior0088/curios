@@ -236,13 +236,14 @@ fn bytes_slice_is_a_monoid_citizen() {
     // `split` is where the window's whole bound discipline is visible at once. It takes **one** hypothesis, where a `(start, end)` window would need three, because a count cannot spell a reversed range; and the fused window is passed `@total` — *the second window's own proof, unchanged*. That only type-checks because `(s + l1) + l2` and `s + (l1 + l2)` are convertible, which is the equation `peel_nat_pair` decides. The first window's bound is the one thing actually derived, and only to weaken the total.
     let source = r#"
         use /std/{Str, Eq, Bytes, Nat, Io}
+        use /std/ops/{OrderedSemiring}
         use /std/Bool/{Holds}
         let split(b : Bytes, s : Nat, l1 : Nat, l2 : Nat,
                   @total : Holds((s + l1) + l2 <= Bytes/length(b)))
             -> Eq()(0x[
                     ..Bytes/slice(
                         b, s, l1,
-                        @Nat/le/trans(Nat/le/add_r(s + l1, l2), total)),
+                        @Nat/le/trans(OrderedSemiring/le_add_r(s + l1, l2), total)),
                     ..Bytes/slice(b, s + l1, l2, @total)], Bytes/slice(b, s, l1 + l2, @total)) =>
             match b
             | 0x[] =>
@@ -278,13 +279,14 @@ fn list_slice_is_a_monoid_citizen() {
     // The `List` mirror of `bytes_slice_is_a_monoid_citizen`, count-based like it: `split` takes one hypothesis, hands the fused window the second window's own proof and is proved by induction on the list, `empty` is a step, and `full` is `/std`'s `List/slice/whole`.
     let source = r#"
         use /std/{Str, Eq, List, Nat, Io}
+        use /std/ops/{OrderedSemiring}
         use /std/Bool/{Holds}
         let split(@T : Type, a : List(T), s : Nat, l1 : Nat, l2 : Nat,
                   @total : Holds((s + l1) + l2 <= List/length(a)))
             -> Eq()([
                     ..List/slice(
                         @T, a, s, l1,
-                        @Nat/le/trans(Nat/le/add_r(s + l1, l2), total)),
+                        @Nat/le/trans(OrderedSemiring/le_add_r(s + l1, l2), total)),
                     ..List/slice(@T, a, s + l1, l2, @total)], List/slice(@T, a, s, l1 + l2, @total)) =>
             match a
             | [] =>

@@ -1,7 +1,7 @@
 pub use /sys/Int/{mul}
 
 use /std/{Nat, Int, Eq, prove}
-use /std/ops/{Ord}
+use /std/ops/{Ord, Semiring}
 use /std/Bool/{True, Holds}
 
 -- `*` is defined on the two forms [`Int/view`] names, each pair a product of naturals and its sign: `-1 - of_nat(n)` stands for minus `n + 1`. These four are its definition: both checkers take each as a step, and the build certifying them holds both to it.
@@ -94,7 +94,9 @@ pub let of_nats(
     | 0 =>
         Eq/trans(
             of_nats_nonneg(a, b, c),
-            Eq/cong((x: Nat) => Int/of_nat(a * c) - Int/of_nat(x), Eq/sym(Nat/add/zero_l(b * c))))
+            Eq/cong(
+                (x: Nat) => Int/of_nat(a * c) - Int/of_nat(x),
+                Eq/sym(Semiring/add_zero_l(b * c))))
     | ep + 1 =>
         match c
         | 0 =>
@@ -102,7 +104,7 @@ pub let of_nats(
                 of_nats_neg(a, b, ep),
                 Eq/cong(
                     (x: Nat) => Int/of_nat(x) - Int/of_nat(a * (ep + 1)),
-                    Eq/sym(Nat/add/zero_l(b * (ep + 1)))))
+                    Eq/sym(Semiring/add_zero_l(b * (ep + 1)))))
         | cp + 1 =>
             let gathered =
                 Eq/cong2(
@@ -129,14 +131,14 @@ pub let comm(x: Int, y: Int) -> Eq()(x * y, y * x) =>
                             (s: Nat, t: Nat) => Int/of_nat(s) - Int/of_nat(t),
                             Eq/cong2(
                                 (s: Nat, t: Nat) => s + t,
-                                Nat/mul/comm(a, c),
-                                Nat/mul/comm(b, e)),
+                                Semiring/mul_comm(a, c),
+                                Semiring/mul_comm(b, e)),
                             Eq/trans(
-                                Nat/add/comm(a * e, b * c),
+                                Semiring/add_comm(a * e, b * c),
                                 Eq/cong2(
                                     (s: Nat, t: Nat) => s + t,
-                                    Nat/mul/comm(b, c),
-                                    Nat/mul/comm(a, e))));
+                                    Semiring/mul_comm(b, c),
+                                    Semiring/mul_comm(a, e))));
                     Eq/trans(of_nats(a, b, c, e), Eq/trans(swapped, Eq/sym(of_nats(c, e, a, b)))),
                 y),
         x);
@@ -152,20 +154,20 @@ let assoc_part(
 ) -> Eq()((a * c + b * e) * f + (a * e + b * c) * g, a * (c * f + e * g) + b * (c * g + e * f)) =>
     let plus = (s: Nat, t: Nat) => s + t;
     Eq/trans(
-        Eq/cong2(plus, Nat/mul/distrib_r(a * c, b * e, f), Nat/mul/distrib_r(a * e, b * c, g)),
+        Eq/cong2(plus, Semiring/distrib_r(a * c, b * e, f), Semiring/distrib_r(a * e, b * c, g)),
         Eq/trans(
             Eq/cong2(
                 plus,
-                Eq/cong2(plus, Nat/mul/assoc(a, c, f), Nat/mul/assoc(b, e, f)),
-                Eq/cong2(plus, Nat/mul/assoc(a, e, g), Nat/mul/assoc(b, c, g))),
+                Eq/cong2(plus, Semiring/mul_assoc(a, c, f), Semiring/mul_assoc(b, e, f)),
+                Eq/cong2(plus, Semiring/mul_assoc(a, e, g), Semiring/mul_assoc(b, c, g))),
             Eq/trans(
                 Nat/add/interchange(a * (c * f), b * (e * f), a * (e * g), b * (c * g)),
                 Eq/cong2(
                     plus,
-                    Eq/sym(Nat/mul/distrib_l(a, c * f, e * g)),
+                    Eq/sym(Semiring/distrib_l(a, c * f, e * g)),
                     Eq/trans(
-                        Nat/add/comm(b * (e * f), b * (c * g)),
-                        Eq/sym(Nat/mul/distrib_l(b, c * g, e * f)))))));
+                        Semiring/add_comm(b * (e * f), b * (c * g)),
+                        Eq/sym(Semiring/distrib_l(b, c * g, e * f)))))));
 
 --- Associativity: `(x * y) * z` is `x * (y * z)`.
 pub let assoc(x: Int, y: Int, z: Int) -> Eq()(x * y * z, x * (y * z)) =>
@@ -218,7 +220,10 @@ let distrib_part(
     g: Nat,
 ) -> Eq()(a * (c + f) + b * (e + g), a * c + b * e + (a * f + b * g)) =>
     Eq/trans(
-        Eq/cong2((s: Nat, t: Nat) => s + t, Nat/mul/distrib_l(a, c, f), Nat/mul/distrib_l(b, e, g)),
+        Eq/cong2(
+            (s: Nat, t: Nat) => s + t,
+            Semiring/distrib_l(a, c, f),
+            Semiring/distrib_l(b, e, g)),
         Nat/add/interchange(a * c, a * f, b * e, b * g));
 
 --- Distributivity over a sum on the right: `x * (y + z)` is `x * y + x * z`.
@@ -276,8 +281,8 @@ pub let one(x: Int) -> Eq()(x * +1, x) =>
                 of_nats(a, b, 1, 0),
                 Eq/cong2(
                     (s: Nat, t: Nat) => Int/of_nat(s) - Int/of_nat(t),
-                    Nat/mul/one(a),
-                    Eq/trans(Nat/add/zero_l(b * 1), Nat/mul/one(b)))),
+                    Semiring/mul_one(a),
+                    Eq/trans(Semiring/add_zero_l(b * 1), Semiring/mul_one(b)))),
         x);
 
 --- Nought absorbs: `x * +0` is `+0`.
@@ -317,15 +322,15 @@ pub let minus_one(x: Int, y: Int) -> Eq()(x - y, x + -1 * y) =>
                             Eq/cong2(
                                 plus,
                                 Nat/mul/zero_l(c),
-                                Eq/trans(Nat/mul/comm(1, e), Nat/mul/one(e))),
-                            Nat/add/zero_l(e));
+                                Eq/trans(Semiring/mul_comm(1, e), Semiring/mul_one(e))),
+                            Semiring/add_zero_l(e));
                     let second =
                         Eq/trans(
                             Eq/cong2(
                                 plus,
                                 Nat/mul/zero_l(e),
-                                Eq/trans(Nat/mul/comm(1, c), Nat/mul/one(c))),
-                            Nat/add/zero_l(c));
+                                Eq/trans(Semiring/mul_comm(1, c), Semiring/mul_one(c))),
+                            Semiring/add_zero_l(c));
                     let right =
                         Eq/trans(
                             Eq/cong(

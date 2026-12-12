@@ -1,4 +1,5 @@
 use /std/{Bytes, Byte, Nat, Eq}
+use /std/ops/{Semiring}
 
 -- `0x[..a, ..b]` recurses on `a`, so `empty` and `cons` are its definition: both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them by induction on `a`.
 --- Nothing before a run: `0x[..0x[], ..b]` is `b`.
@@ -29,7 +30,7 @@ pub let length(
     b: Bytes,
 ) -> Eq()(Bytes/length(0x[..a, ..b]), Bytes/length(a) + Bytes/length(b)) =>
     match a
-    | 0x[] => Eq/sym(Nat/add/zero_l(Bytes/length(b)))
+    | 0x[] => Eq/sym(Semiring/add_zero_l(Bytes/length(b)))
     | 0x[_, ..t] =>
         Eq/trans(
             Eq/cong((n: Nat) => n + 1, length(t, b)),

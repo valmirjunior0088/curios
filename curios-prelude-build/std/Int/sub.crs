@@ -1,6 +1,7 @@
 pub use /sys/Int/{sub}
 
 use /std/{Nat, Int, Eq}
+use /std/ops/{Semiring}
 use /std/Bool/{Holds}
 
 -- `-` is defined on the two forms [`Int/view`] names, `of_nat(n)` and `-1 - of_nat(n)`: between two widened naturals it peels a successor from both, and each other pair of forms reduces to one of `Nat`'s operations. These six are its definition: both checkers take each as a step, and the build certifying them holds both to it.
@@ -63,12 +64,12 @@ let of_nats_nonneg(
     c: Nat,
 ) -> Eq()(Int/of_nat(a) - Int/of_nat(b) - Int/of_nat(c), Int/of_nat(a) - Int/of_nat(b + c)) =>
     match b
-    | 0 => Eq/cong((x: Nat) => Int/of_nat(a) - Int/of_nat(x), Eq/sym(Nat/add/zero_l(c)))
+    | 0 => Eq/cong((x: Nat) => Int/of_nat(a) - Int/of_nat(x), Eq/sym(Semiring/add_zero_l(c)))
     | bp + 1 =>
         match a
         | 0 =>
             Eq/trans(
-                Eq/cong((x: Nat) => -1 - Int/of_nat(x), Nat/add/comm(c, bp)),
+                Eq/cong((x: Nat) => -1 - Int/of_nat(x), Semiring/add_comm(c, bp)),
                 Eq/cong((x: Nat) => +0 - Int/of_nat(x), Eq/sym(Nat/add/succ_l(bp, c))))
         | ap + 1 =>
             Eq/trans(
@@ -90,7 +91,7 @@ let of_nats_neg(
     | 0 => Eq/refl()
     | bp + 1 =>
         match a
-        | 0 => Eq/cong((x: Nat) => Int/of_nat(x) - Int/of_nat(bp), Eq/sym(Nat/add/zero_l(c)))
+        | 0 => Eq/cong((x: Nat) => Int/of_nat(x) - Int/of_nat(bp), Eq/sym(Semiring/add_zero_l(c)))
         | ap + 1 =>
             Eq/trans(
                 of_nats_neg(ap, bp, c),

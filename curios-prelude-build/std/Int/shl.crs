@@ -1,6 +1,7 @@
 pub use /sys/Int/{shl}
 
 use /std/{Nat, Int, Eq, prove}
+use /std/ops/{OrderedSemiring}
 use /std/Bool/{Holds}
 
 --- A shift by `i` is a shift by `i - j` and then by `j`, where `j <= i`: [`Nat/shl/split`] at a signed value.
@@ -10,7 +11,7 @@ pub let split(
     j: Nat,
     fits: Holds(j <= i),
 ) -> Eq()(shl(x, i), shl(shl(x, i - j), j)) =>
-    Eq/cong((count: Nat) => shl(x, count), Eq/sym(Nat/le/add_sub_cancel(j, i, fits)));
+    Eq/cong((count: Nat) => shl(x, count), Eq/sym(OrderedSemiring/sub_cancel(j, i, fits)));
 
 -- A shift multiplies by a power of two, which is at least one, so it keeps its operand's sign.
 let keeps_sign(m: Int, k: Nat) -> Eq()(Int/sign(shl(m, k)), Int/sign(m)) =>
