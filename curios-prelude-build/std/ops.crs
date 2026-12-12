@@ -12,6 +12,10 @@ pub use Eql/{let Eql}
 pub mod Monad
 pub use Monad/{let Monad}
 
+--- Polymorphic numerals: a numeral written at a type parameter, and the carriers it may be.
+pub mod Number
+pub use Number/{let Number}
+
 use /std/{Bool}
 
 --- The comparisons `<` and `<=` dispatch through, and `>` and `>=` through them with their operands swapped.

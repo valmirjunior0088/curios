@@ -1,0 +1,19 @@
+use /std/{Int, Nat}
+
+--- What an unsigned numeral is at `A`: written where a type that is none of the literal's own is expected, it is a call of [`number`] on the natural it spells, so a function over `A` under `use Number(A)` writes `0` and `1` at `A`.
+---
+--- Sealed: `Nat` and `Int` are the carriers, each witnessed here, so such a numeral is the natural it spells at every type `A` may be.
+pub concept Number(A: Type): Type {
+    --- The value the natural stands for.
+    number(Nat) -> A,
+}
+
+pub use Number/*
+
+satisfy Number(Nat) {
+    number(n) => n,
+}
+
+satisfy Number(Int) {
+    number = Int/of_nat,
+}
