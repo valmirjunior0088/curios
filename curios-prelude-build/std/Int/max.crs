@@ -1,9 +1,11 @@
-pub use /sys/Int/{max}
-
 use /std/{Nat, Int, Eq, prove}
 use /std/Bool/{True, Holds}
 
--- `max` is defined by a match on `a <= b`, the second operand where it holds and the first where it does not: both checkers step it where that comparison reduces, an arm's equation included, so [`of_le`] and [`of_ge`] are each proved in the arm the step takes, and the build certifying them holds both to it. On the two forms [`Int/view`] names, the comparison reduces between a widened natural and a negative, so those two equations are steps; between two of one form it is a comparison of naturals, so those two are proved by cases.
+--- The larger of the two: `b` where `a <= b`, and `a` where it is not.
+pub let max(a: Int, b: Int) -> Int =>
+    match a <= b | true => b | false => a end;
+
+-- `max` unfolds to its match, which both checkers step where `a <= b` reduces, an arm's equation included, so [`of_le`] and [`of_ge`] are each proved in the arm the step takes, and the build certifying them holds both to it. Nothing else of it is decided: what an order of its operands gives is a lemma here. On the two forms [`Int/view`] names, the comparison reduces between a widened natural and a negative, so those two equations are steps; between two of one form it is a comparison of naturals, so those two are proved by cases.
 --- Two widened naturals: `max(of_nat(a), of_nat(b))` is `of_nat(Nat/max(a, b))`.
 pub let nonneg_nonneg(
     a: Nat,
@@ -62,4 +64,19 @@ pub let of_ge(a: Int, b: Int, p: Holds(b <= a)) -> Eq()(max(a, b), a) =>
     match a <= b
     | true => Eq/sym(Int/le/antisym(a, b, True/qed(), p))
     | false => Eq/refl()
+    end;
+
+--- The greater of two is no less than the first.
+pub let at_least_l(a: Int, b: Int) -> Holds(a <= max(a, b)) =>
+    match a <= b | true => True/qed() | false => True/qed() end;
+
+--- The greater of two is no less than the second.
+pub let at_least_r(a: Int, b: Int) -> Holds(b <= max(a, b)) =>
+    match a <= b | true => True/qed() | false => prove() end;
+
+--- The greater of two is the same whichever is named first: `max(a, b)` is `max(b, a)`.
+pub let symmetric(a: Int, b: Int) -> Eq()(max(a, b), max(b, a)) =>
+    match a <= b
+    | true => Eq/sym(of_ge(b, a, True/qed()))
+    | false => Eq/sym(of_le(b, a, prove()))
     end;

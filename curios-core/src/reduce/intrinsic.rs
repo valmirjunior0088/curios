@@ -20,19 +20,16 @@ use nat::*;
 mod int;
 use int::*;
 
-mod lattice;
-use lattice::*;
-
 mod scalar;
 use scalar::*;
 
 use {
     super::{ReduceError, Reducer},
     crate::{
-        Aligned, Build, Cost, Declaration, Extremum, FUSION_CAP, FreeMonoid, Fronts, Intrinsic,
-        LinearViews, Nat, Operands, Probe, Sequence, Subterm, Term, fronts, int_distributes,
-        int_footprint, int_multiply, int_negate, int_of_nat, int_preimage, int_sum, int_terms,
-        normalize_concat, peel_first_atom, peel_first_elem,
+        Aligned, Build, Cost, Declaration, FUSION_CAP, FreeMonoid, Fronts, Intrinsic, LinearViews,
+        Nat, Operands, Probe, Sequence, Subterm, Term, fronts, int_distributes, int_footprint,
+        int_multiply, int_negate, int_of_nat, int_preimage, int_sum, int_terms, normalize_concat,
+        peel_first_atom, peel_first_elem,
     },
     curios_algebra::{Comparison, Half},
     curios_num::{Binary, Floating, Integer, Natural},
@@ -426,15 +423,6 @@ pub fn reduce_intrinsic(
             )?,
             |l, r| bitwise_laws(l, r, intrinsic),
         )),
-        // `min` and `max`, on `Nat` and on `Int`: a semilattice on a tree's leaves with a successor that distributes (`reduce_extremum`).
-        Intrinsic::NatMin(left, right)
-        | Intrinsic::NatMax(left, right)
-        | Intrinsic::IntMin(left, right)
-        | Intrinsic::IntMax(left, right) => {
-            let (extremum, _, _) =
-                Extremum::of(intrinsic).expect("a `min` or a `max` over `Nat` or `Int`");
-            reduce_extremum(reducer, extremum, left, right)
-        }
         // `pow`: its exponent a morphism from `(ℕ, +)` into `(ℕ, ·)` at its base (`reduce_nat_pow`).
         Intrinsic::NatPow(left, right) => reduce_nat_pow(reducer, left, right),
         Intrinsic::NatShl(left, right) => {

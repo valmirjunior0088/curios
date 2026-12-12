@@ -59,6 +59,7 @@ let byte_of(n: Nat, place: Nat) -> Byte =>
 
 -- The UUID of version 7 `nanos` nanoseconds after 1970 makes of the eight bytes `drawn`: the milliseconds in the first 48 bits, the fraction of the millisecond in twelve, and the 62 bits after the variant drawn. A moment before 1970 is read as 1970, which RFC 9562's unsigned timestamp has no earlier moment than.
 let at_time(nanos: Int, drawn: Bytes, @eight: Holds(Bytes/length(drawn) == 8)) -> Uuid =>
+    let _ = Int/max/at_least_r(nanos, +0);
     let since = Int/to_nat(Int/max(nanos, +0));
     let millis = since / 1000000 % Nat/pow(2, 48);
     let fraction = since % 1000000 * 4096 / 1000000;

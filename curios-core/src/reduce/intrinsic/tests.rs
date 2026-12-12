@@ -5,7 +5,6 @@ mod cost;
 mod difference;
 mod flt;
 mod free_monoid;
-mod lattice;
 mod laws;
 mod magnitude;
 mod nat;

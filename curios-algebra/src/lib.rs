@@ -25,9 +25,6 @@ pub use division::{
 mod euclid;
 pub use euclid::{Recombination, Wanted};
 
-mod lattice;
-pub use lattice::{Kept, Lattice, same_leaves};
-
 mod law;
 pub use law::{Constant, Declared, Expr, Family, Law, Position, TABLE, declares};
 

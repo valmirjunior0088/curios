@@ -244,10 +244,6 @@ impl Spelling<'_> {
             (Carrier::Integer, Operation::Xor) => call("Int/xor"),
             (Carrier::Integer, Operation::ShiftLeft) => call("Int/shl"),
             (Carrier::Integer, Operation::ShiftRight) => call("Int/shr"),
-            (Carrier::Natural, Operation::Min) => call("Nat/min"),
-            (Carrier::Natural, Operation::Max) => call("Nat/max"),
-            (Carrier::Integer, Operation::Min) => call("Int/min"),
-            (Carrier::Integer, Operation::Max) => call("Int/max"),
             (Carrier::Bytes, Operation::Concat) => concat("0x["),
             (Carrier::List, Operation::Concat) => concat("["),
             (

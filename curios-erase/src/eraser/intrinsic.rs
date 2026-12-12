@@ -258,8 +258,6 @@ impl Eraser<'_> {
             curios_core::Intrinsic::NatAnd(..) => op!(curios_anf::Operation::NatAnd),
             curios_core::Intrinsic::NatOr(..) => op!(curios_anf::Operation::NatOr),
             curios_core::Intrinsic::NatXor(..) => op!(curios_anf::Operation::NatXor),
-            curios_core::Intrinsic::NatMin(..) => op!(curios_anf::Operation::NatMin),
-            curios_core::Intrinsic::NatMax(..) => op!(curios_anf::Operation::NatMax),
             curios_core::Intrinsic::NatShl(..) => op!(curios_anf::Operation::NatShl),
             curios_core::Intrinsic::NatPow(..) => op!(curios_anf::Operation::NatPow),
             curios_core::Intrinsic::NatShr(..) => op!(curios_anf::Operation::NatShr),
@@ -277,8 +275,6 @@ impl Eraser<'_> {
             curios_core::Intrinsic::IntAnd(..) => op!(curios_anf::Operation::IntAnd),
             curios_core::Intrinsic::IntOr(..) => op!(curios_anf::Operation::IntOr),
             curios_core::Intrinsic::IntXor(..) => op!(curios_anf::Operation::IntXor),
-            curios_core::Intrinsic::IntMin(..) => op!(curios_anf::Operation::IntMin),
-            curios_core::Intrinsic::IntMax(..) => op!(curios_anf::Operation::IntMax),
             curios_core::Intrinsic::IntShl(..) => op!(curios_anf::Operation::IntShl),
             curios_core::Intrinsic::IntShr(..) => op!(curios_anf::Operation::IntShr),
 

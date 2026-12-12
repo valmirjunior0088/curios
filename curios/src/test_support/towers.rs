@@ -40,7 +40,7 @@ pub enum Shape {
     TwoTowers,
     /// `g(x, x)` twice in one function's body, the second chain from a spelling that only reduces to the first's, and the two claimed equal: one spelling is not the other, so equality cannot answer and conversion compares them.
     Apart,
-    /// `x - c * 7 - d * 5`, `c` being `Nat/min(x / 7, 3)` and `d` being `Nat/min(x / 5, 2)`, so each line names the one before three times, under a bound on the last line proved below the function's `Nat`: checking the proof folds comparisons over the whole tower and remembers each line's reduct.
+    /// `x - c * 7 - d * 5`, `c` being `x / 7 % 4` and `d` being `x / 5 % 3`, so each line names the one before three times, under a bound on the last line proved below the function's `Nat`: checking the proof folds comparisons over the whole tower and remembers each line's reduct.
     Bounded,
 }
 
@@ -238,7 +238,7 @@ pub fn tower(shape: Shape, lines: usize) -> String {
                 let before = format!("x{}", index - 1);
                 let _ = writeln!(
                     source,
-                    "    let c{index} = Nat/min({before} / 7, 3);\n    let d{index} = Nat/min({before} / 5, 2);\n    let x{index} = {before} - c{index} * 7 - d{index} * 5;"
+                    "    let c{index} = {before} / 7 % 4;\n    let d{index} = {before} / 5 % 3;\n    let x{index} = {before} - c{index} * 7 - d{index} * 5;"
                 );
             }
             let _ = writeln!(

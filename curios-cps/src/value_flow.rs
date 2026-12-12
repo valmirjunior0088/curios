@@ -843,8 +843,6 @@ fn solve(
                         | Intrinsic::NatAnd
                         | Intrinsic::NatOr
                         | Intrinsic::NatXor
-                        | Intrinsic::NatMin
-                        | Intrinsic::NatMax
                         | Intrinsic::NatShl
                         | Intrinsic::NatPow
                         | Intrinsic::NatShr
@@ -863,8 +861,6 @@ fn solve(
                         | Intrinsic::IntAnd
                         | Intrinsic::IntOr
                         | Intrinsic::IntXor
-                        | Intrinsic::IntMin
-                        | Intrinsic::IntMax
                         | Intrinsic::IntAbs
                         | Intrinsic::IntShl
                         | Intrinsic::IntShr

@@ -26,7 +26,7 @@ pub use le/{let le}
 
 --- The smaller of two integers, and its laws under a hypothesis.
 ---
---- Conversion decides `min` from its operands alone, as `Nat`'s does, and reads no hypothesis, so under a guard on `a <= b` these laws do the rewriting.
+--- `min` is a match on `a <= b`, as `Nat`'s is, and reads no hypothesis, so under one on `a <= b` these laws do the rewriting.
 pub mod min
 pub use min/{let min}
 

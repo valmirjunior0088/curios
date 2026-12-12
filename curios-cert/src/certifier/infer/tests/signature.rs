@@ -79,8 +79,6 @@ fn inside() -> Vec<Term> {
         "#BoolOr(true, false)".to_string(),
         "#BoolXor(true, false)".to_string(),
         "#BoolEql(true, false)".to_string(),
-        "#NatMin(7, 2)".to_string(),
-        "#NatMax(7, 2)".to_string(),
         "#NatEql(7, 2)".to_string(),
         "#NatAdd(7, 2)".to_string(),
         "#NatSub(7, 2)".to_string(),
@@ -93,8 +91,6 @@ fn inside() -> Vec<Term> {
         "#NatShl(7, 2)".to_string(),
         "#NatShr(7, 2)".to_string(),
         "#NatPow(7, 2)".to_string(),
-        "#IntMin(-7, +2)".to_string(),
-        "#IntMax(-7, +2)".to_string(),
         "#IntEql(-7, +2)".to_string(),
         "#IntAdd(-7, +2)".to_string(),
         "#IntSub(-7, +2)".to_string(),
@@ -320,9 +316,7 @@ fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
             | curios_algebra::Operation::And
             | curios_algebra::Operation::Or
             | curios_algebra::Operation::Xor
-            | curios_algebra::Operation::Power
-            | curios_algebra::Operation::Min
-            | curios_algebra::Operation::Max => (vec![carrier.clone(), carrier.clone()], carrier),
+            | curios_algebra::Operation::Power => (vec![carrier.clone(), carrier.clone()], carrier),
             curios_algebra::Operation::Successor => (vec![carrier.clone()], carrier),
             curios_algebra::Operation::Absolute => {
                 (vec![carried(curios_algebra::Carrier::Integer)], carrier)
@@ -342,7 +336,7 @@ fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
         assert_eq!((operands, result), stated, "{application:?}");
     }
 
-    assert_eq!(declared, 43);
+    assert_eq!(declared, 39);
 }
 
 /// The classification walks a declared operation by position: the operands its meaning reads are the first its traversal meets, in the declaration's order, and what the traversal meets after them is what the declaration leaves out. So a walk that reads as many children as the declaration has operands reads the declaration's, and rebuilds the operation by the same traversal.

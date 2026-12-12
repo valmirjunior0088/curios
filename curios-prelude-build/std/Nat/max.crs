@@ -1,9 +1,11 @@
-pub use /sys/Nat/{max}
-
-use /std/{Nat, Eq}
+use /std/{Nat, Eq, prove}
 use /std/Bool/{True, Holds}
 
--- `max` is defined by a match on `a <= b`, the second operand where it holds and the first where it does not: both checkers step it where that comparison reduces, an arm's equation included, so [`of_le`] and [`of_ge`] are each proved in the arm the step takes, and the build certifying them holds both to it.
+--- The larger of the two: `b` where `a <= b`, and `a` where it is not.
+pub let max(a: Nat, b: Nat) -> Nat =>
+    match a <= b | true => b | false => a end;
+
+-- `max` unfolds to its match, which both checkers step where `a <= b` reduces, an arm's equation included, so [`of_le`] and [`of_ge`] are each proved in the arm the step takes, and the build certifying them holds both to it. Nothing else of it is decided: what an order of its operands gives is a lemma here.
 --- Any natural is the greater of it and nought: `max(0, k)` is `k`.
 pub let zero_l(k: Nat) -> Eq()(max(0, k), k) =>
     Eq/refl();
@@ -28,4 +30,19 @@ pub let of_ge(a: Nat, b: Nat, p: Holds(b <= a)) -> Eq()(max(a, b), a) =>
     match a <= b
     | true => Eq/sym(Nat/le/antisym(a, b, True/qed(), p))
     | false => Eq/refl()
+    end;
+
+--- The greater of two is no less than the first.
+pub let at_least_l(a: Nat, b: Nat) -> Holds(a <= max(a, b)) =>
+    match a <= b | true => True/qed() | false => True/qed() end;
+
+--- The greater of two is no less than the second.
+pub let at_least_r(a: Nat, b: Nat) -> Holds(b <= max(a, b)) =>
+    match a <= b | true => True/qed() | false => prove() end;
+
+--- The greater of two is the same whichever is named first: `max(a, b)` is `max(b, a)`.
+pub let symmetric(a: Nat, b: Nat) -> Eq()(max(a, b), max(b, a)) =>
+    match a <= b
+    | true => Eq/sym(of_ge(b, a, True/qed()))
+    | false => Eq/sym(of_le(b, a, prove()))
     end;

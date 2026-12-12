@@ -27,7 +27,7 @@ use {
         Aligned, Build, Foreign, Hearing, Intrinsic, Nat, Operand, Probe, Produced, ReduceError,
         Reducer, Subterm, Term, Var, Visit, align_comparisons, foreign_operands,
         int_has_stuck_product, int_normalize, int_same, peel_commutative, peel_comparison,
-        peel_lattice_leaf, peel_monomial, peel_spine, same_atom, sequence_parts,
+        peel_monomial, peel_spine, same_atom, sequence_parts,
     },
     curios_tracing::{FAILED, HOLDS, MISMATCH, OUTCOME, REDUCED, judged, tracing::field::Empty},
 };
@@ -407,10 +407,8 @@ pub fn read(
         ));
     }
 
-    // A commutative operation with one operand paired on each side: the other two are what is left to compare. Asked last, since every reader above pairs more than one operand where it pairs any. Two `min` or `max` trees are paired by their leaves, however each is nested, where all but one leaf of each is shared.
-    if let Some(Conclusion::Sufficient((left, right))) =
-        peel_commutative(&this, &that).or_else(|| peel_lattice_leaf(&this, &that))
-    {
+    // A commutative operation with one operand paired on each side: the other two are what is left to compare. Asked last, since every reader above pairs more than one operand where it pairs any.
+    if let Some(Conclusion::Sufficient((left, right))) = peel_commutative(&this, &that) {
         return Ok(Read::Decided(Outcome::Residual(left, right), "commutative"));
     }
 

@@ -42,10 +42,6 @@ fn pow(base: &Term, exponent: &Term) -> Term {
     Term::intrinsic(Intrinsic::NatPow(base.clone(), exponent.clone()))
 }
 
-fn nat_min(left: &Term, right: &Term) -> Term {
-    Term::intrinsic(Intrinsic::NatMin(left.clone(), right.clone()))
-}
-
 /// `term` as the folds leave it, so a fixture stands in the normal form a reduct does.
 fn reduced(term: Term) -> Term {
     Folding
@@ -76,7 +72,7 @@ fn stuck_product_and_its_distribution(a: &Term, w: &Term) -> (Term, Term) {
     (product, distribution)
 }
 
-/// A product the fold leaves stuck is one node with the sum it distributes to, to every reader above it: `pow(P, y) * pow(P, z)` against `pow(D, y) * pow(D, z)`, `P` the product and `D` its distribution, is spelled as one term with no checker asked, where the product reader pairs nothing of the pair as written since the two bases are two atoms to it; and so under `Nat/min`. Against the distribution of another polynomial, `D + 1`, the two stay apart.
+/// A product the fold leaves stuck is one node with the sum it distributes to, to every reader above it: `pow(P, y) * pow(P, z)` against `pow(D, y) * pow(D, z)`, `P` the product and `D` its distribution, is spelled as one term with no checker asked, where the product reader pairs nothing of the pair as written since the two bases are two atoms to it; and so under `Nat/and`. Against the distribution of another polynomial, `D + 1`, the two stay apart.
 #[test]
 fn a_product_the_fold_leaves_stuck_is_one_node_with_its_distribution() {
     let (a, w, y, z) = (sym(1, "a"), sym(2, "w"), sym(3, "y"), sym(4, "z"));
@@ -89,9 +85,14 @@ fn a_product_the_fold_leaves_stuck_is_one_node_with_its_distribution() {
         layered(&mut Inert, &this, &that).expect("one polynomial is one node");
     assert_eq!(classed_this, classed_that);
 
-    let mins = |base: &Term| add(nat_min(base, &y), nat_min(base, &z));
-    let (classed_this, classed_that) = layered(&mut Inert, &mins(&product), &mins(&distribution))
-        .expect("one polynomial is one node under a lattice operation");
+    let masks = |base: &Term| {
+        add(
+            nat_and(base.clone(), y.clone()),
+            nat_and(base.clone(), z.clone()),
+        )
+    };
+    let (classed_this, classed_that) = layered(&mut Inert, &masks(&product), &masks(&distribution))
+        .expect("one polynomial is one node under a bitwise operation");
     assert_eq!(classed_this, classed_that);
 
     let bumped = reduced(add(distribution, lit(1)));

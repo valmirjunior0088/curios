@@ -553,63 +553,12 @@ const ROWS: &[Row] = &[
         "d: Nat, x: Nat, k: Nat, p: Holds(3 <= d)",
         "Holds(3 <= d * Nat/pow(x + 1, k))",
     ),
-    // A `min` and a `max` are read through the two cases their operands' order makes, conversion deciding one from its operands as terms and reading no fact: a bound on both operands bounds a `min` from below and a `max` from above, a bound on one bounds a `min` from above, the two of one pair sum to the pair through one split, and the same over `Int`.
-    claim(
-        "a: Nat, b: Nat, c: Nat, p: Holds(c <= a), q: Holds(c <= b)",
-        "Holds(c <= Nat/min(a, b))",
-    ),
-    claim(
-        "a: Nat, b: Nat, c: Nat, p: Holds(a <= c), q: Holds(b <= c)",
-        "Holds(Nat/max(a, b) <= c)",
-    ),
-    claim(
-        "a: Nat, b: Nat, c: Nat, p: Holds(a <= c)",
-        "Holds(Nat/min(a, b) <= c)",
-    ),
-    claim(
-        "a: Nat, b: Nat",
-        "Holds(a + b <= Nat/min(a, b) + Nat/max(a, b))",
-    ),
-    claim(
-        "a: Nat, b: Nat, p: Holds(a < b)",
-        "Holds(Nat/min(a, b) < Nat/max(a, b))",
-    ),
-    claim(
-        "i: Int, j: Int, k: Int, p: Holds(k <= i), q: Holds(k <= j)",
-        "Holds(k <= Int/min(i, j))",
-    ),
-    claim(
-        "i: Int, j: Int, k: Int, p: Holds(i <= k), q: Holds(j <= k)",
-        "Holds(Int/max(i, j) <= k)",
-    ),
-    // What both cases state — a `min` at most each operand, a `max` at least each — is a fact with no split: ten of either are no 1,024 cases.
-    claim(
-        "a1: Nat, b1: Nat, a2: Nat, b2: Nat, a3: Nat, b3: Nat, a4: Nat, b4: Nat, a5: Nat, b5: Nat, a6: Nat, b6: Nat, a7: Nat, b7: Nat, a8: Nat, b8: Nat, a9: Nat, b9: Nat, a10: Nat, b10: Nat",
-        "Holds(Nat/min(a1, b1) + Nat/min(a2, b2) + Nat/min(a3, b3) + Nat/min(a4, b4) + Nat/min(a5, b5) + Nat/min(a6, b6) + Nat/min(a7, b7) + Nat/min(a8, b8) + Nat/min(a9, b9) + Nat/min(a10, b10) <= a1 + b2 + a3 + b4 + a5 + b6 + a7 + b8 + a9 + b10)",
-    ),
-    claim(
-        "a1: Int, b1: Int, a2: Int, b2: Int, a3: Int, b3: Int, a4: Int, b4: Int, a5: Int, b5: Int, a6: Int, b6: Int, a7: Int, b7: Int, a8: Int, b8: Int, a9: Int, b9: Int, a10: Int, b10: Int",
-        "Holds(a1 + b2 + a3 + b4 + a5 + b6 + a7 + b8 + a9 + b10 <= Int/max(a1, b1) + Int/max(a2, b2) + Int/max(a3, b3) + Int/max(a4, b4) + Int/max(a5, b5) + Int/max(a6, b6) + Int/max(a7, b7) + Int/max(a8, b8) + Int/max(a9, b9) + Int/max(a10, b10))",
-    ),
-    // And what both cases of an `abs` state — a magnitude at least its operand and its negation — by a lemma: ten are no 1,024 cases.
+    // What both cases of an `abs` state — a magnitude at least its operand and its negation — is a fact with no split, by a lemma: ten are no 1,024 cases.
     claim(
         "a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int",
         "Holds(a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 <= Int/of_nat(Int/abs(a1)) + Int/of_nat(Int/abs(a2)) + Int/of_nat(Int/abs(a3)) + Int/of_nat(Int/abs(a4)) + Int/of_nat(Int/abs(a5)) + Int/of_nat(Int/abs(a6)) + Int/of_nat(Int/abs(a7)) + Int/of_nat(Int/abs(a8)) + Int/of_nat(Int/abs(a9)) + Int/of_nat(Int/abs(a10)))",
     ),
-    // And on the side no operand states, a `min` or a `max` is bounded by the literal its tree reads, its operation over its operands' where each has one, and a `min`'s from above or a `max`'s from below where one does: a clamp is within its two literals with no split, at `Nat` and at `Int`, and a `sign` is a clamp to `-1` and `+1`.
-    claim(
-        "a: Nat, b: Nat",
-        "Holds(Nat/max(Nat/min(a, 7), 3) + Nat/max(Nat/min(b, 7), 3) <= 14)",
-    ),
-    claim(
-        "i: Int, j: Int",
-        "Holds(-4 <= Int/min(Int/max(i, -2), +5) + Int/min(Int/max(j, -2), +5))",
-    ),
-    claim(
-        "a1: Int, a2: Int, a3: Int, a4: Int, a5: Int, a6: Int, a7: Int, a8: Int, a9: Int, a10: Int",
-        "Holds(Int/sign(a1) + Int/sign(a2) + Int/sign(a3) + Int/sign(a4) + Int/sign(a5) + Int/sign(a6) + Int/sign(a7) + Int/sign(a8) + Int/sign(a9) + Int/sign(a10) <= +10)",
-    ),
-    // An `abs` is read through the cases its operand's sign makes and a `sign` through its `min`'s and its `max`'s, conversion deciding each from its operand as a term and reading no fact: a magnitude widened back is its operand where a fact holds that at least zero and is at least it wherever, an operand between a bound and its negation has its magnitude at most the bound, read at `Int` and at `Nat`, the triangle inequality opens three splits, and a sign is within one of zero and on the side its operand is, a difference's as its operands' order says.
+    // An `abs` is read through the cases its operand's sign makes, conversion deciding it from its operand as a term and reading no fact: a magnitude widened back is its operand where a fact holds that at least zero and is at least it wherever, an operand between a bound and its negation has its magnitude at most the bound, read at `Int` and at `Nat`, and the triangle inequality opens three splits.
     claim(
         "a: Int, p: Holds(+0 <= a)",
         "Holds(Int/of_nat(Int/abs(a)) <= a)",
@@ -628,17 +577,11 @@ const ROWS: &[Row] = &[
         "Holds(Int/abs(a + b) <= Int/abs(a) + Int/abs(b))",
     ),
     claim("a: Int, p: Holds(a < +0)", "Holds(0 < Int/abs(a))"),
-    claim("a: Int", "Holds(Int/sign(a) <= +1)"),
-    claim("a: Int, p: Holds(+0 < Int/sign(a))", "Holds(+0 < a)"),
-    claim(
-        "i: Int, j: Int, p: Holds(i < j)",
-        "Holds(Int/sign(i - j) < +0)",
-    ),
-    // An index a caller clamps by a `min`.
+    // An index a caller clamps by a `min`, which is `/std`'s definition and no operation the procedure reads: what it is at most is the lemma's, cited where the index is read.
     body(
         "xs: List(Nat), i: Nat, n: Nat, p: Holds(n <= List/length(xs)), q: Holds(i < Nat/min(n, 10))",
         "Nat",
-        "List/get(xs, i)",
+        "let _ = Nat/min/at_most_l(n, 10); List/get(xs, i)",
     ),
     // A bound two guards imply through a product, `(n - i - 1) * k >= 0`, which the refinement seam leaves stuck.
     body(
@@ -692,23 +635,15 @@ const ROWS: &[Row] = &[
         "x: Nat, y: Nat, z: Nat, n: Nat, low: Holds(Nat/and(x + y, z) <= n)",
         "Holds(Nat/and(z, y + x) <= n + 1)",
     ),
-    // Two operations whose guards are one comparison to conversion, `a + c <= b + c` and `a <= b`, opened as one split: a second split inside the first would have a case no value reaches.
+    // Two operations whose guards are one comparison to conversion, a magnitude's `+0 <= Int/of_nat(b) - Int/of_nat(a)` and a subtraction's `a <= b`, opened as one split: a second split inside the first would have a case no value reaches.
     claim(
-        "a: Nat, b: Nat, c: Nat",
-        "Holds(Nat/min(a + c, b + c) <= Nat/min(a, b) + c)",
+        "a: Nat, b: Nat",
+        "Holds(Int/abs(Int/of_nat(b) - Int/of_nat(a)) <= (b - a) + (a - b))",
     ),
+    // And two whose guards are each other's negation, `b <= a` of one subtraction and `a + 1 <= b` of the other, joined with their cases exchanged.
     claim(
-        "a: Nat, b: Nat, c: Nat",
-        "Holds(Nat/max(a, b) + c <= Nat/max(a + c, b + c))",
-    ),
-    claim(
-        "a: Int, b: Int, c: Int",
-        "Holds(Int/min(a + c, b + c) <= Int/min(a, b) + c)",
-    ),
-    // And two whose guards are each other's negation, `+0 <= a` of the magnitude and `a < +0` of the sign, joined with their cases exchanged.
-    claim(
-        "a: Int",
-        "Holds(+0 <= Int/sign(a) + Int/of_nat(Int/abs(a)))",
+        "a: Nat, b: Nat, p: Holds(a <= b + 5), q: Holds(b <= a + 5)",
+        "Holds((a - b) + (b - (a + 1)) <= 5)",
     ),
     // A factor below zero cancelled: the product of `k + 1 <= +0` and the negated bound is a product of two sums, which the fold leaves standing and the reader distributes.
     claim(
@@ -863,20 +798,13 @@ const CONTROLS: &[Row] = &[
         "d: Nat, x: Nat, k: Nat, p: Holds(0 < d)",
         "Holds(0 < d * Nat/pow(x, k))",
     ),
-    // A `min` bounded from below by a bound on one operand alone, and a `max` from above by one.
+    // A bound through a `min`, which the procedure reads as an atom: `/std` defines it by a match on its operands' order, and no split is opened on what a definition's match is stuck on.
     claim(
-        "a: Nat, b: Nat, c: Nat, p: Holds(c <= a)",
-        "Holds(c <= Nat/min(a, b))",
+        "a: Nat, b: Nat, i: Nat, p: Holds(i < Nat/min(a, b))",
+        "Holds(i < a)",
     ),
-    claim(
-        "a: Nat, b: Nat, c: Nat, p: Holds(a <= c)",
-        "Holds(Nat/max(a, b) <= c)",
-    ),
-    // A `max` one of whose operands no literal bounds from above, whatever the other's literal.
-    claim("i: Int", "Holds(Int/max(i, +3) <= +3)"),
-    // A magnitude widened back with nothing said of its operand, which is the operand's negation below zero; and the sign of an operand a fact holds only at least zero, which is zero at zero.
+    // A magnitude widened back with nothing said of its operand, which is the operand's negation below zero.
     claim("a: Int", "Holds(Int/of_nat(Int/abs(a)) <= a)"),
-    claim("a: Int, p: Holds(+0 <= a)", "Holds(+0 < Int/sign(a))"),
     // Rewriting under a function by an equation, which is congruence rather than arithmetic.
     claim(
         "f: (Nat) -> Nat, r: Nat, s: Nat, e: Eq()(r, s), p: Holds(f(r) < 10)",
@@ -1418,7 +1346,6 @@ fn a_counterexample_spells_an_operand_of_an_operation_as_written() {
     for bound in [
         "let row(s: Str, t: Str, w: Nat) -> Holds(width(s) - width(t) < w) => prove();",
         "let row(s: Str, t: Str, w: Nat) -> {} => let x = width(s) - width(t); let _: Holds(x < w) = prove(); ();",
-        "let row(s: Str, t: Str, w: Nat) -> Holds(Nat/min(width(s), width(t)) < w) => prove();",
         "let row(s: Str, w: Nat) -> Holds(width(s) / 2 < w) => prove();",
     ] {
         let refused = typecheck(&format!("{HEADER}\n{width}\n{bound}\nIo/pure(())"))

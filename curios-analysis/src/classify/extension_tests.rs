@@ -25,10 +25,6 @@ fn mul(left: Term, right: Term) -> Term {
     Term::intrinsic(Intrinsic::nat_mul(left, right))
 }
 
-fn min(left: Term, right: Term) -> Term {
-    Term::intrinsic(Intrinsic::NatMin(left, right))
-}
-
 fn quotient(dividend: Term, divisor: Term, non_zero: Term) -> Term {
     Term::intrinsic(Intrinsic::NatDiv {
         dividend,
@@ -217,7 +213,7 @@ fn a_small_operand_is_placed_before_a_large_one() {
         Seed::Prepended(1)
     );
     let chain = (0..6).fold(n.clone(), |below, at| {
-        min(quotient(below, lit(7), sym(100 + at, "p")), lit(3))
+        nat_and(quotient(below, lit(7), sym(100 + at, "p")), lit(3))
     });
     assert_eq!(extends_alike(&mul(lit(7), chain)), Seed::Prepended(1));
 }
@@ -227,8 +223,8 @@ fn a_small_operand_is_placed_before_a_large_one() {
 fn a_tower_of_lines_is_classified_from_the_line_before() {
     let mut line = sym(1, "n");
     for at in 0..6 {
-        let c = min(quotient(line.clone(), lit(7), sym(100 + at, "p")), lit(3));
-        let d = min(quotient(line.clone(), lit(5), sym(200 + at, "q")), lit(2));
+        let c = nat_and(quotient(line.clone(), lit(7), sym(100 + at, "p")), lit(3));
+        let d = nat_and(quotient(line.clone(), lit(5), sym(200 + at, "q")), lit(2));
         line = sub(sub(line.clone(), mul(c, lit(7))), mul(d, lit(5)));
         extends_alike(&line);
     }

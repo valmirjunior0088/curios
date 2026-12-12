@@ -37,8 +37,6 @@ pub fn operation_lowering(operation: Operation) -> ScalarLowering {
         Operation::NatAnd => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatAnd),
         Operation::NatOr => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatOr),
         Operation::NatXor => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatXor),
-        Operation::NatMin => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatMin),
-        Operation::NatMax => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatMax),
         Operation::NatShl => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatShl),
         Operation::NatPow => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatPow),
         Operation::NatShr => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatShr),
@@ -52,8 +50,6 @@ pub fn operation_lowering(operation: Operation) -> ScalarLowering {
         Operation::IntAnd => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntAnd),
         Operation::IntOr => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntOr),
         Operation::IntXor => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntXor),
-        Operation::IntMin => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntMin),
-        Operation::IntMax => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntMax),
         Operation::IntShl => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntShl),
         Operation::IntShr => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntShr),
         Operation::FltAdd(rounding) => {

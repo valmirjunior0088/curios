@@ -1,4 +1,4 @@
-//! A guard inside an arm: its dual and the bound its strict order is, a dispatched guard resolved, an operand compared as written, and a `min` or a `max` stepped by it.
+//! A guard inside an arm: its dual and the bound its strict order is, a dispatched guard resolved, and an operand compared as written.
 
 use {
     super::test_support::*,
@@ -270,36 +270,5 @@ fn an_operand_with_no_value_is_compared_as_written() {
     assert_eq!(
         certifier.reading(|certifier| { curios_analysis::canonical_operands(certifier, &probe) }),
         Ok(probe)
-    );
-}
-
-/// A `min` and a `max` step by the guard on their operands' order, in either arm and whichever way round they are written, since each is defined by a match on `a <= b`: the test is put to reduction for each pair of leaves, so commutation holds under the guard as it does outside it. Outside the arm both stay stuck.
-#[test]
-fn a_lattice_node_steps_by_the_guard_on_its_operands() {
-    let mut certifier = certifier();
-    let [n, m, guard, meet, commuted, join] = under(
-        &mut certifier,
-        "n: #NatType, m: #NatType",
-        "n, m, #NatLe(n, m), #NatMin(n, m), #NatMin(m, n), #NatMax(m, n)",
-    );
-
-    for (holds, lesser, greater) in [("true", &n, &m), ("false", &m, &n)] {
-        let reduced = certifier.scoped(|certifier| {
-            certifier
-                .refine(guard.clone(), term(holds))
-                .expect("the equation records");
-            [&meet, &commuted, &join].map(|node| certifier.reduce(node.clone()))
-        });
-        assert_eq!(
-            reduced,
-            [lesser, lesser, greater].map(|operand| Ok(operand.clone())),
-            "the arm where `n <= m` is {holds}",
-        );
-    }
-
-    let outside = certifier.reduce(meet.clone()).expect("the node reduces");
-    assert!(
-        outside != n && outside != m,
-        "the node stepped outside the arm that records the guard: {outside:?}",
     );
 }

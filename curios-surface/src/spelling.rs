@@ -1545,16 +1545,6 @@ fn operated_form<T: IntrinsicOperand>(
             implicits: vec![],
             explicits: vec![l, r],
         },
-        Intrinsic::NatMin(l, r) => IntrinsicForm::Call {
-            path: "Nat/min".into(),
-            implicits: vec![],
-            explicits: vec![l, r],
-        },
-        Intrinsic::NatMax(l, r) => IntrinsicForm::Call {
-            path: "Nat/max".into(),
-            implicits: vec![],
-            explicits: vec![l, r],
-        },
         Intrinsic::NatShl(l, r) => IntrinsicForm::Call {
             path: "Nat/shl".into(),
             implicits: vec![],
@@ -1619,16 +1609,6 @@ fn operated_form<T: IntrinsicOperand>(
         },
         Intrinsic::IntXor(l, r) => IntrinsicForm::Call {
             path: "Int/xor".into(),
-            implicits: vec![],
-            explicits: vec![l, r],
-        },
-        Intrinsic::IntMin(l, r) => IntrinsicForm::Call {
-            path: "Int/min".into(),
-            implicits: vec![],
-            explicits: vec![l, r],
-        },
-        Intrinsic::IntMax(l, r) => IntrinsicForm::Call {
-            path: "Int/max".into(),
             implicits: vec![],
             explicits: vec![l, r],
         },

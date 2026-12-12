@@ -267,8 +267,6 @@ impl Semantics {
             | Operation::NatAnd
             | Operation::NatOr
             | Operation::NatXor
-            | Operation::NatMin
-            | Operation::NatMax
             | Operation::NatShl
             | Operation::NatPow
             | Operation::NatShr
@@ -282,8 +280,6 @@ impl Semantics {
             | Operation::IntAnd
             | Operation::IntOr
             | Operation::IntXor
-            | Operation::IntMin
-            | Operation::IntMax
             | Operation::IntShl
             | Operation::IntShr
             | Operation::FltAdd(_)
@@ -464,8 +460,6 @@ impl Semantics {
                 Operation::NatAnd => Constant::Nat(nat(0)? & nat(1)?),
                 Operation::NatOr => Constant::Nat(nat(0)? | nat(1)?),
                 Operation::NatXor => Constant::Nat(nat(0)? ^ nat(1)?),
-                Operation::NatMin => Constant::Nat(nat(0)?.min(nat(1)?).clone()),
-                Operation::NatMax => Constant::Nat(nat(0)?.max(nat(1)?).clone()),
                 Operation::NatShl => Constant::Nat(nat(0)?.shl_within(nat(1)?, allowance)?),
                 Operation::NatPow => Constant::Nat(nat(0)?.pow_within(nat(1)?, allowance)?),
                 Operation::NatShr => Constant::Nat(nat(0)? >> nat(1)?),
@@ -489,8 +483,6 @@ impl Semantics {
                 Operation::IntAnd => Constant::Int(int(0)?.clone() & int(1)?.clone()),
                 Operation::IntOr => Constant::Int(int(0)?.clone() | int(1)?.clone()),
                 Operation::IntXor => Constant::Int(int(0)?.clone() ^ int(1)?.clone()),
-                Operation::IntMin => Constant::Int(int(0)?.min(int(1)?).clone()),
-                Operation::IntMax => Constant::Int(int(0)?.max(int(1)?).clone()),
                 Operation::IntShl => Constant::Int(int(0)?.shl_within(nat(1)?, allowance)?),
                 Operation::IntShr => Constant::Int(int(0)? >> nat(1)?),
                 Operation::IntEql => Constant::Bool(int(0)? == int(1)?),
@@ -664,12 +656,12 @@ impl Semantics {
 
     /// The identity of the monoid a scalar operation forms over its carrier, where it forms one: an associative operation closed over one carrier, with a value that leaves every other unchanged on either side. Every one commutes, which is what lets the rebase fold the addends on both sides of a recursion into one accumulator.
     ///
-    /// `NatAnd`, `NatMin`, `IntMin` and `IntMax` are associative and have no identity on an unbounded carrier, and no float operation is associative under rounding. `IntAnd`'s identity is `-1`, since `Int`'s bitwise operations act on the infinite two's complement `curios-num` computes.
+    /// `NatAnd` is associative and has no identity on an unbounded carrier, and no float operation is associative under rounding. `IntAnd`'s identity is `-1`, since `Int`'s bitwise operations act on the infinite two's complement `curios-num` computes.
     pub fn monoid_identity(operation: Operation) -> Option<Constant> {
         match operation {
             Operation::BoolAnd | Operation::BoolEql => Some(Constant::Bool(true)),
             Operation::BoolOr | Operation::BoolXor => Some(Constant::Bool(false)),
-            Operation::NatAdd | Operation::NatOr | Operation::NatXor | Operation::NatMax => {
+            Operation::NatAdd | Operation::NatOr | Operation::NatXor => {
                 Some(Constant::Nat(Natural::zero()))
             }
             Operation::NatMul => Some(Constant::Nat(Natural::one())),
@@ -685,7 +677,6 @@ impl Semantics {
             | Operation::NatRem
             | Operation::NatLe
             | Operation::NatAnd
-            | Operation::NatMin
             | Operation::NatShl
             | Operation::NatPow
             | Operation::NatShr
@@ -696,8 +687,6 @@ impl Semantics {
             | Operation::IntDiv
             | Operation::IntRem
             | Operation::IntLe
-            | Operation::IntMin
-            | Operation::IntMax
             | Operation::IntAbs
             | Operation::IntShl
             | Operation::IntShr

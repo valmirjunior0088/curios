@@ -243,8 +243,6 @@ fn classify_under(
             | Intrinsic::IntToFlt(..)
             | Intrinsic::IntToNat { .. }
             | Intrinsic::IntXor(..)
-            | Intrinsic::IntMin(..)
-            | Intrinsic::IntMax(..)
             | Intrinsic::IntAbs(..)
             | Intrinsic::IoBind { .. }
             | Intrinsic::IoPure { .. }
@@ -275,9 +273,7 @@ fn classify_under(
             | Intrinsic::NatToByte { .. }
             | Intrinsic::NatToFlt(..)
             | Intrinsic::NatToInt(..)
-            | Intrinsic::NatXor(..)
-            | Intrinsic::NatMin(..)
-            | Intrinsic::NatMax(..) => {
+            | Intrinsic::NatXor(..) => {
                 // An operation stuck on its operands is a neutral of the type its signature produces, so one producing a sort — a read of a list of types, a fold whose result is a type — is a type at that sort, as the certifier's lookup reads it. One producing anything else is no type, and takes the fallback.
                 let produced = match intrinsic.signature(&context.syntax()).produced {
                     Produced::Fixed(produced) => Some(reduce(context, produced)?),

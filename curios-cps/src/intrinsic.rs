@@ -24,8 +24,6 @@ pub enum Intrinsic {
     NatAnd,
     NatOr,
     NatXor,
-    NatMin,
-    NatMax,
     NatShl,
     NatPow,
     NatShr,
@@ -44,8 +42,6 @@ pub enum Intrinsic {
     IntAnd,
     IntOr,
     IntXor,
-    IntMin,
-    IntMax,
     IntAbs,
     IntShl,
     IntShr,
@@ -206,8 +202,6 @@ impl Intrinsic {
                 | Self::NatAnd
                 | Self::NatOr
                 | Self::NatXor
-                | Self::NatMin
-                | Self::NatMax
                 | Self::NatShl
                 | Self::NatPow
                 | Self::NatShr
@@ -227,8 +221,6 @@ impl Intrinsic {
                 | Self::IntAnd
                 | Self::IntOr
                 | Self::IntXor
-                | Self::IntMin
-                | Self::IntMax
                 | Self::IntShl
                 | Self::IntShr
                 | Self::IntEqz
@@ -279,8 +271,6 @@ impl Intrinsic {
                 | Intrinsic::NatAnd
                 | Intrinsic::NatOr
                 | Intrinsic::NatXor
-                | Intrinsic::NatMin
-                | Intrinsic::NatMax
                 | Intrinsic::NatShr
         )
     }
@@ -295,7 +285,7 @@ impl Intrinsic {
 
     /// What this operation's result lies below, `bound` answering each operand's: the representation analysis's transfer.
     ///
-    /// A sum lies a bit past its wider operand and a product within both; a remainder, a conjunction and a minimum within the narrower, and a disjunction, an exclusive or and a maximum within the wider; a monus, a quotient and a right shift within their first operand, as many bits lower as a literal divisor or count takes off, and a left shift by a literal count that many higher. A length lies below `2³²`, a byte below `2⁸` and a predicate's answer below 2, and a window's checked count within both its count and the length it is checked against. Everything else is bounded by nothing here: an `Int`, which may be negative, a left shift by a count no literal fixes, a power, and what is stored and read back, whose bound is the store's to say.
+    /// A sum lies a bit past its wider operand and a product within both; a remainder and a conjunction within the narrower, and a disjunction and an exclusive or within the wider; a monus, a quotient and a right shift within their first operand, as many bits lower as a literal divisor or count takes off, and a left shift by a literal count that many higher. A length lies below `2³²`, a byte below `2⁸` and a predicate's answer below 2, and a window's checked count within both its count and the length it is checked against. Everything else is bounded by nothing here: an `Int`, which may be negative, a left shift by a count no literal fixes, a power, and what is stored and read back, whose bound is the store's to say.
     pub(crate) fn result_bound(&self, args: &[Atom], bound: impl Fn(&Atom) -> Bound) -> Bound {
         let operand = |index: usize| bound(&args[index]);
         let literal = |index: usize| match &args[index] {
@@ -311,10 +301,8 @@ impl Intrinsic {
             Self::NatMul => operand(0).times(operand(1)),
             // A remainder lies below its divisor, which for a literal is tighter than the bound the literal itself lies below where it is a power of two.
             Self::NatRem => operand(0).narrower(literal(1).map_or(operand(1), Bound::under)),
-            Self::BoolAnd | Self::NatAnd | Self::NatMin => operand(0).narrower(operand(1)),
-            Self::BoolOr | Self::NatOr | Self::NatXor | Self::NatMax => {
-                operand(0).wider(operand(1))
-            }
+            Self::BoolAnd | Self::NatAnd => operand(0).narrower(operand(1)),
+            Self::BoolOr | Self::NatOr | Self::NatXor => operand(0).wider(operand(1)),
             Self::NatSub => operand(0),
             // A divisor of at least `2^m` takes `m` bits off; a zero one traps where it is met.
             Self::NatDiv => {
@@ -377,8 +365,6 @@ impl Intrinsic {
             | Self::NatAnd
             | Self::NatOr
             | Self::NatXor
-            | Self::NatMin
-            | Self::NatMax
             | Self::NatShl
             | Self::NatPow
             | Self::NatShr
@@ -392,8 +378,6 @@ impl Intrinsic {
             | Self::IntAnd
             | Self::IntOr
             | Self::IntXor
-            | Self::IntMin
-            | Self::IntMax
             | Self::IntShl
             | Self::IntShr
             | Self::NatToInt
@@ -473,8 +457,6 @@ impl Intrinsic {
             | Self::NatMul
             | Self::NatLt
             | Self::NatLe
-            | Self::NatMin
-            | Self::NatMax
             | Self::NatShr
             | Self::IntNeq
             | Self::IntAdd
@@ -483,8 +465,6 @@ impl Intrinsic {
             | Self::IntRem
             | Self::IntLt
             | Self::IntLe
-            | Self::IntMin
-            | Self::IntMax
             | Self::IntShr
             | Self::FltToNat
             | Self::FltToInt
@@ -608,8 +588,6 @@ impl Intrinsic {
             | Self::NatAnd
             | Self::NatOr
             | Self::NatXor
-            | Self::NatMin
-            | Self::NatMax
             | Self::NatShl
             | Self::NatPow
             | Self::NatShr
@@ -625,8 +603,6 @@ impl Intrinsic {
             | Self::IntAnd
             | Self::IntOr
             | Self::IntXor
-            | Self::IntMin
-            | Self::IntMax
             | Self::IntShl
             | Self::IntShr
             | Self::FltAdd(_)
@@ -729,8 +705,6 @@ impl Intrinsic {
             | Self::NatAnd
             | Self::NatOr
             | Self::NatXor
-            | Self::NatMin
-            | Self::NatMax
             | Self::NatShr
             | Self::NatEqz
             | Self::NatToFlt(_)
@@ -741,8 +715,6 @@ impl Intrinsic {
             | Self::IntAnd
             | Self::IntOr
             | Self::IntXor
-            | Self::IntMin
-            | Self::IntMax
             | Self::IntShr
             | Self::IntEqz
             | Self::IntToFlt(_)
@@ -792,8 +764,6 @@ impl Intrinsic {
             | Self::NatAnd
             | Self::NatOr
             | Self::NatXor
-            | Self::NatMin
-            | Self::NatMax
             | Self::NatShl
             | Self::NatPow
             | Self::NatShr
@@ -812,8 +782,6 @@ impl Intrinsic {
             | Self::IntAnd
             | Self::IntOr
             | Self::IntXor
-            | Self::IntMin
-            | Self::IntMax
             | Self::IntAbs
             | Self::IntShl
             | Self::IntShr
@@ -898,8 +866,6 @@ impl Intrinsic {
                 | Self::NatAnd
                 | Self::NatOr
                 | Self::NatXor
-                | Self::NatMin
-                | Self::NatMax
                 | Self::IntEql
                 | Self::IntNeq
                 | Self::IntAdd
@@ -907,8 +873,6 @@ impl Intrinsic {
                 | Self::IntAnd
                 | Self::IntOr
                 | Self::IntXor
-                | Self::IntMin
-                | Self::IntMax
         )
     }
 

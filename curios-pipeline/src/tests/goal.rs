@@ -49,9 +49,9 @@ fn a_goal_solved_by_a_proposition_is_reported_at_prop() {
     );
 }
 
-/// A prelude signature is reported under the names it was written with: `pow(base: Nat, exp: Nat)` is one type with `min(a: Nat, b: Nat)`, a row beside it in `/sys/Nat`, and is stored as its own spelling of it.
+/// A prelude signature is reported under the names it was written with: `pow(base: Nat, exp: Nat)` is one type with `shl(a: Nat, b: Nat)`, a row beside it in `/sys/Nat`, and is stored as its own spelling of it.
 ///
-/// Mutation-checked: with the image's table keyed on the term alone, whose equality reads no binder name, `pow` is stored as the node `min` was, and reported as `(a: /std/Nat, b: /std/Nat) -> /std/Nat`.
+/// Mutation-checked: with the image's table keyed on the term alone, whose equality reads no binder name, `pow` is stored as the node a row before it was, and reported as `(a: /std/Nat, b: /std/Nat) -> /std/Nat`.
 #[test]
 fn a_prelude_signature_is_reported_under_the_names_it_was_written_with() {
     let error = compile("let y : ? = /std/Nat/pow; /std/Io/pure(())").unwrap_err();

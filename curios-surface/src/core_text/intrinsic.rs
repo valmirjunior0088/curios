@@ -108,14 +108,6 @@ pub fn intrinsic_written<T: Printable, D: Rendered>(
             "NatXor",
             vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
         ),
-        Intrinsic::NatMin(operand0, operand1) => called(
-            "NatMin",
-            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
-        ),
-        Intrinsic::NatMax(operand0, operand1) => called(
-            "NatMax",
-            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
-        ),
         Intrinsic::NatPow(operand0, operand1) => called(
             "NatPow",
             vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
@@ -190,14 +182,6 @@ pub fn intrinsic_written<T: Printable, D: Rendered>(
         ),
         Intrinsic::IntXor(operand0, operand1) => called(
             "IntXor",
-            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
-        ),
-        Intrinsic::IntMin(operand0, operand1) => called(
-            "IntMin",
-            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
-        ),
-        Intrinsic::IntMax(operand0, operand1) => called(
-            "IntMax",
             vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
         ),
         Intrinsic::IntAbs(operand0) => called("IntAbs", vec![value(sub(operand0, frame))]),
@@ -771,14 +755,6 @@ pub fn intrinsic_read(
             let [operand0, operand1] = operands(intrinsic, span)?;
             Intrinsic::NatXor(term(operand0, reader)?, term(operand1, reader)?)
         }
-        "NatMin" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::NatMin(term(operand0, reader)?, term(operand1, reader)?)
-        }
-        "NatMax" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::NatMax(term(operand0, reader)?, term(operand1, reader)?)
-        }
         "NatPow" => {
             let [operand0, operand1] = operands(intrinsic, span)?;
             Intrinsic::NatPow(term(operand0, reader)?, term(operand1, reader)?)
@@ -861,14 +837,6 @@ pub fn intrinsic_read(
         "IntXor" => {
             let [operand0, operand1] = operands(intrinsic, span)?;
             Intrinsic::IntXor(term(operand0, reader)?, term(operand1, reader)?)
-        }
-        "IntMin" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::IntMin(term(operand0, reader)?, term(operand1, reader)?)
-        }
-        "IntMax" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::IntMax(term(operand0, reader)?, term(operand1, reader)?)
         }
         "IntAbs" => {
             let [operand0] = operands(intrinsic, span)?;

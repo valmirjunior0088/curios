@@ -73,10 +73,6 @@ mod int;
 use int::*;
 pub use int::{int_has_stuck_product, int_normalize, int_same, int_stuck_product};
 
-mod lattice;
-pub use lattice::Extremum;
-use lattice::*;
-
 mod universe;
 pub use universe::{
     ArchivedLevel, ArchivedLevelHead, ArchivedQuality, ArchivedQualityMetaId, ArchivedQualityParam,
@@ -97,7 +93,7 @@ pub use intrinsic::{
 mod spine;
 pub use spine::{
     SequenceContents, leading_element, peel_commutative, peel_comparison, peel_intrinsic,
-    peel_lattice_leaf, peel_monomial, peel_spine, sequence_contents, sequence_parts,
+    peel_monomial, peel_spine, sequence_contents, sequence_parts,
 };
 
 mod free_monoid;

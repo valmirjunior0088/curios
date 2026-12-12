@@ -1,10 +1,13 @@
 use /std/{Int, Eq}
 use /std/Bool/{True, Holds}
 
--- `sign` clamps its operand between `-1` and `+1`, a `min` inside a `max`, so its cases are theirs: both checkers step each by its comparison, an arm's equation included. Each law below is by [`Int/view`], in whose arms every comparison the clamp asks reduces.
+-- `sign` is its cases, a match on a comparison with zero from each side, so both checkers step it where those reduce, an arm's equation included. Each law below is by [`Int/view`], in whose arms both reduce.
 --- `-1`, `+0` or `+1` by the sign of `a`.
 pub let sign(a: Int) -> Int =>
-    Int/max(-1, Int/min(+1, a));
+    match +0 < a
+    | true => +1
+    | false => match a < +0 | true => -1 | false => +0 end
+    end;
 
 --- A positive integer's sign is `+1`.
 pub let of_pos(a: Int, p: Holds(+0 < a)) -> Eq()(sign(a), +1) =>
@@ -48,7 +51,7 @@ pub let of_not_neg(a: Int, p: Holds(+0 <= a)) -> Holds(+0 <= sign(a)) =>
     | neg(_) => match p end
     end;
 
--- Through `*`'s equation on each pair of forms, the product is a widened natural or its negation, whose comparison against `+1` the clamp asks reduces.
+-- Through `*`'s equation on each pair of forms, the product is a widened natural or its negation, whose comparisons with zero reduce.
 --- A product's sign is the product of its factors' signs.
 pub let of_mul(a: Int, b: Int) -> Eq()(sign(a * b), sign(a) * sign(b)) =>
     match (Int/view(a), Int/view(b))

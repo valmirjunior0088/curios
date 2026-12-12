@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
 };
 
-/// The sides a difference can stand on, each with the spelling to name it by: bare, floored, nested, inside a sum, scaled, and against a side the bounds oracle or the lattice reads.
+/// The sides a difference can stand on, each with the spelling to name it by: bare, floored, nested, inside a sum, scaled, and against a side the bounds oracle reads.
 fn sides() -> Vec<(&'static str, Term)> {
     let (x, y, z) = (sym(0, "x"), sym(1, "y"), sym(2, "z"));
     let sub =
@@ -18,8 +18,6 @@ fn sides() -> Vec<(&'static str, Term)> {
         })
     };
     let and = |left: Term, right: u32| Term::intrinsic(Intrinsic::NatAnd(left, lit(right)));
-    let min = |left: Term, right: Term| Term::intrinsic(Intrinsic::NatMin(left, right));
-    let max = |left: Term, right: Term| Term::intrinsic(Intrinsic::NatMax(left, right));
 
     vec![
         ("x", x.clone()),
@@ -57,9 +55,7 @@ fn sides() -> Vec<(&'static str, Term)> {
         ),
         ("(x - y) + y", add(sub(x.clone(), y.clone()), y.clone())),
         ("x - (x - y)", sub(x.clone(), sub(x.clone(), y.clone()))),
-        ("and(x, 3) - y", sub(and(x.clone(), 3), y.clone())),
-        ("min(x, y) - z", sub(min(x.clone(), y.clone()), z.clone())),
-        ("max(x, y) - z", sub(max(x, y), z)),
+        ("and(x, 3) - y", sub(and(x, 3), y)),
     ]
 }
 

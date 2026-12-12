@@ -7,7 +7,7 @@
 //! - A proof field of a tuple- or struct-typed application or field read the bound's own sides name, read as a hypothesis's is: `List/get(frame.list, y).counted`, so a bound holds of a call written in place as it does of one a `let` names.
 //! - A hypothesis or a field whose statement the arm's refinements reduce to an empty proposition — `in_range(n, 128, 191)` where a guard holds `n <= 127` — which refutes the scope by itself: read as `1 <= 0`, proved by its own zero-arm match.
 //! - A guard of an arm the hole sits in — the arm's at insertion, and at a retry the ones the hole was born under: a comparison scrutinee with the case it took, a negated one's false arm as what it negates, by the same split, an `==` scrutinee's true arm, and a conjunction's true arm, a range check's among them, each conjunct through `and/first` or `and/second`, since a split in the guard's own arm meets the guard's key, which answers `true` for the whole check and never unfolds it. Its proof is stated over the operands the guard spells ([`Reader::guards`]), and a guard recorded under two spellings is one fact.
-//! - What an operation a fact or the goal is read over defines: a quotient's bounds, a truncated subtraction's cases, a `min`'s and a `max`'s — a `sign`'s among them, a `min` inside a `max` — an `abs`'s, and that a power of a base conversion holds at least one is at least one ([`Reader::definitions`]). A subtraction, a `min` and a `max` are read too through what both of their cases state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `le/add_sub` proves, a `min` at most each operand, a `max` at least each, and on its other side each the literal its tree reads — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
+//! - What an operation a fact or the goal is read over defines: a quotient's bounds, a truncated subtraction's cases, an `abs`'s, and that a power of a base conversion holds at least one is at least one ([`Reader::definitions`]). A subtraction is read too through what both of its cases state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `le/add_sub` proves — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
 //! - Where linear arithmetic over those finds an assignment, the product of each pair of them and the negated goal ([`products`]): what `nlinarith` adds, and what a multiplier that is no literal needs. A product of two sums, which the fold leaves standing, is read distributed ([`Reader::side`]).
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound conversion holds it to be, `n != 0` being `0 < n`, proved by what states it, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
 //! - That every monomial over naturals is at least zero, which conversion decides.
@@ -31,13 +31,13 @@ use {
         distributed, open_layer, reduce_with, synth_neutral, true_qed, unfolded_with,
         zonk_solved_term_metas,
     },
-    curios_algebra::{Carrier, Half, Lattice, LinearForm, Monomial, Operation},
+    curios_algebra::{Carrier, Half, LinearForm, Monomial, Operation},
     curios_analysis::{
         ClassFound, Classes, RESOLVED_SPELLING_LAYERS, atoms_in, classed_in, is_node,
     },
     curios_common::{ConceptField, Plicity, SyntaxName, recurse},
     curios_core::{
-        Aligned, Apply, Build, Cases, Entry, Extremum, Free, Global, HeadKey, InductType, Instance,
+        Aligned, Apply, Build, Cases, Entry, Free, Global, HeadKey, InductType, Instance,
         Intrinsic, LinearViews, Match, Nat, Probe, Proj, StructType, Subterm, Term, TupleType,
         Universes, WitnessKey, instantiate_universes,
     },
@@ -62,7 +62,7 @@ pub enum Origin {
     },
     /// That a monomial over naturals is at least zero.
     Natural,
-    /// What an operation defines: a quotient's bound, a case of a truncated subtraction, of a `min`, a `max`, an `abs` or a `sign`, or that a power is at least one.
+    /// What an operation defines: a quotient's bound, a case of a truncated subtraction or of an `abs`, or that a power is at least one.
     Definition,
     /// The product of two facts, from where each came.
     Product(Box<Origin>, Box<Origin>),
@@ -331,16 +331,16 @@ fn constant(reduct: &Term) -> bool {
     }
 }
 
-/// A case split an operation defines on an order of its operands, with the facts each case adds: a truncated subtraction `a - b` on `b <= a`, a `min` or a `max` over `a` and `b` on `a <= b`, an `abs` on `+0 <= a`, and a `sign` on each of `+0 < a` and `a < +0`. Operations whose guards are one comparison to conversion share one split ([`Reader::open`]).
+/// A case split an operation defines on an order of its operands, with the facts each case adds: a truncated subtraction `a - b` on `b <= a` and an `abs` on `+0 <= a`. Operations whose guards are one comparison to conversion share one split ([`Reader::open`]).
 #[derive(Clone)]
 pub struct Split {
     /// The comparison the proof splits on.
     guard: Term,
     /// The guard as reduction leaves it, by which a second guard is told to be this one or its negation ([`Reader::open`]); `None` where it is no operation left standing.
     asked: Option<Term>,
-    /// Where it holds: the guard, and for a subtraction `b + (a - b) = a` by `OrderedSemiring/sub_cancel`, for a `min` or a `max` the operand it is there.
+    /// Where it holds: the guard, and for a subtraction `b + (a - b) = a` by `OrderedSemiring/sub_cancel`.
     holds: Vec<Fact>,
-    /// Where it fails: the guard's strict dual, and for a subtraction `a - b <= 0`, proved by `a <= b` since conversion holds the two one, for a `min` or a `max` the other operand.
+    /// Where it fails: the guard's strict dual, and for a subtraction `a - b <= 0`, proved by `a <= b` since conversion holds the two one.
     fails: Vec<Fact>,
 }
 
@@ -371,7 +371,6 @@ pub struct Reader<'a> {
     divided: Vec<Division>,
     subtracted: Vec<(Term, Term)>,
     powered: Vec<Term>,
-    extrema: Vec<(Extremum, Term, Term)>,
     signed: Vec<Term>,
 }
 
@@ -394,7 +393,6 @@ impl<'a> Reader<'a> {
             divided: Vec::new(),
             subtracted: Vec::new(),
             powered: Vec::new(),
-            extrema: Vec::new(),
             signed: Vec::new(),
         }
     }
@@ -945,137 +943,22 @@ impl<'a> Reader<'a> {
         Ok((relation, left, right))
     }
 
-    /// What the operations the facts and the goal are read over define, until a reading meets no new one: a quotient's bounds hold its dividend, which may be a truncated subtraction, a subtraction's cases hold its operands, which may be quotients, and any of them may hold a power, a `min` or a `max`, whose own operands may be any of them.
+    /// What the operations the facts and the goal are read over define, until a reading meets no new one: a quotient's bounds hold its dividend, which may be a truncated subtraction, a subtraction's cases hold its operands, which may be quotients, and any of them may hold a power, whose own operands may be any of them.
     fn definitions(&mut self, context: &mut Context, target: Option<&Target>) -> Result<(), Error> {
         loop {
             let divided = self.quotients(context, target)?;
             let subtracted = self.subtractions(context, target)?;
             let powered = self.powers(context, target)?;
-            let split = self.extrema(context, target)?;
             let magnitudes = self.magnitudes(context, target)?;
-            if !divided && !subtracted && !powered && !split && !magnitudes {
+            if !divided && !subtracted && !powered && !magnitudes {
                 return Ok(());
             }
         }
     }
 
-    /// Each `min` and `max` among the atoms read so far, at `Nat` and at `Int`, through the cases its operands' order makes: `a <= b`, where `min(a, b) = a` and `max(a, b) = b`, and `b < a`, where each is the other operand. A case the scope already decides is read as facts; otherwise the cases are kept as a split the search opens where it needs it, as a truncated subtraction's are, beside what both of them state and conversion decides ([`Facts::common`]): a `min` is at most each operand, and a `max` at least each, and on its other side each is bounded by the literal its tree reads ([`literal_bound`]), so a clamp's bounds need no split. Whether it read one.
-    ///
-    /// Each is defined by a match on `a <= b`, which both checkers step where that comparison reduces, an arm's equation included, so a case's equation is `Eq/refl()` wherever the case is read. Reduction reads no hypothesis, so this is where a bound over one meets what the scope says of its operands.
-    fn extrema(&mut self, context: &mut Context, target: Option<&Target>) -> Result<bool, Error> {
-        let mut pending: Vec<(Extremum, Term, Term)> = Vec::new();
-        for atom in self.atoms(target) {
-            let Subterm::Intrinsic(intrinsic) = &**self.views.term(&atom) else {
-                continue;
-            };
-            let Some((extremum, a, b)) = Extremum::of(intrinsic) else {
-                continue;
-            };
-            let node = (extremum, a.clone(), b.clone());
-            if !self.extrema.contains(&node) && !pending.contains(&node) {
-                pending.push(node);
-            }
-        }
-
-        let mut read = false;
-        for (extremum, a, b) in pending {
-            let equality = context.syntax().equality;
-            let names = [
-                context.syntax().entailment.ordered_semiring.concept(),
-                equality.refl,
-                equality.sym,
-            ];
-            if !in_scope(context, &names) {
-                continue;
-            }
-            self.extrema.push((extremum, a.clone(), b.clone()));
-            read = true;
-
-            let guard = Term::intrinsic(comparison_of(extremum.carrier, Operation::AtMost, &a, &b));
-            match &*reduce_with(context, &guard)? {
-                Subterm::Intrinsic(Intrinsic::Bool(true)) => {
-                    self.kept(context, extremum, &a, &b, true)?
-                }
-                Subterm::Intrinsic(Intrinsic::Bool(false)) => {
-                    self.kept(context, extremum, &a, &b, false)?
-                }
-                _ => {
-                    let node = Term::intrinsic(extremum.node(a.clone(), b.clone()));
-                    let both = self.apart(context, |reader, context| {
-                        for operand in [&a, &b] {
-                            let (low, high) = match extremum.lattice {
-                                Lattice::Meet => (&node, operand),
-                                Lattice::Join => (operand, &node),
-                            };
-                            let within =
-                                comparison_of(extremum.carrier, Operation::AtMost, low, high);
-                            reader.admit(context, within, qed(context), Origin::Definition)?;
-                        }
-                        let join = extremum.lattice == Lattice::Join;
-                        if let Some(bound) = literal_bound(extremum.carrier, &node, join) {
-                            let bound = match extremum.carrier {
-                                Carrier::Natural => Term::intrinsic(Intrinsic::Nat(Nat::new(
-                                    Natural::try_from(&bound)
-                                        .expect("a bound of a `Nat` tree is one of its literals"),
-                                ))),
-                                _ => Term::intrinsic(Intrinsic::Int(bound)),
-                            };
-                            let (low, high) = match extremum.lattice {
-                                Lattice::Meet => (&bound, &node),
-                                Lattice::Join => (&node, &bound),
-                            };
-                            let within =
-                                comparison_of(extremum.carrier, Operation::AtMost, low, high);
-                            reader.admit(context, within, qed(context), Origin::Definition)?;
-                        }
-                        Ok(())
-                    })?;
-                    self.read.common.extend(both);
-                    let holds = self.apart(context, |reader, context| {
-                        reader.kept(context, extremum, &a, &b, true)
-                    })?;
-                    let fails = self.apart(context, |reader, context| {
-                        reader.kept(context, extremum, &a, &b, false)
-                    })?;
-                    self.open(context, guard, holds, fails)?;
-                }
-            }
-        }
-        Ok(read)
-    }
-
-    /// One case of a `min` or a `max` over `a` and `b`, read where its comparison is decided, by the scope or by the arm of the split that holds it. Where `a <= b` holds: that, and the operation as the operand it is there. Where it fails: `b < a`, and the operation as the other operand. The definition steps where its comparison is decided, so each equation is `Eq/refl()`.
-    fn kept(
-        &mut self,
-        context: &mut Context,
-        extremum: Extremum,
-        a: &Term,
-        b: &Term,
-        holds: bool,
-    ) -> Result<(), Error> {
-        let node = Term::intrinsic(extremum.node(a.clone(), b.clone()));
-        let (guard, kept) = match (holds, extremum.lattice) {
-            (true, Lattice::Meet) => (Operation::AtMost, a),
-            (true, Lattice::Join) => (Operation::AtMost, b),
-            (false, Lattice::Meet) => (Operation::Less, b),
-            (false, Lattice::Join) => (Operation::Less, a),
-        };
-        let guard = match holds {
-            true => comparison_of(extremum.carrier, guard, a, b),
-            false => comparison_of(extremum.carrier, guard, b, a),
-        };
-        self.admit(context, guard, qed(context), Origin::Definition)?;
-        let refl = Lowered::apply(
-            global(context.syntax().equality.refl),
-            Vec::<Lowered>::new(),
-        );
-        let origin = Origin::Definition;
-        self.equation(context, extremum.carrier, &node, kept, refl, origin)
-    }
-
     /// Each `abs` of an `Int` among the atoms read so far, through what every case states, by `Int/abs/at_least` and `at_least_negated`, and through the cases its operand's sign makes: it splits on `+0 <= a`, where it holds the magnitude widened is `a`, and where it fails it is `a` negated. Whether it read one.
     ///
-    /// Conversion decides it from its operand as a term and reads no fact, so this is where a bound over one meets what the scope says of its operand. A `sign` is a `min` inside a `max`, read by [`Reader::extrema`].
+    /// Conversion decides it from its operand as a term and reads no fact, so this is where a bound over one meets what the scope says of its operand.
     fn magnitudes(
         &mut self,
         context: &mut Context,
@@ -1448,7 +1331,7 @@ impl<'a> Reader<'a> {
 
     /// The split on `guard`, with the facts each of its cases adds: opened, or joined to the split already open on a comparison whose arm decides `guard`, its cases exchanged where that arm decides it false ([`answered_guard`]).
     ///
-    /// **Two guards that are one comparison to conversion are one split.** An arm of a split on `a + c <= b + c` decides `a <= b`: the equation the arm records answers every term conversion holds equal to its scrutinee, or to its negation. A second split opened inside it would have a case no value reaches, and there its guard's fact is not `qed`'s to prove, the outer equation answering the inner guard. So a `min` and a `max` over one pair, two over pairs one summand apart, and a truncated subtraction over the same operands share one split, and what the search opens for one it has for all.
+    /// **Two guards that are one comparison to conversion are one split.** An arm of a split on `a + c <= b + c` decides `a <= b`: the equation the arm records answers every term conversion holds equal to its scrutinee, or to its negation. A second split opened inside it would have a case no value reaches, and there its guard's fact is not `qed`'s to prove, the outer equation answering the inner guard. So two truncated subtractions over pairs one summand apart share one split, and what the search opens for one it has for both.
     fn open(
         &mut self,
         context: &mut Context,
@@ -2694,33 +2577,6 @@ fn comparison_of(carrier: Carrier, relation: Operation, left: &Term, right: &Ter
         (_, Operation::Equal) => Intrinsic::IntEql(left, right),
         (_, Operation::Unequal) => Intrinsic::IntEql(left, right).negated(),
         _ => Intrinsic::IntLe(left, right),
-    }
-}
-
-/// The literal `term` lies at most at, `above`, or at least at otherwise, read off its `min` and `max` tree at `carrier` alone: a literal is its own, a node whose two operands each have one is its operation over the two, as both operations are monotone, and a `min` from above, or a `max` from below, is any one operand's. `None` where a leaf it needs is no literal.
-fn literal_bound(carrier: Carrier, term: &Term, above: bool) -> Option<Integer> {
-    let literal = match (carrier, &**term) {
-        (Carrier::Natural, Subterm::Intrinsic(Intrinsic::Nat(value))) => {
-            value.to_natural().map(Integer::from)
-        }
-        (Carrier::Integer, Subterm::Intrinsic(Intrinsic::Int(value))) => Some(value.clone()),
-        _ => None,
-    };
-    if literal.is_some() {
-        return literal;
-    }
-    let (lattice, [left, right]) = [Lattice::Meet, Lattice::Join]
-        .into_iter()
-        .find_map(|lattice| Some((lattice, Extremum { carrier, lattice }.operands(term)?)))?;
-    let left = recurse(|| literal_bound(carrier, &left, above));
-    let right = recurse(|| literal_bound(carrier, &right, above));
-    match (left, right) {
-        (Some(left), Some(right)) => Some(match lattice {
-            Lattice::Meet => left.min(right),
-            Lattice::Join => left.max(right),
-        }),
-        (Some(one), None) | (None, Some(one)) if (lattice == Lattice::Meet) == above => Some(one),
-        _ => None,
     }
 }
 

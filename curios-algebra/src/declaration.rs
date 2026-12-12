@@ -54,10 +54,6 @@ pub enum Operation {
     AtMost,
     /// Two sequences juxtaposed, which their definition computes on the first.
     Concat,
-    /// The lesser of two operands.
-    Min,
-    /// The greater of two operands.
-    Max,
     /// A value of `from` as a value of the carrier the operation is declared at — a byte's value as a natural; a natural as an integer, ℕ → ℤ; a float as its eight bytes. Which conversions undo which is [`Operation::undoes`].
     Conversion {
         from: Carrier,
@@ -89,7 +85,6 @@ impl Operation {
             Operation::ShiftRight => Operation::Quotient.bound_reads(),
             Operation::Remainder | Operation::Residue => (&[], &[1]),
             Operation::And | Operation::Or | Operation::Xor => (&[0, 1], &[]),
-            Operation::Min | Operation::Max => (&[0, 1], &[]),
             _ => (&[], &[]),
         }
     }
@@ -142,20 +137,13 @@ impl Operation {
             }
             Operation::Sum => Some(bound(0)? + bound(1)?),
             Operation::Product => Some(bound(0)? * bound(1)?),
-            // A `min` is at most either operand, so one bound is enough and two give the lesser; a `max` is one of its operands, so it needs both.
-            Operation::Min => match (bound(0), bound(1)) {
-                (Some(left), Some(right)) => Some(left.min(right)),
-                (Some(either), None) | (None, Some(either)) => Some(either),
-                (None, None) => None,
-            },
-            Operation::Max => Some(bound(0)?.max(bound(1)?)),
             _ => None,
         }
     }
 
     /// A lower bound on every value this operation takes over ℕ, from a lower bound on each of its operands, by position; zero where it has none.
     ///
-    /// Every arm is unconditional, as [`Operation::upper_bound`]'s are, and for the mirrored reason: an under-report only withholds a verdict, and an over-report is a false one. A sum is at least the sum of what its operands are at least, a product their product, a left shift what it shifts, a power of a base at least one that base's bound or one — which is what makes `pow(2, k)` positive at every `k` — and a `min` or a `max` the lesser or the greater of what its operands are. No other operation is read: a difference, a quotient and a right shift reach zero whatever their first operand is at least, and `and` and `xor` reach zero between two operands that do not.
+    /// Every arm is unconditional, as [`Operation::upper_bound`]'s are, and for the mirrored reason: an under-report only withholds a verdict, and an over-report is a false one. A sum is at least the sum of what its operands are at least, a product their product, a left shift what it shifts, and a power of a base at least one that base's bound or one, which is what makes `pow(2, k)` positive at every `k`. No other operation is read: a difference, a quotient and a right shift reach zero whatever their first operand is at least, and `and` and `xor` reach zero between two operands that do not.
     pub fn lower_bound(self, least: &[Natural]) -> Natural {
         let at = |position: usize| least.get(position).cloned().unwrap_or_else(Natural::zero);
         match self {
@@ -168,13 +156,11 @@ impl Operation {
                 (false, true) => Natural::one(),
                 (false, false) => at(0),
             },
-            Operation::Min => at(0).min(at(1)),
-            Operation::Max => at(0).max(at(1)),
             _ => Natural::zero(),
         }
     }
 
-    /// Whether this operation, declared at `carrier`, denotes one value with its operands in either order, as far as the reasoning that reads it goes: the equalities and inequalities, the bitwise `and`, `or` and `xor`, and `min` and `max`. The exact sum and product commute too, and their cancellation already reads them as combinations, so they are not listed here. Nothing at `Bool` does: its connectives match on their first operand, so that they commute is no step of either checker's.
+    /// Whether this operation, declared at `carrier`, denotes one value with its operands in either order, as far as the reasoning that reads it goes: the equalities and inequalities and the bitwise `and`, `or` and `xor`. The exact sum and product commute too, and their cancellation already reads them as combinations, so they are not listed here. Nothing at `Bool` does: its connectives match on their first operand, so that they commute is no step of either checker's.
     pub fn commutes(self, carrier: Carrier) -> bool {
         carrier != Carrier::Boolean
             && matches!(
@@ -184,8 +170,6 @@ impl Operation {
                     | Operation::And
                     | Operation::Or
                     | Operation::Xor
-                    | Operation::Min
-                    | Operation::Max
             )
     }
 

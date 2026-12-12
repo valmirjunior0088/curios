@@ -1,9 +1,11 @@
-pub use /sys/Int/{min}
-
 use /std/{Nat, Int, Eq, prove}
 use /std/Bool/{True, Holds}
 
--- `min` is defined by a match on `a <= b`, the first operand where it holds and the second where it does not: both checkers step it where that comparison reduces, an arm's equation included, so [`of_le`] and [`of_ge`] are each proved in the arm the step takes, and the build certifying them holds both to it. On the two forms [`Int/view`] names, the comparison reduces between a widened natural and a negative, so those two equations are steps; between two of one form it is a comparison of naturals, so those two are proved by cases.
+--- The smaller of the two: `a` where `a <= b`, and `b` where it is not.
+pub let min(a: Int, b: Int) -> Int =>
+    match a <= b | true => a | false => b end;
+
+-- `min` unfolds to its match, which both checkers step where `a <= b` reduces, an arm's equation included, so [`of_le`] and [`of_ge`] are each proved in the arm the step takes, and the build certifying them holds both to it. Nothing else of it is decided: what an order of its operands gives is a lemma here. On the two forms [`Int/view`] names, the comparison reduces between a widened natural and a negative, so those two equations are steps; between two of one form it is a comparison of naturals, so those two are proved by cases.
 --- Two widened naturals: `min(of_nat(a), of_nat(b))` is `of_nat(Nat/min(a, b))`.
 pub let nonneg_nonneg(
     a: Nat,
@@ -68,4 +70,19 @@ pub let of_ge(a: Int, b: Int, p: Holds(b <= a)) -> Eq()(min(a, b), b) =>
     match a <= b
     | true => Int/le/antisym(a, b, True/qed(), p)
     | false => Eq/refl()
+    end;
+
+--- The lesser of two is no greater than the first.
+pub let at_most_l(a: Int, b: Int) -> Holds(min(a, b) <= a) =>
+    match a <= b | true => True/qed() | false => prove() end;
+
+--- The lesser of two is no greater than the second.
+pub let at_most_r(a: Int, b: Int) -> Holds(min(a, b) <= b) =>
+    match a <= b | true => True/qed() | false => True/qed() end;
+
+--- The lesser of two is the same whichever is named first: `min(a, b)` is `min(b, a)`.
+pub let symmetric(a: Int, b: Int) -> Eq()(min(a, b), min(b, a)) =>
+    match a <= b
+    | true => Eq/sym(of_ge(b, a, True/qed()))
+    | false => Eq/sym(of_le(b, a, prove()))
     end;

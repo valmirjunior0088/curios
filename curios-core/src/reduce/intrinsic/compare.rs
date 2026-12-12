@@ -5,10 +5,7 @@
 //! **A pair decides how much of itself to build.** Two symbolic sides are distributed before they cancel, since what they share may be spelled two ways; a side against a literal is read as it stands, since nothing of it cancels but its floor, and its floor, what it is at least, its bounds and the divisor of its coefficients are read through a product the fold left stuck — so a web of products meets a literal with nothing distributed, as it meets one in the conversion chain.
 
 use {
-    super::{
-        compare_int_among, lattice_verdict, nat_bound, nat_dominators, nat_least, nat_modular,
-        sum_bound,
-    },
+    super::{compare_int_among, nat_bound, nat_dominators, nat_least, nat_modular, sum_bound},
     crate::{Build, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, same_atom},
     curios_algebra::{Carrier, Comparison, Side},
     curios_common::Keyed,
@@ -18,7 +15,7 @@ use {
 
 /// The verdicts one comparison has reached of the pairs of terms it was led to.
 ///
-/// **A pair is compared once.** A side is compared through each operand it never exceeds and each leaf of a `min` or a `max`, and so is the other side, so two sides nested `n` deep lead to one pair of their subterms along every interleaving of the two descents: as many paths as a binomial coefficient counts, where the pairs are the product of the two sides' sizes. A verdict is a function of the two terms, so the first one reached stands for every path.
+/// **A pair is compared once.** A side is compared through each operand it never exceeds, and so is the other side, so two sides nested `n` deep lead to one pair of their subterms along every interleaving of the two descents: as many paths as a binomial coefficient counts, where the pairs are the product of the two sides' sizes. A verdict is a function of the two terms, so the first one reached stands for every path.
 ///
 /// It lives as long as the comparison that made it: an arm's equations and a reducer's state are one thing for the whole of a comparison, and may be another for the next.
 #[derive(Default)]
@@ -142,14 +139,6 @@ pub fn compare_nat_among(
     // A difference standing as a whole side is read through the sum it is the residual of: `a - b <= c` exactly where `a <= b + c`, so the verdict of the minuend against the subtrahend's sum with the other side is the difference's, strict or apart only where the other side is positive. Asked one difference head down, with the sum reduced through the fold so cancellation meets its summands, so the recursion ends. See `Comparison::through_residual` for why each verdict carries.
     let outcome = match outcome {
         Comparison::Stuck => residuated(reducer, asked, &left, &right)?,
-        decided => decided,
-    };
-
-    // A `min` or a `max` on either side is read through the lattice: at most each of a `min`'s leaves and at least what is at most all of them, and a `max` the mirror. Each verdict it asks is of a leaf, one strict subterm down.
-    let outcome = match outcome {
-        Comparison::Stuck => {
-            lattice_verdict(reducer, asked, Carrier::Natural, &left.whole, &right.whole)?
-        }
         decided => decided,
     };
 

@@ -3,7 +3,7 @@
 //! ℤ under `+` is a group, so every relation reads through the difference: `a ⋈ b` iff `a - b ⋈ 0`. [`int_cancellation`] moves that difference to the two sides by sign, and a pair whose residuals are both constants is decided by comparing them; anything else is undecided and rebuilt from the residuals, so `i + a < i + b` and `a < b` reduce to one term, which conversion needs.
 
 use {
-    super::{Asked, image_bound, lattice_verdict, sum_bound},
+    super::{Asked, image_bound, sum_bound},
     crate::{
         Intrinsic, ReduceError, Reducer, Subterm, Term, int_cancellation, int_footprint,
         int_has_stuck_product, int_normalize, int_preimage, int_rebuild_cancelled, int_residuals,
@@ -53,16 +53,9 @@ pub fn compare_int_among(
         // Two sound verdicts, intersected: the preimages' order when both sides are widened naturals, and divisibility as `compare_nat` reads it — the argument needs every monomial to be an integer and nothing more, so it holds below zero, and the two constants are apart modulo the gcd exactly when their difference is, a product left standing read through.
         _ => {
             let pulled_back = compare_preimages(reducer, asked, &left, &right)?;
-            let ordered = match int_modular(&left).apart(&int_modular(&right)) {
+            match int_modular(&left).apart(&int_modular(&right)) {
                 true => pulled_back.unequal(),
                 false => pulled_back,
-            };
-            // A `min` or a `max` on either side is read through the lattice, as `compare_nat` reads one.
-            match ordered {
-                Comparison::Stuck => {
-                    lattice_verdict(reducer, asked, Carrier::Integer, &left, &right)?
-                }
-                decided => decided,
             }
         }
     };

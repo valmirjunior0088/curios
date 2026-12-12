@@ -23,8 +23,6 @@ pub enum Operation {
     NatAnd,
     NatOr,
     NatXor,
-    NatMin,
-    NatMax,
     NatShl,
     NatPow,
     NatShr,
@@ -40,8 +38,6 @@ pub enum Operation {
     IntAnd,
     IntOr,
     IntXor,
-    IntMin,
-    IntMax,
     IntAbs,
     IntShl,
     IntShr,
@@ -109,8 +105,6 @@ impl Operation {
             | Self::NatAnd
             | Self::NatOr
             | Self::NatXor
-            | Self::NatMin
-            | Self::NatMax
             | Self::NatShl
             | Self::NatPow
             | Self::NatShr
@@ -124,8 +118,6 @@ impl Operation {
             | Self::IntAnd
             | Self::IntOr
             | Self::IntXor
-            | Self::IntMin
-            | Self::IntMax
             | Self::IntShl
             | Self::IntShr
             | Self::FltAdd(_)

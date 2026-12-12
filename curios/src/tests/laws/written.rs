@@ -211,18 +211,13 @@ const ATOMS_HELD: &[&str] = &[
     // A commutative operation under another, and under itself, whose reader flattens nothing.
     "Eq()(Nat/and(Nat/or(a, b), Nat/xor(c, d)), Nat/and(Nat/or(b, a), Nat/xor(d, c)))",
     "Eq()(Nat/and(Nat/or(a, b), Nat/xor(c, d)), Nat/and(Nat/xor(d, c), Nat/or(b, a)))",
-    "Eq()(Nat/min(Nat/or(a, b), Nat/xor(c, d)), Nat/min(Nat/xor(d, c), Nat/or(b, a)))",
-    "Eq()(Nat/min(Nat/and(a, b), Nat/and(c, d)), Nat/min(Nat/and(d, c), Nat/and(b, a)))",
     "Eq()(Nat/and(Nat/and(a, b), Nat/and(b, a)), Nat/and(a, b))",
     // A sum under a commutative operation.
     "Eq()(Nat/and(a + b, c + d), Nat/and(b + a, d + c))",
     "Eq()(Nat/and(a + b, c + d), Nat/and(d + c, b + a))",
     "Eq()(Int/and(i + j, k + l), Int/and(l + k, j + i))",
-    "Eq()(Nat/min(a + b, c + d), Nat/min(b + a, d + c))",
-    "Eq()(Nat/min(a + b, c + d), Nat/min(d + c, b + a))",
     "Eq()(Nat/and(a + b, c + d) - Nat/and(b + a, d + c), 0)",
     "Eq()(Nat/xor(a + b, c) + Nat/xor(d, a + c), Nat/xor(d, c + a) + Nat/xor(b + a, c))",
-    "Eq()(Nat/max(a + b, c + d) + Nat/min(a + c, b + d), Nat/min(d + b, c + a) + Nat/max(d + c, b + a))",
     // A comparison under a connective, in its place.
     "Eq()(Nat/eql(a, b) && Nat/eql(b, a), Nat/eql(b, a) && Nat/eql(a, b))",
     "Eq()((a == b) && (c == d), (b == a) && (d == c))",
@@ -698,11 +693,11 @@ const CARRIERS: &[Carrier] = &[
         ],
     },
     Carrier {
-        // Every held row holds today through `/std/Nat`'s definitions, each a `match` on a comparison that reduces, and holds after `min` and `max` are operations: stated first, they are what the promotion is held to.
+        // `/std/Nat`'s `min` and `max` are definitions, each a `match` on `a <= b`: a row is held where that comparison reduces, and every law of the lattice is a lemma.
         name: "Nat min and max",
         binders: "x: Nat, y: Nat, z: Nat",
         held: &[
-            // An operand the comparison holds at most the other answers for both: the operand itself, a floor apart, a shared sum, zero below everything, a bound against a literal, two literals, and through a nested node. Each held through the library's definitions before `min` and `max` were operations.
+            // An operand the comparison holds at most the other: the operand itself, a floor apart, a shared sum, a bound against a literal, two literals, through a nested node whose inner comparison reduces, and where the comparison decides `<=` and not `<`.
             "Eq()(Nat/min(x, x + 1), x)",
             "Eq()(Nat/max(x, x + 1), x + 1)",
             "Eq()(Nat/max(x + 3, x + 1), x + 3)",
@@ -711,14 +706,15 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Nat/min(3, 5), 3)",
             "Eq()(Nat/max(3, 5), 5)",
             "Eq()(Nat/min(Nat/min(x, x + 1), y), Nat/min(x, y))",
-            // A literal added to both operands leaves, the least floor standing outside as a sum's does, through a nested node too.
+            "Eq()(Nat/max(x, x + y), x + y)",
+            "Eq()(Nat/min(x - y, x), x - y)",
+            "Eq()(Nat/max(Nat/max(x % 8, 7), y + 7), Nat/max(x % 8, Nat/max(7, y + 7)))",
+        ],
+        refused: &[
+            // Lemmas, each by a split on the comparison its match is stuck on: a literal added to both operands, what each is at most or at least, absorption, commutation and association.
             "Eq()(Nat/min(x + 1, y + 1), Nat/min(x, y) + 1)",
             "Eq()(Nat/max(x + 2, y + 3), Nat/max(x, y + 1) + 2)",
             "Eq()(Nat/min(Nat/min(x, y) + 1, z), Nat/min(x + 1, Nat/min(y + 1, z)))",
-            // An operand at most the other where the comparison decides `<=` and not `<`.
-            "Eq()(Nat/max(x, x + y), x + y)",
-            "Eq()(Nat/min(x - y, x), x - y)",
-            // Domination and its mirror, and the lattice's own bounds: at most a `min` is at most both operands, and each absorbs the other.
             "Eq()(Nat/min(x, y) <= x, true)",
             "Eq()(Nat/min(x, y) <= y, true)",
             "Eq()(x <= Nat/max(x, y), true)",
@@ -728,15 +724,9 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(z <= Nat/min(z + x, z + y), true)",
             "Eq()(Nat/min(x, Nat/max(x, y)), x)",
             "Eq()(Nat/max(x, Nat/min(x, y)), x)",
-            // Two trees of one operation under one enclosing sum, and an equality of two that folds: one leaf set is one value.
             "Eq()(Nat/min(x, y) + 1, Nat/min(y, x) + 1)",
             "Eq()(Nat/min(z, Nat/min(y, x)), Nat/min(Nat/min(x, z), y))",
             "Eq()(Nat/min(x, y) == Nat/min(y, x), true)",
-            // Two associations whose inner node drops the operand that orders the other two: one value only where the comparison's order is transitive.
-            "Eq()(Nat/max(Nat/max(x % 8, 7), y + 7), Nat/max(x % 8, Nat/max(7, y + 7)))",
-        ],
-        refused: &[
-            // Lemmas, which no stage moves: each takes a case split, or shares a symbolic summand, and the equations of a sum with `min` and `max` are not decided whole.
             "Eq()(Nat/min(x, y) + Nat/max(x, y), x + y)",
             "Eq()((x - y) + y, Nat/max(x, y))",
             "Eq()(Nat/min(x + z, y + z), Nat/min(x, y) + z)",
@@ -748,26 +738,25 @@ const CARRIERS: &[Carrier] = &[
         ],
     },
     Carrier {
-        // As `Nat`'s, with the least constant standing outside at either sign.
+        // As `Nat`'s, at either sign.
         name: "Int min and max",
         binders: "i: Int, j: Int, k: Int, n: Nat",
         held: &[
             "Eq()(Int/min(i, i + 1), i)",
             "Eq()(Int/max(i, i - 1), i)",
             "Eq()(Int/min(-3, +2), -3)",
-            // A literal on both operands of either sign, an operand below the other by a widened natural, and domination with its mirror.
+            "Eq()(Int/max(i, i + Int/of_nat(n)), i + Int/of_nat(n))",
+        ],
+        refused: &[
+            // Lemmas: a literal on both operands of either sign, what each is at most or at least, absorption, a case split, and a negation, which turns one operation into the other.
             "Eq()(Int/min(i + 1, j + 1), Int/min(i, j) + 1)",
             "Eq()(Int/max(i - 2, j + 3), Int/max(i, j + 5) - 2)",
             "Eq()(Int/min(i, -5), Int/min(i + 5, +0) - 5)",
-            "Eq()(Int/max(i, i + Int/of_nat(n)), i + Int/of_nat(n))",
             "Eq()(Int/min(i, j) <= i, true)",
             "Eq()(j <= Int/max(i, j), true)",
             "Eq()(Int/min(i, j) <= Int/max(i, j), true)",
             "Eq()(Int/min(i, Int/max(i, j)), i)",
             "Eq()(k <= Int/min(k + Int/of_nat(n), k), true)",
-        ],
-        refused: &[
-            // Lemmas: a case split, and a negation through the lattice, which turns one operation into the other.
             "Eq()(Int/min(i, j) + Int/max(i, j), i + j)",
             "Eq()(+0 - Int/min(i, j), Int/max(+0 - i, +0 - j))",
             // The control: it fails at `i = +1, j = +0`.
@@ -775,7 +764,7 @@ const CARRIERS: &[Carrier] = &[
         ],
     },
     Carrier {
-        // `abs` reads its operand through what no substitution undoes: a literal factor of every coefficient, the sign of the one that leads, and a power every monomial holds. `sign` is a clamp, a `min` inside a `max`, which steps where its operand's order to `-1` and `+1` is decided.
+        // `abs` reads its operand through what no substitution undoes: a literal factor of every coefficient, the sign of the one that leads, and a power every monomial holds. `sign` is `/std`'s definition, a match on `+0 < a` and then on `a < +0`, which steps where those comparisons reduce.
         name: "Int abs and sign",
         binders: "i: Int, j: Int, n: Nat, m: Nat",
         held: &[
@@ -797,8 +786,6 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Int/abs(-3), 3)",
             "Eq()(Int/sign(-3), -1)",
             "Eq()(Int/sign(+0), +0)",
-            // A clamp of a clamp is the clamp: the inner one lies between the outer's bounds, which conversion decides, and the lattice drops a leaf an order decides.
-            "Eq()(Int/sign(Int/sign(i)), Int/sign(i))",
             // A negation leaves `abs`, at a variable, at a widened natural and at a difference, which is read from one end whichever it was written from: so two `abs` of opposite operands are one term, under a sum as alone.
             "Eq()(Int/abs(+0 - i), Int/abs(i))",
             "Eq()(Int/abs(+0 - Int/of_nat(n)), n)",
@@ -818,12 +805,12 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Int/abs((i + 1) * (j + 1)), Int/abs(i * j + i + j + 1))",
         ],
         refused: &[
-            // Lemmas, which no stage moves: a product reaches `abs` distributed and the clamp's comparison whole, so deciding these takes factoring it; the decomposition is a product of the two; and a comparison of an `abs` with zero is a case split.
+            // Lemmas, which no stage moves: a product reaches `abs` distributed and `sign`'s comparisons whole, so deciding these takes factoring it; the decomposition is a product of the two; and a comparison of an `abs` with zero is a case split.
             "Eq()(Int/abs(i * j), Int/abs(i) * Int/abs(j))",
             "Eq()(Int/sign(i * j), Int/sign(i) * Int/sign(j))",
             "Eq()(Int/sign(i) * Int/of_nat(Int/abs(i)), i)",
             "Eq()(Int/abs(i) == 0, i == +0)",
-            // Lemmas of the clamp: a negation or a factor moves the operand's order to `-1` and `+1`, which no step of a `min` or a `max` reads through.
+            // Lemmas of `sign`: a negation or a factor moves the operand's order to zero, which no step of its matches reads through.
             "Eq()(Int/sign(+0 - i), +0 - Int/sign(i))",
             "Eq()(Int/sign(i - j), +0 - Int/sign(j - i))",
             "Eq()(Int/sign(8 * i), Int/sign(i))",
@@ -831,6 +818,8 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Int/sign(Int/shl(i, n)), Int/sign(i))",
             "Eq()(Int/sign(Int/of_nat(Nat/pow(3, n)) * i), Int/sign(i))",
             "Eq()(Int/sign(+0 - (i + 1) * (j + 1)), +0 - Int/sign((i + 1) * (j + 1)))",
+            // And a sign of a sign: the outer match asks its comparison of the inner one, a match stuck on its own.
+            "Eq()(Int/sign(Int/sign(i)), Int/sign(i))",
             // A power of a symbolic base does not leave as one of a literal base does: at a literal exponent it is so many plain factors, which stay inside, so a rule that took it out would fail there.
             "Eq()(Int/abs(Int/of_nat(Nat/pow(m, n)) * i), Nat/pow(m, n) * Int/abs(i))",
             // Nor does it leave a sign: a symbolic base may be zero, which takes the sign to zero at `m = 0, n = 1, i = +1`.
@@ -1349,9 +1338,8 @@ const INSTANCE_BINDERS: &str = "@K: Type, l: Tree(K), r: Tree(K), t: Tree(K)";
 
 /// Equations over calls apart in a universe instance, each closed by `Eq/refl()`. Each written call of a universe-polymorphic definition takes a level of its own, and the classing the elaborator asks of a pair's atoms joins two open levels where that makes the two calls one (`curios_analysis::Classes::of`). A row is stated in a signature, where each call's level is its declaration's to close, so the certifier is handed the calls at the levels the elaborator joined: it holds the row by its own conversion, or the compilation is refused as the certifier's.
 const INSTANCES_HELD: &[&str] = &[
-    // A call commuted, under each reader that pairs operands: the symmetric peel and a lattice's leaves.
+    // A call commuted, under the reader that pairs operands, the symmetric peel.
     "Eq()(Nat/and(size(l), size(r)), Nat/and(size(r), size(l)))",
-    "Eq()(Nat/min(size(l), size(r)), Nat/min(size(r), size(l)))",
     // A statement written again, each call at a level of its own: under a connective, under a symmetric operation, and under a float's operations, which are compared in place.
     "Eq()(even(l) && even(r), even(l) && even(r))",
     "Eq()(Nat/and(size(l), size(r)), Nat/and(size(l), size(r)))",
@@ -1915,9 +1903,9 @@ fn a_mismatch_nothing_compared_says_so() {
     );
 }
 
-// A `min` or a `max` is defined by a match on `a <= b`, so it steps wherever that comparison reduces, an arm's equation included: under a guard on `a <= b`, `Eq/refl()` closes `Nat/min(a, b)` against `a` where it holds and against `b` where it fails, and the node commutes there as anywhere, since the test is asked of each pair of leaves. A hypothesis is no equation reduction reads, so under one the node stays as it was and `Nat/min/of_le` over the fact converts it. The same at `Int`, and for a `max`.
+// A `min` or a `max` is `/std`'s definition, a match on `a <= b`, so it steps wherever that comparison reduces, an arm's equation included: under a guard on `a <= b`, `Eq/refl()` closes `Nat/min(a, b)` against `a` where it holds and against `b` where it fails. It is decided no further: with its operands exchanged it asks `b <= a`, which the arm does not state, so `Eq/refl()` is refused of the two and `Nat/min/symmetric` is the step. A hypothesis is no equation reduction reads, so under one the call stays as it was and `Nat/min/of_le` over the fact converts it. The same at `Int`, and for a `max`.
 #[test]
-fn a_lattice_node_steps_by_its_guard_and_a_lemma_converts_it_under_a_hypothesis() {
+fn a_min_or_a_max_steps_by_its_guard_and_a_lemma_converts_it_past_that() {
     let header = "use /std/{Nat, Int, Eq, Io} use /std/Bool/{Holds}";
     for (carrier, operation, holds, fails) in [
         ("Nat", "min", "a", "b"),
@@ -1925,18 +1913,28 @@ fn a_lattice_node_steps_by_its_guard_and_a_lemma_converts_it_under_a_hypothesis(
         ("Int", "min", "a", "b"),
         ("Int", "max", "b", "a"),
     ] {
-        let node = format!("{carrier}/{operation}(a, b)");
+        let call = format!("{carrier}/{operation}(a, b)");
         let commuted = format!("{carrier}/{operation}(b, a)");
-        let guarded = format!(
-            "{header}\npub let row(a: {carrier}, b: {carrier}) -> Nat => match a <= b | true => let _: Eq()({node}, {holds}) = Eq/refl(); let _: Eq()({node}, {commuted}) = Eq/refl(); 0 | false => let _: Eq()({node}, {fails}) = Eq/refl(); let _: Eq()({node}, {commuted}) = Eq/refl(); 1 end;\nIo/pure(())"
-        );
-        if let Err(error) = typecheck(&guarded) {
+        let guarded = |exchanged: &str| {
+            format!(
+                "{header}\npub let row(a: {carrier}, b: {carrier}) -> Nat => match a <= b | true => let _: Eq()({call}, {holds}) = Eq/refl();{exchanged} 0 | false => let _: Eq()({call}, {fails}) = Eq/refl();{exchanged} 1 end;\nIo/pure(())"
+            )
+        };
+        if let Err(error) = typecheck(&guarded("")) {
             panic!("{carrier}/{operation} does not step by its guard:\n{error}");
+        }
+        let exchanged = |proof: &str| format!(" let _: Eq()({call}, {commuted}) = {proof};");
+        let refused = typecheck(&guarded(&exchanged("Eq/refl()")))
+            .expect_err("a `min` or a `max` that conversion commuted");
+        assert!(refused.contains("type mismatch"), "{refused}");
+        let lemma = format!("{carrier}/{operation}/symmetric(a, b)");
+        if let Err(error) = typecheck(&guarded(&exchanged(&lemma))) {
+            panic!("{lemma} does not commute it under the guard:\n{error}");
         }
 
         let stated = |proof: &str| {
             format!(
-                "{header}\npub let row(a: {carrier}, b: {carrier}, p: Holds(a <= b)) -> Eq()({node}, {holds}) => {proof};\nIo/pure(())"
+                "{header}\npub let row(a: {carrier}, b: {carrier}, p: Holds(a <= b)) -> Eq()({call}, {holds}) => {proof};\nIo/pure(())"
             )
         };
         let refused =
@@ -1950,7 +1948,7 @@ fn a_lattice_node_steps_by_its_guard_and_a_lemma_converts_it_under_a_hypothesis(
 
     let header = "use /std/{Nat, Int, Eq, Io, prove}";
 
-    // An `abs` widened back reads no arm: under a guard on `+0 <= a` it is the node it was, and `Int/abs/of_non_neg` over the arm's fact is the step. A `sign` is a `min` inside a `max`, so under a guard on `+0 < a` it steps to `+1`, and under a guard on `a < +0` to `-1`.
+    // An `abs` widened back reads no arm: under a guard on `+0 <= a` it is the node it was, and `Int/abs/of_non_neg` over the arm's fact is the step. A `sign` is `/std`'s definition too, a match on `+0 < a` and then on `a < +0`, so it steps in each arm of those two guards; under a guard on `a < +0` alone it asks `+0 < a` first, which the arm does not state, and `Int/sign/of_neg` over the arm's fact is the step.
     let widened = |proof: &str| {
         format!(
             "{header}\npub let row(a: Int) -> Nat => match +0 <= a | true => let _: Eq()(Int/of_nat(Int/abs(a)), a) = {proof}; 0 | false => 1 end;\nIo/pure(())"
@@ -1961,9 +1959,18 @@ fn a_lattice_node_steps_by_its_guard_and_a_lemma_converts_it_under_a_hypothesis(
         panic!("Int/abs/of_non_neg does not convert it under the guard:\n{error}");
     }
     let signed = format!(
-        "{header}\npub let row(a: Int) -> Nat => match +0 < a | true => let _: Eq()(Int/sign(a), +1) = Eq/refl(); 0 | false => match a < +0 | true => let _: Eq()(Int/sign(a), -1) = Eq/refl(); 1 | false => 2 end end;\nIo/pure(())"
+        "{header}\npub let row(a: Int) -> Nat => match +0 < a | true => let _: Eq()(Int/sign(a), +1) = Eq/refl(); 0 | false => match a < +0 | true => let _: Eq()(Int/sign(a), -1) = Eq/refl(); 1 | false => let _: Eq()(Int/sign(a), +0) = Eq/refl(); 2 end end;\nIo/pure(())"
     );
     if let Err(error) = typecheck(&signed) {
-        panic!("a `sign` does not step by its guard:\n{error}");
+        panic!("a `sign` does not step by its two guards:\n{error}");
+    }
+    let below = |proof: &str| {
+        format!(
+            "{header}\npub let row(a: Int) -> Nat => match a < +0 | true => let _: Eq()(Int/sign(a), -1) = {proof}; 0 | false => 1 end;\nIo/pure(())"
+        )
+    };
+    assert!(typecheck(&below("Eq/refl()")).is_err());
+    if let Err(error) = typecheck(&below("Int/sign/of_neg(a, prove())")) {
+        panic!("Int/sign/of_neg does not convert a `sign` under a guard below zero:\n{error}");
     }
 }

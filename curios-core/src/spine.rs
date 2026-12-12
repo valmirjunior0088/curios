@@ -4,11 +4,11 @@
 
 use {
     super::{
-        Atoms, Build, Declaration, Extremum, Fronts, Intrinsic, Layer, Nat, Operands, Sequence,
-        Subterm, Term, fronts, int_cancellation, int_monomial, int_negate, int_preimage,
+        Atoms, Build, Declaration, Fronts, Intrinsic, Layer, Nat, Operands, Sequence, Subterm,
+        Term, fronts, int_cancellation, int_monomial, int_negate, int_preimage,
         int_rebuild_cancelled, same_atom,
     },
-    curios_algebra::{Carrier, Conclusion, Deduction, Operation, pair_factors, same_leaves},
+    curios_algebra::{Carrier, Conclusion, Deduction, Operation, pair_factors},
 };
 
 /// What a peel concludes, over the pair of residuals it hands back. Every peel here is at [`Deduction`]'s strength — a residual it hands back holds exactly when the pair does, a common prefix or summand peeled off or a side regrouped — except [`peel_monomial`]'s and [`peel_comparison`]'s, which are merely sufficient and are therefore [`Conclusion`]s only conversion reads. `Undecided` is a pair the peel reads and makes no progress on, which every reader treats as the refusing direction, so declining can only cost reductions; `None` beside it is a pair the peel does not read at all.
@@ -27,12 +27,11 @@ pub fn peel_intrinsic(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
 /// One of the peels at [`Deduction`]'s strength: what it concludes of a pair, or `None` for a pair that is not its shape.
 type Peel = fn(&Intrinsic, &Intrinsic) -> Option<Verdict>;
 
-/// The peels at [`Deduction`]'s strength: `Nat` the free commutative monoid on its summands, `Int` the group, `Bytes` and `List` read by their generators, a symmetric operation's two orders, and a widened natural's division against the natural's own. Each answers `None` for a pair that is not its shape, so the six are one set of alternatives.
-const PEELS: [Peel; 6] = [
+/// The peels at [`Deduction`]'s strength: `Nat` the free commutative monoid on its summands, `Int` the group, `Bytes` and `List` read by their generators, a symmetric operation's two orders, and a widened natural's division against the natural's own. Each answers `None` for a pair that is not its shape, so the five are one set of alternatives.
+const PEELS: [Peel; 5] = [
     peel_nat_pair,
     peel_int_pair,
     peel_sequence,
-    peel_lattice,
     peel_symmetric,
     peel_widened_division,
 ];
@@ -87,61 +86,7 @@ pub fn peel_int_pair(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
     })
 }
 
-/// `min` and `max` over `Nat` and `Int` are each idempotent, commutative and associative, so two trees of one operation are one value where they hold one set of leaves, each leaf read with the literal offsets of the nodes above it ([`Extremum::leaves`]). `Undecided` otherwise, never `Impossible`, and `None` for any other pair.
-///
-/// Decided here rather than by a canonical spelling in the fold: the fold has already dropped each leaf another answers for, so what is left to compare is the two sets.
-pub fn peel_lattice(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
-    let (this, ..) = Extremum::of(left)?;
-    let (that, ..) = Extremum::of(right)?;
-    if this != that {
-        return None;
-    }
-
-    let mut atoms = Atoms::default();
-    let mut read = |tree: &Intrinsic| {
-        this.leaves(&Term::intrinsic(tree.clone()))
-            .iter()
-            .map(|leaf| atoms.handle(leaf))
-            .collect::<Vec<_>>()
-    };
-    let (left_atoms, right_atoms) = (read(left), read(right));
-    Some(match same_leaves(&left_atoms, &right_atoms) {
-        true => Deduction::Equal,
-        false => Deduction::Undecided,
-    })
-}
-
-/// Two `min` trees, or two `max` trees, that hold the same leaves but one on each side: the two left over are what is left to compare. The congruence of a lattice operation, as [`peel_commutative`]'s residual is of two operands, read over a tree's leaves so it holds whichever way the two trees are nested, which is what solves a metavariable standing for a leaf under an association.
-///
-/// **Conversion's alone**, as that pairing is: the trees are one value where the two leaves are, and may be where they are not — `min(a, b)` against `min(a, d)` wherever `a` is at most both — so the residual is sufficient and inversion may not deduce it. `None` for any other pair, and where more than one leaf is left on a side.
-pub fn peel_lattice_leaf(left: &Intrinsic, right: &Intrinsic) -> Option<Conclusion<(Term, Term)>> {
-    let (this, ..) = Extremum::of(left)?;
-    let (that, ..) = Extremum::of(right)?;
-    if this != that {
-        return None;
-    }
-
-    let mut ours = this.leaves(&Term::intrinsic(left.clone()));
-    let mut theirs = this.leaves(&Term::intrinsic(right.clone()));
-    ours.retain(|leaf| {
-        match theirs
-            .iter()
-            .position(|other| same_atom(this.carrier, other, leaf))
-        {
-            Some(shared) => {
-                theirs.remove(shared);
-                false
-            }
-            None => true,
-        }
-    });
-    match (ours.as_slice(), theirs.as_slice()) {
-        ([ours], [theirs]) => Some(Conclusion::Sufficient((ours.clone(), theirs.clone()))),
-        _ => None,
-    }
-}
-
-/// A symmetric operation — an equality or an inequality at any carrier the algebra declares one of but `Bool`, the bitwise `and`, `or` and `xor` on ℕ and on ℤ, and `min` and `max` on either — denotes one value with its operands in either order, so two of one operation are `Equal` when their operand pairs are one pair swapped, and `Undecided` otherwise, never `Impossible`. `None` for any other pair.
+/// A symmetric operation — an equality or an inequality at any carrier the algebra declares one of but `Bool`, and the bitwise `and`, `or` and `xor` on ℕ and on ℤ — denotes one value with its operands in either order, so two of one operation are `Equal` when their operand pairs are one pair swapped, and `Undecided` otherwise, never `Impossible`. `None` for any other pair.
 ///
 /// Decided here rather than by spelling the operands in one order at the fold, because a comparison is what a guard refines on, and a refinement is recorded under the guard's *written* spelling: both checkers canonicalize a probe's operands and never its node, so a fold that swapped them would take `rem == 1` past its own refinement inside `Str/utf8/step`. The peel changes no spelling, so every key stays where it was written.
 pub fn peel_symmetric(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
