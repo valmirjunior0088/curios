@@ -1164,7 +1164,7 @@ pub let wedge_answers(
     sound: Sound(h),
     wedging: Wedging(h, k, c, d),
 ) -> Answers(wedge(c, d, h, key, k, v, @wedging.small_d), h, k, Option/some(v)) =>
-    let Wedging { apart = apart, past = past, at_d = at_d, small_d = small_d } = wedging;
+    let Wedging { apart = apart, past = past, at_d = at_d } = wedging;
     (j) =>
         let s = small(k, c);
         let sj = small(j, c);

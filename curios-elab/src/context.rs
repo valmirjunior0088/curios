@@ -94,7 +94,7 @@ mod tests;
 
 use {
     super::{Error, UniverseMark},
-    crate::{Classified, Established, Published, Witness, ZonkPass, zonk},
+    crate::{Classified, Established, Published, Witness, ZonkPass, zonk, zonk_solved_term_metas},
     curios_analysis::Erased,
     curios_common::SyntaxRegistry,
     curios_core::{
@@ -880,9 +880,10 @@ impl<'s> Context<'s> {
         self.underway.credits.written_of(local)
     }
 
-    /// [`Credits::credit`].
+    /// [`Credits::credit`], of `proof` with the solutions committed written into it: a slot the proof left to resolution stands in it over every local in scope until its solution is, and reads none of them.
     pub(crate) fn credit(&mut self, proof: &Term) {
-        self.underway.credits.credit(proof);
+        let proof = zonk_solved_term_metas(self, proof);
+        self.underway.credits.credit(&proof);
     }
 
     /// Where the declaration under way writes its binder at `ordinal` among its written binders, as its lowering filed the place ([`Mints::written`]): what a refusal about the binder stands on. The binder is credited as the refusal's to speak for ([`Credits::credit_refused`]), so no lint speaks of it again.

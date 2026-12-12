@@ -16,6 +16,23 @@ pub let halves(n: Nat, ok: Holds(0 < n)) -> Eq()(10 / n, 10 / n) => Eq/refl();
     assert_eq!(unused_binders(&unit), Vec::<String>::new());
 }
 
+/// The bound of `alike` is proved by crossing `p`'s decided equality, whose law is cited with its witness left to resolution: the slot stands in the proof over every binder in scope until its solution is written into it, and reads none of them. `p` is what the proof reads, and `spare` the one binder nothing does.
+#[test]
+fn a_proof_crossing_an_equality_reads_its_hypothesis_and_no_binder_beside_it() {
+    let unit = unit_of(
+        "use /std/{Nat, prove}
+use /std/Bool/{Holds}
+
+pub let alike(i: Nat, n: Nat, p: Holds(i == n), spare: Nat) -> Holds(i <= n) => prove();
+",
+    );
+
+    assert_eq!(
+        unused_binders(&unit),
+        ["unused binder\n  `spare` is never used\n  write `_` in its name's place"]
+    );
+}
+
 /// A program checked again over the unit kept of it, refused for `_other`, keeps `_halves` as it was elaborated, and the proof of `/`'s bound that reads `ok` stands in the record kept with it: what the refusal reports reads that proof as the accepted check did, and `_other`'s own `n` is the one binder nothing reads.
 ///
 /// Mutation-checked: with the refusal handed out before the kept records' credits join, `ok` is reported.
