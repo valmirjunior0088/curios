@@ -622,16 +622,21 @@ pub fn check_proof_totality(
 ) -> Result<(), Error> {
     profile!("check_proof_totality");
     let locals = context.checked_locals(mark);
-    let positions = checked_proof_positions(context, mark, cache)?;
+    // Each local the declaration assumed, opened in the order they were assumed, so at the type it was last assumed at, an arm's restatement over its binder's: what a recorded type headed by one is classed by, the scope that bound it gone. Without it a position at a proposition the declaration binds, `p: P` under `@P: Prop`, reads as no proof, and a handed function answering one, `f: (Nat) -> P`, as no law.
+    let mut opened = Opened::default();
+    for (local, type_) in context.checked_assumptions(mark) {
+        opened.push(local, zonked(context, cache, &type_)?);
+    }
+    let positions = checked_proof_positions(context, mark, &mut opened, cache)?;
     report(context, &positions, Erased::Proof, &|_, totality| {
         !totality.is_total()
     })?;
-    obtained_from_values(context, &positions, &locals, cache)
+    obtained_from_values(context, &positions, &locals, &mut opened, cache)
 }
 
 /// Proof totality's seed: every term elaboration settled at a `Prop`-sorted type.
 ///
-/// Takes what [`Context::record_checked`] collected since `mark` and keeps the propositions, each type classed under the locals the declaration assumed ([`Context::checked_assumptions`]). This is the whole of proof totality's seeding. There is no walk, because there is nothing to look for — elaboration already decided, for every term in the program, what type that term has, and the only thing a later pass can do with that question is re-derive it, incompletely.
+/// Takes what [`Context::record_checked`] collected since `mark` and keeps the propositions, each type classed under the locals the declaration assumed, `opened` ([`Context::checked_assumptions`]). This is the whole of proof totality's seeding. There is no walk, because there is nothing to look for — elaboration already decided, for every term in the program, what type that term has, and the only thing a later pass can do with that question is re-derive it, incompletely.
 ///
 /// Two properties follow from the seed rather than from care. **Coverage** is a consequence of elaboration being a typechecker: a position it never settles is a position the program was never typed at. And the **prelude boundary** is a consequence of replay — the archived prefix is defined into the context rather than elaborated, so it settles nothing and seeds nothing, and its verdicts arrive in what its unit filed of them instead ([`classify_totality`]).
 ///
@@ -639,13 +644,9 @@ pub fn check_proof_totality(
 fn checked_proof_positions(
     context: &mut Context,
     mark: usize,
+    opened: &mut Opened,
     cache: &mut Zonked,
 ) -> Result<Vec<Position>, Error> {
-    // Each local the declaration assumed, opened in the order they were assumed, so at the type it was last assumed at, an arm's restatement over its binder's: what a recorded type headed by one is classed by, the scope that bound it gone. Without it a position at a proposition the declaration binds, `p: P` under `@P: Prop`, reads as no proof.
-    let mut opened = Opened::default();
-    for (local, type_) in context.checked_assumptions(mark) {
-        opened.push(local, zonked(context, cache, &type_)?);
-    }
     let labels = context.checked_labels(mark, Erased::Proof);
     let checked = context.split_checked(mark);
     // What each written place settled at, kept for the declaration's record: the last recorded at a place, which is the term as it stands in what holds it. Every place is one of its own text: what it reads of another declaration is read under no position, of its own unit (`Context::publish`) as of a unit in scope (`Established::published`).
@@ -682,7 +683,7 @@ fn checked_proof_positions(
         let held = match memo.get(&type_) {
             Some(held) => *held,
             None => {
-                let held = profile!("totality::proof_position" => proof_position(context, &mut opened, &type_))?;
+                let held = profile!("totality::proof_position" => proof_position(context, opened, &type_))?;
                 memo.insert(type_, held);
                 held
             }
@@ -710,17 +711,18 @@ fn checked_proof_positions(
 
 /// **A proof obtains a proposition only from a value** ([`obtained_from_no_value`]): from what is none — an application of a function no checker judged, answering a type no total term is known to inhabit, a variable bound to a part of one, or a definition's application handed one — a proof proves what the program never computes, since erasure deletes the proof unevaluated and the function may not return there.
 ///
-/// A head rooted at a local is found what its type makes it ([`local_head`]), its type read off each type its local was assumed at ([`Context::checked_locals`]), the fields projected out of it typed off that ([`synth_neutral`]). What is no value starts at a head found a function no checker judged, or found nothing of, which the reading takes as one: a proof naming the local of such a head is read, and a proof naming none is not, since every head it applies is a value's or a law's. `curios-cert`'s obligation reads a proof the same way, with each head found where its typing met it.
+/// A head rooted at a local is found what its type makes it ([`local_head`]), its type read off each type its local was assumed at ([`Context::checked_locals`]), the fields projected out of it typed off that ([`synth_neutral`]), under the locals the declaration assumed, `opened`. What is no value starts at a head found a function no checker judged, or found nothing of, which the reading takes as one: a proof naming the local of such a head is read, and a proof naming none is not, since every head it applies is a value's or a law's. `curios-cert`'s obligation reads a proof the same way, with each head found where its typing met it.
 fn obtained_from_values(
     context: &mut Context,
     positions: &[Position],
     locals: &HashMap<Free, Vec<Term>>,
+    opened: &mut Opened,
     cache: &mut Zonked,
 ) -> Result<(), Error> {
     let mut heads = HashMap::<Term, Option<LocalHead>>::new();
     let mut suspects = HashSet::<Free>::new();
     for head in local_heads(positions.iter().map(|position| &position.term)) {
-        let found = head_found(context, &head, locals, cache)?;
+        let found = head_found(context, &head, locals, opened, cache)?;
         if matches!(found, Some(LocalHead::Unjudged) | None)
             && let Some(root) = local_root(&head)
         {
@@ -753,11 +755,12 @@ fn obtained_from_values(
     Ok(())
 }
 
-/// What `head`, rooted at a local, is ([`local_head`]), read at every type its local was assumed at that types it, the fields projected out of it typed off each ([`synth_neutral`]): `None` where none does, where a reading fails, or where two readings disagree, which the reading of a proof takes as no value and a law at once.
+/// What `head`, rooted at a local, is ([`local_head`]), read at every type its local was assumed at that types it, each opened in turn over the declaration's locals, `opened`, the fields projected out of it typed off each ([`synth_neutral`]): `None` where none does, where a reading fails, or where two readings disagree, which the reading of a proof takes as no value and a law at once.
 fn head_found(
     context: &mut Context,
     head: &Term,
     locals: &HashMap<Free, Vec<Term>>,
+    opened: &mut Opened,
     cache: &mut Zonked,
 ) -> Result<Option<LocalHead>, Error> {
     let Some(root) = local_root(head) else {
@@ -768,14 +771,15 @@ fn head_found(
     };
     let mut readings = Vec::with_capacity(types.len());
     for type_ in types {
-        let mut opened = Opened::default();
+        let mark = opened.len();
         opened.push(*root, zonked(context, cache, type_)?);
         // A type the head is no typeable neutral at is one its local stood at where the head is not written — the local's type before an arm restated it, which a projection reads nothing off — and says nothing of the head; a reading that fails says nothing either way, and reads as nothing.
-        match synth_neutral(context, &Binders::default(), &opened, head) {
-            Ok(Some(head_type)) => readings.push(local_head(context, &mut opened, &head_type).ok()),
+        match synth_neutral(context, &Binders::default(), opened, head) {
+            Ok(Some(head_type)) => readings.push(local_head(context, opened, &head_type).ok()),
             Ok(None) => {}
             Err(_) => readings.push(None),
         }
+        opened.truncate(mark);
     }
 
     Ok(match readings.split_first() {

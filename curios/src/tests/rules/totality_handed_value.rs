@@ -382,6 +382,29 @@ fn what_a_function_answers_at_a_type_variable_is_no_value() {
     );
 }
 
+// A law answering a proposition its declaration binds is a law as one answering a stated proposition is: handed what a function answers, it obtains from no value, and each checker refuses the proof in its own words, the law's type classed under the locals the declaration assumed.
+#[test]
+fn a_law_answering_a_proposition_its_declaration_binds_obtains_from_what_it_is_handed() {
+    let program = control(HANDED, b"computed first");
+    program
+        .refused(&[
+            (
+                "let refute(e : Empty) -> False => match e end;",
+                "let refute(@P : Prop, law : (e : Empty) -> P, g : (Nat) -> Empty) -> P => law(g(0));",
+            ),
+            (
+                "let e = f(n);\n            cast(match refute(e) end, 5)",
+                "cast(match refute(@False, (e) => match e end, f) end, 5)",
+            ),
+        ])
+        .by_elaborator_in("/refute", |error| {
+            matches!(error, curios_elab::Error::FromNoValue { found, .. } if found.obtaining == Obtaining::Law)
+        })
+        .by_certifier_in("/refute", |error| {
+            matches!(error, curios_cert::Error::FromNoValue { found } if found.obtaining == Obtaining::Law)
+        });
+}
+
 // A case split with every case standing obtains nothing: whatever `f` answers, a case holds, so a proof may split on a function it was handed.
 #[test]
 fn a_case_split_with_every_case_standing_on_a_handed_function_is_accepted() {
