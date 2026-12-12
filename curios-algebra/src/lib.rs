@@ -46,8 +46,5 @@ pub use outcome::{Conclusion, Deduction};
 mod product;
 pub use product::{distribute, distribution_size, pair_factors};
 
-mod sign;
-pub use sign::{SignBit, SignForm, SignMagnitude};
-
 mod view;
 pub use view::{LinearForm, Part};

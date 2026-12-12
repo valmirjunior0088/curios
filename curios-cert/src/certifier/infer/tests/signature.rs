@@ -321,16 +321,9 @@ fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
             | curios_algebra::Operation::Or
             | curios_algebra::Operation::Xor
             | curios_algebra::Operation::Power
-            | curios_algebra::Operation::RoundedSum(_)
-            | curios_algebra::Operation::RoundedProduct(_)
             | curios_algebra::Operation::Min
-            | curios_algebra::Operation::Max
-            | curios_algebra::Operation::Copysign => {
-                (vec![carrier.clone(), carrier.clone()], carrier)
-            }
-            curios_algebra::Operation::Successor | curios_algebra::Operation::Negation => {
-                (vec![carrier.clone()], carrier)
-            }
+            | curios_algebra::Operation::Max => (vec![carrier.clone(), carrier.clone()], carrier),
+            curios_algebra::Operation::Successor => (vec![carrier.clone()], carrier),
             curios_algebra::Operation::Absolute => {
                 (vec![carried(curios_algebra::Carrier::Integer)], carrier)
             }
@@ -341,10 +334,6 @@ fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
                 ],
                 carrier,
             ),
-            curios_algebra::Operation::Fused(_) => (
-                vec![carrier.clone(), carrier.clone(), carrier.clone()],
-                carrier,
-            ),
             curios_algebra::Operation::Concat => {
                 unreachable!("no intrinsic is declared as a concatenation")
             }
@@ -353,7 +342,7 @@ fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
         assert_eq!((operands, result), stated, "{application:?}");
     }
 
-    assert_eq!(declared, 51);
+    assert_eq!(declared, 43);
 }
 
 /// The classification walks a declared operation by position: the operands its meaning reads are the first its traversal meets, in the declaration's order, and what the traversal meets after them is what the declaration leaves out. So a walk that reads as many children as the declaration has operands reads the declaration's, and rebuilds the operation by the same traversal.

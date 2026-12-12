@@ -191,17 +191,14 @@ const ATOMS_HELD: &[&str] = &[
     "Eq()((match n | 0 => a + b | _ => c / 2 end) + (match m | 0 => c + d | _ => a % 2 end), (match m | 0 => d + c | _ => a % 2 end) + (match n | 0 => b + a | _ => c / 2 end))",
     "Eq()((match n | 0 => a + b | _ => c / 2 end) == (match m | 0 => c + d | _ => a % 2 end), (match m | 0 => d + c | _ => a % 2 end) == (match n | 0 => b + a | _ => c / 2 end))",
     "Eq()((match n | 0 => a + b | _ => c / 2 end) - (match n | 0 => b + a | _ => c / 2 end), 0)",
-    // A float's sum, product, `min` and `max`, and a fused multiply-add's two factors with its addend in place, pair their operands by identity as every symmetric reader does; a difference is the sum it is spelled as.
-    "Eq()(r(a + b) + s(c + d), s(d + c) + r(b + a))",
-    "Eq()(r(a + b) * s(c + d), s(d + c) * r(b + a))",
-    "Eq()(Flt/min(r(a + b), s(c + d)), Flt/min(s(d + c), r(b + a)))",
-    "Eq()(Flt/max(r(a + b), s(c + d)), Flt/max(s(d + c), r(b + a)))",
-    "Eq()(Flt/fma(r(a + b), s(c + d), r(n)), Flt/fma(s(d + c), r(b + a), r(n)))",
+    // A float's operation is no operation of the algebra: two of one are compared in place, each operand as its class spells it, and no operand of one is paired with another's.
+    "Eq()(r(a + b) + s(c + d), r(b + a) + s(d + c))",
+    "Eq()(r(a + b) * s(c + d), r(b + a) * s(d + c))",
+    "Eq()(Flt/min(r(a + b), s(c + d)), Flt/min(r(b + a), s(d + c)))",
+    "Eq()(Flt/max(r(a + b), s(c + d)), Flt/max(r(b + a), s(d + c)))",
     "Eq()(Flt/fma(r(a + b), s(c + d), r(n + a)), Flt/fma(r(b + a), s(d + c), r(a + n)))",
-    "Eq()(r(a + b) - s(c + d), Flt/neg(s(d + c)) + r(b + a))",
-    // A sign copied from a value that converts with the magnitude is the magnitude's own, and from that value negated its own flipped: the negation is read through to the value under it.
-    "Eq()(Flt/copysign(r(a + b), r(b + a)), r(a + b))",
-    "Eq()(Flt/copysign(r(a + b), Flt/neg(r(b + a))), Flt/neg(r(a + b)))",
+    "Eq()(r(a + b) - s(c + d), r(b + a) - s(d + c))",
+    "Eq()(Flt/copysign(r(a + b), Flt/neg(s(c + d))), Flt/copysign(r(b + a), Flt/neg(s(d + c))))",
     // An operation one reader reads is one atom of the reader above it wherever its own reader holds it one. A commutative operation under a difference, a sum, a product and an equality.
     "Eq()(Nat/and(a, b) - Nat/and(b, a), 0)",
     "Eq()(Int/and(i, j) - Int/and(j, i), +0)",
@@ -231,12 +228,9 @@ const ATOMS_HELD: &[&str] = &[
     "Eq()((a == b) && (c == d), (b == a) && (d == c))",
     "Eq()((a != b) || (c != d), (b != a) || (d != c))",
     "Eq()((a + b < c) && (d + n < m), (b + a < c) && (n + d < m))",
-    // A float operation under another.
-    "Eq()(Flt/min(r(a) + r(b), s(c) * s(d)), Flt/min(r(b) + r(a), s(d) * s(c)))",
-    "Eq()((r(a) + r(b)) + (s(c) * s(d)), (s(d) * s(c)) + (r(b) + r(a)))",
-    "Eq()(Flt/fma(r(a) + r(b), s(c) * s(d), r(n)), Flt/fma(s(d) * s(c), r(b) + r(a), r(n)))",
-    "Eq()(Flt/max(Flt/min(r(a), r(b)), Flt/min(s(c), s(d))), Flt/max(Flt/min(s(d), s(c)), Flt/min(r(b), r(a))))",
-    "Eq()(Flt/min(r(a) + r(b), s(c) + s(d)) + Flt/max(r(a) * s(c), r(b) * s(d)), Flt/max(s(d) * r(b), s(c) * r(a)) + Flt/min(s(d) + s(c), r(b) + r(a)))",
+    // A float operation under another, each in its place.
+    "Eq()(Flt/min(r(a + b) + r(b), s(c) * s(c + d)), Flt/min(r(b + a) + r(b), s(c) * s(d + c)))",
+    "Eq()(Flt/fma(r(a + b) + r(b), s(c) * s(c + d), r(n + a)), Flt/fma(r(b + a) + r(b), s(c) * s(d + c), r(a + n)))",
     // A sum that is a factor of a product no reader expands is an atom of the monomial.
     "Eq()((a + b) * (c + d) - (b + a) * (d + c), 0)",
     "Eq()((a + b) * (c + d) + n - (b + a) * (d + c), n)",
@@ -254,7 +248,7 @@ const ATOMS_HELD: &[&str] = &[
     "Eq()(match Nat/and(a, b) == Nat/and(b, a) | true => 0 | false => 1 end, 0)",
 ];
 
-/// The controls beside the layer rows: what a node held to another by its own reader must still tell apart. Each is false, or is an association no reader of its operation holds, or a law of `Bool`'s, which no reader holds, and each stands where a holding that asked too little would take it — operands of two operations crossed, an operand moved from one operation to the next, two operations of two kinds over one pair, a float's sum reassociated, a connective's operands commuted.
+/// The controls beside the layer rows: what a node held to another by its own reader must still tell apart. Each is false, or is an association no reader of its operation holds, or a law of `Bool`'s or of a float's model, which no reader holds, and each stands where a holding that asked too little would take it — operands of two operations crossed, an operand moved from one operation to the next, two operations of two kinds over one pair, a float's sum reassociated, a connective's operands commuted.
 const ATOMS_REFUSED: &[&str] = &[
     // Operands crossed between two operations of one kind.
     "Eq()(Nat/and(a, b) + Nat/and(c, d), Nat/and(a, d) + Nat/and(c, b))",
@@ -279,6 +273,15 @@ const ATOMS_REFUSED: &[&str] = &[
     "Eq()(Nat/eql(a, b) || (Nat/eql(a, b) && p(c)), Nat/eql(b, a))",
     // A float's sum is no association: the inner sum is one value, rounded, and an atom of the outer.
     "Eq()((r(a) + r(b)) + r(c), r(a) + (r(b) + r(c)))",
+    // What a float's model fixes at every bit pattern is no reader's: its sum, product, `min` and `max` with their operands swapped, a fused multiply-add's two factors, a difference as the sum with its subtrahend negated, and a sign copied from the magnitude itself.
+    "Eq()(r(a + b) + s(c + d), s(d + c) + r(b + a))",
+    "Eq()(r(a + b) * s(c + d), s(d + c) * r(b + a))",
+    "Eq()(Flt/min(r(a + b), s(c + d)), Flt/min(s(d + c), r(b + a)))",
+    "Eq()(Flt/max(r(a + b), s(c + d)), Flt/max(s(d + c), r(b + a)))",
+    "Eq()(Flt/fma(r(a + b), s(c + d), r(n)), Flt/fma(s(d + c), r(b + a), r(n)))",
+    "Eq()(r(a + b) - s(c + d), Flt/neg(s(d + c)) + r(b + a))",
+    "Eq()(Flt/copysign(r(a + b), r(b + a)), r(a + b))",
+    "Eq()(Flt/max(Flt/min(r(a), r(b)), Flt/min(s(c), s(d))), Flt/max(Flt/min(s(d), s(c)), Flt/min(r(b), r(a))))",
     // Two heads are two atoms however their arguments are classed.
     "Eq()(f(a + b) + g(b + a), g(a + b) + g(b + a))",
     // A node one past its distribution is another polynomial, whatever bucket its image falls in.
@@ -1131,61 +1134,43 @@ const CARRIERS: &[Carrier] = &[
         refused: &[],
     },
     Carrier {
-        name: "Flt, a fused multiply-add",
+        name: "Flt, what its model fixes",
         binders: "a: Flt, b: Flt, c: Flt",
-        // True of every bit pattern under the model, NaNs included: the NaN rule reads no operand's position, so the two factors stand in either order, in every rounding direction. Decided by pairing the factors in the judgment rather than by sorting them in a fold, which would respell a term a guard's refinement is keyed on. The sums, the products, `min` and `max` are the law table's rows.
-        held: &[
-            "Eq()(Flt/rounded/fma(Flt/Rounding/ties_to_even(), a, b, c), Flt/rounded/fma(Flt/Rounding/ties_to_even(), b, a, c))",
-            "Eq()(Flt/rounded/fma(Flt/Rounding/ties_to_away(), a, b, c), Flt/rounded/fma(Flt/Rounding/ties_to_away(), b, a, c))",
-            "Eq()(Flt/rounded/fma(Flt/Rounding/toward_zero(), a, b, c), Flt/rounded/fma(Flt/Rounding/toward_zero(), b, a, c))",
-            "Eq()(Flt/rounded/fma(Flt/Rounding/toward_positive(), a, b, c), Flt/rounded/fma(Flt/Rounding/toward_positive(), b, a, c))",
-            "Eq()(Flt/rounded/fma(Flt/Rounding/toward_negative(), a, b, c), Flt/rounded/fma(Flt/Rounding/toward_negative(), b, a, c))",
-        ],
+        held: &[],
+        // Each is true of every bit pattern under the model, NaNs included, and is no step of either checker: the model computes over patterns and states no equation a proof could start from, so conversion holds of an operation what it computes and what a congruence gives, and none of these is stated anywhere.
         refused: &[
-            // Candidates no stage moves: `min` and `max` are associative on every pattern, the greatest quieted NaN being the one either association meets, and a law over a multiset of leaves nothing consumes.
+            // A sum and a product in one rounding direction, `min`, `max` and IEEE's equality stand with their operands in either order, and a fused multiply-add's two factors: the NaN rule reads no operand's position.
+            "Eq()(a + b, b + a)",
+            "Eq()(a * b, b * a)",
+            "Eq()(Flt/rounded/add(Flt/Rounding/toward_zero(), a, b), Flt/rounded/add(Flt/Rounding/toward_zero(), b, a))",
+            "Eq()(Flt/rounded/mul(Flt/Rounding/toward_positive(), a, b), Flt/rounded/mul(Flt/Rounding/toward_positive(), b, a))",
+            "Eq()(Flt/min(a, b), Flt/min(b, a))",
+            "Eq()(Flt/max(a, b), Flt/max(b, a))",
+            "Eq()(a == b, b == a)",
+            "Eq()(Flt/fma(a, b, c), Flt/fma(b, a, c))",
+            "Eq()(Flt/rounded/fma(Flt/Rounding/toward_negative(), a, b, c), Flt/rounded/fma(Flt/Rounding/toward_negative(), b, a, c))",
+            // `min` and `max` are associative on every pattern, the greatest quieted NaN being the one either association meets.
             "Eq()(Flt/min(Flt/min(a, b), c), Flt/min(a, Flt/min(b, c)))",
             "Eq()(Flt/max(Flt/max(a, b), c), Flt/max(a, Flt/max(b, c)))",
-        ],
-    },
-    Carrier {
-        name: "Flt, sign operations and the difference",
-        binders: "a: Flt, b: Flt, c: Flt",
-        held: &[
-            // The model defines a difference as the sum with its subtrahend negated, so a stuck one is that sum, in every direction.
-            "Eq()(Flt/rounded/sub(Flt/Rounding/ties_to_even(), a, b), Flt/rounded/add(Flt/Rounding/ties_to_even(), a, Flt/neg(b)))",
+            // The model defines a difference as the sum with its subtrahend negated, in every direction.
+            "Eq()(a - b, a + Flt/neg(b))",
             "Eq()(Flt/rounded/sub(Flt/Rounding/ties_to_away(), a, b), Flt/rounded/add(Flt/Rounding/ties_to_away(), a, Flt/neg(b)))",
-            "Eq()(Flt/rounded/sub(Flt/Rounding/toward_zero(), a, b), Flt/rounded/add(Flt/Rounding/toward_zero(), a, Flt/neg(b)))",
-            "Eq()(Flt/rounded/sub(Flt/Rounding/toward_positive(), a, b), Flt/rounded/add(Flt/Rounding/toward_positive(), a, Flt/neg(b)))",
-            "Eq()(Flt/rounded/sub(Flt/Rounding/toward_negative(), a, b), Flt/rounded/add(Flt/Rounding/toward_negative(), a, Flt/neg(b)))",
-            // The sign operations move one bit and read no other, so each law holds of every pattern, a NaN's included.
+            "Eq()(a - Flt/neg(b), a + b)",
+            // A rounding to an integral value is fixed by every direction's.
+            "Eq()(Flt/floor(Flt/ceil(a)), Flt/ceil(a))",
+            "Eq()(Flt/round(Flt/trunc(a)), Flt/trunc(a))",
+            // The sign operations move one bit and read no other, so a composition of them is a magnitude under a sign bit that is clear, set, another value's, or that flipped.
             "Eq()(Flt/neg(Flt/neg(a)), a)",
             "Eq()(Flt/abs(Flt/abs(a)), Flt/abs(a))",
             "Eq()(Flt/abs(Flt/neg(a)), Flt/abs(a))",
             "Eq()(Flt/copysign(Flt/copysign(a, b), c), Flt/copysign(a, c))",
             "Eq()(Flt/neg(Flt/copysign(a, b)), Flt/copysign(a, Flt/neg(b)))",
-            // Every composition of the three is written one way: a magnitude under a sign bit that is clear, set, another value's, or that flipped. A literal is its absolute value under the bit it has.
             "Eq()(Flt/abs(Flt/copysign(a, b)), Flt/abs(a))",
             "Eq()(Flt/copysign(a, a), a)",
-            "Eq()(Flt/copysign(Flt/abs(a), b), Flt/copysign(a, b))",
-            "Eq()(Flt/copysign(Flt/neg(a), b), Flt/copysign(a, b))",
             "Eq()(Flt/copysign(a, Flt/abs(b)), Flt/abs(a))",
-            "Eq()(Flt/copysign(a, Flt/copysign(b, c)), Flt/copysign(a, c))",
             "Eq()(Flt/copysign(a, 1.0), Flt/abs(a))",
             "Eq()(Flt/copysign(-2.0, b), Flt/copysign(2.0, b))",
-            "Eq()(Flt/neg(Flt/abs(Flt/neg(a))), Flt/neg(Flt/abs(a)))",
-            "Eq()(Flt/copysign(Flt/neg(a), a), a)",
-            "Eq()(Flt/copysign(a, Flt/neg(a)), Flt/neg(a))",
-            "Eq()(Flt/neg(Flt/copysign(a, Flt/neg(b))), Flt/copysign(a, b))",
             "Eq()(Flt/copysign(a, -0.0), Flt/neg(Flt/abs(a)))",
-            // And a difference of a negation is the sum.
-            "Eq()(a - Flt/neg(b), a + b)",
-        ],
-        refused: &[
-            // Controls: a sign is not read through an operation that rounds. `0.0 - 0.0` is `+0.0` where the negation is `-0.0`, and `1.0 + -1.0` is `+0.0` in either order where its negation is `-0.0`.
-            "Eq()(Flt/neg(a), 0.0 - a)",
-            "Eq()(Flt/neg(a + b), Flt/neg(a) + Flt/neg(b))",
-            // Of two NaNs a product answers the greater pattern, read with its sign, so clearing the signs first can change which payload it carries.
-            "Eq()(Flt/abs(a * b), Flt/abs(a) * Flt/abs(b))",
         ],
     },
     Carrier {
@@ -1223,6 +1208,11 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Flt/neg(a), a)",
             "Eq()(Flt/abs(Flt/neg(a)), a)",
             "Eq()(Flt/copysign(a, b), Flt/copysign(b, a))",
+            // A sign is not read through an operation that rounds. `0.0 - 0.0` is `+0.0` where the negation is `-0.0`, and `1.0 + -1.0` is `+0.0` in either order where its negation is `-0.0`.
+            "Eq()(Flt/neg(a), 0.0 - a)",
+            "Eq()(Flt/neg(a + b), Flt/neg(a) + Flt/neg(b))",
+            // Of two NaNs a product answers the greater pattern, read with its sign, so clearing the signs first can change which payload it carries.
+            "Eq()(Flt/abs(a * b), Flt/abs(a) * Flt/abs(b))",
         ],
     },
     Carrier {
@@ -1360,15 +1350,15 @@ const INSTANCE_BINDERS: &str = "@K: Type, l: Tree(K), r: Tree(K), t: Tree(K)";
 
 /// Equations over calls apart in a universe instance, each closed by `Eq/refl()`. Each written call of a universe-polymorphic definition takes a level of its own, and the classing the elaborator asks of a pair's atoms joins two open levels where that makes the two calls one (`curios_analysis::Classes::of`). A row is stated in a signature, where each call's level is its declaration's to close, so the certifier is handed the calls at the levels the elaborator joined: it holds the row by its own conversion, or the compilation is refused as the certifier's.
 const INSTANCES_HELD: &[&str] = &[
-    // A call commuted, at each carrier and under each reader that pairs operands: the symmetric peel, a lattice's leaves, the fused pairing.
+    // A call commuted, under each reader that pairs operands: the symmetric peel and a lattice's leaves.
     "Eq()(Nat/and(size(l), size(r)), Nat/and(size(r), size(l)))",
     "Eq()(Nat/min(size(l), size(r)), Nat/min(size(r), size(l)))",
-    "Eq()(heft(l) + heft(r), heft(r) + heft(l))",
-    "Eq()(Flt/min(heft(l), heft(r)), Flt/min(heft(r), heft(l)))",
-    "Eq()(Flt/fma(heft(l), heft(r), heft(t)), Flt/fma(heft(r), heft(l), heft(t)))",
-    // A statement written again, each call at a level of its own.
+    // A statement written again, each call at a level of its own: under a connective, under a symmetric operation, and under a float's operations, which are compared in place.
     "Eq()(even(l) && even(r), even(l) && even(r))",
     "Eq()(Nat/and(size(l), size(r)), Nat/and(size(l), size(r)))",
+    "Eq()(heft(l) + heft(r), heft(l) + heft(r))",
+    "Eq()(Flt/min(heft(l), heft(r)), Flt/min(heft(l), heft(r)))",
+    "Eq()(Flt/fma(heft(l), heft(r), heft(t)), Flt/fma(heft(l), heft(r), heft(t)))",
     // A fold over one call written twice, which answers a literal.
     "Eq()(Nat/xor(size(l), size(l)), 0)",
     "Eq()(match size(l) == size(l) | true => 0 | false => 1 end, 0)",
@@ -1377,13 +1367,14 @@ const INSTANCES_HELD: &[&str] = &[
     "Eq()(Nat/min(size(l), size(l)), size(l))",
 ];
 
-/// The controls beside them: calls at other arguments, and other operations.
+/// The controls beside them: calls at other arguments, other operations, and a float's operands swapped, which no reader pairs.
 const INSTANCES_REFUSED: &[&str] = &[
     "Eq()(even(l) && even(r), even(l) && even(t))",
     "Eq()(even(l) && even(r), even(l) || even(r))",
     "Eq()(Bool/xor(even(l), even(r)), false)",
     "Eq()(Nat/and(size(l), size(r)), Nat/and(size(l), size(t)))",
     "Eq()(heft(l) + heft(r), heft(l) + heft(t))",
+    "Eq()(heft(l) + heft(r), heft(r) + heft(l))",
 ];
 
 /// What the rows over calls apart in an instance and in an argument are stated under: two functions into the family, so a call's argument is itself a call over a sum.
@@ -1396,7 +1387,7 @@ const ARGUMENTS_HELD: &[&str] = &[
     "Eq()(size(f(x + y)) == size(f(z + w)), size(f(w + z)) == size(f(y + x)))",
     "Eq()(even(f(x + y)) && even(f(z + w)), even(f(y + x)) && even(f(w + z)))",
     "Eq()(Nat/and(size(f(x + y)), size(f(z + w))), Nat/and(size(f(w + z)), size(f(y + x))))",
-    "Eq()(heft(f(x + y)) + heft(f(z + w)), heft(f(w + z)) + heft(f(y + x)))",
+    "Eq()(heft(f(x + y)) + heft(f(z + w)), heft(f(y + x)) + heft(f(w + z)))",
     "Eq()(size(f(x + y)) - size(f(y + x)), 0)",
     "Eq()(match size(f(x + y)) == size(f(y + x)) | true => 0 | false => 1 end, 0)",
 ];
@@ -1473,155 +1464,30 @@ fn a_guard_over_two_calls_states_its_fact_in_either_order() {
     }
 }
 
-/// The five rounding directions, as `/std/Flt/Rounding` spells them.
-const DIRECTIONS: [&str; 5] = [
-    "ties_to_even",
-    "ties_to_away",
-    "toward_zero",
-    "toward_positive",
-    "toward_negative",
-];
-
 #[test]
-fn a_rounding_to_an_integral_value_is_fixed_by_every_direction() {
-    // At every pair of directions: an integral value is one every direction leaves where it is, so the outer rounding reads nothing of which direction the inner one took, and a rounding of a stuck rounding is the inner one.
-    let name = "Flt, a rounding of a rounding";
-    let rounded = |direction: &str, operand: &str| {
-        format!("Flt/rounded/to_integral(Flt/Rounding/{direction}(), {operand})")
-    };
-    let rows = DIRECTIONS
-        .iter()
-        .flat_map(|outer| {
-            DIRECTIONS.iter().map(move |inner| {
-                let once = rounded(inner, "a");
-                (
-                    "a: Flt".to_owned(),
-                    format!("Eq()({}, {once})", rounded(outer, &once)),
-                )
-            })
-        })
-        .collect::<Vec<_>>();
-    if let Err(failures) = closes(IMPORTS, &rows) {
-        panic!("{}", failures.join("\n"));
-    }
-    let mut found = misplaced(IMPORTS, name, &rows, rows.len());
-    found.extend(misplaced_by_the_certifier(IMPORTS, name, &rows, rows.len()));
-    assert!(found.is_empty(), "{}", found.join("\n"));
-}
+fn the_float_round_trip_carried_to_where_it_is_most_fragile_carries_only_true() {
+    // The one law conversion takes of a float, proved by `refl` over a symbol, instantiated at the pattern it is most fragile at and carried along the bytes of its two sides: were the fold to compute the sides apart there, what is carried would be `False`. A signaling NaN with a payload of one, positive: decoding what encoding wrote canonicalizes no NaN.
+    let signaling = "Flt/of_le_bytes(0x[1, 0, 0, 0, 0, 0, 0xf0, 0x7f])";
+    let source = fill!(
+        r#"
+        use /std/{Flt, Bytes, Eq, Io}
+        use /std/Bool/{True, False, Holds}
 
-#[test]
-fn a_float_law_carried_to_where_it_is_most_fragile_carries_only_true() {
-    // Each law conversion takes of a float, proved by `refl` over symbols, instantiated at the patterns it is most fragile at and carried along the bytes of its two sides: were the fold to compute the sides apart there, what is carried would be `False`. A quiet NaN with a payload of one, positive; a signaling one with a payload of two, negative; and a signaling one with a payload of one, positive.
-    //
-    // Mutation-checked: with the model's NaN rule answering its first NaN operand quieted, as x86 does, the first attack is admitted at `False`.
-    let quiet = "Flt/of_le_bytes(0x[1, 0, 0, 0, 0, 0, 0xf8, 0x7f])";
-    let signaling = "Flt/of_le_bytes(0x[2, 0, 0, 0, 0, 0, 0xf0, 0xff])";
-    let positive = "Flt/of_le_bytes(0x[1, 0, 0, 0, 0, 0, 0xf0, 0x7f])";
-    let attacks = [
-        // The greatest quieted pattern, read unsigned, whatever the operands' order: the negative one.
-        ("a + b", "b + a", quiet, signaling, "0.0"),
-        (
-            "Flt/rounded/mul(Flt/Rounding/toward_positive(), a, b)",
-            "Flt/rounded/mul(Flt/Rounding/toward_positive(), b, a)",
-            signaling,
-            quiet,
-            "0.0",
-        ),
-        // An exact zero sum of opposite signs is `-0.0` toward negative, in either order.
-        (
-            "Flt/rounded/add(Flt/Rounding/toward_negative(), a, b)",
-            "Flt/rounded/add(Flt/Rounding/toward_negative(), b, a)",
-            "+0.0",
-            "-0.0",
-            "0.0",
-        ),
-        // `-0.0` is below `+0.0` to `min` and `max`, in either order.
-        ("Flt/min(a, b)", "Flt/min(b, a)", "+0.0", "-0.0", "0.0"),
-        ("Flt/max(a, b)", "Flt/max(b, a)", "-0.0", "+0.0", "0.0"),
-        ("Flt/min(a, b)", "Flt/min(b, a)", signaling, quiet, "0.0"),
-        // A NaN addend answers with the factors' NaNs, the greatest of the three.
-        (
-            "Flt/fma(a, b, c)",
-            "Flt/fma(b, a, c)",
-            quiet,
-            signaling,
-            positive,
-        ),
-        (
-            "Flt/fma(a, b, c)",
-            "Flt/fma(b, a, c)",
-            "0.0",
-            "+inf.0",
-            quiet,
-        ),
-        // The subtrahend's sign is flipped before its NaN is chosen.
-        ("a - b", "a + Flt/neg(b)", "1.0", signaling, "0.0"),
-        // `ceil(-0.5)` is `-0.0`, which every direction leaves, and a signaling NaN is quieted once.
-        (
-            "Flt/floor(Flt/ceil(a))",
-            "Flt/ceil(a)",
-            "-0.5",
-            "0.0",
-            "0.0",
-        ),
-        (
-            "Flt/round(Flt/trunc(a))",
-            "Flt/trunc(a)",
-            positive,
-            "0.0",
-            "0.0",
-        ),
-        // The sign operations quiet nothing.
-        (
-            "Flt/copysign(a, Flt/abs(b))",
-            "Flt/abs(a)",
-            signaling,
-            quiet,
-            "0.0",
-        ),
-        (
-            "Flt/neg(Flt/copysign(a, b))",
-            "Flt/copysign(a, Flt/neg(b))",
-            positive,
-            signaling,
-            "0.0",
-        ),
-        // Decoding what encoding wrote canonicalizes no NaN.
-        (
-            "Flt/of_le_bytes(Flt/to_le_bytes(a))",
-            "a",
-            positive,
-            "0.0",
-            "0.0",
-        ),
-    ];
-    for (left, right, a, b, c) in attacks {
-        let source = fill!(
-            r#"
-            use /std/{Flt, Bytes, Eq, Io}
-            use /std/Bool/{True, False, Holds}
+        let left(a: Flt) -> Flt => Flt/of_le_bytes(Flt/to_le_bytes(a));
+        let law(a: Flt) -> Eq()(left(a), a) => Eq/refl();
 
-            let left(a: Flt, b: Flt, c: Flt) -> Flt => ${left};
-            let right(a: Flt, b: Flt, c: Flt) -> Flt => ${right};
-            let law(a: Flt, b: Flt, c: Flt) -> Eq()(left(a, b, c), right(a, b, c)) => Eq/refl();
+        let at(f: Flt) -> Prop => Holds(Bytes/eql(Flt/to_le_bytes(f), Flt/to_le_bytes(left(${signaling}))));
+        let _forged: False = Eq/subst(at, law(${signaling}), True/qed());
 
-            let at(f: Flt) -> Prop => Holds(Bytes/eql(Flt/to_le_bytes(f), Flt/to_le_bytes(left(${a}, ${b}, ${c}))));
-            let _forged: False = Eq/subst(at, law(${a}, ${b}, ${c}), True/qed());
-
-            Io/pure(())
-            "#,
-            left,
-            right,
-            a,
-            b,
-            c
-        );
-        let error = typecheck(&source).expect_err("a law carried to a pattern proves `False`");
-        assert!(
-            error.contains("inferred: `True`"),
-            "`{left}` against `{right}` at `{a}`, `{b}`, `{c}` is refused otherwise than by carrying `True`:\n{error}"
-        );
-    }
+        Io/pure(())
+        "#,
+        signaling
+    );
+    let error = typecheck(&source).expect_err("a law carried to a pattern proves `False`");
+    assert!(
+        error.contains("inferred: `True`"),
+        "the round trip at `{signaling}` is refused otherwise than by carrying `True`:\n{error}"
+    );
 }
 
 /// What the rows over a recursive function are stated under: one whose body multiplies two of its own calls, so two calls that differ unfold to products nothing pairs, whose atoms are the same two calls one step on.

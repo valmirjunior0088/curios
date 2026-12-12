@@ -226,23 +226,6 @@ fn apply(carrier: Carrier, operation: Operation, operands: &[Value]) -> Option<V
                 _ => return None,
             })
         }
-        (Carrier::Float, Operation::Equal, [Value::Float(a), Value::Float(b)]) => {
-            Value::Boolean(a.eql(*b))
-        }
-        (Carrier::Float, Operation::RoundedSum(rounding), [Value::Float(a), Value::Float(b)]) => {
-            Value::Float(a.sum(*b, rounding))
-        }
-        (
-            Carrier::Float,
-            Operation::RoundedProduct(rounding),
-            [Value::Float(a), Value::Float(b)],
-        ) => Value::Float(a.product(*b, rounding)),
-        (Carrier::Float, Operation::Min, [Value::Float(a), Value::Float(b)]) => {
-            Value::Float(a.min(*b))
-        }
-        (Carrier::Float, Operation::Max, [Value::Float(a), Value::Float(b)]) => {
-            Value::Float(a.max(*b))
-        }
         (Carrier::Bytes, Operation::Equal, [Value::Bytes(a), Value::Bytes(b)]) => {
             Value::Boolean(a == b)
         }

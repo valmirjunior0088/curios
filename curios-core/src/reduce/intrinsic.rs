@@ -26,9 +26,6 @@ use lattice::*;
 mod scalar;
 use scalar::*;
 
-mod sign;
-use sign::*;
-
 use {
     super::{ReduceError, Reducer},
     crate::{
@@ -655,24 +652,13 @@ pub fn reduce_intrinsic(
             |l, r| Intrinsic::Flt(l.sum(r, *rounding)),
             |l, r| Intrinsic::FltAdd(*rounding, l, r),
         ),
-        // A difference is the sum with its subtrahend negated, in every direction, as the model defines it: a stuck one is spelled as that sum, so a difference and the sum it is are one term, as `Int`'s difference lands in its sum's normal form. The two nodes are charged before they are built.
-        Intrinsic::FltSub(rounding, left, right) => {
-            let difference = reduce_flt_binary(
-                reducer,
-                left,
-                right,
-                |l, r| Intrinsic::Flt(l.difference(r, *rounding)),
-                |l, r| Intrinsic::FltSub(*rounding, l, r),
-            )?;
-            match difference {
-                Subterm::Intrinsic(Intrinsic::FltSub(rounding, minuend, subtrahend)) => {
-                    reducer.spend(Cost::term(2))?;
-                    let negated = Term::intrinsic(Intrinsic::FltNeg(subtrahend));
-                    reduce_intrinsic(reducer, &Intrinsic::FltAdd(rounding, minuend, negated))
-                }
-                folded => Ok(folded),
-            }
-        }
+        Intrinsic::FltSub(rounding, left, right) => reduce_flt_binary(
+            reducer,
+            left,
+            right,
+            |l, r| Intrinsic::Flt(l.difference(r, *rounding)),
+            |l, r| Intrinsic::FltSub(*rounding, l, r),
+        ),
         Intrinsic::FltMul(rounding, left, right) => reduce_flt_binary(
             reducer,
             left,
@@ -709,17 +695,13 @@ pub fn reduce_intrinsic(
             |l, r| Intrinsic::Flt(l.max(r)),
             Intrinsic::FltMax,
         ),
-        // The three sign operations each move the sign bit and read no other, so a stuck composition of them is written in the one form its magnitude and sign have (`then_flt_sign_form`).
-        Intrinsic::FltCopysign(left, right) => {
-            let copied = reduce_flt_binary(
-                reducer,
-                left,
-                right,
-                |l, r| Intrinsic::Flt(l.copysign(r)),
-                Intrinsic::FltCopysign,
-            )?;
-            then_flt_sign_form(reducer, copied)
-        }
+        Intrinsic::FltCopysign(left, right) => reduce_flt_binary(
+            reducer,
+            left,
+            right,
+            |l, r| Intrinsic::Flt(l.copysign(r)),
+            Intrinsic::FltCopysign,
+        ),
         Intrinsic::FltEql(left, right) => reduce_flt_binary(
             reducer,
             left,
@@ -741,47 +723,30 @@ pub fn reduce_intrinsic(
             |l, r| Intrinsic::Bool(l.le(r)),
             Intrinsic::FltLe,
         ),
-        Intrinsic::FltNeg(inner) => {
-            let negated = reduce_flt_unary(
-                reducer,
-                inner,
-                |v| Some(Intrinsic::Flt(-v)),
-                Intrinsic::FltNeg,
-            )?;
-            then_flt_sign_form(reducer, negated)
-        }
-        Intrinsic::FltAbs(inner) => {
-            let absolute = reduce_flt_unary(
-                reducer,
-                inner,
-                |v| Some(Intrinsic::Flt(v.abs())),
-                Intrinsic::FltAbs,
-            )?;
-            then_flt_sign_form(reducer, absolute)
-        }
+        Intrinsic::FltNeg(inner) => reduce_flt_unary(
+            reducer,
+            inner,
+            |v| Some(Intrinsic::Flt(-v)),
+            Intrinsic::FltNeg,
+        ),
+        Intrinsic::FltAbs(inner) => reduce_flt_unary(
+            reducer,
+            inner,
+            |v| Some(Intrinsic::Flt(v.abs())),
+            Intrinsic::FltAbs,
+        ),
         Intrinsic::FltSqrt(rounding, inner) => reduce_flt_unary(
             reducer,
             inner,
             |v| Some(Intrinsic::Flt(v.sqrt(*rounding))),
             |inner| Intrinsic::FltSqrt(*rounding, inner),
         ),
-        // A rounding to an integral value is fixed by every direction: an integral value is one each of them leaves where it is, a NaN is quieted once, and a zero or an infinity is its own integral part. So a rounding of a stuck rounding is the inner one, whichever two directions they are.
-        Intrinsic::FltRoundIntegral(rounding, inner) => {
-            let rounded = reduce_flt_unary(
-                reducer,
-                inner,
-                |v| Some(Intrinsic::Flt(v.round_integral(*rounding))),
-                |inner| Intrinsic::FltRoundIntegral(*rounding, inner),
-            )?;
-            match rounded {
-                Subterm::Intrinsic(Intrinsic::FltRoundIntegral(_, inner))
-                    if matches!(&*inner, Subterm::Intrinsic(Intrinsic::FltRoundIntegral(..))) =>
-                {
-                    Ok(Term::unwrap_or_clone(inner))
-                }
-                rounded => Ok(rounded),
-            }
-        }
+        Intrinsic::FltRoundIntegral(rounding, inner) => reduce_flt_unary(
+            reducer,
+            inner,
+            |v| Some(Intrinsic::Flt(v.round_integral(*rounding))),
+            |inner| Intrinsic::FltRoundIntegral(*rounding, inner),
+        ),
         Intrinsic::FltFma(rounding, a, b, c) => reduce_flt_ternary(
             reducer,
             (a, b, c),

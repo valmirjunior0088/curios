@@ -70,11 +70,9 @@ fn peel_symmetric_decides_a_swapped_bitwise_operation_equal() {
     );
 }
 
-// A binary64 sum, a product, `min` and `max` commute on every bit pattern, the model's NaN rule reading no operand's position, and a sum or a product commutes in the one direction it is rounded in: the direction is part of the operation, so a sum toward zero against the swapped sum toward positive is two operations, which the peel does not read and the congruence then tells apart.
-//
-// Mutation-checked: an `Intrinsic::algebra` that declares every direction's sum one operation decides the last pair `Equal`.
+// A binary64 sum, a product, `min` and `max` are no operation of the algebra: that each is one value with its operands swapped is the model's, on every bit pattern, and no reader's, so neither peel takes a swapped pair and the congruence compares it in place.
 #[test]
-fn peel_symmetric_decides_a_swapped_float_operation_equal_in_one_direction_alone() {
+fn no_peel_reads_a_swapped_float_operation() {
     let (a, b) = (sym(0, "a"), sym(1, "b"));
     let toward_zero = Rounding::TowardZero;
 
@@ -96,27 +94,7 @@ fn peel_symmetric_decides_a_swapped_float_operation_equal_in_one_direction_alone
             Intrinsic::FltMax(b.clone(), a.clone()),
         ),
     ] {
-        assert!(
-            matches!(peel_symmetric(&this, &that), Some(Deduction::Equal)),
-            "a float operation is one value with its operands swapped"
-        );
-    }
-
-    let toward_positive = Rounding::TowardPositive;
-    for (this, that) in [
-        (
-            Intrinsic::FltAdd(toward_zero, a.clone(), b.clone()),
-            Intrinsic::FltAdd(toward_positive, b.clone(), a.clone()),
-        ),
-        (
-            Intrinsic::FltMul(toward_zero, a.clone(), b.clone()),
-            Intrinsic::FltMul(toward_positive, b.clone(), a.clone()),
-        ),
-    ] {
-        assert!(
-            peel_symmetric(&this, &that).is_none(),
-            "two rounding directions are two operations"
-        );
+        assert!(peel_symmetric(&this, &that).is_none());
         assert!(peel_commutative(&this, &that).is_none());
     }
 }

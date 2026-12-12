@@ -263,7 +263,7 @@ fn chained(
                 return Ok((Pass::Settled(Outcome::Equal), "same value"));
             }
             // A commutative operation's operands are paired by the readers above, never compared by position: the order a term holds them in is a spelling or a hash, and a verdict or a solution that followed it would move with either. What reaches here has no operand paired.
-            if this.commutative().is_some() || this.fused().is_some() {
+            if this.commutative().is_some() {
                 return Ok((Pass::Settled(Outcome::Unpaired), "pairing"));
             }
             Some(
@@ -414,51 +414,7 @@ pub fn read(
         return Ok(Read::Decided(Outcome::Residual(left, right), "commutative"));
     }
 
-    // A fused multiply-add's two factors pair as a commutative operation's operands do, and its addends are compared in place: what is left is two pairs, where a commutative operation leaves one.
-    if let Some(operands) = pair_fused(&this, &that) {
-        let outcome = match operands.is_empty() {
-            true => Outcome::Equal,
-            false => Outcome::Congruence(Congruence {
-                operands: Some(operands),
-            }),
-        };
-        return Ok(Read::Decided(outcome, "fused"));
-    }
-
     Ok(Read::Undecided(Box::new((this, that))))
-}
-
-/// The pairs two fused multiply-adds in one rounding direction leave once one factor of each is paired by identity, in either order: the other two factors, and the two addends, each a sufficient condition and no more. `None` for any other pair, and where no factor of one is a factor of the other, which the congruence then leaves unpaired rather than compare by position.
-fn pair_fused(this: &Intrinsic, that: &Intrinsic) -> Option<Vec<Obligation>> {
-    let (rounding, [a, b, c]) = this.fused()?;
-    let (direction, [d, e, f]) = that.fused()?;
-    if rounding != direction {
-        return None;
-    }
-    let same = |one: &Term, other: &Term| same_atom(Carrier::Float, one, other);
-    let (left, right) = if same(a, d) {
-        (b, e)
-    } else if same(a, e) {
-        (b, d)
-    } else if same(b, d) {
-        (a, e)
-    } else if same(b, e) {
-        (a, d)
-    } else {
-        return None;
-    };
-    // A pair that is one atom is no obligation: it is one value already, and a checker handed it would compare two terms.
-    Some(
-        [(left, right), (c, f)]
-            .into_iter()
-            .filter(|(this, that)| !same(this, that))
-            .map(|(this, that)| Obligation {
-                by: By::Type(Term::intrinsic(Intrinsic::FltType)),
-                this: this.clone(),
-                that: that.clone(),
-            })
-            .collect(),
-    )
 }
 
 /// Step 7: `this` and `that` read once more as the classification spells them, each opaque atom as its class's representative and each node as the first node its readers hold it one with — `None` where that moved neither side, or the classed pair decided nothing either — with the step that decided it, the classes themselves where they spell the two as one.

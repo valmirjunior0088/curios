@@ -156,9 +156,9 @@ fn a_magnitude_over_two_spellings_of_its_atoms_converts_whichever_way_they_rank(
     }
 }
 
-/// A fused multiply-add's two factors pair in either order, as a commutative operation's operands do, and its addends are compared in place. The factors here convert without being identical, so nothing pairs until a classing spells them alike; then one factor of each side is one term, and what is left is the other two factors and the two addends. An addend is no factor, and two rounding directions are two operations.
+/// A fused multiply-add is no operation of the algebra, so two of one are compared in place: each factor against the factor in its position and the addend against the addend, each up to conversion. That its two factors stand in either order is the model's, and no step of conversion.
 #[test]
-fn a_fused_multiply_add_pairs_its_factors_and_keeps_its_addend_in_place() {
+fn a_fused_multiply_add_is_compared_in_place() {
     let flt = || Term::intrinsic(Intrinsic::FltType);
     let nat = || Term::intrinsic(Intrinsic::NatType);
     let mut certifier = certifier();
@@ -193,15 +193,12 @@ fn a_fused_multiply_add_pairs_its_factors_and_keeps_its_addend_in_place() {
     let toward_zero = Rounding::TowardZero;
 
     let this = fused(toward_zero, at(&x, &y), Term::free_var(&b), &c);
-    let swapped = fused(toward_zero, Term::free_var(&b), at(&y, &x), &c);
-    assert_eq!(convert(&mut certifier, &flt(), &this, &swapped), Ok(true));
+    let respelled = fused(toward_zero, at(&y, &x), Term::free_var(&b), &c);
+    assert_eq!(convert(&mut certifier, &flt(), &this, &respelled), Ok(true));
 
-    let addend_for_factor = fused(toward_zero, Term::free_var(&c), at(&y, &x), &b);
-    assert_eq!(
-        convert(&mut certifier, &flt(), &this, &addend_for_factor),
-        Ok(false)
-    );
-    let another_direction = fused(Rounding::TowardPositive, Term::free_var(&b), at(&y, &x), &c);
+    let swapped = fused(toward_zero, Term::free_var(&b), at(&y, &x), &c);
+    assert_eq!(convert(&mut certifier, &flt(), &this, &swapped), Ok(false));
+    let another_direction = fused(Rounding::TowardPositive, at(&y, &x), Term::free_var(&b), &c);
     assert_eq!(
         convert(&mut certifier, &flt(), &this, &another_direction),
         Ok(false)

@@ -1,12 +1,11 @@
 //! What each intrinsic is algebraically: the operation `curios-algebra` gives it a meaning as, over the operands that meaning reads — or opaque.
 //!
-//! **The match is exhaustive and states opacity outright**, as [`Intrinsic::signature`]'s does: a new intrinsic has to say what it is to the algebra, possibly nothing, before it compiles, so an operation can neither gain a law by being forgotten nor lose one by being added. What each [`Operation`] means — which operands bound it, which it never exceeds, which conversion undoes which — is `curios-algebra`'s; this is only which intrinsic is which, and where its operands are. Only the implemented reasoning is declared: an intrinsic is declared where some rule reads it at its carrier, and declaring one never enables an identity nothing implements — which is why a float's quotient, its remainder and its square root are opaque, no identity of theirs being implemented. An operation a rule reads through is declared though no law is its own — a `Nat`'s successor floor, `Int/abs`, `Int/sign`, a float's negation and `copysign` — since the layers of a term the classification walks are the operations this table declares, and a second list of what is read through would be a second statement of it.
+//! **The match is exhaustive and states opacity outright**, as [`Intrinsic::signature`]'s does: a new intrinsic has to say what it is to the algebra, possibly nothing, before it compiles, so an operation can neither gain a law by being forgotten nor lose one by being added. What each [`Operation`] means — which operands bound it, which it never exceeds, which conversion undoes which — is `curios-algebra`'s; this is only which intrinsic is which, and where its operands are. Only the implemented reasoning is declared: an intrinsic is declared where some rule reads it at its carrier, and declaring one never enables an identity nothing implements — which is why every operation of a float is opaque but its two conversions with its eight bytes, each undoing the other: what conversion holds of any other is what it computes. An operation a rule reads through is declared though no law is its own — a `Nat`'s successor floor, `Int/abs` — since the layers of a term the classification walks are the operations this table declares, and a second list of what is read through would be a second statement of it.
 
 use {
     super::Intrinsic,
     crate::{Build, Nat, Subterm, Term},
     curios_algebra::{Carrier, Family, Operation, declares},
-    curios_num::Rounding,
 };
 
 /// An intrinsic as the algebra reads it.
@@ -25,7 +24,6 @@ pub enum Declaration<'a> {
 pub enum Operands<'a> {
     One([&'a Term; 1]),
     Two([&'a Term; 2]),
-    Three([&'a Term; 3]),
 }
 
 impl<'a> Operands<'a> {
@@ -34,7 +32,6 @@ impl<'a> Operands<'a> {
         match self {
             Operands::One(operands) => operands,
             Operands::Two(operands) => operands,
-            Operands::Three(operands) => operands,
         }
     }
 }
@@ -202,32 +199,6 @@ impl Intrinsic {
                 },
                 Operands::One([bytes]),
             ),
-            Intrinsic::FltAdd(rounding, left, right) => declared(
-                Carrier::Float,
-                Operation::RoundedSum(*rounding),
-                Operands::Two([left, right]),
-            ),
-            Intrinsic::FltMul(rounding, left, right) => declared(
-                Carrier::Float,
-                Operation::RoundedProduct(*rounding),
-                Operands::Two([left, right]),
-            ),
-            Intrinsic::FltFma(rounding, left, right, addend) => declared(
-                Carrier::Float,
-                Operation::Fused(*rounding),
-                Operands::Three([left, right, addend]),
-            ),
-            Intrinsic::FltMin(left, right) => {
-                declared(Carrier::Float, Operation::Min, Operands::Two([left, right]))
-            }
-            Intrinsic::FltMax(left, right) => {
-                declared(Carrier::Float, Operation::Max, Operands::Two([left, right]))
-            }
-            Intrinsic::FltEql(left, right) => declared(
-                Carrier::Float,
-                Operation::Equal,
-                Operands::Two([left, right]),
-            ),
             Intrinsic::IntAdd(left, right) => declared(
                 Carrier::Integer,
                 Operation::Sum,
@@ -302,16 +273,6 @@ impl Intrinsic {
                 Operation::Absolute,
                 Operands::One([operand]),
             ),
-            Intrinsic::FltNeg(operand) => declared(
-                Carrier::Float,
-                Operation::Negation,
-                Operands::One([operand]),
-            ),
-            Intrinsic::FltCopysign(magnitude, sign) => declared(
-                Carrier::Float,
-                Operation::Copysign,
-                Operands::Two([magnitude, sign]),
-            ),
             Intrinsic::BoolType
             | Intrinsic::Bool { .. }
             | Intrinsic::NatType
@@ -322,11 +283,19 @@ impl Intrinsic {
             | Intrinsic::Int { .. }
             | Intrinsic::FltType
             | Intrinsic::Flt { .. }
+            | Intrinsic::FltAdd { .. }
             | Intrinsic::FltSub { .. }
+            | Intrinsic::FltMul { .. }
             | Intrinsic::FltDiv { .. }
             | Intrinsic::FltRem { .. }
+            | Intrinsic::FltFma { .. }
+            | Intrinsic::FltMin { .. }
+            | Intrinsic::FltMax { .. }
+            | Intrinsic::FltCopysign { .. }
+            | Intrinsic::FltEql { .. }
             | Intrinsic::FltLt { .. }
             | Intrinsic::FltLe { .. }
+            | Intrinsic::FltNeg { .. }
             | Intrinsic::FltAbs { .. }
             | Intrinsic::FltSqrt { .. }
             | Intrinsic::FltRoundIntegral { .. }
@@ -423,18 +392,6 @@ impl Intrinsic {
             } if declares(carrier, operation, Family::Commutativity) => {
                 Some(((carrier, operation), left, right))
             }
-            _ => None,
-        }
-    }
-
-    /// The rounding direction, the two factors and the addend of this intrinsic, where it is a fused multiply-add: the factors pair in either order, as a commutative operation's operands do, and the addend stands in place.
-    pub fn fused(&self) -> Option<(Rounding, [&Term; 3])> {
-        match self.algebra() {
-            Declaration::Operation {
-                carrier: Carrier::Float,
-                operation: Operation::Fused(rounding),
-                operands: Operands::Three(operands),
-            } => Some((rounding, operands)),
             _ => None,
         }
     }

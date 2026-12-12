@@ -2,10 +2,7 @@
 //!
 //! A caller maps each of its concrete operations to an [`Operation`] over a [`Carrier`] — or to nothing, which is opaque — and reads what it needs from the mapping: which operands bound the result, which operands the result never exceeds, which conversion undoes which. The mapping is the caller's; what each kind means is this module's, stated once for every operation of that kind.
 
-use {
-    crate::power_of_two,
-    curios_num::{Natural, Rounding},
-};
+use {crate::power_of_two, curios_num::Natural};
 
 /// The carrier an operation is over. Ordered as declared, as an operation is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -57,12 +54,6 @@ pub enum Operation {
     AtMost,
     /// Two sequences juxtaposed, which their definition computes on the first.
     Concat,
-    /// A binary64 sum rounded in one direction. The direction is part of the operation, so two sums in two directions are two operations to every reader that keys on one.
-    RoundedSum(Rounding),
-    /// A binary64 product rounded in one direction.
-    RoundedProduct(Rounding),
-    /// A fused multiply-add rounded in one direction: two factors, then the addend.
-    Fused(Rounding),
     /// The lesser of two operands.
     Min,
     /// The greater of two operands.
@@ -75,10 +66,6 @@ pub enum Operation {
     Successor,
     /// An integer's magnitude, a natural: declared at the naturals, over the integer it is the magnitude of.
     Absolute,
-    /// A value negated.
-    Negation,
-    /// A magnitude under another value's sign: the magnitude, then the value the sign is read off.
-    Copysign,
     /// An integer's remainder by Euclid's division, a natural: declared at the naturals, over the integer dividend and divisor. It is below the divisor's magnitude and dominated by neither operand, which may be negative.
     Residue,
 }
@@ -190,7 +177,7 @@ impl Operation {
         }
     }
 
-    /// Whether this operation, declared at `carrier`, denotes one value with its operands in either order, as far as the reasoning that reads it goes: the equalities and inequalities, the bitwise `and`, `or` and `xor`, `min` and `max`, and a binary64 sum or product in one rounding direction. The exact sum and product commute too, and their cancellation already reads them as combinations, so they are not listed here. Nothing at `Bool` does: its connectives match on their first operand, so that they commute is no step of either checker's.
+    /// Whether this operation, declared at `carrier`, denotes one value with its operands in either order, as far as the reasoning that reads it goes: the equalities and inequalities, the bitwise `and`, `or` and `xor`, and `min` and `max`. The exact sum and product commute too, and their cancellation already reads them as combinations, so they are not listed here. Nothing at `Bool` does: its connectives match on their first operand, so that they commute is no step of either checker's.
     pub fn commutes(self, carrier: Carrier) -> bool {
         carrier != Carrier::Boolean
             && matches!(
@@ -202,8 +189,6 @@ impl Operation {
                     | Operation::Xor
                     | Operation::Min
                     | Operation::Max
-                    | Operation::RoundedSum(_)
-                    | Operation::RoundedProduct(_)
             )
     }
 

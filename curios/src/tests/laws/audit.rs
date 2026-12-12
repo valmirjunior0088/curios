@@ -248,7 +248,6 @@ fn commuted(carrier: Carrier) -> Option<(Carrier, Operation)> {
     let commuted = match carrier {
         Carrier::Natural | Carrier::Integer => (carrier, Operation::And),
         Carrier::Boolean => (Carrier::Natural, Operation::Equal),
-        Carrier::Float => (Carrier::Float, Operation::Min),
         _ => return None,
     };
     assert!(declares(commuted.0, commuted.1, Family::Commutativity));

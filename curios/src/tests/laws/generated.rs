@@ -5,7 +5,6 @@
 use {
     super::*,
     curios_algebra::{Carrier, Constant, Expr, Family, Law, Operation, TABLE},
-    curios_num::Rounding,
 };
 
 /// Every family the table declares, at the operation and carrier declaring it.
@@ -221,13 +220,6 @@ impl Spelling<'_> {
         let infix = |symbol: &str| format!("({} {symbol} {})", operands[0], operands[1]);
         let call = |function: &str| format!("{function}({})", operands.join(", "));
         let concat = |open: &str| format!("{open}..{}, ..{}]", operands[0], operands[1]);
-        let rounded = |function: &str, rounding: Rounding| {
-            format!(
-                "Flt/rounded/{function}(Flt/Rounding/{}(), {})",
-                direction(rounding),
-                operands.join(", ")
-            )
-        };
         match (carrier, operation) {
             (_, Operation::Sum) => infix("+"),
             (_, Operation::Difference) => infix("-"),
@@ -252,14 +244,10 @@ impl Spelling<'_> {
             (Carrier::Integer, Operation::Xor) => call("Int/xor"),
             (Carrier::Integer, Operation::ShiftLeft) => call("Int/shl"),
             (Carrier::Integer, Operation::ShiftRight) => call("Int/shr"),
-            (Carrier::Float, Operation::RoundedSum(rounding)) => rounded("add", rounding),
-            (Carrier::Float, Operation::RoundedProduct(rounding)) => rounded("mul", rounding),
             (Carrier::Natural, Operation::Min) => call("Nat/min"),
             (Carrier::Natural, Operation::Max) => call("Nat/max"),
             (Carrier::Integer, Operation::Min) => call("Int/min"),
             (Carrier::Integer, Operation::Max) => call("Int/max"),
-            (Carrier::Float, Operation::Min) => call("Flt/min"),
-            (Carrier::Float, Operation::Max) => call("Flt/max"),
             (Carrier::Bytes, Operation::Concat) => concat("0x["),
             (Carrier::List, Operation::Concat) => concat("["),
             (
@@ -319,17 +307,6 @@ impl Spelling<'_> {
         let proof = format!("ok{}", self.proofs.len());
         self.proofs.push(format!("{proof}: Holds({holds})"));
         format!("{function}({operand}, @{proof})")
-    }
-}
-
-/// A rounding direction as `/std/Flt/Rounding` spells it.
-pub fn direction(rounding: Rounding) -> &'static str {
-    match rounding {
-        Rounding::TiesToEven => "ties_to_even",
-        Rounding::TiesToAway => "ties_to_away",
-        Rounding::TowardZero => "toward_zero",
-        Rounding::TowardPositive => "toward_positive",
-        Rounding::TowardNegative => "toward_negative",
     }
 }
 
