@@ -1,6 +1,6 @@
 pub use /sys/Nat/{le}
 
-use /std/{Nat, Bool, Eq}
+use /std/{Nat, Eq}
 use /std/Bool/{True, Holds}
 
 -- `<=` peels a successor from both operands, matching on the first, so these three are its definition: both checkers take each as a step, and the build certifying them holds both to it.
@@ -20,26 +20,6 @@ pub let succ(n: Nat, k: Nat) -> Eq()(n + 1 <= k + 1, n <= k) =>
 pub let refl(n: Nat) -> Holds(n <= n) =>
     True/qed();
 
---- Adding to a natural gives one no less: `a <= a + k`.
-pub let add_r(a: Nat, k: Nat) -> Holds(a <= a + k) =>
-    True/qed();
-
---- A strict bound is a loose one: `a < b` gives `a <= b`.
-pub let of_lt(a: Nat, b: Nat, p: Holds(a < b)) -> Holds(a <= b) =>
-    match a
-    | 0 => True/qed()
-    | ap + 1 =>
-        match b
-        | 0 => match p end
-        | bp + 1 => of_lt(ap, bp, p)
-        end
-    end;
-
--- How a proof the elaborator writes from the facts in scope reads an equation: as this bound and the one [`Eq/sym`] turns it into.
---- Equal naturals are each no greater than the other: `a = b` gives `a <= b`.
-pub let of_eq(@a: Nat, @b: Nat, e: Eq()(a, b)) -> Holds(a <= b) =>
-    Eq/subst((x: Nat) => Holds(a <= x), e, refl(a));
-
 --- Transitivity.
 pub let trans(@a: Nat, @b: Nat, @c: Nat, p: Holds(a <= b), q: Holds(b <= c)) -> Holds(a <= c) =>
     match a
@@ -53,49 +33,6 @@ pub let trans(@a: Nat, @b: Nat, @c: Nat, p: Holds(a <= b), q: Holds(b <= c)) -> 
             | cp + 1 => trans(@ap, @bp, @cp, p, q)
             end
         end
-    end;
-
---- A bound that fails holds the other way, strictly: `not(a <= b)` gives `b + 1 <= a`.
-pub let of_not(a: Nat, b: Nat, h: Holds(Bool/not(a <= b))) -> Holds(b + 1 <= a) =>
-    match a
-    | 0 => match h end
-    | ap + 1 =>
-        match b | 0 => True/qed() | bp + 1 => of_not(ap, bp, h) end
-    end;
-
---- Adding on the left keeps a bound: `a <= b` gives `n + a <= n + b`.
-pub let add_mono_l(n: Nat, @a: Nat, @b: Nat, p: Holds(a <= b)) -> Holds(n + a <= n + b) =>
-    p;
-
--- The step a proof the elaborator writes from the facts in scope is summed with, one fact at a time. It is [`trans`] alone, because `a + c <= b + c` cancels to `a <= b` and `b + c <= b + d` to `c <= d`.
---- `a <= b` and `c <= d` give `a + c <= b + d`: two bounds added side by side.
-pub let add(
-    @a: Nat,
-    @b: Nat,
-    @c: Nat,
-    @d: Nat,
-    p: Holds(a <= b),
-    q: Holds(c <= d),
-) -> Holds(a + c <= b + d) =>
-    trans(@a + c, @b + c, @b + d, p, q);
-
--- The successor case is one application of [`add_mono_l`]: `(a + 1) * k` is `k + a * k`, which is what that step has to produce.
---- Multiplying on the right keeps a bound: `a <= b` gives `a * k <= b * k`.
-pub let mul_mono_r(@a: Nat, @b: Nat, k: Nat, p: Holds(a <= b)) -> Holds(a * k <= b * k) =>
-    match a
-    | 0 => True/qed()
-    | ap + 1 =>
-        match b
-        | 0 => match p end
-        | bp + 1 => add_mono_l(k, mul_mono_r(@ap, @bp, k, p))
-        end
-    end;
-
---- `a <= b + (a - b)`: adding back what a subtraction took off reaches at least the minuend, whatever `a` and `b` are. It is the half of `a - b <= c` iff `a <= b + c` that needs no hypothesis, and conversion does not decide it.
-pub let add_sub(a: Nat, b: Nat) -> Holds(a <= b + (a - b)) =>
-    match b
-    | 0 => refl(a)
-    | bp + 1 => match a | 0 => True/qed() | ap + 1 => add_sub(ap, bp) end
     end;
 
 --- A decided range check as its two bounds: `in_range(c, lo, hi)` gives `lo <= c` and `c <= hi`.
@@ -137,29 +74,3 @@ pub let antisym(a: Nat, b: Nat, p: Holds(a <= b), q: Holds(b <= a)) -> Eq()(a, b
         | bp + 1 => Eq/cong((x) => x + 1, antisym(ap, bp, p, q))
         end
     end;
-
---- `a + (b - a) = b` under `a <= b`, which is what makes it true, since `Nat` subtraction truncates.
-pub let add_sub_cancel(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(a + (b - a), b) =>
-    match a
-    | 0 => Eq/refl()
-    | ap + 1 =>
-        match b
-        | 0 => match p end
-        | bp + 1 => Eq/cong((x) => x + 1, add_sub_cancel(ap, bp, p))
-        end
-    end;
-
--- The step a proof the elaborator writes multiplies two facts by, where a multiplier is no literal. With `d` read as `c + (d - c)`, which [`add_sub_cancel`] states under `q`, it is [`mul_mono_r`] by `d - c`, once conversion distributes the products.
---- `a <= b` and `c <= d` give `a * d + b * c <= a * c + b * d`: the product of two bounds' differences is not negative.
-pub let mul(
-    @a: Nat,
-    @b: Nat,
-    @c: Nat,
-    @d: Nat,
-    p: Holds(a <= b),
-    q: Holds(c <= d),
-) -> Holds(a * d + b * c <= a * c + b * d) =>
-    Eq/subst(
-        (x: Nat) => Holds(a * x + b * c <= a * c + b * x),
-        add_sub_cancel(c, d, q),
-        mul_mono_r(@a, @b, d - c, p));

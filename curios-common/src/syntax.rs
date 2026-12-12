@@ -3,6 +3,8 @@
 //! Every enumeration below opens by destructuring the struct it enumerates: a pattern naming fewer fields than the struct has does not compile, so a slot added to a group is a compile error until it is enumerated — exactly as it is a compile error at every fill site until it is filled.
 //!
 //! The registry is *shape only*: it names slots, never spellings. `curios-module` fills them (`registry.rs`), and the two stages that emit those names — `curios-module`'s lowering and `curios-elab`'s type-directed features — read the filled registry rather than spelling anything themselves. Why the shape lives below both consumers, and why every enumeration destructures, are `README.md`'s decisions.
+//!
+//! What a slot may name is the language, by its kind: a syntax form's concept and its method; a concept that holds the forms' laws and a field of it, which the elaborator cites through the witness at the carrier, so no law of `Nat`'s or `Int`'s operators is a slot; a constant of the logic; and a declaration a literal, a test, a report or a derived witness is built of. No slot's type forbids a path, the logic's constants and the types a literal denotes being paths themselves: `curios-prelude`'s build holds each field slot to a field of its concept, as it holds every other slot to a declaration. The theorems named by path are the cases of `Int`'s `abs` ([`IntegerSyntax`]) and the lemmas a derived witness's body applies.
 
 use crate::{InfixOp, Qualifier};
 

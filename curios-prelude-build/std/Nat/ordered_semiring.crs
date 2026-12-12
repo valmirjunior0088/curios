@@ -1,24 +1,141 @@
-use /std/{Nat}
-use /std/Bool/{Holds}
+use /std/{Nat, Bool, Eq}
+use /std/Bool/{True, Holds}
 use /std/ops/{OrderedSemiring}
 
--- `n + a + 1` is `n + (a + 1)` by `+`'s own equation, so the strict bound is [`Nat/le/add_mono_l`]'s at `a + 1`.
+-- `n + a + 1` is `n + (a + 1)` by `+`'s own equation, so the strict bound is [`le_add_mono_l`]'s at `a + 1`.
 --- Adding on the left keeps a strict bound: `a < b` gives `n + a < n + b`.
 pub let lt_add_mono_l(n: Nat, @a: Nat, @b: Nat, p: Holds(a < b)) -> Holds(n + a < n + b) =>
-    Nat/le/add_mono_l(n, p);
+    le_add_mono_l(n, p);
+
+-- The step a proof the elaborator writes from the facts in scope is summed with, one fact at a time. It is [`Nat/le/trans`] alone, because `a + c <= b + c` cancels to `a <= b` and `b + c <= b + d` to `c <= d`.
+--- `a <= b` and `c <= d` give `a + c <= b + d`: two bounds added side by side.
+pub let le_add(
+    @a: Nat,
+    @b: Nat,
+    @c: Nat,
+    @d: Nat,
+    p: Holds(a <= b),
+    q: Holds(c <= d),
+) -> Holds(a + c <= b + d) =>
+    Nat/le/trans(@a + c, @b + c, @b + d, p, q);
+
+-- The successor case is one application of [`le_add_mono_l`]: `(a + 1) * k` is `k + a * k`, which is what that step has to produce.
+--- Multiplying on the right keeps a bound: `a <= b` gives `a * k <= b * k`.
+pub let le_mul_mono_r(@a: Nat, @b: Nat, k: Nat, p: Holds(a <= b)) -> Holds(a * k <= b * k) =>
+    match a
+    | 0 => True/qed()
+    | ap + 1 =>
+        match b
+        | 0 => match p end
+        | bp + 1 => le_add_mono_l(k, le_mul_mono_r(@ap, @bp, k, p))
+        end
+    end;
+
+-- The step a proof the elaborator writes multiplies two facts by, where a multiplier is no literal. With `d` read as `c + (d - c)`, which [`le_add_sub_cancel`] states under `q`, it is [`le_mul_mono_r`] by `d - c`, once conversion distributes the products.
+--- `a <= b` and `c <= d` give `a * d + b * c <= a * c + b * d`: the product of two bounds' differences is not negative.
+pub let le_mul(
+    @a: Nat,
+    @b: Nat,
+    @c: Nat,
+    @d: Nat,
+    p: Holds(a <= b),
+    q: Holds(c <= d),
+) -> Holds(a * d + b * c <= a * c + b * d) =>
+    Eq/subst(
+        (x: Nat) => Holds(a * x + b * c <= a * c + b * x),
+        le_add_sub_cancel(c, d, q),
+        le_mul_mono_r(@a, @b, d - c, p));
+
+-- How a proof the elaborator writes from the facts in scope reads an equation: as this bound and the one [`Eq/sym`] turns it into.
+--- Equal naturals are each no greater than the other: `a = b` gives `a <= b`.
+pub let le_of_eq(@a: Nat, @b: Nat, e: Eq()(a, b)) -> Holds(a <= b) =>
+    Eq/subst((x: Nat) => Holds(a <= x), e, Nat/le/refl(a));
+
+--- A bound that fails holds the other way, strictly: `not(a <= b)` gives `b + 1 <= a`.
+pub let le_of_not(a: Nat, b: Nat, h: Holds(Bool/not(a <= b))) -> Holds(b + 1 <= a) =>
+    match a
+    | 0 => match h end
+    | ap + 1 =>
+        match b | 0 => True/qed() | bp + 1 => le_of_not(ap, bp, h) end
+    end;
+
+--- A bound whose two sides differ is strict: `a <= b` and `a == b` failing give `a < b`.
+---
+--- The case of a disequality its loose bound holds in.
+pub let lt_of_le_ne(a: Nat, b: Nat, p: Holds(a <= b), q: Holds(Bool/not(a == b))) -> Holds(a < b) =>
+    match a < b
+    | true => True/qed()
+    | false =>
+        let back: Holds(b <= a) = True/qed();
+        let same: Eq()(a, b) = Nat/le/antisym(a, b, p, back);
+        let absurd: Holds(Bool/not(a == a)) =
+            Eq/subst((x: Nat) => Holds(Bool/not(a == x)), Eq/sym(same), q);
+        match absurd end
+    end;
+
+--- A strict bound is a loose one: `a < b` gives `a <= b`.
+pub let le_of_lt(a: Nat, b: Nat, p: Holds(a < b)) -> Holds(a <= b) =>
+    match a
+    | 0 => True/qed()
+    | ap + 1 =>
+        match b
+        | 0 => match p end
+        | bp + 1 => le_of_lt(ap, bp, p)
+        end
+    end;
+
+--- Adding to a natural gives one no less: `a <= a + k`.
+pub let le_add_r(a: Nat, k: Nat) -> Holds(a <= a + k) =>
+    True/qed();
+
+--- Adding on the left keeps a bound: `a <= b` gives `n + a <= n + b`.
+pub let le_add_mono_l(n: Nat, @a: Nat, @b: Nat, p: Holds(a <= b)) -> Holds(n + a <= n + b) =>
+    p;
+
+--- Two bounded digits in adjacent places stay under the product of their radices: `a < m` and `b < n` give `a * n + b < m * n`.
+---
+--- The bound every positional encoding needs, and the one a quotient's upper bound `x < (x / d + 1) * d` rests on.
+pub let lt_add_mul_lt(
+    a: Nat,
+    b: Nat,
+    m: Nat,
+    n: Nat,
+    pa: Holds(a < m),
+    pb: Holds(b < n),
+) -> Holds(a * n + b < m * n) =>
+    Nat/lt/of_lt_le(a * n + b, a * n + n, m * n, pb, le_mul_mono_r(n, pa));
+
+--- `a + (b - a) = b` under `a <= b`, which is what makes it true, since `Nat` subtraction truncates.
+pub let le_add_sub_cancel(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(a + (b - a), b) =>
+    match a
+    | 0 => Eq/refl()
+    | ap + 1 =>
+        match b
+        | 0 => match p end
+        | bp + 1 => Eq/cong((x) => x + 1, le_add_sub_cancel(ap, bp, p))
+        end
+    end;
+
+--- `a <= b + (a - b)`: adding back what a subtraction took off reaches at least the minuend, whatever `a` and `b` are. It is the half of `a - b <= c` iff `a <= b + c` that needs no hypothesis, and conversion does not decide it.
+pub let le_add_sub(a: Nat, b: Nat) -> Holds(a <= b + (a - b)) =>
+    match b
+    | 0 => Nat/le/refl(a)
+    | bp + 1 =>
+        match a | 0 => True/qed() | ap + 1 => le_add_sub(ap, bp) end
+    end;
 
 satisfy OrderedSemiring(Nat) {
-    le_add = Nat/le/add,
-    le_scale(k, p, _) => Nat/le/mul_mono_r(k, p),
-    le_mul = Nat/le/mul,
-    le_of_eq = Nat/le/of_eq,
-    le_of_not = Nat/le/of_not,
-    lt_of_le_ne = Nat/lt/of_le_ne,
-    le_of_lt = Nat/le/of_lt,
-    le_add_r = Nat/le/add_r,
-    le_add_mono_l = Nat/le/add_mono_l,
+    le_add = le_add,
+    le_scale(k, p, _) => le_mul_mono_r(k, p),
+    le_mul = le_mul,
+    le_of_eq = le_of_eq,
+    le_of_not = le_of_not,
+    lt_of_le_ne = lt_of_le_ne,
+    le_of_lt = le_of_lt,
+    le_add_r = le_add_r,
+    le_add_mono_l = le_add_mono_l,
     lt_add_mono_l = lt_add_mono_l,
-    lt_add_mul(a, b, m, n, pa, pb, _) => Nat/lt/add_mul_lt(a, b, m, n, pa, pb),
-    sub_cancel = Nat/le/add_sub_cancel,
-    le_add_sub = Nat/le/add_sub,
+    lt_add_mul(a, b, m, n, pa, pb, _) => lt_add_mul_lt(a, b, m, n, pa, pb),
+    sub_cancel = le_add_sub_cancel,
+    le_add_sub = le_add_sub,
 }

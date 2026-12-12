@@ -123,7 +123,7 @@ fn a_verdict_the_fold_reaches_holds_at_every_valuation() {
     );
 }
 
-// The facts the bound prover reads of a truncated subtraction are true of the fold's own values, which is what a certificate summing them rests on: what both of its cases state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `/std/Nat/le/add_sub` proves and conversion does not decide — and each case's own, `b + (a - b)` being `a` where `b <= a` and `a - b` being at most zero where `a < b`. A fact false at one valuation is a proof of `False` whatever a certificate does with it, and the lower half is the one the elaborator reads by a lemma rather than by a verdict, so nothing in the fold holds it.
+// The facts the bound prover reads of a truncated subtraction are true of the fold's own values, which is what a certificate summing them rests on: what both of its cases state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `/std/ops/OrderedSemiring/le_add_sub` states and conversion does not decide — and each case's own, `b + (a - b)` being `a` where `b <= a` and `a - b` being at most zero where `a < b`. A fact false at one valuation is a proof of `False` whatever a certificate does with it, and the lower half is the one the elaborator reads by a lemma rather than by a verdict, so nothing in the fold holds it.
 #[test]
 fn the_facts_read_of_a_difference_hold_at_every_valuation() {
     let (x, y) = (sym(0, "x"), sym(1, "y"));

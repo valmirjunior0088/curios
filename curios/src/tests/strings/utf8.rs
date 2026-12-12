@@ -88,13 +88,12 @@ fn slice_proof_aligns_with_byte_walk() {
     assert_eq!(run(source), b"ok");
 }
 
-// The UTF-8 decode lemmas and the order lemmas the proofs the elaborator writes for them apply. Their bodies are checked when the prelude is built; naming them here pins that each is still exported under its name. `count_scalars`/`decode_head` are the cursor-free decode core: `count_scalars` is the codepoint count `len` is built on, and `decode_head` walks the bytes its decided validity says follow the head, each continuation byte's range check being `step`'s own guard, and ends the character at a scalar value because the lead byte's range can only end at one — which the elaborator proves byte by byte from the range checks in scope, reading each through `of_in_range`, scaling with `mul_mono_r` and summing with `add`.
+// The UTF-8 decode lemmas. Their bodies are checked when the prelude is built; naming them here pins that each is still exported under its name. `count_scalars`/`decode_head` are the cursor-free decode core: `count_scalars` is the codepoint count `len` is built on, and `decode_head` walks the bytes its decided validity says follow the head, each continuation byte's range check being `step`'s own guard, and ends the character at a scalar value because the lead byte's range can only end at one — which the elaborator proves byte by byte from the range checks in scope, reading each through `of_in_range`, scaling with `OrderedSemiring/le_scale` and summing with `OrderedSemiring/le_add`, the laws it cites through `Nat`'s witness.
 #[test]
 fn decode_lemmas_type_check() {
     let source = r#"
         use /std/{Str, Nat, Io}
-        let lemmas = (Str/Valid/from_bad, Nat/le/add, Nat/le/mul_mono_r,
-            Str/utf8/count_scalars, Str/Valid/decode_head);
+        let lemmas = (Str/Valid/from_bad, Str/utf8/count_scalars, Str/Valid/decode_head);
         /std/print("ok")
         "#;
 

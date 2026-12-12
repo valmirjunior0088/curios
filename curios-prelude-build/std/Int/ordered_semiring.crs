@@ -1,5 +1,5 @@
-use /std/{Int, Eq}
-use /std/Bool/{Holds}
+use /std/{Nat, Int, Bool, Eq}
+use /std/Bool/{True, Holds}
 use /std/ops/{Semiring, OrderedSemiring}
 
 --- What `b - a` took off is added back whole: `a + (b - a)` is `b`, with no premise, an integer's `-` truncating nothing.
@@ -8,9 +8,9 @@ pub let sub_cancel(a: Int, b: Int) -> Eq()(a + (b - a), b) =>
 
 --- `a <= b + (a - b)`: the two are one integer.
 pub let le_add_sub(a: Int, b: Int) -> Holds(a <= b + (a - b)) =>
-    Int/le/of_eq(Eq/sym(sub_cancel(b, a)));
+    le_of_eq(Eq/sym(sub_cancel(b, a)));
 
--- `a < m` is `a + 1 <= m`, which scales by `n` to `a * n + n <= m * n`; and `b < n` is `b + 1 <= n`, which [`Int/le/add_mono_l`] carries to `a * n + (b + 1) <= a * n + n`.
+-- `a < m` is `a + 1 <= m`, which scales by `n` to `a * n + n <= m * n`; and `b < n` is `b + 1 <= n`, which [`le_add_mono_l`] carries to `a * n + (b + 1) <= a * n + n`.
 --- Two bounded digits in adjacent places stay under the product of their radices: `a < m` and `b < n` give `a * n + b < m * n`, where `n` is no less than nought.
 pub let lt_add_mul(
     a: Int,
@@ -21,8 +21,8 @@ pub let lt_add_mul(
     pb: Holds(b < n),
     q: Holds(+0 <= n),
 ) -> Holds(a * n + b < m * n) =>
-    let scaled: Holds((a + +1) * n <= m * n) = Int/le/mul_mono_r(n, pa, q);
-    let shifted: Holds(a * n + (b + +1) <= a * n + n) = Int/le/add_mono_l(a * n, pb);
+    let scaled: Holds((a + +1) * n <= m * n) = le_scale(n, pa, q);
+    let shifted: Holds(a * n + (b + +1) <= a * n + n) = le_add_mono_l(a * n, pb);
     let one: Eq()(+1 * n, n) = Eq/trans(Semiring/mul_comm(+1, n), Semiring/mul_one(n));
     let spread: Eq()((a + +1) * n, a * n + n) =
         Eq/trans(Semiring/distrib_r(a, +1, n), Eq/cong((t: Int) => a * n + t, one));
@@ -35,17 +35,131 @@ pub let lt_add_mul(
             Eq/subst((t: Int) => Holds(t <= m * n), spread, scaled));
     Eq/subst((t: Int) => Holds(t <= m * n), Eq/sym(Semiring/add_assoc(a * n, b, +1)), below);
 
+-- The step a proof the elaborator writes from the facts in scope is summed with, one fact at a time. It is [`Int/le/trans`] alone, because `a + c <= b + c` cancels to `a <= b` and `b + c <= b + d` to `c <= d`.
+--- `a <= b` and `c <= d` give `a + c <= b + d`: two bounds added side by side.
+pub let le_add(
+    @a: Int,
+    @b: Int,
+    @c: Int,
+    @d: Int,
+    p: Holds(a <= b),
+    q: Holds(c <= d),
+) -> Holds(a + c <= b + d) =>
+    Int/le/trans(@a + c, @b + c, @b + d, p, q);
+
+--- `a <= b` gives `a * k <= b * k` for a `k` no smaller than zero.
+pub let le_scale(
+    @a: Int,
+    @b: Int,
+    k: Int,
+    p: Holds(a <= b),
+    q: Holds(+0 <= k),
+) -> Holds(a * k <= b * k) =>
+    floor_mul(Int/to_nat(b - a, @p), Int/to_nat(k, @q));
+
+-- The step a proof the elaborator writes multiplies two facts by, where a multiplier is no literal. It is [`le_scale`] by `d - c`, which `q` shows is not negative, once conversion distributes the products.
+--- `a <= b` and `c <= d` give `a * d + b * c <= a * c + b * d`: the product of two bounds' differences is not negative.
+pub let le_mul(
+    @a: Int,
+    @b: Int,
+    @c: Int,
+    @d: Int,
+    p: Holds(a <= b),
+    q: Holds(c <= d),
+) -> Holds(a * d + b * c <= a * c + b * d) =>
+    le_scale(@a, @b, d - c, p, q);
+
+-- How a proof the elaborator writes from the facts in scope reads an equation: as this bound and the one [`Eq/sym`] turns it into.
+--- Equal integers are each no greater than the other: `a = b` gives `a <= b`.
+pub let le_of_eq(@a: Int, @b: Int, e: Eq()(a, b)) -> Holds(a <= b) =>
+    Eq/subst((x: Int) => Holds(a <= x), e, Int/le/refl(a));
+
+-- Over differences of widened naturals, where `le` is the comparison of their naturals with each subtrahend moved across, and the bound that fails is `Nat`'s.
+--- A bound that fails holds the other way, strictly: `not(Int/le(a, b))` gives `le(b + +1, a)`.
+pub let le_of_not(a: Int, b: Int, h: Holds(Bool/not(Int/le(a, b)))) -> Holds(Int/le(b + +1, a)) =>
+    let given =
+        Int/sub/by_nats(
+            @(a: Int) => (Holds(Bool/not(Int/le(a, b)))) -> Holds(Int/le(b + +1, a)),
+            (p: Nat, q: Nat) =>
+                Int/sub/by_nats(
+                    @(b: Int) =>
+                        (
+                            Holds(Bool/not(Int/le(Int/of_nat(p) - Int/of_nat(q), b))),
+                        ) -> Holds(Int/le(b + +1, Int/of_nat(p) - Int/of_nat(q))),
+                    (s: Nat, t: Nat) =>
+                        (
+                            h: Holds(
+                                Bool/not(
+                                    Int/le(
+                                        Int/of_nat(p) - Int/of_nat(q),
+                                        Int/of_nat(s) - Int/of_nat(t)))),
+                        ) =>
+                            let failed =
+                                Eq/subst(
+                                    (x: Bool) => Holds(Bool/not(x)),
+                                    Int/le/of_nats(p, q, s, t),
+                                    h);
+                            let moved =
+                                Eq/trans(
+                                    Eq/cong(
+                                        (x: Int) => Int/le(x, Int/of_nat(p) - Int/of_nat(q)),
+                                        Int/add/of_nats(s, t, 1, 0)),
+                                    Eq/trans(
+                                        Int/le/of_nats(s + 1, t, p, q),
+                                        Eq/cong((x: Nat) => x <= p + t, Nat/add/succ_l(s, q))));
+                            Eq/subst(
+                                (x: Bool) => Holds(x),
+                                Eq/sym(moved),
+                                OrderedSemiring/le_of_not(p + t, s + q, failed)),
+                    b),
+            a);
+    given(h);
+
+--- A bound whose two sides differ is strict: `a <= b` and `a == b` failing give `a < b`.
+---
+--- The case of a disequality its loose bound holds in.
+pub let lt_of_le_ne(a: Int, b: Int, p: Holds(a <= b), q: Holds(Bool/not(a == b))) -> Holds(a < b) =>
+    match a < b
+    | true => True/qed()
+    | false =>
+        let back: Holds(b <= a) = True/qed();
+        let same: Eq()(a, b) = Int/le/antisym(a, b, p, back);
+        let absurd: Holds(Bool/not(a == a)) =
+            Eq/subst((x: Int) => Holds(Bool/not(a == x)), Eq/sym(same), q);
+        match absurd end
+    end;
+
+-- The step a proof the elaborator writes takes from the arm a `<=` guard failed in to the bound a `min` or a `max` is decided by. `a < b` is `a + 1 <= b` over the integers, so it is [`Int/le/trans`] after `a <= a + 1`.
+--- A strict bound is a loose one: `a < b` gives `a <= b`.
+pub let le_of_lt(a: Int, b: Int, p: Holds(a < b)) -> Holds(a <= b) =>
+    Int/le/trans(@a, @a + 1, @b, True/qed(), p);
+
+--- `a <= a + k` for a natural `k`: a quotient's multiple is at most its dividend, the remainder being a natural, which is how the elaborator's proofs read an `Int` quotient's bound from below.
+pub let le_add_r(a: Int, k: Nat) -> Holds(a <= a + Int/of_nat(k)) =>
+    True/qed();
+
+--- `a <= b` gives `n + a <= n + b`: a fact over a remainder raised to one over its dividend, as the elaborator's proofs lift a remainder out of a fact.
+pub let le_add_mono_l(n: Int, @a: Int, @b: Int, p: Holds(a <= b)) -> Holds(n + a <= n + b) =>
+    p;
+
+--- `a < b` gives `n + a < n + b`: a dividend is below its quotient's multiple raised by its divisor's magnitude, as the elaborator's proofs read an `Int` quotient's bound from above.
+pub let lt_add_mono_l(n: Int, @a: Int, @b: Int, p: Holds(a < b)) -> Holds(n + a < n + b) =>
+    p;
+
+let floor_mul(x: Nat, y: Nat) -> Holds(+0 <= Int/of_nat(x) * Int/of_nat(y)) =>
+    True/qed();
+
 satisfy OrderedSemiring(Int) {
-    le_add = Int/le/add,
-    le_scale = Int/le/mul_mono_r,
-    le_mul = Int/le/mul,
-    le_of_eq = Int/le/of_eq,
-    le_of_not = Int/le/of_not,
-    lt_of_le_ne = Int/lt/of_le_ne,
-    le_of_lt = Int/le/of_lt,
-    le_add_r = Int/le/add_r,
-    le_add_mono_l = Int/le/add_mono_l,
-    lt_add_mono_l = Int/lt/add_mono_l,
+    le_add = le_add,
+    le_scale = le_scale,
+    le_mul = le_mul,
+    le_of_eq = le_of_eq,
+    le_of_not = le_of_not,
+    lt_of_le_ne = lt_of_le_ne,
+    le_of_lt = le_of_lt,
+    le_add_r = le_add_r,
+    le_add_mono_l = le_add_mono_l,
+    lt_add_mono_l = lt_add_mono_l,
     lt_add_mul = lt_add_mul,
     sub_cancel(a, b, _) => sub_cancel(a, b),
     le_add_sub = le_add_sub,

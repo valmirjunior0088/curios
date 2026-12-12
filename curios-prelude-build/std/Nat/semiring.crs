@@ -4,35 +4,100 @@ use /std/ops/{Semiring}
 --- The first two of three summands trade places: `x + (y + z)` is `y + (x + z)`.
 pub let add_left_comm(x: Nat, y: Nat, z: Nat) -> Eq()(x + (y + z), y + (x + z)) =>
     Eq/trans(
-        Eq/sym(Nat/add/assoc(x, y, z)),
-        Eq/trans(Eq/cong((t: Nat) => t + z, Nat/add/comm(x, y)), Nat/add/assoc(y, x, z)));
+        Eq/sym(add_assoc(x, y, z)),
+        Eq/trans(Eq/cong((t: Nat) => t + z, add_comm(x, y)), add_assoc(y, x, z)));
 
 --- The first two of three factors trade places: `x * (y * z)` is `y * (x * z)`.
 pub let mul_left_comm(x: Nat, y: Nat, z: Nat) -> Eq()(x * (y * z), y * (x * z)) =>
     Eq/trans(
-        Eq/sym(Nat/mul/assoc(x, y, z)),
-        Eq/trans(Eq/cong((t: Nat) => t * z, Nat/mul/comm(x, y)), Nat/mul/assoc(y, x, z)));
+        Eq/sym(mul_assoc(x, y, z)),
+        Eq/trans(Eq/cong((t: Nat) => t * z, mul_comm(x, y)), mul_assoc(y, x, z)));
 
 --- The middle factors of two products trade places: `(w * x) * (y * z)` is `(w * y) * (x * z)`.
 pub let interchange(w: Nat, x: Nat, y: Nat, z: Nat) -> Eq()(w * x * (y * z), w * y * (x * z)) =>
     Eq/trans(
-        Nat/mul/assoc(w, x, y * z),
+        mul_assoc(w, x, y * z),
         Eq/trans(
             Eq/cong((t: Nat) => w * t, mul_left_comm(x, y, z)),
-            Eq/sym(Nat/mul/assoc(w, y, x * z))));
+            Eq/sym(mul_assoc(w, y, x * z))));
+
+--- Associativity: `(a + b) + c` is `a + (b + c)`.
+pub let add_assoc(a: Nat, b: Nat, c: Nat) -> Eq()(a + b + c, a + (b + c)) =>
+    match c
+    | 0 => Eq/refl()
+    | k + 1 => Eq/cong((x: Nat) => x + 1, add_assoc(a, b, k))
+    end;
+
+--- Commutativity: `n + k` is `k + n`.
+pub let add_comm(n: Nat, k: Nat) -> Eq()(n + k, k + n) =>
+    match k
+    | 0 => Eq/sym(add_zero_l(n))
+    | j + 1 => Eq/trans(Eq/cong((x: Nat) => x + 1, add_comm(n, j)), Eq/sym(Nat/add/succ_l(j, n)))
+    end;
+
+-- `+` recurses on its second operand, so `zero` and `succ` are its definition: both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them by induction.
+--- Adding nought: `n + 0` is `n`.
+pub let add_zero(n: Nat) -> Eq()(n + 0, n) =>
+    Eq/refl();
+
+--- Nought on the left: `0 + n` is `n`.
+pub let add_zero_l(n: Nat) -> Eq()(0 + n, n) =>
+    match n
+    | 0 => Eq/refl()
+    | k + 1 => Eq/cong((x: Nat) => x + 1, add_zero_l(k))
+    end;
+
+--- Associativity: `(a * b) * c` is `a * (b * c)`.
+pub let mul_assoc(a: Nat, b: Nat, c: Nat) -> Eq()(a * b * c, a * (b * c)) =>
+    match c
+    | 0 => Eq/refl()
+    | k + 1 =>
+        Eq/trans(Eq/cong((x: Nat) => x + a * b, mul_assoc(a, b, k)), Eq/sym(distrib_l(a, b * k, b)))
+    end;
+
+--- Commutativity: `n * k` is `k * n`.
+pub let mul_comm(n: Nat, k: Nat) -> Eq()(n * k, k * n) =>
+    match k
+    | 0 => Eq/sym(Nat/mul/zero_l(n))
+    | j + 1 => Eq/trans(Eq/cong((x: Nat) => x + n, mul_comm(n, j)), Eq/sym(Nat/mul/succ_l(j, n)))
+    end;
+
+--- One is the unit: `n * 1` is `n`.
+pub let mul_one(n: Nat) -> Eq()(n * 1, n) =>
+    add_zero_l(n);
+
+-- `*` recurses on its second operand, so `zero` and `succ` are its definition, as `+`'s are; every other law here is proved from them and `+`'s by induction.
+--- Multiplying by nought: `n * 0` is `0`.
+pub let mul_zero(n: Nat) -> Eq()(n * 0, 0) =>
+    Eq/refl();
+
+--- Distributivity over a sum on the right: `a * (b + c)` is `a * b + a * c`.
+pub let distrib_l(a: Nat, b: Nat, c: Nat) -> Eq()(a * (b + c), a * b + a * c) =>
+    match c
+    | 0 => Eq/refl()
+    | k + 1 => Eq/trans(Eq/cong((x: Nat) => x + a, distrib_l(a, b, k)), add_assoc(a * b, a * k, a))
+    end;
+
+--- Distributivity over a sum on the left: `(a + b) * c` is `a * c + b * c`.
+pub let distrib_r(a: Nat, b: Nat, c: Nat) -> Eq()((a + b) * c, a * c + b * c) =>
+    Eq/trans(
+        mul_comm(a + b, c),
+        Eq/trans(
+            distrib_l(c, a, b),
+            Eq/cong2((x: Nat, y: Nat) => x + y, mul_comm(c, a), mul_comm(c, b))));
 
 satisfy Semiring(Nat) {
-    add_assoc = Nat/add/assoc,
-    add_comm = Nat/add/comm,
+    add_assoc = add_assoc,
+    add_comm = add_comm,
     add_left_comm = add_left_comm,
-    add_zero = Nat/add/zero,
-    add_zero_l = Nat/add/zero_l,
-    mul_assoc = Nat/mul/assoc,
-    mul_comm = Nat/mul/comm,
+    add_zero = add_zero,
+    add_zero_l = add_zero_l,
+    mul_assoc = mul_assoc,
+    mul_comm = mul_comm,
     mul_left_comm = mul_left_comm,
-    mul_one = Nat/mul/one,
-    mul_zero = Nat/mul/zero,
-    distrib_l = Nat/mul/distrib_l,
-    distrib_r = Nat/mul/distrib_r,
+    mul_one = mul_one,
+    mul_zero = mul_zero,
+    distrib_l = distrib_l,
+    distrib_r = distrib_r,
     interchange = interchange,
 }

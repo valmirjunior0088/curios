@@ -1,7 +1,7 @@
 pub use /sys/Int/{le}
 
-use /std/{Nat, Int, Bool, Eq}
-use /std/ops/{Semiring, OrderedSemiring}
+use /std/{Nat, Int, Eq}
+use /std/ops/{Semiring}
 use /std/Bool/{True, Holds}
 
 -- `le` is defined on the two forms [`Int/view`] names: widened naturals compare as naturals, every negative is below every widened natural, and two negatives compare as their naturals the other way. These four are its definition: both checkers take each as a step, and the build certifying them holds both to it.
@@ -20,13 +20,6 @@ pub let neg_nonneg(a: Nat, b: Nat) -> Eq()(le(-1 - Int/of_nat(a), Int/of_nat(b))
 --- Two negatives: `le(-1 - of_nat(a), -1 - of_nat(b))` is `b <= a`.
 pub let neg_neg(a: Nat, b: Nat) -> Eq()(le(-1 - Int/of_nat(a), -1 - Int/of_nat(b)), b <= a) =>
     Eq/refl();
-
-let of_nats_zero(a: Nat, b: Nat) -> Eq()(le(+0, Int/of_nat(a) - Int/of_nat(b)), b <= a) =>
-    match b
-    | 0 => Eq/refl()
-    | bp + 1 =>
-        match a | 0 => Eq/refl() | ap + 1 => of_nats_zero(ap, bp) end
-    end;
 
 let of_nats_nonneg(
     a: Nat,
@@ -78,32 +71,8 @@ pub let of_nats(
         end
     end;
 
---- A bound is its difference no less than zero: `le(x, y)` is `le(+0, y - x)`.
-pub let sub_nonneg(x: Int, y: Int) -> Eq()(le(x, y), le(+0, y - x)) =>
-    Int/sub/by_nats(
-        @(x: Int) => Eq()(le(x, y), le(+0, y - x)),
-        (a: Nat, b: Nat) =>
-            Int/sub/by_nats(
-                @(y: Int) =>
-                    Eq()(
-                        le(Int/of_nat(a) - Int/of_nat(b), y),
-                        le(+0, y - (Int/of_nat(a) - Int/of_nat(b)))),
-                (c: Nat, e: Nat) =>
-                    let moved =
-                        Eq/trans(
-                            Eq/cong((t: Int) => le(+0, t), Int/sub/of_nats(c, e, a, b)),
-                            Eq/trans(
-                                of_nats_zero(c + b, e + a),
-                                Eq/cong((t: Nat) => t <= c + b, Semiring/add_comm(e, a))));
-                    Eq/trans(of_nats(a, b, c, e), Eq/sym(moved)),
-                y),
-        x);
-
 -- The floors the order laws stand on, stated over abstract naturals, where the comparison decides them by comparing preimages; a law instantiates one at the naturals its hypotheses name, and the instance reduces to the comparison the law concludes.
 let floor(x: Nat, y: Nat) -> Holds(le(+0, Int/of_nat(x) + Int/of_nat(y))) =>
-    True/qed();
-
-let floor_mul(x: Nat, y: Nat) -> Holds(+0 <= Int/of_nat(x) * Int/of_nat(y)) =>
     True/qed();
 
 -- Stated through `Int/lt` by name, as [`antisym`] is through `le`: `Eql/Lawful(Int)`'s law reads both, and an operator here would read the order's witness, which reads that one.
@@ -113,11 +82,6 @@ let positive(m: Nat, y: Nat) -> Holds(Int/lt(+0, Int/of_nat(m + 1) + Int/of_nat(
 --- Every integer is no greater than itself.
 pub let refl(n: Int) -> Holds(n <= n) =>
     True/qed();
-
--- The step a proof the elaborator writes takes from the arm a `<=` guard failed in to the bound a `min` or a `max` is decided by. `a < b` is `a + 1 <= b` over the integers, so it is [`trans`] after `a <= a + 1`.
---- A strict bound is a loose one: `a < b` gives `a <= b`.
-pub let of_lt(a: Int, b: Int, p: Holds(a < b)) -> Holds(a <= b) =>
-    trans(@a, @a + 1, @b, True/qed(), p);
 
 -- Stated through `le` by name, with the floor it stands on: `Ord(Int)`'s laws read it, and an operator here would read that witness.
 --- Transitivity.
@@ -129,91 +93,6 @@ pub let trans(
     q: Holds(le(b, c)),
 ) -> Holds(le(a, c)) =>
     floor(Int/to_nat(b - a, @p), Int/to_nat(c - b, @q));
-
--- Over differences of widened naturals, where `le` is the comparison of their naturals with each subtrahend moved across, and the bound that fails is `Nat`'s.
---- A bound that fails holds the other way, strictly: `not(le(a, b))` gives `le(b + +1, a)`.
-pub let of_not(a: Int, b: Int, h: Holds(Bool/not(le(a, b)))) -> Holds(le(b + +1, a)) =>
-    let given =
-        Int/sub/by_nats(
-            @(a: Int) => (Holds(Bool/not(le(a, b)))) -> Holds(le(b + +1, a)),
-            (p: Nat, q: Nat) =>
-                Int/sub/by_nats(
-                    @(b: Int) =>
-                        (
-                            Holds(Bool/not(le(Int/of_nat(p) - Int/of_nat(q), b))),
-                        ) -> Holds(le(b + +1, Int/of_nat(p) - Int/of_nat(q))),
-                    (s: Nat, t: Nat) =>
-                        (
-                            h: Holds(
-                                Bool/not(
-                                    le(
-                                        Int/of_nat(p) - Int/of_nat(q),
-                                        Int/of_nat(s) - Int/of_nat(t)))),
-                        ) =>
-                            let failed =
-                                Eq/subst((x: Bool) => Holds(Bool/not(x)), of_nats(p, q, s, t), h);
-                            let moved =
-                                Eq/trans(
-                                    Eq/cong(
-                                        (x: Int) => le(x, Int/of_nat(p) - Int/of_nat(q)),
-                                        Int/add/of_nats(s, t, 1, 0)),
-                                    Eq/trans(
-                                        of_nats(s + 1, t, p, q),
-                                        Eq/cong((x: Nat) => x <= p + t, Nat/add/succ_l(s, q))));
-                            Eq/subst(
-                                (x: Bool) => Holds(x),
-                                Eq/sym(moved),
-                                OrderedSemiring/le_of_not(p + t, s + q, failed)),
-                    b),
-            a);
-    given(h);
-
--- The step a proof the elaborator writes from the facts in scope is summed with, one fact at a time. It is [`trans`] alone, because `a + c <= b + c` cancels to `a <= b` and `b + c <= b + d` to `c <= d`.
---- `a <= b` and `c <= d` give `a + c <= b + d`: two bounds added side by side.
-pub let add(
-    @a: Int,
-    @b: Int,
-    @c: Int,
-    @d: Int,
-    p: Holds(a <= b),
-    q: Holds(c <= d),
-) -> Holds(a + c <= b + d) =>
-    trans(@a + c, @b + c, @b + d, p, q);
-
---- `a <= a + k` for a natural `k`: a quotient's multiple is at most its dividend, the remainder being a natural, which is how the elaborator's proofs read an `Int` quotient's bound from below.
-pub let add_r(a: Int, k: Nat) -> Holds(a <= a + Int/of_nat(k)) =>
-    True/qed();
-
---- `a <= b` gives `n + a <= n + b`: a fact over a remainder raised to one over its dividend, as the elaborator's proofs lift a remainder out of a fact.
-pub let add_mono_l(n: Int, @a: Int, @b: Int, p: Holds(a <= b)) -> Holds(n + a <= n + b) =>
-    p;
-
--- How a proof the elaborator writes from the facts in scope reads an equation: as this bound and the one [`Eq/sym`] turns it into.
---- Equal integers are each no greater than the other: `a = b` gives `a <= b`.
-pub let of_eq(@a: Int, @b: Int, e: Eq()(a, b)) -> Holds(a <= b) =>
-    Eq/subst((x: Int) => Holds(a <= x), e, refl(a));
-
---- `a <= b` gives `a * k <= b * k` for a `k` no smaller than zero.
-pub let mul_mono_r(
-    @a: Int,
-    @b: Int,
-    k: Int,
-    p: Holds(a <= b),
-    q: Holds(+0 <= k),
-) -> Holds(a * k <= b * k) =>
-    floor_mul(Int/to_nat(b - a, @p), Int/to_nat(k, @q));
-
--- The step a proof the elaborator writes multiplies two facts by, where a multiplier is no literal. It is [`mul_mono_r`] by `d - c`, which `q` shows is not negative, once conversion distributes the products.
---- `a <= b` and `c <= d` give `a * d + b * c <= a * c + b * d`: the product of two bounds' differences is not negative.
-pub let mul(
-    @a: Int,
-    @b: Int,
-    @c: Int,
-    @d: Int,
-    p: Holds(a <= b),
-    q: Holds(c <= d),
-) -> Holds(a * d + b * c <= a * c + b * d) =>
-    mul_mono_r(@a, @b, d - c, p, q);
 
 -- The two differences are naturals summing to zero; a successor for the first is a positive sum, which the second hypothesis already refutes.
 --- Two bounds facing each other pin one value.
