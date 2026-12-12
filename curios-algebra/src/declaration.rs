@@ -58,7 +58,7 @@ pub enum Operation {
     Min,
     /// The greater of two operands.
     Max,
-    /// A value of `from` as a value of the carrier the operation is declared at — a byte's value as a natural, `0..=255` by its carrier; a natural as an integer, ℕ → ℤ; a float as its eight bytes. Which conversions undo which is [`Operation::undoes`].
+    /// A value of `from` as a value of the carrier the operation is declared at — a byte's value as a natural; a natural as an integer, ℕ → ℤ; a float as its eight bytes. Which conversions undo which is [`Operation::undoes`].
     Conversion {
         from: Carrier,
     },
@@ -96,14 +96,11 @@ impl Operation {
 
     /// An upper bound on every value this operation takes over ℕ, from what its operands were observed to be; `None` where it has none.
     ///
-    /// Every arm is unconditional, which is what lets a caller turn a bound into a definitional equation: an over-report only withholds a rule, and an *under*-report is a false equation. A product is monotone in each factor and still needs both bounded, since either one left free makes it unbounded. A byte is `0..=255` by its carrier, whatever produced it. `x % n < n` holds by definition over a nonzero `n`. A join or a difference of bits reaches no bit neither side can, so its bound is the widest value of the wider bound's bit length. **A left shift has no arm**, and the reason is resources rather than arithmetic: its result size is not bounded by its operands', and a bound is computed where nothing charges for it.
+    /// Every arm is unconditional, which is what lets a caller turn a bound into a definitional equation: an over-report only withholds a rule, and an *under*-report is a false equation. A product is monotone in each factor and still needs both bounded, since either one left free makes it unbounded. `x % n < n` holds by definition over a nonzero `n`. A join or a difference of bits reaches no bit neither side can, so its bound is the widest value of the wider bound's bit length. **A left shift has no arm**, and the reason is resources rather than arithmetic: its result size is not bounded by its operands', and a bound is computed where nothing charges for it.
     pub fn upper_bound(self, operands: &[Observed]) -> Option<Natural> {
         let bound = |at: usize| operands.get(at).and_then(|operand| operand.bound.clone());
         let literal = |at: usize| operands.get(at).and_then(|operand| operand.literal.clone());
         match self {
-            Operation::Conversion {
-                from: Carrier::Byte,
-            } => Some(Natural::from(u8::MAX)),
             // A residue is below its divisor's magnitude, the literal a caller observes of an integer.
             Operation::Remainder | Operation::Residue => {
                 let divisor = literal(1)?;

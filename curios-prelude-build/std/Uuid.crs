@@ -95,6 +95,7 @@ pub let to_str(u: Uuid) -> Str =>
             u.bytes,
             ("", 0),
             (byte, (text, i)) =>
+                let _ = Byte/below(byte);
                 let digits =
                     Str/concat(
                         Str/of_char(Char/of_hex_digit(Byte/to_nat(byte) / 16)),

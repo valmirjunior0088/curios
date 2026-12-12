@@ -46,9 +46,7 @@ let apart(
                     Ord/below(Byte/to_nat(h), Byte/to_nat(k), Eq/refl()))
             | eq() =>
                 let same: Eq()(h, k) =
-                    Eq/cong(
-                        (n: Nat) => Byte/of_nat(n % 256),
-                        Ord/Lawful/eq(Byte/to_nat(h), Byte/to_nat(k), Eq/refl()));
+                    Byte/to_nat_inj(h, k, Ord/Lawful/eq(Byte/to_nat(h), Byte/to_nat(k), Eq/refl()));
                 Eq/subst(
                     (z: Byte) =>
                         Holds(Bytes/ord/below(0x[h, ..delimited(t)], 0x[z, ..delimited(r)])),

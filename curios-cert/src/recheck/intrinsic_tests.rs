@@ -2,25 +2,18 @@
 
 use {super::test_support::*, crate::*, curios_analysis::test_support::*, curios_common::fill};
 
-/// Every byte is below 256, which the carriers' algebra decides with nothing written, so `below` is `qed` at every byte; a byte narrowed from 300 would read back as 300, and `below` at it is a proof of `Holds(300 < 256)`, which is `False`. The narrowing's bound is stated over its own operand, `Holds(300 < 256)`, and `qed` proves `True`.
+/// Every byte is below 256, which a byte hands back as the proof its constructor took; a byte narrowed from 300 would read back as 300, and the bound handed back of it is a proof of `Holds(300 < 256)`, which is `False`. The narrowing's bound is stated over its own operand, `Holds(300 < 256)`, and `qed` proves `True`.
 const NARROWED_PAST_ITS_DOMAIN: &str = r#"
-((
-    below: (b: #ByteType) -> /std/Bool/Holds(#NatLe(#NatAdd(#ByteToNat(b), 1), 256))
-) =>
-    below(
-        #NatToByte(
-            300,
-            #{node = Variant}
-            /std/Bool/True/qed()
-        )
-    ))(
-    (b2: #ByteType) =>
+#ByteBelow(
+    #NatToByte(
+        300,
         #{node = Variant}
         /std/Bool/True/qed()
+    )
 )
 "#;
 
-// `below` types, so the one refusal is the bound's, at the closing term: what stands between the term and `False` is the operand `Intrinsic::signature` demands of `NatToByte`, the fold leaving a narrowing past the carrier stuck and `Byte/to_nat` undoing it to `300`.
+// The row that hands the bound back types at any byte, so the one refusal is the bound's, at the narrowing: what stands between the term and `False` is the operand `Intrinsic::signature` demands of `NatToByte`, the fold leaving a narrowing past the carrier stuck and `Byte/to_nat` undoing it to `300`.
 //
 // Mutation-checked at `Intrinsic::signature`: with the `NatToByte` row's bound stated as `holds(Self::Bool(true))` rather than over its `nat` operand, the bound types, and no mismatch is refused.
 #[test]
@@ -43,14 +36,11 @@ fn a_narrowing_bound_is_a_proof_about_its_own_operand() {
     );
 }
 
-/// A narrowing past the carrier and a division by zero, each under a hypothesis stating that its domain holds, which is the impossible: the bound's operand makes each node well typed, so the folds leave both stuck and the declarations holding them are judged as any other, `absurd` proving `False` from `Holds(300 < 256)` as `below` reads the narrowing back to `300`.
+/// A narrowing past the carrier and a division by zero, each under a hypothesis stating that its domain holds, which is the impossible: the bound's operand makes each node well typed, so the folds leave both stuck and the declarations holding them are judged as any other, `absurd` proving `False` from `Holds(300 < 256)` as the bound a byte hands back is stated of the `300` the narrowing reads back to.
 const PAST_THEIR_DOMAINS: &str = r#"
 #{proof = true}
-let /below : (b: #ByteType) -> /std/Bool/Holds(#NatLe(#NatAdd(#ByteToNat(b), 1), 256)) =
-    (b: #ByteType) => /std/Bool/True/qed();
-#{proof = true}
 let /absurd : (h: /std/Bool/Holds(#NatLe(301, 256))) -> #{node = InductType} /std/Bool/False() =
-    (h: /std/Bool/Holds(#NatLe(301, 256))) => /below(#NatToByte(300, h));
+    (h: /std/Bool/Holds(#NatLe(301, 256))) => #ByteBelow(#NatToByte(300, h));
 #{proof = true}
 let /divided : (h: /std/Bool/Holds(#BoolXor(#NatEql(0, 0), true))) -> /std/Bool/Holds(#NatEql(#NatDiv(7, 0, h), #NatDiv(7, 0, h))) =
     (h: /std/Bool/Holds(#BoolXor(#NatEql(0, 0), true))) => /std/Bool/True/qed();

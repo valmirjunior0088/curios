@@ -1,5 +1,5 @@
 pub use /sys/{let Byte}
-pub use /sys/Byte/{of_nat, to_nat}
+pub use /sys/Byte/{of_nat, to_nat, below}
 
 use /std/{Ordering, Nat, Bool, Show, Spell, Hash, Eq, prove}
 use /std/ops/{Cmp, Ord, Eql, And, Or}
@@ -9,9 +9,25 @@ use /std/Bool/{True, Holds}
 pub let eql(a: Byte, b: Byte) -> Bool =>
     to_nat(a) == to_nat(b);
 
--- `Eql/Lawful`'s law at `Byte`: the codes are equal by `Nat`'s, and a byte is the byte of its own code, since `of_nat(to_nat(b))` converts with `b`.
+-- The two proofs are of one proposition once the numbers are one, so the narrowings are one term.
+let of_nat_cong(
+    m: Nat,
+    n: Nat,
+    @p: Holds(m < 256),
+    @q: Holds(n < 256),
+    e: Eq()(m, n),
+) -> Eq()(of_nat(m), of_nat(n)) =>
+    let refl() = e;
+    Eq/refl();
+
+-- A byte is the byte of its own number under the bound it hands back, since `of_nat(to_nat(b))` converts with `b`.
+--- Two bytes of one number are one byte: [`to_nat`] is injective.
+pub let to_nat_inj(a: Byte, b: Byte, e: Eq()(to_nat(a), to_nat(b))) -> Eq()(a, b) =>
+    of_nat_cong(to_nat(a), to_nat(b), @below(a), @below(b), e);
+
+-- `Eql/Lawful`'s law at `Byte`: the numbers are equal by `Nat`'s.
 let eq_of_eql(a: Byte, b: Byte, h: Holds(eql(a, b))) -> Eq()(a, b) =>
-    Eq/cong((n) => of_nat(n % 256), prove(@Eq()(to_nat(a), to_nat(b))));
+    to_nat_inj(a, b, prove());
 
 --- Whether `a` is below `b`.
 pub let lt(a: Byte, b: Byte) -> Bool =>
@@ -29,17 +45,38 @@ pub let gt(a: Byte, b: Byte) -> Bool =>
 pub let ge(a: Byte, b: Byte) -> Bool =>
     to_nat(a) >= to_nat(b);
 
+-- A number below `256` is its own remainder by `256`, the form a bound is read off with nothing cited.
+let low(x: Nat, p: Holds(x < 256)) -> Eq()(x, x % 256) =>
+    Nat/DivMod/unique(x, 256, 0, x, prove(), p).remainder;
+
+-- A join of bits reaches no bit neither side can: stated of the two remainders, where both bounds are read off the term, and carried back to the numbers they are.
+let or_below(x: Nat, y: Nat, p: Holds(x < 256), q: Holds(y < 256)) -> Holds(Nat/or(x, y) < 256) =>
+    let masked: Holds(Nat/or(x % 256, y % 256) < 256) = True/qed();
+    let left: Holds(Nat/or(x, y % 256) < 256) =
+        Eq/subst((m: Nat) => Holds(Nat/or(m, y % 256) < 256), Eq/sym(low(x, p)), masked);
+    Eq/subst((m: Nat) => Holds(Nat/or(x, m) < 256), Eq/sym(low(y, q)), left);
+
+-- As `or_below`, a difference of bits reaching no bit neither side can.
+let xor_below(x: Nat, y: Nat, p: Holds(x < 256), q: Holds(y < 256)) -> Holds(Nat/xor(x, y) < 256) =>
+    let masked: Holds(Nat/xor(x % 256, y % 256) < 256) = True/qed();
+    let left: Holds(Nat/xor(x, y % 256) < 256) =
+        Eq/subst((m: Nat) => Holds(Nat/xor(m, y % 256) < 256), Eq/sym(low(x, p)), masked);
+    Eq/subst((m: Nat) => Holds(Nat/xor(x, m) < 256), Eq/sym(low(y, q)), left);
+
+-- A conjunction never exceeds its first operand, which is below `256`.
 --- The bitwise conjunction.
 pub let and(a: Byte, b: Byte) -> Byte =>
+    let _ = below(a);
+    let _: Holds(Nat/and(to_nat(a), to_nat(b)) <= to_nat(a)) = True/qed();
     of_nat(Nat/and(to_nat(a), to_nat(b)));
 
 --- The bitwise disjunction.
 pub let or(a: Byte, b: Byte) -> Byte =>
-    of_nat(Nat/or(to_nat(a), to_nat(b)));
+    of_nat(Nat/or(to_nat(a), to_nat(b)), @or_below(to_nat(a), to_nat(b), below(a), below(b)));
 
 --- The bitwise difference.
 pub let xor(a: Byte, b: Byte) -> Byte =>
-    of_nat(Nat/xor(to_nat(a), to_nat(b)));
+    of_nat(Nat/xor(to_nat(a), to_nat(b)), @xor_below(to_nat(a), to_nat(b), below(a), below(b)));
 
 -- Spelled as a subtraction from the all-ones byte rather than as a complement, because `Nat` is unbounded and has no complement to take: what a width-8 `not` means is the distance to that width's largest value.
 --- Every bit of the byte flipped.
@@ -54,9 +91,10 @@ pub let shl(a: Byte, count: Nat) -> Byte =>
     | false => 0
     end;
 
--- No guard and no mask: a right shift only ever discards bits, so the result is under the byte's own bound at every count, and the oracle reads that off the operand.
+-- No guard and no mask: a right shift only ever discards bits, so the result is under the byte's own bound at every count.
 --- The byte shifted right by `count`, the bits carried past zero discarded.
 pub let shr(a: Byte, count: Nat) -> Byte =>
+    let _ = below(a);
     of_nat(Nat/shr(to_nat(a), count));
 
 -- The count is taken modulo the width, which is what makes this total without a guard: the remainder carries its own bound in the term, so the shift below can never reach far enough to leave the envelope.
@@ -116,7 +154,7 @@ satisfy Ord(Byte) {
 satisfy Ord/Lawful(Byte) {
     flips(a, b) => Ord/Lawful/flips(to_nat(a), to_nat(b)),
     trans(a, b, c, p, q) => Ord/Lawful/trans(to_nat(a), to_nat(b), to_nat(c), p, q),
-    eq(a, b, h) => Eq/cong((n) => of_nat(n % 256), Ord/Lawful/eq(to_nat(a), to_nat(b), h)),
+    eq(a, b, h) => to_nat_inj(a, b, Ord/Lawful/eq(to_nat(a), to_nat(b), h)),
     is_lt(a, b) => Ord/Lawful/is_lt(to_nat(a), to_nat(b)),
     is_le(a, b) => Ord/Lawful/is_le(to_nat(a), to_nat(b)),
 }

@@ -175,6 +175,8 @@ pub enum Intrinsic<T = Term> {
     ByteType,
     Byte(u8),
     ByteToNat(T),
+    /// The proof that a byte's number is below `256`: the `below` [`Intrinsic::NatToByte`] takes, handed back for any byte. It is the one statement of a byte's range: no fold reads it and none answers it, a proof unfolding to nothing, so what it gives is its type.
+    ByteBelow(T),
     /// `below` proves `nat < 256`, the domain the narrowing to `Byte` has. Carried for the reason [`Intrinsic::NatDiv`]'s bound is: a bound stated only on `/sys`'s wrapper stops constraining anything the moment that wrapper unfolds, leaving the certifier a bare narrowing to admit.
     ///
     /// Masking instead would make the operation total by changing a value, which `documentation/design/arithmetic/nat-and-int-are-an-i31-until-they-outgrow-it.md` forbids. Stating the domain is also what makes the constructor invertible, so `Byte/to_nat` can see back through it and a bound established in `Nat` survives the round trip.
@@ -940,6 +942,7 @@ impl<T: Shaped> Intrinsic<T> {
             | Intrinsic::NatToFlt(_, t)
             | Intrinsic::IntToFlt(_, t)
             | Intrinsic::ByteToNat(t)
+            | Intrinsic::ByteBelow(t)
             | Intrinsic::FltNeg(t)
             | Intrinsic::FltAbs(t)
             | Intrinsic::FltSqrt(_, t)
@@ -1288,6 +1291,7 @@ impl<T> Intrinsic<T> {
             Intrinsic::ByteType => Intrinsic::ByteType,
             Intrinsic::Byte(value) => Intrinsic::Byte(*value),
             Intrinsic::ByteToNat(inner) => Intrinsic::ByteToNat(operand(inner)?),
+            Intrinsic::ByteBelow(inner) => Intrinsic::ByteBelow(operand(inner)?),
             Intrinsic::NatToByte { nat, below } => Intrinsic::NatToByte {
                 nat: operand(nat)?,
                 below: operand(below)?,

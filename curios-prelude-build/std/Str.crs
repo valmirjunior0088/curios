@@ -258,7 +258,8 @@ pub let fold(@A: Type, s: Str, init: A, f: (Char, A) -> A) -> A =>
         | 0x[] => acc
         | 0x[h, ..t] =>
             match classify(h)
-            | ascii() => go(t, v, f(Char { code = Byte/to_nat(h) }, acc))
+            | ascii() =>
+                go(t, v, f(Char { code = Byte/to_nat(h), @valid = Char/Valid/of_byte(h) }, acc))
             | bad() => match Valid/from_bad(@t, v) end
             | lead(rem, lo, hi, partial) =>
                 let p = begins_scalars_of(h);
@@ -374,7 +375,7 @@ let leading(
     | 0x[h, ..t] =>
         match classify(h)
         | ascii() =>
-            let c = Char { code = Byte/to_nat(h) };
+            let c = Char { code = Byte/to_nat(h), @valid = Char/Valid/of_byte(h) };
             match pred(c)
             | true =>
                 let step = passing(@whole, @0x[h], @t, taken, w, e);

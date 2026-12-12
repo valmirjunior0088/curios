@@ -580,25 +580,24 @@ const CARRIERS: &[Carrier] = &[
         name: "Byte against Nat",
         binders: "b: Byte, q: Nat, x: Nat",
         held: &[
-            // The carrier's own bound, which is what the oracle answers for a `Byte` however the value was produced.
+            // The transparency pair. `Byte/of_nat` states `nat < 256`, so the constructor is invertible and `Byte/to_nat` reduces back through it, and a byte is the byte of its own number under the bound it hands back, `Byte/below`.
+            "Eq()(Byte/of_nat(Byte/to_nat(b), @Byte/below(b)), b)",
+            "Eq()(Byte/to_nat(Byte/of_nat(Nat/and(x, 255))), Nat/and(x, 255))",
+            // Euclid's seam over a bound the oracle reads off the term, and the same split with the operand sent through `Byte` and back: the arithmetic is identical and the round trip erases nothing the oracle reads.
+            "Eq()((16 * q + Nat/and(x, 15)) / 16, q)",
+            "Eq()((16 * q + Byte/to_nat(Byte/of_nat(Nat/and(x, 15)))) / 16, q)",
+        ],
+        refused: &[
+            // The carrier's own bound, which no step of conversion answers: it is the proof `Byte/below` hands back, cited where it is read.
             "Eq()(Byte/to_nat(b) < 256, true)",
             "Eq()(Byte/to_nat(b) <= 255, true)",
             "Eq()(Byte/to_nat(b) + 1 <= 256, true)",
             "Eq()(Byte/to_nat(b) > 255, false)",
             "Eq()(256 >= Byte/to_nat(b) + 1, true)",
-            // And against the floor under a symbol, where nothing but the bound decides: a byte's value has no operand it never exceeds.
             "Eq()(Byte/to_nat(b) <= q + 255, true)",
-            "Eq()(Byte/of_nat(Byte/to_nat(b)), b)",
-            // Euclid's seam, which is what `Key(Nat)`'s recombination rests on: a residual carried in a `Byte` divides out of a scaled symbol, and the remainder twin recovers it.
+            // And what would follow from it: a residual carried in a `Byte` divides out of a scaled symbol only by that bound.
             "Eq()((256 * q + Byte/to_nat(b)) / 256, q)",
             "Eq()((256 * q + Byte/to_nat(b)) % 256, Byte/to_nat(b))",
-            // The control for the pair below: the same split over a bound the oracle reads off the term directly.
-            "Eq()((16 * q + Nat/and(x, 15)) / 16, q)",
-            // The transparency pair. `Byte/of_nat` states `nat < 256`, so the constructor is invertible and `Byte/to_nat` reduces back through it — which is what lets the second row hold: it is the control above with the operand sent through `Byte` and back, the arithmetic identical and the round trip erasing nothing the oracle could read.
-            "Eq()(Byte/to_nat(Byte/of_nat(Nat/and(x, 255))), Nat/and(x, 255))",
-            "Eq()((16 * q + Byte/to_nat(Byte/of_nat(Nat/and(x, 15)))) / 16, q)",
-        ],
-        refused: &[
             // The control for the carrier's bound, and not a law: one below it fails at the byte `255`.
             "Eq()(Byte/to_nat(b) < 255, true)",
         ],

@@ -281,6 +281,7 @@ impl Intrinsic {
             | Intrinsic::Byte { .. }
             | Intrinsic::IntType
             | Intrinsic::Int { .. }
+            | Intrinsic::ByteBelow { .. }
             | Intrinsic::FltType
             | Intrinsic::Flt { .. }
             | Intrinsic::FltAdd { .. }

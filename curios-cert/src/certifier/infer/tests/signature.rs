@@ -371,7 +371,45 @@ fn the_operands_an_operation_is_declared_over_are_the_first_its_traversal_meets(
     }
 }
 
-/// The rows no fold answers are the effect carrier's: its two constructors, and the latch and box operations. Nothing computes against them, and the one thing a wrong row among them could do to admit is hand out what a description yields — `Io` has no eliminator only while no row is one, and a host call that diverges inhabits `Io` at any type. So each is typed at an `Io`, and reduction leaves each the node it was: `bind(pure(x), f)` is not `f(x)`.
+/// The one row that produces a proof hands a byte's bound back, and it states the bound `NatToByte` demands, of the byte's own number: checked at that bound and refused at one tighter, `True` at the byte `255`, and past the edge, under the impossible proof a narrowing there takes, the false proposition that proof states. No fold answers it, a proof unfolding to nothing, so reduction leaves each the node it was.
+#[test]
+fn the_row_that_hands_a_bytes_bound_back_states_the_bound_its_constructor_takes() {
+    let mut certifier = certifier_with_bounds();
+    let [open, bound, tighter, edge, truth, past, falsity]: [Term; 7] = under(
+        &mut certifier,
+        "b: #ByteType, impossible: /std/Bool/Holds(#NatLe(257, 256))",
+        &[
+            "#ByteBelow(b)",
+            "/std/Bool/Holds(#NatLe(#NatAdd(#ByteToNat(b), 1), 256))",
+            "/std/Bool/Holds(#NatLe(#NatAdd(#ByteToNat(b), 1), 255))",
+            "#ByteBelow(#Byte(255))",
+            "#{node = InductType} /std/Bool/True()",
+            "#ByteBelow(#NatToByte(256, impossible))",
+            "#{node = InductType} /False()",
+        ]
+        .join(", "),
+    );
+
+    for (application, stated) in [(&open, &bound), (&edge, &truth), (&past, &falsity)] {
+        assert_eq!(
+            check(&mut certifier, application, stated),
+            Ok(()),
+            "{application:?}"
+        );
+        let reduced = certifier
+            .reduce_forced(application.clone())
+            .unwrap_or_else(|error| panic!("{application:?} does not reduce: {error:?}"));
+        assert_eq!(&reduced, application);
+    }
+    for (application, refused) in [(&open, &tighter), (&edge, &falsity)] {
+        assert!(
+            check(&mut certifier, application, refused).is_err(),
+            "{application:?} is checked at {refused:?}",
+        );
+    }
+}
+
+/// The rows no fold answers and that produce no proof are the effect carrier's: its two constructors, and the latch and box operations. Nothing computes against them, and the one thing a wrong row among them could do to admit is hand out what a description yields — `Io` has no eliminator only while no row is one, and a host call that diverges inhabits `Io` at any type. So each is typed at an `Io`, and reduction leaves each the node it was: `bind(pure(x), f)` is not `f(x)`.
 ///
 /// Mutation-checked as the grid above is: `IoBind` producing its bare result type, and a box's read its bare element, each fail the first assertion.
 #[test]

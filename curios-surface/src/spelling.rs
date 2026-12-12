@@ -1577,6 +1577,11 @@ fn operated_form<T: IntrinsicOperand>(
             implicits: vec![],
             explicits: vec![i],
         },
+        Intrinsic::ByteBelow(i) => IntrinsicForm::Call {
+            path: "Byte/below".into(),
+            implicits: vec![],
+            explicits: vec![i],
+        },
         Intrinsic::NatToByte { nat, below } => bounded("Byte/of_nat", vec![], vec![nat], below),
         Intrinsic::IntType => IntrinsicForm::Named("Int"),
         Intrinsic::Int(value) => IntrinsicForm::Int(value),

@@ -265,27 +265,42 @@ fn two_chains_of_operands_a_value_never_exceeds_compare_each_pair_once() {
     }
 }
 
-// A side with a literal bound decides against the floor under a symbolic side, as it does against a bare literal: the other side is at least its floor whatever stands above it. A byte's value has a bound and no operand it never exceeds, so nothing else decides these. The control is a floor one short of the bound.
+// A side with a literal bound decides against the floor under a symbolic side, as it does against a bare literal: the other side is at least its floor whatever stands above it. A join of bits has a bound and no operand it never exceeds, so nothing else decides these. The control is a floor one short of the bound.
 #[test]
 fn nat_decides_a_bounded_side_against_the_floor_under_a_symbolic_one() {
+    let low = |index: u32, hint: &'static str| {
+        Term::intrinsic(Intrinsic::NatRem {
+            dividend: sym(index, hint),
+            divisor: lit(256),
+            non_zero: qed(),
+        })
+    };
     let (y, digit) = (
         sym(1, "y"),
-        Term::intrinsic(Intrinsic::ByteToNat(sym(2, "b"))),
+        Term::intrinsic(Intrinsic::NatOr(low(2, "x"), low(3, "z"))),
     );
     let above = |floor: u32| Nat::rebuild(floor.into(), y.clone());
 
     let (met, _, _) = compare_nat(&mut Inert, digit.clone(), above(255)).expect("reduces");
-    assert_eq!(met, Comparison::Le, "`Byte/to_nat(b) <= y + 255`");
+    assert_eq!(met, Comparison::Le, "`Nat/or(x % 256, z % 256) <= y + 255`");
     let (under, _, _) = compare_nat(&mut Inert, digit.clone(), above(256)).expect("reduces");
-    assert_eq!(under, Comparison::Lt, "`Byte/to_nat(b) < y + 256`");
+    assert_eq!(
+        under,
+        Comparison::Lt,
+        "`Nat/or(x % 256, z % 256) < y + 256`"
+    );
     let (mirrored, _, _) = compare_nat(&mut Inert, above(255), digit.clone()).expect("reduces");
-    assert_eq!(mirrored, Comparison::Ge, "`y + 255 >= Byte/to_nat(b)`");
+    assert_eq!(
+        mirrored,
+        Comparison::Ge,
+        "`y + 255 >= Nat/or(x % 256, z % 256)`"
+    );
 
     let (open, _, _) = compare_nat(&mut Inert, digit, above(254)).expect("reduces");
     assert_eq!(
         open,
         Comparison::Stuck,
-        "`b = 255` passes `y + 254` at zero"
+        "`x = z = 255` passes `y + 254` at zero"
     );
 }
 

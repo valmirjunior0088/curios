@@ -197,6 +197,7 @@ fn classify_under(
             | Intrinsic::BoolXor(..)
             | Intrinsic::Byte(..)
             | Intrinsic::ByteToNat(..)
+            | Intrinsic::ByteBelow(..)
             | Intrinsic::Latch
             | Intrinsic::LatchTripped { .. }
             | Intrinsic::LatchTrip { .. }

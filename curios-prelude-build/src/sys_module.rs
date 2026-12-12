@@ -241,6 +241,10 @@ fn byte_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             &["The same number as a `Nat`."],
             unary("to_nat", syntax, Intrinsic::ByteToNat),
         ),
+        documented(
+            &["That a byte's number is below `256`: the evidence `of_nat` takes, of any byte."],
+            unary("below", syntax, Intrinsic::ByteBelow),
+        ),
     ]
 }
 

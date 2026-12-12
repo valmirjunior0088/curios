@@ -218,6 +218,8 @@ impl Eraser<'_> {
                 Ok(self.constant_outcome(curios_anf::Constant::Byte(value)))
             }
             curios_core::Intrinsic::ByteToNat(..) => op!(curios_anf::Operation::ByteToNat),
+            // A proof, which a slot never holds: it is walked only as the body of the declaration that names it, and stands there as any proof does.
+            curios_core::Intrinsic::ByteBelow(..) => Ok(Outcome::Emitted(self.unit())),
             curios_core::Intrinsic::NatToByte { .. } => op!(curios_anf::Operation::NatToByte),
 
             curios_core::Intrinsic::Nat(curios_core::Nat::Zero) => {

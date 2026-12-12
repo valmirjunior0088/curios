@@ -14,21 +14,6 @@ use {
 // Soundness gate: `nat_bound` must never under-report, because the division split and the comparison body both turn a bound into a definitional equation — an under-report there is a false equation, not merely a wrong value. Every closed instantiation of each bounded shape must land at or below the bound the oracle states for the shape itself.
 #[test]
 fn bound_upper_bounds_every_closed_instantiation() {
-    let byte_shape = to_nat_of(symbol(0, "b"));
-    let byte_bound = nat_bound(&byte_shape).expect("a Byte carries a bound");
-    for byte in [0u8, 1, 17, 128, 254, 255] {
-        let value = fold(to_nat_of(Term::intrinsic(Intrinsic::Byte(byte))));
-        let value = value
-            .as_nat()
-            .expect("closed")
-            .to_natural()
-            .expect("literal");
-        assert!(
-            value <= byte_bound,
-            "Byte/to_nat({byte}) exceeded its bound"
-        );
-    }
-
     for divisor in [1u32, 2, 7, 256, 1000] {
         let shape = Term::intrinsic(Intrinsic::NatRem {
             dividend: symbol(0, "x"),
@@ -54,15 +39,23 @@ fn bound_upper_bounds_every_closed_instantiation() {
     // The arms below state a shape once and then substitute every sample *into that shape*, rather than rebuilding a parallel closed term by hand: a block whose closed spelling could drift from the shape the bound was read off is checking two things rather than one. Each is the block its arm owes — the gate enumerates nothing, so an arm without one leaves it passing while checking nothing.
     let x = Free::local(0, Some("x"));
     let y = Free::local(1, Some("y"));
-    let byte = Free::local(2, Some("b"));
-    let digit = to_nat_of(Term::free_var(&byte));
+    let z = Free::local(2, Some("z"));
+    let low = |modulus: u32, binder: &Free| {
+        Term::intrinsic(Intrinsic::NatRem {
+            dividend: Term::free_var(binder),
+            divisor: lit(modulus),
+            non_zero: qed(),
+        })
+    };
+    // A bounded operand for the arms that read one: a remainder, the one shape left whose bound is read off the term alone.
+    let digit = low(256, &z);
     let samples = [
-        (0u32, 0u32, 0u8),
+        (0u32, 0u32, 0u32),
         (1, 1, 1),
         (5, 3, 17),
-        (1000, 7, 128),
-        (100_000, 999, 254),
-        (7, 100_000, 255),
+        (1000, 7, 255),
+        (100_000, 999, 256),
+        (7, 100_000, 100_000),
     ];
 
     let under = |shape: Term, name: &str| {
@@ -70,7 +63,7 @@ fn bound_upper_bounds_every_closed_instantiation() {
         for (left, right, sample) in samples {
             let closed = at(shape.clone(), &x, lit(left));
             let closed = at(closed, &y, lit(right));
-            let closed = fold(at(closed, &byte, Term::intrinsic(Intrinsic::Byte(sample))));
+            let closed = fold(at(closed, &z, lit(sample)));
             let value = closed
                 .as_nat()
                 .expect("closed")
@@ -78,7 +71,7 @@ fn bound_upper_bounds_every_closed_instantiation() {
                 .expect("literal");
             assert!(
                 value <= bound,
-                "{name} exceeded its bound at x = {left}, y = {right}, b = {sample}",
+                "{name} exceeded its bound at x = {left}, y = {right}, z = {sample}",
             );
         }
     };
@@ -86,7 +79,7 @@ fn bound_upper_bounds_every_closed_instantiation() {
     // Truncated subtraction reads the left bound alone, so it has to hold at every subtrahend — including the samples far larger than the minuend, where the difference truncates to zero.
     under(
         Term::intrinsic(Intrinsic::nat_sub(digit.clone(), Term::free_var(&x))),
-        "Byte/to_nat(b) - x",
+        "z % 256 - x",
     );
 
     // Division at a literal divisor tightens the bound; at a symbolic one only `non_zero` constrains it, and the dividend's own bound has to carry. `x + 1` is the symbolic divisor because every sample must instantiate it to something nonzero, which is what the proof field promises.
@@ -96,7 +89,7 @@ fn bound_upper_bounds_every_closed_instantiation() {
             divisor: lit(16),
             non_zero: qed(),
         }),
-        "Byte/to_nat(b) / 16",
+        "z % 256 / 16",
     );
     under(
         Term::intrinsic(Intrinsic::NatDiv {
@@ -104,27 +97,20 @@ fn bound_upper_bounds_every_closed_instantiation() {
             divisor: Term::intrinsic(Intrinsic::nat_add(Term::free_var(&x), lit(1))),
             non_zero: qed(),
         }),
-        "Byte/to_nat(b) / (x + 1)",
+        "z % 256 / (x + 1)",
     );
 
     // The shift twin of both division cases, the symbolic amount included: a sample shifting past the operand's own width must still land under the unshifted bound.
     under(
         Term::intrinsic(Intrinsic::NatShr(digit.clone(), lit(3))),
-        "Nat/shr(Byte/to_nat(b), 3)",
+        "Nat/shr(z % 256, 3)",
     );
     under(
         Term::intrinsic(Intrinsic::NatShr(digit.clone(), Term::free_var(&x))),
-        "Nat/shr(Byte/to_nat(b), x)",
+        "Nat/shr(z % 256, x)",
     );
 
     // A join and a difference of bits, each needing *both* operands bounded. The two bounds have different bit lengths on purpose — four and three — so a block computing the width off the wrong side would report eight and this would catch it.
-    let low = |modulus: u32, binder: &Free| {
-        Term::intrinsic(Intrinsic::NatRem {
-            dividend: Term::free_var(binder),
-            divisor: lit(modulus),
-            non_zero: qed(),
-        })
-    };
     under(
         Term::intrinsic(Intrinsic::NatOr(low(16, &x), low(8, &y))),
         "Nat/or(x % 16, y % 8)",
@@ -214,9 +200,13 @@ fn dominators_upper_bound_every_closed_instantiation() {
 #[test]
 fn euclid_split_is_a_euclidean_division() {
     let count = Free::local(0, Some("x"));
-    let byte = Free::local(1, Some("b"));
+    let rest = Free::local(1, Some("y"));
     let x = Term::free_var(&count);
-    let digit = to_nat_of(Term::free_var(&byte));
+    let digit = Term::intrinsic(Intrinsic::NatRem {
+        dividend: Term::free_var(&rest),
+        divisor: lit(256),
+        non_zero: qed(),
+    });
 
     let cases = [
         (fold(plus(scaled(256, x.clone()), digit.clone())), 256u32),
@@ -238,7 +228,7 @@ fn euclid_split_is_a_euclidean_division() {
         for sample in [0u32, 1, 7, 255, 1000] {
             let close = |term: Term| {
                 let term = at(term, &count, lit(sample));
-                fold(at(term, &byte, Term::intrinsic(Intrinsic::Byte(201))))
+                fold(at(term, &rest, lit(201)))
             };
 
             assert_eq!(
@@ -325,11 +315,15 @@ fn a_factor_at_two_universe_instances_is_two_factors_to_the_reader() {
     }
 }
 
-// The rule the base-256 encodings need: a digit whose carrier bounds it below the divisor cannot carry, so the scaled symbol divides out exactly and the digit is the whole remainder.
+// The rule the base-256 encodings need: a digit bounded below the divisor cannot carry, so the scaled symbol divides out exactly and the digit is the whole remainder.
 #[test]
 fn a_bounded_digit_divides_out_of_a_scaled_symbol() {
     let x = symbol(0, "x");
-    let digit = to_nat_of(symbol(1, "b"));
+    let digit = fold(Term::intrinsic(Intrinsic::NatRem {
+        dividend: symbol(1, "y"),
+        divisor: lit(256),
+        non_zero: qed(),
+    }));
     let dividend = fold(plus(scaled(256, x.clone()), digit.clone()));
 
     assert_eq!(
@@ -355,7 +349,14 @@ fn a_bounded_digit_divides_out_of_a_scaled_symbol() {
 fn an_uncertain_summand_leaves_the_division_neutral() {
     let x = symbol(0, "x");
     let unbounded = plus(scaled(256, x.clone()), symbol(1, "y"));
-    let indivisible = plus(scaled(100, x.clone()), to_nat_of(symbol(1, "b")));
+    let indivisible = plus(
+        scaled(100, x.clone()),
+        Term::intrinsic(Intrinsic::NatRem {
+            dividend: symbol(1, "y"),
+            divisor: lit(256),
+            non_zero: qed(),
+        }),
+    );
 
     for dividend in [fold(unbounded), fold(indivisible)] {
         let divided = fold(Term::intrinsic(Intrinsic::NatDiv {

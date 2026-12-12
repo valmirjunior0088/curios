@@ -62,7 +62,9 @@ pub let small(k: Bytes, p: Nat) -> Holds(digit(k, p) < 16) =>
     | true =>
         match p % 4
         | 0 => True/qed()
-        | 1 | 2 => prove()
+        | 1 | 2 =>
+            let _ = Byte/below(Bytes/get(k, p / 4));
+            prove()
         | _ + 3 => True/qed()
         end
     end;
@@ -169,7 +171,7 @@ let joined(
     down: Eq()(low(Byte/to_nat(h)), low(Byte/to_nat(k))),
 ) -> Eq()(h, k) =>
     let (hn, kn) = (Byte/to_nat(h), Byte/to_nat(k));
-    Eq/cong((n: Nat) => Byte/of_nat(n % 256), prove(@Eq()(hn, kn)));
+    Byte/to_nat_inj(h, k, prove(@Eq()(hn, kn)));
 
 -- Two bytes that differ, alike in their high nibble, differ in their low one.
 let low_differs(

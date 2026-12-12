@@ -191,14 +191,31 @@ fn a_channel_of_no_capacity_is_refused_and_one_of_capacity_one_compiles() {
     );
 }
 
-/// Past its edge under a hypothesis stating that its bound holds, which is the impossible, a call is well typed by the hypothesis, and the declaration holding it compiles in both checkers: the fold leaves a call past its domain stuck, as it leaves one it has no value for. `below` reads the narrowing back to `300`, so `absurd` proves `False` from `Holds(300 < 256)`, as it should.
+/// The bound a byte hands back is the one its constructor takes, pinned at its edge as a bound demanded is: `Byte/below` is checked where the bound is stated, and refused at a bound one tighter, which the byte `255` fails. Nothing else states a byte's range, so the same bound written with no proof cited is refused too.
+#[test]
+fn the_bound_a_byte_hands_back_is_below_256_and_no_tighter() {
+    let program = |bound: &str, proof: &str| {
+        fill!(
+            "${HEADER}\nuse /std/Bool/{Holds, True}\nlet edge(b: Byte) -> Holds(Byte/to_nat(b) < ${bound}) => ${proof};\n/std/print(\"\")",
+            HEADER,
+            bound,
+            proof
+        )
+    };
+
+    typecheck(&program("256", "Byte/below(b)")).expect("a byte's number is below 256");
+    typecheck(&program("255", "Byte/below(b)")).expect_err("the byte 255 is not below 255");
+    typecheck(&program("256", "True/qed()"))
+        .expect_err("no step of conversion states a byte's range");
+}
+
+/// Past its edge under a hypothesis stating that its bound holds, which is the impossible, a call is well typed by the hypothesis, and the declaration holding it compiles in both checkers: the fold leaves a call past its domain stuck, as it leaves one it has no value for. `Byte/below` states its bound of the number read back, `300`, so `absurd` proves `False` from `Holds(300 < 256)`, as it should.
 #[test]
 fn a_call_past_its_edge_under_a_hypothesis_stating_the_impossible_compiles() {
     let source = r#"
         use /std/{Nat, Byte}
-        use /std/Bool/{Holds, True, False}
-        let below(b: Byte) -> Holds(Byte/to_nat(b) < 256) => True/qed();
-        pub let absurd(h: Holds(300 < 256)) -> False => below(Byte/of_nat(300));
+        use /std/Bool/{Holds, False}
+        pub let absurd(h: Holds(300 < 256)) -> False => Byte/below(Byte/of_nat(300));
         /std/print("held")
         "#;
 

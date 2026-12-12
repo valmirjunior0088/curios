@@ -258,6 +258,14 @@ impl Intrinsic {
 
             // Conversions preserve the number, never the bits — a bit view belongs to the explicit `Bytes` casts below.
             Self::ByteToNat(..) => un(byte_type(), nat_type()),
+            // The bound `NatToByte` demands of its operand, stated of the number read back: through the constructor the two are one proposition.
+            Self::ByteBelow(byte) => un(
+                byte_type(),
+                holds(Self::nat_lt(
+                    Term::intrinsic(Self::ByteToNat(byte.clone())),
+                    Term::intrinsic(Self::Nat(self::Nat::new(256u32))),
+                )),
+            ),
             Self::NatToByte { nat, .. } => sig(
                 vec![
                     Operand::At(nat_type()),

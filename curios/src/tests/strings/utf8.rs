@@ -176,13 +176,13 @@ fn utf8_construction_spike() {
 
         induct All : (b : Bytes) -> Type
         | empty() : (0x[])
-        | snoc(c : Nat, t : Bytes, rest : All(t)) : (0x[Byte/of_nat(c % 256), ..t])
+        | snoc(c : Byte, t : Bytes, rest : All(t)) : (0x[c, ..t])
         end
 
         let build(b : Bytes) -> All(b) =>
             match b
             | 0x[] => All/empty()
-            | 0x[h, ..t] => All/snoc(/std/Byte/to_nat(h), t, build(t))
+            | 0x[h, ..t] => All/snoc(h, t, build(t))
             end;
         let entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
@@ -334,8 +334,8 @@ fn utf8_of_bytes_checker_decides_and_builds_derivations() {
 
         induct Utf8 : (s : Scan, b : Bytes) -> Type
         | stop() : (Scan/lead(), 0x[])
-        | more(c : Nat, st : Scan, t : Bytes, rest : Utf8(step(c, st), t))
-            : (st, 0x[Byte/of_nat(c % 256), ..t])
+        | more(c : Byte, st : Scan, t : Bytes, rest : Utf8(step(Byte/to_nat(c), st), t))
+            : (st, 0x[c, ..t])
         end
 
         let Valid(b : Bytes) -> Type => Utf8(Scan/lead(), b);
@@ -350,7 +350,7 @@ fn utf8_of_bytes_checker_decides_and_builds_derivations() {
                 end
             | 0x[h, ..t] => (s) =>
                 match check(t)(step(/std/Byte/to_nat(h), s))
-                | some(rest) => Option/some(Utf8/more(/std/Byte/to_nat(h), s, t, rest))
+                | some(rest) => Option/some(Utf8/more(h, s, t, rest))
                 | none() => Option/none()
                 end
             end;

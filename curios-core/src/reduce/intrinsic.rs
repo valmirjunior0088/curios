@@ -274,6 +274,10 @@ pub fn reduce_intrinsic(
                 _ => Intrinsic::ByteToNat(inner),
             }))
         }
+        // A proof unfolds to nothing, so nothing is folded: the byte reduces and the node stands, its type the whole of what it gives.
+        Intrinsic::ByteBelow(byte) => Ok(Subterm::Intrinsic(Intrinsic::ByteBelow(
+            reducer.reduce(byte.clone())?,
+        ))),
         // A closed operand past the carrier is *left stuck* rather than masked. Masking would make this total by changing a value, which is the one thing a narrowing may not do; the `below` field states the domain instead, so a program that cannot prove its operand small does not compile rather than silently computing a different byte, and one that reaches a closed operand past it does so under a hypothesis stating the impossible, where no byte answers the narrowing.
         Intrinsic::NatToByte { nat, below } => {
             let nat = reducer.reduce_forced(nat.clone())?;

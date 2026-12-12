@@ -2,7 +2,7 @@
 pub mod scalars
 pub use scalars/{let scalars}
 
-use /std/{Nat, Bool, Option, prove}
+use /std/{Nat, Byte, Bool, Option, prove}
 use /std/Bool/{True, Holds}
 
 --- That `code` is a Unicode scalar value, which is what `Char` carries: a code point up to `U+10FFFF` outside the surrogate range, the range of the one code.
@@ -29,6 +29,11 @@ pub let above_surrogates(
     | code >= 0xE000 => high
     | _ => match low end
     end;
+
+--- A byte's number is a scalar value.
+pub let of_byte(b: Byte) -> Valid(Byte/to_nat(b)) =>
+    let _ = Byte/below(b);
+    below_surrogates(Byte/to_nat(b), prove());
 
 --- A scalar value is at most `U+10FFFF`.
 pub let at_most(code: Nat, valid: Valid(code)) -> Holds(code <= 0x10FFFF) =>

@@ -130,6 +130,7 @@ pub fn intrinsic_written<T: Printable, D: Rendered>(
         ),
         Intrinsic::ByteType => called("ByteType", Vec::new()),
         Intrinsic::ByteToNat(operand0) => called("ByteToNat", vec![value(sub(operand0, frame))]),
+        Intrinsic::ByteBelow(operand0) => called("ByteBelow", vec![value(sub(operand0, frame))]),
         Intrinsic::NatToByte { nat, below } => called(
             "NatToByte",
             vec![value(sub(nat, frame)), value(sub(below, frame))],
@@ -797,6 +798,10 @@ pub fn intrinsic_read(
         "ByteToNat" => {
             let [operand0] = operands(intrinsic, span)?;
             Intrinsic::ByteToNat(term(operand0, reader)?)
+        }
+        "ByteBelow" => {
+            let [operand0] = operands(intrinsic, span)?;
+            Intrinsic::ByteBelow(term(operand0, reader)?)
         }
         "NatToByte" => {
             let [nat, below] = operands(intrinsic, span)?;

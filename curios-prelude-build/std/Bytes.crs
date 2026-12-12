@@ -65,7 +65,7 @@ pub let of_nat(n: Nat) -> Bytes =>
 let no_cons(k: Byte, p: Bytes, e: Eq()(0, length(0x[k, ..p]))) -> False =>
     Eq/subst((m: Nat) => Holds(0 == m), e, True/qed());
 
--- By induction on both runs: the tails' numbers are the quotients by `256` and the heads the remainders, each of which conversion reads off a byte beside a multiple.
+-- By induction on both runs: the tails' numbers are the quotients by `256` and the heads the remainders, each of which the elaborator proves one from the two heads' bounds.
 --- Two runs of one length that denote one number are one run: [`to_nat`] is injective at a fixed width.
 ---
 --- Across lengths it is not, a trailing zero byte adding nothing, which is why [`of_nat`] is the minimal encoding.
@@ -85,8 +85,10 @@ pub let to_nat_inj(
         match b
         | 0x[] => match no_cons(h, t, Eq/sym(same)) end
         | 0x[k, ..p] =>
-            let tails: Eq()(to_nat(t), to_nat(p)) = Eq/cong((n: Nat) => n / 256, e);
-            let heads: Eq()(h, k) = Eq/cong((n: Nat) => Byte/of_nat(n % 256), e);
+            let _ = Byte/below(h);
+            let _ = Byte/below(k);
+            let tails: Eq()(to_nat(t), to_nat(p)) = prove();
+            let heads: Eq()(h, k) = Byte/to_nat_inj(h, k, prove());
             let lens: Eq()(length(t), length(p)) = Eq/cong((n: Nat) => n - 1, same);
             let rest: Eq()(t, p) = to_nat_inj(t, p, lens, tails);
             Eq/trans(
@@ -322,6 +324,7 @@ satisfy Show(Bytes) {
                 [],
                 (byte, acc) =>
                     let n = Byte/to_nat(byte);
+                    let _ = Byte/below(byte);
                     [
                         ..acc,
                         Str/of_char(Char/of_hex_digit(n / 0x10)),

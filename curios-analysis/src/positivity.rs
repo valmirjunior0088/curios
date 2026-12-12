@@ -1533,6 +1533,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             | Intrinsic::NatShr(..)
             | Intrinsic::Byte(_)
             | Intrinsic::ByteToNat(..)
+            | Intrinsic::ByteBelow(..)
             | Intrinsic::NatToByte { .. }
             | Intrinsic::Int(_)
             | Intrinsic::IntEql(..)

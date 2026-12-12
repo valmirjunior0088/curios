@@ -254,6 +254,13 @@ let begins_below(
         end
     end;
 
+-- The check reads a byte as the low byte of a number, and a byte is that of its own: its number is below `256`, so it is its own remainder.
 --- Every byte begins only scalar values.
 pub let begins_scalars_of(c: Byte) -> Holds(begins_scalars(c)) =>
-    begins_below(256, Byte/to_nat(c), every_byte, True/qed());
+    let n = Byte/to_nat(c);
+    let own = Nat/DivMod/unique(n, 256, 0, n, prove(), Byte/below(c)).remainder;
+    let same: Eq()(Byte/of_nat(n % 256), c) = Byte/to_nat_inj(Byte/of_nat(n % 256), c, Eq/sym(own));
+    Eq/subst(
+        (b: Byte) => Holds(begins_scalars(b)),
+        same,
+        begins_below(256, n, every_byte, Byte/below(c)));

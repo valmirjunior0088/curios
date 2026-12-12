@@ -16,7 +16,7 @@ pub let below(b: Bytes) -> Holds(to_nat(b) < Nat/pow(256, Bytes/length(b))) =>
     match b
     | 0x[] => True/qed()
     | 0x[h, ..t] =>
-        let top: Holds(Byte/to_nat(h) <= 255) = True/qed();
+        let top = Byte/below(h);
         let _ = below(t);
         prove()
     end;

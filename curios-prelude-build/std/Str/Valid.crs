@@ -287,7 +287,7 @@ pub let continuing(
 --- The first character of bytes valid from the first byte.
 pub let decode_head(h: Byte, @t: Bytes, w: from(Scan/lead(), 0x[h, ..t])) -> Char =>
     match classify(h)
-    | ascii() => Char { code = Byte/to_nat(h) }
+    | ascii() => Char { code = Byte/to_nat(h), @valid = Char/Valid/of_byte(h) }
     | bad() => match from_bad(@t, w) end
     | lead(rem, lo, hi, partial) =>
         let p = begins_scalars_of(h);

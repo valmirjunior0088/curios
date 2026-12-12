@@ -26,6 +26,7 @@ let reversed(
             | gt() => match parted end
             | lt() =>
                 let under: Holds(hn < kn) = Ord/below(hn, kn, Eq/refl());
+                let _ = Byte/below(k);
                 Bytes/ord/below/of_heads(Byte/not(k), Byte/not(h), flipped(r), flipped(t), prove())
             | eq() =>
                 let same: Eq()(hn, kn) = Ord/Lawful/eq(hn, kn, Eq/refl());

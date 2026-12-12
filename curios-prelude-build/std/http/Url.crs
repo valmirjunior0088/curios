@@ -284,6 +284,7 @@ let escaped_bytes(b: Bytes) -> Field/Value =>
     | 0x[h, ..t] =>
         let rest = escaped_bytes(t);
         let n = Byte/to_nat(h);
+        let _ = Byte/below(h);
         let quoted =
             Field/Value/cons(
                 Field/Value/Octet { byte = '%' },
@@ -329,6 +330,7 @@ let percent(c: Char) -> Option(Str) =>
                     [],
                     (byte, acc) =>
                         let n = Byte/to_nat(byte);
+                        let _ = Byte/below(byte);
                         [..acc, "%", hex_digit(n / 16), hex_digit(n % 16)])))
     end;
 
