@@ -93,7 +93,7 @@ pub fn check_induct_arms(
                 certifier,
                 signature,
                 |certifier, binders, _payload, targets| {
-                    solve_indices(certifier, Some(&indices), &family.indices, targets, binders)
+                    solve_indices(certifier, &indices, &family.indices, targets, binders)
                 },
             )
         });
@@ -159,13 +159,7 @@ fn check_arm(
                 let Invert::Solved {
                     variables: mut solutions,
                     fields,
-                } = solve_indices(
-                    certifier,
-                    Some(&at.indices()),
-                    &family.indices,
-                    targets,
-                    binders,
-                )?
+                } = solve_indices(certifier, &at.indices(), &family.indices, targets, binders)?
                 else {
                     return Ok(());
                 };
@@ -250,16 +244,11 @@ pub fn enter_arm(
     let payload = cursor.into_args();
     let value = case_value(family, tag, &payload);
 
-    let (ruled_out, mut solutions, fields) = match solve_indices(
-        certifier,
-        Some(&at.indices()),
-        &family.indices,
-        &targets,
-        binders,
-    )? {
-        Invert::Solved { variables, fields } => (false, variables, fields),
-        Invert::Impossible => (true, Vec::new(), Vec::new()),
-    };
+    let (ruled_out, mut solutions, fields) =
+        match solve_indices(certifier, &at.indices(), &family.indices, &targets, binders)? {
+            Invert::Solved { variables, fields } => (false, variables, fields),
+            Invert::Impossible => (true, Vec::new(), Vec::new()),
+        };
     assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
     bind_solutions(certifier, &solutions)?;
     assume_fields(certifier, &fields)?;

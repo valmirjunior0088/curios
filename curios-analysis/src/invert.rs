@@ -142,14 +142,14 @@ pub fn invert_indices<J: Judge>(
     Unifier::new(&*judge, flex).solve(judge, indices, actuals, targets)
 }
 
-/// The most-general solution of `actuals ~ targets` for one case, as one idempotent substitution: what an arm is specialized by, computed here so both checkers compute it by one function.
+/// The most-general solution of `actuals ~ targets` for one case, as one idempotent substitution, each equation read at `indices`, the family's index telescope at the scrutinee's parameters: what an arm is specialized by, computed here so both checkers compute it by one function.
 ///
 /// The flexible variables are the case's `binders` and the outer variables, the locals the actual indices name (`locals_beneath`), never a top-level name, whose meaning no case can refine: a local carrying a definition contributes the locals its definition names instead, which is what the index mentions read by value. Each checker hands the indices as the certifier reads them, so the outer variables are one set of locals to both.
 ///
 /// `Impossible` where the equations definitely clash, which makes the case unreachable.
 pub fn solve_indices<J: Judge>(
     judge: &mut J,
-    indices: Option<&Telescope<()>>,
+    indices: &Telescope<()>,
     actuals: &[Term],
     targets: &[Term],
     binders: &[Free],
@@ -161,7 +161,7 @@ pub fn solve_indices<J: Judge>(
         }
     }
 
-    invert_indices(judge, indices, actuals, targets, &flex)
+    invert_indices(judge, Some(indices), actuals, targets, &flex)
 }
 
 /// Whether `value` may stand for the variable `name` everywhere `name` stands. The equation is homogeneous, its two sides at one type ([`Unifier::homogeneous`]), and a variable is checked at that type by subsumption, so its own type may sit below it, while the value it would be solved to is typed at it: where the variable's type is a sort, the value is a type whose own sort the variable's may not hold, and the solution is kept only where the judge holds it below. A solution both checkers apply alike, the elaborator through its store and the certifier by binding, is one whose value has the variable's own type, which depends on nothing about where the variable was bound; one left out keeps the variable as it stands, an answer both read alike. Any other variable's type is the equation's by conversion, which the value inhabits. A variable the judge holds no type for is solved to nothing, as a field whose type is not read is ([`field_fits`]): every caller opens a case with its binders assumed, and where one did not, whether the value's sort sits below the variable's is a question nothing answers.

@@ -1547,7 +1547,7 @@ pub fn solve_case_indices(
     };
     let (actuals, targets) = (spelled(actuals), spelled(targets));
 
-    solve_indices(context, Some(indices), &actuals, &targets, binders)
+    solve_indices(context, indices, &actuals, &targets, binders)
 }
 
 /// The family a match's scrutinee is a value of, as an inductive arm is entered at (`enter_induct_case`): its name, its instance, its parameters and its actual indices.

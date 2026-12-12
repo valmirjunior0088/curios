@@ -11,6 +11,16 @@ use {
     std::slice,
 };
 
+/// The index telescope a case's equations are read at: one index at each of `types`, in their order, none naming another.
+fn indexed(types: impl IntoIterator<Item = Term>) -> Telescope<()> {
+    Telescope::build(
+        (800..)
+            .zip(types)
+            .map(|(id, type_)| (Free::local(id, None), type_)),
+        (),
+    )
+}
+
 /// The bound `field_fits` states, as `fits_its_variable` states it of a variable: a field read whose field is declared at a sort keeps a value only where the judge holds the value's own sort below that sort.
 ///
 /// The value is the literal `Type 4`, whose sort every reader computes as `Type 5`, met at `a.0` for a record `a` whose one field is declared at `Type 5`, which holds it, and at `Type 0`, which does not, and the equation is the one the rule says is dropped.
@@ -53,7 +63,7 @@ fn a_field_at_a_sort_keeps_only_a_value_its_sort_holds() {
 
         let Invert::Solved { fields, .. } = solve_indices(
             &mut certifier,
-            None,
+            &indexed([Term::type_at(Level::constant(5))]),
             slice::from_ref(&read),
             slice::from_ref(&target),
             &[],
@@ -98,8 +108,14 @@ fn a_variable_at_a_sort_keeps_only_a_value_its_sort_holds() {
         let Invert::Solved {
             variables: solutions,
             ..
-        } = solve_indices(&mut certifier, None, &actuals, &targets, &binders)
-            .expect("the certifier answers")
+        } = solve_indices(
+            &mut certifier,
+            &indexed([Term::type_at(Level::constant(5))]),
+            &actuals,
+            &targets,
+            &binders,
+        )
+        .expect("the certifier answers")
         else {
             panic!("{label}: a reachable case was reported unreachable");
         };
@@ -123,7 +139,7 @@ fn a_variable_the_judge_holds_no_type_for_keeps_no_value() {
         ..
     } = solve_indices(
         &mut certifier,
-        None,
+        &indexed([Term::type_at(Level::constant(5))]),
         slice::from_ref(&target),
         &[Term::free_var(&variable)],
         slice::from_ref(&variable),
@@ -299,7 +315,7 @@ fn an_outer_variable_inside_an_index_is_solved() {
             ..
         } = solve_indices(
             &mut certifier,
-            None,
+            &indexed([Term::intrinsic(Intrinsic::NatType)]),
             slice::from_ref(&actual),
             &[nat(1)],
             &[],
@@ -335,7 +351,7 @@ fn a_case_is_solved_as_one_idempotent_substitution() {
         ..
     } = solve_indices(
         &mut certifier,
-        None,
+        &indexed([nat_type.clone(), nat_type]),
         &[actual.clone(), actual],
         &[Term::free_var(&k), nat(1)],
         slice::from_ref(&k),
@@ -383,17 +399,21 @@ fn an_outer_variable_forced_twice_clashes_only_where_its_forcings_are_told_apart
         let mut certifier = certifier();
         let family = declare(&mut certifier, "Forced", sort);
         let x = Free::local(900, Some("x"));
-        certifier.assume(
-            &x,
-            &Term::induct_type(family, Vec::<Term>::new(), Vec::<Term>::new()),
-        );
+        let forced = Term::induct_type(family, Vec::<Term>::new(), Vec::<Term>::new());
+        certifier.assume(&x, &forced);
 
         let inhabitant = |tag| Term::variant(family, Vec::<Term>::new(), tag, Vec::<Term>::new());
         let actuals = [Term::free_var(&x), Term::free_var(&x)];
         let targets = [inhabitant("a"), inhabitant("b")];
 
-        let outcome = solve_indices(&mut certifier, None, &actuals, &targets, &[])
-            .expect("the certifier answers");
+        let outcome = solve_indices(
+            &mut certifier,
+            &indexed([forced.clone(), forced]),
+            &actuals,
+            &targets,
+            &[],
+        )
+        .expect("the certifier answers");
         assert_eq!(matches!(outcome, Invert::Impossible), impossible, "{label}");
     }
 }
@@ -517,11 +537,14 @@ fn a_deep_pair_of_index_terms_is_inverted_on_the_default_stack() {
     };
     let actual = deep(Term::intrinsic(Intrinsic::Nat(Nat::new(0usize))));
     let target = deep(Term::intrinsic(Intrinsic::Nat(Nat::new(1usize))));
+    let type_ = (0..5_000).fold(Term::intrinsic(Intrinsic::NatType), |type_, level| {
+        Term::tuple_type([(Free::local(1_000 + level, None), type_)])
+    });
 
     assert!(matches!(
         solve_indices(
             &mut certifier,
-            None,
+            &indexed([type_]),
             slice::from_ref(&actual),
             slice::from_ref(&target),
             &[]
@@ -547,8 +570,15 @@ fn two_list_literals_apart_in_an_element_or_in_length_are_impossible() {
         ("an element", list(&[0]), list(&[1])),
         ("a length", list(&[0]), list(&[1, 2])),
     ] {
-        let verdict = solve_indices(&mut certifier(), None, &[actual], &[target], &[])
-            .expect("the certifier answers");
+        let lists = Term::intrinsic(Intrinsic::ListType(Term::intrinsic(Intrinsic::NatType)));
+        let verdict = solve_indices(
+            &mut certifier(),
+            &indexed([lists]),
+            &[actual],
+            &[target],
+            &[],
+        )
+        .expect("the certifier answers");
 
         assert!(matches!(verdict, Invert::Impossible), "{label}");
     }
@@ -572,6 +602,13 @@ fn two_literals_of_one_structure_are_taken_apart_field_by_field() {
         )
     };
     let written = literal("P", [Term::free_var(&u), Term::free_var(&v)]);
+    let structure = |path: &str| {
+        Term::from(Subterm::StructType(StructType {
+            name: Global::Authored(Qualifier::from([path])),
+            universes: Universes::default(),
+            params: Vec::new(),
+        }))
+    };
 
     for (target, solved) in [
         (
@@ -585,7 +622,7 @@ fn two_literals_of_one_structure_are_taken_apart_field_by_field() {
             ..
         } = solve_indices(
             &mut certifier,
-            None,
+            &indexed([structure("P")]),
             slice::from_ref(&written),
             slice::from_ref(&target),
             &[],
@@ -605,14 +642,12 @@ fn a_variable_met_against_a_struct_literal_holding_it_is_a_cycle() {
     let (w, f) = (Free::local(900, Some("w")), Free::local(901, Some("f")));
     let record = Global::Authored(Qualifier::from(["W"]));
     let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
-    certifier.assume(
-        &w,
-        &Term::from(Subterm::StructType(StructType {
-            name: record,
-            universes: Universes::default(),
-            params: Vec::new(),
-        })),
-    );
+    let structure = Term::from(Subterm::StructType(StructType {
+        name: record,
+        universes: Universes::default(),
+        params: Vec::new(),
+    }));
+    certifier.assume(&w, &structure);
     let holding = |part: Term| {
         Term::struct_at(
             record,
@@ -628,7 +663,7 @@ fn a_variable_met_against_a_struct_literal_holding_it_is_a_cycle() {
     ] {
         let outcome = solve_indices(
             &mut certifier,
-            None,
+            &indexed([structure.clone()]),
             &[Term::free_var(&w)],
             &[holding(part.clone())],
             &[],
@@ -661,7 +696,7 @@ fn a_variable_is_not_solved_to_a_value_a_field_equation_holds_it_in() {
 
     let Invert::Solved { variables, fields } = solve_indices(
         &mut certifier,
-        None,
+        &indexed([nat_type.clone(), nat_type]),
         &[read.clone(), Term::free_var(&q)],
         &[applied(&f, &q), applied(&g, &p)],
         &[],
@@ -680,17 +715,17 @@ fn a_root_solved_after_its_field_turns_the_fields_equation() {
     for (held, impossible) in [(5, true), (3, false)] {
         let mut certifier = certifier();
         let p = Free::local(900, Some("p"));
-        certifier.assume(
-            &p,
-            &Term::tuple_type([(
-                Free::local(901, Some("x")),
-                Term::intrinsic(Intrinsic::NatType),
-            )]),
-        );
+        let nat_type = Term::intrinsic(Intrinsic::NatType);
+        let inner = Term::tuple_type([(Free::local(901, Some("x")), nat_type.clone())]);
+        certifier.assume(&p, &inner);
         let actual = Term::tuple([Term::proj(Term::free_var(&p), 0), Term::free_var(&p)]);
         let target = Term::tuple([nat(3), Term::tuple([nat(held)])]);
+        let outer = Term::tuple_type([
+            (Free::local(902, Some("first")), nat_type),
+            (Free::local(903, Some("second")), inner),
+        ]);
 
-        let outcome = solve_indices(&mut certifier, None, &[actual], &[target], &[])
+        let outcome = solve_indices(&mut certifier, &indexed([outer]), &[actual], &[target], &[])
             .expect("the certifier answers");
         match (outcome, impossible) {
             (Invert::Impossible, true) => {}
@@ -751,7 +786,7 @@ fn a_standing_equation_holds_back_the_ones_whose_type_names_it() {
 
         let Invert::Solved { variables, .. } = solve_indices(
             &mut certifier,
-            Some(&indices),
+            &indices,
             &[held.clone(), Term::free_var(&m), Term::free_var(&n)],
             &[nat_type.clone(), nat(0), nat(1)],
             &[],
@@ -789,9 +824,13 @@ fn a_slot_a_literal_is_taken_apart_at_keeps_only_a_value_its_variable_holds() {
         certifier.assume(&c, &nat_type);
         certifier.assume(&a, &Term::type_at(Level::constant(declared)));
 
+        let returned = Term::tuple_type([(
+            Free::local(905, Some("T")),
+            Term::type_at(Level::constant(5)),
+        )]);
         let Invert::Solved { variables, .. } = solve_indices(
             &mut certifier,
-            None,
+            &indexed([returned]),
             &[Term::tuple([Term::free_var(&a)])],
             slice::from_ref(&call),
             &[],
