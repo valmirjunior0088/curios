@@ -457,13 +457,18 @@ const ROWS: &[Row] = &[
     // A remainder at `Int`, a widened natural whose bounds conversion decides at either sign of the divisor.
     claim("x: Int", "Holds(x % +3 < +3)"),
     claim("x: Int", "Holds(+0 <= x % -3 && x % -3 < +3)"),
-    // An `Int` quotient's bounds, read as a natural's are: at either sign of the divisor, through a shift, and with a remainder lifted out of a fact, a mask's and one an equation states.
+    // An `Int` quotient's bounds, read as a natural's are: at either sign of the divisor, through a shift at a literal count, at a symbolic one and of an odd number, and with a remainder lifted out of a fact, a mask's and one an equation states.
     claim("i: Int", "Holds(2 * (i / 2) <= i && i < 2 * (i / 2) + 2)"),
     claim(
         "i: Int",
         "Holds(-3 * (i / -3) <= i && i < -3 * (i / -3) + 3)",
     ),
     claim("i: Int, p: Holds(i < +256)", "Holds(Int/shr(i, 4) < +16)"),
+    claim(
+        "i: Int, k: Nat",
+        "Holds(Int/of_nat(Nat/pow(2, k)) * Int/shr(i, k) <= i)",
+    ),
+    claim("i: Int", "Holds(Int/shr(2 * i + 1, 1) == i)"),
     claim(
         "x: Int, p: Holds(Int/and(x, 15) < +10)",
         "Holds(x < 16 * Int/shr(x, 4) + 10)",
@@ -472,23 +477,38 @@ const ROWS: &[Row] = &[
         "x: Int, p: Holds(x % 4 == +1)",
         "Holds(x - 4 * (x / 4) == +1)",
     ),
-    // A right shift, through the quotient by two to its count it is: both bounds at a literal count and at a symbolic one, a byte's high nibble, and a shift of an odd number and of a left shift, each by what it undoes.
-    claim("x: Nat", "Holds(4 * Nat/shr(x, 2) <= x)"),
-    claim("x: Nat", "Holds(x < 4 * Nat/shr(x, 2) + 4)"),
+    // A natural's right shift is a quotient by a lemma of its subject, `Nat/shr/quotient`, and to the procedure only where that equation is a fact in scope: both bounds at a literal count and at a symbolic one, a byte's high nibble, and a shift of an odd number and of a left shift, each by what it undoes.
     claim(
-        "x: Nat, k: Nat",
+        "x: Nat, q: Eq()(Nat/shr(x, 2), x / 4)",
+        "Holds(4 * Nat/shr(x, 2) <= x)",
+    ),
+    claim(
+        "x: Nat, q: Eq()(Nat/shr(x, 2), x / 4)",
+        "Holds(x < 4 * Nat/shr(x, 2) + 4)",
+    ),
+    claim(
+        "x: Nat, k: Nat, q: Eq()(Nat/shr(x, k), x / Nat/pow(2, k))",
         "Holds(Nat/pow(2, k) * Nat/shr(x, k) <= x)",
     ),
     claim(
-        "x: Nat, k: Nat",
+        "x: Nat, k: Nat, q: Eq()(Nat/shr(x, k), x / Nat/pow(2, k))",
         "Holds(x < Nat/pow(2, k) * Nat/shr(x, k) + Nat/pow(2, k))",
     ),
-    claim("x: Nat, p: Holds(x < 256)", "Holds(Nat/shr(x, 4) < 16)"),
-    claim("x: Nat", "Holds(Nat/shr(2 * x + 1, 1) == x)"),
-    claim("x: Nat, k: Nat", "Holds(Nat/shr(Nat/shl(x, k), k) == x)"),
-    // A mask, through the remainder by a power of two it is, lifted out of a fact as a remainder is: a value below what its low bits allow.
     claim(
-        "x: Nat, p: Holds(Nat/and(x, 15) < 10)",
+        "x: Nat, p: Holds(x < 256), q: Eq()(Nat/shr(x, 4), x / 16)",
+        "Holds(Nat/shr(x, 4) < 16)",
+    ),
+    claim(
+        "x: Nat, q: Eq()(Nat/shr(2 * x + 1, 1), (2 * x + 1) / 2)",
+        "Holds(Nat/shr(2 * x + 1, 1) == x)",
+    ),
+    claim(
+        "x: Nat, k: Nat, q: Eq()(Nat/shr(Nat/shl(x, k), k), Nat/shl(x, k) / Nat/pow(2, k))",
+        "Holds(Nat/shr(Nat/shl(x, k), k) == x)",
+    ),
+    // A natural's mask is a remainder by `Nat/and/remainder`, read the same way: a value below what its low bits allow, under the two equations.
+    claim(
+        "x: Nat, p: Holds(Nat/and(x, 15) < 10), q: Eq()(Nat/shr(x, 4), x / 16), r: Eq()(Nat/and(x, 15), x % 16)",
         "Holds(x < 16 * Nat/shr(x, 4) + 10)",
     ),
     // A strict bound over a remainder from its loose one and a disequality: the disequality's split is on the goal's comparison, whose arms decide the goal, so the goal's own split is that one.
@@ -628,12 +648,12 @@ const ROWS: &[Row] = &[
     ),
     // One operation under two spellings its own reader holds one: a fact is read a term at a time, and the operation read later takes the spelling of the one read first.
     claim(
-        "x: Nat, y: Nat, n: Nat, low: Holds(Nat/and(x, y) < n)",
-        "Holds(Nat/and(y, x) < n + 1)",
+        "i: Int, j: Int, n: Int, low: Holds(Int/and(i, j) < n)",
+        "Holds(Int/and(j, i) < n + 1)",
     ),
     claim(
-        "x: Nat, y: Nat, z: Nat, n: Nat, low: Holds(Nat/and(x + y, z) <= n)",
-        "Holds(Nat/and(z, y + x) <= n + 1)",
+        "i: Int, j: Int, k: Int, n: Int, low: Holds(Int/and(i + j, k) <= n)",
+        "Holds(Int/and(k, j + i) <= n + 1)",
     ),
     // Two operations whose guards are one comparison to conversion, a magnitude's `+0 <= Int/of_nat(b) - Int/of_nat(a)` and a subtraction's `a <= b`, opened as one split: a second split inside the first would have a case no value reaches.
     claim(
@@ -766,11 +786,17 @@ const CONTROLS: &[Row] = &[
     // A fact too weak for the goal.
     claim("i: Nat, n: Nat, p: Holds(i <= n)", "Holds(i < n)"),
     // A shift's bounds one past what they are: a byte's high nibble is at most fifteen, and a shift's multiple reaches its value less the low bits, `x = 3`.
-    claim("x: Nat, p: Holds(x < 256)", "Holds(Nat/shr(x, 4) < 15)"),
-    claim("x: Nat", "Holds(x < 4 * Nat/shr(x, 2) + 3)"),
+    claim(
+        "x: Nat, p: Holds(x < 256), q: Eq()(Nat/shr(x, 4), x / 16)",
+        "Holds(Nat/shr(x, 4) < 15)",
+    ),
+    claim(
+        "x: Nat, q: Eq()(Nat/shr(x, 2), x / 4)",
+        "Holds(x < 4 * Nat/shr(x, 2) + 3)",
+    ),
     // A value one below what its low bits allow, at `Nat` and at `Int`: `x = 9`.
     claim(
-        "x: Nat, p: Holds(Nat/and(x, 15) < 10)",
+        "x: Nat, p: Holds(Nat/and(x, 15) < 10), q: Eq()(Nat/shr(x, 4), x / 16), r: Eq()(Nat/and(x, 15), x % 16)",
         "Holds(x < 16 * Nat/shr(x, 4) + 9)",
     ),
     claim(

@@ -45,7 +45,7 @@ fn reduct(reduct: Reduct, left: &Integer, right: &Integer) -> Integer {
     }
 }
 
-// Every identity names the value the operation computes, on ℤ's two's-complement expansion: at every pair of values, whatever an identity makes of what the pair was observed to be is what `curios-num` computes. A natural is an integer that is never `-1`, so the grid holds ℕ's identities too.
+// Every identity names the value the operation computes, on ℤ's two's-complement expansion: at every pair of values, whatever an identity makes of what the pair was observed to be is what `curios-num` computes.
 //
 // Mutation-checked: an `or` that takes an all-ones operand for its unit fails at `-9 | -1`.
 #[test]

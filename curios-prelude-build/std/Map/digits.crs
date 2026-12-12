@@ -10,6 +10,12 @@ let high(x: Nat) -> Nat =>
 let low(x: Nat) -> Nat =>
     Nat/and(x, 15);
 
+-- A number is its high nibble sixteen times over and its low one, which is below sixteen: a shift by four bits is the quotient by sixteen and a mask of four the remainder, which is all a proof here reads of the two.
+let nibbles(x: Nat) -> {joined: Eq()(x, 16 * high(x) + low(x)), bounded: Holds(low(x) < 16)} =>
+    let _ = Nat/shr/quotient(x, 4);
+    let _ = Nat/and/remainder(x, 4);
+    (joined = prove(), bounded = prove());
+
 --- The digit of `k` at byte `g`, place `o` of four: place zero says whether the byte exists, the next two are its high and low nibble, and no fork reads the fourth. A missing byte has every digit zero, so a run that ends sorts before every run that continues.
 let at_place(k: Bytes, g: Nat, o: Nat) -> Nat =>
     match g < Bytes/length(k)
@@ -64,6 +70,7 @@ pub let small(k: Bytes, p: Nat) -> Holds(digit(k, p) < 16) =>
         | 0 => True/qed()
         | 1 | 2 =>
             let _ = Byte/below(Bytes/get(k, p / 4));
+            let _ = nibbles(Byte/to_nat(Bytes/get(k, p / 4)));
             prove()
         | _ + 3 => True/qed()
         end
@@ -171,6 +178,8 @@ let joined(
     down: Eq()(low(Byte/to_nat(h)), low(Byte/to_nat(k))),
 ) -> Eq()(h, k) =>
     let (hn, kn) = (Byte/to_nat(h), Byte/to_nat(k));
+    let _ = nibbles(hn);
+    let _ = nibbles(kn);
     Byte/to_nat_inj(h, k, prove(@Eq()(hn, kn)));
 
 -- Two bytes that differ, alike in their high nibble, differ in their low one.
@@ -288,6 +297,8 @@ pub let reheaded(
 
 -- A number whose high nibble is below another's is below it.
 let higher(x: Nat, y: Nat, up: Holds(high(x) < high(y))) -> Holds(x < y) =>
+    let _ = nibbles(x);
+    let _ = nibbles(y);
     prove();
 
 -- A number alike in its high nibble with another and below it in its low one is below it.
@@ -297,6 +308,8 @@ let lower(
     up: Eq()(high(x), high(y)),
     down: Holds(low(x) < low(y)),
 ) -> Holds(x < y) =>
+    let _ = nibbles(x);
+    let _ = nibbles(y);
     prove();
 
 -- Two runs whose first bytes are in order are in order.

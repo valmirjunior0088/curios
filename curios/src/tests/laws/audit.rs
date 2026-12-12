@@ -243,10 +243,10 @@ fn every_law_holds_over_calls_apart_in_a_universe_instance() {
     }
 }
 
-/// The commutative operation a value of `carrier` is written two ways with, and the carrier of its two operands: an operation its own reader holds one with its operands swapped, and the reader of a law over it takes whole. A truth value is an equality of two naturals, which `Nat`'s laws commute. `None` at a carrier with no such operation.
+/// The commutative operation a value of `carrier` is written two ways with, and the carrier of its two operands: an operation its own reader holds one with its operands swapped, and the reader of a law over it takes whole. A natural is the magnitude of an integer's `and`, no operation of two naturals being one its own reader commutes, and a truth value is an equality of two naturals, which `Nat`'s laws commute. `None` at a carrier with no such operation.
 fn commuted(carrier: Carrier) -> Option<(Carrier, Operation)> {
     let commuted = match carrier {
-        Carrier::Natural | Carrier::Integer => (carrier, Operation::And),
+        Carrier::Natural | Carrier::Integer => (Carrier::Integer, Operation::And),
         Carrier::Boolean => (Carrier::Natural, Operation::Equal),
         _ => return None,
     };
@@ -280,8 +280,12 @@ fn held_at_two_spellings(twice: fn(usize) -> bool) {
                                     Side::Right => [second.clone(), first.clone()],
                                 };
                                 let of = type_name(operand);
+                                let written = applied(operand, operation, &operands);
                                 (
-                                    format!("({})", applied(operand, operation, &operands)),
+                                    match carrier {
+                                        Carrier::Natural => format!("Int/abs({written})"),
+                                        _ => format!("({written})"),
+                                    },
                                     format!("{first}: {of}, {second}: {of}"),
                                 )
                             }
@@ -297,7 +301,7 @@ fn held_at_two_spellings(twice: fn(usize) -> bool) {
     }
 }
 
-/// Every law with its first variable written two ways: `Nat/and(x0, x1)` on the left of the claim and `Nat/and(x1, x0)` on its right, an integer's `and`, a float's `min`, and for a truth value an equality of two naturals. The operation is one reader's and the law another's, so the law holds only where the operation is one atom of the law's reader in either spelling.
+/// Every law with its first variable written two ways: an integer as `Int/and(i0, i1)` on the left of the claim and `Int/and(i1, i0)` on its right, a natural as the magnitude of one, and a truth value as an equality of two naturals. The operation is one reader's and the law another's, so the law holds only where the operation is one atom of the law's reader in either spelling.
 #[test]
 fn every_law_holds_at_an_operand_written_two_ways() {
     held_at_two_spellings(|at| at == 0);

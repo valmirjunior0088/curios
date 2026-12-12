@@ -199,23 +199,22 @@ const ATOMS_HELD: &[&str] = &[
     "Eq()(Flt/fma(r(a + b), s(c + d), r(n + a)), Flt/fma(r(b + a), s(d + c), r(a + n)))",
     "Eq()(r(a + b) - s(c + d), r(b + a) - s(d + c))",
     "Eq()(Flt/copysign(r(a + b), Flt/neg(s(c + d))), Flt/copysign(r(b + a), Flt/neg(s(d + c))))",
-    // An operation one reader reads is one atom of the reader above it wherever its own reader holds it one. A commutative operation under a difference, a sum, a product and an equality.
-    "Eq()(Nat/and(a, b) - Nat/and(b, a), 0)",
+    // An operation one reader reads is one atom of the reader above it wherever its own reader holds it one. A commutative operation, which a bitwise one is at `Int` and by a lemma alone at `Nat`, under a difference, a sum, a product and an equality.
     "Eq()(Int/and(i, j) - Int/and(j, i), +0)",
-    "Eq()(Nat/or(a, b) + Nat/xor(c, d), Nat/xor(d, c) + Nat/or(b, a))",
-    "Eq()(Nat/or(a, b) * Nat/xor(c, d), Nat/xor(d, c) * Nat/or(b, a))",
-    "Eq()(Nat/or(a, b) == Nat/xor(c, d), Nat/xor(d, c) == Nat/or(b, a))",
     "Eq()(Int/or(i, j) + Int/xor(k, l), Int/xor(l, k) + Int/or(j, i))",
-    "Eq()(Nat/and(a, b) + Nat/and(c, d), Nat/and(d, c) + Nat/and(b, a))",
-    "Eq()(Nat/and(a, b) == Nat/and(c, d), Nat/and(d, c) == Nat/and(b, a))",
+    "Eq()(Int/or(i, j) * Int/xor(k, l), Int/xor(l, k) * Int/or(j, i))",
+    "Eq()(Int/or(i, j) == Int/xor(k, l), Int/xor(l, k) == Int/or(j, i))",
+    "Eq()(Int/and(i, j) + Int/and(k, l), Int/and(l, k) + Int/and(j, i))",
+    "Eq()(Int/and(i, j) == Int/and(k, l), Int/and(l, k) == Int/and(j, i))",
     // A commutative operation under another, and under itself, whose reader flattens nothing.
-    "Eq()(Nat/and(Nat/or(a, b), Nat/xor(c, d)), Nat/and(Nat/or(b, a), Nat/xor(d, c)))",
-    "Eq()(Nat/and(Nat/or(a, b), Nat/xor(c, d)), Nat/and(Nat/xor(d, c), Nat/or(b, a)))",
-    "Eq()(Nat/and(Nat/and(a, b), Nat/and(b, a)), Nat/and(a, b))",
-    // A sum under a commutative operation.
-    "Eq()(Nat/and(a + b, c + d), Nat/and(b + a, d + c))",
-    "Eq()(Nat/and(a + b, c + d), Nat/and(d + c, b + a))",
+    "Eq()(Int/and(Int/or(i, j), Int/xor(k, l)), Int/and(Int/or(j, i), Int/xor(l, k)))",
+    "Eq()(Int/and(Int/or(i, j), Int/xor(k, l)), Int/and(Int/xor(l, k), Int/or(j, i)))",
+    "Eq()(Int/and(Int/and(i, j), Int/and(j, i)), Int/and(i, j))",
+    // A sum under a commutative operation, and under an operation that is none, each operand in its place.
     "Eq()(Int/and(i + j, k + l), Int/and(l + k, j + i))",
+    "Eq()(Int/and(i + j, k + l) - Int/and(j + i, l + k), +0)",
+    "Eq()(Int/xor(i + j, k) + Int/xor(l, i + k), Int/xor(l, k + i) + Int/xor(j + i, k))",
+    "Eq()(Nat/and(a + b, c + d), Nat/and(b + a, d + c))",
     "Eq()(Nat/and(a + b, c + d) - Nat/and(b + a, d + c), 0)",
     "Eq()(Nat/xor(a + b, c) + Nat/xor(d, a + c), Nat/xor(d, c + a) + Nat/xor(b + a, c))",
     // A comparison under a connective, in its place.
@@ -230,32 +229,32 @@ const ATOMS_HELD: &[&str] = &[
     "Eq()((a + b) * (c + d) - (b + a) * (d + c), 0)",
     "Eq()((a + b) * (c + d) + n - (b + a) * (d + c), n)",
     "Eq()((i + j) * (k + l) - (j + i) * (l + k), +0)",
-    "Eq()(Nat/and((a + b) * (c + d), (a + c) * (b + d)), Nat/and((d + b) * (c + a), (d + c) * (b + a)))",
+    "Eq()(Int/and((i + j) * (k + l), (i + k) * (j + l)), Int/and((l + j) * (k + i), (l + k) * (j + i)))",
     // An operation whose operand holds one in turn, an opaque atom at the bottom of each.
-    "Eq()(Nat/and(f(a + b), c) + Nat/xor(g(c + d), a), Nat/xor(a, g(d + c)) + Nat/and(c, f(b + a)))",
-    "Eq()(Nat/and(Nat/and(f(a + b), c), Nat/xor(g(c + d), a)), Nat/and(Nat/xor(a, g(d + c)), Nat/and(c, f(b + a))))",
-    "Eq()(Nat/and(a + b, c) == Nat/or(c + d, a), Nat/or(a, d + c) == Nat/and(c, b + a))",
-    "Eq()(Nat/and(a, b) * Nat/and(c, d) + Nat/and(a, c), Nat/and(c, a) + Nat/and(d, c) * Nat/and(b, a))",
-    "Eq()(Nat/and(a, b) + Nat/and(c, d) + Nat/and(a, c), Nat/and(c, a) + Nat/and(b, a) + Nat/and(d, c))",
+    "Eq()(Int/and(h(i + j), k) + Int/xor(e(k + l), i), Int/xor(i, e(l + k)) + Int/and(k, h(j + i)))",
+    "Eq()(Int/and(Int/and(h(i + j), k), Int/xor(e(k + l), i)), Int/and(Int/xor(i, e(l + k)), Int/and(k, h(j + i))))",
+    "Eq()(Int/and(i + j, k) == Int/or(k + l, i), Int/or(i, l + k) == Int/and(k, j + i))",
+    "Eq()(Int/and(i, j) * Int/and(k, l) + Int/and(i, k), Int/and(k, i) + Int/and(l, k) * Int/and(j, i))",
+    "Eq()(Int/and(i, j) + Int/and(k, l) + Int/and(i, k), Int/and(k, i) + Int/and(j, i) + Int/and(l, k))",
     // A comparison beside its dual, each over another spelling of one operation.
-    "Eq()((Nat/and(a, b) < n) && Bool/not(n <= Nat/and(b, a) + c), (Nat/and(b, a) < n) && (Nat/and(a, b) + c < n))",
+    "Eq()((Int/and(i, j) < k) && Bool/not(k <= Int/and(j, i) + l), (Int/and(j, i) < k) && (Int/and(i, j) + l < k))",
     // A stuck fold over two spellings of one operation, which a `match` on it reduces through.
-    "Eq()(match Nat/and(a, b) == Nat/and(b, a) | true => 0 | false => 1 end, 0)",
+    "Eq()(match Int/and(i, j) == Int/and(j, i) | true => 0 | false => 1 end, 0)",
 ];
 
 /// The controls beside the layer rows: what a node held to another by its own reader must still tell apart. Each is false, or is an association no reader of its operation holds, or a law of `Bool`'s or of a float's model, which no reader holds, and each stands where a holding that asked too little would take it — operands of two operations crossed, an operand moved from one operation to the next, two operations of two kinds over one pair, a float's sum reassociated, a connective's operands commuted.
 const ATOMS_REFUSED: &[&str] = &[
     // Operands crossed between two operations of one kind.
-    "Eq()(Nat/and(a, b) + Nat/and(c, d), Nat/and(a, d) + Nat/and(c, b))",
-    "Eq()(Nat/and(a, b) + Nat/and(b, c), Nat/and(b, a) + Nat/and(a, c))",
+    "Eq()(Int/and(i, j) + Int/and(k, l), Int/and(i, l) + Int/and(k, j))",
+    "Eq()(Int/and(i, j) + Int/and(j, k), Int/and(j, i) + Int/and(i, k))",
     "Eq()((a == b) && (c == d), (a == d) && (c == b))",
     "Eq()((a < b) && (b < c), (b < a) && (c < b))",
     // An operand moved across the operation above it.
-    "Eq()(Nat/and(a + b, c), Nat/and(a, b + c))",
+    "Eq()(Int/and(i + j, k), Int/and(i, j + k))",
     "Eq()(Flt/min(r(a) + r(b), r(c)), Flt/min(r(a), r(b) + r(c)))",
     // Two operations of two kinds over one pair of operands.
-    "Eq()(Nat/and(a, b) - Nat/or(b, a), 0)",
-    "Eq()(Nat/or(a, b), Nat/and(b, a))",
+    "Eq()(Int/and(i, j) - Int/or(j, i), +0)",
+    "Eq()(Int/or(i, j), Int/and(j, i))",
     "Eq()((a == b) || (p(c) && q(c)), (b == a) && (q(c) || p(c)))",
     // A connective's operands commuted, repeated, or related to another connective's: laws of `Bool`'s, `/std`'s to prove however each operand is classed.
     "Eq()(p(a + b) && q(c), q(c) && p(b + a))",
@@ -330,7 +329,7 @@ const CARRIERS: &[Carrier] = &[
     },
     Carrier {
         name: "Nat under / and %",
-        binders: "x: Nat, y: Nat, d: Nat, p: Holds(0 < d), q: Holds(0 < d), s: Holds(0 < Nat/shr(y, 2) + y / 4)",
+        binders: "x: Nat, y: Nat, d: Nat, p: Holds(0 < d), q: Holds(0 < d), s: Holds(0 < y / 2 / 2 + y / 4)",
         held: &[
             "Eq()((x * 2) / 2, x)",
             "Eq()((x * 2) % 2, 0)",
@@ -352,9 +351,9 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Nat/div(x, d, @p) + Nat/rem(x, d, @q), Nat/rem(x, d, @p) + Nat/div(x, d, @q))",
             "Eq()(2 * ((x / 3) * 3) + y + 2 * (x % 3), 2 * x + y)",
             "Eq()(((x + 5) / 3) * 3 + (x + 5) % 3, x + 5)",
-            // A divisor that names one quotient two ways, `shr(y, 2) + y / 4`: its multiple holds that quotient twice, so a remainder beside one of them is beside no whole copy of its multiple, and the sum is itself in either order.
-            "Eq()(Nat/rem(x, Nat/shr(y, 2) + y / 4, @s) + y / 4 * Nat/div(x, Nat/shr(y, 2) + y / 4, @s), y / 4 * Nat/div(x, Nat/shr(y, 2) + y / 4, @s) + Nat/rem(x, Nat/shr(y, 2) + y / 4, @s))",
-            "Eq()(Nat/rem(x, Nat/shr(y, 2) + y / 4, @s) + 2 * (y / 4 * Nat/div(x, Nat/shr(y, 2) + y / 4, @s)), x)",
+            // A divisor that names one quotient two ways, `y / 2 / 2 + y / 4`, a nest of divisions by powers of two being one quotient: its multiple holds that quotient twice, so a remainder beside one of them is beside no whole copy of its multiple, and the sum is itself in either order.
+            "Eq()(Nat/rem(x, y / 2 / 2 + y / 4, @s) + y / 4 * Nat/div(x, y / 2 / 2 + y / 4, @s), y / 4 * Nat/div(x, y / 2 / 2 + y / 4, @s) + Nat/rem(x, y / 2 / 2 + y / 4, @s))",
+            "Eq()(Nat/rem(x, y / 2 / 2 + y / 4, @s) + 2 * (y / 4 * Nat/div(x, y / 2 / 2 + y / 4, @s)), x)",
         ],
         refused: &[
             // Controls, and none is a law: the multiple without its remainder, the wrong multiple of the quotient, and a remainder of another dividend.
@@ -362,7 +361,7 @@ const CARRIERS: &[Carrier] = &[
             "Eq()((x / 3) * 2 + x % 3, x)",
             "Eq()((x / 3) * 3 + y % 3, x)",
             // The control for the Euclidean split, and not a law: the residual's bound, `7`, reaches the divisor, and the quotient is one more at `x = 0, y = 4`.
-            "Eq()((4 * x + Nat/and(y, 7)) / 4, x)",
+            "Eq()((4 * x + y % 8) / 4, x)",
         ],
     },
     Carrier {
@@ -394,9 +393,6 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(x / (y + 1) <= x, true)",
             "Eq()(x % (y + 1) <= x, true)",
             "Eq()(x % (y + 1) < y + 1, true)",
-            "Eq()(Nat/and(x, y) <= x, true)",
-            "Eq()(Nat/and(x, y) <= y, true)",
-            "Eq()(Nat/shr(x, y) <= x, true)",
             "Eq()(x < x - y, false)",
             "Eq()(x - y <= x + 3, true)",
             // A difference standing as a whole side, through the sum it is the residual of: `a - b <= c` exactly where `a <= b + c`, so a bound on the minuend reaches the difference, on either side, strictly only past a positive other side.
@@ -404,7 +400,6 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(x % 8 - y <= 7, true)",
             "Eq()(x % 8 - y < 8, true)",
             "Eq()(7 >= x % 8 - y, true)",
-            "Eq()(Nat/and(x, 7) - y <= 7, true)",
             // A remainder is strictly below its divisor, so at most whatever the divisor is at most one past: the two spellings of that across the `<`/`<=` seam decide alike, under whatever stands above a floor.
             "Eq()(x % (y + 1) <= y, true)",
             "Eq()(x % 8 <= y + 7, true)",
@@ -515,12 +510,11 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Nat/shl(x, 3), 8 * x)",
             "Eq()(Nat/shl(x + 1, 2), 4 * x + 4)",
             "Eq()(Nat/shl(x, 1) + Nat/shl(y, 1), 2 * (x + y))",
-            // A symbolic count is a power of two as an atom, `pow(2, k)` however it is spelled, the count's literal floor peeled into the coefficient — which is what lets a proof about a shift recurse on its count's successor — and a right shift takes a floored count in two steps.
+            // A symbolic count is a power of two as an atom, `pow(2, k)` however it is spelled, the count's literal floor peeled into the coefficient — which is what lets a proof about a shift recurse on its count's successor.
             "Eq()(Nat/shl(y, x + 1), 2 * Nat/shl(y, x))",
             "Eq()(Nat/shl(y, x + 3), 8 * Nat/shl(y, x))",
             "Eq()(Nat/shl(2, x), Nat/shl(1, x + 1))",
             "Eq()(Nat/shl(y + 1, x), Nat/shl(y, x) + Nat/shl(1, x))",
-            "Eq()(Nat/shr(y, x + 1), Nat/shr(Nat/shr(y, x), 1))",
             // The exponent is a morphism from `(ℕ, +)` into `(ℕ, ·)`: each monomial of a count is a power of its own, a literal coefficient that power repeated, and a product of sums in the count distributed first, so a shift of a shift is the shift by the sum, whichever count comes first.
             "Eq()(Nat/shl(1, x + y), Nat/shl(1, x) * Nat/shl(1, y))",
             "Eq()(Nat/shl(1, 2 * x), Nat/shl(1, x) * Nat/shl(1, x))",
@@ -533,25 +527,21 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Nat/shl(1, x) == 0, false)",
             "Eq()(0 < Nat/shl(x + 1, y), true)",
             "Eq()(1 <= Nat/shl(1, x) * Nat/shl(1, y), true)",
-            // A right shift is the quotient by two to its count, read where a division is read: the split and the floor law at a literal count, and Euclid's recombination at a literal count, at a symbolic one, at `x + 1`, whose shift folds to a nest and whose power to a product, at `x + z` and `2 * x`, beside a quotient and at multiplicity two.
-            "Eq()(Nat/shr(x * 4, 2), x)",
-            "Eq()(Nat/shr(4 * x + 3, 2), x)",
+            // A right shift steps as its defining equation does and by nothing else: by no bits it is the value, and by a count with a successor it is one more than the shift of what is left once the power of two at the count is taken off, for each time that power is seen to fit — twice under a floor that holds two of it.
+            "Eq()(Nat/shr(x, 0), x)",
+            "Eq()(Nat/shr(37, 3), 4)",
             "Eq()(Nat/shr(x + 9, 2), Nat/shr(x + 1, 2) + 2)",
-            "Eq()(16 * Nat/shr(y, 4) + y % 16, y)",
-            "Eq()(Nat/pow(2, x) * Nat/shr(y, x) + y % Nat/pow(2, x), y)",
-            "Eq()(Nat/pow(2, x + 1) * Nat/shr(y, x + 1) + y % Nat/pow(2, x + 1), y)",
-            "Eq()(Nat/pow(2, x + z) * Nat/shr(y, x + z) + y % Nat/pow(2, x + z), y)",
-            "Eq()(Nat/pow(2, 2 * x) * Nat/shr(y, 2 * x) + y % Nat/pow(2, 2 * x), y)",
-            "Eq()(Nat/pow(2, x) * Nat/shr(y, x) + y % Nat/pow(2, x) + y / 3, y + y / 3)",
-            "Eq()(2 * Nat/pow(2, x) * Nat/shr(y, x) + 2 * (y % Nat/pow(2, x)), 2 * y)",
-            // A mask of `k` low bits is the remainder by `2ᵏ`, the mask on either side: its split and floor law, and Euclid's recombination with a shift and with a quotient, and at multiplicity two beside a summand of its own.
-            "Eq()(Nat/and(4 * y + 3, 3), 3)",
-            "Eq()(Nat/and(3, 4 * y + 3), 3)",
-            "Eq()(Nat/and(y + 17, 15), Nat/and(y + 1, 15))",
-            "Eq()(16 * Nat/shr(y, 4) + Nat/and(y, 15), y)",
-            "Eq()(Nat/and(15, y) + 16 * Nat/shr(y, 4), y)",
-            "Eq()(16 * (y / 16) + Nat/and(y, 15), y)",
-            "Eq()(2 * (16 * Nat/shr(y, 4) + Nat/and(y, 15)) + x, 2 * y + x)",
+            // A bitwise operation steps as its defining equation does and by nothing else: at a first operand that is nought, at a second that is where the first is seen not to be, and between two seen not to be it is twice the operation of their halves and the bit their low bits make.
+            "Eq()(Nat/and(0, x), 0)",
+            "Eq()(Nat/or(0, x), x)",
+            "Eq()(Nat/xor(0, x), x)",
+            "Eq()(Nat/and(x + 1, 0), 0)",
+            "Eq()(Nat/or(x + 1, 0), x + 1)",
+            "Eq()(Nat/xor(x + 1, 0), x + 1)",
+            "Eq()(Nat/and(12, 10), 8)",
+            "Eq()(Nat/or(12, 10), 14)",
+            "Eq()(Nat/xor(12, 10), 6)",
+            "Eq()(Nat/and(x + 1, y + 1), 2 * Nat/and(Nat/shr(x + 1, 1), Nat/shr(y + 1, 1)) + (x + 1 - 2 * Nat/shr(x + 1, 1)) * (y + 1 - 2 * Nat/shr(y + 1, 1)))",
         ],
         refused: &[
             // A candidate no stage moves: a value is at most itself shifted, a product by a factor that is at least one.
@@ -568,6 +558,33 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(16 * Nat/shr(y, 4) + Nat/and(y, 14), y)",
             "Eq()(16 * Nat/shr(y, 4) + Nat/and(y, 7), y)",
             "Eq()(16 * Nat/shr(y, 4) + Nat/and(x, 15), y)",
+            // The laws of a right shift no step of its equation takes, each a lemma of `/std/Nat/shr` or one `/std` has yet to prove: a shifted nought, a count taken in two steps, a multiple shifted back, the bound a shift keeps (`Nat/shr/at_most`), and the quotient a shift is (`Nat/shr/quotient`), alone and in Euclid's recombination.
+            "Eq()(Nat/shr(0, x), 0)",
+            "Eq()(Nat/shr(y, x + 1), Nat/shr(Nat/shr(y, x), 1))",
+            "Eq()(Nat/shr(x * 4, 2), x)",
+            "Eq()(Nat/shr(4 * x + 3, 2), x)",
+            "Eq()(Nat/shr(x, y) <= x, true)",
+            "Eq()(Nat/shr(x, 2), x / 4)",
+            "Eq()(16 * Nat/shr(y, 4) + y % 16, y)",
+            "Eq()(Nat/pow(2, x) * Nat/shr(y, x) + y % Nat/pow(2, x), y)",
+            // The laws of the bitwise operations no step takes, each a lemma of its subject or one `/std` has yet to prove: a second operand that is nought under a first nothing is known of (`Nat/and/zero_r`), two operands swapped, one operand twice, the bounds an `and` keeps (`Nat/and/at_most_l`), and the remainder a mask is (`Nat/and/remainder`), alone, under a floor and in Euclid's recombination.
+            "Eq()(Nat/and(x, 0), 0)",
+            "Eq()(Nat/or(x, 0), x)",
+            "Eq()(Nat/xor(x, 0), x)",
+            "Eq()(Nat/and(x, y), Nat/and(y, x))",
+            "Eq()(Nat/or(x, y), Nat/or(y, x))",
+            "Eq()(Nat/xor(x, y), Nat/xor(y, x))",
+            "Eq()(Nat/and(x, x), x)",
+            "Eq()(Nat/or(x, x), x)",
+            "Eq()(Nat/xor(x, x), 0)",
+            "Eq()(Nat/and(x, y) <= x, true)",
+            "Eq()(Nat/and(x, y) <= y, true)",
+            "Eq()(Nat/and(x, 7) - y <= 7, true)",
+            "Eq()(Nat/and(x, 15), x % 16)",
+            "Eq()(Nat/and(4 * y + 3, 3), 3)",
+            "Eq()(Nat/and(y + 17, 15), Nat/and(y + 1, 15))",
+            "Eq()(16 * Nat/shr(y, 4) + Nat/and(y, 15), y)",
+            "Eq()(16 * (y / 16) + Nat/and(y, 15), y)",
         ],
     },
     Carrier {
@@ -577,10 +594,10 @@ const CARRIERS: &[Carrier] = &[
         held: &[
             // The transparency pair. `Byte/of_nat` states `nat < 256`, so the constructor is invertible and `Byte/to_nat` reduces back through it, and a byte is the byte of its own number under the bound it hands back, `Byte/below`.
             "Eq()(Byte/of_nat(Byte/to_nat(b), @Byte/below(b)), b)",
-            "Eq()(Byte/to_nat(Byte/of_nat(Nat/and(x, 255))), Nat/and(x, 255))",
+            "Eq()(Byte/to_nat(Byte/of_nat(x % 256)), x % 256)",
             // Euclid's seam over a bound the oracle reads off the term, and the same split with the operand sent through `Byte` and back: the arithmetic is identical and the round trip erases nothing the oracle reads.
-            "Eq()((16 * q + Nat/and(x, 15)) / 16, q)",
-            "Eq()((16 * q + Byte/to_nat(Byte/of_nat(Nat/and(x, 15)))) / 16, q)",
+            "Eq()((16 * q + x % 16) / 16, q)",
+            "Eq()((16 * q + Byte/to_nat(Byte/of_nat(x % 16))) / 16, q)",
         ],
         refused: &[
             // The carrier's own bound, which no step of conversion answers: it is the proof `Byte/below` hands back, cited where it is read.
@@ -1339,18 +1356,19 @@ const INSTANCE_BINDERS: &str = "@K: Type, l: Tree(K), r: Tree(K), t: Tree(K)";
 /// Equations over calls apart in a universe instance, each closed by `Eq/refl()`. Each written call of a universe-polymorphic definition takes a level of its own, and the classing the elaborator asks of a pair's atoms joins two open levels where that makes the two calls one (`curios_analysis::Classes::of`). A row is stated in a signature, where each call's level is its declaration's to close, so the certifier is handed the calls at the levels the elaborator joined: it holds the row by its own conversion, or the compilation is refused as the certifier's.
 const INSTANCES_HELD: &[&str] = &[
     // A call commuted, under the reader that pairs operands, the symmetric peel.
-    "Eq()(Nat/and(size(l), size(r)), Nat/and(size(r), size(l)))",
-    // A statement written again, each call at a level of its own: under a connective, under a symmetric operation, and under a float's operations, which are compared in place.
+    "Eq()(Int/and(Int/of_nat(size(l)), Int/of_nat(size(r))), Int/and(Int/of_nat(size(r)), Int/of_nat(size(l))))",
+    // A statement written again, each call at a level of its own: under a connective, under a symmetric operation, and under a natural's bitwise operation and a float's operations, which are compared in place.
     "Eq()(even(l) && even(r), even(l) && even(r))",
+    "Eq()(Int/and(Int/of_nat(size(l)), Int/of_nat(size(r))), Int/and(Int/of_nat(size(l)), Int/of_nat(size(r))))",
     "Eq()(Nat/and(size(l), size(r)), Nat/and(size(l), size(r)))",
     "Eq()(heft(l) + heft(r), heft(l) + heft(r))",
     "Eq()(Flt/min(heft(l), heft(r)), Flt/min(heft(l), heft(r)))",
     "Eq()(Flt/fma(heft(l), heft(r), heft(t)), Flt/fma(heft(l), heft(r), heft(t)))",
     // A fold over one call written twice, which answers a literal.
-    "Eq()(Nat/xor(size(l), size(l)), 0)",
+    "Eq()(Int/xor(Int/of_nat(size(l)), Int/of_nat(size(l))), +0)",
     "Eq()(match size(l) == size(l) | true => 0 | false => 1 end, 0)",
     // A fold that answers one of the calls: idempotence, over two calls written apart.
-    "Eq()(Nat/and(size(l), size(l)), size(l))",
+    "Eq()(Int/and(Int/of_nat(size(l)), Int/of_nat(size(l))), Int/of_nat(size(l)))",
     "Eq()(Nat/min(size(l), size(l)), size(l))",
 ];
 
@@ -1359,7 +1377,7 @@ const INSTANCES_REFUSED: &[&str] = &[
     "Eq()(even(l) && even(r), even(l) && even(t))",
     "Eq()(even(l) && even(r), even(l) || even(r))",
     "Eq()(Bool/xor(even(l), even(r)), false)",
-    "Eq()(Nat/and(size(l), size(r)), Nat/and(size(l), size(t)))",
+    "Eq()(Int/and(Int/of_nat(size(l)), Int/of_nat(size(r))), Int/and(Int/of_nat(size(l)), Int/of_nat(size(t))))",
     "Eq()(heft(l) + heft(r), heft(l) + heft(t))",
     "Eq()(heft(l) + heft(r), heft(r) + heft(l))",
 ];
@@ -1373,7 +1391,7 @@ const ARGUMENTS_HELD: &[&str] = &[
     "Eq()(size(f(x + y)) + size(f(z + w)), size(f(w + z)) + size(f(y + x)))",
     "Eq()(size(f(x + y)) == size(f(z + w)), size(f(w + z)) == size(f(y + x)))",
     "Eq()(even(f(x + y)) && even(f(z + w)), even(f(y + x)) && even(f(w + z)))",
-    "Eq()(Nat/and(size(f(x + y)), size(f(z + w))), Nat/and(size(f(w + z)), size(f(y + x))))",
+    "Eq()(Int/and(Int/of_nat(size(f(x + y))), Int/of_nat(size(f(z + w)))), Int/and(Int/of_nat(size(f(w + z))), Int/of_nat(size(f(y + x)))))",
     "Eq()(heft(f(x + y)) + heft(f(z + w)), heft(f(y + x)) + heft(f(w + z)))",
     "Eq()(size(f(x + y)) - size(f(y + x)), 0)",
     "Eq()(match size(f(x + y)) == size(f(y + x)) | true => 0 | false => 1 end, 0)",
@@ -1759,17 +1777,17 @@ fn a_step_taken_through_an_annotation_is_one_the_certifier_takes_in_one() {
 fn a_fact_over_an_operation_is_one_over_its_other_spelling() {
     let binders = ["x", "y", "z", "w", "n"].map(|name| Binder {
         name,
-        type_: "Nat",
+        type_: "Int",
         needs: &[],
     });
-    let held = "held: Holds(Nat/or(x, y) + Nat/xor(z, w) == 7)";
-    let stepped = "Holds(Nat/xor(w, z) + Nat/or(y, x) == 7)";
+    let held = "held: Holds(Int/or(x, y) + Int/xor(z, w) == +7)";
+    let stepped = "Holds(Int/xor(w, z) + Int/or(y, x) == +7)";
     for binders in orders(&binders, ATOM_ORDERS) {
         let source = fill!(
             "${IMPORTS} use /std/Bool/{True}\n\
              let direct(${binders}, ${held}) -> ${stepped} => held;\n\
-             let through(${binders}, ${held}) -> ${stepped} =>\n    let step: Holds(Nat/or(y, x) + Nat/xor(z, w) == 7) = held;\n    step;\n\
-             let armed(${binders}) -> Nat =>\n    match Nat/and(x, y) + n == 3\n    | true =>\n        let fact: Holds(n + Nat/and(y, x) == 3) = True/qed();\n        0\n    | false => 1\n    end;\n\
+             let through(${binders}, ${held}) -> ${stepped} =>\n    let step: Holds(Int/or(y, x) + Int/xor(z, w) == +7) = held;\n    step;\n\
+             let armed(${binders}) -> Nat =>\n    match Int/and(x, y) + n == +3\n    | true =>\n        let fact: Holds(n + Int/and(y, x) == +3) = True/qed();\n        0\n    | false => 1\n    end;\n\
              Io/pure(())",
             IMPORTS,
             binders,

@@ -1,0 +1,137 @@
+pub use /sys/Nat/{and}
+
+use /std/{Nat, Eq, prove}
+use /std/Bool/{True, False, Holds}
+
+-- `and` takes a case on its first operand being nought, then on its second, and between two that are not it is twice the `and` of their halves and the product of their low bits: these three are its definition. Both checkers take each as a step where its test reduces, in an arm of a match on it too, and the build certifying them holds both to it. Every other law here is proved from them.
+--- Nought has no bit to keep: `and(0, y)` is `0`.
+pub let zero_l(y: Nat) -> Eq()(and(0, y), 0) =>
+    Eq/refl();
+
+--- Nought keeps no bit of a natural: `and(x, 0)` is `0`.
+pub let zero_r(x: Nat) -> Eq()(and(x, 0), 0) =>
+    match x == 0 | true => Eq/refl() | false => Eq/refl() end;
+
+--- Between two naturals that are not nought, an `and` is twice the `and` of their halves and the product of their low bits.
+pub let halved(
+    x: Nat,
+    y: Nat,
+    p: Holds(0 < x),
+    q: Holds(0 < y),
+) -> Eq()(
+    and(x, y),
+    2 * and(Nat/shr(x, 1), Nat/shr(y, 1)) + (x - 2 * Nat/shr(x, 1)) * (y - 2 * Nat/shr(y, 1))) =>
+    match x == 0
+    | true =>
+        let no: False = prove();
+        match no end
+    | false =>
+        match y == 0
+        | true =>
+            let no: False = prove();
+            match no end
+        | false => Eq/refl()
+        end
+    end;
+
+-- By recursion on the second operand, halved at each step: the halves' `and` is at most the second's half, and a product of two bits is at most the second's.
+--- An `and` is at most its second operand.
+pub let at_most_r(x: Nat, y: Nat) -> Holds(and(x, y) <= y) =>
+    let every =
+        Nat/descend(
+            (n: Nat) => n,
+            (n: Nat) => (m: Nat) -> Holds(and(m, n) <= n),
+            (n, ih) =>
+                (m) =>
+                    match m == 0
+                    | true => True/qed()
+                    | false =>
+                        match n == 0
+                        | true => True/qed()
+                        | false =>
+                            let _ = Nat/shr/halves(m);
+                            let _ = Nat/shr/halves(n);
+                            let inner = ih(Nat/shr(n, 1), prove())(Nat/shr(m, 1));
+                            let small: Holds(m - 2 * Nat/shr(m, 1) <= 1) = prove();
+                            match m - 2 * Nat/shr(m, 1)
+                            | 0 => prove()
+                            | 1 => prove()
+                            | _ + 2 => match small end
+                            end
+                        end
+                    end,
+            y);
+    every(x);
+
+-- [`at_most_r`]'s recursion on the first operand.
+--- An `and` is at most its first operand.
+pub let at_most_l(x: Nat, y: Nat) -> Holds(and(x, y) <= x) =>
+    let every =
+        Nat/descend(
+            (m: Nat) => m,
+            (m: Nat) => (n: Nat) -> Holds(and(m, n) <= m),
+            (m, ih) =>
+                (n) =>
+                    match m == 0
+                    | true => True/qed()
+                    | false =>
+                        match n == 0
+                        | true => True/qed()
+                        | false =>
+                            let _ = Nat/shr/halves(m);
+                            let _ = Nat/shr/halves(n);
+                            let inner = ih(Nat/shr(m, 1), prove())(Nat/shr(n, 1));
+                            let small: Holds(n - 2 * Nat/shr(n, 1) <= 1) = prove();
+                            match n - 2 * Nat/shr(n, 1)
+                            | 0 => prove()
+                            | 1 => prove()
+                            | _ + 2 => match small end
+                            end
+                        end
+                    end,
+            x);
+    every(y);
+
+-- By recursion on the count: a mask's half is the mask one bit shorter, so the halves' `and` is the half's remainder, and with the low bit put back it meets Euclid's two facts at the doubled power.
+--- The `k` low bits of a natural are its remainder by the power of two at `k`: `and(x, pow(2, k) - 1)` is `x % pow(2, k)`.
+pub let remainder(x: Nat, k: Nat) -> Eq()(and(x, Nat/pow(2, k) - 1), x % Nat/pow(2, k)) =>
+    match k
+    | 0 => zero_r(x)
+    | kp + 1 =>
+        match x
+        | 0 => Eq/refl()
+        | xp + 1 =>
+            let p = Nat/pow(2, kp);
+            let m = 2 * p - 1;
+            let h = Nat/shr(xp + 1, 1);
+            let _ = Nat/shr/halves(xp + 1);
+            let _ = Nat/shr/halves(m);
+            let inner = remainder(h, kp);
+            let step = halved(xp + 1, m, prove(), prove());
+            let half: Eq()(Nat/shr(m, 1), p - 1) = prove();
+            let stepped =
+                Eq/subst(
+                    (v: Nat) =>
+                        Eq()(
+                            and(xp + 1, m),
+                            2 * and(h, v) + (xp + 1 - 2 * h) * (m - 2 * Nat/shr(m, 1))),
+                    half,
+                    step);
+            let odd: Holds(m - 2 * Nat/shr(m, 1) == 1) = prove();
+            let masked: Eq()(and(xp + 1, m), 2 * (h % p) + (xp + 1 - 2 * h)) =
+                match m - 2 * Nat/shr(m, 1)
+                | 0 => match odd end
+                | 1 => prove()
+                | _ + 2 => match odd end
+                end;
+            Eq/trans(
+                masked,
+                Nat/DivMod/unique(
+                    xp + 1,
+                    2 * p,
+                    h / p,
+                    2 * (h % p) + (xp + 1 - 2 * h),
+                    prove(),
+                    prove()).remainder)
+        end
+    end;

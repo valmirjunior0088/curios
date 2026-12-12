@@ -519,7 +519,7 @@ impl Nat {
 
     /// The first remainder in `combination` held beside at least one copy of its multiple: the recombination the algebra computes for it, and its dividend, read over the combination's atoms.
     ///
-    /// A remainder is read in any of its spellings ([`Intrinsic::nat_division`]), `x % d` or a mask of `k` bits, the remainder by `2ᵏ`, whose quotient is the shift by `k`.
+    /// A remainder is read as [`Intrinsic::nat_division`] reads one, `x % d`: a mask of `k` bits is no remainder to this reader, and its being one is a lemma of `/std`.
     ///
     /// **The multiple is matched in the form the fold leaves it in.** A quotient is one symbolic summand, so `d · (x / d)` is always distributed by the product fold — `(x / (y + 1)) · (y + 1)` is `y · (x / (y + 1)) + x / (y + 1)` — and the wanted monomials are computed the same way, through [`Nat::multiply`], so the two spellings meet. A quotient and a remainder pair on their dividend and divisor and never on their proofs, which each division carries as written and which proof irrelevance makes unobservable; a monomial is compared as a multiset of factors, because the factor order is a structural hash that sees the proof.
     fn euclid_pair(
@@ -582,7 +582,7 @@ impl Nat {
         })
     }
 
-    /// One factor against another as written, as [`Nat::linear`] keys them, and a quotient against a quotient in any of its spellings ([`Intrinsic::nat_division`]): on its dividend and divisor, the proof it carries not being part of the number, or as one quotient by a power of two ([`PowerQuotient`]), so `x / 16` is `shr(x, 4)` and `x / (2 · pow(2, k))` is `shr(shr(x, k), 1)`.
+    /// One factor against another as written, as [`Nat::linear`] keys them, and a quotient against a quotient ([`Intrinsic::nat_division`]): on its dividend and divisor, the proof it carries not being part of the number, or as one quotient by a power of two ([`PowerQuotient`]), so `x / 16` is `x / 4 / 4` and `x / (2 · pow(2, k))` is `x / pow(2, k) / 2`.
     fn same_factor(left: &Term, right: &Term) -> bool {
         let same = |left: &Term, right: &Term| same_atom(Carrier::Natural, left, right);
         let quotient = |term: &Term| match &**term {
@@ -813,7 +813,7 @@ impl Nat {
     }
 }
 
-/// A quotient by a power of two read as one, at `Nat` or at `Int`: its innermost dividend, under the count its divisor is two to, summed over every right shift and every division by a power of two nested in it — `shr(x / 4, k)` is `x` under `k + 2`, a nest being one quotient by the product of its divisors as Euclid divides, at either carrier. The count is held as a literal floor beside each monomial's coefficient, so two spellings of one count compare alike.
+/// A quotient by a power of two read as one, at `Nat` or at `Int`: its innermost dividend, under the count its divisor is two to, summed over every division by a power of two nested in it, and at `Int` every right shift — `Int/shr(i / 4, k)` is `i` under `k + 2`, a nest being one quotient by the product of its divisors as Euclid divides, at either carrier. The count is held as a literal floor beside each monomial's coefficient, so two spellings of one count compare alike.
 pub struct PowerQuotient {
     carrier: Carrier,
     dividend: Term,

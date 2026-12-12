@@ -231,9 +231,7 @@ fn nat_decides_a_difference_through_the_sum_it_is_the_residual_of() {
 // A side is compared through each operand it never exceeds, and so is the other, so two sides nested this deep lead to one pair of their subterms along every interleaving of the two descents: more paths than a run walks. The comparison keeps each pair's verdict, and what it costs is the product of the two sides' sizes.
 #[test]
 fn two_chains_of_operands_a_value_never_exceeds_compare_each_pair_once() {
-    let links: [fn(Term, Term) -> Term; 4] = [
-        |so_far, operand| Term::intrinsic(Intrinsic::NatAnd(so_far, operand)),
-        |so_far, operand| Term::intrinsic(Intrinsic::NatShr(so_far, operand)),
+    let links: [fn(Term, Term) -> Term; 2] = [
         |so_far, operand| {
             Term::intrinsic(Intrinsic::NatDiv {
                 dividend: so_far,
@@ -265,43 +263,32 @@ fn two_chains_of_operands_a_value_never_exceeds_compare_each_pair_once() {
     }
 }
 
-// A side with a literal bound decides against the floor under a symbolic side, as it does against a bare literal: the other side is at least its floor whatever stands above it. A join of bits has a bound and no operand it never exceeds, so nothing else decides these. The control is a floor one short of the bound.
+// A side with a literal bound decides against the floor under a symbolic side, as it does against a bare literal: the other side is at least its floor whatever stands above it. A quotient of a remainder has a bound its one operand is far above, so nothing else decides these. The control is a floor one short of the bound.
 #[test]
 fn nat_decides_a_bounded_side_against_the_floor_under_a_symbolic_one() {
-    let low = |index: u32, hint: &'static str| {
-        Term::intrinsic(Intrinsic::NatRem {
-            dividend: sym(index, hint),
-            divisor: lit(256),
-            non_zero: qed(),
-        })
-    };
     let (y, digit) = (
         sym(1, "y"),
-        Term::intrinsic(Intrinsic::NatOr(low(2, "x"), low(3, "z"))),
+        Term::intrinsic(Intrinsic::NatDiv {
+            dividend: Term::intrinsic(Intrinsic::NatRem {
+                dividend: sym(2, "x"),
+                divisor: lit(256),
+                non_zero: qed(),
+            }),
+            divisor: lit(16),
+            non_zero: qed(),
+        }),
     );
     let above = |floor: u32| Nat::rebuild(floor.into(), y.clone());
 
-    let (met, _, _) = compare_nat(&mut Inert, digit.clone(), above(255)).expect("reduces");
-    assert_eq!(met, Comparison::Le, "`Nat/or(x % 256, z % 256) <= y + 255`");
-    let (under, _, _) = compare_nat(&mut Inert, digit.clone(), above(256)).expect("reduces");
-    assert_eq!(
-        under,
-        Comparison::Lt,
-        "`Nat/or(x % 256, z % 256) < y + 256`"
-    );
-    let (mirrored, _, _) = compare_nat(&mut Inert, above(255), digit.clone()).expect("reduces");
-    assert_eq!(
-        mirrored,
-        Comparison::Ge,
-        "`y + 255 >= Nat/or(x % 256, z % 256)`"
-    );
+    let (met, _, _) = compare_nat(&mut Inert, digit.clone(), above(15)).expect("reduces");
+    assert_eq!(met, Comparison::Le, "`x % 256 / 16 <= y + 15`");
+    let (under, _, _) = compare_nat(&mut Inert, digit.clone(), above(16)).expect("reduces");
+    assert_eq!(under, Comparison::Lt, "`x % 256 / 16 < y + 16`");
+    let (mirrored, _, _) = compare_nat(&mut Inert, above(15), digit.clone()).expect("reduces");
+    assert_eq!(mirrored, Comparison::Ge, "`y + 15 >= x % 256 / 16`");
 
-    let (open, _, _) = compare_nat(&mut Inert, digit, above(254)).expect("reduces");
-    assert_eq!(
-        open,
-        Comparison::Stuck,
-        "`x = z = 255` passes `y + 254` at zero"
-    );
+    let (open, _, _) = compare_nat(&mut Inert, digit, above(14)).expect("reduces");
+    assert_eq!(open, Comparison::Stuck, "`x = 255` passes `y + 14` at zero");
 }
 
 // A remainder is strictly below its divisor, so it is at most whatever the divisor is at most one past: the two spellings of that fact across the `<`/`<=` seam decide alike, at a literal divisor and at a symbolic one. The control is two short of the divisor.
@@ -353,7 +340,7 @@ fn the_order_nat_decides_is_transitive() {
         })
     };
     // A power is at least one, so what holds one is at least one past its floor.
-    let power = Term::intrinsic(Intrinsic::NatShl(lit(1), y.clone()));
+    let power = Term::intrinsic(Intrinsic::NatPow(lit(2), y.clone()));
     let shapes = [
         ("0", lit(0)),
         ("7", lit(7)),
@@ -383,18 +370,6 @@ fn the_order_nat_decides_is_transitive() {
         ("x % 8 + 1", above(1, &remainder(lit(8)))),
         ("x % (y + 1)", remainder(above(1, &y))),
         (
-            "Nat/and(x, 7)",
-            Term::intrinsic(Intrinsic::NatAnd(x.clone(), lit(7))),
-        ),
-        (
-            "Nat/and(x, y)",
-            Term::intrinsic(Intrinsic::NatAnd(x.clone(), y.clone())),
-        ),
-        (
-            "Nat/shr(x, y)",
-            Term::intrinsic(Intrinsic::NatShr(x.clone(), y.clone())),
-        ),
-        (
             "x / 3",
             Term::intrinsic(Intrinsic::NatDiv {
                 dividend: x.clone(),
@@ -407,11 +382,11 @@ fn the_order_nat_decides_is_transitive() {
             Term::intrinsic(Intrinsic::ByteToNat(sym(2, "b"))),
         ),
         ("1", lit(1)),
-        ("Nat/shl(1, y)", power.clone()),
-        ("Nat/shl(1, y) + 7", above(7, &power)),
-        ("x + Nat/shl(1, y)", add(x.clone(), power.clone())),
+        ("Nat/pow(2, y)", power.clone()),
+        ("Nat/pow(2, y) + 7", above(7, &power)),
+        ("x + Nat/pow(2, y)", add(x.clone(), power.clone())),
         (
-            "x * Nat/shl(1, y)",
+            "x * Nat/pow(2, y)",
             Term::intrinsic(Intrinsic::nat_mul(x.clone(), power.clone())),
         ),
     ];
@@ -465,7 +440,7 @@ fn the_order_int_decides_is_transitive() {
         non_zero: qed(),
     });
     // `Nat`'s power widened, which a comparison pulls back to `Nat` and reads at least one.
-    let power = Term::intrinsic(Intrinsic::NatShl(lit(1), n.clone()));
+    let power = Term::intrinsic(Intrinsic::NatPow(lit(2), n.clone()));
     let shapes = [
         ("-1", integer(-1)),
         ("+0", integer(0)),
@@ -488,9 +463,9 @@ fn the_order_int_decides_is_transitive() {
         ("Int/of_nat(n % 8)", widened(low.clone())),
         ("Int/of_nat(n % 8) + 1", plus(&widened(low), integer(1))),
         ("+1", integer(1)),
-        ("Int/of_nat(Nat/shl(1, n))", widened(power.clone())),
+        ("Int/of_nat(Nat/pow(2, n))", widened(power.clone())),
         (
-            "Int/of_nat(Nat/shl(1, n)) + 7",
+            "Int/of_nat(Nat/pow(2, n)) + 7",
             plus(&widened(power), integer(7)),
         ),
     ];
@@ -752,13 +727,13 @@ fn two_comparisons_whose_views_differ_are_respelled_alike() {
     }
 }
 
-// A power of two is at least one, so it is positive at every count, and so is what a sum or a product puts over one: `0 < shl(1, x)`, `shl(1, x) != 0`, `1 <= x + shl(1, y)` and `3 < shl(1, x) + 3`. A product by a factor nothing is known of is at least zero and no more, so `0 < x * shl(1, y)` stays undecided.
+// A power of two is at least one, so it is positive at every count, and so is what a sum or a product puts over one: `0 < pow(2, x)`, `pow(2, x) != 0`, `1 <= x + pow(2, y)` and `3 < pow(2, x) + 3`. A product by a factor nothing is known of is at least zero and no more, so `0 < x * pow(2, y)` stays undecided.
 //
-// Mutation-checked: a comparison that reads a side's floor for what it is at least leaves `0 < shl(1, x)` at `Le`.
+// Mutation-checked: a comparison that reads a side's floor for what it is at least leaves `0 < pow(2, x)` at `Le`.
 #[test]
 fn nat_decides_a_power_positive() {
     let (x, y) = (sym(0, "x"), sym(1, "y"));
-    let power = |count: &Term| Term::intrinsic(Intrinsic::NatShl(lit(1), count.clone()));
+    let power = |count: &Term| Term::intrinsic(Intrinsic::NatPow(lit(2), count.clone()));
     let verdict = |left: Term, right: Term| {
         let (verdict, _, _) = compare_nat(&mut Inert, left, right).expect("reduces");
         verdict

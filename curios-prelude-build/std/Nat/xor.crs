@@ -1,0 +1,74 @@
+pub use /sys/Nat/{xor}
+
+use /std/{Nat, Eq, prove}
+use /std/Bool/{False, Holds}
+
+-- `xor` takes a case on its first operand being nought, then on its second, and between two that are not it is twice the `xor` of their halves and exactly one of their low bits set: these three are its definition. Both checkers take each as a step where its test reduces, in an arm of a match on it too, and the build certifying them holds both to it. Every other law here is proved from them.
+--- Nought flips no bit of the other: `xor(0, y)` is `y`.
+pub let zero_l(y: Nat) -> Eq()(xor(0, y), y) =>
+    Eq/refl();
+
+--- Nought flips no bit of the other: `xor(x, 0)` is `x`.
+pub let zero_r(x: Nat) -> Eq()(xor(x, 0), x) =>
+    match x | 0 => Eq/refl() | _ + 1 => Eq/refl() end;
+
+--- Between two naturals that are not nought, A `xor` is twice the `xor` of their halves and exactly one of their low bits set.
+pub let halved(
+    x: Nat,
+    y: Nat,
+    p: Holds(0 < x),
+    q: Holds(0 < y),
+) -> Eq()(
+    xor(x, y),
+    2 * xor(Nat/shr(x, 1), Nat/shr(y, 1))
+        + (x - 2 * Nat/shr(x, 1) + (y - 2 * Nat/shr(y, 1))
+            - 2 * ((x - 2 * Nat/shr(x, 1)) * (y - 2 * Nat/shr(y, 1))))) =>
+    match x == 0
+    | true =>
+        let no: False = prove();
+        match no end
+    | false =>
+        match y == 0
+        | true =>
+            let no: False = prove();
+            match no end
+        | false => Eq/refl()
+        end
+    end;
+
+-- By recursion on the power's exponent: each operand's half is below the power before, so the halves' `xor` is, and doubled with one more bit it is below this one.
+--- A `xor` of two naturals below a power of two is below it.
+pub let below(
+    x: Nat,
+    y: Nat,
+    k: Nat,
+    p: Holds(x < Nat/pow(2, k)),
+    q: Holds(y < Nat/pow(2, k)),
+) -> Holds(xor(x, y) < Nat/pow(2, k)) =>
+    match x
+    | 0 => q
+    | xp + 1 =>
+        match y
+        | 0 => p
+        | yp + 1 =>
+            match k
+            | 0 => match p end
+            | kp + 1 =>
+                let _ = Nat/shr/halves(xp + 1);
+                let _ = Nat/shr/halves(yp + 1);
+                let inner = below(Nat/shr(xp + 1, 1), Nat/shr(yp + 1, 1), kp, prove(), prove());
+                let left: Holds(xp + 1 - 2 * Nat/shr(xp + 1, 1) <= 1) = prove();
+                let right: Holds(yp + 1 - 2 * Nat/shr(yp + 1, 1) <= 1) = prove();
+                match xp + 1 - 2 * Nat/shr(xp + 1, 1)
+                | 0 => prove()
+                | 1 =>
+                    match yp + 1 - 2 * Nat/shr(yp + 1, 1)
+                    | 0 => prove()
+                    | 1 => prove()
+                    | _ + 2 => match right end
+                    end
+                | _ + 2 => match left end
+                end
+            end
+        end
+    end;

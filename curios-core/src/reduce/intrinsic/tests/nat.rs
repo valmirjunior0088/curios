@@ -99,26 +99,6 @@ fn bound_upper_bounds_every_closed_instantiation() {
         }),
         "z % 256 / (x + 1)",
     );
-
-    // The shift twin of both division cases, the symbolic amount included: a sample shifting past the operand's own width must still land under the unshifted bound.
-    under(
-        Term::intrinsic(Intrinsic::NatShr(digit.clone(), lit(3))),
-        "Nat/shr(z % 256, 3)",
-    );
-    under(
-        Term::intrinsic(Intrinsic::NatShr(digit.clone(), Term::free_var(&x))),
-        "Nat/shr(z % 256, x)",
-    );
-
-    // A join and a difference of bits, each needing *both* operands bounded. The two bounds have different bit lengths on purpose — four and three — so a block computing the width off the wrong side would report eight and this would catch it.
-    under(
-        Term::intrinsic(Intrinsic::NatOr(low(16, &x), low(8, &y))),
-        "Nat/or(x % 16, y % 8)",
-    );
-    under(
-        Term::intrinsic(Intrinsic::NatXor(low(16, &x), low(8, &y))),
-        "Nat/xor(x % 16, y % 8)",
-    );
 }
 
 // Soundness gate for the term-valued bounds, the twin of the literal gate above: every operand `nat_dominators` lists must bound its shape at every closed instantiation, strictly where it says so, because the comparison turns the pair into a verdict. One block per shape, as above, since the oracle enumerates nothing.
@@ -185,14 +165,6 @@ fn dominators_upper_bound_every_closed_instantiation() {
             non_zero: qed(),
         }),
         "x % (y + 1)",
-    );
-    under(
-        Term::intrinsic(Intrinsic::NatAnd(Term::free_var(&x), Term::free_var(&y))),
-        "Nat/and(x, y)",
-    );
-    under(
-        Term::intrinsic(Intrinsic::NatShr(Term::free_var(&x), Term::free_var(&y))),
-        "Nat/shr(x, y)",
     );
 }
 

@@ -389,76 +389,24 @@ pub fn reduce_intrinsic(
             },
             Intrinsic::nat_le,
         ),
-        // Bitwise ops fold on unbounded ℕ, which the running program computes too: `and`, `or`, `xor` on the infinite binary expansion, `shl` as `· 2^n` and `shr` as `⌊·/2^n⌋`. The backend's i31 is a fast path that grows into a boxed magnitude, never a width that truncates.
-        Intrinsic::NatAnd(left, right) => {
-            let masked = then_laws(
-                reduce_nat_binary(
-                    reducer,
-                    left,
-                    right,
-                    |l, r| l.checked_bitand(r).map(Intrinsic::Nat),
-                    Intrinsic::NatAnd,
-                )?,
-                |l, r| bitwise_laws(l, r, intrinsic),
-            );
-            then_power_division(reducer, masked)
-        }
-        Intrinsic::NatOr(left, right) => Ok(then_laws(
-            reduce_nat_binary(
-                reducer,
-                left,
-                right,
-                |l, r| l.checked_bitor(r).map(Intrinsic::Nat),
-                Intrinsic::NatOr,
-            )?,
-            |l, r| bitwise_laws(l, r, intrinsic),
-        )),
-        Intrinsic::NatXor(left, right) => Ok(then_laws(
-            reduce_nat_binary(
-                reducer,
-                left,
-                right,
-                |l, r| l.checked_bitxor(r).map(Intrinsic::Nat),
-                Intrinsic::NatXor,
-            )?,
-            |l, r| bitwise_laws(l, r, intrinsic),
-        )),
+        // The bitwise operations and the shifts compute on unbounded ℕ, as the running program does: `and`, `or`, `xor` on the infinite binary expansion, `shl` as `· 2^n` and `shr` as `⌊·/2^n⌋`. The backend's i31 is a fast path that grows into a boxed magnitude, never a width that truncates. Past two literals each steps as its defining equation does and by nothing else, a law of one being a lemma of its subject in `/std`.
+        Intrinsic::NatAnd(left, right) => reduce_nat_bitwise(reducer, Bitwise::And, left, right),
+        Intrinsic::NatOr(left, right) => reduce_nat_bitwise(reducer, Bitwise::Or, left, right),
+        Intrinsic::NatXor(left, right) => reduce_nat_bitwise(reducer, Bitwise::Xor, left, right),
         // `pow`: its exponent a morphism from `(ℕ, +)` into `(ℕ, ·)` at its base (`reduce_nat_pow`).
         Intrinsic::NatPow(left, right) => reduce_nat_pow(reducer, left, right),
+        // `shl(x, k)` is `x · pow(2, k)`: a literal count's power is computed under the shift's own charge, and any other count's is the power's to read.
         Intrinsic::NatShl(left, right) => {
-            let shifted = then_laws(reduce_nat_shl(reducer, left, right)?, |l, r| {
-                shift_laws(l, r, intrinsic)
-            });
+            let shifted = reduce_nat_shl(reducer, left, right)?;
             let shifted = then_coefficient(reducer, shifted, |coefficient, value| {
                 Term::intrinsic(Intrinsic::nat_mul(
                     Term::intrinsic(Intrinsic::Nat(Nat::new(coefficient))),
                     value,
                 ))
             })?;
-            then_power(reducer, shifted, nat_power, |coefficient, value, powers| {
-                let scaled = Term::intrinsic(Intrinsic::nat_mul(
-                    Term::intrinsic(Intrinsic::Nat(Nat::new(coefficient))),
-                    value,
-                ));
-                powers.into_iter().fold(scaled, |product, power| {
-                    Term::intrinsic(Intrinsic::nat_mul(product, power))
-                })
-            })
+            then_powered(reducer, shifted)
         }
-        Intrinsic::NatShr(left, right) => {
-            let shifted = then_laws(
-                reduce_nat_binary(
-                    reducer,
-                    left,
-                    right,
-                    |l, r| l.checked_shr(r).map(Intrinsic::Nat),
-                    Intrinsic::NatShr,
-                )?,
-                |l, r| shift_laws(l, r, intrinsic),
-            );
-            let shifted = then_power_division(reducer, shifted)?;
-            then_split_shift(reducer, shifted, Intrinsic::NatShr)
-        }
+        Intrinsic::NatShr(left, right) => reduce_nat_shr(reducer, left, right),
         Intrinsic::IntType => Ok(Subterm::Intrinsic(Intrinsic::IntType)),
         Intrinsic::Int(value) => Ok(Subterm::Intrinsic(Intrinsic::Int(value.clone()))),
         // The signed comparisons read through the group's difference, as the `Nat` family reads through cancellation: `compare_int` moves what both sides share to one side by sign, and a pair whose residuals are two constants decides.
@@ -633,7 +581,7 @@ pub fn reduce_intrinsic(
             );
             let shifted = then_widened_shift(reducer, shifted)?;
             let shifted = then_power_division(reducer, shifted)?;
-            then_split_shift(reducer, shifted, Intrinsic::IntShr)
+            then_split_shift(reducer, shifted)
         }
         Intrinsic::FltType => Ok(Subterm::Intrinsic(Intrinsic::FltType)),
         Intrinsic::Flt(flt) => Ok(Subterm::Intrinsic(Intrinsic::Flt(*flt))),

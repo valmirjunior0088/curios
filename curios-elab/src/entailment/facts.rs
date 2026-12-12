@@ -2105,7 +2105,7 @@ struct Division {
 }
 
 impl Division {
-    /// The division `term` is, where it is one by anything but the literal zero, whose proof of being nonzero only a contradiction in scope could hold; a widened `Int/rem` is read through its widening. A right shift by `k` and a mask of `k` bits divide by a power of two, which is positive at every `k`, so `qed` proves it nonzero.
+    /// The division `term` is, where it is one by anything but the literal zero, whose proof of being nonzero only a contradiction in scope could hold; a widened `Int/rem` is read through its widening. At `Int` a right shift by `k` and a mask of `k` bits divide by a power of two, which is positive at every `k`, so `qed` proves it nonzero.
     fn of(term: &Term, qed: &Term) -> Option<Self> {
         let (read, widened) = match &**term {
             Subterm::Intrinsic(Intrinsic::NatToInt(natural)) => (natural, true),

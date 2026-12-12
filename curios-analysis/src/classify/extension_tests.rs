@@ -235,15 +235,21 @@ fn a_tower_of_lines_is_classified_from_the_line_before() {
 /// Mutation-checked: with the seed's nodes never read against the prefix's, the sum's node keeps a spelling of its own.
 #[test]
 fn an_operation_held_to_one_across_operands_is_held_alike() {
-    let (x, y) = (sym(50, "x"), sym(51, "y"));
-    let commuted = nat_and(y.clone(), x.clone());
-    let long = add(left_sum(6), nat_and(x, y));
+    let int_and =
+        |left: u32, right: u32| Term::intrinsic(Intrinsic::IntAnd(sym(left, "i"), sym(right, "j")));
+    let int_add = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntAdd(left, right));
+    let commuted = int_and(51, 50);
+    let long = (1..=6)
+        .map(|at| int_and(2 * at, 2 * at + 1))
+        .chain([int_and(50, 51)])
+        .reduce(int_add)
+        .expect("a summand");
     assert_eq!(
-        extends_alike(&add(long.clone(), commuted.clone())),
+        extends_alike(&int_add(long.clone(), commuted.clone())),
         Seed::First
     );
     // Small and first beside a long sum whose node its reader holds one with it: its atoms are placed before the sum's, and its node would move the sum's spelling, so the walk of the nodes starts from the first operand.
-    assert_eq!(extends_alike(&add(commuted, long)), Seed::Prepended(1));
+    assert_eq!(extends_alike(&int_add(commuted, long)), Seed::Prepended(1));
 }
 
 /// Two quotients of one dividend by one divisor in two operands are one, the later spelled as the earlier.

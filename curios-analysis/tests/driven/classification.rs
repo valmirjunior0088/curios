@@ -604,12 +604,12 @@ fn an_equation_hands_back_what_its_checker_is_to_ask() {
 /// A long sum of stuck operations, its later summands each a commuted spelling of an earlier one, reduces to one reduct with the certifier's memos and without: what each stuck fold's classification files for the fold above it to extend is what a walk of the whole operation would take (`curios_analysis::Classification`).
 #[test]
 fn a_spine_of_stuck_folds_reduces_alike_with_its_classifications_kept_and_without() {
-    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let int_type = Term::intrinsic(Intrinsic::IntType);
     let locals = (0..24)
-        .map(|at| Free::local(500 + at, Some("x")))
+        .map(|at| Free::local(500 + at, Some("i")))
         .collect::<Vec<_>>();
     let and = |left: &Free, right: &Free| {
-        Term::intrinsic(Intrinsic::NatAnd(
+        Term::intrinsic(Intrinsic::IntAnd(
             Term::free_var(left),
             Term::free_var(right),
         ))
@@ -619,13 +619,13 @@ fn a_spine_of_stuck_folds_reduces_alike_with_its_classifications_kept_and_withou
         .map(|pair| and(&pair[0], &pair[1]))
         .chain(locals.chunks(2).rev().map(|pair| and(&pair[1], &pair[0])));
     let sum = summands
-        .reduce(|left, right| Term::intrinsic(Intrinsic::nat_add(left, right)))
+        .reduce(|left, right| Term::intrinsic(Intrinsic::IntAdd(left, right)))
         .expect("a summand");
-    let difference = Term::intrinsic(Intrinsic::nat_sub(Term::free_var(&locals[0]), sum.clone()));
+    let difference = Term::intrinsic(Intrinsic::IntSub(Term::free_var(&locals[0]), sum.clone()));
 
     let reduced = |mut certifier: Certifier, term: &Term| {
         for local in &locals {
-            certifier.assume(local, &nat_type);
+            certifier.assume(local, &int_type);
         }
         certifier.reduce_forced(term.clone())
     };

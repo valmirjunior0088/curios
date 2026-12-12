@@ -1,7 +1,7 @@
 mod tests
 
 pub use /sys/{let Nat}
-pub use /sys/Nat/{succ, div, rem, ge, and, or, xor, shr}
+pub use /sys/Nat/{succ, div, rem, ge}
 
 --- A sum, by recursion on its second operand, and its laws.
 pub mod add
@@ -48,9 +48,29 @@ pub use pow/{let pow}
 
 --- A left shift, and splitting its count.
 ---
---- Conversion reads a shift as its value times a power of two and splits a count that is a sum; the lemma here splits a count at a smaller one, which only a hypothesis allows.
+--- A shift is its value times a power of two, so conversion holds of it what it holds of that product and nothing of its own; the lemma here splits a count at a smaller one, which only a hypothesis allows.
 pub mod shl
 pub use shl/{let shl}
+
+--- A right shift, the quotient by a power of two, and its laws.
+---
+--- `shr` takes a case on its count, and at a successor on whether the power of two at it fits the value, so it computes where those reduce, in an arm of a match on one too, and conversion decides nothing else of it.
+pub mod shr
+pub use shr/{let shr}
+
+--- The bits two naturals share, and its laws.
+---
+--- `and` takes a case on each operand being nought and then on their halves, so it computes where those tests reduce, in an arm of a match on one too, and conversion decides nothing else of it.
+pub mod and
+pub use and/{let and}
+
+--- The bits either of two naturals has, and its laws, by the cases `and` takes.
+pub mod or
+pub use or/{let or}
+
+--- The bits exactly one of two naturals has, and its laws, by the cases `and` takes.
+pub mod xor
+pub use xor/{let xor}
 
 --- The exponent of the highest power of two not above a positive number, with the bounds that make it that.
 pub mod log2

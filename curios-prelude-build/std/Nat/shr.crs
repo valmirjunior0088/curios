@@ -1,0 +1,98 @@
+pub use /sys/Nat/{shr}
+
+use /std/{Nat, Eq, prove}
+use /std/Bool/{True, False, Holds}
+
+-- `shr` takes a case on its count, and at a successor on whether the power of two at it fits the value: these three are its definition. Both checkers take each as a step where its test reduces, in an arm of a match on it too, and the build certifying them holds both to it. Every other law here is proved from them.
+--- A shift by no bits is the value: `shr(x, 0)` is `x`.
+pub let zero(x: Nat) -> Eq()(shr(x, 0), x) =>
+    Eq/refl();
+
+--- A shift by `k + 1` bits is nought where the power of two at it is above the value.
+pub let below(x: Nat, k: Nat, small: Holds(x < Nat/pow(2, k + 1))) -> Eq()(shr(x, k + 1), 0) =>
+    match Nat/pow(2, k + 1) <= x
+    | true =>
+        let no: False = prove();
+        match no end
+    | false => Eq/refl()
+    end;
+
+--- A shift by `k + 1` bits is one more than the shift of what is left once the power of two at it is taken off, where it fits.
+pub let above(
+    x: Nat,
+    k: Nat,
+    fits: Holds(Nat/pow(2, k + 1) <= x),
+) -> Eq()(shr(x, k + 1), shr(x - Nat/pow(2, k + 1), k + 1) + 1) =>
+    match Nat/pow(2, k + 1) <= x
+    | true => Eq/refl()
+    | false => match fits end
+    end;
+
+-- By the step a floor of two takes, the shift's own at one bit.
+--- A shift by one bit is half the value, to within the bit it drops: `2 * shr(x, 1) <= x <= 2 * shr(x, 1) + 1`.
+pub let halves(x: Nat) -> {low: Holds(2 * shr(x, 1) <= x), high: Holds(x <= 2 * shr(x, 1) + 1)} =>
+    match x
+    | 0 => (low = True/qed(), high = True/qed())
+    | 1 => (low = True/qed(), high = True/qed())
+    | n + 2 =>
+        let inner = halves(n);
+        (low = prove(), high = prove())
+    end;
+
+-- By recursion on the value, a power of two less at each step the shift takes.
+--- A shift by `k` bits is the quotient by the power of two at `k`: `shr(x, k) * pow(2, k) <= x < (shr(x, k) + 1) * pow(2, k)`.
+pub let bounds(
+    x: Nat,
+    k: Nat,
+) -> {
+    low: Holds(shr(x, k) * Nat/pow(2, k) <= x),
+    high: Holds(x < (shr(x, k) + 1) * Nat/pow(2, k))} =>
+    match k
+    | 0 => (low = True/qed(), high = True/qed())
+    | kp + 1 =>
+        Nat/descend(
+            (n: Nat) => n,
+            (n: Nat) =>
+                {
+                    low: Holds(shr(n, kp + 1) * Nat/pow(2, kp + 1) <= n),
+                    high: Holds(n < (shr(n, kp + 1) + 1) * Nat/pow(2, kp + 1))},
+            (n, ih) =>
+                match Nat/pow(2, kp + 1) <= n
+                | true =>
+                    let inner = ih(n - Nat/pow(2, kp + 1), prove());
+                    (low = prove(), high = prove())
+                | false => (low = True/qed(), high = prove())
+                end,
+            x)
+    end;
+
+-- By the same recursion: each step adds one to the shift and takes at least one off the value.
+--- A shift is at most its value.
+pub let at_most(x: Nat, k: Nat) -> Holds(shr(x, k) <= x) =>
+    match k
+    | 0 => True/qed()
+    | kp + 1 =>
+        Nat/descend(
+            (n: Nat) => n,
+            (n: Nat) => Holds(shr(n, kp + 1) <= n),
+            (n, ih) =>
+                match Nat/pow(2, kp + 1) <= n
+                | true =>
+                    let inner = ih(n - Nat/pow(2, kp + 1), prove());
+                    prove()
+                | false => True/qed()
+                end,
+            x)
+    end;
+
+-- A quotient and a remainder that meet Euclid's two facts are the ones `/` and `%` compute, and [`bounds`] states the shift's.
+--- A shift by `k` bits is the quotient by the power of two at `k`.
+pub let quotient(x: Nat, k: Nat) -> Eq()(shr(x, k), x / Nat/pow(2, k)) =>
+    let _ = bounds(x, k);
+    Nat/DivMod/unique(
+        x,
+        Nat/pow(2, k),
+        shr(x, k),
+        x - shr(x, k) * Nat/pow(2, k),
+        prove(),
+        prove()).quotient;

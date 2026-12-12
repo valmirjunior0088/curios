@@ -593,32 +593,23 @@ fn an_operation_holding_a_proof_is_handed_out_once_its_operands_are_walked() {
     assert!(classed_that.mentions_term(&this));
 }
 
-/// Operations over different atoms are told apart with nothing read: each of four `Nat/and`s over two variables of its own is kept in a bucket of its own, so the same four written backwards with their operands swapped are each read against their twin alone.
+/// Operations over different atoms are told apart with nothing read: each of four `Int/and`s over two variables of its own is kept in a bucket of its own, so the same four written backwards with their operands swapped are each read against their twin alone.
 ///
 /// Mutation-checked: with every operation kept by its operation alone, the four stand in one bucket.
 #[test]
 fn an_operation_is_read_only_against_operations_over_its_atoms() {
-    let pairs = [(1, 2), (3, 4), (5, 6), (7, 8)].map(|(x, y)| (sym(x, "x"), sym(y, "y")));
-    let summed = |operations: Vec<Term>| operations.into_iter().reduce(add).expect("a summand");
-    let this = summed(
-        pairs
-            .iter()
-            .map(|(x, y)| nat_and(x.clone(), y.clone()))
-            .collect(),
-    );
-    let that = summed(
-        pairs
-            .iter()
-            .rev()
-            .map(|(x, y)| nat_and(y.clone(), x.clone()))
-            .collect(),
-    );
+    let pairs = [(1, 2), (3, 4), (5, 6), (7, 8)].map(|(i, j)| (sym(i, "i"), sym(j, "j")));
+    let int_and =
+        |left: &Term, right: &Term| Term::intrinsic(Intrinsic::IntAnd(left.clone(), right.clone()));
+    let summed = |operations: Vec<Term>| operations.into_iter().reduce(int_add).expect("a summand");
+    let this = summed(pairs.iter().map(|(i, j)| int_and(i, j)).collect());
+    let that = summed(pairs.iter().rev().map(|(i, j)| int_and(j, i)).collect());
 
     let mut classes = Classes::default();
     let (classed_this, classed_that) = classed(&mut Inert, &this, &that, &mut classes)
         .expect("the inert reducer spends nothing")
         .expect("each operation is spelled as its twin");
-    assert!(Nat::same(&classed_this, &classed_that));
+    assert!(int_same(&classed_this, &classed_that));
 
     let buckets = classes
         .nodes

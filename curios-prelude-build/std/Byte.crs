@@ -45,38 +45,26 @@ pub let gt(a: Byte, b: Byte) -> Bool =>
 pub let ge(a: Byte, b: Byte) -> Bool =>
     to_nat(a) >= to_nat(b);
 
--- A number below `256` is its own remainder by `256`, the form a bound is read off with nothing cited.
-let low(x: Nat, p: Holds(x < 256)) -> Eq()(x, x % 256) =>
-    Nat/DivMod/unique(x, 256, 0, x, prove(), p).remainder;
-
--- A join of bits reaches no bit neither side can: stated of the two remainders, where both bounds are read off the term, and carried back to the numbers they are.
-let or_below(x: Nat, y: Nat, p: Holds(x < 256), q: Holds(y < 256)) -> Holds(Nat/or(x, y) < 256) =>
-    let masked: Holds(Nat/or(x % 256, y % 256) < 256) = True/qed();
-    let left: Holds(Nat/or(x, y % 256) < 256) =
-        Eq/subst((m: Nat) => Holds(Nat/or(m, y % 256) < 256), Eq/sym(low(x, p)), masked);
-    Eq/subst((m: Nat) => Holds(Nat/or(x, m) < 256), Eq/sym(low(y, q)), left);
-
--- As `or_below`, a difference of bits reaching no bit neither side can.
-let xor_below(x: Nat, y: Nat, p: Holds(x < 256), q: Holds(y < 256)) -> Holds(Nat/xor(x, y) < 256) =>
-    let masked: Holds(Nat/xor(x % 256, y % 256) < 256) = True/qed();
-    let left: Holds(Nat/xor(x, y % 256) < 256) =
-        Eq/subst((m: Nat) => Holds(Nat/xor(m, y % 256) < 256), Eq/sym(low(x, p)), masked);
-    Eq/subst((m: Nat) => Holds(Nat/xor(x, m) < 256), Eq/sym(low(y, q)), left);
-
 -- A conjunction never exceeds its first operand, which is below `256`.
 --- The bitwise conjunction.
 pub let and(a: Byte, b: Byte) -> Byte =>
     let _ = below(a);
-    let _: Holds(Nat/and(to_nat(a), to_nat(b)) <= to_nat(a)) = True/qed();
+    let _ = Nat/and/at_most_l(to_nat(a), to_nat(b));
     of_nat(Nat/and(to_nat(a), to_nat(b)));
 
+-- A join of bits reaches no bit neither side can, and `256` is the power of two at eight.
 --- The bitwise disjunction.
 pub let or(a: Byte, b: Byte) -> Byte =>
-    of_nat(Nat/or(to_nat(a), to_nat(b)), @or_below(to_nat(a), to_nat(b), below(a), below(b)));
+    of_nat(
+        Nat/or(to_nat(a), to_nat(b)),
+        @Nat/or/below(to_nat(a), to_nat(b), 8, below(a), below(b)));
 
+-- As `or`, a difference of bits reaching no bit neither side can.
 --- The bitwise difference.
 pub let xor(a: Byte, b: Byte) -> Byte =>
-    of_nat(Nat/xor(to_nat(a), to_nat(b)), @xor_below(to_nat(a), to_nat(b), below(a), below(b)));
+    of_nat(
+        Nat/xor(to_nat(a), to_nat(b)),
+        @Nat/xor/below(to_nat(a), to_nat(b), 8, below(a), below(b)));
 
 -- Spelled as a subtraction from the all-ones byte rather than as a complement, because `Nat` is unbounded and has no complement to take: what a width-8 `not` means is the distance to that width's largest value.
 --- Every bit of the byte flipped.
@@ -87,7 +75,9 @@ pub let not(a: Byte) -> Byte =>
 --- The byte shifted left by `count`, the bits carried past the width discarded.
 pub let shl(a: Byte, count: Nat) -> Byte =>
     match count < 8
-    | true => of_nat(Nat/and(Nat/shl(to_nat(a), count), 0xFF))
+    | true =>
+        let _ = Nat/and/at_most_r(Nat/shl(to_nat(a), count), 0xFF);
+        of_nat(Nat/and(Nat/shl(to_nat(a), count), 0xFF))
     | false => 0
     end;
 
@@ -95,18 +85,23 @@ pub let shl(a: Byte, count: Nat) -> Byte =>
 --- The byte shifted right by `count`, the bits carried past zero discarded.
 pub let shr(a: Byte, count: Nat) -> Byte =>
     let _ = below(a);
+    let _ = Nat/shr/at_most(to_nat(a), count);
     of_nat(Nat/shr(to_nat(a), count));
 
 -- The count is taken modulo the width, which is what makes this total without a guard: the remainder carries its own bound in the term, so the shift below can never reach far enough to leave the envelope.
 --- The byte rotated left by `count`, the bits carried past the width re-entering at the bottom.
 pub let rotl(a: Byte, count: Nat) -> Byte =>
     let places = count % 8;
-    of_nat(Nat/and(Nat/or(Nat/shl(to_nat(a), places), Nat/shr(to_nat(a), 8 - places)), 0xFF));
+    let turned = Nat/or(Nat/shl(to_nat(a), places), Nat/shr(to_nat(a), 8 - places));
+    let _ = Nat/and/at_most_r(turned, 0xFF);
+    of_nat(Nat/and(turned, 0xFF));
 
 --- The byte rotated right by `count`, the bits carried past zero re-entering at the top.
 pub let rotr(a: Byte, count: Nat) -> Byte =>
     let places = count % 8;
-    of_nat(Nat/and(Nat/or(Nat/shr(to_nat(a), places), Nat/shl(to_nat(a), 8 - places)), 0xFF));
+    let turned = Nat/or(Nat/shr(to_nat(a), places), Nat/shl(to_nat(a), 8 - places));
+    let _ = Nat/and/at_most_r(turned, 0xFF);
+    of_nat(Nat/and(turned, 0xFF));
 
 --- The order of the two values.
 pub let ord(a: Byte, b: Byte) -> Ordering =>

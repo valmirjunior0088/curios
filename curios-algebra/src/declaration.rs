@@ -2,7 +2,7 @@
 //!
 //! A caller maps each of its concrete operations to an [`Operation`] over a [`Carrier`] — or to nothing, which is opaque — and reads what it needs from the mapping: which operands bound the result, which operands the result never exceeds, which conversion undoes which. The mapping is the caller's; what each kind means is this module's, stated once for every operation of that kind.
 
-use {crate::power_of_two, curios_num::Natural};
+use curios_num::Natural;
 
 /// The carrier an operation is over. Ordered as declared, as an operation is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -44,7 +44,7 @@ pub enum Operation {
     Or,
     Xor,
     ShiftLeft,
-    /// The quotient by two to its count, on ℕ: every bound of it is [`Operation::Quotient`]'s, read at that divisor.
+    /// The quotient by two to its count.
     ShiftRight,
     /// A base raised to an exponent, both naturals.
     Power,
@@ -82,16 +82,14 @@ impl Operation {
             Operation::Sum | Operation::Product => (&[0, 1], &[]),
             Operation::Difference => (&[0], &[]),
             Operation::Quotient => (&[0], &[1]),
-            Operation::ShiftRight => Operation::Quotient.bound_reads(),
             Operation::Remainder | Operation::Residue => (&[], &[1]),
-            Operation::And | Operation::Or | Operation::Xor => (&[0, 1], &[]),
             _ => (&[], &[]),
         }
     }
 
     /// An upper bound on every value this operation takes over ℕ, from what its operands were observed to be; `None` where it has none.
     ///
-    /// Every arm is unconditional, which is what lets a caller turn a bound into a definitional equation: an over-report only withholds a rule, and an *under*-report is a false equation. A product is monotone in each factor and still needs both bounded, since either one left free makes it unbounded. `x % n < n` holds by definition over a nonzero `n`. A join or a difference of bits reaches no bit neither side can, so its bound is the widest value of the wider bound's bit length. **A left shift has no arm**, and the reason is resources rather than arithmetic: its result size is not bounded by its operands', and a bound is computed where nothing charges for it.
+    /// Every arm is unconditional, which is what lets a caller turn a bound into a definitional equation: an over-report only withholds a rule, and an *under*-report is a false equation. A product is monotone in each factor and still needs both bounded, since either one left free makes it unbounded. `x % n < n` holds by definition over a nonzero `n`. **A shift and a bitwise operation have no arm**: what bounds one is a lemma of its subject in `/std`, cited where it is read.
     pub fn upper_bound(self, operands: &[Observed]) -> Option<Natural> {
         let bound = |at: usize| operands.get(at).and_then(|operand| operand.bound.clone());
         let literal = |at: usize| operands.get(at).and_then(|operand| operand.literal.clone());
@@ -109,32 +107,6 @@ impl Operation {
                     None => Some(bound),
                 }
             }
-            // A count past the bound's width divides the bound to zero as that width does, so the divisor is built no wider than the bound is.
-            Operation::ShiftRight => {
-                let bound = bound(0)?;
-                let width = Natural::from(bound.bits());
-                let divisor = literal(1).and_then(|count| power_of_two(&count.min(width)));
-                Operation::Quotient.upper_bound(&[
-                    Observed {
-                        bound: Some(bound),
-                        literal: None,
-                    },
-                    Observed {
-                        bound: None,
-                        literal: divisor,
-                    },
-                ])
-            }
-            Operation::And => match (bound(0), bound(1)) {
-                (Some(left), Some(right)) => Some(left.min(right)),
-                (Some(either), None) | (None, Some(either)) => Some(either),
-                (None, None) => None,
-            },
-            Operation::Or | Operation::Xor => {
-                let width = bound(0)?.bits().max(bound(1)?.bits());
-                let width = u32::try_from(width).ok()?;
-                Some(Natural::from(2u32).pow(width) - Natural::one())
-            }
             Operation::Sum => Some(bound(0)? + bound(1)?),
             Operation::Product => Some(bound(0)? * bound(1)?),
             _ => None,
@@ -143,13 +115,12 @@ impl Operation {
 
     /// A lower bound on every value this operation takes over ℕ, from a lower bound on each of its operands, by position; zero where it has none.
     ///
-    /// Every arm is unconditional, as [`Operation::upper_bound`]'s are, and for the mirrored reason: an under-report only withholds a verdict, and an over-report is a false one. A sum is at least the sum of what its operands are at least, a product their product, a left shift what it shifts, and a power of a base at least one that base's bound or one, which is what makes `pow(2, k)` positive at every `k`. No other operation is read: a difference, a quotient and a right shift reach zero whatever their first operand is at least, and `and` and `xor` reach zero between two operands that do not.
+    /// Every arm is unconditional, as [`Operation::upper_bound`]'s are, and for the mirrored reason: an under-report only withholds a verdict, and an over-report is a false one. A sum is at least the sum of what its operands are at least, a product their product, and a power of a base at least one that base's bound or one, which is what makes `pow(2, k)` positive at every `k`. No other operation is read: a difference and a quotient reach zero whatever their first operand is at least.
     pub fn lower_bound(self, least: &[Natural]) -> Natural {
         let at = |position: usize| least.get(position).cloned().unwrap_or_else(Natural::zero);
         match self {
             Operation::Sum => at(0) + &at(1),
             Operation::Product => at(0) * &at(1),
-            Operation::ShiftLeft => at(0),
             // A base at least one stays at least one at every exponent, and at an exponent at least one is at least itself. A base that may be zero has a power that may be: `pow(0, 1)`.
             Operation::Power => match (at(0).is_zero(), at(1).is_zero()) {
                 (true, _) => Natural::zero(),
@@ -160,17 +131,13 @@ impl Operation {
         }
     }
 
-    /// Whether this operation, declared at `carrier`, denotes one value with its operands in either order, as far as the reasoning that reads it goes: the equalities and inequalities and the bitwise `and`, `or` and `xor`. The exact sum and product commute too, and their cancellation already reads them as combinations, so they are not listed here. Nothing at `Bool` does: its connectives match on their first operand, so that they commute is no step of either checker's.
+    /// Whether this operation, declared at `carrier`, denotes one value with its operands in either order, as far as the reasoning that reads it goes: the equalities and inequalities, and at ℤ the bitwise `and`, `or` and `xor`. The exact sum and product commute too, and their cancellation already reads them as combinations, so they are not listed here. Nothing at `Bool` does, and no bitwise operation at ℕ: each is defined by a match on its first operand, so that it commutes is no step of either checker's.
     pub fn commutes(self, carrier: Carrier) -> bool {
-        carrier != Carrier::Boolean
-            && matches!(
-                self,
-                Operation::Equal
-                    | Operation::Unequal
-                    | Operation::And
-                    | Operation::Or
-                    | Operation::Xor
-            )
+        match self {
+            Operation::Equal | Operation::Unequal => carrier != Carrier::Boolean,
+            Operation::And | Operation::Or | Operation::Xor => carrier == Carrier::Integer,
+            _ => false,
+        }
     }
 
     /// Whether this operation's fold reads its operand from one end, the order of its atoms deciding which end leads: an absolute value holds an operand and its negation one by orienting it, a choice no reader makes again, so a reading over atoms spelled anew takes the fold again.
@@ -209,15 +176,13 @@ impl Operation {
         }
     }
 
-    /// The operands the result of this operation over ℕ never exceeds, by position, each with whether it is exceeded strictly: a result antitone in one operand is at most its other, so the minuend, the dividend, either operand of `and` and the shifted value each bound their result, and a remainder is below its divisor outright.
+    /// The operands the result of this operation over ℕ never exceeds, by position, each with whether it is exceeded strictly: a result antitone in one operand is at most its other, so the minuend and the dividend each bound their result, and a remainder is below its divisor outright.
     ///
     /// Every pair is unconditional, as [`Operation::upper_bound`]'s arms are, and for the same reason: a caller turns a dominator into a verdict.
     pub fn dominators(self) -> &'static [(usize, bool)] {
         match self {
             Operation::Difference | Operation::Quotient => &[(0, false)],
-            Operation::ShiftRight => Operation::Quotient.dominators(),
             Operation::Remainder => &[(0, false), (1, true)],
-            Operation::And => &[(0, false), (1, false)],
             _ => &[],
         }
     }

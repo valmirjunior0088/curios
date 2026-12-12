@@ -3,6 +3,7 @@
 mod compare;
 mod cost;
 mod difference;
+mod equations;
 mod flt;
 mod free_monoid;
 mod laws;

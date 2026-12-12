@@ -25,55 +25,43 @@ pub fn then_laws(result: Subterm, laws: impl FnOnce(&Term, &Term) -> Option<Term
     }
 }
 
-/// The bitwise lattice on ℕ and on ℤ, as `curios-algebra`'s `Operation::bitwise_identity` states it: `0` absorbs `and` and is the unit of `or` and `xor`; `-1` is the unit of `and` and absorbs `or`, at ℤ alone, no natural having every bit set; `and` and `or` are idempotent and `xor` self-cancels. What is read here is whether an operand is zero or `-1` and whether the two are one term.
+/// The bitwise lattice on ℤ, as `curios-algebra`'s `Operation::bitwise_identity` states it: `0` absorbs `and` and is the unit of `or` and `xor`; `-1` is the unit of `and` and absorbs `or`; `and` and `or` are idempotent and `xor` self-cancels. What is read here is whether an operand is zero or `-1` and whether the two are one term. At ℕ the operations hold no law in a fold: each steps as its defining equation does (`reduce_nat_bitwise`).
 pub fn bitwise_laws(left: &Term, right: &Term, op: &Intrinsic) -> Option<Term> {
     let Declaration::Operation {
-        carrier, operation, ..
-    } = op.algebra()
-    else {
-        return None;
-    };
-    let pair = match carrier {
-        Carrier::Natural => Pair {
-            left_zero: Nat::is_zero(left),
-            right_zero: Nat::is_zero(right),
-            same: same_atom(carrier, left, right),
-            ..Pair::default()
-        },
-        Carrier::Integer => Pair {
-            left_zero: int_is_zero(left),
-            right_zero: int_is_zero(right),
-            left_ones: int_is_minus_one(left),
-            right_ones: int_is_minus_one(right),
-            same: same_atom(carrier, left, right),
-        },
-        _ => return None,
-    };
-    Some(match (operation.bitwise_identity(pair)?, carrier) {
-        (Reduct::Left, _) => left.clone(),
-        (Reduct::Right, _) => right.clone(),
-        (Reduct::Zero, Carrier::Natural) => Term::intrinsic(Intrinsic::Nat(Nat::Zero)),
-        (Reduct::Zero, _) => Term::intrinsic(Intrinsic::Int(Integer::from(0i32))),
-        (Reduct::Ones, Carrier::Integer) => Term::intrinsic(Intrinsic::Int(Integer::from(-1i32))),
-        // No natural has every bit set, so no pair of naturals is observed to hold one.
-        (Reduct::Ones, _) => return None,
-    })
-}
-
-/// A shift by `0` is the value, and a shifted `0` is `0`, on ℕ and on ℤ — the two shift laws that build nothing, which is why they are the two stated here: a law beside a fold takes no reducer to charge. The one that builds, `shl(x, k) = 2ᵏ · x` for a literal `k`, is `then_coefficient`'s, which has the reducer in hand and charges the coefficient before it exists. The count is a natural at both carriers.
-pub fn shift_laws(left: &Term, right: &Term, op: &Intrinsic) -> Option<Term> {
-    let Declaration::Operation {
-        carrier, operation, ..
+        carrier: Carrier::Integer,
+        operation,
+        ..
     } = op.algebra()
     else {
         return None;
     };
     let pair = Pair {
-        left_zero: match carrier {
-            Carrier::Natural => Nat::is_zero(left),
-            Carrier::Integer => int_is_zero(left),
-            _ => return None,
-        },
+        left_zero: int_is_zero(left),
+        right_zero: int_is_zero(right),
+        left_ones: int_is_minus_one(left),
+        right_ones: int_is_minus_one(right),
+        same: same_atom(Carrier::Integer, left, right),
+    };
+    Some(match operation.bitwise_identity(pair)? {
+        Reduct::Left => left.clone(),
+        Reduct::Right => right.clone(),
+        Reduct::Zero => Term::intrinsic(Intrinsic::Int(Integer::from(0i32))),
+        Reduct::Ones => Term::intrinsic(Intrinsic::Int(Integer::from(-1i32))),
+    })
+}
+
+/// A shift by `0` is the value, and a shifted `0` is `0`, on ℤ — the two shift laws that build nothing, which is why they are the two stated here: a law beside a fold takes no reducer to charge. The one that builds, `shl(x, k) = 2ᵏ · x` for a literal `k`, is `then_coefficient`'s, which has the reducer in hand and charges the coefficient before it exists. The count is a natural.
+pub fn shift_laws(left: &Term, right: &Term, op: &Intrinsic) -> Option<Term> {
+    let Declaration::Operation {
+        carrier: Carrier::Integer,
+        operation,
+        ..
+    } = op.algebra()
+    else {
+        return None;
+    };
+    let pair = Pair {
+        left_zero: int_is_zero(left),
         right_zero: Nat::is_zero(right),
         ..Pair::default()
     };

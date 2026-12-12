@@ -1,4 +1,4 @@
-//! The `Nat` folds that need more than an operand pair: division, and the bound and split that make it decide under symbols.
+//! The `Nat` folds that need more than an operand pair: division, with the bound and split that make it decide under symbols, and the shifts and the bitwise operations, each stepped by its defining equations.
 //!
 //! `Nat` division is the one arithmetic family whose fold reaches past literals: [`nat_bound`] states how large a shape can be, and [`nat_euclid_split`] uses that to peel a quotient off a sum whose remainder cannot reach the divisor. The bound must never under-report — the split turns it into a definitional equation.
 
@@ -61,7 +61,7 @@ impl Euclid {
 ///
 /// What bounds what is `curios-algebra`'s `Operation::upper_bound`, stated once per operation with the criterion that admits it; what is decided here is which intrinsic is which operation (`Intrinsic::algebra`), and the observations the bound reads — an operand's own bound, or its literal value — each taken only where the operation reads it. Every arm is unconditional, which is what lets the callers below turn a bound into a definitional equation.
 ///
-/// **`NatShl` has no bound**, for the reason `Operation::upper_bound` records: what reaches here as a `NatShl` is a shift by a *symbolic* count, which no operand bounds, since a literal count is [`then_coefficient`]'s and arrives as a `NatMul` with its coefficient already charged.
+/// **A shift and a bitwise operation have no bound**, as `Operation::upper_bound` records: a left shift arrives as the product it is defined to be, and what bounds a right shift, an `and`, an `or` or a `xor` is a lemma of `/std`.
 ///
 /// An over-report only withholds the rule; an *under*-report is a false definitional equation, which is the direction `bound_upper_bounds_every_closed_instantiation` asserts. That gate is a hand-written block per shape rather than an enumeration, so a bound added to the algebra owes it one or it passes while checking nothing. A wrong bound is a false equation and not a wrong value.
 ///
@@ -320,7 +320,7 @@ pub fn reduce_nat_division(
 
 /// A half of the division of a symbolic `dividend` by the literal `divisor`, by the laws a literal divisor admits: the Euclidean split ([`nat_euclid_split`]), then the floor law alone for a dividend the split could not close, which peels the whole divisors the floor certainly carries and leaves the rest divided by `divided`, in the spelling the division was read in. `None` where neither law applies.
 ///
-/// Every spelling of a division by a literal takes its laws here — `/` and `%` beside their proof, a right shift by a literal count as the quotient by its power of two, and a mask as the remainder ([`then_power_division`]) — so when a division folds is decided once.
+/// A right shift and a mask take none of them: each steps by its own defining equation ([`reduce_nat_shr`], [`reduce_nat_bitwise`]).
 fn literal_division(
     reducer: &mut impl Reducer,
     dividend: &Term,
@@ -347,9 +347,9 @@ fn literal_division(
     }))
 }
 
-/// A division its fold left neutral, in a spelling whose divisor is two to a literal count — a right shift or a mask, at `Nat` or at `Int`, as [`Intrinsic::division`] reads one — folded by the laws of a literal divisor at its carrier ([`literal_division`], [`int_literal_division`]), what is left divided again in that spelling: the shift's laws are the quotient's and the mask's the remainder's, read through no rule of their own.
+/// An `Int` division its fold left neutral, in a spelling whose divisor is two to a literal count — a right shift or a mask, as [`Intrinsic::division`] reads one — folded by the laws of a literal divisor at `Int` ([`int_literal_division`]), what is left divided again in that spelling: the shift's laws are the quotient's and the mask's the remainder's, read through no rule of their own.
 ///
-/// **The power is what this rule builds, and it is charged before it exists**, under the [`shift_bound`] [`then_coefficient`] pays for a left shift's coefficient, so `shr(x, 400000000)` is refused rather than allocated; a mask's is no wider than the mask. A count past a `u64` declines, as there.
+/// **The power is what this rule builds, and it is charged before it exists**, under the [`shift_bound`] [`then_coefficient`] pays for a left shift's coefficient, so `Int/shr(x, 400000000)` is refused rather than allocated; a mask's is no wider than the mask. A count past a `u64` declines, as there.
 pub fn then_power_division(
     reducer: &mut impl Reducer,
     result: Subterm,
@@ -374,30 +374,21 @@ pub fn then_power_division(
         return Ok(result);
     };
 
-    let divided = match division.carrier() {
-        Carrier::Integer => int_literal_division(
-            reducer,
-            division.dividend(),
-            &Integer::from(divisor),
-            division.half(),
-            division.widened(),
-            |rest| division.of(rest),
-        )?,
-        _ => literal_division(
-            reducer,
-            division.dividend(),
-            &divisor,
-            division.half(),
-            |rest| division.of(rest),
-        )?,
-    };
+    let divided = int_literal_division(
+        reducer,
+        division.dividend(),
+        &Integer::from(divisor),
+        division.half(),
+        division.widened(),
+        |rest| division.of(rest),
+    )?;
     Ok(match divided {
         Some(divided) => Term::unwrap_or_clone(divided),
         None => result,
     })
 }
 
-/// An `Int` right shift of a widened natural, read as the widening of the natural's shift: `shr(Int/of_nat(m), k) = Int/of_nat(shr(m, k))`, a floor of a value at least zero being the natural's quotient, so the shift goes on at `Nat`, where its folds and Euclid's recombination read it. A shift carries no proof, so the reduct invents none.
+/// An `Int` right shift of a widened natural, read as the widening of the natural's shift: `shr(Int/of_nat(m), k) = Int/of_nat(shr(m, k))`, a floor of a value at least zero being the natural's quotient, so the shift goes on at `Nat`, by the steps its defining equations take there. A shift carries no proof, so the reduct invents none.
 pub fn then_widened_shift(
     reducer: &mut impl Reducer,
     result: Subterm,
@@ -418,7 +409,7 @@ pub fn then_widened_shift(
 
 /// Reduce both operands of a `Nat` binary intrinsic, then either `fold` the two literals or `rebuild` the neutral term from the reduced operands.
 ///
-/// The fold is charged [`operand_bound`] before it runs, so every operation reaching here must have a result bounded by its operands' widths. `Nat/shl` does not and is folded by [`reduce_nat_shl`] instead.
+/// The fold is charged [`operand_bound`] before it runs, so every operation reaching here must have a result bounded by its operands' widths: a right shift and the bitwise operations do. `Nat/shl` does not and is folded by [`reduce_nat_shl`] instead.
 pub fn reduce_nat_binary(
     reducer: &mut impl Reducer,
     left: &Term,
@@ -599,7 +590,7 @@ pub fn reduce_nat_pow(
     Ok(Term::unwrap_or_clone(reducer.reduce_forced(product)?))
 }
 
-/// A left shift by a *symbolic* count, read as the product it is where [`then_coefficient`] reads a literal one: `shl(v, k) = v · 2ᵏ`, the power [`reduce_nat_pow`] folds. The count's literal floor is peeled into the coefficient and each monomial of its symbolic part is a power of two of its own, the atom `pow(2, m)`, repeated as many times as the monomial's literal coefficient: `shl(v, a + 2 · b + f) = 2ᶠ · v · pow(2, a) · pow(2, b) · pow(2, b)`, on `Nat` and on `Int`, where it holds below zero too.
+/// A left shift by a *symbolic* count, read as the product it is where [`then_coefficient`] reads a literal one: `shl(v, k) = v · 2ᵏ`, the power [`reduce_nat_pow`] folds. The count's literal floor is peeled into the coefficient and each monomial of its symbolic part is a power of two of its own, the atom `pow(2, m)`, repeated as many times as the monomial's literal coefficient: `shl(v, a + 2 · b + f) = 2ᶠ · v · pow(2, a) · pow(2, b) · pow(2, b)`, on `Int`, where it holds below zero too.
 ///
 /// **The floor is what makes a count inductive, and the split what makes it additive.** `shl(v, k + 1) = 2 · shl(v, k)` is this rule at `f = 1`, so a proof about a shift recurses on its count's successor as a proof about any `Nat` does; and `shl(shl(v, a), b) = shl(v, a + b)` holds at symbolic counts because both are `v` times the same two atoms. The value leaves the shift with its literal factors, so `shl(2, x)` and `shl(1, x + 1)` are one monomial, and `shl(1, x)` is `pow(2, x)`, one atom for the two spellings. A product in the count is one monomial and one atom, never a product of powers: `shl(1, x · y)` is not `shl(1, x) · shl(1, y)`.
 ///
@@ -610,9 +601,7 @@ pub fn then_power(
     power: impl Fn(Term) -> Term,
     product: impl FnOnce(Natural, Term, Vec<Term>) -> Term,
 ) -> Result<Subterm, ReduceError> {
-    let (Subterm::Intrinsic(Intrinsic::NatShl(value, count))
-    | Subterm::Intrinsic(Intrinsic::IntShl(value, count))) = &result
-    else {
+    let Subterm::Intrinsic(Intrinsic::IntShl(value, count)) = &result else {
         return Ok(result);
     };
     let (floor, inner) = Nat::decompose(count);
@@ -637,28 +626,253 @@ pub fn then_power(
     ))?))
 }
 
-/// A right shift whose count carries a literal floor over a symbolic part, taken in two steps — `shr(v, k₀ + f) = shr(shr(v, k₀), f)` — on `Nat` and on `Int`, since a floored quotient by `2ᵏ⁰` and then by `2ᶠ` is the floored quotient by their product, below zero as above it. The twin of [`then_power`] for the one direction a coefficient cannot carry: `shr(v, k₀ + 1)` is `shr(v, k₀) / 2`, and spelling it so would build a division node, which carries a proof that its divisor is nonzero that a reducer may not invent.
+/// A right shift whose count carries a literal floor over a symbolic part, taken in two steps — `shr(v, k₀ + f) = shr(shr(v, k₀), f)` — on `Int`, since a floored quotient by `2ᵏ⁰` and then by `2ᶠ` is the floored quotient by their product, below zero as above it. The twin of [`then_power`] for the one direction a coefficient cannot carry: `shr(v, k₀ + 1)` is `shr(v, k₀) / 2`, and spelling it so would build a division node, which carries a proof that its divisor is nonzero that a reducer may not invent.
 pub fn then_split_shift(
     reducer: &mut impl Reducer,
     result: Subterm,
-    rebuild: fn(Term, Term) -> Intrinsic,
 ) -> Result<Subterm, ReduceError> {
-    let (Subterm::Intrinsic(Intrinsic::NatShr(value, count))
-    | Subterm::Intrinsic(Intrinsic::IntShr(value, count))) = &result
-    else {
+    let Subterm::Intrinsic(Intrinsic::IntShr(value, count)) = &result else {
         return Ok(result);
     };
     let (floor, inner) = Nat::decompose(count);
     if floor.is_zero() || Nat::is_zero(&inner) {
         return Ok(result);
     }
-    let peeled = rebuild(
-        Term::intrinsic(rebuild(value.clone(), inner)),
+    let peeled = Intrinsic::IntShr(
+        Term::intrinsic(Intrinsic::IntShr(value.clone(), inner)),
         Term::intrinsic(Intrinsic::Nat(Nat::new(floor))),
     );
     Ok(Term::unwrap_or_clone(
         reducer.reduce_forced(Term::intrinsic(peeled))?,
     ))
+}
+
+/// A `Nat` left shift its fold and a literal count's coefficient left standing, as the product it is defined to be: `shl(x, k) = x · pow(2, k)`, the power read by its own fold, so a shift states no law of its own and holds what the power's and the product's steps give it.
+pub fn then_powered(reducer: &mut impl Reducer, result: Subterm) -> Result<Subterm, ReduceError> {
+    let Subterm::Intrinsic(Intrinsic::NatShl(value, count)) = &result else {
+        return Ok(result);
+    };
+    let power = Term::intrinsic(Intrinsic::NatPow(nat_two(), count.clone()));
+    Ok(Term::unwrap_or_clone(reducer.reduce_forced(
+        Term::intrinsic(Intrinsic::nat_mul(value.clone(), power)),
+    )?))
+}
+
+/// `Nat/shr` by its defining equations, a case on its count and then on whether the divisor fits: a shift by no bits is the value, and a shift by a count with a successor is the quotient by `pow(2, count)`, stepped as a quotient is ([`nat_quotient_steps`]). A count no successor is read off leaves its case undecided, and the shift is the atom it is.
+///
+/// A shift carries no proof, which is why it is no `/` in a reduct: it is the quotient by a power of two in the one spelling that needs none, and what else holds of it is a lemma of `/std/Nat/shr`.
+pub fn reduce_nat_shr(
+    reducer: &mut impl Reducer,
+    left: &Term,
+    right: &Term,
+) -> Result<Subterm, ReduceError> {
+    let shifted = reduce_nat_binary(
+        reducer,
+        left,
+        right,
+        |value, count| value.checked_shr(count).map(Intrinsic::Nat),
+        Intrinsic::NatShr,
+    )?;
+    let Subterm::Intrinsic(Intrinsic::NatShr(value, count)) = &shifted else {
+        return Ok(shifted);
+    };
+    let (floor, inner) = nat_case(reducer, count)?;
+    if floor.is_zero() {
+        return Ok(match Nat::is_zero(&inner) {
+            true => Term::unwrap_or_clone(value.clone()),
+            false => shifted,
+        });
+    }
+    let Some(divisor) = shift_divisor(reducer, count)? else {
+        return Ok(shifted);
+    };
+    nat_quotient_steps(reducer, value, &divisor, |rest| {
+        Intrinsic::NatShr(rest, count.clone())
+    })
+}
+
+/// A reduced natural as a `match` reads its scrutinee: its literal floor over what is left, a floorless product of two symbolic sums distributed first ([`Nat::normalize`]). Conversion holds such a product one with the successor it distributes to, so an operation defined by a case on it steps there as a match does, and conversion stays a congruence over it.
+fn nat_case(reducer: &mut impl Reducer, term: &Term) -> Result<(Natural, Term), ReduceError> {
+    let (floor, inner) = Nat::decompose(term);
+    if !floor.is_zero() || !Nat::has_stuck_product(term) {
+        return Ok((floor, inner));
+    }
+    Ok(Nat::decompose(&Nat::normalize(reducer, term.clone())?))
+}
+
+/// `pow(2, count)`, what a right shift by a reduced `count` divides by: a literal count's built under the shift's own charge, before it exists, and any other's the power its fold reads. `None` where a literal count is past what can be built.
+fn shift_divisor(reducer: &mut impl Reducer, count: &Term) -> Result<Option<Term>, ReduceError> {
+    let Some(exponent) = count.as_nat().and_then(|count| count.to_natural()) else {
+        return reducer
+            .reduce_forced(Term::intrinsic(Intrinsic::NatPow(nat_two(), count.clone())))
+            .map(Some);
+    };
+    let Ok(amount) = u64::try_from(&exponent) else {
+        return Ok(None);
+    };
+    reducer.spend(shift_bound(1, Some(amount)))?;
+    Ok(power_of_two(&exponent).map(|divisor| Term::intrinsic(Intrinsic::Nat(Nat::new(divisor)))))
+}
+
+/// A quotient by its defining equation, a case on whether the divisor fits: `dividend / divisor` is `(dividend - divisor) / divisor + 1` where `divisor <= dividend` reduces to `true`, `0` where it reduces to `false`, and stuck where the test stays stuck, the division left written by `stuck` over what is left of the dividend. Both operands are reduced, and the divisor is no zero.
+///
+/// **The test is put to reduction**, so it is decided wherever a match on it would be, an arm's equation in force included ([`nat_answered`]).
+///
+/// **A literal divisor takes at once the steps the dividend's floor covers.** `(i + f) / n` is `f / n` steps from `(i + f % n) / n` whatever `i` is, each the equation's own, so a floor costs one division and no step for each divisor it holds; every other step is charged as the transition it is.
+///
+/// **Nothing else is read.** No summand is taken out as a multiple and no bound closes a remainder: where the test is undecided the quotient is the atom it is.
+pub fn nat_quotient_steps(
+    reducer: &mut impl Reducer,
+    dividend: &Term,
+    divisor: &Term,
+    stuck: impl FnOnce(Term) -> Intrinsic,
+) -> Result<Subterm, ReduceError> {
+    let (mut steps, mut rest) = (Natural::zero(), dividend.clone());
+    if let Some(by) = divisor.as_nat().and_then(|by| by.to_natural()) {
+        let (floor, inner) = Nat::decompose(&rest);
+        if let Some(FloorSplit { whole, rest: left }) = floor_law(&floor, &by) {
+            (steps, rest) = (whole, Nat::rebuild(left, inner));
+        }
+    }
+    loop {
+        let fits = Intrinsic::nat_le(divisor.clone(), rest.clone());
+        match nat_answered(reducer, fits)? {
+            Some(true) => {
+                reducer.spend(Cost::STEP)?;
+                rest = reducer
+                    .reduce_forced(Term::intrinsic(Intrinsic::nat_sub(rest, divisor.clone())))?;
+                steps += Natural::one();
+            }
+            Some(false) => return Ok(Subterm::Intrinsic(Intrinsic::Nat(Nat::new(steps)))),
+            None => {
+                let quotient = Term::intrinsic(stuck(rest));
+                return Ok(Term::unwrap_or_clone(Nat::rebuild(steps, quotient)));
+            }
+        }
+    }
+}
+
+/// What reduction makes of `test`, a comparison a defining equation takes its case on: its answer, or `None` where the test stays stuck. Reduced as a match on it reduces its scrutinee, so the comparison's own fold decides it and so does an arm's equation in force.
+fn nat_answered(reducer: &mut impl Reducer, test: Intrinsic) -> Result<Option<bool>, ReduceError> {
+    Ok(match &*reducer.reduce(Term::intrinsic(test))? {
+        Subterm::Intrinsic(Intrinsic::Bool(holds)) => Some(*holds),
+        _ => None,
+    })
+}
+
+/// One of `and`, `or` and `xor` at `Nat`.
+#[derive(Clone, Copy)]
+pub enum Bitwise {
+    And,
+    Or,
+    Xor,
+}
+
+impl Bitwise {
+    /// The operation over two bits, which is the whole of what it is: every equation below is this table read at a position.
+    fn bit(self, left: bool, right: bool) -> bool {
+        match self {
+            Bitwise::And => left & right,
+            Bitwise::Or => left | right,
+            Bitwise::Xor => left ^ right,
+        }
+    }
+
+    fn fold(self, left: Nat, right: Nat) -> Option<Nat> {
+        match self {
+            Bitwise::And => left.checked_bitand(right),
+            Bitwise::Or => left.checked_bitor(right),
+            Bitwise::Xor => left.checked_bitxor(right),
+        }
+    }
+
+    fn rebuild(self, left: Term, right: Term) -> Intrinsic {
+        match self {
+            Bitwise::And => Intrinsic::NatAnd(left, right),
+            Bitwise::Or => Intrinsic::NatOr(left, right),
+            Bitwise::Xor => Intrinsic::NatXor(left, right),
+        }
+    }
+
+    /// The operation over the low bits `left` and `right`, each `0` or `1`, as arithmetic: their product is both set, and their sum less it, or less it twice, is either or exactly one.
+    fn low(self, left: Term, right: Term) -> Term {
+        let both = Term::intrinsic(Intrinsic::nat_mul(left.clone(), right.clone()));
+        let either = Term::intrinsic(Intrinsic::nat_add(left, right));
+        match self {
+            Bitwise::And => both,
+            Bitwise::Or => Term::intrinsic(Intrinsic::nat_sub(either, both)),
+            Bitwise::Xor => Term::intrinsic(Intrinsic::nat_sub(
+                either,
+                Term::intrinsic(Intrinsic::nat_mul(nat_two(), both)),
+            )),
+        }
+    }
+}
+
+/// `Nat/and`, `Nat/or` and `Nat/xor` by their defining equation, a case on the first operand being zero, then on the second, then on the two halves: against a zero the operation is zero or the other operand, as its table reads a clear bit against a set one, and between two operands that are no zero it is twice the operation of their halves, `shr(x, 1)` and `shr(y, 1)`, and the operation of their low bits, each `x - 2 · shr(x, 1)`.
+///
+/// **Each test is put to reduction**, the first operand's before the second's, so the operation steps exactly where a definition by those matches would ([`nat_answered`]): `and(x, 0)` at an open `x` is stuck on the first test, and its being zero is a lemma of `/std/Nat/and`. A step halves both operands, so it is taken again only while both halves are decided no zero, which a literal's width bounds.
+pub fn reduce_nat_bitwise(
+    reducer: &mut impl Reducer,
+    bitwise: Bitwise,
+    left: &Term,
+    right: &Term,
+) -> Result<Subterm, ReduceError> {
+    let combined = reduce_nat_binary(
+        reducer,
+        left,
+        right,
+        |left, right| bitwise.fold(left, right).map(Intrinsic::Nat),
+        |left, right| bitwise.rebuild(left, right),
+    )?;
+    let (Subterm::Intrinsic(Intrinsic::NatAnd(left, right))
+    | Subterm::Intrinsic(Intrinsic::NatOr(left, right))
+    | Subterm::Intrinsic(Intrinsic::NatXor(left, right))) = &combined
+    else {
+        return Ok(combined);
+    };
+
+    let zero = || Term::intrinsic(Intrinsic::Nat(Nat::Zero));
+    let against_zero = |kept: bool, other: &Term| match kept {
+        true => Term::unwrap_or_clone(other.clone()),
+        false => Subterm::Intrinsic(Intrinsic::Nat(Nat::Zero)),
+    };
+    match nat_answered(reducer, Intrinsic::nat_eql(left.clone(), zero()))? {
+        Some(true) => return Ok(against_zero(bitwise.bit(false, true), right)),
+        Some(false) => {}
+        None => return Ok(combined),
+    }
+    match nat_answered(reducer, Intrinsic::nat_eql(right.clone(), zero()))? {
+        Some(true) => return Ok(against_zero(bitwise.bit(true, false), left)),
+        Some(false) => {}
+        None => return Ok(combined),
+    }
+
+    reducer.spend(Cost::STEP)?;
+    let half = |operand: &Term| {
+        Term::intrinsic(Intrinsic::NatShr(
+            operand.clone(),
+            Term::intrinsic(Intrinsic::Nat(Nat::new(1usize))),
+        ))
+    };
+    let low = |operand: &Term| {
+        Term::intrinsic(Intrinsic::nat_sub(
+            operand.clone(),
+            Term::intrinsic(Intrinsic::nat_mul(nat_two(), half(operand))),
+        ))
+    };
+    let halves = Term::intrinsic(bitwise.rebuild(half(left), half(right)));
+    let stepped = Intrinsic::nat_add(
+        Term::intrinsic(Intrinsic::nat_mul(nat_two(), halves)),
+        bitwise.low(low(left), low(right)),
+    );
+    Ok(Term::unwrap_or_clone(
+        reducer.reduce_forced(Term::intrinsic(stepped))?,
+    ))
+}
+
+fn nat_two() -> Term {
+    Term::intrinsic(Intrinsic::Nat(Nat::new(2usize)))
 }
 
 /// Reduce the operand of a `Nat` unary intrinsic, then either `fold` the literal or `rebuild` the neutral term from the reduced operand.

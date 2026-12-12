@@ -724,7 +724,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
     let widen = |nat: Term| Term::intrinsic(Intrinsic::NatToInt(nat));
     let nat_pow = |base: Term, exponent: Term| Term::intrinsic(Intrinsic::NatPow(base, exponent));
     let nat_shr = |value: Term, count: Term| Term::intrinsic(Intrinsic::NatShr(value, count));
-    let nat_and = |left: Term, right: Term| Term::intrinsic(Intrinsic::NatAnd(left, right));
     let int_shr = |value: Term, count: Term| Term::intrinsic(Intrinsic::IntShr(value, count));
     let int_and = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntAnd(left, right));
     let int_abs = |operand: Term| Term::intrinsic(Intrinsic::IntAbs(operand));
@@ -1027,13 +1026,7 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             Term::intrinsic(Intrinsic::BoolXor(p.clone(), boolean(true))),
             bools(),
         ),
-        // The one-literal and identical-operand laws of the bitwise lattice on ℕ and of the ring `Int`, each the unit, absorber, idempotence or self-cancellation its operation has, taken after the two-literal fold declines.
-        (
-            "and(x, 0) = 0",
-            Term::intrinsic(Intrinsic::NatAnd(x.clone(), lit(0))),
-            lit(0),
-            nats(),
-        ),
+        // The steps a bitwise operation and a shift on ℕ take at a literal nought, each its defining equation's and no law's: `or` at a first operand that is nought, a left shift by no bits.
         (
             "or(0, x) = x",
             Term::intrinsic(Intrinsic::NatOr(lit(0), x.clone())),
@@ -1041,27 +1034,9 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             nats(),
         ),
         (
-            "xor(x, x) = 0",
-            Term::intrinsic(Intrinsic::NatXor(x.clone(), x.clone())),
-            lit(0),
-            nats(),
-        ),
-        (
-            "and(x, x) = x",
-            Term::intrinsic(Intrinsic::NatAnd(x.clone(), x.clone())),
-            x.clone(),
-            nats(),
-        ),
-        (
             "shl(x, 0) = x",
             Term::intrinsic(Intrinsic::NatShl(x.clone(), lit(0))),
             x.clone(),
-            nats(),
-        ),
-        (
-            "shr(0, x) = 0",
-            Term::intrinsic(Intrinsic::NatShr(lit(0), x.clone())),
-            lit(0),
             nats(),
         ),
         // Divisibility: two sums whose floors differ modulo the gcd of their coefficients are unequal at every value, so `==` folds to `false` and `!=` to `true`, on `Nat` and on `Int`.
@@ -1302,113 +1277,12 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             x.clone(),
             nats(),
         ),
-        // A right shift by `k` is the quotient by `2ᵏ`, read through the division's view: the split and the floor law at a literal count, and Euclid's recombination pairing a remainder with the shift's multiple at a literal count, at a symbolic one, at `y + 1`, whose shift the fold takes in two steps and whose power to a product, and through a nest of divisions by powers of two.
-        (
-            "shr(4 * x + 3, 2) = x",
-            nat_shr(plus(mul(lit(4), x.clone()), lit(3)), lit(2)),
-            x.clone(),
-            nats(),
-        ),
+        // A right shift on ℕ steps as its defining equation does, once for each time the power of two at its count is seen to fit: a floor that holds two of them is two steps.
         (
             "shr(x + 9, 2) = shr(x + 1, 2) + 2",
             nat_shr(plus(x.clone(), lit(9)), lit(2)),
             plus(nat_shr(plus(x.clone(), lit(1)), lit(2)), lit(2)),
             nats(),
-        ),
-        (
-            "16 * shr(x, 4) + x % 16 = x",
-            plus(
-                mul(lit(16), nat_shr(x.clone(), lit(4))),
-                nat_rem(x.clone(), lit(16), qed()),
-            ),
-            x.clone(),
-            vec![
-                vec![(&nat_x, lit(0))],
-                vec![(&nat_x, lit(15))],
-                vec![(&nat_x, lit(16))],
-                vec![(&nat_x, lit(37))],
-            ],
-        ),
-        (
-            "pow(2, y) * shr(x, y) + x % pow(2, y) = x",
-            plus(
-                mul(nat_pow(lit(2), y.clone()), nat_shr(x.clone(), y.clone())),
-                nat_rem(x.clone(), nat_pow(lit(2), y.clone()), qed()),
-            ),
-            x.clone(),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(5)), (&nat_y, lit(1))],
-                vec![(&nat_x, lit(37)), (&nat_y, lit(3))],
-            ],
-        ),
-        (
-            "pow(2, y + 1) * shr(x, y + 1) + x % pow(2, y + 1) = x",
-            plus(
-                mul(
-                    nat_pow(lit(2), plus(y.clone(), lit(1))),
-                    nat_shr(x.clone(), plus(y.clone(), lit(1))),
-                ),
-                nat_rem(x.clone(), nat_pow(lit(2), plus(y.clone(), lit(1))), qed()),
-            ),
-            x.clone(),
-            vec![
-                vec![(&nat_x, lit(1)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(37)), (&nat_y, lit(2))],
-            ],
-        ),
-        // A mask of `k` low bits is the remainder by `2ᵏ`, read through the same view, the mask on either side: its split and floor law, and Euclid's recombination with a shift and with a quotient.
-        (
-            "and(4 * x + 3, 3) = 3",
-            nat_and(plus(mul(lit(4), x.clone()), lit(3)), lit(3)),
-            lit(3),
-            nats(),
-        ),
-        (
-            "and(15, x + 17) = and(15, x + 1)",
-            nat_and(lit(15), plus(x.clone(), lit(17))),
-            nat_and(lit(15), plus(x.clone(), lit(1))),
-            nats(),
-        ),
-        (
-            "16 * shr(x, 4) + and(x, 15) = x",
-            plus(
-                mul(lit(16), nat_shr(x.clone(), lit(4))),
-                nat_and(x.clone(), lit(15)),
-            ),
-            x.clone(),
-            vec![
-                vec![(&nat_x, lit(0))],
-                vec![(&nat_x, lit(15))],
-                vec![(&nat_x, lit(16))],
-                vec![(&nat_x, lit(37))],
-            ],
-        ),
-        (
-            "and(7, x) + 8 * (x / 8) = x",
-            plus(
-                nat_and(lit(7), x.clone()),
-                mul(lit(8), nat_div(x.clone(), lit(8), qed())),
-            ),
-            x.clone(),
-            vec![
-                vec![(&nat_x, lit(7))],
-                vec![(&nat_x, lit(8))],
-                vec![(&nat_x, lit(45))],
-            ],
-        ),
-        (
-            "8 * shr(x / 4, 1) + x % 8 = x",
-            plus(
-                mul(lit(8), nat_shr(nat_div(x.clone(), lit(4), qed()), lit(1))),
-                nat_rem(x.clone(), lit(8), qed()),
-            ),
-            x.clone(),
-            vec![
-                vec![(&nat_x, lit(7))],
-                vec![(&nat_x, lit(8))],
-                vec![(&nat_x, lit(45))],
-            ],
         ),
         (
             "(i / 3) * 3 + i % 3 = i",
@@ -1737,7 +1611,7 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                 vec![(&nat_x, lit(4)), (&nat_y, lit(3))],
             ],
         ),
-        // A shift by a symbolic count: a left shift is its value times the power `pow(2, k)`, the count's literal floor peeled into the coefficient, and a right shift takes a floored count in two steps — at both carriers, and below zero for `Int`.
+        // A left shift by a symbolic count is its value times the power `pow(2, k)`, the count's literal floor peeled into the coefficient, at both carriers; a right shift of an integer takes a floored count in two steps, below zero too.
         (
             "shl(y, x + 1) = 2 * shl(y, x)",
             Term::intrinsic(Intrinsic::NatShl(y.clone(), plus(x.clone(), lit(1)))),
@@ -2019,18 +1893,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                 vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
                 vec![(&nat_x, lit(2)), (&nat_y, lit(5))],
                 vec![(&nat_x, lit(7)), (&nat_y, lit(1))],
-            ],
-        ),
-        (
-            "shr(y, x + 1) = shr(shr(y, x), 1)",
-            Term::intrinsic(Intrinsic::NatShr(y.clone(), plus(x.clone(), lit(1)))),
-            Term::intrinsic(Intrinsic::NatShr(
-                Term::intrinsic(Intrinsic::NatShr(y.clone(), x.clone())),
-                lit(1),
-            )),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(9))],
-                vec![(&nat_x, lit(2)), (&nat_y, lit(29))],
             ],
         ),
         (

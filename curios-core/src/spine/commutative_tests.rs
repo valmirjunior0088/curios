@@ -6,9 +6,9 @@ use {
     std::panic::{AssertUnwindSafe, catch_unwind},
 };
 
-/// The bitwise `and` on ℕ, a commutative operation.
+/// The bitwise `and` on ℤ, a commutative operation.
 fn and(left: Term, right: Term) -> Intrinsic {
-    Intrinsic::NatAnd(left, right)
+    Intrinsic::IntAnd(left, right)
 }
 
 // A symmetric comparison is one value with its operands in either order, and it is decided here rather than respelled at the fold, since a guard's refinement is keyed on its written spelling.
@@ -37,10 +37,30 @@ fn peel_symmetric_decides_a_swapped_comparison_equal() {
     );
 }
 
-// The bitwise lattice on ℕ commutes, and it is a peel and not a spelling for the reason a comparison is: a bitwise operand may be what a guard refines on, and its key is recorded as written.
+// The bitwise lattice on ℤ commutes, and it is a peel and not a spelling for the reason a comparison is: a bitwise operand may be what a guard refines on, and its key is recorded as written. On ℕ each operation steps by its defining equation and commutes by a lemma of its subject, so no peel takes a swapped pair of one.
 #[test]
 fn peel_symmetric_decides_a_swapped_bitwise_operation_equal() {
     let (x, y) = (sym(0, "x"), sym(1, "y"));
+
+    for (this, that) in [
+        (
+            Intrinsic::IntAnd(x.clone(), y.clone()),
+            Intrinsic::IntAnd(y.clone(), x.clone()),
+        ),
+        (
+            Intrinsic::IntOr(x.clone(), y.clone()),
+            Intrinsic::IntOr(y.clone(), x.clone()),
+        ),
+        (
+            Intrinsic::IntXor(x.clone(), y.clone()),
+            Intrinsic::IntXor(y.clone(), x.clone()),
+        ),
+    ] {
+        assert!(
+            matches!(peel_symmetric(&this, &that), Some(Deduction::Equal)),
+            "a bitwise operation is one value with its operands swapped"
+        );
+    }
 
     for (this, that) in [
         (
@@ -56,14 +76,12 @@ fn peel_symmetric_decides_a_swapped_bitwise_operation_equal() {
             Intrinsic::NatXor(y.clone(), x.clone()),
         ),
     ] {
-        assert!(
-            matches!(peel_symmetric(&this, &that), Some(Deduction::Equal)),
-            "a bitwise operation is one value with its operands swapped"
-        );
+        assert!(peel_symmetric(&this, &that).is_none());
+        assert!(peel_commutative(&this, &that).is_none());
     }
 
-    let shifted = Intrinsic::NatShl(x.clone(), y.clone());
-    let reversed = Intrinsic::NatShl(y, x);
+    let shifted = Intrinsic::IntShl(x.clone(), y.clone());
+    let reversed = Intrinsic::IntShl(y, x);
     assert!(
         peel_symmetric(&shifted, &reversed).is_none(),
         "a shift is not symmetric and is not this peel's"
@@ -180,7 +198,7 @@ fn peel_commutative_declines_where_no_operand_is_paired_or_the_operation_does_no
         )
         .is_none()
     );
-    assert!(peel_commutative(&and(x.clone(), y), &Intrinsic::NatOr(x, z)).is_none());
+    assert!(peel_commutative(&and(x.clone(), y), &Intrinsic::IntOr(x, z)).is_none());
 }
 
 // A pair two peels read is answered as the stronger of the two concludes whichever is asked first, and so by no place in the list. Two stand-ins are written here, one concluding the pair equal and one leaving it undecided.

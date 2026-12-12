@@ -1,6 +1,6 @@
 //! Law families: what a kind of operation satisfies, stated once over variables and the constants a carrier supplies, and the table of which operation at which carrier implements which family.
 //!
-//! A [`Family`] states its laws over abstract operands, as [`Law`]s between [`Expr`]s. [`TABLE`] names, for each operation at each carrier, exactly the families conversion decides for it — `And` at `Bool` has the unit `true` and the absorber `false` on the left alone, its definition matching on its first operand, and `And` at ℕ the absorber `0` and no unit — so a family is stated wherever it holds and nowhere it does not. A caller instantiates the laws, spells them at its own syntax, and holds each against the procedure that decides it and against the carrier's semantics at closed values.
+//! A [`Family`] states its laws over abstract operands, as [`Law`]s between [`Expr`]s. [`TABLE`] names, for each operation at each carrier, exactly the families conversion decides for it — `And` at `Bool` has the unit `true` and the absorber `false` on the left alone, its definition matching on its first operand, and `And` at ℕ the absorber `0` on the left alone and no unit, for the same reason — so a family is stated wherever it holds and nowhere it does not. A caller instantiates the laws, spells them at its own syntax, and holds each against the procedure that decides it and against the carrier's semantics at closed values.
 //!
 //! **The table is a claim about the implementation, not about mathematics.** A law true of a carrier and not decided — the associativity of `and` at ℕ, the commutation of a floating-point sum — has no row here: declaring it would state a law conversion refuses. The families a checker decides by rules reading `Intrinsic::algebra`'s declarations and those it decides by rules of its own sit in one table, since what the table records is what holds, whichever rule makes it hold.
 
@@ -142,29 +142,17 @@ pub const TABLE: &[Declared] = &[
     Declared {
         carrier: Carrier::Natural,
         operation: Operation::And,
-        families: &[
-            Family::Absorber(Position::Both, Constant::Zero),
-            Family::Idempotence,
-            Family::Commutativity,
-        ],
+        families: &[Family::Absorber(Position::Left, Constant::Zero)],
     },
     Declared {
         carrier: Carrier::Natural,
         operation: Operation::Or,
-        families: &[
-            Family::Unit(Position::Both, Constant::Zero),
-            Family::Idempotence,
-            Family::Commutativity,
-        ],
+        families: &[Family::Unit(Position::Left, Constant::Zero)],
     },
     Declared {
         carrier: Carrier::Natural,
         operation: Operation::Xor,
-        families: &[
-            Family::Unit(Position::Both, Constant::Zero),
-            Family::SelfCancellation(Constant::Zero),
-            Family::Commutativity,
-        ],
+        families: &[Family::Unit(Position::Left, Constant::Zero)],
     },
     Declared {
         carrier: Carrier::Natural,
@@ -177,10 +165,7 @@ pub const TABLE: &[Declared] = &[
     Declared {
         carrier: Carrier::Natural,
         operation: Operation::ShiftRight,
-        families: &[
-            Family::Unit(Position::Right, Constant::Zero),
-            Family::Absorber(Position::Left, Constant::Zero),
-        ],
+        families: &[Family::Unit(Position::Right, Constant::Zero)],
     },
     Declared {
         carrier: Carrier::Natural,

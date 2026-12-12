@@ -83,8 +83,8 @@ fn a_misspelled_member_names_the_module_it_stopped_in() {
 fn a_misspelled_module_is_offered_the_one_it_is_near_wherever_it_is_looked_up() {
     for (path, said) in [
         (
-            "Nat/odr/add(a, a)",
-            "`/std/Nat` has no module `odr`\n│  did you mean `ord`?",
+            "Nat/ordd/add(a, a)",
+            "`/std/Nat` has no module `ordd`\n│  did you mean `ord`?",
         ),
         (
             "/std/Nta/add(a, a)",

@@ -296,14 +296,14 @@ const GUARDS: &[Guard] = &[
     },
     // An operation one reader reads, respelled under the comparison another reads: the guard's atom is the bitwise operation, which its own reader holds one with its operands swapped.
     Guard {
-        guard: "Nat/and(a, b) < 10",
-        respelled: "Nat/and(b, a) < 10",
-        dual: Some("10 <= Nat/and(b, a)"),
+        guard: "Int/and(i, j) < +10",
+        respelled: "Int/and(j, i) < +10",
+        dual: Some("+10 <= Int/and(j, i)"),
         refused: &[],
     },
     Guard {
-        guard: "Nat/and(a + b, c) == f(a)",
-        respelled: "f(a) == Nat/and(c, b + a)",
+        guard: "Int/and(i + j, i) == v(i)",
+        respelled: "v(i) == Int/and(i, j + i)",
         dual: None,
         refused: &[],
     },
@@ -641,15 +641,15 @@ const ATOMS: &[Atoms] = &[
     },
     // Two spellings of one operation, which its own reader holds one and no checker is asked about.
     Atoms {
-        left: "Nat/and(a, b)",
-        right: "Nat/and(b, a)",
+        left: "Int/abs(Int/and(i, j))",
+        right: "Int/abs(Int/and(j, i))",
         zero: "0",
         nat: true,
         refused: &[],
     },
     Atoms {
-        left: "Nat/and(a + b, c)",
-        right: "Nat/and(c, b + a)",
+        left: "Int/abs(Int/and(i + j, i))",
+        right: "Int/abs(Int/and(i, j + i))",
         zero: "0",
         nat: true,
         refused: &[],

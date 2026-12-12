@@ -1,4 +1,4 @@
-//! The identities of `and`, `or` and `xor` on ℕ and on ℤ, and of the shifts, that read no value: a zero operand, an operand with every bit set, or the same operand twice.
+//! The identities of `and`, `or` and `xor` on ℤ, and of its shifts, that read no value: a zero operand, an operand with every bit set, or the same operand twice. On ℕ the operations and the shifts hold no identity here: each is its defining equations', which a reducer steps.
 
 use {crate::Operation, curios_num::Natural};
 
@@ -7,7 +7,7 @@ use {crate::Operation, curios_num::Natural};
 pub struct Pair {
     pub left_zero: bool,
     pub right_zero: bool,
-    /// The left operand is `-1`, every bit of the two's-complement expansion set, which no natural is.
+    /// The left operand is `-1`, every bit of the two's-complement expansion set.
     pub left_ones: bool,
     pub right_ones: bool,
     /// The two operands are one term.
@@ -24,7 +24,7 @@ pub enum Reduct {
 }
 
 impl Operation {
-    /// The bitwise lattice, on ℕ and on ℤ's two's-complement expansion: `and` has `0` absorbing and `-1` as unit, so no unit on ℕ, where no value has every bit set; `or` has `0` as unit and `-1` absorbing; `xor` has `0` as unit; `and` and `or` are idempotent and `xor` self-cancels. `None` where no identity applies, or for any other operation.
+    /// The bitwise lattice, on ℤ's two's-complement expansion: `and` has `0` absorbing and `-1` as unit; `or` has `0` as unit and `-1` absorbing; `xor` has `0` as unit; `and` and `or` are idempotent and `xor` self-cancels. `None` where no identity applies, or for any other operation.
     pub fn bitwise_identity(self, pair: Pair) -> Option<Reduct> {
         match self {
             Operation::And => match pair {
@@ -73,7 +73,7 @@ impl Operation {
         }
     }
 
-    /// A shift by `0` is the value, and a shifted `0` is `0`, on ℕ and on ℤ alike: the shift identities that build nothing. `None` for any other pair, or any other operation.
+    /// A shift by `0` is the value, and a shifted `0` is `0`, on ℤ: the shift identities that build nothing. `None` for any other pair, or any other operation.
     pub fn shift_identity(self, pair: Pair) -> Option<Reduct> {
         match self {
             Operation::ShiftLeft | Operation::ShiftRight if pair.left_zero || pair.right_zero => {
@@ -84,7 +84,7 @@ impl Operation {
     }
 }
 
-/// `2ᵏ`, the coefficient a left shift by `k` is — `shl(x, k) = 2ᵏ · x` on the unbounded carriers, below zero too. `None` past what can be built, which a caller has already priced by `k`.
+/// `2ᵏ`, the coefficient a left shift by `k` is — `shl(x, k) = 2ᵏ · x` on the unbounded carriers, below zero too — and what a right shift by `k` divides by. `None` past what can be built, which a caller has already priced by `k`.
 pub fn power_of_two(exponent: &Natural) -> Option<Natural> {
     Natural::one().shl_within(exponent, u64::MAX)
 }
