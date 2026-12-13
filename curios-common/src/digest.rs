@@ -55,8 +55,9 @@ impl Digest {
         if hex.len() != 2 * bytes.len() {
             return None;
         }
+        let digit = |written: u8| char::from(written).to_digit(16);
         for (byte, pair) in bytes.iter_mut().zip(hex.as_bytes().chunks(2)) {
-            *byte = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
+            *byte = u8::try_from(16 * digit(pair[0])? + digit(pair[1])?).ok()?;
         }
 
         Some(Self(bytes))
@@ -123,10 +124,7 @@ impl Fingerprint {
 
     /// Everything written so far, as the hex digest a key part is spelled in.
     pub fn hex(self) -> String {
-        sha2::Digest::finalize(self.0)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
+        Digest(sha2::Digest::finalize(self.0).into()).hex()
     }
 }
 

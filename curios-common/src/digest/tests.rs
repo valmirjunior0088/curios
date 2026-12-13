@@ -60,4 +60,6 @@ fn a_digest_reads_back_from_its_hex() {
     assert_eq!(Digest::from_hex(&super::digest(b"one")), Some(digest));
     assert_eq!(Digest::from_hex(&digest.hex()[1..]), None);
     assert_eq!(Digest::from_hex(&"g".repeat(64)), None);
+    assert_eq!(Digest::from_hex(&"+1".repeat(32)), None);
+    assert_eq!(Digest::from_hex(&"é".repeat(32)), None);
 }
