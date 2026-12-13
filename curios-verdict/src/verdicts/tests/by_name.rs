@@ -9,26 +9,6 @@ use {
     std::path::Path,
 };
 
-/// A manifest for the package `name`, depending on the package beside it named `below` where there is one, as `chained` writes them.
-fn beside(name: &str, below: Option<&str>) -> String {
-    let dependency = below.map_or(String::new(), |below| {
-        fill!(
-            "\n[dependencies]\n${below} = { path = \"../${below}\" }\n",
-            below
-        )
-    });
-
-    fill!(
-        concat!(
-            "compiler = \"",
-            env!("CARGO_PKG_VERSION"),
-            "\"\nname = \"${name}\"\n${dependency}"
-        ),
-        name,
-        dependency
-    )
-}
-
 /// What a build of `root`'s package `package` through `root`'s own cabinet was refused with, or nothing.
 fn built_library(root: &Path, package: &str) -> Result<(), String> {
     built_library_in(root, package, &own(root))

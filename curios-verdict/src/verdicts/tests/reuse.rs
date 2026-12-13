@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::verdicts::*,
-    curios_common::{Qualifier, fill, identity, test_support::*},
+    curios_common::{Qualifier, identity, test_support::*},
     curios_core::{Certification, Global},
     curios_module::open_entrypoint,
     curios_package::{Governing, order},
@@ -15,34 +15,16 @@ use {
 /// Three packages, each declaring the one below it and nothing further: `mid`'s `g` calls `base`'s `x`, and `top` proves that `g(0)` is `1`, which unfolds both.
 fn chained(name: &str, body: &str) -> Temporary {
     let root = temporary(name);
-    let manifest = |name: &str, below: Option<&str>| {
-        let dependency = below.map_or(String::new(), |below| {
-            fill!(
-                "\n[dependencies]\n${below} = { path = \"../${below}\" }\n",
-                below
-            )
-        });
 
-        fill!(
-            concat!(
-                "compiler = \"",
-                env!("CARGO_PKG_VERSION"),
-                "\"\nname = \"${name}\"\n${dependency}"
-            ),
-            name,
-            dependency
-        )
-    };
-
-    write(&root, "base/curios.toml", &manifest("base", None));
+    write(&root, "base/curios.toml", &beside("base", None));
     write(&root, "base/lib.crs", &base_library(body));
-    write(&root, "mid/curios.toml", &manifest("mid", Some("base")));
+    write(&root, "mid/curios.toml", &beside("mid", Some("base")));
     write(
         &root,
         "mid/lib.crs",
         "use /std/{Nat}\nuse /base/{x}\n\npub let g(n: Nat) -> Nat => x(n);\n",
     );
-    write(&root, "top/curios.toml", &manifest("top", Some("mid")));
+    write(&root, "top/curios.toml", &beside("top", Some("mid")));
     write(
         &root,
         "top/lib.crs",

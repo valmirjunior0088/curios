@@ -854,11 +854,6 @@ fn intact(contained: &str, index: &[u8]) -> bool {
     contained == digest(index)
 }
 
-/// Whether `recorded` is what `filed` holds, position by position.
-pub fn chained(recorded: &[String], filed: &[String]) -> bool {
-    recorded == filed
-}
-
 /// Whether every file in `reads` still holds the text it was recorded as — the overlay's text for a file `overlay` holds, since that is what the compilation would read, and the disk's for every other.
 ///
 /// A file that has since vanished, changed, or become unreadable is a disagreement like any other.

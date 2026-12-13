@@ -11,7 +11,7 @@ mod tests;
 
 use {
     super::resolved,
-    crate::{Verdicts, chained, opened, payload_address, replace, sweep, unchanged},
+    crate::{Verdicts, opened, payload_address, replace, sweep, unchanged},
     curios_abi::ForeignStore,
     curios_common::{Qualifier, SourceName, digest},
     curios_module::{RootSource, UnitSource},
@@ -170,7 +170,7 @@ fn engine(runs: Runs<'_>) -> Option<&str> {
 /// All of it or nothing. The files are opened last, so a record that disagrees of anything else spares the reading.
 fn agrees(program: &Program<'_>, record: &Record, units: &[String], bytes: &[u8]) -> bool {
     record.payload == digest(bytes)
-        && chained(&record.predecessors, units)
+        && record.predecessors == units
         && record.tests == selection(program)
         && record.declares == declared(program)
         && record.entry == entered(program)

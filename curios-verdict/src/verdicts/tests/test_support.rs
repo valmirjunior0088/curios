@@ -12,6 +12,26 @@ use {
 /// The entry every project here compiles: it uses the dependency, so the dependency is a unit of the compilation.
 pub const ENTRY: &str = "use /std/{Fmt}\nuse /shape/{message}\n\nFmt/print(\"%\\n\")(message)\n";
 
+/// A manifest for the package `name`, depending on the package beside it named `below` where there is one.
+pub fn beside(name: &str, below: Option<&str>) -> String {
+    let dependency = below.map_or(String::new(), |below| {
+        fill!(
+            "\n[dependencies]\n${below} = { path = \"../${below}\" }\n",
+            below
+        )
+    });
+
+    fill!(
+        concat!(
+            "compiler = \"",
+            env!("CARGO_PKG_VERSION"),
+            "\"\nname = \"${name}\"\n${dependency}"
+        ),
+        name,
+        dependency
+    )
+}
+
 /// The cabinet the project at `root` files into where nothing names another: its own.
 pub fn own(root: &Path) -> Cabinet {
     Cabinet::of(root, None)

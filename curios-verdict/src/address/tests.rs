@@ -1,6 +1,6 @@
 use {
     super::*,
-    curios_common::{Qualifier, RootKind, digest},
+    curios_common::{Qualifier, RootKind},
 };
 
 /// A unit's address is a function of each of its parts, and of nothing else: no unit before its own is in it, so what those hold is verified where the object is opened, and no compiler, which the directory its object lies in names.
@@ -51,22 +51,6 @@ fn a_units_declared_dependencies_move_it() {
     assert_ne!(undeclared, none);
     assert_ne!(none, one);
     assert_ne!(undeclared, one);
-}
-
-/// What a unit was compiled *from* is verified rather than addressed, so editing its source must leave the address alone — that is what keeps a project's objects as many as its units instead of growing by one per compile, as an address hashed over the unit's tree would.
-#[test]
-fn a_unit_stays_where_its_source_changes() {
-    let mounts = [Mount::new(Qualifier::from(["json"]), RootKind::Ordinary)];
-
-    assert_eq!(
-        unit_address(&mounts, None, Compiled::Built, None),
-        unit_address(&mounts, None, Compiled::Built, None)
-    );
-    assert_ne!(
-        digest(b"one"),
-        digest(b"two"),
-        "and the digest that does the verifying still separates them"
-    );
 }
 
 /// Framing, for the reason the tree hash frames its own: without it, moving a boundary between two parts feeds the digest identical bytes.
