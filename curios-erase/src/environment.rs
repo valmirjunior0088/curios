@@ -10,16 +10,6 @@ use {
     std::collections::BTreeMap,
 };
 
-/// What a Core name erases to.
-#[derive(Debug, Clone, Copy)]
-#[curios_archive::archived]
-pub enum Binding {
-    /// The operand holding the name's erased value.
-    Atom(curios_anf::Atom),
-    /// A name bound to nothing at run time, a proof or a type: referencing it yields the unit constant.
-    Dropped,
-}
-
 /// A registered structure's layout. The mask is the declaration's opaque signature mask (one flag per declared field, `true` where the field is erased), computed once with the parameters abstract, so construction and projection agree on the relevant-field arithmetic at every instantiation. `schema` is `None` for a newtype — a single relevant field collapses to its bare value, with no product node.
 #[derive(Debug, Clone)]
 #[curios_archive::archived]
@@ -62,8 +52,8 @@ pub struct ImportedFamily {
 #[derive(Debug, Clone, Default)]
 #[curios_archive::archived]
 pub struct Environment {
-    /// What each name is bound to, at the sorts it is read at: a binder and a name the item declares at none.
-    values: BTreeMap<(curios_core::Mention, Sorts), Binding>,
+    /// The operand holding each name's erased value, at the sorts it is read at: a binder and a name the item declares at none. A proof or a type has one as any name does, the unit constant that stands in for it.
+    values: BTreeMap<(curios_core::Mention, Sorts), curios_anf::Atom>,
     /// The rows this fragment's item declares, by declaration and sorts: its own at none.
     struct_decls: BTreeMap<AtSorts, ProductRow>,
     induct_decls: BTreeMap<AtSorts, FamilyRow>,
@@ -94,10 +84,6 @@ impl Environment {
         self.bind_at(name, Sorts::NONE, atom);
     }
 
-    pub fn bind_dropped(&mut self, name: impl Into<curios_core::Mention>) {
-        self.bind_dropped_at(name, Sorts::NONE);
-    }
-
     /// Bind `name` as it is read at `sorts`.
     pub fn bind_at(
         &mut self,
@@ -105,24 +91,23 @@ impl Environment {
         sorts: Sorts,
         atom: curios_anf::Atom,
     ) {
-        self.values
-            .insert((name.into(), sorts), Binding::Atom(atom));
+        self.values.insert((name.into(), sorts), atom);
     }
 
-    pub fn bind_dropped_at(&mut self, name: impl Into<curios_core::Mention>, sorts: Sorts) {
-        self.values.insert((name.into(), sorts), Binding::Dropped);
-    }
-
-    pub fn lookup(&self, name: impl Into<curios_core::Mention>, sorts: Sorts) -> Option<Binding> {
+    pub fn lookup(
+        &self,
+        name: impl Into<curios_core::Mention>,
+        sorts: Sorts,
+    ) -> Option<curios_anf::Atom> {
         self.values.get(&(name.into(), sorts)).copied()
     }
 
     /// Every top-level name bound here at no sorts, which in an exported environment is every name the item declares, with what it is bound to.
-    pub fn bindings(&self) -> impl Iterator<Item = (&curios_core::Global, Binding)> {
+    pub fn bindings(&self) -> impl Iterator<Item = (&curios_core::Global, curios_anf::Atom)> {
         self.values
             .iter()
             .filter(|((_, sorts), _)| sorts.is_none())
-            .filter_map(|((name, _), binding)| Some((name.as_declaration()?, *binding)))
+            .filter_map(|((name, _), atom)| Some((name.as_declaration()?, *atom)))
     }
 
     /// File the row this fragment declares for `name` at `sorts`: its own item's at none.

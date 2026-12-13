@@ -23,9 +23,8 @@ use classify::*;
 
 mod environment;
 pub use environment::{
-    ArchivedBinding, ArchivedConstructorRow, ArchivedEnvironment, ArchivedFamilyRow,
-    ArchivedImportedFamily, ArchivedProductRow, Binding, ConstructorRow, Environment, FamilyRow,
-    ImportedFamily, Origin, ProductRow,
+    ArchivedConstructorRow, ArchivedEnvironment, ArchivedFamilyRow, ArchivedImportedFamily,
+    ArchivedProductRow, ConstructorRow, Environment, FamilyRow, ImportedFamily, Origin, ProductRow,
 };
 
 mod eraser;

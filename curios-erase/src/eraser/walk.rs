@@ -4,9 +4,7 @@
 
 use {
     super::{Eraser, Readings},
-    crate::{
-        AtSorts, Binding, Environment, ErasedItem, Error, Export, Sorts, emitted, register_shape,
-    },
+    crate::{AtSorts, Environment, ErasedItem, Error, Export, Sorts, emitted, register_shape},
     curios_cert::Reader,
     curios_common::recurse,
     curios_core::{Bound, Build},
@@ -120,7 +118,7 @@ impl<'s> Eraser<'s> {
         &mut self,
         name: &curios_core::Mention,
         sorts: Sorts,
-    ) -> Result<Option<Binding>, Error> {
+    ) -> Result<Option<curios_anf::Atom>, Error> {
         let curios_core::Mention::Declaration(global) = name else {
             return Ok(None);
         };
@@ -129,31 +127,25 @@ impl<'s> Eraser<'s> {
             return Ok(None);
         };
         let hint = format!("{}{sorts}", global.faithful());
-        let binding = match export {
+        let atom = match export {
             Export::Unforced => return Err(Error::evaluates_itself(*name)),
-            Export::Dropped => Binding::Dropped,
-            Export::Constant(constant) => Binding::Atom(curios_anf::Atom::Constant(
-                self.builder.constant(constant.clone()),
-            )),
+            Export::Constant(constant) => {
+                curios_anf::Atom::Constant(self.builder.constant(constant.clone()))
+            }
             Export::Value => {
                 self.values.push((*global, sorts));
-                Binding::Atom(curios_anf::Atom::Value(
-                    self.builder.import_value(Some(hint)),
-                ))
+                curios_anf::Atom::Value(self.builder.import_value(Some(hint)))
             }
             Export::Function { arity, interface } => {
                 self.functions.push((*global, sorts));
                 let function = self.builder.import_function(Some(hint), arity, interface);
                 self.names.functions.insert(function, *name);
-                Binding::Atom(curios_anf::Atom::Function(function))
+                curios_anf::Atom::Function(function)
             }
         };
-        match binding {
-            Binding::Atom(atom) => self.environment.bind_at(name, sorts, atom),
-            Binding::Dropped => self.environment.bind_dropped_at(name, sorts),
-        }
+        self.environment.bind_at(name, sorts, atom);
 
-        Ok(Some(binding))
+        Ok(Some(atom))
     }
 
     /// Run `erase` with the functions it reserves minted as `declaring` says, and hand back how far it took the count beside what it erased; with none given, it mints for whatever is being declared around it.
@@ -401,17 +393,14 @@ impl<'s> Eraser<'s> {
             curios_core::Mention::Declaration(global) => self.named(*global, sorts).1,
             curios_core::Mention::Local(_) => sorts,
         };
-        let binding = match self.environment.lookup(name, sorts) {
-            Some(binding) => binding,
+        let atom = match self.environment.lookup(name, sorts) {
+            Some(atom) => atom,
             None => self
                 .external(name, sorts)?
                 .unwrap_or_else(|| unreachable!("erase: unbound name {name:?}{sorts}")),
         };
 
-        Ok(Outcome::Emitted(match binding {
-            Binding::Atom(atom) => atom,
-            Binding::Dropped => self.unit(),
-        }))
+        Ok(Outcome::Emitted(atom))
     }
 
     /// Erase a let block binding for binding, in written order: each value is erased once (the operand law), defined in the Core context so dependent types reduce through it, and mapped to its operand; then the tail.

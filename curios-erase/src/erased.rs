@@ -15,8 +15,8 @@ mod test_support;
 
 use {
     crate::{
-        AskedBy, AskedItems, AtSorts, Binding, Environment, HeldAsked, Part, Sorts,
-        declared_digest, erased_digest,
+        AskedBy, AskedItems, AtSorts, Environment, HeldAsked, Part, Sorts, declared_digest,
+        erased_digest,
     },
     curios_archive::{Bytes, Deferred},
     curios_common::{Blob, Digest, Ordered, Persistent, Recorded, digest},
@@ -51,8 +51,6 @@ pub struct ErasedItem {
 /// How a name is bound, as an item that uses it reads it.
 #[derive(PartialEq)]
 pub enum Export<'a> {
-    /// To nothing at run time: a proof or a type.
-    Dropped,
     /// To a constant, which is read where the name is used.
     Constant(&'a curios_anf::Constant),
     /// To a value its item computes.
@@ -75,8 +73,8 @@ impl ErasedItem {
     ) -> Self {
         let interfaces = environment
             .bindings()
-            .filter_map(|(_, binding)| match binding {
-                Binding::Atom(curios_anf::Atom::Function(function)) => {
+            .filter_map(|(_, atom)| match atom {
+                curios_anf::Atom::Function(function) => {
                     Some((function, module.interface(function)))
                 }
                 _ => None,
@@ -128,11 +126,10 @@ impl ErasedItem {
     /// The digest of what an item that names `name` reads of this erased form: what `ErasedItem::read_alike` compares, archived. What a unit records of a binding it read in another unit's erased form, and what the binding is asked again by.
     pub fn read_digest(&self, name: &curios_core::Global) -> Result<String, String> {
         let export = self.export(name).map(|export| match export {
-            Export::Dropped => (0u8, None, None),
-            Export::Constant(constant) => (1, Some(constant.clone()), None),
-            Export::Value => (2, None, None),
-            Export::Unforced => (3, None, None),
-            Export::Function { arity, interface } => (4, None, Some((arity as u64, interface))),
+            Export::Constant(constant) => (0u8, Some(constant.clone()), None),
+            Export::Value => (1, None, None),
+            Export::Unforced => (2, None, None),
+            Export::Function { arity, interface } => (3, None, Some((arity as u64, interface))),
         });
         let record = self.struct_row_read(name).map(|(schema, mask)| {
             (
@@ -197,17 +194,16 @@ impl ErasedItem {
     /// How the item binds `name`, where it declares it.
     pub(super) fn export(&self, name: &curios_core::Global) -> Option<Export<'_>> {
         Some(match self.environment.lookup(name, Sorts::NONE)? {
-            Binding::Dropped => Export::Dropped,
-            Binding::Atom(curios_anf::Atom::Constant(constant)) => Export::Constant(
+            curios_anf::Atom::Constant(constant) => Export::Constant(
                 self.module
                     .constant(constant)
                     .expect("an exported constant is the fragment's"),
             ),
-            Binding::Atom(curios_anf::Atom::Value(value)) => match self.unforced.contains(&value) {
+            curios_anf::Atom::Value(value) => match self.unforced.contains(&value) {
                 true => Export::Unforced,
                 false => Export::Value,
             },
-            Binding::Atom(curios_anf::Atom::Function(function)) => Export::Function {
+            curios_anf::Atom::Function(function) => Export::Function {
                 arity: self
                     .module
                     .function(function)
@@ -412,11 +408,6 @@ pub struct ErasedUnit {
 }
 
 impl ErasedUnit {
-    /// Whether this holds no erased item — the freshness probe the archive tests use.
-    pub fn is_empty(&self) -> bool {
-        self.index.items.is_empty()
-    }
-
     /// This unit's index with none of its records: what a unit erased over this one starts from, where its module is a version of this one's.
     pub(super) fn version(&self) -> ErasedUnit {
         ErasedUnit {

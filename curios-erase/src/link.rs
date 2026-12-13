@@ -10,8 +10,8 @@
 
 use {
     crate::{
-        AtSorts, Binding, Environment, ErasedItem, ErasedNames, ErasedProgram, ErasedUnit,
-        Erasures, Error, Export, Origin, Sorts,
+        AtSorts, Environment, ErasedItem, ErasedNames, ErasedProgram, ErasedUnit, Erasures, Error,
+        Export, Origin, Sorts,
     },
     curios_tracing::{profile, sample},
     std::{
@@ -115,22 +115,20 @@ impl Linking {
         }
 
         self.hold(erased, sorts, &linked);
-        for (name, binding) in erased.environment().bindings() {
-            if let Binding::Atom(atom) = binding {
-                let atom = linked.atom(atom);
-                for &at in sorts {
-                    self.bound.insert((*name, at), atom);
+        for (name, atom) in erased.environment().bindings() {
+            let atom = linked.atom(atom);
+            for &at in sorts {
+                self.bound.insert((*name, at), atom);
+            }
+            let first = (*name, sorts[0]);
+            match atom {
+                curios_anf::Atom::Value(value) => {
+                    self.values.entry(value).or_insert(first);
                 }
-                let first = (*name, sorts[0]);
-                match atom {
-                    curios_anf::Atom::Value(value) => {
-                        self.values.entry(value).or_insert(first);
-                    }
-                    curios_anf::Atom::Function(function) => {
-                        self.functions.entry(function).or_insert(first);
-                    }
-                    curios_anf::Atom::Constant(_) => {}
+                curios_anf::Atom::Function(function) => {
+                    self.functions.entry(function).or_insert(first);
                 }
+                curios_anf::Atom::Constant(_) => {}
             }
         }
 
@@ -229,10 +227,7 @@ impl Linking {
         let exports = erased
             .environment()
             .bindings()
-            .filter_map(|(_, binding)| match binding {
-                Binding::Atom(atom) => Some(bound(atom)),
-                Binding::Dropped => None,
-            })
+            .map(|(_, atom)| bound(atom))
             .collect::<Vec<_>>();
         let taken = self.module.taken(
             mark,
@@ -254,13 +249,8 @@ impl Linking {
         }
 
         let mut environment = Environment::default();
-        for (name, binding) in erased.environment().bindings() {
-            match binding {
-                Binding::Atom(atom) => {
-                    environment.bind(name, taken.landed.atom(bound(atom)));
-                }
-                Binding::Dropped => environment.bind_dropped(name),
-            }
+        for (name, atom) in erased.environment().bindings() {
+            environment.bind(name, taken.landed.atom(bound(atom)));
         }
 
         // Every schema the form names is one a linked item holds: a declaration's row, by its name, or the anonymous row of a width.

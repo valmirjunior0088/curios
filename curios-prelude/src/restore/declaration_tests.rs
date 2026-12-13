@@ -281,7 +281,13 @@ fn a_declaration_of_a_pure_module_reaches_no_foreign_declaration() {
 fn every_root_holds_its_items_erased_forms() {
     with_prelude(|prelude| {
         for root in prelude {
-            assert!(!root.erased().is_empty());
+            for name in root.core().items.iter().flat_map(Item::declared_names) {
+                assert!(
+                    root.erased().place(&name).is_some(),
+                    "{} has no erased form",
+                    name.faithful()
+                );
+            }
         }
     });
 }
