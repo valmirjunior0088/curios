@@ -13,7 +13,7 @@ Each doubling of `ProductCommuted`, one of `growth_slopes`' growths, adds over t
 
 ## Open
 
-- What in its judgments looks more than linearly, in each checker, and whether one cause is both checkers'. [The trusted base computes, and the library proves](../arithmetic/104-the-trusted-base-computes-and-the-library-proves.md) takes the algebra that settles this claim out of the certifier's conversion, so a cause the two share is fixed where they share it, and one in the certifier's algebra alone goes with that specification.
+- What in its judgments looks more than linearly, in each checker, and whether one cause is both checkers'. [The ring's equations and the theory leave the trusted base](../arithmetic/108-the-rings-equations-and-the-theory-leave-the-trusted-base.md) takes the algebra that settles this claim out of the certifier's conversion, so a cause the two share is fixed where they share it, and one in the certifier's algebra alone goes with that specification.
 
 ## Stages
 

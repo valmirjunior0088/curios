@@ -72,7 +72,7 @@ A recursion through a definition that is no list operation is no longer known to
 
 ## Beside it
 
-[The trusted base computes, and the library proves](../arithmetic/104-the-trusted-base-computes-and-the-library-proves.md) takes the carriers' laws out of both conversions, and with them `curios-algebra`, the normal forms and atoms of `curios-core`, and the classing and law steps of `curios-analysis`. This specification names nothing of what it removes, and a defect met on its ground is filed as any finding is.
+[The ring's equations and the theory leave the trusted base](../arithmetic/108-the-rings-equations-and-the-theory-leave-the-trusted-base.md), after [the order](../arithmetic/104-the-order-leaves-conversion-at-both-carriers.md), takes the carriers' laws out of both conversions, and with them `curios-algebra`, the normal forms and atoms of `curios-core`, and the classing and law steps of `curios-analysis`. This specification names nothing of what it removes, and a defect met on its ground is filed as any finding is.
 
 ## Where the reading stands
 
