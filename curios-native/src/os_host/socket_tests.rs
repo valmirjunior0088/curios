@@ -101,7 +101,7 @@ fn a_loopback_connect_settles_and_both_ends_would_block_before_data() {
     host.handle_close(listener);
 }
 
-/// A TLS upgrade files the stream and touches the socket not at all: the client hello leaves only when the guest first writes, which takes its bytes and answers `WouldBlock` for what it holds of them while the reply is awaited, as a flush does meanwhile, and the bytes the server side then reads are a TLS handshake record — the handshake is driven by the guest's own reads and writes and parks like any other progress. A plaintext reply is not TLS, so the client's next read reports `TlsError`, with the handle still filed for its finalizer to close.
+/// A TLS upgrade files the stream and touches the socket not at all: the client hello leaves only when the guest first writes, which takes its bytes and answers `WouldBlock` for what it holds of them while the reply is awaited, as a flush does meanwhile, and the bytes the server side then reads are a TLS handshake record — the handshake is driven by the guest's own reads and writes and parks like any other progress. A plaintext reply is not TLS, so the client's next read reports `TlsError`, and so does the one after it, the handle being held until it is closed.
 #[test]
 fn a_tls_upgrade_is_driven_by_the_reads_and_writes_that_follow() {
     let host = OsHost::with_args(vec![]);
@@ -137,7 +137,7 @@ fn a_tls_upgrade_is_driven_by_the_reads_and_writes_that_follow() {
     );
     assert!(awaited(&host, &client, true, false));
     assert_eq!(host.handle_read(client.clone(), 8), Err(Failure::TlsError));
-    assert_ne!(host.handle_read(client.clone(), 8), Err(Failure::NotFound));
+    assert_eq!(host.handle_read(client.clone(), 8), Err(Failure::TlsError));
 
     host.handle_close(server);
     host.handle_close(client);
