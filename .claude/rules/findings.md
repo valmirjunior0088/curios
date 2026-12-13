@@ -2,6 +2,7 @@
 paths:
   - "documentation/roadmap/000-findings.md"
   - "documentation/roadmap/**/000-findings.md"
+  - "documentation/roadmap/soundness/000-charters.md"
 ---
 
 # Findings: what a finding is, where it goes, how an entry is kept

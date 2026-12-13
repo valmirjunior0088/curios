@@ -1,8 +1,6 @@
 ---
 paths:
-  - "curios-prelude-build/std/**/*.crs"
-  - "programs/**/*.crs"
-  - "editors/**/*.crs"
+  - "**/*.crs"
 ---
 
 # Writing Curios

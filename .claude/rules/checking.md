@@ -7,6 +7,7 @@ paths:
   - "curios-cert/**"
   - "curios-elab/**"
   - "curios-erase/**"
+  - "curios-common/src/syntax.rs"
 ---
 
 # Checking: the trusted base and the elaborator
@@ -18,7 +19,7 @@ paths:
 - `Intrinsic::signature` is what an intrinsic demands and produces; both checkers walk it, `/sys` reads its declaration's types off it, and a new operation is typed by adding a row. A row with a bound takes a pair in `curios/src/tests/numeric/domain.rs`, one call on each side of its edge.
 - A numeric carrier or its arithmetic also reaches every constant folder sharing `scalar` (`curios-core`, `curios-anf`, `curios-cps`), `curios-emit`'s fast paths and its `big_emitter` and `flt_emitter`, and for `Flt` the Curios twin of `curios_num::Floating`'s rounding in `/std/Flt/exact`.
 - Concepts and witness resolution also reach the surface declarations, the standard library's witnesses and `documentation/language.md`. A derivation (`curios-elab/src/derive.rs`) also reaches the `DerivationSyntax` roster in `curios-common` with its three fills, the concept's `/std` vocabulary, the suites under `curios/src/tests/derive/` and `curios-module/src/into_core/tests/unused_declaration.rs`.
-- What is decided of a declaration, in either checker or in erasure, spends a budget restored for that judgment and reads another declaration only through what it published; a module's items are ordered once, by `curios_core::Definitions::ordered`, and no walk sorts again. A change to one also reaches `documentation/design/compilation/a-declaration-is-a-function-of-what-it-reads.md` and `curios-pipeline`'s `tests::budget`, `tests::order` and `tests::incremental_*_tests`.
+- What is decided of a declaration, in either checker or in erasure, spends a budget restored for that judgment and reads another declaration only through what it published; a module's items are ordered once, by `curios_core::Definitions::ordered`, and no walk sorts again. A change to one also reaches `documentation/design/compilation/a-declaration-is-a-function-of-what-it-reads.md` and `curios-pipeline`'s `tests::budget`, `tests::order` and `tests::incremental_*`.
 - What a fold charges, or a rule by which conversion ends a comparison, also reaches `curios`'s `tests::runaways`, whose fixtures state the budget each program that grows answers inside, and the bench's `runaway_measurements`, taken again where either changes.
 - How long a table of the elaborator keeps an answer — a boundary of `Caches`, a footing, a bracket of the scope — also reaches the bench's `std_memo_census`, the audit of `documentation/design/soundness/a-reduction-step-costs-what-it-builds.md`, sat again where one changes: about an hour on one thread, under a limit of two.
 - `curios-elab` takes `curios-cert` as a dev-dependency only, for the tests that put a fixture to both, so the elaborator never reaches the certifier's judgment and the certifier's verdict is a second one.

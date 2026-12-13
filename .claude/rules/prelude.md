@@ -3,6 +3,7 @@ paths:
   - "curios-prelude/**"
   - "curios-prelude-build/**"
   - "curios-module/src/registry.rs"
+  - "curios-common/src/syntax.rs"
 ---
 
 # The prelude: `/sys` and `/std`
