@@ -34,6 +34,26 @@ fn columns(cluster: &str) -> usize {
     }
 }
 
+/// What a pane draws in the place of `scalar`, one a terminal would obey where it stands rather than show: a control character as its picture among Unicode's Control Pictures, and one Unicode draws no picture of, or one that turns the direction of what follows it, as the replacement character. `None` for a scalar drawn as itself, the tab among them, which is laid out and shown.
+fn stand_in(scalar: char) -> Option<char> {
+    match scalar {
+        '\t' => None,
+        '\0'..='\u{1F}' => char::from_u32(0x2400 + u32::from(scalar)),
+        '\u{7F}' => Some('\u{2421}'),
+        '\u{80}'..='\u{9F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' => {
+            Some(char::REPLACEMENT_CHARACTER)
+        }
+        _ => None,
+    }
+}
+
+/// `text` as a pane draws it: each scalar as itself, or as what stands in for it ([`stand_in`]).
+fn drawn(text: &str) -> String {
+    text.chars()
+        .map(|scalar| stand_in(scalar).unwrap_or(scalar))
+        .collect()
+}
+
 /// Each grapheme cluster of `text`, in order, with the columns a terminal draws it in, by the rule a caret is padded by: what a line laid out on a terminal is measured and cut by, at a cluster and never inside one.
 pub fn clusters(text: &str) -> impl Iterator<Item = (&str, usize)> {
     graphemes(text).map(|cluster| (cluster, columns(cluster)))
@@ -217,7 +237,9 @@ impl Span {
         (line + 1, column)
     }
 
-    /// The pane of the reader's code a report shows for the span: the line it starts on, as written, and the marks beneath what it covers of that line, each column counted as a terminal draws it.
+    /// The pane of the reader's code a report shows for the span: the line it starts on and the marks beneath what it covers of that line, each column counted as a terminal draws it.
+    ///
+    /// **The line is as written but for what a terminal would obey.** A control character is drawn as what stands in for it (`stand_in`), one column wide, so no text a report quotes clears the reader's terminal, colours the report or reorders the line it is shown on. A carriage return before the line's break is a part of the break and is not drawn.
     ///
     /// **A line past [`MAX_LINE_WIDTH`] is quoted as a window around the span's start**, [`MAX_LINE_WIDTH`] scalars of it with `…` where it is cut, so a report costs what it shows rather than its line.
     pub fn pane(&self) -> Pane {
@@ -227,23 +249,27 @@ impl Span {
 
         let (line, line_start) = self.source.line_of(start);
         let line_end = self.source.line_end(line);
+        let line_end = match source[line_start..line_end].ends_with('\r') {
+            true => (line_end - 1).max(start),
+            false => line_end,
+        };
         let (shown_start, shown_end) = window(source, line_start, line_end, start);
         let (opening, closing) = (
             if shown_start > line_start { "…" } else { "" },
             if shown_end < line_end { "…" } else { "" },
         );
 
-        let width: usize = graphemes(&source[start..end.clamp(start, shown_end)])
+        let width: usize = graphemes(&drawn(&source[start..end.clamp(start, shown_end)]))
             .map(|cluster| match cluster {
                 "\t" => 1,
                 _ => columns(cluster),
             })
             .sum();
 
-        // A cluster pads as the columns it takes, and a tab pads as a tab: the line above is printed verbatim, so padding a tab with a space would put the mark one column along where the text moves eight, and every tab-indented line would report a mark short of what it marks.
+        // A cluster pads as the columns it takes, and a tab pads as a tab: the line above is printed with its tabs, so padding a tab with a space would put the mark one column along where the text moves eight, and every tab-indented line would report a mark short of what it marks.
         let indent: String = iter::once(" ".repeat(opening.chars().count()))
             .chain(
-                graphemes(&source[shown_start..start]).map(|cluster| match cluster {
+                graphemes(&drawn(&source[shown_start..start])).map(|cluster| match cluster {
                     "\t" => "\t".to_string(),
                     _ => " ".repeat(columns(cluster)),
                 }),
@@ -252,7 +278,10 @@ impl Span {
 
         Pane {
             number: line + 1,
-            line: format!("{opening}{}{closing}", &source[shown_start..shown_end]),
+            line: format!(
+                "{opening}{}{closing}",
+                drawn(&source[shown_start..shown_end])
+            ),
             indent,
             marks: "^".repeat(width.max(1)),
         }
@@ -300,7 +329,7 @@ impl Location {
     }
 }
 
-/// One pane of the reader's code, as a report shows it: the number of its line, the line, and the marks beneath it with the padding that stands them under what they mark.
+/// One pane of the reader's code, as a report shows it: the number of its line, the line as it is drawn, and the marks beneath it with the padding that stands them under what they mark.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pane {
     pub number: usize,

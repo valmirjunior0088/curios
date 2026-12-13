@@ -1,5 +1,6 @@
 use {
     super::*,
+    crate::runs,
     std::{env, ptr},
 };
 
@@ -86,6 +87,41 @@ fn caret_padding_reproduces_the_tabs_the_printed_line_keeps() {
     let offset = source.text.find("value").unwrap();
     let span = Span::new(Arc::clone(&source), offset, offset + 5);
     assert_eq!(paned(&span), paned_as("\t\tvalue", "\t\t^^^^^"));
+}
+
+// A terminal obeys what a comment may hold, so a pane draws none of it: an escape sequence would clear the screen the report is read on, and a turned direction would show a line other than the one written. Each stands as one column, which the marks count.
+#[test]
+fn a_pane_draws_a_character_a_terminal_obeys_as_what_stands_in_for_it() {
+    for (written, shown) in [
+        ('\0', '␀'),
+        ('\u{1B}', '␛'),
+        ('\u{7F}', '␡'),
+        ('\u{9B}', '\u{FFFD}'),
+        ('\u{202E}', '\u{FFFD}'),
+        ('\u{2066}', '\u{FFFD}'),
+    ] {
+        let source = Source::inline(format!("a {written}[2J x\n"));
+        let line = format!("a {shown}[2J x");
+
+        let offset = source.text.find('x').unwrap();
+        let span = Span::new(Arc::clone(&source), offset, offset + 1);
+        assert_eq!(paned(&span), paned_as(&line, "       ^"));
+
+        let span = Span::new(source, 2, offset - 1);
+        assert_eq!(paned(&span), paned_as(&line, "  ^^^^"));
+    }
+}
+
+// A line ended by a carriage return and a line feed is drawn as one ended by the line feed alone, its marks too, where what they mark runs past the line's end.
+#[test]
+fn a_carriage_return_before_a_lines_break_is_not_drawn() {
+    let source = Source::inline("first\r\nsecond\r\n");
+
+    let span = Span::new(Arc::clone(&source), 2, 9);
+    assert_eq!(paned(&span), paned_as("first", "  ^^^"));
+
+    let span = Span::new(source, 5, 7);
+    assert_eq!(paned(&span), paned_as("first", "     ^"));
 }
 
 /// A report is a block: what it says, what that rests on along a trunk, each further place closed by what stands there, and its own place closing it under the word of what it is, an empty line of the trunk above and below each pane of code.
@@ -249,6 +285,24 @@ fn a_report_closes_on_what_it_has_of_a_place() {
         Report::at(span, "`x` is not in scope").rendered(Kind::Error, &Style::plain()),
         "`x` is not in scope\n│\n│  1 │ x\n│    │ ^\n│\n└─ [error] 1:1"
     );
+}
+
+// What paints a page reads a report's roles back out of its codes, so one the quoted line holds would be taken for the report's own.
+#[test]
+fn a_painted_report_over_a_line_that_holds_a_code_reads_back_as_the_plain_one() {
+    let source = Source::inline("let a = 1; -- \u{1B}[31m and \u{1B}[\n");
+    let report = Report::at(Span::new(source, 4, 5), "a headline");
+    let painted = Style {
+        painted: true,
+        ..Style::plain()
+    };
+
+    let read = runs(&report.rendered(Kind::Error, &painted))
+        .into_iter()
+        .map(|(_, text)| text)
+        .collect::<String>();
+
+    assert_eq!(read, report.rendered(Kind::Error, &Style::plain()));
 }
 
 /// Colour is a layer: what a reader who sees it is written, stripped of its codes, is what one who does not is written, and only what went wrong is painted as trouble.
