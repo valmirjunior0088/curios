@@ -35,7 +35,7 @@ What a Curios package is, and everything that reads one: the `curios.toml` manif
 
 - **Computing the hash is the pin's point**, so the command that derives one cannot check one; everywhere else there is a hash written down to check against.
 - **A row that did not exist is one with nothing to keep**, so adding and re-pinning are one act. A marker names no location: there is nothing to deliver and no hash to derive, and a word in the manifest is less to type than a command.
-- **Filing a delivery under its own digest is sound**, since the digest is computed from it: the entry holds bytes that hash to its name, every reader hashes what it takes out again, and the `curate` after a pin finds it rather than fetching it twice.
+- **Filing a delivery under its own digest is sound**, since the digest is computed from it: the entry holds bytes that hash to its name, whoever uses a module hashes it again, and the `curate` after a pin finds it rather than fetching it twice.
 - **A re-pin is the one moment a hash stops being a check and becomes a claim**, so what arrived is described before anyone believes it.
 - **Acceptance is by hash, so any transport may deliver the bytes**, a mirror no weaker than the origin, and the transport already installed is the right one.
 - **A carried module only looks covered by the tree hash its consumer pinned.** It is when its package came from git, but the entry package is hashed against nothing and `path` and `member` dependencies are unpinned, which is where a locally built module lives.

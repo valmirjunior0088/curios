@@ -1,10 +1,10 @@
 # Language
 
-This is Curios, the language a `.crs` file is written in: each form, what it means, and what is refused. Where the compiler and this document disagree, one of them is wrong, and the disagreement is a bug.
+This is Curios, the language a `.crs` file is written in: each form, what it means, and what is refused. Where the compiler and this document disagree, one of them is wrong, and whichever it is, that is a bug worth reporting.
 
 A `.crs` file is a sequence of top-level items. A program closes with one final term, the description it performs; a module is items alone. Everything below is an item, a term, or a part of one.
 
-Every `crs` example is a whole program or module that `curios wonder` reports nothing for and `curios format` leaves as it is, which `curios/src/tests/reference.rs` holds. A `text` example shows a form on its own. The examples name declarations from `/std`, the standard library every program may name, whose source under `curios-prelude-build/std/` is the largest body of Curios there is.
+Every `crs` example is a whole program or module that `curios check` has nothing to say about and `curios format` leaves as it is, which `curios/src/tests/reference.rs` holds. A `text` example shows a form on its own. The examples name declarations from `/std`, the standard library every program may name, whose source under `curios-prelude-build/std/` is the largest body of Curios there is.
 
 - [Lexical structure](#lexical-structure)
 - [Literals](#literals)
@@ -477,7 +477,7 @@ A pattern that can fail belongs to `match`.
 
 ### Written goals
 
-`?` is a goal: the compiler infers what it can, reports the scope, the expected type and the candidate fits it found, and fails the compilation. A goal written as a type, `let y: ? = e`, reports the type of `e`.
+`?` is a goal, a blank you leave where you would like the compiler's opinion: it infers what it can, reports the scope, the expected type and the candidate fits it found, and fails the compilation. A goal written as a type, `let y: ? = e`, reports the type of `e`.
 
 ```text
 let compose(@A: Type, @B: Type, @C: Type, f: (B) -> C, g: (A) -> B) -> (A) -> C =>
@@ -1035,7 +1035,7 @@ One rule has five spellings, which differ in what a later member carries and wha
 | `struct`, `concept` | its own `pub`, `and`, then a whole declaration | the last member's `}` |
 | `satisfy` | `and`, then a whole witness | the last member's `}` |
 
-A local group's first member may be a pattern; every later one is a name that states its type, since a body naming the binding cannot give it one.
+Every member of a local group is a name that states its type, since a body naming the binding cannot give it one, and none performs `!`, since the action would run before the group exists.
 
 ```crs
 use /std/{Bool, Nat}
@@ -1199,7 +1199,7 @@ Tuple and string literals have no update form. A spread in a list or a packed li
 
 ## Concepts and witnesses
 
-A concept is an interface shaped as a record, a witness is a registered value of a concept at some types, and a `use` parameter asks the compiler to supply one. Together they give ad-hoc polymorphism.
+A concept is an interface shaped as a record, a witness is a registered value of a concept at some types, and a `use` parameter asks the compiler to go and find one. Together they give ad-hoc polymorphism, which is how `+` knows what adding means at a type of yours.
 
 ### Concept declarations
 
@@ -1534,7 +1534,7 @@ pub let sym(@A: Type, @x: A, @y: A, proof: Eq()(x, y)) -> Eq()(y, x) =>
     match proof | refl() => Eq/refl() end;
 ```
 
-`a == b` and `Eq()(a, b)` are two things. `a == b` is a `Bool` the program computes as it runs, so it is written only at a type with an `Eql` witness, which says how two of its values are compared. `Eq()(a, b)` is a proposition the compiler checks and erases before the program runs, so nothing is compared at run time and it is stated at any type, functions and types among them. `twice == ((n: Nat) => n + n)` is refused, for want of an `Eql((n: Nat) -> Nat)` witness, yet `Eq/refl()` proves the same two equal, both reducing to one term, and a function may take an equation between two functions as an argument its caller proves:
+`a == b` and `Eq()(a, b)` look like one thing and are two. `a == b` is a `Bool` the program computes as it runs, so it is written only at a type with an `Eql` witness, which says how two of its values are compared. `Eq()(a, b)` is a proposition the compiler checks and erases before the program runs, so nothing is compared at run time and it is stated at any type, functions and types among them. `twice == ((n: Nat) => n + n)` is refused, for want of an `Eql((n: Nat) -> Nat)` witness, yet `Eq/refl()` proves the same two equal, both reducing to one term, and a function may take an equation between two functions as an argument its caller proves:
 
 ```crs
 use /std/{Eq, Nat}
@@ -1555,7 +1555,7 @@ Against `(n: Nat) => n + 1`, the same `Eq/refl()` is refused, the two reducing t
 
 A bound is stated and proved in `/std/Bool`'s vocabulary, which a program imports by name: `use /std/Bool/{True, False, Holds}`. `Holds(b)` is the proposition that the decision `b` holds: it reduces to `True`, proved by `True/qed()`, where `b` is `true`, and to the empty `False` where it is not.
 
-A bound that reduction does not decide is proved by the compiler where it follows from the facts in scope — the hypotheses, their proof fields and the guards of the arms around it — by linear arithmetic. Why: [A bound that follows from the facts in scope is proved by the elaborator](design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md).
+Where a bound that reduction does not decide follows by linear arithmetic from the facts in scope — the hypotheses, their proof fields and the guards of the arms around it — you write no proof of it: the compiler finds one. Why: [A bound that follows from the facts in scope is proved by the elaborator](design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md).
 
 ```crs
 use /std/{List, Nat}

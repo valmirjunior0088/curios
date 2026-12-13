@@ -116,7 +116,7 @@ use /hello/{message}
 Fmt/print("%\n")(message)
 ```
 
-Note what the program imports: `/hello`, the package's own name, which is where its library is [mounted](documentation/usage.md#what-a-package-is-made-of). Delete either file and the package is happily just the other one.
+Note what the program imports: `/hello`, the package's own name, which is where its library is [mounted](documentation/usage.md#what-a-package-is-made-of). Delete `exe.crs` and the package is happily just a library; delete `lib.crs` and it is happily just a program, once the program stops asking it for `message`.
 
 A package is also what gets folded into a standalone native executable, runtime and all:
 

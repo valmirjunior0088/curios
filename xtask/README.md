@@ -89,7 +89,7 @@ What a step runs beyond the Rust toolchain is a tool the task files declare and 
 
 ### A step runs in the configuration that ships
 
-**Decision.** `compiler`'s lint and tests build with default features and leave the jig's crates out, which `jig` lints and tests apart, and every product builds as it is released. Every feature of the workspace is a crate's `test-support`, which a dev-dependency of another crate turns on, so `compiler lint`'s `--all-targets` compiles it, and `docs` documents every feature, since `cargo doc` reads no dev-dependency. The compiler's suite is compiled once, by `compiler test`: no step runs it in a second configuration. Its `--filterset` takes nextest's own filterset — `test(~name)` for a test's path, `binary(=name)` for a test binary — and picks tests out of that one build without changing it. The native host's lint and tests alone, which the macOS job runs, are `native`'s steps, a build of that one crate. The workspace's lint table denies warnings, so no step passes a flag to deny them and a build no step lints fails on one all the same.
+**Decision.** `compiler`'s lint and tests build with default features and leave the jig's crates out, which `jig` lints and tests apart, and every product builds as it is released. Every feature of the workspace is a crate's `test-support`, which a dev-dependency of another crate turns on, so `compiler lint`'s `--all-targets` compiles it, and `docs` documents every feature, since `cargo doc` reads no dev-dependency. The compiler's suite is compiled once, by `compiler test`: no step runs it in a second configuration. Its `--package`, as `compiler lint`'s, names the crates a run compiles, every one when omitted, and its `--filterset` takes nextest's own filterset — `test(~name)` for a test's path, `binary(=name)` for a test binary — and picks tests out of that one build without changing it. The native host's lint and tests alone, which the macOS job runs, are `native`'s steps, a build of that one crate. The workspace's lint table denies warnings, so no step passes a flag to deny them and a build no step lints fails on one all the same.
 
 **Rationale.** A check that runs in a configuration nothing ships finds what that configuration has and misses what the shipped one has: an import only a backend reads is used with every feature on and unused in the launcher. The prelude's images are made once a state of the sources whatever configuration runs first ([`curios-prelude`'s README](../curios-prelude/README.md#the-archive-is-build-scoped-not-an-interchange-format)), so no configuration is chosen for what they cost. Denying warnings where the lints are stated holds every build anyone runs, in whatever configuration, without a list of configurations to keep. Nextest's filterset is the language it versions, so a selection is written once, in it, rather than in a grammar of this crate's.
 
@@ -97,15 +97,13 @@ What a step runs beyond the Rust toolchain is a tool the task files declare and 
 
 - **Every feature for the day-to-day lint**, which sees all the code at once and never the compiler a user runs.
 - **A lint pass per product**, a list of configurations to maintain where the lint table needs none.
-- **A package as the way to pick tests**, which compiles the suite again under that package's features for the few tests asked about; a package parameter beside the fixed steps, which the one machine that asked for it has as steps of its own.
+- **A package as the way to pick tests**, which compiles the suite again under that package's features for the few tests asked about.
 - **`--filter` and `--binary` spelled by this crate**, each name made into a filterset by a grammar the task files would have to state.
-- **A crate of its own for the recorder**, so that its tests need no feature: a crate, a second manifest naming `tracing` and every taker repointed, for tests one narrow step reaches.
-- **A test run with every feature on**, for the tests the profiling feature adds: a second compilation of the whole suite for a handful of tests, which are taken by hand as the measurements beside them are.
 - **Denying warnings through an environment variable or a flag**, a second place to set it and so one to forget; Cargo's own `build.warnings`, which the pinned toolchain does not yet read.
 
 ### Formatting is written by one task and held by every tree's lint
 
-**Decision.** `cargo xtask format` writes every tree's formatting: the workspace's Rust, the corpus's Rust twins under `programs/` beside it under the workspace's edition, the JavaScript, JSON and CSS `biome.json` lists, and the Zed extension's Rust. Each tree's `lint` holds its own formatting, as a check that writes nothing, and `biome lint` holds what Biome reads, every tree's at once.
+**Decision.** `cargo xtask format` writes every tree's formatting: the workspace's Rust, the corpus's Rust twins under `programs/` beside it under the workspace's edition, the tree's Curios sources, each as the package that governs it states, every tracked Markdown file's shape, the JavaScript, JSON and CSS `biome.json` lists, and the Zed extension's Rust. Each tree's `lint` holds its own formatting, as a check that writes nothing, and `biome lint` holds what Biome reads, every tree's at once.
 
 **Rationale.** A subject and the handoff are checks, so none of their steps writes; a step that writes is one a person asks for, and formatting is fast enough to write everywhere at once. With the check under `lint`, no step takes a flag that turns a writer into a checker.
 
@@ -129,7 +127,7 @@ What a step runs beyond the Rust toolchain is a tool the task files declare and 
 
 ### The handoff is a step that requires every subject
 
-**Decision.** `cargo xtask handoff` is the top's step that requires every subject it checks, in the order it names them, and nothing else: `format`, `native`, `profile` and `clean` are tasks no requirement reaches. Each step runs to its end whatever the one before it did, and says how it ended and in how long; a step behind one that did not pass is not run, since what it reads is not there, while the steps that read nothing of the failure go on: what failed and what was not run are each said on its step's row, and the run's exit code says whether every step passed. The handoff, `.claude/commands/run-handoff.md`, is `cargo xtask handoff`, and a step that failed in it is run again by its path.
+**Decision.** `cargo xtask handoff` is the top's step that requires every subject it checks, in the order it names them, and nothing else: `format`, `native`, `profile`, `release`, `installer` and `clean` are tasks no requirement reaches. Each step runs to its end whatever the one before it did, and says how it ended and in how long; a step behind one that did not pass is not run, since what it reads is not there, while the steps that read nothing of the failure go on: what failed and what was not run are each said on its step's row, and the run's exit code says whether every step passed. The handoff, `.claude/commands/run-handoff.md`, is `cargo xtask handoff`, and a step that failed in it is run again by its path.
 
 **Rationale.** Which tasks the handoff runs is the handoff's to state, so no task carries a mark about a group it is not in, and a step added to a subject joins the handoff with no edit to it. Requirements and produced files order every step, so one process walking the schedule is the whole of it, and no two steps write one place at once. A step skipped behind a failed prerequisite reports its cause rather than an error of its own that only looks unrelated.
 
@@ -203,7 +201,7 @@ A build reads what is kept beside its crate because that is the one place a buil
 
 ### A command is run or asked, never both
 
-**Decision.** `launch_in` spawns a program to do something, a step's command: it echoes the command line and inherits the terminal's streams. `ask` spawns one to ask something: it echoes nothing, captures stdout and hands it back, and leaves stderr inherited. Both go through one private spawn holding the echo, the status check and the error text.
+**Decision.** `launch_in` spawns a program to do something, a step's command: it echoes the command line and inherits the terminal's streams. `ask` spawns one to ask something: it echoes nothing, captures stdout and hands it back, and leaves stderr inherited. Both go through one private spawn holding the status check and the error text.
 
 **Rationale.** A step's output is the user's — it streams live and in colour, and the echoed command line makes the terminal a transcript of the work — while a question's output is the program's, and streaming it prints work that is not being done. An inherited stderr lets a failing question explain itself in the tool's own words.
 
