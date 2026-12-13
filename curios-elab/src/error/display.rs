@@ -1617,10 +1617,14 @@ impl Displayed<'_> {
                 }
                 f.stating(advice);
             }
-            Error::FromNoValue { site, found } => {
+            Error::FromNoValue {
+                site,
+                obtaining,
+                applied,
+            } => {
                 f.text("obtains from no value");
                 let subject = erased_subject(f, site, Erased::Proof, spelling);
-                let how = match &found.obtaining {
+                let how = match &**obtaining {
                     Obtaining::NoArm => "a match with no arm".to_string(),
                     Obtaining::Index => "a match refining an index".to_string(),
                     Obtaining::Payload => "an arm using a payload that may be a proof".to_string(),
@@ -1633,7 +1637,7 @@ impl Displayed<'_> {
                 f.stating(format_args!(
                     "{} a proposition by {how} from what {} stands for, which is no value",
                     subject.with("obtains", "obtain"),
-                    Code(found.applied.spelled(spelling))
+                    Code(applied.spelled(spelling))
                 ));
                 f.stating("a proof obtains a proposition only from a value, and a function no checker judged may not return where a proof takes apart what it answers");
             }

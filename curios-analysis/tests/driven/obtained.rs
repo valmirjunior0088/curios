@@ -89,6 +89,11 @@ fn a_proof_obtains_from_a_parameter_it_takes_apart_and_not_from_one_it_holds() {
     );
 }
 
+/// `f(0)`.
+fn at_zero(f: &Free) -> Term {
+    Term::apply(Term::free_var(f), [term("0")])
+}
+
 /// The proof the lambda `text` writes opens to, its one parameter a local `f` the checker read as `head` where it recorded the proof.
 fn read_with(text: &str, head: Option<LocalHead>) -> (Free, Option<FromNoValue>) {
     let lambda = term(text);
@@ -115,7 +120,7 @@ fn a_match_with_no_arm_obtains_from_an_application_of_a_function_no_checker_judg
             found,
             Some(FromNoValue {
                 obtaining: Obtaining::NoArm,
-                applied: Term::free_var(&f),
+                applied: at_zero(&f),
             }),
             "read with `f` as {head:?}"
         );
@@ -129,10 +134,25 @@ fn a_match_with_no_arm_obtains_from_an_application_of_a_function_no_checker_judg
     }
 }
 
-// An arm on `f(0)` binds its payload to a part of what is no value, and a match with no arm on the payload obtains `False` from it: the reading names `f`, whose application the payload is a part of, and not the variable it bound.
+// An arm on `f(0)` binds its payload to a part of what is no value, and a match with no arm on the payload obtains `False` from it: the reading names `f(0)`, the application the payload is a part of, and not the variable it bound.
 #[test]
 fn a_payload_an_arm_binds_of_what_is_no_value_is_read_as_the_function_applied() {
     let proof = "(f: (n: #NatType) -> #{node = InductType} /Hold()) => #{goal = #{node = InductType} /False(), cases = {family = /Hold}} match f(0) | hold(e) => #{goal = #{node = InductType} /False(), cases = {family = /Empty}} match e end end";
+    let (f, found) = read_with(proof, Some(LocalHead::Unjudged));
+
+    assert_eq!(
+        found,
+        Some(FromNoValue {
+            obtaining: Obtaining::NoArm,
+            applied: at_zero(&f),
+        })
+    );
+}
+
+// Under a lambda the proof writes, `f(n)` names the lambda's binder, which no place outside it holds: the reading names `f`, the function applied.
+#[test]
+fn an_application_naming_a_binder_of_the_proof_is_read_as_the_function_applied() {
+    let proof = "(f: (n: #NatType) -> #{node = InductType} /Empty()) => (n: #NatType) => #{goal = #{node = InductType} /False(), cases = {family = /Empty}} match f(n) end";
     let (f, found) = read_with(proof, Some(LocalHead::Unjudged));
 
     assert_eq!(
@@ -164,7 +184,7 @@ fn a_redex_that_drops_what_is_no_value_obtains_nothing_from_it() {
         found,
         Some(FromNoValue {
             obtaining: Obtaining::NoArm,
-            applied: Term::free_var(&f),
+            applied: at_zero(&f),
         })
     );
 }
@@ -264,7 +284,7 @@ fn a_field_of_a_definitions_value_applied_is_a_value_or_none_as_its_reduct_is() 
         found,
         Some(FromNoValue {
             obtaining: Obtaining::Law,
-            applied: Term::free_var(&f),
+            applied: at_zero(&f),
         })
     );
 }

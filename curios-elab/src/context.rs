@@ -103,7 +103,7 @@ use {
     },
     curios_surface::{Imports, Lowered, Mints},
     std::{
-        collections::{BTreeSet, HashMap},
+        collections::{BTreeSet, HashMap, HashSet},
         mem,
         rc::Rc,
     },
@@ -842,6 +842,11 @@ impl<'s> Context<'s> {
             .locals_since(mark)
             .map(|(_, local, type_)| (*local, type_.clone()))
             .collect()
+    }
+
+    /// Each `use` premise's local assumed since `mark`: what a report about a term recorded since resolves witnesses through, once the scope that bound it is gone.
+    pub(crate) fn checked_premises(&self, mark: usize) -> HashSet<Free> {
+        self.underway.checked.premises_since(mark).collect()
     }
 
     /// Take the terms recorded since `mark`: a published declaration's, or the entry's, which proof totality reads last. The bindings recorded since, and the locals assumed since, go with them.

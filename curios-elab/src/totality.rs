@@ -12,13 +12,14 @@ mod tests;
 
 use {
     super::{
-        Binders, Cause, Context, Divergence, ErasedSite, Error, Followed, Hop, Opened,
+        Binders, Cause, Context, Divergence, ErasedSite, Error, Followed, Hop, Opened, Reported,
         SettledPlace, ZonkPass, declared_quality, local_head, pending, proof_position, reduce,
         synth_neutral, zonk_solved_term_metas,
     },
     curios_analysis::{
-        Erased, LocalHead, Undescended, blocker, group_totality, known_to_terminate, local_heads,
-        local_root, obtained_from_no_value, reached_as_reduced, undescended, yields_a_sort_where,
+        Erased, FromNoValue, LocalHead, Undescended, blocker, group_totality, known_to_terminate,
+        local_heads, local_root, obtained_from_no_value, reached_as_reduced, undescended,
+        yields_a_sort_where,
     },
     curios_core::{
         Bound, Definition, Definitions, Enter, Entrypoint, Extent, Free, Global, Item, MetavarId,
@@ -622,6 +623,7 @@ pub fn check_proof_totality(
 ) -> Result<(), Error> {
     profile!("check_proof_totality");
     let locals = context.checked_locals(mark);
+    let premises = context.checked_premises(mark);
     // Each local the declaration assumed, opened in the order they were assumed, so at the type it was last assumed at, an arm's restatement over its binder's: what a recorded type headed by one is classed by, the scope that bound it gone. Without it a position at a proposition the declaration binds, `p: P` under `@P: Prop`, reads as no proof, and a handed function answering one, `f: (Nat) -> P`, as no law.
     let mut opened = Opened::default();
     for (local, type_) in context.checked_assumptions(mark) {
@@ -631,7 +633,21 @@ pub fn check_proof_totality(
     report(context, &positions, Erased::Proof, &|_, totality| {
         !totality.is_total()
     })?;
-    obtained_from_values(context, &positions, &locals, &mut opened, cache)
+    let Some((site, found, extent)) =
+        obtained_from_values(context, &positions, &locals, &mut opened, cache)?
+    else {
+        return Ok(());
+    };
+    let FromNoValue { obtaining, applied } = found;
+    let scope = context.reader_under(&opened.named_by(&applied), &premises);
+
+    Err(Error::FromNoValue {
+        site,
+        obtaining: Box::new(obtaining),
+        applied: Box::new(Reported::from(applied)),
+    }
+    .at_opt(extent)
+    .in_scope(scope))
 }
 
 /// Proof totality's seed: every term elaboration settled at a `Prop`-sorted type.
@@ -718,7 +734,7 @@ fn obtained_from_values(
     locals: &HashMap<Free, Vec<Term>>,
     opened: &mut Opened,
     cache: &mut Zonked,
-) -> Result<(), Error> {
+) -> Result<Option<(ErasedSite, FromNoValue, Option<Extent>)>, Error> {
     let mut heads = HashMap::<Term, Option<LocalHead>>::new();
     let mut suspects = HashSet::<Free>::new();
     for head in local_heads(positions.iter().map(|position| &position.term)) {
@@ -732,7 +748,7 @@ fn obtained_from_values(
     }
     sample!("totality::obtaining_suspects", suspects.len());
     if suspects.is_empty() {
-        return Ok(());
+        return Ok(None);
     }
     let found = |head: &Term| heads.get(head).copied().flatten();
     for position in positions {
@@ -744,15 +760,12 @@ fn obtained_from_values(
         }
         if let Some(obtained) = obtained_from_no_value(context, &position.term, &found)? {
             let extent = obtained.applied.extent().or_else(|| position.term.extent());
-            return Err(Error::FromNoValue {
-                site: ErasedSite::clone(&position.site),
-                found: Box::new(obtained),
-            }
-            .at_opt(extent));
+
+            return Ok(Some((ErasedSite::clone(&position.site), obtained, extent)));
         }
     }
 
-    Ok(())
+    Ok(None)
 }
 
 /// What `head`, rooted at a local, is ([`local_head`]), read at every type its local was assumed at that types it, each opened in turn over the declaration's locals, `opened`, the fields projected out of it typed off each ([`synth_neutral`]): `None` where none does, where a reading fails, or where two readings disagree, which the reading of a proof takes as no value and a law at once.

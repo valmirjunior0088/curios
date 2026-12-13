@@ -8,7 +8,7 @@
 //!
 //! **A lemma is read by what it obtains from.** Both checkers withhold a proof's body from reduction, so a call of a definition is read by what its checker filed of it ([`Obtains`], [`Driver::obtains`]), which [`definition_obtains`] and [`group_obtains`] read off its body: a lemma handed what is no value obtains from it where its body obtains from that parameter, and a definition with nothing filed obtains from every argument and is no value where it is handed one. A field of a computed definition's value applied, as a law read out of a witness is, is read as it reduces: by the call its field holds, so a law is a value and obtains what its lemma does whether a proof names the lemma or the witness that cites it.
 //!
-//! **Under a binder the reading reads by name.** A part the reading reaches under a binder the proof writes is read without reducing, its bound variables values: whatever an arm's body or a lambda's obtains from its own binders, both checkers read where they typed it, a proof position of its own with those binders in scope. An arm on a scrutinee that is no value is opened, its binders bound to parts of what is none, and so is a `let` binding one; each such binder is read as the head whose application it is a part of, which a refusal through it names.
+//! **Under a binder the reading reads by name.** A part the reading reaches under a binder the proof writes is read without reducing, its bound variables values: whatever an arm's body or a lambda's obtains from its own binders, both checkers read where they typed it, a proof position of its own with those binders in scope. An arm on a scrutinee that is no value is opened, its binders bound to parts of what is none, and so is a `let` binding one; each such binder is read as the application it is a part of, which a refusal through it names.
 
 use {
     crate::{Driver, Judge, forceable},
@@ -42,7 +42,7 @@ pub enum Obtaining {
     Law,
 }
 
-/// Where a proof obtains a proposition from no value: how, and the head whose application is none, the function no checker judged, whether the proof takes apart its application or a part of it the reading bound.
+/// Where a proof obtains a proposition from no value: how, and what is none, the application of a function no checker judged, whether the proof takes it apart or a part of it the reading bound. The function itself stands for it where the proof writes no application of it, handed to what may apply it, and where the application names what only the reading opened.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FromNoValue {
     pub obtaining: Obtaining,
@@ -226,7 +226,13 @@ pub fn obtained_from_no_value<D: Judge>(
     heads: &dyn Fn(&Term) -> Option<LocalHead>,
 ) -> Result<Option<FromNoValue>, D::Error> {
     profile!("obtained_from_no_value");
-    Reading::new(driver, heads).obtained(term)
+    let mut reading = Reading::new(driver, heads);
+    let Some(FromNoValue { obtaining, applied }) = reading.obtained(term)? else {
+        return Ok(None);
+    };
+    let applied = reading.as_written(applied);
+
+    Ok(Some(FromNoValue { obtaining, applied }))
 }
 
 /// The first head rooted at a local that `arguments` hold and the checker found a function no checker judged. A head it found nothing of is no such finding here: it is no application, so the gap a refusal of an applied head closes is not open, and a local an arm restates is found nothing of by the two typings that disagree.
@@ -314,7 +320,7 @@ fn peel<D: Driver>(driver: &mut D, mut body: Term) -> (Vec<Free>, Vec<bool>, Ter
     (params, proofs, body)
 }
 
-/// One reading of a proof: what the checker found each head rooted at a local to be, the variables it bound to parts of what is no value, each with the head whose application it is a part of, the group a summary is read over, and what it found of each part, so a part shared across the proof is read once. Each binder is minted once for what it stands for, a part of an origin at its place or the value a `let` binds, so a reading that meets one origin again, beneath another arm, holds the same binders and finds the term it already read.
+/// One reading of a proof: what the checker found each head rooted at a local to be, the variables it bound to parts of what is no value, each with the application it is a part of, the group a summary is read over, and what it found of each part, so a part shared across the proof is read once. Each binder is minted once for what it stands for, a part of an origin at its place or the value a `let` binds, so a reading that meets one origin again, beneath another arm, holds the same binders and finds the term it already read.
 struct Reading<'a, D: Judge> {
     driver: &'a mut D,
     heads: &'a dyn Fn(&Term) -> Option<LocalHead>,
@@ -382,7 +388,7 @@ impl<'a, D: Judge> Reading<'a, D> {
         }
     }
 
-    /// The head of the first application of a function no checker judged that `term` computes, itself or through a variable the reading bound to a part of one: `None` where `term` is a value.
+    /// The first application of a function no checker judged that `term` computes, itself or through a variable the reading bound to a part of one, or the function where `term` only hands it on: `None` where `term` is a value.
     fn nonvalue(&mut self, term: &Term) -> Result<Option<Term>, D::Error> {
         recurse(|| {
             if !term.has_local_free() {
@@ -417,7 +423,7 @@ impl<'a, D: Judge> Reading<'a, D> {
                                         None => self.handed_uninhabited(term, apply.params())?,
                                     }
                                 }
-                                Some(LocalHead::Unjudged) | None => Some(apply.head.clone()),
+                                Some(LocalHead::Unjudged) | None => Some(term.clone()),
                             },
                         },
                         None => match self.reduced_field(term)? {
@@ -827,6 +833,20 @@ impl<'a, D: Judge> Reading<'a, D> {
         found
     }
 
+    /// `applied`, an application found to be no value, where the proof's own scope writes it, and the function it applies where it names a binder the reading passed under or opened, which that scope does not hold.
+    fn as_written(&self, applied: Term) -> Term {
+        let opened = applied.reach() != 0
+            || self
+                .canonical
+                .values()
+                .chain(self.bound.values())
+                .any(|binder| applied.mentions_free(binder));
+        match &*applied {
+            Subterm::Apply(apply) if opened => apply.head.clone(),
+            _ => applied,
+        }
+    }
+
     /// Whether any of a `let`'s `bindings`, read as they stand, is no value.
     fn binds_a_nonvalue(&mut self, bindings: &[LetBinding]) -> Result<bool, D::Error> {
         for binding in bindings {
@@ -837,7 +857,6 @@ impl<'a, D: Judge> Reading<'a, D> {
         Ok(false)
     }
 
-    /// `count` fresh variables, each bound to a part of what applying `origin` answers, which is no value.
     /// The binders for the first `count` parts of what applying `origin` answers, which is no value: each minted at the first reading of its place and the same at every reading after.
     fn taint(&mut self, count: usize, origin: &Term) -> Vec<Term> {
         (0..count)

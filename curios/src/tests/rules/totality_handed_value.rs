@@ -4,7 +4,7 @@ use {
     super::test_support::*,
     curios_analysis::{Erased, Obtaining, local_root},
     curios_common::fill,
-    curios_core::{Free, Term},
+    curios_core::{Free, Subterm, Term},
 };
 
 /// A program whose `forged` computes `e` in retained code before a proof refutes it: the branch that would loop is never taken, so the control prints.
@@ -207,7 +207,7 @@ fn a_lemma_handed_what_a_handed_function_answers_obtains_from_no_value() {
             "cast(match refute(f(n)) end, 5)",
         )])
         .by_elaborator_in("/forged", |error| {
-            matches!(error, curios_elab::Error::FromNoValue { found, .. } if by_refute(&found.obtaining))
+            matches!(error, curios_elab::Error::FromNoValue { obtaining, .. } if by_refute(obtaining))
         })
         .by_certifier_in("/forged", |error| {
             matches!(error, curios_cert::Error::FromNoValue { found } if by_refute(&found.obtaining))
@@ -301,11 +301,11 @@ fn a_proof_field_of_what_a_programs_recursion_builds_from_a_parameter_obtains_fr
     );
 }
 
-// A part an arm binds of what a function answers is no value either: `Wrap`'s one case holds what no total term builds, so a match with no arm on the payload obtains `False` from what `g` answers, whether the arm is on the application or on a local a `let` binds to it, and each checker's refusal names `g`, whose application the payload is a part of.
+// A part an arm binds of what a function answers is no value either: `Wrap`'s one case holds what no total term builds, so a match with no arm on the payload obtains `False` from what `g` answers, whether the arm is on the application or on a local a `let` binds to it, and each checker's refusal names `g(0)`, the application the payload is a part of.
 #[test]
 fn a_payload_of_what_a_parameter_answers_obtains_from_no_value() {
     let program = control(HANDED, b"computed first");
-    let names_g = |applied: &Term| local_root(applied).and_then(Free::hint) == Some("g");
+    let applies_g = |applied: &Term| matches!(&**applied, Subterm::Apply(apply) if local_root(&apply.head).and_then(Free::hint) == Some("g"));
     for body in [
         "match g(0) | wrap(e) => match e end end",
         "let w = g(0);\n        match w | wrap(e) => match e end end",
@@ -323,10 +323,10 @@ fn a_payload_of_what_a_parameter_answers_obtains_from_no_value() {
                 ),
             ])
             .by_elaborator_in("/refute", |error| {
-                matches!(error, curios_elab::Error::FromNoValue { found, .. } if names_g(&found.applied))
+                matches!(error, curios_elab::Error::FromNoValue { applied, .. } if applies_g(applied.held()))
             })
             .by_certifier_in("/refute", |error| {
-                matches!(error, curios_cert::Error::FromNoValue { found } if names_g(&found.applied))
+                matches!(error, curios_cert::Error::FromNoValue { found } if applies_g(&found.applied))
             });
     }
 }
@@ -398,7 +398,7 @@ fn a_law_answering_a_proposition_its_declaration_binds_obtains_from_what_it_is_h
             ),
         ])
         .by_elaborator_in("/refute", |error| {
-            matches!(error, curios_elab::Error::FromNoValue { found, .. } if found.obtaining == Obtaining::Law)
+            matches!(error, curios_elab::Error::FromNoValue { obtaining, .. } if **obtaining == Obtaining::Law)
         })
         .by_certifier_in("/refute", |error| {
             matches!(error, curios_cert::Error::FromNoValue { found } if found.obtaining == Obtaining::Law)
@@ -583,7 +583,7 @@ fn a_law_read_out_of_a_witness_is_read_as_the_call_its_field_holds() {
             "let flip(held : Empty, @n : Nat, @m : Nat, _ : Eq()(n, m)) -> Eq()(m, n) => match held end;",
         )])
         .by_elaborator_in("/read", |error| {
-            matches!(error, curios_elab::Error::FromNoValue { found, .. } if by_flip(&found.obtaining))
+            matches!(error, curios_elab::Error::FromNoValue { obtaining, .. } if by_flip(obtaining))
         })
         .by_certifier_in("/read", |error| {
             matches!(error, curios_cert::Error::FromNoValue { found } if by_flip(&found.obtaining))

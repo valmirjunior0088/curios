@@ -226,7 +226,7 @@ pub enum Error {
         erased: Erased,
         reached: Option<Global>,
     },
-    /// A proof that obtains a proposition from what is no value, and what the reading `found` of it: how it obtains it, and the head whose application is none — a function no checker judged, or a field of one, answering a type no total term is known to inhabit — or a variable bound to a part of such an application. Erasure deletes the proof unevaluated, so the program never computes what the proof took apart, and a function it handed the proof may not return there.
+    /// A proof that obtains a proposition from what is no value, and what the reading `found` of it: how it obtains it, and what is none, the application of a function no checker judged, or of a field of one, answering a type no total term is known to inhabit, or the function where the proof writes no application of it. Erasure deletes the proof unevaluated, so the program never computes what the proof took apart, and a function it handed the proof may not return there.
     FromNoValue { found: Box<FromNoValue> },
     /// A field of a `Prop`-sorted structure that is not a proof. Irrelevance identifies every inhabitant of a proposition, while projection reads a field back out without meeting any elimination guard, so an informative field hands two convertible values to the same projection — a type-valued field included.
     Informative { field: Box<Term> },
@@ -558,7 +558,7 @@ impl fmt::Display for Displayed<'_> {
                 };
                 write!(
                     formatter,
-                    "a proof obtains a proposition by {how} from an application of `{}`, which is no value: a proof obtains a proposition only from a value",
+                    "a proof obtains a proposition by {how} from what `{}` stands for, which is no value: a proof obtains a proposition only from a value",
                     notation.term(&found.applied),
                 )
             }

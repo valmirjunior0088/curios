@@ -6,7 +6,7 @@ mod tests;
 
 use {
     super::{Answer, Context, Divergence, HeldFrames, Pending, Refusal, normalize, written},
-    curios_analysis::{DeclaredPart, Erased, FromNoValue, Undescended},
+    curios_analysis::{DeclaredPart, Erased, Obtaining, Undescended},
     curios_common::{
         Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, SyntaxRegistry, variants,
     },
@@ -695,6 +695,7 @@ macro_rules! shown_terms {
                 }
             }
             Self::Underivable { key, .. } => $visit(key),
+            Self::FromNoValue { applied, .. } => $visit(applied),
             Self::AmbiguousSpines { one, another, .. } => {
                 $visit(one);
                 $visit(another);
@@ -1108,10 +1109,11 @@ pub enum Error {
         site: ErasedSite,
         followed: Box<Followed>,
     },
-    /// A proof that obtains a proposition from what is no value, and what the reading `found` of it: how it obtains it, and the head whose application is none — a function no checker judged, or a field of one, answering a type no total term is known to inhabit — or a variable bound to a part of such an application. Erasure deletes the proof unevaluated, so the program never computes what the proof took apart, and the function may not return there.
+    /// A proof that obtains a proposition from what is no value, how it obtains it, and what is none: the application `applied` of a function no checker judged, or of a field of one, answering a type no total term is known to inhabit, or the function where the proof writes no application of it ([`curios_analysis::FromNoValue`]). Erasure deletes the proof unevaluated, so the program never computes what the proof took apart, and the function may not return there.
     FromNoValue {
         site: ErasedSite,
-        found: Box<FromNoValue>,
+        obtaining: Box<Obtaining>,
+        applied: Box<Reported>,
     },
     /// A struct literal's (or struct type's) head names a binding that is not a struct; `found` is that binding's type.
     NotAStructType {
