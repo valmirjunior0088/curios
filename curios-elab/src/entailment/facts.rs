@@ -1116,7 +1116,7 @@ impl<'a> Reader<'a> {
             let below = cited_at(witness, ordered.le_add_r, operands);
             let floor = Intrinsic::IntLe(multiple.clone(), division.dividend.clone());
             self.admit(context, floor, below, Origin::Definition)?;
-            if let Some(magnitude) = division.magnitude() {
+            if let Some(magnitude) = division.magnitude(context) {
                 let arguments = [
                     (Plicity::Explicit, embed(&multiple)),
                     (Plicity::Implicit, embed(&remainder)),
@@ -2107,9 +2107,9 @@ impl Division {
         Term::intrinsic(Intrinsic::IntMul(self.divisor.clone(), self.quotient()))
     }
 
-    /// The divisor's magnitude as a literal, where the divisor is one: what a remainder is below, conversion deciding that bound at a literal divisor alone.
-    fn magnitude(&self) -> Option<Term> {
-        match &*self.divisor {
+    /// The divisor's magnitude as a literal, where the divisor reduces to one, as a shift's two to a literal count does: what a remainder is below, conversion deciding that bound at a literal divisor alone.
+    fn magnitude(&self, context: &mut Context) -> Option<Term> {
+        match &*reduce_with(context, &self.divisor).ok()? {
             Subterm::Intrinsic(Intrinsic::Int(value)) => Some(Term::intrinsic(Intrinsic::Int(
                 Integer::from(value.magnitude()),
             ))),

@@ -473,6 +473,10 @@ const ROWS: &[Row] = &[
         "i: Int",
         "Holds(-3 * (i / -3) <= i && i < -3 * (i / -3) + 3)",
     ),
+    claim(
+        "i: Int",
+        "Holds(+4 * Int/shr(i, 2) <= i && i < +4 * Int/shr(i, 2) + +4)",
+    ),
     claim("i: Int, p: Holds(i < +256)", "Holds(Int/shr(i, 4) < +16)"),
     claim("i: Int", "Holds(Int/shr(2 * i + 1, 1) == i)"),
     claim(
@@ -823,6 +827,8 @@ const CONTROLS: &[Row] = &[
         "x: Int, p: Holds(Int/and(x, 15) < +10)",
         "Holds(x < 16 * Int/shr(x, 4) + 9)",
     ),
+    // A shift's ceiling, one short of it: `i = +3`.
+    claim("i: Int", "Holds(i < +4 * Int/shr(i, 2) + +3)"),
     // A contradiction only over the integers: `2 * x = 3` has a rational solution, and finding the integer refutation needs a cut.
     body(
         "x: Nat, p: Holds(x * 2 <= 3), q: Holds(3 <= x * 2)",
