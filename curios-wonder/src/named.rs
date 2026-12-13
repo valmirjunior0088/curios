@@ -215,6 +215,18 @@ pub enum Stands {
 }
 
 impl Answer {
+    /// This answer as a reader is shown it, at `wonder --at` and in a hover: a declaration no text is held of, with what the documentation of the library says of it (`adopted`). Reading that restores the library's documentation whole, so it is asked for the one answer shown and never by what asks for the answer of every span ([`Placed::classes`]).
+    pub fn shown(mut self) -> Self {
+        if let Stands::Declaration { described, .. } = &mut self.stands
+            && described.stated.is_none()
+            && described.declaration.is_none()
+        {
+            described.stated = adopted(&described.asked);
+        }
+
+        self
+    }
+
     /// What what stands here is painted as ([`Class`]): a declaration's name by what it is declared as, a binder by what it binds, a field's label as a field and a segment reaching a module as a module. `None` for a witness, whose name no reader writes, and for a term, which no name stands at.
     pub fn class(&self) -> Option<Class> {
         match &self.stands {
@@ -294,10 +306,6 @@ impl Placed {
         if let Some(named) = named {
             let mut described = self.declarations.get(&named.named)?.clone();
             described.type_ = written.types.get(&named.named).cloned();
-            // What no text is held of is read off the documentation of the library that exposes it, where it is asked for.
-            if described.stated.is_none() && described.declaration.is_none() {
-                described.stated = adopted(&described.asked);
-            }
 
             let brought = written
                 .brought
@@ -576,7 +584,9 @@ pub fn placed(
         .and_then(|written| written.text.source.offset_of(line, column));
 
     Ok(Answered {
-        answer: offset.and_then(|offset| placed.at(offset)),
+        answer: offset
+            .and_then(|offset| placed.at(offset))
+            .map(Answer::shown),
         ended: Ended::of(&diagnostics),
     })
 }

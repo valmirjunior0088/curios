@@ -127,9 +127,9 @@ fn restore_archives() -> [Unit; 2] {
     ]
 }
 
-/// The documentation record of each of the prelude's roots, in the fold's order: what `document --std` renders, and what a unit adopting a root's declarations reads them out of.
+/// The documentation record of each of the prelude's roots, in the fold's order: what `document --std` renders, what a unit adopting a root's declarations reads them out of, and what a question about a declaration that holds no text is answered from.
 ///
-/// Apart from [`with_prelude`], because no unit carries a record: a compilation restores none, and a command that documents restores these and no unit for them. Restored on each call and kept by nothing here, since a process documents once.
+/// Apart from [`with_prelude`], because no unit carries a record: a compilation restores none, and a command that documents restores these and no unit for them. Restored on each call and kept by nothing here: a command asks once, and an editor's hover for the one declaration under it, so nothing that answers for many may call it for each.
 pub fn documentation() -> Vec<Documentation> {
     profile!("restore::documentation");
     DOCUMENTATION

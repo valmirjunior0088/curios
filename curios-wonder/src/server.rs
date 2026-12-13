@@ -656,6 +656,7 @@ impl Server {
         let asked = &params.text_document_position_params;
         let (buffer, checked) = self.held(&asked.text_document.uri)?;
         let (answer, moved) = answered_at(buffer, &checked, offset_of(buffer, asked.position))?;
+        let answer = answer.shown();
         let range = &answer.range;
 
         Some(Hover {

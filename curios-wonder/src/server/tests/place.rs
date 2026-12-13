@@ -90,7 +90,7 @@ fn a_place_answers_alike_through_both_transports() {
             // Each answer as a hover renders it over the range it covers: the two checks read two allocations of the one text, which spans tell apart.
             let rendered = |answer: &Answer| (answer.range.start, answer.range.end, markup(answer));
             assert_eq!(
-                answered_at(PROGRAM, &held, offset).map(|(answer, _)| rendered(&answer)),
+                answered_at(PROGRAM, &held, offset).map(|(answer, _)| rendered(&answer.shown())),
                 asked.as_ref().map(rendered),
                 "at {}:{}",
                 line + 1,
