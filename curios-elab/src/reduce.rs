@@ -32,9 +32,9 @@ use {
     curios_analysis::{
         Answered, ClassAsked, ClassFound, Classes, Driver, HeldHeads, IntrinsicDriver, Judge,
         ReadsProofs, ReductionDriver, RefinedWritten, Thresholds, WeakHeadHost, Within, answers,
-        answers_classed, atoms_within, case_target_indices, could_answer, equation_threshold,
-        force, pinned_instance, probe_thresholds, read_operands, refold, unfold_rec_apply,
-        weak_head,
+        answers_classed, atoms_within, canonical_operands, case_target_indices, could_answer,
+        equation_threshold, force, pinned_instance, probe_thresholds, read_operands, refold,
+        unfold_kept_call, unfold_rec_apply, weak_head,
     },
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
@@ -42,8 +42,8 @@ use {
         Demand, Entry, Free, Func, FuncType, Global, Hearing, InductDecl, InductType, Intrinsic,
         Metavar, Obtains, Operand, Polarity, Probe, Produced, Proj, Quality, RecGroup, ReduceError,
         Reducer, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
-        UniverseConstraintOrigin, UniverseParam, Universes, Var, Variance, Variant, Visit,
-        accelerable, dual_comparison, reduce_closed, universe_params, weak_head_value,
+        UniverseConstraintOrigin, UniverseParam, Universes, Variance, Variant, accelerable,
+        dual_comparison, reduce_closed, universe_params, weak_head_value,
     },
     curios_surface::{IntrinsicForm, Spellable, Spelling, intrinsic_form, intrinsic_global},
     curios_tracing::{profile, sample},
@@ -621,36 +621,6 @@ pub fn reduce_forced(context: &mut Context, term: Term) -> Result<Term, ReduceEr
 /// **Spelled as the arm spells it.** A variable an arm in force refined is read as its value ([`Context::spelled_as_refined`]), at a registration and at a probe alike: the certifier reads its arm with a case's solution substituted, an equation the arm restates is keyed at that instance ([`Context::restate_equations`]), and a term here may still name the variable.
 pub fn key_spelling(context: &Context, term: &Term) -> Term {
     context.spelled_as_refined(&zonk_solved_term_metas(context, term))
-}
-
-/// `intrinsic` with each operand in weak-head normal form, each a [`Probe`]: an operand that cannot reduce at the type level — a runtime-only intrinsic's result, an out-of-range access — is kept as written rather than forced.
-///
-/// The operands and never the node, and the two passes agree on what an operand is because both are `Intrinsic::traverse`, the one definition of an intrinsic's operands — the correspondence `convert`'s `decompose` already rests on.
-fn canonical_operands(context: &mut Context, intrinsic: &Intrinsic) -> Result<Term, ReduceError> {
-    let mut masking = Visit::masking(|_, _: &Var| None, Term::type_ground());
-    intrinsic.traverse(&mut masking);
-
-    let mut operands = Vec::new();
-    for operand in masking.take_masked_children() {
-        operands.push(
-            reduce(context, operand.clone())
-                .probed()?
-                .unwrap_or(operand),
-        );
-    }
-
-    let mut index = 0;
-    let rebuilt = intrinsic.traverse(&mut Visit::rewriting(
-        |_, _: &Var| None,
-        Box::new(move |_, operand: &Term| {
-            let value = operands.get(index).cloned();
-            index += 1;
-
-            Some(value.unwrap_or_else(|| operand.clone()))
-        }),
-    ));
-
-    Ok(Subterm::Intrinsic(rebuilt).into())
 }
 
 /// What the instance a match states says of a match with one arm: the instance, the one the arm's constructor builds at the payload its indices state, and that payload.
@@ -1551,16 +1521,9 @@ fn settle_at(
     outcome
 }
 
-/// The spelling a reduct is compared in: its operands in weak-head normal form where it is a tagged comparison — a connective's right operand behind a stuck left is otherwise left as written, and the two sides would differ by exactly the fold this probe exists to see through — and its solved metavariables materialized. Its levels and sorts as written: a hit holds it at the instance of the form it is compared with.
-///
-/// The certifier's `canonical_operands`, gated the same way, on a `head_key` rather than on every intrinsic.
+/// The spelling a reduct is compared in: its operands in weak-head normal form where it is a tagged comparison ([`canonical_operands`]) — a connective's right operand behind a stuck left is otherwise left as written, and the two sides would differ by exactly the fold this probe exists to see through — and its solved metavariables materialized. Its levels and sorts as written: a hit holds it at the instance of the form it is compared with.
 fn reduct_spelling(context: &mut Context, term: &Term) -> Result<Term, ReduceError> {
-    // A call reduction kept is read at the stuck form its unfolding is, the form a probe reaches before the call is kept, so a key spelled through one definition meets a probe spelled through another where their unfoldings are one.
-    let term = unfold_kept_call(context, term.clone())?;
-    let spelled = match (&*term, term.head_key()) {
-        (Subterm::Intrinsic(intrinsic), Some(_)) => canonical_operands(context, intrinsic)?,
-        _ => term,
-    };
+    let spelled = canonical_operands(context, term)?;
 
     // A variable an arm in force refined is spelled as its value, as a key is ([`key_spelling`]): reduction reads one through its refinement only where it meets it at a head.
     Ok(context.spelled_as_refined(&zonk_solved_term_metas(context, &spelled)))
@@ -1629,14 +1592,6 @@ pub fn kept_unfolding(context: &mut Context, term: &Term) -> Result<Option<Term>
         Some(unfolded) => Ok(Some(reduce(context, unfolded)?)),
         None => Ok(None),
     }
-}
-
-/// `term` past every call `kept_call` kept, each unfolded ([`kept_unfolding`]) until the form its unfolding reduces to: the stuck `match` a reader of its inside reads.
-pub fn unfold_kept_call(context: &mut Context, mut term: Term) -> Result<Term, ReduceError> {
-    while let Some(unfolded) = kept_unfolding(context, &term)? {
-        term = unfolded;
-    }
-    Ok(term)
 }
 
 /// Reduce `term` to a deep normal form for **diagnostic display**: every position is taken to weak-head normal form and its sub-terms recursively normalized, opening the type-former binders (`FuncType`/`Func`/`TupleType`) under fresh variables.

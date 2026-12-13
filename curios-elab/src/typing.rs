@@ -9,7 +9,7 @@ use {
         elaborate_func_settle, hold_spines, mismatch, no_witness_error, numeral_default,
         obligation_shown, pending, problem_outcome, reduce_forced, reduces_to_false, region_flex,
         resolved_for_display, retry_discharge, retry_witness, subsume_outcome, synth_neutral,
-        terms_differ, unfold_kept_call, waits_as_reference, zonk_solved_term_metas,
+        terms_differ, waits_as_reference, zonk_solved_term_metas,
     },
     crate::{
         TupleLiteral, at_one_instance, declared_quality, is_prop_under, key_spelling, sort_of,
@@ -17,7 +17,7 @@ use {
     },
     curios_analysis::{
         Invert, LocalHead, RESOLVED_SPELLING_LAYERS, another_case, known_inhabited,
-        records_case_equation, scrutinee_solution, solve_indices,
+        records_case_equation, scrutinee_solution, solve_indices, unfold_kept_call,
     },
     curios_core::{
         Advance, ArgumentSite, Atom, Bound, Build, CalleeId, Enter, Entry, Extent, Free, Func,

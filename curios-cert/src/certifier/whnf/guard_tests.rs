@@ -243,7 +243,7 @@ fn resolving_a_dispatched_guard_forces_none_of_its_operands() {
     assert_eq!(answered, Ok(term("true")));
 }
 
-/// The reduced spelling a refinement probe compares in reads each operand as a probe, as the elaborator's twin does: an operand with no value at the type level is kept as written, so the probe misses rather than refusing the judgment it serves. The operand here is an instance whose body, read at the level it states, asks for a successor no offset holds.
+/// The reduced spelling a refinement probe compares in reads each operand as a probe: an operand with no value at the type level is kept as written, so the probe misses rather than refusing the judgment it serves. The operand here is an instance whose body, read at the level it states, asks for a successor no offset holds.
 #[test]
 fn an_operand_with_no_value_is_compared_as_written() {
     let mut certifier = certifier();
