@@ -2,12 +2,18 @@
 
 use {
     crate::server::*,
-    lsp_types::Diagnostic,
+    lsp_types::{Diagnostic, Uri},
     std::{
         collections::BTreeMap,
         path::{Path, PathBuf},
+        str::FromStr,
     },
 };
+
+/// The address `file` goes out at.
+fn at(file: &str) -> Uri {
+    Uri::from_str(&format!("file:///{file}")).expect("a plain address")
+}
 
 /// The subject the file `name` is by itself.
 fn subject(name: &str) -> SubjectName {
@@ -29,18 +35,25 @@ fn said(files: &[(&str, &str, &str)]) -> BTreeMap<PathBuf, Spoken> {
 
             let of = subject(of);
 
-            (PathBuf::from(file), Spoken { of, diagnostics })
+            (
+                PathBuf::from(file),
+                Spoken {
+                    of,
+                    at: at(file),
+                    diagnostics,
+                },
+            )
         })
         .collect()
 }
 
-/// The lists sent, each file with its messages.
-fn sent(lists: Vec<(PathBuf, Vec<Diagnostic>)>) -> Vec<(String, Vec<String>)> {
+/// The lists sent, each address with its messages.
+fn sent(lists: Vec<(Uri, Vec<Diagnostic>)>) -> Vec<(Uri, Vec<String>)> {
     lists
         .into_iter()
-        .map(|(file, diagnostics)| {
+        .map(|(at, diagnostics)| {
             (
-                file.display().to_string(),
+                at,
                 diagnostics
                     .into_iter()
                     .map(|diagnostic| diagnostic.message)
@@ -50,14 +63,14 @@ fn sent(lists: Vec<(PathBuf, Vec<Diagnostic>)>) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
-/// One file sent one message, or an empty list where the message is empty.
-fn list(file: &str, message: &str) -> (String, Vec<String>) {
+/// The address of `file` sent one message, or an empty list where the message is empty.
+fn list(file: &str, message: &str) -> (Uri, Vec<String>) {
     let messages = match message.is_empty() {
         true => Vec::new(),
         false => vec![message.to_string()],
     };
 
-    (file.to_string(), messages)
+    (at(file), messages)
 }
 
 /// What the editor holds, by the names of the documents.
@@ -111,7 +124,11 @@ fn a_check_clears_what_another_subject_said_of_its_files() {
     );
 
     assert_eq!(
-        sent(shown.check(Path::new("other"), subject("lib"), said(&[("other", "lib", "")]))),
+        sent(shown.check(
+            Path::new("other"),
+            subject("lib"),
+            said(&[("other", "lib", "")])
+        )),
         [list("util", ""), list("other", "")]
     );
 }
@@ -134,8 +151,28 @@ fn a_subject_with_no_open_document_is_shown_no_longer() {
         sent(shown.check(Path::new("app"), subject("app"), said(stopped))),
         [list("app", ""), list("util", "word")]
     );
-    assert_eq!(shown.forget(), [PathBuf::from("other")]);
+    assert_eq!(shown.forget(), [at("other")]);
 
     shown.hold(&holding(&[]));
-    assert_eq!(shown.forget(), [PathBuf::from("app"), PathBuf::from("util")]);
+    assert_eq!(shown.forget(), [at("app"), at("util")]);
+}
+
+/// A file opened at another address than its list was sent to is cleared where it was sent.
+#[test]
+fn a_list_is_cleared_at_the_address_it_was_sent_to() {
+    let mut shown = Shown::default();
+    shown.check(
+        Path::new("util"),
+        subject("lib"),
+        said(&[("util", "lib", "word")]),
+    );
+
+    let mut moved = said(&[("util", "lib", "word")]);
+    for spoken in moved.values_mut() {
+        spoken.at = at("link/util");
+    }
+    assert_eq!(
+        sent(shown.check(Path::new("util"), subject("lib"), moved)),
+        [list("util", ""), list("link/util", "word")]
+    );
 }

@@ -315,6 +315,7 @@ fn a_place_no_file_holds_is_no_location_an_editor_is_handed() {
             severity: Severity::Error,
             report,
         },
+        |_| panic!("a place no file holds is asked no address"),
     );
 
     assert_eq!(path, scratch());

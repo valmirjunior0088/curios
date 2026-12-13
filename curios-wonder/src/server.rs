@@ -8,6 +8,8 @@
 //!
 //! **Every notification is answered by a check, and a save asks about every open document.** A check reads more than the overlay — the disk under every file no editor holds, a file looked for and missing, the manifests a document's placement walks — so an overlay equal to the last check's says nothing of whether that check's answer stands, and a skip keyed on it would answer a save from a check the disk has since moved under. Whether anything moved is the fold's to decide (`curios-verdict`): a unit the cabinet holds is handed back where the disk still holds what its record says it read, and any other is compiled over the last unit the session kept for it, redoing what moved, so a check under which nothing moved costs little, and a save's check files the text the save put on disk, and a check that filed collects the project's own cabinet to what the project reaches (`curios-verdict`'s `collect_project`). A keystroke asks about the document it edits, which is where the editor is looking. A save is the editor's gesture for the disk having moved, under the files no editor holds and under the readers of the document saved, so it asks about every document the editor holds. A close is answered as a save is: the text the editor held is gone from under every document that read it, and the disk's stands in its place.
 //!
+//! **A file goes out at the address the client gave it** ([`Folders::address`]): a path is followed through its links to be one key within, and an editor, which follows none, reads what is published of a document only at the address it opened it at.
+//!
 //! **What is shown is kept by the subject whose check said it** ([`Shown`]): the library, the program or the loose file a document is placed in, each of which answers for its own files. So a check replaces what its subject last said and nothing another did, and what a subject said goes when no document of it is open.
 //!
 //! **A change on disk the editor watched is answered as a save.** A checkout, a rebase, another editor or a formatter run from a terminal moves the disk with no save, so where the client watches files on request the server registers, before it reads a notification, for every module and every manifest under the workspace, and a change the client reports is answered as a save is: one check of every open document against the overlay as it stands. A client that does not watch on request is asked for nothing, and the save stays its gesture. `curios-wonder`'s README says why the watching is the client's and why every open document is checked rather than the readers of the paths that changed.
@@ -30,7 +32,7 @@ use {
     crate::{
         Answer, Asked, Diagnosed, Diagnosis, Ended, Placed, Severity, Silent, Stands, Telling,
     },
-    curios_common::{Class, Source, Span, Style, identity, is_identifier_char},
+    curios_common::{Class, Source, Span, Style, is_identifier_char},
     curios_core::Declared,
     curios_module::{Overlay, SYNTAX},
     curios_package::{EXTENSION, FormatSettings, MANIFEST, Named, Selection, Sought},
@@ -53,9 +55,9 @@ use {
         SelectionRangeParams, SelectionRangeProviderCapability, SemanticToken,
         SemanticTokenModifier, SemanticTokenType, SemanticTokens, SemanticTokensFullOptions,
         SemanticTokensLegend, SemanticTokensOptions, SemanticTokensParams, SemanticTokensResult,
-        ServerCapabilities, SymbolKind, TextDocumentSyncCapability, TextDocumentSyncKind, TextEdit,
-        Uri, WorkDoneProgress, WorkDoneProgressBegin, WorkDoneProgressCreateParams,
-        WorkDoneProgressEnd, WorkDoneProgressReport,
+        ServerCapabilities, SymbolKind, TextDocumentItem, TextDocumentSyncCapability,
+        TextDocumentSyncKind, TextEdit, Uri, WorkDoneProgress, WorkDoneProgressBegin,
+        WorkDoneProgressCreateParams, WorkDoneProgressEnd, WorkDoneProgressReport,
         notification::{
             DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument,
             DidOpenTextDocument, DidSaveTextDocument, Exit, Notification, PublishDiagnostics,
@@ -130,6 +132,7 @@ pub fn serve(
     let params: InitializeParams =
         serde_json::from_value(initialization).map_err(|error| error.to_string())?;
     let progress = reports_progress(&params);
+    let folders = Folders::of(&params);
     // Asked once the session is initialized and before any notification is read, so no change on disk falls between the two.
     if watches_on_request(&params) {
         register_watchers(&connection)?;
@@ -143,6 +146,8 @@ pub fn serve(
             judging: judging.clone(),
             manifest: manifest.map(Path::to_path_buf),
             cabinet: cabinet.map(Path::to_path_buf),
+            folders: folders.clone(),
+            opened: BTreeMap::new(),
             shown: Shown::default(),
             spent: None,
             progress: progress.then_some(0),
@@ -159,6 +164,7 @@ pub fn serve(
 
     let mut server = Server {
         documents: BTreeMap::new(),
+        folders,
         answers,
         jobs,
         manifest: manifest.map(Path::to_path_buf),
@@ -384,8 +390,15 @@ struct Job {
     /// What the notification asks about: the document opened or edited, every open document for a save, a close or a change on disk, or the workspace root for warming.
     paths: Vec<PathBuf>,
     raised: Raised,
-    /// Every open document's text at the moment of the notification — `Overlay` itself holds an `Rc`, so it is built on the analyst's side.
-    documents: BTreeMap<PathBuf, String>,
+    /// Every open document at the moment of the notification — `Overlay` itself holds an `Rc`, so it is built on the analyst's side.
+    documents: BTreeMap<PathBuf, Document>,
+}
+
+/// A document the editor holds: the address it opened it at, and its text.
+#[derive(Debug, Clone, PartialEq)]
+struct Document {
+    address: Uri,
+    text: String,
 }
 
 /// Why a job was raised, which is what decides whether its records reach the editor.
@@ -404,8 +417,9 @@ type Answers = Arc<Mutex<BTreeMap<PathBuf, Arc<Placed>>>>;
 
 /// The protocol thread's state: the overlay, what the last checks left, and the channel to the analyst.
 struct Server {
-    /// Every open document's current text, by path — the overlay.
-    documents: BTreeMap<PathBuf, String>,
+    /// Every open document as it stands, by path — the overlay.
+    documents: BTreeMap<PathBuf, Document>,
+    folders: Folders,
     answers: Answers,
     jobs: mpsc::Sender<Job>,
     /// The manifest `--manifest` named, which governs what a document is formatted within as it governs what is checked.
@@ -515,9 +529,12 @@ impl Server {
                 else {
                     return Ok(());
                 };
-                if let Some(path) = path_of(&params.text_document.uri) {
+                let TextDocumentItem {
+                    uri: address, text, ..
+                } = params.text_document;
+                if let Some(path) = path_of(&address) {
                     self.documents
-                        .insert(path.clone(), params.text_document.text);
+                        .insert(path.clone(), Document { address, text });
                     self.check(vec![path], Raised::Document)?;
                 }
             }
@@ -527,10 +544,13 @@ impl Server {
                 else {
                     return Ok(());
                 };
-                if let Some(path) = path_of(&params.text_document.uri)
+                let address = params.text_document.uri;
+                if let Some(path) = path_of(&address)
                     && let Some(change) = params.content_changes.into_iter().last()
                 {
-                    self.documents.insert(path.clone(), change.text);
+                    let text = change.text;
+                    self.documents
+                        .insert(path.clone(), Document { address, text });
                     self.check(vec![path], Raised::Document)?;
                 }
             }
@@ -540,9 +560,10 @@ impl Server {
                 else {
                     return Ok(());
                 };
-                if let Some(path) = path_of(&params.text_document.uri) {
+                let address = params.text_document.uri;
+                if let Some(path) = path_of(&address) {
                     if let Some(text) = params.text {
-                        self.documents.insert(path, text);
+                        self.documents.insert(path, Document { address, text });
                     }
                     // Every open document, the saved one among them: see the module documentation.
                     self.check(self.documents.keys().cloned().collect(), Raised::Document)?;
@@ -583,7 +604,7 @@ impl Server {
     fn format(&self, uri: &Uri) -> Result<Vec<TextEdit>, String> {
         let path = path_of(uri).ok_or_else(|| format!("{} is not a file", uri.as_str()))?;
         let text = match self.documents.get(&path) {
-            Some(text) => text.clone(),
+            Some(document) => document.text.clone(),
             None => std::fs::read_to_string(&path).map_err(|error| error.to_string())?,
         };
         // An editor states no width the protocol carries, so the document's format is its package's, as `curios format` reads it.
@@ -613,7 +634,7 @@ impl Server {
     /// The document `uri` names as the editor holds it, beside what its last check left. `None` for a document that is not open, and for one nothing has checked yet.
     fn held(&self, uri: &Uri) -> Option<(&str, Arc<Placed>)> {
         let path = path_of(uri)?;
-        let buffer = self.documents.get(&path)?;
+        let buffer = self.documents.get(&path)?.text.as_str();
         let checked = self
             .answers
             .lock()
@@ -621,7 +642,7 @@ impl Server {
             .get(&path)
             .cloned()?;
 
-        Some((buffer.as_str(), checked))
+        Some((buffer, checked))
     }
 
     /// Where the name at a position of a document is declared. Nothing where no name stands there, where the declaration it stands in was edited since the document's last check, and where no file holds the declaration it names.
@@ -678,8 +699,9 @@ impl Server {
     /// `span` as a place an editor opens. In a document the editor holds it is where the span stands in the buffer, and nothing where the buffer was edited there since the span was taken; in any other file it is the span's own range.
     fn located(&self, span: &Span) -> Option<Location> {
         let path = span.source.identity()?;
-        let range = match self.documents.get(path) {
-            Some(buffer) => {
+        let opened = self.documents.get(path);
+        let range = match opened {
+            Some(Document { text: buffer, .. }) => {
                 let moved = Standing::of(span.source.text(), buffer).moved(span)?;
 
                 Range {
@@ -691,7 +713,9 @@ impl Server {
         };
 
         Some(Location {
-            uri: uri_of(path)?,
+            uri: self
+                .folders
+                .address(path, opened.map(|document| &document.address))?,
             range,
         })
     }
@@ -1301,6 +1325,9 @@ struct Analyst {
     manifest: Option<PathBuf>,
     /// The cabinet the command line was handed, which a governing package is opened with.
     cabinet: Option<PathBuf>,
+    folders: Folders,
+    /// The address each document of the batch in hand was opened at.
+    opened: BTreeMap<PathBuf, Uri>,
     /// What the editor is shown, so a diagnostic that moved or vanished is cleared where it was.
     shown: Shown,
     /// How long the last batch of checks took — what the settle before the next burst is a fraction of. `None` until one has run.
@@ -1330,6 +1357,12 @@ impl Analyst {
                 dirty.retain(|_, raised| *raised != Raised::Warming);
             }
 
+            let (documents, opened): (BTreeMap<_, _>, BTreeMap<_, _>) = documents
+                .into_iter()
+                .map(|(path, Document { address, text })| ((path.clone(), text), (path, address)))
+                .unzip();
+            self.opened = opened;
+
             // A document closed since its check was asked for is on disk alone, and its subject answers for it where another document of it is open.
             dirty.retain(|path, raised| *raised == Raised::Warming || documents.contains_key(path));
             self.shown.hold(&documents);
@@ -1340,8 +1373,8 @@ impl Analyst {
                 self.check(document, *raised, &overlay, &session)?;
             }
 
-            for file in self.shown.forget() {
-                publish(self.sender.as_ref(), &file, Vec::new())?;
+            for at in self.shown.forget() {
+                publish(self.sender.as_ref(), at, Vec::new())?;
             }
 
             // What the next burst is weighed against. A batch that checked nothing measures nothing: a save with no document open names none.
@@ -1462,13 +1495,14 @@ impl Analyst {
         let mut by_path: BTreeMap<PathBuf, Vec<Diagnostic>> = BTreeMap::new();
         by_path.entry(document.to_path_buf()).or_default();
         for record in records {
-            let (path, diagnostic) = adapt(document, &record);
+            let (path, diagnostic) = adapt(document, &record, |path| self.address(path));
             by_path.entry(path).or_default().push(diagnostic);
         }
 
         let said = by_path
             .into_iter()
-            .map(|(path, diagnostics)| {
+            .filter_map(|(path, diagnostics)| {
+                let at = self.address(&path)?;
                 let of = match path == document {
                     true => subject.clone(),
                     false => self
@@ -1476,11 +1510,18 @@ impl Analyst {
                         .unwrap_or_else(|| subject.clone()),
                 };
 
-                (path, Spoken { of, diagnostics })
+                Some((
+                    path,
+                    Spoken {
+                        of,
+                        at,
+                        diagnostics,
+                    },
+                ))
             })
             .collect();
-        for (path, diagnostics) in self.shown.check(document, subject, said) {
-            publish(self.sender.as_ref(), &path, diagnostics)?;
+        for (at, diagnostics) in self.shown.check(document, subject, said) {
+            publish(self.sender.as_ref(), at, diagnostics)?;
         }
 
         // Left for the protocol thread to answer a place from (see [`Answers`]), after the publish, so what a check says waits on nothing a request may ask later. A document whose subject has nothing to read leaves none, which answers every place of it with nothing.
@@ -1493,6 +1534,11 @@ impl Analyst {
             );
 
         Ok(())
+    }
+
+    /// Where the editor is sent what is said of the file at `path`.
+    fn address(&self, path: &Path) -> Option<Uri> {
+        self.folders.address(path, self.opened.get(path))
     }
 
     /// The subject `file` belongs to, placed as a document at it would be. `None` where what governs it cannot be read.
@@ -1518,7 +1564,7 @@ fn batch(
     spent: Option<Duration>,
     first: Job,
     mut next: impl FnMut(Duration) -> Option<Job>,
-) -> (BTreeMap<PathBuf, String>, BTreeMap<PathBuf, Raised>) {
+) -> (BTreeMap<PathBuf, Document>, BTreeMap<PathBuf, Raised>) {
     let mut documents = first.documents;
     let mut dirty = BTreeMap::new();
     dirty.extend(first.paths.into_iter().map(|path| (path, first.raised)));
@@ -1553,7 +1599,11 @@ fn workspace_root(params: &InitializeParams) -> Option<PathBuf> {
 }
 
 /// One record as the protocol's diagnostic, and the file it belongs to — the one its span's text lies in, and the checked document itself, at its first position, where it has no place or a place no file on the machine holds. Each note of its report placed in a file is a place related to it, which an editor shows beside the message and jumps to; one placed where no file holds the text closes the message instead, spelled as a report spells it, so an editor is handed no place it cannot open.
-fn adapt(document: &Path, record: &Diagnosis) -> (PathBuf, Diagnostic) {
+fn adapt(
+    document: &Path,
+    record: &Diagnosis,
+    address: impl Fn(&Path) -> Option<Uri>,
+) -> (PathBuf, Diagnostic) {
     let severity = match record.severity {
         Severity::Error => DiagnosticSeverity::ERROR,
         Severity::Goal => DiagnosticSeverity::INFORMATION,
@@ -1573,7 +1623,7 @@ fn adapt(document: &Path, record: &Diagnosis) -> (PathBuf, Diagnostic) {
         .filter_map(|note| {
             Some(DiagnosticRelatedInformation {
                 location: Location {
-                    uri: uri_of(&filed(&note.span)?)?,
+                    uri: address(&filed(&note.span)?)?,
                     range: range_of(&note.span),
                 },
                 message: note.message.clone(),
@@ -1679,12 +1729,9 @@ fn offset_of(text: &str, position: Position) -> usize {
 
 fn publish(
     sender: &dyn Fn(Message) -> Result<(), String>,
-    path: &Path,
+    uri: Uri,
     diagnostics: Vec<Diagnostic>,
 ) -> Result<(), String> {
-    let Some(uri) = uri_of(path) else {
-        return Ok(());
-    };
     let params = PublishDiagnosticsParams {
         uri,
         diagnostics,
@@ -1708,60 +1755,8 @@ fn reply_unhandled(connection: &Connection, id: RequestId, method: &str) -> Resu
         .map_err(|error| error.to_string())
 }
 
-/// The local path a `file:` URI names, percent-decoded, or `None` for any other scheme — a document this server cannot read is one it does not check.
-fn path_of(uri: &Uri) -> Option<PathBuf> {
-    let text = uri.as_str();
-    let rest = text.strip_prefix("file://")?;
-    // `file:///home/...` has an empty authority; `file://host/...` names one this server is not.
-    let path = match rest.strip_prefix('/') {
-        Some(_) => rest,
-        None => return None,
-    };
-
-    let mut bytes = Vec::with_capacity(path.len());
-    let raw = path.as_bytes();
-    let mut index = 0;
-    while index < raw.len() {
-        match raw[index] {
-            b'%' if index + 2 < raw.len() => {
-                let hex = &path[index + 1..index + 3];
-                match u8::from_str_radix(hex, 16) {
-                    Ok(byte) => {
-                        bytes.push(byte);
-                        index += 3;
-                    }
-                    Err(_) => {
-                        bytes.push(b'%');
-                        index += 1;
-                    }
-                }
-            }
-            byte => {
-                bytes.push(byte);
-                index += 1;
-            }
-        }
-    }
-
-    Some(identity(Path::new(
-        &String::from_utf8_lossy(&bytes).into_owned(),
-    )))
-}
-
-/// `path` as a `file:` URI, percent-encoding what the scheme reserves.
-fn uri_of(path: &Path) -> Option<Uri> {
-    let mut encoded = String::from("file://");
-    for byte in path.to_string_lossy().bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
-                encoded.push(byte as char)
-            }
-            _ => encoded.push_str(&format!("%{byte:02X}")),
-        }
-    }
-
-    Uri::from_str(&encoded).ok()
-}
+mod address;
+use address::*;
 
 mod shown;
 use shown::*;

@@ -11,6 +11,7 @@ use {
     std::{
         fs,
         io::{BufRead, BufReader, Read, Write},
+        os::unix::fs::symlink,
         path::Path,
         process::{Child, ChildStdout, Command, Output, Stdio},
         thread,
@@ -504,6 +505,53 @@ fn a_program_says_nothing_of_a_library_that_is_open() {
     assert!(
         !ahead.iter().any(|published| published.contains(&util)),
         "the program's check spoke of the library that is open: {ahead:?}"
+    );
+
+    let output = editor.finish();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// A file goes out at the address the editor gives it, a project opened through a link among them: the definition in a file that is not open under the workspace folder's address, and what is said of a document at the one it was opened at, where the path both come to is the link's target.
+#[test]
+fn a_project_opened_through_a_link_is_answered_at_the_links_address() {
+    let root = project("link-target");
+    let beside = temporary("link");
+    fs::create_dir_all(&beside).unwrap();
+    let link = beside.join("linked");
+    symlink(&root, &link).unwrap();
+    let folder = format!("file://{}", link.display());
+    let app = format!("{folder}/app.crs");
+    let util = format!("{folder}/util.crs");
+
+    let mut editor = Editor::launch(&root);
+    editor.send(&fill!(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{},"workspaceFolders":[{"uri":"${folder}","name":"app"}]}}"#, folder));
+    editor.receive();
+    editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+
+    editor.send(&opened(&app, "/std/print(/app/util/word)\n"));
+    let published = editor.receive();
+    assert!(
+        published.contains(&app) && published.contains(r#""diagnostics":[]"#),
+        "{published}"
+    );
+    let defined = editor.asked(
+        "textDocument/definition",
+        &fill!(
+            r#"{"textDocument":{"uri":"${app}"},"position":{"line":0,"character":22}}"#,
+            app
+        ),
+    );
+    assert!(defined.contains(&util), "{defined}");
+
+    editor.send(&opened(&util, "pub let word : /std/Str = 1;\n"));
+    let refused = editor.receive();
+    assert!(
+        refused.contains(&util) && refused.contains("type mismatch"),
+        "{refused}"
     );
 
     let output = editor.finish();

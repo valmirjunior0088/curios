@@ -3,7 +3,7 @@
 use {
     crate::Asked,
     curios_package::Named,
-    lsp_types::Diagnostic,
+    lsp_types::{Diagnostic, Uri},
     std::{
         collections::BTreeMap,
         path::{Path, PathBuf},
@@ -37,16 +37,18 @@ impl SubjectName {
     }
 }
 
-/// What one check says of one file, beside the subject the file is of.
+/// What one check says of one file, beside the subject the file is of and the address it goes out at.
 pub struct Spoken {
     pub of: SubjectName,
+    pub at: Uri,
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Whose a file the editor was sent a list for is, and whose check the list is of: one subject, but where a check stopped beneath its own, as a program's does at a library that does not check.
+/// Whose a file the editor was sent a list for is, and whose check the list is of: one subject, but where a check stopped beneath its own, as a program's does at a library that does not check. And the address it was sent to, which is where it is cleared, the file's having moved since where a document was opened at it or closed.
 struct Said {
     of: SubjectName,
     by: SubjectName,
+    at: Uri,
 }
 
 /// What the editor is shown of every file a check has spoken of.
@@ -62,7 +64,8 @@ pub struct Shown {
 impl Shown {
     /// Hold to the documents the editor has open, ahead of the checks asked of them: a subject none of them is of no longer answers for its files.
     pub fn hold(&mut self, documents: &BTreeMap<PathBuf, String>) {
-        self.open.retain(|document, _| documents.contains_key(document));
+        self.open
+            .retain(|document, _| documents.contains_key(document));
     }
 
     /// What to send of a check of `by`, asked about `document`, that says `said` of each file it speaks of: a list for each file it is the one to speak of, and an empty one for each it no longer speaks of.
@@ -71,41 +74,53 @@ impl Shown {
         document: &Path,
         by: SubjectName,
         said: BTreeMap<PathBuf, Spoken>,
-    ) -> Vec<(PathBuf, Vec<Diagnostic>)> {
+    ) -> Vec<(Uri, Vec<Diagnostic>)> {
         self.open.insert(document.to_path_buf(), by.clone());
-        let mut sent = self.clear(|file, held| {
-            (held.of == by || held.by == by) && !said.contains_key(file)
-        });
+        let mut sent =
+            self.clear(|file, held| (held.of == by || held.by == by) && !said.contains_key(file));
 
-        for (file, Spoken { of, diagnostics }) in said {
+        for (file, spoken) in said {
+            let Spoken {
+                of,
+                at,
+                diagnostics,
+            } = spoken;
             if of != by && self.open.values().any(|open| *open == of) {
                 continue;
             }
-            let by = by.clone();
-            self.said.insert(file.clone(), Said { of, by });
-            sent.push((file, diagnostics));
+            let held = Said {
+                of,
+                by: by.clone(),
+                at: at.clone(),
+            };
+            if let Some(before) = self.said.insert(file, held)
+                && before.at != at
+            {
+                sent.push((before.at, Vec::new()));
+            }
+            sent.push((at, diagnostics));
         }
 
         sent
     }
 
-    /// Every file whose list is of a subject no open document is of, each to be sent an empty one: asked once the open documents were checked again, so that a subject still open has spoken of it where it does.
-    pub fn forget(&mut self) -> Vec<PathBuf> {
+    /// Where each list of a subject no open document is of was sent, each to be sent an empty one: asked once the open documents were checked again, so that a subject still open has spoken of it where it does.
+    pub fn forget(&mut self) -> Vec<Uri> {
         let open = self.open.values().cloned().collect::<Vec<_>>();
 
         self.clear(|_, held| !open.contains(&held.by))
             .into_iter()
-            .map(|(file, _)| file)
+            .map(|(at, _)| at)
             .collect()
     }
 
     /// Drop each list `stale` answers for, and send an empty one in its place.
-    fn clear(&mut self, stale: impl Fn(&Path, &Said) -> bool) -> Vec<(PathBuf, Vec<Diagnostic>)> {
+    fn clear(&mut self, stale: impl Fn(&Path, &Said) -> bool) -> Vec<(Uri, Vec<Diagnostic>)> {
         let mut cleared = Vec::new();
         self.said.retain(|file, held| {
             let stale = stale(file, held);
             if stale {
-                cleared.push((file.clone(), Vec::new()));
+                cleared.push((held.at.clone(), Vec::new()));
             }
 
             !stale
