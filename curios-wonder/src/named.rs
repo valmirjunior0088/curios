@@ -2,7 +2,7 @@
 //!
 //! **A place answers an occurrence, and what it refers to is stated once** ([`Placed`]): each text of a file with the names and the terms it writes, and what each declaration they name is answered with, made once a check by the function a declaration asked about by its path is answered by, however often the file names it. A type is spelled for the reader of each text, where the name is written, so it pastes back there.
 //!
-//! **The lowering's answer always, and the check's where it established more.** The fold tells its reader the subject's lowering as soon as it is made or restored (`Fold::reading`), so a subject that is refused answers as one that compiles; a declaration of a unit in scope, compiled and certified before the subject, answers its type and its totality whatever the subject is; and once elaboration has established the subject's own declarations, the fold tells that too (`Fold::elaborating`), each answering its type, and its totality where the certifier judged it ([`Placed::establish`]). A declaration elaboration refused, or withheld for reaching one it refused, answers the lowering's facts and no type. Only a subject that does not lower has nothing to read.
+//! **The lowering's answer always, and the check's where it established more.** The fold tells its reader the subject's lowering as soon as it is made or restored (`Fold::reading`), so a subject that is refused answers as one that compiles; a declaration of a unit in scope, compiled and certified before the subject, answers its totality whatever the subject is; and once elaboration has established the subject's own declarations, the fold tells that too (`Fold::elaborating`), each answering its totality where the certifier judged it ([`Placed::establish`]). A declaration elaboration refused, or withheld for reaching one it refused, answers the lowering's facts and no totality. No declaration named at a place answers its type: the head it is shown by states it. Only a subject that does not lower has nothing to read.
 //!
 //! **A name is answered with where it is declared, as a place in a file that holds it.** A declaration of the subject's own stands in text this question read, and one of a unit in scope in the text that unit was compiled from, which is what the disk or an editor holds: a cabinet's hit is believed on a re-read of every file, and a session's unit was compiled from the overlay. A unit the compiler was built with was read in a checkout no question names, or on another machine, so its sources hold their names and no file, and a declaration of one is left unplaced: it is answered by its path, its head and its prose read off its text all the same.
 //!
@@ -113,18 +113,16 @@ impl Named {
     }
 }
 
-/// One text of a file, a source declaration's or the term a program closes with: every name and term written in it, in the order they are written, and the type of each declaration it names as its reader writes it.
+/// One text of a file, a source declaration's or the term a program closes with: every name and term written in it, in the order they are written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Written {
     /// Where the text lies in the file.
     pub text: Span,
-    /// The definition a reader of the text stands in, which each type it names is spelled for: none for the term a program closes with.
+    /// The definition a reader of the text stands in, which each type a place answers is spelled for: none for the term a program closes with.
     pub owner: Option<Global>,
     pub names: Vec<Named>,
     /// Where each term the text writes stands, a term before the ones it holds (`curios_module::Text::terms`).
     pub terms: Vec<Span>,
-    /// The type of each declaration the text names, spelled for a reader standing in the text: none for one no compilation typed.
-    pub types: BTreeMap<Global, String>,
     /// Each place a written binder of the text is bound at or read, in no order: where it is bound from the lowering, where it is read from what elaboration settled ([`Placed::establish`]).
     pub locals: Vec<Local>,
     /// Where each written binder of the text is bound, and what it binds ([`Binds`]), which it is answered as.
@@ -164,7 +162,7 @@ pub struct Local {
     pub declares: bool,
 }
 
-/// What a check left of one file: each of its texts with what it writes, what each declaration they name is answered with, but for its type, which each text spells for its own reader, and where each module they name is declared.
+/// What a check left of one file: each of its texts with what it writes, what each declaration they name is answered with, and where each module they name is declared.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Placed {
     pub texts: Vec<Written>,
@@ -183,7 +181,7 @@ pub struct Answer {
 /// What stands at a place ([`Answer`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stands {
-    /// A name, and the declaration it names, its type spelled where the name is written, with the `use` line that brought it into scope where it is a bare name that came in through one.
+    /// A name, and the declaration it names, with the `use` line that brought it into scope where it is a bare name that came in through one.
     Declaration {
         declares: bool,
         described: Described,
@@ -304,9 +302,6 @@ impl Placed {
             });
         }
         if let Some(named) = named {
-            let mut described = self.declarations.get(&named.named)?.clone();
-            described.type_ = written.types.get(&named.named).cloned();
-
             let brought = written
                 .brought
                 .iter()
@@ -318,7 +313,7 @@ impl Placed {
                 range: named.written.clone(),
                 stands: Stands::Declaration {
                     declares: named.declares,
-                    described,
+                    described: self.declarations.get(&named.named)?.clone(),
                     brought,
                 },
             });
@@ -381,14 +376,11 @@ impl Placed {
                 },
                 Binds::Method => match declaration
                     .and_then(|concept| member(concept, &name))
-                    .and_then(|method| Some((method, self.declarations.get(&method)?)))
+                    .and_then(|method| self.declarations.get(&method))
                 {
-                    Some((method, described)) => Stands::Declaration {
+                    Some(described) => Stands::Declaration {
                         declares: local.declares,
-                        described: Described {
-                            type_: written.types.get(&method).cloned(),
-                            ..described.clone()
-                        },
+                        described: described.clone(),
                         brought: None,
                     },
                     None => local_stands(name, bound, type_),
@@ -429,7 +421,6 @@ impl Placed {
     ) {
         let saying = Saying::over(scope, own);
         let places = Places::of(definitions);
-        let owned = |name: &Global| own.declared_as(name).is_some();
         let anchors = [own.anchors()];
         // The subject's anchors, then those of the units in its scope: where a structure any of them declares wrote its fields.
         let scoped = std::iter::once(own.anchors())
@@ -483,17 +474,10 @@ impl Placed {
                 match resolved {
                     Resolved::Declaration(name) => {
                         if !self.declarations.contains_key(name) {
-                            let Some((described, unit)) = saying.described(*name) else {
+                            let Some(described) = saying.described(*name) else {
                                 continue;
                             };
                             self.declarations.insert(*name, described);
-                            let type_ = unit
-                                .and_then(|unit| declared_type(unit.core(), unit.places(), name));
-                            if let Some(type_) = type_ {
-                                written
-                                    .types
-                                    .insert(*name, type_.spelled(&reader).to_string());
-                            }
                         }
                         written.names.push(Named {
                             written: at,
@@ -504,7 +488,7 @@ impl Placed {
                     Resolved::Field { structure, label } => {
                         let of = saying
                             .described(*structure)
-                            .map(|(described, _)| described.asked);
+                            .map(|described| described.asked);
                         let declared = std::iter::once((definitions, &places))
                             .chain(saying.scope.iter().map(|unit| (unit.core(), unit.places())))
                             .find_map(|(definitions, places)| {
@@ -523,23 +507,10 @@ impl Placed {
             written
                 .names
                 .sort_by_key(|named| (named.written.start, named.written.end));
-            let named = written
-                .names
-                .iter()
-                .map(|named| named.named)
-                .filter(owned)
-                .collect::<BTreeSet<_>>();
-            for name in named {
-                if let Some(type_) = declared_type(definitions, &places, &name) {
-                    written
-                        .types
-                        .insert(name, type_.spelled(&reader).to_string());
-                }
-            }
         }
         if let Some(certification) = certification {
             for (name, described) in &mut self.declarations {
-                if owned(name) && described.declared.states_totality() {
+                if own.declared_as(name).is_some() && described.declared.states_totality() {
                     described.totality = certification.totality(name);
                 }
             }
@@ -628,7 +599,7 @@ impl Reading {
         }
     }
 
-    /// What the file asked about writes in the subject `text` is the lowering of, compiled against `scope`, with the term its program closes with where it is one: each of its texts with the names and terms it writes, and what each declaration they name is answered with, made once whatever the number of its occurrences — its type spelled for each text's reader where a unit in scope declares it.
+    /// What the file asked about writes in the subject `text` is the lowering of, compiled against `scope`, with the term its program closes with where it is one: each of its texts with the names and terms it writes, and what each declaration they name is answered with, made once whatever the number of its occurrences.
     pub fn read(
         &self,
         scope: &[&Unit],
@@ -638,9 +609,8 @@ impl Reading {
         profile!(PLACED);
         let saying = Saying::over(scope, text);
         let mut declarations = BTreeMap::new();
-        // Whether a lowered item declares each name met, and the unit in scope declaring it, each asked once.
+        // Whether a lowered item declares each name met, asked once.
         let mut declared = HashMap::new();
-        let mut declaring = HashMap::new();
         let texts = text
             .texts(entry, |source| self.lies(source))
             .iter()
@@ -650,13 +620,10 @@ impl Reading {
                     .into_iter()
                     .filter(|mention| {
                         *declared.entry(mention.name).or_insert_with(|| {
-                            let Some((described, unit)) = saying.described(mention.name) else {
+                            let Some(described) = saying.described(mention.name) else {
                                 return false;
                             };
                             declarations.insert(mention.name, described);
-                            if let Some(unit) = unit {
-                                declaring.insert(mention.name, unit);
-                            }
 
                             true
                         })
@@ -667,19 +634,6 @@ impl Reading {
                         declares: mention.declared.is_some(),
                     })
                     .collect::<Vec<_>>();
-                let reader = saying.reader(passage.owner());
-                let types = names
-                    .iter()
-                    .map(|named| named.named)
-                    .collect::<BTreeSet<_>>()
-                    .into_iter()
-                    .filter_map(|name| {
-                        let unit: &Unit = declaring.get(&name)?;
-                        let type_ = declared_type(unit.core(), unit.places(), &name)?;
-
-                        Some((name, type_.spelled(&reader).to_string()))
-                    })
-                    .collect();
 
                 // Where each written binder of the declaration written here is bound, read off what its lowering minted.
                 let anchors = [text.anchors()];
@@ -704,7 +658,6 @@ impl Reading {
                     owner: passage.owner(),
                     names,
                     terms: passage.terms(),
-                    types,
                     locals,
                     bound,
                     binders: BTreeMap::new(),
@@ -807,30 +760,27 @@ impl<'s> Saying<'s> {
         }
     }
 
-    /// What the lowering says of `name` ([`said_of`]) and its totality, where the unit in scope that declares it recorded one, beside that unit: none for the subject's own. Asked by the path it is exposed at, or for a witness, which has none, by its head as written; its type is each text's to spell for its own reader. `None` for a name no lowered item declares.
-    fn described(&self, name: Global) -> Option<(Described, Option<&'s Unit>)> {
+    /// What the lowering says of `name` ([`said_of`]) and its totality, where the unit in scope that declares it recorded one. Asked by the path it is exposed at, or for a witness, which has none, by its head as written. `None` for a name no lowered item declares.
+    fn described(&self, name: Global) -> Option<Described> {
         let (said, unit) = said_of(self, name)?;
         let asked = answered_by(name, said.declaration.as_ref(), || {
             absolute(&self.outside, &name)
         });
 
-        Some((
-            Described {
-                asked,
-                path: declared_at(name),
-                declared: said.declared,
-                public: said.public,
-                declaration: said.declaration,
-                stated: said.stated,
-                type_: None,
-                totality: unit
-                    .filter(|_| said.declared.states_totality())
-                    .and_then(|unit| unit.certification().totality(&name)),
-                members: said.members,
-                witnesses: said.witnesses,
-            },
-            unit,
-        ))
+        Some(Described {
+            asked,
+            path: declared_at(name),
+            declared: said.declared,
+            public: said.public,
+            declaration: said.declaration,
+            stated: said.stated,
+            type_: None,
+            totality: unit
+                .filter(|_| said.declared.states_totality())
+                .and_then(|unit| unit.certification().totality(&name)),
+            members: said.members,
+            witnesses: said.witnesses,
+        })
     }
 
     /// The spelling a type is printed in for a reader standing in `owner`, the definition a text is read in, or at the root where the text is the term a program closes with.
@@ -897,7 +847,7 @@ pub struct Described {
     pub declaration: Option<Declaration>,
     /// What its source says of it, as a block shows it ([`Stated`]): none for a declaration whose text is no program's, Curios/Core's, and for one no text is held of and no documentation shows.
     pub stated: Option<Stated>,
-    /// The type it was elaborated at, spelled for a reader standing at it; none where the unit that declares it holds no definition under the name.
+    /// The type it was elaborated at, spelled for a reader standing at it; none where the unit that declares it holds no definition under the name, and none of one named at a place, whose head states it.
     pub type_: Option<String>,
     /// Whether a definition terminates on every input, as the certifier recorded it of the unit that declares it ([`Totality`]), and none for anything but a function or a value, or where the record files none under the name.
     pub totality: Option<Totality>,

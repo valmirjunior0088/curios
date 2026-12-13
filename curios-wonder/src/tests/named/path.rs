@@ -317,9 +317,9 @@ fn a_path_that_names_nothing_answers_nothing() {
     assert_eq!(described(POINT, "/std/Bool/nope"), None);
 }
 
-/// A file one declaration of which is refused answers a dependency's name with what the dependency's check established, its type and its totality, beside the path it is exposed at and the one it is declared at.
+/// A file one declaration of which is refused answers a dependency's name with what the dependency's check established, its totality, beside the path it is exposed at and the one it is declared at.
 #[test]
-fn a_dependency_named_in_a_refused_file_answers_its_type_and_totality() {
+fn a_dependency_named_in_a_refused_file_answers_its_totality() {
     const PROGRAM: &str = "use /std/{List, Nat, print}\nlet doubled(xs: List(Nat)) -> List(Nat) => List/map(xs, (x) => x + x);\nlet broken: Nat = true;\nprint(\"\")";
     let mapped = at(PROGRAM, "List/map", 0, 5).expect("a name stands there");
     let Stands::Declaration { described, .. } = mapped.stands else {
@@ -330,15 +330,9 @@ fn a_dependency_named_in_a_refused_file_answers_its_type_and_totality() {
         (
             described.asked.as_str(),
             described.path.as_str(),
-            described.type_.as_deref(),
             described.totality,
         ),
-        (
-            "/std/List/map",
-            "/sys/List/map",
-            Some("(@A: Sort, @B: Sort, a: List(A), f: (A) -> B) -> List(B)"),
-            Some(Totality::Total)
-        ),
+        ("/std/List/map", "/sys/List/map", Some(Totality::Total)),
     );
 }
 

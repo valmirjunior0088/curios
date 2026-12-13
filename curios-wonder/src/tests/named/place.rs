@@ -49,7 +49,7 @@ fn declared_at(program: &str, written: &str, within: usize) -> Described {
     }
 }
 
-const TYPED: &str = "let one: /std/Nat = true;\nlet two: /std/Nat = one;\nlet three: /std/Nat = 3;\n/std/print(\"\")";
+const TYPED: &str = "let one: /std/Nat = true;\nlet two: /std/Nat = one;\n/std/print(\"\")";
 
 const LOCAL: &str = "let twice(n: /std/Nat) -> /std/Nat => n + n;\nlet four: /std/Nat = twice(/std/Nat/add(1, 1));\n/std/print(\"\")";
 
@@ -295,39 +295,25 @@ fn a_term_answers_the_type_it_settled_at() {
     );
 }
 
-/// A declaration of the file's own that elaborated answers its type, spelled where it is written, in a file elaboration refused; and no totality, which the certifier never judged.
-#[test]
-fn a_declaration_of_the_files_own_that_elaborated_answers_its_type() {
-    let three = declared_at(TYPED, "three", 0);
-
-    assert_eq!(
-        (three.type_.as_deref(), three.totality),
-        (Some("/std/Nat"), None)
-    );
-}
-
-/// A refused declaration answers what the lowering says of it and no type, and so does one reaching it, which elaboration withheld.
+/// A refused declaration answers what the lowering says of it and no totality, and so does one reaching it, which elaboration withheld.
 #[test]
 fn a_refused_declaration_and_one_reaching_it_answer_the_lowerings_facts() {
     let one = declared_at(TYPED, "one", 0);
     let two = declared_at(TYPED, "two", 0);
 
     assert_eq!(
-        (one.declared, one.type_, two.declared, two.type_),
+        (one.declared, one.totality, two.declared, two.totality),
         (Declared::Value, None, Declared::Value, None)
     );
 }
 
-/// Once the file checks, a declaration of its own answers the totality the certifier recorded beside its type.
+/// Once the file checks, a declaration of its own answers the totality the certifier recorded.
 #[test]
 fn a_declaration_of_the_files_own_answers_its_totality_once_the_file_checks() {
     let checked = TYPED.replace("= true;", "= 1;");
     let one = declared_at(&checked, "one", 0);
 
-    assert_eq!(
-        (one.type_.as_deref(), one.totality),
-        (Some("/std/Nat"), Some(Totality::Total))
-    );
+    assert_eq!(one.totality, Some(Totality::Total));
 }
 
 /// A witness is named by its head, which names its concept and its type inside it: the narrowest name holding an offset is the one that stands there, so the concept answers at its own name and the witness where the head names nothing else.
@@ -376,7 +362,7 @@ fn a_files_declarations_are_listed_in_the_order_they_are_written() {
     );
 }
 
-/// A place answers the declaration its name names as a path does, its type spelled where the name is written: a use of `/std/Bool/not` answers the library's definition, which the library's check typed and judged total.
+/// A place answers the declaration its name names as a path does, but for its type, which the head it is shown by states: a use of `/std/Bool/not` answers the library's definition, which the library's check judged total.
 #[test]
 fn a_place_answers_the_declaration_its_name_names() {
     const PROGRAM: &str =
@@ -412,7 +398,6 @@ fn a_place_answers_the_declaration_its_name_names() {
             described.path.as_str(),
             described.declared,
             described.public,
-            described.type_.as_deref(),
             described.totality,
             described.witnesses,
         ),
@@ -420,7 +405,6 @@ fn a_place_answers_the_declaration_its_name_names() {
             "/std/Bool/not",
             Declared::Function,
             Some(true),
-            Some("(b: Bool) -> Bool"),
             Some(Totality::Total),
             None
         ),
