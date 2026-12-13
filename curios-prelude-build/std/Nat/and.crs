@@ -94,7 +94,12 @@ pub let at_most_l(x: Nat, y: Nat) -> Holds(and(x, y) <= x) =>
 
 -- By recursion on the count: a mask's half is the mask one bit shorter, so the halves' `and` is the half's remainder, and with the low bit put back it meets Euclid's two facts at the doubled power.
 --- The `k` low bits of a natural are its remainder by the power of two at `k`: `and(x, pow(2, k) - 1)` is `x % pow(2, k)`.
-pub let remainder(x: Nat, k: Nat) -> Eq()(and(x, Nat/pow(2, k) - 1), x % Nat/pow(2, k)) =>
+pub let remainder(
+    x: Nat,
+    k: Nat,
+) -> Eq()(
+    and(x, Nat/pow(2, k) - 1),
+    Nat/rem(x, Nat/pow(2, k), @Nat/pow/positive(2, k, True/qed()))) =>
     match k
     | 0 => zero_r(x)
     | kp + 1 =>
@@ -102,6 +107,7 @@ pub let remainder(x: Nat, k: Nat) -> Eq()(and(x, Nat/pow(2, k) - 1), x % Nat/pow
         | 0 => Eq/refl()
         | xp + 1 =>
             let p = Nat/pow(2, kp);
+            let _ = Nat/pow/positive(2, kp, True/qed());
             let m = 2 * p - 1;
             let h = Nat/shr(xp + 1, 1);
             let _ = Nat/shr/halves(xp + 1);

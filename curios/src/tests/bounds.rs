@@ -457,17 +457,13 @@ const ROWS: &[Row] = &[
     // A remainder at `Int`, a widened natural whose bounds conversion decides at either sign of the divisor.
     claim("x: Int", "Holds(x % +3 < +3)"),
     claim("x: Int", "Holds(+0 <= x % -3 && x % -3 < +3)"),
-    // An `Int` quotient's bounds, read as a natural's are: at either sign of the divisor, through a shift at a literal count, at a symbolic one and of an odd number, and with a remainder lifted out of a fact, a mask's and one an equation states.
+    // An `Int` quotient's bounds, read as a natural's are: at either sign of the divisor, through a shift at a literal count and of an odd number, and with a remainder lifted out of a fact, a mask's and one an equation states.
     claim("i: Int", "Holds(2 * (i / 2) <= i && i < 2 * (i / 2) + 2)"),
     claim(
         "i: Int",
         "Holds(-3 * (i / -3) <= i && i < -3 * (i / -3) + 3)",
     ),
     claim("i: Int, p: Holds(i < +256)", "Holds(Int/shr(i, 4) < +16)"),
-    claim(
-        "i: Int, k: Nat",
-        "Holds(Int/of_nat(Nat/pow(2, k)) * Int/shr(i, k) <= i)",
-    ),
     claim("i: Int", "Holds(Int/shr(2 * i + 1, 1) == i)"),
     claim(
         "x: Int, p: Holds(Int/and(x, 15) < +10)",
@@ -487,11 +483,11 @@ const ROWS: &[Row] = &[
         "Holds(x < 4 * Nat/shr(x, 2) + 4)",
     ),
     claim(
-        "x: Nat, k: Nat, q: Eq()(Nat/shr(x, k), x / Nat/pow(2, k))",
+        "x: Nat, k: Nat, p: Holds(0 < Nat/pow(2, k)), q: Eq()(Nat/shr(x, k), x / Nat/pow(2, k))",
         "Holds(Nat/pow(2, k) * Nat/shr(x, k) <= x)",
     ),
     claim(
-        "x: Nat, k: Nat, q: Eq()(Nat/shr(x, k), x / Nat/pow(2, k))",
+        "x: Nat, k: Nat, p: Holds(0 < Nat/pow(2, k)), q: Eq()(Nat/shr(x, k), x / Nat/pow(2, k))",
         "Holds(x < Nat/pow(2, k) * Nat/shr(x, k) + Nat/pow(2, k))",
     ),
     claim(
@@ -503,7 +499,7 @@ const ROWS: &[Row] = &[
         "Holds(Nat/shr(2 * x + 1, 1) == x)",
     ),
     claim(
-        "x: Nat, k: Nat, q: Eq()(Nat/shr(Nat/shl(x, k), k), Nat/shl(x, k) / Nat/pow(2, k))",
+        "x: Nat, k: Nat, p: Holds(0 < Nat/pow(2, k)), q: Eq()(Nat/shr(Nat/shl(x, k), k), Nat/shl(x, k) / Nat/pow(2, k))",
         "Holds(Nat/shr(Nat/shl(x, k), k) == x)",
     ),
     // A natural's mask is a remainder by `Nat/and/remainder`, read the same way: a value below what its low bits allow, under the two equations.
@@ -550,28 +546,22 @@ const ROWS: &[Row] = &[
         "a: Int, b: Int, p: Holds(+0 <= a), q: Holds(+0 <= b)",
         "Holds(+0 <= a * b)",
     ),
-    // A power is at least one, which conversion decides, so a shift by a symbolic count — its value times a power — is bounded by what the scope says of the value: a positive value shifted is positive, a value is at most itself shifted, and the same over `Int`, whose power is `Nat`'s widened.
+    // A shift by a symbolic count is its value times a power, an atom, and that the power is positive is a fact in scope, `Nat/pow/positive`'s: beside it a positive value shifted is positive, a value is at most itself shifted, and the same over `Int`, whose power is `Nat`'s widened.
     claim(
-        "d: Nat, k: Nat, p: Holds(0 < d)",
+        "d: Nat, k: Nat, p: Holds(0 < d), q: Holds(0 < Nat/pow(2, k))",
         "Holds(0 < Nat/shl(d, k))",
     ),
     claim(
-        "d: Nat, k: Nat, p: Holds(3 <= d)",
+        "d: Nat, k: Nat, p: Holds(3 <= d), q: Holds(0 < Nat/pow(2, k))",
         "Holds(3 <= Nat/shl(d, k))",
     ),
-    claim("d: Nat, k: Nat", "Holds(d <= Nat/shl(d, k))"),
     claim(
-        "i: Int, k: Nat, p: Holds(+0 < i)",
+        "d: Nat, k: Nat, q: Holds(0 < Nat/pow(2, k))",
+        "Holds(d <= Nat/shl(d, k))",
+    ),
+    claim(
+        "i: Int, k: Nat, p: Holds(+0 < i), q: Holds(0 < Nat/pow(2, k))",
         "Holds(+0 < Int/shl(i, k))",
-    ),
-    // And a power of a base conversion holds at least one, read beside what the scope says of what it multiplies.
-    claim(
-        "d: Nat, k: Nat, p: Holds(0 < d)",
-        "Holds(0 < d * Nat/pow(2, k))",
-    ),
-    claim(
-        "d: Nat, x: Nat, k: Nat, p: Holds(3 <= d)",
-        "Holds(3 <= d * Nat/pow(x + 1, k))",
     ),
     // What both cases of an `abs` state — a magnitude at least its operand and its negation — is a fact with no split, by a lemma: ten are no 1,024 cases.
     claim(
@@ -818,7 +808,19 @@ const CONTROLS: &[Row] = &[
     // A product of three facts.
     claim("x: Nat, p: Holds(x * x * x <= 7)", "Holds(x <= 1)"),
     // A shifted value nothing in scope says is positive: zero shifted is zero.
-    claim("d: Nat, k: Nat", "Holds(0 < Nat/shl(d, k))"),
+    claim(
+        "d: Nat, k: Nat, q: Holds(0 < Nat/pow(2, k))",
+        "Holds(0 < Nat/shl(d, k))",
+    ),
+    // A power no fact says is positive, which is a lemma of its subject and no reading of the procedure's, at `Nat` and under a shift of an integer by a count that is no literal, whose quotient's bounds ask for it.
+    claim(
+        "d: Nat, k: Nat, p: Holds(0 < d)",
+        "Holds(0 < Nat/shl(d, k))",
+    ),
+    claim(
+        "i: Int, k: Nat",
+        "Holds(Int/of_nat(Nat/pow(2, k)) * Int/shr(i, k) <= i)",
+    ),
     // A power of a base nothing says is positive: `pow(0, 1)` is zero.
     claim(
         "d: Nat, x: Nat, k: Nat, p: Holds(0 < d)",
@@ -1173,7 +1175,7 @@ fn a_refused_bound_names_the_facts_it_considered_and_a_counterexample() {
         "{absurd}"
     );
 
-    // An integer assignment no program takes: `Nat/pow(2, n)` reduces to 2 at `n = 1`, not to the 1 the search reads it as.
+    // An integer assignment no program takes: `Nat/pow(2, n)` reduces to 1 at `n = 0`, not to the 0 the search reads it as.
     let power = {
         let program = format!(
             "{HEADER}\nlet row(n: Nat, p: Holds(Nat/pow(2, n) <= n)) -> Nat => match prove(@False) end;\nIo/pure(())"
@@ -1182,7 +1184,7 @@ fn a_refused_bound_names_the_facts_it_considered_and_a_counterexample() {
     };
     assert!(
         power.contains(
-            "the search finds them all holding at `Nat/pow(2, n) = 1`, `n = 1`\n│  each atom is read as a number of its own"
+            "the search finds them all holding at `Nat/pow(2, n) = 0`, `n = 0`\n│  each atom is read as a number of its own"
         ),
         "{power}"
     );

@@ -164,6 +164,7 @@ pub let setup(f_mant: Nat, exp_field: Nat) -> Start =>
     match exp_field >= 1075
     | true =>
         let ep = exp_field - 1075;
+        let _ = Nat/pow/positive(2, ep, prove());
         match f_mant == hidden
         | true =>
             (
@@ -186,6 +187,7 @@ pub let setup(f_mant: Nat, exp_field: Nat) -> Start =>
         end
     | false =>
         let abs_e = 1075 - Nat/max(exp_field, 1);
+        let _ = Nat/pow/positive(2, abs_e, prove());
         match exp_field < 2 || Bool/not(f_mant == hidden)
         | true =>
             (
@@ -253,6 +255,8 @@ pub let render(f_mant: Nat, exp_field: Nat, even: Bool) -> Str =>
 pub let decimal_digits(r: Rounding, negative: Bool, m: Nat, e: Int, k: Int) -> Nat =>
     let numerator = Nat/shl(m, Int/abs(Int/max(e, +0))) * Nat/pow(10, Int/abs(Int/min(k, +0)));
     let denominator = Nat/shl(1, Int/abs(Int/min(e, +0))) * Nat/pow(10, Int/abs(Int/max(k, +0)));
+    let _ = Nat/pow/positive(2, Int/abs(Int/min(e, +0)), prove());
+    let _ = Nat/pow/positive(10, Int/abs(Int/max(k, +0)), prove());
     let (q, rem) = div_mod(numerator, denominator);
     let up =
         exact/rounds_up(

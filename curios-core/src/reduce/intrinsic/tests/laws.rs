@@ -1630,87 +1630,16 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             Term::intrinsic(Intrinsic::NatShl(lit(1), plus(x.clone(), lit(1)))),
             nats(),
         ),
-        // The exponent is a morphism from `(ℕ, +)` into `(ℕ, ·)`: each monomial of a count is a power of its own, a literal coefficient that power repeated, and a product of sums in the count distributed first, so a shift of a shift is the shift by the sum, on `Nat` and on `Int`, whose power is `Nat`'s widened.
         (
-            "shl(1, x + y) = shl(1, x) * shl(1, y)",
-            Term::intrinsic(Intrinsic::NatShl(lit(1), plus(x.clone(), y.clone()))),
-            mul(
-                Term::intrinsic(Intrinsic::NatShl(lit(1), x.clone())),
-                Term::intrinsic(Intrinsic::NatShl(lit(1), y.clone())),
-            ),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(3)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(2)), (&nat_y, lit(5))],
-            ],
-        ),
-        (
-            "shl(1, 2 * x) = shl(1, x) * shl(1, x)",
-            Term::intrinsic(Intrinsic::NatShl(lit(1), mul(lit(2), x.clone()))),
-            mul(
-                Term::intrinsic(Intrinsic::NatShl(lit(1), x.clone())),
-                Term::intrinsic(Intrinsic::NatShl(lit(1), x.clone())),
-            ),
-            nats(),
-        ),
-        (
-            "shl(shl(z, y), x) = shl(z, y + x)",
-            Term::intrinsic(Intrinsic::NatShl(
-                Term::intrinsic(Intrinsic::NatShl(z.clone(), y.clone())),
-                x.clone(),
-            )),
-            Term::intrinsic(Intrinsic::NatShl(z.clone(), plus(y.clone(), x.clone()))),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(0)), (&nat_z, lit(5))],
-                vec![(&nat_x, lit(3)), (&nat_y, lit(2)), (&nat_z, lit(7))],
-            ],
-        ),
-        (
-            "shl(1, x * (y + 1)) = shl(1, x * y) * shl(1, x)",
-            Term::intrinsic(Intrinsic::NatShl(
-                lit(1),
-                mul(x.clone(), plus(y.clone(), lit(1))),
-            )),
-            mul(
-                Term::intrinsic(Intrinsic::NatShl(lit(1), mul(x.clone(), y.clone()))),
-                Term::intrinsic(Intrinsic::NatShl(lit(1), x.clone())),
-            ),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(3))],
-                vec![(&nat_x, lit(2)), (&nat_y, lit(1))],
-            ],
-        ),
-        (
-            "shl(1, (x + 1) * (y + 2)) = 4 * shl(1, x * y) * shl(1, x) * shl(1, x) * shl(1, y)",
-            Term::intrinsic(Intrinsic::NatShl(
-                lit(1),
-                mul(plus(x.clone(), lit(1)), plus(y.clone(), lit(2))),
-            )),
-            mul(
-                mul(
-                    mul(
-                        mul(
-                            lit(4),
-                            Term::intrinsic(Intrinsic::NatShl(lit(1), mul(x.clone(), y.clone()))),
-                        ),
-                        Term::intrinsic(Intrinsic::NatShl(lit(1), x.clone())),
-                    ),
-                    Term::intrinsic(Intrinsic::NatShl(lit(1), x.clone())),
-                ),
-                Term::intrinsic(Intrinsic::NatShl(lit(1), y.clone())),
-            ),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(3))],
-                vec![(&nat_x, lit(2)), (&nat_y, lit(1))],
-            ],
-        ),
-        (
-            "shl(shl(i, x), y) = shl(i, x + y)",
+            "shl(shl(i, x), y) = shl(shl(i, y), x)",
             Term::intrinsic(Intrinsic::IntShl(
                 Term::intrinsic(Intrinsic::IntShl(i.clone(), x.clone())),
                 y.clone(),
             )),
-            Term::intrinsic(Intrinsic::IntShl(i.clone(), plus(x.clone(), y.clone()))),
+            Term::intrinsic(Intrinsic::IntShl(
+                Term::intrinsic(Intrinsic::IntShl(i.clone(), y.clone())),
+                x.clone(),
+            )),
             vec![
                 vec![(&int_i, integer(-3)), (&nat_x, lit(0)), (&nat_y, lit(2))],
                 vec![(&int_i, integer(5)), (&nat_x, lit(3)), (&nat_y, lit(1))],
@@ -1725,7 +1654,7 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                 vec![(&nat_x, lit(3)), (&nat_z, lit(7))],
             ],
         ),
-        // `pow`, its exponent a morphism from `(ℕ, +)` into `(ℕ, ·)` at a fixed base: a floor is so many factors, a literal base's one coefficient, a sum splits into one power to a monomial, a literal coefficient repeats its power, a product of sums in the exponent is distributed first, and a base of one answers one. A shift is read through it, `shl(1, x)` and `pow(2, x)` one atom.
+        // `pow` by the two steps of its recursion: a floor is so many factors, a literal base's one coefficient, what is under it one power whatever it is a sum of, and a product of two sums in the exponent is distributed first, as a match's scrutinee is. A shift is read through it, `shl(1, x)` and `pow(2, x)` one atom.
         ("pow(x, 0) = 1", nat_pow(x.clone(), lit(0)), lit(1), nats()),
         (
             "pow(x, 1) = x",
@@ -1756,9 +1685,9 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             nats(),
         ),
         (
-            "pow(z, x + y) = pow(z, x) * pow(z, y)",
-            nat_pow(z.clone(), plus(x.clone(), y.clone())),
-            mul(nat_pow(z.clone(), x.clone()), nat_pow(z.clone(), y.clone())),
+            "pow(z, x + y + 1) = z * pow(z, x + y)",
+            nat_pow(z.clone(), plus(plus(x.clone(), y.clone()), lit(1))),
+            mul(z.clone(), nat_pow(z.clone(), plus(x.clone(), y.clone()))),
             vec![
                 vec![(&nat_x, lit(0)), (&nat_y, lit(0)), (&nat_z, lit(0))],
                 vec![(&nat_x, lit(3)), (&nat_y, lit(0)), (&nat_z, lit(5))],
@@ -1766,27 +1695,29 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             ],
         ),
         (
-            "pow(y, 2 * x) = pow(y, x) * pow(y, x)",
-            nat_pow(y.clone(), mul(lit(2), x.clone())),
-            mul(nat_pow(y.clone(), x.clone()), nat_pow(y.clone(), x.clone())),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(3)), (&nat_y, lit(7))],
-            ],
-        ),
-        (
-            "pow(z, x * (y + 1)) = pow(z, x * y) * pow(z, x)",
-            nat_pow(z.clone(), mul(x.clone(), plus(y.clone(), lit(1)))),
+            "pow(z, (x + 1) * (y + 1)) = z * pow(z, x * y + x + y)",
+            nat_pow(
+                z.clone(),
+                mul(plus(x.clone(), lit(1)), plus(y.clone(), lit(1))),
+            ),
             mul(
-                nat_pow(z.clone(), mul(x.clone(), y.clone())),
-                nat_pow(z.clone(), x.clone()),
+                z.clone(),
+                nat_pow(
+                    z.clone(),
+                    plus(plus(mul(x.clone(), y.clone()), x.clone()), y.clone()),
+                ),
             ),
             vec![
                 vec![(&nat_x, lit(0)), (&nat_y, lit(4)), (&nat_z, lit(3))],
                 vec![(&nat_x, lit(2)), (&nat_y, lit(1)), (&nat_z, lit(5))],
             ],
         ),
-        ("pow(1, x) = 1", nat_pow(lit(1), x.clone()), lit(1), nats()),
+        (
+            "pow(1, x + 1) = pow(1, x)",
+            nat_pow(lit(1), plus(x.clone(), lit(1))),
+            nat_pow(lit(1), x.clone()),
+            nats(),
+        ),
         (
             "pow(0, x + 1) = 0",
             nat_pow(lit(0), plus(x.clone(), lit(1))),

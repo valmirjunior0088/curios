@@ -367,9 +367,9 @@ fn a_bounded_operand_decides_a_comparison_against_a_literal() {
     );
 }
 
-// Soundness gate for the lower bound, the mirror of the gates above: `nat_least` must never over-report, because the comparison turns what a side is at least into a verdict. Each shape is taken as its fold leaves it, is at least what the gate states of it, and is held to that at every sample: a shape that holds a power is at least one past its floor, a factor nothing is known of takes its product to zero, and a difference or a right shift is at least nothing whatever it is taken from.
+// Soundness gate for the lower bound, the mirror of the gates above: `nat_least` must never over-report, because the comparison turns what a side is at least into a verdict. Each shape is taken as its fold leaves it, is at least what the gate states of it, and is held to that at every sample: a product of two floored sums is at least the product of the floors, a factor nothing is known of takes its product to zero, and a difference, a right shift and a power are at least nothing whatever they are taken from.
 //
-// Mutation-checked: a lower bound that takes a right shift for what it shifts states `4` of `shr(x + 4, y)`, which is `0` at `x = 0, y = 9`; and one that takes every power for at least one states `1` of `pow(y, x)`, which is `0` at `x = 1, y = 0`.
+// Mutation-checked: a lower bound that takes a right shift for what it shifts states `4` of `shr(x + 4, y)`, which is `0` at `x = 0, y = 9`.
 #[test]
 fn least_lower_bounds_every_closed_instantiation() {
     let x = Free::local(0, Some("x"));
@@ -397,26 +397,22 @@ fn least_lower_bounds_every_closed_instantiation() {
         }
     };
 
-    above(shl(lit(1), count.clone()), "shl(1, x)", 1);
     above(
-        shl(plus(other.clone(), lit(1)), count.clone()),
-        "shl(y + 1, x)",
-        1,
+        mul(plus(count.clone(), lit(2)), plus(other.clone(), lit(3))),
+        "(x + 2) * (y + 3)",
+        6,
     );
     above(
-        shl(lit(3), plus(count.clone(), other.clone())),
-        "shl(3, x + y)",
+        plus(
+            mul(plus(count.clone(), lit(1)), plus(other.clone(), lit(1))),
+            lit(2),
+        ),
+        "(x + 1) * (y + 1) + 2",
         3,
     );
-    above(plus(shl(lit(1), count.clone()), lit(2)), "shl(1, x) + 2", 3);
     above(
-        mul(shl(lit(1), count.clone()), shl(lit(1), other.clone())),
-        "shl(1, x) * shl(1, y)",
-        1,
-    );
-    above(
-        mul(other.clone(), shl(lit(1), count.clone())),
-        "y * shl(1, x)",
+        mul(other.clone(), plus(count.clone(), lit(1))),
+        "y * (x + 1)",
         0,
     );
     above(
@@ -435,21 +431,11 @@ fn least_lower_bounds_every_closed_instantiation() {
         "(x + 4) - y",
         0,
     );
-    // A power of a base at least one is at least one, and at least its base where its exponent is at least one; a base nothing is known of may be zero, and so may its power.
+    // A power is at least nothing, whatever its base: what it is at least is a lemma by induction on its exponent.
     let pow = |base: Term, exponent: Term| Term::intrinsic(Intrinsic::NatPow(base, exponent));
-    above(pow(lit(2), count.clone()), "pow(2, x)", 1);
-    above(
-        pow(plus(other.clone(), lit(3)), count.clone()),
-        "pow(y + 3, x)",
-        1,
-    );
-    above(
-        pow(plus(other.clone(), lit(3)), pow(lit(2), count.clone())),
-        "pow(y + 3, pow(2, x))",
-        3,
-    );
-    above(pow(other.clone(), count.clone()), "pow(y, x)", 0);
+    above(pow(lit(2), count.clone()), "pow(2, x)", 0);
     above(pow(lit(0), count.clone()), "pow(0, x)", 0);
+    above(plus(shl(lit(1), count.clone()), lit(2)), "shl(1, x) + 2", 2);
     above(plus(count, lit(4)), "x + 4", 4);
 }
 

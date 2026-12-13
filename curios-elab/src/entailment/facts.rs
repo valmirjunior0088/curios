@@ -7,7 +7,7 @@
 //! - A proof field of a tuple- or struct-typed application or field read the bound's own sides name, read as a hypothesis's is: `List/get(frame.list, y).counted`, so a bound holds of a call written in place as it does of one a `let` names.
 //! - A hypothesis or a field whose statement the arm's refinements reduce to an empty proposition — `in_range(n, 128, 191)` where a guard holds `n <= 127` — which refutes the scope by itself: read as `1 <= 0`, proved by its own zero-arm match.
 //! - A guard of an arm the hole sits in — the arm's at insertion, and at a retry the ones the hole was born under: a comparison scrutinee with the case it took, a negated one's false arm as what it negates, by the same split, an `==` scrutinee's true arm, and a conjunction's true arm, a range check's among them, each conjunct through `and/first` or `and/second`, since a split in the guard's own arm meets the guard's key, which answers `true` for the whole check and never unfolds it. Its proof is stated over the operands the guard spells ([`Reader::guards`]), and a guard recorded under two spellings is one fact.
-//! - What an operation a fact or the goal is read over defines: a quotient's bounds, a truncated subtraction's cases, an `abs`'s, and that a power of a base conversion holds at least one is at least one ([`Reader::definitions`]). A subtraction is read too through what both of its cases state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `le/add_sub` proves — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
+//! - What an operation a fact or the goal is read over defines: a quotient's bounds, a truncated subtraction's cases and an `abs`'s ([`Reader::definitions`]). A subtraction is read too through what both of its cases state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `le/add_sub` proves — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
 //! - Where linear arithmetic over those finds an assignment, the product of each pair of them and the negated goal ([`products`]): what `nlinarith` adds, and what a multiplier that is no literal needs. A product of two sums, which the fold leaves standing, is read distributed ([`Reader::side`]).
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound conversion holds it to be, `n != 0` being `0 < n`, proved by what states it, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
 //! - That every monomial over naturals is at least zero, which conversion decides.
@@ -62,7 +62,7 @@ pub enum Origin {
     },
     /// That a monomial over naturals is at least zero.
     Natural,
-    /// What an operation defines: a quotient's bound, a case of a truncated subtraction or of an `abs`, or that a power is at least one.
+    /// What an operation defines: a quotient's bound, or a case of a truncated subtraction or of an `abs`.
     Definition,
     /// The product of two facts, from where each came.
     Product(Box<Origin>, Box<Origin>),
@@ -370,7 +370,6 @@ pub struct Reader<'a> {
     read: Facts,
     divided: Vec<Division>,
     subtracted: Vec<(Term, Term)>,
-    powered: Vec<Term>,
     signed: Vec<Term>,
 }
 
@@ -392,7 +391,6 @@ impl<'a> Reader<'a> {
             },
             divided: Vec::new(),
             subtracted: Vec::new(),
-            powered: Vec::new(),
             signed: Vec::new(),
         }
     }
@@ -943,14 +941,13 @@ impl<'a> Reader<'a> {
         Ok((relation, left, right))
     }
 
-    /// What the operations the facts and the goal are read over define, until a reading meets no new one: a quotient's bounds hold its dividend, which may be a truncated subtraction, a subtraction's cases hold its operands, which may be quotients, and any of them may hold a power, whose own operands may be any of them.
+    /// What the operations the facts and the goal are read over define, until a reading meets no new one: a quotient's bounds hold its dividend, which may be a truncated subtraction, and a subtraction's cases hold its operands, which may be quotients.
     fn definitions(&mut self, context: &mut Context, target: Option<&Target>) -> Result<(), Error> {
         loop {
             let divided = self.quotients(context, target)?;
             let subtracted = self.subtractions(context, target)?;
-            let powered = self.powers(context, target)?;
             let magnitudes = self.magnitudes(context, target)?;
-            if !divided && !subtracted && !powered && !magnitudes {
+            if !divided && !subtracted && !magnitudes {
                 return Ok(());
             }
         }
@@ -1072,30 +1069,6 @@ impl<'a> Reader<'a> {
                 )
             }
         }
-    }
-
-    /// That each power among the atoms read so far is at least one, where conversion decides it: `1 <= pow(b, m)` at a base it holds at least one, as every `pow(2, m)` is, so `qed` proves it. Whether it read one.
-    ///
-    /// A shift by a symbolic count reads as its value times a power of two, so this is the fact a bound over one needs beside what the scope says of the value: `0 < d` gives `0 < shl(d, k)` as the product of two positives.
-    fn powers(&mut self, context: &mut Context, target: Option<&Target>) -> Result<bool, Error> {
-        let one = literal(Carrier::Natural, 1u32);
-        let mut read = false;
-        for atom in self.atoms(target) {
-            let power = self.views.term(&atom).clone();
-            let powered = matches!(&*power, Subterm::Intrinsic(Intrinsic::NatPow(..)));
-            if !powered || self.powered.contains(&power) {
-                continue;
-            }
-            self.powered.push(power.clone());
-            let at_least = Intrinsic::NatLe(one.clone(), power);
-            let decided = reduce_with(context, &Term::intrinsic(at_least.clone()))?;
-            if !matches!(&*decided, Subterm::Intrinsic(Intrinsic::Bool(true))) {
-                continue;
-            }
-            read = true;
-            self.admit(context, at_least, qed(context), Origin::Definition)?;
-        }
-        Ok(read)
     }
 
     /// The bounds of each quotient and remainder among the atoms read so far — `d * (x / d) <= x` and `x < d * (x / d) + d` — with the remainder lifted out of every fact ([`Lift`]). Whether it read one.
@@ -2105,7 +2078,7 @@ struct Division {
 }
 
 impl Division {
-    /// The division `term` is, where it is one by anything but the literal zero, whose proof of being nonzero only a contradiction in scope could hold; a widened `Int/rem` is read through its widening. At `Int` a right shift by `k` and a mask of `k` bits divide by a power of two, which is positive at every `k`, so `qed` proves it nonzero.
+    /// The division `term` is, where it is one by anything but the literal zero, whose proof of being nonzero only a contradiction in scope could hold; a widened `Int/rem` is read through its widening. At `Int` a right shift by a literal `k` and a mask of `k` bits divide by a power of two conversion computes, so `qed` proves it nonzero.
     fn of(term: &Term, qed: &Term) -> Option<Self> {
         let (read, widened) = match &**term {
             Subterm::Intrinsic(Intrinsic::NatToInt(natural)) => (natural, true),
@@ -2139,7 +2112,12 @@ impl Division {
                 }
                 non_zero.clone()
             }
-            _ => qed.clone(),
+            // Two to a count is nonzero by `qed` where conversion computes it, at a literal count: under any other, that a power of two is no nought is a lemma by induction on the count, which a site cites and this reader does not write.
+            curios_core::Division::Shifted { count, .. } => {
+                count.as_nat().and_then(|count| count.to_natural())?;
+                qed.clone()
+            }
+            curios_core::Division::Masked { .. } => qed.clone(),
         };
         let dividend = division.dividend().clone();
         let natural = Term::intrinsic(match carrier {

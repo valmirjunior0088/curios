@@ -40,9 +40,9 @@ pub use min/{let min}
 pub mod max
 pub use max/{let max}
 
---- A power, and the laws conversion does not decide.
+--- A power, and its laws.
 ---
---- Conversion treats `pow` at a fixed base as a morphism of its exponent: a sum in the exponent is a product, a literal is that many factors, and a power of a base it sees is at least one is at least one. The lemmas here cover the rest: a power of a power, a power of a product, and a power of a base only a hypothesis makes positive.
+--- `pow` takes a case on its exponent: to nought it is one and to a successor the base times the power before it, so a literal in the exponent is that many factors. Conversion decides nothing else of it, and each law here is an induction on an exponent: a power of a sum, of one, of a power, of a product, and that a power of a positive base is positive, which a quotient by a power cites.
 pub mod pow
 pub use pow/{let pow}
 

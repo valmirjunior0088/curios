@@ -29,12 +29,17 @@ pub let of_decimal_in(r: Rounding, negative: Bool, d: Nat, e: Int, digits: Nat) 
         let spelled: Ratio =
             match e >= +0
             | true => (numerator = d * Nat/pow(10, Int/abs(e)), denominator = 1, positive = prove())
-            | false => (numerator = d, denominator = Nat/pow(10, Int/abs(e)), positive = prove())
+            | false =>
+                (
+                    numerator = d,
+                    denominator = Nat/pow(10, Int/abs(e)),
+                    positive = Nat/pow/positive(10, Int/abs(e), prove()))
             end;
         let whole: Holds(0 < spelled.denominator) = spelled.positive;
         let sh =
             Int/of_nat(54 + Nat/bit_length(spelled.denominator))
                 - Int/of_nat(Nat/bit_length(spelled.numerator));
+        let _ = Nat/pow/positive(2, Int/abs(sh), prove());
         let aligned: Ratio =
             match sh >= +0
             | true =>

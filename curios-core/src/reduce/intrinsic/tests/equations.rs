@@ -1,4 +1,4 @@
-//! The steps a shift and a bitwise operation take past two literals, each its defining equation's, held against the operation computed at every closed instantiation.
+//! The steps a shift, a bitwise operation and a power take past two literals, each its defining equation's, held against the operation computed at every closed instantiation.
 
 use {crate::reduce::intrinsic::test_support::*, crate::*};
 
@@ -22,9 +22,13 @@ fn shr(value: Term, count: Term) -> Term {
     Term::intrinsic(Intrinsic::NatShr(value, count))
 }
 
+fn pow(base: Term, exponent: Term) -> Term {
+    Term::intrinsic(Intrinsic::NatPow(base, exponent))
+}
+
 // Soundness gate: a step is a definitional equation, and congruence carries a false one to `False`. Each written term is reduced open, where the step fires or leaves the operation stuck, and the reduct is then closed at every pair of values and compared with the operation computed on those values, which no step takes part in.
 #[test]
-fn a_step_of_a_shift_or_a_bitwise_operation_computes_what_the_operation_does() {
+fn a_step_computes_what_its_operation_does() {
     let (first, second) = (Free::local(0, Some("x")), Free::local(1, Some("y")));
     let (x, y) = (Term::free_var(&first), Term::free_var(&second));
     let over = |floor: u32, inner: &Term| plus(inner.clone(), lit(floor));
@@ -55,6 +59,21 @@ fn a_step_of_a_shift_or_a_bitwise_operation_computes_what_the_operation_does() {
         shl(x.clone(), lit(3)),
         shl(over(1, &x), over(2, &y)),
         shl(lit(0), y.clone()),
+        shr(
+            over(300, &x),
+            Term::intrinsic(Intrinsic::nat_mul(over(1, &x), over(1, &y))),
+        ),
+        pow(x.clone(), lit(0)),
+        pow(x.clone(), lit(3)),
+        pow(x.clone(), over(1, &y)),
+        pow(over(1, &x), over(2, &y)),
+        pow(lit(0), over(1, &y)),
+        pow(lit(1), over(3, &y)),
+        pow(lit(2), over(3, &plus(x.clone(), y.clone()))),
+        pow(
+            lit(2),
+            Term::intrinsic(Intrinsic::nat_mul(over(1, &x), over(1, &y))),
+        ),
     ]);
 
     for written in cases {

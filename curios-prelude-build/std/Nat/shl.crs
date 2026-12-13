@@ -11,11 +11,13 @@ pub let product(x: Nat, k: Nat) -> Eq()(shl(x, k), x * Nat/pow(2, k)) =>
 
 --- A shift by `i` is a shift by `i - j` and then by `j`, where `j <= i`.
 ---
---- It aligns two magnitudes held at different counts: written as shifts by the smaller count, the shifted values compare as the originals do, which the elaborator proves from the facts in scope. `i` is `j + (i - j)` only under the hypothesis.
+--- It aligns two magnitudes held at different counts: written as shifts by the smaller count, the shifted values compare as the originals do, which the elaborator proves from the facts in scope with the smaller power's being positive among them, [`Nat/pow/positive`]'s. `i` is `j + (i - j)` only under the hypothesis.
 pub let split(
     x: Nat,
     i: Nat,
     j: Nat,
     fits: Holds(j <= i),
 ) -> Eq()(shl(x, i), shl(shl(x, i - j), j)) =>
-    Eq/cong((count: Nat) => shl(x, count), Eq/sym(OrderedSemiring/sub_cancel(j, i, fits)));
+    Eq/trans(
+        Eq/cong((count: Nat) => shl(x, count), Eq/sym(OrderedSemiring/sub_cancel(j, i, fits))),
+        Eq/cong((t: Nat) => x * t, Nat/pow/of_add(2, j, i - j)));

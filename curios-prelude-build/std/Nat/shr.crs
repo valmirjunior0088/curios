@@ -50,6 +50,7 @@ pub let bounds(
     match k
     | 0 => (low = True/qed(), high = True/qed())
     | kp + 1 =>
+        let _ = Nat/pow/positive(2, kp, True/qed());
         Nat/descend(
             (n: Nat) => n,
             (n: Nat) =>
@@ -72,6 +73,7 @@ pub let at_most(x: Nat, k: Nat) -> Holds(shr(x, k) <= x) =>
     match k
     | 0 => True/qed()
     | kp + 1 =>
+        let _ = Nat/pow/positive(2, kp, True/qed());
         Nat/descend(
             (n: Nat) => n,
             (n: Nat) => Holds(shr(n, kp + 1) <= n),
@@ -87,7 +89,11 @@ pub let at_most(x: Nat, k: Nat) -> Holds(shr(x, k) <= x) =>
 
 -- A quotient and a remainder that meet Euclid's two facts are the ones `/` and `%` compute, and [`bounds`] states the shift's.
 --- A shift by `k` bits is the quotient by the power of two at `k`.
-pub let quotient(x: Nat, k: Nat) -> Eq()(shr(x, k), x / Nat/pow(2, k)) =>
+pub let quotient(
+    x: Nat,
+    k: Nat,
+) -> Eq()(shr(x, k), Nat/div(x, Nat/pow(2, k), @Nat/pow/positive(2, k, True/qed()))) =>
+    let _ = Nat/pow/positive(2, k, True/qed());
     let _ = bounds(x, k);
     Nat/DivMod/unique(
         x,

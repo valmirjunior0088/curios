@@ -33,21 +33,26 @@ fn a_closed_power_folds_to_the_number_crates_power() {
     assert_eq!(fold(pow(lit(1), past)), lit(1));
 }
 
-// A base that is not one over one bare monomial stands as written, and nothing is read of its base: a power of a power, a power of a product and a power of a literal that is itself a power are atoms, their laws lemmas, and a product in the exponent is one monomial, no product of powers.
-//
-// Mutation-checked: a fold that reads a power of a product as the product of the powers makes `pow(x * y, z)` and `pow(x, z) * pow(y, z)` one term.
+// A power whose exponent no successor is read off stands as written, whatever its base and whatever its exponent is a sum or a product of: a power of a sum, of a product, of a power, of one and of a literal that is itself a power are atoms, their laws lemmas.
 #[test]
-fn a_power_over_one_monomial_stands_and_its_base_is_read_no_further() {
+fn a_power_whose_exponent_holds_no_successor_stands_as_written() {
     let (x, y, z) = (sym(0, "x"), sym(1, "y"), sym(2, "z"));
 
     for atom in [
         pow(x.clone(), y.clone()),
         pow(lit(2), y.clone()),
         pow(lit(0), y.clone()),
+        pow(lit(1), y.clone()),
+        pow(x.clone(), fold(plus(y.clone(), z.clone()))),
+        pow(x.clone(), scaled(2, y.clone())),
         pow(pow(x.clone(), y.clone()), z.clone()),
     ] {
         assert_eq!(fold(atom.clone()), atom);
     }
+    assert_ne!(
+        fold(pow(x.clone(), plus(y.clone(), z.clone()))),
+        fold(mul(pow(x.clone(), y.clone()), pow(x.clone(), z.clone()))),
+    );
     assert_ne!(
         fold(pow(mul(x.clone(), y.clone()), z.clone())),
         fold(mul(pow(x.clone(), z.clone()), pow(y.clone(), z.clone()))),
@@ -60,4 +65,33 @@ fn a_power_over_one_monomial_stands_and_its_base_is_read_no_further() {
         fold(pow(x.clone(), mul(y.clone(), z.clone()))),
         fold(mul(pow(x.clone(), y), pow(x, z))),
     );
+}
+
+// A left shift is the product by the power of two at its count whatever the count is, at `Nat` and at `Int`, whose power is `Nat`'s widened: at a variable, and at the sum put for it, so the equation is closed under substitution.
+#[test]
+fn a_left_shift_is_its_product_by_a_power_at_a_count_and_at_a_sum_put_for_it() {
+    let count = Free::local(0, Some("k"));
+    let k = Term::free_var(&count);
+    let (x, i) = (sym(1, "x"), sym(2, "i"));
+    let sum = plus(plus(sym(3, "a"), scaled(2, sym(4, "b"))), lit(1));
+
+    for (shift, product) in [
+        (
+            Term::intrinsic(Intrinsic::NatShl(x.clone(), k.clone())),
+            mul(x, pow(lit(2), k.clone())),
+        ),
+        (
+            Term::intrinsic(Intrinsic::IntShl(i.clone(), k.clone())),
+            Term::intrinsic(Intrinsic::IntMul(
+                i,
+                Term::intrinsic(Intrinsic::NatToInt(pow(lit(2), k))),
+            )),
+        ),
+    ] {
+        assert_eq!(fold(shift.clone()), fold(product.clone()));
+        assert_eq!(
+            fold(at(shift, &count, sum.clone())),
+            fold(at(product, &count, sum.clone())),
+        );
+    }
 }

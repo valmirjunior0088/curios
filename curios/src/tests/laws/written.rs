@@ -503,7 +503,7 @@ const CARRIERS: &[Carrier] = &[
     },
     Carrier {
         name: "Nat bitwise and shifts",
-        binders: "x: Nat, y: Nat, z: Nat",
+        binders: "x: Nat, y: Nat, z: Nat, p: Nat/NonZero(Nat/pow(2, x))",
         held: &[
             // A left shift by a literal count is the coefficient `2ᵏ`, on the unbounded ℕ the type level folds and at run time alike, since the running program grows a shifted value into a boxed magnitude rather than truncating it. The coefficient is charged before it is built, and the product then distributes as any other does.
             "Eq()(Nat/shl(x, 1), x * 2)",
@@ -515,18 +515,10 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Nat/shl(y, x + 3), 8 * Nat/shl(y, x))",
             "Eq()(Nat/shl(2, x), Nat/shl(1, x + 1))",
             "Eq()(Nat/shl(y + 1, x), Nat/shl(y, x) + Nat/shl(1, x))",
-            // The exponent is a morphism from `(ℕ, +)` into `(ℕ, ·)`: each monomial of a count is a power of its own, a literal coefficient that power repeated, and a product of sums in the count distributed first, so a shift of a shift is the shift by the sum, whichever count comes first.
-            "Eq()(Nat/shl(1, x + y), Nat/shl(1, x) * Nat/shl(1, y))",
-            "Eq()(Nat/shl(1, 2 * x), Nat/shl(1, x) * Nat/shl(1, x))",
-            "Eq()(Nat/shl(Nat/shl(x, y), x), Nat/shl(x, y + x))",
+            // The power under the floor is one atom whatever the count is a sum of, a product of two sums in the count distributed first, as a match reads its scrutinee; and two shifts in either order are one product of two powers.
+            "Eq()(Nat/shl(1, x + y + 1), 2 * Nat/shl(1, x + y))",
+            "Eq()(Nat/shl(1, (x + 1) * (y + 2)), 4 * Nat/shl(1, x * y + 2 * x + y))",
             "Eq()(Nat/shl(Nat/shl(z, x), y), Nat/shl(Nat/shl(z, y), x))",
-            "Eq()(Nat/shl(1, x * (y + 1)), Nat/shl(1, x * y) * Nat/shl(1, x))",
-            "Eq()(Nat/shl(1, (x + 1) * (y + 2)), 4 * Nat/shl(1, x * y) * Nat/shl(1, x) * Nat/shl(1, x) * Nat/shl(1, y))",
-            // A power is at least one, so it is positive, and so is what a sum or a product puts over one.
-            "Eq()(0 < Nat/shl(1, x), true)",
-            "Eq()(Nat/shl(1, x) == 0, false)",
-            "Eq()(0 < Nat/shl(x + 1, y), true)",
-            "Eq()(1 <= Nat/shl(1, x) * Nat/shl(1, y), true)",
             // A right shift steps as its defining equation does and by nothing else: by no bits it is the value, and by a count with a successor it is one more than the shift of what is left once the power of two at the count is taken off, for each time that power is seen to fit — twice under a floor that holds two of it.
             "Eq()(Nat/shr(x, 0), x)",
             "Eq()(Nat/shr(37, 3), 4)",
@@ -546,6 +538,15 @@ const CARRIERS: &[Carrier] = &[
         refused: &[
             // A candidate no stage moves: a value is at most itself shifted, a product by a factor that is at least one.
             "Eq()(x <= Nat/shl(x, y), true)",
+            // The laws of a left shift its one equation does not give, each the power's: two counts summed (`Nat/pow/of_add`), in every place a sum stands, and a shift of a positive value positive (`Nat/pow/positive`).
+            "Eq()(Nat/shl(1, x + y), Nat/shl(1, x) * Nat/shl(1, y))",
+            "Eq()(Nat/shl(1, 2 * x), Nat/shl(1, x) * Nat/shl(1, x))",
+            "Eq()(Nat/shl(Nat/shl(x, y), x), Nat/shl(x, y + x))",
+            "Eq()(Nat/shl(1, x * (y + 1)), Nat/shl(1, x * y) * Nat/shl(1, x))",
+            "Eq()(0 < Nat/shl(1, x), true)",
+            "Eq()(Nat/shl(1, x) == 0, false)",
+            "Eq()(0 < Nat/shl(x + 1, y), true)",
+            "Eq()(1 <= Nat/shl(1, x) * Nat/shl(1, y), true)",
             // The controls, and neither is a law: a product in the count is no product of powers, `2¹` against `2 · 2` at `x = y = 1`; and a factor nothing is known of takes a product over a power to zero.
             "Eq()(Nat/shl(1, x * y), Nat/shl(1, x) * Nat/shl(1, y))",
             "Eq()(0 < x * Nat/shl(1, y), true)",
@@ -691,12 +692,13 @@ const CARRIERS: &[Carrier] = &[
             // And across the `<`/`<=` seam, since the two are read through one linear view: ℕ → ℤ preserves and reflects order, and `a + 1 <= b` is `a < b` over ℤ.
             "Eq()(Int/of_nat(m) + 1 <= Int/of_nat(n), m < n)",
             "Eq()(Int/of_nat(m) < Int/of_nat(n) + 1, m <= n)",
-            // The shift's exponent law, as on `Nat`: a count's sum splits, the embedding goes through a shift, and the signed power is `Nat`'s widened, so it is positive.
-            "Eq()(Int/shl(i, n + m), Int/shl(Int/shl(i, n), m))",
-            "Eq()(Int/shl(+1, n + m), Int/shl(+1, n) * Int/shl(+1, m))",
+            // A left shift is its value times `Nat`'s power of two widened, its one equation, at a count and at a sum of two alike, so the embedding goes through a shift and a widened value shifted is at least zero.
+            "Eq()(Int/shl(i, n), i * Int/of_nat(Nat/pow(2, n)))",
+            "Eq()(Int/shl(i, n + m), i * Int/of_nat(Nat/pow(2, n + m)))",
             "Eq()(Int/of_nat(Nat/shl(m, n)), Int/shl(Int/of_nat(m), n))",
+            "Eq()(Int/of_nat(Nat/shl(m, n + m)), Int/shl(Int/of_nat(m), n + m))",
             "Eq()(Int/shl(+1, n), Int/of_nat(Nat/shl(1, n)))",
-            "Eq()(+0 < Int/shl(+1, n), true)",
+            "Eq()(Int/shl(Int/shl(i, n), m), Int/shl(Int/shl(i, m), n))",
             "Eq()(+0 <= Int/shl(Int/of_nat(m), n), true)",
             // A right shift of a widened natural is the widened shift, a floor of a value at least zero being the natural's quotient.
             "Eq()(Int/shr(Int/of_nat(m), 2), Int/of_nat(Nat/shr(m, 2)))",
@@ -707,6 +709,10 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Int/of_nat(n) <= i, true)",
             "Eq()(Int/of_nat(m - n), Int/of_nat(m) - Int/of_nat(n))",
             "Eq()(Int/of_nat(m) - Int/of_nat(n) >= +0, true)",
+            // The laws of a left shift its equation does not give, as on `Nat`: two counts summed, and a power of two positive.
+            "Eq()(Int/shl(i, n + m), Int/shl(Int/shl(i, n), m))",
+            "Eq()(Int/shl(+1, n + m), Int/shl(+1, n) * Int/shl(+1, m))",
+            "Eq()(+0 < Int/shl(+1, n), true)",
         ],
     },
     Carrier {
@@ -797,9 +803,6 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Int/of_nat(Int/abs(Int/of_nat(n) - Int/of_nat(n - m))), Int/of_nat(n) - Int/of_nat(n - m))",
             "Eq()(Int/sign(Int/of_nat(n) + 1), +1)",
             "Eq()(Int/sign(+0 - Int/of_nat(n) - 1), -1)",
-            // And a widened power is positive at every count, a power being at least one.
-            "Eq()(Int/sign(Int/of_nat(Nat/shl(1, n))), +1)",
-            "Eq()(Int/sign(Int/shl(+1, n)), +1)",
             "Eq()(Int/abs(-3), 3)",
             "Eq()(Int/sign(-3), -1)",
             "Eq()(Int/sign(+0), +0)",
@@ -835,6 +838,9 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Int/sign(Int/shl(i, n)), Int/sign(i))",
             "Eq()(Int/sign(Int/of_nat(Nat/pow(3, n)) * i), Int/sign(i))",
             "Eq()(Int/sign(+0 - (i + 1) * (j + 1)), +0 - Int/sign((i + 1) * (j + 1)))",
+            // Nor is a power seen positive, which is a lemma, so its sign is the match it is.
+            "Eq()(Int/sign(Int/of_nat(Nat/shl(1, n))), +1)",
+            "Eq()(Int/sign(Int/shl(+1, n)), +1)",
             // And a sign of a sign: the outer match asks its comparison of the inner one, a match stuck on its own.
             "Eq()(Int/sign(Int/sign(i)), Int/sign(i))",
             // A power of a symbolic base does not leave as one of a literal base does: at a literal exponent it is so many plain factors, which stay inside, so a rule that took it out would fail there.
@@ -848,7 +854,7 @@ const CARRIERS: &[Carrier] = &[
         ],
     },
     Carrier {
-        // `pow` is declared a morphism from `(ℕ, +)` into `(ℕ, ·)` at a fixed base, and nothing is read of the base but a literal.
+        // `pow` is the recursion on its exponent, and nothing past its two steps is read of it.
         name: "Nat powers",
         binders: "x: Nat, y: Nat, z: Nat",
         held: &[
@@ -863,17 +869,13 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Nat/pow(0, 3), 0)",
             "Eq()(Nat/pow(0, 0), 1)",
             "Eq()(Nat/pow(1, 5), 1)",
-            // The exponent's sum is a product: a symbolic summand, a floor, a literal coefficient, and a product of sums in the exponent, which is distributed first.
-            "Eq()(Nat/pow(x, y + z), Nat/pow(x, y) * Nat/pow(x, z))",
+            // The step at a successor: one factor to each the floor of the exponent holds, over the power to what is under it, a product of two sums in the exponent distributed first, as a match reads its scrutinee; and at a base of nought or of one, where the step's product is nought or the power before it.
             "Eq()(Nat/pow(x, y + 1), x * Nat/pow(x, y))",
             "Eq()(Nat/pow(2, y + 3), 8 * Nat/pow(2, y))",
-            "Eq()(Nat/pow(x, 2 * y), Nat/pow(x, y) * Nat/pow(x, y))",
-            "Eq()(Nat/pow(x, y * (z + 1)), Nat/pow(x, y * z) * Nat/pow(x, y))",
-            // The bases that decide a power whatever its exponent, and a power of a positive base.
-            "Eq()(Nat/pow(1, y), 1)",
+            "Eq()(Nat/pow(x, y + z + 1), x * Nat/pow(x, y + z))",
+            "Eq()(Nat/pow(x, (y + 1) * (z + 1)), x * Nat/pow(x, y * z + y + z))",
             "Eq()(Nat/pow(0, y + 1), 0)",
-            "Eq()(0 < Nat/pow(2, y), true)",
-            "Eq()(0 < Nat/pow(x + 1, y), true)",
+            "Eq()(Nat/pow(1, y + 1), Nat/pow(1, y))",
             // The shift read through the power, one atom for the two.
             "Eq()(Nat/shl(x, y), x * Nat/pow(2, y))",
             "Eq()(Nat/shl(1, y), Nat/pow(2, y))",
@@ -883,6 +885,13 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Nat/pow((x + 1) * (z + 1), y + 1), (x + 1) * (z + 1) * Nat/pow((x + 1) * (z + 1), y))",
         ],
         refused: &[
+            // The laws of a power no step takes, each a lemma of `/std/Nat/pow` by induction on an exponent: a power of a sum (`of_add`), in every place a sum stands, a power of one (`one`) and a power of a positive base being positive (`positive`).
+            "Eq()(Nat/pow(x, y + z), Nat/pow(x, y) * Nat/pow(x, z))",
+            "Eq()(Nat/pow(x, 2 * y), Nat/pow(x, y) * Nat/pow(x, y))",
+            "Eq()(Nat/pow(x, y * (z + 1)), Nat/pow(x, y * z) * Nat/pow(x, y))",
+            "Eq()(Nat/pow(1, y), 1)",
+            "Eq()(0 < Nat/pow(2, y), true)",
+            "Eq()(0 < Nat/pow(x + 1, y), true)",
             // Lemmas, which no stage moves: a power of a power beside `pow(x, 2) = x * x` gives a power of a product, which at two literals factors a base, and no finite set of identities is complete for exponentiation. The last compares two powers of one base, a product by a factor that is at least one.
             "Eq()(Nat/pow(Nat/pow(x, y), z), Nat/pow(x, y * z))",
             "Eq()(Nat/pow(x * y, z), Nat/pow(x, z) * Nat/pow(y, z))",

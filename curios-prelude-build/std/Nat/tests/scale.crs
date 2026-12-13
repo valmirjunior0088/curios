@@ -88,4 +88,5 @@ let _two_magnitudes_at_two_counts_compare_aligned(
 ) -> Holds(Nat/shl(a, i - j) <= b) =>
     let aligned: Holds(Nat/shl(Nat/shl(a, i - j), j) <= Nat/shl(b, j)) =
         Eq/subst((x: Nat) => Holds(x <= Nat/shl(b, j)), Nat/shl/split(a, i, j, fits), h);
+    let _ = Nat/pow/positive(2, j, prove());
     prove();

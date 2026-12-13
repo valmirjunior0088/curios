@@ -52,7 +52,7 @@ pub enum Family {
     Cancellation(Operation),
     /// A conversion undoes the conversion back: `this(back(x)) = x`.
     InversePair,
-    /// An exponent onto the operation named, from `(ℕ, +, 0)`: `x ⋆ 0` is that operation's unit, `x ⋆ (y + z) = (x ⋆ y) ⊗ (x ⋆ z)`, and so `x ⋆ (y + 1) = (x ⋆ y) ⊗ x`.
+    /// An exponent onto the operation named, by the two equations a recursion on it has: `x ⋆ 0` is that operation's unit and `x ⋆ (y + 1) = (x ⋆ y) ⊗ x`.
     Exponent(Operation),
 }
 
@@ -172,7 +172,6 @@ pub const TABLE: &[Declared] = &[
         operation: Operation::Power,
         families: &[
             Family::Unit(Position::Right, Constant::One),
-            Family::Absorber(Position::Left, Constant::One),
             Family::Exponent(Operation::Product),
         ],
     },
@@ -531,16 +530,6 @@ impl Family {
                     law(
                         apply(operation, vec![x.clone(), constant(Constant::Zero, second)]),
                         constant(Constant::One, result),
-                    ),
-                    law(
-                        apply(operation, vec![x.clone(), sum(y.clone(), z.clone())]),
-                        apply(
-                            onto,
-                            vec![
-                                apply(operation, vec![x.clone(), y.clone()]),
-                                apply(operation, vec![x.clone(), z]),
-                            ],
-                        ),
                     ),
                     law(
                         apply(operation, vec![x.clone(), sum(y.clone(), one)]),

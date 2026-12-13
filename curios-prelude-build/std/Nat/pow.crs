@@ -3,14 +3,32 @@ pub use /sys/Nat/{pow}
 use /std/{Nat, Eq, prove}
 use /std/Bool/{True, Holds}
 
--- By induction on `b`, each step the exponent's law at a successor.
+-- `pow` takes a case on its exponent: these two are its definition. Both checkers take each as a step, and the build certifying them holds both to it. Every other law here is proved from them, by induction on an exponent.
+--- A power to nought is one: `pow(x, 0)` is `1`.
+pub let zero(x: Nat) -> Eq()(pow(x, 0), 1) =>
+    Eq/refl();
+
+--- A power to a successor is the base times the power before it: `pow(x, n + 1)` is `x * pow(x, n)`.
+pub let succ(x: Nat, n: Nat) -> Eq()(pow(x, n + 1), x * pow(x, n)) =>
+    Eq/refl();
+
+--- A power to a sum is the product of the powers.
+pub let of_add(x: Nat, a: Nat, b: Nat) -> Eq()(pow(x, a + b), pow(x, a) * pow(x, b)) =>
+    match b
+    | 0 => Eq/refl()
+    | bp + 1 => Eq/cong((t: Nat) => x * t, of_add(x, a, bp))
+    end;
+
+--- A power of one is one.
+pub let one(k: Nat) -> Eq()(pow(1, k), 1) =>
+    match k | 0 => Eq/refl() | kp + 1 => one(kp) end;
+
 --- A power of a power is the power to the product of the exponents.
----
---- Conversion decides a sum in an exponent but not a product: with `pow(x, 2) = x * x`, this law would give a power of a product, which at two literals would factor a base.
 pub let of_pow(x: Nat, a: Nat, b: Nat) -> Eq()(pow(pow(x, a), b), pow(x, a * b)) =>
     match b
     | 0 => Eq/refl()
-    | bp + 1 => Eq/cong((t: Nat) => pow(x, a) * t, of_pow(x, a, bp))
+    | bp + 1 =>
+        Eq/trans(Eq/cong((t: Nat) => pow(x, a) * t, of_pow(x, a, bp)), Eq/sym(of_add(x, a, a * bp)))
     end;
 
 --- A power of a product is the product of the powers.
@@ -21,8 +39,6 @@ pub let of_mul(x: Nat, y: Nat, a: Nat) -> Eq()(pow(x * y, a), pow(x, a) * pow(y,
     end;
 
 --- A power of a positive base is positive.
----
---- Conversion sees that a power is at least one where it sees the base is, as in `pow(2, k)` or `pow(x + 1, k)`, but reads no hypothesis: under one, a proof takes this lemma.
 pub let positive(x: Nat, k: Nat, p: Holds(0 < x)) -> Holds(0 < pow(x, k)) =>
     match k
     | 0 => True/qed()

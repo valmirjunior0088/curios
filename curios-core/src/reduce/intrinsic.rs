@@ -35,14 +35,6 @@ use {
     curios_num::{Binary, Floating, Integer, Natural},
 };
 
-/// The power atom over one monomial of a shift's count: `pow(2, m)` on `Nat`, which `Int` widens.
-fn nat_power(monomial: Term) -> Term {
-    Term::intrinsic(Intrinsic::NatPow(
-        Term::intrinsic(Intrinsic::Nat(Nat::new(2usize))),
-        monomial,
-    ))
-}
-
 /// Two stuck comparisons spelled across the family, aligned: a negated comparison — `Bool/not` is `xor(_, true)` once unfolded — first becomes its dual, `not(a < b)` reading `b <= a`, and `not(a == b)`, which is how `a != b` is spelled, staying as it is; then two `Nat` or `Int` comparisons are read through their linear views, a disequality among them, [`LinearViews::align`], and are one proposition where those agree and otherwise both respelled in the spelling the views give. `None` when nothing moved.
 ///
 /// Asked for by name in the conversion chain both checkers run, and **probe-side only**, on the record `documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md` keeps: a guard's refinement is keyed on the guard's written spelling, so a fold that respelled a comparison would take every later occurrence past it, where a probe respelled inside the judgment leaves every recorded key as written. Total orders only: on `Flt` every ordered comparison against a NaN is false in both directions, so its negation is not the mirror, and the negation of an `Flt` comparison stays a leaf.
@@ -393,7 +385,7 @@ pub fn reduce_intrinsic(
         Intrinsic::NatAnd(left, right) => reduce_nat_bitwise(reducer, Bitwise::And, left, right),
         Intrinsic::NatOr(left, right) => reduce_nat_bitwise(reducer, Bitwise::Or, left, right),
         Intrinsic::NatXor(left, right) => reduce_nat_bitwise(reducer, Bitwise::Xor, left, right),
-        // `pow`: its exponent a morphism from `(ℕ, +)` into `(ℕ, ·)` at its base (`reduce_nat_pow`).
+        // `pow` by its defining equations, a case on its exponent (`reduce_nat_pow`).
         Intrinsic::NatPow(left, right) => reduce_nat_pow(reducer, left, right),
         // `shl(x, k)` is `x · pow(2, k)`: a literal count's power is computed under the shift's own charge, and any other count's is the power's to read.
         Intrinsic::NatShl(left, right) => {
@@ -404,7 +396,9 @@ pub fn reduce_intrinsic(
                     value,
                 ))
             })?;
-            then_powered(reducer, shifted)
+            then_powered(reducer, shifted, |value, power| {
+                Term::intrinsic(Intrinsic::nat_mul(value, power))
+            })
         }
         Intrinsic::NatShr(left, right) => reduce_nat_shr(reducer, left, right),
         Intrinsic::IntType => Ok(Subterm::Intrinsic(Intrinsic::IntType)),
@@ -546,20 +540,10 @@ pub fn reduce_intrinsic(
                     value,
                 ))
             })?;
-            then_power(
-                reducer,
-                shifted,
-                |monomial| Term::intrinsic(Intrinsic::NatToInt(nat_power(monomial))),
-                |coefficient, value, powers| {
-                    let scaled = Term::intrinsic(Intrinsic::IntMul(
-                        Term::intrinsic(Intrinsic::Int(Integer::from(coefficient))),
-                        value,
-                    ));
-                    powers.into_iter().fold(scaled, |product, power| {
-                        Term::intrinsic(Intrinsic::IntMul(product, power))
-                    })
-                },
-            )
+            then_powered(reducer, shifted, |value, power| {
+                let widened = Term::intrinsic(Intrinsic::NatToInt(power));
+                Term::intrinsic(Intrinsic::IntMul(value, widened))
+            })
         }
         Intrinsic::IntShr(left, right) => {
             let shifted = then_laws(

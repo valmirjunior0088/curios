@@ -1,4 +1,4 @@
-use /std/{Str, Bool, Char, Nat, Int, Option, List, Json, Fmt}
+use /std/{Str, Bool, Char, Nat, Int, Option, List, Json, Fmt, prove}
 
 -- `Int/to_str` signs every integer, which an exponent JSON writes does not need when it is positive.
 --- `e` as an exponent is written: its digits, a minus before a negative one.
@@ -15,6 +15,7 @@ let encode_num(n: Json/Number) -> Str =>
     -- The first `at` digits and the rest, the rest keeping its leading zeros.
     let split(at: Nat) -> {Str, Str} =>
         let scale = Nat/pow(10, k - at);
+        let _ = Nat/pow/positive(10, k - at, prove());
         let rest =
             match k - at
             | 0 => ""

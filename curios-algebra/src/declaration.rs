@@ -115,18 +115,12 @@ impl Operation {
 
     /// A lower bound on every value this operation takes over ℕ, from a lower bound on each of its operands, by position; zero where it has none.
     ///
-    /// Every arm is unconditional, as [`Operation::upper_bound`]'s are, and for the mirrored reason: an under-report only withholds a verdict, and an over-report is a false one. A sum is at least the sum of what its operands are at least, a product their product, and a power of a base at least one that base's bound or one, which is what makes `pow(2, k)` positive at every `k`. No other operation is read: a difference and a quotient reach zero whatever their first operand is at least.
+    /// Every arm is unconditional, as [`Operation::upper_bound`]'s are, and for the mirrored reason: an under-report only withholds a verdict, and an over-report is a false one. A sum is at least the sum of what its operands are at least, and a product their product. No other operation is read: a difference and a quotient reach zero whatever their first operand is at least, and a power's being at least one is a lemma by induction on its exponent, `/std/Nat/pow/positive`, which no step of its definition gives.
     pub fn lower_bound(self, least: &[Natural]) -> Natural {
         let at = |position: usize| least.get(position).cloned().unwrap_or_else(Natural::zero);
         match self {
             Operation::Sum => at(0) + &at(1),
             Operation::Product => at(0) * &at(1),
-            // A base at least one stays at least one at every exponent, and at an exponent at least one is at least itself. A base that may be zero has a power that may be: `pow(0, 1)`.
-            Operation::Power => match (at(0).is_zero(), at(1).is_zero()) {
-                (true, _) => Natural::zero(),
-                (false, true) => Natural::one(),
-                (false, false) => at(0),
-            },
             _ => Natural::zero(),
         }
     }

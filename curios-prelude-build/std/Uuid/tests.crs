@@ -1,5 +1,5 @@
 -- `/std/Uuid`: RFC 9562's test vectors, the canonical text read and written, the two versions minted, and the order and spelling of a UUID.
-use /std/{Uuid, Str, Byte, Bytes, Nat, Option, Bool, Test, Spell}
+use /std/{Uuid, Str, Byte, Bytes, Nat, Option, Bool, Test, Spell, prove}
 use /std/Uuid/{versioned, at_time}
 
 -- The text `u` writes, or `none` for no UUID.
@@ -8,6 +8,7 @@ let spelled(u: Option(Uuid)) -> Str =>
 
 -- The high bits of `u`'s byte at `at` above the lowest `low` of them: its version at byte 6 above four, its variant at byte 8 above six.
 let bits(u: Uuid, at: Nat, low: Nat) -> Option(Nat) =>
+    let _ = Nat/pow/positive(2, low, prove());
     Option/map(Bytes/try_get(Uuid/to_bytes(u), at), (b) => Byte/to_nat(b) / Nat/pow(2, low));
 
 -- RFC 9562's version 4 example (Appendix A.3), its random bits drawn as written: its version and variant are already set, so setting them changes nothing.

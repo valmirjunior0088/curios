@@ -4,6 +4,11 @@ use /std/{Nat, Int, Eq, prove}
 use /std/ops/{OrderedSemiring}
 use /std/Bool/{Holds}
 
+-- `shl` is its value times a power of two, at every count: the equation is its definition, both checkers take it as a step, and the build certifying it holds both to it.
+--- A shift by `k` bits is the product by the power of two at `k`.
+pub let product(x: Int, k: Nat) -> Eq()(shl(x, k), x * Int/of_nat(Nat/pow(2, k))) =>
+    Eq/refl();
+
 --- A shift by `i` is a shift by `i - j` and then by `j`, where `j <= i`: [`Nat/shl/split`] at a signed value.
 pub let split(
     x: Int,
@@ -11,10 +16,13 @@ pub let split(
     j: Nat,
     fits: Holds(j <= i),
 ) -> Eq()(shl(x, i), shl(shl(x, i - j), j)) =>
-    Eq/cong((count: Nat) => shl(x, count), Eq/sym(OrderedSemiring/sub_cancel(j, i, fits)));
+    Eq/trans(
+        Eq/cong((count: Nat) => shl(x, count), Eq/sym(OrderedSemiring/sub_cancel(j, i, fits))),
+        Eq/cong((t: Nat) => x * Int/of_nat(t), Nat/pow/of_add(2, j, i - j)));
 
 -- A shift multiplies by a power of two, which is at least one, so it keeps its operand's sign.
 let keeps_sign(m: Int, k: Nat) -> Eq()(Int/sign(shl(m, k)), Int/sign(m)) =>
+    let _ = Nat/pow/positive(2, k, prove());
     match Int/view(m)
     | nonneg(0) => Eq/refl()
     | nonneg(_ + 1) => Int/sign/of_pos(shl(m, k), prove())

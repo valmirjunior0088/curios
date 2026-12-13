@@ -34,6 +34,7 @@ pub let bytes(n: Nat) -> Io({bytes: Bytes, exact: Holds(Bytes/length(bytes) == n
 let drawn(n: Nat, @ok: Holds(0 < n)) -> Io({value: Nat, below: Holds(value < n)}) =>
     let bits = Nat/bit_length(n - 1);
     let raw = bytes((bits + 7) / 8)!;
+    let _ = Nat/pow/positive(2, bits, prove());
     let value = Bytes/to_nat(raw.bytes) % Nat/pow(2, bits);
     match value < n
     | true => Io/pure((value = value, below = prove()))
