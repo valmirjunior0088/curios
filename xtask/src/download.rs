@@ -55,15 +55,7 @@ impl fmt::Display for Unobtained {
 impl Download<'_> {
     /// The file's bytes, checked against its digest: the copy at [`place`](Self::place), or else a download, which is not stored.
     pub fn bytes(&self) -> Result<Vec<u8>, Unobtained> {
-        let bytes = match fs::read(self.place) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                download(self.url).map_err(|cause| self.unobtained(cause))?
-            }
-            Err(error) => {
-                return Err(self.unobtained(format!("read {}: {error}", self.place.display())));
-            }
-        };
+        let bytes = obtained(self.place, self.url).map_err(|cause| self.unobtained(cause))?;
 
         let actual = sha256_hex(&bytes);
         if actual != self.sha256 {
@@ -108,58 +100,20 @@ pub struct Unpacked<'a> {
 }
 
 impl Unpacked<'_> {
-    /// Keep the directory at [`place`](Self::place), where it is not kept already: the archive placed by hand, or else a download, unpacked beside the place, the directory's files checked against the digest, and the directory renamed onto the place, whole or not at all. A kept directory is trusted by its presence, since only one that checked is renamed there; the rest of the archive, and the archive itself, are not kept.
+    /// Keep the directory at [`place`](Self::place), where it is not kept already ([`keep_directory`]): the archive placed by hand, or else a download, unpacked. The rest of the archive, and the archive itself, are not kept.
     pub fn kept(&self) -> Result<(), Unobtained> {
-        if self.place.is_dir() {
-            return Ok(());
-        }
-        let archive = match fs::read(self.placed) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                download(self.url).map_err(|cause| self.unobtained(cause))?
-            }
-            Err(error) => {
-                return Err(self.unobtained(format!("read {}: {error}", self.placed.display())));
-            }
+        let over = match self.directory.is_empty() {
+            true => "the archive",
+            false => self.directory,
         };
 
-        let unpacked = partial(self.place);
-        let kept = self.checked(&archive, &unpacked);
-        let removed = match unpacked.exists() {
-            true => fs::remove_dir_all(&unpacked),
-            false => Ok(()),
-        };
+        keep_directory(self.place, self.digest, over, |partial| {
+            let archive = obtained(self.placed, self.url)?;
+            unpack(&archive, partial).map_err(|error| error.to_string())?;
 
-        kept?;
-        removed.map_err(|error| self.unobtained(format!("remove {}: {error}", unpacked.display())))
-    }
-
-    /// Unpack `archive` at `unpacked`, check the directory's files, and rename the directory onto the place.
-    fn checked(&self, archive: &[u8], unpacked: &Path) -> Result<(), Unobtained> {
-        let failed = |error: io::Error| self.unobtained(error.to_string());
-        unpack(archive, unpacked).map_err(failed)?;
-        let directory = unpacked.join(self.directory);
-        let actual = tree_sha256_hex(&directory)
-            .map_err(|error| self.unobtained(format!("read {}: {error}", directory.display())))?;
-        if actual != self.digest {
-            let over = match self.directory.is_empty() {
-                true => "the archive",
-                false => self.directory,
-            };
-            return Err(self.unobtained(format!(
-                "digest mismatch over {over}: expected {}, got {actual}",
-                self.digest
-            )));
-        }
-        if let Some(parent) = self.place.parent() {
-            fs::create_dir_all(parent).map_err(failed)?;
-        }
-
-        match fs::rename(&directory, self.place) {
-            Ok(()) => Ok(()),
-            Err(_) if self.place.is_dir() => Ok(()),
-            Err(error) => Err(failed(error)),
-        }
+            Ok(partial.join(self.directory))
+        })
+        .map_err(|cause| self.unobtained(cause))
     }
 
     /// `cause`, with how to fetch the archive by hand and what is checked of it.
@@ -198,65 +152,21 @@ pub struct Gathered<'a> {
 }
 
 impl Gathered<'_> {
-    /// Keep the directory at [`place`](Self::place), where it is not kept already: each file a hand placed, or else a download, gathered beside the place, the files checked against the digest, and the directory renamed onto the place, whole or not at all.
+    /// Keep the directory at [`place`](Self::place), where it is not kept already ([`keep_directory`]): each file a hand placed, or else a download.
     pub fn kept(&self) -> Result<(), Unobtained> {
-        if self.place.is_dir() {
-            return Ok(());
-        }
-
-        let gathered = partial(self.place);
-        let kept = self.checked(&gathered);
-        let removed = match gathered.exists() {
-            true => fs::remove_dir_all(&gathered),
-            false => Ok(()),
-        };
-
-        kept?;
-        removed.map_err(|error| self.unobtained(format!("remove {}: {error}", gathered.display())))
-    }
-
-    /// Gather the files at `gathered`, check them, and rename the directory onto the place.
-    fn checked(&self, gathered: &Path) -> Result<(), Unobtained> {
-        let failed = |error: io::Error| self.unobtained(error.to_string());
-        if gathered.exists() {
-            fs::remove_dir_all(gathered).map_err(failed)?;
-        }
-        for file in self.files {
-            let placed = self.placed.join(file);
-            let bytes = match fs::read(&placed) {
-                Ok(bytes) => bytes,
-                Err(error) if error.kind() == ErrorKind::NotFound => {
-                    download(&format!("{}/{file}", self.url))
-                        .map_err(|cause| self.unobtained(cause))?
+        keep_directory(self.place, self.digest, "the files", |partial| {
+            for file in self.files {
+                let bytes = obtained(&self.placed.join(file), &format!("{}/{file}", self.url))?;
+                let at = partial.join(file);
+                if let Some(parent) = at.parent() {
+                    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
                 }
-                Err(error) => {
-                    return Err(self.unobtained(format!("read {}: {error}", placed.display())));
-                }
-            };
-            let at = gathered.join(file);
-            if let Some(parent) = at.parent() {
-                fs::create_dir_all(parent).map_err(failed)?;
+                fs::write(&at, bytes).map_err(|error| error.to_string())?;
             }
-            fs::write(&at, bytes).map_err(failed)?;
-        }
 
-        let actual = tree_sha256_hex(gathered)
-            .map_err(|error| self.unobtained(format!("read {}: {error}", gathered.display())))?;
-        if actual != self.digest {
-            return Err(self.unobtained(format!(
-                "digest mismatch over the files: expected {}, got {actual}",
-                self.digest
-            )));
-        }
-        if let Some(parent) = self.place.parent() {
-            fs::create_dir_all(parent).map_err(failed)?;
-        }
-
-        match fs::rename(gathered, self.place) {
-            Ok(()) => Ok(()),
-            Err(_) if self.place.is_dir() => Ok(()),
-            Err(error) => Err(failed(error)),
-        }
+            Ok(partial.to_path_buf())
+        })
+        .map_err(|cause| self.unobtained(cause))
     }
 
     /// `cause`, with how to fetch the files by hand and what is checked of them.
@@ -277,6 +187,60 @@ impl Gathered<'_> {
                 self.placed.display()
             ),
         }
+    }
+}
+
+/// The bytes a hand placed at `placed`, or else what `url` answers.
+fn obtained(placed: &Path, url: &str) -> Result<Vec<u8>, String> {
+    match fs::read(placed) {
+        Ok(bytes) => Ok(bytes),
+        Err(error) if error.kind() == ErrorKind::NotFound => download(url),
+        Err(error) => Err(format!("read {}: {error}", placed.display())),
+    }
+}
+
+/// Keep a directory at `place`, where it is not kept already: `fill` writes it at the path beside the place it is handed, where nothing stands, and answers the directory that holds the files; those are checked against `digest`, a mismatch said to be over `over`, and the directory is renamed onto the place, whole or not at all. A kept directory is trusted by its presence, since only one that checked is renamed there.
+fn keep_directory(
+    place: &Path,
+    digest: &str,
+    over: &str,
+    fill: impl FnOnce(&Path) -> Result<PathBuf, String>,
+) -> Result<(), String> {
+    if place.is_dir() {
+        return Ok(());
+    }
+
+    let partial = partial(place);
+    let kept = cleared(&partial).and_then(|()| {
+        let directory = fill(&partial)?;
+        let actual = tree_sha256_hex(&directory)
+            .map_err(|error| format!("read {}: {error}", directory.display()))?;
+        if actual != digest {
+            return Err(format!(
+                "digest mismatch over {over}: expected {digest}, got {actual}"
+            ));
+        }
+
+        rename_whole(&directory, place).map_err(|error| error.to_string())
+    });
+
+    kept.and(cleared(&partial))
+}
+
+/// Remove the directory at `partial`, where one stands.
+fn cleared(partial: &Path) -> Result<(), String> {
+    match partial.exists() {
+        true => fs::remove_dir_all(partial)
+            .map_err(|error| format!("remove {}: {error}", partial.display())),
+        false => Ok(()),
+    }
+}
+
+/// Rename the directory `whole` onto `place`. Where another run kept one there first, its copy stands.
+fn rename_whole(whole: &Path, place: &Path) -> io::Result<()> {
+    match fs::rename(whole, place) {
+        Err(_) if place.is_dir() => Ok(()),
+        renamed => renamed,
     }
 }
 
@@ -354,11 +318,7 @@ pub fn unpack(archive: &[u8], into: &Path) -> io::Result<()> {
         [sole] if sole.file_type()?.is_dir() => sole.path(),
         _ => partial.clone(),
     };
-    let kept = match fs::rename(&contents, into) {
-        Ok(()) => Ok(()),
-        Err(_) if into.is_dir() => Ok(()),
-        Err(error) => Err(error),
-    };
+    let kept = rename_whole(&contents, into);
     // What is left beside the place: the emptied top directory, or the whole copy another run's kept one made unneeded.
     if partial.exists() {
         fs::remove_dir_all(&partial)?;

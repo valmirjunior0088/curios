@@ -333,6 +333,32 @@ fn an_archive_s_directory_whose_files_check_is_kept_alone() {
     let _ = fs::remove_dir_all(&directory);
 }
 
+// What a run that died left beside the place, under the name this process writes at, is cleared rather than taken for what this one unpacked.
+#[test]
+fn what_a_dead_run_left_beside_the_place_is_cleared() {
+    let directory = directory("left");
+    let placed = directory.join("abc.tar.gz");
+    fs::write(&placed, generated()).unwrap();
+    let place = directory.join("kept");
+    files(&partial(&place), &[("cases/one.json", "cut")]);
+    let url = unanswered();
+
+    Unpacked {
+        what: "a test's cases",
+        url: &url,
+        directory: "cases",
+        digest: &cases_digest(&directory),
+        placed: &placed,
+        place: &place,
+    }
+    .kept()
+    .unwrap();
+
+    assert_eq!(fs::read(place.join("one.json")).unwrap(), b"[1]");
+    assert!(!partial(&place).exists());
+    let _ = fs::remove_dir_all(&directory);
+}
+
 // A directory whose files are not the digest's is refused, naming the mismatch and where the archive goes, and nothing is kept.
 #[test]
 fn an_archive_s_directory_whose_files_differ_is_refused_and_not_kept() {
