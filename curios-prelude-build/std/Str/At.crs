@@ -175,7 +175,7 @@ pub let skip(
                         (x: Bytes) => Holds(starts(x)),
                         Bytes/drop/again(s.bytes, at.offset, hopped.width),
                         hopped.boundary) },
-        progress = hopped.positive);
+        progress = prove());
 
 --- The character at `at`, the position past it, and the proof that it lies past.
 pub let next(
@@ -197,7 +197,7 @@ pub let next(
                         (x: Bytes) => Holds(starts(x)),
                         Bytes/drop/again(s.bytes, at.offset, hopped.width),
                         hopped.boundary) },
-        progress = hopped.positive);
+        progress = prove());
 
 --- The character at `at`, the position past it and the proof that it lies past, or `none` at the end of `s`.
 pub let try_next(

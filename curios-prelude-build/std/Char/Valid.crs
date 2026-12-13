@@ -3,7 +3,7 @@ pub mod scalars
 pub use scalars/{let scalars}
 
 use /std/{Nat, Byte, Bool, Option, prove}
-use /std/Bool/{True, Holds}
+use /std/Bool/{True, False, Holds}
 
 --- That `code` is a Unicode scalar value, which is what `Char` carries: a code point up to `U+10FFFF` outside the surrogate range, the range of the one code.
 ---
@@ -51,7 +51,7 @@ pub let below_surrogates_of(
 ) -> Holds(code < 0xD800) =>
     match
     | code < 0xD800 => True/qed()
-    | code >= 0xE000 => match below_end end
+    | code >= 0xE000 => match prove(@False) end
     | _ => match valid end
     end;
 

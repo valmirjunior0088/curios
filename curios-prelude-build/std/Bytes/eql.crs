@@ -1,6 +1,7 @@
 pub use /sys/Bytes/{eql}
 
 use /std/{Bytes, Byte, Bool, Eq}
+use /std/ops/{Eql}
 use /std/Bool/{True, False, Holds}
 
 -- `eql` recurses on both runs, so `empty` and `cons` are its definition, beside a byte against the end, which is `false`: both checkers take each as a step, and the build certifying them holds both to it.
@@ -19,7 +20,12 @@ pub let cons(
 
 --- Every run equals itself.
 pub let refl(b: Bytes) -> Holds(eql(b, b)) =>
-    match b | 0x[] => True/qed() | 0x[_, ..t] => refl(t) end;
+    match b
+    | 0x[] => True/qed()
+    | 0x[h, ..t] =>
+        let byte = Byte/to_nat(h);
+        Bool/and/both(byte == byte, eql(t, t), Eql/Lawful/refl(byte), refl(t))
+    end;
 
 --- No run is apart from itself.
 pub let irrefl(b: Bytes, apart: Holds(Bool/not(eql(b, b)))) -> False =>

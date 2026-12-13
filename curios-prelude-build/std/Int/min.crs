@@ -74,11 +74,11 @@ pub let of_ge(a: Int, b: Int, p: Holds(b <= a)) -> Eq()(min(a, b), b) =>
 
 --- The lesser of two is no greater than the first.
 pub let at_most_l(a: Int, b: Int) -> Holds(min(a, b) <= a) =>
-    match a <= b | true => True/qed() | false => prove() end;
+    match a <= b | true => prove() | false => prove() end;
 
 --- The lesser of two is no greater than the second.
 pub let at_most_r(a: Int, b: Int) -> Holds(min(a, b) <= b) =>
-    match a <= b | true => True/qed() | false => True/qed() end;
+    match a <= b | true => prove() | false => prove() end;
 
 --- The lesser of two is the same whichever is named first: `min(a, b)` is `min(b, a)`.
 pub let symmetric(a: Int, b: Int) -> Eq()(min(a, b), min(b, a)) =>

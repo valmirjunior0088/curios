@@ -26,7 +26,21 @@ pub let ord(a: Bytes, b: Bytes) -> Ordering =>
 
 --- `ord` answers through a shared prefix as it does past it.
 pub let past(p: Bytes, a: Bytes, b: Bytes) -> Eq()(ord(0x[..p, ..a], 0x[..p, ..b]), ord(a, b)) =>
-    match p | 0x[] => Eq/refl() | 0x[_, ..t] => past(t, a, b) end;
+    match p
+    | 0x[] => Eq/refl()
+    | 0x[h, ..t] =>
+        let byte = Byte/to_nat(h);
+        Eq/trans(
+            Eq/cong(
+                (o: Ordering) =>
+                    match o
+                    | eq() => ord(0x[..t, ..a], 0x[..t, ..b])
+                    | lt() => Ordering/lt()
+                    | gt() => Ordering/gt()
+                    end,
+                Ord/of_eq(byte, byte, Eq/refl())),
+            past(t, a, b))
+    end;
 
 -- A recursion over both runs: `ord` at two conses is a step, its heads' answer and then its tails', so both are `eq`, the heads one byte by `Ord/Lawful/eq` on their values.
 --- `ord(a, b)` is `eq` only where `a` is `b`: the order agrees with equality.

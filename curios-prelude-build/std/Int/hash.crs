@@ -122,5 +122,5 @@ pub let mono(a: Int, b: Int) -> Eq()(Int/ord(a, b), Bytes/ord(hash(a), hash(b)))
         Eq/subst(
             (y: Int) => Eq()(Int/ord(a, y), Bytes/ord(hash(a), hash(y))),
             Int/le/antisym(a, b, prove(), prove()),
-            Eq/sym(Ord/refl(hash(a))))
+            Eq/trans(Ord/refl(a), Eq/sym(Ord/refl(hash(a)))))
     end;

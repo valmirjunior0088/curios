@@ -38,6 +38,11 @@ pub let of_mul(x: Nat, y: Nat, a: Nat) -> Eq()(pow(x * y, a), pow(x, a) * pow(y,
     | ap + 1 => Eq/cong((t: Nat) => x * y * t, of_mul(x, y, ap))
     end;
 
+--- A power of a base that is not zero is not zero, which is what a division by one asks.
+pub let nonzero(x: Nat, k: Nat, p: Holds(x != 0)) -> Holds(pow(x, k) != 0) =>
+    let _ = positive(x, k, prove());
+    prove();
+
 --- A power of a positive base is positive.
 pub let positive(x: Nat, k: Nat, p: Holds(0 < x)) -> Holds(0 < pow(x, k)) =>
     match k

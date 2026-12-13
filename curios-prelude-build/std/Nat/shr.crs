@@ -48,7 +48,7 @@ pub let bounds(
     low: Holds(shr(x, k) * Nat/pow(2, k) <= x),
     high: Holds(x < (shr(x, k) + 1) * Nat/pow(2, k))} =>
     match k
-    | 0 => (low = True/qed(), high = True/qed())
+    | 0 => (low = prove(), high = prove())
     | kp + 1 =>
         let _ = Nat/pow/positive(2, kp, True/qed());
         Nat/descend(
@@ -71,7 +71,7 @@ pub let bounds(
 --- A shift is at most its value.
 pub let at_most(x: Nat, k: Nat) -> Holds(shr(x, k) <= x) =>
     match k
-    | 0 => True/qed()
+    | 0 => prove()
     | kp + 1 =>
         let _ = Nat/pow/positive(2, kp, True/qed());
         Nat/descend(
@@ -92,7 +92,7 @@ pub let at_most(x: Nat, k: Nat) -> Holds(shr(x, k) <= x) =>
 pub let quotient(
     x: Nat,
     k: Nat,
-) -> Eq()(shr(x, k), Nat/div(x, Nat/pow(2, k), @Nat/pow/positive(2, k, True/qed()))) =>
+) -> Eq()(shr(x, k), Nat/div(x, Nat/pow(2, k), @Nat/pow/nonzero(2, k, True/qed()))) =>
     let _ = Nat/pow/positive(2, k, True/qed());
     let _ = bounds(x, k);
     Nat/DivMod/unique(

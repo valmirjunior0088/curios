@@ -99,7 +99,7 @@ pub let remainder(
     k: Nat,
 ) -> Eq()(
     and(x, Nat/pow(2, k) - 1),
-    Nat/rem(x, Nat/pow(2, k), @Nat/pow/positive(2, k, True/qed()))) =>
+    Nat/rem(x, Nat/pow(2, k), @Nat/pow/nonzero(2, k, True/qed()))) =>
     match k
     | 0 => Eq/trans(zero_r(x), Nat/DivMod/unique(x, 1, x, 0, Eq/refl(), True/qed()).remainder)
     | kp + 1 =>

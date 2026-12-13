@@ -34,11 +34,11 @@ pub let of_ge(a: Nat, b: Nat, p: Holds(b <= a)) -> Eq()(max(a, b), a) =>
 
 --- The greater of two is no less than the first.
 pub let at_least_l(a: Nat, b: Nat) -> Holds(a <= max(a, b)) =>
-    match a <= b | true => True/qed() | false => True/qed() end;
+    match a <= b | true => prove() | false => prove() end;
 
 --- The greater of two is no less than the second.
 pub let at_least_r(a: Nat, b: Nat) -> Holds(b <= max(a, b)) =>
-    match a <= b | true => True/qed() | false => prove() end;
+    match a <= b | true => prove() | false => prove() end;
 
 --- The greater of two is the same whichever is named first: `max(a, b)` is `max(b, a)`.
 pub let symmetric(a: Nat, b: Nat) -> Eq()(max(a, b), max(b, a)) =>

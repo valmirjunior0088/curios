@@ -350,11 +350,12 @@ pub let missing(
         match Hash/hash(k0) == k
         | false => Eq/refl()
         | true =>
-            match Eq/subst(
-                (e: Bytes) => Holds(digit(e, c) != digit(Hash/hash(k0), c)),
-                Eq/sym(prove(@Eq()(Hash/hash(k0), k))),
-                apart)
-            end
+            let itself: Holds(digit(Hash/hash(k0), c) != digit(Hash/hash(k0), c)) =
+                Eq/subst(
+                    (e: Bytes) => Holds(digit(e, c) != digit(Hash/hash(k0), c)),
+                    Eq/sym(prove(@Eq()(Hash/hash(k0), k))),
+                    apart);
+            match prove(@False) end
         end
     | branch(at, tw) =>
         let s = small(k, at);
@@ -773,7 +774,7 @@ pub let restand(
         Placed {
             sound = stands.sound,
             under = held.under,
-            placed = Eq/trans(held.agree(at, True/qed()), old.placed),
+            placed = Eq/trans(held.agree(at, prove()), old.placed),
             agree = (j, under) => Eq/trans(held.agree(j, prove()), old.agree(j, under)) });
 
 --- A sound branch with one twig updated to a node that stands at its digit and holds something may stand where the branch did.
@@ -894,7 +895,7 @@ pub let branch_answers(
             | true =>
                 let moved: Eq()(i, dj) =
                     Eq/trans(Eq/sym(at_i), Eq/cong((e: Bytes) => digit(e, at), prove()));
-                match Eq/subst((m: Nat) => Holds(i == m), moved, True/qed()) end
+                match Eq/subst((m: Nat) => Holds(i == m), moved, prove()) end
             | false =>
                 Eq/trans(
                     Eq/cong((m: Node(K, V)) => find(m, j), new),
@@ -1214,7 +1215,7 @@ pub let wedge_answers(
             match k == j
             | true =>
                 let moved = Eq/cong((b: Bytes) => digit(b, c), prove(@Eq()(k, j)));
-                match Eq/subst((m: Nat) => Holds(digit(k, c) == m), moved, True/qed())
+                match Eq/subst((m: Nat) => Holds(digit(k, c) == m), moved, prove())
                 end
             | false =>
                 match d == digit(j, c)
@@ -1635,8 +1636,9 @@ let parted_above(
                     (m: Nat) => Holds(digit(k, m) != digit(first(h), m)),
                     prove(@Eq()(c, at)),
                     apart.differs);
-            match Eq/subst((x: Nat) => Holds(digit(k, at) != x), old.placed, at_at)
-            end
+            let itself: Holds(digit(k, at) != digit(k, at)) =
+                Eq/subst((x: Nat) => Holds(digit(k, at) != x), old.placed, at_at);
+            match prove(@False) end
         | false => prove()
         end;
     Inserted/parted(
@@ -2164,7 +2166,7 @@ let emptied_removed(
             @(j) => Eq/trans(collapsed(at, tw2, first_in(l), twigs2, one, j), answers2(j)),
             @True/qed())
     | false =>
-        let many: Holds(1 < count(List/set(l, i, Node/empty()))) = True/qed();
+        let many: Holds(1 < count(List/set(l, i, Node/empty()))) = prove();
         Removed/kept(
             Node/branch(at, tw2),
             @branch_emptied(at, tw, sound, i, @s, many),
@@ -3484,7 +3486,9 @@ let not_past(
 ) -> False =>
     let ex = within(n, sound, c, past, x, ix, c, prove());
     let ey = within(n, sound, c, past, y, iy, c, prove());
-    Eq/subst((v: Nat) => Holds(v != digit(Hash/hash(y), c)), Eq/trans(ex, Eq/sym(ey)), apart);
+    let itself: Holds(digit(Hash/hash(y), c) != digit(Hash/hash(y), c)) =
+        Eq/subst((v: Nat) => Holds(v != digit(Hash/hash(y), c)), Eq/trans(ex, Eq/sym(ey)), apart);
+    prove();
 
 -- A key one node finds, another that finds alike finds.
 let carried_find(
@@ -3549,10 +3553,12 @@ let leaf_against(
                     y,
                     alike(y),
                     found(Node/branch(at, tw), sound, y, iy));
-            Eq/subst(
-                (b: Bytes) => Holds(digit(b, at) != digit(Hash/hash(y), at)),
-                Eq/trans(leaf_code(k, v, x, fx), Eq/sym(leaf_code(k, v, y, fy))),
-                apart));
+            let itself: Holds(digit(Hash/hash(y), at) != digit(Hash/hash(y), at)) =
+                Eq/subst(
+                    (b: Bytes) => Holds(digit(b, at) != digit(Hash/hash(y), at)),
+                    Eq/trans(leaf_code(k, v, x, fx), Eq/sym(leaf_code(k, v, y, fy))),
+                    apart);
+            prove());
 
 --- A sound branch finds no keys alike a sound node forking past its position: two of its keys apart there would be keys of that node, which agree there.
 let shallower(

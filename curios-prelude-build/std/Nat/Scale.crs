@@ -1,5 +1,5 @@
 use /std/{Nat, Eq, prove}
-use /std/Bool/{True, Holds}
+use /std/Bool/{False, Holds}
 
 --- A positive `n` as an odd number at a binary scale: `n` is `2 * half + 1` shifted left by `count`.
 ---
@@ -38,7 +38,18 @@ pub let of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
     | false => match ok end
     end;
 
--- By induction on both counts. Where one is zero and the other is not, an odd number would be even, which the comparison refutes by parity; where neither is, both sides halve.
+-- An odd number is no even one, by a step of two on each side.
+let parted(m: Nat, n: Nat, e: Holds(2 * m + 1 == 2 * n)) -> False =>
+    match n
+    | 0 => match e end
+    | np + 1 =>
+        match m
+        | 0 => match e end
+        | mp + 1 => parted(mp, np, e)
+        end
+    end;
+
+-- By induction on both counts. Where one is zero and the other is not, an odd number would be even, which [`parted`] refutes; where neither is, both sides halve.
 --- One number has one odd part at one count: `2 * m + 1` shifted by `k` and `2 * n + 1` shifted by `j` are one number only where `k` is `j` and `m` is `n`.
 pub let unique(
     k: Nat,
@@ -51,13 +62,20 @@ pub let unique(
     | 0 =>
         match j
         | 0 => (count = Eq/refl(), half = Nat/le/antisym(m, n, prove(), prove()))
-        | _ + 1 =>
-            match Eq/subst((t: Nat) => Holds(2 * m + 1 == t), e, True/qed()) end
+        | jp + 1 =>
+            match parted(
+                m,
+                Nat/shl(2 * n + 1, jp),
+                Eq/subst((t: Nat) => Holds(2 * m + 1 == t), e, prove()))
+            end
         end
     | kp + 1 =>
         match j
         | 0 =>
-            match Eq/subst((t: Nat) => Holds(t == 2 * n + 1), Eq/sym(e), True/qed())
+            match parted(
+                n,
+                Nat/shl(2 * m + 1, kp),
+                Eq/subst((t: Nat) => Holds(2 * n + 1 == t), Eq/sym(e), prove()))
             end
         | jp + 1 =>
             let halved: Eq()(Nat/shl(2 * m + 1, kp), Nat/shl(2 * n + 1, jp)) =
