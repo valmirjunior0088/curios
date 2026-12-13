@@ -1,72 +1,106 @@
 ---
-description: Take the next most urgent specification that can run beside the other sessions into a worktree of its own — investigate it in depth, rewrite it from its headline where that serves, plan it, implement it to its retirement — and hold after the retirement, just before the final run of the checks, landing it on the user's word
+description: Take one specification from investigation to retirement in a worktree of its own — the most urgent that can run beside the other sessions, where none is named — and land it on the user's word
 argument-hint: "[optional — a specification to take, as `area/nnn`, or directions in prose]"
-allowed-tools: Read, Edit, Write, Grep, Glob, Monitor, Bash(rg:*), Bash(git:*), Bash(cargo:*), Bash(cp:*), Bash(mkdir:*), Bash(python3:*), Bash(systemd-run:*), Bash(df:*), Bash(du:*), WebSearch, WebFetch, AskUserQuestion, EnterWorktree, ExitWorktree, EnterPlanMode, ExitPlanMode, ListAgents
+allowed-tools: Read, Edit, Write, Grep, Glob, Monitor, Bash(rg:*), Bash(git:*), Bash(cargo:*), Bash(cp:*), Bash(mkdir:*), Bash(python3:*), Bash(systemd-run:*), Bash(df:*), Bash(du:*), WebSearch, WebFetch, AskUserQuestion, EnterWorktree, ExitWorktree, EnterPlanMode, ExitPlanMode, ListAgents, SendMessage
 disable-model-invocation: true
 ---
 
-Take one specification of the roadmap from investigation to retirement, in a worktree of its own, with the user present in the thread. `$ARGUMENTS` names the specification or gives directions in prose; without any, pick it as the first section says. Every decision is the user's, asked with `AskUserQuestion` the moment it arises — the recommendation first, a draft in an option's preview, in prose. The command is the user's ask to commit on its branch, a stage at a time; the work stops just before the handoff and lands only on the user's word.
+Take one specification of the roadmap from investigation to retirement, in a worktree of its own. `$ARGUMENTS` names it or gives directions in prose. The command is the user's ask to commit on its branch, a stage at a time; the work stops after the retirement and lands only on the user's word, which they may give ahead.
 
-Keep these steps in view, and say at each which one the work is at; none is skipped, whatever the specification's size:
+No step is skipped, whatever the specification's size:
 
 1. The specification, picked or given.
 2. The worktree.
-3. The investigation, closing on whether to rewrite from the headline.
-4. The plan, in plan mode.
+3. The investigation, until the design is settled.
+4. The plan: the specification as it will read and the effort, approved together.
 5. The effort, stage by stage.
 6. The retirement, the specification's checks shown first.
-7. A stop after the retirement, just before the final run of the checks.
+7. A stop just before the final run of the checks, the branch handed to a second reader.
 8. The landing, on the user's word.
 
-## Read first
+**Read first:** [Pending work is owned by its specification](../../documentation/design/pending-work-is-owned-by-its-specification.md), what a specification holds and how one is numbered, refined and retired; `.claude/rules/findings.md`, what a finding is and how one is filed; and CLAUDE.md, how to probe, build, check and commit. This file restates none of them.
 
-[Pending work is owned by its specification](../../documentation/design/pending-work-is-owned-by-its-specification.md) states what a specification holds, how the roadmap is numbered, and how one is refined and retired; `.claude/rules/findings.md` states what a finding is and how one is filed; CLAUDE.md says how to probe, build, check and commit. Read those there. This file restates none of them.
+## Throughout
+
+- **Say where the work is**, at each step and after each stage's commit, in a few lines that read cold: which stage of how many landed, what is left, and what the next stop waits for.
+- **Keep notes** in the worktree's `.claude/scratchpads/notes.md`: each decision in the user's words, what was taken without asking, the checks still owed. A long effort is summarized many times; this file and the plan come back after a summary, the notes do not. Read them and `git log main..` before going on.
+- **Investigate a fork before asking it.** Search the decisions and the touched crates' READMEs for a **Rejected** paragraph that answers it already. Say which answer bears load long-term, why, and what else was considered, so that the user need not ask.
+- **Ask at once while the user is in the thread**, each question standing alone. Choices a sentence each can weigh go to `AskUserQuestion`, the recommendation first; it shows no preview, so a draft or a design goes into a reply that ends the turn on its question.
+- **Where the user is away, a question holds only what its answer changes.** An open `AskUserQuestion` stops the whole session, so take first whatever does not wait on it: a stage that stands without it, the next one's draft, a second pass over the commits made.
+- **What shows outside the branch's own code needs the user's word**: what a program means or is refused, what either checker accepts, a public name, a report's words, a decision or a rejection, a cost traded for something else, the plan's scope. The plan's approval covers any other choice inside it: take the recommendation, in a commit that can be undone alone, and list it in the next report under *Taken without asking*, with what else was possible.
+- **A finding that `main` has too goes to the housekeeping leader**, at whatever step it is met. The leader always works in the main checkout, so the file that names it is `.claude/leader` at that checkout's root, never in a worktree. Where the file is there and `ListAgents` lists the session, send it the finding: the probe on `main`'s compiler, a control that comes out the other way, the commit it was shown at, and whether a stage here fixes it, so that nobody fixes it twice. The leader files it, and the branch does not. Where there is no leader, file it yourself on the branch, as `.claude/rules/findings.md` says: `main`'s findings as much as your own, so that none is lost for want of a leader. What only the branch's own work leaves pending is always filed on the branch, leader or not.
+- **When the user says they are leaving**, answer with the questions whose answers unlock the most, the defaults to be applied unless they object, and what will stop the work.
 
 ## 1. The specification
 
-Without one named, take the most urgent specification that can run beside the sessions already at work: the first in the roadmap's order, `1nn` before `2nn` before `3nn`, whose files no other session is changing. Those sessions are what `ListAgents` shows and the worktrees `git worktree list` holds, each branch's work read off its own commits against `main`. Where every specification would collide with one of them, say so and yield.
+Without one named, take the most urgent specification that can run beside the sessions already at work: the first in the roadmap's order, `1nn` before `2nn` before `3nn`, whose files no other session is changing. Those sessions are what `ListAgents` shows and the worktrees `git worktree list` holds, each branch's work read off its own commits against `main`. Name it in a line, with why, and have the user's yes before making the worktree. Where every specification would collide with one of them, say so and yield.
 
 ## 2. The worktree
 
-Branch from local `main`, never `origin/main`: `git worktree add -b <branch> .claude/worktrees/<branch> main`, the branch named for the specification's subject, then `EnterWorktree` by its `path` — by its name it would branch from `origin/main`. Copy what the main checkout has built and the worktree would otherwise build again, with `cp -a --reflink=auto`: `curios/.artifacts` (the launcher), `curios-binaryen/.artifacts`, `curios-js/.artifacts`, `curios-prelude/.artifacts` (the prelude's images), `curios-profile/.artifacts` (Perfetto's schema), `curios-unicode/.artifacts` and `xtask/.artifacts` (the tools the steps run).
+From the main checkout's root, branch from local `main`, never `origin/main`, and bring what is already built or fetched:
 
-Inside it, the harness refuses a command whose paths it cannot read off the command's text: write every path literally, run `git` from the worktree's root and never with `-C`, keep one kind of action to a command, and write a probe's source to the scratchpad with `Write` and feed it on standard input. The worktree's `target` grows without bound; clearing `target/debug/incremental` while no build of the session's runs is routine, mentioned in a line.
+```sh
+git worktree add -b <branch> .claude/worktrees/<branch> main
+cp -a --reflink=auto --parents */.artifacts .claude/worktrees/<branch>/
+```
+
+The branch is named for the specification's subject. `EnterWorktree` by its `path`: by its name it would branch from `origin/main`.
+
+Inside it the harness refuses a command whose text does not show where it writes. Write every path literally, run `git` from the worktree's root, alone and never with `-C` or `--exec`, and write a script to the scratchpad with `Write`, to be run from there.
+
+Read `df` with each stage's checks: `target` grows without bound. Below 40 GB free, `cargo clean` in the worktree between stages, while nothing of the session's builds; never delete a part of `target` by hand.
 
 ## 3. The investigation
 
 Investigate the specification in thorough depth before proposing anything.
 
-- **Show it again.** Every claim it makes of the tree — a defect, a cost, a figure, a missing capability — reproduced with this tree's compiler before it is trusted; a claim the tree no longer bears out is said so.
+- **Show it again.** Every claim it makes of the tree — a defect, a cost, a figure, a missing capability — reproduced with this tree's compiler before it is trusted, beside a control that comes out the other way; a claim the tree no longer bears out is said so.
 - **Question its frame.** Read the decisions it cites, their rationale and their rejections, and question each three times over: whether its reasoning still holds of the tree as it stands, and whether a revised rule would serve the language better and let the code be written more plainly.
 - **Survey the peers**, cited: what each does and why, as a ledger of what Curios should adopt and what it should avoid, and where its own checkers, rules and what it already holds open a way no peer has.
-- **Weigh a rewrite from the headline.** A specification's body freezes an early reading of the problem; its headline is the commitment. Answer, in prose and with the draft, whether it should be rewritten from its headline alone, taking at every turn the approach, solution, refactor or rework that bears load long-term on the codebase — the robust, principled, consistent, coherent, cohesive one: the Curios one.
-- **Fold in the findings it meets.** A finding easy to tackle or relevant to the effort is done as part of it, as a stage of its own, sooner rather than later; any other is filed, at any point, as `.claude/rules/findings.md` files one.
+- **Try first what would undo the plan**: the one claim the design rests on, prototyped in a scratch tree before a plan is built over it.
+- **Weigh a rewrite from the headline.** A specification's body freezes an early reading of the problem; its headline is the commitment. Say whether it should be rewritten from its headline alone, taking at every turn the approach, solution, refactor or rework that bears load long-term on the codebase — the robust, principled, consistent, coherent, cohesive one: the Curios one.
+- **Fold in the findings it meets.** A finding easy to tackle or relevant to the effort is done as part of it, as a stage of its own, sooner rather than later; any other is sent or filed, as above.
+
+The design is settled in conversation: while the user is still weighing it, go on investigating with them and stay out of plan mode. Where two commits or fewer remain, or nothing worth doing, say so, and propose to do it here and retire the specification, or to drop it.
 
 ## 4. The plan
 
-On the user's agreement, bring the specification up to speed — rewritten or refined as agreed, and committed on the branch — then enter plan mode and plan the effort: its stages, each a commit or a few, findings first. Every stage names the claim of the specification it serves, and every claim has a stage or is named as left out and filed. Ask every fork the plan leaves open at once, each with a recommendation. While the plan is presented, a remark of the user's is an edit to it: fold it in and present the plan again. Only the plan's approval starts the work.
+Enter plan mode and present two halves for one approval:
+
+- **The specification as it will read**, rewritten or refined, opening on what changed and why. The approval commits it on the branch, before any code.
+- **The effort**: its stages, each a commit or a few, findings first. Each names the claim of the specification it serves, the probe or test that will show it done, and what would stop it; every claim has a stage or is named as left out and filed.
+
+Ask every fork the plan leaves open at once, and state the defaults the work will apply. Where the effort looks longer than a day, say after which stages the branch leaves `main` whole and could land part-way, and let the user choose. While the plan is presented, a remark of the user's is an edit to it: fold it in and present the plan again. Only the plan's approval starts the work.
 
 ## 5. The effort
 
-Run the stages back to back, committing each as it lands, and stop only where something turns out ambiguous or unpredictable — a fork nobody settled, a behaviour outside what was agreed, two oracles disagreeing. A decision that arises is asked then.
+Run the stages back to back, committing each as it lands, and stop only where something falls outside what was agreed: a fork that is the user's, a behaviour nobody expected, two oracles disagreeing.
 
-- **Each stage's checks**, the last's included, are what CLAUDE.md names between steps for what it touched, with its own tests. While a check runs, draft the next stage in a scratchpad mirror, never in the tree.
+- **Each stage's checks**, the last's included, are what CLAUDE.md names between steps for what it touched, with its own tests: one run a stage, over all its commits, never one a commit. While it runs, draft the next stage in a scratchpad mirror, never in the tree.
 - **Land what is consumed.** What the branch's code uses, and the members of the rule set the change already states, land; the unconsumed rest is written into the roadmap as a finding or a specification of its own.
-- **A retired mechanism may be the only thing accepting a program no test holds.** Before retiring a lookup, a fallback or a rule, run the programs the documents and comments name through `run -`, and keep the one that breaks as a test.
-- **A landed stage is dropped from the specification**, the stages left keeping their numbers and restated only where the landing moved them, as the pending-work decision keeps one up to date.
-- **A fixup folds into the commit it belongs to**, `GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash <base>`, the base being the hash the branch sits on, `git merge-base HEAD main`, and never `main` itself, which rebases onto wherever another session has moved it.
-- **Rebase onto `main`** on the user's word or a peer session's request, at the next convenient checkpoint — between stages, never mid-stage — and restate any commit a document cites by its hash where the rebase moved it.
+- **Look for what stopped being accepted.** A retired mechanism may be the only thing accepting a program no test holds. Where a stage retires or moves a lookup, a fallback or a rule, run the programs the documents and comments name through `run -`, and each shape it touches in its other forms — under a `use` member, through an instance, at another carrier — on this compiler and on `main`'s; keep the one that breaks as a test.
+- **A landed stage is dropped from the specification**, the stages left keeping their numbers and restated only where the landing moved them.
+- **A fixup folds into the commit it belongs to**, `git rebase --autosquash <base>`, the base being the hash the branch sits on, `git merge-base HEAD main`, and never `main` itself, which another session may have moved.
+- **Rebase onto `main`** on the user's word or a peer session's request, between stages, never mid-stage. Resolve every conflict, search what the branch added for what `main` has since renamed or respelled, restate any commit a document cites by its hash, and only then check, once.
 
 ## 6. The retirement
 
-When the effort is in place, show each check the specification states holding — its tests passing, its figures retaken where it names them as its own — and only then retire it, as the pending-work decision retires one: delete it and leave its number as a gap, renaming nothing else; fix what linked to it; restate the documents whose rules the effort changed; and file what stays pending as findings or specifications of their own. Its checks wait for the landing: the branch rebases onto `main` first, and they run once, after the rebase.
+When the effort is in place, show each check the specification states holding — its tests passing, its figures retaken where it names them as its own — and only then retire it, as the pending-work decision retires one: delete it and leave its number as a gap, renaming nothing else; fix what linked to it; restate the documents whose rules the effort changed; and file what stays pending as findings or specifications of their own. Its checks wait for the landing, which runs them once, after its rebase.
 
 ## 7. Before the landing
 
-Stop after the retirement, just before the final run of the checks, which the landing makes after its rebase, and report: the commits, by subject; what the specification became; what was filed; and what the landing has yet to run. Nothing past this point happens without the user's word.
+Stop and report: the commits, by subject; what the specification became; what was taken without asking; what was filed, and what was sent to the leader; and what the landing has yet to run. Nothing past this point happens without the user's word; where they gave it ahead, go on.
+
+**A second reader.** Where there is a housekeeping leader, send it the branch for a reader who did not write it: the branch, the commit holding the specification as approved, and what was not checked. It looks for a program `main` accepts and the branch refuses or answers otherwise, a claim of the specification nothing shows, and a document left false, and for nothing of style. Fold in what it shows. Where there is no leader, report that nobody else has read the branch. The user's word to land does not wait for the reader.
 
 ## 8. Landing, on the user's word
 
-Branches land one at a time: where several wait, the user orders them, and each lands on the tip the one before left. The user says how the branch lands: through the handoff, as `/run-handoff` runs it, or past it, on the checks CLAUDE.md names between steps, the full suite being the handoff's alone. Then, from the worktree: rebase onto local `main`; run the checks the user named once, after the rebase and never before it, chained as one tracked run, fixing what they surface in the commits it belongs to; `ExitWorktree`; fast-forward `main` from the main checkout with `git merge --ff-only <branch>` — no merge commit, nothing pushed — leaving `main`'s uncommitted changes as they are, and stopping to ask where one touches a file the branch moves; then remove the worktree and delete the branch. A check failing because another session's latent bug surfaced is fixed on the branch, in a commit of its own ordered before the one that exposed it.
+Branches land one at a time, in the user's order, each on the tip the one before left. A bare "land it" means the checks CLAUDE.md names between steps; the handoff, as `/run-handoff` runs it, is run where the user asks for it.
+
+From the worktree: rebase onto local `main`; run the checks once, after the rebase and never before it, chained as one tracked run, fixing what they surface in the commits it belongs to; `ExitWorktree`; fast-forward `main` from the main checkout with `git merge --ff-only <branch>` — no merge commit, nothing pushed — leaving `main`'s uncommitted changes as they are, and stopping to ask where one touches a file the branch moves; then remove the worktree and delete the branch.
+
+- Checks that passed on the commit that lands are not run again, nor where `main` has since moved by Markdown alone.
+- A failure is tried alone on `main`'s tip before it is taken for the branch's. One that `main` has too is a finding like any other, sent or filed: it is named in the report, and the branch lands.
+- A latent bug of another session's that surfaces only with the branch is fixed on the branch, in a commit of its own ordered before the one that exposed it.
 
 The tree is the record of the work: the commits, the specification's retirement and the roadmap say what was done, and nothing else is kept.

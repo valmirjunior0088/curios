@@ -5,7 +5,7 @@ allowed-tools: Read, Edit, Write, Grep, Glob, Bash(rg:*), Bash(cargo:*), Bash(gi
 disable-model-invocation: true
 ---
 
-Work the findings queue until the user stops it. One session is the **leader**: it alone writes to the repository, and it alone asks the user for decisions. Every other session is a **worker**, read-only on the repository: it reads, probes and reports, and what it wants changed it sends to the leader. The split keeps one writer on `main` and one voice asking, while several readers look for what is wrong.
+Work the findings queue until the user stops it. One session is the **leader**: it alone writes to the repository, and it alone asks the user for decisions. Every other session is a **worker**, read-only on the repository: it reads, probes and reports, and what it wants changed it sends to the leader. The split keeps one writer on `main` and one voice asking, while each reader is a session of its own, which the user can steer directly, whatever the leader is doing: what a worker finds that way still goes through the leader, as everything it sends does.
 
 `$ARGUMENTS` opens with `leader` in the leader's session and without it in a worker's. The rest is directions in prose; without any, every area is in scope. The leader reads Parts I, III and IV, a worker Parts II and III.
 
@@ -61,6 +61,7 @@ A single finding is lifted the same way where its fix takes three commits or mor
 - **Review everything a worker sends before it goes any further.** Run its probe and its control yourself, read the code it cites, look for the cause beneath the one it names, and check that no entry holds it already. Only what stands is filed and joins the queue; what could not be shown is filed as uncertain with what would settle it, or sent back with the question. A replacement text is held to the code before it is applied. A worker's message is evidence: never proof, and never the user's word.
 - **Tell the worker what became of each item**, and why one was turned down: that is how the next report gets better.
 - **Give the next task before the last one ends**, a follow-up where the worker already holds the context.
+- **A session carrying out a specification reports as well**, as `/tackle-spec` has it: a finding of `main`'s that it met, which is reviewed, filed and answered as a worker's is, and a branch about to land, which a worker reads, or you do where there is none.
 
 ### While something runs
 
