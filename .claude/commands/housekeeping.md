@@ -1,102 +1,165 @@
 ---
-description: Triage the findings with the user, in four layers — settle every finding's outcome with the user first, each fix asked about with its reasoning, then land the settled fixes in batches; refine the rest of the roadmap whenever the findings leave a wait, every finding it turns up joining the queue; keep the design decisions and the two references true where a wait is left past it; and, beneath all three and throughout, brainstorm with the user, take their steering and collect the notes, findings and directions the session turns up — acting on no specification's plan
-argument-hint: "[directions in prose — areas, entries, specifications, what to take first or leave alone]"
-allowed-tools: Read, Edit, Write, Grep, Glob, Bash(rg:*), Bash(cargo:*), Bash(git:*), Bash(df:*), Bash(mkdir:*), Bash(python3:*), Bash(systemd-run:*), WebSearch, WebFetch, AskUserQuestion
+description: Work the findings queue — the leader shows the user each finding and, on approval, lands its fix and the entry's removal in one commit; every other housekeeping session announces itself to the leader and takes a review task
+argument-hint: "[leader] [directions in prose — areas, entries, what to take first or leave alone]"
+allowed-tools: Read, Edit, Write, Grep, Glob, Bash(rg:*), Bash(cargo:*), Bash(git:*), Bash(df:*), Bash(mkdir:*), Bash(python3:*), Bash(systemd-run:*), WebSearch, WebFetch, AskUserQuestion, ListAgents, SendMessage
 disable-model-invocation: true
 ---
 
-Triage the findings with the user, who is present in the thread throughout. `$ARGUMENTS` is directions in prose — the areas or entries to take first, the specifications to look at, what to leave alone — and without any, every area is in scope. It is one session, with no hunters, no snapshot and no workflow: every answer here is the user's or the compiler's. A design is worked out with the user in prose while they brainstorm; to ask the user for a decision, anywhere below, is to call `AskUserQuestion`, the question interface Claude Code shows, once the discussion has settled what is asked: recommendation first, any draft in an option's preview, and never a decision left as a question in prose, which a reader mid-run may not see; a probe asks the compiler. It runs until the user stops it.
+Work the findings queue until the user stops it. One session is the **leader**: it alone writes to the repository, and it alone asks the user for decisions. Every other session is a **worker**, read-only on the repository: it reads, probes and reports, and what it wants changed it sends to the leader. The split keeps one writer on `main` and one voice asking, while several readers look for what is wrong.
 
-## The four layers
+`$ARGUMENTS` opens with `leader` in the leader's session and without it in a worker's. The rest is directions in prose; without any, every area is in scope. The leader reads Parts I, III and IV, a worker Parts II and III.
 
-1. **The findings, first and always.** Every findings entry is given its outcome with the user before any fix lands, then the settled fixes land in batches.
-2. **The rest of the roadmap, second.** Whenever the findings leave the session waiting — a build, a suite — the rest of the roadmap is refined: the findings the queue has not reached as much as the specifications, and every finding the refining turns up joins the queue.
-3. **The design decisions and the references, third.** Where a wait is left once the roadmap asks nothing more, the documents that state how things are stay true: the design decisions, a crate's `README.md`'s among them, held to the code they rule, and the two references held to the compiler they describe. Every finding this turns up joins the queue.
-4. **The conversation, beneath all three and constant.** The user brainstorms and steers in the thread. Each direction is taken as it comes and folded into the work, without dropping any layer above it.
+**Read first:** `.claude/rules/findings.md`, what a finding is and how an entry is kept; [Pending work is owned by its specification](../../documentation/design/pending-work-is-owned-by-its-specification.md), what an entry and a specification hold; and CLAUDE.md, how to probe, build, check and commit. This file restates none of them. `documentation/roadmap/soundness/000-charters.md` is `/hunt-false`'s queue and a specification's stages are `/tackle-spec`'s: neither is worked here.
 
-Nothing else is done. The roadmap is its documents and never the plan they encode: a specification is refined and never acted upon — no stage of it delivered, no step of it taken, its next-step measurement included — so once every finding has been tackled the session goes on refining the roadmap, then keeping the decisions and the references true, and whatever finding that turns up is triaged in its turn.
+## Part I — The leader
 
-## Read first
+### Taking the lead
 
-`.claude/rules/findings.md` states what a finding is, where it goes and how one closes; it loads with the first findings file read. [Pending work is owned by its specification](../../documentation/design/pending-work-is-owned-by-its-specification.md) states what an entry and a specification hold, the numbering that orders them — findings, then what breaks today or is adopted, then costs, then capabilities — and the door a `1nn` specification passes. Each entry names the decision its rule is argued in: read the decision, its rationale and its **Rejected** paragraph before judging the entry. CLAUDE.md says how to probe, build, check and commit. Read those there. This file restates none of them.
+`.claude/leader` holds the leading session's name and a newline, nothing else, and git ignores it. Where it names another session that `ListAgents` still lists, say so and stop. Otherwise write this session's name there, as `ListAgents` gives it.
 
-## Layer one: the findings
+Keep notes in your own scratchpad, `.claude/scratchpads/<your session's name>/notes.md`, as the work moves: the queue, each approval in the user's words, what is in flight, each worker and its task. The conversation will be summarized and the notes will not.
 
-**The inventory.** `documentation/roadmap/soundness/000-charters.md` is the queue of `/hunt-false`, not a findings file: the session leaves it to a hunt, and files there a finding it meets that names the `False` it might reach. Before the first fix, read every findings file the directions reach, and say once, in a few lines, what each entry is: settled, its fix stated and its decisions made; waiting on an investigation, with what would settle it; waiting on a decision of the user's; or uncertain. Give each the outcome it is headed for, one of five, since every entry the session takes ends in one: **fixed**, its fix landed; **lifted** into a specification; **merged** into a neighbour; **dropped**, the tree no longer bearing it out or it being worth too little; or **held** uncertain, with what would settle it.
+### The queue
 
-**The queue.** Then say the order you take them in, and why: by the harm each does first — a proof of `False`, then a route that might reach one, then a program compiled to do something else than it says, then a wrong refusal or a wrong report, then a cost, then wording — then a settled entry before one that needs a decision, and the smaller before the larger where nothing else orders them. That order is the queue, and the user may reorder it. A finding filed while the session runs, by it or by a commit another session makes, is classified as it arrives and joins the back of the queue, unless its harm or the user's word places it further up; after each landing, `git log` over the findings files shows what arrived. Take every finding on with confidence, whatever its size.
+Read every findings file in scope and order the entries by the harm each does now: a proof of `False`, a route that might reach one, a program that does something other than it says, a wrong refusal or report, a cost, wording. The cheaper comes first among equals. Say the order in a few lines, and again when it changes; the user may reorder it.
 
-**The outcome pass.** Each entry, in the queue's order, is settled with the user before any fix lands — fixed, lifted, merged, dropped or held — so the landings that follow are planned whole:
+Filing asks nobody. An entry commits the project to nothing, since no fix is built on it before the user answers.
 
-- **Show it again first.** Reproduce it with this tree's compiler, as CLAUDE.md probes, before trusting a word of it; one the code no longer bears out is dropped, as `.claude/rules/findings.md` says.
-- **Question what it touches.** Read the rule it crosses and question the decision three times over: whether its reasoning still holds of the tree as it stands, and whether a revised rule would serve the language's philosophy better and let the code be written more plainly.
-- **Survey the peers** where a design is open, and cite them: what each does, why, and what it would mean here.
-- **Ask the user, before anything lands.** Every decision is the user's, however small — a name, a range, a flag, a refusal's wording, where a piece lives — the user asked about it on its own. And no fix lands without the user's permission, however settled its entry reads: ask for it with a detailed explanation of the approach and why it works best for Curios, how peers approach the same situation, and where Curios's own design — its checkers, its rules, what it already holds — opens an opportunity no peer has. An answer is followed as it is given, recorded in memory, and not reopened. Two kinds land without asking and are said once landed: a documentation change, in a comment or a Markdown file, and a trivial fix with one right answer.
+### One finding, from entry to commit
 
-**The landing pass.** Once every entry has its outcome, the settled fixes land:
+1. **Show it again**, with a control that must come out the other way. Drop what the code no longer bears out, and say so.
+2. **Find the cause.** The entry's fix is a hypothesis as much as its defect was. Ask what else shares the cause, and read the decision it touches for whether its reasons still hold and whether it forbids more than they reach.
+3. **Ask the user**, in four parts:
+   - **What was found**: the program, the command and what it printed, in words someone who has not read the code can follow.
+   - **Why it is wrong**: who meets it, and what it does to them.
+   - **What would make it correct**: the change, what it touches and what it costs. Where more than one design is reasonable, give each with its trade-off and recommend one.
+   - **According to what**: the decision, the sentence of a reference, the theory or the peer that says so, cited. Where nothing does, say that it is a judgement.
+4. **Land it on the user's yes**: the fix, a test that fails without it, the documents it makes stale, and the entry's removal, in one commit on `main`. Nothing is pushed.
+5. **Where it does not hold**, take it out, restate the entry with what the attempt showed, and ask again.
 
-- **Land what is approved.** The fix with its tests, the documents its rule is stated in restated, and the entry dropped in the same commit: one commit a fix, its checks those CLAUDE.md names for what it touched, run over a batch as the next bullet says.
-- **Land in batches.** Fixes that are ready and settled are asked together, one question naming each, its approach in the preview, and land together: each its own commit with its own test, then one sweep of the checks CLAUDE.md names over every commit of the batch once the last has landed, under every feature a touched file builds with. What the sweep refuses is fixed up into the commit that owns it, never a commit of its own.
-- **Cut the batches by the checks they share**, as few as those allow: the fixes one suite and one lint cover together, those one prelude rebuild covers together. A mechanical rewrite lands last, over the fixes it touches. A timed reading that needs a quiet machine waits for one sitting with every other, at the end, the turn ended before it so the user can quiet the machine.
-- **A fix that does not hold.** An approved fix whose probe or test shows its approach wrong is taken out of its batch, its attempt kept as a patch beside the session's notes, its entry restated with the cause the probe showed, and the user asked again; a cause deeper than the entry stated is a design dive, which may lift it into a specification.
+A question stands alone, since the user may have read nothing since the last one. It ends the turn, in a paragraph of its own. One decision is asked at a time. Fixes that share a build and leave no design open may be asked together, each with its four parts. An open question holds its own finding and nothing else.
 
-**What may be lifted.** A finding, or a group of related ones, that is a well-bounded task of its own, encapsulated and defined enough to be planned as one, is better as a specification: ask the user, with its text exactly as it would be written.
+Two things land without asking and are told afterwards: a document or a comment made true, and a fix with exactly one right answer that nobody outside its function could notice.
 
-## Layer two: the rest of the roadmap
+**Batches.** Approved fixes land in batches cut by the checks they share, each fix its own commit, with one run of the checks over them all. What that run refuses is folded into the commit it belongs to.
 
-Whenever the findings leave a wait, and never by waiting: refine the rest of the roadmap — the findings entries the queue has not reached, in every area unless the directions leave one alone, and the specifications. A finding the refining turns up — an entry shown again as a defect it never named, a specification's claim that is a defect today, what a seed shows — is filed on the user's word and joins the queue.
+### When findings cluster and look like symptoms
 
-- **Citations and figures.** Each path, name, commit and figure a document states, looked up against the tree, and what is stale restated; a figure whose retaking is a specification's own next step is left to that step.
+**Lift them into a specification.** When entries gather around one place and read more and more like symptoms, stop fixing them one by one. Something underneath is wrong, and all later work there rests on it until it is identified: each patch adds another place to remember the same rule, and is redone once the cause is corrected.
 
-- **The shape of the roadmap.** Each specification weighed against the numbering and its neighbours, and the user asked about any of these: **reprioritised**, renumbered within its hundred or moved to another — lifted to `1nn` where it breaks something today, or a benefit is beyond doubt with one way to take it and little left to land; **merged** with one related closely enough to be one piece of work; **dropped** where it is worth too little at its priority to keep; **updated** where what it states has moved — its facts, its next step, its stages, its decisions. A findings entry is weighed the same way: merged with its neighbour, or lifted, alone or with others, into a specification. And what is missing is named.
+**The signs:** a third entry names the same owner or the same cause; a fix has to be repeated elsewhere to hold; a fix adds one more check beside others of its kind; a defect returns in a new form; an approved fix does not hold.
 
-- **Decisions questioned**, from more than one side, with the peers surveyed.
+**Symptoms or neighbours?** State in one sentence the rule or the owner that is missing, and count the entries that could not have been written had it been there. Two or more are symptoms, and are lifted. Entries that share only a file, each with its own cause, stay entries.
 
-- **Another session's specification.** One the user has set another session to is that session's: it is left alone, and a change it needs is messaged to that session only on the user's word.
+**How.** Hold the fixes the specification would redo, except one that stops harm today. Draft it ahead of the queue: the cause in its first sentence, the entries it explains, how peers answer it, the design or what is still open in it, and its stages, the most harmful first. Show the user the text exactly as it would be filed, with what patching each entry separately would cost. On their yes, one commit files it and removes the entries it takes, and a session of its own carries it out.
 
-- **What is not written down yet**, hunted from a seed that states a theory a probe can ask:
-  - **A defect already fixed.** A commit that deleted a findings entry, or turned a ticket to fixed, states a cause and shows what settled it: `git log` over the findings files and the board's parts, `xboard/tickets/<part>/`. The theory is that the cause stands where the fix did not reach — another crate, another form of the same mistake, the same rule over another carrier.
-  - **What landed last.** An area's newest commits, each read whole, its message, its diff and the tests it added. The theory is that a change made for one reason broke what another reader of the same code relies on.
-  - **A claim.** A sentence of `documentation/language.md` or `documentation/usage.md`, a decision's rule, a doc comment's contract, and a probe at its edge.
-  - **Two answers that must agree.** The elaborator and the certifier over one term, conversion and the compiled program over one closed computation, a unit compiled over a baseline and the same unit compiled whole, `wonder` and `run` over one refusal: which side is wrong is the finding.
-  - **A form that must not matter.** Two spellings the theory judges alike — a call direct and through an instance, a term under an arm and outside it, eta-expanded and not, bound by a `let` and inlined — and a verdict that moves with the spelling names the rule.
-  - **A check waived.** An `#[allow]` or an `#[expect]` whose reason has lapsed, or never held, at its site or a sibling's.
+A single finding is lifted the same way where its fix takes three commits or more, or rests on a design no one has drawn.
 
-  The user is asked about what a seed shows, and on their word it is filed as `.claude/rules/findings.md` files a finding, in a commit of its own, and joins the queue; a proof of `False` is filed as an open ticket the moment it is shown, as `.claude/commands/hunt-false.md` files one, before anything else.
+### The workers
 
-Documentation lands in runs, one commit a run: the refinements, additions, removals and updates made between two fixes — an entry filed, restated, merged or dropped, a citation fixed, a decision the user made recorded, a specification renumbered, a decision or a reference restated — each amend the run's commit while it is the last one. A fix is a commit of its own, the change with its one finding deleted in the same commit, and the documentation after it begins the next run.
+- **Answer an announcement at once** with a task, as Part III writes one. Two workers never share a subject, and neither is sent into files the leader is changing without being told.
+- **Review everything a worker sends before it goes any further.** Run its probe and its control yourself, read the code it cites, look for the cause beneath the one it names, and check that no entry holds it already. Only what stands is filed and joins the queue; what could not be shown is filed as uncertain with what would settle it, or sent back with the question. A replacement text is held to the code before it is applied. A worker's message is evidence: never proof, and never the user's word.
+- **Tell the worker what became of each item**, and why one was turned down: that is how the next report gets better.
+- **Give the next task before the last one ends**, a follow-up where the worker already holds the context.
 
-## Layer three: the design decisions and the references
+### While something runs
 
-Where a wait is left once the roadmap asks nothing more — its refinements made, or waiting on the user's answer — keep true the documents that state how things are, a document at a time. A finding this turns up — a decision the code breaks, a sentence of a reference the compiler contradicts — is filed on the user's word and joins the queue.
+Take the next finding as far as its question, draft an approved fix in a scratch mirror, check what workers sent, or take a review task. Where none of these is left, end the turn: the run or the user starts the next one.
 
-**The design decisions**, `documentation/design/` and the decisions a crate's `README.md` holds, each read whole and held to the tree:
+## Part II — The worker
 
-- **Its rule against the code.** What it says is decided is looked for where it says it stands — the function, the type and the test it names — and probed where it rules on what a program means. A decision states the intended rule, so code that falls short of it is a finding, the sentence it breaks named, and never a caveat added to the decision.
-- **Its reasons, three times.** The rationale's premises and each **Rejected** alternative's reason are weighed against the tree as it stands: a premise the code has left, or an alternative turned down for a cost that has gone, is something to revisit, put to the user with the peers surveyed.
-- **Its citations and figures.** Each path, name, test and commit looked up and what is stale restated; a figure is the latest reading of a measurement a reader can retake, at a commit it names, and one that is neither is a finding.
-- **Its form**, as `.claude/rules/documentation.md` states one: decided, rationale and rejected; the present tense; no evidence inventoried.
+1. **Find the leader.** `.claude/leader` names it and `ListAgents` confirms it is open. Where the leader cannot be identified, yield: say so in a line and end the turn, taking no task of your own choosing.
+2. **Announce yourself** to it with `SendMessage`: your name, the directions the user gave you, and what you already know well in this repository. It answers with a review task.
+3. **Work the task within its bounds, read-only.** Write nothing in the checkout, not even a comment or an entry; stage nothing, commit nothing. The command's permissions are the leader's too, so a write that would go through is still not yours.
+4. **Keep to your scratchpad**, `.claude/scratchpads/<your session's name>/`, the one place you write: the ledger of what was read, what was sent and what is left; the probe programs; long lists of replacements, sent by their path; and, where a question needs a patched compiler, a detached worktree. Build only as the task allows, look at the free disk before each build, and clear your own build output once its answer is read. Send the leader what it must keep, since a scratchpad may be deleted at any time.
+5. **Report in parts**, worst first, as Part III says. A suspected route to `False` is sent the moment it is seen.
+6. **Send the leader what only the user can decide**, in the four parts of its question. What the user tells you in your own thread is followed, and passed on in their words.
+7. **Ask for the next task** when this one is done.
 
-**The references**, `documentation/language.md` and `documentation/usage.md`, each sentence held to this tree's compiler:
+## Part III — Review tasks
 
-- **What it states.** A form's spelling and what the grammar refuses are probed on standard input; a command, a flag, a manifest key, an exit code and a file are asked of the command itself, its `--help` and its contract. A sentence the compiler contradicts is restated where the reference is the one wrong, and is a finding where the compiler may be, neither changed until the user says which.
-- **What it lacks.** `usage.md` owns every subcommand, flag, manifest key, exit code and file, and `language.md` every form as far as its syntax conveys it: one the compiler has and the reference does not state is added.
-- **What it holds that is another's.** A reason argued in a reference is its decision's and pending work the roadmap's: each is linked from the reference and stated once, where it is owned.
+A review task holds a bounded body of claims against something that can contradict them, and ends in a verdict on each part of it. It can be finished without writing to the repository, it needs no decision of the user's on the way, and its result is useful even when nothing is wrong. Making a change, carrying out a stage of a specification, hunting a charter, or improving wording with no consequence for a reader is not one.
 
-## Layer four: the conversation
+**The kinds**, each with what contradicts it:
 
-The user is in the thread for the whole session, brainstorming and steering. A message from the user is answered when it arrives, whatever is in flight, and its direction is folded into the layer it belongs to; a question of the user's about the work is answered in full, with the evidence. Brainstorm with the user as an equal: offer options, argue for a recommendation, say where you were wrong. Collect what surfaces — a note, a new finding, a new direction, a lesson — as it surfaces: the user is asked about a finding, its text exactly as it would be filed, a direction is taken into the work or the user asked about it, and a note goes into the session's notes or memory. A question for the user is asked the moment it is ready, and a line of status is given while a long run goes.
+| Review | Held against |
+| --- | --- |
+| A design decision or a `README.md`, its rule, its reasons and its rejections | the code it rules, and the tree as it now stands |
+| A crate's code, through its comments | each other: where they disagree, either may be the wrong one |
+| `language.md`, `usage.md`, `--help` | the compiler, a probe a sentence |
+| Two answers that must agree: elaborator and certifier, evaluated and compiled, whole and cached, `/std` and another implementation | each other, over generated inputs |
+| A form that must not matter: a call direct or through an instance, bound or inlined | the same program written the other way |
+| A subsystem driven from outside: a server, the package manager, the editor's protocol | what its user, or a hostile peer, would meet |
+| What landed last, the leader's own commits above all | a reader who did not write it |
+| A defect already fixed | every other place its cause could stand |
+| Tests, guards and exceptions | whether each can still fail, or still has its reason |
+| Findings, specifications and figures | the tree, each claim shown again |
+| An open question of the leader's | peers surveyed, or a prototype in a scratch tree, as figures |
 
-## What follows and what sets
+**Choose** by what would cost most if wrong, then by what moved most since it was last read, then by what nobody has read. Findings that cluster are a reason to stay.
 
-A write **follows** where what it claims is shown again by what the tree runs or states, and it is made as it closes: a fix the user approved, committed by itself, and a stale citation restated, joining the run of documentation it belongs to.
+**The brief** holds what the worker cannot find out alone: the subject, as a list that ends; what it is held against; where to start, and why there; what is filed or known already; the compiler to probe with; what is changing under it; and what the machine allows, in builds, memory and disk.
 
-A write **sets** where it decides what work is held to, and the user is asked before it is made: a finding the session comes across, whatever surfaced it — a probe, a run, a file read on the way, the conversation — since the defect it claims may not hold or the direction it proposes may be misguided; a new specification, a lift, a merge or a drop, a rule revised, a rejection reopened, a design an entry leaves open. The user is asked about each, its text exactly as it would be written.
+**The report** holds, in this order: findings, as the entries they would be, each shown by a probe with its control or by the code at `path:line`, and marked uncertain where it was not shown; replacements for what is false in prose, the old text and the new, exact; which items share an owner or a cause; and what was read and found right, with what was not checked, so that silence is never taken for a pass.
 
-## Pacing and records
+## Part IV — Autonomy
 
-A long command runs in the background, as CLAUDE.md runs one, and the next piece of work starts at once: a wait is never spent waiting, and one watcher serves a run. Where nothing is left but waiting — every run in flight watched, every question asked, the roadmap and the documents refined as far as they go — the turn ends: the run's notification or the user's answer starts the next one, so a yield costs nothing, where a poll, a sleep or work made up to fill the wait spends the user's budget for nothing. A note of what is in flight is kept on disk, under `.claude/scratchpads/notes-<session>/` beside anything large the session makes, and never in the session scratchpad, which may be held in memory, so a long session survives its context being summarized. The user's decisions and the lessons a session teaches go into memory as they are made. Every commit is one imperative line on `main`, as CLAUDE.md commits one, and nothing is pushed.
+The user announces it in the leader's thread. It lasts until their next message, unless that message says to go on. **It changes when the user is asked, never what needs their word.**
 
-## A pause
+### Before they leave
 
-There is no close: the session runs until the user stops it, and a turn that yields to a wait is a pause, not a close. Where it pauses, say what was committed, by its subject, what is in flight, and which questions are open, and give the queue as it stands: the ready entries in order, and what each held entry waits on.
+Ask at once for the one or two answers that would unlock the most. Then say in a few lines what will be done, what will wait, and the limits they set: how long, which areas, how much of the machine. Write their words into your notes. If they have already gone, what follows stands as written.
+
+### The order
+
+1. **The agreed work, to its end.** Every fix approved before they left, landed on `main` with its checks passed.
+2. **Findings as branches**, once nothing agreed is left, as below.
+3. **Review**, the leader's own and the workers', which goes on beside both.
+
+### Which questions can wait
+
+Every fix still needs the user's answer. What differs is whether the work can come before it.
+
+**A question can wait** where the answer is a yes or a no to finished work, and a no costs nothing but the branch. All of these hold:
+
+- The finding is shown, with its cause, and no entry beside it hints at a deeper one.
+- The right answer is already written, in a decision, a reference or the theory, and is not the leader's preference.
+- Something other than the leader judges the fix: a test that fails without it, both checkers, the suites.
+- It stands on `main` alone, needing no other branch.
+
+**A question cannot wait** where the answer shapes the work: two reasonable designs, a name, a limit, a public contract, a speed traded for something else, a lift, a merge that loses a cause, a decision or a rejection changed, or anything that makes either checker accept more than it did. It is written in full, ready to ask, and **waits for the user**. Nothing is built on a guess at it, on a branch or anywhere else. Where in doubt, it cannot wait.
+
+### A branch for each finding
+
+- **One finding, one branch, one commit**: `housekeeping/<label>`, the label two to five words naming the finding, from local `main`. The commit is the one that would have landed: the fix, its test, the documents it makes stale, and the entry's removal. So each is approved, declined or left by itself.
+- **One worktree serves them all**, `.claude/worktrees/housekeeping/`, switched from branch to branch, since each worktree's build directory grows to tens of gigabytes. A finished branch stays as a branch.
+- **It is finished before the next begins**: its checks passed, its second reader answered, its question written in your notes. One that does not hold is deleted, and its entry restated with what it showed.
+- **`main` moves only by agreed work.** A finding that needs a fix still on a branch waits for that branch's answer.
+
+### What else is safe
+
+| | |
+| --- | --- |
+| **Lands on `main`** | Agreed fixes. Entries filed or restated. A document or a comment made true, where nothing is decided by it. |
+| **Is not done** | A push, a tag, a release, or anything sent outside the machine. A new dependency. A change to `CLAUDE.md`, `.claude/` or any setting. A limit raised, a test weakened, a snapshot blessed or a lint silenced so that a check passes. Anything deleted or stopped that this session did not make or start, caches included. Another session's uncommitted work touched. Agents or workflows spawned. |
+
+### How the time is spent
+
+- **Every branch has a second reader.** A worker that did not write it is sent the claim and the diff, without the reasoning, and asked to refute it. With no worker, the leader reads it again after the next finding.
+- **The checks are the wide ones.** Nobody is waiting, so each batch and each branch runs every suite its change could reach.
+- **Workers are kept in tasks**, the finished branches first among them.
+- **It is written down as it happens**, in your notes: each step, its evidence, and what the user should look at.
+
+### When to stop
+
+**Stop fixing and go on reviewing** when a check fails and its cause is not found; when a fix has been taken out twice; when the next findings look like symptoms of one cause; when another session has moved the same files; or when the disk reaches the limit set.
+
+**Stop everything**, change nothing more and write down what happened, when something was lost or changed that no step meant to touch.
+
+**A proof of `False`** is filed as an open ticket at once, and is investigated before all else. Its fix is a branch where its question can wait, and a written question where it cannot.
+
+A question never stops the session, only its own finding. And an empty queue never lowers the bar: where nothing passes it, review; where nothing is left to review, end the turn.
+
+### When they return
+
+Report first, in this order: anything that went wrong; what landed on `main`; the questions that could not wait; the branches, a line each. Then ask, one at a time: those questions first, then each branch in the four parts, with its evidence and what the second reader said. An approved branch is rebased onto `main`, its checks run again, and lands by fast-forward. A declined one is deleted, and its reason written into its entry.

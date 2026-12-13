@@ -10,6 +10,7 @@ node_modules/
 /.claude/worktrees
 /.claude/snapshots
 /.claude/scratchpads
+/.claude/leader
 /.antigravitycli
 /.learn
 /editors/zed/grammars
