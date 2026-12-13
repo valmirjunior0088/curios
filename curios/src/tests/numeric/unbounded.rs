@@ -111,11 +111,11 @@ fn folded_and_executed_scalar_ops_agree() {
         "Nat/to_str(to_nat_or(Int/add(+12345, i), 0))",
         // Sign transfer.
         "Flt/to_str(Flt/copysign(Flt/add(2.5, Flt/of_int(i)), -1.0))",
-        // `Flt/rem` is exact `fmod` in every folder, and the emitted Wasm must compute the same rather than expand `x - trunc(x / y) * y` inline, which rounds at each step: that expansion answers `1e8 % 3` as `0` and `1 % inf` as NaN, where the fold answers `1` for both. Each row below is a pair the expansion gets wrong.
-        "Flt/to_str(Flt/rem(Flt/add(100000000.0, Flt/of_nat(n)), 3.0))",
+        // `Flt/rem` is exact `fmod` in every folder, and the emitted Wasm must compute the same rather than expand `x - trunc(x / y) * y` inline, which rounds at each step: that expansion answers `1e16 % 3` as `0` and `1 % inf` as NaN, where the fold answers `1` for both, `5 % 0.1` as `0`, and `-8 % 2` as `0`, where the fold answers `-0`. Each row below is a pair the expansion gets wrong.
+        "Flt/to_str(Flt/rem(Flt/add(10000000000000000.0, Flt/of_nat(n)), 3.0))",
         "Flt/to_str(Flt/rem(Flt/add(5.0, Flt/of_nat(n)), 0.1))",
         "Flt/to_str(Flt/rem(Flt/add(1.0, Flt/of_nat(n)), +inf.0))",
-        "Flt/to_str(Flt/rem(Flt/sub(-7.0, Flt/of_nat(n)), 2.0))",
+        "Flt/to_str(Flt/rem(Flt/sub(-8.0, Flt/of_nat(n)), 2.0))",
         // An equal pair under `min`/`max` answers by sign, as 754-2019's `minimum`/`maximum` do — and a NaN operand propagates rather than being dropped, which is where Rust's `f64::min` and Wasm's `f64.min` part company. The model defines all three answers, so these rows compare a fold to an execution rather than either to a host.
         "Flt/to_str(Flt/min(Flt/of_nat(n), Flt/neg(Flt/of_nat(n))))",
         "Flt/to_str(Flt/max(Flt/neg(Flt/of_nat(n)), Flt/of_nat(n)))",
