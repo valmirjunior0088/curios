@@ -73,14 +73,14 @@ use spell::*;
 
 mod from_core;
 use from_core::*;
-pub use from_core::{written_operator, written_pattern};
+pub use from_core::{left_to_elaboration, written_operator, written_pattern};
 
 mod spelling;
 use spelling::*;
 pub use spelling::{
     DisplayNames, Faithful, FaithfulUniverse, FormScope, IntrinsicForm, IntrinsicOperand, Islands,
     LiteralEntry, ReaderNames, ReaderPosition, Rename, Shorten, Spellable, Spelled, Spelling,
-    build_rename, carrier_former, display_names, intrinsic_form, intrinsic_former,
+    build_rename, carrier_former, display_names, intrinsic_call, intrinsic_form, intrinsic_former,
     intrinsic_global,
 };
 

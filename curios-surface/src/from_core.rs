@@ -1170,18 +1170,21 @@ fn written_flt<T, D: Dialect>(value: Floating, writer: &impl Writer<T, D>) -> Op
     ))
 }
 
-/// Whether a reader of `spelling` must write `proof`, the proof an intrinsic holds of its bound, to write the intrinsic: where the spelling states proofs (axis (i)) and the proof is no place left to elaboration. One is a held place, which a proof elaboration proves again where the reader stands was settled into, or the slot of an argument left out that elaboration never filled, which the program left to it as the operator and the bare call do; a goal the program wrote there is stated, as it was written.
+/// Whether a reader of `spelling` must write `proof`, the proof an intrinsic holds of its bound, to write the intrinsic: where the spelling states proofs (axis (i)) and the proof is no place left to elaboration ([`left_to_elaboration`]).
 pub fn states<T: Printable>(spelling: &Spelling, proof: &T) -> bool {
-    let left = proof.is_lowered_hole()
+    spelling.states_proofs() && !left_to_elaboration(proof)
+}
+
+/// Whether `proof`, the proof an intrinsic holds of its bound, is a place left to elaboration: a held place, which a proof elaboration proves again where the reader stands was settled into, or the slot of an argument left out that elaboration never filled, which the program left to it as the operator and the bare call do; a goal the program wrote there is stated, as it was written.
+pub fn left_to_elaboration<T: Printable>(proof: &T) -> bool {
+    proof.is_lowered_hole()
         || matches!(
             proof.shape(),
             Some(curios_core::Subterm::Metavar(curios_core::Metavar {
                 origin: curios_core::MetavarOrigin::Hole | curios_core::MetavarOrigin::Implicit(_),
                 ..
             }))
-        );
-
-    spelling.states_proofs() && !left
+        )
 }
 
 /// `a + 1 <= b` as the `a < b` a reader writes, where `a + 1` is written by the operator ([`written_successor_bound`]). `None` for any other comparison, which the table writes.

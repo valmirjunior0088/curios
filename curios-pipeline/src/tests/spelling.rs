@@ -9,7 +9,8 @@ use {
     curios_module::{RootSource, SYNTAX, into_core_with_prelude},
     curios_prelude::with_prelude,
     curios_surface::{
-        IntrinsicForm, Lowered, Method, Node, Transient, intrinsic_form, intrinsic_global, spell,
+        IntrinsicForm, Lowered, Method, Node, Transient, intrinsic_call, intrinsic_form,
+        intrinsic_global, spell,
     },
     curios_unit::Predecessors,
     std::{
@@ -250,7 +251,7 @@ fn a_re_export_of_the_readers_own_module_is_spelled_bare_only_below_its_use() {
     });
 }
 
-/// Every declaration of `/sys` the intrinsic table writes a node by ([`intrinsic_form`]) that a reader at a program's root reaches by no name, read off the nodes `/sys`'s own declarations are built of, each as a report prints it and as it prints it keeping a concatenation's grouping. A program names `/sys` by no path, so it reaches one through what `/std` re-exports of it, and a report showing a node whose declaration it reaches by none declines its term.
+/// Every declaration of `/sys` the intrinsic table writes a node by ([`intrinsic_form`]) that a reader at a program's root reaches by no name, read off the nodes `/sys`'s own declarations are built of, each as a report prints it with its proof left out, with its proof stated, and by its call where a premise answers its operator. A program names `/sys` by no path, so it reaches one through what `/std` re-exports of it, and a report showing a node whose declaration it reaches by none declines its term.
 fn intrinsics_unreached_from_the_root() -> Vec<String> {
     with_prelude(|prelude| {
         let system = prelude.first().expect("`/sys` is the prelude's first root");
@@ -261,8 +262,12 @@ fn intrinsics_unreached_from_the_root() -> Vec<String> {
                     &mut written,
                     |written, term| {
                         if let Subterm::Intrinsic(node) = &**term {
-                            for stated in [false, true] {
-                                match intrinsic_form(node.clone(), |_| stated) {
+                            for form in [
+                                intrinsic_form(node.clone(), |_| false),
+                                intrinsic_form(node.clone(), |_| true),
+                                intrinsic_call(node.clone(), |_| false),
+                            ] {
+                                match form {
                                     IntrinsicForm::Named(path) => {
                                         written.insert(intrinsic_global(SYNTAX.roots.sys, path));
                                     }

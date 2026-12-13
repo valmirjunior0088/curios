@@ -13,18 +13,20 @@ use {
         refine_head, resolve_witness, sort_of, subsume_outcome, synth_neutral, trivially_inhabited,
         zonk_solved_term_metas,
     },
-    curios_common::{Plicity, recurse},
+    curios_analysis::local_root,
+    curios_common::{InfixOp, Plicity, recurse},
     curios_core::{
         Apply, Argument, Arity, Atom, Bound, Build, CalleeId, Carrier, Cases, Entry, Field, Free,
         Func, FuncType, Global, InductArm, InductType, Instance, Intrinsic, Let, LetBinding, Match,
-        Mention, MetavarSpine, Nat, Operand, Proj, Rec, Scope, Struct, StructType, Subterm,
-        Telescope, Term, Traverse, TupleType, Two, Var, Variant, Visit, Visitor, WitnessOrigin,
-        method_labels,
+        Mention, MetavarSpine, Nat, Operand, Produced, Proj, Rec, Scope, Struct, StructType,
+        Subterm, Telescope, Term, Traverse, TupleType, Two, Var, Variant, Visit, Visitor,
+        WitnessOrigin, method_labels,
     },
     curios_num::Binary,
     curios_surface::{
-        FieldLabel, Lowered, Method, Numeral, Transient, WrittenAt, WrittenField, WrittenPlace,
-        WrittenProj, embed,
+        FieldLabel, IntrinsicForm, Lowered, Method, Node, Numeral, Transient, WrittenAt,
+        WrittenField, WrittenPlace, WrittenProj, embed, intrinsic_call, intrinsic_form,
+        intrinsic_global, left_to_elaboration,
     },
     std::{
         collections::HashMap,
@@ -329,7 +331,8 @@ impl Writing {
                     .chain(self.typed_again_there(context, intrinsic))
                     .collect::<Vec<_>>();
 
-                self.children(context, term, &held)
+                let written = self.children(context, term, &held);
+                operation_there(context, term, intrinsic, written)
             }
             _ => self.children(context, term, &[]),
         }
@@ -1180,6 +1183,98 @@ fn parameters_of(context: &mut Context, head: &Term) -> Option<Telescope<Term>> 
         Subterm::FuncType(FuncType { telescope }) => Some(telescope),
         _ => None,
     }
+}
+
+/// `written`, the operation `intrinsic` over its operands as the walk wrote them, as a program writes it there: by its operator where that resolves to the carrier's own witness, which a report writes the operation by, and by the call of the function the operator stands for where a premise in scope answers the operator first. Under `use Add(Nat)`, `a + b` is the premise's sum and the carrier's is `Nat/add(a, b)`.
+fn operation_there(
+    context: &mut Context,
+    term: &Term,
+    intrinsic: &Intrinsic,
+    written: Lowered,
+) -> Lowered {
+    // With no premise in scope nothing answers an operator ahead of the carrier's witness.
+    if context.witness_scope().next().is_none() {
+        return written;
+    }
+    let Node::Core(Subterm::Intrinsic(node)) = &*written else {
+        return written;
+    };
+    let states = |proof: &Lowered| !left_to_elaboration(proof);
+    let (op, operation) = match intrinsic_form(node.clone(), states) {
+        IntrinsicForm::Infix(op, ..) => (op, node.clone()),
+        // A successor over a symbolic tail is the sum of that tail and its floor.
+        IntrinsicForm::NatAbove { tail, floor } => (
+            InfixOp::Add,
+            Intrinsic::NatAdd(tail, Lowered::num_lit(Numeral::Natural(floor))),
+        ),
+        _ => return written,
+    };
+    if answered_by_the_carrier(context, op, intrinsic) {
+        return written;
+    }
+    let IntrinsicForm::Call {
+        path, explicits, ..
+    } = intrinsic_call(operation, states)
+    else {
+        return written;
+    };
+    let head = Transient::Name(intrinsic_global(context.syntax().roots.sys, &path));
+    let arguments = explicits
+        .into_iter()
+        .map(|term| Argument {
+            term,
+            plicity: Plicity::Explicit,
+        })
+        .collect();
+
+    rebuilt(
+        term,
+        Subterm::Apply(Apply {
+            head: Lowered::from(head),
+            arguments,
+        }),
+    )
+}
+
+/// Whether resolution, asked where the walk stands for the witness `op` dispatches through at the carrier of `intrinsic`, the operation it writes, answers with a declaration's: a premise in scope, or a superclass of one, is asked first and answers with a local.
+fn answered_by_the_carrier(context: &mut Context, op: InfixOp, intrinsic: &Intrinsic) -> bool {
+    // `a != b` is the negation of an equality, which the walk wrote by `==` only where this held of it.
+    if op == InfixOp::Neq {
+        return true;
+    }
+    let signature = intrinsic.signature(&context.syntax());
+    // `%` at `Int` is a widening of the natural its node holds, so its carrier is what it produces; every other operator's is its operands'.
+    let carrier = match (intrinsic, signature.produced, signature.operands.first()) {
+        (Intrinsic::NatToInt(_), Produced::Fixed(carrier), _) => carrier,
+        (_, _, Some(Operand::At(carrier))) => carrier.clone(),
+        _ => return false,
+    };
+    let method = context.syntax().operator_method(op).method;
+    let concept = Global::Authored(method.concept.qualifier());
+    let Some(universe_context) = context
+        .struct_decl(&concept)
+        .map(|record| record.universe_context.clone())
+    else {
+        return false;
+    };
+
+    context.asking(|context| {
+        let occurrence = Occurrence {
+            instantiated: concept,
+            extent: None,
+        };
+        let Ok((_, universes)) =
+            context.instantiate_universe_bound(&universe_context, &(), occurrence)
+        else {
+            return false;
+        };
+        let goal = Term::struct_type_at(concept, universes, vec![carrier]);
+
+        matches!(
+            resolve_witness(context, &goal, &embed(&goal)),
+            Ok(Resolution::Solved(answer)) if local_root(&answer).is_none()
+        )
+    })
 }
 
 /// Whether elaboration fills an omitted hidden member of type `bound` where the context stands with a proof, as it fills an omitted `@` argument: `bound` is a proposition its reduct's one inhabitant proves, or the procedure that proves a bound from the facts in scope does. Any proof does where one is asked, a proposition being proof-irrelevant.

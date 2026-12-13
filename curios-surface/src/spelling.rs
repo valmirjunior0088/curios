@@ -1437,7 +1437,36 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
     intrinsic: Intrinsic<T>,
     states: impl Fn(&T) -> bool,
 ) -> IntrinsicForm<T> {
-    let operator = |symbol: &str| InfixOp::from_symbol(symbol).expect("an operator's symbol");
+    operated_form(intrinsic, states, true)
+}
+
+/// How `intrinsic` is written where no operator stands for it: [`intrinsic_form`], an operation it writes by an operator the call of its function instead. A successor over a symbolic tail is written as the sum it is, which no call of this table's holds ([`IntrinsicForm::NatAbove`]).
+pub fn intrinsic_call<T: IntrinsicOperand>(
+    intrinsic: Intrinsic<T>,
+    states: impl Fn(&T) -> bool,
+) -> IntrinsicForm<T> {
+    operated_form(intrinsic, states, false)
+}
+
+/// The table both readings of an intrinsic are read from, `operators` answering whether an operation that has an operator is written by it.
+fn operated_form<T: IntrinsicOperand>(
+    intrinsic: Intrinsic<T>,
+    states: impl Fn(&T) -> bool,
+    operators: bool,
+) -> IntrinsicForm<T> {
+    // An operation of two operands by its operator, or by its function at `path`.
+    let operated = |symbol: &str, path: &str, left: T, right: T| match operators {
+        true => IntrinsicForm::Infix(
+            InfixOp::from_symbol(symbol).expect("an operator's symbol"),
+            left,
+            right,
+        ),
+        false => IntrinsicForm::Call {
+            path: path.into(),
+            implicits: vec![],
+            explicits: vec![left, right],
+        },
+    };
     // An operation that holds the proof of its bound, as its call: with the proof where its reader must write it, and as any other call where they need not.
     let bounded = |path: &str, implicits: Vec<T>, explicits: Vec<T>, proof: T| match states(&proof)
     {
@@ -1457,17 +1486,17 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
     match intrinsic {
         Intrinsic::BoolType => IntrinsicForm::Named("Bool"),
         Intrinsic::Bool(value) => IntrinsicForm::Bool(value),
-        Intrinsic::BoolAnd(l, r) => IntrinsicForm::Infix(operator("&&"), l, r),
-        Intrinsic::BoolOr(l, r) => IntrinsicForm::Infix(operator("||"), l, r),
-        Intrinsic::BoolXor(l, r) => match negated_equality(&l, &r) {
-            Some((left, right)) => IntrinsicForm::Infix(operator("!="), left, right),
+        Intrinsic::BoolAnd(l, r) => operated("&&", "Bool/and", l, r),
+        Intrinsic::BoolOr(l, r) => operated("||", "Bool/or", l, r),
+        Intrinsic::BoolXor(l, r) => match negated_equality(&l, &r).filter(|_| operators) {
+            Some((left, right)) => IntrinsicForm::Infix(InfixOp::Neq, left, right),
             None => IntrinsicForm::Call {
                 path: "Bool/xor".into(),
                 implicits: vec![],
                 explicits: vec![l, r],
             },
         },
-        Intrinsic::BoolEql(l, r) => IntrinsicForm::Infix(operator("=="), l, r),
+        Intrinsic::BoolEql(l, r) => operated("==", "Bool/eql", l, r),
         Intrinsic::NatType => IntrinsicForm::Named("Nat"),
         Intrinsic::Nat(Nat::Zero) => IntrinsicForm::Nat(Natural::zero()),
         // A successor over `0` is a plain numeral; over a symbolic tail it is that tail plus its literal floor.
@@ -1477,17 +1506,17 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
                 false => IntrinsicForm::NatAbove { tail, floor },
             }
         }
-        Intrinsic::NatEql(l, r) => IntrinsicForm::Infix(operator("=="), l, r),
-        Intrinsic::NatAdd(l, r) => IntrinsicForm::Infix(operator("+"), l, r),
-        Intrinsic::NatSub(l, r) => IntrinsicForm::Infix(operator("-"), l, r),
-        Intrinsic::NatMul(l, r) => IntrinsicForm::Infix(operator("*"), l, r),
+        Intrinsic::NatEql(l, r) => operated("==", "Nat/eql", l, r),
+        Intrinsic::NatAdd(l, r) => operated("+", "Nat/add", l, r),
+        Intrinsic::NatSub(l, r) => operated("-", "Nat/sub", l, r),
+        Intrinsic::NatMul(l, r) => operated("*", "Nat/mul", l, r),
         Intrinsic::NatDiv {
             dividend: l,
             divisor: r,
             non_zero,
         } => match states(&non_zero) {
             true => bounded("Nat/div", vec![], vec![l, r], non_zero),
-            false => IntrinsicForm::Infix(operator("/"), l, r),
+            false => operated("/", "Nat/div", l, r),
         },
         Intrinsic::NatRem {
             dividend: l,
@@ -1495,11 +1524,11 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             non_zero,
         } => match states(&non_zero) {
             true => bounded("Nat/rem", vec![], vec![l, r], non_zero),
-            false => IntrinsicForm::Infix(operator("%"), l, r),
+            false => operated("%", "Nat/rem", l, r),
         },
-        Intrinsic::NatLe(l, r) => match successor_of(&l) {
-            Some(below) => IntrinsicForm::Infix(operator("<"), below, r),
-            None => IntrinsicForm::Infix(operator("<="), l, r),
+        Intrinsic::NatLe(l, r) => match successor_of(&l).filter(|_| operators) {
+            Some(below) => IntrinsicForm::Infix(InfixOp::Lt, below, r),
+            None => operated("<=", "Nat/le", l, r),
         },
         Intrinsic::NatAnd(l, r) => IntrinsicForm::Call {
             path: "Nat/and".into(),
@@ -1551,17 +1580,17 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
         Intrinsic::NatToByte { nat, below } => bounded("Byte/of_nat", vec![], vec![nat], below),
         Intrinsic::IntType => IntrinsicForm::Named("Int"),
         Intrinsic::Int(value) => IntrinsicForm::Int(value),
-        Intrinsic::IntEql(l, r) => IntrinsicForm::Infix(operator("=="), l, r),
-        Intrinsic::IntAdd(l, r) => IntrinsicForm::Infix(operator("+"), l, r),
-        Intrinsic::IntSub(l, r) => IntrinsicForm::Infix(operator("-"), l, r),
-        Intrinsic::IntMul(l, r) => IntrinsicForm::Infix(operator("*"), l, r),
+        Intrinsic::IntEql(l, r) => operated("==", "Int/eql", l, r),
+        Intrinsic::IntAdd(l, r) => operated("+", "Int/add", l, r),
+        Intrinsic::IntSub(l, r) => operated("-", "Int/sub", l, r),
+        Intrinsic::IntMul(l, r) => operated("*", "Int/mul", l, r),
         Intrinsic::IntDiv {
             dividend: l,
             divisor: r,
             non_zero,
         } => match states(&non_zero) {
             true => bounded("Int/div", vec![], vec![l, r], non_zero),
-            false => IntrinsicForm::Infix(operator("/"), l, r),
+            false => operated("/", "Int/div", l, r),
         },
         // A natural, which `%` at `Int` widens: the operator spells the widening, and the remainder alone its `/sys` function.
         Intrinsic::IntRem {
@@ -1569,9 +1598,9 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             divisor: r,
             non_zero,
         } => bounded("Int/rem", vec![], vec![l, r], non_zero),
-        Intrinsic::IntLe(l, r) => match successor_of(&l) {
-            Some(below) => IntrinsicForm::Infix(operator("<"), below, r),
-            None => IntrinsicForm::Infix(operator("<="), l, r),
+        Intrinsic::IntLe(l, r) => match successor_of(&l).filter(|_| operators) {
+            Some(below) => IntrinsicForm::Infix(InfixOp::Lt, below, r),
+            None => operated("<=", "Int/le", l, r),
         },
         Intrinsic::IntAnd(l, r) => IntrinsicForm::Call {
             path: "Int/and".into(),
@@ -1610,10 +1639,10 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
         },
         Intrinsic::FltType => IntrinsicForm::Named("Flt"),
         Intrinsic::Flt(flt) => IntrinsicForm::Flt(flt),
-        Intrinsic::FltAdd(Rounding::TiesToEven, l, r) => IntrinsicForm::Infix(operator("+"), l, r),
-        Intrinsic::FltSub(Rounding::TiesToEven, l, r) => IntrinsicForm::Infix(operator("-"), l, r),
-        Intrinsic::FltMul(Rounding::TiesToEven, l, r) => IntrinsicForm::Infix(operator("*"), l, r),
-        Intrinsic::FltDiv(Rounding::TiesToEven, l, r) => IntrinsicForm::Infix(operator("/"), l, r),
+        Intrinsic::FltAdd(Rounding::TiesToEven, l, r) => operated("+", "Flt/add", l, r),
+        Intrinsic::FltSub(Rounding::TiesToEven, l, r) => operated("-", "Flt/sub", l, r),
+        Intrinsic::FltMul(Rounding::TiesToEven, l, r) => operated("*", "Flt/mul", l, r),
+        Intrinsic::FltDiv(Rounding::TiesToEven, l, r) => operated("/", "Flt/div", l, r),
         Intrinsic::FltAdd(rounding, l, r) => IntrinsicForm::Call {
             path: flt_rounded(rounding, "add"),
             implicits: vec![],
@@ -1639,10 +1668,10 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             implicits: vec![],
             explicits: vec![a, b, c],
         },
-        Intrinsic::FltRem(l, r) => IntrinsicForm::Infix(operator("%"), l, r),
-        Intrinsic::FltEql(l, r) => IntrinsicForm::Infix(operator("=="), l, r),
-        Intrinsic::FltLt(l, r) => IntrinsicForm::Infix(operator("<"), l, r),
-        Intrinsic::FltLe(l, r) => IntrinsicForm::Infix(operator("<="), l, r),
+        Intrinsic::FltRem(l, r) => operated("%", "Flt/rem", l, r),
+        Intrinsic::FltEql(l, r) => operated("==", "Flt/eql", l, r),
+        Intrinsic::FltLt(l, r) => operated("<", "Flt/lt", l, r),
+        Intrinsic::FltLe(l, r) => operated("<=", "Flt/le", l, r),
         Intrinsic::FltMin(l, r) => IntrinsicForm::Call {
             path: "Flt/min".into(),
             implicits: vec![],
@@ -1693,8 +1722,8 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
                 dividend,
                 divisor,
                 non_zero,
-            }) if !states(non_zero) => {
-                IntrinsicForm::Infix(operator("%"), dividend.clone(), divisor.clone())
+            }) if operators && !states(non_zero) => {
+                IntrinsicForm::Infix(InfixOp::Rem, dividend.clone(), divisor.clone())
             }
             _ => IntrinsicForm::Call {
                 path: "Int/of_nat".into(),
@@ -1733,7 +1762,7 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             implicits: vec![],
             explicits: vec![b],
         },
-        Intrinsic::BytesEql(l, r) => IntrinsicForm::Infix(operator("=="), l, r),
+        Intrinsic::BytesEql(l, r) => operated("==", "Bytes/eql", l, r),
         Intrinsic::BytesGet {
             bytes: b,
             index: i,
