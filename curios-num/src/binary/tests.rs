@@ -158,7 +158,7 @@ fn the_order_agrees_with_equality() {
     }
 }
 
-/// Bytes order as `/std/Bytes/cmp` orders them — bytewise, the shorter prefix first — so the compiler's order and the language's never disagree about a value both can see.
+/// Bytes order as `/std/Bytes/ord` orders them — bytewise, the shorter prefix first — so the compiler's order and the language's never disagree about a value both can see.
 #[test]
 fn bytes_order_as_the_language_orders_them() {
     let model = |bytes: Vec<u8>| Binary::from_bytes(bytes);

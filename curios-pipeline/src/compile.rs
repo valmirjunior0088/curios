@@ -1643,7 +1643,7 @@ where
 ///
 /// **The judgment sits between elaboration and erasure and that ordering is the point.** A module the certifier refuses never reaches erasure's budget, and a refusal reads as a refusal rather than as whatever erasure made of an ill-typed term. It is also why this is a fold step rather than one operation: the producer of a stored unit runs the same sequence *without* the judge, because the crate that writes an image deliberately cannot reach the certifier.
 ///
-/// **Over a baseline** (`over`, [`Over`]) the unit is lowered whole, and what does not stand of the baseline is elaborated, judged and erased: each stage decides by its own record what it keeps. Over none, the unit is compiled whole.
+/// **Over a baseline** (`over`, [`Over`]) what does not stand of the baseline is lowered, elaborated, judged and erased: each stage decides by its own record what it keeps. Over none, the unit is compiled whole.
 pub fn compile_unit(
     judging: &Judging,
     predecessors: Predecessors<'_>,

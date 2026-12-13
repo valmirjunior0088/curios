@@ -65,7 +65,7 @@ impl Natural {
         }
     }
 
-    /// The canonical little-endian byte encoding. Zero mints one zero byte, `[0]`, never the empty string. The host/guest handle token is encoded through exactly this, by `curios-abi`'s `Handle::encode`, and is never decoded back into a number: the host lifts a token by comparing its bytes, so there is no inverse here.
+    /// The canonical little-endian byte encoding, with no trailing zero byte. Zero mints one zero byte, `[0]`, never the empty string.
     pub fn to_bytes_le(&self) -> Vec<u8> {
         self.value.to_bytes_le()
     }
@@ -77,7 +77,7 @@ impl Natural {
         BigUint::parse_bytes(digits, radix).map(Self::new)
     }
 
-    /// `self` raised to `exponent`, unbounded — no carrier width bounds the result, which is what lets a test build a magnitude deliberately too large for any erased carrier to hold.
+    /// `self` raised to `exponent`, unbounded: what it builds is its caller's to bound, as [`Natural::pow_within`] does.
     pub fn pow(&self, exponent: u32) -> Self {
         Self {
             value: self.value.pow(exponent),
@@ -267,7 +267,7 @@ binary_op!(Mul, mul);
 // Subtraction is `num-bigint`'s: it **panics** on underflow rather than truncating, so every call site must already know the difference is a natural. The language-level monus that saturates at zero is [`Natural::monus`] — a different operation, and deliberately not spelled `-`.
 binary_op!(Sub, sub);
 
-// `/` and `%` **panic** on a zero divisor, like `num-bigint`'s, and are for call sites that have already established the divisor is nonzero — the euclidean split, where the divisor came from a checked fold. A fold that must not trust its operands uses [`Natural::div`]/[`Natural::rem`] instead, which answer a zero divisor with its trap, which is why both spellings exist.
+// `/` and `%` **panic** on a zero divisor, like `num-bigint`'s, and are for call sites that have already established the divisor is nonzero, as `curios-algebra`'s division laws and `Floating`'s quotient have. A fold that must not trust its operands uses [`Natural::div`]/[`Natural::rem`] instead, which answer a zero divisor with its trap, which is why both spellings exist.
 binary_op!(Div, div);
 binary_op!(Rem, rem);
 
@@ -304,7 +304,7 @@ macro_rules! from_primitive {
 
 from_primitive!(u8, u16, u32, u64, u128, usize);
 
-/// Decimal, hex and binary rendering, so a printer can round-trip a literal in the radix it was written in: curios-module's `NatLiteral` carries the written radix and picks the matching format specifier.
+/// Decimal, hex and binary rendering, so a printer can round-trip a literal in the radix it was written in: `curios-surface`'s `NatLiteral` carries the written radix and picks the matching format specifier.
 macro_rules! radix_format {
     ($($trait:ident),+ $(,)?) => {
         $(
@@ -320,7 +320,7 @@ macro_rules! radix_format {
 
 radix_format!(Display, Binary, UpperHex);
 
-/// The number, not the wrapper around the bignum holding it. Written rather than derived because the erased stages render their IR with `{:?}` — `curios-cps` prints its `Literal` that way, and `wonder --stage cps` is read by people — so a derived `Natural { value: 4 }` would put the representation in every dump where `4` belongs.
+/// The number, not the wrapper around the bignum holding it: a derived `Natural { value: 4 }` would put the representation in every assertion and derived `Debug` that shows one, where `4` belongs.
 impl fmt::Debug for Natural {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(self, f)

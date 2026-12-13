@@ -4,7 +4,7 @@
 //
 // A handle crosses as the reference it is: a standard stream as its number, which the engine makes an i31, and any other as an object, one this harness makes or one a hook answered. Null is no handle, the padding a reply that carries none fills its slot with. Anything else, an object of the program's own among it, is refused wherever a handle is taken.
 //
-// The browser host is deliberately shallow: stdout/stderr stream to the hooks that take them and accumulate otherwise, stdin is at EOF, the clocks and randomness are real, and everything filesystem/network answers PERMISSION_DENIED. The only handles it makes are what a program suspends on: watches, deadlines, and the replies a hook's promise answers later. An object a hook answered names nothing here: a row the host serves answers NOT_FOUND for it, as a closed one does on every host, and a row it denies answers PERMISSION_DENIED whatever it is handed.
+// The browser host is deliberately shallow: stdout/stderr stream to the hooks that take them and accumulate otherwise, stdin is at EOF, the clocks and randomness are real, and everything filesystem/network answers PERMISSION_DENIED. The only handles it makes are what a program suspends on: watches, deadlines, and the replies a hook's promise answers later. An object a hook answered names nothing here: a row the host serves answers NOT_FOUND for it, as every host answers a handle it did not open, and a row it denies answers PERMISSION_DENIED whatever it is handed.
 //
 // A program that can suspend exports `func/advance` beside its entry, and both answer turns: whether it suspended, what it yielded, the handles it waits on, its cancel and its rest. The run advances turn after turn, awaiting a deadline or a hook's promise between them, so the event loop runs while the program waits.
 
@@ -259,7 +259,7 @@ export async function run(config) {
       Made.entry(handle)?.close?.();
       Made.forget(handle);
     },
-    // Nothing is held back in the playground — every write is delivered as it is made — so a standard stream's flush has nothing to drain, and no other handle exists here.
+    // Nothing is held back here, every write being delivered as it is made, so a standard stream's flush has nothing to drain, and no other handle names a stream.
     handle_flush: (handle) => {
       if (closed.has(handled(handle))) {
         return status.CLOSED;
@@ -267,7 +267,7 @@ export async function run(config) {
 
       return standard.has(handle) ? status.OK : status.NOT_FOUND;
     },
-    // No stream here has a sending half of its own to end: the standard streams are not sockets, and no other handle exists.
+    // No stream here has a sending half of its own to end: the standard streams are not sockets, and no other handle names a stream.
     handle_finish: (handle) => {
       handled(handle);
 
@@ -320,7 +320,7 @@ export async function run(config) {
       return [encodeBytes(program), list];
     },
     proc_env: () => [status.NOT_FOUND, emptyBytes()],
-    // The playground has no terminal to take, give back or measure, so every tty row is denied as `file_open` is.
+    // This host has no terminal to take, give back or measure, so every tty row is denied as `file_open` is.
     tty_take: denied,
     tty_give: denied,
     tty_size: () => [status.PERMISSION_DENIED, 0n, 0n],
@@ -338,7 +338,7 @@ export async function run(config) {
     dir_create: denied,
     dir_remove: denied,
     proc_cwd: deniedBytes,
-    // WASI has no process creation and neither does the playground. A spawn answers the child and its three streams, so its denial pads four handles.
+    // No process creation either. A spawn answers the child and its three streams, so its denial pads four handles.
     proc_spawn: () => [status.PERMISSION_DENIED, null, null, null, null],
     // An exit code is a `Byte`, which crosses as a plain number.
     proc_wait: () => [status.PERMISSION_DENIED, 0, 0n],

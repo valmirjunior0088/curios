@@ -29,7 +29,7 @@ pub enum Branch {
 
 /// A `Bool` connective as its definition steps: its first operand reduced, and where that is a literal, the answer `branch` names for it, so `true && b` is `b` and `false && b` is `false`. Nothing else of a connective is definitional: `b && true` is stuck where `b` is, as a match on `b` is, and what it is equal to is a law of `/std`'s.
 ///
-/// **The second operand is read only by an arm that answers it.** Under a stuck first operand the match is stuck, and its second operand stays as written, as a stuck match's arms do: reducing it would be work no answer uses, and it made weak-head reduction of a `&&`/`||` tree its *full* normalization, a web of predicate definitions each naming the one before it twice unfolding `2^n` times under any demand on its top, since a local-bearing term is remembered by nothing — the cliff `curios`' `scrutinee_refinement_measurements` records under `prove`. Conversion compares that operand lazily through its own reduction, so no equality decision moves.
+/// **The second operand is read only by an arm that answers it.** Under a stuck first operand the match is stuck, and its second operand stays as written, as a stuck match's arms do: reducing it would be work no answer uses, and it made weak-head reduction of a `&&`/`||` tree its *full* normalization, a web of predicate definitions each naming the one before it twice unfolding `2^n` times under any demand on its top, since a local-bearing term is remembered by nothing — the cliff the bench's `scrutinee_refinement_measurements` records where the web is `proved`. Conversion compares that operand lazily through its own reduction, so no equality decision moves.
 pub fn reduce_bool_binary(
     reducer: &mut impl Reducer,
     left: &Term,

@@ -118,7 +118,7 @@ fn feed_declared(fingerprint: &mut Fingerprint, declared: Option<&[Qualifier]>) 
 ///
 /// **The same address-and-record split [`unit_address`] states, one level up.** This names a place — "the payload for this executable" — and carries no file contents, no unit, and no compiler or engine, so an edit changes what the payload is verified against rather than where it is looked for: one payload per executable and target, overwritten in place, bounded exactly as the unit family is. What every unit of the compilation was filed as is in the payload's record, the engine that runs it among it, and the compiler that built it is the directory its object lies in.
 ///
-/// **The executable's identity is its package's name and its own**, never a path. That pair is the one identity in a compilation that cannot collide (law 2), which is why two executables of one package have two addresses and why nothing has to refuse an umbrella whose members both declare `serve`. A path here would key the payload on where a project sits rather than on what it builds.
+/// **The executable's identity is its package's name and its own**, never a path. That pair is the one identity in a compilation that cannot collide ([the four laws](../../curios-package/README.md#the-four-laws)), which is why two executables of one package have two addresses and why nothing has to refuse an umbrella whose members both declare `serve`. A path here would key the payload on where a project sits rather than on what it builds.
 pub fn payload_address(package: &str, executable: &str) -> String {
     let mut fingerprint = Fingerprint::new();
 

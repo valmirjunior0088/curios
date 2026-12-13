@@ -6,7 +6,7 @@
 //!
 //! **What a filing writes is decided by the packs' ends.** Which blobs a pack holds is read off its table ([`pack_names`]), so a filing reads no pack whole to know what it lacks.
 //!
-//! **Collected at every filing, with no clock.** A filing keeps the blobs its object's two records name, its own and the one it replaced. A pack at least half of whose blobs neither names is written again holding the rest, and taken away where it holds nothing else; and the smallest packs are merged into one, keeping what the records name, wherever each no longer holds at least twice the blobs of the one before it. So the address holds a logarithmic number of packs, a blob is written again a logarithmic number of times over its life, and every blob a rewrite carries is paid for by one that went. A blob no record names, where its pack is less than half such, stays until it is, and no compile takes it. The runs of each kind a rewrite holds are run again into one ([`repacked`]), so a pack keeps one table a kind however it was made.
+//! **Collected at every filing, with no clock.** A filing keeps the blobs its object's two records name, its own and the one it replaced. A pack at least half of whose blobs neither names is written again holding the rest, and taken away where it holds nothing else; and the smallest packs are merged into one, keeping what the records name, wherever each no longer holds at least twice the blobs of the one before it. So the address holds a logarithmic number of packs, a blob is written again a logarithmic number of times over its life, and every blob a rewrite carries is paid for by one that went. A blob no record names, where its pack is less than half such, stays until it is, and a compile may take it meanwhile as a candidate, which it believes on the digests of the parts it read. The runs of each kind a rewrite holds are run again into one ([`repacked`]), so a pack keeps one table a kind however it was made.
 //!
 //! **A pack another filer merged away is looked for again.** The packs are listed once for a handle, and again where a blob is not found among them, so a merge that renamed what a reader was about to read is a second listing, never a miss.
 //!
@@ -53,7 +53,7 @@ pub struct Packs {
 }
 
 impl Packs {
-    /// The packs kept in `directory`, swept of staging files at the time `now`.
+    /// The packs kept in `directory`. Nothing is read or swept yet: `now` is the time a later [`Packs::collect`] tells a staging file's age by.
     pub fn at(directory: PathBuf, now: SystemTime) -> Self {
         Self {
             directory,
@@ -101,7 +101,7 @@ impl Packs {
         self.put(packed(blobs)).map(|_| ())
     }
 
-    /// Collect this address at a filing, `kept` being what its object's two records name: a pack at least half of whose blobs `kept` leaves out is written again holding the rest, and taken away where it holds nothing else; then the smallest packs are merged, keeping what `kept` names, wherever they are no longer geometric; then a staging file [`STALE`](crate::STALE) old is swept. A blob `kept` leaves out stays where its pack is less than half such, and no compile takes it, since no record names it.
+    /// Collect this address at a filing, `kept` being what its object's two records name: a pack at least half of whose blobs `kept` leaves out is written again holding the rest, and taken away where it holds nothing else; then the smallest packs are merged, keeping what `kept` names, wherever they are no longer geometric; then a staging file [`STALE`](crate::STALE) old is swept. A blob `kept` leaves out stays where its pack is less than half such, and is a candidate to a compile meanwhile.
     pub fn collect(&self, kept: &BTreeSet<Digest>) -> io::Result<()> {
         for name in self.list() {
             let Some(names) = self.names(&name) else {

@@ -30,8 +30,6 @@ use proc_macro::{Delimiter, Group, TokenStream, TokenTree};
 /// # Field markers
 ///
 /// A field says `#[archived_with(SomeAdapter)]`, `#[archived_skip]`, which leaves it out of the archive and restores its default, or `#[archived_omit_bounds]`, and this rewrites it into the `rkyv(…)` helper. Each is inert: nothing declares them, so a field carrying one outside an `#[archived]` item is an unresolved-attribute error rather than a silently ignored line.
-///
-/// Recognizing a marker needs no grammar — it is `#`, a bracket group, and one of three idents — so the walk is over token trees and this crate depends on nothing.
 #[proc_macro_attribute]
 pub fn archived(args: TokenStream, item: TokenStream) -> TokenStream {
     let (recursive, arguments) = match take_recursive(args.clone()) {

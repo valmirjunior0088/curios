@@ -78,7 +78,7 @@ pub enum Printer {
 }
 
 impl Printer {
-    /// This document's children, taken out and left childless.
+    /// This document, taken out, an empty text left in its place.
     ///
     /// Shared by [`run_printer`](crate::run_printer) and [`Drop`], which both need to descend without moving a field out of a type that has a destructor.
     pub(crate) fn take(&mut self) -> Printer {

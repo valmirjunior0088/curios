@@ -104,7 +104,7 @@ struct Cluster {
     prose: Vec<Paragraph>,
     /// The page of the module this name is too.
     door: Option<Door>,
-    /// The path it is whole at, where this page shows it under another and that path's page is not its own module's.
+    /// The path it is whole at, where that is not this page and no [`Door`] leads there.
     home: Option<Origin>,
 }
 

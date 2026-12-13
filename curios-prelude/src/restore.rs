@@ -81,7 +81,7 @@ fn validate_archives() -> [Validated; 2] {
 ///
 /// There is deliberately no content-digest check. The archive reaches this function through `include_bytes!`, so it is a constant in the executable's own read-only data, and a digest computed by `build.rs` would be another constant from the same build: hashing one to compare it against the other could not fail except under corruption of our own image, and would cover only the prelude rather than any of the compiler's code. It could not detect a stale or substituted archive, because there is no runtime file to be stale or substituted. Bytecheck is what does real work here — it is what makes handing out references into these bytes sound. Nor is there an image of other sources to reject: the bytes are made, or taken from the images the checkout keeps under their key, by the build of the sources that compiles this line, so a schema or source fingerprint beside them could only ever compare those sources against themselves.
 ///
-/// The record is not checked against anything here either, for the same reason: nothing in this process is about to believe a verdict on its strength, nor reads it at all. It is carried because the image is framed exactly as an object is, and this crate's tests hold it to the tree.
+/// The record is not checked against anything here either, for the same reason: nothing in this process is about to believe a verdict on its strength, and only this crate's tests read it, which hold it to the tree. It is carried because the image is framed exactly as an object is.
 fn validate_bytes(root: &str, bytes: &'static [u8], pack: &'static [u8]) -> Validated {
     let (record, artifact) =
         segments(bytes).ok_or_else(|| format!("invalid archived /{root}: not a stored unit"))?;

@@ -77,8 +77,6 @@ sha256.x86_64-unknown-linux-gnu = "d01042f94ba3d6827ddc9788e235f75d8366431be42bd
 sha256.aarch64-unknown-linux-gnu = "404be5d54a4955571c4067c21d4699660eab3a534cefb0659341b207f7139ec5"
 sha256.aarch64-apple-darwin = "46cb97d9a2c52c94e22d9a76c2f1116156b8b61f98360e2a9cce05fcb197cd4d"
 
-# The data the steps and the builds read, each one directory checked by the digest of its files, which `find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum` retakes in the directory, and kept as `xtask/.artifacts/data/<name>-<version>`: one directory of the archive a forge generates at a pinned commit, its `path`, or the `files` a site publishes one by one under the `url`.
-
 # Lints the scripts the task files run, each POSIX `sh`; a gzipped tarball a platform, its digests GitHub's.
 [tools.shellcheck]
 version = "0.11.0"
@@ -98,6 +96,8 @@ url.aarch64-apple-darwin = "https://github.com/rvben/rumdl/releases/download/v{.
 sha256.x86_64-unknown-linux-gnu = "77f22b8408db103e39a226bf803e34ffdfc975550f8f79276b3f39738ec2c3e5"
 sha256.aarch64-unknown-linux-gnu = "236d0c162755b3c9597148b193243e74abe6c304cdeaf1045823220dc7234df0"
 sha256.aarch64-apple-darwin = "8f9178cd11f01f637fe65d973b2034608970708f8c35277f9201198a01438b28"
+
+# The data the steps and the builds read, each one directory checked by the digest of its files, which `find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum` retakes in the directory: the archive a forge generates at a pinned commit or tag, whole or the one directory its `path` names, or the `files` a site publishes one by one under the `url`. Each is kept as `<name>-<version>` beside what reads it: in `xtask/.artifacts/data/` where a step's command does, and in the `.artifacts/` of the crate it names `beside` where that crate's build does.
 
 # JSONTestSuite's documents, each named for what a parser does with it: `y_` read, `n_` refused, `i_` its own to decide. Its archive carries the parsers the suite was run over beside them, which are not kept.
 [data.json]

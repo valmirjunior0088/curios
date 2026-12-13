@@ -1,6 +1,6 @@
 //! `Qualifier` is a canonical, resolved identity: a sequence of module segments rooted at the module root. It is what the resolution tables key on, and what the elaborator tracks a binding's declaring and use-site module by, without re-deriving structure from a flattened string. It lives in the shared leaf every pipeline crate depends on because it depends on nothing of the core calculus.
 //!
-//! **A qualifier is a copyable identity.** Its segments are interned once per process — one allocation per distinct path, never freed — and a qualifier is a `&'static` reference to that allocation, so copying one is copying a pointer, two equal qualifiers share it, and one can cross a thread. The archive reads a path back through the same table, by its archived segments where they lie ([`Interned`]). Why the segments are shared at all, and why no structural hash is cached on top, is `README.md`'s; the restore half of the interning figure is retaken by `curios-prelude`'s `stored_prelude_measurements`, which is where a figure for it belongs.
+//! **A qualifier is a copyable identity.** Its segments are interned once per process — one allocation per distinct path, never freed — and a qualifier is a `&'static` reference to that allocation, so copying one is copying a pointer, two equal qualifiers share it, and one can cross a thread. The archive reads a path back through the same table, by its archived segments where they lie ([`Interned`]). Why the segments are shared at all, and why no structural hash is cached on top, is `README.md`'s; the restore half of the interning figure is retaken by the bench's `stored_prelude_measurements`, which is where a figure for it belongs.
 //!
 //! **What a segment may spell lives here too**, as [`is_identifier`] here and [`is_reserved`](crate::is_reserved) beside it, rather than inside the lexer: `curios-surface` refuses a reserved word when it parses a path, and `curios-package` refuses one when it parses the name a package declares for itself, and one statement below both keeps those two refusals the same refusal — `README.md`'s decision.
 
@@ -241,9 +241,9 @@ impl Qualifier {
         )
     }
 
-    /// The canonical flattened spelling — `/`-joined with a leading `/`, the empty string for the root — which is the exact string definition keys and hand-built references use, so it must match character-for-character.
+    /// The path as a report or a printed program spells it: `/`-joined with a leading `/`, and the empty string for the root. Rendering alone: a definition is keyed by the qualifier, and nothing reads a path back out of this.
     pub fn join(&self) -> String {
-        // A canonical resolved identity is absolute: it carries a leading `/` so a hand-built reference (e.g. the string-literal meta-emitter's `/std/Str/…`) matches a definition's key unambiguously. The empty (root) qualifier joins to the empty string, not a bare `/`.
+        // The root joins to the empty string, not a bare `/`, so a name under it still opens with one `/`.
         match self.segments_slice().is_empty() {
             true => String::new(),
             false => format!("/{}", self.segments_slice().join("/")),

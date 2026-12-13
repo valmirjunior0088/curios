@@ -747,7 +747,7 @@ memory_accesses! {
 
 /// A flat instruction sequence — a function body, or a constant expression: a global's initializer, a table's, a segment's offset, one element of an expression list. The encoder appends the terminating `end` opcode itself, so builders supply only the instructions.
 ///
-/// One type serves both, so the constant-expression restriction is a contract on the builder rather than something this type can refuse. A constant expression must stay inside the *base* grammar — a single `t.const`, `global.get` of an immutable import, `ref.null`, `ref.func`, or GC constructor — because the extended-constant-expressions proposal sits outside the pinned envelope: Wasmtime's engine happens to accept it, `curios-binaryen`'s mask deliberately does not, so a wider expression would validate and then abort the optimizer. `curios_binaryen::optimize`, which every run in the cross-stage suite passes through, is what detects a breach.
+/// One type serves both, so the constant-expression restriction is a contract on the builder rather than something this type can refuse. A constant expression must stay inside the *base* grammar — a `t.const`, `global.get` of an immutable import, `ref.null`, `ref.func`, or a GC constructor over operands that are constant expressions themselves — because the extended-constant-expressions proposal sits outside the pinned envelope: Wasmtime's engine happens to accept it, `curios-binaryen`'s mask deliberately does not, so a wider expression would validate and then abort the optimizer. `curios_binaryen::optimize`, which every run in the cross-stage suite passes through, is what detects a breach.
 #[derive(Debug, Default, Clone)]
 pub struct Expr {
     pub instrs: Vec<Instr>,

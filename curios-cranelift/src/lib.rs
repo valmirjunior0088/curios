@@ -1,6 +1,6 @@
 //! Everything that needs a compiler behind the engine.
 //!
-//! Every operation here runs on [`shared_engine`], the one configuration a module is later instantiated under, and hands back either bytes or a [`MachineCode`]. Why this is a crate beside `curios-native` rather than a feature of it, and what crosses between the two, are `README.md`'s decisions; why `validate` stays with the engine is `curios-native`'s.
+//! Every operation here runs on [`shared_engine`], the one configuration a module is later instantiated under: [`precompile`] and [`serialize`] answer bytes, [`compile`] a [`MachineCode`], [`module_exports`] the names a module exports, and [`engine_compatibility`] describes the engine. Why this is a crate beside `curios-native` rather than a feature of it, and what crosses between the two, are `README.md`'s decisions; why `validate` stays with the engine is `curios-native`'s.
 
 use {
     curios_native::{MachineCode, shared_engine},

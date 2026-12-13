@@ -21,7 +21,7 @@ struct PrinterState<'a, 'b, 'c> {
     written: usize,
     /// The parts opened and not yet closed, innermost last, each with the byte its first character landed on, or none while it has written nothing — see [`Printer::Opens`].
     parts: Vec<Option<usize>>,
-    /// Every [`Printer::Named`] and [`Printer::Word`] emitted, with where it landed — empty for every renderer but [`render_annotated`].
+    /// Every [`Printer::Named`], [`Printer::Word`] and part emitted, with where it landed: gathered in every run and read by [`render_annotated`] alone.
     annotations: Vec<Annotation>,
     indent_step: usize,
     indent_by: usize,
@@ -40,7 +40,7 @@ struct PrinterState<'a, 'b, 'c> {
     due: VecDeque<usize>,
     /// The comment riding the current line, flushed just before the line ends. One at most: two line comments sharing an output line are *one* comment when it is read back.
     suffix: String,
-    /// Spaces written and not yet followed by anything on their line, dropped where the line ends first. Only a following run holds any, so nothing else is ever buffered.
+    /// Spaces written and not yet followed by anything on their line, dropped where the line ends first; a run that follows no original writes out the ones its document ends with.
     spaces: usize,
     /// The line ends in a comment, which runs to the end of its line: whatever comes next starts another.
     after_comment: bool,
@@ -490,7 +490,7 @@ impl Cursor {
     }
 }
 
-/// One [`Printer::Named`] or [`Printer::Word`] as rendered: the byte range of the output it occupies, the text it carries, and which of the two it is.
+/// One name, word or part as rendered: the byte range of the output it occupies, the text it carries, none for a part, and which of the three it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Annotation {
     pub start: usize,
@@ -880,7 +880,7 @@ fn fits(
     }
 }
 
-/// The entry point: executes a printer against `formatter`, with `indent_step` spaces added per [`indent`](crate::indent) level. Typically the entire body of a `Display::fmt` impl — every IR crate's `print.rs` builds a [`Printer`] and hands it here.
+/// The entry point: executes a printer against `formatter`, with `indent_step` spaces added per [`indent`](crate::indent) level. Typically the entire body of a `Display::fmt` impl, which builds a [`Printer`] and hands it here.
 ///
 /// Unbounded width: every [`group`](crate::group) renders flat. [`run_printer_within`] is the width-fitting entry.
 ///

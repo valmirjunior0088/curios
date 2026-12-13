@@ -269,14 +269,12 @@ pub fn guarded_binary(
     )
 }
 
-/// One `/sys` module, before the host's rows are folded into it.
-///
-/// **The label is the key.** `/sys` has two inputs emitting into one namespace — the carrier modules written from the intrinsic table, the subject modules built from `curios-abi`'s store — and `Handle` is in both. Keyed by label, a host row joins the module its subject names, whether that module already exists or is created by the row, so `Handle` is no special case, only the one label that has both.
+/// One `/sys` module: its label, what it declares, and whether the root re-exports its type.
 ///
 /// **A `/sys` module carries no gloss of its own, and that is a decision rather than an omission.** `/sys` does build a documentation record — `/std`'s pages adopt declarations out of it — so a module here *could* carry one. A carrier's prose goes on its type former instead, which is the name a reader reaches for, and stating that in the type is what keeps the two from drifting into both being written.
 pub struct SysModule {
     label: String,
-    /// What this label declares: a type former and the operations over it, then whatever host rows name it as their subject. A run of items rather than of declarations, because `Bool` also holds the two inductive propositions a decision reflects into; every re-export stays at the root.
+    /// What this label declares: a type former and the operations over it, or a run of constants. Items rather than declarations, because `Bool` also holds the two inductive propositions a decision reflects into, and `Io` the latch's module; every re-export stays at the root.
     items: Vec<TopItem>,
     /// Whether the root re-exports the type this module declares — every carrier a program reaches by name, and no module of operations alone.
     hoisted: bool,
@@ -294,7 +292,7 @@ impl SysModule {
         }
     }
 
-    /// A module with no type former: the wire-code mirrors, the one process operation no row describes, and — with an empty run — a subject nothing declared, opened by the first host row that names it.
+    /// A module with no type former: a set of wire codes, the Unicode tables, or the codes of one of their properties.
     pub fn ops(label: &str, decls: Vec<Decl>) -> Self {
         Self {
             label: label.to_string(),

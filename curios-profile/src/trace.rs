@@ -124,7 +124,7 @@ impl Counter {
 
 /// A count its program keeps for each thread, handed to the recorder, which reads it at every span boundary as it reads the allocator's: what a span's work added to it is the difference of its slice's two readings.
 ///
-/// The count is its program's because what it counts is a crate this one names nothing of: `curios-core`'s look count is read where a program reaches both, and handed to [`trace`] and [`install`] beside the destination, an argument at the call site as the destination is.
+/// The count is its program's because what it counts is a crate this one names nothing of: `curios-core`'s look count is read where a program reaches both, and handed to [`trace`] and [`install`] in [`Recorded::Costs`], an argument at the call site as the sink is.
 #[derive(Debug, Clone, Copy)]
 pub struct Tally {
     /// What its counter track is named and a reader reads it by: no two tallies a recorder is handed share one, nor any of the allocator's counter tracks.
@@ -208,11 +208,11 @@ pub fn trace<T>(sink: impl Sink + 'static, recorded: Recorded, operation: impl F
 
 /// Record what `recorded` says of this process, for a binary with no closure to wrap.
 ///
-/// [`trace`] scopes a capture to one operation, which is what a build script and a probe want: they measure a compilation they call themselves. A *binary* has no such closure — the work is whatever subcommand the arguments selected — so this installs the same recorder as the process-global default and lets the whole invocation be the scope.
+/// [`trace`] scopes a capture to one operation, which is what the bench and a test want: they measure a compilation they call themselves. A *binary* has no such closure — the work is whatever subcommand the arguments selected — so this installs the same recorder as the process-global default and lets the whole invocation be the scope.
 ///
 /// The two compose rather than compete. `set_global_default` is consulted only where no thread-local subscriber is set, so a [`trace`] on any thread still overrides this for the duration of its closure, and the callers that need a scoped capture keep it.
 ///
-/// Configuration is still in code: the caller's argument decides that this is called at all, and the [`Sink`] and the `tallies` it names decide where it writes and what rides each slice. None is readable from the environment, so there is no second specification to disagree with the first. Once one recording a run's costs is installed, the allocator counts for the rest of the process.
+/// Configuration is still in code: the caller's argument decides that this is called at all, and the [`Sink`] and the [`Recorded`] it names decide where it writes and what rides each slice. None is readable from the environment, so there is no second specification to disagree with the first. Once one recording a run's costs is installed, the allocator counts for the rest of the process.
 pub fn install(sink: impl Sink + 'static, recorded: Recorded) -> io::Result<()> {
     let recorder = Recorder::begun(Box::new(sink), recorded);
     tracing::subscriber::set_global_default(recorder).map_err(io::Error::other)

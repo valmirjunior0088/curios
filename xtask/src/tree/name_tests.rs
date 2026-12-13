@@ -5,7 +5,7 @@ use {
     crate::test_support::*,
 };
 
-/// A name is the path from the top to where it is declared, a key at a time, so it is spelled alike in its own file and in another, and a variable sits under its file's `variables` and a produced file under its step's `produces`.
+/// A name is the path from the top to where it is declared, a key at a time, so it is spelled alike in its own file and in another, and a variable sits under its file and a produced file under its step's `produces`.
 #[test]
 fn a_name_is_the_path_from_the_top_to_its_declaration_in_every_file() {
     let tree = tree(&[

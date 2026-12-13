@@ -121,7 +121,7 @@ impl Binary {
 impl PartialEq for Binary {
     /// Equal bytes, decided as cheaply as the representation allows.
     ///
-    /// **Two windows of one buffer at one offset are the same bytes**, so they are equal without a read — and that case is the one the closed machine asks about once per element of a packed walk: every step's tail is a window of the literal's buffer, and the run-scoped memo that keeps the walk linear probes a key holding it, which finds the key it stored and then has to confirm the two are equal. Confirming it byte by byte makes a `Str` literal's check quadratic in wall clock where every counter says linear, and `curios`' `str_literal_cost_measurements` carries the ladder.
+    /// **Two windows of one buffer at one offset are the same bytes**, so they are equal without a read — and that case is the one the closed machine asks about once per element of a packed walk: every step's tail is a window of the literal's buffer, and the run-scoped memo that keeps the walk linear probes a key holding it, which finds the key it stored and then has to confirm the two are equal. Confirming it byte by byte makes a `Str` literal's check quadratic in wall clock where every counter says linear, and the bench's `str_literal_cost_measurements` carries the ladder.
     fn eq(&self, other: &Self) -> bool {
         if self.length != other.length {
             return false;
@@ -139,7 +139,7 @@ const HASH_SAMPLE_BYTES: usize = 32;
 impl Hash for Binary {
     /// **Constant-cost, which is what keeps a walk over a literal linear.** A hash is memoized per term node, but *computing* one is not free: a node is hashed when it is built, and peeling a literal builds one node per element, each holding a window one element shorter than the last. Reading every byte of each made that walk quadratic — the shape [`Binary::eq`] records on its own side of the same probe, where a window of one buffer is equal to itself without a read. A cache probe cannot take that shortcut, because a window and a directly-built value of the same bytes are equal and must hash alike, so what this does instead is read a bounded sample.
     ///
-    /// The length is hashed whole and at most `HASH_SAMPLE_BYTES` bytes are read, spread across the run with both ends included. Two values of one length that agree at every sampled byte collide, and a collision costs a comparison rather than an answer: [`Binary::eq`] decides the pair, as it decides every probe that reaches it. Where the hash is an *order* rather than a key — `Nat::multiply` sorts a monomial's factors by the structural hash their term carries — a collision leaves two factors in their written order under a stable sort, which is incompleteness and never a wrong equation, exactly as that sort already records for two distinct factors hashing alike.
+    /// The length is hashed whole and at most `HASH_SAMPLE_BYTES` bytes are read, spread across the run with both ends included. Two values of one length that agree at every sampled byte collide, and a collision costs a comparison rather than an answer: [`Binary::eq`] decides the pair, as it decides every probe that reaches it. Where the hash is an *order* rather than a key — `curios-core` ranks the atoms of a combination by a hash of their structure, a literal's bytes among it — a collision costs at most the order two atoms are put in, which is incompleteness and never a wrong equation, as the rank records for any two terms whose hashes collide.
     ///
     /// Allocation-free, which is what lets a cache probe stay a probe: a lookup that allocated would have to be fallible under a budget that charges construction.
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
@@ -168,7 +168,7 @@ impl PartialOrd for Binary {
     }
 }
 impl Ord for Binary {
-    /// Bytewise with the shorter prefix first, which is `/std/Bytes/cmp`: a byte *is* the element, so the agreement falls out rather than being engineered. Allocation-free for [`Binary::hash`]'s reason — this is what an optimizer's key sort walks.
+    /// Bytewise with the shorter prefix first, which is `/std/Bytes/ord`: a byte *is* the element, so the agreement falls out rather than being engineered. Allocation-free for [`Binary::hash`]'s reason — this is what an optimizer's key sort walks.
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         self.as_bytes().cmp(other.as_bytes())
     }

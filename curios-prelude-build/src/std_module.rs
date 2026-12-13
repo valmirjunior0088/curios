@@ -27,6 +27,6 @@ pub fn std_source() -> RootSource {
 
     source
         .expect("the standard library's header sits beside its manifest")
-        // The one declaration of `/sys` anywhere. A closed root is in no unit's default set — it has no path for a manifest to name — so this is what lets `/std` wrap the intrinsics, and its absence everywhere else is what keeps them wrapped.
+        // A closed root is in no unit's default set — it has no path for a manifest to name — so this is what lets `/std` wrap the intrinsics, and its absence from every other unit is what keeps them wrapped. `curios-pipeline`'s `standard` module makes the same grant to a package that claims `/std`, and no other code makes it.
         .declaring([Qualifier::from([SYNTAX.roots.sys])])
 }

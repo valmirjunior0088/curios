@@ -318,7 +318,7 @@ fn an_edited_dependency_is_not_reused() {
     assert!(run(&root).reused, "the recompile refiles");
 }
 
-/// Changing what a program is compiled *against* invalidates the record and leaves the address where it was: a payload's address names its executable, its header its compiler and its engine, and what every unit of the compilation contained is what its record vouches for. So an executable has one payload whatever it has been compiled against, and each configuration files over the last.
+/// Changing what a program is compiled *against* invalidates the record and leaves the address where it was: a payload's address names its executable, and its record the engine and what every unit of the compilation contained. So an executable has one payload whatever it has been compiled against, and each configuration files over the last.
 #[test]
 fn a_changed_dependency_set_is_a_miss_at_the_same_address() {
     let shape = temporary("addressed-shape");
@@ -448,7 +448,7 @@ fn no_state_a_cabinet_is_left_in_reads_as_a_hit_it_is_not() {
     assert!(run(&root).reused, "and the intact payload still answers");
 }
 
-/// A payload filed by one project must not answer for another's, even when both address it identically — which two projects declaring a package and an executable of one name, compiled by one compiler after one chain, always do.
+/// A payload filed by one project must not answer for another's, even when both address it identically — which two projects declaring a package and an executable of one name always do.
 ///
 /// A cabinet is shared wherever one is named for every project a run sees, so this is reachable. The dependency sits outside both projects and is read from that one path by each, standing in for the `sources/` tree `curate` materializes — so the *units* legitimately cross and only the payload's own record can refuse this.
 #[test]
@@ -529,7 +529,7 @@ fn an_unwritable_cabinet_refuses_once_and_stops_nothing() {
 
 /// A payload is filed only over a chain a later look-up can derive — never over one with a gap in it.
 ///
-/// **A unit with nothing on disk is the gap, and `RootSource::supplied` is what builds one.** It holds no directory, so `Verdicts::address` declines to address it: the fold compiles it every time and places nothing for it, which leaves `Verdicts::placed` one entry shorter than the scope it folded. [`Verdicts::payload_get`] derives its own chain through `Verdicts::chain`, which refuses that unit outright — so a payload filed against the short chain is addressed under a prefix the probe never computes. Nothing stale comes back; an object is simply written that nothing will ever read, on every invocation, forever.
+/// **A unit with nothing on disk is the gap, and `RootSource::supplied` is what builds one.** It holds no directory, so `Verdicts::address` declines to address it: the fold compiles it every time and takes it with no place, which leaves `Verdicts::filed` nothing to answer. [`Verdicts::payload_get`] asks `Verdicts::chain`, which refuses that unit outright, so a payload filed over it would be found by no invocation and written again by each.
 ///
 /// Nothing in this product folds such a unit — the CLI's scope is disk-backed throughout — but the constructor is public API and the two halves must not be able to disagree about what the chain is. The assertion is on the cabinet's own shape rather than on a reuse verdict, because the failure it guards against produces no wrong answer to assert against: it produces a write.
 #[test]

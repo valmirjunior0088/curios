@@ -12,8 +12,7 @@ use {
 /// The units already compiled, in dependency order.
 ///
 /// Borrowed rather than merged, and re-derived per fold step rather than held across one: a slice borrow is free to rebuild, and the driver needs its vector back to push the unit it just produced.
-///
-/// Named for what they are to the unit being compiled rather than for name resolution, though resolving against them is most of what they are for: `curios-core`'s [`Scope`](curios_core::Scope) is a *binder* scope, and two public types spelled alike one crate apart is a collision a reader has to resolve every time. Predecessors are what these are — the units before this one, in the order they were folded — and it is the word the workspace's prose already uses for them.
+// Not `Scope`, though resolving names against them is most of what they are for: that is `curios-core`'s binder scope, and two public types spelled alike one crate apart is a collision a reader has to resolve every time.
 #[derive(Clone, Copy)]
 pub struct Predecessors<'a> {
     units: &'a [&'a Unit],

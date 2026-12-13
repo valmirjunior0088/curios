@@ -17,7 +17,7 @@ fn set(target: &Object, key: &str, value: &JsValue) {
     Reflect::set(target, &JsValue::from_str(key), value).expect("Reflect::set on a plain object");
 }
 
-/// Compile `source` (no external module imports — see `RootSource::none()`) to `{ program, foreigns }`: the wasm module bytes, and the program's own `foreign` rows as plain data, one `{ name, params, results }` each, `never: true` in place of `results` where a row does not return — or a formatted error string on parse/type/lowering failure. `run` takes the object whole, and implements each row through `hooks.foreign`, keyed by the row's `name`.
+/// Compile `source` (no external module imports — see `RootSource::none()`) to `{ program, foreigns }`: the wasm module bytes, and the program's own `foreign` rows as plain data, one `{ name, params, results }` each, `never: true` in place of `results` where a row does not return. `run` takes the object whole, and implements each row through `hooks.foreign`, keyed by the row's `name`.
 ///
 /// A refusal is thrown as the runs of its report, `{ text, role }` each in order, `role` the name of the role the terminal paints the run in — `bold`, `dim`, `troubled` or `aside` — and absent where it is plain ([`curios_common::runs`]): a page paints them as the terminal does, and their texts joined are the report a reader who sees no colour reads.
 #[wasm_bindgen]

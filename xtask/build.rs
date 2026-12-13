@@ -1,4 +1,4 @@
-//! Hands the tool the triple it was built for, which is the host every recipe defaults to — read from cargo's `HOST` here, since a running binary has no constant for it and the alternative is parsing `rustc -vV` at every invocation.
+//! Hands the tool the triple it was built for, which is what the task files' `{!host_triple}` stands for and the host each tool is fetched for — read from cargo's `HOST` here, since a running binary has no constant for it and the alternative is parsing `rustc -vV` at every invocation.
 
 use std::env;
 

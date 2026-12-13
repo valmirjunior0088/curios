@@ -90,7 +90,7 @@ fn string_literal_machinery_is_monomorphic() {
     });
 }
 
-/// Whether a root module of `/std` performs anything. `curios-prelude/README.md`'s "`/std` is laid out by purity, subject and kind" gives the rule.
+/// Whether a root module of `/std` performs anything. `curios-prelude-build/README.md`'s "`/std` is laid out by purity, subject and kind" gives the rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Purity {
     /// It performs nothing: no declaration of it reaches a host operation, so a type or a proof may run any of it.

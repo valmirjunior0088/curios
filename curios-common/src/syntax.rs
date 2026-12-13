@@ -2,7 +2,7 @@
 //!
 //! Every enumeration below opens by destructuring the struct it enumerates: a pattern naming fewer fields than the struct has does not compile, so a slot added to a group is a compile error until it is enumerated — exactly as it is a compile error at every fill site until it is filled.
 //!
-//! The registry is *shape only*: it names slots, never spellings. `curios-module` fills them (`registry.rs`), and the two stages that emit those names — `curios-module`'s lowering and `curios-elab`'s type-directed features — read the filled registry rather than spelling anything themselves. Why the shape lives below both consumers, and why every enumeration destructures, are `README.md`'s decisions.
+//! The registry is *shape only*: it names slots, never spellings. `curios-module` fills them (`registry.rs`), and the stages that emit those names — `curios-module`'s lowering, `curios-elab`'s type-directed features and `curios-pipeline`, around an entry's final term — read the filled registry rather than spelling anything themselves. Why the shape lives below both consumers, and why every enumeration destructures, are `README.md`'s decisions.
 //!
 //! What a slot may name is the language, by its kind: a syntax form's concept and its method; a concept that holds the forms' laws and a field of it, which the elaborator cites through the witness at the carrier, so no law of `Nat`'s or `Int`'s operators is a slot; a constant of the logic; and a declaration a literal, a test, a report or a derived witness is built of. No slot's type forbids a path, the logic's constants and the types a literal denotes being paths themselves: `curios-prelude`'s build holds each field slot to a field of its concept, as it holds every other slot to a declaration. The theorems named by path are the cases of `Int`'s `abs` ([`IntegerSyntax`]) and the lemmas a derived witness's body applies.
 
@@ -71,7 +71,7 @@ pub struct SyntaxRegistry {
 }
 
 impl SyntaxRegistry {
-    /// Every registered name, for the prelude build's presence check. The operator concepts appear once per method that dispatches through them, so `/std/ops/Ord/Ord` recurs — a duplicate costs a redundant assertion and nothing else.
+    /// Every registered name, for the prelude build's presence check. The operator concepts appear once per method that dispatches through them, so `/std/ops/Cmp` recurs — a duplicate costs a redundant assertion and nothing else.
     ///
     /// Each group answers for its own slots instead of having them reached through from here, so that the exhaustive pattern sits in the same scope as the fields it has to keep up with.
     pub fn targets(self) -> impl Iterator<Item = SyntaxName> {
@@ -302,7 +302,7 @@ impl OperatorSyntax {
     }
 }
 
-/// `/std/ops/Eql`: the method `==` and `!=` dispatch through, and the two laws that hold it to `Eq`. A group of its own because three features read it: the operators dispatch through `eql`, the `Eql` derivation writes a witness of all three — this group is its row — and the procedure that proves a bound crosses a decided equality to its equation by `eq`. The law is no lemma of that procedure's vocabulary ([`EntailmentSyntax::targets`]): a proof names it where its witness resolves.
+/// `/std/ops/Eql`: the method `==` and `!=` dispatch through, and the two laws that hold it to `Eq`. A group of its own because three features read it: the operators dispatch through `eql`, the derivations of `Eql` and of `Eql/Lawful` write witnesses of the one method and of the two laws — this group is the row of both — and the procedure that proves a bound crosses a decided equality to its equation by `eq`. The law is no lemma of that procedure's vocabulary ([`EntailmentSyntax::targets`]): a proof names it where its witness resolves.
 #[derive(Debug, Clone, Copy)]
 pub struct EqlSyntax {
     /// Whether the two are equal.
@@ -826,7 +826,7 @@ impl TestSyntax {
     }
 }
 
-/// The blessed set: the concepts the compiler writes a witness body for, each row carrying the names the body it writes applies — but `Eql`'s, whose row is the concept's own group, [`SyntaxRegistry::eql`], every name its body writes beside the concept's three being a shared group's. [`SyntaxRegistry::derivation_rows`] yields them all.
+/// The blessed set: the concepts the compiler writes a witness body for, each row carrying the names the body it writes applies — but `Eql`'s and `Eql/Lawful`'s, whose row is the two concepts' own group, [`SyntaxRegistry::eql`], every name their bodies write beside its three being a shared group's. [`SyntaxRegistry::derivation_rows`] yields them all.
 ///
 /// A struct of rows rather than a list of them, for the reason this whole registry is one — a row is a named slot, so a derivation added here is a compile error at every fill site until it is filled, where a list would have let a missing row pass every check. That is the drift the roster exists to end, and a list would have relocated it rather than removed it.
 ///
@@ -842,7 +842,7 @@ pub struct DerivationSyntax {
 
 /// The names specific to a derived `Spell` witness body: the concept's `spell` method, applied to each payload and resolved like any written call; and the renderers the body applies over the spelled pieces — `call` for a constructor over its payloads, `record` for a struct over its fields, and `hidden` for a member written under its mark. The re-parse grammar is spelled once, in `/std/Spell`, where the certifier re-certifies it on every prelude build; the derivation only ever emits an application of one of these.
 ///
-/// The body writer and [`Derivation::vocabulary`] both receive [`SyntaxRegistry::string`] and [`ProofSyntax::true_qed`]: `curios_core::str_literal` constructs the carrier and closes its scan certificate at every rendered piece, so a derived witness references those shared names too. They have one registry entry each, shared with ordinary string literals.
+/// The body writer and [`Derivation::vocabulary`] both receive [`SyntaxRegistry::string`] and [`ProofSyntax::true_qed`]: `curios_surface::str_literal` constructs the carrier and closes its `Valid` field at every rendered piece, so a derived witness references those shared names too. They have one registry entry each, shared with ordinary string literals.
 #[derive(Debug, Clone, Copy)]
 pub struct SpellDerivation {
     pub spell: ConceptField,
@@ -986,7 +986,7 @@ impl Derivation<'_> {
         }
     }
 
-    /// Every concept method a body written by this derivation projects, for the prelude build's field check: the method the lookup keys on, and for `Eql` the two laws its body proves through each payload's own. A key's body projects `Ord`'s and `Hash`'s methods too, and a comparison's body `Ord`'s, which their own rows hold.
+    /// Every concept method a body written by this derivation projects, for the prelude build's field check: the method the lookup keys on, and for the laws of `Eql` and of `Ord` the laws the body proves through each payload's own, with the method they are of. A key's body projects `Ord`'s and `Hash`'s methods too, and a comparison's body `Ord`'s, which their own rows hold.
     fn concept_fields(self) -> Vec<ConceptField> {
         match self {
             Derivation::EqlLawful(row) => row.concept_fields().collect(),

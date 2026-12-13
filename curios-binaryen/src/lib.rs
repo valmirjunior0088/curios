@@ -13,7 +13,7 @@ use {
 /// The span [`optimize`] opens.
 pub const BINARYEN_OPTIMIZE: &str = "binaryen_optimize";
 
-/// Run Binaryen's whole-module optimizer over serialized module bytes (optimize level 2, shrink level 1, closed world) and return the re-encoded binary. The feature set is pinned to exactly what the emitter produces and Wasmtime's engine enables, so the optimizer can never introduce a post-GC proposal the runtime rejects. Safe to call concurrently — Binaryen's settings are process-global and its optimizer is not thread-safe, so calls serialize behind an internal lock — but `bytes` must be a well-formed module: Binaryen aborts the process on malformed input instead of returning an error, which is acceptable only because the input always comes from `curios_wasm::to_bytes`.
+/// Run Binaryen's whole-module optimizer over serialized module bytes (optimize level 2, shrink level 1, closed world) and return the re-encoded binary. The feature set is pinned to the part of what Wasmtime's engine enables that `curios-wasm` models, so the optimizer can never introduce a proposal the runtime rejects. Safe to call concurrently — Binaryen's settings are process-global and its optimizer is not thread-safe, so calls serialize behind an internal lock — but `bytes` must be a well-formed module: Binaryen aborts the process on malformed input instead of returning an error, which is acceptable only because the input always comes from `curios_wasm::to_bytes`.
 ///
 /// A name section in `bytes` is kept, as far as the optimizer keeps what it names, and none is written where `bytes` has none: which names an artifact carries is decided where it is written (`curios_wasm::Names`).
 pub fn optimize(mut bytes: Vec<u8>) -> Vec<u8> {
@@ -23,7 +23,7 @@ pub fn optimize(mut bytes: Vec<u8>) -> Vec<u8> {
     let _guard = LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
     unsafe {
-        // Exactly the features the pipeline targets and Wasmtime's engine enables — not `BinaryenFeatureAll`, which lets the optimizer emit post-GC proposals (e.g. exact reference types) that the runtime does not accept.
+        // The features `curios-wasm` models, every one of them enabled in the engine, and not `BinaryenFeatureAll`, which lets the optimizer emit proposals (exact reference types, for one) that the runtime does not accept.
         //
         // `BulkMemoryOpt` is not a choice (see its binding): a set holding bulk memory without it aborts the process the first time a pass asks.
         let features = BinaryenFeatureMutableGlobals()
@@ -41,7 +41,7 @@ pub fn optimize(mut bytes: Vec<u8>) -> Vec<u8> {
         let module =
             BinaryenModuleReadWithFeatures(bytes.as_mut_ptr().cast(), bytes.len(), features);
 
-        // The module neither escapes references nor is dynamically linked, which closed-world GC optimizations require to be effective.
+        // Closed world lets Binaryen reshape every type no import or export reaches. It also assumes that the outside neither reads nor builds what it is handed, and the host does both, but only with the flat arrays the imports are typed by, which are public types and so keep their shape.
         BinaryenSetClosedWorld(true);
         BinaryenSetOptimizeLevel(2);
         BinaryenSetShrinkLevel(1);

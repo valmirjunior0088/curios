@@ -13,7 +13,7 @@ use std::{
     marker::PhantomData,
 };
 
-/// A `u32`-backed arena identity, implemented by every [`id!`](crate::id) newtype. `from_index` is the one narrowing intrinsic — loud on exhaustion, never wrapping — and both ways of minting an identity go through it: an arena's [`mint`](Arena::mint)/[`reserve`](Arena::reserve), and the `Entropy` gensym the `id!(Foo, "f", mint)` form implements. Nothing else calls it.
+/// A `u32`-backed arena identity, implemented by every [`id!`](crate::id) newtype. `from_index` is the one narrowing intrinsic — loud on exhaustion, never wrapping — and both ways of minting an identity go through it: an arena's [`mint`](Arena::mint)/[`reserve`](Arena::reserve), and the `Entropy` gensym the `id!(Foo, "f", mint)` form implements. Nothing else mints through it; a pass that walks slots by their index reads an identity back with it.
 ///
 /// The discipline that buys is one *source* per identity space rather than one caller: an arena-backed identity is minted only by its arena, a gensym identity has no arena at all, and no identity type is both. Two sources over one space would hand out one index twice, which is the failure this rules out.
 pub trait ArenaId: Copy + Display {
@@ -126,7 +126,7 @@ impl<I: ArenaId, T> Arena<I, T> {
         self.iter_live().map(|(id, _)| id)
     }
 
-    /// The raw slot vector, tombstones included — the zero-churn surface for existing slice-shaped accessors and slot-indexed walks.
+    /// The raw slot vector, tombstones included, for a walk indexed by slot.
     pub fn slots(&self) -> &[Option<T>] {
         &self.slots
     }

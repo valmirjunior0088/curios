@@ -1,4 +1,4 @@
-//! What another crate's suites read of how a unit is stored that nothing a build stores reads: a record of what was read, filed whole as one piece.
+//! What the bench's measurement of the prelude's image reads of how a unit is stored that nothing a build stores reads: a record of what was read, filed whole as one piece.
 
 use {
     crate::{digests, reads_indexed},

@@ -322,7 +322,7 @@ fn parse_witness_name<'a>(state: ParserState<'a>) -> Parsed<'a, WitnessId> {
         .parse(state)
 }
 
-/// The witness `written` names, whole, as Curios/Core writes a witness's name, `/std/Nat/witness~/std/Ops/Add(Nat)`: what a question asks a witness by, since no program writes a path to one. None where `written` is no witness's name.
+/// The witness `written` names, whole, as Curios/Core writes a witness's name, `/std/Nat/witness~/std/ops/Add(Nat)`: what a question asks a witness by, since no program writes a path to one. None where `written` is no witness's name.
 pub fn witness_named(written: &str) -> Option<WitnessId> {
     run_parser(&Arc::new(Source::of(None, None, written)), |state| {
         parse_witness_name.and_drop(take_eof()).parse(state)

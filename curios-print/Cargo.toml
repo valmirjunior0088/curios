@@ -3,7 +3,7 @@ name = "curios-print"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Curios pretty-printing combinator DSL: the Wadler document algebra every IR's Display impls are written in"
+description = "The Curios pretty-printing combinator DSL: the Wadler document algebra that programs, Curios/Core and WebAssembly text are printed in"
 
 [lints]
 workspace = true

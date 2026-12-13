@@ -24,7 +24,7 @@ pub const PACKED_COMPOSITE: usize = 9;
 pub struct PackedTable {
     /// The name `/sys/unicode` gives the table.
     pub name: &'static str,
-    /// A property's runs of scalars of one class but the class a scalar no run names, in the order of their scalars, as [`PACKED_RUN`] bytes, a binary property's runs those of the scalars that have it, each of code `1`; or a mapping's records, in the order of their scalars, as [`PACKED_RECORD`] bytes.
+    /// The table's bytes, its entries in the order of their scalars: a property's runs as [`PACKED_RUN`] bytes each, with none for the class of the scalars no run names, and a binary property's each of code `1`; a mapping's records as [`PACKED_RECORD`] bytes; a decomposition's entries as [`PACKED_ENTRY`], with the scalars they name at three bytes each; and the composites as [`PACKED_COMPOSITE`].
     pub bytes: Vec<u8>,
 }
 
@@ -34,7 +34,7 @@ pub struct ClassCodes {
     pub property: &'static str,
     /// Each class's name and code, in the order of the codes.
     pub codes: Vec<(&'static str, u8)>,
-    /// The code of the class a scalar no run names.
+    /// The code of the class of a scalar no run names.
     pub missing: u8,
 }
 

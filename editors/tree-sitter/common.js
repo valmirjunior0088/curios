@@ -5,7 +5,7 @@ const IDENTIFIER = /[\p{Alphabetic}_][\p{Alphabetic}\p{N}_]*/u;
 const CONTEXTUAL_WORDS = ["concept", "satisfy", "and", "test"];
 const SORT_WORDS = ["Type", "Prop", "Sort"];
 
-// Higher binds tighter, every level left-associative (`curios_module::op_precedence`).
+// Higher binds tighter, every level left-associative (`op_precedence`, `curios-surface/src/parse/expr.rs`).
 const PRECEDENCE = {
   or: 1,
   and: 2,

@@ -2,7 +2,7 @@
 //!
 //! Every law here is unconditional — it holds for every value of every atom, over a divisor its caller's division states nonzero — and that is what admits it into a fold. `(a + b) / n = a / n + b / n` is not one: `1 / 2 + 1 / 2` is `0`, not `1`, and a law holding for only some values of a symbolic part would be a false definitional equation.
 //!
-//! **The floor and the Euclidean split hold at ℤ as at ℕ.** ℤ's division is Euclid's, its remainder in `[0, |n|)` whatever either sign, so a constant carries its whole divisors whatever any other summand is ([`signed_floor_law`]), and a sum splits where every summand is a multiple of the divisor or a natural bounded above ([`signed_euclid_split`]). What reads no sign is shared outright: a zero dividend, a dividend that is its divisor, and an exact multiple ([`signed_cofactor`]).
+//! **The floor law is read at both carriers, and every other law here at ℤ alone.** ℤ's division is Euclid's, its remainder in `[0, |n|)` whatever either sign, so a constant carries its whole divisors whatever any other summand is ([`signed_floor_law`]), as a natural floor does ([`floor_law`]). A sum that splits where every summand is a multiple of the divisor or a natural bounded above ([`signed_euclid_split`]), an exact multiple ([`signed_cofactor`]), and a zero dividend, a divisor of one or a dividend that is its divisor ([`Divided`]) are ℤ's: ℕ's division is its defining equation, which reads no such law.
 
 use curios_num::{Integer, Natural};
 

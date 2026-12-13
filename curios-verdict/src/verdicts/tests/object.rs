@@ -73,7 +73,7 @@ fn packed_counts(root: &Path) -> Vec<usize> {
     counts
 }
 
-/// An object filed by one project does not answer for another's source where its files hold other texts, even when both address it identically — which two projects holding a package of one name, compiled by one compiler after one chain, always do: its record's names resolve to this project's files.
+/// An object filed by one project does not answer for another's source where its files hold other texts, even when both address it identically — which two projects holding a package of one name always do: its record's names resolve to this project's files.
 ///
 /// A cabinet is shared wherever one is named for every project a run sees, so this is reachable. `theirs` files first and alone: an object keeps the record its last filing replaced, so a record `mine` filed before would answer for `mine` beside theirs.
 #[test]
@@ -92,7 +92,7 @@ fn an_object_does_not_answer_for_another_projects_source() {
     );
 }
 
-/// The other half of that clause, and the reason it checks containment rather than re-deriving the read set: a dependency materialized once and read from that same path by every project *is* shared, and must still hit.
+/// A dependency materialized once and read from that same path by every project is shared: each name of the record is a file of the one tree both projects mount, holding the text it was read as.
 ///
 /// The dependency sits outside both projects, standing in for the `sources/` tree `curate` materializes in a shared cabinet — the only way two projects ever read one unit's source from one path. `mine` never compiles it before `theirs` does, so a hit has nowhere to come from but the object `theirs` filed.
 #[test]
@@ -122,7 +122,7 @@ fn an_object_answers_for_a_dependency_both_projects_read() {
     );
     assert!(
         reused_from(&mine, &materialized, &cabinet),
-        "and the record names a path mine reads from too, so the unit crosses"
+        "and every name of the record is a file mine mounts too, so the unit crosses"
     );
 }
 

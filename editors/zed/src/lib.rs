@@ -16,7 +16,7 @@ struct Curios;
 /// This is the one location the extension may assume, because it is the one the installer writes; anywhere else is the setting's business.
 const INSTALLED_PATH: &str = ".local/bin/curios";
 
-/// The one-line installer, named once because every message below ends in it.
+/// The one-line installer, named once because every message below holds it.
 ///
 /// An extension cannot run it — it has no shell — and cannot offer a button either: the extension API is headless, so a language server command fails with a string and nothing more. Zed puts that string in a read-only buffer, reached from the status bar, which is why each message isolates the command on its own line: in an editor a whole line is one gesture to select and copy.
 const INSTALL_COMMAND: &str = "curl -fsSL https://github.com/valmirjunior0088/curios/releases/latest/download/install.sh | sh";
@@ -32,7 +32,7 @@ fn not_found(candidate: &str) -> String {
 
 /// What to say when the shell environment names no `$HOME`, so the installer's directory could not even be spelled.
 ///
-/// Zed gives an extension `PWD` and `RUST_BACKTRACE` and nothing else, so the process environment holds no `$HOME` to fall back to: when the loaded shell environment has none either, the last step cannot run at all. Reporting that as absence is what made this branch invisible — a binary sitting exactly where the installer put it, described as missing.
+/// Zed gives an extension `PWD` and `RUST_BACKTRACE` and nothing else, so the process environment holds no `$HOME` to fall back to: when the loaded shell environment has none either, the last step cannot run at all. Reported as absence, it would call a binary missing that sits exactly where the installer put it.
 fn no_home() -> String {
     format!(
         "Could not find the `curios` binary. It is not on the PATH this editor was launched with, and the environment loaded for this project names no HOME, so ~/.local/bin could not be checked.\n\nIf it is installed, point the extension straight at it with `lsp.curios.binary.path`, which does not depend on the environment. Otherwise install it with:\n\n{INSTALL_COMMAND}"
@@ -80,7 +80,7 @@ impl Curios {
 
         // Spawning is what fails when there is no file, so the error case is the one that means absence; a process that ran and refused is a binary that exists and cannot serve.
         //
-        // That reading holds only while `extension.toml` grants `process:exec`. Without the grant the host refuses the call before reaching the file, and the refusal arrives here as the same error a missing binary does — which is how this line once reported a working compiler as absent.
+        // That reading holds only while `extension.toml` grants `process:exec`. Without the grant the host refuses the call before reaching the file, and the refusal arrives here as the same error a missing binary does — so this line would report a working compiler as absent.
         match process::Command::new(&candidate).arg("--version").output() {
             Err(_) => Err(not_found(&candidate)),
             Ok(output) if output.status == Some(0) => Ok(candidate),

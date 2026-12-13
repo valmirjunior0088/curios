@@ -8,12 +8,12 @@ use std::{
     sync::{Mutex, PoisonError},
 };
 
-/// A table of interned values, keyed by the borrowed form a lookup is asked with — a path's segment slice, a spelling's `str`, a key's heads — so asking for a value already interned allocates nothing.
+/// A table of interned values, keyed by the borrowed form a lookup is asked with — a spelling's `str`, a key's heads — so asking for a value already interned allocates nothing.
 pub type Table<K, T> = Mutex<HashMap<&'static K, &'static T>>;
 
 /// The one allocation of the value `key` borrows as, built by `own` and adopted if it is new.
 ///
-/// `key_of` must borrow an adopted value as the key it was asked by, or the table would file it under another; both callers pass the value's own view of itself.
+/// `key_of` must borrow an adopted value as the key it was asked by, or the table would file it under another: every caller passes the value's own view of itself.
 ///
 /// A poisoned lock is taken as it stands: a table is only ever added to, and an insert that panicked either landed whole or not at all, so what a poisoned lock guards is still a table of distinct values.
 pub fn intern<K: ?Sized + Eq + Hash, T>(

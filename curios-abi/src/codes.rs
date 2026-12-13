@@ -1,4 +1,4 @@
-//! The numeric wire codes for `/sys/Handle`'s status, open-mode, file-kind, stdio-wiring, serial-parity, serial-flow, serial-op, and stdio-handle tags, each a type of constants named by the tag it holds, and the errnos of [`ErrnoCodes`] named rather than passed through from an operating system. Each set is mirrored by a guest-side `/sys` module named by its tag; the host vocabulary's `Failure` and closed-code types cite these constants for the codes they cross as, and both ends cite [`StdioCodes`] for the well-known handle tokens.
+//! The numeric wire codes of the statuses, open modes, file kinds, stdio wirings, serial parities, flows and operations, and standard streams, each set a type of constants named by the tag it holds, and the errnos of [`ErrnoCodes`] named rather than passed through from an operating system. Each set the guest names a code of is mirrored by a `/sys` module named by its tag, and the standard streams' constants are `/sys/Handle`'s own; the host vocabulary's `Failure` and closed-code types cite these constants for the codes they cross as, and both ends cite [`StdioCodes`] for the standard streams.
 //!
 //! **The codes are one table, and every mirror of them is read off it.** A row is a code's constant, its value, the name the guest reads it by where the guest reads it at all, and, for a status that names a failure, the [`Failure`] it is the code of. The constants below, [`Failure::code`], the `/sys` modules the compiler mints ([`code_sets`]) and the browser's tables are each a projection of those rows, so a code cannot be given one value on one side of the wire and another on the other, a new status cannot go unnamed in the guest, and a failure cannot be left without a code.
 
@@ -39,7 +39,7 @@ macro_rules! code_sets {
             }
         )*
 
-        /// Every set of codes the guest reads, in the table's order, each code under the name `/sys` mints it by: what the compiler's `/sys` and the browser's tables are built from.
+        /// Every set of the table, in its order, each with the codes the guest names, under the name `/sys` mints each by, and none where the guest names none: what the compiler's `/sys` and the browser's tables are built from.
         pub fn code_sets() -> Vec<CodeSet> {
             vec![$(
                 CodeSet {
@@ -101,7 +101,7 @@ code_sets! {
         BROKEN_PIPE = 12 => broken_pipe, BrokenPipe;
         /// A handle used after it was let go of: closed by its own close or by the end of the scope it was opened into, or left by a connect that failed. Named apart from `NOT_FOUND` so a program tells a handle used past its scope from a path that names nothing.
         CLOSED = 13 => closed, Closed;
-        /// The errno passthrough lane: `Status::Other(errno)` lowers as `OTHER_BASE + errno`, one past the last named code, so a raw OS errno — EIO is 5, ENXIO is 6 — can never masquerade as `OK` or a named failure. The guest's `/std/internal/Status` subtracts it back out.
+        /// The errno passthrough lane: `Failure::Other(errno)` crosses as `OTHER_BASE + errno`, one past the last named code, so a raw OS errno — EIO is 5, ENXIO is 6 — can never masquerade as `OK` or a named failure. The guest's `/std/internal/Status` subtracts it back out.
         OTHER_BASE = Self::CLOSED + 1 => other_base;
         /// The largest errno the lane carries: an OS reports a positive `int`, so a code past `OTHER_BASE + ERRNO_MAX` is no failure any host can answer.
         ERRNO_MAX = i32::MAX as u64;
@@ -175,7 +175,7 @@ code_sets! {
 
     /// The constants the standard streams are in `/sys/Handle`, which a program holds and hands its host as the small numbers they are. A program may close one, and it then names nothing, as any closed handle does.
     stdio as StdioCodes: u32 {
-        /// Standard input — the token whose wire encoding is the single zero byte `[0]`.
+        /// Standard input.
         STDIN = 0;
         /// Standard output.
         STDOUT = 1;

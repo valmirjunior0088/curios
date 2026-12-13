@@ -13,7 +13,7 @@ use {
     },
 };
 
-/// The widest a line of Curios is written within, in scalar values, and the width the formatter writes a file within where nothing states a narrower one: the formatter breaks no line past the width it is given, and a report quotes a longer one as a window this wide around its marks, so a line the formatter wrote is quoted whole.
+/// The widest a line of Curios is written within, in scalar values, and the width the formatter writes a file within where nothing states a narrower one: the formatter writes past the width it is given only what nothing can break, a long literal or a comment, and a report quotes a line longer than this as a window this wide around its marks, so every other line the formatter wrote is quoted whole.
 pub const MAX_LINE_WIDTH: usize = 100;
 
 /// The columns `cluster` takes on a terminal, which is what a caret under it is padded and drawn by: two where it holds a scalar East Asian Width calls wide or fullwidth, one that presents as an emoji, or the selector that asks for emoji presentation; none where it opens with a mark, a joiner or a control, which a terminal draws over its neighbour or not at all; one otherwise. A tab is the caller's, since it pads as a tab.
@@ -209,7 +209,7 @@ impl Span {
         Self { source, start, end }
     }
 
-    /// The 1-based line and column of the span's start — the coordinate a diagnostic names a location by. Columns count Unicode scalar values on the line, matching where [`Span::pane`] stands its marks.
+    /// The 1-based line and column of the span's start — the coordinate a diagnostic names a location by. Columns count Unicode scalar values on the line, where [`Span::pane`] pads its marks by the columns a terminal draws: after `日本 ` a place is column 4 and its mark five columns along.
     pub fn line_column(&self) -> (usize, usize) {
         let (line, line_start) = self.source.line_of(self.start);
         let column = 1 + self.source.text[line_start..self.start].chars().count();
@@ -219,7 +219,7 @@ impl Span {
 
     /// The pane of the reader's code a report shows for the span: the line it starts on, as written, and the marks beneath what it covers of that line, each column counted as a terminal draws it.
     ///
-    /// **A line past [`MAX_LINE_WIDTH`] is quoted as a window around the span's start**, [`MAX_LINE_WIDTH`] scalars of it with `…` where it is cut, so a report costs what it shows rather than its line, and a line the formatter wrote is quoted whole.
+    /// **A line past [`MAX_LINE_WIDTH`] is quoted as a window around the span's start**, [`MAX_LINE_WIDTH`] scalars of it with `…` where it is cut, so a report costs what it shows rather than its line.
     pub fn pane(&self) -> Pane {
         let source = &self.source.text;
         let start = self.start;

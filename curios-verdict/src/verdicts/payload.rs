@@ -22,7 +22,7 @@ use {
 
 /// What a payload is filed for: the executable it builds, and the entry it builds from.
 ///
-/// One bundle rather than five parameters, because the five are one subject. The two names decide the *address* and the three entry-side facts decide the *record*, which is the same split the whole scheme rests on. The engine is not among them: it is a fact about this process rather than about the program, computed once by the crate that owns the runtime and handed to [`Verdicts::payload_get`] and [`Verdicts::payload_put`] beside this.
+/// One bundle rather than a parameter each, because they are one subject. The two names decide the *address* and the rest decide the *record*, which is the same split the whole scheme rests on. The engine is not among them: it is a fact about this process rather than about the program, computed once by the crate that owns the runtime and handed to [`Verdicts::payload_get`] and [`Verdicts::payload_put`] beside this.
 pub struct Program<'a> {
     /// The package declaring the executable. Its name and the executable's are together the one identity in a compilation that cannot collide, which is why the address carries them instead of a path.
     pub package: &'a str,
@@ -72,7 +72,7 @@ impl Verdicts {
     ///
     /// Consulting this does not enter the fold's chain: a hit means no fold runs at all, and a miss leaves the fold to place its own units.
     ///
-    /// `runs` is what runs the payload: its target, which the file it is filed as names, and natively the engine, which its record names and which decides whether a payload compiled on this machine runs on another, since a payload, unlike a unit, is machine-dependent; in a browser, nothing of the machine. A unit is a judgment and travels wherever the compiler binary does; this is machine code emitted for the host's ISA — the one input neither the compiler digest nor any recorded source file covers. The crate that owns the runtime describes its engine, `curios-common`'s `Fingerprint` turns the description into a digest, and this crate files under it, so nothing here names wasmtime and nothing there names `sha2`.
+    /// `runs` is what runs the payload: its target, which the file it is filed as names, and natively the engine, which its record names and which decides whether a payload compiled on this machine runs on another, since a payload, unlike a unit, is machine-dependent; in a browser, nothing of the machine. A unit is a judgment and travels wherever the compiler binary does; this is machine code emitted for the host's ISA — the one input neither the compiler digest nor any recorded source file covers. The crate that owns the runtime describes its engine, `curios-common`'s `Fingerprint` turns the description into a digest, and this crate records it, so nothing here names wasmtime and nothing there names `sha2`.
     pub fn payload_get(
         &self,
         program: &Program<'_>,
@@ -105,7 +105,7 @@ impl Verdicts {
     ///
     /// Called after the fold, which is what makes the units it took the right ones to record: each with what it was filed as in *this* compilation, whether it was reused or compiled. Best effort, exactly as a unit's write is — a cabinet that cannot be written costs the next invocation the work it would have saved and nothing else, and the refusal is kept for a caller to report rather than raised here.
     ///
-    /// **`units` is taken so this can refuse a compilation one of whose units has no place, and it is the same slice [`Verdicts::payload_get`] probes with.** The probe verifies each unit through `Verdicts::chain`, which refuses any unit `Verdicts::address` declines, so a record naming fewer units than the compilation held is one no probe agrees with: not a stale answer, but an object rewritten by every build and found by none. Withholding the record is free, since the compilation it came from is correct either way.
+    /// **`units` is taken so this can refuse a compilation one of whose units has no place, and it is the same slice [`Verdicts::payload_get`] probes with.** The probe verifies each unit through `Verdicts::chain`, which refuses any unit `Verdicts::address` declines, so no payload filed over such a unit is ever found: not a stale answer, but an object rewritten by every build and found by none. Withholding the record is free, since the compilation it came from is correct either way.
     pub fn payload_put(
         &self,
         program: &Program<'_>,
@@ -167,7 +167,7 @@ fn engine(runs: Runs<'_>) -> Option<&str> {
 
 /// Whether `record` still describes the world: the payload is intact, each unit of the compilation is filed as what it was, the entry is the same file holding the same text, and every file its loader read still holds the text it was read as.
 ///
-/// All of it or nothing, and in cheapest-first order — the two digests decide most misses before any file is opened.
+/// All of it or nothing. The files are opened last, so a record that disagrees of anything else spares the reading.
 fn agrees(program: &Program<'_>, record: &Record, units: &[String], bytes: &[u8]) -> bool {
     record.payload == digest(bytes)
         && chained(&record.predecessors, units)

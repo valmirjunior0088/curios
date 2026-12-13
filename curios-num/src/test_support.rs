@@ -12,7 +12,7 @@ use {
 
 /// Agreement is bit-for-bit on a non-NaN result and by NaN-ness on a NaN one: which NaN is the model's rule, not the host's, and the float tests' `a_nan_result_is_the_greatest_quieted_nan_operand_or_the_default` holds it.
 ///
-/// `case` is a thunk rather than a `String` because the low-mantissa sweep calls this hundreds of billions of times: rendering the operands eagerly costs an allocation per comparison and dominates the arithmetic under test. An `assert!` format argument is evaluated only on failure, so the thunk is called only where it is read.
+/// `case` is a thunk rather than a `String` because the low-mantissa sweep calls this tens of billions of times: rendering the operands eagerly costs an allocation per comparison and dominates the arithmetic under test. An `assert!` format argument is evaluated only on failure, so the thunk is called only where it is read.
 pub fn agrees(label: &str, case: impl Fn() -> String, expected: f64, actual: Floating) {
     match expected.is_nan() {
         true => assert!(

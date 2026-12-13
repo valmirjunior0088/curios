@@ -1,6 +1,6 @@
 //! The roster of `/sys`: every intrinsic type and operation the language provides, built directly as `text` AST and compiled as the prelude's `/sys` unit, so intrinsics participate in the module system like any other binding.
 //!
-//! Bodies bake `Intrinsic` nodes in directly, so the roster needs no internal name resolution — with one exception, the propositions a bound is stated in and the outcomes an operation answers with, which are `/sys`'s own and are named absolutely so a declaration resolves wherever the roster puts it.
+//! Bodies bake `Intrinsic` nodes in directly, so the roster needs no internal name resolution — with one exception, `Holds`, the proposition a bound is stated in, which is `/sys`'s own and is named absolutely so a declaration resolves wherever the roster puts it.
 //!
 //! Ordinary polymorphic inductives are parsed from declarations so a repeated lowering of each written `Type` retains its universe identity. Intrinsic bodies have no surface spelling and are built structurally; their declarations are assembled beside them.
 //!
@@ -204,7 +204,7 @@ fn nat_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
             &[
                 "`base` to the power `exp`, and `1` where `exp` is zero.",
                 "",
-                "Conversion decides it as a morphism of its exponent: a sum there is a product of powers, a literal so many factors of `base`, and `shl(1, exp)` is `pow(2, exp)`. It reads nothing of `base` but a literal, so a power of a power and a power of a product are lemmas.",
+                "Conversion takes it by recursion on its exponent: at zero it is `1`, and at a successor `base` times the power before it, so a literal in the exponent is that many factors of `base`; and `shl(1, exp)` is `pow(2, exp)`. Its other laws are lemmas, a power of a sum among them.",
             ],
             operation(
                 "pow",
@@ -798,7 +798,7 @@ fn latch_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
     ]
 }
 
-// A box always holds one value. `/std/Box` re-exports `new` and `held` and keeps `set` behind its own `change`, so a program changes a box only by a function of what it holds.
+// A box always holds one value. `/std/Box` re-exports the three, and writes its `change` and its `update` over `get` and `set` with no wait between.
 fn box_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
     vec![
         documented(
@@ -845,7 +845,7 @@ fn box_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
     ]
 }
 
-// The monad of the `/sys/Io` type, and nothing else: `Io` owns the sequencing, never the operations. An operation belongs with its subject — the one its own store row names, not the type its result wears.
+// The monad of the `/sys/Io` type, and nothing else: `Io` owns the sequencing, never the operations. An operation belongs with its subject, not with the type its result wears: what the host performs is a `foreign` declaration of `/std`.
 fn io_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
     vec![
         documented(
@@ -1007,7 +1007,7 @@ fn unicode_modules() -> Vec<SysModule> {
         .collect()
 }
 
-/// Every module `/sys` declares before the host's rows join them: the carriers in the order the root lists them, each holding its type former and the intrinsic operations over it, and hoisting the type to the root.
+/// The carriers' modules: the carriers in the order the root lists them, each holding its type former and the intrinsic operations over it, and hoisting the type to the root.
 fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
     vec![
         SysModule::carrier(
@@ -1054,7 +1054,7 @@ fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
         SysModule::carrier(
             "Handle",
             &[
-                "An open stream the host holds — a file, a socket, or one of the three standard streams.",
+                "Something the host opened for the program and holds: a file, a socket, a listener, a child process or another of its resources, or one of the three standard streams.",
             ],
             constant("Handle", syntax, Intrinsic::HandleType),
             items(handle_ops(syntax)),
@@ -1068,9 +1068,9 @@ fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
         SysModule::carrier(
             "Box",
             &[
-                "One value kept for whoever holds the box, changed only by a pure function of it: nothing waits inside a change, so no branch sees a change half made, and no cancellation leaves one.",
+                "One value kept for whoever holds the box: read with `get`, written with `set`, and changed with `change` by a pure function of what it holds. Nothing waits inside a change, so no branch sees a change half made, and no cancellation leaves one.",
                 "",
-                "A box is shared, not copied: every copy of a value holding it holds the one box. A change is one box's: two boxes are two places, and changes to them one after the other are seen apart by any branch that runs between them. A value read with `held` and kept across a wait may be stale by the time it is used; a change computed from the value `change` hands its function is not.",
+                "A box is shared, not copied: every copy of a value holding it holds the one box. A change is one box's: two boxes are two places, and changes to them one after the other are seen apart by any branch that runs between them. A value read with `get` and kept across a wait may be stale by the time it is used; a change computed from the value `change` hands its function is not.",
             ],
             operation("Box", &["T"], syntax, Intrinsic::BoxType(name("T"))),
             items(box_ops(syntax)),
@@ -1102,9 +1102,9 @@ fn declared(syntax: &SyntaxRegistry) -> Vec<SysModule> {
 
 /// Construct the generated `/sys` surface module.
 ///
-/// **One declared roster.** Every `/sys` module is a `SysModule` with a label, written here from the intrinsic table, and then the wire-code mirror. No host operation is declared here: a host's rows are `foreign` declarations of `/std`, in the module that reads each.
+/// **One declared roster.** Every `/sys` module is a `SysModule` with a label: the carriers, written here from the intrinsic table, then the wire-code mirror and the Unicode tables. `Option` stands beside them at the root. No host operation is declared here: a host's rows are `foreign` declarations of `/std`, in the module that reads each.
 ///
-/// Exposed for the build-time prelude artifact builder; production compilation never lowers it at runtime.
+/// Public for `curios-prelude`'s suite, which asks what the roster declares; the prelude's build takes it through [`sys_source`].
 pub fn sys_module(syntax: &SyntaxRegistry) -> Module {
     let items = declared(syntax)
         .into_iter()

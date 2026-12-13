@@ -158,7 +158,7 @@ fn runs(each: &[usize]) -> Vec<(usize, usize, usize)> {
     runs
 }
 
-/// A property of several classes as the Rust it is written to: the class a scalar no run names, and the runs of each other class, its classes the variants of the library's enum `kind`.
+/// A property of several classes as the Rust it is written to: the class of a scalar no run names, and the runs of each other class, its classes the variants of the library's enum `kind`.
 fn classes_table(
     out: &mut String,
     constant: &str,

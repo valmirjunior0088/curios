@@ -11,6 +11,4 @@ workspace = true
 [lib]
 proc-macro = true
 
-# No dependencies, deliberately. This macro prepends attributes and does not read
-# the item it decorates, so it needs neither `syn` nor `quote` — token
-# concatenation is the whole implementation.
+# No dependencies, deliberately: the macro prepends attributes and rewrites its three field markers, each told by its first tokens, so it walks token trees and needs neither `syn` nor `quote`.

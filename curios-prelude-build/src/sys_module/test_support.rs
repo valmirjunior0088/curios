@@ -1,4 +1,4 @@
-//! What the roster's suites lower against: the real `/sys`, and a `/std` of stubs deep enough for every name `/sys` reaches through the registry.
+//! What the roster's suites lower against: the real `/sys`, and a `/std` of stubs holding the names the suites' programs write.
 
 use {
     curios_common::{Qualifier, RootKind},
@@ -39,11 +39,11 @@ fn prelude_with(extra: &str) -> RootSource {
         RootKind::Ordinary,
         [FIXTURE_STD, extra].concat().parse().unwrap(),
     );
-    // `/sys` states each decided precondition as `Holds` over one of its own comparisons, and names `Holds` through the registry — so the scope has to hold whatever this fixture's registry points it at. Stubs, not definitions: these tests lower and never elaborate, so a name that resolves is the whole requirement.
+    // Stubs, not definitions: these tests lower and never elaborate, so a name that resolves is the whole requirement.
     modules
 }
 
-/// The prelude these tests lower against: the real `/sys` roster, and a `/std` of stubs deep enough for every name `/sys` reaches through the registry — with one concept beside them, for the order a unit takes around a row it registers into a concept declared before it. `Nat` is a module and a declaration at its root, as the library's own is, so a fixture that imports it writes the type bare.
+/// The prelude these tests lower against: the real `/sys` roster, and the stubs of [`FIXTURE_STD`]. `Nat` is a module and a declaration at its root, as the library's own is, so a fixture that imports it writes the type bare.
 fn prelude_fixture() -> RootSource {
     prelude_with("")
 }

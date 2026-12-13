@@ -76,7 +76,7 @@ pub struct Observed {
 impl Operation {
     /// The operands whose bounds [`Operation::upper_bound`] reads, and the operands whose literal values it reads, by position — so a caller observes nothing the bound does not use.
     ///
-    /// **A bound is read of every operand the result is not *antitone* in**, and of no other. That is the criterion, and stating it is the point: a value that only shrinks as an operand grows needs no bound on that operand at all, which is why a subtrahend, a divisor and a shift amount are read past — as values, where a literal one tightens the result, and never as bounds.
+    /// **Only what [`Operation::upper_bound`] reads is named.** A sum and a product are bounded by both operands, a difference by its first alone, since what is taken off only shrinks it, and a residue by its divisor's magnitude where that is a literal, whatever its dividend is. Every other operation has no upper bound, so nothing of it is observed.
     pub fn bound_reads(self) -> (&'static [usize], &'static [usize]) {
         match self {
             Operation::Sum | Operation::Product => (&[0, 1], &[]),

@@ -194,7 +194,7 @@ impl Module {
         &mut self.types
     }
 
-    /// Looks up a declared type by name across all recursion groups — type names form one flat module-wide namespace. `curios-js`'s bridge tests read the accessors' declared shapes back out through it.
+    /// Looks up a declared type by name across all recursion groups — type names form one flat module-wide namespace. `curios-browser`'s bridge tests read the accessors' declared shapes back out through it.
     pub fn get_type(&self, target_name: &TypeName) -> Option<&SubType> {
         self.types
             .iter()

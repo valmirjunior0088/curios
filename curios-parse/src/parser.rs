@@ -71,7 +71,7 @@ pub trait Parser<'a, A>: Sized {
         }
     }
 
-    /// Replaces the failure's message while keeping its offset and commitment, so a low-level token error ("Expected '('...") can be reworded as a domain-level one without changing where the caret points or how [`Parser::or`] commitment behaves.
+    /// Replaces the failure's message while keeping its offset and commitment, so a low-level token error (``expected: `(` ``) can be reworded as a domain-level one without changing where the caret points or how [`Parser::or`] commitment behaves.
     fn map_err(self, message: impl Into<Stated>) -> impl Parser<'a, A> {
         move |state: ParserState<'a>| {
             self.parse(state)
@@ -197,7 +197,7 @@ pub fn expecting<'a, T, M>(
     }
 }
 
-/// Takes back a [`commit`] made inside `parser`, so an enclosing [`Parser::or`] or repetition may still try its next alternative. The dual of `commit`, and the only way past one: commitment does not decay with distance, so a refusal a nested grammar commits to travels out of every caller that does not stop it here.
+/// Takes back a [`commit`] made inside `parser`, so an enclosing [`Parser::or`] or repetition may still try its next alternative. The dual of `commit`: commitment does not decay with distance, so a refusal a nested grammar commits to travels out of every caller that neither stops it here nor recovers past it ([`recover`](crate::recover)).
 ///
 /// Written where one grammar deliberately refuses what another may legitimately re-read — `parse_func_type` over its parameter telescope, whose refusal of `(a, b)` as a list of annotated binders must not prevent the same text being read as a tuple or a parenthesized term.
 pub fn uncommit<'a, T, M>(parser: impl IntoParser<'a, T, M>) -> impl Parser<'a, T> {

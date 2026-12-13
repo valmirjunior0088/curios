@@ -1,6 +1,6 @@
 // What the extension does beyond its grammar: launch `curios wonder --server` for Curios documents and let the language client paint what it publishes. The server is the `curios` binary itself, so there is nothing to download and no version to pin — the compiler the user runs is the one whose diagnostics they see.
 //
-// Two things it will not do. It will not start the server in an untrusted workspace: the server elaborates the workspace's own sources, which is running the workspace's code, and that is what the `limited` trust declaration in the manifest promises. It will not guess at a binary either — when the compiler is missing it says so, with the one-line installer and a button that copies it.
+// Two things it will not do. It will not start the server in an untrusted workspace: the server elaborates the workspace's own sources, which is running the workspace's code, and that is what the `limited` trust declaration in the manifest promises. It will not guess at a binary either — when the compiler is missing it says so, with a button that copies the one-line installer.
 const vscode = require("vscode");
 const { LanguageClient } = require("vscode-languageclient/node");
 
@@ -54,7 +54,7 @@ const stop = async () => {
   await stopping?.started.then(() => stopping.client.dispose()).catch(() => {});
 };
 
-// Trust is checked here rather than at the call sites, because every way of arriving at a running server passes through it: the command, a changed setting, and activation itself.
+// Trust is checked here because the command and a changed setting both reach it in a workspace nobody has trusted yet. Activation makes the check itself and says nothing, and a grant of trust needs none.
 //
 // The old server is not waited for: a second restart arriving during that wait would find nothing to stop, and of the two servers then started one would be held by nothing.
 const restart = () => {

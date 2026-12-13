@@ -499,7 +499,7 @@ fn parse_block_type<'a>(state: ParserState<'a>) -> Parsed<'a, BlockType> {
     .parse(state)
 }
 
-/// Any operand-less instruction: one delimiter-bounded token, looked up in the mnemonic table beside `Instr`. Whole-token equality means no mnemonic can prefix-shadow another, unlike the literal probes below, whose order matters. The `catch` keeps a miss recoverable — the token was consumed before the lookup could reject it, and the operand-carrying alternatives still deserve their probe.
+/// Any operand-less instruction: one delimiter-bounded token, looked up in the mnemonic table beside `Instr`. Whole-token equality means no mnemonic can prefix-shadow another, unlike the literal probes below, whose order matters. A miss costs nothing: `or` tries the operand-carrying alternatives after it, however much this one read.
 fn parse_plain_instr<'a>(state: ParserState<'a>) -> Parsed<'a, Instr> {
     take_while(|char| !is_delimiter(char))
         .flat_map(|token| match Instr::from_mnemonic(token) {

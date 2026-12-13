@@ -240,7 +240,7 @@ fn every_wire_word_reads_back_as_the_type_it_writes() {
     assert_eq!(WireType::read("List"), None);
 }
 
-/// Each wire type is carried as it was before one table stated it.
+/// The carrier of each wire type, written out: both ends read the one table, so a row of it changed by mistake moves both together, and nothing else sees it.
 #[test]
 fn each_wire_type_is_carried_as_it_was() {
     let carried = [
@@ -268,7 +268,7 @@ fn each_wire_type_is_carried_as_it_was() {
     }
 }
 
-/// Each Rust type that crosses names the wire type it crossed as before it named one as a type.
+/// The wire type of each Rust type that crosses, written out for the same reason.
 #[test]
 fn each_type_names_the_wire_type_it_crossed_as() {
     let named = [

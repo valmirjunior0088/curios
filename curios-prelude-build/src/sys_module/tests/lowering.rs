@@ -112,7 +112,7 @@ fn does_not_offer_a_path_through_a_private_module() {
     );
 }
 
-// **A type re-exported out of a closed root carries its constructors with it.** The `use` naming it was vetted against the facade where it was written, so walking into what it holds is reaching through that facade rather than past it: the guard answers for the reach an author spelled, not for where the library keeps the declaration. Closing `/sys` without this left `True/qed` and `Verdict/passed` unwritable by any spelling at all.
+// **A type re-exported out of a closed root carries its constructors with it.** The `use` naming it was vetted against the facade where it was written, so walking into what it holds is reaching through that facade rather than past it: the guard answers for the reach an author spelled, not for where the library keeps the declaration. Without it no spelling would write `True/qed` outside the library.
 #[test]
 fn allows_a_constructor_of_a_type_re_exported_out_of_a_closed_root() {
     assert!(lower_with_prelude("use /std/{Bool} Bool/True/qed()").is_ok());

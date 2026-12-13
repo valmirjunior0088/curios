@@ -217,7 +217,7 @@ fn harness_implements_every_host_op() {
         "harness.mjs does not define the `sys` import `{PANIC}`"
     );
 
-    // The entry export is the other wire name the harness spells by hand, and it is invoked outside `sysEnv`, so it is pinned on its own.
+    // The entry export is the other wire name the harness spells by hand, and no import object holds it, so it is pinned on its own.
     assert!(
         source.contains(&format!("exports[\"{ENTRY}\"]")),
         "harness.mjs does not invoke the entry export `{ENTRY}`"

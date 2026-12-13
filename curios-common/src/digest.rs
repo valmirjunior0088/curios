@@ -1,6 +1,6 @@
 //! SHA-256 as the workspace's one content digest: the hex digest of some bytes, the [`Digest`] a cabinet names a [`Blob`] by, and a [`Hasher`] that finishes into one.
 //!
-//! Every digest a record is checked against, every cabinet key and every tree hash is spelled through here, and every part of a key is framed the one way [`Fingerprint::feed`] states — so nothing above this crate names the algorithm, and no two keys can disagree about how their parts are separated.
+//! Every digest a record is checked against, every cabinet key and every tree hash is spelled through here, and every part of a key is framed the one way [`Fingerprint::feed`] states — so no crate above this one calls the algorithm, and no two keys can disagree about how their parts are separated. One names it: a page's integrity attribute opens with `sha256-` (`curios-browser`), so a digest of another algorithm changes it too.
 
 #[cfg(test)]
 mod tests;
@@ -100,7 +100,7 @@ impl Blob {
 
 /// A [`Hasher`] that finishes into a digest, for a key part whose producer speaks `std::hash` and whose consumer speaks SHA-256.
 ///
-/// One part of the payload address is not a string anybody here can build: the engine compatibility stamp, which only `curios-native` can describe and which it hands over by *writing into* a hasher rather than by returning a digest — keeping `sha2` out of that crate and `wasmtime` out of the one that assembles the address. This is the adapter between the two vocabularies, and it lives beside [`digest`] because what it produces is one.
+/// One part of the payload address is not a string anybody here can build: the engine compatibility stamp, which only `curios-cranelift` can describe and which it hands over by *writing into* a hasher rather than by returning a digest — keeping `sha2` out of that crate and `wasmtime` out of the one that assembles the address. This is the adapter between the two vocabularies, and it lives beside [`digest`] because what it produces is one.
 ///
 /// [`Hasher::finish`] is not how a value is taken out of this. It has to exist, and a `u64` is not what a cabinet key is spelled in, so it answers with the leading eight bytes of the digest so far and [`Fingerprint::hex`] is what a caller uses. Nothing in `std::hash` calls `finish` on the caller's behalf — `Hash::hash` only ever writes — so the narrow answer is never the one that reaches a key.
 pub struct Fingerprint(Sha256);

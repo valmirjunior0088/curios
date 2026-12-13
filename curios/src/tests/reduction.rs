@@ -8,9 +8,9 @@ use {
     curios_surface::Entrypoint,
 };
 
-/// **The regression guard the measurement above cannot be.** A probe is ignored, so nothing runs it; and a cache hit charges nothing in either checker, so both absorb this entire class of defect and stay silent until a budget runs out. A quadratic length would go unnoticed that way, so the guard has to be an ordinary assertion at the ordinary budget.
+/// **The regression guard a measurement cannot be.** No suite runs one; and a cache hit charges nothing in either checker, so both absorb this entire class of defect and stay silent until a budget runs out. A quadratic length would go unnoticed that way, so the guard has to be an ordinary assertion at the ordinary budget.
 ///
-/// The two checkers price a memo hit alike — see [`certifier_memo_charge_measurements`] — so a construction defect surfaces as either checker's honest cost, and this guard is what catches it.
+/// The two checkers price a memo hit alike — see the bench's `certifier_memo_charge_measurements` — so a construction defect surfaces as either checker's honest cost, and this guard is what catches it.
 ///
 /// Both carriers, at an iteration count that costs a small multiple of the default budget when a length is quadratic in the spine's depth and a small fraction of it when a length is a fold.
 #[test]
@@ -130,7 +130,7 @@ fn an_items_verdict_is_the_same_compiled_alone_and_after_its_neighbours() {
     );
 }
 
-/// **The guard [`str_literal_cost_measurements`] cannot be**, because a probe is ignored and nothing runs it.
+/// **The guard the bench's `str_literal_cost_measurements` cannot be**, because no suite runs a measurement.
 ///
 /// What it holds is the shape of a literal's cost rather than a number, and the closed machine is what set the shape: guarded reduction depth *flat* in the literal's length on both checkers, a per-character price in transitions and machine frames far below [`Cost::FRAME`], and neither checker paying a multiple of the other for the same reduction. The first two are the machine's yield — a recursive strategy nests one native reduction level per byte and pays the frame row per character; the third is what a checker's memo stopping short of its internal levels breaks.
 ///

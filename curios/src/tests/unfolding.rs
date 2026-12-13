@@ -120,13 +120,13 @@ fn a_conjunction_web_of_twenty_definitions_is_refused_as_a_mismatch() {
     );
 }
 
-/// **The guard [`combinator_sharing_measurements`] cannot be**, because a probe is ignored and nothing runs it.
+/// **The guard the bench's `combinator_sharing_measurements` cannot be**, because no suite runs a measurement.
 ///
 /// What it holds is the growth *law* rather than a number: a combinator application written inside a `!` continuation must cost what the identical application written as a top-level item costs — and what not writing it at all costs, since a shared residual group is bound once and reused. The spellings denote the same grammar, and a group bound inside the candidate's block instead would make the first differ from the others by an order of magnitude at this size — `n²` copies against `n`.
 ///
 /// **The baseline is measured, never written down.** A count here is the grammar's `n` plus whatever `/std/Parse` and its own users spell, and that second term is no part of this claim. A literal baseline fails a test about sharing as the standard library grows, for a reason that has nothing to do with sharing. [`Inner::None`] *is* that term, taken at the same size and in the same run, so the library may grow — it moves all three counts together — while a spelling that stopped sharing still stands out at once: quadratic is 66 against 23 at eight rules.
 ///
-/// Eight rules rather than sixteen because this one is not ignored.
+/// Eight rules where the measurement goes to sixteen, because this one runs with its suite.
 #[test]
 fn an_application_inside_a_continuation_is_shared_like_one_at_item_level() {
     let absent = copies(&anf_optm(&grammar(8, Inner::None)), SEQUENCED);

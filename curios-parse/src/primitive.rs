@@ -54,7 +54,7 @@ where
     move |state: ParserState<'a>| Ok((ParserError::new(state, message).from(start), state))
 }
 
-/// Consumes exactly the literal `expected`, yielding nothing. On mismatch the error sits at the *pre-consumption* offset, so it loses [`Parser::or`]'s tie-break to any alternative that read further — which, the failure being uncommitted, is what makes a keyword or punctuation probe safe as the first token of an alternative. The mismatch message shows what actually follows, counted in characters rather than the literal's bytes, so non-ASCII input never truncates mid-character or misreports as end-of-file — and cut at the first whitespace, so a token shorter than the literal is quoted alone rather than with its neighbour: `=` where `=>` was expected read as `'= '`.
+/// Consumes exactly the literal `expected`, yielding nothing. On mismatch the error sits at the *pre-consumption* offset, so it loses [`Parser::or`]'s tie-break to any alternative that read further — which, the failure being uncommitted, is what makes a keyword or punctuation probe safe as the first token of an alternative. The mismatch message quotes the token standing there whole ([`obtained`]), never cut to the literal's length.
 pub fn take_exact<'a>(expected: &'static str) -> impl Parser<'a, ()> {
     move |state: ParserState<'a>| match state.after(expected) {
         Some(next) => Ok(((), next)),
@@ -148,7 +148,7 @@ pub fn obtained(rest: &str) -> String {
     }
 }
 
-/// Succeeds (consuming nothing) only when the byte immediately before the current offset is whitespace, or we are at the start of input. The infix operator parser uses it to require a space on the *left* of an operator — the right space is required by consuming whitespace after the symbol — so `a - 42` is subtraction while the glued `-42` stays a literal.
+/// Succeeds (consuming nothing) only where a blank ([`is_blank`]) stands immediately before the current offset, or at the start of the input. The infix operator parser uses it to require a space on the *left* of an operator — the right space is required by consuming whitespace after the symbol — so `a - 42` is subtraction while the glued `-42` stays a literal.
 pub fn preceded_by_space<'a>() -> impl Parser<'a, ()> {
     |state: ParserState<'a>| {
         let preceded = state.char_before().is_none_or(is_blank);

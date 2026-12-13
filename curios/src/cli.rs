@@ -526,7 +526,7 @@ pub enum View {
     Witnesses,
 }
 
-/// What `--name` names: a witness by its name as Curios/Core writes it and `--witnesses` lists it, `/std/Nat/witness~/std/Ops/Add(Nat)`, read by the reader Curios/Core is read with, and a declaration by its path, absolute, each segment written.
+/// What `--name` names: a witness by its name as Curios/Core writes it and `--witnesses` lists it, `/std/Nat/witness~/std/ops/Add(Nat)`, read by the reader Curios/Core is read with, and a declaration by its path, absolute, each segment written.
 fn declaration_named(written: &str) -> Result<Global, String> {
     if let Some(witness) = witness_named(written) {
         return Ok(Global::Witness(witness));
@@ -596,7 +596,7 @@ impl Args for Query {
                     .value_name("PATH")
                     .value_parser(declaration_named)
                     .help(NAME.query_help(
-                        "What an absolute path names in the subject's scope: a declaration, by what it is declared as, its type, its members and how many witnesses it takes part in, where, and its text; a module, by what it exposes; both where a path names both. A witness is named as `--witnesses` lists it, `/std/Nat/witness~/std/Ops/Add(Nat)`",
+                        "What an absolute path names in the subject's scope: a declaration, by what it is declared as, its type, its members and how many witnesses it takes part in, where, and its text; a module, by what it exposes; both where a path names both. A witness is named as `--witnesses` lists it, `/std/Nat/witness~/std/ops/Add(Nat)`",
                     )),
             )
             .arg(flag(

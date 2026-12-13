@@ -159,7 +159,7 @@ pub fn round(
     }
 }
 
-/// Capture an `f64`'s bit pattern, every NaN as the pattern it is. Not a semantics: this is how a test's oracle and the two infinities `/sys` spells as range bounds hand a value in, and the conversion back is how a printer reads one out. A literal never enters here — the lexer builds it through [`Floating::of_decimal`], so what it means is the model's and not the compiling host's.
+/// Capture an `f64`'s bit pattern, every NaN as the pattern it is. Not a semantics: this is how a test's oracle hands a value in, and the conversion back is how a printer and the emitter read one out. A literal never enters here — the lexer builds it through [`Floating::of_decimal`], so what it means is the model's and not the compiling host's.
 impl From<f64> for Floating {
     fn from(v: f64) -> Self {
         Self::from_bits(v.to_bits())
@@ -965,7 +965,7 @@ impl fmt::Display for Floating {
     }
 }
 
-/// The number, not the wrapper around the bits holding it — [`Natural`]'s reason, at the floating carrier: the erased stages render their IR with `{:?}`, and `wonder --stage cps` is read by people, so a derived `Floating { bits: 4615626668101337088 }` would put the representation in every dump where `3.75` belongs.
+/// The number, not the wrapper around the bits holding it — [`Natural`]'s reason, at the floating carrier: a derived `Floating { bits: 4615626668101337088 }` would stand where `3.75` belongs.
 impl fmt::Debug for Floating {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(self, f)

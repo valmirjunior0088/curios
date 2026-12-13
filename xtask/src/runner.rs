@@ -15,7 +15,7 @@ use {
 #[cfg(test)]
 mod tests;
 
-/// Run `asked` of `tree`, read in `setting`, and what it runs after, with the flags `given` gave, and close each step with a line naming it, `` === `<step>`: ✓ 58.7s ``, how it ended and in how long, or that it was not run and which step before it did not pass: whether every step passed, and a refusal where a tool the steps name could not be had and nothing ran.
+/// Run `asked` of `tree`, read in `setting`, and what it runs after, with the flags `given` gave, and close each step with a line naming it, `` === `<step>`: ✓ 58.7s ``, how it ended and in how long, or that it was not run and which step before it did not pass: whether every step passed, and a refusal, with nothing run, where the flags given do not fill what a scheduled step reads, or a tool or data it names could not be had.
 pub fn perform(
     setting: &Setting,
     tree: &Tree,
@@ -73,7 +73,7 @@ fn placed(
     })
 }
 
-/// Run one step's instructions in order — each command launched, each write's file written whole, its directory made where it is not, each check judged — then hold the step to what it produces.
+/// Run one step's instructions in order — each command launched, each write's file written whole, its directory made where it is not — then hold the step to what it produces.
 fn run(setting: &Setting, tree: &Tree, values: &Values<'_>, step: usize) -> Result<(), String> {
     // Each tool the step names that ships beside others, found first by every launch the step makes, its own nested ones included.
     let found = directories(setting, tree, step);

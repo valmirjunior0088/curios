@@ -1,8 +1,8 @@
-//! An integer read through what leaves an absolute value and what flips a sign: a literal factor every coefficient shares, and a negation.
+//! An integer read through what an absolute value takes out of it: a literal factor every coefficient shares, and a negation.
 //!
-//! `abs(g · r) = g · abs(r)` and `sign(g · r) = sign(r)` for a literal `g` above zero, and `abs(-r) = abs(r)` with `sign(-r) = -sign(r)`. So a combination is a literal factor and a sign over what is left ([`Scale::of`]), and `abs` and `sign` are read of what is left.
+//! `abs(g · r) = g · abs(r)` for a literal `g` above zero, and `abs(-r) = abs(r)`. So a combination is a literal factor and a negation over what is left ([`Scale::of`]), and `abs` is read of what is left.
 //!
-//! **A combination and its negation are one reading under opposite signs.** The sign is the leading coefficient's, the caller saying which coefficient leads by an order of its own that a negation does not move, so `i - j` and `j - i` leave the same thing under opposite signs and `sign(-r) = -sign(r)` holds of every `r`, a sum of both signs among them.
+//! **A combination and its negation are one reading under opposite signs.** The sign is the leading coefficient's, the caller saying which coefficient leads by an order of its own that a negation does not move, so `i - j` and `j - i` leave the same thing under opposite signs and `abs(-r) = abs(r)` holds of every `r`, a sum of both signs among them.
 //!
 //! **Only what no substitution undoes is read.** A literal factor of every coefficient stays one whatever is put for an atom. A symbolic factor does not: a product by a sum is distributed, `(l + 1) · j` reaching here as `l · j + j`, so reading one would hold of a term and fail of an instance of it. `abs(a · b) = abs(a) · abs(b)` is therefore a lemma.
 

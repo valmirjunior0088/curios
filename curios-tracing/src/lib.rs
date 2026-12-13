@@ -78,7 +78,7 @@ macro_rules! profile {
 /// The expression is evaluated only while a recorder listens, so a measurement that is itself expensive to compute costs a run nobody records nothing. What it writes is the one reading a recorder holds a magnitude by: an event of this name carrying a `value` field.
 ///
 /// ```text
-/// sample!("universe::substitute_positions", positions.len());
+/// sample!("classify::asked", asked);
 /// ```
 ///
 /// The name is any const `&'static str`, so a wrapper macro may derive one — `concat!($name, "::nodes")` — and still land on one row per distinct name.

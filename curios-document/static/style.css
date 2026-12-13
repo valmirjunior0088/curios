@@ -80,7 +80,7 @@ img {
 
 /* The frame is three columns: where the page is in the unit, the page, and what the page holds. The footer closes the main column rather than the body, so the frame reaches the page's end and the rail is never pushed up by anything below it.
 
-   The main column's cap is the page's one measure, and it holds what the record writes: a signature is pre-broken by the record at a hundred columns, and a hundred columns of the widest signature box, the subject's, are 840px at its 14px of a face six tenths of an em wide; with that box's padding and border, 40px, its cluster's trunk, 20px, and the column's own padding, 112px, they are 1012px, and four more keep a line of exactly a hundred columns from folding on a rounding. A line wider than a narrower column folds at its own spaces, so nothing on a page scrolls sideways. */
+   The main column's cap is the page's one measure, and it holds what the record writes: a signature is pre-broken by the record at a hundred columns, and a hundred columns of the widest signature box, the subject's, are 840px at its 14px of a face six tenths of an em wide; with that box's padding and border, 40px, its cluster's trunk, 20px, and the column's own padding, 112px, they are 1012px, and four more keep a line of exactly a hundred columns from folding on a rounding. A line wider than a narrower column folds at its own spaces, so the page itself never scrolls sideways. */
 .frame {
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr) 240px;

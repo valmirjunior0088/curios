@@ -1,6 +1,6 @@
 //! The command line, read off the tree: a subcommand for each group and step by its path, and the flags its steps read.
 //!
-//! **A path the tree does not hold cannot be written.** Each group is a subcommand whose own subcommands are what it holds, so a path naming a step the group does not hold is the parser's own error, and `--help` at any depth lists what is there, each step described by its `description` and each group inside a file by its steps'.
+//! **A path the tree does not hold cannot be written.** Each group is a subcommand whose own subcommands are what it holds, so a path naming a step the group does not hold is the parser's own error, and `--help` at any depth lists what is there, each step and each group described by its own `what`.
 //!
 //! **The path chooses the steps, and a flag never does.** A step's subcommand takes the flags its commands read, each `--` and the last key of its name, any number of times, and required where it states no `else`; a group's takes none. So a flag the step asked for does not read is the parser's own error, and none reaches the steps a run takes after it.
 

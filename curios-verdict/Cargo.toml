@@ -20,10 +20,7 @@ test-support = [
     "curios-unit/test-support",
 ]
 
-# Beside `curios-pipeline` and over `curios-package`, never under either: `Cache` is the pipeline's
-# trait and the cabinet's layout is the package's, and the crate implementing one through the other
-# can belong to neither — see the crate rustdoc. Nothing below here reaches Binaryen or Wasmtime;
-# the engine a payload address carries is handed in by the crate that owns the runtime.
+# Beside `curios-pipeline` and over `curios-package`, never under either: `Cache` is the pipeline's trait and the cabinet's layout is the package's, and the crate implementing one through the other can belong to neither — see the crate rustdoc. Nothing below here reaches Binaryen or Wasmtime; the engine a payload's record names is handed in by the crate that owns the runtime.
 [dependencies]
 curios-archive = { workspace = true }
 curios-common = { workspace = true }

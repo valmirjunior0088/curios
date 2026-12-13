@@ -8,7 +8,7 @@
 //!
 //! **An object whose record no longer agrees is still a baseline.** The unit it holds is compiled over, each stage asking again what its own record says it read: of the unit's own text, of the units its record names where they contain what they did, nothing, and of any other unit in scope each part by its digest (`curios_elab::Foreign`, `curios_erase::AskedItems`, `curios_core::Abroad`). So a unit after an edited dependency redoes the declarations that read what the edit changed.
 //!
-//! **An object keeps two records, and a cabinet one compiler's objects.** A filing keeps the record it replaces beside its own, so the object holds its last two filings and the blobs both name. A hit, a baseline and the candidates a compile takes come from either, the newer first, so an edit undone hits the record its filing replaced. What another compiler filed lies under that compiler's name and is read for nothing, since its verdicts would be believed on behalf of a compiler that never reached them and its runs are laid out as this one does not read; a filing takes it away, so two compilers used in turn on one project each compile it whole.
+//! **An object keeps two records, and a cabinet one compiler's objects.** A filing keeps the record it replaces beside its own, so the object holds its last two filings and the blobs both name. A hit and a baseline come from either, the newer first, so an edit undone hits the record its filing replaced; the candidates a compile takes come from every blob its packs still hold. What another compiler filed lies under that compiler's name and is read for nothing, since its verdicts would be believed on behalf of a compiler that never reached them and its runs are laid out as this one does not read; a filing takes it away, so two compilers used in turn on one project each compile it whole.
 //!
 //! What a record holds and how it is framed ahead of the unit are `curios-unit`'s, since the prelude image is written the same way by a build script below every cabinet; what a record is *verified against* is here.
 
@@ -179,7 +179,7 @@ fn contents(reach: &BTreeSet<String>, taken: &[Taken]) -> Option<Vec<(String, St
 
 /// The cabinet, as a compilation sees it — the fold's units through [`Cache`], and the invocation's own payload through [`Verdicts::payload_get`] and [`Verdicts::payload_put`].
 ///
-/// One handle for both because they are one cabinet: the same compiler identity heads every file of both families, the units the fold takes *are* what a payload was made from, and a directory nobody can write refuses both for one reason, which [`Verdicts::refused`] reports once.
+/// One handle for both because they are one cabinet: one compiler's directory holds every file of both families, the units the fold takes *are* what a payload was made from, and a directory nobody can write refuses both for one reason, which [`Verdicts::refused`] reports once.
 pub struct Verdicts {
     /// `None` for a handle with no cabinet behind it ([`Verdicts::kept_by`]): nothing is read and nothing is filed, and the handle is what its session keeps a unit through.
     cabinet: Option<Cabinet>,
@@ -577,7 +577,7 @@ impl Verdicts {
 
     /// The stored unit for `source` when a record of this compiler's still agrees, the newer first, read through `overlay` where there is one, taken into the fold on a hit.
     ///
-    /// **Either record of the object answers.** The newer is the one the last filing wrote, and the older the one it replaced, which an edit undone brings back and which another compiler's filing pushed aside: each is verified as a hit is, so whichever agrees is believed on the evidence the other would be.
+    /// **Either record of the object answers.** The newer is the one the last filing wrote, and the older the one it replaced, which an edit undone brings back: each is verified as a hit is, so whichever agrees is believed on the evidence the other would be.
     fn hit(&self, source: &UnitSource<'_>, overlay: Option<&Overlay>) -> Option<Unit> {
         profile!("verdicts::hit");
         let address = self.address(source)?;

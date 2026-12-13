@@ -992,7 +992,7 @@ impl<'s> Certifier<'s> {
 
     /// Record a top-level definition: `name : type_ = value`, generalized over `universes`.
     ///
-    /// Refused as [`Error::Redeclared`] where a definition already stands under `name`. The environment is written once, as every entry point below writes it: a judgment made and a reduct remembered are about what a name meant when they were, and nothing here lets it mean anything else afterwards.
+    /// Refused as [`Error::Redeclared`] where a definition already stands under `name`. A definition is written once: a judgment made and a reduct remembered are about what its name meant when they were, and nothing lets it mean anything else afterwards. Of what else the environment holds, only a family's entry is stated again, by the walk that judges it (`Certifier::restate_induct`).
     pub fn define(
         &mut self,
         name: &Global,

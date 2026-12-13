@@ -164,6 +164,7 @@ impl SubType {
     }
 }
 
+/// A recursion group: types declared together, so each may name the others. The unit the type section is written in, a type alone being a group of one.
 #[derive(Debug, Clone)]
 pub struct RecType {
     pub sub_types: Vec<(TypeName, SubType)>,
