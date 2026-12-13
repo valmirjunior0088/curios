@@ -122,7 +122,7 @@ let comment() -> Parse(Str, Html) =>
     let () = Parse/str/literal("<!--")!;
     let body = Parse/str/until("-->")!;
     let _ = Parse/optional(Parse/str/literal("-->"))!;
-    Parse/pure(Html/comment(body));
+    Parse/pure(Html/comment(unescape(body)));
 
 --- A doctype or any other `<!…>` declaration, skipped as an empty run.
 let declaration() -> Parse(Str, Html) =>

@@ -34,6 +34,20 @@ test a_page_renders_escaped =>
 test a_rendered_page_reads_back =>
     Test/equal(Html/decode(Html/encode(page)), Result/success(page));
 
+-- A comment holds whatever text it is given: what would end one, written in it or standing first in it, is written as a reference, and reads back as it was.
+test a_comment_cannot_be_ended_from_within =>
+    let is(s: Str, written: Str) -> Test({}) =>
+        Test/all([
+            Test/equal(Html/encode(Html/comment(s)), written),
+            Test/equal(Html/decode(written), Result/success(Html/comment(s)))]);
+    Test/all([
+        is("><script>x</script>", "<!--&gt;<script&gt;x</script&gt;-->"),
+        is("-><script>x</script>", "<!---&gt;<script&gt;x</script&gt;-->"),
+        is("---><script>x</script>", "<!-----&gt;<script&gt;x</script&gt;-->"),
+        is("--!><script>x</script>", "<!----!&gt;<script&gt;x</script&gt;-->"),
+        is("a--b", "<!--a--b-->"),
+        is("a &gt; b", "<!--a &amp;gt; b-->")]);
+
 -- A fragment renders without a doctype, and script content is written as it is, since the browser decodes nothing there.
 test a_fragment_renders_bare =>
     Test/equal(

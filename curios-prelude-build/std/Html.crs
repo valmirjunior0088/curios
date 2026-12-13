@@ -18,7 +18,7 @@ pub induct Html: pub Type
 | void(Name, List(Attr))
 --- Text, written escaped so nothing in it reads as markup.
 | text(Str)
---- A comment, written `<!-- -->`; a `--` in it is written `- -`, so it cannot end the comment.
+--- A comment, written `<!-- -->`; `&` and `>` in it are written as references, so it cannot end the comment.
 | comment(Str)
 --- A run of trees standing where one does.
 | fragment(List(Html))
@@ -120,6 +120,15 @@ pub let is_named(h: Html, name: Str) -> Bool =>
     | _ => false
     end;
 
+-- A comment's text, its `&` and `>` written as references: whatever ends a comment ends in `>`.
+let escape_comment(s: Str) -> Str =>
+    Str/escape(s, (c) =>
+        match c
+        | '&' => Option/some("&amp;")
+        | '>' => Option/some("&gt;")
+        | _ => Option/none()
+        end);
+
 --- The tree as markup, the doctype written first when the root is `html`. Text and attribute values are escaped and a name is written as the name it is, and the content of `script` and `style` is written as it is, since the browser decodes nothing there, so nothing untrusted belongs in them.
 pub let encode(h: Html) -> Str =>
     match is_named(h, "html")
@@ -130,7 +139,7 @@ pub let encode(h: Html) -> Str =>
 let render_tree(h: Html) -> Str =>
     match h
     | text(s) => escape(s)
-    | comment(s) => Fmt/render("<!--%-->")(Str/replace(s, "--", "- -"))
+    | comment(s) => Fmt/render("<!--%-->")(escape_comment(s))
     | fragment(children) => render_all(children)
     | void(name, attrs) => Str/flatten(["<", name.text, render_attrs(attrs), "/>"])
     | element(name, attrs, children) =>
