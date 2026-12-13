@@ -189,3 +189,25 @@ fn a_control_on_a_handle_that_is_not_a_port_is_not_found() {
 
     assert_eq!(io.serial_controls(), []);
 }
+
+/// Giving back what was never taken succeeds, a standard stream and a file among it, as on the native host: only a handle that is no descriptor is a fault.
+#[test]
+fn giving_back_what_was_never_taken_succeeds() {
+    let (host, io) = MockHost::builder().files([("f", "x")]).build();
+    let file = host
+        .file_open(Box::from(*b"f"), Mode::Read)
+        .expect("a seeded file opens");
+
+    assert_eq!(host.tty_give(Handle::Stdin), Ok(()));
+    assert_eq!(host.tty_give(file.clone()), Ok(()));
+    assert!(io.raw_modes().is_empty());
+    assert_eq!(
+        host.tty_size(file),
+        Err(Failure::Other(ENOTTY)),
+        "a file is no terminal all the same"
+    );
+    assert_eq!(
+        host.tty_give(host.clock_deadline(1, 0)),
+        Err(Failure::NotFound)
+    );
+}

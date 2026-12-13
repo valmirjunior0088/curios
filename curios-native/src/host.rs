@@ -66,6 +66,18 @@ pub fn names_a_variable(name: &[u8]) -> bool {
     !name.is_empty() && !name.contains(&b'=') && !name.contains(&0)
 }
 
+/// Whether `argv`, `cwd` and `env` can name a program to start at all: an empty `argv` names none, a NUL fits in no C string, and an environment entry needs a name before its `=`. Both hosts ask it, so such a program is refused as invalid by either.
+pub fn names_a_program(argv: &[Box<[u8]>], cwd: Option<&[u8]>, env: &[Box<[u8]>]) -> bool {
+    let no_nul = |bytes: &[u8]| !bytes.contains(&0);
+
+    !argv.is_empty()
+        && argv.iter().all(|arg| no_nul(arg))
+        && cwd.is_none_or(no_nul)
+        && env
+            .iter()
+            .all(|entry| no_nul(entry) && !entry.is_empty() && entry[0] != b'=')
+}
+
 /// Map an `io::Error` to its [`Failure`]. The named kinds map to named failures; anything else with an errno surfaces raw through `Other(errno)`. An errno-less failure (e.g. `write_all`'s synthesized `WriteZero`) is unclassifiable, so it reports the catch-all `Other(0)`; callers that can name it (e.g. a failed `dns_lookup` → `NotFound`) map it at the call site.
 pub fn failure_from_error(error: std::io::Error) -> Failure {
     match error.kind() {

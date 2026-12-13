@@ -7,7 +7,7 @@
 //! Every fallible step of spawning comes before the child exists: the arguments are checked, each piped stream's pipe is made with the parent's end non-blocking, the reaper's pipe is made, and the reaper thread is started, waiting for the child to be handed to it. Once the child exists nothing can fail, so there is no half-spawned state to unwind.
 
 use {
-    super::failure_from_error,
+    super::{failure_from_error, names_a_program},
     curios_abi::{ChildExit, Failure, StdioMode},
     rustix::fd::{AsFd, BorrowedFd},
     std::{
@@ -67,18 +67,6 @@ pub struct Spawned {
 /// An OS errno as the failure the row reports.
 fn errno_failure(errno: rustix::io::Errno) -> Failure {
     failure_from_error(std::io::Error::from(errno))
-}
-
-/// Whether `argv`, `cwd` and `env` can name a program at all: an empty `argv` names none, a NUL fits in no C string, and an environment entry needs a name before its `=`.
-fn valid(argv: &[Box<[u8]>], cwd: Option<&[u8]>, env: &[Box<[u8]>]) -> bool {
-    let no_nul = |bytes: &[u8]| !bytes.contains(&0);
-
-    !argv.is_empty()
-        && argv.iter().all(|arg| no_nul(arg))
-        && cwd.is_none_or(no_nul)
-        && env
-            .iter()
-            .all(|entry| no_nul(entry) && !entry.is_empty() && entry[0] != b'=')
 }
 
 /// One standard stream's wiring, and the parent's end of its pipe when it is piped. The parent's end is non-blocking, since its reader suspends on it and a read that blocked on one pipe while the child filled the other is the deadlock every process library documents; the child's end stays blocking, as a program expects its standard streams to be. Both ends are close-on-exec, so no other child inherits either.
@@ -146,11 +134,13 @@ pub fn spawn(
     env: &[Box<[u8]>],
     (stdin, stdout, stderr): (StdioMode, StdioMode, StdioMode),
 ) -> Result<Spawned, Failure> {
-    if !valid(argv, cwd, env) {
+    if !names_a_program(argv, cwd, env) {
         return Err(errno_failure(rustix::io::Errno::INVAL));
     }
 
-    let (program, args) = argv.split_first().expect("a valid argv names a program");
+    let (program, args) = argv
+        .split_first()
+        .expect("an argv that names a program is not empty");
     let mut command = std::process::Command::new(std::ffi::OsStr::from_bytes(program));
 
     command.args(args.iter().map(|arg| std::ffi::OsStr::from_bytes(arg)));

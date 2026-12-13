@@ -402,3 +402,91 @@ fn a_wait_ends_on_a_reply_to_come_listed_twice() {
     };
     assert_eq!(*settled.downcast::<u64>().unwrap(), 3);
 }
+
+/// A directory is no file: it opens to be read and has nothing to read, and every other mode is refused, as the native host refuses it. A path beneath a file is beneath no directory.
+#[test]
+fn a_directory_is_opened_to_be_read_alone() {
+    let (host, _io) = MockHost::builder().dirs(["d"]).files([("f", "x")]).build();
+    let open = |path: &[u8], mode| host.file_open(Box::from(path), mode);
+
+    let held = open(b"d", Mode::Read).expect("a directory opens to be read");
+    assert_eq!(host.handle_read(held, 8), Err(Failure::IsDirectory));
+    for mode in [Mode::Write, Mode::Append, Mode::ReadWrite] {
+        assert_eq!(open(b"d", mode), Err(Failure::IsDirectory), "{mode:?}");
+    }
+    for mode in [Mode::Create, Mode::CreatePrivate] {
+        assert_eq!(open(b"d", mode), Err(Failure::AlreadyExists), "{mode:?}");
+    }
+    assert_eq!(open(b"f/x", Mode::Write), Err(Failure::NotDirectory));
+    assert_eq!(
+        host.dir_create(Box::from(*b"f/x/y"), false),
+        Err(Failure::NotDirectory)
+    );
+}
+
+/// A rename refuses what `rename(2)` refuses and leaves what it would have moved where it was; over a file, and over a directory that holds nothing, it replaces.
+#[test]
+fn a_rename_refuses_what_the_system_refuses() {
+    let (host, _io) = MockHost::builder()
+        .dirs(["a/c", "b", "e"])
+        .files([("f", "x"), ("g", "y"), ("b/h", "z")])
+        .build();
+    let rename = |from: &[u8], to: &[u8]| host.file_rename(Box::from(from), Box::from(to));
+
+    for (from, to, refusal) in [
+        ("no", "x", Failure::NotFound),
+        ("f", "no/x", Failure::NotFound),
+        ("f", "g/x", Failure::NotDirectory),
+        ("f", "a", Failure::IsDirectory),
+        ("a", "f", Failure::NotDirectory),
+        ("a", "b", Failure::NotEmpty),
+        ("a", "a/c/x", Failure::Other(ErrnoCodes::EINVAL)),
+        ("/", "x", Failure::Other(EBUSY)),
+        ("f", "/", Failure::Other(EBUSY)),
+    ] {
+        assert_eq!(
+            rename(from.as_bytes(), to.as_bytes()),
+            Err(refusal),
+            "{from} to {to}"
+        );
+    }
+
+    for (from, to) in [("a", "a"), ("f", "f"), ("f", "g"), ("a", "e")] {
+        assert_eq!(
+            rename(from.as_bytes(), to.as_bytes()),
+            Ok(()),
+            "{from} to {to}"
+        );
+    }
+    assert_eq!(
+        host.dir_list(Box::from(*b"e")),
+        Ok(vec![Box::from(*b"c")]),
+        "what stood beneath the directory moved with it"
+    );
+}
+
+/// A spawn that names no program at all is refused as invalid before any script is looked for, as the native host refuses it.
+#[test]
+fn a_spawn_that_names_no_program_is_refused_as_invalid() {
+    let (host, _io) = MockHost::builder()
+        .children([("greet", "hello", "", ChildExit::Code(0))])
+        .build();
+    let spawn = |argv: &[&[u8]], env: &[&[u8]]| {
+        host.proc_spawn(
+            argv.iter().map(|&arg| Box::from(arg)).collect(),
+            None,
+            env.iter().map(|&entry| Box::from(entry)).collect(),
+            StdioMode::Null,
+            StdioMode::Null,
+            StdioMode::Null,
+        )
+        .err()
+    };
+    let invalid = Some(Failure::Other(ErrnoCodes::EINVAL));
+
+    assert_eq!(spawn(&[], &[]), invalid);
+    assert_eq!(spawn(&[b"greet", b"a\0b"], &[]), invalid);
+    assert_eq!(spawn(&[b"greet"], &[b"=x"]), invalid);
+    assert_eq!(spawn(&[b"greet"], &[b""]), invalid);
+    assert_eq!(spawn(&[b"greet", b"a"], &[b"NAME=x"]), None);
+}

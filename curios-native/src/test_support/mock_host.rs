@@ -1,5 +1,7 @@
 use {
-    crate::{Direction, lookup_address, names_a_variable, serial_frame, serial_speed},
+    crate::{
+        Direction, lookup_address, names_a_program, names_a_variable, serial_frame, serial_speed,
+    },
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, ClosedCode, CommandLine, ErrnoCodes,
         Failure, FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp,
@@ -29,7 +31,7 @@ struct MockDisk {
 /// The root directory as a path names it. Its children have the empty parent, since the separator before them is the whole of it.
 const ROOT: &[u8] = b"/";
 
-/// `EBUSY`, the errno `rmdir(2)` reports on the root — `16` on both release targets, Linux and macOS.
+/// `EBUSY`, the errno `rmdir(2)` and `rename(2)` report on the root — `16` on both release targets, Linux and macOS.
 const EBUSY: u32 = 16;
 
 /// One serial open as the scripted host records it: the path and `[baud, data_bits, parity, stop_bits, flow]`.
@@ -60,9 +62,26 @@ impl MockDisk {
         path == ROOT || self.dirs.contains(path)
     }
 
-    /// Whether `path` names something under a directory that is not there — the refusal `dir_create` and a writing `file_open` share, since the OS answers both with `not_found`. A bare name has no parent to miss, and an empty parent is the root, which is always there.
-    fn parent_missing(&self, path: &[u8]) -> bool {
-        parent_of(path).is_some_and(|parent| !parent.is_empty() && !self.dirs.contains(parent))
+    /// Refuse a `path` nothing can be made at, as the OS refuses it to a writing `file_open`, a `file_rename` and a `dir_create` alike: `NotDirectory` beneath a file, and `NotFound` under a directory that is not there. A bare name has no parent to miss, and an empty parent is the root, which is always there.
+    fn placed(&self, path: &[u8]) -> Result<(), Failure> {
+        let Some(parent) = parent_of(path).filter(|parent| !parent.is_empty()) else {
+            return Ok(());
+        };
+        let mut above = std::iter::successors(Some(parent), |path| parent_of(path));
+
+        match () {
+            () if above.any(|path| self.files.contains_key(path)) => Err(Failure::NotDirectory),
+            () if !self.dirs.contains(parent) => Err(Failure::NotFound),
+            () => Ok(()),
+        }
+    }
+
+    /// Refuse a `path` no file can be written at: one [`placed`](Self::placed) refuses, and a directory's own, which is `IsDirectory`.
+    fn writable(&self, path: &[u8]) -> Result<(), Failure> {
+        match self.is_dir(path) {
+            true => Err(Failure::IsDirectory),
+            false => self.placed(path),
+        }
     }
 
     /// The names directly inside directory `dir`, files and directories alike, in byte order.
@@ -109,32 +128,19 @@ impl MockFileSystem {
         }
     }
 
-    /// Whether `path` is a file — `file_open`'s existence check in read mode.
-    fn contains(&self, path: &[u8]) -> bool {
-        self.inner.lock().unwrap().files.contains_key(path)
-    }
-
-    /// Reset `path` to empty, creating it if absent — `file_open` in write mode. `NotFound` under a directory that is not there, as the OS answers.
+    /// Reset `path` to empty, creating it if absent — `file_open` in write mode.
     fn truncate(&self, path: &[u8]) -> Result<(), Failure> {
         let mut disk = self.inner.lock().unwrap();
-
-        if disk.parent_missing(path) {
-            return Err(Failure::NotFound);
-        }
-
+        disk.writable(path)?;
         disk.files.insert(path.to_vec(), vec![]);
 
         Ok(())
     }
 
-    /// Create `path` empty if absent, leaving any existing contents — `file_open` in append mode. `NotFound` under a directory that is not there, as `truncate` answers.
+    /// Create `path` empty if absent, leaving any existing contents — `file_open` in append mode.
     fn ensure(&self, path: &[u8]) -> Result<(), Failure> {
         let mut disk = self.inner.lock().unwrap();
-
-        if disk.parent_missing(path) {
-            return Err(Failure::NotFound);
-        }
-
+        disk.writable(path)?;
         disk.files.entry(path.to_vec()).or_default();
 
         Ok(())
@@ -151,11 +157,18 @@ impl MockFileSystem {
             .extend_from_slice(bytes);
     }
 
-    /// Borrow `path`'s contents (empty if absent) under the lock, so a read can serve a slice without cloning the whole file.
-    fn with<R>(&self, path: &[u8], serve: impl FnOnce(&[u8]) -> R) -> R {
+    /// Borrow `path`'s contents (empty if absent) under the lock, so a read can serve a slice without cloning the whole file. A directory opens to be read and then has nothing to read: `IsDirectory`, as `read(2)` answers.
+    fn with<R>(
+        &self,
+        path: &[u8],
+        serve: impl FnOnce(&[u8]) -> Result<R, Failure>,
+    ) -> Result<R, Failure> {
         let disk = self.inner.lock().unwrap();
 
-        serve(disk.files.get(path).map(Vec::as_slice).unwrap_or(&[]))
+        match disk.is_dir(path) {
+            true => Err(Failure::IsDirectory),
+            false => serve(disk.files.get(path).map(Vec::as_slice).unwrap_or(&[])),
+        }
     }
 
     /// A clone of `path`'s contents, or `None` if absent — post-run inspection.
@@ -183,23 +196,39 @@ impl MockFileSystem {
         }
     }
 
-    /// A file moves alone; a directory moves with everything beneath it, as `rename(2)` does.
+    /// A file moves alone; a directory moves with everything beneath it, as `rename(2)` does, and refuses what `rename(2)` refuses: the root at either end, a destination nothing can be made at, a directory moved into itself, a file over a directory, and a directory over a file or over one that holds anything.
     fn rename(&self, from: &[u8], to: &[u8]) -> Result<(), Failure> {
         let mut disk = self.inner.lock().unwrap();
+        let prefixed = |path: &[u8]| path.starts_with(from) && path.get(from.len()) == Some(&b'/');
 
-        if let Some(contents) = disk.files.remove(from) {
-            disk.files.insert(to.to_vec(), contents);
+        if from == ROOT || to == ROOT {
+            return Err(Failure::Other(EBUSY));
+        }
+        disk.placed(to)?;
+
+        if disk.files.contains_key(from) {
+            if disk.is_dir(to) {
+                return Err(Failure::IsDirectory);
+            }
+            if let Some(contents) = disk.files.remove(from) {
+                disk.files.insert(to.to_vec(), contents);
+            }
 
             return Ok(());
         }
 
-        if !disk.dirs.remove(from) {
-            return Err(Failure::NotFound);
+        match () {
+            () if !disk.is_dir(from) => return Err(Failure::NotFound),
+            () if prefixed(to) => return Err(Failure::Other(ErrnoCodes::EINVAL)),
+            () if disk.files.contains_key(to) => return Err(Failure::NotDirectory),
+            () if from == to => return Ok(()),
+            () if !disk.children(to).is_empty() => return Err(Failure::NotEmpty),
+            () => {}
         }
 
         let rebased = |path: &[u8]| [to, &path[from.len()..]].concat();
-        let prefixed = |path: &[u8]| path.starts_with(from) && path.get(from.len()) == Some(&b'/');
 
+        disk.dirs.remove(from);
         disk.dirs.insert(to.to_vec());
         disk.dirs = disk
             .dirs
@@ -234,15 +263,13 @@ impl MockFileSystem {
     fn create_dir(&self, path: &[u8]) -> Result<(), Failure> {
         let mut disk = self.inner.lock().unwrap();
 
-        match () {
-            () if disk.files.contains_key(path) || disk.is_dir(path) => Err(Failure::AlreadyExists),
-            () if disk.parent_missing(path) => Err(Failure::NotFound),
-            () => {
-                disk.dirs.insert(path.to_vec());
-
-                Ok(())
-            }
+        if disk.files.contains_key(path) || disk.is_dir(path) {
+            return Err(Failure::AlreadyExists);
         }
+        disk.placed(path)?;
+        disk.dirs.insert(path.to_vec());
+
+        Ok(())
     }
 
     fn remove_dir(&self, path: &[u8]) -> Result<(), Failure> {
@@ -540,15 +567,31 @@ fn let_go(handle: &Handle) -> Option<MockResource> {
     locked(handle, Option::take).flatten()
 }
 
-/// Whether `handle` names the controlling terminal: `Closed` where what it named was let go of, as every row answers it, and `otherwise`, the row's own failure, where it names anything else.
-fn terminal(handle: &Handle, otherwise: Failure) -> Result<(), Failure> {
-    match named(handle, |resource| {
-        matches!(resource, MockResource::Terminal)
-    }) {
-        Err(Failure::Closed) => Err(Failure::Closed),
-        Err(_) => Err(otherwise),
-        Ok(()) => Ok(()),
+/// Whether `handle` is one the native host holds a descriptor for that a terminal call can be asked of: a standard stream, and the terminal itself, a file, a child's pipe and a serial port. `Closed` where what it named was let go of, and `NotFound` for anything else.
+fn descriptor(handle: &Handle) -> Result<(), Failure> {
+    match handle {
+        Handle::Stdin | Handle::Stdout | Handle::Stderr => Ok(()),
+        Handle::Held(_) => named(handle, |resource| {
+            matches!(
+                resource,
+                MockResource::Terminal
+                    | MockResource::File(_)
+                    | MockResource::Piped(_)
+                    | MockResource::Sink
+                    | MockResource::Serial(_)
+            )
+        }),
     }
+}
+
+/// Whether `handle` names the controlling terminal: `ENOTTY` through the errno lane for any other [`descriptor`], and what that answers for what is none.
+fn terminal(handle: &Handle) -> Result<(), Failure> {
+    descriptor(handle)?;
+
+    named(handle, |resource| {
+        matches!(resource, MockResource::Terminal)
+    })
+    .map_err(|_| Failure::Other(ENOTTY))
 }
 
 /// Whether a watch of `handle` asking to write is ready.
@@ -933,15 +976,19 @@ impl HostOps for MockHost {
         }
 
         match mode {
-            Mode::Read | Mode::ReadWrite => match self.files.contains(&path) {
-                true => Ok(()),
-                false => Err(Failure::NotFound),
+            // A directory opens to be read alone.
+            Mode::Read | Mode::ReadWrite => match self.files.stat(&path) {
+                Some((FileKind::Directory, _)) if mode == Mode::ReadWrite => {
+                    Err(Failure::IsDirectory)
+                }
+                Some(_) => Ok(()),
+                None => Err(Failure::NotFound),
             },
             Mode::Write => self.files.truncate(&path),
             Mode::Append => self.files.ensure(&path),
-            Mode::Create | Mode::CreatePrivate => match self.files.contains(&path) {
-                true => Err(Failure::AlreadyExists),
-                false => self.files.ensure(&path),
+            Mode::Create | Mode::CreatePrivate => match self.files.stat(&path) {
+                Some(_) => Err(Failure::AlreadyExists),
+                None => self.files.ensure(&path),
             },
         }?;
 
@@ -1411,7 +1458,7 @@ impl HostOps for MockHost {
 
     fn tty_take(&self, io: Handle, leave: Box<[u8]>) -> Result<(), Failure> {
         let leave = leave.into_vec();
-        terminal(&io, Failure::Other(ENOTTY))?;
+        terminal(&io)?;
 
         let mut taken = self.taken.lock().unwrap();
 
@@ -1425,7 +1472,8 @@ impl HostOps for MockHost {
     }
 
     fn tty_give(&self, io: Handle) -> Result<(), Failure> {
-        terminal(&io, Failure::NotFound)?;
+        // What was never taken, no terminal among it, has nothing to give back.
+        descriptor(&io)?;
 
         self.give_back(&io);
 
@@ -1433,7 +1481,7 @@ impl HostOps for MockHost {
     }
 
     fn tty_size(&self, io: Handle) -> Result<TtySize, Failure> {
-        terminal(&io, Failure::Other(ENOTTY))?;
+        terminal(&io)?;
 
         let mut sizes = self.tty_sizes.lock().unwrap();
         let size = if sizes.len() > 1 {
@@ -1571,25 +1619,25 @@ impl HostOps for MockHost {
         &self,
         argv: Vec<Box<[u8]>>,
         cwd: Option<Box<[u8]>>,
-        _env: Vec<Box<[u8]>>,
+        env: Vec<Box<[u8]>>,
         stdin: StdioMode,
         stdout: StdioMode,
         stderr: StdioMode,
     ) -> Result<ChildHandles, Failure> {
+        if !names_a_program(&argv, cwd.as_deref(), &env) {
+            return Err(Failure::Other(ErrnoCodes::EINVAL));
+        }
+
         // An empty path names no directory, which the system fails as one it cannot find; any other is taken as given, a scripted child having no directory to be in.
         if cwd.is_some_and(|directory| directory.is_empty()) {
             return Err(Failure::NotFound);
         }
 
         // An unscripted program is one the host cannot find, as an unknown path is to `file_open`; the script is keyed by `argv[0]`.
-        let Some(script) = argv
-            .first()
-            .and_then(|program| self.children.get(&program[..]))
-            .cloned()
-        else {
+        let program = &argv[0];
+        let Some(script) = self.children.get(&program[..]).cloned() else {
             return Err(Failure::NotFound);
         };
-        let program = &argv[0];
 
         // Each stream is filed only where the guest asked for a pipe; the scripted child has already written everything it ever will.
         let piped = |mode: StdioMode, bytes: Vec<u8>| {
