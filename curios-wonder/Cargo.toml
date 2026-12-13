@@ -22,8 +22,7 @@ curios-core = { workspace = true }
 curios-module = { workspace = true }
 curios-surface = { workspace = true }
 curios-unit = { workspace = true }
-# For what `--footprint` reads of each rung a program's compilation passes: the functions of a lineage in the erased program, what the CPS graph holds of one (`curios-cps`'s survey, since the graph is its to walk), the Wasm functions the emitter names after each and what the writer measures of each body. No back end past the emitted module — `curios-pipeline` already depends on each to name the module of its `Stage`.
-curios-anf = { workspace = true }
+# For what `--footprint` reads of each rung a program's compilation passes: what the CPS graph holds of a lineage (`curios-cps`'s survey, since the graph is its to walk), the Wasm functions the emitter names after each and what the writer measures of each body. No back end past the emitted module — `curios-pipeline` already depends on each to name the module of its `Stage`.
 curios-cps = { workspace = true }
 curios-emit = { workspace = true }
 curios-wasm = { workspace = true }

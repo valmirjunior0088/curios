@@ -15,10 +15,6 @@ workspace = true
 curios-core = { workspace = true }
 # The qualified name an expected refusal stands in, the report a reader's refusal is located by, and the trait each checker's errors are named through.
 curios-common = { workspace = true }
-# The budget a witness is put under.
-curios-elab = { workspace = true }
-# The certifier's refusal of a step's unit, which stops a history, quoted in its own words.
-curios-cert = { workspace = true }
 # The product's put at `False`, `wonder --false`'s: a program to both checkers as a compilation puts it, a module built by hand read through the product's door and put to the certifier, over the units in scope, and what each checker said.
 curios-pipeline = { workspace = true }
 # A witness's history: its steps walked over a cabinet of their own, and the units in scope its proof is put over.
@@ -36,5 +32,9 @@ serde = { workspace = true }
 toml = { workspace = true }
 
 [dev-dependencies]
+# The budget a module built by hand is put under, and an elaborator's refusal as the board reads one.
+curios-elab = { workspace = true }
+# The certifier asked directly, which a put is compared with, and a certifier's refusal as the board reads one.
+curios-cert = { workspace = true }
 # A directory of its own for the suite's board.
 curios-common = { workspace = true, features = ["test-support"] }

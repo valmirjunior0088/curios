@@ -843,7 +843,6 @@ version = "0.17.1"
 dependencies = [
  "curios-browser",
  "curios-common",
- "curios-elab",
  "curios-module",
  "curios-pipeline",
  "curios-surface",
@@ -1058,7 +1057,6 @@ dependencies = [
  "curios-cert",
  "curios-common",
  "curios-core",
- "curios-elab",
  "curios-module",
  "curios-package",
  "curios-pipeline",
@@ -1082,7 +1080,6 @@ dependencies = [
 name = "curios-wonder"
 version = "0.17.1"
 dependencies = [
- "curios-anf",
  "curios-common",
  "curios-core",
  "curios-cps",
