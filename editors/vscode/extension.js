@@ -7,7 +7,8 @@ const { LanguageClient } = require("vscode-languageclient/node");
 const INSTALL_COMMAND =
   "curl -fsSL https://github.com/valmirjunior0088/curios/releases/latest/download/install.sh | sh";
 
-let client;
+// The client of the server that is meant to be up, beside the promise of its start.
+let server;
 
 const serverPath = () =>
   vscode.workspace.getConfiguration("curios").get("serverPath") || "curios";
@@ -27,28 +28,37 @@ const report = async (error) => {
 
 // Nothing waits for the server to come up. `report` resolves only when the user dismisses its notification, so awaiting this would leave activation — or a command — pending for as long as the notification sits there unread.
 const start = () => {
-  client = new LanguageClient(
+  const client = new LanguageClient(
     "curios",
     "Curios",
     { command: serverPath(), args: ["wonder", "--server"] },
     { documentSelector: [{ scheme: "file", language: "curios" }] },
   );
 
-  client.start().catch((error) => {
-    client = undefined;
-    report(error).catch(() => {});
+  const starting = { client, started: client.start() };
+  server = starting;
+
+  // A start that fails once a restart has replaced it is not reported: the path the report names is the newer server's.
+  starting.started.catch((error) => {
+    if (server === starting) {
+      server = undefined;
+      report(error).catch(() => {});
+    }
   });
 };
 
+// A client refuses to stop while it starts, so its start is waited for. One that failed leaves nothing to stop, and a server that does not stop in time is ended by its client, which says so in its output.
 const stop = async () => {
-  const running = client;
-  client = undefined;
-  await running?.dispose();
+  const stopping = server;
+  server = undefined;
+  await stopping?.started.then(() => stopping.client.dispose()).catch(() => {});
 };
 
 // Trust is checked here rather than at the call sites, because every way of arriving at a running server passes through it: the command, a changed setting, and activation itself.
-const restart = async () => {
-  await stop();
+//
+// The old server is not waited for: a second restart arriving during that wait would find nothing to stop, and of the two servers then started one would be held by nothing.
+const restart = () => {
+  stop();
 
   if (!vscode.workspace.isTrusted) {
     vscode.window.showInformationMessage(
@@ -66,7 +76,7 @@ exports.activate = (context) => {
     // A setting that names a different binary is only observed on a restart, so restarting is what the change does. Restarting rather than reconfiguring a live client also covers the case this exists for: the server failed to start, and pointing the setting at a working binary is the fix.
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("curios.serverPath")) {
-        restart().catch(() => {});
+        restart();
       }
     }),
     // Never fires in a workspace that was trusted to begin with, and starts the server without a reload in one that becomes trusted.
