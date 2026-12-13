@@ -305,3 +305,115 @@ fn what_the_pass_writes_grows_as_the_size_times_the_depth() {
     module.verify().unwrap();
     assert_eq!(additions(&module), 1);
 }
+
+/// Two loops past the line, each counting down from what it is entered with and adding to what it carries as [`adds`] does, then returning `read` plus what it carried: the body a recursion inlined in two arms leaves in each, which reads `read` at its exit alone.
+fn two_loops(reads: impl FnOnce(&mut Module, ValueId, ValueId) -> TwoReads) -> Module {
+    main_of(|module, x, y, main_return| {
+        let reads = reads(module, x, y);
+        let mut arms = Vec::new();
+        for (read, bound) in reads {
+            let turn = module.reserve_continuation();
+            let (count, carried) = (module.add_value(None), module.add_value(None));
+            let (exit, again) = (module.reserve_continuation(), module.reserve_continuation());
+
+            let answer = module.add_value(None);
+            let returned = jump(module, main_return, vec![Atom::Value(answer)]);
+            let exit_body = module.add_node(Node::LetIntrinsic {
+                result: answer,
+                op: Intrinsic::NatAdd,
+                args: vec![Atom::Value(read), Atom::Value(carried)],
+                next: returned,
+            });
+            let handing = module.reserve_continuation();
+            let next = module.add_value(None);
+            let back = jump(module, turn, vec![literal(0), Atom::Value(next)]);
+            module.define_continuation(
+                handing,
+                Continuation {
+                    lineage: None,
+                    debug_name: None,
+                    params: vec![next],
+                    body: back,
+                    terminates: false,
+                },
+            );
+            let added = adds(module, carried, MULTI_SITE_INLINE_LIMIT + 4, handing);
+            let again_body = module.add_node(Node::LetCont {
+                continuations: vec![handing],
+                body: added,
+            });
+            let turn_body = split(module, count, (exit, exit_body), (again, again_body), None);
+            module.define_continuation(
+                turn,
+                Continuation {
+                    lineage: None,
+                    debug_name: None,
+                    params: vec![count, carried],
+                    body: turn_body,
+                    terminates: false,
+                },
+            );
+            let enter = jump(module, turn, vec![Atom::Value(x), literal(0)]);
+            let mut body = module.add_node(Node::LetCont {
+                continuations: vec![turn],
+                body: enter,
+            });
+            if let Some(value) = bound {
+                body = module.add_node(Node::LetIntrinsic {
+                    result: read,
+                    op: Intrinsic::NatMul,
+                    args: vec![Atom::Value(x), literal(value)],
+                    next: body,
+                });
+            }
+            arms.push((module.reserve_continuation(), body));
+        }
+        split(module, x, arms[0], arms[1], None)
+    })
+}
+
+/// What each of two loops reads at its exit, and the factor its own arm binds it by, where it is not `main`'s.
+type TwoReads = [(ValueId, Option<u32>); 2];
+
+/// How many of `module`'s live nodes name `value`.
+fn readers(module: &Module, value: ValueId) -> usize {
+    module
+        .live_nodes()
+        .filter(|(_, node)| {
+            let mut named = false;
+            visit_atoms_mut(&mut (*node).clone(), &mut |atom| {
+                named |= *atom == Atom::Value(value);
+            });
+            named
+        })
+        .count()
+}
+
+/// Two loops that read `main`'s `x` and `y` at their exits are one, and what each reads is handed over where it is entered and nowhere else: a turn that named `y` again would answer the other loop with it.
+#[test]
+fn a_loop_kept_once_is_handed_what_it_reads_where_it_is_entered() {
+    let mut module = two_loops(|module, _, y| {
+        let other = module.add_value(None);
+        [(y, None), (other, Some(3))]
+    });
+    let chain = additions(&module) / 2;
+    assert!(merge_equal_continuations(&mut module));
+    module.verify().unwrap();
+    assert_eq!(additions(&module), chain, "{module}");
+    let y = module.function(module.entry().unwrap()).unwrap().params[1];
+    assert_eq!(readers(&module, y), 1, "{module}");
+    assert!(!merge_equal_continuations(&mut module), "{module}");
+}
+
+/// Two loops that each read a value its own arm binds are one too, and the one kept names neither where neither is in scope.
+#[test]
+fn a_loop_kept_once_reads_nothing_an_arm_binds() {
+    let mut module = two_loops(|module, _, _| {
+        let (first, second) = (module.add_value(None), module.add_value(None));
+        [(first, Some(3)), (second, Some(5))]
+    });
+    let chain = additions(&module) / 2;
+    assert!(merge_equal_continuations(&mut module));
+    module.verify().unwrap();
+    assert_eq!(additions(&module), chain, "{module}");
+}

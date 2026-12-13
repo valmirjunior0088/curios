@@ -1,6 +1,6 @@
 //! A body a match writes at more than one leaf is emitted once.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 /// `pick`'s second arm, `(_, none())`, is written at two leaves of the match, `(some(_), none())` and `(none(), none())`, and reads only `n`: a sum of forty products of `n` modulo primes, each product reduced modulo `65537`. Its input is the count of the program's arguments plus seven, so each leaf is reached by a run.
 const SHARED: &str = r#"
@@ -78,5 +78,48 @@ fn a_body_two_leaves_bind_apart_is_emitted_once() {
             answer,
             "{args:?}"
         );
+    }
+}
+
+/// A number's text is a loop, and each arm inlines one: past the line, both read apart at their exits what stands before the text.
+fn texts(first: &str, second: &str) -> String {
+    fill!(
+        r#"
+        use /std/{Str, Nat, List, Proc}
+        let sized(x: Nat, y: Nat) -> Str =>
+            let text = Nat/to_str(y);
+            match x < 1000 | true => Str/concat("small ", text) | false => text end;
+        let n = List/length(Proc/args()!);
+        let a = n + 5;
+        let b = n + 123456;
+        let () = /std/print(match n | 0 => ${first} | _ => ${second} end)!;
+        let () = /std/print(Str/concat(" of ", Nat/to_str(a)))!;
+        /std/print(Str/concat(" and ", Nat/to_str(b)))
+        "#,
+        first,
+        second
+    )
+}
+
+/// Two arms that each inline one loop answer each its own: what the loop kept once reads at its exit is what the arm that entered it handed, past its first turn, whichever arm that is, and where the value is bound in the arm alone as where it stands outside the match. The control writes the loop in one arm.
+#[test]
+fn a_loop_two_arms_inline_answers_each_its_own() {
+    let outside = texts("sized(a, n + 77)", "sized(b, n * 4096)");
+    let turned = texts("sized(b, n + 77)", "sized(a, n * 4096)");
+    let alone = texts("sized(a, n + 77)", r#""none""#);
+    let within = texts("sized(n * 3, n + 77)", "sized(n * 4096, n + 77)");
+    for (program, none, one) in [
+        (&outside, "small 77 of 5 and 123456", "4096 of 6 and 123457"),
+        (&turned, "77 of 5 and 123456", "small 4096 of 6 and 123457"),
+        (&alone, "small 77 of 5 and 123456", "none of 6 and 123457"),
+        (&within, "small 77 of 5 and 123456", "78 of 6 and 123457"),
+    ] {
+        for (arguments, answer) in [(&[][..], none), (&["x"][..], one)] {
+            assert_eq!(
+                String::from_utf8(run_raw(program, arguments)).unwrap(),
+                answer,
+                "{program}"
+            );
+        }
     }
 }

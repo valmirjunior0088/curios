@@ -11,7 +11,8 @@ use {
     crate::{
         Atom, Callee, Continuation, ContinuationId, Droppable, Edge, FunctionId,
         MULTI_SITE_INLINE_LIMIT, Module, Node, NodeId, ValueDef, ValueExpr, ValueId,
-        forward_continuations, prune_unreachable, shrink, visit_atoms_mut,
+        collect_control_targets, forward_continuations, prune_unreachable, retarget_transfers,
+        shrink, visit_atoms_mut,
     },
     curios_common::Lineage,
     std::{
@@ -69,15 +70,15 @@ pub fn merge_equal_continuations(module: &mut Module) -> bool {
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect::<Vec<_>>();
-            let body = merge(
+            // What the members defined is gone with them.
+            merge(
                 module,
+                &mut tree,
                 place,
                 representative,
                 &handed,
                 members.iter().map(|(id, _, reads)| (*id, reads)),
             );
-            // The kept body now stands where it is bound, so a class inside it is placed by where it stands; what the members defined is gone with them.
-            tree.parent.insert(body, place);
             for (_, member, _) in &members {
                 gone.extend(member.defined.iter().copied());
             }
@@ -127,14 +128,17 @@ fn candidates(module: &Module, tree: &Tree, shapes: &Shapes) -> Vec<Vec<Continua
     groups.into_iter().map(|(_, members)| members).collect()
 }
 
-/// Bind one continuation holding `representative`'s parameters and body in the `LetCont` at `place`, a parameter beside them for each value of `handed`, which the body then reads in its place, and make the representative and every member a jump to it handing what each reads there, answering the body kept.
+/// Bind one continuation holding `representative`'s parameters and body in the `LetCont` at `place`, a parameter beside them for each value of `handed`, which the body then reads in its place, and make the representative and every member a jump to it handing what each reads there. The body kept now stands where it is bound, so `tree` places it there, and a class inside it by where it stands.
+///
+/// **A value handed to a loop is bound around it.** A body that transfers to itself names the representative, which hands on what the representative read; so the one kept enters a continuation of its own holding that body, its turns reach that one, and every turn reads what the member that entered handed.
 fn merge<'r>(
     module: &mut Module,
+    tree: &mut Tree,
     place: NodeId,
     representative: ContinuationId,
     handed: &[ValueId],
     members: impl Iterator<Item = (ContinuationId, &'r BTreeMap<ValueId, ValueId>)>,
-) -> NodeId {
+) {
     let kept = module
         .continuation(representative)
         .cloned()
@@ -166,11 +170,28 @@ fn merge<'r>(
         .copied()
         .zip(parameters.iter().copied())
         .collect::<BTreeMap<_, _>>();
+    let (mut entered, mut body) = (kept.params.clone(), kept.body);
     if !renamed.is_empty() {
-        for node in extent(module, kept.body) {
+        let nodes = extent(module, kept.body);
+        let mut targets = BTreeSet::new();
+        for node in nodes.iter().filter_map(|node| module.node(*node)) {
+            collect_control_targets(node, &mut targets);
+        }
+        let turn = targets
+            .contains(&representative)
+            .then(|| module.add_continuation(kept.clone()));
+        for node in nodes {
+            if let Some(Node::LetFun { functions, .. }) = module.node(node) {
+                for function in functions.clone() {
+                    rename_claim(module, function, &renamed);
+                }
+            }
             let Some(node) = module.node_mut(node) else {
                 continue;
             };
+            if let Some(turn) = turn {
+                retarget_transfers(node, representative, turn);
+            }
             visit_atoms_mut(node, &mut |atom| {
                 if let Atom::Value(value) = atom
                     && let Some(parameter) = renamed.get(value)
@@ -187,29 +208,32 @@ fn merge<'r>(
                 *value = *parameter;
             }
         }
+        if let Some(turn) = turn {
+            entered = copies(module, &kept.params);
+            let enter = module.add_node(Node::ApplyCont(Edge {
+                target: turn,
+                args: entered.iter().copied().map(Atom::Value).collect(),
+            }));
+            body = module.add_node(Node::LetCont {
+                continuations: vec![turn],
+                body: enter,
+            });
+            tree.parent.insert(kept.body, body);
+        }
     }
+    tree.parent.insert(body, place);
     let target = module.add_continuation(Continuation {
         lineage: kept.lineage,
         debug_name: kept.debug_name.clone(),
-        params: kept.params.iter().copied().chain(parameters).collect(),
-        body: kept.body,
+        params: entered.into_iter().chain(parameters).collect(),
+        body,
         terminates: kept.terminates,
     });
     if let Some(Node::LetCont { continuations, .. }) = module.node_mut(place) {
         continuations.push(target);
     }
     // The representative's parameters now belong to the kept body, so the representative takes fresh ones to hand on.
-    let fresh = kept
-        .params
-        .iter()
-        .map(|param| {
-            let definition = module
-                .value(*param)
-                .cloned()
-                .expect("a parameter is defined");
-            module.add_value_def(definition)
-        })
-        .collect::<Vec<_>>();
+    let fresh = copies(module, &kept.params);
     let jump = |module: &mut Module, params: &[ValueId], reads: &dyn Fn(ValueId) -> ValueId| {
         module.add_node(Node::ApplyCont(Edge {
             target,
@@ -239,7 +263,33 @@ fn merge<'r>(
             .expect("a member is live")
             .body = body;
     }
-    kept.body
+}
+
+/// A fresh value for each of `params`, defined as it is.
+fn copies(module: &mut Module, params: &[ValueId]) -> Vec<ValueId> {
+    params
+        .iter()
+        .map(|param| {
+            let definition = module
+                .value(*param)
+                .cloned()
+                .expect("a parameter is defined");
+            module.add_value_def(definition)
+        })
+        .collect()
+}
+
+/// Make `function`'s claim name the parameter each value of `renamed` is handed as, as its body does ([`Droppable::mapped`]).
+fn rename_claim(module: &mut Module, function: FunctionId, renamed: &BTreeMap<ValueId, ValueId>) {
+    let Some(definition) = module.function(function) else {
+        return;
+    };
+    let droppable = definition.droppable.mapped(module, |value| {
+        Atom::Value(renamed.get(&value).copied().unwrap_or(value))
+    });
+    if let Some(definition) = module.function_mut(function) {
+        definition.droppable = droppable;
+    }
 }
 
 /// The free values `representative` reads, each beside what `other` reads in its place, where the two are one token stream but for them, one value of the representative standing for one of the other's throughout.
