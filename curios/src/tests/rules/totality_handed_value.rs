@@ -696,3 +696,46 @@ fn a_proof_of_a_proposition_that_does_not_compute_hands_nothing_on() {
         "/clashing",
     );
 }
+
+/// [`CARRIED`]'s refutation with the bound `weaken` is handed bound by a lambda beneath a `let`, so that the lambda is a part of the proof and no parameter of `clashing`.
+const CARRIED_UNDER_A_LAMBDA: &str = r#"
+    use /std/{Nat, List, Bool, Eq, print, prove}
+    use /std/Bool/{False, Holds}
+
+    induct Empty : Type end
+
+    let Kind(b : Bool) -> Type => match b | true => Nat | false => Empty end;
+
+    let kept(@A : Type, @B : Type, _ : List(A), _ : (A) -> B, @b : Bool, kind : Kind(b)) -> Kind(b) => kind;
+
+    let weaken(n : Nat, k : Nat, p : Holds(n <= k)) -> Holds(n <= k + 1) => prove();
+
+    let clashing(
+        @A : Type,
+        @B : Type,
+        xs : List(A),
+        f : (A) -> B,
+        k : Nat,
+        e : Eq()(List/length(List/map(xs, f)) <= k + 1, false),
+    ) -> (Holds(List/length(List/map(xs, f)) <= k), Kind(List/length(List/map(xs, f)) <= k + 1)) -> False =>
+        let carried = e;
+        (p, kind) => match Eq/subst((b : Bool) => Holds(b), carried, weaken(List/length(List/map(xs, f)), k, p)) end;
+
+    print("a proof under a binder hands nothing on")
+    "#;
+
+// What a proof hands on is told by its type wherever it stands: `weaken`'s proof names the `p` its lambda binds, and is a proof at every `p`, so the transport it is handed to is a value under the binder as it is beside it. Data handed on there is data still.
+#[test]
+fn a_proof_handed_on_under_a_binder_is_told_by_its_type() {
+    let program = control(
+        CARRIED_UNDER_A_LAMBDA,
+        b"a proof under a binder hands nothing on",
+    );
+    refused_as_obtaining_from_no_value(
+        &program.refused(&[(
+            "match Eq/subst((b : Bool) => Holds(b), carried, weaken(List/length(List/map(xs, f)), k, p)) end;",
+            "match Eq/subst((b : Bool) => Kind(b), carried, kept(xs, f, kind)) end;",
+        )]),
+        "/clashing",
+    );
+}

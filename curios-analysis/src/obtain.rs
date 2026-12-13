@@ -8,7 +8,7 @@
 //!
 //! **A lemma is read by what it obtains from.** Both checkers withhold a proof's body from reduction, so a call of a definition is read by what its checker filed of it ([`Obtains`], [`Driver::obtains`]), which [`definition_obtains`] and [`group_obtains`] read off its body: a lemma handed what is no value obtains from it where its body obtains from that parameter, and a definition with nothing filed obtains from every argument and is no value where it is handed one. A field of a computed definition's value applied, as a law read out of a witness is, is read as it reduces: by the call its field holds, so a law is a value and obtains what its lemma does whether a proof names the lemma or the witness that cites it.
 //!
-//! **Under a binder the reading reads by name.** A part the reading reaches under a binder the proof writes is read without reducing, its bound variables values: whatever an arm's body or a lambda's obtains from its own binders, both checkers read where they typed it, a proof position of its own with those binders in scope. An arm on a scrutinee that is no value is opened, its binders bound to parts of what is none, and so is a `let` binding one; each such binder is read as the application it is a part of, which a refusal through it names.
+//! **Under a binder the reading reads by name.** A part the reading reaches under a binder the proof writes is read without reducing, its bound variables values, and the type of one is asked over fresh variables: whatever an arm's body or a lambda's obtains from its own binders, both checkers read where they typed it, a proof position of its own with those binders in scope. An arm on a scrutinee that is no value is opened, its binders bound to parts of what is none, and so is a `let` binding one; each such binder is read as the application it is a part of, which a refusal through it names.
 
 use {
     crate::{Driver, Judge, forceable},
@@ -562,10 +562,14 @@ impl<'a, D: Judge> Reading<'a, D> {
         }
     }
 
-    /// The type the checker answers of `term` where it is an operation or a call of a declaration ([`Judge::answered_type`]), as the checker writes it: `None` where it reads none. A field of a computed definition's value applied is asked as it reduces ([`Reading::reduced_field`]), a call of a declaration where its field holds one. Only the budget's refusal is handed back.
+    /// The type the checker answers of `term` where it is an operation or a call of a declaration ([`Judge::answered_type`]), as the checker writes it: `None` where it reads none. A field of a computed definition's value applied is asked as it reduces ([`Reading::reduced_field`]), a call of a declaration where its field holds one. A part under a binder the proof writes is asked over fresh variables, its type being what that type is at every value bound there. Only the budget's refusal is handed back.
     fn answers(&mut self, term: &Term) -> Result<Option<Term>, D::Error> {
-        let reduct = self.reduced_field(term)?;
-        match self.driver.answered_type(reduct.as_ref().unwrap_or(term)) {
+        let bound = (0..term.reach())
+            .map(|_| Term::free_var(&self.driver.fresh(None)))
+            .collect::<Vec<_>>();
+        let term = term.instantiate(&bound.iter().collect::<Vec<_>>());
+        let reduct = self.reduced_field(&term)?;
+        match self.driver.answered_type(reduct.as_ref().unwrap_or(&term)) {
             Ok(answered) => Ok(answered),
             Err(error) if error.is_exhausted() => Err(error),
             Err(_) => Ok(None),
