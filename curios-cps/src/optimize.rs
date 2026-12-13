@@ -56,6 +56,9 @@ pub use specialize::*;
 mod successor;
 pub use successor::*;
 
+mod unchanged;
+pub use unchanged::*;
+
 mod uncurry;
 pub use uncurry::*;
 
@@ -138,6 +141,8 @@ pub struct Rounds {
     entry_clone_budget: usize,
     /// A value from outside stands for a loop's parameter only once the rounds have settled without it, and the rounds run on until they settle again: before that, it would take the rope a window splits, `split_windows` running only once everything else has settled, and the loop would slice the rope on every round where the window allocated nothing (`walk_mirror_family_isolates_each_obligation`).
     values_taken: bool,
+    /// The passes with nothing to do over the module as it stands.
+    unchanged: Unchanged,
 }
 
 impl Default for Rounds {
@@ -149,6 +154,7 @@ impl Default for Rounds {
             jump_clone_budget: CopyBudget::new(JUMP_COPY_WEIGHT_LIMIT),
             entry_clone_budget: ENTRY_CLONE_LIMIT,
             values_taken: false,
+            unchanged: Unchanged::default(),
         }
     }
 }
@@ -156,31 +162,42 @@ impl Default for Rounds {
 impl Rounds {
     /// Run one round over `module`, answering whether the sequence has settled: whether the round changed nothing once values from outside are taken.
     pub fn run(&mut self, module: &mut Module) -> bool {
-        // Name and time one pass, and record whether it fired. The two together are what separate the fixpoint's hypotheses: a pass that admits one candidate per call fires on as many rounds as it has candidates, while a pair undoing each other's work fires in lockstep for rounds neither needed.
+        // Run one pass unless it changed nothing of the module as it stands, name and time it, and record whether it fired. The two together are what separate the fixpoint's hypotheses: a pass that admits one candidate per call fires on as many rounds as it has candidates, while a pair undoing each other's work fires in lockstep for rounds neither needed.
         macro_rules! pass {
             ($name:literal, $pass:expr) => {{
-                let changed = profile!($name => $pass);
-                sample!($name, changed as u64);
-                // The growth ledger beside the fired ledger: what each pass left standing, so a size regression names its pass the way a time regression names its span.
-                sample!(
-                    concat!($name, "::nodes"),
-                    module.live_nodes().count()
-                );
-                sample!(
-                    concat!($name, "::conts"),
-                    module.live_continuations().count()
-                );
-                sample!(concat!($name, "::cap"), module.nodes().len());
-                sample!(concat!($name, "::values"), module.value_ids().count());
+                let changed = !self.unchanged.holds($name, module) && {
+                    let before = module.generation();
+                    let changed = profile!($name => $pass);
+                    if !changed {
+                        self.unchanged.file($name, before);
+                    }
+                    sample!($name, changed as u64);
+                    // The growth ledger beside the fired ledger: what each pass left standing, so a size regression names its pass the way a time regression names its span.
+                    sample!(
+                        concat!($name, "::nodes"),
+                        module.live_nodes().count()
+                    );
+                    sample!(
+                        concat!($name, "::conts"),
+                        module.live_continuations().count()
+                    );
+                    sample!(concat!($name, "::cap"), module.nodes().len());
+                    sample!(concat!($name, "::values"), module.value_ids().count());
+                    changed
+                };
                 changed
             }};
         }
 
-        let mut substitutions = profile!("cps::known_values" => known_values(module));
-        if !self.values_taken {
-            substitutions.retain(|_, atom| !matches!(atom, Atom::Value(_)));
-        }
-        let changed = pass!("cps::rewrite_atoms", rewrite_atoms(module, &substitutions))
+        // What is known of each value is read for the rewrite alone.
+        let rewritten = !self.unchanged.holds("cps::rewrite_atoms", module) && {
+            let mut substitutions = profile!("cps::known_values" => known_values(module));
+            if !self.values_taken {
+                substitutions.retain(|_, atom| !matches!(atom, Atom::Value(_)));
+            }
+            pass!("cps::rewrite_atoms", rewrite_atoms(module, &substitutions))
+        };
+        let changed = rewritten
             | pass!("cps::forward_continuations", forward_continuations(module))
             | pass!("cps::forward_calls", forward_calls(module))
             | pass!("cps::shrink", shrink(module))
@@ -243,7 +260,11 @@ impl Rounds {
             return false;
         }
         let settled = self.values_taken;
-        self.values_taken = true;
+        if !settled {
+            // The one pass handed something beside the module: from here it is handed the values it was not.
+            self.values_taken = true;
+            self.unchanged.forget("cps::rewrite_atoms");
+        }
 
         settled
     }

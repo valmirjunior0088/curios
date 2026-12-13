@@ -85,13 +85,18 @@ impl Module {
         self.read(|filed| &mut filed.flow, ValueFlow::of)
     }
 
+    /// How many writes the module has taken: two answers at one generation are of one module.
+    pub fn generation(&self) -> u64 {
+        self.graph.generation()
+    }
+
     /// The fact `slot` holds where it was read at the module's generation, and otherwise the one `build` reads now, filed there. A build may ask for another fact, so the store is not held across one; this crate's tests, which drive every pass, hold a fact handed again to the one built fresh.
     fn read<T>(
         &self,
         slot: fn(&mut Filed) -> &mut Option<Rc<T>>,
         build: impl Fn(&Module) -> T,
     ) -> Rc<T> {
-        let generation = self.graph.generation();
+        let generation = self.generation();
         let filed = {
             let mut filed = self.readings.0.borrow_mut();
             if filed.generation != generation {

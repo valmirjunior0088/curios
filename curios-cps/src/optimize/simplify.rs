@@ -1,7 +1,7 @@
 use {
     crate::{
         Atom, Callee, ContinuationId, Demand, Edge, Intrinsic, Literal, Module, Node, NodeId,
-        ValueExpr, ValueId, demand_of, visit_atoms_mut,
+        ValueExpr, ValueId, atoms, demand_of, visit_atoms_mut,
     },
     curios_num::Natural,
     std::collections::{BTreeMap, BTreeSet},
@@ -23,6 +23,27 @@ pub fn rewrite_atoms(module: &mut Module, known: &BTreeMap<ValueId, Atom>) -> bo
             _ => None,
         })
         .collect::<BTreeSet<_>>();
+    // Whether a node reads a value something else stands for: the nodes are written only where one does.
+    let reads_known = |node: &Node| {
+        atoms(node).into_iter().any(|atom| match atom {
+            Atom::Value(value) => known.get(value).is_some_and(|stands| stands != atom),
+            _ => false,
+        }) || match node {
+            Node::ApplyFun {
+                callee: Callee::Closure(value),
+                ..
+            } => match known.get(value) {
+                Some(Atom::Fun(_)) => true,
+                Some(Atom::Value(stands)) => stands != value,
+                _ => false,
+            },
+            _ => false,
+        }
+    };
+    if unreachable.is_empty() && !module.live_nodes().any(|(_, node)| reads_known(node)) {
+        return module.substitute_claims(known);
+    }
+
     let mut changed = false;
     for (id, node) in module.live_nodes_mut() {
         if unreachable.contains(&id) {
@@ -101,9 +122,29 @@ pub fn forward_continuations(module: &mut Module) -> bool {
         target
     };
 
-    let mut changed = false;
-    for (_, node) in module.live_nodes_mut() {
-        match node {
+    let forwards = |target: &ContinuationId| forwarding.contains_key(target);
+    let mut threaded = Vec::new();
+    for (id, node) in module.live_nodes() {
+        let enters = match node {
+            Node::ApplyCont(edge) => forwards(&edge.target),
+            Node::Switch { cases, default, .. } => cases
+                .values()
+                .chain(default)
+                .any(|edge| forwards(&edge.target)),
+            Node::ApplyFun { return_to, .. }
+            | Node::Foreign { return_to, .. }
+            | Node::Cell { return_to, .. }
+            | Node::Box { return_to, .. }
+            | Node::Intrinsic { return_to, .. } => forwards(return_to),
+            _ => false,
+        };
+        if !enters {
+            continue;
+        }
+
+        let mut node = node.clone();
+        let mut changed = false;
+        match &mut node {
             Node::ApplyCont(edge) => {
                 thread_edge(edge, &forwarding, &mut changed);
             }
@@ -121,6 +162,14 @@ pub fn forward_continuations(module: &mut Module) -> bool {
             }
             _ => {}
         }
+        if changed {
+            threaded.push((id, node));
+        }
+    }
+
+    let changed = !threaded.is_empty();
+    for (id, node) in threaded {
+        module.set_node(id, node);
     }
     changed
 }
@@ -223,11 +272,10 @@ pub fn forward_calls(module: &mut Module) -> bool {
         })
         .collect::<BTreeSet<_>>();
 
-    let mut changed = false;
-    for (id, node) in module.live_nodes_mut() {
+    let mut called = Vec::new();
+    for (id, node) in module.live_nodes() {
         if unreachable.contains(&id) {
-            *node = Node::Unreachable;
-            changed = true;
+            called.push((id, Node::Unreachable));
             continue;
         }
         let Node::ApplyCont(edge) = node else {
@@ -253,12 +301,19 @@ pub fn forward_calls(module: &mut Module) -> bool {
             })
             .collect();
 
-        *node = Node::ApplyFun {
-            callee: Callee::Known(function),
-            args: substituted,
-            return_to: *return_to,
-        };
-        changed = true;
+        called.push((
+            id,
+            Node::ApplyFun {
+                callee: Callee::Known(function),
+                args: substituted,
+                return_to: *return_to,
+            },
+        ));
+    }
+
+    let changed = !called.is_empty();
+    for (id, node) in called {
+        module.set_node(id, node);
     }
     changed
 }

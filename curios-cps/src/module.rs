@@ -135,10 +135,20 @@ impl Module {
 
     /// Forget each twin whose function or twin is not among `live`.
     pub(crate) fn retain_twins(&mut self, live: &BTreeSet<FunctionId>) {
-        self.graph
-            .write()
+        let kept = |original: &FunctionId, twin: &FunctionId| {
+            live.contains(original) && live.contains(twin)
+        };
+        if !self
+            .graph
             .twins
-            .retain(|original, twin| live.contains(original) && live.contains(twin));
+            .iter()
+            .all(|(original, twin)| kept(original, twin))
+        {
+            self.graph
+                .write()
+                .twins
+                .retain(|original, twin| kept(original, twin));
+        }
     }
 
     /// The function that runs `function` on the heap, taking its parameters and then the continuation its answer goes to, where one was written.
@@ -754,24 +764,34 @@ impl Module {
     }
 
     pub(crate) fn retain_nodes(&mut self, keep: &BTreeSet<NodeId>) {
-        self.graph.write().nodes.retain(keep);
+        if !self.node_ids().all(|id| keep.contains(&id)) {
+            self.graph.write().nodes.retain(keep);
+        }
     }
 
     pub(crate) fn retain_values(&mut self, keep: &BTreeSet<ValueId>) {
-        self.graph.write().values.retain(keep);
+        if !self.value_ids().all(|id| keep.contains(&id)) {
+            self.graph.write().values.retain(keep);
+        }
     }
 
     pub(crate) fn retain_functions(&mut self, keep: &BTreeSet<FunctionId>) {
-        self.graph.write().functions.retain(keep);
+        if !self.function_ids().all(|id| keep.contains(&id)) {
+            self.graph.write().functions.retain(keep);
+        }
     }
 
     /// Tombstone every continuation outside `keep`, and drop the fields record of each one that goes.
     pub(crate) fn retain_continuations(&mut self, keep: &BTreeSet<ContinuationId>) {
-        self.graph.write().continuations.retain(keep);
-        self.graph
-            .write()
-            .field_groups
-            .retain(|continuation, _| keep.contains(continuation));
+        if !self.continuation_ids().all(|id| keep.contains(&id)) {
+            self.graph.write().continuations.retain(keep);
+        }
+        if !self.graph.field_groups.keys().all(|id| keep.contains(id)) {
+            self.graph
+                .write()
+                .field_groups
+                .retain(|continuation, _| keep.contains(continuation));
+        }
     }
 
     pub fn replace_atom(&mut self, from: UseTarget, replacement: Atom) {

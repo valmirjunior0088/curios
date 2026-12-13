@@ -109,6 +109,14 @@ fn rounds_close_well_formed(source: &str) {
     });
 
     assert!(settled.is_some(), "the rounds settle within {ROUND_LIMIT}");
+    // A pass that writes where it changes nothing has every pass before it run again over what none of them left work in.
+    let generation = module.generation();
+    rounds.run(&mut module);
+    assert_eq!(
+        module.generation(),
+        generation,
+        "a round over a settled module writes nothing"
+    );
     if let Err(error) = module.verify() {
         panic!("the rounds settle on an invalid module: {error:?}");
     }

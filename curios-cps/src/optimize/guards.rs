@@ -64,6 +64,10 @@ pub fn answer_window_guards(module: &mut Module) -> bool {
         }
     }
 
+    if answered.is_empty() {
+        return false;
+    }
+
     let substitutions = answered
         .iter()
         .map(|(_, result, count, _)| (*result, count.clone()))
@@ -104,7 +108,7 @@ pub fn answer_window_guards(module: &mut Module) -> bool {
         module.remove_value(*result);
     }
 
-    !answered.is_empty()
+    true
 }
 
 /// Whether `continuation` is entered only past a switch on `scrutinee` that has a case for each of `0` to `at_least - 1` and enters it by its default.

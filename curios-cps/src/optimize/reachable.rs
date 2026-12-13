@@ -68,26 +68,34 @@ pub fn prune_unreachable(module: &mut Module) -> bool {
         }
     }
 
-    let old = (
-        module.function_ids().count(),
-        module.continuation_ids().count(),
-        module.node_ids().count(),
-        module.value_ids().count(),
-    );
+    let before = module.generation();
     module.retain_functions(&functions);
     module.retain_twins(&functions);
     module.retain_continuations(&continuations);
     module.retain_nodes(&nodes);
-    for (_, node) in module.live_nodes_mut() {
-        match node {
-            Node::LetFun {
-                functions: members, ..
-            } => members.retain(|function| functions.contains(function)),
-            Node::LetCont {
-                continuations: members,
-                ..
-            } => members.retain(|continuation| continuations.contains(continuation)),
-            _ => {}
+    // A name of what is gone stands in its binder's list alone, and the lists are written only where one does.
+    let names_the_gone = module.live_nodes().any(|(_, node)| match node {
+        Node::LetFun {
+            functions: members, ..
+        } => !members.iter().all(|member| functions.contains(member)),
+        Node::LetCont {
+            continuations: members,
+            ..
+        } => !members.iter().all(|member| continuations.contains(member)),
+        _ => false,
+    });
+    if names_the_gone {
+        for (_, node) in module.live_nodes_mut() {
+            match node {
+                Node::LetFun {
+                    functions: members, ..
+                } => members.retain(|function| functions.contains(function)),
+                Node::LetCont {
+                    continuations: members,
+                    ..
+                } => members.retain(|continuation| continuations.contains(continuation)),
+                _ => {}
+            }
         }
     }
     let mut values = BTreeSet::new();
@@ -106,10 +114,6 @@ pub fn prune_unreachable(module: &mut Module) -> bool {
         }
     }
     module.retain_values(&values);
-    old != (
-        module.function_ids().count(),
-        module.continuation_ids().count(),
-        module.node_ids().count(),
-        module.value_ids().count(),
-    )
+
+    module.generation() != before
 }
