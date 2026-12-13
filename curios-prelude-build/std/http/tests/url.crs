@@ -88,7 +88,7 @@ let _decodes_in_a_type: Eq()(Url/decode("a%20b+c%C3%A9"), Option/some("a b cé")
 let _refuses_a_short_escape_in_a_type: Eq()(Url/decode("a%2"), Option/none()) =
     Eq/refl();
 
--- RFC 3986 §5.4's examples, normal and abnormal, resolved against its base as that section answers them; `g:h` and `http:g` name no scheme or no host a `Url` holds and are refused, and a URL with no path is written with `/`, as a `Url` holds one.
+-- RFC 3986 §5.4's examples, normal and abnormal, resolved against its base as that section answers them, and two references that name their host, as §5.2.2 reads one; `g:h` and `http:g` name no scheme or no host a `Url` holds and are refused, and a URL with no path is written with `/`, as a `Url` holds one.
 test a_reference_resolves_as_rfc_3986_answers_its_examples =>
     let base = Url/of_str("http://a/b/c/d;p?q");
     let resolved(r: Str) -> Str =>
@@ -139,5 +139,7 @@ test a_reference_resolves_as_rfc_3986_answers_its_examples =>
             ("g?y/../x", "http://a/b/c/g?y/../x"),
             ("g#s/./x", "http://a/b/c/g"),
             ("g#s/../x", "http://a/b/c/g"),
-            ("http:g", "refused")];
+            ("http:g", "refused"),
+            ("//g/h/../i", "http://g/i"),
+            ("http://g/h/./i/..", "http://g/h/")];
     Test/equal(List/map(cases, (c) => resolved(c.0)), List/map(cases, (c) => c.1));

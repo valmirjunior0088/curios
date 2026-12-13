@@ -230,6 +230,18 @@ let merged(base: Str, reference: Str) -> Str =>
     let segments = Str/split(base, "/");
     Str/flatten([Str/join(List/take(segments, List/length(segments) - 1), "/"), "/", reference]);
 
+-- The URL a reference that names its own host spells, its path without `.` and `..` segments.
+let placed(reference: Str) -> Result(Parse/Error, Url) =>
+    Result/map(
+        try_of_str(reference),
+        (u) =>
+            Url {
+                scheme = u.scheme,
+                host = u.host,
+                port = u.port,
+                path = without_dots(u.path),
+                query = u.query });
+
 --- `reference` read against `base`, as RFC 3986 §5.2 resolves one and a client follows a `Location`: a reference with a scheme of its own is a URL of its own, `//host…` takes `base`'s scheme, a path from `/` takes `base`'s host and port, a relative path is merged with `base`'s directory, and `?…` alone keeps `base`'s path. `.` and `..` segments are removed, a fragment is dropped, and an empty reference is `base`. What it resolves to is read as `try_of_str` reads a URL, so a scheme other than `http` and `https` is refused.
 pub let resolve(base: Url, reference: Str) -> Result(Parse/Error, Url) =>
     let r =
@@ -238,8 +250,8 @@ pub let resolve(base: Url, reference: Str) -> Result(Parse/Error, Url) =>
         | none() => reference
         end;
     match
-    | has_scheme(r) => try_of_str(r)
-    | Str/starts_with(r, "//") => try_of_str(Str/flatten([Scheme/to_str(base.scheme), ":", r]))
+    | has_scheme(r) => placed(r)
+    | Str/starts_with(r, "//") => placed(Str/flatten([Scheme/to_str(base.scheme), ":", r]))
     | _ =>
         let (p, q) =
             match Str/split_once(r, "?")
