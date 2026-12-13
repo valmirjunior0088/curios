@@ -6,15 +6,15 @@
 
 ## What is wrong today
 
-At `3d5ab2a5a`. A line is counted where it is neither blank nor a `//` comment, in the files `git ls-files <crate>/src` lists outside `tests.rs`, a `tests` directory, a name ending `_tests.rs` and `test_support`:
+At `c63d65473`. A line is counted where it is neither blank nor a `//` comment, in the files `git ls-files <crate>/src` lists outside `tests.rs`, a `tests` directory, a name ending `_tests.rs` and `test_support`:
 
 | Crate | Lines | Files | Takes of the workspace | Takes of others |
 | --- | --- | --- | --- | --- |
-| `curios-core` | 25,251 | 67 | `abi`, `algebra`, `archive`, `common`, `num`, `tracing` | |
-| `curios-cert` | 12,344 | 25 | `analysis`, `archive`, `common`, `core`, `num`, `tracing` | |
-| `curios-analysis` | 10,154 | 25 | `algebra`, `archive`, `common`, `core`, `num`, `tracing` | |
-| `curios-common` | 3,771 | 30 | `archive`, `unicode` | `sha2`, `stacker` |
-| `curios-algebra` | 3,020 | 18 | `num` | |
+| `curios-core` | 23,073 | 62 | `abi`, `algebra`, `archive`, `common`, `num`, `tracing` | |
+| `curios-cert` | 11,660 | 25 | `analysis`, `archive`, `common`, `core`, `num`, `tracing` | |
+| `curios-analysis` | 10,824 | 26 | `algebra`, `archive`, `common`, `core`, `num`, `tracing` | |
+| `curios-common` | 3,876 | 30 | `archive`, `unicode` | `sha2`, `stacker` |
+| `curios-algebra` | 1,807 | 14 | `num` | |
 | `curios-abi` | 1,458 | 7 | `archive` | |
 | `curios-num` | 1,443 | 8 | `archive` | `num-bigint`, `num-traits` |
 | `curios-unicode` | 408 | 4 | | |
@@ -22,7 +22,7 @@ At `3d5ab2a5a`. A line is counted where it is neither blank nor a `//` comment, 
 | `curios-archive-derive` | 167 | 1 | | |
 | `curios-tracing` | 51 | 1 | | `tracing` |
 
-That is 58,458 lines in eleven crates, and thirty-five crates of others beneath them. None of the eleven writes `unsafe`, and the closure holds one lint waiver, in `curios-core/src/order.rs`.
+That is 55,158 lines in eleven crates, and thirty-five crates of others beneath them. None of the eleven writes `unsafe`, and the closure holds one lint waiver, in `curios-core/src/order.rs`.
 
 ### Code the closure links and no judgment reads
 
@@ -36,11 +36,11 @@ That is 58,458 lines in eleven crates, and thirty-five crates of others beneath 
 
 ### An evaluator whose place is open
 
-- **The closed machine.** `curios-core/src/machine.rs`, about 1,250 lines, evaluates a closed term on a stack of its own, a second evaluator beside each checker's reduction that both run, and [`curios-cert`'s README](../../../curios-cert/README.md) leaves its place in the certifier open on a criterion the library does not decide: "If the strategy alone certifies `/std` within the budget every item has, the machine leaves the certifier's path". It does. Read in a scratch tree at `bb56374dc` holding what `main` took at `83abe0378` (a type related as written before it is run, the machine's answers asked by the term as it stands), the library builds with no machine in either checker and refuses nothing, at 946,447,429 allocations where the same tree's build with the machine makes 939,662,615, so the machine buys the library no work. What it buys is depth and what depth is charged. Each checker's reduction re-enters itself an operand of a nested operation and a link of a tower of matches, a level priced at 1,024 units where the machine's frame is priced at 2, so a walk of some 29,000 elements spends a declaration's default budget, a string literal's scan among them, and certified by its strategy alone the library's deepest declaration reaches a guarded depth of 5,854 where it reaches 55; and it substitutes an argument unreduced, so an accumulation's entries grow with the walk. With no machine, of 4,263 tests of `curios`, `curios-prelude`, `curios-cert` and `curios-elab` eleven fail: a sequence of 100,000 elements an obligation reads (`a_sequence_built_under_its_recursion_is_a_loop`); an accumulation at a thirtieth of the budget and the literal's price itself (`a_growing_accumulation_is_bounded_by_what_it_has_already_built`, `a_str_literal_costs_transitions_rather_than_frames`); a budget's edge that moves (`a_declarations_verdict_does_not_follow_a_warm_neighbour`, `a_variance_walk_the_budget_cuts_short_is_refused_and_files_no_vector`); the two reductions pricing one call three units apart (`one_reduction_costs_both_reducers_the_same`); two reports whose reduct is spelled otherwise (`a_default_its_reader_cannot_show_is_refused_where_it_is_written`, `a_problem_beneath_a_group_refuses_the_group_where_it_is_written`); the machine's own fixture and a control that leans on it (`the_closed_machine_keeps_a_witness_named_at_an_instance_as_written`, `an_application_of_a_declaration_into_prop_is_a_proposition_unreduced`); and one on a panic `341724a81` has since closed, not read again without the machine (`a_missing_edge_between_aliased_monads_reports_them_as_written`).
+- **The closed machine.** `curios-core/src/machine.rs`, about 1,250 lines, evaluates a closed term on a stack of its own, a second evaluator beside each checker's reduction that both run, and the certifier does not need it to accept the library. Read in a scratch tree at `bb56374dc` holding what `main` took at `83abe0378` (a type related as written before it is run, the machine's answers asked by the term as it stands), the library builds with no machine in either checker and refuses nothing, at 946,447,429 allocations where the same tree's build with the machine makes 939,662,615, so the machine buys the library no work. What it buys is depth and what depth is charged. Each checker's reduction re-enters itself an operand of a nested operation and a link of a tower of matches, a level priced at 1,024 units where the machine's frame is priced at 2, so a walk of some 29,000 elements spends a declaration's default budget, a string literal's scan among them, and certified by its strategy alone the library's deepest declaration reaches a guarded depth of 5,854 where it reaches 55; and it substitutes an argument unreduced, so an accumulation's entries grow with the walk. With no machine, of 4,263 tests of `curios`, `curios-prelude`, `curios-cert` and `curios-elab` eleven fail: a sequence of 100,000 elements an obligation reads (`a_sequence_built_under_its_recursion_is_a_loop`); an accumulation at a thirtieth of the budget and the literal's price itself (`a_growing_accumulation_is_bounded_by_what_it_has_already_built`, `a_str_literal_costs_transitions_rather_than_frames`); a budget's edge that moves (`a_declarations_verdict_does_not_follow_a_warm_neighbour`, `a_variance_walk_the_budget_cuts_short_is_refused_and_files_no_vector`); the two reductions pricing one call three units apart (`one_reduction_costs_both_reducers_the_same`); two reports whose reduct is spelled otherwise (`a_default_its_reader_cannot_show_is_refused_where_it_is_written`, `a_problem_beneath_a_group_refuses_the_group_where_it_is_written`); the machine's own fixture and a control that leans on it (`the_closed_machine_keeps_a_witness_named_at_an_instance_as_written`, `an_application_of_a_declaration_into_prop_is_a_proposition_unreduced`); and one on a panic `341724a81` has since closed, not read again without the machine (`a_missing_edge_between_aliased_monads_reports_them_as_written`).
 
 ### A rule nothing needs
 
-Both checkers carry a rule that nothing in the library, its tests or the corpus's programs needs beyond three laws no declaration uses: each definition publishes how it applies its function parameters, and a recursion that hands itself to another definition is graded by what that one publishes ([Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md)). The rule is the most intricate part of the walk the certifier trusts, and seven of the totality part's twelve tickets stood in it (`xboard/tickets/totality/`). Removing it takes the summary's parts, field paths and handing out of the trusted base and keeps the list operations' own rule.
+Both checkers carry a rule that nothing in the library, its tests or the corpus's programs needs beyond three laws no declaration uses: each definition publishes how it applies its function parameters, and a recursion that hands itself to another definition is graded by what that one publishes ([Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md)). The rule is the most intricate part of the walk the certifier trusts, and eight of the totality part's eleven tickets stood in it (`xboard/tickets/totality/`). Removing it takes the summary's parts, field paths and handing out of the trusted base and keeps the list operations' own rule.
 
 Each answer below was taken at `abe55fba0`, in a scratch tree whose two checkers read a published summary only of a definition under `/sys`.
 
@@ -120,7 +120,7 @@ The three laws and the two tests go as the open points on the summary rule decid
 
 Neither checker publishes or reads a summary; the list operations are graded as those points decide; the code *A rule nothing needs* names where the rule lives is deleted, with `Applications` out of a stored unit; [Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md) is restated without it.
 
-**Check.** The seven tickets' programs are refused by both checkers, the board's report unchanged; `curios-analysis`'s, `curios-cert`'s and `curios-elab`'s tests; `/std`'s tests; each program of `programs/` checks.
+**Check.** The eight tickets' programs are refused by both checkers, the board's report unchanged; `curios-analysis`'s, `curios-cert`'s and `curios-elab`'s tests; `/std`'s tests; each program of `programs/` checks.
 
 ## Verification and retirement
 

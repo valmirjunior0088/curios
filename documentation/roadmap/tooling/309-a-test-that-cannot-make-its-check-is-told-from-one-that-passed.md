@@ -15,7 +15,7 @@ None. A case is added here as it is met: the test, what kept it from making its 
 
 ## Known
 
-- Nothing in the tree asks for it: none of the 387 tests of `/std` is disabled, and the one check that needs a public host is a step, `cargo xtask conformance https`.
+- Nothing in the tree asks for it: none of the tests of `/std` is disabled, and the one check that needs a public host is a step, `cargo xtask conformance https`.
 - This repository's Rust tests have been ignored under 118 wordings of a reason, the distinct `#[ignore]` lines its history adds up to `ffab9683c`, sorted by their words: 90 name a measurement or a survey, 12 a test too slow or too large for the suite, 9 a known defect, 6 something the machine had to hold, and one gives none. None is ignored there any more. A measurement or a long check is [the bench's](../../../xbench/README.md), and no ignored test.
 
 ## What peers do

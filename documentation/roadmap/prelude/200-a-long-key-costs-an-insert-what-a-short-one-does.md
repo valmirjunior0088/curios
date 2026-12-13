@@ -4,16 +4,16 @@
 
 ## What is wrong today
 
-- `Hash/hash` of a `Nat` of `2^20` or more, of an `Int` as large and of a `Str` past three bytes is a `Bytes` on the heap, built an append a byte, where a shorter one rides the `i31` ([A field is declared at the carrier its shape names](../../design/compilation/a-field-is-declared-at-the-carrier-its-shape-names.md)); a branch reads its digit through `$bytes/read`, and a leaf's key is encoded again where it is compared.
-- Timed at `231acaf5d`, each workload a program in the shape of `spines` built by the release compiler, seven interleaved rounds, the slope between 200,000 and 1,000,000 inserts, median and span over the rounds: `spines`' keys 226.6 ns [221.7, 231.8] an insert, the same keys times a thousand and seven 548.8 [544.8, 563.3], and `"key/"` followed by the number 772.8 [769.6, 787.5].
+- `Hash/hash` of a `Nat` of `2^20` or more and of an `Int` as large is a `Bytes` on the heap, built an append a byte; a `Str` past three bytes encodes as the bytes it holds, which are on the heap already. A shorter one of each rides the `i31` ([A field is declared at the carrier its shape names](../../design/compilation/a-field-is-declared-at-the-carrier-its-shape-names.md)). A branch reads a heap key's digit through `$bytes/read`, and a leaf's key is encoded again where it is compared.
+- Timed at `231acaf5d`, each workload a program in the shape of `spines` built by the release compiler, seven interleaved rounds, the slope between 200,000 and 1,000,000 inserts, median and span over the rounds: `spines`' keys 226.6 ns [221.7, 231.8] an insert, the same keys times a thousand and seven 548.8 [544.8, 563.3], and `"key/"` followed by the number 772.8 [769.6, 787.5]. The last includes building the text at each insert. The bench's `spines_key_width_measurements` reads keys of three, five and ten bytes at 161, 918 and 1,900 ns an insert between 25,000 and 75,000 inserts (its record at `db098b2a5`), the last two with 4 and 12 collections where the first has none.
 
 ## Open
 
-- Which route: a key read through a prepared form `Hash/Key` supplies, a digit reader with a law to `Hash/hash`, which changes a public concept; the emitter keeping a recursion's unchanged `Bytes` argument resolved, as a loop keeps the run it last resolved; or `Hash/hash` building one flat run.
+- Which route: a key read through a prepared form `Hash/Key` supplies, a digit reader with a law to `Hash/hash`, which changes a public concept; the emitter keeping a recursion's unchanged `Bytes` argument resolved, as a loop keeps the run it last resolved; or `Hash/hash` of a number building one flat run, which leaves a text key as it is.
 
 ## Stages
 
-1. **The routes timed.** Each route prototyped in a copy of the tree and read by a measurement of the bench's over the map, text keys beside the numbers; the one that costs the fewest declarations is taken, and its stages stated here.
+1. **The cost divided, then the routes timed.** `spines_key_width_measurements` is given a control that builds each key and inserts nothing, and its collections are read beside its times, so what is the map's is told from the key's own building and the collector's. Each route is then prototyped in a copy of the tree and read by it; the one that costs the fewest declarations is taken, and its stages stated here.
 
 ## Verification and retirement
 

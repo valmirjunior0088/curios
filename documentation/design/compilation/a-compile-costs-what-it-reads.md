@@ -27,7 +27,7 @@
 
 **Rejected.**
 
-- **salsa.** At 0.28.5, which describes itself as experimental, with no 1.0; its database model would own the term representation, and its invalidation would sit beside the cabinet's trust argument rather than under it. The graph here has thousands of nodes and obligations — budgets, deterministic identities, charged caches — that a small component states directly.
+- **salsa.** Its database model would own the term representation, and its invalidation would sit beside the cabinet's trust argument rather than under it. The graph here has thousands of nodes and obligations — budgets, deterministic identities, charged caches — that a small component states directly.
 - **A digest compared inside a process.** Where a baseline is in hand it holds the facet itself, and a term's comparison ends at a pointer or a cached hash; a digest is what a record of another unit holds.
 - **A unit addressed by the closure of what it depends on.** The closure needs an order no fold gives twice, and a unit after an edited dependency is then compiled whole.
 - **Asking every record whole on every recompile**: what a recompile keeps then costs a question for everything each kept declaration read, so what an edit costs follows the unit it is written in, where the minimality above bounds only what it redoes.

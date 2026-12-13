@@ -16,7 +16,7 @@
 3. **Each checker is asked by itself.** The elaborator's answer is the row's proof, elaborated and stopped short of the certifier; the certifier's is a claim put to it alone, built from terms the elaborator made for a statement that holds whatever the row's side. Neither is the other's oracle.
 4. **A refusal by a spent budget is not a refusal.**
 5. **A row a checker puts on the other side than derived is listed where the audit runs** (`parted`), with what each checker says and the finding or specification that holds why, held equal to what the run finds.
-6. **The positions are held by a lint.** Where each context's hole landed is read back from the term the elaborator built, against a `match` over Core's formers with no wildcard.
+6. **The positions are held by a test.** Where each context's hole landed is read back from the term the elaborator built, against a `match` over Core's formers with no wildcard.
 
 **A pair is compared at one of three positions**, which each rule below reads and the operands the shared chain hands back state (`curios-analysis`'s `By`), no stand-in standing for two of them:
 

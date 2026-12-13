@@ -4,12 +4,12 @@
 
 ## What is missing
 
-- **`List` and `Str` state almost none of their laws.** `/std/List`'s functions (`reverse`, `filter`, `take`, `drop`, `zip`, `map`, `fold`, `range`, `replicate`) carry no theorem, and `/std/Str` states two (`eq_of_bytes` and `Str/length/concat`), where `Map` proves what lookup answers after each of its operations, and `Set/has` and `List/sort_by` prove theirs. `/std` derives the few list facts it needs where it needs them (`List/set`'s `length` and `at`, `Vec`'s replicate, `Tui/Frame`'s padding), so no proof of the library carries the weight; a program's would.
+- **Many of `List`'s functions and nearly all of `Str`'s state no law.** `reverse`, `filter`, `take`, `drop`, `zip`, `range` and `replicate` are among those that carry no theorem, where `concat`, `length`, `get`, `set`, `map`, `fold`, `slice`, `all` and the two sorts each have a module of them, beside `Member`, `Pairwise`, `Permutation` and `ordered` (`curios-prelude-build/std/List/`). `take` and `drop` are slices, so `slice`'s laws reach them once unfolded. `/std/Str` states two, `eq_of_bytes` and `Str/length/concat`. No proof of the library has wanted the rest; a program's would.
 
 ## What is known
 
 - **Peers hold hundreds.** Lean's core and Batteries, Agda's `Data.List.Properties`, Rocq's `Lists`, Dafny's `Std.Collections` and Verus's `seq_lib` each state the length, membership and composition laws a proof about a program's lists reaches for.
-- **Conversion decides concatenation's laws**, so those need no lemma; a law is one conversion does not decide.
+- **No law of a sequence is conversion's.** A concatenation's associativity and its right unit are `/std/List/concat`'s lemmas, cited as any other.
 - **A law takes the form its kind calls for** ([Equality is decided where a decider exists and is `Eq` everywhere, joined by one law](../../design/theory/equality-is-decided-where-a-decider-exists-and-is-eq-everywhere-joined-by-one-law.md)): a length law a decided bound the elaborator discharges once stated, a membership law over elements with no decider an `Eq`.
 
 ## Open

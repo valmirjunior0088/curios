@@ -6,7 +6,7 @@
 
 - `{ .. }` derives a whole body, and entries beside the dots are rejected because a derivation writes "each method over the one comparison it wrote and each law's proof of the method it wrote, and a written entry beside the rest would part them from it" ([A witness body may be written by the compiler](../../design/surface/a-witness-body-may-be-written-by-the-compiler.md)).
 - A concept's literal takes the spread and a witness's body refuses it. Over `d: Ord(Nat)` and `c: Cmp(Nat)`, `Ord { ..d }` checks, and so does `Cmp { ..c, lt(a, b) => Ordering/is_lt(Ord/ord(@Nat, use d, a, b)) }`, a literal's update as [Structure update](../../language.md#structure-update) states one; `satisfy Eql(Meters) { ..derive }` is a `syntax error` at the name after the dots, `` expected: `}` `` (`curios-surface`'s `a_witness_takes_a_block_of_its_entries_or_of_the_dots_alone`). Each is checked on standard input at `25dc60b49`, as is every probe below.
-- So a witness given by another dictionary writes every member and every law. Five `Ord` witnesses of `/std` read their order off a projection — `Str`'s off `to_bytes`, `Uuid`'s off `bytes`, `Char`'s off `code`, `Byte`'s off `to_nat` and `Str/At`'s off `offset` — each a `Cmp` of two members, an `Ord` of one and an `Ord/Lawful` of five, every law taken from the projection's order and `eq` through a proof that the projection is injective, `eq_of_bytes`, `eq_of_code` and `eq_of_offset` among them, and the `Eql` and `Eql/Lawful` witnesses of `Uuid`, `Set`, `Path` and `Str/At` are written the same way.
+- So a witness given by another dictionary writes every member and every law. Five `Ord` witnesses of `/std` read their order off a projection — `Str`'s off `to_bytes`, `Uuid`'s off `bytes`, `Char`'s off `code`, `Byte`'s off `to_nat` and `Str/At`'s off `offset` — each a `Cmp` of two members, an `Ord` of one and an `Ord/Lawful` of five, every law taken from the projection's order and `eq` through a proof that the projection is injective, `eq_of_bytes`, `eq_of_code` and `eq_of_offset` among them, and the `Eql` and `Eql/Lawful` witnesses of the same five and of `Set`, `Path` and `Vec` are written the same way.
 - A dictionary a function answers has no place in a witness either. A function whose parameters are all hidden or `use` stands bare where a dictionary is expected, `derive`, `derive()` and `derive(@Shade)` alike, so a derivation a library writes is an expression of the witness's type; the witness takes it a member at a time, `eql(a, b) => Eql/eql(@Shade, use derive(), a, b)`, and the witness of its laws each law the same.
 
 ## Peers
@@ -45,7 +45,7 @@
 
 1. **The decisions.** The questions answered, with `Ord(Version)` written each way they leave open.
 2. **The spread in a witness body.** `..` bare and `..expr`, members overriding, laws checked against the result. Check: `Ord(Version)` derived with a written `lt`; an override that breaks `is_lt` refused at that law; an order read off a projection through `Ord/on`.
-3. **`/std`'s projected witnesses.** The five `Ord` witnesses and the four `Eql` witnesses [What is missing today](#what-is-missing-today) names, each a spread of its projection's. Check: `/std` builds and each subject's `tests` module passes.
+3. **`/std`'s projected witnesses.** The five `Ord` witnesses and the eight `Eql` witnesses [What is missing today](#what-is-missing-today) names, each a spread of its projection's. Check: `/std` builds and each subject's `tests` module passes.
 
 ## Verification and retirement
 

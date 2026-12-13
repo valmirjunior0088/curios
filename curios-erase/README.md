@@ -6,7 +6,7 @@ Curios erasure: a finished Core unit lowered through `curios-anf`'s checked buil
 
 ### Erasure is a crate of its own, and the crate is erasure
 
-**Decision.** Erasure is `curios-erase`'s root and its top-level modules, and no module repeats the crate's name. The crate depends on `curios-cert`, `curios-anf`, `curios-analysis` and `curios-core`, and outside its tests on nothing of `curios-elab`. It qualifies every `curios_core` and every `curios_anf` name, as `curios-emit` qualifies both representations it translates between (`.claude/rules/rust.md`).
+**Decision.** Erasure is `curios-erase`'s root and its top-level modules, and no module repeats the crate's name. The crate reads a unit through `curios-cert`, `curios-analysis` and `curios-core` and writes `curios-anf`'s, and outside its tests it depends on nothing of `curios-elab`. It qualifies every `curios_core` and every `curios_anf` name, as `curios-emit` qualifies both representations it translates between (`.claude/rules/rust.md`).
 
 **Rationale.** Erasure reads what the certifier accepted and writes what `curios-anf` verifies, and nothing of elaboration's state, and a crate boundary is where that is held: a reader of finished terms cannot reach an elaborator's context by sharing its crate. A name qualified by its crate says at every use which representation it belongs to, where the two hold names alike, a `Module`, a `Term` and an `Atom` on each side.
 

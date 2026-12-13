@@ -98,7 +98,7 @@ cd hello
 curios run
 ```
 
-That gives you a whole package, and the manifest declares the two things a package outside an umbrella must: its name and the oldest compiler it accepts. Everything else is found rather than declared: `lib.crs` is the library, `exe.crs` is the program.
+That gives you a whole package, and the manifest declares the two things a package outside an umbrella must: its name and the compiler it is written for. Everything else is found rather than declared: `lib.crs` is the library, `exe.crs` is the program.
 
 ```crs
 -- lib.crs

@@ -38,7 +38,7 @@ By probes on standard input at the compiler built from `a1132824c`.
 
 ## Weighed against it
 
-- **A motive and a generated convoy**, as Lean's elaborator and Rocq's Equations compile a match: Curios's match has no motive to generalize, and the elaborator generates no convoy.
+- **A motive and a generated convoy**, as Lean's elaborator and Rocq's Equations compile a match: Curios's match has no motive to generalize.
 - **A derivation the certifier checks**, each unification step carried as evidence and checked as an equivalence ([Cockx and Devriese](https://doi.org/10.1017/S095679681800014X)): the search leaves, and every rule's side condition stays trusted, which is most of `invert.rs`.
 - **Every index forded**, a parameter and a proof in its place, as `arithmetic/104` fords an index apart by a law: it is a convoy written into every family's declaration, and it gives up the specialization a family's indices exist for.
 - **Observational equality**, under which a cast computes by its type's structure: a change of foundation, as the arm's decision rejects it.

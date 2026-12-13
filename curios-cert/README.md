@@ -101,7 +101,7 @@ The Curios certifier, what Lean and Rocq call the kernel: it decides, from a fin
 
 - **per item:** `certify_declaration`, grouped by `Item::describe` as the elaborator's `declaration` span is, so one item's cost in each checker is found under one key;
 - **per stage:** `universe_verdict`; `check_positions` for type totality and proof totality; `check_entrypoint`; `check_induct_decl` and `check_struct_decl`; the shared `positivity_vectors` and `variance_vectors`, once for each declaration that declares a registry entry; and, at a cabinet's address, `certify::candidates`, looking among the records a cabinet holds of an item the walk would judge, and `judgments::complete`, completing a walk's records where its unit is filed. The residue, escape, indexing and in-item reading checks are `verdicts_within`'s self time;
-- **per judgment:** `convert`, with `convert::unfolded_retry` for the one unfolding granted before a structural refusal; `reduce` and `reduce_forced`, the second past its memo so a hit costs no row; `sort_of`; and the shared analyses' `entails`, `grade`, `decide` and `invert_indices`. Typing is `certify_declaration`'s self time. The `nat::*` and `truth::decide_bool` rows are `curios-core`'s folds over the carriers' algebra.
+- **per judgment:** `convert`, with `convert::unfolded_retry` for the one unfolding granted before a structural refusal; `reduce` and `reduce_forced`, the second past its memo so a hit costs no row; `sort_of`; and the shared analyses' `entails`, `grade`, `decide` and `invert_indices`. Typing is `certify_declaration`'s self time. The `nat::*` rows are `curios-core`'s folds over the naturals' algebra, and `machine::reduce_closed` its evaluator of closed terms.
 
 `cargo xtask profile query --stream <STREAM>` asks the stream where the time went, each span name by its self time, which attributes each nanosecond to the innermost span. The stream is an instrumented program's, so durations are inflated and call counts and allocation are the stable figures. An item's cost in the certifier is read beside its cost in the elaborator by summing each checker's per-item span by group, a query of the stream in Perfetto's UI:
 
@@ -114,5 +114,3 @@ group by item order by certified_ms desc limit 10
 ```
 
 The columns are the item, its elaboration milliseconds and its certification milliseconds; `Item::describe` names every witness of a module alike, so a module's witnesses share one row.
-
-**Whether the certifier keeps the closed machine is decided from this stream.** The `reduce` and `reduce_forced` rows of the prelude's certification with the machine on are read against the same stream with it off, which needs a walk that can leave the machine out as `Certifier::uncached` leaves the memos out. If the strategy alone certifies `/std` within the budget every item has, the machine leaves the certifier's path; if not, it stays a trusted evaluator.

@@ -12,7 +12,7 @@ Go's `compress/flate` and `compress/gzip`, Python's `zlib` and `gzip`, Java's `j
 
 ## Open questions
 
-- **In Curios or as a host row**: the question 300 leaves open of a digest, asked again of a codec whose loop is bit-level.
+- **In Curios or as a host row**: the question [Bytes are digested](308-bytes-are-digested.md) leaves open of a digest, asked again of a codec whose loop is bit-level.
 - **How much of DEFLATE's search an encoder makes**: stored, fixed or dynamic Huffman blocks.
 - **Whether `http` asks for gzip unprompted.**
 

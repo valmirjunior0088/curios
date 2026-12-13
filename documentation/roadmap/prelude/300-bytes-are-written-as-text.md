@@ -4,7 +4,7 @@
 
 ## What is missing
 
-- **`Bytes` has no text encoding.** `/std` writes one hexadecimal digit at a time (`Char/of_hex_digit`) and reads one with `Char/try_to_hex_digit`, which `Json/decode`, `Html/parse`, `Toml`'s escapes and integers, `Flt/grammar`'s `hex_value` over a run of digits and `http/Url`'s percent-decoding call. Nothing writes or reads a byte string as hexadecimal, base32 or base64.
+- **`Bytes` has no text encoding.** `/std` writes one hexadecimal digit at a time (`Char/of_hex_digit`) and reads one with `Char/try_to_hex_digit`, which `Json/decode`, `Html/parse`, `Toml`'s escapes and integers, `Flt/grammar`'s `hex_value` over a run of digits and `http/Url`'s percent-decoding call. `Uuid` reads and writes its sixteen bytes in hexadecimal by functions of its own (`try_of_digits`, `Byte/to_hex_str`), and nothing writes or reads any other byte string as hexadecimal, or one as base32 or base64.
 
 ## What is known
 

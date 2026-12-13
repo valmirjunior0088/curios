@@ -15,7 +15,7 @@ A row linked typed reaches its host in less time than one linked untyped, as eve
 
 - **What the typed form does not tell apart.** An import states a carrier, so a `Nat` and an `Int` are one type to it, as a `Bool` and a `Byte` are, and an array stated at the abstract type does not say which array it is.
 
-- **Which rows those are.** Of the host's 42 rows, 17 cross no array, the lane every row that returns carries among what they cross, since its token is a handle or null ([`curios-abi`'s README](../../../curios-abi/README.md)). 16 take an array and answer none, and 9 answer one, 4 of them taking one too. A row of the 17 has its import declared today at the types the typed form would state, as the clock's is, `(func (param (ref null any) i32) (result i64 i64 (ref null any)))`, so typing it changes neither what `curios-emit` declares nor what a page's host is handed.
+- **Which rows those are.** Of the host's 42 rows, 18 cross no array, the lane every row that returns carries among what they cross, since its token is a handle or null ([`curios-abi`'s README](../../../curios-abi/README.md)). 16 take an array and answer none, and 8 answer one, 4 of them taking one too. A row of the 18 has its import declared today at the types the typed form would state, as the clock's is, `(func (param (ref null any) i32) (result i64 i64 (ref null any)))`, so typing it changes neither what `curios-emit` declares nor what a page's host is handed.
 
 - **Not every answer is the host's.** A module's answer is linked untyped whatever the host's rows are, its signature being read where it is linked, so the untyped form stands whatever is chosen.
 
@@ -53,13 +53,13 @@ A row linked typed reaches its host in less time than one linked untyped, as eve
 
 ## Decided
 
-- **Every row is typed**, by `Linker::func_wrap`: the 17 that cross no array, each stated exactly; the 16 that take an array and answer none, their imports declaring the array at the abstract type, less than today's state; and the 9 that answer one, the guest casting what it is answered to the array it reads.
+- **Every row is typed**, by `Linker::func_wrap`: the 18 that cross no array, each stated exactly; the 16 that take an array and answer none, their imports declaring the array at the abstract type, less than today's state; and the 8 that answer one, the guest casting what it is answered to the array it reads.
 - **The untyped form stands beside it** for a module's answers, whose signature is read where it is linked, whatever a host's rows are.
 - **The browser's host is handed the same imports**, one module serving both targets: a row typed with an array changes what its import declares in both.
 - **No row waits** for a typed function that states an array exactly ([`Func::wrap_with_type`](https://github.com/bytecodealliance/wasmtime/issues/9848)); where Wasmtime gives one, the imports may state their arrays exactly again.
 
 ## Stages
 
-1. **The rows that cross no array.** The 17 are linked by `func_wrap`, their imports and the browser's unchanged. Check: `curios-native`'s and `curios`'s suites, and the bench's `host_boundary` loops compiled and run under both forms.
+1. **The rows that cross no array.** The 18 are linked by `func_wrap`, their imports and the browser's unchanged. Check: `curios-native`'s and `curios`'s suites, and the bench's `host_boundary` loops compiled and run under both forms.
 2. **The rows that take an array and answer none.** The 16 are linked typed, their imports declaring the array abstract in `curios-emit` and in the browser harness. Check: as stage 1's, with `curios-emit`'s and `curios-browser`'s suites.
-3. **The rows that answer an array.** The 9 are linked typed, the guest casting each array it is answered, and the decision's sentence on the cast is the rule the emitter writes. Check: as stage 2's.
+3. **The rows that answer an array.** The 8 are linked typed, the guest casting each array it is answered, and the decision's sentence on the cast is the rule the emitter writes. Check: as stage 2's.

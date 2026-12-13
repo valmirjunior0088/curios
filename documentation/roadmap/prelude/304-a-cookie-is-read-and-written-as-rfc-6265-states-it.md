@@ -4,7 +4,7 @@
 
 ## What is missing
 
-- **`http` treats both fields as opaque.** A server that keeps a session reads `Cookie` and writes `Set-Cookie`, and a client that logs in sends back what it was set; `/std/http` hands both on as field values, so each program parses RFC 6265's grammar and its attributes (`Expires`, `Max-Age`, `Domain`, `Path`, `Secure`, `HttpOnly`, `SameSite`) by hand.
+- **`http` treats both fields as opaque.** A server that keeps a session reads `Cookie` and writes `Set-Cookie`, and a client that logs in sends back what it was set; `/std/http` hands both on as field values, so each program parses RFC 6265's grammar and its attributes (`Expires`, `Max-Age`, `Domain`, `Path`, `Secure`, `HttpOnly`), with the `SameSite` its successor adds ([draft-ietf-httpbis-rfc6265bis](https://datatracker.ietf.org/doc/draft-ietf-httpbis-rfc6265bis/), in the RFC Editor's queue) by hand.
 
 ## What is known
 
@@ -13,4 +13,5 @@
 
 ## Open
 
+- **Which document it follows.** RFC 6265's successor obsoletes it once published, and its number replaces this one in the title.
 - **The types**: a cookie as a name, a value and its attributes, and whether `Expires` reads into `/std/time`'s moment.
