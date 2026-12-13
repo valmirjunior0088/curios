@@ -64,17 +64,6 @@ fn read(params: &[&str], term: &curios_core::Term) -> Option<Term> {
 
             applied(head, read_all(&mut apply.params())?)
         }
-        curios_core::Subterm::InductType(nominal) if nominal.indices.is_empty() => {
-            let curios_core::Global::Authored(qualifier) = &nominal.name else {
-                return None;
-            };
-            let family = absolute(qualifier);
-
-            match nominal.params.is_empty() {
-                true => family,
-                false => applied(family, read_all(&mut nominal.params.iter())?),
-            }
-        }
         curios_core::Subterm::TupleType(tuple) if tuple.telescope.is_empty() => unit(),
         curios_core::Subterm::Sort(curios_core::Sort {
             quality: curios_core::Quality::Type,
