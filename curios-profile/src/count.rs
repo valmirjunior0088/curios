@@ -2,12 +2,10 @@
 //!
 //! A program that reads the counts installs [`CountingAllocator`] as its `#[global_allocator]`; a library that installed it would put it in every binary linked to the compiler, the certifier's and the browser bundle's among them, where nothing reads a count.
 //!
-//! **It counts only while someone reads the counts**: a recorder, [`install`](crate::install)'s for the rest of the process and [`trace`](crate::trace())'s for its closure. Otherwise a trip through it costs one relaxed load: counting is four atomic read-modify-writes, each a locked instruction on x86, and two thread-local additions, which every compile would pay for a count nobody reads. So the live bytes are counted from where counting began, and a block taken before it and returned since lowers them, below zero where more was returned than taken. Their peak is counted from the same place, or from where a measurement started it over ([`peak_from_here`]), so one stretch of a run reads its own.
+//! **It counts only while someone reads the counts**: a recorder, [`install`](crate::install)'s for the rest of the process and [`trace`](crate::trace())'s for its closure. Otherwise a trip through it costs one relaxed load: counting is two atomic read-modify-writes, each a locked instruction on x86, and two thread-local additions, which every compile would pay for a count nobody reads. So the live bytes are counted from where counting began, and a block taken before it and returned since lowers them, below zero where more was returned than taken. Their peak is counted from the same place, or from where a measurement started it over ([`peak_from_here`]), so one stretch of a run reads its own.
 //!
-//! **Each thread counts what it takes, and the process what all of them hold.** Bytes taken and trips through the allocator are counted for the thread that asked as well as for the process, so a span is charged what its own thread took; live bytes and their peak are the process's alone, since a block one thread takes another may return. A thread's counts live in thread-locals initialized as constants with no destructor, which never allocate and stand for the whole of the thread's life, so the allocator reaches them without re-entering itself.
+//! **Each thread counts what it takes, and the process what all of them hold.** Bytes taken and trips through the allocator are counted for the thread that asked, so a span is charged what its own thread took; live bytes and their peak are the process's alone, since a block one thread takes another may return. A thread's counts live in thread-locals initialized as constants with no destructor, which never allocate and stand for the whole of the thread's life, so the allocator reaches them without re-entering itself.
 
-#[cfg(test)]
-mod test_support;
 #[cfg(test)]
 mod tests;
 
@@ -20,8 +18,6 @@ use std::{
 /// How many recorders the allocator counts for: it counts while this is above zero.
 static LISTENERS: AtomicUsize = AtomicUsize::new(0);
 static LIVE: AtomicIsize = AtomicIsize::new(0);
-static ALLOCATED: AtomicUsize = AtomicUsize::new(0);
-static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
 static PEAK: AtomicIsize = AtomicIsize::new(0);
 
 thread_local! {
@@ -47,13 +43,11 @@ impl CountingAllocator {
 
     /// One trip through the allocator, whatever it was for. Counted separately from the bytes because the two choose different fixes: many small requests want fewer allocations, one large request wants a smaller structure, and a byte total alone cannot tell them apart.
     fn requested() {
-        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
         THREAD_ALLOCATIONS.with(|count| count.set(count.get() + 1));
     }
 
     // A layout's size is at most `isize::MAX`, so each conversion below is exact.
     fn grew(size: usize) {
-        ALLOCATED.fetch_add(size, Ordering::Relaxed);
         THREAD_ALLOCATED.with(|bytes| bytes.set(bytes.get() + size as u64));
         let live = LIVE.fetch_add(size as isize, Ordering::Relaxed) + size as isize;
         PEAK.fetch_max(live, Ordering::Relaxed);
@@ -117,10 +111,10 @@ pub fn end_counting() {
 
 /// Whether this process's allocator counts, asked while someone reads the counts: whether a block taken now is counted, which it is only where a program installed [`CountingAllocator`]. A recorder asks it once, so a stream of a program that installed none carries no memory readings, rather than readings of nought.
 pub fn allocator_counts() -> bool {
-    let before = ALLOCATIONS.load(Ordering::Relaxed);
+    let before = thread_allocation_count();
     std::hint::black_box(Box::new(0_u8));
 
-    ALLOCATIONS.load(Ordering::Relaxed) != before
+    thread_allocation_count() != before
 }
 
 /// Bytes taken and not yet returned since counting began, below zero where more was returned than taken since.

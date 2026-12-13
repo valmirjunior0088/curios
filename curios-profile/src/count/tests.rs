@@ -3,7 +3,7 @@
 //! Each test runs in a process of its own, as nextest runs them, so no other test's recorder listens beside it.
 
 use {
-    super::{test_support::*, *},
+    super::*,
     crate::*,
     std::{hint::black_box, io, panic},
 };
@@ -26,26 +26,33 @@ fn sink() -> Perfetto {
 // No recorder listens and no measurement has asked, so a trip through the allocator counts nothing: what every build pays for it is the load that says so.
 #[test]
 fn an_allocation_no_one_reads_is_not_counted() {
-    let before = (allocation_count(), allocated_bytes());
+    let before = (thread_allocation_count(), thread_allocated_bytes());
     take_and_return();
 
-    assert_eq!((allocation_count(), allocated_bytes()), before);
+    assert_eq!(
+        (thread_allocation_count(), thread_allocated_bytes()),
+        before
+    );
 }
 
 // A trace counts while its closure runs, and stops when the closure returns.
 #[test]
 fn counting_ends_with_the_trace() {
     let counted = trace(sink(), Recorded::Costs(&[]), || {
-        let before = allocated_bytes();
+        let before = thread_allocated_bytes();
         take_and_return();
 
-        allocated_bytes() - before
+        thread_allocated_bytes() - before
     });
-    assert!(counted >= HELD, "the trace counted {counted} bytes");
+    assert!(counted >= HELD as u64, "the trace counted {counted} bytes");
 
-    let before = allocated_bytes();
+    let before = thread_allocated_bytes();
     take_and_return();
-    assert_eq!(allocated_bytes(), before, "counting outlived the trace");
+    assert_eq!(
+        thread_allocated_bytes(),
+        before,
+        "counting outlived the trace"
+    );
 }
 
 // However a trace's closure ends, counting ends with it: a panic passes through the trace once counting has stopped.
@@ -55,26 +62,30 @@ fn counting_ends_with_a_trace_whose_closure_panics() {
         panic::catch_unwind(|| trace(sink(), Recorded::Costs(&[]), || panic!("the closure fails")));
     assert!(ended.is_err(), "the panic passes through the trace");
 
-    let before = allocated_bytes();
+    let before = thread_allocated_bytes();
     take_and_return();
-    assert_eq!(allocated_bytes(), before, "counting outlived the trace");
+    assert_eq!(
+        thread_allocated_bytes(),
+        before,
+        "counting outlived the trace"
+    );
 }
 
 // A measurement that asks is counted for with no recorder listening.
 #[test]
 fn a_measurement_that_asks_is_counted_for() {
-    count_allocations();
-    let before = allocated_bytes();
+    begin_counting();
+    let before = thread_allocated_bytes();
     take_and_return();
 
-    assert!(allocated_bytes() - before >= HELD);
+    assert!(thread_allocated_bytes() - before >= HELD as u64);
 }
 
-// A thread's counts are what it took itself: a block another thread takes is counted for that thread and the process, and not for this one.
+// A thread's counts are what it took itself: a block another thread takes is counted for that thread and in what the process held, and not for this one.
 #[test]
 fn a_thread_counts_only_what_it_takes() {
-    count_allocations();
-    let (here, process) = (thread_allocated_bytes(), allocated_bytes());
+    begin_counting();
+    let (here, process) = (thread_allocated_bytes(), peak_from_here());
     let there = std::thread::scope(|scope| {
         scope
             .spawn(|| {
@@ -87,14 +98,14 @@ fn a_thread_counts_only_what_it_takes() {
     });
 
     assert!(there >= HELD as u64, "{there}");
-    assert!(allocated_bytes() - process >= HELD);
+    assert!(peak_bytes() - process >= HELD as isize);
     assert!(thread_allocated_bytes() - here < HELD as u64);
 }
 
 // A peak started over reads from what is live then: a block taken and returned before it is no part of it, and one taken after it is, above where it began.
 #[test]
 fn a_peak_started_over_reads_from_what_is_live_then() {
-    count_allocations();
+    begin_counting();
     take_and_return();
     let baseline = peak_from_here();
     let started = peak_bytes();
@@ -112,7 +123,7 @@ fn a_peak_started_over_reads_from_what_is_live_then() {
 #[test]
 fn a_block_taken_before_counting_lowers_live_bytes_when_returned() {
     let held = black_box(vec![0_u8; HELD]);
-    count_allocations();
+    begin_counting();
     let before = live_bytes();
     drop(held);
 
