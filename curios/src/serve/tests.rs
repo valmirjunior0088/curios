@@ -456,3 +456,20 @@ fn a_second_socket_is_refused_while_one_drives_and_the_next_resumes_at_the_step_
         )
     );
 }
+
+/// A connection that asks for nothing, as a browser opens one ahead of need, holds no run up: the serve ends with it still open, and it reads the end.
+#[test]
+fn a_run_ends_with_a_connection_open_that_asked_for_nothing() {
+    let (port, served) = running();
+    let mut idle = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+    let mut socket = socket(port).expect("the run's socket opens");
+
+    while reply(&mut socket).1.is_some() {
+        socket.send(outcome(None)).unwrap();
+    }
+
+    let (ended, end) = std::sync::mpsc::channel();
+    thread::spawn(move || ended.send(served.join().unwrap().is_ok()));
+    assert_eq!(end.recv_timeout(Duration::from_secs(10)), Ok(true));
+    assert_eq!(idle.read(&mut [0; 1]).unwrap(), 0);
+}

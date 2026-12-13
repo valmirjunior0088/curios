@@ -21,8 +21,8 @@ use {
         ffi::OsString,
         io::{self, Read, Write},
         mem,
-        net::{Ipv4Addr, TcpListener, TcpStream},
-        sync::{Mutex, PoisonError},
+        net::{Ipv4Addr, Shutdown, TcpListener, TcpStream},
+        sync::{Arc, Mutex, PoisonError, Weak},
         thread,
         time::{Duration, Instant},
     },
@@ -271,20 +271,31 @@ pub fn serve_run(listener: &TcpListener, run: Run<'_>) -> Result<(), Box<Report>
 }
 
 /// Answer every connection `listener` accepts with `site`, each on a thread of its own, until the site is complete: the socket that takes a run's last step connects back once its reply is sent, so the accept ends.
+///
+/// **The end waits on no client.** A browser may open a connection ahead of need and ask for nothing over it, so each connection still open once the site is complete has its reading half shut: one waiting for a request reads the end and lets go, and one being answered is answered.
 fn serve(listener: &TcpListener, site: &Site<'_>) -> Result<(), Box<Report>> {
     let port = port_of(listener)?;
 
     thread::scope(|scope| {
+        let mut open = Vec::<Weak<TcpStream>>::new();
         // A connection that fails before it is accepted is its client's, and ends nothing else.
         for stream in listener.incoming().flatten() {
             if site.complete() {
                 break;
             }
 
+            // Held weakly, since a connection closes as the thread answering it lets go of it.
+            let stream = Arc::new(stream);
+            open.retain(|stream| stream.strong_count() > 0);
+            open.push(Arc::downgrade(&stream));
             scope.spawn(move || {
                 // A client that goes away mid-reply is no failure of the server's.
-                let _ = answer(stream, site, port);
+                let _ = answer(&stream, site, port);
             });
+        }
+        for stream in open.iter().filter_map(Weak::upgrade) {
+            // One its client has closed already has no half left to shut.
+            let _ = stream.shutdown(Shutdown::Read);
         }
     });
 
@@ -332,14 +343,13 @@ impl From<Response> for Answer<'_, '_> {
 }
 
 /// Read one request from `stream` and answer it: write its response, or switch to the run's socket and drive the run over it.
-fn answer(stream: TcpStream, site: &Site<'_>, port: u16) -> io::Result<()> {
+fn answer(mut stream: &TcpStream, site: &Site<'_>, port: u16) -> io::Result<()> {
     // What the client sent past the head is the socket's, where one opens.
-    let (answered, past) = match request(&stream)? {
+    let (answered, past) = match request(stream)? {
         Ok((request, past)) => (replied(&request, site, port), past),
         Err(refused) => (refused.into(), Vec::new()),
     };
 
-    let mut stream = &stream;
     match answered {
         Answer::Response(response) => {
             write!(stream, "HTTP/1.1 {}\r\n", response.status)?;
