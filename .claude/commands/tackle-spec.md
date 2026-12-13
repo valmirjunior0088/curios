@@ -28,7 +28,7 @@ No step is skipped, whatever the specification's size:
 - **Ask at once while the user is in the thread**, each question standing alone. Choices a sentence each can weigh go to `AskUserQuestion`, the recommendation first; it shows no preview, so a draft or a design goes into a reply that ends the turn on its question.
 - **Where the user is away, a question holds only what its answer changes.** An open `AskUserQuestion` stops the whole session, so take first whatever does not wait on it: a stage that stands without it, the next one's draft, a second pass over the commits made.
 - **What shows outside the branch's own code needs the user's word**: what a program means or is refused, what either checker accepts, a public name, a report's words, a decision or a rejection, a cost traded for something else, the plan's scope. The plan's approval covers any other choice inside it: take the recommendation, in a commit that can be undone alone, and list it in the next report under *Taken without asking*, with what else was possible.
-- **A finding that `main` has too goes to the housekeeping leader**, at whatever step it is met. The leader always works in the main checkout, so the file that names it is `.claude/leader` at that checkout's root, never in a worktree. Where the file is there and `ListAgents` lists the session, send it the finding: the probe on `main`'s compiler, a control that comes out the other way, the commit it was shown at, and whether a stage here fixes it, so that nobody fixes it twice. The leader files it, and the branch does not. Where there is no leader, file it yourself on the branch, as `.claude/rules/findings.md` says: `main`'s findings as much as your own, so that none is lost for want of a leader. What only the branch's own work leaves pending is always filed on the branch, leader or not.
+- **A finding that `main` has too goes to the housekeeping leader**, at whatever step it is met. The leader always works in the main checkout, so the file that names it is `.claude/leader` at that checkout's root, never in a worktree. Where the file is there and `ListAgents` lists the session, send it the finding: the probe on `main`'s compiler, a control that comes out the other way, the commit it was shown at, and whether a stage here removes its cause, so that nobody fixes it twice. The leader files it, or leaves it to that stage, and the branch does not file it. Where there is no leader, file it yourself on the branch, as `.claude/rules/findings.md` says: `main`'s findings as much as your own, so that none is lost for want of a leader. What only the branch's own work leaves pending is always filed on the branch, leader or not.
 - **When the user says they are leaving**, answer with the questions whose answers unlock the most, the defaults to be applied unless they object, and what will stop the work.
 
 ## 1. The specification
@@ -55,11 +55,21 @@ Read `df` with each stage's checks: `target` grows without bound. Below 40 GB fr
 Investigate the specification in thorough depth before proposing anything.
 
 - **Show it again.** Every claim it makes of the tree — a defect, a cost, a figure, a missing capability — reproduced with this tree's compiler before it is trusted, beside a control that comes out the other way; a claim the tree no longer bears out is said so.
+
 - **Question its frame.** Read the decisions it cites, their rationale and their rejections, and question each three times over: whether its reasoning still holds of the tree as it stands, and whether a revised rule would serve the language better and let the code be written more plainly.
+
 - **Survey the peers**, cited: what each does and why, as a ledger of what Curios should adopt and what it should avoid, and where its own checkers, rules and what it already holds open a way no peer has.
+
 - **Try first what would undo the plan**: the one claim the design rests on, prototyped in a scratch tree before a plan is built over it.
+
 - **Weigh a rewrite from the headline.** A specification's body freezes an early reading of the problem; its headline is the commitment. Say whether it should be rewritten from its headline alone, taking at every turn the approach, solution, refactor or rework that bears load long-term on the codebase — the robust, principled, consistent, coherent, cohesive one: the Curios one.
-- **Fold in the findings it meets.** A finding easy to tackle or relevant to the effort is done as part of it, as a stage of its own, sooner rather than later; any other is sent or filed, as above.
+
+- **Sort the findings it meets**, and keep to the plan. Ask of each whether the work already planned removes its cause.
+  - **It does:** it is not filed. Name it as a site of that stage and run its probe again when the stage lands: file it then only if it still stands, or where the stage is dropped.
+  - **It does not:** it is sent or filed, as above, with its probe, for a second opinion, however easy it looks.
+  - **It becomes a stage** only where a claim of the specification cannot hold without it, or where the user says so.
+
+  Where it is not clear which, put it to the user with the plan.
 
 The design is settled in conversation: while the user is still weighing it, go on investigating with them and stay out of plan mode. Where two commits or fewer remain, or nothing worth doing, say so, and propose to do it here and retire the specification, or to drop it.
 
@@ -68,7 +78,7 @@ The design is settled in conversation: while the user is still weighing it, go o
 Enter plan mode and present two halves for one approval:
 
 - **The specification as it will read**, rewritten or refined, opening on what changed and why. The approval commits it on the branch, before any code.
-- **The effort**: its stages, each a commit or a few, findings first. Each names the claim of the specification it serves, the probe or test that will show it done, and what would stop it; every claim has a stage or is named as left out and filed.
+- **The effort**: its stages, each a commit or a few, in the order they rest on one another, and beside them the findings met: which a stage removes, and which were sent or filed. Each stage names the claim of the specification it serves, the probe or test that will show it done, and what would stop it; every claim has a stage or is named as left out and filed.
 
 Ask every fork the plan leaves open at once, and state the defaults the work will apply. Where the effort looks longer than a day, say after which stages the branch leaves `main` whole and could land part-way, and let the user choose. While the plan is presented, a remark of the user's is an edit to it: fold it in and present the plan again. Only the plan's approval starts the work.
 
@@ -77,10 +87,24 @@ Ask every fork the plan leaves open at once, and state the defaults the work wil
 Run the stages back to back, committing each as it lands, and stop only where something falls outside what was agreed: a fork that is the user's, a behaviour nobody expected, two oracles disagreeing.
 
 - **Each stage's checks**, the last's included, are what CLAUDE.md names between steps for what it touched, with its own tests: one run a stage, over all its commits, never one a commit. While it runs, draft the next stage in a scratchpad mirror, never in the tree.
+
+- **What outgrows its stage is postponed, openly.** The signs: the checker asks for a fact that another module, crate or the host would have to state; the honest form changes a public signature, a stored format or a decision; a second attempt has failed; or you are about to write a default, a mask, a second path kept to be safe, or a comment saying why something does no harm. Stop before the stand-in is written, and:
+  1. Keep the smaller honest form: the operation answers an `Option`, the case is refused by name, or the function is not offered yet.
+  2. Send or file what is missing: where, the program or the type that shows it, what the honest form needs and in whose code, its rough size, and what stands meanwhile.
+  3. Say it in the stage's report.
+
+  Postponing is finished work. A stand-in is not, though every test passes. Where the stage's own claim cannot hold without the missing piece, that is a fork: ask whether to widen the stage or to narrow the claim.
+
+- **Read the diff for made-up answers before each commit**: every line it adds with `unwrap_or`, `map_or`, `.ok()`, `_ =>`, `none() =>`, `%`, `min(` or a literal in an arm, and every comment saying that something cannot happen or does no harm. Each is the operation's own meaning, or it goes.
+
 - **Land what is consumed.** What the branch's code uses, and the members of the rule set the change already states, land; the unconsumed rest is written into the roadmap as a finding or a specification of its own.
+
 - **Look for what stopped being accepted.** A retired mechanism may be the only thing accepting a program no test holds. Where a stage retires or moves a lookup, a fallback or a rule, run the programs the documents and comments name through `run -`, and each shape it touches in its other forms — under a `use` member, through an instance, at another carrier — on this compiler and on `main`'s; keep the one that breaks as a test.
+
 - **A landed stage is dropped from the specification**, the stages left keeping their numbers and restated only where the landing moved them.
+
 - **A fixup folds into the commit it belongs to**, `git rebase --autosquash <base>`, the base being the hash the branch sits on, `git merge-base HEAD main`, and never `main` itself, which another session may have moved.
+
 - **Rebase onto `main`** on the user's word or a peer session's request, between stages, never mid-stage. Resolve every conflict, search what the branch added for what `main` has since renamed or respelled, restate any commit a document cites by its hash, and only then check, once.
 
 ## 6. The retirement
@@ -89,7 +113,7 @@ When the effort is in place, show each check the specification states holding �
 
 ## 7. Before the landing
 
-Stop and report: the commits, by subject; what the specification became; what was taken without asking; what was filed, and what was sent to the leader; and what the landing has yet to run. Nothing past this point happens without the user's word; where they gave it ahead, go on.
+Stop and report: the commits, by subject; what the specification became; what was taken without asking; what was filed, and what was sent to the leader; what was left out, defaulted, capped or assumed, each with its entry, or that nothing was; and what the landing has yet to run. Nothing past this point happens without the user's word; where they gave it ahead, go on.
 
 **A second reader.** Where there is a housekeeping leader, send it the branch for a reader who did not write it: the branch, the commit holding the specification as approved, and what was not checked. It looks for a program `main` accepts and the branch refuses or answers otherwise, a claim of the specification nothing shows, and a document left false, and for nothing of style. Fold in what it shows. Where there is no leader, report that nobody else has read the branch. The user's word to land does not wait for the reader.
 

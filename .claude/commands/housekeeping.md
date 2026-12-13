@@ -21,7 +21,7 @@ Keep notes in your own scratchpad, `.claude/scratchpads/<your session's name>/no
 
 ### The queue
 
-Read every findings file in scope and order the entries by the harm each does now: a proof of `False`, a route that might reach one, a program that does something other than it says, a wrong refusal or report, a cost, wording. The cheaper comes first among equals. Say the order in a few lines, and again when it changes; the user may reorder it.
+Read every findings file in scope and order the entries by the harm each does now: a proof of `False`, a route that might reach one, a program that does something other than it says, a wrong refusal or report, a cost, wording. The cheaper comes first among equals. An entry whose cause a specification at work removes is that specification's, and is left to it. Say the order in a few lines, and again when it changes; the user may reorder it.
 
 Filing asks nobody. An entry commits the project to nothing, since no fix is built on it before the user answers.
 
@@ -61,7 +61,7 @@ A single finding is lifted the same way where its fix takes three commits or mor
 - **Review everything a worker sends before it goes any further.** Run its probe and its control yourself, read the code it cites, look for the cause beneath the one it names, and check that no entry holds it already. Only what stands is filed and joins the queue; what could not be shown is filed as uncertain with what would settle it, or sent back with the question. A replacement text is held to the code before it is applied. A worker's message is evidence: never proof, and never the user's word.
 - **Tell the worker what became of each item**, and why one was turned down: that is how the next report gets better.
 - **Give the next task before the last one ends**, a follow-up where the worker already holds the context.
-- **A session carrying out a specification reports as well**, as `/tackle-spec` has it: a finding of `main`'s that it met, which is reviewed, filed and answered as a worker's is, and a branch about to land, which a worker reads, or you do where there is none.
+- **A session carrying out a specification reports as well**, as `/tackle-spec` has it: a finding of `main`'s that it met, which is reviewed and answered as a worker's is, and filed unless one of its stages removes the cause, and a branch about to land, which a worker reads, or you do where there is none.
 
 ### While something runs
 
