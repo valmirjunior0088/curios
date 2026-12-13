@@ -1,6 +1,6 @@
 //! The audit of the theory conversion decides, generated from the law table's rows: the conditions a theory kept in conversion must meet — Coq Modulo Theory's, whose metatheory with strong elimination is Jouannaud and Strub's (2017) — put to both checkers at every declared law.
 //!
-//! Conversion stays symmetric (each law reversed), transitive (two laws chained through a side they share), and closed under substitution (each law at compound terms that change its atoms, and through a solved metavariable); constructors stay free modulo the theory, which is what inversion reads when it concludes a clash (a case split on an equation between distinct constructors needs no arm); and an elimination matches modulo the theory, which is what reduction reads when it takes an arm (each law between truth values with both sides under a match, and the seeds of iota modulo the theory). A finite grid is evidence about the implemented fragment, not a metatheorem, and it grows with the law table it is generated from.
+//! Conversion stays symmetric (each law reversed), transitive (two laws chained through a side they share), and closed under substitution (each law at compound terms that change its atoms, an integer's at the naturals its two forms hold, and through a solved metavariable); constructors stay free modulo the theory, which is what inversion reads when it concludes a clash (a case split on an equation between distinct constructors needs no arm); and an elimination matches modulo the theory, which is what reduction reads when it takes an arm (each law between truth values with both sides under a match, and the seeds of iota modulo the theory). A finite grid is evidence about the implemented fragment, not a metatheorem, and it grows with the law table it is generated from.
 //!
 //! The seeds of the rules no law table states are held to the first three conditions too — reversed, chained and at a compound term — with each checker asked alone, and a seed a checker lets go under one of them is a row of the table of parted rows.
 
@@ -59,6 +59,45 @@ fn every_law_holds_at_compound_terms() {
 #[test]
 fn every_law_holds_at_a_product_of_two_sums() {
     held_at(product_of_two_sums);
+}
+
+/// Every law over an integer with each of its integers written in one of the two forms one is defined by, `of_nat(n)` and `-1 - of_nat(n)`: both alike, and two of them apart. An operation defined by a case on the form steps to `Nat`'s there, so a law read off an integer that shows no sign, and off no natural, would hold at a variable and be let go at its instance, which a substitution of one carrier's terms alone never meets.
+#[test]
+fn every_law_over_an_integer_holds_at_the_forms_it_is_defined_by() {
+    let natural: fn(usize) -> bool = |_| true;
+    let negative: fn(usize) -> bool = |_| false;
+    let apart: fn(usize) -> bool = |index| index % 2 == 0;
+    let mut instances = Vec::new();
+    for row in &rows(&declared()) {
+        let integers = variables(&row.law)
+            .iter()
+            .filter(|(_, carrier)| *carrier == Carrier::Integer)
+            .count();
+        let forms = match integers {
+            0 => &[][..],
+            1 => &[natural, negative][..],
+            _ => &[natural, negative, apart][..],
+        };
+        instances.extend(forms.iter().map(|widened| {
+            spell_over(&row.law, |index, carrier| {
+                let name = name(index, carrier);
+                match carrier {
+                    Carrier::Integer => (
+                        match widened(index) {
+                            true => format!("Int/of_nat({name})"),
+                            false => format!("(-1 - Int/of_nat({name}))"),
+                        },
+                        format!("{name}: Nat"),
+                    ),
+                    _ => (name.to_owned(), format!("{name}: {}", type_name(carrier))),
+                }
+            })
+        }));
+    }
+    assert!(!instances.is_empty());
+    if let Err(failures) = closes(IMPORTS, &instances) {
+        panic!("{}", failures.join("\n"));
+    }
 }
 
 /// Every law with its first variable replaced by what `compound` makes of it, where it makes anything, closed by reflexivity through both checkers.
