@@ -1046,11 +1046,11 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         );
     }
 
-    /// `$bytes/and` / `/or` / `/xor (ref $payload) (ref $payload) (i32 len) (i32 count) -> (ref $rope/bytes)`: the first `count` bytes of two forced payloads combined byte for byte, sealed at `len`.
+    /// `$bytes/and` / `/or` / `/xor (ref $payload) (ref $payload) (i32 len) -> (ref $rope/bytes)`: the first `len` bytes of two forced payloads combined byte for byte, sealed at that length.
     ///
     /// **Three helpers, because a payload is all they read.** The operands arrive already forced, so what is left is a walk over two byte arrays.
     ///
-    /// Both lengths are the run's own rather than the payloads' extent, which may be longer: `len`, for the leaf to carry, and `count`, the bytes the run occupies. Forcing at the call site is what keeps this a walk over payloads, and it is allowed there because a pair of calls is a straight-line sequence — the loop, which is not, stays here. Equal operand lengths are the type's to guarantee; the bound is discharged above erasure and nothing here re-checks it.
+    /// The length is the run's own rather than the payloads' extent, which may be longer. Forcing at the call site is what keeps this a walk over payloads, and it is allowed there because a pair of calls is a straight-line sequence — the loop, which is not, stays here. Equal operand lengths are the type's to guarantee; the bound is discharged above erasure and nothing here re-checks it.
     pub fn emit_pointwise_func(
         &mut self,
         func_name: curios_wasm::FuncName,
@@ -1062,7 +1062,6 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         let rb = curios_wasm::LocalName::from("rb");
         let len = curios_wasm::LocalName::from("len");
         let out = curios_wasm::LocalName::from("out");
-        let count = curios_wasm::LocalName::from("count");
         let i = curios_wasm::LocalName::from("i");
 
         let i32_val = curios_wasm::ValType::Num(curios_wasm::NumType::I32);
@@ -1102,7 +1101,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         ];
 
         let instrs = vec![
-            get(&count),
+            get(&len),
             curios_wasm::Instr::ArrayNewDefault {
                 type_name: rope.payload.clone(),
             },
@@ -1112,7 +1111,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
                 block_type: curios_wasm::BlockType::Empty,
                 instructions: vec![
                     get(&i),
-                    get(&count),
+                    get(&len),
                     curios_wasm::Instr::I32LtU,
                     curios_wasm::Instr::If {
                         label_name: step,
@@ -1137,8 +1136,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             vec![
                 (lb, concrete_val(rope.payload.clone(), true)),
                 (rb, concrete_val(rope.payload, true)),
-                (len, i32_val.clone()),
-                (count, i32_val),
+                (len, i32_val),
             ],
             concrete_val(rope.base, false),
             locals,

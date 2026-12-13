@@ -1635,9 +1635,9 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         });
     }
 
-    /// Force both operands and hand their payloads, with the run's own length and the bytes it occupies, to the shared combiner.
+    /// Force both operands and hand their payloads, with the run's own length, to the shared combiner.
     ///
-    /// **The forcing is here rather than inside the helper**, which is what keeps the helper a walk over two byte arrays: a pair of calls is a straight-line sequence, and straight-line is exactly what a call site may inline. The loop, which it may not, stays in `rope_emitter`. Both lengths come off the left operand's run because a payload's extent is not the run's: a payload may hold room past the run.
+    /// **The forcing is here rather than inside the helper**, which is what keeps the helper a walk over two byte arrays: a pair of calls is a straight-line sequence, and straight-line is exactly what a call site may inline. The loop, which it may not, stays in `rope_emitter`. The length comes off the left operand's run because a payload's extent is not the run's: a payload may hold room past the run.
     fn emit_bytes_pointwise(
         &mut self,
         left: &'a EmissionValueName,
@@ -1648,11 +1648,10 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         let norm = self.context.table().bytes_norm_func();
         let rope = self.context.table().bytes_rope();
 
-        // The left operand is loaded once: its load boxes an immediate, and the length and the count would box it again.
+        // The left operand is loaded once: its load boxes an immediate, and the length would box it again.
         let loaded = self
             .context
             .push_local("pointwise_left", concrete_val(rope.base.clone(), false));
-        let left_len = [get(&loaded), Self::rope_get(&rope, &rope.len_field)];
 
         self.emit_instrs(self.context.load_value_instrs(left, LoadAs::Bytes));
         self.emit_instrs([tee(&loaded)]);
@@ -1661,8 +1660,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         });
         self.emit_instrs(self.context.load_value_instrs(right, LoadAs::Bytes));
         self.emit_instr(curios_wasm::Instr::Call { func_name: force });
-        self.emit_instrs(left_len.clone());
-        self.emit_instrs(left_len);
+        self.emit_instrs([get(&loaded), Self::rope_get(&rope, &rope.len_field)]);
         self.emit_instr(curios_wasm::Instr::Call { func_name: combine });
         // Back to canonical form. Every other packed producer norms — `BytesConcat` and `BytesSlice` through their own lowering, `BytesChunk` by building the immediate outright — so a short run left as a rope is a shape nothing else in the program hands out, and the equality fast path is entitled to have assumed it away.
         self.emit_instr(curios_wasm::Instr::Call { func_name: norm });
