@@ -733,3 +733,50 @@ fn two_equations_spelled_as_each_others_values_each_answer_once() {
         matches!(error, Error::TypeMismatch { .. })
     });
 }
+
+// A match whose arms take nothing apart and name nothing reads its scrutinee all the same, checked as the one a name would be bound to is: dropped unread, a name nothing declares, an argument of another type, a field private to its module and a goal would each stand in a program both checkers accept. Beneath a guard the `_` is as bare, so the same scrutinee is checked there too.
+#[test]
+fn a_scrutinee_no_arm_names_is_checked() {
+    let bare = control(
+        r#"
+        use /std/{Nat, Map}
+        let bogus(n : Nat, m : Map(Nat, Nat)) -> Nat =>
+            match Map/length(m)
+            | _ => n
+            end;
+        /std/print(Nat/to_str(bogus(3, Map/empty())))
+        "#,
+        b"3",
+    );
+    bare.refused(&[("Map/length(m)", "Map/length(n)")])
+        .by_elaborator_in("/bogus", |error| {
+            matches!(error, Error::TypeMismatch { .. })
+        });
+    bare.refused(&[("Map/length(m)", "m.root")])
+        .by_elaborator_in("/bogus", |error| {
+            matches!(error, Error::PrivateField { .. })
+        });
+    bare.refused(&[("Map/length(m)", "?")])
+        .by_elaborator_in("entry", |error| matches!(error, Error::Goals(_)));
+    bare.refused(&[("Map/length(m)", "Map/length(nowhere)")])
+        .by_elaborator_in("/bogus", |error| {
+            matches!(error, Error::UnboundVariable { .. })
+        });
+
+    control(
+        r#"
+        use /std/{Nat, Map}
+        let bogus(n : Nat, m : Map(Nat, Nat)) -> Nat =>
+            match Map/length(m)
+            | _, 5 < n => 5
+            | _ => n
+            end;
+        /std/print(Nat/to_str(bogus(3, Map/empty())))
+        "#,
+        b"3",
+    )
+    .refused(&[("Map/length(m)", "Map/length(n)")])
+    .by_elaborator_in("/bogus", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}

@@ -872,10 +872,19 @@ impl<'m> Compiler<'m> {
         });
         let Some(first) = first else {
             let column = columns.remove(0);
+            let mut named = false;
             for line in &mut lines {
                 if let Some((Shape::Binder, place)) = line.cells.remove(0) {
                     self.named(context, line, place, column.term.clone());
+                    named = true;
                 }
+            }
+            // The scrutinee is read nowhere but at its column, so one no row names is bound under no name ahead of the first row, which every value reaches: what a match is written over is checked whatever its arms write. A match that writes no scrutinee stands over `()`, which has nothing to check.
+            let unwritten = || column.term == Lowered::tuple(Vec::<Lowered>::new());
+            if column.seen == 0 && !named && !unwritten() {
+                lines[0]
+                    .lets
+                    .push((context.fresh_written(None), column.term));
             }
 
             return recurse(|| self.columns(context, columns, lines, at));
