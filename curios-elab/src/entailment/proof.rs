@@ -1,33 +1,33 @@
 //! The proof a certificate stands for, written as the term an author would write, so that elaboration and both checkers judge it as they judge written code.
 //!
-//! **A certificate is a sum of facts.** Each fact enters as a `Le` at its carrier — a strict fact as its successor, a `<=` guard's false arm as the bound `le_of_not` gives, any other through its dual, an equation as its two bounds — scaled by its multiplier through `le_scale`, and `le_add` adds two, each a law of `/std/ops/OrderedSemiring` cited at the carrier ([`cited`]). The sum is closed by an equation the elaborator proves a step at a time ([`Moves`]): its bound `le(L, R)` is `le(+0, R - L)` by `/std/ops/OrderedRing`'s `le_sub_nonneg`, and `R - L` is taken to what the form needs, each move a law of `/std/ops/Semiring` cited at `Int`.
+//! **A certificate is a sum of facts.** Each fact enters as a `Le` at its carrier — a strict fact as its successor, a bound that fails as the one `le_of_not` gives, an equation as its two bounds — scaled by its multiplier through `le_scale`, and `le_add` adds two, each a law of `/std/ops/OrderedSemiring` cited at the carrier ([`cited`]). The sum is closed by an equation the elaborator proves a step at a time ([`Moves`]): its bound `le(L, R)` is `le(+0, R - L)` by `/std/ops/OrderedRing`'s `le_sub_nonneg`, and `R - L` is taken to what the form needs, each move a law of `/std/ops/Semiring` cited at `Int`.
 //!
 //! **The proof is written over variables.** The sum and the moves are written between the sides as the search read them, which each fact and the goal keep beside their sides as written ([`Fact::read`]), each atom the first of its class, so two spellings of one atom are one leaf; and each leaf of those sides is put for a variable, each fact's proof for a variable at its bound between them, and the proof is the function of the variables applied once to the leaves and the proofs ([`Leaves`]). A sum restates its operands at each step and a move names the terms it relates, so a side written out where they stand would be written a time for each, with whatever it holds: a reduct of any size, or a call holding a proof of its own, such as `log2(n / 2)`'s of `0 < n / 2`, itself a written proof. The proof's type is the bound between the goal's readings, the leaves put back, which conversion holds one with the bound as stated, as it holds each fact's proof at the bound between that fact's readings; what is left to conversion is computation, the literals folded and each side reduced, and each atom one with the first of its class, which is how the search read it.
 //!
-//! **The direct form.** Where the goal is a `<` or a `<=` and its negation's multiplier is one, the facts' sum is the goal's view plus a constant `s >= 0` — `a <= b` and `b <= c` sum to `a <= c`, a strict fact to its successor's — and the sum with the literal fact `0 <= s` is a bound whose difference is the goal's: the equation between the two differences carries it to the goal's bound.
+//! **The direct form.** Where the goal is a `<=`, a strict bound among them as its successor's, and its negation's multiplier is one, the facts' sum is the goal's view plus a constant `s >= 0` — `a <= b` and `b <= c` sum to `a <= c`, a strict fact to its successor's — and the sum with the literal fact `0 <= s` is a bound whose difference is the goal's: the equation between the two differences carries it to the goal's bound.
 //!
-//! **The refuting form.** Otherwise the proof splits on the goal's own decision, spelled as the bound's reduct spells it, so the arm's refinement is keyed where the bound reads it, unless a case split it stands in decides that decision already, its guard the goal's comparison or its negation: there the arm's refinement answers the goal, and the proof is the arm the split would have taken. A goal that is `Bool/not` of a comparison, `a != b` among them, splits on the comparison, so the arm the goal fails in refines the comparison its negation states, which no law of `Bool`'s need read through a double negation. The arm the goal holds in is `True/qed()`. The arm it fails in eliminates, with a zero-arm match, the sum of the facts with the negated goal, its difference spelled as the constant it is: `le(+0, k)` for a `k` below zero, which computes to `False`. The negated goal is the bound `le/of_not` gives from the arm's refinement where the goal is a `<=` as written, and otherwise `qed`, which conversion holds to show the goal's dual: `a <= b` from `2 * a <= 2 * b` scales the negated goal `b + 1 <= a` by two and leaves `2 <= 0`.
+//! **The refuting form.** Otherwise the proof splits on the goal's own decision, spelled as the bound's reduct spells it, so the case it hands its answer states what the bound reads, unless a case split it stands in decides that decision already, its guard the goal's comparison or its negation: there that split's own case is the goal's, and the proof is the answer the split would have taken. A goal that is `Bool/not` of a comparison, `a != b` among them, splits on the comparison, so where the goal fails the case is the comparison its negation states, which no law of `Bool`'s need read through a double negation. Where the goal holds the case is its proof. Where it fails the proof eliminates, with a zero-arm match, the sum of the facts with the negated goal, its difference spelled as the constant it is: `le(+0, k)` for a `k` below zero, which computes to `False`. The negated goal is the bound `le_of_not` gives from the case where the goal is a `<=`, and where it is the negation of one the case itself: `a <= b` from `2 * a <= 2 * b` scales the negated goal `b + 1 <= a` by two and leaves `2 <= 0`.
 //!
 //! **The absurd form.** Where the goal is itself an empty proposition, the sum of the facts carried to its constant is the proof, its type computing to that proposition; where the facts refute each other without the goal, it is eliminated by a zero-arm match in the goal's place.
 //!
-//! **A product with the negated goal** is proved from the negation's proof, which holds only in the false arm of the split on the goal, so a certificate that uses the negation at all — directly or through a product — is written in the refuting form, whatever its multiplier.
+//! **A product with the negated goal** is proved from the negation's proof, which holds only where the split on the goal has it fail, so a certificate that uses the negation at all — directly or through a product — is written in the refuting form, whatever its multiplier.
 //!
-//! **A goal that is a disequality or an equality** is an order's wherever conversion holds it to be one, `n != 0` being `0 < n` at `Nat`, and is written as that order's is. Any other is written in the refuting form alone, its negation being no one bound the facts' sum could meet. `a != b` negated is the equation, whose two bounds `Eql/Lawful`'s law gives at `qed` in the false arm and the certificate weighs apart. `a == b` negated is the disequality, which that arm's `qed` proves and which is read as a disequality in scope is: a strict bound where reduction orders the two sides, and otherwise the two cases of a split on `a <= b`, each a combination of its own, so the split on the goal's decision stands inside each.
+//! **A goal that is a disequality or an equality**, `n != 0` among them, is written in the refuting form alone, its negation being no one bound the facts' sum could meet. `a != b` negated is the equation, whose two bounds `Eql/Lawful`'s law gives from the case and the certificate weighs apart. `a == b` negated is the disequality, which the case proves and which is read as a disequality in scope is: a strict bound where reduction orders the two sides, and otherwise the two cases of a split on `a <= b`, each a combination of its own, so the split on the goal's decision stands inside each.
 //!
-//! **A certificate over case splits** is written as the split on each opened guard, `b <= a` for a truncated `a - b`, with each arm's proof over the facts that case adds. One over what every case states opens none: `a - b <= a` and `a <= b + (a - b)` are facts as they stand, and the combination that weighs them is written as one over the facts is.
+//! **A certificate over case splits** is written as the split on each opened guard ([`split`]), `b <= a` for a truncated `a - b`, with each case's proof over the facts it adds. One over what every case states opens none: `a - b <= a` and `a <= b + (a - b)` are facts as they stand, and the combination that weighs them is written as one over the facts is.
 //!
 //! **The carrier of a sum** is `Int` where the goal or any fact it sums is at `Int`, and `Nat` otherwise. A `Nat` fact enters an `Int` sum as its sides widened, the proposition `le` at `Int` steps to by its definition. `Nat` addition never truncates, so a `Nat` sum is exact, and its equation is proved at `Int` over its sides widened, the bound carried there and back by that step, which `Eq/refl()` proves at its statement.
 
 use {
     super::{
         Certificate, Disjunction, Equation, Fact, Facts, Leaves, Moves, Respelling, Split, Target,
-        add, cited, cited_at, citing, eliminate, global, in_scope, literal, multiply, qed, solved,
-        split,
+        add, case_of, cited, cited_at, citing, eliminate, global, in_scope, literal, multiply, qed,
+        solved, split,
     },
     crate::{Context, answered_guard},
     curios_algebra::{Carrier, Operation},
     curios_common::{Plicity, recurse},
-    curios_core::{Build, Global, Intrinsic, Subterm, Term},
+    curios_core::{Build, Free, Global, Intrinsic, Subterm, Term},
     curios_num::{Integer, Natural},
     curios_surface::{Lowered, embed},
 };
@@ -40,7 +40,7 @@ pub enum Written {
     Unwritten,
 }
 
-/// The proof of the disjunction `tree`, from `last`, a proof of its last side written where every other side fails: a split on each other side in turn, left to right, whose arm where the side holds proves the disjunction from it by `or/of_first` and `or/of_second` up the tree, and whose arm where it fails holds the next split, the last of them holding `last`. Each side's decision is a reduct, written through `respelling`.
+/// The proof of the disjunction `tree`, from `last`, a proof of its last side written where every other side fails: a split on each other side in turn, left to right, which where the side holds proves the disjunction from it by `or/of_first` and `or/of_second` up the tree, and where it fails holds the next split, the last of them holding `last`. Each side's decision is a reduct, written through `respelling`.
 pub fn disjoined(
     context: &mut Context,
     tree: &Disjunction,
@@ -48,8 +48,9 @@ pub fn disjoined(
     respelling: &Respelling,
 ) -> Lowered {
     match tree {
-        Disjunction::Side(_) => last,
-        Disjunction::Or { left, right, .. } => {
+        Disjunction::Side { .. } => last,
+        Disjunction::Or { whole, left, right } => {
+            let statement = case_of(context, embed(&respelling.write(whole)), true);
             let (first, second) = (
                 respelling.write(left.decision()),
                 respelling.write(right.decision()),
@@ -69,6 +70,7 @@ pub fn disjoined(
                 &|proof: Lowered| {
                     Lowered::apply(global(or_first), [embed(&first), embed(&second), proof])
                 },
+                &statement,
                 fails,
                 respelling,
             )
@@ -76,18 +78,20 @@ pub fn disjoined(
     }
 }
 
-/// `holds` of a proof of `tree` where one of its sides holds, split on each side left to right, and `fails` where every side fails.
+/// A proof of `statement`: `holds` of a proof of `tree` where one of its sides holds, split on each side left to right, and `fails` where every side fails.
 fn each_side(
     context: &mut Context,
     tree: &Disjunction,
     holds: &dyn Fn(Lowered) -> Lowered,
+    statement: &Lowered,
     fails: Lowered,
     respelling: &Respelling,
 ) -> Lowered {
     match tree {
-        Disjunction::Side(side) => {
-            let qed = qed(context);
-            split(context, &respelling.write(side), fails, holds(qed))
+        Disjunction::Side { decision, case } => {
+            let holds = holds(Lowered::free_var(case));
+            let guard = respelling.write(decision);
+            split(context, &guard, *case, statement, fails, holds)
         }
         Disjunction::Or { left, right, .. } => {
             let entailment = context.syntax().entailment;
@@ -102,23 +106,25 @@ fn each_side(
                     [embed(&first), embed(&second), proof],
                 ))
             };
-            let fails = recurse(|| each_side(context, right, &by_second, fails, respelling));
+            let fails =
+                recurse(|| each_side(context, right, &by_second, statement, fails, respelling));
             let by_first = |proof: Lowered| {
                 holds(Lowered::apply(
                     global(or_first),
                     [embed(&first), embed(&second), proof],
                 ))
             };
-            recurse(|| each_side(context, left, &by_first, fails, respelling))
+            recurse(|| each_side(context, left, &by_first, statement, fails, respelling))
         }
     }
 }
 
-/// The proof `certificate` stands for over `facts`, the goal where there is one, and what its negation states, each reading it names written through `respelling`.
+/// The proof of `statement` that `certificate` stands for over `facts`, the goal where there is one, and what its negation states, each reading it names written through `respelling`.
 pub fn write(
     context: &mut Context,
     facts: &Facts,
     respelling: &Respelling,
+    statement: &Lowered,
     goal: Option<&Target>,
     negated: &[Fact],
     certificate: &Certificate,
@@ -129,6 +135,7 @@ pub fn write(
             matches!(&**asked, Subterm::Intrinsic(operation) if !matches!(operation, Intrinsic::Bool(_)))
         });
     let case = Case {
+        statement,
         goal,
         negated,
         common: facts.common(),
@@ -150,6 +157,8 @@ pub fn write(
 
 /// What every case of a certificate is written against.
 struct Case<'a> {
+    /// What each case proves, the bound itself.
+    statement: &'a Lowered,
     goal: Option<&'a Target>,
     negated: &'a [Fact],
     /// What every case of the splits states, which a combination over no case may weigh.
@@ -161,14 +170,14 @@ struct Case<'a> {
 }
 
 impl Case<'_> {
-    /// The proof of one case, over `facts`, the splits its path has not opened in `splits`: a split on the next one's guard, its arms each over its own facts, where the certificate opened it. `arms` is each split its path did open, by its guard as reduction leaves it, beside the case it took.
+    /// The proof of one case, over `facts`, the splits its path has not opened in `splits`: a split on the next one's guard, its arms each over its own facts, where the certificate opened it. `arms` is each split its path did open.
     fn write(
         &self,
         context: &mut Context,
         facts: Vec<Fact>,
         splits: &[Split],
         certificate: &Certificate,
-        arms: &mut Vec<(Term, bool)>,
+        arms: &mut Vec<Arm>,
     ) -> Option<Lowered> {
         match certificate {
             Certificate::Leaf(multipliers) => self.leaf(context, &facts, multipliers, arms),
@@ -180,24 +189,23 @@ impl Case<'_> {
                 let (opened, later) = splits.split_first()?;
                 let with = |extra: &[Fact]| facts.iter().chain(extra).cloned().collect::<Vec<_>>();
                 let depth = arms.len();
-                arms.extend(opened.asked().map(|key| (key.clone(), true)));
+                arms.extend(Arm::of(opened, true));
                 let holds = self.write(context, with(opened.holds()), later, holds, arms)?;
                 arms.truncate(depth);
-                arms.extend(opened.asked().map(|key| (key.clone(), false)));
+                arms.extend(Arm::of(opened, false));
                 let fails = self.write(context, with(opened.fails()), later, fails, arms)?;
                 arms.truncate(depth);
-                let guard = self.respelling.write(opened.guard());
-                Some(split(context, &guard, fails, holds))
+                Some(opened.proof(context, self.respelling, self.statement, fails, holds))
             }
         }
     }
 
-    /// What an arm the leaf stands in says of the goal's decision, `arms` being the splits its path opened: where one's guard is the goal's comparison or its negation, the arm's refinement answers the goal, and a split on it there would have a case no value reaches.
-    fn decided(&self, context: &mut Context, arms: &[(Term, bool)]) -> Option<bool> {
+    /// What an arm the leaf stands in says of the goal's decision, and the variable that proves it there: where one's guard is the goal's comparison or its negation, the arm's case is the goal's, and a split on it there would have a case no value reaches.
+    fn decided(&self, context: &mut Context, arms: &[Arm]) -> Option<(bool, Free)> {
         let asked = self.asked.as_ref()?;
-        arms.iter().find_map(|(key, taken)| {
-            let said = answered_guard(context, asked, key).ok().flatten()?;
-            Some(said == *taken)
+        arms.iter().find_map(|arm| {
+            let said = answered_guard(context, asked, &arm.asked).ok().flatten()?;
+            Some((said == arm.taken, arm.case))
         })
     }
 
@@ -207,7 +215,7 @@ impl Case<'_> {
         context: &mut Context,
         facts: &[Fact],
         multipliers: &[Natural],
-        arms: &[(Term, bool)],
+        arms: &[Arm],
     ) -> Option<Lowered> {
         let (weights, goal_weights) = multipliers.split_at(facts.len());
         let used = weighted(facts, weights);
@@ -235,7 +243,7 @@ impl Case<'_> {
             return proved(context, carrier, &used, none, None, self.respelling)
                 .map(|refuted| eliminate(context, refuted));
         }
-        let direct = matches!(goal.relation, Operation::Less | Operation::AtMost)
+        let direct = goal.relation == Operation::AtMost
             && matches!(negations.as_slice(), [(_, weight)] if **weight == Natural::from(1u32))
             && !through_goal;
         if direct {
@@ -244,23 +252,57 @@ impl Case<'_> {
         }
         let with_goal = used.into_iter().chain(negations).collect::<Vec<_>>();
         match self.decided(context, arms) {
-            // An enclosing arm decides the goal: its refinement proves it, or the negation `qed` proves there.
-            Some(true) => summable(context).then(|| qed(context)),
-            Some(false) => proved(context, carrier, &with_goal, none, None, self.respelling)
-                .map(|refuted| eliminate(context, refuted)),
+            // An enclosing arm decides the goal: its case proves it, or the negation the facts cite the goal's variable for.
+            Some((true, case)) => summable(context).then(|| Lowered::free_var(&case)),
+            Some((false, case)) => {
+                let refuted = proved(context, carrier, &with_goal, none, None, self.respelling)?;
+                let fails = eliminate(context, refuted);
+                let guard = embed(&self.respelling.write(&goal.guard));
+                let stated = case_of(context, guard, goal.negates);
+                Some(Lowered::let_(
+                    &goal.case,
+                    stated,
+                    Lowered::free_var(&case),
+                    fails,
+                ))
+            }
             None => {
-                proved(context, carrier, &with_goal, none, None, self.respelling).map(|refuted| {
-                    let fails = eliminate(context, refuted);
-                    // Computed first: `split` borrows the context mutably, and so would an argument written in the same call.
-                    let holds = qed(context);
-                    let guard = self.respelling.write(&goal.guard);
-                    match goal.negates {
-                        true => split(context, &guard, holds, fails),
-                        false => split(context, &guard, fails, holds),
-                    }
-                })
+                let refuted = proved(context, carrier, &with_goal, none, None, self.respelling)?;
+                let refuted = eliminate(context, refuted);
+                let shown = Lowered::free_var(&goal.case);
+                let guard = self.respelling.write(&goal.guard);
+                let (fails, holds) = match goal.negates {
+                    true => (shown, refuted),
+                    false => (refuted, shown),
+                };
+                Some(split(
+                    context,
+                    &guard,
+                    goal.case,
+                    self.statement,
+                    fails,
+                    holds,
+                ))
             }
         }
+    }
+}
+
+/// A split the path to a leaf opened: its guard as reduction leaves it, the case taken, and the variable that proves it there.
+struct Arm {
+    asked: Term,
+    taken: bool,
+    case: Free,
+}
+
+impl Arm {
+    /// `None` where the split's guard is no operation left standing, which decides no goal.
+    fn of(split: &Split, taken: bool) -> Option<Arm> {
+        split.asked().map(|asked| Arm {
+            asked: asked.clone(),
+            taken,
+            case: split.case(),
+        })
     }
 }
 
@@ -329,14 +371,20 @@ fn proved(
     let mut leaves = Leaves::default();
     let mut chains = Vec::with_capacity(used.len() + 1);
     for (fact, weight) in used {
+        // Stated at the fact's own carrier, where its proof proves it, and widened only over the variables, where the step is `<=`'s own: widened over the leaves, a magnitude an arm settles the sign of is the operand it is and no natural the step meets.
         let [left, right] = fact
-            .read_at(carrier)
-            .map(|side| leaves.at(context, carrier, &side));
+            .read
+            .each_ref()
+            .map(|side| leaves.at(context, fact.carrier, side));
         let type_ = Lowered::apply(
             global(holds),
-            [embed(&le(carrier, left.clone(), right.clone()))],
+            [embed(&le(fact.carrier, left.clone(), right.clone()))],
         );
         let proof = leaves.hypothesis(context, type_, fact.proof.clone());
+        let [left, right] = [left, right].map(|side| match (fact.carrier, carrier) {
+            (Carrier::Natural, Carrier::Integer) => widened(fact.carrier, side),
+            _ => side,
+        });
         let bound = Bound {
             carrier,
             left,
@@ -344,8 +392,8 @@ fn proved(
         };
         chains.push(scaled(context, order, Chain { bound, proof }, weight));
     }
-    // The literal fact `0 <= slack`, which conversion decides.
-    if slack > Integer::from(0) {
+    // The literal fact `0 <= slack`, which computes: what is left over, and what a bound no fact is weighed for is closed from, `n <= n` among them.
+    if slack > Integer::from(0) || chains.is_empty() {
         chains.push(Chain {
             bound: Bound {
                 carrier,
@@ -386,18 +434,17 @@ fn sum(context: &mut Context, witness: Global, chains: Vec<Chain>) -> Option<Cha
     })
 }
 
-/// The goal as the `<=` it is proved as, at its carrier, between its readings with each leaf put for its variable: a strict one's left as its successor's.
+/// The goal, a `<=`, at its carrier, between its readings with each leaf put for its variable.
 fn bound_of(context: &mut Context, leaves: &mut Leaves, goal: &Target) -> Bound {
     let carrier = goal.carrier;
-    let [left, right] = goal.read.clone();
-    let left = match goal.relation {
-        Operation::Less => add(carrier, left, literal(carrier, 1u32)),
-        _ => left,
-    };
+    let [left, right] = goal
+        .read
+        .each_ref()
+        .map(|side| leaves.at(context, carrier, side));
     Bound {
         carrier,
-        left: leaves.at(context, carrier, &left),
-        right: leaves.at(context, carrier, &right),
+        left,
+        right,
     }
 }
 
@@ -545,7 +592,7 @@ fn scaled(context: &mut Context, witness: Global, chain: Chain, weight: &Natural
         proof,
     } = chain;
     let k = literal(carrier, weight.clone());
-    // The law asks that the factor is no less than nought, which conversion decides of a literal.
+    // The law asks that the factor is no less than nought, which a literal computes.
     let arguments = [
         (Plicity::Implicit, embed(&left)),
         (Plicity::Implicit, embed(&right)),

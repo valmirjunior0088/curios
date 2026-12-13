@@ -10,7 +10,7 @@
 //! - A `Nat` or `Int` comparison that follows from the facts in scope ([`Reader`]) by linear arithmetic over the rationals, a strict integer fact strengthened to its successor, within the search's cap ([`refute`]): a `<` or a `<=` as it stands, a disequality through the equation its negation is, and an equality through the two cases its negation makes ([`negated`]), `Bool/not` of each read as the comparison true exactly where it fails, in a fact, a guard or the goal alike. A consequence that holds only over the integers and needs a cut is refused, as `linarith` and `omega` without its dark and grey shadows refuse it.
 //! - Through the operations whose definitions are linear facts: a truncated subtraction through the case split `omega` makes and an `Int`'s `abs` through the split on its operand's sign, each opened only where the search needs it ([`plan`]) — a subtraction being asked first through what both of its cases state, so a sum of them that turns on no case opens none. A quotient, a remainder, a shift and a power are read as the atoms they are, at either carrier: Euclid's two facts of a division, a shift's bounds and that a power is positive are facts an author brings, `/std/Nat/DivMod/of`'s and `/std/Int/DivMod/of`'s, `/std/Nat/shr/bounds`'s and `/std/Int/shr/bounds`'s and `/std/Nat/pow/positive`'s.
 //! - Where linear arithmetic finds an assignment, through the products of pairs of facts and the negated goal, as `nlinarith` does ([`products`]): what a multiplier that is no literal needs, `Nat/div_mod`'s among them. A case a split opens multiplies its own facts by them and by one another ([`case_products`]), so the fact a case adds — each order the disequality an equality goal is refuted through makes — enters a product as an order's negated goal does.
-//! - Where the products leave one too, through the disequalities the scope states, each as the order comparison conversion holds it to be ([`disequalities`]): `total / (n + m)` under `Holds(n != 0)`. Asked last, so a bound the facts prove is proved as it was before a disequality was read at all.
+//! - Where the products leave one too, through the disequalities the scope states, each as the strict bound its sides' order makes of it ([`disequalities`]): `total / (n + m)` under `Holds(n != 0)`. Asked last, so a bound the facts prove is proved as it was before a disequality was read at all.
 //! - An empty proposition the facts refute: a bound at `False`, which is what `prove(@False)` asks for and what closes a leaf of a match no arm reaches.
 //! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]).
 //! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness and the laws of that equality resolve is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql/Lawful`'s law over that proof ([`equated`]). Where none resolve, the refusal names them. A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
@@ -426,14 +426,14 @@ fn linear(
                 return Ok(Entailed::Refused(Refusal::default()));
             }
             let sides = tree.sides();
-            let Some((&last, others)) = sides.split_last() else {
+            let Some((&(last, _), others)) = sides.split_last() else {
                 return Ok(Entailed::Refused(Refusal::default()));
             };
             let Some(target) = reader.target(context, Some(last), last)? else {
                 return Ok(Entailed::Refused(Refusal::default()));
             };
-            for side in others {
-                if !reader.failing(context, side)? {
+            for &(side, case) in others {
+                if !reader.failing(context, side, case)? {
                     return Ok(Entailed::Refused(Refusal::default()));
                 }
             }
@@ -547,12 +547,21 @@ fn linear(
         Err(outcome) => return refused(context, &views, outcome),
     };
     let respelling = facts.respelling();
+    // What the certificate proves: the bound, and of a disjunction its last side.
+    let statement = match goal {
+        Goal::Disjunction(_) => match &target {
+            Some(last) => case_of(context, embed(&last.decision), true),
+            None => embed(bound),
+        },
+        Goal::Decision(_) | Goal::Absurd => embed(bound),
+    };
     let written = match (
         goal,
         write(
             context,
             &facts,
             &respelling,
+            &statement,
             target.as_ref(),
             &negated,
             &certificate,

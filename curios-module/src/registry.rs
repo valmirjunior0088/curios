@@ -204,6 +204,10 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
                 &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
                 "le_of_lt",
             ),
+            le_add_r: field(
+                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
+                "le_add_r",
+            ),
             sub_cancel: field(
                 &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
                 "sub_cancel",
@@ -211,6 +215,10 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             le_add_sub: field(
                 &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
                 "le_add_sub",
+            ),
+            sub_le: field(
+                &[STD, "ops", "OrderedSemiring", "OrderedSemiring"],
+                "sub_le",
             ),
         },
         ordered_ring: OrderedRingSyntax {

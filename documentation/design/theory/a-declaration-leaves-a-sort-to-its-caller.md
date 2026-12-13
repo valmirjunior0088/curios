@@ -22,7 +22,7 @@ A copy of the declaration for each assignment, named before the certifier: the c
 
 Every `Type` in an input position a caller's choice: no word is added, a signature no longer says whether it takes a proposition, and the certifier judges a declaration at two to the count of the types it writes.
 
-A box the elaborator inserts where a proposition meets a `Type`: two proofs under a box stand apart wherever neither is a literal, and every use at a proposition runs through a wrap and an unwrap no source wrote.
+A box the elaborator inserts where a proposition meets a `Type`: two proofs under a box stand apart wherever neither is a literal.
 
 Irrelevance by where a value is used, with no sort of propositions: a function has no irrelevant result, and a proposition is neither declared nor quantified over.
 

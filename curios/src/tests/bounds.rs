@@ -208,7 +208,7 @@ const ROWS: &[Row] = &[
         "{}",
         "match k | 0 => () | j + 1 => let _: Holds(j < n) = prove(); () end",
     ),
-    // A zero check, which conversion holds to be the bound: a natural against zero is its order comparison, so an `==` guard's false arm, a `!=` guard's true one, a `Bool/not` of one and the default arm of a match with no head each answer `0 < count`, with the check on either side and over a length.
+    // A zero check, whose failing is the bound: a natural is at least zero, so an `==` guard's false arm, a `!=` guard's true one, a `Bool/not` of one and the default arm of a match with no head each answer `0 < count`, with the check on either side and over a length.
     body(
         "total: Nat, count: Nat",
         "Nat",
@@ -246,7 +246,7 @@ const ROWS: &[Row] = &[
         "Nat",
         "total / n",
     ),
-    // A bound that follows from a zero check and is not it: the disequality is read as the order fact conversion holds it to be — from a hypothesis in either spelling, from a guard's false arm, and from a proof field one level down.
+    // A bound that follows from a zero check and is not it: the disequality is read as the strict bound `0 <= n` makes of it — from a hypothesis in either spelling, from a guard's false arm, and from a proof field one level down.
     body(
         "total: Nat, n: Nat, m: Nat, p: Holds(n != 0)",
         "Nat",
@@ -433,7 +433,7 @@ const ROWS: &[Row] = &[
         "a1: Nat, b1: Nat, a2: Nat, b2: Nat, a3: Nat, b3: Nat, a4: Nat, b4: Nat, a5: Nat, b5: Nat, a6: Nat, b6: Nat, a7: Nat, b7: Nat, a8: Nat, b8: Nat, a9: Nat, b9: Nat, a10: Nat, b10: Nat",
         "Holds((a1 - b1) + (a2 - b2) + (a3 - b3) + (a4 - b4) + (a5 - b5) + (a6 - b6) + (a7 - b7) + (a8 - b8) + (a9 - b9) + (a10 - b10) <= a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10)",
     ),
-    // And the lower half, `a <= b + (a - b)`, which conversion does not decide and `OrderedSemiring/le_add_sub` proves: ten of them are no 1,024 cases either.
+    // And the lower half, `a <= b + (a - b)`, which `OrderedSemiring/le_add_sub` proves: ten of them are no 1,024 cases either.
     claim(
         "a1: Nat, b1: Nat, a2: Nat, b2: Nat, a3: Nat, b3: Nat, a4: Nat, b4: Nat, a5: Nat, b5: Nat, a6: Nat, b6: Nat, a7: Nat, b7: Nat, a8: Nat, b8: Nat, a9: Nat, b9: Nat, a10: Nat, b10: Nat",
         "Holds(a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8 + a9 + a10 <= b1 + (a1 - b1) + b2 + (a2 - b2) + b3 + (a3 - b3) + b4 + (a4 - b4) + b5 + (a5 - b5) + b6 + (a6 - b6) + b7 + (a7 - b7) + b8 + (a8 - b8) + b9 + (a9 - b9) + b10 + (a10 - b10))",
@@ -1011,6 +1011,99 @@ fn binders(row: &Row) -> Vec<&'static str> {
     found
 }
 
+/// `text` with each of `names` written as the value beside it.
+fn at_values(text: &str, names: &[(&str, String)]) -> String {
+    let is_name = |character: char| character.is_alphanumeric() || character == '_';
+    let mut written = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find(is_name) {
+        let (before, from) = rest.split_at(start);
+        let (word, after) = from.split_at(from.find(|next| !is_name(next)).unwrap_or(from.len()));
+        let value = names.iter().find(|(name, _)| *name == word);
+        written.push_str(before);
+        written.push_str(value.map_or(word, |(_, value)| value));
+        rest = after;
+    }
+    written.push_str(rest);
+
+    written
+}
+
+/// The program that states a claim with its proof inside a type and calls what states it at each of `values`, the numbers it is over, the facts about them still the caller's; `None` where a binder is no number and no fact.
+fn at_literals(row: &Row, values: &[fn(usize) -> usize]) -> Option<String> {
+    let Ask::Claim(claim) = row.ask else {
+        return None;
+    };
+    let all = binders(row)
+        .into_iter()
+        .map(|binder| binder.split_once(": "))
+        .collect::<Option<Vec<_>>>()?;
+    let is_number = |type_: &str| ["Nat", "Int"].contains(&type_);
+    let (numbers, facts) = all
+        .iter()
+        .partition::<Vec<_>, _>(|(_, type_)| is_number(type_));
+    if numbers.is_empty() || !facts.iter().all(|(_, type_)| type_.starts_with("Holds(")) {
+        return None;
+    }
+    let called = values
+        .iter()
+        .enumerate()
+        .map(|(call, value)| {
+            let numbers = all
+                .iter()
+                .enumerate()
+                .filter_map(|(at, (name, type_))| match *type_ {
+                    "Nat" => Some((*name, value(at).to_string())),
+                    "Int" => Some((*name, format!("+{}", value(at)))),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            let held = facts
+                .iter()
+                .map(|(name, type_)| format!("{name}: {}", at_values(type_, &numbers)))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let arguments = all
+                .iter()
+                .map(|(name, _)| at_values(name, &numbers))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("let called_{call}({held}) -> Nat => let own = Eq/sym(stated({arguments})); 0;")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    Some(fill!(
+        r#"${HEADER}
+        struct Proved(P: Prop): Type { proof: P }
+        let proved(P: Prop, proof: P) -> Proved(P) => Proved { proof = proof };
+        let stated(${binders}) -> Eq()(proved(${claim}, prove()), proved(${claim}, prove())) => Eq/refl();
+        ${called}
+        Io/pure(())"#,
+        HEADER,
+        binders = row.binders,
+        claim,
+        called,
+    ))
+}
+
+#[test]
+fn every_proof_stands_where_its_variables_are_literals() {
+    // A proof over variables is one over what a call puts for them, in both checkers: each claim's proof stands in a type, and the type is read at naughts, at numbers going up and at numbers going down. A proof that took a case by a match on the comparison itself would be refused at every one, the comparison of two literals being no case equation.
+    let values: [fn(usize) -> usize; 3] = [|_| 0, |at| at, |at| 20 - at];
+    let programs = ROWS
+        .iter()
+        .filter_map(|row| at_literals(row, &values))
+        .collect::<Vec<_>>();
+    assert!(
+        programs.len() > 50,
+        "{} claims are over numbers and facts alone",
+        programs.len()
+    );
+    let found = verdicts(programs, true);
+    assert!(found.is_empty(), "{}", found.join("\n\n"));
+}
+
 /// Whether a binder states a fact nothing but the bound refers to: its type is a comparison, an equation or a decision, and what the row asks never names it — `ok` in `Nat/div(n, d, @ok)` is the division's own proof, which dropping would leave unbound.
 fn is_fact(binder: &str, row: &Row) -> bool {
     let Some((name, type_)) = binder.split_once(':') else {
@@ -1155,7 +1248,7 @@ Io/pure(())";
     let first = core_elab(pinned);
     assert_eq!(core_elab(pinned), first);
     assert!(
-        first.contains("and/first"),
+        first.contains("#BoolAnd("),
         "the bound follows from the range guard's first conjunct and the comparison:\n{first}"
     );
 }

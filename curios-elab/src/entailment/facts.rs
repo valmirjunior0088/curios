@@ -6,11 +6,11 @@
 //! - A proof field of a tuple- or struct-typed hypothesis, one level down, where the item may open the representation: `v.counted`, `hi.ok`.
 //! - A proof field of a tuple- or struct-typed application or field read the bound's own sides name, read as a hypothesis's is: `List/get(frame.list, y).counted`, so a bound holds of a call written in place as it does of one a `let` names.
 //! - A hypothesis or a field whose statement the arm's refinements reduce to an empty proposition — `in_range(n, 128, 191)` where a guard holds `n <= 127` — which refutes the scope by itself: read as `1 <= 0`, proved by its own zero-arm match.
-//! - A guard of an arm the hole sits in — the arm's at insertion, and at a retry the ones the hole was born under: a comparison scrutinee with the case it took, a negated one's false arm as what it negates, by the same split, an `==` scrutinee's true arm, and a conjunction's true arm, a range check's among them, each conjunct through `and/first` or `and/second`, since a split in the guard's own arm meets the guard's key, which answers `true` for the whole check and never unfolds it. Its proof is stated over the operands the guard spells ([`Reader::guards`]), and a guard recorded under two spellings is one fact.
-//! - What an operation a fact or the goal is read over defines: a truncated subtraction's cases and an `abs`'s ([`Reader::definitions`]). A subtraction is read too through what both of its cases state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `le/add_sub` proves — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
-//! - Where linear arithmetic over those finds an assignment, the product of each pair of them and the negated goal ([`products`]): what `nlinarith` adds, and what a multiplier that is no literal needs. A product of two sums, which the fold leaves standing, is read distributed ([`Reader::side`]).
-//! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound conversion holds it to be, `n != 0` being `0 < n`, proved by what states it, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
-//! - That every monomial over naturals is at least zero, which conversion decides.
+//! - A guard of an arm the hole sits in — the arm's at insertion, and at a retry the ones the hole was born under: a comparison scrutinee with the case it took, a negated one's false arm as what it negates, by the same split, an `==` scrutinee's true arm, and a conjunction's true arm, a range check's among them, each conjunct proved from the whole ([`conjunct`]) over a variable in the first's place, since a split on the first in the guard's own arm meets the guard's key, which answers `true` for the whole check and never unfolds it. Its proof is stated over the operands the guard spells ([`Reader::guards`]), and a guard recorded under two spellings is one fact.
+//! - What an operation a fact or the goal is read over defines: a truncated subtraction's cases and an `abs`'s ([`Reader::definitions`]). A subtraction is read too through what both of its cases state — `a - b <= a` and `a <= b + (a - b)`, each a law of the order's — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
+//! - Where linear arithmetic over those finds an assignment, the product of each pair of them and the negated goal ([`products`]): what `nlinarith` adds, and what a multiplier that is no literal needs. A product of two sums, which the fold leaves standing, is read distributed ([`distributed_reading`]).
+//! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound it is where reduction orders its sides, `n != 0` being `0 < n`, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
+//! - That every monomial over naturals is at least zero, which computes: `0 <= n` is `true` by `<=`'s own equation.
 //!
 //! A local definition and a variable a match refined need no reading of their own: every statement is read reduced, so a fact stated over a `let` meets a goal stated over its value, and one over `k` meets one over the successor an arm refined `k` to.
 //!
@@ -18,7 +18,7 @@
 //!
 //! **A statement is written as it is stated and read as it reduces.** A hypothesis, a field, a guard and the goal are opened by their heads alone, as a guard's resolved spelling is, to the comparison, range check or conjunction they state ([`opened`]) — `Bool/not` of a comparison being the comparison true exactly where it fails, `Bool/not(a < b)` being `b <= a` ([`sides`]) — and their sides are the operands as stated; only the view reads their reducts, each with the metavariables elaboration has solved substituted and its atoms classed by the elaborator's conversion among those of every operand read before it ([`reading`]), so a call is one atom however each statement spells it. A reduct is no spelling to write: a call reduced to the body it unfolds to carries that body's own arms, which elaborate only where they were written, and a local definition reduced to its value names locals the arm's key does not. What the facts invent over atoms is written through the spellings the atoms were read from ([`Facts::respelling`]). Where opening reaches none of the three, the statement is read reduced.
 //!
-//! **A fact is `left <= right` at its carrier**, as the proof's lemmas take it: a strict fact is the loose one of its successor, which conversion reads as one proposition at `Nat` as at `Int`, and an equation is two facts. Its form is `left - right` aligned to `<=`, read by the one reader every fact and the goal share, so their atoms are one table's.
+//! **A fact is `left <= right` at its carrier**, as the proof's lemmas take it: a strict fact is the loose one of its successor, which is how Core spells a strict order at `Nat` as at `Int`, and an equation is two facts. Its form is `left - right` aligned to `<=`, read by the one reader every fact and the goal share, so their atoms are one table's.
 //!
 //! **What is not read is recorded.** A proposition stating a decision the view does not read — a disjunction, an opaque `Bool` function — is kept for the report, and so is every statement the reader passes over, read whatever its sort, for a refusal to name those that are propositions about its bound.
 
@@ -34,9 +34,9 @@ use {
     },
     curios_common::{ConceptField, Plicity, SyntaxName, recurse},
     curios_core::{
-        Aligned, Apply, Build, Cases, Entry, Free, Global, HeadKey, InductType, Instance,
-        Intrinsic, LinearViews, Match, Nat, Probe, Proj, StructType, Subterm, Term, TupleType,
-        Universes, WitnessKey, instantiate_universes,
+        Apply, Build, Cases, Entry, Free, Global, HeadKey, InductType, Instance, Intrinsic,
+        LinearViews, Match, Nat, Probe, Proj, StructType, Subterm, Term, TupleType, Universes,
+        WitnessKey, instantiate_universes,
     },
     curios_num::{Integer, Natural},
     curios_surface::{Lowered, embed},
@@ -140,24 +140,17 @@ pub struct Fact {
     pub read: [Term; 2],
     /// `left - right`, aligned to `<=`.
     pub form: LinearForm,
-    /// A term whose type conversion aligns with `left <= right`.
+    /// A proof of `left <= right`.
     pub proof: Lowered,
 }
 
 impl Fact {
-    /// Its sides at `carrier`: widened where the fact is at `Nat` and `carrier` is `Int`, the proposition conversion aligns it with.
+    /// Its sides at `carrier`: widened where the fact is at `Nat` and `carrier` is `Int`, the proposition that steps to it.
     pub fn sides_at(&self, carrier: Carrier) -> (Term, Term) {
         (
             self.widened_to(carrier, &self.left),
             self.widened_to(carrier, &self.right),
         )
-    }
-
-    /// Its readings at `carrier`, widened as [`Self::sides_at`] widens its sides.
-    pub fn read_at(&self, carrier: Carrier) -> [Term; 2] {
-        self.read
-            .each_ref()
-            .map(|side| self.widened_to(carrier, side))
     }
 
     fn widened_to(&self, carrier: Carrier, side: &Term) -> Term {
@@ -182,10 +175,12 @@ pub struct Target {
     pub form: LinearForm,
     /// The decision as the bound's reduct spells it, by which an arm that decides it is told.
     pub decision: Term,
-    /// What the refuting form splits on, so the refinement its arms install is keyed where the bound reads it: the decision, or where the decision is `Bool/not` of a comparison, `xor(c, true)`, that comparison `c`, whose arms answer what the goal and its negation state with no law of `Bool`'s between them.
+    /// What the refuting form splits on, so the case it puts states what the bound reads: the decision, or where the decision is `Bool/not` of a comparison, `xor(c, true)`, that comparison `c`, whose cases are what the goal and its negation state with no law of `Bool`'s between them.
     pub guard: Term,
     /// Whether the decision is [`Target::guard`]'s negation, the goal holding in the guard's `false` arm.
     pub negates: bool,
+    /// The variable a fact of the goal's negation cites for a proof that the goal fails ([`split`]).
+    pub case: Free,
 }
 
 /// What the scope states: the facts read, the case splits their operations define, the comparisons kept for the last reading, and the propositions stating a decision the view does not read.
@@ -193,7 +188,7 @@ pub struct Target {
 pub struct Facts {
     facts: Vec<Fact>,
     splits: Vec<Split>,
-    /// What both cases of a split state, where conversion decides it or a lemma of the operation's module proves it: asked only where the facts alone leave an assignment and before any case is opened (`plan`), so a bound the facts prove is proved as it was, and one that turns on no case opens none.
+    /// What both cases of a split state, by a law of the order's or a lemma of the operation's module: asked only where the facts alone leave an assignment and before any case is opened (`plan`), so a bound the facts prove is proved as it was, and one that turns on no case opens none.
     common: Vec<Fact>,
     unread: Vec<(Origin, Term)>,
     /// What the scope states that the reader passed over: no decision, no empty proposition and no equation at a carrier. Kept whatever its sort, which is asked only of a refusal's ([`Facts::passed`]), so a proof pays nothing for it.
@@ -325,17 +320,60 @@ fn constant(reduct: &Term) -> bool {
 pub struct Split {
     /// The comparison the proof splits on.
     guard: Term,
+    /// The variable each case's facts cite for a proof of that case ([`split`]).
+    case: Free,
+    /// The guards joined to this one, each under the variable its own facts cite.
+    joined: Vec<Joined>,
     /// The guard as reduction leaves it, by which a second guard is told to be this one or its negation ([`Reader::open`]); `None` where it is no operation left standing.
     asked: Option<Term>,
     /// Where it holds: the guard, and for a subtraction `b + (a - b) = a` by `OrderedSemiring/sub_cancel`.
     holds: Vec<Fact>,
-    /// Where it fails: the guard's strict dual, and for a subtraction `a - b <= 0`, proved by `a <= b` since conversion holds the two one.
+    /// Where it fails: the strict bound the guard gives by failing ([`of_failed`]), and for a subtraction `a - b <= 0`, by `sub_le`.
     fails: Vec<Fact>,
 }
 
+/// A guard joined to a split open on a comparison that is it, or its negation, to conversion ([`Reader::open`]).
+#[derive(Clone)]
+struct Joined {
+    guard: Term,
+    case: Free,
+    /// Whether it holds where the split's own guard fails.
+    exchanged: bool,
+}
+
 impl Split {
-    pub fn guard(&self) -> &Term {
-        &self.guard
+    /// The proof of `statement` from a proof in each case, each over the split's variable and those of the guards joined to it, which are the same proof at their own spelling.
+    pub fn proof(
+        &self,
+        context: &mut Context,
+        respelling: &Respelling,
+        statement: &Lowered,
+        fails: Lowered,
+        holds: Lowered,
+    ) -> Lowered {
+        let [fails, holds] = [(false, fails), (true, holds)].map(|(taken, proof)| {
+            self.joined.iter().fold(proof, |proof, joined| {
+                let stated = case_of(
+                    context,
+                    embed(&respelling.write(&joined.guard)),
+                    taken != joined.exchanged,
+                );
+                Lowered::let_(&joined.case, stated, Lowered::free_var(&self.case), proof)
+            })
+        });
+        split(
+            context,
+            &respelling.write(&self.guard),
+            self.case,
+            statement,
+            fails,
+            holds,
+        )
+    }
+
+    /// The variable its facts cite for a proof of the case they stand in.
+    pub fn case(&self) -> Free {
+        self.case
     }
 
     /// The guard as reduction leaves it, by which a goal an arm of the split decides is told ([`Reader::open`]).
@@ -381,7 +419,7 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// The goal `decision` states, or `None` where it is no `Nat` or `Int` comparison: an order, an equality, or a disequality, or `Bool/not` of one, read as the comparison true exactly where it fails ([`sides`]). An equality or a disequality conversion holds to be an order — `n != 0` is `0 < n` at `Nat` — is that order's goal ([`Reader::ordered`]). Read first, so its atoms are handed out before any fact's.
+    /// The goal `decision` states, or `None` where it is no `Nat` or `Int` comparison: an order, an equality, or a disequality, or `Bool/not` of one, read as the comparison true exactly where it fails ([`sides`]). Read first, so its atoms are handed out before any fact's.
     ///
     /// `stated` is the decision as the bound spells it, where opening the bound reaches one: its comparison's operands are the goal's sides and it is what the refuting form splits on, so the refinement the split installs is keyed as the bound reads it. `decision` is its reduct, read where the stated spelling opens to no comparison.
     pub fn target(
@@ -411,14 +449,7 @@ impl<'a> Reader<'a> {
             Some(negated) => (negated.clone(), true),
             None => (decision.clone(), false),
         };
-        // An equality or a disequality conversion holds to be an order is asked as that order, which the facts' sum meets as it stands.
-        let (relation, left, right) = match relation {
-            Operation::Equal | Operation::Unequal => {
-                self.ordered(context, carrier, relation, left, right)?
-            }
-            _ => (relation, left, right),
-        };
-        // Another has no view aligned to `<=`: its is the order's over the same two sides.
+        // An equality and a disequality have no view aligned to `<=`: theirs is the order's over the same two sides.
         let viewed = match relation {
             Operation::Less => Operation::Less,
             _ => Operation::AtMost,
@@ -436,6 +467,7 @@ impl<'a> Reader<'a> {
             decision,
             guard,
             negates,
+            case: context.fresh(None),
         }))
     }
 
@@ -532,7 +564,10 @@ impl<'a> Reader<'a> {
                 return self.comparison(context, &comparison, stated, proof, origin);
             }
             Some(Opened::Conjunction(first, second)) => {
-                return self.conjunction(context, &first, &second, stated, proof, origin);
+                let first_stated = held_as(context, &first);
+                let parts = [(&first, &first_stated), (&second, stated)];
+                let conjoined = |first| conjoined(first, &second);
+                return self.conjunction(context, parts, conjoined, proof, origin);
             }
             None => {}
         }
@@ -552,7 +587,10 @@ impl<'a> Reader<'a> {
         }
         match &*reduced {
             Subterm::Intrinsic(Intrinsic::BoolAnd(first, second)) => {
-                self.conjunction(context, first, second, stated, proof, origin)
+                let first_stated = held_as(context, first);
+                let parts = [(first, &first_stated), (second, stated)];
+                let conjoined = |first| conjoined(first, second);
+                self.conjunction(context, parts, conjoined, proof, origin)
             }
             Subterm::Intrinsic(Intrinsic::Bool(false)) => self.refutation(context, proof, origin),
             Subterm::Intrinsic(comparison) => {
@@ -568,7 +606,13 @@ impl<'a> Reader<'a> {
                     },
                 ..
             }) if matches!(&**false_case, Subterm::Intrinsic(Intrinsic::Bool(false))) => {
-                self.conjunction(context, head, true_case, stated, proof, origin)
+                let first_stated = held_as(context, head);
+                let parts = [(head, &first_stated), (true_case, stated)];
+                let goal = Lowered::intrinsic(Intrinsic::BoolType);
+                let conjoined = |first| {
+                    Lowered::bool_match(first, goal.clone(), embed(false_case), embed(true_case))
+                };
+                self.conjunction(context, parts, conjoined, proof, origin)
             }
             _ => {
                 self.read.unread.push((origin, stated.clone()));
@@ -577,7 +621,7 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// A comparison `proof` shows holds: a bound as it stands, and an equality as the two bounds its equation gives.
+    /// A comparison `proof` shows holds: a bound as it stands, one that fails as the bound its failing gives ([`Reader::failed`]), and an equality as the two bounds its equation gives.
     fn comparison(
         &mut self,
         context: &mut Context,
@@ -587,8 +631,12 @@ impl<'a> Reader<'a> {
         origin: Origin,
     ) -> Result<(), Error> {
         match sides(comparison) {
-            Some((_, Operation::Less | Operation::AtMost, ..)) => {
+            Some((_, Operation::AtMost, ..)) => {
                 self.admit(context, comparison.clone(), proof, origin)
+            }
+            // A strict order is the negation of the bound the other way ([`sides`]).
+            Some((carrier, Operation::Less, high, low)) => {
+                self.failed(context, carrier, &low, &high, proof, origin)
             }
             Some((carrier, Operation::Equal, left, right))
                 if let Some(lawful) = crossing(context, carrier) =>
@@ -615,35 +663,19 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// The conjuncts of a conjunction `proof` holds, each proved by a split on the first: where it is `true` the conjunction is the second, and where it is `false` the conjunction is `false`, so `proof` is eliminated by its match. Each is bound at its own statement, so the split is elaborated against `Holds(conjunct)`.
-    ///
-    /// Sound only where the split's arms reduce `proof`'s type, which a guard keyed on the conjunction itself stops — so a guard is read by [`Reader::guards`] instead.
+    /// The two parts of a conjunction `proof` holds, each stated beside it and proved from the whole ([`conjunct`]): `conjoined` is the conjunction with another first part put for its own.
     fn conjunction(
         &mut self,
         context: &mut Context,
-        first: &Term,
-        second: &Term,
-        stated: &Term,
+        [(first, first_stated), (second, second_stated)]: [(&Term, &Term); 2],
+        conjoined: impl Fn(Lowered) -> Lowered,
         proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
-        let holds = context.syntax().proof.holds;
-        let stating = |decision: &Term| Lowered::apply(global(holds), [embed(decision)]);
-        // What a report names the first conjunct's fact by: `Holds` takes no universe, so this is the instance elaboration leaves of the statement the proof is bound at.
-        let first_stated = Term::apply(
-            Term::instance(Global::Authored(holds.qualifier()), Universes::default()),
-            [first.clone()],
-        );
-
-        let refuted = eliminate(context, proof.clone());
-        let first_split = split(context, first, refuted, qed(context));
-        let first_proof = bound(context, stating(first), first_split);
-        self.decision(context, first, &first_stated, first_proof, origin.clone())?;
-
-        let refuted = eliminate(context, proof.clone());
-        let second_split = split(context, first, refuted, proof);
-        let second_proof = bound(context, stating(second), second_split);
-        self.decision(context, second, stated, second_proof, origin)
+        let first_proof = conjunct(context, first, None, &conjoined, proof.clone());
+        self.decision(context, first, first_stated, first_proof, origin.clone())?;
+        let second_proof = conjunct(context, first, Some(second), &conjoined, proof);
+        self.decision(context, second, second_stated, second_proof, origin)
     }
 
     /// An equation `left = right` at `carrier`, proved by `proof`, as the two bounds it gives.
@@ -691,7 +723,7 @@ impl<'a> Reader<'a> {
 
     /// The guards live now — the arm's at insertion, the birth's at a retry, since the caller installed those.
     ///
-    /// **A guard's fact is proved at the spelling reduction gives the guard.** `qed` checks against a guard wherever the arm's equation answers the statement it is given, and an equation answers every term conversion holds equal to its key (`reduce`'s `refined_reduct`), so the fact is written over the guard's reduct, taken with the guard's own refinement withheld so that the arm does not answer `true` for it: `i < m` written through `Ord` is read as the `Nat/lt` comparison it reduces to. A conjunction in its true arm is the guard read from its written spelling, opened by its heads alone ([`opened`]) — `Char/is_ascii_upper(c)` through the `in_range` call it makes to the conjunction that defines it — because its conjuncts are `and/first`'s and `and/second`'s to give, and no reduct's. A range check in its false arm is read by its reduct like any other guard: a comparison where the check is from zero, its lower bound folding away.
+    /// **A guard's fact is proved at the spelling reduction gives the guard.** `qed` checks against a guard wherever the arm's equation answers the statement it is given, and an equation answers every term conversion holds equal to its key (`reduce`'s `refined_reduct`), so the fact is written over the guard's reduct, taken with the guard's own refinement withheld so that the arm does not answer `true` for it: `i < m` written through `Ord` is read as the `Nat/lt` comparison it reduces to. A conjunction in its true arm is the guard read from its written spelling, opened by its heads alone ([`opened`]) — `Char/is_ascii_upper(c)` through the `in_range` call it makes to the conjunction that defines it — because its conjuncts are proved from the conjunction as it is stated, and from no reduct. A range check in its false arm is read by its reduct like any other guard: a comparison where the check is from zero, its lower bound folding away.
     ///
     /// A guard written through a concept is recorded as written and as the dispatch resolves, two spellings of one fact, and is read once.
     fn guards(&mut self, context: &mut Context) -> Result<(), Error> {
@@ -720,10 +752,14 @@ impl<'a> Reader<'a> {
             };
             match (opened, &*spelled) {
                 (Some(Opened::Conjunction(first, second)), _) if case => {
-                    self.conjuncts(context, &first, &second, origin, &written)?;
+                    let proof = qed(context);
+                    let parts = [(&first, &first), (&second, &second)];
+                    let conjoined = |first| conjoined(first, &second);
+                    self.conjunction(context, parts, conjoined, proof, origin)?;
                 }
                 (_, Subterm::Intrinsic(comparison)) => {
-                    self.guard(context, comparison, case, &written, origin)?;
+                    let proof = qed(context);
+                    self.guard(context, comparison, case, &written, proof, origin)?;
                 }
                 _ => self.read.unread.push((origin, written)),
             }
@@ -731,30 +767,13 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// The conjuncts of a conjunction's guard in its true arm, each through `and/first` or `and/second` over the guard's `qed`: a split on the first conjunct, which [`Reader::conjunction`] makes for a hypothesis, would meet the guard's own key, which answers `true` for the whole conjunction and never unfolds it. Each conjunct is then read as a decision a hypothesis holds, so a conjunction of comparisons and conjunctions is read to its comparisons.
-    fn conjuncts(
+    /// A side of the goal's disjunction, read as failing: what it states where it came back `false`, as a guard's false arm is read, by `case`, the variable the proof's split on it puts for that. Whether it is a comparison the fragment reads, as its spelling opens to one or its reduct is.
+    pub fn failing(
         &mut self,
         context: &mut Context,
-        first: &Term,
-        second: &Term,
-        origin: Origin,
-        written: &Term,
-    ) -> Result<(), Error> {
-        let conjunction = context.syntax().conjunction;
-        let (and_first, and_second) = (conjunction.first, conjunction.second);
-        if !in_scope(context, &[and_first, and_second]) {
-            self.read.unread.push((origin, written.clone()));
-            return Ok(());
-        }
-        let qed = qed(context);
-        let conjunct =
-            |lemma| Lowered::apply(global(lemma), [embed(first), embed(second), qed.clone()]);
-        self.decision(context, first, first, conjunct(and_first), origin.clone())?;
-        self.decision(context, second, second, conjunct(and_second), origin)
-    }
-
-    /// A side of the goal's disjunction, read as failing: what it states where it came back `false`, as a guard's false arm is read, in the arm of the proof's split on it where it fails. Whether it is a comparison the fragment reads, as its spelling opens to one or its reduct is.
-    pub fn failing(&mut self, context: &mut Context, side: &Term) -> Result<bool, Error> {
+        side: &Term,
+        case: Free,
+    ) -> Result<bool, Error> {
         let comparison = match opened(context, side)? {
             Some(Opened::Comparison(comparison)) => comparison,
             _ => match &*reduce_with(context, side)? {
@@ -762,47 +781,43 @@ impl<'a> Reader<'a> {
                 _ => return Ok(false),
             },
         };
-        self.guard(context, &comparison, false, side, Origin::Disjunct)?;
+        let failing = Lowered::free_var(&case);
+        self.guard(context, &comparison, false, side, failing, Origin::Disjunct)?;
         Ok(true)
     }
 
-    /// One comparison guard, by the case it took.
+    /// One comparison guard, by the case it took, which `proof` is a proof of.
     fn guard(
         &mut self,
         context: &mut Context,
         comparison: &Intrinsic,
         case: bool,
         written: &Term,
+        proof: Lowered,
         origin: Origin,
     ) -> Result<(), Error> {
         let Some((carrier, relation, left, right)) = sides(comparison) else {
             self.read.unread.push((origin, written.clone()));
             return Ok(());
         };
-        // A negation's false arm states what it negates, which the arm's refinement leaves `qed` a proof of only negated twice: there `Bool/not(Bool/not(c))` reduces to `true`, and `c` stands as written.
-        let qed = match negation_of(comparison) {
-            Some(negated) if !case => {
-                let arm = qed(context);
-                undone(context, negated, arm)
-            }
-            _ => qed(context),
+        // A negation's false arm states what it negates, negated twice.
+        let proof = match negation_of(comparison) {
+            Some(negated) if !case => undone(context, negated, proof),
+            _ => proof,
         };
         match (relation, case) {
-            (Operation::Less | Operation::AtMost, true) => {
-                self.admit(context, comparison.clone(), qed, origin)
+            (Operation::AtMost, true) => self.admit(context, comparison.clone(), proof, origin),
+            // A strict order is the negation of the bound the other way ([`sides`]), which holds in the negation's false arm.
+            (Operation::Less, false) => {
+                let bound = comparison_of(carrier, Operation::AtMost, &right, &left);
+                self.admit(context, bound, proof, origin)
             }
-            // A comparison that came back `false` is the other one.
-            (Operation::Less | Operation::AtMost, false) => {
-                let proof = of_failed(context, comparison).unwrap_or(qed);
-                self.admit(
-                    context,
-                    dual(carrier, relation, &left, &right),
-                    proof,
-                    origin,
-                )
+            (Operation::AtMost, false) => {
+                self.failed(context, carrier, &left, &right, proof, origin)
             }
+            (Operation::Less, true) => self.failed(context, carrier, &right, &left, proof, origin),
             (Operation::Equal, true) if let Some(lawful) = crossing(context, carrier) => {
-                let equation = crossed_through(context, lawful, &left, &right, qed);
+                let equation = crossed_through(context, lawful, &left, &right, proof);
                 self.equation(context, carrier, &left, &right, equation, origin)
             }
             // An equality's false arm, and an inequality's true one, is a disequality, and an inequality's false arm is the equation: each kept for the last reading.
@@ -812,7 +827,7 @@ impl<'a> Reader<'a> {
                     left,
                     right,
                     apart: (relation == Operation::Equal) != case,
-                    proof: qed,
+                    proof,
                     stated: written.clone(),
                     origin,
                 });
@@ -841,90 +856,55 @@ impl<'a> Reader<'a> {
 
     /// A disequality `a != b`, by what the scope says of the order of its two sides.
     ///
-    /// - **Conversion holds it to be a strict bound**: a sum of naturals against zero is its order comparison (`LinearForm::aligned`), so `n != 0` and `0 < n` are one proposition and the disequality's own proof proves the bound.
-    /// - **Reduction decides the order**: where `a <= b` reduces to `true` the bound is `a < b`, by `OrderedSemiring/lt_of_le_ne`, and where it reduces to `false` it is `b < a`, by `qed`, since conversion holds a comparison's negation one with its dual — and the same of `b <= a`.
-    /// - **Neither**: the split on `a <= b`, whose case that holds adds `a < b` and whose case that fails adds `b < a`, opened only where the search needs it, as `omega` splits a disjunction ([`Reader::open`]).
+    /// - **Reduction decides the order**: where `a <= b` reduces to `true` the bound is `a < b`, by `OrderedSemiring/lt_of_le_ne`, as `0 <= n` does and `n != 0` is then `0 < n`; and where it reduces to `false` it is `b < a`, by the law a failed bound is read by ([`Reader::failed`]); and the same of `b <= a`.
+    /// - **It does not**: the split on `a <= b`, whose case that holds adds `a < b` and whose case that fails adds `b < a`, opened only where the search needs it, as `omega` splits a disjunction ([`Reader::open`]).
     fn distinct(&mut self, context: &mut Context, kept: Kept) -> Result<(), Error> {
         let (carrier, a, b) = (kept.carrier, &kept.left, &kept.right);
-        let apart = Operation::Unequal;
-        if let (Operation::Less, low, high) =
-            self.ordered(context, carrier, apart, a.clone(), b.clone())?
-        {
-            let bound = comparison_of(carrier, Operation::Less, &low, &high);
-            return self.admit(context, bound, kept.proof, kept.origin);
-        }
-
         let ordered = context.syntax().entailment.ordered_semiring;
         let Some(witness) = citing(context, ordered.concept(), carrier) else {
             self.read.unread.push((kept.origin, kept.stated));
             return Ok(());
         };
-        let qed = qed(context);
-        let strict = |low: &Term, high: &Term| comparison_of(carrier, Operation::Less, low, high);
         let loose = |low: &Term, high: &Term| {
             Term::intrinsic(comparison_of(carrier, Operation::AtMost, low, high))
         };
-        // `low <= high` holding: the two apart, so `low < high`.
-        let bounded = |low: &Term, high: &Term| {
-            let arguments = [embed(low), embed(high), qed.clone(), kept.proof.clone()];
-            cited_at(witness, ordered.lt_of_le_ne, arguments)
+        // `case` proves `low <= high`: the two apart, so `low < high`.
+        let held = |reader: &mut Self, context: &mut Context, [low, high]: [&Term; 2], case| {
+            let arguments = [embed(low), embed(high), case, kept.proof.clone()];
+            let proof = cited_at(witness, ordered.lt_of_le_ne, arguments);
+            let bound = comparison_of(carrier, Operation::Less, low, high);
+            reader.admit(context, bound, proof, kept.origin.clone())
         };
-        for (low, high) in [(a, b), (b, a)] {
-            match &*reduce_with(context, &loose(low, high))? {
+        // `case` proves that it fails: `high < low`.
+        let failed = |reader: &mut Self, context: &mut Context, [low, high]: [&Term; 2], case| {
+            reader.failed(context, carrier, low, high, case, kept.origin.clone())
+        };
+        for sides in [[a, b], [b, a]] {
+            let computed = qed(context);
+            match &*reduce_with(context, &loose(sides[0], sides[1]))? {
                 Subterm::Intrinsic(Intrinsic::Bool(true)) => {
-                    let proof = bounded(low, high);
-                    return self.admit(context, strict(low, high), proof, kept.origin);
+                    return held(self, context, sides, computed);
                 }
                 Subterm::Intrinsic(Intrinsic::Bool(false)) => {
-                    // `low <= high` failing: `high < low`.
-                    return self.admit(context, strict(high, low), qed.clone(), kept.origin);
+                    return failed(self, context, sides, computed);
                 }
                 _ => {}
             }
         }
-        let origin = &kept.origin;
+        let case = context.fresh(None);
+        let proof = Lowered::free_var(&case);
         let mut holds = self.apart(context, |reader, context| {
-            let proof = bounded(a, b);
-            reader.admit(context, strict(a, b), proof, origin.clone())
+            held(reader, context, [a, b], proof.clone())
         })?;
         let mut fails = self.apart(context, |reader, context| {
-            reader.admit(context, strict(b, a), qed.clone(), origin.clone())
+            failed(reader, context, [a, b], proof)
         })?;
         // Neither case's bound is what the scope states: a report names the disequality, once for the two.
-        let stated = Term::intrinsic(comparison_of(carrier, apart, a, b));
+        let stated = Term::intrinsic(comparison_of(carrier, Operation::Unequal, a, b));
         for fact in holds.iter_mut().chain(&mut fails) {
             fact.stated = stated.clone();
         }
-        self.open(context, loose(a, b), holds, fails)
-    }
-
-    /// `left == right` or `left != right` as the order comparison conversion holds it to be, where it holds it to be one — a sum of naturals against zero is `sum <= 0` where the two are equal and `0 < sum` where they are not (`LinearForm::aligned`) — and as it stands otherwise.
-    fn ordered(
-        &mut self,
-        context: &mut Context,
-        carrier: Carrier,
-        relation: Operation,
-        left: Term,
-        right: Term,
-    ) -> Result<(Operation, Term, Term), Error> {
-        let (this, that) = (
-            self.side(context, carrier, &left)?,
-            self.side(context, carrier, &right)?,
-        );
-        let read = comparison_of(carrier, relation, &this, &that);
-        let order = match relation {
-            Operation::Equal => Operation::AtMost,
-            _ => Operation::Less,
-        };
-        for (low, high, read_low, read_high) in
-            [(&right, &left, &that, &this), (&left, &right, &this, &that)]
-        {
-            let candidate = comparison_of(carrier, order, read_low, read_high);
-            if matches!(self.views.align(&read, &candidate), Some(Aligned::Same)) {
-                return Ok((order, low.clone(), high.clone()));
-            }
-        }
-        Ok((relation, left, right))
+        self.open(context, loose(a, b), case, holds, fails)
     }
 
     /// What the operations the facts and the goal are read over define, until a reading meets no new one: a magnitude's cases hold its operand, which may be a widened truncated subtraction, and a subtraction's cases hold its operands, which may be magnitudes.
@@ -999,33 +979,46 @@ impl<'a> Reader<'a> {
             })?;
             self.read.common.extend(both);
             let guard = Intrinsic::IntLe(zero.clone(), a.clone());
-            self.cases(context, guard, |reader, context, holds| {
-                reader.magnitude(context, a, holds)
+            self.cases(context, guard, |reader, context, holds, proof| {
+                reader.magnitude(context, a, holds, proof)
             })?;
         }
         Ok(read)
     }
 
-    /// The two cases of `guard`, each read by `case` under whether the guard holds: as facts where the scope decides the guard, and otherwise as a split the search opens where it needs it.
+    /// The two cases of `guard`, each read by `read` under whether the guard holds and a proof of it: as facts where the scope decides the guard, and otherwise as a split the search opens where it needs it.
     fn cases(
         &mut self,
         context: &mut Context,
         guard: Intrinsic,
-        mut case: impl FnMut(&mut Self, &mut Context, bool) -> Result<(), Error>,
+        mut read: impl FnMut(&mut Self, &mut Context, bool, Lowered) -> Result<(), Error>,
     ) -> Result<(), Error> {
         let guard = Term::intrinsic(guard);
         match &*reduce_with(context, &guard)? {
-            Subterm::Intrinsic(Intrinsic::Bool(holds)) => case(self, context, *holds),
+            Subterm::Intrinsic(Intrinsic::Bool(holds)) => {
+                let proof = qed(context);
+                read(self, context, *holds, proof)
+            }
             _ => {
-                let holds = self.apart(context, |reader, context| case(reader, context, true))?;
-                let fails = self.apart(context, |reader, context| case(reader, context, false))?;
-                self.open(context, guard, holds, fails)
+                let case = context.fresh(None);
+                let [holds, fails] = [true, false].map(|holds| {
+                    self.apart(context, |reader, context| {
+                        read(reader, context, holds, Lowered::free_var(&case))
+                    })
+                });
+                self.open(context, guard, case, holds?, fails?)
             }
         }
     }
 
     /// One case of `abs(a)` on `+0 <= a`. Where it holds: that, and `Int/of_nat(abs(a)) = a` by `Int/abs/of_non_neg`. Where it fails: `a < +0`, and `Int/of_nat(abs(a)) = +0 - a` by `Int/abs/of_neg`.
-    fn magnitude(&mut self, context: &mut Context, a: &Term, holds: bool) -> Result<(), Error> {
+    fn magnitude(
+        &mut self,
+        context: &mut Context,
+        a: &Term,
+        holds: bool,
+        proof: Lowered,
+    ) -> Result<(), Error> {
         let integer = context.syntax().entailment.integer;
         let zero = literal(Carrier::Integer, 0u32);
         let widened = Term::intrinsic(Intrinsic::NatToInt(Term::intrinsic(Intrinsic::IntAbs(
@@ -1034,15 +1027,16 @@ impl<'a> Reader<'a> {
         let origin = Origin::Definition;
         match holds {
             true => {
-                let qed = qed(context);
                 let guard = Intrinsic::IntLe(zero, a.clone());
-                self.admit(context, guard, qed.clone(), Origin::Definition)?;
-                let equation = Lowered::apply(global(integer.abs_of_non_neg), [embed(a), qed]);
+                self.admit(context, guard, proof.clone(), Origin::Definition)?;
+                let equation = Lowered::apply(global(integer.abs_of_non_neg), [embed(a), proof]);
                 self.equation(context, Carrier::Integer, &widened, a, equation, origin)
             }
             false => {
-                let below = qed(context);
-                let guard = Intrinsic::int_lt(a.clone(), zero.clone());
+                let Some(below) = of_failed(context, Carrier::Integer, &zero, a, proof) else {
+                    return Ok(());
+                };
+                let guard = comparison_of(Carrier::Integer, Operation::Less, a, &zero);
                 self.admit(context, guard, below.clone(), Origin::Definition)?;
                 let equation = Lowered::apply(global(integer.abs_of_neg), [embed(a), below]);
                 let negated = Term::intrinsic(Intrinsic::IntSub(zero, a.clone()));
@@ -1058,7 +1052,7 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// Each truncated subtraction `a - b` among the atoms read so far, through the cases its definition makes: `b <= a`, where `b + (a - b) = a`, and `a < b`, where `a - b <= 0`. A case the scope already decides — under a guard, or where conversion decides `b <= a` — is read as facts; otherwise the cases are kept as a split the search opens where it needs one, beside what both of them state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `le/add_sub` proves — which the search asks before it opens a case ([`Facts::common`]): a bound that does not turn on the case opens no split, where a sum of `n` subtractions would open `2ⁿ` cases. Whether it read one.
+    /// Each truncated subtraction `a - b` among the atoms read so far, through the cases its definition makes: `b <= a`, where `b + (a - b) = a`, and `a < b`, where `a - b <= 0`. A case the scope already decides — under a guard, or where `b <= a` reduces to a truth value — is read as facts; otherwise the cases are kept as a split the search opens where it needs one, beside what both of them state — `a - b <= a`, by `sub_le`, and `a <= b + (a - b)`, by `le_add_sub` — which the search asks before it opens a case ([`Facts::common`]): a bound that does not turn on the case opens no split, where a sum of `n` subtractions would open `2ⁿ` cases. Whether it read one.
     fn subtractions(
         &mut self,
         context: &mut Context,
@@ -1087,10 +1081,12 @@ impl<'a> Reader<'a> {
             let guard = Term::intrinsic(Intrinsic::NatLe(b.clone(), a.clone()));
             match &*reduce_with(context, &guard)? {
                 Subterm::Intrinsic(Intrinsic::Bool(true)) => {
-                    self.exact(context, witness, &a, &b)?
+                    let proof = qed(context);
+                    self.exact(context, witness, &a, &b, proof)?
                 }
                 Subterm::Intrinsic(Intrinsic::Bool(false)) => {
-                    self.truncated(context, witness, &a, &b)?
+                    let proof = qed(context);
+                    self.truncated(context, witness, &a, &b, proof)?
                 }
                 _ => {
                     let difference = Term::intrinsic(Intrinsic::NatSub(a.clone(), b.clone()));
@@ -1100,38 +1096,44 @@ impl<'a> Reader<'a> {
                         Term::intrinsic(Intrinsic::NatAdd(b.clone(), difference)),
                     );
                     let operands = [embed(&a), embed(&b)];
-                    let lower = cited_at(witness, ordered.le_add_sub, operands);
+                    let lower = cited_at(witness, ordered.le_add_sub, operands.clone());
+                    // `a <= a + b`, the sum it is asked of with its summands the other way about.
+                    let reached = cited_at(witness, ordered.le_add_r, operands);
+                    let operands = [embed(&a), embed(&b), embed(&a), reached];
+                    let upper = cited_at(witness, ordered.sub_le, operands);
                     let both = self.apart(context, |reader, context| {
-                        reader.admit(context, within, qed(context), Origin::Definition)?;
+                        reader.admit(context, within, upper, Origin::Definition)?;
                         reader.admit(context, raised, lower, Origin::Definition)
                     })?;
                     self.read.common.extend(both);
+                    let case = context.fresh(None);
+                    let proof = Lowered::free_var(&case);
                     let holds = self.apart(context, |reader, context| {
-                        reader.exact(context, witness, &a, &b)
+                        reader.exact(context, witness, &a, &b, proof.clone())
                     })?;
                     let fails = self.apart(context, |reader, context| {
-                        reader.truncated(context, witness, &a, &b)
+                        reader.truncated(context, witness, &a, &b, proof)
                     })?;
-                    self.open(context, guard, holds, fails)?;
+                    self.open(context, guard, case, holds, fails)?;
                 }
             }
         }
         Ok(read)
     }
 
-    /// The case of `a - b` that does not truncate: `b <= a`, and `b + (a - b) = a` by `sub_cancel`, each proved from `b <= a` by `qed` where the scope decides it.
+    /// The case of `a - b` that does not truncate: `b <= a`, and `b + (a - b) = a` by `sub_cancel`, each from `proof`, of `b <= a`.
     fn exact(
         &mut self,
         context: &mut Context,
         witness: Global,
         a: &Term,
         b: &Term,
+        proof: Lowered,
     ) -> Result<(), Error> {
         let sub_cancel = context.syntax().entailment.ordered_semiring.sub_cancel;
-        let qed = qed(context);
         let guard = Intrinsic::NatLe(b.clone(), a.clone());
-        self.admit(context, guard, qed.clone(), Origin::Definition)?;
-        let operands = [embed(b), embed(a), qed];
+        self.admit(context, guard, proof.clone(), Origin::Definition)?;
+        let operands = [embed(b), embed(a), proof];
         let cancelled = cited_at(witness, sub_cancel, operands);
         let subtracted = Term::intrinsic(Intrinsic::NatSub(a.clone(), b.clone()));
         let summed = Term::intrinsic(Intrinsic::NatAdd(b.clone(), subtracted));
@@ -1139,32 +1141,39 @@ impl<'a> Reader<'a> {
         self.equation(context, Carrier::Natural, &summed, a, cancelled, origin)
     }
 
-    /// The case that truncates: `a < b`, by `qed` where the scope decides `b <= a` fails, and `a - b <= 0`, stated of the atom and proved by `a <= b` through `le_of_lt`, which conversion holds to be that very proposition, a bare difference moved across its comparison (`curios_core::LinearViews`'s `moved`).
+    /// The case that truncates, `failed` a proof that `b <= a` fails: `a < b`, which that gives ([`of_failed`]), and `a - b <= 0`, by `sub_le` from `a <= b`, the same bound loosened by `le_of_lt`.
     fn truncated(
         &mut self,
         context: &mut Context,
         witness: Global,
         a: &Term,
         b: &Term,
+        failed: Lowered,
     ) -> Result<(), Error> {
-        let below = qed(context);
-        let guard = Intrinsic::nat_lt(a.clone(), b.clone());
+        let ordered = context.syntax().entailment.ordered_semiring;
+        let Some(below) = of_failed(context, Carrier::Natural, b, a, failed) else {
+            return Ok(());
+        };
+        let guard = comparison_of(Carrier::Natural, Operation::Less, a, b);
         self.admit(context, guard, below.clone(), Origin::Definition)?;
-        let le_of_lt = context.syntax().entailment.ordered_semiring.le_of_lt;
-        let operands = [embed(a), embed(b), below];
-        let loosened = cited_at(witness, le_of_lt, operands);
+        let loosened = cited_at(witness, ordered.le_of_lt, [embed(a), embed(b), below]);
+        let zero = literal(Carrier::Natural, 0u32);
+        // `a <= b` is `a <= b + 0` by `+`'s own equation.
+        let operands = [embed(a), embed(b), embed(&zero), loosened];
+        let truncated = cited_at(witness, ordered.sub_le, operands);
         let subtracted = Term::intrinsic(Intrinsic::NatSub(a.clone(), b.clone()));
-        let truncation = Intrinsic::NatLe(subtracted, literal(Carrier::Natural, 0u32));
-        self.admit(context, truncation, loosened, Origin::Definition)
+        let truncation = Intrinsic::NatLe(subtracted, zero);
+        self.admit(context, truncation, truncated, Origin::Definition)
     }
 
     /// The split on `guard`, with the facts each of its cases adds: opened, or joined to the split already open on a comparison whose arm decides `guard`, its cases exchanged where that arm decides it false ([`answered_guard`]).
     ///
-    /// **Two guards that are one comparison to conversion are one split.** An arm of a split on `a + c <= b + c` decides `a <= b`: the equation the arm records answers every term conversion holds equal to its scrutinee, or to its negation. A second split opened inside it would have a case no value reaches, and there its guard's fact is not `qed`'s to prove, the outer equation answering the inner guard. So two truncated subtractions over pairs one summand apart share one split, and what the search opens for one it has for both.
+    /// **Two guards that are one comparison to conversion are one split.** A case of a split on `a + c <= b + c` is one of `a <= b`, conversion holding the two one proposition, or each the other's negation. A second split opened inside it would have a case no value reaches. So two truncated subtractions over pairs one summand apart share one split, and what the search opens for one it has for both.
     fn open(
         &mut self,
         context: &mut Context,
         guard: Term,
+        case: Free,
         holds: Vec<Fact>,
         fails: Vec<Fact>,
     ) -> Result<(), Error> {
@@ -1188,22 +1197,29 @@ impl<'a> Reader<'a> {
                 }
             }
         }
-        match joined {
-            Some((at, true)) => {
-                self.read.splits[at].holds.extend(holds);
-                self.read.splits[at].fails.extend(fails);
-            }
-            Some((at, false)) => {
-                self.read.splits[at].holds.extend(fails);
-                self.read.splits[at].fails.extend(holds);
-            }
-            None => self.read.splits.push(Split {
+        let Some((at, holds_there)) = joined else {
+            self.read.splits.push(Split {
                 guard,
+                case,
+                joined: Vec::new(),
                 asked,
                 holds,
                 fails,
-            }),
-        }
+            });
+            return Ok(());
+        };
+        let split = &mut self.read.splits[at];
+        let (holds, fails) = match holds_there {
+            true => (holds, fails),
+            false => (fails, holds),
+        };
+        split.holds.extend(holds);
+        split.fails.extend(fails);
+        split.joined.push(Joined {
+            guard,
+            case,
+            exchanged: !holds_there,
+        });
         Ok(())
     }
 
@@ -1250,7 +1266,7 @@ impl<'a> Reader<'a> {
             .chain(target.map(|target| &target.form))
     }
 
-    /// That every monomial over naturals is at least zero — clause 2 of what conversion decides, so `True/qed()` proves it — for every such monomial a fact, a case or the goal was read over: a goal over an atom no fact names still needs that atom's sign.
+    /// That every monomial over naturals is at least zero — which `<=` computes, so `True/qed()` proves it — for every such monomial a fact, a case or the goal was read over: a goal over an atom no fact names still needs that atom's sign.
     fn naturals(&mut self, context: &mut Context, target: Option<&Target>) -> Result<(), Error> {
         let mut monomials: Vec<Monomial> = Vec::new();
         for form in self.forms(target) {
@@ -1297,7 +1313,7 @@ impl<'a> Reader<'a> {
 
     /// Admit the fact `proof` proves of `statement`, its operands read reduced — in the fold's normal form, a local definition unfolded, a refined variable read as what its arm refined it to — so its view is the one conversion computes; nothing where `statement` is no `Nat` or `Int` `<` or `<=`.
     ///
-    /// The operands are reduced and the comparison is not: a guard's own comparison, and a natural's non-negativity, would reduce to `true` under the arm's refinement and conversion's decision, and a fact decided away is a fact lost.
+    /// The operands are reduced and the comparison is not: a guard's own comparison, and a natural's non-negativity, would reduce to `true` under the arm's refinement and by `<=`'s own equation, and a fact computed away is a fact lost.
     fn admit(
         &mut self,
         context: &mut Context,
@@ -1334,6 +1350,32 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
+    /// Admit what `proof`, that `low <= high` fails, shows of the order: `high < low` ([`of_failed`]), told in a report as Core spells a strict order, which takes off the constant the two sides share. Nothing where the law is not in scope, as of an equation ([`Reader::equation`]): an item compiled before the vocabulary writes no proof of a bound.
+    fn failed(
+        &mut self,
+        context: &mut Context,
+        carrier: Carrier,
+        low: &Term,
+        high: &Term,
+        proof: Lowered,
+        origin: Origin,
+    ) -> Result<(), Error> {
+        let Some(proof) = of_failed(context, carrier, low, high, proof) else {
+            return Ok(());
+        };
+        let told = self.read.facts.len();
+        let bound = comparison_of(carrier, Operation::Less, high, low);
+        self.admit(context, bound, proof, origin)?;
+        let stated = match carrier {
+            Carrier::Natural => Intrinsic::nat_lt(high.clone(), low.clone()),
+            _ => Intrinsic::int_lt(high.clone(), low.clone()),
+        };
+        for fact in &mut self.read.facts[told..] {
+            fact.stated = Term::intrinsic(stated.clone());
+        }
+        Ok(())
+    }
+
     /// The form of `left ⋈ right` at `carrier`, aligned to `<=`, beside the two operands' readings: its operands read reduced — in the fold's normal form, a local definition unfolded, a refined variable read as what its arm refined it to, an atom as the one conversion holds it one with ([`reading`]), a product of two sums distributed ([`distributed_reading`]) — so its view is the one conversion computes, and each reduct recorded beside the spelling it was read from ([`spell`]). The readings are handed back before their products are distributed, which the step writer does by its own moves. `None` where the view does not read it.
     fn form(
         &mut self,
@@ -1361,17 +1403,6 @@ impl<'a> Reader<'a> {
         };
         let (aligned, form) = view.form().clone().aligned(view.relation());
         Ok((aligned == Operation::AtMost).then_some((form, read)))
-    }
-
-    /// One side of a comparison at `carrier` as the view reads it: its reading ([`reading`]) with its products distributed ([`distributed_reading`]).
-    fn side(
-        &mut self,
-        context: &mut Context,
-        carrier: Carrier,
-        term: &Term,
-    ) -> Result<Term, Error> {
-        let read = reading(context, self.classes, term)?;
-        distributed_reading(context, carrier, &read, term)
     }
 }
 
@@ -1725,11 +1756,12 @@ pub fn disequalities(
     Ok(true)
 }
 
-/// The goal negated, as the facts a refutation sums: each proved where a split on the goal's own decision came back `false`, which is where `qed` shows what the negation states.
+/// The goal negated, as the facts a refutation sums: each proved by the case in which a split on the goal's own decision has it fail ([`Target::case`]).
 ///
-/// - `left < right` and `left <= right`: the other order, by `qed`, since conversion holds a comparison's negation one with its dual.
-/// - `left != right`, where conversion holds it to be no order: the equation, as its two bounds, by `Eql/Lawful`'s law ([`crossed_through`]) — what `omega` introduces for a `≠` goal.
-/// - `left == right`, where conversion holds it to be no order: the disequality, read as every disequality is ([`Reader::distinct`]): the strict bound reduction orders it to, or no fact at all and the split on `left <= right`, put before every other in `facts`.
+/// - `left <= right`: `right < left`, the bound it gives by failing ([`Reader::failed`]).
+/// - `left < right`, the negation of `right <= left` ([`sides`]): that bound, which the case is.
+/// - `left != right`: the equation, as its two bounds, by `Eql/Lawful`'s law ([`crossed_through`]) — what `omega` introduces for a `≠` goal.
+/// - `left == right`: the disequality, read as every disequality is ([`Reader::distinct`]): the strict bound reduction orders it to, or no fact at all and the split on `left <= right`, put before every other in `facts`.
 ///
 /// Nothing where the lemma a negation is proved by is not in scope.
 pub fn negated(
@@ -1740,22 +1772,21 @@ pub fn negated(
     facts: &mut Facts,
 ) -> Result<Vec<Fact>, Error> {
     let (carrier, left, right) = (target.carrier, &target.left, &target.right);
-    let qed = qed(context);
+    let failing = Lowered::free_var(&target.case);
     let mut reader = Reader::new(views, classes);
     // The splits already read, so an equality's joins the one open on its comparison.
     reader.read.splits = std::mem::take(&mut facts.splits);
     let open = reader.read.splits.len();
     match target.relation {
-        Operation::Less | Operation::AtMost => {
-            let failed = match &*target.decision {
-                Subterm::Intrinsic(decision) => of_failed(context, decision),
-                _ => None,
-            };
-            let bound = dual(carrier, target.relation, left, right);
-            reader.admit(context, bound, failed.unwrap_or(qed), Origin::Negated)?;
+        Operation::AtMost => {
+            reader.failed(context, carrier, left, right, failing, Origin::Negated)?;
+        }
+        Operation::Less => {
+            let bound = comparison_of(carrier, Operation::AtMost, right, left);
+            reader.admit(context, bound, failing, Origin::Negated)?;
         }
         Operation::Unequal if let Some(lawful) = crossing(context, carrier) => {
-            let equation = crossed_through(context, lawful, left, right, qed);
+            let equation = crossed_through(context, lawful, left, right, failing);
             reader.equation(context, carrier, left, right, equation, Origin::Negated)?;
         }
         Operation::Equal => {
@@ -1764,7 +1795,7 @@ pub fn negated(
                 left: left.clone(),
                 right: right.clone(),
                 apart: true,
-                proof: qed,
+                proof: failing,
                 stated: target.decision.clone(),
                 origin: Origin::Negated,
             };
@@ -1873,8 +1904,8 @@ fn product(
         (Plicity::Implicit, embed(&b)),
         (Plicity::Implicit, embed(&c)),
         (Plicity::Implicit, embed(&d)),
-        (Plicity::Explicit, first.proof.clone()),
-        (Plicity::Explicit, second.proof.clone()),
+        (Plicity::Explicit, proof_at(context, first, carrier)),
+        (Plicity::Explicit, proof_at(context, second, carrier)),
     ];
     let proof = cited(witness, ordered.le_mul, arguments);
     let times = |left: &Term, right: &Term| multiply(carrier, left.clone(), right.clone());
@@ -1889,6 +1920,32 @@ fn product(
         Box::new(second.origin.clone()),
     );
     reader.admit(context, statement, proof, origin)
+}
+
+/// `fact`'s proof, of its bound between its sides at `carrier` ([`Fact::sides_at`]): where that widens them, the function that takes two naturals in order to their widenings in order, `<=`'s own step, applied at the fact's. Written over the sides themselves the step may not be met: in an arm that settles an operand's sign its magnitude widened is the operand, and no natural.
+fn proof_at(context: &mut Context, fact: &Fact, carrier: Carrier) -> Lowered {
+    if fact.carrier == carrier {
+        return fact.proof.clone();
+    }
+    let holds = global(context.syntax().proof.holds);
+    let [left, right, ordered] = [(); 3].map(|()| context.fresh(None));
+    let sides = [left, right].map(|side| Lowered::free_var(&side));
+    let [low, high] = sides.clone();
+    let stated = Lowered::apply(
+        holds.clone(),
+        [Lowered::intrinsic(Intrinsic::NatLe(low, high))],
+    );
+    let [low, high] = sides.map(|side| Lowered::intrinsic(Intrinsic::NatToInt(side)));
+    let widened = Lowered::apply(holds, [Lowered::intrinsic(Intrinsic::IntLe(low, high))]);
+    let body = bound(context, widened, Lowered::free_var(&ordered));
+    let natural = Lowered::intrinsic(Intrinsic::NatType);
+    Lowered::apply(
+        Lowered::func(
+            [(left, natural.clone()), (right, natural), (ordered, stated)],
+            body,
+        ),
+        [embed(&fact.left), embed(&fact.right), fact.proof.clone()],
+    )
 }
 
 /// What a statement names once its heads are opened.
@@ -1957,7 +2014,8 @@ pub fn conjunction(context: &mut Context, decision: &Term) -> Result<Option<(Ter
 
 /// A decision that is a disjunction, as the tree of its sides its `||`s make, each side as the disjunction's spelling states it.
 pub enum Disjunction {
-    Side(Term),
+    /// A side, and the variable the proof's split on it puts for a proof of its case ([`split`]).
+    Side { decision: Term, case: Free },
     Or {
         whole: Term,
         left: Box<Disjunction>,
@@ -1969,15 +2027,15 @@ impl Disjunction {
     /// The decision this part of the tree is.
     pub fn decision(&self) -> &Term {
         match self {
-            Disjunction::Side(side) => side,
+            Disjunction::Side { decision, .. } => decision,
             Disjunction::Or { whole, .. } => whole,
         }
     }
 
-    /// The sides, left to right.
-    pub fn sides(&self) -> Vec<&Term> {
+    /// The sides, left to right, each with its case's variable.
+    pub fn sides(&self) -> Vec<(&Term, Free)> {
         match self {
-            Disjunction::Side(side) => vec![side],
+            Disjunction::Side { decision, case } => vec![(decision, *case)],
             Disjunction::Or { left, right, .. } => {
                 let mut sides = left.sides();
                 sides.extend(right.sides());
@@ -2008,7 +2066,10 @@ pub fn disjunction(context: &mut Context, decision: &Term) -> Result<Option<Disj
     let side = |context: &mut Context, side: Term| -> Result<Disjunction, Error> {
         Ok(match recurse(|| disjunction(context, &side))? {
             Some(tree) => tree,
-            None => Disjunction::Side(side),
+            None => Disjunction::Side {
+                case: context.fresh(None),
+                decision: side,
+            },
         })
     };
     Ok(Some(Disjunction::Or {
@@ -2042,15 +2103,100 @@ fn open_until<T>(
     Ok(None)
 }
 
-/// `match head | true => true_case | false => false_case end`, its goal a hole, as a written `_` opens to, so elaboration checks each arm against the expected type with `head` refined.
+/// `Holds(decision)`, and `Holds(Bool/not(decision))` where the case is that it fails, the negation as it unfolds.
+pub fn case_of(context: &Context, decision: Lowered, holds: bool) -> Lowered {
+    let stated = match holds {
+        true => decision,
+        false => negation(decision),
+    };
+    Lowered::apply(global(context.syntax().proof.holds), [stated])
+}
+
+/// `Bool/not(decision)`, as it unfolds.
+fn negation(decision: Lowered) -> Lowered {
+    Lowered::intrinsic(Intrinsic::BoolXor(
+        decision,
+        Lowered::intrinsic(Intrinsic::Bool(true)),
+    ))
+}
+
+/// A proof of `statement` by whether `guard` holds: `holds` over `case` a proof of the guard, and `fails` over `case` a proof of its negation.
+///
+/// It is the convoy `((b, on, off) => match b | true => on(True/qed()) | false => off(True/qed()) end)(guard, (case) => holds, (case) => fails)`, `on` a function of `Holds(b)` and `off` one of `Holds(Bool/not(b))`.
+///
+/// **The match is on a variable, never on `guard`.** An arm of a match on `guard` would know its case by the equation the checkers record there, and a term that names no local is recorded none, so a proof written over `d == 0` in a type would stop checking once a call puts a literal for `d`. Here the case is an argument, and what is put for a local of the guard reaches the proof as one.
 pub fn split(
     context: &mut Context,
-    head: &Term,
-    false_case: Lowered,
-    true_case: Lowered,
+    guard: &Term,
+    case: Free,
+    statement: &Lowered,
+    fails: Lowered,
+    holds: Lowered,
 ) -> Lowered {
+    let [decision, on, off] = [(); 3].map(|()| context.fresh(None));
     let goal = Lowered::hole(context.mint_metavar());
-    Lowered::bool_match(embed(head), goal, false_case, true_case)
+    let arm = |answer: &Free| Lowered::apply(Lowered::free_var(answer), [qed(context)]);
+    let cases = Lowered::bool_match(Lowered::free_var(&decision), goal, arm(&off), arm(&on));
+    let body = bound(context, statement.clone(), cases);
+    let mut answering = |holds: bool| {
+        let asked = case_of(context, Lowered::free_var(&decision), holds);
+        Lowered::func_type([(context.fresh(None), asked)], statement.clone())
+    };
+    let binders = [
+        (decision, Lowered::intrinsic(Intrinsic::BoolType)),
+        (on, answering(true)),
+        (off, answering(false)),
+    ];
+    let given = |proof: Lowered, holds: bool| {
+        Lowered::func([(case, case_of(context, embed(guard), holds))], proof)
+    };
+    Lowered::apply(
+        Lowered::func(binders, body),
+        [embed(guard), given(holds, true), given(fails, false)],
+    )
+}
+
+/// `first && second`, as a function of its first conjunct.
+fn conjoined(first: Lowered, second: &Term) -> Lowered {
+    Lowered::intrinsic(Intrinsic::BoolAnd(first, embed(second)))
+}
+
+/// `Holds(decision)` as elaboration leaves it, at no universe: what a report names a conjunct's fact by.
+fn held_as(context: &Context, decision: &Term) -> Term {
+    let holds = Global::Authored(context.syntax().proof.holds.qualifier());
+    Term::apply(
+        Term::instance(holds, Universes::default()),
+        [decision.clone()],
+    )
+}
+
+/// A conjunct of a conjunction from `proof`, of the whole: `second` where one is named, and otherwise the first, `first`.
+///
+/// `(b, h) => match b | true => … | false => match h end end` applied to `first` and `proof`, `h` a proof of `conjoined(b)`, the conjunction with `b` for its first conjunct: where `b` is `true` that is the second, which `h` proves, and where it is `false` it is `false`, which `h` refutes. Over a variable, for the reason [`split`] gives.
+fn conjunct(
+    context: &mut Context,
+    first: &Term,
+    second: Option<&Term>,
+    conjoined: &impl Fn(Lowered) -> Lowered,
+    proof: Lowered,
+) -> Lowered {
+    let holds = global(context.syntax().proof.holds);
+    let decision = context.fresh(None);
+    let whole = context.fresh(None);
+    let stated = Lowered::apply(holds.clone(), [conjoined(Lowered::free_var(&decision))]);
+    let (part, held) = match second {
+        Some(second) => (embed(second), Lowered::free_var(&whole)),
+        None => (Lowered::free_var(&decision), qed(context)),
+    };
+    let refuted = eliminate(context, Lowered::free_var(&whole));
+    let goal = Lowered::hole(context.mint_metavar());
+    let cases = Lowered::bool_match(Lowered::free_var(&decision), goal, refuted, held);
+    let body = bound(context, Lowered::apply(holds, [part]), cases);
+    let binders = [
+        (decision, Lowered::intrinsic(Intrinsic::BoolType)),
+        (whole, stated),
+    ];
+    Lowered::apply(Lowered::func(binders, body), [embed(first), proof])
 }
 
 /// `match refuted end`: a proof whose type reduces to an empty proposition, eliminated in the place of whatever is expected.
@@ -2067,7 +2213,7 @@ fn bound(context: &mut Context, statement: Lowered, body: Lowered) -> Lowered {
     Lowered::let_(&binder, statement, body, Lowered::free_var(&binder))
 }
 
-/// A comparison's carrier, relation and operands, for the four the fragment reads, a strict order among them as the `a + 1 <= b` it is spelled as, and for `Bool/not` of one as it unfolds, `Bool/xor(c, true)`, read as the comparison true exactly when `c` is false ([`Operation::negation`]): `Bool/not(a < b)` is `b <= a`, and `Bool/not(a == b)` is `a != b`, which is how `!=` is spelled. Conversion holds the two one proposition, so a proof of either is a proof of the other, and a negation is read wherever its comparison is — a fact, a guard, the goal and a side of a disjunction. One negation is read here and no more: `Bool/not(Bool/not(c))` is `c` by a law of `Bool`'s, which neither checker takes, so a decision negated twice and a negation's false arm are read as `c` by a split the proof writes ([`undone`]).
+/// A comparison's carrier, relation and operands, for the four the fragment reads, a strict order among them as the `a + 1 <= b` it is spelled as, and for `Bool/not` of one as it unfolds, `Bool/xor(c, true)`, read as the comparison true exactly when `c` is false ([`Operation::negation`]): `Bool/not(a < b)` is `b <= a`, and `Bool/not(a == b)` is `a != b`, which is how `!=` is spelled. A negation is read wherever its comparison is — a fact, a guard, the goal and a side of a disjunction — and a negated bound is another proposition than the strict one it is read as, so what proves the one is carried to the other by the order's `le_of_not` ([`of_failed`]). One negation is read here and no more: `Bool/not(Bool/not(c))` is `c` by a law of `Bool`'s, which neither checker takes, so a decision negated twice and a negation's false arm are read as `c` by a split the proof writes ([`undone`]).
 ///
 /// Read off the term as it stands and reduced no further: under a guard's own arm the comparison inside reduces to the case the arm decides.
 fn sides(comparison: &Intrinsic) -> Option<(Carrier, Operation, Term, Term)> {
@@ -2097,18 +2243,13 @@ fn sides(comparison: &Intrinsic) -> Option<(Carrier, Operation, Term, Term)> {
 
 /// `proof` of `Bool/not(Bool/not(negated))` as a proof of `negated`, by the split that proves it of every decision, `(b, h) => match b | true => True/qed() | false => h end` applied to `negated` and `proof`: where `b` is `true` nothing is asked, and where it is `false` the hypothesis is a proof of `False`, each by `not`'s own steps, so no law of the library's is cited.
 ///
-/// **Over a variable, never on `negated` itself.** A negation's false arm reads `Bool/not(negated)` as `false` by the arm's equation wherever it is spelled, so inside a split on `negated` the arm's `qed` would still state `True` in the case `negated` is `false`, which no value reaches and nothing would prove.
+/// Over a variable, for the reason [`split`] gives.
 fn undone(context: &mut Context, negated: &Term, proof: Lowered) -> Lowered {
     let holds = global(context.syntax().proof.holds);
     let decision = context.fresh(None);
     let hypothesis = context.fresh(None);
-    let not = |operand: Lowered| {
-        Lowered::intrinsic(Intrinsic::BoolXor(
-            operand,
-            Lowered::intrinsic(Intrinsic::Bool(true)),
-        ))
-    };
-    let twice = Lowered::apply(holds.clone(), [not(not(Lowered::free_var(&decision)))]);
+    let twice = negation(negation(Lowered::free_var(&decision)));
+    let twice = Lowered::apply(holds.clone(), [twice]);
     let once = Lowered::apply(holds, [Lowered::free_var(&decision)]);
     let cases = Lowered::bool_match(
         Lowered::free_var(&decision),
@@ -2137,36 +2278,29 @@ fn negation_of(decision: &Intrinsic) -> Option<&Term> {
     }
 }
 
-/// The proof of its dual ([`dual`]) a `<=` that came back `false` gives: `r + 1 <= l` from `l <= r`, by the order's `le_of_not` over `qed`, which the arm's refinement makes a proof of `Bool/not(l <= r)`, where `comparison` is a `<=` as it stands and the lemma is in scope. The dual of a strict `a < b`, which is `a + 1 <= b`, is `b <= a`, which conversion holds one with the `b + 1 <= a + 1` the lemma states, so a fact is stated as its reader writes it.
-fn of_failed(context: &mut Context, comparison: &Intrinsic) -> Option<Lowered> {
-    let (carrier, left, right) = match comparison {
-        Intrinsic::NatLe(left, right) => (Carrier::Natural, left, right),
-        Intrinsic::IntLe(left, right) => (Carrier::Integer, left, right),
-        _ => return None,
-    };
+/// The proof of `high < low`, as the `high + 1 <= low` the order's `le_of_not` states, from `failed`, a proof of `Bool/not(low <= high)`: what a bound gives by failing, which neither checker reads off the bound. `None` where the law is not in scope.
+fn of_failed(
+    context: &Context,
+    carrier: Carrier,
+    low: &Term,
+    high: &Term,
+    failed: Lowered,
+) -> Option<Lowered> {
     let ordered = context.syntax().entailment.ordered_semiring;
     let witness = citing(context, ordered.concept(), carrier)?;
-    let operands = [embed(left), embed(right), qed(context)];
+    let operands = [embed(low), embed(high), failed];
     Some(cited_at(witness, ordered.le_of_not, operands))
 }
 
-/// The other order of `left ⋈ right`, `⋈` being `<` or `<=`: what the comparison coming back `false` states.
-fn dual(carrier: Carrier, relation: Operation, left: &Term, right: &Term) -> Intrinsic {
-    match relation {
-        Operation::Less => comparison_of(carrier, Operation::AtMost, right, left),
-        _ => comparison_of(carrier, Operation::Less, right, left),
-    }
-}
-
-/// `left ⋈ right` at `carrier`, `⋈` being `<`, `==` or `!=`, and `<=` otherwise.
+/// `left ⋈ right` at `carrier`, `⋈` being `<`, `==` or `!=`, and `<=` otherwise. A strict order is the bound of its left side's successor with no constant the two sides share taken off, which is how a law over the two states it: at `Int` taking one off is a law, and no step.
 fn comparison_of(carrier: Carrier, relation: Operation, left: &Term, right: &Term) -> Intrinsic {
     let (left, right) = (left.clone(), right.clone());
     match (carrier, relation) {
-        (Carrier::Natural, Operation::Less) => Intrinsic::nat_lt(left, right),
+        (Carrier::Natural, Operation::Less) => Intrinsic::NatLe(successor(carrier, left), right),
         (Carrier::Natural, Operation::Equal) => Intrinsic::NatEql(left, right),
         (Carrier::Natural, Operation::Unequal) => Intrinsic::NatEql(left, right).negated(),
         (Carrier::Natural, _) => Intrinsic::NatLe(left, right),
-        (_, Operation::Less) => Intrinsic::int_lt(left, right),
+        (_, Operation::Less) => Intrinsic::IntLe(successor(carrier, left), right),
         (_, Operation::Equal) => Intrinsic::IntEql(left, right),
         (_, Operation::Unequal) => Intrinsic::IntEql(left, right).negated(),
         _ => Intrinsic::IntLe(left, right),

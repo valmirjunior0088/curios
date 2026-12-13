@@ -701,10 +701,14 @@ pub struct OrderedSemiringSyntax {
     pub lt_of_le_ne: ConceptField,
     /// `a < b` gives `a <= b`: the case of a truncated subtraction that truncates, its guard loosened to the bound its difference's zero is.
     pub le_of_lt: ConceptField,
+    /// `a <= a + number(k)`: the bound on a minuend that `sub_le` takes to `a - b <= a`, what both cases of a truncated subtraction state of it from above.
+    pub le_add_r: ConceptField,
     /// `a <= b` gives `a + (b - a) = b`: the case of a truncated subtraction that does not truncate.
     pub sub_cancel: ConceptField,
-    /// `a <= b + (a - b)`: the half of the adjunction both cases of a truncated subtraction state, which conversion does not decide, read beside `a - b <= a` before any case is opened.
+    /// `a <= b + (a - b)`: the half of the adjunction both cases of a truncated subtraction state, read beside `a - b <= a` before any case is opened.
     pub le_add_sub: ConceptField,
+    /// `a <= b + c` gives `a - b <= c`: the other half, by which a truncated subtraction is at most its minuend and, where it truncates, nought.
+    pub sub_le: ConceptField,
 }
 
 impl OrderedSemiringSyntax {
@@ -722,8 +726,10 @@ impl OrderedSemiringSyntax {
             le_of_not,
             lt_of_le_ne,
             le_of_lt,
+            le_add_r,
             sub_cancel,
             le_add_sub,
+            sub_le,
         } = self;
 
         [
@@ -734,8 +740,10 @@ impl OrderedSemiringSyntax {
             le_of_not,
             lt_of_le_ne,
             le_of_lt,
+            le_add_r,
             sub_cancel,
             le_add_sub,
+            sub_le,
         ]
         .into_iter()
     }

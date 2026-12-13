@@ -178,8 +178,10 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             le_of_not: field(&["std", "OrderedSemiring"], "le_of_not"),
             lt_of_le_ne: field(&["std", "OrderedSemiring"], "lt_of_le_ne"),
             le_of_lt: field(&["std", "OrderedSemiring"], "le_of_lt"),
+            le_add_r: field(&["std", "OrderedSemiring"], "le_add_r"),
             sub_cancel: field(&["std", "OrderedSemiring"], "sub_cancel"),
             le_add_sub: field(&["std", "OrderedSemiring"], "le_add_sub"),
+            sub_le: field(&["std", "OrderedSemiring"], "sub_le"),
         },
         ordered_ring: OrderedRingSyntax {
             le_sub_nonneg: field(&["std", "OrderedRing"], "le_sub_nonneg"),
