@@ -43,7 +43,10 @@ fn a_proof_handed_to_an_implicit_type_is_reported_as_a_proposition() {
         ) && error.contains("given: `True`"),
         "unexpected report: {error}"
     );
-    assert!(!error.contains("expected: ?"), "unexpected report: {error}");
+    assert!(
+        !error.contains("expected: `?"),
+        "unexpected report: {error}"
+    );
 
     // A type handed to the same implicit is no such report.
     let source = r#"
@@ -75,7 +78,10 @@ fn a_value_handed_to_an_implicit_proposition_is_reported_as_a_type() {
         ) && error.contains("given: `Nat`"),
         "unexpected report: {error}"
     );
-    assert!(!error.contains("expected: ?"), "unexpected report: {error}");
+    assert!(
+        !error.contains("expected: `?"),
+        "unexpected report: {error}"
+    );
 }
 
 #[test]
@@ -155,7 +161,7 @@ fn a_rigid_mismatch_still_reports_as_a_mismatch() {
         "unexpected report: {error}"
     );
     assert!(
-        !error.contains("postponed conversion"),
+        !error.contains("undecided conversion"),
         "unexpected report: {error}"
     );
 }

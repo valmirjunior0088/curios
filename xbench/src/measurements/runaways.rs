@@ -4,8 +4,9 @@ use {
     crate::{Measure, Profile, phase, read},
     curios::{TALLIES, test_support::*},
     curios_core::{BUDGET_CONSUMED, BUDGET_DEPTH, TERM_LOOKS},
+    curios_elab::Error,
     curios_module::RootSource,
-    curios_pipeline::{Judging, compile_with_prelude},
+    curios_pipeline::{EntryTail, Judging, Refused, test_support::*},
     curios_surface::Entrypoint,
 };
 
@@ -59,30 +60,51 @@ struct Cost {
     certifier: Option<Heaviest>,
 }
 
-/// `source` compiled under `budget` as a phase, and what it recorded read.
+/// How the elaborator's refusal `error` answered a runaway: `budget` where the budget ended it, `apart` where it told the claim's sides apart, and `refused` for anything else.
+fn elaborated(error: &Error) -> &'static str {
+    let any = |of: fn(&Error) -> bool| error.each().any(|error| of(error.unwrapped()));
+
+    if any(|error| {
+        matches!(
+            error,
+            Error::ReduceExhausted { .. } | Error::ConvertExhausted { .. }
+        )
+    }) {
+        "budget"
+    } else if any(|error| matches!(error, Error::TypeMismatch { .. })) {
+        "apart"
+    } else {
+        "refused"
+    }
+}
+
+/// `source` put to both checkers under `budget` as a phase, and what it recorded read.
 ///
 /// A refusal carries no consumption, which is why what the phase recorded is read and not the answer.
 fn cost(budget: u64, source: &str) -> Cost {
     let entrypoint = source.parse::<Entrypoint>().expect("a runaway parses");
     let compiled = phase(TALLIES, || {
-        compile_with_prelude(
+        examine_with_prelude(
             &Judging {
                 budget,
                 ..Judging::default()
             },
             &entrypoint,
             &RootSource::none(),
-            |_| {},
+            EntryTail::Program,
         )
-        .map(|_| ())
-        .map_err(|error| error.to_string())
     });
     let verdict = match &compiled.answer {
-        Ok(()) => "accepted",
-        Err(report) if report.contains("the certifier refused") => "certifier",
-        Err(report) if report.contains("ran out of steps") => "budget",
-        Err(report) if report.contains("type mismatch") => "apart",
-        Err(_) => "refused",
+        Ok(examined) if !examined.obligations.is_empty() => "refused",
+        Ok(examined) if !examined.verdicts.is_empty() => "certifier",
+        Ok(_) => "accepted",
+        Err(Refused {
+            error: Some(error), ..
+        }) => elaborated(error),
+        Err(Refused {
+            error: None,
+            reported,
+        }) => panic!("a runaway reaches the elaborator: {reported}"),
     };
     Cost {
         verdict,

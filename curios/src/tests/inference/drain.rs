@@ -71,7 +71,7 @@ fn a_postponement_reports_the_bound_its_blocker_never_discharged() {
         "the report should name the bound nothing discharged, got: {report}"
     );
     assert!(
-        !report.contains("postponed conversion"),
+        !report.contains("undecided conversion"),
         "the waiting goal should not be reported in place of its cause, got: {report}"
     );
 }
@@ -87,7 +87,7 @@ fn two_holes_held_to_one_another_report_only_the_implicit_left() {
         "#,
     );
     assert!(
-        !report.contains("between: ?")
+        !report.contains("between: `?")
             && report.contains("the implicit argument `E` of `Result/map` was not inferred"),
         "unexpected report:\n{report}"
     );

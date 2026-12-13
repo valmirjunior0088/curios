@@ -8,6 +8,9 @@ use {
     super::laws::{Binder, orders},
     crate::test_support::*,
     curios_common::fill,
+    curios_module::RootSource,
+    curios_pipeline::{EntryTail, Judging, Refused, test_support::*},
+    curios_surface::Entrypoint,
 };
 
 const IMPORTS: &str = "use /std/{Nat, Int, Bool, List, Eq, Io, prove} use /std/Bool/{Holds, True}";
@@ -1009,12 +1012,25 @@ fn program(binders: &str, cells: &[&Cell]) -> String {
     format!("{IMPORTS}\n{DEFINITIONS}\n{items}\nIo/pure(())")
 }
 
-/// What the compiler answers of `cell` alone under `binders`.
+/// What the checkers answer of `cell` alone under `binders`, read off what each hands back and never off a report's words.
 fn answer(binders: &str, cell: &Cell) -> Answer {
-    match typecheck(&program(binders, &[cell])) {
-        Ok(()) => Answer::Held,
-        Err(error) if error.contains("the certifier refused") => Answer::Certifier,
+    let entrypoint = program(binders, &[cell])
+        .parse::<Entrypoint>()
+        .expect("a cell parses");
+    match examine_with_prelude(
+        &Judging::default(),
+        &entrypoint,
+        &RootSource::none(),
+        EntryTail::Program,
+    ) {
+        Err(Refused {
+            error: None,
+            reported,
+        }) => panic!("refused before the elaborator was asked:\n{reported}"),
         Err(_) => Answer::Refused,
+        Ok(examined) if !examined.obligations.is_empty() => Answer::Refused,
+        Ok(examined) if !examined.verdicts.is_empty() => Answer::Certifier,
+        Ok(_) => Answer::Held,
     }
 }
 
@@ -1109,7 +1125,7 @@ fn a_comparison_guards_dual_is_answered_only_at_a_total_order() {
     let refusal =
         typecheck(&flt).expect_err("the dual of a `Flt` comparison guard is not answered");
     assert!(
-        refusal.contains("type mismatch") && !refusal.contains("the certifier refused"),
+        refusal.contains("type mismatch") && !refusal.contains("certifier refusal"),
         "the elaborator refuses the Flt dual as a type mismatch, not the certifier: {refusal}",
     );
 }
@@ -1135,7 +1151,7 @@ Io/pure(())",
     assert_eq!(typecheck(&program("e(c)")), Ok(()));
     let refusal = typecheck(&program("e(d)")).expect_err("`k(0)` is no case of the guard there");
     assert!(
-        refusal.contains("type mismatch") && !refusal.contains("the certifier refused"),
+        refusal.contains("type mismatch") && !refusal.contains("certifier refusal"),
         "the elaborator refuses the fact where it is written: {refusal}",
     );
 }
@@ -1172,7 +1188,7 @@ Io/pure(())",
     );
     let refusal = typecheck(&program).expect_err("the case at `true` stays possible");
     assert!(
-        refusal.contains("no arm matches") && !refusal.contains("the certifier refused"),
+        refusal.contains("no arm matches") && !refusal.contains("certifier refusal"),
         "the elaborator refuses the match for its missing arm: {refusal}",
     );
 }

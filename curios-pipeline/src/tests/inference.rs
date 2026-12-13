@@ -75,7 +75,7 @@ fn a_candidate_over_a_lambdas_binder_commits_and_leaves_the_implicit_to_its_own_
         "unexpected report: {error}"
     );
     assert!(
-        !error.contains("postponed conversion"),
+        !error.contains("undecided conversion"),
         "unexpected report: {error}"
     );
 }
@@ -398,7 +398,7 @@ fn a_wildcard_parameter_nothing_types_is_described_rather_than_quoted() {
     assert!(
         error.contains("the type of a parameter was never determined")
             && error.contains("annotate the parameter, `(_: T) => ...`")
-            && !error.contains("'_'"),
+            && !error.contains("`_`"),
         "unexpected error: {error}"
     );
 }

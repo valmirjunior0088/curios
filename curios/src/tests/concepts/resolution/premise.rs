@@ -72,7 +72,7 @@ fn a_witness_keyed_through_a_definition_under_its_binder_cannot_be_keyed() {
             "expected the unkeyable report:\n{report}"
         );
         assert!(
-            !report.contains("head 'through'") && !report.contains("write 'through'"),
+            !report.contains("keyed at `through") && !report.contains("write `through"),
             "expected no key at the definition:\n{report}"
         );
     }

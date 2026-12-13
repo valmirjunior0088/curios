@@ -23,7 +23,7 @@ tool = "binaryen"
 version = "version_133"
 
 [[figures]]
-name = "spin at 25000/verdict/refused"
+name = "spin at 25000/verdict/budget"
 measure = "count"
 size = 25000
 readings = [[1], [1]]
@@ -41,7 +41,7 @@ size = 25000
 readings = [[99585], [99585]]
 
 [[figures]]
-name = "spin at 50000/verdict/refused"
+name = "spin at 50000/verdict/budget"
 measure = "count"
 size = 50000
 readings = [[1], [1]]
@@ -299,7 +299,7 @@ size = 500000
 readings = [[431349], [431349]]
 
 [[figures]]
-name = "powers at 1000000/verdict/refused"
+name = "powers at 1000000/verdict/budget"
 measure = "count"
 size = 1000000
 readings = [[1], [1]]
@@ -335,7 +335,7 @@ size = 2000000
 readings = [[2563629], [2563629]]
 
 [[figures]]
-name = "images at 1250000/verdict/refused"
+name = "images at 1250000/verdict/budget"
 measure = "count"
 size = 1250000
 readings = [[1], [1]]

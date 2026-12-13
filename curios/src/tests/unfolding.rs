@@ -115,7 +115,7 @@ fn a_conjunction_web_of_twenty_definitions_is_refused_as_a_mismatch() {
     let refusal = outcome.expect_err("the web is no tautology");
 
     assert!(
-        refusal.contains("type mismatch") && !refusal.contains("ran out of steps"),
+        refusal.contains("type mismatch") && !refusal.contains("budget spent"),
         "the web is refused for its budget rather than its mismatch:\n{refusal}"
     );
 }
