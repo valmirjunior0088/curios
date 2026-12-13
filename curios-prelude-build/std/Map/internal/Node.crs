@@ -3296,22 +3296,6 @@ pub let found_entry(
                 found_entry(Vec/get(tw, d), x, v, h)))
     end;
 
--- A key a node finds what `o` is at, `o` something, is one of its keys.
-let found_at(
-    @K: Type,
-    use Hash/Key(K),
-    @V: Type,
-    t: Node(K, V),
-    x: K,
-    o: Option(V),
-    e: Eq()(find(t, Hash/hash(x)), o),
-    f: Holds(Option/is_some(o)),
-) -> Member()(x, keys(t)) =>
-    match o
-    | none() => match f end
-    | some(v) => entry_key(t, (x, v), found_entry(t, x, v, e))
-    end;
-
 --- A key found under a node is one of its keys.
 pub let found_key(
     @K: Type,
@@ -3321,7 +3305,10 @@ pub let found_key(
     x: K,
     f: Holds(Option/is_some(find(t, Hash/hash(x)))),
 ) -> Member()(x, keys(t)) =>
-    found_at(t, x, find(t, Hash/hash(x)), Eq/refl(), f);
+    match find(t, Hash/hash(x))
+    | none() => match f end
+    | some(v) => entry_key(t, (x, v), found_entry(t, x, v, Eq/refl()))
+    end;
 
 --- A sound node that holds anything holds a key, which `then` is handed.
 pub let node_key(

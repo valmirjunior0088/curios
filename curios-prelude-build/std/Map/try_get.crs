@@ -284,23 +284,14 @@ let inserted_all(
     match n
     | empty() => Eq/refl()
     | leaf(k0, v0) =>
-        let cases(
-            b: Bool,
-            e: Eq()(Hash/hash(k0) == Hash/hash(key), b),
-        ) -> Eq()(
-            try_get(Map/insert(acc, k0, v0), key),
-            Option/or(
-                match b | true => Option/some(v0) | false => Option/none() end,
-                try_get(acc, key))) =>
-            match b
-            | true =>
-                Eq/subst(
-                    (y: K) => Eq()(try_get(Map/insert(acc, k0, v0), y), Option/some(v0)),
-                    same_key(k0, key, e),
-                    of_insert(acc, k0, v0))
-            | false => of_insert_other(acc, k0, v0, key, other_key(k0, key, e))
-            end;
-        cases(Hash/hash(k0) == Hash/hash(key), Eq/refl())
+        match Hash/hash(k0) == Hash/hash(key)
+        | true =>
+            Eq/subst(
+                (y: K) => Eq()(try_get(Map/insert(acc, k0, v0), y), Option/some(v0)),
+                same_key(k0, key, Eq/refl()),
+                of_insert(acc, k0, v0))
+        | false => of_insert_other(acc, k0, v0, key, other_key(k0, key, Eq/refl()))
+        end
     | branch(at, tw) =>
         Eq/trans(
             inserted_in(tw.list, at, 0, Node/first_in(tw.list), sound.twigs, acc, key),
@@ -398,54 +389,35 @@ let kept_all(
     match n
     | empty() => Eq/refl()
     | leaf(k0, v0) =>
-        let cases(
-            b: Bool,
-            e: Eq()(Hash/hash(k0) == Hash/hash(key), b),
-        ) -> Eq()(
-            try_get(
-                match pred(k0, v0)
-                | true => Map/insert(acc, k0, v0)
-                | false => acc
-                end,
-                key),
-            kept(
-                pred,
-                key,
-                match b | true => Option/some(v0) | false => Option/none() end,
-                try_get(acc, key))) =>
-            match b
-            | true =>
-                let at_key: Eq()(
-                    try_get(
-                        match pred(key, v0)
-                        | true => Map/insert(acc, key, v0)
-                        | false => acc
-                        end,
-                        key),
-                    kept(pred, key, Option/some(v0), try_get(acc, key))) =
+        match Hash/hash(k0) == Hash/hash(key)
+        | true =>
+            let at_key: Eq()(
+                try_get(
                     match pred(key, v0)
-                    | true => of_insert(acc, key, v0)
-                    | false => Eq/refl()
-                    end;
-                Eq/subst(
-                    (y: K) =>
-                        Eq()(
-                            try_get(
-                                match pred(y, v0)
-                                | true => Map/insert(acc, y, v0)
-                                | false => acc
-                                end,
-                                key),
-                            kept(pred, key, Option/some(v0), try_get(acc, key))),
-                    Eq/sym(same_key(k0, key, e)),
-                    at_key)
-            | false =>
-                match pred(k0, v0)
-                | true => of_insert_other(acc, k0, v0, key, other_key(k0, key, e))
+                    | true => Map/insert(acc, key, v0)
+                    | false => acc
+                    end,
+                    key),
+                kept(pred, key, Option/some(v0), try_get(acc, key))) =
+                match pred(key, v0)
+                | true => of_insert(acc, key, v0)
                 | false => Eq/refl()
-                end
-            end;
-        cases(Hash/hash(k0) == Hash/hash(key), Eq/refl())
+                end;
+            Eq/subst(
+                (y: K) =>
+                    Eq()(
+                        try_get(
+                            match pred(y, v0) | true => Map/insert(acc, y, v0) | false => acc end,
+                            key),
+                        kept(pred, key, Option/some(v0), try_get(acc, key))),
+                Eq/sym(same_key(k0, key, Eq/refl())),
+                at_key)
+        | false =>
+            match pred(k0, v0)
+            | true => of_insert_other(acc, k0, v0, key, other_key(k0, key, Eq/refl()))
+            | false => Eq/refl()
+            end
+        end
     | branch(at, tw) =>
         Eq/trans(
             kept_in(tw.list, at, 0, Node/first_in(tw.list), sound.twigs, pred, acc, key),
