@@ -428,6 +428,8 @@ impl<'a, D: Judge> Reading<'a, D> {
                         },
                         None => match self.reduced_field(term)? {
                             Some(reduct) => self.nonvalue(&reduct)?,
+                            // A law's application is a value, erased unevaluated, whatever it is handed, which [`Reading::handed_at`] reads.
+                            None if self.heads_a_law(&apply.head) => None,
                             None => match self.nonvalue(&apply.head)? {
                                 Some(found) => Some(found),
                                 None => match self.first_nonvalue(apply.params())? {
@@ -469,6 +471,12 @@ impl<'a, D: Judge> Reading<'a, D> {
             self.nonvalues.insert(term.clone(), found.clone());
             Ok(found)
         })
+    }
+
+    /// Whether `head` is a field projected out of a definition filed a proof: a law of a record of laws, a proof itself.
+    fn heads_a_law(&self, head: &Term) -> bool {
+        field_of_definition(head)
+            .is_some_and(|name| matches!(self.driver.obtains(&name), Some(Obtains::Proof(_))))
     }
 
     /// `term` as it reduces, where it applies a field of a computed definition's value ([`field_of_definition`]) and reduces: a law read out of a witness is the proof its field holds, the lemma's call where the witness cites one, and it is a value or none as that term is, whichever of the two a proof spells. `None` for any other term, and for one that does not reduce.

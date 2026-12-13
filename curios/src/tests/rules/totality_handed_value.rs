@@ -549,6 +549,46 @@ fn a_law_read_out_of_a_recursive_familys_refined_proof_is_a_law() {
     );
 }
 
+// A law read out of a record of laws is a law's, whose record is a proof no checker unfolds: `laws.absurd(f, e)` is a value whatever function it is handed, as `refute(f, e)` is by the lemma's name, so the match with no arm on it obtains `False` from a value. Handed what `f` answers, the law obtains from it, as a law handed what is no value does, and each checker refuses the proof.
+#[test]
+fn a_law_read_out_of_a_record_of_laws_is_a_value_and_obtains_from_what_it_is_handed() {
+    control(
+        r#"
+    use /std/{Nat, Str, print}
+    use /std/Bool/{False}
+
+    induct Empty : Type end
+
+    let refute(_ : (Nat) -> Empty, e : Empty) -> False => match e end;
+
+    struct Laws : Prop { absurd : ((Nat) -> Empty, Empty) -> False }
+
+    let laws : Laws = Laws { absurd = refute };
+
+    let by_field(f : (Nat) -> Empty, e : Empty) -> False => match laws.absurd(f, e) end;
+
+    let kept(f : (Nat) -> Empty) -> Str =>
+        let _ = (e : Empty) => by_field(f, e);
+        "read as a law";
+
+    let loop(k : Nat) -> Empty => loop(k);
+
+    print(kept(loop))
+    "#,
+        b"read as a law",
+    )
+    .refused(&[(
+        "match laws.absurd(f, e) end",
+        "match laws.absurd(f, f(0)) end",
+    )])
+    .by_elaborator_in("/by_field", |error| {
+        matches!(error, curios_elab::Error::FromNoValue { obtaining, .. } if **obtaining == Obtaining::Law)
+    })
+    .by_certifier_in("/by_field", |error| {
+        matches!(error, curios_cert::Error::FromNoValue { found } if found.obtaining == Obtaining::Law)
+    });
+}
+
 /// A program whose proof binds a law read out of a witness and refines an index by it: `Flipped`'s law at `Empty` is the lemma `flip`, which holds its first argument and obtains from its proof alone.
 const WITNESSED: &str = r#"
     use /std/{Nat, Eq, print}
