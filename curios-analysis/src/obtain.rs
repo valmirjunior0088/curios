@@ -511,7 +511,7 @@ impl<'a, D: Judge> Reading<'a, D> {
         Ok(None)
     }
 
-    /// Whether `argument` hands a callee nothing a function no checker judged is or answered: a type, a lambda answering one as a motive does, and a proof, each deleted by erasure unevaluated; and a carrier with no type operand, a natural or a boolean, which holds no function and no part of what one answered. Each is read off what the checker answers of it ([`Judge::answered_type`]); under a lambda, over fresh variables. A part of such an argument is read as what it is on its own.
+    /// Whether `argument` hands a callee nothing a function no checker judged is or answered: a type, a lambda answering one as a motive does, and a proof, each deleted by erasure unevaluated; and a carrier with no type operand, a natural or a boolean, which holds no function and no part of what one answered. Each is read off what the checker answers of it ([`Judge::answered_type`]); under a lambda, over fresh variables. A proof is one by the sort of its type where no case of that type stands yet, `Holds(b)` at an open `b` being a proposition before it is either of the two it computes to. A part of such an argument is read as what it is on its own.
     fn hands_nothing(&mut self, argument: &Term) -> Result<bool, D::Error> {
         let mut body = argument.clone();
         while let Subterm::Func(Func { telescope, .. }) = &*body {
@@ -527,10 +527,10 @@ impl<'a, D: Judge> Reading<'a, D> {
         ) {
             return Ok(true);
         }
-        let Some(answered) = self.answered(&body)? else {
+        let Some(written) = self.answers(&body)? else {
             return Ok(false);
         };
-        Ok(match &*answered {
+        Ok(match &*forced(self.driver, &written)? {
             Subterm::Sort(_) => true,
             Subterm::Intrinsic(carrier) => carrier.operands().is_empty(),
             Subterm::InductType(family) => self
@@ -541,7 +541,7 @@ impl<'a, D: Judge> Reading<'a, D> {
                 .driver
                 .struct_decl(&record.name)
                 .is_some_and(|declaration| at_prop(&declaration.result_sort)),
-            _ => false,
+            _ => self.answered(&written)?.is_some_and(|sort| at_prop(&sort)),
         })
     }
 
@@ -562,14 +562,21 @@ impl<'a, D: Judge> Reading<'a, D> {
         }
     }
 
-    /// The type the checker answers of `term` where it is an operation or a call of a declaration ([`Judge::answered_type`]), reduced to its head: `None` where it reads none. A field of a computed definition's value applied is asked as it reduces ([`Reading::reduced_field`]), a call of a declaration where its field holds one. Only the budget's refusal is handed back.
-    fn answered(&mut self, term: &Term) -> Result<Option<Term>, D::Error> {
+    /// The type the checker answers of `term` where it is an operation or a call of a declaration ([`Judge::answered_type`]), as the checker writes it: `None` where it reads none. A field of a computed definition's value applied is asked as it reduces ([`Reading::reduced_field`]), a call of a declaration where its field holds one. Only the budget's refusal is handed back.
+    fn answers(&mut self, term: &Term) -> Result<Option<Term>, D::Error> {
         let reduct = self.reduced_field(term)?;
         match self.driver.answered_type(reduct.as_ref().unwrap_or(term)) {
-            Ok(Some(answered)) => Ok(Some(forced(self.driver, &answered)?)),
-            Ok(None) => Ok(None),
+            Ok(answered) => Ok(answered),
             Err(error) if error.is_exhausted() => Err(error),
             Err(_) => Ok(None),
+        }
+    }
+
+    /// The type [`Reading::answers`] reads, reduced to its head.
+    fn answered(&mut self, term: &Term) -> Result<Option<Term>, D::Error> {
+        match self.answers(term)? {
+            Some(answered) => Ok(Some(forced(self.driver, &answered)?)),
+            None => Ok(None),
         }
     }
 

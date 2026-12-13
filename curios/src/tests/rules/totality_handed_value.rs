@@ -655,3 +655,44 @@ fn a_law_read_out_of_a_witness_is_read_as_the_call_its_field_holds() {
             matches!(error, curios_cert::Error::FromNoValue { found } if by_flip(&found.obtaining))
         });
 }
+
+/// A program whose `clashing` carries a lemma's proof along an equation of its decision to `False`: `weaken` is handed how long `f` mapped over a list is, and answers `Holds(b)` at a `b` that reduces to neither of the two.
+const CARRIED: &str = r#"
+    use /std/{Nat, List, Bool, Eq, print, prove}
+    use /std/Bool/{False, Holds}
+
+    induct Empty : Type end
+
+    let Kind(b : Bool) -> Type => match b | true => Nat | false => Empty end;
+
+    let kept(@A : Type, @B : Type, _ : List(A), _ : (A) -> B, @b : Bool, kind : Kind(b)) -> Kind(b) => kind;
+
+    let weaken(n : Nat, k : Nat, p : Holds(n <= k)) -> Holds(n <= k + 1) => prove();
+
+    let clashing(
+        @A : Type,
+        @B : Type,
+        xs : List(A),
+        f : (A) -> B,
+        k : Nat,
+        p : Holds(List/length(List/map(xs, f)) <= k),
+        kind : Kind(List/length(List/map(xs, f)) <= k + 1),
+        e : Eq()(List/length(List/map(xs, f)) <= k + 1, false),
+    ) -> False =>
+        match Eq/subst((b : Bool) => Holds(b), e, weaken(List/length(List/map(xs, f)), k, p)) end;
+
+    print("a proof hands nothing on")
+    "#;
+
+// A proof handed on is deleted unevaluated whether or not its proposition computes: `weaken`'s answers `Holds(b)`, a proposition at an open `b`, so the transport it is handed to applies no `f` and is a value, and the match with no arm on it obtains `False` from one. Data at a type as open is handed on as data: `kept` answers `Kind(b)`, which no total term is known to inhabit, and may apply the `f` it is handed.
+#[test]
+fn a_proof_of_a_proposition_that_does_not_compute_hands_nothing_on() {
+    let program = control(CARRIED, b"a proof hands nothing on");
+    refused_as_obtaining_from_no_value(
+        &program.refused(&[(
+            "match Eq/subst((b : Bool) => Holds(b), e, weaken(List/length(List/map(xs, f)), k, p)) end;",
+            "match Eq/subst((b : Bool) => Kind(b), e, kept(xs, f, kind)) end;",
+        )]),
+        "/clashing",
+    );
+}
