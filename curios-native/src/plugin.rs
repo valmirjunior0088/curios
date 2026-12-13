@@ -369,29 +369,28 @@ impl Instantiated {
         Ok(offset)
     }
 
-    /// Read `length` bytes back out of the module's memory at `offset`, which its export `export` answered.
+    /// Read `length` bytes back out of the module's memory at `offset`, which its export `export` answered. The place is 64 bits wide, since a field's place in an area may pass what the module's 32 count, and what the memory does not hold is refused before a byte of it is asked for.
     fn read(
         &self,
         subject: &Subject,
         export: &str,
         caller: &mut Caller<'_, Guest>,
-        offset: u32,
+        offset: u64,
         length: u32,
     ) -> wasmtime::Result<Vec<u8>> {
-        let mut bytes = vec![0; length as usize];
-
         self.memory
-            .read(&mut *caller, offset as usize, &mut bytes)
-            .map_err(|_| {
+            .data(&*caller)
+            .get(offset as usize..)
+            .and_then(|rest| rest.get(..length as usize))
+            .map(<[u8]>::to_vec)
+            .ok_or_else(|| {
                 raised(
                     "invalid answer",
                     format_args!(
                         "{subject} answered `{export}` with {length} bytes at {offset}, past the end of its memory"
                     ),
                 )
-            })?;
-
-        Ok(bytes)
+            })
     }
 }
 
@@ -698,7 +697,7 @@ impl Row {
                 let length = returned[1].unwrap_i32() as u32;
 
                 reached(instantiated, subject, export)?
-                    .read(subject, export, caller, offset, length)?
+                    .read(subject, export, caller, u64::from(offset), length)?
                     .into_boxed_slice()
                     .lower(caller, answers)
             }
@@ -712,7 +711,8 @@ impl Row {
                     let (size, alignment) = field.layout();
                     offset = u32::next_multiple_of(offset, alignment);
 
-                    let held = instantiated.read(subject, export, caller, area + offset, size)?;
+                    let place = u64::from(area) + u64::from(offset);
+                    let held = instantiated.read(subject, export, caller, place, size)?;
                     let slot = &mut answers[index..index + 1];
 
                     match field {
@@ -722,7 +722,7 @@ impl Row {
                             };
 
                             instantiated
-                                .read(subject, export, caller, word(0), word(4))?
+                                .read(subject, export, caller, u64::from(word(0)), word(4))?
                                 .into_boxed_slice()
                                 .lower(caller, slot)?
                         }

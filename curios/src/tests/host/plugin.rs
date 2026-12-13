@@ -161,6 +161,15 @@ fn plugin() -> Vec<u8> {
         ],
     );
 
+    // A byte-string answer of more bytes than any memory of the module's holds.
+    export(
+        &mut module,
+        "vast",
+        vec![],
+        vec![i32_type(), i32_type()],
+        vec![Instr::I32Const { value: 0 }, Instr::I32Const { value: -1 }],
+    );
+
     // A byte string crossing: the `(ptr, len)` pair handed straight back, which is what proves the write and the read back agree on where the bytes are.
     export(
         &mut module,
@@ -210,6 +219,36 @@ fn lean_plugin(memory: bool, alloc: bool) -> Vec<u8> {
         vec![i32_type(), i32_type()],
         vec![i32_type(), i32_type()],
         vec![local(0), local(1)],
+    );
+
+    to_bytes(&module, &Names::default())
+}
+
+/// A plugin following the canonical ABI whose `pair`, a row of two results, answers the area they lie in four bytes below the last address 32 bits count.
+fn high_plugin() -> Vec<u8> {
+    let mut module = Module::new("high");
+    let memory = MemName::from("memory");
+    module.add_memory(
+        memory.clone(),
+        MemType {
+            address_type: AddressType::I32,
+            limits: Limits { min: 1, max: None },
+        },
+    );
+    module.add_export("memory", Export::Memory(memory));
+    export(
+        &mut module,
+        "cabi_realloc",
+        vec![i32_type(); 4],
+        vec![i32_type()],
+        vec![Instr::I32Const { value: 0 }],
+    );
+    export(
+        &mut module,
+        "pair",
+        vec![],
+        vec![i32_type()],
+        vec![Instr::I32Const { value: -4 }],
     );
 
     to_bytes(&module, &Names::default())
@@ -567,6 +606,47 @@ fn an_answer_past_a_modules_memory_names_the_module_and_the_export() {
         refusal.contains("the module `probe` of `/fixture` answered `far` with 100 bytes at 65530, past the end of its memory"),
         "{refusal}"
     );
+}
+
+/// An answer whose place or whose length passes what the module's 32 bits count is refused as any past its memory is, and never by the process: two results at an area whose second field would lie past the last address, the first being past the memory already, and a byte string of every byte 32 bits count.
+#[test]
+fn an_answer_at_the_last_address_is_refused_as_any_past_the_memory_is() {
+    let area = run_linked(
+        r#"
+        foreign pair() -> {flag: Byte, count: Nat};
+        let entry() -> /std/Io({}) =>
+            let answered = pair()!;
+            let _ = /std/Proc/exit(@{}, answered.flag)!;
+            /std/Io/pure(());
+        entry()
+        "#,
+        declared_of(high_plugin(), &[("pair", "/pair")]),
+    )
+    .expect_err("the area is past the memory");
+    let vast = run_against(
+        r#"
+        foreign vast() -> Bytes;
+        let entry() -> /std/Io({}) =>
+            let _ = /std/Proc/exit(@{}, /std/Byte/low(/std/Bytes/length(vast()!)))!;
+            /std/Io/pure(());
+        entry()
+        "#,
+        &[("vast", "/vast")],
+    )
+    .expect_err("the answer is past the memory");
+
+    for (refusal, answered) in [
+        (
+            area,
+            "answered `pair` with 1 bytes at 4294967292, past the end of its memory",
+        ),
+        (
+            vast,
+            "answered `vast` with 4294967295 bytes at 0, past the end of its memory",
+        ),
+    ] {
+        assert!(refusal.contains(answered), "{refusal}");
+    }
 }
 
 /// A module's recursion with no end stops on the engine's trap wherever in the program it is called from: the module is an instance in the program's own store, so the limit set where the program was entered bounds its frames too. Here it is called from the last element of a walk two million long, as deep in the stack as the program's budget lets it go; in a store of its own it would be handed the whole limit again below that frame, of a stack that holds it once.
