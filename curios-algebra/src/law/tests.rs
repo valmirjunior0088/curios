@@ -2,21 +2,6 @@
 
 use crate::{declaration::round_trip, *};
 
-/// Every law [`TABLE`] states, in its order.
-fn laws() -> Vec<(Declared, Law)> {
-    TABLE
-        .iter()
-        .flat_map(|declared| {
-            declared.families.iter().flat_map(move |family| {
-                family
-                    .laws(declared.carrier, declared.operation)
-                    .into_iter()
-                    .map(move |law| (*declared, law))
-            })
-        })
-        .collect()
-}
-
 #[test]
 fn a_unit_at_both_sides_states_both_laws() {
     let stated =
@@ -84,14 +69,16 @@ fn no_operation_is_declared_twice_at_one_carrier() {
 
 #[test]
 fn every_family_states_at_least_one_law() {
-    for (declared, law) in laws() {
-        assert_ne!(
-            law.left, law.right,
-            "{:?} {:?}",
-            declared.carrier, law.family
-        );
+    for declared in TABLE {
+        for family in declared.families {
+            let laws = family.laws(declared.carrier, declared.operation);
+
+            assert!(!laws.is_empty(), "{:?} {family:?}", declared.carrier);
+            for law in laws {
+                assert_ne!(law.left, law.right, "{:?} {family:?}", declared.carrier);
+            }
+        }
     }
-    assert!(!laws().is_empty());
 }
 
 /// The connectives of `Bool`, every one of which the table declares.
