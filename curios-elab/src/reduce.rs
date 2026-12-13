@@ -1729,7 +1729,12 @@ fn normalize_level(
             spine: normalize_each(context, known, spine.iter().cloned().collect())?.into(),
             origin,
         }),
-        // Leaves (`Type`/`Prop`/`Var`/`Intrinsic`, the last already carrying reduced operands) and the binder-heavy stuck forms (`Let`/`Rec`/`Match`) keep their weak-head normal shape. A stuck `Instance` is both at once: its head is a variable or an already-stuck projection, so there is nothing under it to normalize.
+        // Reduction takes a list's elements to their heads and no further, so each is a value whose own parts are as they were written. An operation's operands stay so: its form is what a report shows it was asked of.
+        Subterm::Intrinsic(intrinsic @ Intrinsic::List { .. }) => Subterm::Intrinsic(
+            intrinsic
+                .try_map(&mut |operand: &Term| normalize_known(context, known, operand.clone()))?,
+        ),
+        // Leaves (`Type`/`Prop`/`Var`, and an `Intrinsic`, which already carries reduced operands) and the binder-heavy stuck forms (`Let`/`Rec`/`Match`) keep their weak-head normal shape. A stuck `Instance` is both at once: its head is a variable or an already-stuck projection, so there is nothing under it to normalize.
         other => other,
     };
 

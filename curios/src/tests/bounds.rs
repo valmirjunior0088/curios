@@ -1786,3 +1786,30 @@ fn an_undischarged_bound_is_reported_with_its_reducts_arguments_evaluated() {
         "{report}"
     );
 }
+
+/// An element a list holds as a value is read through as well: reduction leaves a structure's field as it is written, wherever the structure stands.
+#[test]
+fn an_undischarged_bounds_reduct_evaluates_the_parts_of_a_lists_elements() {
+    let report = error(
+        r#"
+        use /std/{Nat, List}
+
+        struct Note: Type { size: Nat }
+
+        induct Accepted: Prop | accepted() end
+
+        induct Refused(notes: List(Note)): Prop end
+
+        let Fine(n: Nat) -> Prop => match n | 0 => Accepted | p + 1 => Refused([Note { size = p + p }]) end;
+
+        let take(n: Nat, @_: Fine(n)) -> Nat => n;
+
+        /std/print(Nat/to_str(take(3)))
+        "#,
+    );
+
+    assert!(
+        report.contains("which reduces to `Refused([Note { 4 }])`"),
+        "{report}"
+    );
+}
