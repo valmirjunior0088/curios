@@ -1,8 +1,8 @@
 use super::*;
 
-/// Pins the census machinery to the shapes a string walk does not carry: the accumulator travels as fields through continuation scalar replacement, and the suffix view as window fields through the window split, so neither survives as a region — and the census still surveys what remains.
+/// Neither shape of a string walk is a region of its optimized module: the accumulator travels as fields through continuation scalar replacement, and the suffix view as window fields through the window split. The census still surveys what remains.
 #[test]
-fn surveys_the_fold_accumulator_region() {
+fn a_string_folds_accumulator_and_window_are_no_regions() {
     let source = r#"
         use /std/{Nat, Str, Char, List, Proc}
         let entry() -> /std/Io({}) =>
@@ -42,10 +42,9 @@ fn surveys_the_fold_accumulator_region() {
     assert!(!regions.is_empty(), "the census still surveys the walk");
 }
 
-/// The classifier pinned on the canonical pair, so the census above stays a measurement: a cons rebuilt from a predecessor dying in the same function pairs at its row.
-#[test]
-fn death_birth_classifier_pins_the_canonical_pair() {
-    let paired = r#"
+/// What the census tallies of a program that builds a chain, prints the total of `walked` over it, and whose `step` rebuilds one.
+fn walking(walked: &str) -> Rebirth {
+    let source = r#"
         use /std/{Str, Nat, Option, Io}
         induct Chain: Type
         | nil()
@@ -74,7 +73,7 @@ fn death_birth_classifier_pins_the_canonical_pair() {
                 match Str/try_of_bytes(bytes)
                 | success(s) =>
                     match Nat/try_of_str(Str/trim(s))
-                    | some(n) => /std/print(Nat/to_str(total(step(build(n, Chain/nil()), Chain/nil()), 0)))
+                    | some(n) => /std/print(Nat/to_str(total(WALKED, 0)))
                     | none() => /std/print("bad input")
                     end
                 | failure(_) => /std/print("invalid utf-8")
@@ -82,12 +81,20 @@ fn death_birth_classifier_pins_the_canonical_pair() {
             | none() => /std/print("no input")
             end;
         entry()
-    "#;
-    let module = cps_optm_module(paired);
-    let census = Census::of(&module);
-    let tally = rebirth(&census);
+    "#
+    .replace("WALKED", walked);
+
+    rebirth(&Census::of(&cps_optm_module(&source)))
+}
+
+/// The classifier pinned on the canonical pair, so the census above stays a measurement: a cons rebuilt from a predecessor dying in the same function pairs at its row, so a program that rebuilds a chain pairs more than the one that totals it as it was built. What that one pairs is the suspension every program rebuilds, and the chain where the optimizer stands its building beside its total.
+#[test]
+fn a_cons_pairs_with_the_one_dying_where_it_is_born() {
+    let rebuilt = walking("step(build(n, Chain/nil()), Chain/nil())");
+    let as_built = walking("build(n, Chain/nil())");
+
     assert!(
-        tally.row_pairs >= 1,
-        "the rebuilt cons beside its dying predecessor pairs: {tally:?}",
+        rebuilt.row_pairs > as_built.row_pairs,
+        "the rebuilt cons beside its dying predecessor pairs: {rebuilt:?}, where a chain as it was built pairs {as_built:?}",
     );
 }
