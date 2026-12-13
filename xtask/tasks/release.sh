@@ -111,6 +111,18 @@ set_field() {
     ' "$1" > "$1.release" && mv "$1.release" "$1"
 }
 
+# Whatever ends the script between the first write and the commit says how to undo what it wrote: the tree was clean, so what git holds of the three files is what they were.
+unfinished() {
+    status=$?
+    trap - EXIT
+    rm -f "$workspace.release" "$library.release"
+    echo "nothing is committed; \`git checkout -- $workspace $lock $library\` is what would undo what the bump wrote" >&2
+    exit "$status"
+}
+trap unfinished EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 set_field "$workspace" '[workspace.package]' version "$current" "$target" ||
     refuse "$workspace states no [workspace.package] version \"$current\""
 set_field "$library" '' compiler "$current" "$target" ||
@@ -139,6 +151,7 @@ changes_only compiler "$library"
 # Publishing
 
 git commit "$workspace" "$lock" "$library" -m "Bump the version to $target"
+trap - EXIT INT TERM
 
 git tag "$tag" ||
     refuse "the bump is committed and not tagged; a reset over a commit whose only content is the bump is what would undo it"
