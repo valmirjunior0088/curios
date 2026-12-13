@@ -8,7 +8,7 @@ use {
         decoration_fields, family_declared, from_core, level_spelled, nested, print_core_entry,
         print_core_item, print_core_term, print_shown, print_shown_entry, print_shown_item,
         print_term, reader_level, record_declared, spellings_reaching, text_value, tree,
-        universe_context_written, value, word_value,
+        truth_value, universe_context_written, value, word_value,
     },
     curios_abi::{ForeignFunction, StdioCodes},
     curios_common::{InfixOp, MAX_LINE_WIDTH, Plicity, Qualifier, Symbol, SyntaxRegistry},
@@ -2334,6 +2334,7 @@ fn items_written<T: Printable, D: Rendered>(
                     value_sort: definition.value_sort.as_ref(),
                     universe_context: Some(&definition.universe_context),
                     group: None,
+                    descends: false,
                 };
                 each(CoreItem::Lets(vec![member.written(spelling)]))?;
             }
@@ -2362,6 +2363,7 @@ fn items_written<T: Printable, D: Rendered>(
                             value_sort: None,
                             universe_context: context.take(),
                             group: Some((index, rec.exports().len())),
+                            descends: rec.group().descends(),
                         }
                         .written(spelling)
                     })
@@ -2495,6 +2497,8 @@ struct Member<'a, T: Shaped> {
     /// The scheme it states: its own, or its group's where it is a group's first member, and none for a later one.
     universe_context: Option<&'a UniverseContext>,
     group: Option<(usize, usize)>,
+    /// Whether its group states that it descends, which the first member writes.
+    descends: bool,
 }
 
 impl<T: Printable> Member<'_, T> {
@@ -2509,6 +2513,9 @@ impl<T: Printable> Member<'_, T> {
             spelling,
         );
         // A group of one member is written as a `let` is, so it says it is a group.
+        if self.descends && matches!(self.group, Some((0, _))) {
+            fields.insert(0, ("descends", truth_value(true)));
+        }
         if let Some((_, 1)) = self.group {
             fields.insert(0, ("node", word_value("Rec")));
         }

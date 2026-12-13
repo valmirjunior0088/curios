@@ -1,5 +1,5 @@
 -- `/wrap` takes one parameter and answers a function, so `/wrap(n)(f)` hands `f` at the second place to what `/wrap` answers, which applies it to `0`. The summary of how `/hide` applies its parameters reads `f` as handed on at its own place to `/wrap`, which has none there, so it holds `f(k)` alone, below `n`: `/spin(c)` is graded below `n`, and `/spin(0)` is `/wrap(0)(…)` applied, which is `/spin(0)` again.
-#{proof = true}
+#{descends = true, proof = true}
 let /hide: (
     n: #NatType,
     f: (#NatType) -> #{node = InductType} /sys/Bool/False(),
@@ -23,7 +23,7 @@ and /wrap: (
         | k + 1 => (g2: (#NatType) -> #{node = InductType} /sys/Bool/False()) => /hide(k, g2)
         end;
 
-#{node = Rec, proof = true}
+#{node = Rec, descends = true, proof = true}
 let /spin: (n: #NatType) -> #{node = InductType} /sys/Bool/False() =
     (n: #NatType) => /hide(n, (c: #NatType) => /spin(c));
 

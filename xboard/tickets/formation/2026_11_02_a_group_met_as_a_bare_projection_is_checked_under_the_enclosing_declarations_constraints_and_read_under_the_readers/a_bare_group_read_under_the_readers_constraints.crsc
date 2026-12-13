@@ -11,7 +11,7 @@ struct /Boxed: pub Type {
         parameter_count = 4,
         constraints = [u + 1 <= w, v <= w, v + 1 <= x, w + 1 <= x]}}
 let /carrier:
-    #{node = Rec}
+    #{node = Rec, descends = true}
     (let x2: #{level = x} Type =
         {
             bottom: #{level = w} Type,

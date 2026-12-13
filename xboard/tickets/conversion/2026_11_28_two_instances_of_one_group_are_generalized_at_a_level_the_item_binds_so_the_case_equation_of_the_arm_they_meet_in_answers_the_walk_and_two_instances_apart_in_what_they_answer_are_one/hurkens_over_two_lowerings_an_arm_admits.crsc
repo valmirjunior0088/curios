@@ -24,14 +24,14 @@ let /attack0: (
     x: #BoolType,
 ) -> (
     y: (
-        #{node = Rec}
+        #{node = Rec, descends = true}
         (let m: (k: #NatType) -> #{level = 5} Type =
             (k: #NatType) =>
                 #{goal = #{level = 5} Type, cases = {family = /Wrap}}
                 match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
         m))(0),
 ) -> (
-    #{node = Rec}
+    #{node = Rec, descends = true}
     (let m: (k: #NatType) -> #{level = 5} Type =
         (k: #NatType) =>
             #{goal = #{level = 5} Type, cases = {family = /Wrap}}
@@ -41,14 +41,14 @@ let /attack0: (
         #{
             goal = (
                 y: (
-                    #{node = Rec}
+                    #{node = Rec, descends = true}
                     (let m: (k: #NatType) -> #{level = 5} Type =
                         (k: #NatType) =>
                             #{goal = #{level = 5} Type, cases = {family = /Wrap}}
                             match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
                     m))(0),
             ) -> (
-                #{node = Rec}
+                #{node = Rec, descends = true}
                 (let m: (k: #NatType) -> #{level = 5} Type =
                     (k: #NatType) =>
                         #{goal = #{level = 5} Type, cases = {family = /Wrap}}
@@ -59,7 +59,7 @@ let /attack0: (
         | wrap(T) =>
             (
                 y: (
-                    #{node = Rec}
+                    #{node = Rec, descends = true}
                     (let m: (k: #NatType) -> #{level = 5} Type =
                         (k: #NatType) =>
                             #{goal = #{level = 5} Type, cases = {family = /Wrap}}
@@ -73,14 +73,14 @@ let /attack1: (
     x: #BoolType,
 ) -> (
     y: (
-        #{node = Rec}
+        #{node = Rec, descends = true}
         (let m: (k: #NatType) -> #{level = 5} Type =
             (k: #NatType) =>
                 #{goal = #{level = 5} Type, cases = {family = /Wrap}}
                 match (#{universes = {levels = [2]}} /g)(x) | wrap(S) => S end;
         m))(0),
 ) -> (
-    #{node = Rec}
+    #{node = Rec, descends = true}
     (let m: (k: #NatType) -> #{level = 5} Type =
         (k: #NatType) =>
             #{goal = #{level = 5} Type, cases = {family = /Wrap}}
@@ -90,14 +90,14 @@ let /attack1: (
         #{
             goal = (
                 y: (
-                    #{node = Rec}
+                    #{node = Rec, descends = true}
                     (let m: (k: #NatType) -> #{level = 5} Type =
                         (k: #NatType) =>
                             #{goal = #{level = 5} Type, cases = {family = /Wrap}}
                             match (#{universes = {levels = [2]}} /g)(x) | wrap(S) => S end;
                     m))(0),
             ) -> (
-                #{node = Rec}
+                #{node = Rec, descends = true}
                 (let m: (k: #NatType) -> #{level = 5} Type =
                     (k: #NatType) =>
                         #{goal = #{level = 5} Type, cases = {family = /Wrap}}
@@ -108,7 +108,7 @@ let /attack1: (
         | wrap(T) =>
             (
                 y: (
-                    #{node = Rec}
+                    #{node = Rec, descends = true}
                     (let m: (k: #NatType) -> #{level = 5} Type =
                         (k: #NatType) =>
                             #{goal = #{level = 5} Type, cases = {family = /Wrap}}

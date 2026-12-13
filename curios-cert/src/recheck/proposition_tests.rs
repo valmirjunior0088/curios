@@ -237,7 +237,7 @@ induct /Vouched: pub Prop
 | qed(u: {})
 end
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /lemma: #{node = InductType} /Vouched() =
     #{node = Variant} /Vouched/qed(());
 
@@ -247,7 +247,7 @@ let /corollary: #{node = InductType} /Vouched() =
 
 /// The group of one member `lemma : Nat = 2`, marked a proof.
 const A_GROUP_MARKED_A_PROOF_AT_NAT: &str = r#"
-#{node = Rec, proof = true}
+#{node = Rec, descends = true, proof = true}
 let /lemma: #NatType =
     2;
 "#;
@@ -591,7 +591,7 @@ induct /Accessible(
 end
 let /R : (y: #NatType, x: #NatType) -> Prop =
     (y: #NatType, x: #NatType) => /std/Bool/Holds(#NatLe(#NatAdd(x, 1), y));
-#{node = Rec}
+#{node = Rec, descends = true}
 let /f : (
     n: #NatType,
     lt: (k: #NatType) -> /std/Bool/Holds(#NatLe(#NatAdd(k, 1), #NatAdd(k, 1))),

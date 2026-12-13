@@ -14,7 +14,7 @@ let /g: (
                 end,
             w(n));
 
-#{node = Rec, proof = true}
+#{node = Rec, descends = true, proof = true}
 let /spin: (n: #NatType) -> #{node = InductType} /sys/Bool/False() =
     (n: #NatType) =>
         (

@@ -257,7 +257,7 @@ fn a_goals_type_is_read_forced() {
     // `rec First : Type = <body> and Second : Type = {}; First`, the spelling a declaration in a group is referred to by.
     let mut at = |body: &str| {
         let member = term(&fill!(
-            "(let First: Type = ${body} and Second: Type = {}; First)",
+            "#{descends = true} (let First: Type = ${body} and Second: Type = {}; First)",
             body
         ));
 

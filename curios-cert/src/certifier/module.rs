@@ -22,11 +22,10 @@ mod walk_tests;
 use {
     super::{Certifier, Counted, Error, Sort, carries_information, check, infer_type},
     crate::bears_proof,
-    curios_analysis::{blocker, known_to_terminate, yields_a_sort_where},
+    curios_analysis::{blocker, group_totality, yields_a_sort_where},
     curios_core::{
-        Bound, Build, DefinitionKind, Entry, Free, Global, InductDecl, Quality, RecGroup,
-        RecMember, Reducer, StructDecl, Subterm, Telescope, Term, Totality, UniverseContext,
-        instantiate_qualities,
+        Bound, Build, DefinitionKind, Entry, Free, Global, InductDecl, Quality, RecGroup, Reducer,
+        StructDecl, Subterm, Telescope, Term, UniverseContext, instantiate_qualities,
     },
     curios_tracing::profile,
 };
@@ -191,40 +190,34 @@ pub fn define_as_stated(
     }
 }
 
-/// What a group's check closed it to, handed to its `within`: its verdict, and whether each member's signature or body enclosed a group of its own that does not descend.
-pub struct Closed {
-    pub totality: Totality,
-    pub enclosing: Vec<bool>,
-}
-
 /// What [`check_rec_group`] decided of a top-level group: which members are proofs, and whether the item's recursion does not descend, the group or a group a member encloses, which every member unfolds to nothing for.
 pub struct CheckedGroup {
     pub proofs: Vec<bool>,
     pub unfounded: bool,
 }
 
-/// Check every member of `group` against its declared type, then run `within` with the members in scope, beside what each is read as in the group's bodies: its selection out of the members known to terminate, or `None` for one withheld, which stands for nothing. `outside` names each member as it stands outside the group, where it has a name there: an item's members are its declarations.
+/// Check every member of `group` against its declared type, and what the group states of its own descent, then run `within` with the members in scope, beside whether each one's signature or body enclosed a group of its own that does not descend. `outside` names each member as it stands outside the group, where it has a name there: an item's members are its declarations.
 ///
 /// Each member is assumed under a *fresh binder identity* rather than opened over the group's own folded spelling. A member occurrence inside a body is then an ordinary local, gated by the scope stack like every other binder — which is what stops a body from naming a group nothing ever checked, and what stops checking a body from re-entering the check it is already inside. `within` runs within that scope, because a `rec` tail sees the members too; the names retract on every path out, so what the caller returns must not mention them.
 ///
 /// Member *signatures* are checked at that opaque spelling too, and bodies at the folded one. See the note in the body for what each phase needs and what goes wrong when either takes the other's.
 ///
-/// The group's calls are the ones this check types in its bodies, recorded and graded as they are typed and closed once every body is checked (see `certifier::calls`), and the group is total only where they close to a descent and no turn withheld a member — which is the verdict type totality and proof totality read for the group afterwards. It is not a demand: `rec` is general recursion by design, and the obligation that keeps it sound is positional and whole-module — see `documentation/design/soundness/totality-of-the-erased-program.md`. What *is* decided here is the local gate: a member whose type yields a sort must descend, since typing reads a type's value; a proof's descent is proof totality's, whose obligation refuses `rec f : False = f`.
+/// **What a group states is what its reductions read.** A group states whether it descends ([`RecGroup::descends`]), reduction unfolds the members of one that does and of no other, and this is the one place the statement is held to the group: a group that states a descent its calls do not close to is refused, so a group past its check unfolds only where it terminates, wherever its node is carried. Stating nothing is no fault: `rec` is general recursion by design, and the obligation that keeps it sound is positional and whole-module — see `documentation/design/soundness/totality-of-the-erased-program.md`. What *is* asked here is the local gate: a member whose type yields a sort must be of a group that states its descent, since typing reads a type's value; a proof's descent is proof totality's, whose obligation refuses `rec f : False = f`.
 pub fn check_group<R>(
     certifier: &mut Certifier,
     group: &RecGroup,
     outside: Option<&[Term]>,
-    within: impl FnOnce(&mut Certifier, &[Free], &[Option<Term>], Closed) -> Result<R, Error>,
+    within: impl FnOnce(&mut Certifier, &[Free], &[bool]) -> Result<R, Error>,
 ) -> Result<R, Error> {
     // A group carries no universe context of its own, so there is nothing to decide here and nothing to assume: its members' level and quality parameters are the enclosing declaration's, whose context `certify_definitions` decided closed and satisfiable before this walk assumed it, and whose sorts `at_every_sort` judges this group at every assignment of.
     certifier.scoped(|certifier| {
-        // Signatures first, then bodies, and neither reads a member before its turn has found it known to terminate.
+        // Signatures first, then what the group states, then bodies, and no member is read by value before the statement is held to.
         //
         // A member's *type* may name the group: in `rec T(n : Nat) -> Type … and val : T(2)`, a sibling computes `val`'s type. [`RecGroup::member_type`] hands that type back opened over the group's own folded spelling, so inferring its sort unfolds `T`, walks back into the group, and re-enters this very check without bound — aborting the process rather than refusing a term. Opened over the assumptions minted here instead, `T` is opaque and `T(2)` is a stuck neutral whose type is `Type`, which is all a sort check needs. Each member is assumed at its type so opened, and its body is checked at it.
         //
-        // A body needs a sibling's value: `val = 3` type-checks only because `T(2)` *reduces* to `Nat`. So once every signature is checked, each member takes its turn in written order (`known_to_terminate`): it is known to terminate where the calls among the members known so far and its own descend, and from then on its local unfolds in reduction to its selection out of the known members (`Calls::member_value`), whose bodies name a member withheld by its local, standing for nothing. Every turn is taken before any body is typed, so a body reads a sibling written after it, as the elaborator's reading parked on the sibling's slot comes to; a member unfolds before its own body is typed, and the group's acceptance waits on typing it. The locals keep their names, so a call is recorded and kept from the memo as it was, and only a reduct spells the known members.
+        // A body needs a sibling's value: `val = 3` type-checks only because `T(2)` *reduces* to `Nat`. So once every signature is checked, a group that states it descends is graded whole (`group_totality`), and from then on a member's local unfolds in reduction to its folded selection (`Calls::member_value`). It is graded before any body is typed, so a body reads a sibling written after it; a member unfolds before its own body is typed, and the group's acceptance waits on typing it. The locals keep their names, so a call is recorded and kept from the memo as it was, and only a reduct spells the folded selections.
         //
-        // Agda type-checks a mutual block reading its siblings' definitions before its termination check runs, and may loop there; the turns are a termination check taken first. Coq forbids the question outright — its `Fix` rule checks each `A_i` in a context without the fixpoint names — which is a language restriction rather than a rule this certifier could adopt while `rec` admits an inductive-recursive group.
+        // Agda type-checks a mutual block reading its siblings' definitions before its termination check runs, and may loop there; the grading is a termination check taken first. Coq forbids the question outright — its `Fix` rule checks each `A_i` in a context without the fixpoint names — which is a language restriction rather than a rule this certifier could adopt while `rec` admits an inductive-recursive group.
         let names = (0..group.length())
             .map(|_| certifier.fresh(None))
             .collect::<Vec<_>>();
@@ -256,107 +249,53 @@ pub fn check_group<R>(
             enclosing[index] |= certifier.partial_groups() > before;
         }
 
-        // The bodies are where the group's calls are: each one the walk types is recorded, graded under the arms around it, against the parameters the body's leading lambdas bind (see `certifier::calls`). The turns find calls by the elaborator's walk instead, the one call discovery both checkers take a turn by, so each reads the same members by value; the group's verdict takes both, total only where the typed calls close to a descent and no member is withheld (`Certifier::close_group`).
+        // The statement is held to twice: here, before anything reads a member by value, by the walk both checkers find a group's calls by; and once the bodies are typed, by the calls typing found (`Certifier::close_group`).
+        //
+        // The bodies are where the group's calls are: each one the walk types is recorded, graded under the arms around it, against the parameters the body's leading lambdas bind (see `certifier::calls`).
         certifier.open_group(group, &names);
-        let mut known = vec![false; group.length()];
-        for index in 0..group.length() {
-            let entering = (0..group.length())
-                .filter(|member| known[*member] || *member == index)
-                .map(|member| RecMember {
-                    label: names[member],
-                    type_: types[member].clone(),
-                    body: bodies[member].clone(),
-                })
-                .collect();
-            known[index] = known_to_terminate(certifier, entering)?;
-        }
-        let known_group = RecGroup::closing(
-            (0..group.length())
-                .filter(|member| known[*member])
-                .map(|member| RecMember {
-                    label: names[member],
-                    type_: types[member].clone(),
-                    body: bodies[member].clone(),
-                })
-                .collect(),
-        );
-        let mut selections = known_group.members().into_iter();
-        let readings = known
-            .iter()
-            .map(|known| match known {
-                true => selections.next(),
-                false => None,
-            })
-            .collect::<Vec<_>>();
-        certifier.read_known(readings.clone());
-
-        // A group owes descent where a member's type yields a sort, read as the bodies read it, as the elaborator's turns owe it: a proof's is proof totality's, the obligation's alone. A type stuck on a member withheld may be a sort once that member's value is, which nothing will read, so it owes descent as well.
-        let withheld = names
-            .iter()
-            .zip(&known)
-            .filter(|(_, known)| !**known)
-            .map(|(name, _)| *name)
-            .collect::<Vec<_>>();
-        let names_withheld = |reduced: Option<&Term>| {
-            reduced.is_none_or(|reduced| {
-                blocker(reduced)
-                    .is_some_and(|leaf| withheld.iter().any(|name| leaf.mentions_free(name)))
-            })
+        let overstated = || Error::StatesDescent {
+            type_: Box::new(group.member_type(0)),
         };
-        let mut erased_member: Option<Term> = None;
-        for (index, type_) in types.iter().enumerate() {
-            if yields_a_sort_where(certifier, type_, &names_withheld)? {
-                // Named as the rest of the certifier spells the member.
-                erased_member = Some(group.member_type(index));
-                break;
+        if group.descends() {
+            if !group_totality(certifier, group)?.is_total() {
+                return Err(overstated());
+            }
+            certifier.read_members(group.members());
+        } else {
+            // A group owes descent where a member's type yields a sort: a proof's is proof totality's, the obligation's alone. A type stuck on a member may be a sort once that member's value is, which nothing will read, so it owes descent as well.
+            let names_a_member = |reduced: Option<&Term>| {
+                reduced.is_none_or(|reduced| {
+                    blocker(reduced)
+                        .is_some_and(|leaf| names.iter().any(|name| leaf.mentions_free(name)))
+                })
+            };
+            for (index, type_) in types.iter().enumerate() {
+                if yields_a_sort_where(certifier, type_, &names_a_member)? {
+                    // Named as the rest of the certifier spells the member.
+                    return Err(Error::NotDescending {
+                        type_: Box::new(group.member_type(index)),
+                    });
+                }
             }
         }
 
-        // Such a group is accepted only where every member descends, which its typed calls and its turns decide. With a member withheld it does not, and a body may be refused for reading around that member, so each body's refusal is held back until the group has closed to the verdict that names it; a withheld member unfolds nowhere, so no body runs the budget out on it.
-        let held_back = erased_member.is_some() && !withheld.is_empty();
-        let mut refused = None;
         for (index, (body, type_)) in bodies.iter().zip(&types).enumerate() {
             let before = certifier.partial_groups();
             certifier.begin_member(index);
-            match held_back {
-                false => check(certifier, body, type_)?,
-                true => {
-                    if let Err(error) = certifier.tried(|certifier| check(certifier, body, type_)) {
-                        refused.get_or_insert(error);
-                    }
-                }
-            }
+            check(certifier, body, type_)?;
             enclosing[index] |= certifier.partial_groups() > before;
         }
-        let totality = certifier.close_group(group, withheld.is_empty());
+        if !certifier.close_group(group) {
+            return Err(overstated());
+        }
         // A member stands in its group's own signatures and bodies as a local, which holds no group and names nothing, so a position there is read as it stands outside the group, as the elaborator's positions spell it: an item's member by its declaration, which a proof reaches only where its reduct still names it and whose call it reads by what the item files of it, and a member of a group in a term by its folded selection where the group descends, as the tail binds it, and otherwise as that group closed, which the position encloses.
-        let folded = match (outside, totality == Totality::Total) {
-            (Some(outside), _) => Some(outside.to_vec()),
-            (None, true) => Some(group.members()),
-            (None, false) => None,
+        let folded = match outside {
+            Some(outside) => Some(outside.to_vec()),
+            None => group.descends().then(|| group.members()),
         };
         certifier.close_over_group(since, &names, folded.as_deref());
 
-        if let Some(type_) = erased_member
-            && totality != Totality::Total
-        {
-            return Err(Error::NotDescending {
-                type_: Box::new(type_),
-            });
-        }
-        if let Some(error) = refused {
-            return Err(error);
-        }
-
-        within(
-            certifier,
-            &names,
-            &readings,
-            Closed {
-                totality,
-                enclosing,
-            },
-        )
+        within(certifier, &names, &enclosing)
     })
 }
 
@@ -366,15 +305,14 @@ pub fn check_group<R>(
 ///
 /// Totality is not decided here. `rec` is general recursion by design, and the obligation that keeps it sound is positional and whole-module — see `documentation/design/soundness/totality-of-the-erased-program.md`.
 ///
-/// A group that leaves a sort to its caller is judged at every assignment of them ([`at_every_sort`]), the group read at each, and defined as it is stated. What the obligations read of it under its own spelling is what every assignment says: it descends where it does at each, and a member encloses a group that does not where it does at any.
+/// A group that leaves a sort to its caller is judged at every assignment of them ([`at_every_sort`]), the group read at each, and defined as it is stated. What it states of its descent is held to at each, and it encloses a group that does not descend where it does at any.
 pub fn check_rec_group(
     certifier: &mut Certifier,
     members: &[(Global, &DefinitionKind)],
     group: &RecGroup,
     universes: &UniverseContext,
 ) -> Result<CheckedGroup, Error> {
-    let mut totality = Totality::Total;
-    let mut enclosing = vec![false; group.length()];
+    let mut encloses_partial = false;
     let mut proofs = members
         .iter()
         .map(|(_, kind)| matches!(kind, DefinitionKind::Authored))
@@ -394,22 +332,18 @@ pub fn check_rec_group(
             .iter()
             .map(|(name, _)| Term::instance(*name, universes.identity_instance()))
             .collect::<Vec<_>>();
-        let closed = check_group(certifier, group, Some(&declared), |_, _, _, closed| {
-            Ok(closed)
+        encloses_partial |= check_group(certifier, group, Some(&declared), |_, _, enclosing| {
+            Ok(enclosing.contains(&true))
         })?;
 
         for (index, proof) in proofs.iter_mut().enumerate() {
             *proof = *proof && bears_proof(certifier, &group.member_type(index)).unwrap_or(false);
-            enclosing[index] |= closed.enclosing[index];
-        }
-        if closed.totality != Totality::Total {
-            totality = Totality::Unfounded;
         }
 
         Ok(())
     })?;
     // An item whose recursion does not descend is `Unfounded` whole (`Totals::locally`), every member unfolding to nothing from here on: a sibling's body reaches a looping member through the group's own spelling.
-    let unfounded = !totality.is_total() || enclosing.iter().any(|encloses| *encloses);
+    let unfounded = !group.descends() || encloses_partial;
 
     for (index, ((name, _), proof)) in members.iter().zip(&proofs).enumerate() {
         define_as_stated(

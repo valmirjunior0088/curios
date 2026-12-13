@@ -13,7 +13,7 @@ fn a_non_productive_recursion_exhausts_the_budget() {
     let mut certifier = Certifier::new(1_000, SYNTAX);
 
     let term = term(
-        "#{node = Rec} (let loop: (n: #NatType) -> #NatType = (n: #NatType) => loop(n); loop(1))",
+        "#{node = Rec, descends = true} (let loop: (n: #NatType) -> #NatType = (n: #NatType) => loop(n); loop(1))",
     );
 
     assert!(

@@ -91,10 +91,10 @@ fn bytes(data: &[u8]) -> String {
 }
 
 /// `go`, a member walking a `Bytes` to its end, as the projection out of its group a call names it by.
-const WALK: &str = "#{node = Rec} (let go: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => go(t) end; go)";
+const WALK: &str = "#{node = Rec, descends = true} (let go: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => go(t) end; go)";
 
 /// `member`, which descends from `n` to its zero case, answering `${zero}` at `${result}` there and `${step}` at each successor over `pred`, as the projection out of its group a call names it by.
-const DESCENT: &str = "#{node = Rec} (let member: (n: #NatType) -> ${result} = (n: #NatType) => #{goal = ${result}} match n | 0 => ${zero} | pred + 1 => ${step} end; member)";
+const DESCENT: &str = "#{node = Rec, descends = true} (let member: (n: #NatType) -> ${result} = (n: #NatType) => #{goal = ${result}} match n | 0 => ${zero} | pred + 1 => ${step} end; member)";
 
 /// **The differential fixture that holds the machine to the strategy.** The same closed terms are put to a certifier with the closed machine and to one without it — the recursive strategy — and the reducts must be identical, term for term, **at both demands**. The battery covers each rule the machine implements on its own: beta over eagerly-evaluated arguments, zeta's left-to-right instantiation, all four match families, projection, recursive unfolding to a value, and the two recursion shapes over a packed carrier. Both evaluators determine these completely — a first-order value at the forced demand, and at the plain one either that or the folded spelling the demand stops at — so equality here is syntactic rather than up-to-anything.
 ///
@@ -102,16 +102,16 @@ const DESCENT: &str = "#{node = Rec} (let member: (n: #NatType) -> ${result} = (
 #[test]
 fn the_closed_machine_agrees_with_the_strategy() {
     let non_tail = fill!(
-        "#{node = Rec} (let count: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => #NatAdd(count(t), 1) end; count(${bytes}))",
+        "#{node = Rec, descends = true} (let count: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => #NatAdd(count(t), 1) end; count(${bytes}))",
         bytes = bytes(&[7; 40])
     );
 
     let tail_fold = fill!(
-        "#{node = Rec} (let go: (acc: #NatType, b: #BytesType) -> #NatType = (acc: #NatType, b: #BytesType) => #{goal = #NatType} match b | 0x[] => acc | 0x[h, ..t] => go(#NatAdd(acc, #ByteToNat(h)), t) end; go(0, ${bytes}))",
+        "#{node = Rec, descends = true} (let go: (acc: #NatType, b: #BytesType) -> #NatType = (acc: #NatType, b: #BytesType) => #{goal = #NatType} match b | 0x[] => acc | 0x[h, ..t] => go(#NatAdd(acc, #ByteToNat(h)), t) end; go(0, ${bytes}))",
         bytes = bytes(&[3; 40])
     );
 
-    let countdown = "#{node = Rec} (let member: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => member(pred) end; member(9))";
+    let countdown = "#{node = Rec, descends = true} (let member: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => member(pred) end; member(9))";
 
     let beta_zeta = "((x: #NatType, y: #NatType) => let y: #NatType = #NatAdd(x, 3); y)(2, 0)";
 
@@ -142,7 +142,7 @@ fn the_closed_machine_agrees_with_the_strategy() {
     );
 
     // A group whose one member never mentions itself: opening its tail reduces past the projection to the member's own value, so what the head exposes is a `Func` and the application is ordinary beta. The machine takes it from the apply arm, the strategy through `expose_rec_tail`.
-    let dissolved_group = "(#{node = Rec} (let unused: (n: #NatType) -> #NatType = (n: #NatType) => n; (n: #NatType) => n))(2)";
+    let dissolved_group = "(#{node = Rec, descends = true} (let unused: (n: #NatType) -> #NatType = (n: #NatType) => n; (n: #NatType) => n))(2)";
 
     // A member whose result is a function, called past its own parameters: `f(2)(3)` is the call `f(2)` applied to `3`. The plain demand stops at the folded spine, and the forced one reaches through it to the call — which a head frame evaluating its head at the plain demand would hand back unforced while the strategy unfolds it.
     let past_parameters = fill!(
@@ -227,7 +227,7 @@ fn the_closed_machine_reads_runs_past_the_fusion_cap_as_the_strategy_does() {
         .sum::<usize>();
 
     let summed = fill!(
-        "#{node = Rec} (let sum: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => #NatAdd(#ByteToNat(h), sum(t)) end; sum(${xor}))",
+        "#{node = Rec, descends = true} (let sum: (b: #BytesType) -> #NatType = (b: #BytesType) => #{goal = #NatType} match b | 0x[] => 0 | 0x[h, ..t] => #NatAdd(#ByteToNat(h), sum(t)) end; sum(${xor}))",
         xor
     );
 
@@ -384,7 +384,7 @@ fn the_closed_machine_keeps_the_last_call_its_stuck_form_names_as_the_strategy_d
         declare_g(certifier);
         declared(
             certifier,
-            "#{node = Rec}\nlet /pick: (n: #NatType, value: #NatType) -> #NatType = (n: #NatType, value: #NatType) => #{goal = #NatType} match n | 0 => value | pred + 1 => /pick(pred, value) end;",
+            "#{node = Rec, descends = true}\nlet /pick: (n: #NatType, value: #NatType) -> #NatType = (n: #NatType, value: #NatType) => #{goal = #NatType} match n | 0 => value | pred + 1 => /pick(pred, value) end;",
         );
     };
     let straight = "#{goal = #NatType} match n | 0 => #{goal = #NatType} match /g(0) | 0 => 0 | pred + 1 => member(pred) end | pred + 1 => member(pred) end";
@@ -397,7 +397,7 @@ fn the_closed_machine_keeps_the_last_call_its_stuck_form_names_as_the_strategy_d
         ),
     ] {
         let member = fill!(
-            "#{node = Rec} (let member: (n: #NatType) -> #NatType = (n: #NatType) => ${body}; member)",
+            "#{node = Rec, descends = true} (let member: (n: #NatType) -> #NatType = (n: #NatType) => ${body}; member)",
             body,
         );
         let call = term(&fill!("(${member})(3)", member = member.as_str()));

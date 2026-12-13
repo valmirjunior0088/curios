@@ -108,7 +108,7 @@ fn a_chain_through_two_levels_holds_its_one_true_step_and_refuses_the_rest() {
 
 /// `k`, `(x: (A: Sort, a: A) -> A, n: Nat) -> Nat`, over a value whose type's sort its caller chooses, recursive on its count so that a call of it stays stuck.
 const AT_TWO_SORTS: &str = r#"
-#{node = Rec, universe_context = {parameter_count = 1, quality_count = 1}}
+#{node = Rec, descends = true, universe_context = {parameter_count = 1, quality_count = 1}}
 let /k: (x: (A: #{level = u} Sort, a: A) -> A, n: #NatType) -> #NatType =
     (x: (A: #{level = u} Sort, a: A) -> A, n: #NatType) =>
         #{goal = #NatType}

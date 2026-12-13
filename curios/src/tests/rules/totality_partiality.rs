@@ -812,3 +812,49 @@ fn a_family_instantiated_at_a_loop_ties_no_knot() {
         matches!(error, curios_elab::Error::NotAInductType { .. })
     });
 }
+
+// A loop carried into a type stays folded there, whatever carried it: an argument, a `let` or a record's field. Each control holds the loop to itself, which needs no unfolding; each refusal holds it to its own successor, which one unfolding makes of it and which no number is.
+#[test]
+fn a_local_loop_carried_into_a_type_stays_folded() {
+    let carried = control(
+        r#"
+        use /std/{Str, print}
+
+        induct N: Type
+        | z()
+        | s(n: N)
+        end
+
+        induct Same(f: (u: N) -> N): ((u: N) -> N) -> Type
+        | same(): (f)
+        end
+
+        struct Box: Type { f: (u: N) -> N }
+
+        let handed(f: (u: N) -> N, _: Same(f)((u) => f(u))) -> Str => "a";
+        let bound_to(f: (u: N) -> N, _: Same(f)((v) => f(v))) -> Str => "b";
+        let held(b: Box, _: Same(b.f)((u) => (b.f)(u))) -> Str => "c";
+
+        let argument: Str = handed((u) => let f(n: N) -> N => N/s(f(n)); f(u), Same/same());
+        let bound: Str =
+            let loop = (u: N) => let f(n: N) -> N => N/s(f(n)); f(u);
+            bound_to(loop, Same/same());
+        let field: Str = held(Box { f = (u) => let f(n: N) -> N => N/s(f(n)); f(u) }, Same/same());
+
+        print(Str/concat(argument, Str/concat(bound, field)))
+        "#,
+        b"abc",
+    );
+
+    for (at, held, to_its_successor) in [
+        ("/argument", "(u) => f(u)))", "(u) => N/s(f(u))))"),
+        ("/bound", "(v) => f(v)))", "(v) => N/s(f(v))))"),
+        ("/field", "(u) => (b.f)(u)))", "(u) => N/s((b.f)(u))))"),
+    ] {
+        carried
+            .refused(&[(held, to_its_successor)])
+            .by_elaborator_in(at, |error| {
+                matches!(error, curios_elab::Error::TypeMismatch { .. })
+            });
+    }
+}

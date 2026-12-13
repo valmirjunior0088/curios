@@ -6,7 +6,8 @@ use {
     curios_analysis::{By, test_support::*},
     curios_core::{
         Build, Exhaustion, Free, Intrinsic, Level, MetavarId, RecMember, Subterm, Telescope, Term,
-        UniverseMetaId, UniverseRole, test_support::BuildMatch,
+        UniverseMetaId, UniverseRole,
+        test_support::{BuildMatch, descending_rec},
     },
 };
 
@@ -100,7 +101,7 @@ fn same_recursive_head_compares_spines() {
 fn lone_member(context: &mut Context, type_: Term, body: impl FnOnce(&Free) -> Term) -> Term {
     let member = context.fresh(Some("f"));
     let body = body(&member);
-    let rec = Term::rec(
+    let rec = descending_rec(
         [RecMember {
             label: member,
             type_,
@@ -216,7 +217,7 @@ fn stepping(context: &mut Context, base: usize, by: usize, commuted: bool) -> Te
         true => Intrinsic::nat_add(nat(by), call),
     };
 
-    Term::rec(
+    descending_rec(
         [RecMember {
             label: member,
             type_: Term::func_type([(n, nat_type())], nat_type()),
@@ -289,7 +290,7 @@ fn handing_back(context: &mut Context, flipped: bool) -> Term {
         true => [(x, nat_type()), (n, nat_type())],
     };
 
-    Term::rec(
+    descending_rec(
         [RecMember {
             label: member,
             type_: Term::func_type(parameters.clone(), nat_type()),
@@ -322,7 +323,7 @@ fn shifting(context: &mut Context) -> Term {
     let pred = context.fresh(Some("pred"));
     let parameters = [(x, nat_type()), (y, nat_type()), (z, nat_type())];
 
-    Term::rec(
+    descending_rec(
         [RecMember {
             label: member,
             type_: Term::func_type(parameters.clone(), nat_type()),
@@ -386,7 +387,7 @@ fn alternating(context: &mut Context) -> [Term; 2] {
         }
     });
 
-    members.map(|member| Term::rec(items.clone(), Term::free_var(&member)))
+    members.map(|member| descending_rec(items.clone(), Term::free_var(&member)))
 }
 
 /// A pair met again inside its own unfolding is unfolded again where one call's unfolding takes its match apart. `a(m + 2)` and `b(m + 1)`, two members of one group, unfold to `b(m + 1)` and `a(m)`, the same two heads, and `b(m + 1)` takes its successor apart: a second unfolding meets `a(m)` against its own body, one term. `a(m)` and `b(m)` unfold to two matches stuck on `m` whose arms pose `b(pred)` and `a(pred)`, both re-stuck, and that pair is apart, as an induction would hold it. The certifier's twin shares the name.
@@ -455,7 +456,7 @@ fn growing_recursive_unfolding_spends_the_budget() {
 fn stream(context: &mut Context, head: Term) -> Term {
     let xs = context.fresh(Some("xs"));
 
-    Term::rec(
+    descending_rec(
         [RecMember {
             label: xs,
             type_: Term::induct_type(nominal("E"), Vec::<Term>::new(), Vec::<Term>::new()),
@@ -485,6 +486,71 @@ fn two_recursive_values_whose_bodies_convert_are_one() {
     assert_eq!(conv(&mut context, &this, &other), Ok(false));
 }
 
+/// `g(n, m) = match m | 0 => n | pred + 1 => g(n, pred)`, a group that descends, stating so where `descends`.
+fn handing_on(context: &mut Context, descends: bool) -> Term {
+    let member = context.fresh(Some("g"));
+    let n = context.fresh(Some("n"));
+    let m = context.fresh(Some("m"));
+    let pred = context.fresh(Some("pred"));
+    let parameters = [(n, nat_type()), (m, nat_type())];
+    let items = [RecMember {
+        label: member,
+        type_: Term::func_type(parameters.clone(), nat_type()),
+        body: Term::func(
+            parameters,
+            Term::nat_match(
+                Term::free_var(&m),
+                nat_type(),
+                Term::free_var(&n),
+                &pred,
+                Term::apply(
+                    Term::free_var(&member),
+                    [Term::free_var(&n), Term::free_var(&pred)],
+                ),
+            ),
+        ),
+    }];
+
+    match descends {
+        true => descending_rec(items, Term::free_var(&member)),
+        false => Term::rec(items, Term::free_var(&member)),
+    }
+}
+
+/// A group unfolds where it states that it descends and nowhere else, whatever carried its node here: `f(x)` and `f(x) + 1` are one term by one unfolding of `f(n) = f(n) + 1`, which equates a number with its successor. The control is [`handing_on`], whose call at `1` is its argument by its unfoldings where the group states its descent, and stands where it does not. The certifier's twin shares the name.
+#[test]
+fn a_group_that_states_no_descent_is_unfolded_nowhere() {
+    let mut context = context();
+    let x = context.fresh(Some("x"));
+    context.assume(&x, &nat_type());
+    let x = Term::free_var(&x);
+
+    let member = context.fresh(Some("f"));
+    let n = context.fresh(Some("n"));
+    let looped = Term::rec(
+        [RecMember {
+            label: member,
+            type_: Term::func_type([(n, nat_type())], nat_type()),
+            body: Term::func(
+                [(n, nat_type())],
+                Term::intrinsic(Intrinsic::nat_add(
+                    Term::apply(Term::free_var(&member), [Term::free_var(&n)]),
+                    nat(1),
+                )),
+            ),
+        }],
+        Term::free_var(&member),
+    );
+    let call = Term::apply(looped, [x.clone()]);
+    let successor = Term::intrinsic(Intrinsic::nat_add(call.clone(), nat(1)));
+    assert_eq!(conv(&mut context, &call, &successor), Ok(false));
+
+    for descends in [true, false] {
+        let call = Term::apply(handing_on(&mut context, descends), [x.clone(), nat(1)]);
+        assert_eq!(conv(&mut context, &call, &x), Ok(descends));
+    }
+}
+
 /// `rec m : Type = (m) -> Nat; m`, optionally carrying a second unused member, so that two such groups are of two shapes.
 fn equirecursive(context: &mut Context, padded: bool) -> Term {
     let member = context.fresh(Some("m"));
@@ -502,7 +568,7 @@ fn equirecursive(context: &mut Context, padded: bool) -> Term {
         });
     }
 
-    Term::rec(items, Term::free_var(&member))
+    descending_rec(items, Term::free_var(&member))
 }
 
 /// Two recursive types of two shapes that unfold alike are apart: no goal is held for having been met before. Both sides are the type `X = (X) -> Nat`, spelled as groups of two lengths, so no position pairs them as binders, and their two bodies are function types whose domains pose the two again. Inside their own unfolding the pair is apart. The certifier's twin shares the name.
@@ -548,7 +614,7 @@ fn a_problem_a_run_poses_twice_is_decided_once() {
 fn a_recursive_value_that_is_its_own_body_is_not_held_by_meeting_itself() {
     let mut context = Context::new(10_000, SYNTAX);
     let xs = context.fresh(Some("xs"));
-    let own = Term::rec(
+    let own = descending_rec(
         [RecMember {
             label: xs,
             type_: Term::induct_type(nominal("E"), Vec::<Term>::new(), Vec::<Term>::new()),
@@ -584,7 +650,7 @@ fn rec_is_alpha_equivalent() {
     let x = context.fresh(Some("x"));
     let y = context.fresh(Some("y"));
 
-    let this = Term::rec(
+    let this = descending_rec(
         vec![RecMember {
             label: x,
             type_: Term::type_ground(),
@@ -593,7 +659,7 @@ fn rec_is_alpha_equivalent() {
         Term::free_var(&x),
     );
 
-    let that = Term::rec(
+    let that = descending_rec(
         vec![RecMember {
             label: y,
             type_: Term::type_ground(),
@@ -628,7 +694,7 @@ fn polymorphic_fold(context: &mut Context, level: Level, zero_arm: Term) -> Term
         ),
     );
 
-    Term::rec(
+    descending_rec(
         [RecMember {
             label: f,
             type_: Term::func_type([(t, sort), (x, nat_type()), (y, nat_type())], nat_type()),

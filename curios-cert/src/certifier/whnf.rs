@@ -125,7 +125,7 @@ impl WeakHeadHost for ByValue<'_, '_> {
     }
 
     fn stands_for(&self, name: &Term) -> Option<Term> {
-        // A member known to terminate unfolds in its group's bodies to its selection out of the known members (`check_group`), read by value as the scope stands here, since an arm inside a body may since have bound a local the selection names. Every other local is a neutral: a reading names no `let`-bound one, its door having unfolded each ([`ByValue`]).
+        // A member of a group that descends unfolds in the group's bodies to its folded selection (`check_group`), read by value as the scope stands here, since an arm inside a body may since have bound a local the selection names. Every other local is a neutral: a reading names no `let`-bound one, its door having unfolded each ([`ByValue`]).
         let Subterm::Var(var) = &**name else {
             return None;
         };

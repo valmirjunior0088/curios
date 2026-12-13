@@ -207,6 +207,8 @@ pub enum Error {
     UnstatedOverProposition { family: Global },
     /// A recursive member whose type yields a sort, in a group whose recursion does not descend: typing reads a type's value, so assuming such a member at its declared type reads an unfolding that may not end, as `rec Bad : Type = Bad` would. A non-descending proof is proof totality's, which its obligation refuses as [`Error::NotTotal`], and a non-descending *value* recursion is not an error: `rec` is general recursion by design, and a program that loops is only a program that loops.
     NotDescending { type_: Box<Term> },
+    /// A recursive group that states it descends, and does not: `type_` is its first member's. Reduction unfolds a member out of every group that states it, so the statement is held to the calls the group makes before anything reads a member by value.
+    StatesDescent { type_: Box<Term> },
     /// A declaration that is not strictly positive: `part` of `name` reaches back to `name` at a non-accepting polarity. Without this gate, `induct Bad | c(f : (Bad) -> False) end` inhabits `False` in four lines with no recursion at all.
     NotPositive {
         name: Global,
@@ -270,6 +272,7 @@ variants!(Error {
     NeedsItsOwnTyping,
     MissingArm,
     NotDescending,
+    StatesDescent,
     NotPositive,
     ReadsRefused,
     HoldsItself,
@@ -514,6 +517,13 @@ impl fmt::Display for Displayed<'_> {
                 write!(
                     formatter,
                     "a recursive proof or type at `{type_}` does not descend",
+                )
+            }
+            Error::StatesDescent { type_ } => {
+                let type_ = notation.term(type_);
+                write!(
+                    formatter,
+                    "a recursive group states that it descends, and its member at `{type_}` does not",
                 )
             }
             Error::UntypedEntry => {
@@ -1127,7 +1137,7 @@ impl<'s> Certifier<'s> {
         self.assume_as(name, type_, false);
     }
 
-    /// [`Certifier::assume`] for a member its group's turns withheld, in the group's tail: it stands for nothing there, as it does in the group's bodies, and what names it encloses a group that does not descend, which a position recorded of a term naming it bears ([`Certifier::record_checked`]).
+    /// [`Certifier::assume`] for a member of a group that does not descend, in the group's tail: it stands for nothing there, as it does in the group's bodies, and what names it encloses a group that does not descend, which a position recorded of a term naming it bears ([`Certifier::record_checked`]).
     pub(crate) fn assume_partial(&mut self, name: &Free, type_: &Term) {
         self.assume_as(name, type_, true);
     }
@@ -1142,7 +1152,7 @@ impl<'s> Certifier<'s> {
 
     /// Open a `let`'s binder: [`Certifier::assume`] for a local that stands for `value`, which the caller has checked at `type_` — `encloses_partial` saying that check enclosed a group that does not descend.
     ///
-    /// **Binding over a local that stood for nothing reads it again wherever the scope named it.** An arm binds each variable its case solves over the binder that opened it, and a recursive group's tail binds each member its turns found known to terminate over the local its bodies were checked over; what the scope already holds of other locals — a type, a `let`'s value — was taken while the local stood for nothing, and may name it. Every local whose type names it is assumed again at that type with the value substituted, and every `let` whose value names it bound again ([`Certifier::read_again`]), here rather than by a caller, so no binding leaves the scope holding a term that hands reduction a `let`-bound name, which reduction refuses to meet.
+    /// **Binding over a local that stood for nothing reads it again wherever the scope named it.** An arm binds each variable its case solves over the binder that opened it, and the tail of a recursive group that descends binds each member over the local its bodies were checked over; what the scope already holds of other locals — a type, a `let`'s value — was taken while the local stood for nothing, and may name it. Every local whose type names it is assumed again at that type with the value substituted, and every `let` whose value names it bound again ([`Certifier::read_again`]), here rather than by a caller, so no binding leaves the scope holding a term that hands reduction a `let`-bound name, which reduction refuses to meet.
     ///
     /// **A `let` is bound for typing and read by value by everything else.** The tail is typed over the binder, so a value named twice is typed once; a variable is typed by the binder's type. Whatever reads a term for more than its type is handed the term with the name unfolded ([`Certifier::by_value`]), which is the term a substituted `let` leaves, so reduction's tables, an arm's equations, the recorded positions and the graded calls are keyed and read as they are where a `let` is substituted. The local stands for one value for as long as its opening does, so what the typing tables remember of a term naming it stays true while its binder stands — the life they have.
     pub(crate) fn bind(&mut self, name: &Free, type_: &Term, value: &Term, encloses_partial: bool) {
@@ -1415,7 +1425,7 @@ impl<'s> Certifier<'s> {
             return None;
         }
 
-        // A position is read for what its term reaches, and a local's name says nothing of what it stands for: the term is recorded by value, with whether a local it names stands for something enclosing a group that does not descend — a `let`'s value, or a member its group's turns withheld — since the group was typed where the local was opened, not inside this term. A proof reads a local the program computes before it by its name, a value ([`Scope::recorded`]); a type reads it by value, as the checkers reduce it.
+        // A position is read for what its term reaches, and a local's name says nothing of what it stands for: the term is recorded by value, with whether a local it names stands for something enclosing a group that does not descend — a `let`'s value, or a member of a group that does not — since the group was typed where the local was opened, not inside this term. A proof reads a local the program computes before it by its name, a value ([`Scope::recorded`]); a type reads it by value, as the checkers reduce it.
         // A head rooted at a local is found what its type makes it wherever a typing meets it, whatever half its type is, so a proof that applies it is read by every typing of it. Only a term rooted at a local can be recorded as one, so no other is recorded before its half is known.
         let rooted = local_root(term).map(|_| self.scope.recorded(term));
         if let Some(recorded) = &rooted

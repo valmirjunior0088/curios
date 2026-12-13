@@ -90,7 +90,7 @@ fn whnf_keeps_a_recursive_application_folded() {
         body,
     }];
 
-    let Subterm::Rec(rec) = Term::unwrap_or_clone(Term::rec(
+    let Subterm::Rec(rec) = Term::unwrap_or_clone(descending_rec(
         group.clone(),
         Term::apply(Term::free_var(&go), [bytes(vec![1, 2, 3])]),
     )) else {
@@ -106,7 +106,7 @@ fn whnf_keeps_a_recursive_application_folded() {
 
     let forced = reduce_closed(
         &mut host,
-        Term::rec(
+        descending_rec(
             group,
             Term::apply(Term::free_var(&go), [bytes(vec![1, 2, 3])]),
         ),
@@ -144,7 +144,7 @@ fn a_forced_bare_selection_does_not_answer_a_plain_probe() {
         body,
     }];
 
-    let Subterm::Rec(rec) = Term::unwrap_or_clone(Term::rec(
+    let Subterm::Rec(rec) = Term::unwrap_or_clone(descending_rec(
         group,
         Term::let_(
             &x,
@@ -171,7 +171,7 @@ fn a_forced_bare_selection_does_not_answer_a_plain_probe() {
 
     // The control, on the branch the memo guard touches rather than on a call that reaches the member through an application: a *bare* selection is the folded spelling at a plain demand and the member's value at a forced one. Answering a projection from its shape at every demand would pass the probe above and fail the second of these.
     let v = binder(7, "v");
-    let Subterm::Rec(value_rec) = Term::unwrap_or_clone(Term::rec(
+    let Subterm::Rec(value_rec) = Term::unwrap_or_clone(descending_rec(
         [RecMember {
             label: v,
             type_: nat_type(),
@@ -246,7 +246,7 @@ fn a_non_productive_recursion_exhausts_the_budget() {
         [(n, nat_type())],
         Term::apply(Term::free_var(&loop_), [Term::free_var(&n)]),
     );
-    let term = Term::rec(
+    let term = descending_rec(
         [RecMember {
             label: loop_,
             type_: Term::func_type([(n, nat_type())], nat_type()),
@@ -265,7 +265,7 @@ fn a_non_productive_recursion_exhausts_the_budget() {
 fn opening_a_group_is_charged_what_the_reducers_charge() {
     let (go, n) = (binder(0, "go"), binder(1, "n"));
     let body = Term::func([(n, nat_type())], Term::free_var(&n));
-    let Subterm::Rec(rec) = Term::unwrap_or_clone(Term::rec(
+    let Subterm::Rec(rec) = Term::unwrap_or_clone(descending_rec(
         [RecMember {
             label: go,
             type_: Term::func_type([(n, nat_type())], nat_type()),
@@ -332,7 +332,7 @@ fn spinning() -> Term {
         Term::apply(Term::free_var(&loop_), [Term::free_var(&n)]),
     );
 
-    Term::rec(
+    descending_rec(
         [RecMember {
             label: loop_,
             type_: Term::func_type([(n, nat_type())], nat_type()),

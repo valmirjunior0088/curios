@@ -1,9 +1,6 @@
 //! The field's paradoxes put to the certifier alone, as Curios/Core no elaborator writes: a sort at its own level, a universe context with no model, an instance its scheme does not admit, Hurkens' carrier at one level, a proposition over its own sort, an instance's sorts out of place, a proposition taken apart into data, a family reaching itself non-strictly, a level read through a family declared later, and an ordinal applied at its own universe.
 
-use {
-    super::test_support::*, crate::*, curios_analysis::Erased, curios_common::fill,
-    curios_core::Polarity,
-};
+use {super::test_support::*, crate::*, curios_common::fill, curios_core::Polarity};
 
 /// Whether `verdicts` refuse the item `symbol` by an error `refused` holds of.
 fn refuses(verdicts: &[Refusal], symbol: &str, refused: impl Fn(&Error) -> bool) -> bool {
@@ -572,10 +569,10 @@ let /down : (o: #{node = InductType} /O1()) -> #NatType =
             /down(f(#{node = InductType} /O1())(o))
         end;
 let /pred : (n: #NatType) -> #NatType = (n: #NatType) => #NatSub(n, 1);
-#{node = Rec}
+#{node = Rec, descends = true}
 let /spin : (n: #NatType) -> /std/Bool/False =
     (n: #NatType) => /spin(/pred(n));
-#{node = Rec}
+#{node = Rec, descends = true}
 let /count : (n: #NatType) -> /std/Bool/True =
     (n: #NatType) =>
         #{goal = /std/Bool/True}
@@ -612,10 +609,7 @@ fn an_ordinal_over_its_own_universe_is_refused_where_it_is_sized_or_applied() {
     assert!(
         refuses(&verdicts, "spin", |error| matches!(
             error,
-            Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
+            Error::StatesDescent { .. }
         )),
         "{verdicts:?}"
     );
@@ -626,12 +620,12 @@ fn an_ordinal_over_its_own_universe_is_refused_where_it_is_sized_or_applied() {
 
 /// `Small@{u, v | u + 1 <= v} : Type v = Type u` handed back by `named`, a sibling naming it at the group's own instance, so `named@{0, 0}` would be `Type 0` at `Type 0`; and `shifted`, a member naming its sibling at another instance, `Smaller@{v, v}`.
 const A_GROUP_READ_THROUGH_A_SIBLING: &str = r#"
-#{node = Rec, universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
+#{node = Rec, descends = true, universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
 let /Small : #{level = v} Type = #{level = u} Type
 and /named : #{level = v} Type = #{universes = {levels = [u, v]}} /Small;
 let /collapse : #{level = 0} Type = #{universes = {levels = [0, 0]}} /named;
 let /fits : #{level = 1} Type = #{universes = {levels = [0, 1]}} /named;
-#{node = Rec, universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
+#{node = Rec, descends = true, universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
 let /Smaller : #{level = v} Type = #{level = u} Type
 and /shifted : #{level = v} Type = #{universes = {levels = [v, v]}} /Smaller;
 /std/Bool/False

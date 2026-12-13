@@ -1,6 +1,7 @@
 //! What the machine's suite and the bench's measurement of it share: the minimal host the machine runs a closed term under, and the terms they put to it.
 
 use {
+    super::descending_rec,
     crate::*,
     curios_num::Binary,
     std::{collections::BTreeMap, rc::Rc},
@@ -135,7 +136,7 @@ pub fn non_tail(data: Vec<u8>, empty: Term, cons: impl Fn(Term) -> Term) -> Term
         ),
     );
 
-    Term::rec(
+    descending_rec(
         [RecMember {
             label: count,
             type_: Term::func_type([(b, bytes_type())], nat_type()),
@@ -167,7 +168,7 @@ pub fn tail_fold(data: Vec<u8>, combine: impl Fn(Term, Term) -> Term) -> Term {
         ),
     );
 
-    Term::rec(
+    descending_rec(
         [RecMember {
             label: go,
             type_: Term::func_type([(acc, nat_type()), (b, bytes_type())], nat_type()),

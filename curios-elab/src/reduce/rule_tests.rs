@@ -8,7 +8,8 @@ use {
     curios_core::{
         Apply, Atom, Bound, Build, DefinitionKind, Exhaustion, Free, Global, InductDecl, Intrinsic,
         Level, MetavarId, MetavarOrigin, Nat, RecGroup, RecMember, Subterm, Telescope, Term,
-        UniverseContext, UniverseParam, Universes, looks, test_support::BuildMatch,
+        UniverseContext, UniverseParam, Universes, looks,
+        test_support::{BuildMatch, descending_rec},
     },
 };
 
@@ -48,7 +49,8 @@ fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
                 label: name,
                 type_,
                 body,
-            }]),
+            }])
+            .stating(true),
             0,
         )
     };
@@ -110,7 +112,8 @@ fn a_stuck_form_is_walked_once_however_many_groups_its_chain_entered() {
                 label: member,
                 type_: type_.clone(),
                 body,
-            }]);
+            }])
+            .stating(true);
             context.define_declaring(
                 &passing(at),
                 &type_,
@@ -170,7 +173,7 @@ fn recursive_application_stays_folded_until_its_result_is_demanded() {
         ),
     );
 
-    let neutral = Term::rec(
+    let neutral = descending_rec(
         [RecMember {
             label: countdown,
             type_: Term::func_type([(n, nat_type.clone())], nat_type.clone()),
@@ -188,7 +191,7 @@ fn recursive_application_stays_folded_until_its_result_is_demanded() {
         Subterm::Apply(Apply { head, .. }) if head.as_rec_proj().is_some()
     ));
 
-    let concrete = Term::rec(
+    let concrete = descending_rec(
         [RecMember {
             label: countdown,
             type_: Term::func_type([(n, nat_type.clone())], nat_type),
@@ -227,7 +230,7 @@ fn a_recursive_call_applied_past_its_parameters_unfolds_when_forced() {
         ),
     );
 
-    let term = Term::rec(
+    let term = descending_rec(
         [RecMember {
             label: f,
             type_: Term::func_type([(n, nat_type)], arrow),
@@ -253,7 +256,7 @@ fn an_application_whose_group_dissolved_to_its_member_still_unfolds() {
 
     // A group whose member never mentions itself has no fixed point to keep, so opening its tail reduces past the projection to the member's own value and `expose_rec_tail` leaves a `Func`. Taking the step only on a projection would decline here with that `Func` in hand, and the caller would keep the folded spelling — which the positivity walk reads at `Mixed`, so an `induct`'s type constructor reached through this spelling would stop composing.
     let term: Term = Term::apply(
-        Term::rec(
+        descending_rec(
             [RecMember {
                 label: unused,
                 type_: Term::func_type([(n, nat_type)], Term::intrinsic(Intrinsic::NatType)),

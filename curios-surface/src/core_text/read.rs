@@ -636,7 +636,7 @@ fn form_read(
         Subterm::Proj(projection) => projection_read(projection, fields, reader),
         Subterm::StructLit(literal) => literal_read(literal, fields, reader),
         Subterm::Match(elimination) => match_read(elimination, fields, reader),
-        Subterm::Let(block) => let_read(block, reader),
+        Subterm::Let(block) => let_read(block, fields, reader),
         Subterm::NumLit(NumLit {
             value: Numeral::Integer(integer),
             ..
@@ -672,7 +672,7 @@ fn node_read(
         "InductType" => family_read(operand, fields, reader),
         "StructType" => record_read(operand, fields, reader),
         "Foreign" => foreign_read(operand, reader),
-        "Rec" => rec_read(operand, reader),
+        "Rec" => rec_read(operand, fields, reader),
         "Instance" => group_instance_read(operand, fields, reader),
         _ => Err(ReadError::at(
             Refusal::UnknownNode(name.to_string()),

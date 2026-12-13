@@ -3095,7 +3095,7 @@ impl Convert {
             None => return self.solve_rigid(context, metavar, rigid, standing),
         };
 
-        // A side headed by a filled recursive slot is a reading of a group member through its slot, which reads through only once the member is known to terminate (`Turns`). Solved with that spelling, the metavariable could carry the member past where it stands for nothing, so it is solved with the reduct where the reduct names no slot, and waits where it does: a slot left in the reduct is one of a member not yet known, or withheld.
+        // A side headed by a filled recursive slot is a reading of a group member through its slot, which reads through only once its group is settled and descends (`Settling`). Solved with that spelling, the metavariable could carry the member past where it stands for nothing, so it is solved with the reduct where the reduct names no slot, and waits where it does: a slot left in the reduct is one of a group not yet settled, or of one that does not descend.
         if let Subterm::Metavar(Metavar { id, .. }) = &**applied_head(rigid_raw)
             && context.is_rec_slot(*id)
         {
@@ -3883,15 +3883,25 @@ impl Convert {
                         match decided {
                             Some(decided) => decided,
                             None if nested => false,
-                            None => {
-                                self.unfolded(context, Some(&this_term), Some(&that_term));
-                                self.enqueue(
-                                    by,
-                                    this.group().member_body(this_index),
-                                    that.group().member_body(that_index),
-                                );
-                                true
-                            }
+                            None => match (
+                                this.group().member_unfolding(this_index),
+                                that.group().member_unfolding(that_index),
+                            ) {
+                                (None, None) => false,
+                                (this_body, that_body) => {
+                                    self.unfolded(
+                                        context,
+                                        this_body.as_ref().map(|_| &this_term),
+                                        that_body.as_ref().map(|_| &that_term),
+                                    );
+                                    self.enqueue(
+                                        by,
+                                        this_body.unwrap_or(this_term),
+                                        that_body.unwrap_or(that_term),
+                                    );
+                                    true
+                                }
+                            },
                         }
                     }
                     _ => self.compare_rec(context, this, that)?,
@@ -3901,22 +3911,32 @@ impl Convert {
             (Subterm::Rec(rec), other) => {
                 let head: Term = Subterm::Rec(rec.clone()).into();
                 let stepped = match rec.as_proj() {
-                    Some(index) => rec.group().member_body(index),
-                    None => unfold_rec(context, rec)?,
+                    Some(index) => rec.group().member_unfolding(index),
+                    None => Some(unfold_rec(context, rec)?),
                 };
-                self.unfolded(context, Some(&head), None);
-                self.enqueue(by, stepped, other.into());
-                true
+                match stepped {
+                    Some(stepped) => {
+                        self.unfolded(context, Some(&head), None);
+                        self.enqueue(by, stepped, other.into());
+                        true
+                    }
+                    None => false,
+                }
             }
             (other, Subterm::Rec(rec)) => {
                 let head: Term = Subterm::Rec(rec.clone()).into();
                 let stepped = match rec.as_proj() {
-                    Some(index) => rec.group().member_body(index),
-                    None => unfold_rec(context, rec)?,
+                    Some(index) => rec.group().member_unfolding(index),
+                    None => Some(unfold_rec(context, rec)?),
                 };
-                self.unfolded(context, None, Some(&head));
-                self.enqueue(by, other.into(), stepped);
-                true
+                match stepped {
+                    Some(stepped) => {
+                        self.unfolded(context, None, Some(&head));
+                        self.enqueue(by, other.into(), stepped);
+                        true
+                    }
+                    None => false,
+                }
             }
             // Flex-apply imitation: a stuck application against a nominal type constructor. The unsolved-metavariable-head guard (and the `eta_expand_neutral` fallthrough for every other `Apply`) lives inside `imitate_flex_apply`.
             (Subterm::Apply(apply), Subterm::InductType(rigid)) => self.imitate_flex_apply(

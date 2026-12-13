@@ -7,8 +7,9 @@ use {
     curios_core::{
         Build, CalleeId, Cases, Definitions, Field, Free, Func, FuncType, Global, HeadKey,
         Intrinsic, Item, Let, Level, Match, MetavarId, MetavarOrigin, Nat, Nominal, Nominals, Proj,
-        Quality, QualityParam, Sort, StructDecl, Subterm, Telescope, Term, TupleType,
+        Quality, QualityParam, RecMember, Sort, StructDecl, Subterm, Telescope, Term, TupleType,
         UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey, WitnessOrigin,
+        test_support::descending_rec,
     },
     curios_module::SYNTAX,
     curios_num::{Floating, Integer, Rounding},
@@ -300,6 +301,33 @@ fn a_binders_label_is_written_whole_before_its_word_and_read_back() {
     );
     assert_eq!(read, term);
     assert_eq!(written(&term), "(P: Prop, h: P) => let k: P = h;\n    k");
+}
+
+/// A recursive group states whether it descends, which is part of what it is: written where it holds, on the group's own decorator, and read back, so a text that leaves it out is another term.
+#[test]
+fn a_group_states_whether_it_descends() {
+    let (f, n) = (Free::local(0, Some("f")), Free::local(1, Some("n")));
+    let group = || {
+        [RecMember {
+            label: f,
+            type_: Term::func_type([(n, nat_type())], nat_type()),
+            body: Term::func([(n, nat_type())], Term::free_var(&n)),
+        }]
+    };
+    let stated = descending_rec(group(), Term::free_var(&f));
+    let unstated = Term::rec(group(), Term::free_var(&f));
+    assert_ne!(stated, unstated);
+
+    let read = whole_round_trip(
+        &stated,
+        "#{node = Rec, descends = true}\n(let f: (n: #NatType) -> #NatType = (n2: #NatType) => n2;\nf)",
+    );
+    assert_eq!(read, stated);
+    let read = whole_round_trip(
+        &unstated,
+        "#{node = Rec}\n(let f: (n: #NatType) -> #NatType = (n2: #NatType) => n2;\nf)",
+    );
+    assert_eq!(read, unstated);
 }
 
 /// A binder written as its type alone that states something of its label is written whole as `_`, which reads back as no hint: a function type's unnamed parameter that binds a proof.

@@ -174,9 +174,9 @@ struct Local {
     name: Free,
     /// What it was opened at, by value.
     type_: Term,
-    /// What a `let` bound it to — `None` for a binder that stands for nothing: a parameter, a payload, a member under check, which reduction alone unfolds once it is known to terminate (`Calls::member_value`), or a member its group's turns withheld, in the group's tail. Typing walks a `let`'s tail over such a local; whatever reads a term for more than its type reads this in its place ([`Scope::by_value`]).
+    /// What a `let` bound it to — `None` for a binder that stands for nothing: a parameter, a payload, a member under check, which reduction alone unfolds where its group descends (`Calls::member_value`), or a member of a group that does not, in the group's tail. Typing walks a `let`'s tail over such a local; whatever reads a term for more than its type reads this in its place ([`Scope::by_value`]).
     value: Option<Value>,
-    /// Whether what it stands for encloses a group that does not descend: a `let`'s value whose check enclosed one, or that names a local that does, or a member its group's turns withheld, which stands for nothing in the group's tail. A shadow bears the mark of the binder it shadows, since a re-typing or a binding again is the same variable.
+    /// Whether what it stands for encloses a group that does not descend: a `let`'s value whose check enclosed one, or that names a local that does, or a member of such a group, which stands for nothing in the group's tail. A shadow bears the mark of the binder it shadows, since a re-typing or a binding again is the same variable.
     partial: bool,
     /// Whether what a proof position reads it as encloses a group that does not descend ([`Scope::names_partial_in_proof`]): as [`Local::partial`], but through a local the program computes before the proof, which such a position reads by its name, a value, and which so encloses nothing.
     partial_in_proof: bool,
@@ -211,7 +211,7 @@ pub struct Scope {
 }
 
 impl Scope {
-    /// Open a binder that stands for nothing: bring `name : type_` into scope for the walk in progress, answering whether that re-types a binder already in scope — an arm re-assumes a local at its specialized type, and the shadow is what a lookup finds for as long as the arm stands, which changes what a term naming it is typed at. `partial` says it is a member its group's turns withheld, opened in the group's tail.
+    /// Open a binder that stands for nothing: bring `name : type_` into scope for the walk in progress, answering whether that re-types a binder already in scope — an arm re-assumes a local at its specialized type, and the shadow is what a lookup finds for as long as the arm stands, which changes what a term naming it is typed at. `partial` says it is a member of a group that does not descend, opened in the group's tail.
     pub fn assume(&mut self, name: &Free, type_: &Term, partial: bool) -> bool {
         self.open(name, type_, None, [partial; 2])
     }

@@ -5,7 +5,7 @@ use {
     super::{Context, Found, SortSite},
     crate::Error,
     curios_abi::ForeignFunction,
-    curios_common::{Plicity, Qualifier, Span, recurse},
+    curios_common::{Plicity, Qualifier, Span, recurse, strongly_connected},
     curios_core::{Build, Shaped},
     curios_num::Binary,
     curios_surface::{
@@ -121,6 +121,43 @@ impl Drop for Prefixes<'_, '_> {
     }
 }
 
+/// A member of a local group: its binder, its type and its value.
+type GroupMember = (curios_core::Free, Lowered, Lowered);
+
+/// The frames of a group written under one `let`, what each member's value needs before it: a recursion its members make is a group, and a member that reaches itself through none is the plain binding it would be written alone, computed where it stands. `and` says which bindings can name which and nothing more, so whether a recursion ends, and whether there is one, is asked of what names what. Every mention is a name the lowering has resolved, and no local binding is found otherwise, so what reaches what is known here whole.
+fn recursions(members: Vec<GroupMember>) -> Vec<RegionFrame> {
+    let reached = members
+        .iter()
+        .map(|(_, type_, value)| {
+            let names = members.iter().enumerate();
+            names
+                .filter(|(_, (named, _, _))| {
+                    type_.mentions_free(named) || value.mentions_free(named)
+                })
+                .map(|(index, _)| index)
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
+    let parts = strongly_connected(0..members.len(), |member| reached[member].iter().copied());
+    let mut members = members.into_iter().map(Some).collect::<Vec<_>>();
+    let mut taken = |member: usize| members[member].take().expect("a member is in one part");
+
+    parts
+        .into_iter()
+        .map(|part| match part[..] {
+            [alone] if !reached[alone].contains(&alone) => {
+                let (binder, type_, value) = taken(alone);
+                RegionFrame::Let {
+                    binder,
+                    type_,
+                    value,
+                }
+            }
+            _ => RegionFrame::Rec(part.into_iter().map(&mut taken).collect()),
+        })
+        .collect()
+}
+
 /// A region's ordered lexical and sequencing context. Keeping bindings beside bangs lets a nested expression contribute its entire continuation without losing the scope of its local names or inventing a new monadic region. Each frame closes over the frames after it; adjacent ordinary bindings are emitted as one flat Core block.
 pub enum RegionFrame {
     Bang {
@@ -133,7 +170,8 @@ pub enum RegionFrame {
         type_: Lowered,
         value: Lowered,
     },
-    Rec(Vec<(curios_core::Free, Lowered, Lowered)>),
+    /// A recursion of a written group, whose members all reach one another ([`recursions`]).
+    Rec(Vec<GroupMember>),
     /// `binder` held to the shape `pattern` writes by an arm of one row, which binds `bound`, the leaves the pattern writes, in their order.
     Held {
         binder: curios_core::Free,
@@ -1137,7 +1175,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             .collect::<Result<Vec<_>, Error>>()?;
         Ok(LoweredGroup {
             binders,
-            frames: vec![RegionFrame::Rec(members)],
+            frames: recursions(members),
         })
     }
 

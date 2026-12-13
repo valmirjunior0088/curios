@@ -69,7 +69,7 @@ const A_PROOF_BOUND_AS_WRITTEN_BESIDE_THE_DATA_READ: &str = r#"
 induct /Pk: pub Type
 | mk(p: /std/Bool/Holds(true), b: #BoolType)
 end
-#{node = Rec}
+#{node = Rec, descends = true}
 let /stall : (n: #NatType) -> /std/Bool/Holds(true) =
     (n: #NatType) =>
         #{goal = /std/Bool/Holds(true)} match n
@@ -127,7 +127,7 @@ fn a_proof_payload_and_a_let_bound_proof_are_left_as_written_beside_the_data_rea
 
 /// `/W` at level 0 is a recursion counting `10^11` down, which no budget evaluates.
 const A_WITNESS_AT_AN_INSTANCE_BESIDE_THE_DATA_READ: &str = r#"
-#{node = Rec}
+#{node = Rec, descends = true}
 let /count : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType} match n
@@ -188,7 +188,7 @@ end
 induct /R2: (n: #NatType, m: #NatType) -> pub Prop
 | mk(x: #NatType, y: #NatType): (x, y)
 end
-#{node = Rec}
+#{node = Rec, descends = true}
 let /stall_r2 : (n: #NatType) -> #{node = InductType} /R2()(5, 9) =
     (n: #NatType) =>
         #{goal = #{node = InductType} /R2()(5, 9)} match n
@@ -197,7 +197,7 @@ let /stall_r2 : (n: #NatType) -> #{node = InductType} /R2()(5, 9) =
         | k + 1 =>
             /stall_r2(k)
         end;
-#{node = Rec}
+#{node = Rec, descends = true}
 let /stall_same : (n: #NatType) -> #{node = InductType} /Same()(true, true) =
     (n: #NatType) =>
         #{goal = #{node = InductType} /Same()(true, true)} match n
@@ -440,7 +440,7 @@ fn an_arm_binds_a_constructed_values_payload_in_order_past_a_parameter_and_an_im
 
 /// `parity(3)` is 1 and `parity(4)` is 0.
 const TWO_CALLS_AT_BOTH_DEMANDS_IN_ONE_RUN: &str = r#"
-#{node = Rec}
+#{node = Rec, descends = true}
 let /parity : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType}
@@ -547,7 +547,7 @@ fn an_arm_whose_dispatch_resolves_to_a_closed_comparison_leaves_nothing_the_decl
 
 /// `f(1)` matches on a fold of `[5]` whose step returns its accumulator, so the fold answers `f(0)`, which is `0`, and the match `7`; the same fold over `member(3)` answers `0`, so `c3`'s and `S`'s types are their arms at `0`, and over `pair(3)` it answers `(0, 1)`.
 const A_MATCH_OR_A_PROJECTION_ON_A_FOLD_THAT_ANSWERS_A_RECURSIVE_CALL: &str = r#"
-#{node = Rec}
+#{node = Rec, descends = true}
 let /f : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType}
@@ -565,7 +565,7 @@ let /f : (n: #NatType) -> #NatType =
         end;
 let /y : /std/Bool/Holds(#NatEql(/f(1), 7)) =
     /std/Bool/True/qed();
-#{node = Rec}
+#{node = Rec, descends = true}
 let /member : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType}
@@ -593,7 +593,7 @@ let /S : #{goal = #{level = 1} Type}
     #BoolType;
 let /s : /S =
     true;
-#{node = Rec}
+#{node = Rec, descends = true}
 let /pair : (n: #NatType) -> {#NatType, #NatType} =
     (n: #NatType) =>
         #{goal = {#NatType, #NatType}}
@@ -630,7 +630,7 @@ fn a_match_or_a_projection_forces_the_call_a_fold_answers() {
 
 /// `f(n)` counts `n` down through an intrinsic's operand, `f(k) + 1` at each successor, a recursion that descends, and `w` states a family at `f` of ten million to be one at one more.
 const A_DEEP_CALL_COMPARED_WITH_ONE_MORE: &str = r#"
-#{node = Rec}
+#{node = Rec, descends = true}
 let /f : (n: #NatType) -> #NatType =
     (n: #NatType) =>
         #{goal = #NatType}

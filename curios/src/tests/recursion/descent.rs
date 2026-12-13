@@ -301,9 +301,9 @@ fn a_loop_of_the_standard_library_is_named_in_its_text() {
     assert!(report.contains("; /std/Test.crs:"), "{report}");
 }
 
-/// A group refused at its turns, where a member's type yields a sort, names the circuit of the turn that withheld a member, through that member: `Tower` alone, and the local pair at `Down`'s turn, `Up` known before it.
+/// A recursion refused because a member's type yields a sort names the circuit that does not descend, from its first member: `Tower` alone, and the local pair from `Up`.
 #[test]
-fn a_group_owing_descent_names_the_circuit_its_turn_withheld() {
+fn a_recursion_owing_descent_names_the_circuit_that_does_not_descend() {
     let tower = error(
         r#"
         use /std/{Nat}
@@ -339,10 +339,10 @@ fn a_group_owing_descent_names_the_circuit_its_turn_withheld() {
         "{pair}"
     );
     let (_, after) = pair
-        .split_once("├─ `Down` calls `Up` here, `k` of no known size; ")
-        .unwrap_or_else(|| panic!("no note at `Down`'s call: {pair}"));
+        .split_once("├─ `Up` calls `Down` here, `k` at most `k`; ")
+        .unwrap_or_else(|| panic!("no note at `Up`'s call: {pair}"));
     assert!(
-        after.contains("├─ `Up` calls `Down` here, `k` at most `k`; "),
+        after.contains("├─ `Down` calls `Up` here, `k` of no known size; "),
         "{pair}"
     );
 }

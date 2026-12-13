@@ -13,7 +13,7 @@ pub fn certifier() -> Certifier<'static> {
 
 /// The group `rec f(n : Nat) -> Type = ${body}`, as the term that states it and names `f` in its tail: the member every fixture defines.
 pub const GROUP: &str =
-    "#{node = Rec} (let f: (n: #NatType) -> Type = (n: #NatType) => ${body}; f)";
+    "#{node = Rec, descends = true} (let f: (n: #NatType) -> Type = (n: #NatType) => ${body}; f)";
 
 /// [`GROUP`] at `body`.
 pub fn group(body: &str) -> Term {

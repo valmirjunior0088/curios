@@ -219,8 +219,8 @@ fn a_position_over_a_let_bound_partial_group_says_so() {
     assert!(partial.into_iter().all(|partial| partial));
 }
 
-/// `countdown`, descending from its argument, whose step at `pred` is `${step}`, then `${tail}`.
-const COUNTDOWN: &str = "#{node = Rec} (let countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => ${step} end; ${tail})";
+/// `countdown`, descending from its argument, whose step at `pred` is `${step}`, then `${tail}`, stating that it descends where `${descends}`.
+const COUNTDOWN: &str = "#{node = Rec, descends = ${descends}} (let countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => ${step} end; ${tail})";
 
 /// Whether `term`, typed in `certifier` at `Nat`, closes no group that does not descend: what its check counts of them.
 fn descends_once_typed(certifier: &mut Certifier, term: &Term) -> bool {
@@ -238,6 +238,7 @@ fn a_call_through_a_let_bound_argument_is_graded_by_value() {
     let mut certifier = certifier();
     let group = term(&fill!(
         COUNTDOWN,
+        descends = "true",
         step = "(let k: #NatType = pred; countdown(k))",
         tail = "countdown(3)"
     ));
@@ -253,6 +254,7 @@ fn a_member_stands_for_its_group_in_the_groups_tail() {
     let mut certifier = certifier();
     let group = term(&fill!(
         COUNTDOWN,
+        descends = "true",
         step = "countdown(pred)",
         tail = fill!(
             "(let y: ${family} = 7; y)",
@@ -264,15 +266,16 @@ fn a_member_stands_for_its_group_in_the_groups_tail() {
     assert_eq!(certifier.reduce(inferred).ok(), Some(term("#NatType")));
 }
 
-/// And a member not known to terminate stands for nothing in its group's own bodies: `countdown` calls itself at `3`, nothing below its argument, so its turn withholds it, and there `countdown(3) == 0` is a `Bool` that never arrives, and a type stated over it in the body is stuck where the same type in the tail is the one it reduces to. A value a body reads of a member that need not terminate is no fact the certifier holds, whoever wrote the term that reads it.
+/// And a member of a group that does not descend stands for nothing in its own bodies: `countdown` calls itself at `3`, nothing below its argument, so its group states no descent, and there `countdown(3) == 0` is a `Bool` that never arrives, and a type stated over it in the body is stuck where the same type in the tail is the one it reduces to. A value a body reads of a member that need not terminate is no fact the certifier holds, whoever wrote the term that reads it.
 ///
-/// Mutation-checked: with every member read by value whatever its turn finds, `countdown(3)` computes in the body and its `let` is accepted.
+/// Mutation-checked: with every member read by value whatever its group states, `countdown(3)` computes in the body and its `let` is accepted.
 #[test]
 fn a_member_not_known_to_terminate_stands_for_nothing_in_its_bodies() {
     let mut certifier = certifier();
     // (n) => match n | 0 => 0 | pred + 1 => let y : family(countdown(3) == 0) = 7; countdown(pred) end
     let group = term(&fill!(
         COUNTDOWN,
+        descends = "false",
         step = fill!(
             "(let y: ${family} = 7; countdown(pred))",
             family = family("#NatEql(countdown(3), 0)")
@@ -287,7 +290,7 @@ fn a_member_not_known_to_terminate_stands_for_nothing_in_its_bodies() {
     );
 }
 
-/// A position in a group's tail over a member of a group that does not descend says so, as one over a `let`-bound group does: `stuck`'s turn withholds it, so the type stated over it names a member that stands for nothing there and bears the group's mark.
+/// A position in a group's tail over a member of a group that does not descend says so, as one over a `let`-bound group does: `stuck`'s group states no descent, so the type stated over it names a member that stands for nothing there and bears the group's mark.
 #[test]
 fn a_position_over_a_member_of_a_partial_group_says_so() {
     let mut certifier = certifier();

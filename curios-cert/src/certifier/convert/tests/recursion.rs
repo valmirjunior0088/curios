@@ -28,7 +28,7 @@ fn intrinsic(term: &Term) -> Intrinsic {
 }
 
 /// `countdown`, a group descending from its argument to `0`, at a word `${n}` and its predecessor's `${pred}`, called at `x`: one recursion under any words.
-const COUNTDOWN: &str = "#{node = Rec} (let ${member}: (${n}: #NatType) -> #NatType = (${n}: #NatType) => #{goal = #NatType} match ${n} | 0 => 0 | ${pred} + 1 => ${member}(${pred}) end; ${member}(${argument}))";
+const COUNTDOWN: &str = "#{node = Rec, descends = true} (let ${member}: (${n}: #NatType) -> #NatType = (${n}: #NatType) => #{goal = #NatType} match ${n} | 0 => 0 | ${pred} + 1 => ${member}(${pred}) end; ${member}(${argument}))";
 
 /// Binder *identity* must not leak into conversion. Two `rec` groups written with different minted names are the same group: binder names are display hints, and the bodies are de Bruijn-indexed under their scopes.
 ///
@@ -95,7 +95,7 @@ fn stepping(base: usize, by: usize, commuted: bool) -> String {
     };
 
     fill!(
-        "#{node = Rec} (let f: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => ${base} | pred + 1 => ${step} end; f)",
+        "#{node = Rec, descends = true} (let f: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => ${base} | pred + 1 => ${step} end; f)",
         base,
         step
     )
@@ -175,7 +175,11 @@ fn a_head_beside_a_literal_is_compared_with_what_it_unfolds_to() {
     let structs = ["/S { 0 }", "/S { 1 }"];
 
     let member = |type_: &str, body: &str| {
-        fill!("#{node = Rec} (let f: ${type_} = ${body}; f)", type_, body)
+        fill!(
+            "#{node = Rec, descends = true} (let f: ${type_} = ${body}; f)",
+            type_,
+            body
+        )
     };
     // Called at `1`: folded until it is forced.
     let choosing = member(
@@ -207,13 +211,13 @@ fn a_head_beside_a_literal_is_compared_with_what_it_unfolds_to() {
 }
 
 /// `rec f : (n: Nat, x: Nat) -> Nat = (n, x) => match n | 0 => x | pred + 1 => f(pred, x); f`: a recursion on `n` that hands `x` back.
-const HANDING_BACK: &str = "#{node = Rec} (let f: (n: #NatType, x: #NatType) -> #NatType = (n: #NatType, x: #NatType) => #{goal = #NatType} match n | 0 => x | pred + 1 => f(pred, x) end; f)";
+const HANDING_BACK: &str = "#{node = Rec, descends = true} (let f: (n: #NatType, x: #NatType) -> #NatType = (n: #NatType, x: #NatType) => #{goal = #NatType} match n | 0 => x | pred + 1 => f(pred, x) end; f)";
 
 /// [`HANDING_BACK`] with its two parameters in the other order: one recursion over two orders of its arguments.
-const HANDING_BACK_FLIPPED: &str = "#{node = Rec} (let f: (x: #NatType, n: #NatType) -> #NatType = (x: #NatType, n: #NatType) => #{goal = #NatType} match n | 0 => x | pred + 1 => f(x, pred) end; f)";
+const HANDING_BACK_FLIPPED: &str = "#{node = Rec, descends = true} (let f: (x: #NatType, n: #NatType) -> #NatType = (x: #NatType, n: #NatType) => #{goal = #NatType} match n | 0 => x | pred + 1 => f(x, pred) end; f)";
 
 /// `rec g : (x: Nat, y: Nat, z: Nat) -> Nat = (x, y, z) => match z | 0 => 0 | pred + 1 => g(y, 0, pred); g`: a recursion that discards `x` at its first step and `y` at its second, so two calls apart in `x` are one after one unfolding, and two apart in `y` after two.
-const SHIFTING: &str = "#{node = Rec} (let g: (x: #NatType, y: #NatType, z: #NatType) -> #NatType = (x: #NatType, y: #NatType, z: #NatType) => #{goal = #NatType} match z | 0 => 0 | pred + 1 => g(y, 0, pred) end; g)";
+const SHIFTING: &str = "#{node = Rec, descends = true} (let g: (x: #NatType, y: #NatType, z: #NatType) -> #NatType = (x: #NatType, y: #NatType, z: #NatType) => #{goal = #NatType} match z | 0 => 0 | pred + 1 => g(y, 0, pred) end; g)";
 
 /// A pair of calls is unfolded against itself once, and met again inside that unfolding it is apart. The first two are one recursion over two orders of its arguments, which no comparison as binders holds, one binder standing for both members where their calls take their arguments in two orders. Unfolded, they pose their two heads again one binder further in, and would again at every round, in a scope no round has met. The second two are two calls of one member that a second unfolding would reconcile: the first poses the same member against itself at two spines, and that is where it stops. What holds either pair is an induction, which a lemma states, and the calls one unfolding reconciles are still one. The elaborator's twin shares the name.
 ///
@@ -242,7 +246,7 @@ fn a_pair_met_again_inside_its_own_unfolding_is_apart() {
 }
 
 /// `rec a : (n: Nat) -> Nat = (n) => match n | 0 => 0 | pred + 1 => b(pred) and b : (n: Nat) -> Nat = (n) => match n | 0 => 0 | pred + 1 => a(pred); ${member}`: two members that hand each other the predecessor, so a call of one on a successor computes to a call of the other.
-const ALTERNATING: &str = "#{node = Rec} (let a: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => b(pred) end and b: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => a(pred) end; ${member})";
+const ALTERNATING: &str = "#{node = Rec, descends = true} (let a: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => b(pred) end and b: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => a(pred) end; ${member})";
 
 /// A pair met again inside its own unfolding is unfolded again where one call's unfolding takes its match apart. `a(m + 2)` and `b(m + 1)`, two members of one group, unfold to `b(m + 1)` and `a(m)`, the same two heads, and `b(m + 1)` takes its successor apart: a second unfolding meets `a(m)` against its own body, one term. `a(m)` and `b(m)` unfold to two matches stuck on `m` whose arms pose `b(pred)` and `a(pred)`, both re-stuck, and that pair is apart, as an induction would hold it. The elaborator's twin shares the name.
 ///
@@ -345,15 +349,45 @@ fn two_groups_of_two_shapes_that_unfold_alike_are_apart() {
         convert(
             &mut certifier,
             &term("Type"),
-            &term("#{node = Rec} (let a: Type = (x: a) -> #NatType; a)"),
-            &term("(let b: Type = (y: b) -> #NatType and unused: Type = #NatType; b)"),
+            &term("#{node = Rec, descends = true} (let a: Type = (x: a) -> #NatType; a)"),
+            &term(
+                "#{descends = true} (let b: Type = (y: b) -> #NatType and unused: Type = #NatType; b)"
+            ),
         ),
         Ok(false),
     );
 }
 
+/// A group unfolds where it states that it descends and nowhere else, whatever carried its node here: `f(x)` and `f(x) + 1` are one term by one unfolding of `f(n) = f(n) + 1`, which equates a number with its successor. The control is `g(n, m) = match m | 0 => n | k + 1 => g(n, k)`, whose call at `1` is its argument by its unfoldings where the group states its descent, and stands where it does not. The elaborator's twin shares the name.
+#[test]
+fn a_group_that_states_no_descent_is_unfolded_nowhere() {
+    let mut certifier = certifier();
+    let call = |descends: &str| {
+        fill!(
+            "(#{node = Rec, descends = ${descends}} (let g: (n: #NatType, m: #NatType) -> #NatType = (n: #NatType, m: #NatType) => #{goal = #NatType} match m | 0 => n | k + 1 => g(n, k) end; g))(x, 1)",
+            descends
+        )
+    };
+    let looped = "(#{node = Rec} (let f: (n: #NatType) -> #NatType = (n: #NatType) => #NatAdd(f(n), 1); f))(x)";
+    let [once, again, stated, unstated, x] = under(
+        &mut certifier,
+        "x: #NatType",
+        &fill!(
+            "${looped}, #NatAdd(${looped}, 1), ${stated}, ${unstated}, x",
+            looped,
+            stated = call("true"),
+            unstated = call("false")
+        ),
+    );
+    let nat = term("#NatType");
+
+    assert_eq!(convert(&mut certifier, &nat, &once, &again), Ok(false));
+    assert_eq!(convert(&mut certifier, &nat, &stated, &x), Ok(true));
+    assert_eq!(convert(&mut certifier, &nat, &unstated, &x), Ok(false));
+}
+
 /// `rec f : (t: Type⟨${level}⟩, x: Nat, y: Nat) -> Nat = (t, x, y) => match y | 0 => 0 | p + 1 => f(t, Type⟨${level}⟩, p); f` — the projection of a one-member group whose only universe data is its level, so two of them differ in nothing but their instance. The recursive call keeps the body restuck, so forcing returns the folded spelling, and it discards `x`, so two calls differing only there converge after one unfolding; it hands `x` the type at its level, so every unfolding holds the level where conversion compares it, two instances apart in a level no unfolding held being one term (`curios_analysis::held_pairs`).
-const POLYMORPHIC_FOLD: &str = "#{node = Rec} (let f: (t: #{level = ${level}} Type, x: #NatType, y: #NatType) -> #NatType = (t: #{level = ${level}} Type, x: #NatType, y: #NatType) => #{goal = #NatType} match y | 0 => 0 | pred + 1 => f(t, #{level = ${level}} Type, pred) end; f)";
+const POLYMORPHIC_FOLD: &str = "#{node = Rec, descends = true} (let f: (t: #{level = ${level}} Type, x: #NatType, y: #NatType) -> #NatType = (t: #{level = ${level}} Type, x: #NatType, y: #NatType) => #{goal = #NatType} match y | 0 => 0 | pred + 1 => f(t, #{level = ${level}} Type, pred) end; f)";
 
 /// [`POLYMORPHIC_FOLD`] at `level` applied to `Nat`, a discarded argument and a symbolic count, each a word over the hypotheses the caller opens.
 fn fold_call(level: &str, discarded: &str) -> String {
@@ -461,7 +495,7 @@ fn two_calls_of_one_recursive_group_at_two_proofs_convert_without_unfolding() {
     declared(&mut certifier, "induct /P: pub Prop\nend");
     let proposition = "#{node = InductType} /P()";
     let group = fill!(
-        "#{node = Rec} (let countdown: (n: #NatType, p: ${proposition}) -> #NatType = (n: #NatType, p: ${proposition}) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => countdown(pred, p) end; countdown)",
+        "#{node = Rec, descends = true} (let countdown: (n: #NatType, p: ${proposition}) -> #NatType = (n: #NatType, p: ${proposition}) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => countdown(pred, p) end; countdown)",
         proposition
     );
     let [left, right] = under(
@@ -482,7 +516,7 @@ fn two_calls_of_one_recursive_group_at_two_proofs_convert_without_unfolding() {
 /// `go`, curried, whose step passes `${captured}` on: called at `x` and then at `p`, the call `go(x)` is the head of the outer call, which its structure alone compares.
 fn curried_group(proposition: &str, captured: &str) -> String {
     fill!(
-        "#{node = Rec} (let go: (n: #NatType) -> (w: ${proposition}) -> #NatType = (n: #NatType) => (w: ${proposition}) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => go(pred)(${captured}) end; go)",
+        "#{node = Rec, descends = true} (let go: (n: #NatType) -> (w: ${proposition}) -> #NatType = (n: #NatType) => (w: ${proposition}) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => go(pred)(${captured}) end; go)",
         proposition,
         captured
     )
@@ -609,7 +643,7 @@ induct /Tree(A: #{level = u} Type): pub #{level = u} Type
     #{node = InductType, universes = {levels = [u]}} /Tree(A))
 end
 
-#{node = Rec, universe_context = {parameter_count = 1}, kind = Witness}
+#{node = Rec, descends = true, universe_context = {parameter_count = 1}, kind = Witness}
 let /witness~/Sized(/Tree): (
     @A: #{level = u} Type,
     use #{node = StructType, universes = {levels = [u]}} /Sized(A)) ->
@@ -705,7 +739,7 @@ concept /Walk(A: #{level = u} Type): #{level = u} Type {
     walk: (A, #NatType) -> #NatType,
 }
 
-#{node = Rec, kind = Witness}
+#{node = Rec, descends = true, kind = Witness}
 let /witness~/Walk(/Chain):
     #{node = StructType, universes = {levels = [0]}}
     /Walk(#{node = InductType} /Chain()) =

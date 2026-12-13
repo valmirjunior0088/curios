@@ -4,7 +4,7 @@
 //!
 //! **Graded when recorded.** A call is graded by the shared [`grade`] once its arguments are typed, against every parameter of the caller's part as the member's leading lambdas bind them — one typed in a binder's type, before the binders after it, hands those nothing it is graded against, so the shared walk's grading of the call is its own — under a [`SizeContext`] the arms enclosing the call built: each arm's own case, where it scrutinizes a binder, its binders below the value it scrutinizes, where it scrutinizes an expression, and nothing its index inversion solved ([`Certifier::assume_arm`]), whose solutions are typed recording no call ([`Certifier::unrecorded`]) — its payload binders, the scrutinee a boolean arm took with its case, the nonzero fact a switch's default arm establishes, and, where a lambda is applied on the spot, each of its binders standing for its argument. The context lives in the certifier's scope brackets: `Certifier::scoped` marks it and retracts it with the binders, so an arm's knowledge leaves with the arm on every path.
 //!
-//! **Closed per group.** When `check_group` has checked every body, the group's calls close to a verdict through the shared [`decide`] — the local gate's, and the one type totality and proof totality read for the group, an inline one included. A group the walk never typed has no verdict, and a reader takes that as `Partial`.
+//! **Closed per group.** When `check_group` has checked every body, the group's calls close to an answer through the shared [`decide`], and what the group states of its descent is held to it: a group that states it descends and whose typed calls do not close to a descent is refused (`Certifier::close_group`). So a group past its check descends where it states it does, and the statement is what reduction, type totality and proof totality read of it, an inline group included.
 
 #[cfg(test)]
 mod tests;
@@ -16,9 +16,8 @@ use {
         Stored, base_part, binder_bounds, call_path, decide, grade, group_parts, handed,
         handed_member, handed_within, part_calls, refined_by_arm, ruled_out, stored_calls,
     },
-    curios_common::Keyed,
-    curios_core::{Free, Global, Intrinsic, RecGroup, Subterm, Term, Totality},
-    std::{collections::HashSet, iter, mem},
+    curios_core::{Free, Global, Intrinsic, RecGroup, Subterm, Term},
+    std::{iter, mem},
 };
 
 #[derive(Default)]
@@ -27,8 +26,6 @@ pub struct Calls {
     context: SizeContext,
     /// The groups whose bodies are being checked, innermost last.
     frames: Vec<Frame>,
-    /// The groups a turn withheld a member of: those whose calls, as the walk both checkers take a turn by finds them, do not descend. Kept apart from what the typed calls closed to, a group's verdict being the worse of the two ([`Certifier::close_group`]).
-    withheld: HashSet<Keyed<RecGroup>>,
     /// How many groups that do not descend this walk has closed — or met again through a memo hit on a typing that closed one. A judgment compares it before and after to learn whether such a group was typed inside it, which is how a verdict reaches what encloses the group without anything looking the group up: the group is typed with its enclosing binders opened, and a term that holds it holds it closed.
     partial: usize,
     /// Whether the next judgment types the head of an application spine, which is part of the call the spine makes rather than a call of its own.
@@ -89,8 +86,8 @@ struct Frame {
     /// Where in the record its member's leading lambdas answer the check stands: empty but while a field of it is checked.
     path: Vec<usize>,
     calls: Vec<Call>,
-    /// What reduction unfolds each member's local to while the group's bodies are checked: its selection out of the members known to terminate, for each of those, and nothing for one withheld ([`Calls::member_value`]).
-    values: Vec<Option<Term>>,
+    /// What reduction unfolds each member's local to while the bodies of a group that descends are checked, its folded selection ([`Calls::member_value`]). Empty for any other group, whose members stand for nothing.
+    values: Vec<Term>,
 }
 
 /// Where the recorder stood when a scope bracket opened, for [`Calls::retract`] to return to.
@@ -109,14 +106,6 @@ pub struct Recorded {
 }
 
 impl Calls {
-    /// The verdict of `group` whose typed calls closed to `typed`: unfounded where a turn withheld a member of it.
-    fn verdict(&self, group: &Keyed<RecGroup>, typed: Totality) -> Totality {
-        match self.withheld.contains(group) {
-            true => Totality::Unfounded,
-            false => typed,
-        }
-    }
-
     pub fn mark(&self) -> CallsMark {
         CallsMark {
             context: self.context.depth(),
@@ -354,11 +343,11 @@ impl Calls {
         self.literal.take()
     }
 
-    /// What the local `name` unfolds to in reduction: where it names a member known to terminate of a group whose bodies are being checked, its selection out of the members known to terminate ([`Certifier::read_known`]), and nothing otherwise. A member withheld stands for nothing in its group's bodies.
+    /// What the local `name` unfolds to in reduction: where it names a member of a group that descends, whose bodies are being checked, its folded selection ([`Certifier::read_members`]), and nothing otherwise.
     pub fn member_value(&self, name: &Free) -> Option<Term> {
         self.frames.iter().rev().find_map(|frame| {
             let index = frame.members.iter().position(|member| member == name)?;
-            frame.values.get(index).cloned().flatten()
+            frame.values.get(index).cloned()
         })
     }
 
@@ -381,7 +370,7 @@ impl Calls {
 }
 
 impl Certifier<'_> {
-    /// Open `group` for recording, its members assumed under `members`, each standing for nothing until [`Certifier::read_known`] reads it by value.
+    /// Open `group` for recording, its members assumed under `members`, each standing for nothing until [`Certifier::read_members`] reads it by value.
     pub(super) fn open_group(&mut self, group: &RecGroup, members: &[Free]) {
         let GroupParts {
             shapes,
@@ -396,21 +385,19 @@ impl Certifier<'_> {
             caller: None,
             path: Vec::new(),
             calls: Vec::new(),
-            values: vec![None; members.len()],
+            values: Vec::new(),
         });
     }
 
-    /// Read the innermost group's members by value in its bodies, each to what `values` holds for it: the members known to terminate to their selections, and the others to nothing ([`Calls::member_value`]).
+    /// Read the innermost group's members by value in its bodies, each as its selection in `values` ([`Calls::member_value`]), the group having been held to the descent it states.
     ///
     /// What the scope's tables hold of a term naming a member was read while it stood for nothing, so reading it by value discards them, as a local re-typed does; [`Certifier::close_group`] discards them again where the reading ends.
-    pub(super) fn read_known(&mut self, values: Vec<Option<Term>>) {
+    pub(super) fn read_members(&mut self, values: Vec<Term>) {
         let Some(frame) = self.calls.frames.last_mut() else {
             return;
         };
-        if values.iter().any(Option::is_some) {
-            self.memos.begin_equations();
-        }
         frame.values = values;
+        self.memos.begin_equations();
     }
 
     /// Begin checking member `index`'s body: its leading lambdas bind its parameters, and the calls inside are its own.
@@ -478,32 +465,26 @@ impl Certifier<'_> {
         }
     }
 
-    /// Close the innermost group to its verdict, which it hands back for its check to hand on, and remember for the rest of the walk what it rests on: what the group's recorded calls close to, and `known`, whether the turns found every member known to terminate.
+    /// Close the innermost group, answering whether what it states holds of the calls typing recorded: one that states it descends is held to them, and one that states nothing holds whatever they are, and is counted as a group that does not descend.
     ///
-    /// **The worse of two answers.** A group's calls are found twice: by typing, whose recorded calls are closed once every body is checked, and by the turns, off the walk both checkers share, which withhold a member whose calls do not descend. The group is total only where the typed calls close to a descent and no member was withheld, so a call either discovery misses is one the other still grades.
-    pub(super) fn close_group(&mut self, group: &RecGroup, known: bool) -> Totality {
+    /// A group's calls are found twice: by typing, here, and by the walk both checkers share, which its check asks before it types a body. A group that states it descends is accepted only where both close to a descent, so a call either discovery misses is one the other still grades.
+    pub(super) fn close_group(&mut self, group: &RecGroup) -> bool {
         let Some(frame) = self.calls.frames.last_mut() else {
-            return Totality::Unfounded;
+            return false;
         };
         frame.caller = None;
-        let read_by_value = mem::take(&mut frame.values).iter().any(Option::is_some);
+        let read_by_value = !mem::take(&mut frame.values).is_empty();
         let typed = decide(mem::take(&mut frame.calls));
         // Past its bodies a member stands for nothing again until the tail binds it, so what the scope's tables read through its value goes.
         if read_by_value {
             self.memos.begin_equations();
         }
-        let group = Keyed::new(group.clone());
-        match known {
-            true => self.calls.withheld.remove(&group),
-            false => self.calls.withheld.insert(group.clone()),
-        };
-        let totality = self.calls.verdict(&group, typed);
         // Not while a reader reads: its judgments are no item's check, deciding a position's erased half among them, and a group it types is not one the position's term holds.
-        if totality != Totality::Total && !self.positions.suppressed() {
+        if !group.descends() && !self.positions.suppressed() {
             self.calls.partial += 1;
         }
 
-        totality
+        !group.descends() || typed.is_total()
     }
 
     /// Record the call a path rooted at `head` makes, its `steps` read as [`part_calls`] reads them, when `head` is a member of a group whose body is being checked: each part the path reaches, with the arguments it hands that part.

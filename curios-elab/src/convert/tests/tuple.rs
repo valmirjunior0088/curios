@@ -8,7 +8,8 @@ use {
     curios_core::{
         Build, Cases, Constructors, DefinitionKind, Exhaustion, Free, Global, InductDecl,
         Intrinsic, Match, MetavarId, RecMember, StructDecl, StructType, Subterm, Telescope, Term,
-        UniverseContext, Universes, test_support::BuildMatch,
+        UniverseContext, Universes,
+        test_support::{BuildMatch, descending_rec},
     },
 };
 
@@ -348,7 +349,7 @@ fn a_goals_type_is_read_forced() {
     // `rec First : Type = <body> and Second : Type = {}; First`, the spelling a declaration in a group is referred to by.
     let (first, second) = (context.fresh(Some("First")), context.fresh(Some("Second")));
     let member = |body: Term| {
-        Term::rec(
+        descending_rec(
             [
                 RecMember {
                     label: first,
@@ -529,7 +530,7 @@ fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() 
                 Term::tuple_type([(a, again)]),
             ),
         );
-        let definition = Term::rec(
+        let definition = descending_rec(
             [RecMember {
                 label: f,
                 type_: family,

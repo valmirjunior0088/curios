@@ -129,7 +129,7 @@ fn a_rec_group_over_a_dependent_family_closes_without_expanding_its_own_members(
     assert_eq!(run(source), b"7");
 }
 
-// A member not known to terminate stands for nothing in its group's bodies, as the certifier checks them: no judgment inside a body reads a member withheld, its own body or a sibling's, written before it or after it, at the top level or locally. `f` and `r` call themselves at `0`, nothing below their argument, and `h` closes a cycle with `g` that does not descend, so each is withheld at its turn and its bound stays undischarged. The elaborator once opened a member's slot into the body it was filled with, an earlier sibling's at once and its own or a later one's on retry, and so filled each bound here — each refused by the certifier.
+// A member not known to terminate stands for nothing in its group's bodies, as the certifier checks them: no judgment inside a body reads a member withheld, its own body or a sibling's, written before it or after it, at the top level or locally. `f` and `r` call themselves at `0`, nothing below their argument, and `h` closes a cycle with `g` that does not descend, so each stands for nothing and its bound stays undischarged. The elaborator once opened a member's slot into the body it was filled with, an earlier sibling's at once and its own or a later one's on retry, and so filled each bound here — each refused by the certifier.
 #[test]
 fn no_judgment_inside_a_group_reads_a_member_withheld_from_it() {
     let bounded = |member: &str, groups: &str| {
@@ -167,28 +167,61 @@ fn no_judgment_inside_a_group_reads_a_member_withheld_from_it() {
     );
 }
 
-// Which member of a cycle that does not descend is withheld follows the order the members are written in: `g`'s turn finds it known, its calls reaching only `h`, which stands for nothing, and `h`'s closes the cycle. So `h`'s body reads `g(0)` by value, and it is `0`, in a bound and in a proposition, both checkers alike.
+// A cycle has one answer, whichever member is written first: `g` and `h` call each other and do not descend, so `h`'s body reads `g(0)` as standing for nothing, though `g`'s own calls are all below its argument, and neither the bound nor the proposition stated over it holds. The control's `h` calls `g` nowhere, so `g` stands apart from it once each is declared alone.
 #[test]
-fn a_member_known_before_its_cycle_closes_is_read_by_value() {
-    let source = |read: &str| {
-        fill!(
-            r#"
-            use /std/{Nat, List}
-            use /std/Bool/{True, Holds}
-            let need(n: Nat, p: Holds(n == 0)) -> Nat => n;
-            let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => h(k) end
-            and h(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => ${read} end;
-            /std/print(Nat/to_str(h(1)))
-            "#,
-            read,
-        )
-    };
-
-    assert_eq!(run(&source("List/get([1, 2, 3], g(0))")), b"1");
-    assert_eq!(run(&source("need(g(0), True/qed())")), b"0");
+fn a_cycle_that_does_not_descend_is_read_by_value_in_neither_order() {
+    let g = "g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => h(k) end";
+    for (read, refusal) in [
+        (
+            "List/get([1, 2, 3], g(0))",
+            "nothing discharged `Holds(g(0) < List/length(@Nat, [1, 2, 3]))`",
+        ),
+        (
+            "need(g(0), True/qed())",
+            "expected: `match g(0) == 0 | true => True | false => /std/Bool/False end`",
+        ),
+    ] {
+        let h = fill!(
+            "h(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => ${read} end",
+            read
+        );
+        for (first, second) in [(g, h.as_str()), (h.as_str(), g)] {
+            let error = error(&fill!(
+                r#"
+                use /std/{Nat, List}
+                use /std/Bool/{True, Holds}
+                let need(n: Nat, p: Holds(n == 0)) -> Nat => n;
+                let ${first}
+                and ${second};
+                /std/print("")
+                "#,
+                first,
+                second,
+            ));
+            assert!(
+                error.contains(refusal) && !error.contains("certifier refusal"),
+                "{error}"
+            );
+        }
+    }
 }
 
-// A member known to terminate is read by value in its group's bodies, as its tail reads it, both checkers alike: `T` calls itself below its argument, so its turn finds it known, `T(2)` is `Nat` where `val`'s body states it, and `f`'s binder, which its body restates at `T(0)` from its signature written as a function or as a lambda, is the `Nat` the signature reads. With the bodies reading `T` as standing for nothing, the elaborator refused the annotation and the function, and the certifier the lambda.
+// `and` says which bindings can name which and nothing more: `g` descends and names no `spin`, so it is the recursion it would be alone, and `spin`, which does not descend, reads `g(0)` as the `0` it is.
+#[test]
+fn a_loop_written_beside_a_member_withholds_it_from_nothing() {
+    let source = r#"
+        use /std/{Nat, List}
+        let outer(m: Nat) -> Nat =>
+            let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => g(k) end
+            and spin(n: Nat) -> Nat => match n | 0 => List/get([1, 2, 3], g(0)) | _ + 1 => spin(n) end;
+            spin(m);
+        /std/print(Nat/to_str(outer(0)))
+        "#;
+
+    assert_eq!(run(source), b"1");
+}
+
+// A member known to terminate is read by value in its group's bodies, as its tail reads it, both checkers alike: `T` calls itself below its argument and names no other, so it is a recursion of its own that descends, `T(2)` is `Nat` where `val`'s body states it, and `f`'s binder, which its body restates at `T(0)` from its signature written as a function or as a lambda, is the `Nat` the signature reads. With the bodies reading `T` as standing for nothing, the elaborator refused the annotation and the function, and the certifier the lambda.
 #[test]
 fn a_member_typed_at_a_sibling_reads_it_by_value() {
     let program = |group: &str| {

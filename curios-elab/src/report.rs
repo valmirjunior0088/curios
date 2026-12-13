@@ -131,25 +131,26 @@ pub fn terms_differ(
     )
 }
 
-/// A member of the group being elaborated that its turn withheld: the local it is read through, the member as a report names it, and the group its turn closed over with where it stands in it.
+/// A member of the group being elaborated, which does not descend: the local it is read through, the member as a report names it, and the group as it closed with where the member stands in it.
 struct Withheld {
     local: Free,
     member: CycleMember,
-    turn: Option<(RecGroup, Option<usize>)>,
+    group: Option<(RecGroup, usize)>,
 }
 
-/// The members of the group being elaborated that their turns withhold ([`Withheld`]). Read where a refusal is raised, since its report is built past the group.
+/// The members of the group being elaborated that stand for nothing ([`Withheld`]). Read where a refusal is raised, since its report is built past the group.
 fn withheld_members(context: &Context) -> Vec<Withheld> {
     context
         .group_members()
         .iter()
-        .filter(|(_, local)| {
+        .enumerate()
+        .filter(|(_, (_, local))| {
             matches!(
                 context.var_reduct(local).map(|slot| &**slot),
                 Some(Subterm::Metavar(slot)) if context.is_withheld_rec_slot(slot.id)
             )
         })
-        .map(|(name, local)| {
+        .map(|(place, (name, local))| {
             let member = match (
                 context.is_witness_declaration(name),
                 context.written_assumption(name),
@@ -163,15 +164,13 @@ fn withheld_members(context: &Context) -> Vec<Withheld> {
             Withheld {
                 local: *local,
                 member,
-                turn: context
-                    .withheld_turn(local)
-                    .map(|(group, through)| (group.clone(), through)),
+                group: context.withheld_group().map(|group| (group.clone(), place)),
             }
         })
         .collect()
 }
 
-/// A read through one of `withheld`, members their turns found not known to terminate, where a side the conversion compared is stuck on it once reduced: the member stands for nothing there, so what disagrees is its recursion and not the program's terms ([`Error::MemberNotKnownToTerminate`]), named by the circuit its turn found. `None` where no side is.
+/// A read through one of `withheld`, members of a group that does not descend, where a side the conversion compared is stuck on it once reduced: the member stands for nothing there, so what disagrees is its recursion and not the program's terms ([`Error::MemberNotKnownToTerminate`]), named by the circuit through it. `None` where no side is.
 fn read_through_withheld(
     reporting: &mut Reporting,
     withheld: &[Withheld],
@@ -191,8 +190,8 @@ fn read_through_withheld(
         };
         withheld.iter().find(|withheld| withheld.local == local)
     })?;
-    let undescended = read.turn.as_ref().and_then(|(group, through)| {
-        reporting.reporting(|context| circuit_through(context, group, *through))
+    let undescended = read.group.as_ref().and_then(|(group, place)| {
+        reporting.reporting(|context| circuit_through(context, group, Some(*place)))
     });
     let [found, expected] = sides.map(|side| resolved_for_display(reporting, side));
 

@@ -480,7 +480,7 @@ fn a_head_carrying_a_type_into_an_arm_is_read_at_mixed() {
 
 /// `/size` takes a `/T` apart and is placed before it, and `/T`'s `node` holds a `/Zero` indexed by `/size(u)`: a datum computed by taking apart a value of the family that holds it.
 const A_DATUM_TAKING_ITS_FAMILY_APART: &str = r#"
-#{node = Rec}
+#{node = Rec, descends = true}
 let /size : (t: #{node = InductType} /T()) -> #NatType =
     (t: #{node = InductType} /T()) =>
         #{goal = #NatType, cases = {family = /T}}
@@ -539,7 +539,7 @@ end
 struct /S(X: Type): pub Type {
     n: #NatType,
     f:
-        #{node = Rec}
+        #{node = Rec, descends = true}
         (let R: (k: #NatType) -> Type =
             (k2: #NatType) =>
                 #{goal = Type}
@@ -579,7 +579,7 @@ fn a_group_closed_over_the_declarations_parameter_is_read_by_its_unfolding() {
 
 /// `/D(n)` is `{}` at zero and `(x: /B) -> /D(k)` past it, a recursive definition placed before both families; `/A` holds a `/D(n)` and `/B` holds an `/A`. Each unfolding of `/D` puts `/B` left of an arrow, so `/A` reaches `/B` negatively, and the two, declared apart, reach each other through a definition neither declares.
 const A_DEFINITION_BEFORE_BOTH: &str = r#"
-#{node = Rec}
+#{node = Rec, descends = true}
 let /D : (n: #NatType) -> Type =
     (n: #NatType) =>
         #{goal = Type}
@@ -1006,7 +1006,7 @@ fn a_rotating_recursion(moved: &str) -> String {
 induct /Void: pub Type
 end
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /R: (A: Type, B: Type, C: Type, n: #NatType) -> Type =
     (A: Type, B: Type, C: Type, n: #NatType) =>
         #{goal = Type}
@@ -1053,7 +1053,7 @@ const A_DEFINITION_NAMING_ITS_FAMILY_IN_ITS_OWN_CALL: &str = r#"
 induct /Void: pub Type
 end
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /D: (Z: Type, n: #NatType) -> Type =
     (Z: Type, n: #NatType) =>
         #{goal = Type}
@@ -1102,7 +1102,7 @@ induct /A(X: Type): pub Type
 | a(
     n: #NatType,
     f:
-        #{node = Rec}
+        #{node = Rec, descends = true}
         (let R: (Z: Type, m: #NatType) -> Type =
             (Z: Type, m2: #NatType) =>
                 #{goal = Type}
@@ -1156,7 +1156,7 @@ fn a_summary_reads_a_declaration_pairs_vectors_as_each_sweep_has_them() {
 const A_BLOCK_WHOSE_TAIL_CALLS_ITS_MEMBER: &str = r#"
 let /Outer: (X: Type, n: #NatType) -> Type =
     (X: Type, n: #NatType) =>
-        #{node = Rec}
+        #{node = Rec, descends = true}
         (let Inner: (k: #NatType) -> Type =
             (k2: #NatType) =>
                 #{goal = Type}
@@ -1234,7 +1234,7 @@ fn what_fills_a_parameter_a_case_targets_is_read_as_an_index() {
 
 /// `/S`, whose field is a call of `/Wind` stuck on `/S`'s parameter and handed `/S` itself, where `/Wind` recurs down to `${answer}`.
 const HELD_THROUGH_A_RECURSIVE_FUNCTION: &str = r#"
-#{node = Rec, universe_context = {parameter_count = 1}}
+#{node = Rec, descends = true, universe_context = {parameter_count = 1}}
 let /Wind: (n: #NatType, X: #{level = u} Type) -> #{level = u} Type =
     (n: #NatType, X: #{level = u} Type) =>
         #{goal = #{level = u} Type}
@@ -1279,7 +1279,7 @@ fn a_record_held_through_a_recursive_function_of_types_is_refused() {
 
 /// `/S`, whose field is a call of `/Turn` stuck on `/S`'s parameter and handed a list of `/S` second and `/S` itself third, where `/Turn` answers its second argument at nought and hands `${passed}` on to its own call.
 const HELD_THROUGH_A_MEMBERS_OWN_CALL: &str = r#"
-#{node = Rec, universe_context = {parameter_count = 1}}
+#{node = Rec, descends = true, universe_context = {parameter_count = 1}}
 let /Turn: (n: #NatType, X: #{level = u} Type, Y: #{level = u} Type) -> #{level = u} Type =
     (n: #NatType, X: #{level = u} Type, Y: #{level = u} Type) =>
         #{goal = #{level = u} Type}

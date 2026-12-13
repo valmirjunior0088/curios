@@ -14,11 +14,11 @@ let /g: (
                     #{goal = #NatType, cases = {family = /sys/Bool/False}} match f(k) end
                 end);
 
-#{node = Rec, proof = true}
+#{node = Rec, descends = true, proof = true}
 let /spin: (n: #NatType) -> #{node = InductType} /sys/Bool/False() =
     (n: #NatType) =>
         (
-            #{node = Rec}
+            #{node = Rec, descends = true}
             (let z: {#NatType, ((#NatType) -> #{node = InductType} /sys/Bool/False()) -> #NatType} =
                 /g(n, (x: #NatType) => x);
             (0, (f: (#NatType) -> #{node = InductType} /sys/Bool/False()) => f(n)))).1((

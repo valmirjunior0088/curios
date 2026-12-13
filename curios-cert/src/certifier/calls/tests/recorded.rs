@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
     curios_analysis::Segment,
     curios_common::fill,
-    curios_core::{Build, Subterm, Term, Totality},
+    curios_core::{Build, Subterm, Term},
 };
 
 /// A proposition with one proof, which the fixtures below that state a proof declare.
@@ -24,7 +24,7 @@ fn a_call_in_a_nominal_values_parameter_is_recorded() {
 
     assert!(matches!(
         infer(&mut certifier, &group(body)),
-        Err(Error::NotDescending { .. }),
+        Err(Error::StatesDescent { .. }),
     ));
 }
 
@@ -34,13 +34,13 @@ fn a_call_is_recorded_in_every_body_that_states_it() {
     assert!(matches!(
         infer(
             &mut certifier(),
-            &term("(let a: Prop = b and b: Prop = b; a)")
+            &term("#{descends = true} (let a: Prop = b and b: Prop = b; a)")
         ),
-        Err(Error::NotDescending { .. }),
+        Err(Error::StatesDescent { .. }),
     ));
 }
 
-/// A walk refused inside [`Certifier::tried`] leaves the recorder as it found it: the call it graded before the refusal is taken back, and the group closes on the calls of the walks that stood. The call is the control's, `f` at its caller's own argument, so the group that keeps it does not descend, as the same walk in an ordinary bracket leaves it.
+/// A walk refused inside [`Certifier::tried`] leaves the recorder as it found it: the call it graded before the refusal is taken back, and the group closes on the calls of the walks that stood. The call is the control's, `f` at its caller's own argument, so the group that keeps it does not descend as it states, as the same walk in an ordinary bracket leaves it.
 #[test]
 fn a_refused_walk_takes_back_the_calls_it_recorded() {
     let closes = |tried: bool| {
@@ -66,11 +66,11 @@ fn a_refused_walk_takes_back_the_calls_it_recorded() {
         };
         assert!(outcome.is_err());
 
-        certifier.close_group(rec.group(), true)
+        certifier.close_group(rec.group())
     };
 
-    assert_eq!(closes(true), Totality::Total);
-    assert_ne!(closes(false), Totality::Total);
+    assert!(closes(true));
+    assert!(!closes(false));
 }
 
 /// An arm that is no arm of its elimination records no call: `f`'s body splits on `not(true)`, and its `true` arm adds `f` at the caller's own argument to a number applied, which no rule types. The call is typed, and graded, before its neighbour is refused; the arm is one no reduction takes, so the call is taken back with it, and the group's frame holds none. The control is the same arm under `not(false)`, where it is the arm taken and its refusal is the body's.
@@ -80,7 +80,7 @@ fn a_refused_walk_takes_back_the_calls_it_recorded() {
 fn an_arm_no_reduction_takes_records_no_call() {
     let checked = |argument: &str| {
         let group = term(&fill!(
-            "#{node = Rec} (let f: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match ((c: #BoolType) => #{goal = #BoolType} match c | false => true | true => false end)(${argument}) | false => 0 | true => #NatAdd(f(n), 0(0)) end; f)",
+            "#{node = Rec, descends = true} (let f: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match ((c: #BoolType) => #{goal = #BoolType} match c | false => true | true => false end)(${argument}) | false => 0 | true => #NatAdd(f(n), 0(0)) end; f)",
             argument
         ));
         let Subterm::Rec(rec) = &*group else {
@@ -105,28 +105,27 @@ fn an_arm_no_reduction_takes_records_no_call() {
     assert!(!checked("false").0);
 }
 
-// A group is total only where its typed calls close to a descent and no turn withheld a member, the worse of two discoveries of one group's calls. Closed with no call typed, which closes to a descent, the group is unfounded where a turn withheld a member: that is its verdict, and it is counted among the groups that do not descend, while what its typed calls closed to is kept as it was.
-//
-// Mutation-checked with `Calls::verdict` answering as the typed calls closed: the group a turn withheld a member of is total. And against each discovery alone, in `recheck::callback_tests`: a ticket's module whose typed calls close to a descent, its fix undone, is refused still.
+// A group that states nothing closes whatever its typed calls close to, and is counted among the groups that do not descend, which is how what encloses it learns of it; one that states it descends is counted nowhere. Closed with no call typed, which closes to a descent, so the statement alone is what differs.
 #[test]
-fn a_group_a_turn_withheld_a_member_of_is_unfounded_whatever_its_typed_calls_close_to() {
-    let closes = |known: bool| {
+fn a_group_is_counted_by_what_it_states_whatever_its_typed_calls_close_to() {
+    let closes = |descends: bool| {
         let mut certifier = certifier();
         let term = group("#NatType");
         let Subterm::Rec(rec) = &*term else {
             unreachable!("a group is a `rec`");
         };
+        let group = rec.group().clone().stating(descends);
         let f = certifier.fresh(Some("f"));
 
-        certifier.assume(&f, &rec.group().member_type(0));
-        certifier.open_group(rec.group(), &[f]);
-        let closed = certifier.close_group(rec.group(), known);
+        certifier.assume(&f, &group.member_type(0));
+        certifier.open_group(&group, &[f]);
+        let closed = certifier.close_group(&group);
 
         (closed, certifier.partial_groups())
     };
 
-    assert_eq!(closes(true), (Totality::Total, 0));
-    assert_eq!(closes(false), (Totality::Unfounded, 1));
+    assert_eq!(closes(true), (true, 0));
+    assert_eq!(closes(false), (true, 1));
 }
 
 /// A carrier's element type is typed where the match states it, so a call standing there is recorded: `f(n)` sits in the element type of a split over `id(l)`, which no reduction reads past conversion and no variable's solution types. Mutation-checked: converting the element type without typing it leaves the group with no call, and it is accepted.
@@ -142,7 +141,7 @@ fn a_call_in_a_carriers_element_type_is_recorded() {
 
     assert!(matches!(
         infer(&mut certifier, &group(body)),
-        Err(Error::NotDescending { .. }),
+        Err(Error::StatesDescent { .. }),
     ));
 }
 
@@ -156,7 +155,7 @@ fn a_call_in_a_matchs_stated_instance_is_recorded() {
 
     assert!(matches!(
         infer(&mut certifier, &group(body)),
-        Err(Error::NotDescending { .. }),
+        Err(Error::StatesDescent { .. }),
     ));
 }
 
@@ -176,7 +175,7 @@ fn a_call_in_a_proof_argument_is_recorded() {
 
     assert!(matches!(
         infer(&mut certifier, &group(body)),
-        Err(Error::NotDescending { .. }),
+        Err(Error::StatesDescent { .. }),
     ));
 }
 
@@ -187,7 +186,7 @@ fn a_call_in_a_list_literals_element_type_is_recorded() {
 
     assert!(matches!(
         infer(&mut certifier(), &group(body)),
-        Err(Error::NotDescending { .. }),
+        Err(Error::StatesDescent { .. }),
     ));
 }
 
@@ -198,7 +197,7 @@ fn a_call_in_a_list_literals_element_type_is_recorded() {
 fn a_stored_field_records_its_calls_whatever_its_typing_recorded() {
     let closed = |marked: bool| {
         let term = term(
-            "(let less: {(#NatType) -> #NatType} = ((n: #NatType) => order.1(n),) and order: {{(#NatType) -> #NatType}, (#NatType) -> #NatType} = (less, (n: #NatType) => n); order)",
+            "#{descends = true} (let less: {(#NatType) -> #NatType} = ((n: #NatType) => order.1(n),) and order: {{(#NatType) -> #NatType}, (#NatType) -> #NatType} = (less, (n: #NatType) => n); order)",
         );
         let Subterm::Rec(rec) = &*term else {
             panic!("two members are a group: {term:?}");
@@ -245,13 +244,13 @@ fn a_stored_field_records_its_calls_whatever_its_typing_recorded() {
             .iter()
             .map(|call| (call.caller, call.callee))
             .collect::<Vec<_>>();
-        (calls, certifier.close_group(group, true))
+        (calls, certifier.close_group(group))
     };
 
     let (marked, descends) = closed(true);
     let (unmarked, does_not) = closed(false);
-    assert_eq!(descends, Totality::Total);
-    assert_ne!(does_not, Totality::Total);
+    assert!(descends);
+    assert!(!does_not);
     assert!(marked.iter().all(|call| unmarked.contains(call)));
     assert!(marked.len() < unmarked.len());
 }

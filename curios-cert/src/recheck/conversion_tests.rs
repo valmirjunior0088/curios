@@ -4,7 +4,7 @@ use {super::test_support::*, crate::*, curios_analysis::test_support::*, curios_
 
 /// `g(x, y, z)`, which steps to `g(y, 0, z - 1)` until `z` is zero.
 const STEPPING: &str = r#"
-#{node = Rec}
+#{node = Rec, descends = true}
 let /g : (_x: #NatType, y: #NatType, z: #NatType) -> #NatType =
     (_x: #NatType, y: #NatType, z: #NatType) =>
         #{goal = #NatType}

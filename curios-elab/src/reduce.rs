@@ -214,7 +214,7 @@ impl WeakHeadHost for Context<'_> {
     fn stands_for(&self, name: &Term) -> Option<Term> {
         match &**name {
             Subterm::Var(var) => self.var_reduct(var.as_free()?).cloned(),
-            // A recursive slot is read once its member is known to terminate (`Turns`), and stands for nothing until then, filled or not: a member's name is defined as its slot, so this is where every reading of a member in its group's signatures and bodies is gated.
+            // A recursive slot is read once its group is settled and descends (`Settling`), and stands for nothing until then, filled or not: a member's name is defined as its slot, so this is where every reading of a member in its group's signatures and bodies is gated.
             Subterm::Metavar(metavar) if !self.is_withheld_rec_slot(metavar.id) => {
                 // Resolution rewrites the (birth-named) solution through the occurrence's spine, so a solution mentioning a sibling binder lands on whatever that binder corresponds to here.
                 self.resolve_metavar(metavar)
@@ -242,7 +242,7 @@ impl Driver for Context<'_> {
         })
     }
 
-    /// [`Driver::force`]: the elaborator grades only by walks minting every binder they grade (`group_totality`), an item's, a member's turn and conversion's unfolding gate, so no equation in force names one.
+    /// [`Driver::force`]: the elaborator grades only by walks minting every binder they grade (`group_totality`), an item's, a group's as it settles and conversion's unfolding gate, so no equation in force names one.
     fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
         Driver::force(self, term)
     }
@@ -1642,6 +1642,9 @@ fn normalize_level(
     if stalled_unfolding(&term, &reduced) || unwritten_unfolding(context, &term, &reduced) {
         return normalize_arguments(context, known, term);
     }
+    if let Some(block) = unopened_block(context, &term, &reduced)? {
+        return Ok(block);
+    }
     let extent = reduced.extent();
 
     let inner = match Term::unwrap_or_clone(reduced) {
@@ -1805,6 +1808,26 @@ fn unwritten_unfolding(context: &Context, written: &Term, reduced: &Term) -> boo
         }
         _ => false,
     }
+}
+
+/// The block of a recursive group `written` is in weak-head form, where `reduced` is headed by a member of that group and the group does not descend: no reduction unfolds the member, so all opening the block did was spell its whole group where the block's tail writes a name. `let f(n: Nat) -> Nat => f(n) + 1; f(u)` is the paradigm. [`normalize`] keeps the block for display.
+fn unopened_block(
+    context: &mut Context,
+    written: &Term,
+    reduced: &Term,
+) -> Result<Option<Term>, ReduceError> {
+    let looping = applied_head(reduced)
+        .as_rec_proj()
+        .is_some_and(|(group, _)| !group.descends());
+    if !looping {
+        return Ok(None);
+    }
+    let block = reduce(context, written.clone())?;
+
+    Ok(match &*block {
+        Subterm::Rec(rec) if rec.as_proj().is_none() => Some(block),
+        _ => None,
+    })
 }
 
 /// [`normalize`] with the head held as written: the arguments are normalized, the name is not unfolded.

@@ -21,7 +21,7 @@ let /m: (
         n: #NatType,
     ) =>
         (
-            #{node = Rec}
+            #{node = Rec, descends = true}
             (let g: (
                 q:
                     #{node = InductType, universes = {levels = [v]}}

@@ -3,8 +3,8 @@
 //! Every instance of a `match` reduces it to one of its arms, whose binders the head supplies — or, where definitional K selects a proposition's sole arm, the instance the `match` states — so the arms opened against fresh binders, beside what supplies their binders, bound every reduct. The goal and a list's element type stand in no reduct: an instance that reduces the `match` drops both. Strict positivity and variance read the same parts and record different things of them, so the parts are told apart here and what each walk records stays in that walk.
 
 use {
-    crate::{Driver, group_totality},
-    curios_core::{Arity, Build, Carrier, Cases, Match, Rec, RecGroup, Scope, Term},
+    crate::Driver,
+    curios_core::{Arity, Build, Carrier, Cases, Match, Rec, Scope, Term},
 };
 
 /// `rec`'s tail opened over its members: a binder operation, which mints nothing and unfolds no fixed point. Forcing keeps a block whole only where its own tail is the stuck form, since a tail that reaches a call that sticks is that call, and a reader that meets one reads it by this, so a member's call in the tail meets the member as a folded call does, and a stuck `match` there is read as one.
@@ -105,11 +105,6 @@ pub fn opened<D: Driver>(driver: &mut D, matched: &Match) -> Opened {
 /// A fresh binder for the scope's binder at `index`, rendering as the hint it was written under.
 fn fresh<D: Driver, A: Arity>(driver: &mut D, scope: &Scope<A>, index: usize) -> Term {
     Term::free_var(&driver.fresh(scope.hint(index)))
-}
-
-/// Whether a walk reads `group` by the least fixpoint of its unfolding: only where the group terminates ([`group_totality`]). Both checkers unfold only what terminates — a member at its turn once `known_to_terminate` finds it so, and past its item's judgment no definition whose item's recursion does not descend, which each defines with no value — and a walk opening a group that may not would spend its declaration's budget on an unfolding neither checker makes, before the declaration is refused for reaching it; such a group is read as written, as every form a walk cannot see through is. A reduction refused while deciding is the caller's to keep.
-pub fn read_by_unfolding<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<bool, D::Error> {
-    Ok(group_totality(driver, group)?.is_total())
 }
 
 /// The least fixpoint of `step` from `seed`: `step` applied to its own result until it hands back what it was given. A walk reading a recursive group by its unfolding climbs a finite lattice from its bottom, joining each step's reading with the estimate it read under, so the loop ends.

@@ -3,7 +3,10 @@
 //! **`let x: T = v; tail` builds a block**, and consecutive `let`s one block of them all, as Core holds them; a block whose tail is a block of its own writes it between parentheses. **`let f: T = b and g: U = c; tail` builds a group**, and a group of one member is that `let` under `#{node = Rec}`, a member being in scope of its own body.
 
 use {
-    super::{LabelRead, ReadError, Reader, Refusal, core_read, stated_proofs, tree, word_value},
+    super::{
+        Fields, LabelRead, ReadError, Reader, Refusal, core_read, stated_proofs, tree, truth_value,
+        value_bool, word_value,
+    },
     crate::{
         CoreText, DecoratorField, Frame, Label, LetBinding, LetGroup, LetSignature, Pattern,
         Printable, Rendered, Slot, WordAt, label_terms, sub,
@@ -59,7 +62,7 @@ pub fn let_written<T: Printable, D: Rendered>(
     tree(crate::Subterm::Let(crate::Let { groups, tail }))
 }
 
-/// A group: each member under every member's name, then its tail; a group of one member under `#{node = Rec}`, which a block of that one binding would otherwise be.
+/// A group: each member under every member's name, then its tail; a group of one member under `#{node = Rec}`, which a block of that one binding would otherwise be, and one that states it descends under `#{descends = true}`.
 pub fn rec_written<T: Printable, D: Rendered>(
     block: Rec<T>,
     frame: Frame<'_, D>,
@@ -82,34 +85,54 @@ pub fn rec_written<T: Printable, D: Rendered>(
             )
         })
         .collect::<Vec<_>>();
-    let single = members.len() == 1;
+    let mut fields = Vec::new();
+    if members.len() == 1 {
+        fields.push(("node", word_value("Rec")));
+    }
+    if group.descends() {
+        fields.push(("descends", truth_value(true)));
+    }
     let written = tree(crate::Subterm::Let(crate::Let {
         groups: vec![LetGroup { members }],
         tail: sub(tail.open(&terms), frame),
     }));
 
-    match single {
-        true => frame.decorated(vec![("node", word_value("Rec"))], written),
-        false => written,
-    }
+    frame.decorated(fields, written)
 }
 
 /// A run of `let` statements and its tail: consecutive bindings one block, a group of several members a group whose tail is what follows it, and a block written between parentheses a block of its own.
 pub fn let_read(
     crate::Let { groups, tail }: &crate::Let<CoreText>,
+    fields: &mut Fields<'_>,
     reader: &mut Reader<'_>,
 ) -> Result<Term, ReadError> {
-    statements_read(groups, tail, reader)
+    match groups.split_first() {
+        Some((group, rest)) if group.members.len() > 1 => {
+            group_read(group, rest, tail, descends_read(fields)?, reader)
+        }
+        _ => statements_read(groups, tail, reader),
+    }
+}
+
+/// Whether a group's decorator states that it descends: `#{descends = true}`.
+pub fn descends_read(fields: &mut Fields<'_>) -> Result<bool, ReadError> {
+    Ok(fields
+        .take("descends")
+        .map(value_bool)
+        .transpose()?
+        .unwrap_or(false))
 }
 
 /// A single-member group, `#{node = Rec} (let f: T = b; tail)`: the `let` whose member is in scope of its own body.
 pub fn rec_read(
     operand: &crate::Term<CoreText>,
+    fields: &mut Fields<'_>,
     reader: &mut Reader<'_>,
 ) -> Result<Term, ReadError> {
+    let descends = descends_read(fields)?;
     match operand.as_subterm() {
         crate::Subterm::Let(crate::Let { groups, tail }) => match groups.split_first() {
-            Some((group, rest)) => group_read(group, rest, tail, reader),
+            Some((group, rest)) => group_read(group, rest, tail, descends, reader),
             None => Err(refused(operand)),
         },
         _ => Err(refused(operand)),
@@ -133,7 +156,7 @@ fn statements_read(
         .count();
     match singles {
         0 => match groups.split_first() {
-            Some((group, rest)) => group_read(group, rest, tail, reader),
+            Some((group, rest)) => group_read(group, rest, tail, false, reader),
             None => core_read(tail, reader),
         },
         _ => {
@@ -168,11 +191,12 @@ fn block_read<'t>(
     })
 }
 
-/// A group of `group`'s members, each type and body read under every member, then what follows it under them.
+/// A group of `group`'s members, stating that it descends where `descends`, each type and body read under every member, then what follows it under them.
 fn group_read(
     group: &LetGroup<CoreText>,
     rest: &[LetGroup<CoreText>],
     tail: &crate::Term<CoreText>,
+    descends: bool,
     reader: &mut Reader<'_>,
 ) -> Result<Term, ReadError> {
     let parts = group
@@ -194,7 +218,7 @@ fn group_read(
             })
             .collect::<Result<Vec<_>, ReadError>>()?;
         let tail = statements_read(rest, tail, reader)?;
-        let group = RecGroup::closing(items);
+        let group = RecGroup::closing(items).stating(descends);
         let tail = Scope::close(Many(frees.len()), &frees.iter().collect::<Vec<_>>(), tail);
         let block = match stated_proofs(&labels) {
             Some(proofs) => Rec::new(group.with_proofs(&proofs), tail.with_proofs(&proofs)),

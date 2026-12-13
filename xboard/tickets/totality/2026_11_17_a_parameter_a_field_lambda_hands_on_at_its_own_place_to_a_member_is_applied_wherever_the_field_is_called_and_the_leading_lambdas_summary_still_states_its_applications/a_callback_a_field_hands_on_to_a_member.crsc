@@ -1,4 +1,5 @@
 -- `/def`'s field lambda hands `f` on at its own place to `/app`, which applies it at `n`, so the field's walk records no use of `f`, and the summary of `/def`'s leading lambdas states `f(k)` alone, below `n`, as if no field applied `f`. `/h` calls the field of the record `/def` answers, which `/def`'s leading lambdas' summary is read for where `/spin` hands `/def` its lambda: `/spin(c)` is graded below `n`, and `/spin(0)` is `/h(/def(0, …), 0)`, which is `/app(0, …)`, which is `/spin(0)` again.
+#{descends = true}
 let /def: (
     n: #NatType,
     f: (#NatType) -> #{node = InductType} /sys/Bool/False(),
@@ -33,7 +34,7 @@ let /h: (
 ) -> #{node = InductType} /sys/Bool/False() =
     (r: {#NatType, (#NatType) -> #{node = InductType} /sys/Bool/False()}, y: #NatType) => r.1(y);
 
-#{node = Rec, proof = true}
+#{node = Rec, descends = true, proof = true}
 let /spin: (n: #NatType) -> #{node = InductType} /sys/Bool/False() =
     (n: #NatType) => /h(/def(n, (c: #NatType) => /spin(c)), n);
 

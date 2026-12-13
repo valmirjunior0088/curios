@@ -126,18 +126,21 @@ fn an_instance_must_satisfy_its_schemes_constraints() {
     ));
 }
 
-/// The equi-recursive route, `rec Bad : Type = Bad`: a type-yielding member must descend, since typing reads a type's value, and `Bad = Bad` has a self-call that decreases on nothing.
+/// The equi-recursive route, `rec Bad : Type = Bad`: a type-yielding member must descend, since typing reads a type's value, and `Bad = Bad` has a self-call that decreases on nothing. Stating nothing, the group is refused for owing what it does not state; stating that it descends, for the statement.
 #[test]
 fn a_recursive_type_that_does_not_descend_is_refused() {
-    let mut certifier = certifier();
-
-    assert!(matches!(
+    let refused = |descends: &str| {
         infer(
-            &mut certifier,
-            &term("#{node = Rec} (let Bad: Type = Bad; Bad)")
-        ),
-        Err(Error::NotDescending { .. }),
-    ));
+            &mut certifier(),
+            &term(&fill!(
+                "#{node = Rec, descends = ${descends}} (let Bad: Type = Bad; Bad)",
+                descends
+            )),
+        )
+    };
+
+    assert!(matches!(refused("false"), Err(Error::NotDescending { .. }),));
+    assert!(matches!(refused("true"), Err(Error::StatesDescent { .. })));
 }
 
 /// A *value* recursion that does not descend is not an error: `rec` is general recursion by design, and a program that loops is only a program that loops.

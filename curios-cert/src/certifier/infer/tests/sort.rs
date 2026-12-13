@@ -185,7 +185,7 @@ fn a_function_type_is_below_none_of_other_marks() {
 fn a_type_subsumes_itself_without_being_reduced() {
     const BUDGET: u64 = 100;
     // A type a recursion computes, four hundred steps from its weak head.
-    let computed = "#{node = Rec} (let member: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => member(pred) end; member(400))";
+    let computed = "#{node = Rec, descends = true} (let member: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => #NatType | pred + 1 => member(pred) end; member(400))";
 
     assert_eq!(
         below(&mut Certifier::new(BUDGET, SYNTAX), computed, computed),

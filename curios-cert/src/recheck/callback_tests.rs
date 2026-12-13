@@ -1,9 +1,6 @@
 //! A call in a callback, graded where its callee applies it: modules built by hand and put to the certifier alone, each claim beside the program `curios`'s `tests::rules::totality_callback`, `totality_callback_binder` or `totality_nested` puts to both checkers.
 
-use {
-    super::test_support::*, crate::*, curios_analysis::Erased, curios_common::fill,
-    curios_core::Totality,
-};
+use {super::test_support::*, crate::*, curios_common::fill};
 
 /// `h`, which applies `f` below `n` and hands it on in place, and `spin`, which recurs through the lambda it hands `h`: `${zero}` is `h`'s `0` arm.
 const THROUGH_A_CALLBACK: &str = r#"
@@ -11,7 +8,7 @@ induct /T: pub Prop
 | t()
 end
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /h: (n: #NatType, f: (#NatType) -> #{node = InductType} /T()) -> #{node = InductType} /T() =
     (n: #NatType, f: (#NatType) -> #{node = InductType} /T()) =>
         #{goal = #{node = InductType} /T()}
@@ -22,7 +19,7 @@ let /h: (n: #NatType, f: (#NatType) -> #{node = InductType} /T()) -> #{node = In
             match k | 0 => /h(k, f) | j + 1 => f(j) end
         end;
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /spin: (n: #NatType) -> #{node = InductType} /T() =
     (n: #NatType) => /h(n, (c: #NatType) => /spin(c));
 "#;
@@ -43,10 +40,7 @@ fn a_callback_applied_through_an_alias_at_a_value_not_below_is_not_graded_below(
     assert!(
         refuses(&verdicts, Some("spin"), |error| matches!(
             error,
-            Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
+            Error::StatesDescent { .. }
         )),
         "a callback applied through an alias at a value not below was graded below: {verdicts:?}",
     );
@@ -63,6 +57,7 @@ let /pick: (z: #NatType) ->
         #{node = InductType}
         /std/Bool/True() =
     (z: #NatType) => (m: #NatType, g: (#NatType) -> #{node = InductType} /std/Bool/True()) => g(z);
+#{descends = true}
 let /hide: (n: #NatType, f: (#NatType) -> #{node = InductType} /std/Bool/True()) ->
     #{node = InductType}
     /std/Bool/True() =
@@ -73,7 +68,7 @@ and /relay: (m: #NatType, g: (#NatType) -> #{node = InductType} /std/Bool/True()
     #{node = InductType}
     /std/Bool/True() =
     ${relay};
-#{node = Rec}
+#{node = Rec, descends = true}
 let /spin: (n: #NatType) -> #{node = InductType} /std/Bool/True() =
     (n: #NatType) => /hide(n, (c: #NatType) => /spin(c));
 "#;
@@ -96,10 +91,7 @@ fn a_callback_handed_to_a_member_whose_body_binds_no_parameter_is_graded_as_unre
         assert!(
             refuses(&refused, Some("spin"), |error| matches!(
                 error,
-                Error::NotTotal {
-                    erased: Erased::Proof,
-                    ..
-                }
+                Error::StatesDescent { .. }
             )),
             "`/relay` as `{relay}`: a callback handed to a member that binds no parameter was graded below `n`: {refused:?}",
         );
@@ -122,7 +114,7 @@ let /Next: Prop =
     (f: (#NatType) -> #{node = InductType} /std/Bool/True()) ->
         #{node = InductType}
         /std/Bool/True();
-#{node = Rec}
+#{node = Rec, descends = true}
 let /loop: (n: #NatType) -> /Next =
     (n: #NatType) => (f: (#NatType) -> #{node = InductType} /std/Bool/True()) =>
         #{goal = #{node = InductType} /std/Bool/True()}
@@ -143,10 +135,7 @@ fn a_member_whose_second_list_is_a_definitions_value_is_graded_over_both_its_lam
     assert!(
         refuses(&refused, Some("loop"), |error| matches!(
             error,
-            Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
+            Error::StatesDescent { .. }
         )),
         "a call handing back both of a member's lists descended: {refused:?}",
     );
@@ -163,7 +152,7 @@ induct /Never: pub Type
 | more(x: #{node = InductType} /Never())
 end
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /each: (
     n: #NatType,
     t: #{node = InductType} /Never(),
@@ -182,7 +171,7 @@ let /each: (
         | k + 1 => /each(k, t, r, p)
         end;
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /split: (
     n: #NatType,
     t: #{node = InductType} /Never(),
@@ -203,7 +192,7 @@ let /split: (
         | k + 1 => q(r)
         end;
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /spin: (t: #{node = InductType} /Never()) -> /std/Bool/False =
     (t: #{node = InductType} /Never()) => ${spin};
 /std/Bool/True/qed()
@@ -221,13 +210,7 @@ fn spin_refusals(spin: &str) -> Vec<Refusal> {
 /// Whether `verdicts` refuse `spin` as a proof not known to terminate, its group not descending.
 fn spin_does_not_descend(verdicts: &[Refusal]) -> bool {
     refuses(verdicts, Some("spin"), |error| {
-        matches!(
-            error,
-            Error::NotTotal {
-                erased: Erased::Proof,
-                ..
-            }
-        )
+        matches!(error, Error::StatesDescent { .. })
     })
 }
 
@@ -245,7 +228,7 @@ fn a_lambda_a_callback_answers_takes_none_of_the_callbacks_bounds() {
     assert!(
         !refuses(&control, Some("spin"), |error| matches!(
             error,
-            Error::NotDescending { .. } | Error::NotTotal { .. }
+            Error::StatesDescent { .. } | Error::NotTotal { .. }
         )),
         "{control:?}"
     );
@@ -265,7 +248,7 @@ fn a_callbacks_sibling_is_bounded_by_its_own_applications() {
     assert!(
         !refuses(&control, Some("spin"), |error| matches!(
             error,
-            Error::NotDescending { .. } | Error::NotTotal { .. }
+            Error::StatesDescent { .. } | Error::NotTotal { .. }
         )),
         "{control:?}"
     );
@@ -283,7 +266,7 @@ let /g: (n: #NatType, u: (#NatType) -> #NatType) -> {
                 #{goal = #{node = InductType} /std/Bool/True()}
                 match n | 0 => #{node = Variant} /std/Bool/True/qed() | k + 1 => f(k) end);
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /spin: (n: #NatType) -> #{node = InductType} /std/Bool/True() =
     (n: #NatType) => ${spin};
 "#;
@@ -309,10 +292,7 @@ fn a_projections_steps_reach_no_application_typed_inside_its_head() {
         assert!(
             refuses(&refused, Some("spin"), |error| matches!(
                 error,
-                Error::NotTotal {
-                    erased: Erased::Proof,
-                    ..
-                }
+                Error::StatesDescent { .. }
             )),
             "a projection out of {head}: a callback applied at `n` was graded below it: {refused:?}",
         );
@@ -325,33 +305,45 @@ fn a_projections_steps_reach_no_application_typed_inside_its_head() {
     );
 }
 
-/// `/spin`, a recursion handing back both its arguments, whose type takes them at once and answers `${answers}`, and whose body binds them by `${lambdas}`.
+/// `/spin`, a recursion handing back both its arguments and stating that it descends where `${descends}`, whose type takes them at once and answers `${answers}`, and whose body binds them by `${lambdas}`.
 const A_MEMBER_WHOSE_LAMBDAS_ARE_NOT_ITS_TYPES: &str = r#"
-#{node = Rec}
+#{node = Rec, descends = ${descends}}
 let /spin: (n: #NatType, m: #NatType) -> ${answers} =
     ${lambdas} => /spin(n, m);
 "#;
 
-// A member's leading lambdas are its parameters to the call recorder only where the λ rule reads them against its type's telescope, and a body whose lambdas are not that telescope is refused before any call of it is graded: written with a mark the type does not state, or curried where the type takes both at once, the λ rule would be passed by, no parameter bound, and `/spin(n, m)` graded on no row against two columns, which composes with nothing and is no idempotent, so a recursion handing back everything it was handed would descend. Answering a natural, which owes no descent, the body's refusal is the item's, a mismatch. Answering a type, which owes one, the item is named as not descending before the body's refusal is told, its turn having withheld `/spin`. The control binds both as the type states, and its typed call does not descend.
+// A member's leading lambdas are its parameters to the call recorder only where the λ rule reads them against its type's telescope, and a body whose lambdas are not that telescope is refused before any call of it is graded: written with a mark the type does not state, or curried where the type takes both at once, the λ rule would be passed by, no parameter bound, and `/spin(n, m)` graded on no row against two columns, which composes with nothing and is no idempotent, so a recursion handing back everything it was handed would descend. Stating that it descends, `/spin` is refused for the statement, before its body is typed. Stating nothing, it is refused for the body's mismatch where it answers a natural, which owes no descent, and for the descent it does not state where it answers a type, which owes one. The control binds both as the type states, and does not descend either.
 #[test]
 fn a_member_whose_lambdas_are_not_its_types_telescope_is_refused_before_its_calls_are_graded() {
     const TYPE: &str = "#{level = 0} Type";
-    let module = |lambdas: &str, answers: &str| {
-        let module = fill!(A_MEMBER_WHOSE_LAMBDAS_ARE_NOT_ITS_TYPES, lambdas, answers);
+    let module = |lambdas: &str, answers: &str, descends: &str| {
+        let module = fill!(
+            A_MEMBER_WHOSE_LAMBDAS_ARE_NOT_ITS_TYPES,
+            lambdas,
+            answers,
+            descends
+        );
         fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module)
     };
+    let overstated = |error: &Error| matches!(error, Error::StatesDescent { .. });
     let not_descending = |error: &Error| matches!(error, Error::NotDescending { .. });
 
-    let control = module("(n: #NatType, m: #NatType)", TYPE);
+    let control = module("(n: #NatType, m: #NatType)", "#NatType", "true");
     assert!(
-        refuses(&text_refusals(&control), Some("spin"), not_descending),
+        refuses(&text_refusals(&control), Some("spin"), overstated),
         "a recursion handing back both its arguments descended",
     );
     for lambdas in [
         "(@n: #NatType, m: #NatType)",
         "(n: #NatType) => (m: #NatType)",
     ] {
-        let refused = text_refusals(&module(lambdas, "#NatType"));
+        let stated = text_refusals(&module(lambdas, "#NatType", "true"));
+        assert!(
+            refuses(&stated, Some("spin"), overstated),
+            "`{lambdas}`: a member handing back both its arguments descended: {stated:?}",
+        );
+
+        let refused = text_refusals(&module(lambdas, "#NatType", "false"));
         assert!(
             refuses(&refused, Some("spin"), |error| matches!(
                 error,
@@ -360,10 +352,10 @@ fn a_member_whose_lambdas_are_not_its_types_telescope_is_refused_before_its_call
             "`{lambdas}`: a member whose lambdas are not its type's telescope was not refused as a mismatch: {refused:?}",
         );
 
-        let owing = module(lambdas, TYPE);
+        let owing = module(lambdas, TYPE, "false");
         assert!(
             refuses(&text_refusals(&owing), Some("spin"), not_descending),
-            "`{lambdas}`: a member that owes descent and whose turn withheld it was not named",
+            "`{lambdas}`: a member that owes descent and states none was not named",
         );
     }
 }
@@ -384,7 +376,7 @@ let /hold: (g: (#NatType) -> #{node = StructType} /Outer()) -> #{node = StructTy
             (k: #NatType) =>
                 (#{field = Struct(/Inner, 0)} (#{field = Struct(/Outer, 0)} g(k).0).0)(k) };
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /m: (n: #NatType) -> #{node = StructType} /Outer() =
     (n: #NatType) => /Outer { /hold(${handed}) };
 
@@ -420,16 +412,14 @@ let /make: (f: (x: #NatType) -> #BoolType) -> (u: #NatType) -> /Runner =
 let /outer: (g: (u: #NatType) -> /Runner) -> #BoolType =
     (g: (u: #NatType) -> /Runner) => (#{field = Struct(/Runner, 0)} g(0).0)(5);
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /spin: (n: #NatType) -> #BoolType =
     (n: #NatType) => ${used};
 "#;
 
 // An application handed to a definition that applies what it answers is one nothing states the parts of, so its answer escapes and every part of it counts: `make`'s field lambda runs the lambda `spin` hands it, a recursion at an argument that does not descend, as it is where the field is called in place. The ticket is `xboard/tickets/totality/2026_12_01_an_application_whose_answer_the_definition_it_is_handed_to_applies_is_graded_by_its_leading_lambdas_alone_in_the_certifier_where_the_elaborators_walk_reads_every_part`.
 //
-// A group is total only where its typed calls and its turns both say so (`Certifier::close_group`), and `spin` is unfounded.
-//
-// Mutation-checked: with `Certifier::handed_for` (`curios-cert/src/certifier/calls.rs`) asking what the leading lambdas alone apply where nothing states the parts, the typed calls of `spin` handed through `outer` close to a descent, and `spin` is unfounded still, its turn withholding it; with the turns' answer left out of the verdict as well (`Calls::verdict`), it is total.
+// `spin` states that it descends, and is refused for the statement.
 #[test]
 fn an_application_whose_answer_is_applied_is_a_call_of_every_part() {
     for used in [
@@ -437,12 +427,14 @@ fn an_application_whose_answer_is_applied_is_a_call_of_every_part() {
         "(#{field = Struct(/Runner, 0)} /make((x: #NatType) => /spin(x))(0).0)(5)",
     ] {
         let module = fill!(A_MAKER_WHOSE_ANSWER_IS_APPLIED, used);
-        let certified = text_certified(&module);
+        let verdicts = text_refusals(&module);
 
-        assert_eq!(
-            certified.certification().totality(&global("spin")),
-            Some(Totality::Unfounded),
-            "`{used}`"
+        assert!(
+            refuses(&verdicts, Some("spin"), |error| matches!(
+                error,
+                Error::StatesDescent { .. }
+            )),
+            "`{used}`: {verdicts:?}"
         );
     }
 }
@@ -457,7 +449,7 @@ struct /Two: pub Type {
 let /at: (h: (u: #NatType) -> #BoolType) -> #BoolType =
     (h: (u: #NatType) -> #BoolType) => h(0);
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /m: (${parameters}) -> /Two =
     (${parameters}) =>
         /Two {
@@ -467,9 +459,7 @@ let /m: (${parameters}) -> /Two =
 
 // What a callee applies of a member's path is handed to that path and to no call inside it: `at` applies the field `f` of the outer call of `m`, and the inner call, an argument of that path's head, is a call of every part of `m`, since its record is handed on whole and its `g` runs. So the cycle through `g` is counted wherever the inner call stands among the arguments. The ticket is `xboard/tickets/totality/2026_12_01_a_members_call_typed_inside_a_projections_head_takes_what_was_handed_to_the_path_around_it_and_is_recorded_as_a_call_of_the_parts_that_path_applies_alone`.
 //
-// As the ticket above, `m` is unfounded.
-//
-// Mutation-checked: with `Calls::take_handed` (`curios-cert/src/certifier/calls.rs`) answering any path rooted at the member and the projection taking what it is handed once its head is typed, the typed calls of `m` with the inner call first close to a descent, and `m` is unfounded still, its turn withholding it; with the turns' answer left out of the verdict as well (`Calls::verdict`), it is total. Either half alone leaves the typed calls closing to no descent: only the term handed takes what it is handed, and a path takes it before anything inside its head is typed.
+// `m` states that it descends, and is refused for the statement.
 #[test]
 fn a_members_call_inside_a_path_handed_on_takes_none_of_what_the_path_is_handed() {
     for (parameters, inner) in [
@@ -477,12 +467,14 @@ fn a_members_call_inside_a_path_handed_on_takes_none_of_what_the_path_is_handed(
         ("c: #BoolType, x: /Two", "c, /m(c, x)"),
     ] {
         let module = fill!(A_MEMBER_CALLED_ON_ITS_OWN_CALL, parameters, inner);
-        let certified = text_certified(&module);
+        let verdicts = text_refusals(&module);
 
-        assert_eq!(
-            certified.certification().totality(&global("m")),
-            Some(Totality::Unfounded),
-            "`{inner}`"
+        assert!(
+            refuses(&verdicts, Some("m"), |error| matches!(
+                error,
+                Error::StatesDescent { .. }
+            )),
+            "`{inner}`: {verdicts:?}"
         );
     }
 }
@@ -496,7 +488,7 @@ struct /One: pub Type {
 let /at: (h: (#NatType) -> #BoolType, v: #NatType) -> #BoolType =
     (h: (#NatType) -> #BoolType, v: #NatType) => h(v);
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /m: (c: #BoolType) -> /One =
     (c: #BoolType) =>
         /One {
@@ -510,17 +502,20 @@ let /m: (c: #BoolType) -> /One =
 
 // A member's field handed on is the member at that path, whatever arguments its head holds: `at` applies the field `f` of `m(c)` to what stands beside it, so the recursion descends where that is below `u`, and does not where it is `u` itself.
 //
-// Mutation-checked: with the projection taking what it is handed once its head is typed (`infer_within`, `curios-cert/src/certifier/infer.rs`), the head's argument has cleared it, and `m` handed `k` is unfounded.
+// Mutation-checked: with the projection taking what it is handed once its head is typed (`infer_within`, `curios-cert/src/certifier/infer.rs`), the head's argument has cleared it, and `m` handed `k` is refused.
 #[test]
 fn a_members_field_handed_on_is_graded_at_its_path_whatever_its_head_holds() {
-    for (handed, totality) in [("k", Totality::Total), ("u", Totality::Unfounded)] {
-        let certified =
-            text_certified(&fill!(A_MEMBERS_FIELD_HANDED_ON_PAST_ITS_ARGUMENTS, handed));
+    let verdicts =
+        |handed: &str| text_refusals(&fill!(A_MEMBERS_FIELD_HANDED_ON_PAST_ITS_ARGUMENTS, handed));
 
-        assert_eq!(
-            certified.certification().totality(&global("m")),
-            Some(totality),
-            "`{handed}`"
-        );
-    }
+    assert_eq!(verdicts("k"), Vec::new());
+
+    let refused = verdicts("u");
+    assert!(
+        refuses(&refused, Some("m"), |error| matches!(
+            error,
+            Error::StatesDescent { .. }
+        )),
+        "{refused:?}"
+    );
 }

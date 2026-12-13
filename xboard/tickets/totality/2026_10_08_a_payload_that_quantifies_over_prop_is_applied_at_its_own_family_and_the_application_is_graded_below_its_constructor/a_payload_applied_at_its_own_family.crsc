@@ -3,7 +3,7 @@ induct /Bad: pub Prop
 | c(f: (A: Prop) -> (x: A) -> A)
 end
 
-#{node = Rec}
+#{node = Rec, descends = true}
 (let bad: (b: #{node = InductType} /Bad()) -> /sys/Bool/False =
     (b2: #{node = InductType} /Bad()) =>
         #{goal = /sys/Bool/False, cases = {family = /Bad}}

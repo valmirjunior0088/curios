@@ -5,7 +5,7 @@ use {
     },
     crate::{
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, ErasedSite, Error, Expectation,
-        Mode, Occurrence, Opened, ParkedWork, Provenance, Restriction, SlotPositions, Turns,
+        Mode, Occurrence, Opened, ParkedWork, Provenance, Restriction, Settling, SlotPositions,
         callee, check, check_is_sort, convert, elaborate, expect, expect_as, is_proof_in,
         metavar_origins, metavar_spines, mismatch, read_by_value, reduce_with,
         resolve_witness_goal, resolve_witness_goal_or, resolves, stuck_on_metavar, written_monad,
@@ -14,8 +14,9 @@ use {
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol},
     curios_core::{
         Advance, ArgumentSite, Bound, Build, CalleeId, Entry, Extent, Field, Free, Func, Global,
-        HeadKey, Intrinsic, Let, MetavarId, Names, Nat, Probe, Proj, Rec, RecGroup, RecMember,
-        Subterm, Telescope, Term, WitnessKey, WitnessOrigin, WitnessRole, method_labels,
+        HeadKey, Intrinsic, Let, Many, MetavarId, Names, Nat, Probe, Proj, Rec, RecGroup,
+        RecMember, Scope, Subterm, Telescope, Term, WitnessKey, WitnessOrigin, WitnessRole,
+        method_labels,
     },
     curios_num::{Floating, Integer, Natural, Rounding},
     curios_surface::{Bang, Lowered, LoweredInfix, LoweredNumLit, Node, Numeral, embed},
@@ -175,7 +176,7 @@ pub fn elaborate_rec(
             types_elaborated.push(type_);
         }
 
-        // A group is read through its slots while its bodies are checked, as the certifier's `check_group` reads one: each member's name is defined as its protected slot, the type a body is checked at and a member is assumed at reads the group through the slots, and a slot reads through once its member's turn finds it known to terminate (`Turns`). A reading of a member not yet known parks on its slot, and one of a member withheld waits for good.
+        // A group is read through its slots while its bodies are checked: each member's name is defined as its protected slot, the type a body is checked at and a member is assumed at reads the group through the slots, and a slot reads through once every body is in and the group descends (`Settling`). A reading of a member parks on its slot until then, and waits for good where the group does not descend.
         let mut slots = Vec::with_capacity(items.len());
         let mut through = Vec::with_capacity(items.len());
         for (label, type_) in labels.iter().zip(&types_elaborated) {
@@ -205,18 +206,24 @@ pub fn elaborate_rec(
                     .collect(),
             )
         };
-        let mut turns = Turns::new(labels.clone(), types_elaborated.clone(), slots.clone());
+        let settling = Settling {
+            names: labels.clone(),
+            types: types_elaborated.clone(),
+            slots,
+        };
 
-        let mut bodies_elaborated = Vec::with_capacity(items.len());
-        for (index, (((_, body), type_), slot)) in items.iter().zip(&read).zip(slots).enumerate() {
-            let body = check(context, body, type_.clone())?;
-            turns.take(context, index, &body, &site)?;
-            context.fill_rec_slot(slot, body.substitute(&through));
-            bodies_elaborated.push(body);
+        let bodies_elaborated = items
+            .iter()
+            .zip(&read)
+            .map(|((_, body), type_)| check(context, body, type_.clone()))
+            .collect::<Result<Vec<_>, _>>()?;
+        settling.settle(context, &bodies_elaborated, &site)?;
+        for (slot, body) in settling.slots.iter().zip(&bodies_elaborated) {
+            context.fill_rec_slot(*slot, body.substitute(&through));
         }
         context.retry_parked()?;
         // Before the members are defined and the tail elaborated: a local `let Bad: Type = (Bad) -> False;` unfolds without end at its first use, which is in that tail.
-        let known = turns.close(context, &site)?;
+        let descends = settling.close(context, &bodies_elaborated, &site)?;
 
         // Materialize before the group closes, as `elaborate_module_rec` does for the same reason: `Term::rec` captures the member names, so anything a committed solution still spells as a slot must become that name *here*, while the capture below can still bind it. Substituting afterwards would insert a name whose binder the capture had already consumed and whose frame has popped. Tolerant on purpose — it fixes only what is committed and leaves the rest for the final zonk, so materializing early can lose nothing.
         let types_elaborated = types_elaborated
@@ -236,31 +243,15 @@ pub fn elaborate_rec(
             .map(|((label, type_), body)| RecMember { label, type_, body })
             .collect::<Vec<_>>();
 
-        let group = RecGroup::closing(members.clone());
-        // A member is read in the tail as the group's bodies read it, as the certifier reads it (`curios-cert`'s `infer`, its `Rec` arm): one known to terminate as its selection out of the members known to terminate, which of a group that descends is its projection out of the group, and one withheld as nothing, as an item's member filed `Unfounded` is past its item. Read as its projection, a member withheld unfolds a loop wherever the tail reduces a call of it, or of a member known that calls it. The withheld are defined first, since a selection names them and is read by value where it is defined.
+        // The group states whether it descends, on the node, which is what every reduction past this one reads: of a group that descends, a member is read as its projection, which unfolds; of any other it stands for nothing, in the tail and wherever the projection is carried, as an item's member filed `Unfounded` does past its item. The certifier reads a member so, and holds the group to what it states (`curios-cert`'s `check_group`).
+        let group = RecGroup::closing(members).stating(descends);
         for (index, (label, type_)) in labels.iter().zip(&types_elaborated).enumerate() {
             context.reassume(label, type_);
-            if !known[index] {
-                context.define_withheld(label, &Term::rec_proj(group.clone(), index));
+            let member = Term::rec_proj(group.clone(), index);
+            match descends {
+                true => context.define(label, &member, None),
+                false => context.define_withheld(label, &member),
             }
-        }
-        let known_group = RecGroup::closing(
-            members
-                .iter()
-                .zip(&known)
-                .filter(|(_, known)| **known)
-                .map(|(member, _)| member.clone())
-                .collect(),
-        );
-        let selections = known_group.members();
-        for (label, selection) in labels
-            .iter()
-            .zip(&known)
-            .filter(|(_, known)| **known)
-            .map(|(label, _)| label)
-            .zip(&selections)
-        {
-            context.define(label, selection, None);
         }
 
         let tail = rec.tail().open(&label_refs);
@@ -278,7 +269,12 @@ pub fn elaborate_rec(
             context.record_label(*label, value.clone(), Some(value.clone()));
         }
 
-        Ok((Term::rec(members, tail_elaborated), tail_type))
+        let tail = Scope::close(
+            Many(labels.len()),
+            &labels.iter().collect::<Vec<_>>(),
+            tail_elaborated,
+        );
+        Ok((Subterm::Rec(Rec::new(group, tail)).into(), tail_type))
     })
 }
 

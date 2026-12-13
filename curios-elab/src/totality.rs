@@ -17,9 +17,8 @@ use {
         synth_neutral, zonk_solved_term_metas,
     },
     curios_analysis::{
-        Erased, FromNoValue, LocalHead, Undescended, blocker, group_totality, known_to_terminate,
-        local_heads, local_root, obtained_from_no_value, reached_as_reduced, undescended,
-        yields_a_sort_where,
+        Erased, FromNoValue, LocalHead, Undescended, blocker, group_totality, local_heads,
+        local_root, obtained_from_no_value, reached_as_reduced, undescended, yields_a_sort_where,
     },
     curios_core::{
         Bound, Definition, Definitions, Enter, Entrypoint, Extent, Free, Global, Item, MetavarId,
@@ -821,134 +820,84 @@ fn report(
     }
 }
 
-/// A recursive group's members as its signatures and bodies read them, a turn at a time, as `curios-cert`'s `check_group` takes them, a lone witness that may resolve through its own entry a group of one: a member's name is defined as its slot, which reads through once the member's turn finds it known to terminate (`curios_analysis::known_to_terminate`) and stands for nothing until then ([`Context::is_withheld_rec_slot`]). A signature or a body reads a member written after it by waiting on the slot, and no reduction unfolds a member that may not terminate.
+/// A recursive group while it elaborates, a lone witness that may resolve through its own entry a group of one: each member's name is defined as its slot, which stands for nothing until every body is elaborated and, where the group descends, reads through from there on ([`Context::is_withheld_rec_slot`]). A signature or a body reads a member by waiting on its slot, so what a member is worth to its own group follows whether the group descends, never the order its members are written in, and no reduction unfolds a member that may not terminate. The certifier holds the group to the same one answer (`curios-cert`'s `check_group`).
 ///
-/// Type totality is asked here too, in the one place it cannot wait for the post-zonk pass: a group with a member withheld may not have a sort in an *extractable* position of a member's type, its codomain after peeling arrows or any component reachable by projection. Parameter positions are exempt, so an ordinary partial polymorphic program keeping `@A : Type` is untouched. It exists because `let Bad: Type = (Bad) -> False;` unfolds without end where its first *use* reads it, long before any whole-module gate runs, and without it the compiler reports a spent budget where it should name the definition. The closure form is what makes the language sound; this is what makes it answer.
-pub struct Turns {
+/// Type totality is asked here too, in the one place it cannot wait for the post-zonk pass: a group that does not descend may not have a sort in an *extractable* position of a member's type, its codomain after peeling arrows or any component reachable by projection. Parameter positions are exempt, so an ordinary partial polymorphic program keeping `@A : Type` is untouched. It exists because `let Bad: Type = (Bad) -> False;` unfolds without end where its first *use* reads it, long before any whole-module gate runs, and without it the compiler reports a spent budget where it should name the definition. The closure form is what makes the language sound; this is what makes it answer.
+pub struct Settling {
     /// Each member's name, a local group's label or a top-level member's local, defined as its slot.
-    names: Vec<Free>,
+    pub names: Vec<Free>,
     /// Each member's signature over the names.
-    types: Vec<Term>,
-    slots: Vec<MetavarId>,
-    /// Each body elaborated so far, as its turn materialized it.
-    bodies: Vec<Option<Term>>,
-    known: Vec<bool>,
+    pub types: Vec<Term>,
+    pub slots: Vec<MetavarId>,
 }
 
-impl Turns {
-    pub fn new(names: Vec<Free>, types: Vec<Term>, slots: Vec<MetavarId>) -> Self {
-        let members = names.len();
-        Self {
-            names,
-            types,
-            slots,
-            bodies: vec![None; members],
-            known: vec![false; members],
-        }
-    }
-
-    /// Member `index`'s turn, `body` its body elaborated, before its slot is filled: filling the slot wakes what waits on it, which must find it unfolded where it is. A member not known to terminate is withheld for good, and where a member's type yields a sort as it reads now, the group owes descent and is refused here, named by `site` for the members whose types do. A type that settles nothing yet is asked again once every turn is taken ([`Turns::close`]): a later body may settle a level a signature holds.
-    pub fn take(
-        &mut self,
+impl Settling {
+    /// Once every body is elaborated, and before a slot is filled: filling one wakes what waits on it, which must find it unfolded where it is. A group that does not descend is withheld for good, and refused where a member's type yields a sort as it reads now, named by `site` for the members whose types do. A type that settles nothing yet is asked again once what the bodies parked is retried ([`Settling::close`]): a solution may settle a level a signature holds.
+    pub fn settle(
+        &self,
         context: &mut Context,
-        index: usize,
-        body: &Term,
+        bodies: &[Term],
         site: &dyn Fn(&[usize]) -> ErasedSite,
     ) -> Result<(), Error> {
-        self.bodies[index] = Some(zonk_solved_term_metas(context, body));
-        let entering = self.entering(&self.bodies, &self.known, index);
-        if known_to_terminate(context, entering.clone())? {
-            self.known[index] = true;
-            context.unfold_rec_slot(self.slots[index]);
+        let group = self.group(context, bodies);
+        if group_totality(context, &group)?.is_total() {
+            for slot in &self.slots {
+                context.unfold_rec_slot(*slot);
+            }
             return Ok(());
         }
-        let (group, through) = self.turn(entering, index);
-        context.withhold_turn(self.names[index], &group, through);
+        context.withhold_group(&self.names, &group);
 
-        self.refuse_where_owed(context, &|_| false, site, (group, through))
+        self.refuse_where_owed(context, &|_| false, site, &group)
     }
 
-    /// Once every turn is taken and what the bodies parked is retried, answering which members are known to terminate. Every turn is taken again over the bodies as they stand now: a solution found since a member's turn may have given its body a call, so the members withheld are the ones the certifier withholds over the terms this group closes to. With one withheld, the group owes descent where a member's type yields a sort, or waits on a member withheld, which may be a sort once that member's value is and never will be read.
+    /// Once what the bodies parked is retried, whether the group descends, judged again over the bodies as they stand now: a solution found since may have given a body a call, so the answer is the certifier's over the terms the group closes to. One that does not descend owes it where a member's type yields a sort, or waits on a member, which may be a sort once that member's value is and never will be.
     pub fn close(
         &self,
         context: &mut Context,
+        bodies: &[Term],
         site: &dyn Fn(&[usize]) -> ErasedSite,
-    ) -> Result<Vec<bool>, Error> {
-        let bodies = self
-            .bodies
-            .iter()
-            .map(|body| {
-                body.as_ref()
-                    .map(|body| zonk_solved_term_metas(context, body))
-            })
-            .collect::<Vec<_>>();
-        let mut known = vec![false; self.names.len()];
-        let mut first_withheld = None;
-        for index in 0..self.names.len() {
-            let entering = self.entering(&bodies, &known, index);
-            known[index] = known_to_terminate(context, entering.clone())?;
-            if !known[index] && first_withheld.is_none() {
-                first_withheld = Some(self.turn(entering, index));
-            }
+    ) -> Result<bool, Error> {
+        let group = self.group(context, bodies);
+        if group_totality(context, &group)?.is_total() {
+            return Ok(true);
         }
-        let Some(turn) = first_withheld else {
-            return Ok(known);
-        };
-        let withheld = (0..self.names.len())
-            .filter(|member| !known[*member])
-            .map(|member| (self.names[member], self.slots[member]))
-            .collect::<Vec<_>>();
-
-        let names_withheld = |reduced: Option<&Term>| {
+        let names_a_member = |reduced: Option<&Term>| {
             reduced.is_none_or(|reduced| {
-                blocker(reduced).is_some_and(|leaf| {
-                    withheld.iter().any(|(name, slot)| match &**leaf {
-                        Subterm::Metavar(metavar) => metavar.id == *slot,
-                        _ => leaf.mentions_free(name),
-                    })
+                blocker(reduced).is_some_and(|leaf| match &**leaf {
+                    Subterm::Metavar(metavar) => self.slots.contains(&metavar.id),
+                    _ => self.names.iter().any(|name| leaf.mentions_free(name)),
                 })
             })
         };
-        self.refuse_where_owed(context, &names_withheld, site, turn)?;
+        self.refuse_where_owed(context, &names_a_member, site, &group)?;
 
-        Ok(known)
+        Ok(false)
     }
 
-    /// The members entering member `index`'s turn over `bodies`, `known` the members known before it, each its name, its signature and its body: what [`known_to_terminate`] asks of the turn.
-    fn entering(
-        &self,
-        bodies: &[Option<Term>],
-        known: &[bool],
-        index: usize,
-    ) -> Vec<RecMember<Free>> {
-        (0..self.names.len())
-            .filter(|member| known[*member] || *member == index)
-            .filter_map(|member| {
-                Some(RecMember {
-                    label: self.names[member],
-                    type_: self.types[member].clone(),
-                    body: bodies[member].clone()?,
+    /// The group the members close to over `bodies`, each as it stands now.
+    fn group(&self, context: &mut Context, bodies: &[Term]) -> RecGroup {
+        RecGroup::closing(
+            self.names
+                .iter()
+                .zip(&self.types)
+                .zip(bodies)
+                .map(|((label, type_), body)| RecMember {
+                    label: *label,
+                    type_: type_.clone(),
+                    body: zonk_solved_term_metas(context, body),
                 })
-            })
-            .collect()
+                .collect(),
+        )
     }
 
-    /// The group member `index`'s turn closes over `entering`, with where `index` stands in it: what a refusal of the turn names the circuit of.
-    fn turn(&self, entering: Vec<RecMember<Free>>, index: usize) -> (RecGroup, Option<usize>) {
-        let through = entering
-            .iter()
-            .position(|member| member.label == self.names[index]);
-
-        (RecGroup::closing(entering), through)
-    }
-
-    /// Refuse the group where a member's type yields a sort, `undetermined` saying of a codomain that settles nothing whether it may yet be one, naming the circuit of `turn`, the group of the turn that withheld a member with where that member stands in it, where its report is built.
+    /// Refuse `group` where a member's type yields a sort, `undetermined` saying of a codomain that settles nothing whether it may yet be one, naming the circuit that does not descend where its report is built.
     fn refuse_where_owed(
         &self,
         context: &mut Context,
         undetermined: &dyn Fn(Option<&Term>) -> bool,
         site: &dyn Fn(&[usize]) -> ErasedSite,
-        (group, through): (RecGroup, Option<usize>),
+        group: &RecGroup,
     ) -> Result<(), Error> {
         let mut extractable = Vec::new();
         for (index, type_) in self.types.iter().enumerate() {
@@ -961,9 +910,10 @@ impl Turns {
         }
 
         let site = site(&extractable);
+        let group = group.clone();
         Err(pending(context, [], move |reporting, []| {
             let divergence = reporting
-                .reporting(|context| circuit_through(context, &group, through))
+                .reporting(|context| circuit_through(context, &group, None))
                 .map(Divergence::Undescended);
             Error::PartialInErasedPosition {
                 erased: Erased::Type,

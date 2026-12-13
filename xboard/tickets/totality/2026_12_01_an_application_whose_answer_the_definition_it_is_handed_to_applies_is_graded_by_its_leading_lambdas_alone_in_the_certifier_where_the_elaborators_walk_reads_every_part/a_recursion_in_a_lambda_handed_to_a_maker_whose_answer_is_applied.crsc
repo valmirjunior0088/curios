@@ -9,7 +9,7 @@ let /make: (f: (x: #NatType) -> #BoolType) -> (u: #NatType) -> /Runner =
 let /outer: (g: (u: #NatType) -> /Runner) -> #BoolType =
     (g: (u: #NatType) -> /Runner) => (#{field = Struct(/Runner, 0)} g(0).0)(5);
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /loops: (c: #BoolType) -> #BoolType =
     (c: #BoolType) =>
         #{goal = #BoolType}

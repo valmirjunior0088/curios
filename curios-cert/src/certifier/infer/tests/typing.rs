@@ -183,7 +183,7 @@ fn a_recursive_group_checks_its_bodies_against_its_declared_types() {
         infer(
             &mut certifier,
             &term(
-                "#{node = Rec} (let countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => countdown(pred) end; countdown(3))"
+                "#{node = Rec, descends = true} (let countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => countdown(pred) end; countdown(3))"
             )
         ),
         Ok(term("#NatType"))
@@ -198,7 +198,9 @@ fn a_recursive_body_that_misses_its_declared_type_is_refused() {
     assert!(matches!(
         infer(
             &mut certifier,
-            &term("#{node = Rec} (let f: (n: #NatType) -> #NatType = (n: #NatType) => true; f(1))")
+            &term(
+                "#{node = Rec, descends = true} (let f: (n: #NatType) -> #NatType = (n: #NatType) => true; f(1))"
+            )
         ),
         Err(Error::Mismatch { .. }),
     ));

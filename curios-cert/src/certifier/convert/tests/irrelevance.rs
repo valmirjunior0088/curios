@@ -154,7 +154,7 @@ fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() 
         "struct /U: pub Type {}\nstruct /W: pub Type {\n    u: {},\n}",
     );
     // `rec F : (Nat) -> Type = (n) => match n | 0 => {} | pred + 1 => {a: F(pred)}; F`. `F(0)` unfolds to the unit, and `F(1)` to a record of it.
-    let nested = "#{node = Rec} (let F: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => {} | pred + 1 => {a: F(pred)} end; F)";
+    let nested = "#{node = Rec, descends = true} (let F: (n: #NatType) -> Type = (n: #NatType) => #{goal = Type} match n | 0 => {} | pred + 1 => {a: F(pred)} end; F)";
     let hypotheses = fill!(
         "p: ${proposition}, q: ${proposition}, r: ${another}, u: {}, v: {}, s: #{node = StructType} /U(), t: #{node = StructType} /U(), x: {a: #NatType, b: {}}, y: {a: #NatType, b: {}}, f: (x: #NatType) -> {}, g: (x: #NatType) -> {}, a: #NatType, b: #NatType, c: {a: {}, b: {}}, d: {a: {}, b: {}}, w: #{node = StructType} /W(), z: #{node = StructType} /W(), h: (${nested})(0), k: (${nested})(0), i: (${nested})(1), j: (${nested})(1)",
         proposition,
@@ -734,7 +734,7 @@ fn an_elimination_of_a_local_groups_stuck_call_opens_its_binders_at_their_types(
         // `match (let f(k) -> Pair => match k | 0 => t | pred + 1 => f(pred) end; f(n)) | two(a, b) => (<chosen>, 1) end`.
         let handing_on = |chosen: &str| {
             fill!(
-                "#{goal = {x: ${held}, y: #NatType}, cases = {family = /Pair}} match (#{node = Rec} (let f: (k: #NatType) -> #{node = InductType} /Pair() = (k: #NatType) => #{goal = #{node = InductType} /Pair()} match k | 0 => t | pred + 1 => f(pred) end; f(n))) | two(a, b) => (${chosen}, 1) end",
+                "#{goal = {x: ${held}, y: #NatType}, cases = {family = /Pair}} match (#{node = Rec, descends = true} (let f: (k: #NatType) -> #{node = InductType} /Pair() = (k: #NatType) => #{goal = #{node = InductType} /Pair()} match k | 0 => t | pred + 1 => f(pred) end; f(n))) | two(a, b) => (${chosen}, 1) end",
                 held,
                 chosen
             )

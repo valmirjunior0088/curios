@@ -34,8 +34,8 @@ use {
     curios_core::{
         Bound, Build, Carrier, Cases, Cost, Entry, Field, Foreign, Free, Func, FuncType, Hearing,
         InductType, Intrinsic, LetBinding, Lockstep, Many, Nat, Produced, Proj, Quality, Reducer,
-        Scope, Step, Struct, StructType, Subterm, Telescope, Term, Totality, Tuple, TupleType,
-        Variant, foreign_operands, foreign_signature, goal_at,
+        Scope, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Variant,
+        foreign_operands, foreign_signature, goal_at,
     },
     curios_num::{Binary, Natural},
     curios_tracing::{OUTCOME, judged, tracing::field::Empty},
@@ -578,43 +578,31 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
 
         // A recursive group, checked by the one rule that holds it — asked here rather than restated, so a `rec` in a term and a `rec` at the top level cannot come to disagree about what makes a group legal.
         //
-        // **A member is read in the tail as its group's bodies read it.** The bodies are checked over members that are locals, which is what keeps a body from re-entering its own check — each unfolding in reduction once its turn has found it known to terminate, and standing for nothing until then (`check_group`). In the tail, which is what the group is in scope of, a member known to terminate is bound, as a `let` binds, to its selection out of the members known to terminate: of a group that descends, its folded selection, the term a `rec` reduces its tail over ([`unfold_rec`](super::unfold_rec)) and the one a top-level member is defined as. Held opaque there, a member computes nowhere in the function that declares it: `f(4)` is no number, and a term that spells the member by value — the elaborator defines it so, and a solution commits what it reduced — never converts with its name.
+        // **A member is read in the tail as its group's bodies read it.** The bodies are checked over members that are locals, which is what keeps a body from re-entering its own check — each unfolding in reduction once the group is held to the descent it states (`check_group`). In the tail, which is what the group is in scope of, a member of a group that descends is bound, as a `let` binds, to its folded selection, the term a `rec` reduces its tail over ([`unfold_rec`](super::unfold_rec)) and the one a top-level member is defined as. Held opaque there, a member computes nowhere in the function that declares it: `f(4)` is no number, and a term that spells the member by value — the elaborator defines it so, and a solution commits what it reduced — never converts with its name.
         //
-        // **A member withheld stands for nothing in the tail**, as it does in the bodies and as a top-level member filed `Unfounded` does past its item (`documentation/design/soundness/totality-of-the-erased-program.md`): bound to its folded selection, a type of the tail that reads it unfolds a loop. It is assumed bearing the partial mark a bound member's value bears, so a position naming it encloses a group that does not descend.
+        // **A member of any other group stands for nothing in the tail**, as it does in the bodies and as a top-level member filed `Unfounded` does past its item (`documentation/design/soundness/totality-of-the-erased-program.md`). It is assumed bearing the partial mark a bound member's value bears, so a position naming it encloses a group that does not descend.
         Subterm::Rec(block) => {
             let (group, tail) = (block.group(), block.tail());
-            check_group(
-                certifier,
-                group,
-                None,
-                |certifier, names, readings, closed| {
-                    let total = closed.totality == Totality::Total;
-                    let members = names.iter().map(Term::free_var).collect::<Vec<_>>();
-                    let refs = members.iter().collect::<Vec<_>>();
-                    for (index, ((name, reading), member)) in
-                        names.iter().zip(readings).zip(group.iter()).enumerate()
-                    {
-                        let type_ = member.type_.open(&refs);
-                        match reading {
-                            Some(reading) => {
-                                let partial = !total || closed.enclosing[index];
-                                certifier.bind(name, &type_, reading, partial);
-                            }
-                            None => certifier.assume_partial(name, &type_),
+            check_group(certifier, group, None, |certifier, names, enclosing| {
+                let members = names.iter().map(Term::free_var).collect::<Vec<_>>();
+                let refs = members.iter().collect::<Vec<_>>();
+                let selections = group.members();
+                for (index, (name, member)) in names.iter().zip(group.iter()).enumerate() {
+                    let type_ = member.type_.open(&refs);
+                    match group.descends() {
+                        true => {
+                            certifier.bind(name, &type_, &selections[index], enclosing[index]);
                         }
+                        false => certifier.assume_partial(name, &type_),
                     }
+                }
 
-                    let type_ = infer(certifier, &tail.open(&refs))?;
+                let type_ = infer(certifier, &tail.open(&refs))?;
 
-                    // The tail's type may name the members, whose binders retract with the group's scope: it leaves the block spelling each by its folded selection, which needs nothing in scope, as the elaborator's does, and is stated by value, as a `let`'s is.
-                    let folded = names
-                        .iter()
-                        .copied()
-                        .zip(group.members())
-                        .collect::<Vec<_>>();
-                    Ok(certifier.by_value(&type_.substitute(&folded)))
-                },
-            )
+                // The tail's type may name the members, whose binders retract with the group's scope: it leaves the block spelling each by its folded selection, which needs nothing in scope, as the elaborator's does, and is stated by value, as a `let`'s is.
+                let folded = names.iter().copied().zip(selections).collect::<Vec<_>>();
+                Ok(certifier.by_value(&type_.substitute(&folded)))
+            })
         }
 
         // A polymorphic declaration at a stated instance: its scheme, substituted. It is no call a group records, since a group's members are assumed under locals while its bodies are checked, and an instance names a declaration.

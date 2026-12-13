@@ -138,7 +138,8 @@ fn a_groups_claim_about_its_member_does_not_decide_that_members_sort() {
     declared(&mut certifier, BASES);
 
     // The claim is that the member is a proposition; the body is a family the registry puts at `Type 0`.
-    let projected = term("#{node = Rec} (let T: Prop = #{node = InductType} /D(); T)");
+    let projected =
+        term("#{node = Rec, descends = true} (let T: Prop = #{node = InductType} /D(); T)");
 
     assert_eq!(
         Sort::of(&mut certifier, &projected),
@@ -298,7 +299,7 @@ fn a_groups_claim_does_not_decide_the_sort_of_its_members_application() {
     declared(&mut certifier, BASES);
 
     let applied = term(
-        "(#{node = Rec} (let F: (n: #NatType) -> Prop = (n: #NatType) => #{node = InductType} /D(); F))(3)",
+        "(#{node = Rec, descends = true} (let F: (n: #NatType) -> Prop = (n: #NatType) => #{node = InductType} /D(); F))(3)",
     );
 
     assert_eq!(
@@ -340,7 +341,7 @@ fn a_type_that_unfolds_to_a_list_of_itself_runs_the_budget_out() {
     assert!(matches!(
         Sort::of(
             &mut certifier,
-            &term("#{node = Rec} (let b: Type = #ListType(b); b)")
+            &term("#{node = Rec, descends = true} (let b: Type = #ListType(b); b)")
         ),
         Err(Error::Reduce(ReduceError::Exhausted {
             category: Category::Depth,

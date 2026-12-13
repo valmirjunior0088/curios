@@ -555,7 +555,7 @@ fn a_carried_variance_the_walk_denies_is_refused_over_its_baseline_as_over_none(
 
 /// `A.{u, v} : Type v = Type u` as a one-member group, its context stating `${constraints}`, the scheme [`SCHEME`] declares as a `let`: its body inhabits `Type (u + 1)`, so it fits the declared type only where the declaration assumes `u + 1 <= v`.
 const GROUPED: &str = r#"
-#{node = Rec, universe_context = {parameter_count = 2${constraints}}}
+#{node = Rec, descends = true, universe_context = {parameter_count = 2${constraints}}}
 let /A: #{level = v} Type =
     #{level = u} Type;
 "#;
@@ -583,9 +583,9 @@ fn a_groups_universe_context_dropped_is_judged_again_as_a_whole_compile_judges_i
 ///
 /// The declaration is that ticket's `carrier`, a `let` there and a group here: a group's context is what [`Filed::holds`] does not read, and a `let`'s is. `u + 1 <= w`, `v <= w`, `v + 1 <= x` and `w + 1 <= x` are the cumulativity the four products need.
 const CARRIER: &str = r#"
-#{node = Rec, universe_context = {parameter_count = 4${constraints}}}
+#{node = Rec, descends = true, universe_context = {parameter_count = 4${constraints}}}
 let /carrier:
-    #{node = Rec}
+    #{node = Rec, descends = true}
     (let x2: #{level = x} Type =
         {
             bottom: #{level = w} Type,

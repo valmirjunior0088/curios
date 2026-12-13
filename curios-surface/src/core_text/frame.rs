@@ -254,6 +254,11 @@ pub fn word_value<D: Rendered>(text: impl Into<String>) -> CoreValue<D> {
     value(word(text))
 }
 
+/// A truth value as a decorator's field holds one, `true`.
+pub fn truth_value<D: Rendered>(truth: bool) -> CoreValue<D> {
+    value(tree(crate::Subterm::Literal(Literal::Bool(truth))))
+}
+
 /// A text as a decorator's field holds one, `"x"`: a binder's or a field's name, a host's function.
 pub fn text_value<D: Rendered>(text: impl Into<String>) -> CoreValue<D> {
     CoreValue::Text(StrLit::line(text))
@@ -304,10 +309,7 @@ impl<D: Rendered> Frame<'_, D> {
         };
         let mut fields = Vec::new();
         if label.binds_proof() {
-            fields.push((
-                "proof",
-                value(tree(crate::Subterm::Literal(Literal::Bool(true)))),
-            ));
+            fields.push(("proof", truth_value(true)));
         }
 
         decoration_fields(fields)

@@ -535,7 +535,9 @@ impl Machine {
 
         // The forced demand steps into the member's body, and the value is remembered under the projection so a recursive member's body is opened and eta-probed once rather than once per call.
         if let Some((group, index)) = term.as_rec_proj() {
-            let body = group.member_body(index);
+            let Some(body) = group.member_unfolding(index) else {
+                return Ok(Step::Value(term));
+            };
             let key = term.clone();
             self.push(
                 host,
@@ -758,7 +760,9 @@ impl Machine {
                                 head: value,
                                 arguments,
                             }));
-                            let body = group.member_body(index);
+                            let Some(body) = group.member_unfolding(index) else {
+                                return Ok(Step::Value(folded));
+                            };
                             self.push(
                                 host,
                                 Frame::RecBody {

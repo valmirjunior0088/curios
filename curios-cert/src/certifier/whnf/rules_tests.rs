@@ -254,7 +254,7 @@ fn a_recursive_application_stays_folded_until_forced() {
     let mut certifier = certifier();
     let countdown = |argument: &str| {
         term(&fill!(
-            "#{node = Rec} (let countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => countdown(pred) end; countdown(${argument}))",
+            "#{node = Rec, descends = true} (let countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => countdown(pred) end; countdown(${argument}))",
             argument
         ))
     };
@@ -284,7 +284,7 @@ fn a_recursive_call_applied_past_its_parameters_unfolds_when_forced() {
     let [y, applied] = under(
         &mut certifier,
         "y: #NatType",
-        "y, #{node = Rec} (let f: (n: #NatType) -> (x: #NatType) -> #NatType = (n: #NatType) => #{goal = (x: #NatType) -> #NatType} match n | 0 => (x: #NatType) => x | pred + 1 => (x: #NatType) => f(pred)(x) end; f(2)(y))",
+        "y, #{node = Rec, descends = true} (let f: (n: #NatType) -> (x: #NatType) -> #NatType = (n: #NatType) => #{goal = (x: #NatType) -> #NatType} match n | 0 => (x: #NatType) => x | pred + 1 => (x: #NatType) => f(pred)(x) end; f(2)(y))",
     );
 
     assert_eq!(certifier.reduce_forced(applied), Ok(y));
@@ -324,7 +324,7 @@ fn an_application_whose_group_dissolved_to_its_member_still_unfolds() {
     let [value, applied] = under(
         &mut certifier,
         "value: #NatType",
-        "value, (#{node = Rec} (let unused: (n: #NatType) -> #NatType = (n: #NatType) => n; (n: #NatType) => n))(value)",
+        "value, (#{node = Rec, descends = true} (let unused: (n: #NatType) -> #NatType = (n: #NatType) => n; (n: #NatType) => n))(value)",
     );
     let Subterm::Apply(apply) = Term::unwrap_or_clone(applied) else {
         unreachable!("written as an application")

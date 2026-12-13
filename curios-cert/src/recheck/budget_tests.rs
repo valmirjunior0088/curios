@@ -14,7 +14,7 @@ let /Alias: Type =
     #{node = InductType} /Good();
 
 let /Spin: Type =
-    #{node = Rec}
+    #{node = Rec, descends = true}
     (let x: (n: #NatType) -> Type =
         (n2: #NatType) =>
             #{goal = Type}
@@ -50,7 +50,7 @@ induct /Vouched: pub Prop
 | qed(u: {})
 end
 
-#{node = Rec}
+#{node = Rec, descends = ${descends}}
 let /bad: #{node = InductType} /Vouched() =
     /bad;
 "#;
@@ -140,27 +140,35 @@ fn a_variance_walk_the_budget_cuts_short_is_refused_and_files_no_vector() {
 /// [`proof_typed_nullary_group`] is `rec bad : Vouched = bad`, which proof totality's obligation owes a refusal: its member is a proof, so erasure deletes it. Every budget from one step up must refuse it, and the largest must refuse it by the rule rather than by the budget — below, the walk runs out before `close_group` files anything, and `group_verdict` answering `None` is what makes that a refusal.
 #[test]
 fn no_budget_accepts_a_proof_typed_group_that_does_not_descend() {
-    let mut by_the_rule = 0;
-    for budget in [1, 2, 10, 100, 1_000, 10_000, 1_000_000] {
-        let verdicts = text_certified_within(PROOF_TYPED_NULLARY_GROUP, budget).into_refusals();
-        assert!(
-            !verdicts.is_empty(),
-            "at a budget of {budget} the walk found nothing to refuse: {verdicts:?}",
-        );
-        if verdicts.iter().any(|verdict| {
-            matches!(
-                verdict.error,
-                Error::NotTotal {
-                    erased: Erased::Proof,
-                    ..
-                }
-            )
-        }) {
-            by_the_rule += 1;
+    let owed = |error: &Error| {
+        matches!(
+            error,
+            Error::NotTotal {
+                erased: Erased::Proof,
+                ..
+            }
+        )
+    };
+    let stated = |error: &Error| matches!(error, Error::StatesDescent { .. });
+    for (descends, rule) in [
+        ("false", &owed as &dyn Fn(&Error) -> bool),
+        ("true", &stated),
+    ] {
+        let module = fill!(PROOF_TYPED_NULLARY_GROUP, descends);
+        let mut by_the_rule = 0;
+        for budget in [1, 2, 10, 100, 1_000, 10_000, 1_000_000] {
+            let verdicts = text_certified_within(&module, budget).into_refusals();
+            assert!(
+                !verdicts.is_empty(),
+                "stating `{descends}`, at a budget of {budget} the walk found nothing to refuse: {verdicts:?}",
+            );
+            if verdicts.iter().any(|verdict| rule(&verdict.error)) {
+                by_the_rule += 1;
+            }
         }
+        assert!(
+            by_the_rule > 0,
+            "stating `{descends}`, no budget in the sweep reached the rule's own refusal, so the sweep says nothing about it",
+        );
     }
-    assert!(
-        by_the_rule > 0,
-        "no budget in the sweep reached the rule's own refusal, so the sweep says nothing about it",
-    );
 }

@@ -4,7 +4,7 @@ use {
     crate::test_support::*,
     curios_cert::Refusal,
     curios_common::{Qualifier, Variants},
-    curios_core::{Global, Polarity, WitnessKey},
+    curios_core::{Global, Item, Polarity, WitnessKey},
     curios_elab::{DEFAULT_BUDGET, Folded, Reported},
     curios_module::{RootSource, SYNTAX},
     curios_pipeline::{EntryTail, Examined, Judging, Refused, test_support::*},
@@ -93,8 +93,45 @@ fn refused(source: &str) -> Refusals {
         !refusals.elaborator.is_empty() || !refusals.certifier.is_empty(),
         "admitted"
     );
+    if refusals.judged {
+        assert_no_recursion_is_overstated(source);
+    }
 
     refusals
+}
+
+/// The certifier refuses each recursive item of `source` that the elaborator states no descent of, handed the program with the statement made. It asks nothing of a group that states nothing, whose members unfold nowhere and whose proof totality refuses, so without this a suite guarding a rule of descent would hold the elaborator's grading alone to it.
+fn assert_no_recursion_is_overstated(source: &str) {
+    let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
+    let Ok(mut checked) =
+        typecheck_with_prelude(&Judging::default(), &entrypoint, &RootSource::none())
+    else {
+        panic!("the elaborator built the program a module");
+    };
+    let mut overstated = Vec::new();
+    for item in checked.program.definitions.items.iter_mut() {
+        if let Item::Rec(rec) = item
+            && !rec.group().descends()
+        {
+            *rec = rec.with_group(rec.group().clone().stating(true));
+            overstated.push(rec.exports()[0].name);
+        }
+    }
+    if overstated.is_empty() {
+        return;
+    }
+
+    let verdicts = recheck_with_prelude(&checked.program, &Judging::default());
+    for name in &overstated {
+        assert!(
+            verdicts.iter().any(|verdict| {
+                verdict.name == Some(*name)
+                    && matches!(verdict.error, curios_cert::Error::StatesDescent { .. })
+            }),
+            "the certifier takes {} to descend, which the elaborator does not: {verdicts:?}",
+            place(Some(name)),
+        );
+    }
 }
 
 /// What both checkers say of `source` at the program contract with `budget` to spend, which may be nothing.

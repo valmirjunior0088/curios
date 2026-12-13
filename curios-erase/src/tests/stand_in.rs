@@ -5,7 +5,10 @@ use {
     crate::*,
     curios_analysis::test_support::*,
     curios_cert::{Globals, certify_definitions},
-    curios_core::{Build, test_support::BuildMatch},
+    curios_core::{
+        Build,
+        test_support::{BuildMatch, descending_rec},
+    },
     curios_elab::DEFAULT_BUDGET,
 };
 
@@ -79,7 +82,7 @@ fn decided_bound() -> (curios_core::Item, curios_core::Term, curios_core::Term) 
         Vec::<curios_core::Term>::new(),
     );
     // rec walk(k) = match k | 0 => true | pred + 1 => walk(pred) end; walk(200000)
-    let subject = curios_core::Term::rec(
+    let subject = descending_rec(
         vec![curios_core::RecMember {
             label: walk,
             type_: curios_core::Term::func_type([(k, nat_type.clone())], bool_type.clone()),

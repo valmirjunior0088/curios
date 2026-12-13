@@ -71,7 +71,7 @@ fn a_declaration_ill_typed_at_one_sort_alone_is_refused_at_it() {
         ("Prop", "`Prop`", Quality::Type),
         ("Type", "`Type`", Quality::Prop),
     ] {
-        let (plain, grouped) = ("", "node = Rec, ");
+        let (plain, grouped) = ("", "node = Rec, descends = true, ");
         for (rule, text) in [
             ("a definition", fill!(BACK, node = plain, sort)),
             ("a recursive group", fill!(BACK, node = grouped, sort)),
@@ -296,7 +296,7 @@ let /coerce: (x: #{node = InductType, universes = {qualities = [Prop]}} /Tagged(
 /// A top-level group leaves a sort to its caller as a definition does: judged at every assignment, defined as stated, and total under its own spelling where it is at each.
 #[test]
 fn a_recursive_group_is_used_at_a_type_and_at_a_proposition() {
-    let node = "node = Rec, ";
+    let node = "node = Rec, descends = true, ";
     let verdicts = text_refusals(&fill!(
         "${HELD}${USED_AT_BOTH}",
         HELD,
@@ -399,7 +399,7 @@ let /spin: (A: Sort, n: #NatType) -> A =
 fn a_group_stating_a_sort_its_context_does_not_leave_is_refused() {
     let verdicts = text_refusals(
         r#"
-#{node = Rec}
+#{node = Rec, descends = true}
 let /id: (A: Sort, a: A) -> A =
     (A: Sort, a: A) => a;
 "#,

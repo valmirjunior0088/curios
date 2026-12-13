@@ -68,7 +68,8 @@ fn a_registry_index_target_of_a_real_term_is_accepted() {
 /// The control is [`a_real_proof_in_a_registry_index_target_is_accepted`], the same declaration aimed at a genuine `qed()`: what establishes the target must refuse a diverging proof without refusing an ordinary one. The assertion pins the refusing item as well as the error, because this module declares two families and an exhaustion reaching the verdict list from either would otherwise read as a pass.
 #[test]
 fn a_partial_proof_in_a_registry_index_target_is_refused() {
-    let target = "#{node = Rec}\n    (let p: #{node = InductType} /Held() = p;\n    p)";
+    let target =
+        "#{node = Rec, descends = true}\n    (let p: #{node = InductType} /Held() = p;\n    p)";
     let verdicts = text_refusals(&fill!(INDEXED_BY_PROOF, target));
 
     assert!(

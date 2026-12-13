@@ -149,6 +149,53 @@ fn a_local_group_lowers_to_one_rec() {
     );
 }
 
+/// The blocks `src`'s one definition opens with, the outermost first: whether each is a group, and the names it binds.
+fn opening_blocks(src: &str) -> Vec<(bool, Vec<String>)> {
+    let (definitions, _) = lowered(src);
+    let [(_, _, body)] = &definitions[..] else {
+        panic!("one definition");
+    };
+    let mut blocks = Vec::new();
+    let mut block = body;
+    loop {
+        let (group, tail) = match &**block {
+            Node::Core(curios_core::Subterm::Rec(rec)) => (true, rec.tail()),
+            Node::Core(curios_core::Subterm::Let(let_)) => (false, let_.tail()),
+            _ => return blocks,
+        };
+        let names = tail
+            .hint_iter()
+            .map(|hint| hint.unwrap_or("_").to_string())
+            .collect();
+        blocks.push((group, names));
+        block = tail.body();
+    }
+}
+
+// `and` says which bindings can name which, so a group written in a block is the recursions its members make and no more: `p` and `q` name each other, `r` names itself and reads them, and `s` and `t` reach themselves through nothing, so they are the plain bindings they would be written alone, each block after what it names in whatever order they are written.
+#[test]
+fn a_group_in_a_block_lowers_to_a_rec_a_recursion_and_a_let_for_the_rest() {
+    assert_eq!(
+        opening_blocks(
+            r#"
+            let outer : Type =
+                let r(y : Type) -> Type => p(r(y))
+                and t : Type = r(s)
+                and p(y : Type) -> Type => q(y)
+                and s : Type = Type
+                and q(y : Type) -> Type => p(y);
+                t;
+            outer
+            "#
+        ),
+        [
+            (true, vec!["p".to_string(), "q".to_string()]),
+            (true, vec!["r".to_string()]),
+            (false, vec!["s".to_string(), "t".to_string()]),
+        ]
+    );
+}
+
 // The three shapes a recursive binding cannot take, each refused by name: no type, a pattern binder, an action.
 #[test]
 fn a_recursive_local_binding_without_a_type_is_refused() {

@@ -51,7 +51,7 @@ use {
     curios_core::{
         Advance, Applications, Arity, Bound, Build, CallMatrix, Carrier, Cases, Extent, Field,
         FieldApplications, Foreign, Free, Func, FuncType, Global, InductType, Intrinsic, Many,
-        Match, Names, One, PartApplications, Probe, Proj, RecGroup, RecMember, Scope, Size, Struct,
+        Match, Names, One, PartApplications, Probe, Proj, RecGroup, Scope, Size, Struct,
         StructType, Subterm, Telescope, Term, Totality, Tuple, TupleType, Two, Variant,
     },
     curios_num::Natural,
@@ -1461,16 +1461,6 @@ fn refine(scrutinee: Option<Free>, shape: Shape) -> Option<(Free, Shape)> {
     scrutinee.map(|scrutinee| (scrutinee, shape))
 }
 
-/// Whether a member of a recursive group is known to terminate at its turn: `known` holds the members known to terminate so far and the member itself, each its label, type and body over the group's labels, and every call among them descends. A name of the group outside `known` is no member of the group this closes, so a call to it is none and nothing here unfolds it: it stands for a member withheld or not yet reached.
-///
-/// Both checkers take each member's turn by this, in the order the members are written, and read a member by value in its group's signatures and bodies once its turn finds it known (`curios-cert`'s `check_group`, `curios-elab`'s `Turns`). A member unfolds only where the members it reaches are known too or stand for nothing, so every unfolding either checker makes inside the group's judgment is of a definition that terminates, as every one past it is, an item whose recursion does not descend being defined with no value.
-pub fn known_to_terminate<D: Driver>(
-    driver: &mut D,
-    known: Vec<RecMember<Free>>,
-) -> Result<bool, D::Error> {
-    Ok(group_totality(driver, &RecGroup::closing(known))?.is_total())
-}
-
 /// What a value of `type_` answers once applied to everything it takes: `type_` reduced, and past every function type it reduces to, each binder opened over a fresh identity, the codomain reduced again. `None` where a reduction has no value.
 ///
 /// **Reduced at every step rather than read.** A declared type is a term like any other, so `U` — a definition whose value is `Type` — answers a sort only once forced, and so does `(n : Nat) -> U`: an alias is not a different claim.
@@ -1499,7 +1489,7 @@ pub fn codomain<D: Driver>(driver: &mut D, type_: &Term) -> Result<Option<Term>,
 ///
 /// Read through `codomain`, reduced at every step, so declaring a member through an alias is no escape from the descent gate, which is what stops a member whose type yields a sort from being assumed at its own type before its body is checked against it.
 ///
-/// `undetermined` answers for a codomain it cannot settle: one with no value, as `None`, and one that reduces to no sort or tuple type, as what it reduces to. A type stuck on a member not known to terminate may be a sort once that member's value is, which no checker will ever read, so a group asking whether it owes descent answers yes where the codomain names one; and a signature asked before its group's bodies are elaborated may hold a level they settle, so no value there is no answer yet (`curios-cert`'s `check_group`, `curios-elab`'s `Turns`).
+/// `undetermined` answers for a codomain it cannot settle: one with no value, as `None`, and one that reduces to no sort or tuple type, as what it reduces to. A type stuck on a member not known to terminate may be a sort once that member's value is, which no checker will ever read, so a group asking whether it owes descent answers yes where the codomain names one; and a signature asked before its group's bodies are elaborated may hold a level they settle, so no value there is no answer yet (`curios-cert`'s `check_group`, `curios-elab`'s `Settling`).
 pub fn yields_a_sort_where<D: Driver>(
     driver: &mut D,
     type_: &Term,

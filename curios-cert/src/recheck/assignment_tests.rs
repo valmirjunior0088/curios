@@ -26,7 +26,7 @@ let /same : (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) -> G(y) =
 
 /// `/same` again, as a top-level group.
 const TWO_VALUES_ONE_BY_A_GROUP: &str = r#"
-#{universe_context = {quality_count = 1}, node = Rec}
+#{universe_context = {quality_count = 1}, node = Rec, descends = true}
 let /same : (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) -> G(y) =
     (@A: Sort, x: A, y: A, G: (z: A) -> Prop, g: G(x)) => g;
 (
@@ -186,7 +186,7 @@ induct /Same(@A: Sort): (x: A, y: A) -> pub Prop
 end
 #{universe_context = {quality_count = 1}}
 let /id : (@A: Sort, a: A) -> A = (@A: Sort, a: A) => a;
-#{universe_context = {quality_count = 1}, node = Rec}
+#{universe_context = {quality_count = 1}, node = Rec, descends = true}
 let /in_a_member : (@A: Sort, n: #NatType) -> #NatType =
     (@A: Sort, n: #NatType) => ((X: #{quality = Param(1)} Sort) => n)(#BoolType);
 #{universe_context = {quality_count = 1}}

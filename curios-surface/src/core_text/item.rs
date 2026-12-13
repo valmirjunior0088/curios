@@ -6,9 +6,9 @@
 
 use {
     super::{
-        Fields, ReadError, Reader, Refusal, concept_entry_read, core_read, family_entry_read,
-        malformed, record_entry_read, universe_context_read, value_bool, value_global, value_list,
-        value_term, value_text, value_variant, value_word,
+        Fields, ReadError, Reader, Refusal, concept_entry_read, core_read, descends_read,
+        family_entry_read, malformed, record_entry_read, universe_context_read, value_bool,
+        value_global, value_list, value_term, value_text, value_variant, value_word,
     },
     crate::{
         CoreFile, CoreHead, CoreItem, CoreNominals, CoreText, CoreValue, FormScope, LetSignature,
@@ -173,10 +173,12 @@ fn test_read(test: &TopTest<CoreText>, reader: &mut Reader<'_>) -> Result<Defini
     Ok(Definition::test(test.core.name, value, family, declaration))
 }
 
-/// What a group's member makes: its definition, and the node its item is where the decorator states one.
+/// What a group's member makes: its definition, and what the decorator states of its item.
 struct Member {
     definition: Definition,
     node: Option<String>,
+    /// Whether the decorator states that the group this member is the first of descends.
+    descends: bool,
 }
 
 /// A group of definitions as the item it writes: a lone one a `let` unless its decorator's `node` says it is a group, and several a group.
@@ -205,6 +207,7 @@ fn group_read(members: &[TopLet<CoreText>], reader: &mut Reader<'_>) -> Result<I
         lone.body = instances(&lone.body);
         return Ok(Item::Let(Box::new(lone)));
     }
+    let descends = read.first().is_some_and(|member| member.descends);
     let context = scheme.unwrap_or_default();
     let instance = context.identity_instance();
     let locals = read
@@ -243,7 +246,8 @@ fn group_read(members: &[TopLet<CoreText>], reader: &mut Reader<'_>) -> Result<I
         )
     })?;
 
-    Ok(Item::Rec(item))
+    let group = item.group().clone().stating(descends);
+    Ok(Item::Rec(item.with_group(group)))
 }
 
 /// A nominal declaration's forms as the item holding their entries, each form's read under the scheme its group's first form states.
@@ -332,6 +336,10 @@ fn member_read(
             .map(str::to_string),
         _ => None,
     };
+    let descends = match index {
+        0 => descends_read(&mut fields)?,
+        _ => false,
+    };
     let context = group_scheme(&mut fields, index, scheme)?;
     let kind = fields.take("kind").map(kind_read).transpose()?;
     let proof = fields
@@ -358,7 +366,11 @@ fn member_read(
     };
     fields.finish()?;
 
-    Ok(Member { definition, node })
+    Ok(Member {
+        definition,
+        node,
+        descends,
+    })
 }
 
 /// The scheme the member at `index` of a group is read under: the one its decorator states where it is the first, which `scheme` keeps for the rest, each of which states none.

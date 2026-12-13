@@ -831,10 +831,10 @@ pub enum Error {
         /// Whether the two are terms a type states at one position, where neither is a type and neither was inferred: the argument a call was written with against what its declared type holds in that argument's place. A report then says that two terms differ, and names the one the program wrote as that.
         terms: bool,
     },
-    /// A conversion stuck on a read through a member of a recursive group whose turn found it not known to terminate, which stands for nothing there, so its two sides could not agree: what disagrees is that member's recursion, not the program's terms (`Turns`). Reported at the read, with the member's declaration as a note.
+    /// A conversion stuck on a read through a member of a recursive group that does not descend, which stands for nothing there, so its two sides could not agree: what disagrees is that member's recursion, not the program's terms (`Settling`). Reported at the read, with the member's declaration as a note.
     MemberNotKnownToTerminate {
         member: CycleMember,
-        /// Why the member's turn withheld it, where the report found why.
+        /// Why the group does not descend, through the member, where the report found why.
         undescended: Option<Box<Undescended>>,
         inferred: Box<Reported>,
         expected: Box<Reported>,
@@ -1686,7 +1686,7 @@ impl Error {
         }
     }
 
-    /// A read through `member`, which its turn found not known to terminate, where a conversion of `inferred` and `expected` stuck on it: two terms a type states at one position where `terms`, as [`Error::terms_differ`]'s are.
+    /// A read through `member`, whose group does not descend, where a conversion of `inferred` and `expected` stuck on it: two terms a type states at one position where `terms`, as [`Error::terms_differ`]'s are.
     pub fn member_not_known_to_terminate<U: Into<Term>, V: Into<Term>>(
         member: CycleMember,
         undescended: Option<Undescended>,

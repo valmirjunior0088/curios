@@ -14,7 +14,7 @@ use {
     super::{Expectation, Mode, check_args_against, elaborate, elaborate_func_type_sized},
     crate::{
         Context, Declared, ErasedSite, Error, Established, GoalReport, GoalSite, Published,
-        Readers, RecordKeyword, Traces, Turns, Vectors, Zonked, body_levels, check,
+        Readers, RecordKeyword, Settling, Traces, Vectors, Zonked, body_levels, check,
         check_concept_registry, check_is_sort, check_proof_totality, check_type_totality,
         classify_totality, compared_levels, decide_polarities, definition_variances,
         field_variances, finalize_definition, goal_sites, group_levels, hold_prop, hold_variances,
@@ -515,7 +515,7 @@ fn elaborate_module_let(
 
     context.enter_value(&def.kind);
     let (solved_from, checked_from) = (context.solutions_committed(), context.checked_mark());
-    // A witness may resolve through its own table entry — the registration above exists to let it — so while its body elaborates it is a group of one, as `elaborate_members` elaborates a group: its own name is a local, which a body that names itself names it by and is bound over below, defined as its slot, read through once its turn finds it known to terminate ([`Context::within_group`], [`Turns`]). A read of its superclasses through the entry waits on the slot and is retried once the slot is filled, so it reads the registered witnesses there; what it parked drains while the local still stands for it.
+    // A witness may resolve through its own table entry — the registration above exists to let it — so while its body elaborates it is a group of one, as `elaborate_members` elaborates a group: its own name is a local, which a body that names itself names it by and is bound over below, defined as its slot, read through once the body is in and descends ([`Context::within_group`], [`Settling`]). A read of its superclasses through the entry waits on the slot and is retried once the slot is filled, so it reads the registered witnesses there; what it parked drains while the local still stands for it.
     let own = context
         .is_witness_declaration(&def.name)
         .then(|| context.fresh(def.name.qualifier().map(Qualifier::last)));
@@ -529,18 +529,22 @@ fn elaborate_module_let(
             context.assume(&own, &type_);
             let (slot, read) = context.fresh_rec_slot(&own, type_.clone());
             context.define(&own, &read, Some(&def.kind));
-            let mut turns = Turns::new(vec![own], vec![type_.clone()], vec![slot]);
+            let settling = Settling {
+                names: vec![own],
+                types: vec![type_.clone()],
+                slots: vec![slot],
+            };
             let site = |_: &[usize]| ErasedSite::Recursive(vec![def.name]);
             context.within_group(vec![(def.name, own)], |context| {
                 let body = check(context, &def.body, type_.clone())?;
-                turns.take(context, 0, &body, &site)?;
+                settling.settle(context, std::slice::from_ref(&body), &site)?;
                 context.fill_rec_slot(slot, body.substitute(&[(own, read.clone())]));
                 context.sweep_parked()?;
                 // A witness that reads one of its own methods reads that method's term, so its body names itself only where a method reaches itself.
                 let body =
                     own_methods_read(context, def.name, &zonk_solved_term_metas(context, &body));
                 context.drain_parked()?;
-                turns.close(context, &site)?;
+                settling.close(context, std::slice::from_ref(&body), &site)?;
                 Ok::<_, Error>(zonk_solved_term_metas(context, &body))
             })
         })?,
@@ -584,14 +588,14 @@ fn elaborate_module_let(
             body,
         };
         let rec = RecItem::try_new(vec![(own, definition)]).map_err(Error::from)?;
+        // Classified as the group it now is, not assumed total the way a `let` may be: a witness that evaluates itself descends on nothing, and the erasure obligations are entitled to know.
+        let (rec, verdict) = stating_descent(context, rec)?;
         let member = Term::rec_proj(rec.group().clone(), 0);
         context.define_declaring(&name, &type_, &member, &def.kind);
         context.set_universe_context(&name, universe_context.clone());
         context.update_witness_scheme(&def.name, universe_context, type_);
         context.restore_checked_site(outer_site);
 
-        // Classified as the group it now is, not assumed total the way a `let` may be: a witness that evaluates itself descends on nothing, and the erasure obligations are entitled to know.
-        let verdict = group_totality(context, rec.group())?;
         for definition in rec.definitions() {
             record_definition_totality(context, &definition, verdict)?;
         }
@@ -1081,6 +1085,8 @@ fn elaborate_module_rec(
         })
         .collect::<Vec<_>>();
     let rec = RecItem::try_new(locals.into_iter().zip(definitions).collect())?;
+    // Classified whole, and before a member is defined: its members may mention each other, so no member's verdict is settled until the group's descent is, and a member is read as its projection out of the group, which unfolds where the group states that it descends.
+    let (rec, group) = stating_descent(context, rec)?;
 
     for (index, definition) in rec.exports().iter().enumerate() {
         let name = definition.name;
@@ -1100,8 +1106,6 @@ fn elaborate_module_rec(
         }
     }
 
-    // Classify the whole group at once: its members may mention each other, so no member's verdict is settled until the group's descent is.
-    let group = group_totality(context, rec.group())?;
     for definition in rec.definitions() {
         record_definition_totality(context, &definition, group)?;
     }
@@ -1109,6 +1113,14 @@ fn elaborate_module_rec(
 
     let vectors = member_vectors(context, &rec, group)?;
     Ok((rec, vectors))
+}
+
+/// `rec` with its group stating whether it descends, beside the verdict it was read off.
+fn stating_descent(context: &mut Context, rec: RecItem) -> Result<(RecItem, Totality), Error> {
+    let verdict = group_totality(context, rec.group())?;
+    let group = rec.group().clone().stating(verdict.is_total());
+
+    Ok((rec.with_group(group), verdict))
 }
 
 /// Each member's vectors, read off its value as a `let`'s are off its body: the member is its group's projection, which the variance walk reads by the least fixpoint of the group's unfolding where the group terminates, read once for the group with nothing reduced ([`group_levels`]) for a member that answers no type; a group not known to terminate is read as written. Two instances of a member apart in a level only its parameters' types state are then one before either unfolds, as the certifier finds the two projections they unfold to.
@@ -1422,7 +1434,7 @@ fn elaborate_members(
         }
     }
 
-    // A member is read through its slot, which reads through once the member's turn finds it known to terminate, as `elaborate_rec` states.
+    // A member is read through its slot, which reads through once every body is in and the group descends, as `elaborate_rec` states.
     let mut slots = Vec::with_capacity(defs.len());
     let mut through = Vec::with_capacity(defs.len());
     for ((def, local), type_) in defs.iter().zip(locals).zip(&types) {
@@ -1447,23 +1459,29 @@ fn elaborate_members(
                 .collect(),
         )
     };
-    let mut turns = Turns::new(locals.to_vec(), types.clone(), slots.clone());
+    let settling = Settling {
+        names: locals.to_vec(),
+        types: types.clone(),
+        slots,
+    };
 
     let mut bodies = Vec::with_capacity(defs.len());
-    for (index, ((def, type_), slot)) in defs.iter().zip(&read).zip(slots).enumerate() {
+    for (def, type_) in defs.iter().zip(&read) {
         let outer_site = context.set_checked_site(def.name);
         context.enter_declaration(Some(def.name));
         context.enter_value(&def.kind);
         let body = check(context, &def.body, type_.clone())?;
         context.restore_checked_site(outer_site);
-        turns.take(context, index, &body, &site)?;
-        context.fill_rec_slot(slot, body.substitute(&through));
         bodies.push(body);
+    }
+    settling.settle(context, &bodies, &site)?;
+    for (slot, body) in settling.slots.iter().zip(&bodies) {
+        context.fill_rec_slot(*slot, body.substitute(&through));
     }
     context.retry_parked()?;
     context.drain_parked()?;
     // Before the members are defined into the context, because the shape this refuses makes reducing a *use* of one of them unfold without end.
-    turns.close(context, &site)?;
+    settling.close(context, &bodies, &site)?;
 
     // Materialized before the group closes, as `elaborate_rec` materializes a local group: what a solution spells as a member's slot becomes the member's local here, while the group's binder can still close over it.
     let types = types

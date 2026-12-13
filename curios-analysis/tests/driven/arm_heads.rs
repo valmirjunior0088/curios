@@ -27,7 +27,7 @@ let /Pair : (b: #BoolType) -> Type =
 
 let /Id : (P: Prop) -> Prop = (P: Prop) => P;
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /walk : (n: #NatType) -> #BoolType =
     (n: #NatType) => #{goal = #BoolType} match n | 0 => true | k + 1 => /walk(k) end;
 

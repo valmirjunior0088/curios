@@ -1023,7 +1023,7 @@ A public interface mentions only what its consumers reach. Why: [Privacy is scop
 
 A declaration is in scope of its own body, so it may call itself with nothing said. Declarations that name one another are one group, joined by `and`, all of whose members are declared before any body is checked; two that name each other without being grouped are refused, naming both.
 
-A top-level group holds nothing else: a top-level declaration may name any other wherever it is written, so a top-level group whose members do not all reach one another, through the names they write or the witnesses they resolve to, is refused, naming the parts it falls into, each to be declared alone. A local group may hold a member the others do not reach, since it also orders the values its recursive bindings compute on demand.
+A top-level group holds nothing else: a top-level declaration may name any other wherever it is written, so a top-level group whose members do not all reach one another, through the names they write or the witnesses they resolve to, is refused, naming the parts it falls into, each to be declared alone. A local group may hold a member the others do not reach: `and` says which bindings can name which and nothing more, so one that reaches itself through none of them is the binding it would be in a `let` of its own, computed at once, and each recursion the rest make ends or not by itself.
 
 One rule has five spellings, which differ in what a later member carries and what closes the group:
 

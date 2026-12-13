@@ -532,7 +532,9 @@ pub fn force(host: &mut impl WeakHeadHost, term: Term) -> Result<Term, ReduceErr
 
         // Unfolding a projection means stepping to the member's body; unfolding any other `rec` means opening its tail. Both are the same rule read at the two tail shapes.
         if let Some((group, index)) = term.as_rec_proj() {
-            let body = group.member_body(index);
+            let Some(body) = group.member_unfolding(index) else {
+                return Ok(calls.keep(term));
+            };
             term = host.whnf(body)?;
             continue;
         }
@@ -669,7 +671,7 @@ fn kept_call(call: Option<&Term>, value: Term) -> Term {
     }
 }
 
-/// The one definitional unfolding [`force`] withholds: a folded recursive spelling — a `rec` value, a member selection, or a member application — stepped to the weak-head form of its body. `None` for every other shape.
+/// The one definitional unfolding [`force`] withholds: a folded recursive spelling — a `rec` value, a member selection, or a member application — stepped to the weak-head form of its body. `None` for every other shape, and for a member of a group that does not state it descends.
 ///
 /// `force` keeps the folded spelling as a recursive call's normal form, while the same call reached by unfolding is the member's body at the argument, a match stuck where the argument is a variable; conversion consults this to see the two spellings as one.
 pub fn unfold_spelling(
@@ -677,9 +679,10 @@ pub fn unfold_spelling(
     term: &Term,
 ) -> Result<Option<Term>, ReduceError> {
     if let Some((group, index)) = term.as_rec_proj() {
-        let body = group.member_body(index);
-
-        return Ok(Some(host.whnf(body)?));
+        return match group.member_unfolding(index) {
+            Some(body) => Ok(Some(host.whnf(body)?)),
+            None => Ok(None),
+        };
     }
 
     let unfolded = match &**term {

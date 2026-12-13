@@ -11,7 +11,7 @@ use {
 
 /// Recursions that answer a call of their own, each a group: `moving` carries an accumulator, `through` hands its match to `pick`, and `both` hands itself to `each`, whose stuck form names the two.
 const CALLS: &str = r#"
-#{node = Rec}
+#{node = Rec, descends = true}
 let /moving: (n: #NatType, acc: #NatType) -> #NatType =
     (n: #NatType, acc: #NatType) =>
         #{goal = #NatType}
@@ -19,7 +19,7 @@ let /moving: (n: #NatType, acc: #NatType) -> #NatType =
         | 0 => acc
         | pred + 1 => /moving(pred, #NatAdd(acc, 1))
         end;
-#{node = Rec}
+#{node = Rec, descends = true}
 let /pick: (n: #NatType, value: #NatType) -> #NatType =
     (n: #NatType, value: #NatType) =>
         #{goal = #NatType}
@@ -27,7 +27,7 @@ let /pick: (n: #NatType, value: #NatType) -> #NatType =
         | 0 => value
         | pred + 1 => /pick(pred, value)
         end;
-#{node = Rec}
+#{node = Rec, descends = true}
 let /through: (n: #NatType) -> #NatType =
     (n: #NatType) =>
         /pick(
@@ -37,7 +37,7 @@ let /through: (n: #NatType) -> #NatType =
             | 0 => 0
             | pred + 1 => /through(pred)
             end);
-#{node = Rec}
+#{node = Rec, descends = true}
 let /each: (f: (n: #NatType) -> #NatType, n: #NatType) -> #NatType =
     (f: (n: #NatType) -> #NatType, n: #NatType) =>
         #{goal = #NatType}
@@ -45,7 +45,7 @@ let /each: (f: (n: #NatType) -> #NatType, n: #NatType) -> #NatType =
         | 0 => 0
         | pred + 1 => #NatAdd(f(pred), /each(f, pred))
         end;
-#{node = Rec}
+#{node = Rec, descends = true}
 let /both: (n: #NatType) -> #NatType =
     (n: #NatType) => /each(/both, n);
 "#;
@@ -154,7 +154,7 @@ fn a_call_nothing_unfolds_is_kept_over_the_one_that_reached_it() {
     let (_, chain) = opened(
         &mut certifier,
         r#"(x: #NatType) =>
-    #{node = Rec}
+    #{node = Rec, descends = true}
     (let down: (n: #NatType) -> #NatType =
         (n: #NatType) =>
             #{goal = #NatType}
@@ -223,7 +223,7 @@ fn a_block_is_kept_only_where_its_own_tail_is_stuck() {
         &mut certifier,
         "x: #NatType",
         &fill!(
-            "#{node = Rec} (${down} #{goal = #NatType} match x | 0 => 0 | pred + 1 => down(pred) end), #{node = Rec} (${down} down(#NatAdd(x, 1)))",
+            "#{node = Rec, descends = true} (${down} #{goal = #NatType} match x | 0 => 0 | pred + 1 => down(pred) end), #{node = Rec, descends = true} (${down} down(#NatAdd(x, 1)))",
             down,
         ),
     );
@@ -245,7 +245,7 @@ fn passing(certifier: &mut Certifier, count: usize, size: usize) -> Term {
             definitions,
             "{}",
             fill!(
-                "#{node = Rec}\nlet /pass${at}: (n: #NatType, value: #NatType) -> #NatType =\n    (n: #NatType, value: #NatType) =>\n        #{goal = #NatType}\n        match n\n        | 0 => ${answered}\n        | pred + 1 => /pass${at}(pred, value)\n        end;",
+                "#{node = Rec, descends = true}\nlet /pass${at}: (n: #NatType, value: #NatType) -> #NatType =\n    (n: #NatType, value: #NatType) =>\n        #{goal = #NatType}\n        match n\n        | 0 => ${answered}\n        | pred + 1 => /pass${at}(pred, value)\n        end;",
                 at,
                 answered,
             )
@@ -271,7 +271,7 @@ fn passing(certifier: &mut Certifier, count: usize, size: usize) -> Term {
 fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
     for text in [
         r#"(x: #NatType) =>
-    #{node = Rec}
+    #{node = Rec, descends = true}
     (let held: (n: #NatType) -> #NatType =
         #{goal = (n: #NatType) -> #NatType}
         match x
@@ -280,7 +280,7 @@ fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
         end;
     held(0))"#,
         r#"(x: #NatType) =>
-    #{node = Rec}
+    #{node = Rec, descends = true}
     (let pair: {#NatType, #NatType} =
         #{goal = {#NatType, #NatType}}
         match x

@@ -235,7 +235,7 @@ fn an_instance_of_a_family_stored_after_it_finds_no_entry() {
 
 /// `rec loop(x: F) : False = match x | c(f) => loop(f(F)(x)) end`, stored before `induct F : Prop | c(f: (A: Prop) -> (a: A) -> A) end`, and closed with `loop(c((A) => (a) => a))`: the size order reads `f(F)(x)`, an application of a payload of a proposition's case, as a child of `x`, and a payload quantifying over the sort `F` stands at may hand `x` back.
 const A_DESCENT_THROUGH_A_LATER_OVERSIZED_PAYLOAD: &str = r#"
-#{node = Rec}
+#{node = Rec, descends = true}
 let /loop : (x: #{node = InductType} /F()) -> /std/Bool/False =
     (x: #{node = InductType} /F()) =>
         #{goal = /std/Bool/False, cases = {family = /F}}

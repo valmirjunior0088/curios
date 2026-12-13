@@ -9,7 +9,7 @@
         #{goal = #BoolType}
         match #NatEql(h(p), h(q)) | false => k(1) | true => k(0) end),
 ) =>
-    #{node = Rec}
+    #{node = Rec, descends = true}
     (let g: (i: #NatType) -> #NatType =
         (i2: #NatType) =>
             #{goal = #NatType} match i2 | 0 => h(p) | j + 1 => h(q) end

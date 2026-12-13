@@ -44,7 +44,7 @@ pub fn expose_rec_tail(driver: &mut impl ReductionDriver, term: Term) -> Result<
     }
 }
 
-/// Unfold one folded recursive application. A reduction's loop does not call it: an eliminator and conversion do, where the folded call's result shape is demanded or is compared with a term of another shape. `None` where the application is of no folded call, or of one applied to another number of arguments than it binds.
+/// Unfold one folded recursive application. A reduction's loop does not call it: an eliminator and conversion do, where the folded call's result shape is demanded or is compared with a term of another shape. `None` where the application is of no folded call, of one whose group does not state that it descends, or of one applied to another number of arguments than it binds.
 pub fn unfold_rec_apply(
     driver: &mut impl ReductionDriver,
     apply: Apply,
@@ -57,7 +57,10 @@ pub fn unfold_rec_apply(
     // A projection is the shape a *recursive* member keeps: opening the group's tail over its own members reproduces it, which is where `expose_rec_tail` stops. A member that does not occur in its own body has no fixed point to keep, so the same opening reduces past the projection to the member's value, and the applicable term is then the exposed head itself. Both are the one beta step this function exists to take, and the elaborator's twin takes them the same way — an `induct`'s type constructor lowers into a `rec` whatever its arity, since otherwise a caller reaching the unfolded spelling would see a nominal type where one reaching the folded spelling sees a stuck application.
     let body = match head.as_rec_proj() {
         Some((group, index)) => {
-            let body = driver.whnf(group.member_body(index))?;
+            let Some(body) = group.member_unfolding(index) else {
+                return Ok(None);
+            };
+            let body = driver.whnf(body)?;
 
             driver.force_rec(body)?
         }
@@ -101,7 +104,7 @@ pub fn unfold_rec_apply(
     Ok(Some(telescope.open(&refs)))
 }
 
-/// Unfold one folded call projected by a field: the call unfolded one step, and the field of the record it becomes. `None` where the projection is of no folded call, or the step exposes no record that holds the field.
+/// Unfold one folded call projected by a field: the call unfolded one step, and the field of the record it becomes. `None` where the projection is of no folded call, of one whose group does not state that it descends, or the step exposes no record that holds the field.
 pub fn unfold_rec_proj(
     driver: &mut impl ReductionDriver,
     proj: Proj,
@@ -111,7 +114,10 @@ pub fn unfold_rec_proj(
     let head = expose_rec_tail(driver, head)?;
 
     let unfolded = match head.as_rec_proj() {
-        Some((group, index)) => driver.whnf(group.member_body(index))?,
+        Some((group, index)) => match group.member_unfolding(index) {
+            Some(body) => driver.whnf(body)?,
+            None => return Ok(None),
+        },
         None => {
             let step = match Term::unwrap_or_clone(head) {
                 Subterm::Apply(inner) => unfold_rec_apply(driver, inner)?,

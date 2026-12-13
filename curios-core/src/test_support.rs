@@ -17,6 +17,19 @@ use {
     },
 };
 
+/// [`Build::rec`] of a group that states it descends, as elaboration writes one whose recursion does: what a fixture that unfolds a member is built with.
+pub fn descending_rec<N: Labelled<<Term as Shaped>::Place> + Clone>(
+    members: impl IntoIterator<Item = RecMember<N, Term>>,
+    tail: impl Into<Term>,
+) -> Term {
+    let Subterm::Rec(block) = Term::unwrap_or_clone(Term::rec(members, tail)) else {
+        unreachable!("a `rec` block is one");
+    };
+    let (group, tail) = block.into_parts();
+
+    Subterm::Rec(Rec::new(group.stating(true), tail)).into()
+}
+
 /// The case of a family of `params` parameters whose whole signature is `signature`, its binders under `plicities`: its leading `params` binders the family's parameters, which the case holds no type of, and the rest its payload. How a fixture written as a constructor's whole signature builds a case.
 pub fn case(
     params: usize,

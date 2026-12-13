@@ -300,7 +300,7 @@ fn an_arm_refused_under_a_scrutinee_that_names_a_local_and_computes_is_not_typed
 /// A budget that cannot afford to compute the scrutinee withdraws no refusal: the scrutinee counts a literal down to `false`, its `true` arm holds a `Bool` where the result is `Nat`, and the elimination is refused for the budget where the count is past it and accepted where it is not.
 #[test]
 fn a_budget_that_cannot_compute_the_scrutinee_withdraws_no_refusal() {
-    let counted = "(#{node = Rec} (let down: (n: #NatType) -> #BoolType = (n: #NatType) => #{goal = #BoolType} match n | 0 => false | pred + 1 => down(pred) end; down(50000)))";
+    let counted = "(#{node = Rec, descends = true} (let down: (n: #NatType) -> #BoolType = (n: #NatType) => #{goal = #BoolType} match n | 0 => false | pred + 1 => down(pred) end; down(50000)))";
     let attempt = |budget: u64| {
         let mut certifier = Certifier::new(budget, SYNTAX);
 

@@ -77,7 +77,8 @@ fn a_slot_of_a_recursive_members_call_is_typed() {
         label: member,
         type_: type_.clone(),
         body,
-    }]);
+    }])
+    .stating(true);
     context.define_declaring(
         &pairs,
         &type_,

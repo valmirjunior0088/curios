@@ -70,6 +70,7 @@ fn spin(context: &mut Context) -> RecGroup {
             Term::apply(Term::free_var(&spin), [Term::free_var(&n)]),
         ),
     }])
+    .stating(true)
 }
 
 /// A group two declarations define is named by the one reduction opened it from, in either order the two are defined: what a committed term calls it follows what its own declaration unfolded, and no order the unit's declarations were elaborated in.
@@ -117,7 +118,8 @@ fn sized(context: &mut Context) -> (Global, RecGroup) {
             [(a, domain())],
             Term::apply(Term::free_var(&sized), [Term::free_var(&a)]),
         ),
-    }]);
+    }])
+    .stating(true);
 
     let name = Global::Authored(Qualifier::from(["sized"]));
     context.declare(&name, &group.member_type(0));

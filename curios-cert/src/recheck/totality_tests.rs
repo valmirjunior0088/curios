@@ -290,7 +290,7 @@ let /early: #NatType =
 /// `late`, a definition whose recursion does not descend.
 const LATE: &str = r#"
 let /late: #NatType =
-    #{node = Rec}
+    #{node = Rec, descends = true}
     (let x: #NatType = x;
     x);
 "#;

@@ -93,8 +93,8 @@ pub struct Underway<'s> {
     pub embedding_sites: Vec<(Extent, EmbeddingSite)>,
     /// The members of the group being elaborated, each beside the local its group names it by while it elaborates ([`Context::within_group`](super::Context::within_group)). Empty outside one.
     pub group: Vec<(Global, Free)>,
-    /// Each member of the group being elaborated whose turn withheld it, by its local, with the group the turn closed over and where the member stands in it ([`crate::Turns`]): what a read through the member names the circuit of ([`crate::Error::MemberNotKnownToTerminate`]). Empty outside a group.
-    pub withheld_turns: Vec<(Free, RecGroup, Option<usize>)>,
+    /// The group being elaborated as it closed, where it does not descend ([`crate::Settling`]): what a read through a member names the circuit of ([`crate::Error::MemberNotKnownToTerminate`]). `None` outside a group and for one that descends or is not settled yet.
+    pub withheld_group: Option<RecGroup>,
     // What the unit's `use` declarations brought into scope, where, and under which spelling — the text stage's table, installed by the driver before elaboration. Read by goal suggestions alone, as the pool a candidate may come from beyond the names the program already mentions. Empty means nothing was imported, which is also what every embedding that never installs one gets: the pools then stop at the referenced globals.
     pub imports: Imports,
     /// What the unit's reader writes, the driver's answer installed before elaboration ([`Reader`]). Asked where a report's side is reduced for display alone, of a declaration `/sys` writes an operation by.
@@ -128,7 +128,7 @@ impl Default for Underway<'_> {
             performed: false,
             embedding_sites: Vec::new(),
             group: Vec::new(),
-            withheld_turns: Vec::new(),
+            withheld_group: None,
             imports: Imports::default(),
             reader: Reader::default(),
             listening: Listening::default(),

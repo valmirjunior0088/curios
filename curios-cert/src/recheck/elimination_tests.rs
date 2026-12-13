@@ -419,7 +419,7 @@ fn no_type_position_admits_a_lying_goal() {
         ),
         (
             "a rec member's declared type",
-            "let /probe: (b: #BoolType) -> {} =\n    (b: #BoolType) =>\n        #{node = Rec}\n        (let y: ${lying} = 0;\n        ());",
+            "let /probe: (b: #BoolType) -> {} =\n    (b: #BoolType) =>\n        #{node = Rec, descends = true}\n        (let y: ${lying} = 0;\n        ());",
         ),
     ] {
         let verdicts = text_refusals(&fill!(text, lying));
@@ -695,7 +695,7 @@ induct /Sink(A: Type): pub Type
 | sink(f: (x: A) -> #{node = InductType} /std/Bool/False())
 end
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /Shape: (f: #{node = InductType} /F()) -> Type =
     (f: #{node = InductType} /F()) =>
         #{goal = Type, cases = {family = /F}}

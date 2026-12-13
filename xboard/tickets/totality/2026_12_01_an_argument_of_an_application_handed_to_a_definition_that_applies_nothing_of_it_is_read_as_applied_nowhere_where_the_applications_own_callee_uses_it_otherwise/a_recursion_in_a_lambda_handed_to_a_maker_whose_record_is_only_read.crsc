@@ -12,7 +12,7 @@ let /make: (unused: #NatType, f: (x: #NatType) -> #BoolType) -> /Held =
 let /read: (e: /Held) -> #BoolType =
     (e: /Held) => #{field = Struct(/Held, 0)} e.0;
 
-#{node = Rec}
+#{node = Rec, descends = true}
 let /loops: (c: #BoolType) -> #BoolType =
     (c: #BoolType) =>
         #{goal = #BoolType}

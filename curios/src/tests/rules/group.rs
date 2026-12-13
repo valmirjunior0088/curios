@@ -1,10 +1,10 @@
-//! A recursive group's members as its signatures, bodies and tail read them, and as the reading that grades the group does: each by value once its turn finds it known to terminate, and standing for nothing until then, both checkers alike.
+//! A recursive group's members as its signatures, bodies and tail read them, and as the reading that grades the group does: by value where the group descends, and standing for nothing where it does not. A group is one recursion: bindings joined by `and` that do not need one another are read as if each were written apart. The elaborator settles a group once its last body is in, a read of a member waiting until then, and states on it whether it descends; the certifier holds the group to the statement before it reads a body.
 //!
-//! The rule is `curios-cert`'s README, *A member is read by value once it is known to terminate*. The certifier's half is `curios_cert`'s `recheck::recursion_tests`, under the same names.
+//! The rule is `curios-cert`'s README, *A group states whether it descends, and is unfolded only where it does*. The certifier's half is `curios_cert`'s `recheck::recursion_tests`, under the same names.
 
 use {super::test_support::*, crate::test_support::*, curios_elab::Error};
 
-// `Flip` calls nothing, so its turn finds it known, and `claimed`, beside it in a local group, states `Flip(false)` in its own body, which is the `True` the control states as `stated`'s type, where its body is checked. Both run.
+// `Flip` names nothing of the group it is written in, so it is the binding it would be alone, and `claimed`, joined to it by `and`, states `Flip(false)` in its own body, which is the `True` the control states as `stated`'s type, where its body is checked. Both run.
 #[test]
 fn a_member_known_to_terminate_is_read_by_value_in_its_groups_bodies() {
     let read_in_a_body = r#"
@@ -37,7 +37,7 @@ fn a_member_known_to_terminate_is_read_by_value_in_its_groups_bodies() {
     assert_eq!(run(stated_in_a_signature), b"ok");
 }
 
-// `b` and `c` are values, so their group owes no descent, and `b` calls nothing, so its turn finds it known: `c`'s body reads `Holds(b)` as the `True` `qed` inhabits.
+// `b` and `c` are values, so their group owes no descent, and `b` names nothing of the group, so it is the binding it would be alone: `c`'s body reads `Holds(b)` as the `True` `qed` inhabits.
 #[test]
 fn a_member_of_a_group_that_owes_no_descent_is_read_once_known_to_terminate() {
     let source = r#"
@@ -56,7 +56,7 @@ fn a_member_of_a_group_that_owes_no_descent_is_read_once_known_to_terminate() {
     assert_eq!(run(source), b"ok");
 }
 
-// `b(n)` calls itself at `n`, nothing below it, so its turn withholds it, and `c`'s body reads `Holds(b(0))` over a `b` that stands for nothing, though `b(0)` is `true`: an equation of a member that need not terminate is no fact. The control's `b` calls itself at the predecessor, so its turn finds it known.
+// `b(n)` calls itself at `n`, nothing below it, so it does not descend, and `c`'s body reads `Holds(b(0))` over a `b` that stands for nothing, though `b(0)` is `true`: an equation of a member that need not terminate is no fact. The control's `b` calls itself at the predecessor, so it descends.
 #[test]
 fn a_member_on_a_cycle_that_does_not_descend_stands_for_nothing_in_its_bodies() {
     control(
@@ -83,7 +83,7 @@ fn a_member_on_a_cycle_that_does_not_descend_stands_for_nothing_in_its_bodies() 
     });
 }
 
-// The tail reads a member as the group's bodies read it: `b(n)` calls itself at `n`, so its turn withholds it, and the tail's `Holds(b(1))` reads a `b` that stands for nothing, where by its projection out of the group it would unfold `b(1)` without end. The control's `b` descends, so its turn finds it known and the tail reads `b(1)` as the `true` it is.
+// The tail reads a member as the group's bodies read it: `b(n)` calls itself at `n`, so it does not descend, and the tail's `Holds(b(1))` reads a `b` that stands for nothing, where by its projection out of the group it would unfold `b(1)` without end. The control's `b` descends, so the tail reads `b(1)` as the `true` it is.
 #[test]
 fn a_member_withheld_stands_for_nothing_in_its_groups_tail() {
     control(
@@ -106,7 +106,7 @@ fn a_member_withheld_stands_for_nothing_in_its_groups_tail() {
     });
 }
 
-// A call of a member withheld is a neutral in the tail, a scrutinee included, and so is a call of a member known that calls one: `g`'s turn finds it known, its body calling an `h` that stands for nothing, and `h`'s withholds it. Read by its projection out of the group, either call was unfolded until the declaration's budget was spent.
+// A call of a member withheld is a neutral in the tail, a scrutinee included, and so is one under a call of a member that descends: `g` calls nothing but `h`, so `g(n)` is the `h(n)` that stands for nothing. Read by its projection out of the group, either call was unfolded until the declaration's budget was spent.
 #[test]
 fn a_call_of_a_member_withheld_is_no_redex_in_its_groups_tail() {
     let alone = r#"
@@ -133,7 +133,7 @@ fn a_call_of_a_member_withheld_is_no_redex_in_its_groups_tail() {
     assert_eq!(run(beside_one_known), b"ok");
 }
 
-// `b` calls itself with nothing below, so its turn withholds it and nothing unfolds it: the group, whose `b` is a type, is named for not descending before `c`'s body would unfold `b` into a list of itself without end. The control declares `b` apart, a list of `Nat`.
+// `b` calls itself with nothing below, so it does not descend and nothing unfolds it: the group, whose `b` is a type, is named for not descending before `c`'s body would unfold `b` into a list of itself without end. The control declares `b` apart, a list of `Nat`.
 #[test]
 fn a_group_listing_itself_is_refused_for_not_descending() {
     control(
@@ -158,7 +158,7 @@ fn a_group_listing_itself_is_refused_for_not_descending() {
     });
 }
 
-// `f` and `g` each read the other's value at an argument below their own, so each member is known at its turn, `f` before `g`'s body is reached: `f`'s reading of `g` waits on `g`'s slot until `g`'s turn finds the two descend. The certifier takes every turn before typing a body, and the run puts the program to it whole, so this one has no Curios/Core twin.
+// `f` and `g` each read the other's value at an argument below their own, so the two are one recursion that descends: each one's reading of the other waits until both bodies are in. The certifier grades the group before it types a body, and the run puts the program to it whole, so this one has no Curios/Core twin.
 #[test]
 fn two_members_reading_each_other_below_their_arguments_stand() {
     let source = r#"

@@ -16,7 +16,7 @@
 //!
 //! A value standing where data is expected is a datum ([`crate::Data`]): an index of a family occurrence at its index telescope's type, a value parameter of a family or record occurrence at its parameter telescope's, the head of a `match` whose cases state a data carrier, and a `match` whose goal is data. A datum is the same value at every instance of the declaration's type parameters — no part of it is a type, and no term computes on one — so no type parameter is read inside it ([`answers_a_type`]); a value parameter and a declaration are read there as anywhere, a datum being free to compute on the one and to take apart a value of the other.
 //!
-//! A recursive call reduction leaves folded — stuck, no unfolding of it getting anywhere — and a member the walk meets again on its own path, a call read as reduction reads one ([`curios_core::Subterm::called_member`]), are not forced further, which would expose the same node one level deeper forever. Each is read by the least fixpoint of its group's unfolding ([`Summary`]): the polarity each of its parameters stands at in its body, and every other target the body reaches, its type read as an annotation, computed for the group's members together from `Unused` and kept for the walk alone, since a group may close over binders the walk opened. Only a group that terminates is read so ([`crate::read_by_unfolding`]): one that may not is read as written, at `Mixed`, its unfolding being one neither checker makes.
+//! A recursive call reduction leaves folded — stuck, no unfolding of it getting anywhere — and a member the walk meets again on its own path, a call read as reduction reads one ([`curios_core::Subterm::called_member`]), are not forced further, which would expose the same node one level deeper forever. Each is read by the least fixpoint of its group's unfolding ([`Summary`]): the polarity each of its parameters stands at in its body, and every other target the body reaches, its type read as an annotation, computed for the group's members together from `Unused` and kept for the walk alone, since a group may close over binders the walk opened. Only a group that terminates is read so ([`RecGroup::descends`]): one that may not is read as written, at `Mixed`, its unfolding being one neither checker makes.
 //!
 //! # Shared, not duplicated
 //!
@@ -30,7 +30,7 @@ mod tests;
 use {
     crate::{
         Data, Driver, Peeled, Segment, call_path, codomain, forceable, least_fixpoint, opened,
-        opened_block, peel, read_by_unfolding,
+        opened_block, peel,
     },
     curios_common::recurse,
     curios_core::{
@@ -276,7 +276,7 @@ impl<D: Driver> Holding<'_, '_, D> {
         Ok(held)
     }
 
-    /// Which of its leading lambdas' parameters `group`'s member at `index` holds at a field-only position of its body, a function's result being one where it is `relevant`: the estimate where the group is being summarized, and otherwise the least fixpoint over the group's members, each body walked as a structure's field is under the others' estimates, from none held, computed once ([`least_fixpoint`]). `None` for a group not read by its unfolding ([`read_by_unfolding`]), which states nothing of what it makes of an argument: each is then read as held, as positivity's walk reads each at `Mixed`.
+    /// Which of its leading lambdas' parameters `group`'s member at `index` holds at a field-only position of its body, a function's result being one where it is `relevant`: the estimate where the group is being summarized, and otherwise the least fixpoint over the group's members, each body walked as a structure's field is under the others' estimates, from none held, computed once ([`least_fixpoint`]). `None` for a group not read by its unfolding ([`RecGroup::descends`]), which states nothing of what it makes of an argument: each is then read as held, as positivity's walk reads each at `Mixed`.
     fn member_holds(
         &mut self,
         group: &RecGroup,
@@ -293,11 +293,7 @@ impl<D: Driver> Holding<'_, '_, D> {
         if let Some(holds) = self.members.get(&key) {
             return Ok(holds.as_ref().map(|holds| holds[index].clone()));
         }
-        let unfolded = read_by_unfolding(self.driver, group).map_err(|error| Stop::Refused {
-            name: self.underway.last().expect("a walk is underway").0,
-            error,
-        })?;
-        if !unfolded {
+        if !group.descends() {
             self.members.insert(key, None);
             return Ok(None);
         }
@@ -1174,7 +1170,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
 
     /// A recursive member met again on its own path, read through its [`Summary`]: each argument at the polarity its parameter stands at in the member's body composed with where the call stands, and as an annotation too where that parameter stands where a parameter is passed over, as the unfolding would read what the argument names there; an argument past the member's parameters at `Mixed`, and every other target its unfolding reaches at where the call stands composed with its own.
     fn meet(&mut self, term: &Term, group: &RecGroup, index: usize, polarity: Polarity) {
-        // A group not read by its unfolding is read as written ([`read_by_unfolding`]).
+        // A group not read by its unfolding is read as written ([`RecGroup::descends`]).
         let Some(summary) = self.summary(group, index) else {
             self.opaque(term);
             return;
@@ -1216,14 +1212,8 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
 
     /// The least fixpoint of what `group`'s members' unfoldings hold ([`least_fixpoint`]): every member's body walked at `Strict` under the others' current summaries, from every parameter `Unused` and nothing found, each step's reading joined with the estimate it read under, so the estimates only climb. Each step is a traversal of its own, with every member of the group on its path, so a member it meets is read by the estimate; it tracks the member's parameters beside this traversal's targets, and reads the member's type as an annotation.
     fn summarize(&mut self, group: &RecGroup) -> Option<Vec<Summary>> {
-        // A refused reduction reads the group as written, and is kept for the analysis to report.
-        match read_by_unfolding(self.driver, group) {
-            Ok(true) => {}
-            Ok(false) => return None,
-            Err(error) => {
-                self.refused.get_or_insert(error);
-                return None;
-            }
+        if !group.descends() {
+            return None;
         }
         // A member's parameters are its leading lambdas', as totality counts them ([`peel`]); its type is read as an annotation.
         let members = (0..group.length())

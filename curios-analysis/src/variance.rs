@@ -2,7 +2,7 @@
 //!
 //! A level is **irrelevant** when no constructor payload, index target, field or index type mentions it except through a position that is itself irrelevant: another family's irrelevant level, or an instance reduction removes. Every other level is **invariant**, and none is covariant. A parameter's type and the result sort go unread: they bound a level from below and say nothing of what an instance holds. An irrelevant level leaves two instances' constructor telescopes identical, targets included, so the two have the same inhabitants and every elimination reads the same telescopes.
 //!
-//! The walk reads each type's reduct, as [`positivity_vectors`](crate::positivity_vectors) does and for its reason: a type-level `let` has to be opened to see the former it names, and a `/sys` former unfolds to an intrinsic one that carries no level. A `match` the reduct is stuck on is read as conversion compares two of it ([`crate::opened`]): its head, goal, stated instance and a list's element type as written, and each arm opened against fresh binders and forced, so an instance an arm holds marks only what it reduces to. A member of a recursive group met again on its own path, or a call reduction leaves folded, holds the levels the least fixpoint of its group's unfolding holds ([`group_held`]), where the group terminates ([`crate::read_by_unfolding`]). What the walk cannot see through marks every level it carries. That is the refusing direction, an invariant level being compared for equality as every level was before a vector existed.
+//! The walk reads each type's reduct, as [`positivity_vectors`](crate::positivity_vectors) does and for its reason: a type-level `let` has to be opened to see the former it names, and a `/sys` former unfolds to an intrinsic one that carries no level. A `match` the reduct is stuck on is read as conversion compares two of it ([`crate::opened`]): its head, goal, stated instance and a list's element type as written, and each arm opened against fresh binders and forced, so an instance an arm holds marks only what it reduces to. A member of a recursive group met again on its own path, or a call reduction leaves folded, holds the levels the least fixpoint of its group's unfolding holds ([`group_held`]), where the group terminates ([`RecGroup::descends`]). What the walk cannot see through marks every level it carries. That is the refusing direction, an invariant level being compared for equality as every level was before a vector existed.
 //!
 //! The same walk over terms its caller chose answers which levels they hold ([`held_levels`], [`held_by`]): a definition's body where its levels have closed, a group's telescopes while they are open. What a held level means there is the caller's to say.
 //!
@@ -13,7 +13,7 @@
 use {
     crate::{
         Declarations, Driver, Segment, binders, call_path, forceable, labelled, least_fixpoint,
-        opened, opened_block, peel, read_by_unfolding, rec_member,
+        opened, opened_block, peel, rec_member,
     },
     curios_common::recurse,
     curios_core::{
@@ -243,7 +243,7 @@ pub fn held_levels<D: Driver>(driver: &mut D, parts: &[Term]) -> HeldLevels<D::E
     }
 }
 
-/// The level pairs two projections of one member of a recursive group, apart in levels alone, are told apart at: those at the positions the least fixpoint of the group's unfolding holds (`group_held`), the group generalized over the positions the two differ at, a parameter above every one either names and every one the checker's scope names ([`Driver::universe_floor`]) standing at each (`Term::generalized_levels`), so no equation in force and no hypothesis of the declaration speaks of one. `None` where the two are not two projections of one member apart in levels alone. A reduction the driver refuses holds every position, and so does a group not read by its unfolding (`read_by_unfolding`).
+/// The level pairs two projections of one member of a recursive group, apart in levels alone, are told apart at: those at the positions the least fixpoint of the group's unfolding holds (`group_held`), the group generalized over the positions the two differ at, a parameter above every one either names and every one the checker's scope names ([`Driver::universe_floor`]) standing at each (`Term::generalized_levels`), so no equation in force and no hypothesis of the declaration speaks of one. `None` where the two are not two projections of one member apart in levels alone. A reduction the driver refuses holds every position, and so does a group not read by its unfolding (`RecGroup::descends`).
 ///
 /// Two instances apart only at positions no unfolding holds unfold to terms apart only there, again and again, so they are one; what conversion compares of them is the rest.
 pub fn held_pairs<D: Driver>(
@@ -356,7 +356,7 @@ struct Walk<'a, D: Driver> {
     refused: Option<D::Error>,
     /// The outermost climb whose estimate what this walk marked rests on, by its depth in [`Climbs::climbing`], the walk's own climb's included.
     fed: Option<usize>,
-    /// The held levels of each group this walk met whose climb read the estimate of a climb around it, which hold while those estimates do, through this walk; `None` for a group not read by its unfolding ([`read_by_unfolding`]).
+    /// The held levels of each group this walk met whose climb read the estimate of a climb around it, which hold while those estimates do, through this walk; `None` for a group not read by its unfolding ([`RecGroup::descends`]).
     groups: HashMap<RecGroup, Option<Marked>>,
 }
 
@@ -381,7 +381,7 @@ struct Climbed<E> {
 /// The span each climb of a group's held levels opens: the group a reading starts at, and each it climbs into.
 pub const GROUP_HELD: &str = "group_held";
 
-/// The levels two instances of `group` are told apart by: what its members' unfoldings hold where conversion compares them, the least fixpoint over its members from none, a member met again contributing what the fixpoint holds so far. Each member's body is read under its leading lambdas, opened at fresh binders ([`peel`]), and its type is not read, as no parameter's type is. A reduction the driver refuses is kept, and the caller reads it as every level held. `None` for a group not read by its unfolding ([`read_by_unfolding`]), which the caller reads as written.
+/// The levels two instances of `group` are told apart by: what its members' unfoldings hold where conversion compares them, the least fixpoint over its members from none, a member met again contributing what the fixpoint holds so far. Each member's body is read under its leading lambdas, opened at fresh binders ([`peel`]), and its type is not read, as no parameter's type is. A reduction the driver refuses is kept, and the caller reads it as every level held. `None` for a group not read by its unfolding ([`RecGroup::descends`]), which the caller reads as written.
 pub fn group_held<D: Driver>(driver: &mut D, group: &RecGroup) -> Option<HeldLevels<D::Error>> {
     let climbed = climb(driver, &mut Climbs::default(), group);
     climbed.held.map(|held| HeldLevels {
@@ -394,25 +394,12 @@ pub fn group_held<D: Driver>(driver: &mut D, group: &RecGroup) -> Option<HeldLev
 /// [`group_held`] inside a reading: the least fixpoint over `group`'s members from none, climbed with `climbs` holding the climbs around it.
 fn climb<D: Driver>(driver: &mut D, climbs: &mut Climbs, group: &RecGroup) -> Climbed<D::Error> {
     profile!(GROUP_HELD);
-    match read_by_unfolding(driver, group) {
-        Ok(true) => {}
-        Ok(false) => {
-            return Climbed {
-                held: None,
-                exhausted: None,
-                fed: None,
-            };
-        }
-        Err(error) => {
-            return Climbed {
-                held: Some(Marked {
-                    heads: BTreeSet::new(),
-                    every: true,
-                }),
-                exhausted: Some(error),
-                fed: None,
-            };
-        }
+    if !group.descends() {
+        return Climbed {
+            held: None,
+            exhausted: None,
+            fed: None,
+        };
     }
     let bodies = (0..group.length())
         .map(|index| peel(driver, group.member_body(index)).body)

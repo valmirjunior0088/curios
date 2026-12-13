@@ -403,7 +403,7 @@ pub(super) fn member_named(members: &[Free], term: &Term) -> Option<usize> {
 
 /// The parts of `group`, in the order both checkers number them: each member's leading lambdas, then the fields of the record under them, depth first, and after them the parts each field that stores a member makes ([`Opening::store`]).
 ///
-/// **The group stands for nothing while it is graded.** Each member's body is opened over a fresh name for each member, which no driver defines, so a call of the group is a neutral every reading leaves as it stands: the reading that decides whether the group terminates unfolds none of it, as both checkers unfold a member only once its turn finds it known to terminate. Opened over the group's own projections, a call would be unfolded wherever a size is read through it, without end where its value turns on itself.
+/// **The group stands for nothing while it is graded.** Each member's body is opened over a fresh name for each member, which no driver defines, so a call of the group is a neutral every reading leaves as it stands: the reading that decides whether the group terminates unfolds none of it, whatever the group states: it is what holds the statement to the group. Opened over the group's own projections, a call would be unfolded wherever a size is read through it, without end where its value turns on itself.
 pub(super) fn open_parts<D: Driver>(driver: &mut D, group: &RecGroup) -> Opened {
     let members = (0..group.length())
         .map(|_| driver.fresh(None))
