@@ -33,7 +33,7 @@ pub struct Prefix {
 struct Refinement {
     /// The scrutinee **as written** — the spelling the equation is recorded under, and the one a probe is asked about first.
     key: Term,
-    /// The spelling the written one's dispatch resolves to — `(?w).1(a, hi)` as `NatLe(a, hi)` — recorded beside it on entry and asked at the same point, or `None` where the written spelling needs no resolving. See [`resolved_spelling`](super::whnf::resolved_spelling).
+    /// The spelling the written one's dispatch resolves to — `(?w).1(a, hi)` as `NatLe(a, hi)` — recorded beside it on entry and asked at the same point, or `None` where the written spelling needs no resolving. See [`resolved_spelling`](curios_analysis::resolved_spelling).
     resolved: Option<Term>,
     /// The value this case assumes the scrutinee is.
     value: Term,

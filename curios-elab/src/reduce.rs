@@ -31,28 +31,25 @@ use {
     },
     curios_analysis::{
         Answered, ClassAsked, ClassFound, Classes, Driver, HeldHeads, IntrinsicDriver, Judge,
-        ReadsProofs, ReductionDriver, Thresholds, Within, answers, answers_classed, atoms_within,
-        case_target_indices, could_answer, equation_threshold, expose_rec_tail, forced_group,
-        pinned_instance, probe_thresholds, read_operands, read_scrutinee, refold, tested_dispatch,
-        unfold_rec, unfold_rec_apply, unfold_rec_proj,
+        ReadsProofs, ReductionDriver, RefinedWritten, Thresholds, WeakHeadHost, Within, answers,
+        answers_classed, atoms_within, case_target_indices, could_answer, equation_threshold,
+        force, pinned_instance, probe_thresholds, read_operands, refold, unfold_rec_apply,
+        weak_head,
     },
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
-        Advance, Applications, Apply, Argument, Atom, Bound, Build, Carrier, Cases, ClosedHost,
-        ClosedMemo, Cost, Demand, Entry, Free, FreeMonoid, Func, FuncType, Global, Hearing,
-        InductDecl, InductType, Instance, Intrinsic, Layer, Let, Match, Metavar, Obtains, Operand,
-        Polarity, Probe, Produced, Proj, Quality, RecGroup, ReduceError, Reducer, Sort, Struct,
-        StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
+        Advance, Applications, Apply, Argument, Atom, Bound, Build, ClosedHost, ClosedMemo, Cost,
+        Demand, Entry, Free, Func, FuncType, Global, Hearing, InductDecl, InductType, Intrinsic,
+        Metavar, Obtains, Operand, Polarity, Probe, Produced, Proj, Quality, RecGroup, ReduceError,
+        Reducer, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
         UniverseConstraintOrigin, UniverseParam, Universes, Var, Variance, Variant, Visit,
-        accelerable, dual_comparison, eta_head, instantiate_universes, project_literal,
-        reduce_closed, reduce_intrinsic, switch_arm, universe_params, weak_head_value,
+        accelerable, dual_comparison, reduce_closed, universe_params, weak_head_value,
     },
     curios_surface::{IntrinsicForm, Spellable, Spelling, intrinsic_form, intrinsic_global},
     curios_tracing::{profile, sample},
     std::{
         cmp::Reverse,
         collections::{BTreeSet, HashMap},
-        ops::ControlFlow,
         rc::Rc,
         slice,
     },
@@ -177,6 +174,57 @@ impl ReductionDriver for Context<'_> {
 
     fn force_rec(&mut self, term: Term) -> Result<Term, ReduceError> {
         force_rec(self, term)
+    }
+}
+
+/// What the weak-head loop both checkers run asks of the elaborator ([`WeakHeadHost`]).
+impl WeakHeadHost for Context<'_> {
+    fn refined_written(&mut self, term: &Term) -> RefinedWritten {
+        refined_written(self, term)
+    }
+
+    fn refined_reduct(&mut self, value: &Term) -> Result<Option<Term>, ReduceError> {
+        refined_reduct(self, value)
+    }
+
+    fn refolded(&mut self, value: &Term) -> Result<Option<Term>, ReduceError> {
+        refolded(self, value)
+    }
+
+    fn stated_payload(
+        &mut self,
+        instance: &Term,
+        tag: &Atom,
+    ) -> Result<Option<Option<Vec<Term>>>, ReduceError> {
+        Ok(match stated(self, instance, tag)? {
+            Said::Stated(stated) => Some(Some(stated.payload)),
+            Said::Open => Some(None),
+            Said::Silent => None,
+        })
+    }
+
+    fn unread_payload(
+        &mut self,
+        instance: &Term,
+        tag: &Atom,
+    ) -> Result<Option<Option<Vec<Term>>>, ReduceError> {
+        unread_payload(self, instance, tag)
+    }
+
+    fn stands_for(&self, name: &Term) -> Option<Term> {
+        match &**name {
+            Subterm::Var(var) => self.var_reduct(var.as_free()?).cloned(),
+            // A recursive slot is read once its member is known to terminate (`Turns`), and stands for nothing until then, filled or not: a member's name is defined as its slot, so this is where every reading of a member in its group's signatures and bodies is gated.
+            Subterm::Metavar(metavar) if !self.is_withheld_rec_slot(metavar.id) => {
+                // Resolution rewrites the (birth-named) solution through the occurrence's spine, so a solution mentioning a sibling binder lands on whatever that binder corresponds to here.
+                self.resolve_metavar(metavar)
+            }
+            _ => None,
+        }
+    }
+
+    fn declared_value(&self, name: &Global, universes: &Universes) -> Option<Term> {
+        self.value_at(name, universes).cloned()
     }
 }
 
@@ -508,14 +556,9 @@ fn typed_parts<B: Bound>(telescope: Option<Telescope<B>>, parts: &[Term]) -> Vec
     typed
 }
 
-enum Reduce {
-    Continue(Term),
-    Break(Term),
-}
-
 /// Force a `rec` group in WHNF position. The main loop treats a `Rec` node as a normal form, so an eliminator that demands its value unfolds it here and re-reduces, repeating if the opened tail is itself a `rec`. A non-productive group spins until the step budget runs out — exactly as a top-level `rec` does.
 ///
-/// The force either reaches a value some eliminator can absorb or keeps a call it unfolded. What it keeps is decided by whether an unfolding got anywhere, and there are three ways for it to have done so: a **head constructor** is progress by productivity, a reduct **free of the group** is progress by termination, and **another call** is progress by computation, its match taken apart. So of the calls it unfolds, the force keeps the last whose group the neutral form it ends on still names, and that form where it names none: what is discarded is the unfolding of the call kept, which is its body stuck at the call's arguments, and which a reader would read again on every path that reaches it where it reads the call once, by its group ([`Unfolded`]).
+/// The force either reaches a value some eliminator can absorb or keeps a call it unfolded. What it keeps is decided by whether an unfolding got anywhere, and there are three ways for it to have done so: a **head constructor** is progress by productivity, a reduct **free of the group** is progress by termination, and **another call** is progress by computation, its match taken apart. So of the calls it unfolds, the force keeps the last whose group the neutral form it ends on still names, and that form where it names none: what is discarded is the unfolding of the call kept, which is its body stuck at the call's arguments, and which a reader would read again on every path that reaches it where it reads the call once, by its group.
 ///
 /// Testing the head alone would conflate *neutral because stuck* with *neutral because that is the answer*: `go(0, acc)` reduces correctly to `acc`, and throwing that bare `Var` away would make the base case of any lemma about an accumulator unprovable in decided form. Testing occurrence alone would conflate *restuck* with *productive* and discard `cons(x, go(k, …))`. Each half is load-bearing over the fixed prelude, where thousands of decisions reach each arm.
 ///
@@ -523,14 +566,14 @@ enum Reduce {
 ///
 /// A block is kept where its tail is itself the stuck form. Where its tail reaches a call that sticks, that call is kept as any other is.
 ///
-/// A call of a definition the main loop kept ([`kept_call`]) is its own forced form, neutral as the stuck `match` it unfolds to is: a folded call, as `documentation/design/soundness/conversion-recurrence.md` states one.
+/// A call of a definition the main loop kept (`kept_call`) is its own forced form, neutral as the stuck `match` it unfolds to is: a folded call, as `documentation/design/soundness/conversion-recurrence.md` states one.
 fn force_rec(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
     // A weak-head value is its own forced form, asked of no table ([`weak_head_value`]).
     if weak_head_value(&term) {
         return Ok(term);
     }
 
-    // A closed term takes the machine at the eliminator's demand; the recursive loop below is the strategy for everything the gate declines.
+    // A closed term takes the machine at the eliminator's demand; the recursive strategy ([`force`]) is for everything the gate declines.
     //
     // The forced value is remembered apart from the reducts ([`Context::remember_forced`]) unless it is a folded recursive spelling. Plain reduction leaves a recursive call folded where forcing unfolds it, so a plain probe served a forced value would answer by whether a forced demand had run first. Without this store the elaborator would re-run the machine for every position that demands the same closed value — checking, conversion and re-validation each paying a `Str` literal's full scan while the certifier replays its memo.
     if accelerable(&term) {
@@ -556,120 +599,7 @@ fn force_rec(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
         return force_rec(context, solved);
     }
 
-    let mut calls = Unfolded::forced(forced_group(context, &term)?, &term);
-    let mut term = term;
-    loop {
-        context.spend(Cost::STEP)?;
-
-        // Unfolding a projection means stepping to the member's body; unfolding any other `rec` means opening its tail.
-        if let Some((group, index)) = term.as_rec_proj() {
-            let body = group.member_body(index);
-            term = reduce(context, body)?;
-            continue;
-        }
-
-        // The term itself, for a call to be recorded or kept as: one built again from its parts is equal, and what is remembered of a term — its hash, what it mentions — is found again for it.
-        let call = term.clone();
-        match Term::unwrap_or_clone(term) {
-            Subterm::Rec(rec) => {
-                let tail = unfold_rec(context, rec)?;
-                term = reduce(context, tail)?;
-            }
-            // A call of a definition reduction kept is neutral as the stuck `match` it unfolds to is: plain reduction has unfolded it already, so unfolding it again here would only reach the call once more, at the cost of an unfolding at every demand.
-            Subterm::Apply(apply) if Subterm::Apply(apply.clone()).is_call() => {
-                return Ok(calls.kept(Subterm::Apply(apply).into()));
-            }
-            // An application no unfolding opens is neutral as a `match` on a variable is, and kept by the same test.
-            Subterm::Apply(apply) => match unfold_rec_apply(context, apply)? {
-                Some(unfolded) => {
-                    calls.record(context, call)?;
-                    term = reduce(context, unfolded)?;
-                }
-                None => return Ok(calls.kept(call)),
-            },
-            // A projection of a folded call is that call's path, unfolded and kept by the same test; any other projection no unfolding opens is neutral.
-            Subterm::Proj(proj) => match unfold_rec_proj(context, proj)? {
-                Some(unfolded) => {
-                    calls.record(context, call)?;
-                    term = reduce(context, unfolded)?;
-                }
-                None => return Ok(calls.kept(call)),
-            },
-            other => {
-                let neutral = matches!(
-                    other,
-                    Subterm::Match(_) | Subterm::Var(_) | Subterm::Metavar(_) | Subterm::Proj(_)
-                );
-                let reduct: Term = other.into();
-
-                // A head was exposed, so the unfolding produced something an eliminator can absorb.
-                if !neutral {
-                    return Ok(reduct);
-                }
-
-                return Ok(calls.kept(reduct));
-            }
-        }
-    }
-}
-
-/// The calls [`force_rec`] has unfolded: the latest of each group, beside its place among them all.
-///
-/// **A step costs one lookup, and the end at most one walk, whatever the chain has passed through.** A recursive function local to another's body closes over what that body binds, so a chain may reach a new group at every step. Searched in turn, the groups would cost a step what the chain is long; asked after in turn, they would cost the end a walk of the form it reached for each. A group the chain had not reached is charged as the two handles its entry holds.
-struct Unfolded {
-    calls: HashMap<RecGroup, (usize, Term)>,
-    /// How many calls have been recorded: the place the next one takes.
-    recorded: usize,
-}
-
-impl Unfolded {
-    /// The term forced, where it is a call on `group` or its block.
-    fn forced(group: Option<RecGroup>, term: &Term) -> Self {
-        Self {
-            calls: group
-                .into_iter()
-                .map(|group| (group, (0, term.clone())))
-                .collect(),
-            recorded: 1,
-        }
-    }
-
-    /// Record that `call` was unfolded, the latest of its group.
-    fn record(&mut self, context: &Context, call: Term) -> Result<(), ReduceError> {
-        let Some((group, _)) = call.called_member() else {
-            return Ok(());
-        };
-        let group = group.clone();
-        if !self.calls.contains_key(&group) {
-            context.spend(Cost::buffer(2))?;
-        }
-        self.calls.insert(group, (self.recorded, call));
-        self.recorded += 1;
-
-        Ok(())
-    }
-
-    /// What is kept where the force ends on the neutral `reduct`: the last call recorded whose group `reduct` names, and `reduct` where it names none. A folded call no unfolding opens is kept as it stands, being the last there is. Where no call was recorded there is none to come back to, so `reduct` is kept unwalked: most forces end so, on a form no recursion led to.
-    fn kept(self, reduct: Term) -> Term {
-        if self.calls.is_empty() || reduct.is_folded() {
-            return reduct;
-        }
-
-        let mut earlier: Option<&(usize, Term)> = None;
-        let latest = reduct.try_rec_members(|group| match self.calls.get(group) {
-            Some(call) if call.0 + 1 == self.recorded => ControlFlow::Break(call),
-            Some(call) if earlier.is_none_or(|(place, _)| *place < call.0) => {
-                earlier = Some(call);
-                ControlFlow::Continue(())
-            }
-            _ => ControlFlow::Continue(()),
-        });
-
-        match latest.break_value().or(earlier) {
-            Some((_, call)) => call.clone(),
-            None => reduct,
-        }
-    }
+    force(context, term)
 }
 
 /// Reduce to WHNF and then force a `rec` head: used wherever an eliminator (`match`/application/projection) demands a value, so an inner `rec` reduces just like a top-level one instead of staying stuck.
@@ -723,81 +653,6 @@ fn canonical_operands(context: &mut Context, intrinsic: &Intrinsic) -> Result<Te
     Ok(Subterm::Intrinsic(rebuilt).into())
 }
 
-fn reduce_apply(context: &mut Context, apply: Apply) -> Result<Reduce, ReduceError> {
-    let Apply { head, arguments } = apply;
-
-    let param_refs = arguments
-        .iter()
-        .map(|argument| &argument.term)
-        .collect::<Vec<_>>();
-
-    let head = reduce(context, head)?;
-    let head = expose_rec_tail(context, head)?;
-
-    // A function a folded call's field holds, applied, is the rest of the projection's demand ([`reduce_proj`]): the path is forced whole, and stays folded where the field's call comes back restuck.
-    if matches!(&*head, Subterm::Proj(_)) && head.is_folded() {
-        let folded = Term::from(Subterm::Apply(Apply { head, arguments }));
-
-        return Ok(Reduce::Break(force_rec(context, folded)?));
-    }
-
-    match Term::unwrap_or_clone(head) {
-        // A β step is charged what opening the body builds ([`Cost::beta`]), as the certifier's `step_apply` charges it, and taken where the function is applied to as many arguments as it binds, as there: a family applied in part, `Parse(T)` in a witness's position, is no redex and stands as written.
-        Subterm::Func(Func { telescope, .. }) if telescope.len() == param_refs.len() => {
-            context.spend(Cost::beta(param_refs.len() as u64))?;
-
-            Ok(Reduce::Continue(telescope.open(&param_refs)))
-        }
-        head => Ok(Reduce::Break(Term::from(Subterm::Apply(Apply {
-            head: head.into(),
-            arguments,
-        })))),
-    }
-}
-
-fn reduce_proj(context: &mut Context, proj: Proj) -> Result<Reduce, ReduceError> {
-    let Proj { head, field } = proj;
-
-    // A projection demands the call it projects, and the demand is judged over the call's path ([`Subterm::called_member`]), not at the record the member answers: forced whole ([`force_rec`]), `lookup(leaf(k, v), h).0` is `k` and `lookup(t, h).0` stays folded. A function the field holds is no progress until it is applied, as a call answering a function is none, so the projection stays folded and its application takes the path on ([`reduce_apply`]) — taken for progress, `w(a).0(l)` would come back a `match` on `l` that names `w` again.
-    let head = reduce(context, head)?;
-    if head.is_folded() {
-        let folded = Term::from(Subterm::Proj(Proj { head, field }));
-        let forced = force_rec(context, folded.clone())?;
-
-        return Ok(Reduce::Break(match &*forced {
-            Subterm::Func(_) => folded,
-            _ => forced,
-        }));
-    }
-
-    // Which literal a slot reads is `project_literal`'s to say, as it is for the closed machine. Its flat view of a constructor value, slot `i + 1` being payload component `i`, is one nothing in this module builds (see [`reduce_match`]'s rejected alternative): it stays because a `Proj` over a constructor value can still arrive from elsewhere, and answering it is strictly better than leaving it stuck.
-    match project_literal(&field, force_rec(context, head)?) {
-        Ok(component) => Ok(Reduce::Continue(component)),
-        Err(head) => Ok(Reduce::Break(Term::from(Subterm::Proj(Proj {
-            head,
-            field,
-        })))),
-    }
-}
-
-fn reduce_func_eta(context: &mut Context, func: Func) -> Result<Reduce, ReduceError> {
-    let n = func.telescope.len();
-
-    // Three arity-sized vectors and one opening, charged whether or not the probe succeeds — the probe is what allocates.
-    context.spend(
-        Cost::collection(n as u64)
-            .saturating_mul(3)
-            .saturating_add(Cost::term(1).saturating_mul(n as u64)),
-    )?;
-
-    let freshs = (0..n).map(|_| context.fresh(None)).collect::<Vec<_>>();
-
-    match eta_head(&func, &freshs) {
-        Some(head) => Ok(Reduce::Continue(head)),
-        None => Ok(Reduce::Break(Term::from(Subterm::Func(func)))),
-    }
-}
-
 /// What the instance a match states says of a match with one arm: the instance, the one the arm's constructor builds at the payload its indices state, and that payload.
 struct Stated {
     type_: Term,
@@ -815,7 +670,7 @@ enum Said {
     Stated(Stated),
 }
 
-/// What `instance`, the instance a match states that it eliminates ([`Cases::stated`]), says of `tag`'s payload: the payload its indices state, where it is an instance of a proposition whose indices pin every component. Nothing is read but the match: no binder is looked up, so what a match says moves with a substitution into it and with nothing else, as the certifier's reading does.
+/// What `instance`, the instance a match states that it eliminates ([`Cases::stated`](curios_core::Cases::stated)), says of `tag`'s payload: the payload its indices state, where it is an instance of a proposition whose indices pin every component. Nothing is read but the match: no binder is looked up, so what a match says moves with a substitution into it and with nothing else, as the certifier's reading does.
 fn stated(context: &mut Context, instance: &Term, tag: &Atom) -> Result<Said, ReduceError> {
     // Read through the solutions that have landed: a type under elaboration holds a solved metavariable where its solution will stand, an implicit argument's among them, and only one still open is the solver's to move.
     let type_ = reduce_forced(context, zonk_solved_term_metas(context, instance))?;
@@ -871,7 +726,7 @@ fn stated(context: &mut Context, instance: &Term, tag: &Atom) -> Result<Said, Re
     }))
 }
 
-/// What a match with one arm and no catch-all ([`Cases::sole_arm`]) binds, its scrutinee not reduced: `None` where the rule does not speak and the scrutinee is reduced as for any other match, the payload where the match fires, and no payload where it stands.
+/// What a match with one arm and no catch-all ([`Cases::sole_arm`](curios_core::Cases::sole_arm)) binds, its scrutinee not reduced: `None` where the rule does not speak and the scrutinee is reduced as for any other match, the payload where the match fires, and no payload where it stands.
 ///
 /// The certifier's reducer takes the same steps, each checker asking its own conversion. The instance the match states says the payload ([`stated`]), and the instance the constructor builds at it is put beside the stated one: where the two are one the proof can be no other value, and the match is its arm at that payload. Plain reduction asks nothing and holds the two to one spelling.
 ///
@@ -910,161 +765,6 @@ fn unread_payload(
     Ok(Some(fires.then_some(payload)))
 }
 
-/// Dispatch a `match` over its scrutinee's already-reduced-and-forced value, where `forced` is what `reduce_forced` produced for it.
-///
-/// **Rejected — binding an arm to projections of the original scrutinee.** Taking the unreduced scrutinee alongside `forced` and opening the arm at `head.(i + 1)`, the flat view in [`reduce_proj`], would keep a reduced payload from carrying evaluated definition internals — local-`let` annotation holes elaboration never births — into types flowing on to `zonk`. It would buy that at the cost of emitting a term Core cannot type: `Proj` has no rule for an inductive value, so the residual is well-formed only to the untyped reducer. One escaping into a metavariable solution candidate is refused by the re-validation in `convert`'s `solve` as `NotATuple`, which is a *hard* verdict — the goal fails outright instead of parking, and an ordinary program comparing a matched payload against its value would be rejected. Binding the payload directly is also what the certifier does, so the two checkers agree here.
-fn reduce_match(forced: Term, goal: Term, cases: Cases) -> Reduce {
-    match cases {
-        Cases::Bool {
-            false_case,
-            true_case,
-        } => match Term::unwrap_or_clone(forced) {
-            Subterm::Intrinsic(Intrinsic::Bool(false)) => Reduce::Continue(false_case),
-            Subterm::Intrinsic(Intrinsic::Bool(true)) => Reduce::Continue(true_case),
-            forced => Reduce::Break(Term::from(Subterm::Match(Match {
-                head: forced.into(),
-                goal,
-                cases: Cases::Bool {
-                    false_case,
-                    true_case,
-                },
-            }))),
-        },
-
-        Cases::Switch { keys, default } => match switch_arm(&keys, &default, &forced) {
-            Some(arm) => Reduce::Continue(arm.clone()),
-            None => Reduce::Break(Term::from(Subterm::Match(Match {
-                head: forced,
-                goal,
-                cases: Cases::Switch { keys, default },
-            }))),
-        },
-
-        // Dispatch on the reduced scrutinee — a `Variant` directly, or one reached through a match-arm refinement (`refine_head` registers `head := ctor_val`, which `reduce` follows). The selected arm is opened at the constructor's own payload components; `Scope::open` is what holds an arm and the constructor it dispatches on to the same arity.
-        Cases::Induct {
-            family,
-            cases,
-            default,
-            stated,
-        } => {
-            if let Subterm::Variant(ctor) = &*forced {
-                if let Some((_, scope)) = cases.iter().find(|(tag, _)| tag == &ctor.tag) {
-                    let payload = ctor.payload.iter().collect::<Vec<_>>();
-
-                    return Reduce::Continue(scope.open(&payload));
-                }
-
-                // A concrete constructor with no enumerated arm takes the catch-all default, which binds nothing (no scope to open).
-                if let Some(default) = &default {
-                    return Reduce::Continue(default.clone());
-                }
-            }
-
-            Reduce::Break(Term::from(Subterm::Match(Match {
-                head: forced,
-                goal,
-                cases: Cases::Induct {
-                    family,
-                    cases,
-                    default,
-                    stated,
-                },
-            })))
-        }
-
-        // A case split of a native free-monoid intrinsic (`Nat`/`Bytes`/`List`). The carrier-specific one-step decode lives in `FreeMonoid::uncons` (the eliminator-side analogue of `spine::peel_intrinsic`). An identity `Layer` takes the empty arm; a cons `Layer` peels a generator (its head absent for the unary `Nat`) and takes the cons arm at it; a stuck scrutinee rebuilds.
-        Cases::FreeMonoid { carrier } => {
-            let scrutinee = Term::unwrap_or_clone(forced);
-
-            let layer = match &carrier {
-                Carrier::Nat { .. } => FreeMonoid::Unary,
-                Carrier::Bytes { .. } => FreeMonoid::Bytes,
-                Carrier::List { .. } => FreeMonoid::List,
-            }
-            .uncons(scrutinee);
-
-            match layer {
-                Layer::Empty => Reduce::Continue(match carrier {
-                    Carrier::Nat { empty_case, .. }
-                    | Carrier::Bytes { empty_case, .. }
-                    | Carrier::List { empty_case, .. } => empty_case,
-                }),
-                // The cons arm binds the generator's payload (a head, absent for the unary `Nat`), then the tail.
-                Layer::Cons { head, tail } => Reduce::Continue(match &carrier {
-                    Carrier::Nat { cons_case, .. } => cons_case.open(&[&tail]),
-                    Carrier::Bytes { cons_case, .. } | Carrier::List { cons_case, .. } => cons_case
-                        .open(&[
-                            head.as_ref().expect("Bytes/List cons layer carries a head"),
-                            &tail,
-                        ]),
-                }),
-                Layer::Stuck(scrutinee) => Reduce::Break(Term::from(Subterm::Match(Match {
-                    head: scrutinee.into(),
-                    goal,
-                    cases: Cases::FreeMonoid { carrier },
-                }))),
-            }
-        }
-    }
-}
-
-/// Zeta: substitute a `let`'s bindings into its tail, as the certifier's `step_let` does.
-///
-/// Binding each value as a fresh context definition and opening the tail over those names would copy no value into its uses, but the minted names would stand in reducts where the certifier's copy of the same reduction has the values: two unfoldings of one definition would name its `let`s differently, so every comparison by spelling — a sum's cancellation, a position's peel through a concatenation, a guard's refinement key — would miss terms conversion identifies, and the metavariable solver would have to reify minted names back out of its candidates. Substituting is the certifier's rule, so a reduct is spelled as the certifier spells it. Bindings are non-recursive and bind left to right, so binding `i` sees exactly the values before it.
-fn reduce_let(context: &mut Context, let_: Let) -> Result<Reduce, ReduceError> {
-    // One values vector, and a fresh ref vector at every binding — triangular in the run's length, and charged as the certifier charges it.
-    let bindings = let_.bindings().len() as u64;
-    context.spend(
-        Cost::collection(bindings)
-            .saturating_add(Cost::buffer(
-                bindings.saturating_mul(bindings.saturating_add(1)) / 2,
-            ))
-            .saturating_add(Cost::term(1).saturating_mul(bindings)),
-    )?;
-
-    let mut values: Vec<Term> = Vec::with_capacity(let_.bindings().len());
-    for binding in let_.bindings() {
-        let refs = values.iter().collect::<Vec<_>>();
-        values.push(binding.value().instantiate(&refs));
-    }
-
-    let refs = values.iter().collect::<Vec<_>>();
-    Ok(Reduce::Continue(let_.tail().open(&refs)))
-}
-
-fn reduce_var(context: &Context, var: Var) -> Reduce {
-    match var.as_free().and_then(|free| context.var_reduct(free)) {
-        Some(next) => Reduce::Continue(next.clone()),
-        None => Reduce::Break(Term::var(var)),
-    }
-}
-
-fn reduce_metavar(context: &Context, metavar: Metavar) -> Reduce {
-    // A recursive slot is read once its member is known to terminate (`Turns`), and stands for nothing until then, filled or not: a member's name is defined as its slot, so this is where every reading of a member in its group's signatures and bodies is gated.
-    if context.is_withheld_rec_slot(metavar.id) {
-        return Reduce::Break(Term::from(Subterm::Metavar(metavar)));
-    }
-    // Resolution rewrites the (birth-named) solution through the occurrence's spine, so a solution mentioning a sibling binder lands on whatever that binder corresponds to here.
-    match context.resolve_metavar(&metavar) {
-        Some(solution) => Reduce::Continue(solution),
-        None => Reduce::Break(Term::from(Subterm::Metavar(metavar))),
-    }
-}
-
-fn reduce_instance(context: &mut Context, instance: Instance) -> Result<Reduce, ReduceError> {
-    let Instance { name, universes } = instance;
-
-    let reduct = match context.value_at(&name, &universes).cloned() {
-        Some(reduct) => reduct,
-        None => return Ok(Reduce::Break(Term::instance(name, universes))),
-    };
-
-    // A stored value holding a projection needs no special case: a group binds no universe, so the levels its members spell are this declaration's and one walk substitutes them with every other level the instance states.
-    let reduct = instantiate_universes(&reduct, &universes).map_err(ReduceError::Universe)?;
-
-    Ok(Reduce::Continue(reduct))
-}
-
 /// A stuck comparison under a guard recorded on its dual, asked at the dual's shallow key: the false arm of `n <= m` refines `n <= m` and nothing else, and `m < n` is that fact read the other way, so the dual answers with the literal negated. A strict order is spelled `a + 1 <= b` whichever way it was written, so the dual is the one other spelling of an order fact. Lookup only — the store keeps every key as written, which is what the comparison record protects and what keeps this the certifier's rule too.
 fn refined_spelling(context: &mut Context, term: &Term) -> Option<Term> {
     let Subterm::Intrinsic(intrinsic) = &**term else {
@@ -1079,16 +779,6 @@ fn refined_spelling(context: &mut Context, term: &Term) -> Option<Term> {
     Some(Term::intrinsic(Intrinsic::Bool(!literal)))
 }
 
-/// What an equation in force says of a term by a spelling it was recorded under ([`refined_written`]).
-enum Written {
-    /// It gives the term this value.
-    Answer(Term),
-    /// The term is a key a frame set aside registers, and stands as it is spelled.
-    SetAside,
-    /// Nothing.
-    Silent,
-}
-
 /// What an equation in force says of `term` by a spelling it was recorded under, `term` as it stands or another spelling of it ([`refined_spelling`]): the lookup both probe points make, recorded for a settlement under way. The certifier's `refined_written`, asked at the certifier's two points: before a term is taken apart, and at each form reduction stops at.
 ///
 /// **A form is asked about again where reduction stops at it**, since a step can end on a key it did not begin on, and a step that stops is not taken round the loop to the first point. `Le(s + l, len b)` instantiated at a call is `NatLe(0 + n, len b)`, whose sum folds to `n` only inside `reduce_intrinsic`, and every window bound in the language has that shape.
@@ -1096,9 +786,9 @@ enum Written {
 /// **The written keys alone.** A guard is recorded as written ([`key_spelling`]), so `10 <= Bytes/length(b)` registers `10 <= /sys/Bytes/length(b)`, and a term in that spelling is answered here for one hash. Where a form is another spelling of the guard — its `/sys` global unfolded to an intrinsic, a sum cancelled — nothing here reduces a key to find out: it is met where reduction stops, against each entry's reduced spelling ([`refined_reduct`]), as the certifier meets it.
 ///
 /// **A key a frame set aside registers stands as it is spelled**, its value being out of view, as a `Var` key already stands: a spelling committed where the guard is set aside (`solve_at_birth`'s) stays a term the guard can fire on where it stands, the registered form and never the unfolded body. What stands is the probe as spelled and never the key, which is spelled at instances of its own.
-fn refined_written(context: &mut Context, term: &Term) -> Written {
+fn refined_written(context: &mut Context, term: &Term) -> RefinedWritten {
     if !context.has_scrutinee_refinements() {
-        return Written::Silent;
+        return RefinedWritten::Silent;
     }
     // What a settlement recording its probes asks, whatever answers it: one height up, the equation that height adds is asked the same.
     context.record_written(term);
@@ -1111,16 +801,16 @@ fn refined_written(context: &mut Context, term: &Term) -> Written {
 
         // A key a frame set aside registers answers `None` here, so this serves only what stands — the caller's own arm, and within a judgment made where a metavariable was born that birth's arms and the judged term's own.
         if let Some(value) = context.scrutinee_reduct(&key) {
-            return Written::Answer(value);
+            return RefinedWritten::Answer(value);
         }
         if context.is_key_set_aside(&key) {
-            return Written::SetAside;
+            return RefinedWritten::SetAside;
         }
     }
 
     match refined_spelling(context, term) {
-        Some(value) => Written::Answer(value),
-        None => Written::Silent,
+        Some(value) => RefinedWritten::Answer(value),
+        None => RefinedWritten::Silent,
     }
 }
 
@@ -1890,7 +1580,7 @@ pub fn reduce(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
     reduct
 }
 
-fn reduce_within(context: &mut Context, mut term: Term) -> Result<Term, ReduceError> {
+fn reduce_within(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
     // A weak-head value is its own reduct, asked of no table ([`weak_head_value`]).
     if weak_head_value(&term) {
         return Ok(term);
@@ -1917,166 +1607,17 @@ fn reduce_within(context: &mut Context, mut term: Term) -> Result<Term, ReduceEr
     }
 
     let entry = term.clone();
-    // How many questions had been declined for a commit when this reduction began: its reduct is remembered only where none was since ([`remember`]).
+    // How many questions had been declined for a commit when this reduction began: its reduct is remembered only where none was since, one taken across a declined question being one the solver can change.
     let declined = context.declined();
-    // Whether the loop is continuing from an answer the reduced spellings gave. See the `Reduce::Break` arm below.
-    let mut answered = false;
-    // The call the loop has unfolded since it last made progress, handed back where what it unfolds to is a stuck `match` ([`kept_call`]).
-    let mut call = None;
-
-    loop {
-        context.spend(Cost::STEP)?;
-        if call.is_none() && term.is_call() {
-            call = Some(term.clone());
-        }
-        // Whether a step from here only unfolds what stands — a call's head, a `let`, a name — rather than taking an arm or a field, which is progress past the call.
-        let unfolds = matches!(
-            &*term,
-            Subterm::Apply(_)
-                | Subterm::Let(_)
-                | Subterm::Instance(_)
-                | Subterm::Var(_)
-                | Subterm::Metavar(_)
-        );
-
-        let step = 'step: {
-            // The first of the two points the equations in force are asked at: before the term is taken apart, so an answer does not wait on affording its reduction.
-            match refined_written(context, &term) {
-                Written::Answer(value) => break 'step Reduce::Continue(value),
-                Written::SetAside => break 'step Reduce::Break(term.clone()),
-                Written::Silent => {}
-            }
-
-            let closed = !term.has_local_free() && !term.has_metavar();
-            // An intrinsic's allocation, for a fold that leaves it as it was to hand back ([`Term::rebuilt`]).
-            let intrinsic = matches!(&*term, Subterm::Intrinsic(_)).then(|| term.clone());
-            match Term::unwrap_or_clone(term) {
-                Subterm::Intrinsic(written) => Reduce::Break(
-                    intrinsic
-                        .expect("an intrinsic's allocation is kept")
-                        .rebuilt(reduce_intrinsic(context, &written)?),
-                ),
-                // The scrutinee is reduced by a nested call, so a tower of matches over a deep closed spine costs one native frame per link. That is data-shaped depth, which is what [`recurse`] at the entry point is for. The nested call probes and stores the reduction cache under the scrutinee itself, so a warm scrutinee needs no special case here.
-                Subterm::Match(m) => {
-                    // A match the instance it states decides does not reduce its scrutinee, and reads nothing of it: a match that states one eliminates a proposition, whose closed proofs are total and are its one constructor. Closed, it is its arm: at no payload where the arm names none, as the closed machine takes it, and at the payload the stated instance's indices say where it names one. Open, stating an instance of a proposition whose indices pin its payload, it is its arm at that payload where the instance is the one the constructor builds there, and stands where it is not. A match that states none is reduced by its scrutinee's value, a match on data among them, whose closed scrutinee may be a loop no checker unfolds.
-                    let fired = match m.cases.sole_arm() {
-                        None => None,
-                        Some((tag, arm)) => {
-                            let payload = match (closed, m.cases.stated()) {
-                                (true, Some(_)) if m.cases.unread().is_some() => {
-                                    Some(Some(Vec::new()))
-                                }
-                                (_, None) => None,
-                                (true, Some(instance)) => match stated(context, instance, tag)? {
-                                    Said::Stated(stated) => Some(Some(stated.payload)),
-                                    Said::Open => Some(None),
-                                    Said::Silent => None,
-                                },
-                                (false, Some(instance)) => unread_payload(context, instance, tag)?,
-                            };
-
-                            match payload {
-                                None => None,
-                                Some(None) => {
-                                    Some(Reduce::Break(Term::from(Subterm::Match(m.clone()))))
-                                }
-                                Some(Some(_)) if m.cases.unread().is_some() => {
-                                    m.cases.unread().map(Reduce::Continue)
-                                }
-                                Some(Some(payload)) if payload.len() == arm.arity() => Some(
-                                    Reduce::Continue(arm.open(&payload.iter().collect::<Vec<_>>())),
-                                ),
-                                Some(Some(_)) => None,
-                            }
-                        }
-                    };
-
-                    match fired {
-                        Some(step) => step,
-                        None => {
-                            let value = reduce(context, m.head)?;
-                            let forced = force_rec(context, value)?;
-
-                            match reduce_match(
-                                read_scrutinee(context, &m.cases, &forced)?.unwrap_or(forced),
-                                m.goal,
-                                m.cases,
-                            ) {
-                                Reduce::Break(stuck) => match tested_dispatch(context, &stuck)? {
-                                    Some(arm) => Reduce::Continue(arm),
-                                    None => Reduce::Break(stuck),
-                                },
-                                step => step,
-                            }
-                        }
-                    }
-                }
-                Subterm::Apply(apply) => reduce_apply(context, apply)?,
-                Subterm::Proj(proj) => reduce_proj(context, proj)?,
-                Subterm::Func(func) => reduce_func_eta(context, func)?,
-                Subterm::Let(let_) => reduce_let(context, let_)?,
-                Subterm::Var(var) => reduce_var(context, var),
-                Subterm::Metavar(metavar) => reduce_metavar(context, metavar),
-                Subterm::Instance(instance) => reduce_instance(context, instance)?,
-                // `InductType`/`Variant` and `StructType`/`Struct` are intrinsic normal forms, like `Tuple`: their sub-terms are not reduced in WHNF.
-                //
-                // A written form is stuck too. One reaches here: `elaborate_apply` substitutes a *postponed* argument's raw term into the remaining telescope and the result type (that raw spelling is load-bearing — beta-reducing it through the result is what lets `expect` pin the metavariables the postponed slot is waiting on), so a lambda whose body projects by label brings a written projection onto a not-yet-solved head, which no earlier pass could have resolved. Stuck, the conversion it sits under fails as an ordinary mismatch at its origin extent, or succeeds once the slot is settled and re-opened.
-                term => Reduce::Break(term.into()),
-            }
-        };
-
-        match step {
-            Reduce::Continue(next) => {
-                if !unfolds {
-                    call = None;
-                }
-                term = next;
-            }
-            // A stuck form standing under an arm's equation *is* that case's value. The second of the two points, which does not go round to the first: that one asks about a term before it is taken apart, this one about a form reduction stopped at, and taken round it would be taken apart again without end. The certifier's steps, in the certifier's order: the written spellings, then the entries' reduced ones, then a fold over classed atoms.
-            //
-            // **An answer a reduced spelling gave is final**: reduction goes on from it and puts what it comes to to no reduced spelling. That is a rule rather than an observation: a reduced spelling can itself be a case value, where equations outside an entry decide its key, whose spelling then settles to that value. Asked again, such a value would answer itself, which the loop would take for progress until the budget ran out, and two entries spelled as each other's values would trade it back and forth the same way. The written spellings are asked at every stop, no key being a constructor, and so is the fold, which no equation answers.
-            Reduce::Break(result) => {
-                let refined = match refined_written(context, &result) {
-                    Written::Answer(value) => Some(value),
-                    Written::SetAside | Written::Silent if !answered => {
-                        let refined = refined_reduct(context, &result)?;
-                        answered = refined.is_some();
-                        refined
-                    }
-                    Written::SetAside | Written::Silent => None,
-                };
-                // Where no equation answers, a fold the elaborator's own conversion decides is reduced on. Asked after every equation, where the certifier's reducer asks, so the two take one answer where an equation and a fold both have one — which only an arm no value reaches can make differ.
-                let next = match refined {
-                    Some(value) => Some(value),
-                    None => refolded(context, &result)?,
-                };
-                match next {
-                    Some(value) => {
-                        call = None;
-                        term = value;
-                    }
-                    None => {
-                        let result = kept_call(call.as_ref(), result);
-                        remember(context, declined, entry, &result);
-                        return Ok(result);
-                    }
-                }
-            }
-        }
+    let value = weak_head(context, term)?;
+    if context.declined() == declined {
+        context.reduce(entry, &value);
     }
+
+    Ok(value)
 }
 
-/// What reduction hands back for a `call` it unfolded to `reduct` since it last made progress: `call` itself where `reduct` is the stuck `match` its unfolding ends on, and `reduct` otherwise. A recursive member's call is kept folded where its unfolding sticks again ([`Unfolded`]); this is that rule for every definition, so what reduction hands back of a call follows neither whether its definition names itself nor whether the call was reached at the root, past a field or an arm, or as an operand a fold forces, and a pair a stuck term is taken apart into holds the call the problem wrote. The call kept is the first one unfolded since the last arm, field or answer: one its unfolding makes on the way is a helper the problem never wrote. The certifier's `whnf` keeps one by the same test.
-///
-/// A recursive item's member is defined as its group's projection, so a call of it steps to the member's call, a normal form here, and never to the `match` its body is stuck on: the member's rule keeps it ([`force_rec`]).
-fn kept_call(call: Option<&Term>, reduct: Term) -> Term {
-    match (call, &*reduct) {
-        (Some(call), Subterm::Match(_)) => call.clone(),
-        _ => reduct,
-    }
-}
-
-/// One unfolding of a call [`kept_call`] kept, reduced: `None` for any other term, a call of a global no value stands for among them. Taken where the call meets a reader of what its unfolding is — conversion against another shape, a reader of a stuck `match`'s inside — as a recursive member's folded call is forced there.
+/// One unfolding of a call `kept_call` kept, reduced: `None` for any other term, a call of a global no value stands for among them. Taken where the call meets a reader of what its unfolding is — conversion against another shape, a reader of a stuck `match`'s inside — as a recursive member's folded call is forced there.
 pub fn kept_unfolding(context: &mut Context, term: &Term) -> Result<Option<Term>, ReduceError> {
     let Subterm::Apply(apply) = &**term else {
         return Ok(None);
@@ -2090,21 +1631,12 @@ pub fn kept_unfolding(context: &mut Context, term: &Term) -> Result<Option<Term>
     }
 }
 
-/// `term` past every call [`kept_call`] kept, each unfolded ([`kept_unfolding`]) until the form its unfolding reduces to: the stuck `match` a reader of its inside reads.
+/// `term` past every call `kept_call` kept, each unfolded ([`kept_unfolding`]) until the form its unfolding reduces to: the stuck `match` a reader of its inside reads.
 pub fn unfold_kept_call(context: &mut Context, mut term: Term) -> Result<Term, ReduceError> {
     while let Some(unfolded) = kept_unfolding(context, &term)? {
         term = unfolded;
     }
     Ok(term)
-}
-
-/// Remember `result` as `entry`'s reduct, unless a question was declined for a commit since `declined` was read, where the reduction began.
-///
-/// **A reduct taken across a declined question is one the solver can change.** The question was answered no because answering yes would have committed a solution or a level constraint (`same_uncommitted`), so the same reduction, taken once the solver has moved, may reach further. Remembered, the stuck reduct would stand for the declaration and what the elaborator accepts would follow the order its terms were reduced in. A reduct no rule of reduction read a level for is remembered as before.
-fn remember(context: &mut Context, declined: u64, entry: Term, result: &Term) {
-    if context.declined() == declined {
-        context.reduce(entry, result);
-    }
 }
 
 /// Reduce `term` to a deep normal form for **diagnostic display**: every position is taken to weak-head normal form and its sub-terms recursively normalized, opening the type-former binders (`FuncType`/`Func`/`TupleType`) under fresh variables.

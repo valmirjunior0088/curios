@@ -24,6 +24,14 @@ pub use reduction::{
     unfold_rec_proj,
 };
 
+mod weak_head;
+#[cfg(feature = "test-support")]
+use weak_head::LastCalls;
+pub use weak_head::{
+    RefinedWritten, WeakHeadHost, canonical_operands, force, resolved_spelling, unfold_kept_call,
+    unfold_spelling, weak_head,
+};
+
 mod classify;
 use classify::*;
 pub use classify::{

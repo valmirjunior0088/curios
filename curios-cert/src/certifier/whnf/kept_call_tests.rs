@@ -3,6 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
+    curios_analysis::test_support::*,
     curios_common::fill,
     curios_core::{Cost, RecGroup, Reducer, Term, looks},
     std::fmt::Write,
@@ -194,16 +195,16 @@ fn a_chain_is_charged_for_each_group_it_enters_once() {
     assert_eq!(group_of(&first), group_of(&again));
     assert_ne!(group_of(&first), group_of(&other));
 
-    let mut unfolded = super::Unfolded::new();
+    let mut calls = Chain::default();
     let [entered, stayed, left] = certifier.reading(|certifier| {
         // A step of no call enters no group. It reduces the body the others step to, which is remembered, so each of theirs is charged for its group alone.
-        unfolded
+        calls
             .step(certifier, term("0"), term("0"))
             .expect("the step is afforded");
 
         [first, again, other].map(|call| {
             let before = certifier.consumed().units();
-            unfolded
+            calls
                 .step(certifier, call, term("0"))
                 .expect("the step is afforded");
 
@@ -294,7 +295,7 @@ fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
         assert!(group_of(&call).is_some(), "a call is kept: {call:?}");
 
         let kept = certifier
-            .reading(|certifier| super::force(certifier, call.clone()))
+            .reading(|certifier| super::force_within(certifier, call.clone()))
             .expect("the call forces");
         assert_eq!(kept.identity(), call.identity(), "{kept:?}");
     }
@@ -318,22 +319,22 @@ fn a_stuck_form_no_call_led_to_is_not_walked() {
     let (_, call) = opened(&mut certifier, "(x: #NatType) => /moving(x, 0)");
     let call = forced(&mut certifier, &call);
 
-    let looked = |unfolded: super::Unfolded| {
+    let looked = |calls: Chain| {
         let before = looks();
-        let kept = unfolded.keep(form.clone());
+        let kept = calls.keep(form.clone());
         let looked = looks() - before;
         assert_eq!(kept, form);
 
         looked
     };
-    let mut entered = super::Unfolded::new();
+    let mut entered = Chain::default();
     entered.enter(group_of(&call).expect("a call is kept"), call);
     let walked = looked(entered);
     assert!(
         walked >= SIZE as u64,
         "the form is walked, and {walked} looks are too few for it"
     );
-    assert_eq!(looked(super::Unfolded::new()), 0);
+    assert_eq!(looked(Chain::default()), 0);
 }
 
 /// Asking which of the groups a chain entered its stuck form names is one walk of that form, however many they are: what more groups add to the looks is the same over a form of any size, where a walk for each would add the form's size each time.

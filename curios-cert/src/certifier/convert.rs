@@ -29,9 +29,10 @@ mod test_support;
 mod tests;
 
 use {
-    super::{ByValue, Certifier, Converted, Error, InductAt, concluded, unfold_spelling},
+    super::{ByValue, Certifier, Converted, Error, InductAt, concluded},
     curios_analysis::{
         By, ClassFound, Classes, Within, case_target_indices, held_pairs, pinned_instance, restuck,
+        unfold_spelling,
     },
     curios_common::recurse,
     curios_core::{

@@ -12,13 +12,10 @@
 mod test_support;
 
 use {
-    super::{
-        Again, Certifier, Converted, Error, Settled, Sort, canonical_operands, kept_spelling,
-        proof_parts, resolved_spelling, unfold_kept_call,
-    },
+    super::{Again, Certifier, Converted, Error, Settled, Sort, kept_spelling, proof_parts},
     curios_analysis::{
         By, Classification, Driver, Erased, HeldHeads, LocalHead, ReadsProofs, Threshold,
-        Thresholds, equation_threshold,
+        Thresholds, canonical_operands, equation_threshold, resolved_spelling, unfold_kept_call,
     },
     curios_common::recurse,
     curios_core::{

@@ -15,8 +15,8 @@ use {
         StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
     },
     curios_core::{
-        Applications, Free, Global, InductDecl, Obtains, Polarity, RecGroup, StructDecl, Term,
-        Variance,
+        Applications, Free, Global, InductDecl, Obtains, Polarity, RecGroup, ReduceError,
+        StructDecl, Term, Variance,
     },
     std::{collections::BTreeMap, convert::Infallible},
 };
@@ -297,5 +297,31 @@ impl Driver for Scope {
                     .map(|declaration| declaration.variance(index))
             })
             .unwrap_or(Variance::Invariant)
+    }
+}
+
+/// The calls one chain of forcing has entered, as [`force`] keeps them, for the tests of what a chain is charged and what it walks.
+#[derive(Default)]
+pub struct Chain(LastCalls);
+
+impl Chain {
+    /// Take `call` for the last unfolded in `group`.
+    pub fn enter(&mut self, group: RecGroup, call: Term) {
+        self.0.enter(group, call);
+    }
+
+    /// Take the step from `call` to the `body` it unfolds to, at its weak-head form.
+    pub fn step(
+        &mut self,
+        host: &mut impl WeakHeadHost,
+        call: Term,
+        body: Term,
+    ) -> Result<Term, ReduceError> {
+        self.0.step(host, call, body)
+    }
+
+    /// The form the chain is left at where it ends on the neutral `value`.
+    pub fn keep(self, value: Term) -> Term {
+        self.0.keep(value)
     }
 }

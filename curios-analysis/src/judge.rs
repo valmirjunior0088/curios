@@ -2,11 +2,13 @@
 //!
 //! # Why some analyses are shared and others are written twice
 //!
-//! [`Reducer`](curios_core::Reducer) already draws this line for intrinsic folding: the arithmetic is algebra over the representation and belongs to `curios-core`, while how far an operand reduces before a fold sees it is a strategy each side supplies for itself. The traits here extend that line to whole analyses, and the test for which side an analysis falls on is:
+//! [`Reducer`](curios_core::Reducer) already draws this line for intrinsic folding: the arithmetic is algebra over the representation and belongs to `curios-core`, while what an operand reduces to before a fold sees it is each side's to answer. The traits here extend that line to whole analyses, and the test for which side an analysis falls on is:
 //!
 //! > Do the two checkers see different inputs?
 //!
-//! Reduction, conversion, and the typing judgment stay **duplicated**. The elaborator's versions see metavariables, refinements, expected types, parked goals, and memoized derivations; the certifier's see finished terms and no caches at all. Different inputs and different strategies are where a systematic mistake is both likely and expensive, and where two verdicts are genuinely two samples.
+//! Conversion and the typing judgment stay **duplicated**. The elaborator's versions see metavariables, refinements, expected types and parked goals; the certifier's see finished terms. Different inputs and different strategies are where a systematic mistake is both likely and expensive, and where two verdicts are genuinely two samples.
+//!
+//! Reduction is divided where the inputs are. Its loop is a function of the term and of what its checker answers of one, so it is stated once ([`weak_head`](crate::weak_head())); the door each checker enters it by holds what the two do not share, its tables, the closed machine's gate and, for the elaborator, the solutions that have landed.
 //!
 //! One part of conversion is shared all the same, because it is algebra rather than strategy: what two intrinsics are to each other — the carriers' peels, laws and views, and the congruence read off an operation's signature — which [`convert_intrinsics`](crate::convert_intrinsics) states once and each checker discharges by its own judgment. Two copies would buy a second transcription of one function, which a slip could make disagree without either copy holding a second opinion about arithmetic. What holds it is what holds any shared rule: the algebra's own tests over bare atoms and concrete values, and the law grid, held through both checkers, as integration evidence.
 //!

@@ -1,6 +1,6 @@
-//! The certifier in `curios-cert` re-decides reduction from the term alone, through a strategy of its own that shares none of this crate's machinery — no metavariable store, no refinement layer, no elaboration caches. These tests are the check that the two agree where they must.
+//! Both checkers run one weak-head loop (`curios_analysis::weak_head`), each entering it by a door of its own and answering what it asks: the certifier from the term alone, and this crate beside a metavariable store, a refinement layer and the elaboration's tables. These tests are the check that the two agree where they must.
 //!
-//! Agreement is worth asserting precisely because the implementations are separate. If the certifier simply called this reducer the tests would be tautologies; because it does not, a divergence here is a real disagreement about what a term computes to, and one of the two is wrong.
+//! What they hold is the doors and the answers, since a divergence there is a real disagreement about what a term computes to. They hold no rule of the loop: one wrong there is wrong on both sides alike, and it is the closed machine, written apart, that `curios-cert`'s `the_closed_machine_agrees_with_the_strategy` holds the loop to.
 //!
 //! One case puts an arm's equation in, where the two sides meet it through different doors: the certifier through its arm rule, which is all its public surface offers, and the elaborator through the reducer under the equation registered as an arm registers it.
 
@@ -733,9 +733,9 @@ fn a_guard_answers_its_definition_one_unfolding_down() {
     }
 }
 
-/// A call of a definition whose unfolding is a stuck `match` is its own weak-head form in both strategies, reached plainly and under a forced demand: `pred(n)`, with `pred(x) = match x | 0 => 0 | p + 1 => p end`, is that call, as a recursive member's call stays folded where its unfolding sticks again, and `pred(4)` is the `3` it computes. Mutation-checked at each strategy's statement alone, the elaborator's `kept_call` and the certifier's: unfolding the call there hands back the `match`.
+/// A call of a definition whose unfolding is a stuck `match` is its own weak-head form in both checkers, reached plainly and under a forced demand: `pred(n)`, with `pred(x) = match x | 0 => 0 | p + 1 => p end`, is that call, as a recursive member's call stays folded where its unfolding sticks again, and `pred(4)` is the `3` it computes. Mutation-checked at each strategy's statement alone, the elaborator's `kept_call` and the certifier's: unfolding the call there hands back the `match`.
 #[test]
-fn a_call_whose_unfolding_is_stuck_is_its_weak_head_form_in_both_strategies() {
+fn a_call_whose_unfolding_is_stuck_is_its_weak_head_form_in_both_checkers() {
     let mut context = context();
     let mut certifier = certifier();
     let n = context.fresh(Some("n"));
@@ -779,9 +779,9 @@ fn a_call_whose_unfolding_is_stuck_is_its_weak_head_form_in_both_strategies() {
     assert_eq!(certifier.reduce_forced(call(nat(4))), Ok(nat(3)));
 }
 
-/// A match on data that turns closed under a beta step stands in both strategies where its scrutinee unfolds to nothing: `((x) => match loop | c() => 7 end)(n)` is open, so neither checker hands it to the closed machine, and the step makes the match closed with `loop`, a name of `F(1)` declared with no value, as a definition whose recursion does not descend is. A match reads nothing of its scrutinee only where it states the proposition it eliminates, and one on data is taken by its scrutinee's value. Mutation-checked at each strategy's statement, the elaborator's `reduce` and the certifier's `whnf`, each alone: firing on data by its shape reads `7` past `loop`.
+/// A match on data that turns closed under a beta step stands in both checkers where its scrutinee unfolds to nothing: `((x) => match loop | c() => 7 end)(n)` is open, so neither checker hands it to the closed machine, and the step makes the match closed with `loop`, a name of `F(1)` declared with no value, as a definition whose recursion does not descend is. A match reads nothing of its scrutinee only where it states the proposition it eliminates, and one on data is taken by its scrutinee's value. Mutation-checked: firing on data by its shape reads `7` past `loop`.
 #[test]
-fn a_match_on_data_over_a_name_with_no_value_stands_in_both_strategies() {
+fn a_match_on_data_over_a_name_with_no_value_stands_in_both_checkers() {
     let mut context = context();
     let mut certifier = certifier();
     let n = context.fresh(Some("n"));

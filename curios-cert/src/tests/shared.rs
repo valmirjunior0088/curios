@@ -1,6 +1,6 @@
 //! Every function of the shared layer a judgment of this crate calls, listed: the roster.
 //!
-//! What a verdict reaches of the layer both checkers share is [`ROSTER`]: a function of `curios-analysis`, `curios-core`, `curios-algebra` or `curios-num` enters a judgment's reach by a line added there beside the import that calls it, and the test here fails where a module of the crate imports one the roster does not list, or the roster lists one no module imports. What holds each stands where the function is — the audit of conversion's laws, a differential against the path it shortens, a test that its cap refuses — and the grade it is held to is `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md`'s.
+//! What a verdict reaches of the layer both checkers share is [`ROSTER`]: a function of `curios-analysis`, `curios-core`, `curios-algebra` or `curios-num` enters a judgment's reach by a line added there beside the import that calls it, and the test here fails where a module of the crate imports one the roster does not list, or the roster lists one no module imports. What a listed function calls in turn is its own: `weak_head` and `force` reach the steps of reduction, each step's rule stated in `curios-analysis`'s `reduction` and `curios-core`. What holds each stands where the function is — the audit of conversion's laws, a differential against the path it shortens, a test that its cap refuses — and the grade it is held to is `documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md`'s.
 //!
 //! **A list, and not a path.** Each module imports a shared function from the crate that defines it: a module re-exporting the layer inside the crate would be a second path to names their crates own, which `documentation/design/visibility-is-decided-at-each-hop.md` rules out. The list names the same reach, and each import says where the function is.
 //!
@@ -18,7 +18,7 @@ use {
 };
 
 /// Every function of the shared layer a judgment of this crate calls, by its crate's path.
-const ROSTER: [&str; 81] = [
+const ROSTER: [&str; 77] = [
     "curios_analysis::another_case",
     "curios_analysis::answers",
     "curios_analysis::answers_classed",
@@ -27,6 +27,7 @@ const ROSTER: [&str; 81] = [
     "curios_analysis::binder_bounds",
     "curios_analysis::blocker",
     "curios_analysis::call_path",
+    "curios_analysis::canonical_operands",
     "curios_analysis::case_target_indices",
     "curios_analysis::catch_all_tests",
     "curios_analysis::convert_classed",
@@ -37,8 +38,7 @@ const ROSTER: [&str; 81] = [
     "curios_analysis::definition_obtains",
     "curios_analysis::entails",
     "curios_analysis::equation_threshold",
-    "curios_analysis::expose_rec_tail",
-    "curios_analysis::forced_group",
+    "curios_analysis::force",
     "curios_analysis::foreign_congruence",
     "curios_analysis::grade",
     "curios_analysis::group_applications",
@@ -59,12 +59,12 @@ const ROSTER: [&str; 81] = [
     "curios_analysis::probe_thresholds",
     "curios_analysis::reached_as_reduced",
     "curios_analysis::read_operands",
-    "curios_analysis::read_scrutinee",
     "curios_analysis::reads_one_of",
     "curios_analysis::records_case_equation",
     "curios_analysis::refined_by_arm",
     "curios_analysis::refold",
     "curios_analysis::relevance",
+    "curios_analysis::resolved_spelling",
     "curios_analysis::restuck",
     "curios_analysis::retyped",
     "curios_analysis::ruled_out",
@@ -72,16 +72,15 @@ const ROSTER: [&str; 81] = [
     "curios_analysis::scrutinee_solution",
     "curios_analysis::solve_indices",
     "curios_analysis::stored_calls",
-    "curios_analysis::tested_dispatch",
+    "curios_analysis::unfold_kept_call",
     "curios_analysis::unfold_rec",
-    "curios_analysis::unfold_rec_apply",
-    "curios_analysis::unfold_rec_proj",
+    "curios_analysis::unfold_spelling",
     "curios_analysis::variance_vectors",
+    "curios_analysis::weak_head",
     "curios_analysis::wholly_pinned",
     "curios_analysis::yields_a_sort_where",
     "curios_core::accelerable",
     "curios_core::dual_comparison",
-    "curios_core::eta_head",
     "curios_core::foreign_operands",
     "curios_core::foreign_signature",
     "curios_core::free_locals_of",
@@ -93,11 +92,8 @@ const ROSTER: [&str; 81] = [
     "curios_core::open_positions_of",
     "curios_core::open_quality",
     "curios_core::paired",
-    "curios_core::project_literal",
     "curios_core::reduce_closed",
-    "curios_core::reduce_intrinsic",
     "curios_core::rewrite_universe_levels",
-    "curios_core::switch_arm",
     "curios_core::universe_metas",
     "curios_core::weak_head_value",
 ];

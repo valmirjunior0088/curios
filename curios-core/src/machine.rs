@@ -324,7 +324,7 @@ enum Frame {
         arguments: Vec<Argument>,
         demand: Demand,
     },
-    /// The restuck test of `force`, one guard a call it unfolds: a reduct that is still neutral — a match, a variable, a metavariable, a projection, or an application no unfolding opens — and still mentions the group is answered with the guard's call. A later call's guard is met first and a folded call passes every guard as it stands, so what a chain of calls answers is the last whose group its reduct mentions, as both strategies keep it.
+    /// The restuck test of `force`, one guard a call it unfolds: a reduct that is still neutral — a match, a variable, a metavariable, a projection, or an application no unfolding opens — and still mentions the group is answered with the guard's call. A later call's guard is met first and a folded call passes every guard as it stands, so what a chain of calls answers is the last whose group its reduct mentions, as the recursive strategy keeps it.
     RecGuard {
         folded: Term,
         group: RecGroup,

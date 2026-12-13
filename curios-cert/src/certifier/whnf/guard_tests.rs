@@ -181,7 +181,7 @@ fn a_dispatch_deeper_than_the_layers_opened_resolves_to_nothing() {
         let [guard, comparison] = dispatched_through(&mut certifier, layers);
 
         (
-            certifier.reading(|certifier| resolved_spelling(certifier, &guard)),
+            certifier.reading(|certifier| curios_analysis::resolved_spelling(certifier, &guard)),
             comparison,
         )
     };
@@ -268,7 +268,7 @@ fn an_operand_with_no_value_is_compared_as_written() {
     );
 
     assert_eq!(
-        certifier.reading(|certifier| { super::canonical_operands(certifier, &probe) }),
+        certifier.reading(|certifier| { curios_analysis::canonical_operands(certifier, &probe) }),
         Ok(probe)
     );
 }
