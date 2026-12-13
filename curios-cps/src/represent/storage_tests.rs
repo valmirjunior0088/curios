@@ -3,7 +3,7 @@
 use {
     super::{test_support::*, *},
     crate::*,
-    curios_num::{Floating, Natural, Rounding},
+    curios_num::{Natural, Rounding, test_support::*},
 };
 
 #[test]
@@ -160,7 +160,7 @@ fn disagreeing_raw_carriers_settle_at_conflict_rather_than_oscillating() {
         op: Intrinsic::FltAdd(Rounding::TiesToEven),
         args: vec![
             Atom::Value(shared),
-            Atom::Literal(Literal::Flt(Floating::from(1.0))),
+            Atom::Literal(Literal::Flt(floating(1.0))),
         ],
         next: done,
     });

@@ -3,7 +3,7 @@
 use {
     super::{test_support::*, *},
     crate::*,
-    curios_num::{Floating, Rounding},
+    curios_num::{Rounding, test_support::*},
 };
 
 /// A join whose parameter is read as a float, entered on one edge with a float a definition produced and on the other with `other`; `params` are the entry's own. Answers the parameter.
@@ -19,7 +19,7 @@ fn float_join(module: &mut Module, params: Vec<ValueId>, flag: ValueId, other: A
         op: Intrinsic::FltAdd(Rounding::TiesToEven),
         args: vec![
             Atom::Value(joined),
-            Atom::Literal(Literal::Flt(Floating::from(1.0))),
+            Atom::Literal(Literal::Flt(floating(1.0))),
         ],
         next: done,
     });
@@ -53,8 +53,8 @@ fn float_join(module: &mut Module, params: Vec<ValueId>, flag: ValueId, other: A
         result: float,
         op: Intrinsic::FltAdd(Rounding::TiesToEven),
         args: vec![
-            Atom::Literal(Literal::Flt(Floating::from(2.0))),
-            Atom::Literal(Literal::Flt(Floating::from(3.0))),
+            Atom::Literal(Literal::Flt(floating(2.0))),
+            Atom::Literal(Literal::Flt(floating(3.0))),
         ],
         next: branch,
     });
@@ -88,7 +88,7 @@ fn a_parameter_every_edge_hands_a_float_is_held_in_a_register() {
         &mut module,
         vec![flag],
         flag,
-        Atom::Literal(Literal::Flt(Floating::from(4.0))),
+        Atom::Literal(Literal::Flt(floating(4.0))),
     );
 
     assert_eq!(

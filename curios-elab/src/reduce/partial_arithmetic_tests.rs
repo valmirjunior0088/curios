@@ -7,7 +7,7 @@ use {
     crate::test_support::*,
     crate::*,
     curios_core::{Build, Intrinsic, Nat, Subterm, Term, Var},
-    curios_num::{Floating, Integer},
+    curios_num::{Integer, test_support::*},
 };
 
 #[test]
@@ -102,7 +102,7 @@ fn flt_to_int_answers_the_exact_integer() {
 
     // The narrowing answers the *exact* unbounded integer, past what any runtime carrier holds: `2^31` is past an i31, and `Int` pretends ℤ at the type level as the running program does with a boxed magnitude.
     let exact = Term::intrinsic(Intrinsic::FltToInt {
-        flt: Term::intrinsic(Intrinsic::Flt(Floating::from(2147483648.0))),
+        flt: Term::intrinsic(Intrinsic::Flt(floating(2147483648.0))),
         finite: qed(),
     });
     assert_eq!(
@@ -112,7 +112,7 @@ fn flt_to_int_answers_the_exact_integer() {
 
     // Outside the domain `Finite` states there is no integer to answer, so the operation stays stuck rather than inventing one. A well-typed call cannot reach this — the bound excludes a NaN — and reduction does not rely on being handed only well-typed terms.
     let nan = Term::intrinsic(Intrinsic::FltToInt {
-        flt: Term::intrinsic(Intrinsic::Flt(Floating::from(f64::NAN))),
+        flt: Term::intrinsic(Intrinsic::Flt(floating(f64::NAN))),
         finite: qed(),
     });
     assert_eq!(reduce(&mut context, nan.clone()), Ok(nan));

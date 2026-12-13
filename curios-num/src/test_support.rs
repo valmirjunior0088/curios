@@ -1,4 +1,4 @@
-//! Scaffolding for tests of the float model: the checks that hold it to the host's `f64`, an operation at a time, the mantissa corners a sweep pairs with every exponent, and the exhaustive low-mantissa sweep, which the bench takes as a measurement (`low_mantissa_sweep`), being minutes on every core.
+//! Scaffolding for tests of the float model: a value from the `f64` a test writes, the checks that hold the model to the host's `f64`, an operation at a time, the mantissa corners a sweep pairs with every exponent, and the exhaustive low-mantissa sweep, which the bench takes as a measurement (`low_mantissa_sweep`), being minutes on every core.
 //!
 //! Compiled for this crate's tests and behind the `test-support` feature, so no build that ships holds it.
 
@@ -9,6 +9,11 @@ use {
     },
     std::{collections::BTreeSet, num::NonZero, thread},
 };
+
+/// The value an `f64`'s bit pattern is, every NaN the pattern it is: how a test hands the model a value it writes as the host does.
+pub fn floating(value: f64) -> Floating {
+    Floating::from_bits(value.to_bits())
+}
 
 /// Agreement is bit-for-bit on a non-NaN result and by NaN-ness on a NaN one: which NaN is the model's rule, not the host's, and the float tests' `a_nan_result_is_the_greatest_quieted_nan_operand_or_the_default` holds it.
 ///
@@ -46,7 +51,7 @@ pub fn agrees_bitwise(label: &str, case: impl Fn() -> String, expected: f64, act
 /// Every unary operation of the model at `value`, held to the host's.
 pub fn check_unary(value: f64) {
     let case = || format!("{:#018x}", value.to_bits());
-    let subject = Floating::from(value);
+    let subject = floating(value);
 
     agrees_bitwise("neg", case, -value, -subject);
     agrees_bitwise("abs", case, value.abs(), subject.abs());

@@ -25,3 +25,5 @@ curios-core = { workspace = true, features = ["test-support"] }
 curios-module = { workspace = true }
 # The editors' grammars and their node types, which a test holds to the language's words.
 serde_json = { workspace = true }
+# Its test support: a value of the float model from the `f64` a test writes.
+curios-num = { workspace = true, features = ["test-support"] }

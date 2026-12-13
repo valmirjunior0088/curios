@@ -8,7 +8,7 @@ use {
         Anchor, Anchored, Build, Entrypoint, Exhaustion, Extent, Intrinsic, MetavarId,
         MetavarOrigin, StructType, Subterm, Term, Universes,
     },
-    curios_num::{Floating, Integer, Natural},
+    curios_num::{Integer, Natural, test_support::*},
     curios_surface::{HoleKey, Lowered, Numeral, embed},
 };
 
@@ -179,7 +179,7 @@ fn a_num_lit_that_overflows_flt_is_refused() {
     // A magnitude inside the finite range still resolves at `Flt`.
     let small = Lowered::num_lit(Numeral::Natural(Natural::from(42u32)));
     let (term, _) = elaborate(&mut context, &small, Mode::Check(Expectation::own(flt()))).unwrap();
-    assert_eq!(term, Term::intrinsic(Intrinsic::Flt(Floating::from(42.0))));
+    assert_eq!(term, Term::intrinsic(Intrinsic::Flt(floating(42.0))));
 }
 
 // Beneath the library no `/std/ops/Number` is declared, so a numeral at a type that realizes none has no call to be and is refused against the type.

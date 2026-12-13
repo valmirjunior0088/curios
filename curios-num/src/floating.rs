@@ -159,13 +159,6 @@ pub fn round(
     }
 }
 
-/// Capture an `f64`'s bit pattern, every NaN as the pattern it is. Not a semantics: this is how a test's oracle hands a value in, and the conversion back is how a printer and the emitter read one out. A literal never enters here — the lexer builds it through [`Floating::of_decimal`], so what it means is the model's and not the compiling host's.
-impl From<f64> for Floating {
-    fn from(v: f64) -> Self {
-        Self::from_bits(v.to_bits())
-    }
-}
-
 /// The bit pattern as the host's `f64`.
 impl From<Floating> for f64 {
     fn from(v: Floating) -> Self {

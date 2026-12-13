@@ -1,8 +1,11 @@
 //! Numeric literals: polymorphic numerals, signs and the non-finite values, radixes and padded widths, and a float that overflows.
 
 use {
-    crate::parse::test_support::*, crate::*, curios_common::Sign, curios_module::SYNTAX,
-    curios_num::Floating,
+    crate::parse::test_support::*,
+    crate::*,
+    curios_common::Sign,
+    curios_module::SYNTAX,
+    curios_num::{Floating, test_support::*},
 };
 
 #[test]
@@ -21,15 +24,15 @@ fn integer_literals_are_polymorphic_num_lits() {
     ));
     assert_eq!(
         "42.0".parse::<Term>().unwrap(),
-        Term::from(Subterm::Literal(Literal::Flt(Floating::from(42.0).into())))
+        Term::from(Subterm::Literal(Literal::Flt(floating(42.0).into())))
     );
     assert_eq!(
         "+42.0".parse::<Term>().unwrap(),
-        Term::from(Subterm::Literal(Literal::Flt(Floating::from(42.0).into())))
+        Term::from(Subterm::Literal(Literal::Flt(floating(42.0).into())))
     );
     assert_eq!(
         "-42.0".parse::<Term>().unwrap(),
-        Term::from(Subterm::Literal(Literal::Flt(Floating::from(-42.0).into())))
+        Term::from(Subterm::Literal(Literal::Flt(floating(-42.0).into())))
     );
 }
 
@@ -102,27 +105,21 @@ fn rejects_a_float_literal_that_overflows_to_infinity() {
     // The largest finite magnitudes still parse, and the pair below brackets the rounding threshold — `2^1024 − 2^970`, which sits *above* the largest finite value. A numeral under it narrows to that value; one over it is an overflow. Both were taken from the model's own oracle table against `str::parse::<f64>`, not from arithmetic done in prose.
     assert_eq!(
         "1.7e308".parse::<Term>().unwrap(),
-        Term::from(Subterm::Literal(Literal::Flt(
-            Floating::from(1.7e308).into()
-        )))
+        Term::from(Subterm::Literal(Literal::Flt(floating(1.7e308).into())))
     );
     assert_eq!(
         "1.7976931348623157e308".parse::<Term>().unwrap(),
-        Term::from(Subterm::Literal(Literal::Flt(
-            Floating::from(f64::MAX).into()
-        )))
+        Term::from(Subterm::Literal(Literal::Flt(floating(f64::MAX).into())))
     );
     assert!("1.7976931348623159e308".parse::<Term>().is_err());
     // A subnormal narrows on the `2^-1074` grid rather than flushing to zero, and one below half that grid step rounds away.
     assert_eq!(
         "5.0e-324".parse::<Term>().unwrap(),
-        Term::from(Subterm::Literal(Literal::Flt(
-            Floating::from(5.0e-324).into()
-        )))
+        Term::from(Subterm::Literal(Literal::Flt(floating(5.0e-324).into())))
     );
     assert_eq!(
         "1.0e-324".parse::<Term>().unwrap(),
-        Term::from(Subterm::Literal(Literal::Flt(Floating::from(0.0).into())))
+        Term::from(Subterm::Literal(Literal::Flt(floating(0.0).into())))
     );
 }
 

@@ -7,7 +7,7 @@
 use {
     crate::*,
     curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
-    curios_num::{Binary, Floating, Integer, Natural},
+    curios_num::{Binary, Integer, Natural, test_support::*},
     std::{collections::BTreeMap, sync::Arc},
 };
 
@@ -70,7 +70,7 @@ pub fn int(value: i32) -> curios_cps::Atom {
 }
 
 pub fn flt(value: f64) -> curios_cps::Atom {
-    curios_cps::Atom::Literal(curios_cps::Literal::Flt(Floating::from(value)))
+    curios_cps::Atom::Literal(curios_cps::Literal::Flt(floating(value)))
 }
 
 /// A nullary `main` that binds one intrinsic over `args` and exits with the result — compute one thing, exit with it. `into_wasm` does not fold, so the op lowers verbatim; a small `Nat` literal among `args` is a word, so an operation over such literals alone is its fast path and no more.

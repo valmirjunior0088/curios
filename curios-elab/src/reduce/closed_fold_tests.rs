@@ -5,7 +5,7 @@ use {
     crate::test_support::*,
     crate::*,
     curios_core::{Build, Free, Intrinsic, Nat, Subterm, Term},
-    curios_num::{Binary, Floating, Integer, Rounding},
+    curios_num::{Binary, Integer, Rounding, test_support::*},
 };
 
 #[test]
@@ -78,7 +78,7 @@ fn int_eql_returns_true_or_false_bool() {
 fn flt_folds_through_the_model() {
     let mut context = context();
 
-    let flt = |value: f64| Term::from(Subterm::Intrinsic(Intrinsic::Flt(Floating::from(value))));
+    let flt = |value: f64| Term::from(Subterm::Intrinsic(Intrinsic::Flt(floating(value))));
 
     // Two literals fold by calling the model, so the answer is a value rather than a normal form standing in for one.
     assert_eq!(

@@ -3,7 +3,7 @@
 use {
     crate::{test_support::*, *},
     curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
-    curios_num::{Floating, Natural},
+    curios_num::{Natural, test_support::*},
     std::sync::Arc,
 };
 
@@ -149,7 +149,7 @@ fn schemas_and_constants_print_deterministically() {
     let family = builder.family(Some("Shape".into()));
     let circle = builder.constructor(family, Some("circle".into()), vec![named_opaque("radius")]);
     builder.open_block();
-    let negative_zero = builder.constant(Constant::Flt(Floating::from(-0.0)));
+    let negative_zero = builder.constant(Constant::Flt(floating(-0.0)));
     let byte = builder.constant(Constant::Byte(7));
     let pair = builder.let_value(
         None,

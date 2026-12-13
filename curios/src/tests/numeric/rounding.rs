@@ -51,10 +51,10 @@ const NATURALS: [&str; 7] = [
 /// The addends a fused multiply-add is taken over at each pair: the two zeros, one, a tiny value, and the negated rounded product, whose sum with the exact product is its rounding error — the case a fused operation exists for.
 fn addends(a: Floating, b: Floating) -> [Floating; 5] {
     [
-        Floating::from(0.0),
-        Floating::from(-0.0),
-        Floating::from(1.0),
-        Floating::from(1.0e-300),
+        floating(0.0),
+        floating(-0.0),
+        floating(1.0),
+        floating(1.0e-300),
         -(a * b),
     ]
 }
@@ -368,7 +368,7 @@ const INEXACT: u8 = 1;
 /// The exceptions rounding the exact value `exact` to `result` in `rounding` raises, by IEEE's definitions read directly. Overflow: the value rounded with an unbounded exponent exceeds the largest finite one — which to nearest is the value reaching the midpoint between it and `2^1024`, toward the infinity of its own sign is exceeding it at all, and otherwise is reaching `2^1024` (§7.4). Inexact: the result's value differs, or it overflowed. Underflow: a nonzero value below `2^-1022` that is also inexact (§7.5).
 fn raised_by_rounding(rounding: Rounding, exact: &Exact, result: Floating) -> u8 {
     let magnitude = exact.abs();
-    let largest = Exact::of(Floating::from(f64::MAX)).expect("finite");
+    let largest = Exact::of(floating(f64::MAX)).expect("finite");
     let ceiling = Exact::power_of_two(1024);
     let midpoint = ceiling.add(&Exact::power_of_two(970).negated());
     let negative = exact.numerator < Integer::from(0u32);
@@ -518,12 +518,7 @@ fn every_exception_is_raised_as_ieee_defines_it() {
                         a.quotient(b, rounding),
                     ),
                 });
-                for c in [
-                    Floating::from(0.0),
-                    Floating::from(1.0),
-                    Floating::from(1.0e-300),
-                    -(a * b),
-                ] {
+                for c in [floating(0.0), floating(1.0), floating(1.0e-300), -(a * b)] {
                     let zero_times_infinity =
                         (is_infinite(a) && is_zero(b)) || (is_zero(a) && is_infinite(b));
                     expected.push(match () {
@@ -553,7 +548,7 @@ fn every_exception_is_raised_as_ieee_defines_it() {
             expected.push(match () {
                 _ if is_signaling(a) => INVALID,
                 _ if a.is_nan() => 0,
-                _ if a.lt(Floating::from(0.0)) => INVALID,
+                _ if a.lt(floating(0.0)) => INVALID,
                 _ if is_zero(a) || is_infinite(a) => 0,
                 _ => {
                     let root = Exact::of(a.sqrt(rounding)).unwrap();

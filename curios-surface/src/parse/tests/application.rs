@@ -4,7 +4,7 @@ use {
     crate::parse::test_support::*,
     crate::*,
     curios_common::{InfixOp, Plicity, Sign},
-    curios_num::Floating,
+    curios_num::test_support::*,
 };
 
 #[test]
@@ -60,7 +60,7 @@ fn parse_intrinsic() {
     assert_eq!("42".parse::<Term>().unwrap(), num_lit(42, Sign::Unmarked));
     assert_eq!(
         "1.5".parse::<Term>().unwrap(),
-        Term::from(Subterm::Literal(Literal::Flt(Floating::from(1.5).into())))
+        Term::from(Subterm::Literal(Literal::Flt(floating(1.5).into())))
     );
     assert_eq!(
         "false".parse::<Term>().unwrap(),

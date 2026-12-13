@@ -1,6 +1,6 @@
 use {
     crate::{test_support::*, *},
-    curios_num::{Binary, Floating, Integer, Natural, Rounding},
+    curios_num::{Binary, Integer, Natural, Rounding, test_support::*},
 };
 
 #[test]
@@ -24,13 +24,13 @@ fn constants_intern_by_exact_bitwise_identity() {
 #[test]
 fn float_constants_intern_by_bit_pattern() {
     let mut module = Module::new();
-    let positive = module.intern_constant(Constant::Flt(Floating::from(0.0)));
-    let negative = module.intern_constant(Constant::Flt(Floating::from(-0.0)));
+    let positive = module.intern_constant(Constant::Flt(floating(0.0)));
+    let negative = module.intern_constant(Constant::Flt(floating(-0.0)));
     assert_ne!(positive, negative, "signed zeros are distinct constants");
-    let nan = module.intern_constant(Constant::Flt(Floating::from(f64::NAN)));
+    let nan = module.intern_constant(Constant::Flt(floating(f64::NAN)));
     assert_eq!(
         nan,
-        module.intern_constant(Constant::Flt(Floating::from(f64::NAN))),
+        module.intern_constant(Constant::Flt(floating(f64::NAN))),
         "an identical NaN bit pattern shares one identity"
     );
 }
@@ -163,7 +163,7 @@ fn operation_arities_are_exact() {
 #[test]
 fn a_rewritten_binding_states_a_carrier_only_while_its_producer_names_none() {
     let mut module = Module::new();
-    let one = Atom::Constant(module.intern_constant(Constant::Flt(Floating::from(1.0))));
+    let one = Atom::Constant(module.intern_constant(Constant::Flt(floating(1.0))));
     let stated = |module: &mut Module| {
         let result = module.add_value_def(ValueDef {
             debug_name: None,

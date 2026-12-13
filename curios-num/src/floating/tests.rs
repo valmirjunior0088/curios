@@ -64,8 +64,8 @@ fn edges() -> Vec<f64> {
 
 fn check_binary(left: f64, right: f64) {
     let case = || format!("{:#018x}, {:#018x}", left.to_bits(), right.to_bits());
-    let a = Floating::from(left);
-    let b = Floating::from(right);
+    let a = floating(left);
+    let b = floating(right);
 
     agrees("add", case, left + right, a + b);
     agrees("sub", case, left - right, a - b);
@@ -164,11 +164,7 @@ fn a_fused_multiply_add_agrees_with_the_host() {
                     "fma",
                     case,
                     left.mul_add(right, addend),
-                    Floating::from(left).fma(
-                        Floating::from(right),
-                        Floating::from(addend),
-                        Rounding::TiesToEven,
-                    ),
+                    floating(left).fma(floating(right), floating(addend), Rounding::TiesToEven),
                 );
             }
         }
@@ -195,11 +191,7 @@ fn a_fused_multiply_add_agrees_with_the_host() {
             "fma",
             case,
             left.mul_add(right, addend),
-            Floating::from(left).fma(
-                Floating::from(right),
-                Floating::from(addend),
-                Rounding::TiesToEven,
-            ),
+            floating(left).fma(floating(right), floating(addend), Rounding::TiesToEven),
         );
     }
 }
@@ -247,34 +239,30 @@ fn a_conversion_agrees_with_the_host() {
 
     // The narrowings answer the exact integer part on their domain and refuse outside it. `to_natural(3.0e9)` is exact and unbounded, as the running program holds it.
     assert_eq!(
-        Floating::from(3.0e9)
-            .to_natural()
-            .map(|value| value.to_string()),
+        floating(3.0e9).to_natural().map(|value| value.to_string()),
         Ok("3000000000".to_string()),
     );
-    assert_eq!(Floating::from(-0.0).to_natural(), Ok(Natural::zero()));
+    assert_eq!(floating(-0.0).to_natural(), Ok(Natural::zero()));
     assert_eq!(
-        Floating::from(-0.5).to_natural(),
+        floating(-0.5).to_natural(),
         Err(ScalarTrap::ConversionRange)
     );
     assert_eq!(
-        Floating::from(f64::NAN).to_natural(),
+        floating(f64::NAN).to_natural(),
         Err(ScalarTrap::ConversionRange)
     );
     assert_eq!(
-        Floating::from(f64::INFINITY).to_integer(),
+        floating(f64::INFINITY).to_integer(),
         Err(ScalarTrap::ConversionRange)
     );
     assert_eq!(
-        Floating::from(-2.5)
-            .to_integer()
-            .map(|value| value.to_string()),
+        floating(-2.5).to_integer().map(|value| value.to_string()),
         Ok("-2".to_string()),
     );
 
     // The decomposition is the encoding's own: `-2.5` is `-5 · 2^-1` held as `-(5 · 2^50) · 2^-51`, the least subnormal is `1 · 2^-1074`, a zero of either sign is `(0, 0)`, and only the non-numbers are refused.
     let decomposed = |value: f64| {
-        Floating::from(value)
+        floating(value)
             .to_dyadic()
             .map(|(mantissa, exponent)| (mantissa.to_string(), exponent))
     };
@@ -367,7 +355,7 @@ fn a_float_crosses_into_its_bytes_as_the_host_writes_them() {
         f64::from_bits(0x7ff0_0000_0000_0001),
         f64::from_bits(0xfff4_0000_0000_1234),
     ] {
-        let bytes = Floating::from(value).to_le_bytes();
+        let bytes = floating(value).to_le_bytes();
 
         assert_eq!(bytes.as_bytes(), &value.to_le_bytes()[..], "{value}");
         assert_eq!(
@@ -396,7 +384,7 @@ const NANS: [u64; 6] = [
 /// The NaN rule, stated as a table because the host is no oracle for it: a NaN operand answers itself made quiet, several answer the greatest of their quieted patterns whatever their order, an invalid operation with none answers the default NaN, and the bit operations never quiet.
 #[test]
 fn a_nan_result_is_the_greatest_quieted_nan_operand_or_the_default() {
-    let one = Floating::from(1.0);
+    let one = floating(1.0);
 
     for rounding in Rounding::ALL {
         for left in NANS {
@@ -453,15 +441,15 @@ fn a_nan_result_is_the_greatest_quieted_nan_operand_or_the_default() {
             }
         }
 
-        let zero = Floating::from(0.0);
-        let infinity = Floating::from(f64::INFINITY);
+        let zero = floating(0.0);
+        let infinity = floating(f64::INFINITY);
 
         for (label, result) in [
             ("0 / 0", zero.quotient(zero, rounding)),
             ("inf / inf", infinity.quotient(infinity, rounding)),
             ("inf - inf", infinity.difference(infinity, rounding)),
             ("0 * inf", zero.product(infinity, rounding)),
-            ("sqrt(-1)", Floating::from(-1.0).sqrt(rounding)),
+            ("sqrt(-1)", floating(-1.0).sqrt(rounding)),
             ("sqrt(-inf)", (-infinity).sqrt(rounding)),
             ("fma(0, inf, 1)", zero.fma(infinity, one, rounding)),
             ("fma(inf, 1, -inf)", infinity.fma(one, -infinity, rounding)),
@@ -485,12 +473,9 @@ fn a_nan_result_is_the_greatest_quieted_nan_operand_or_the_default() {
         assert_eq!(Floating::from_bits(pattern).to_bits(), pattern);
         assert_eq!((-nan).to_bits(), pattern ^ SIGN_MASK);
         assert_eq!(nan.abs().to_bits(), pattern & !SIGN_MASK);
+        assert_eq!(nan.copysign(floating(-1.0)).to_bits(), pattern | SIGN_MASK);
         assert_eq!(
-            nan.copysign(Floating::from(-1.0)).to_bits(),
-            pattern | SIGN_MASK
-        );
-        assert_eq!(
-            Floating::from(1.0).copysign(nan).to_bits(),
+            floating(1.0).copysign(nan).to_bits(),
             1.0f64.copysign(f64::from_bits(pattern)).to_bits()
         );
         assert!(nan.is_nan() && !nan.is_finite());
@@ -500,7 +485,7 @@ fn a_nan_result_is_the_greatest_quieted_nan_operand_or_the_default() {
 /// The signs and values the directions give where no rounding happens and where it runs out: an exact zero sum is `+0.0` except toward negative (§6.3), an overflow stops at the largest finite value unless the direction reaches the infinity (§7.4), a value under half the least subnormal reaches it only when the direction points away from zero, and round-to-integer keeps the operand's sign on a zero.
 #[test]
 fn an_exact_zero_and_an_overflow_take_the_sign_and_value_the_direction_names() {
-    let value = |v: f64| Floating::from(v);
+    let value = |v: f64| floating(v);
     let bits = |v: Floating| v.to_bits();
     let largest = f64::MAX;
     let least = f64::from_bits(1);
@@ -832,11 +817,7 @@ fn directs(
 
 /// Every rounded operation, under every direction, over finite operands, each held to the inequality its direction defines.
 fn check_directions(left: f64, right: f64, addend: f64) {
-    let (a, b, c) = (
-        Floating::from(left),
-        Floating::from(right),
-        Floating::from(addend),
-    );
+    let (a, b, c) = (floating(left), floating(right), floating(addend));
 
     if !(a.is_finite() && b.is_finite() && c.is_finite()) {
         return;

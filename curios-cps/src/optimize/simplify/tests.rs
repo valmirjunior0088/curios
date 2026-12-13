@@ -3,7 +3,7 @@
 use {
     super::*,
     crate::*,
-    curios_num::{Floating, Natural},
+    curios_num::{Natural, test_support::*},
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -121,7 +121,7 @@ fn forwarding_a_nan_literal_settles_in_one_round() {
             terminates: false,
         },
     );
-    let nan = Atom::Literal(Literal::Flt(Floating::from(f64::NAN)));
+    let nan = Atom::Literal(Literal::Flt(floating(f64::NAN)));
     let call = module.add_node(Node::ApplyCont(Edge {
         target: forwarding,
         args: vec![nan.clone()],

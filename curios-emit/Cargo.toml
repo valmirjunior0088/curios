@@ -15,3 +15,7 @@ curios-tracing = { workspace = true }
 curios-num = { workspace = true }
 curios-cps = { workspace = true }
 curios-wasm = { workspace = true }
+
+[dev-dependencies]
+# Its test support: a value of the float model from the `f64` a test writes.
+curios-num = { workspace = true, features = ["test-support"] }

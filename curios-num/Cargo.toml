@@ -9,7 +9,7 @@ description = "The values of the Curios intrinsic carriers: the unbounded type-l
 workspace = true
 
 [features]
-# `test_support`: the checks that hold the float model to the host's, and the exhaustive low-mantissa sweep the bench takes as a measurement. A feature rather than a `cfg(test)` item, since a crate's own `cfg(test)` is off where another depends on it.
+# `test_support`: a value of the float model from the `f64` a test writes, the checks that hold the model to the host's, and the exhaustive low-mantissa sweep the bench takes as a measurement. A feature rather than a `cfg(test)` item, since a crate's own `cfg(test)` is off where another depends on it.
 test-support = []
 
 # What `Natural` and `Integer` hold privately (`README.md`): the one manifest that takes either, so their pins stand here.

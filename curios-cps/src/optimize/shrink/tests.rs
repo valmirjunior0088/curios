@@ -1,7 +1,7 @@
 use {
     super::*,
     crate::{test_support::*, *},
-    curios_num::{Floating, Integer, Natural, Rounding},
+    curios_num::{Integer, Natural, Rounding, test_support::*},
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -251,17 +251,11 @@ fn identity_folds_leave_traps_and_flt_untouched() {
         (Intrinsic::NatAdd, vec![Atom::Value(x), nat(2)]),
         (
             Intrinsic::FltAdd(Rounding::TiesToEven),
-            vec![
-                Atom::Value(x),
-                Atom::Literal(Literal::Flt(Floating::from(0.0))),
-            ],
+            vec![Atom::Value(x), Atom::Literal(Literal::Flt(floating(0.0)))],
         ),
         (
             Intrinsic::FltMul(Rounding::TiesToEven),
-            vec![
-                Atom::Value(x),
-                Atom::Literal(Literal::Flt(Floating::from(1.0))),
-            ],
+            vec![Atom::Value(x), Atom::Literal(Literal::Flt(floating(1.0)))],
         ),
     ];
     for (op, args) in cases {
