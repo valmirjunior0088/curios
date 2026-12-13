@@ -303,7 +303,7 @@ pub fn trivially_inhabited(
 }
 
 /// `True/qed()`, referenced as elaboration writes any occurrence of it, so it stands at the instance elaboration chooses.
-pub fn true_qed(context: &mut Context) -> Result<Term, Error> {
+fn true_qed(context: &mut Context) -> Result<Term, Error> {
     let qed = Global::Authored(context.syntax().proof.true_qed.qualifier());
     let (head, _) = reference(context, qed, None)?.ok_or_else(|| context.unbound_name(qed))?;
     Ok(Term::apply(head, Vec::<Term>::new()))

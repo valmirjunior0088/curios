@@ -69,32 +69,24 @@ fn nat_decides_the_bound_an_indexed_loop_walks_under() {
     );
 }
 
-/// `Int/rem(integer, modulus)`: a natural below its modulus at every integer, the shape whose bound is read off the term alone.
-fn residue(modulus: u32, integer: Term) -> Term {
-    Term::intrinsic(Intrinsic::IntRem {
-        dividend: integer,
-        divisor: Term::intrinsic(Intrinsic::Int(Integer::from(modulus))),
-        non_zero: qed(),
-    })
+/// `most - natural`: a natural at most `most` at every value, the shape whose bound is read off the term alone.
+fn capped(most: u32, natural: Term) -> Term {
+    Term::intrinsic(Intrinsic::nat_sub(lit(most), natural))
 }
 
-// A bound met exactly is the non-strict verdict: `Int/rem(i, 7)` is at most `6`, which `<=` reads as `true` where `<` reads nothing, and the same bound one higher is the strict one. The mirrored pair puts the literal on the left.
+// A bound met exactly is the non-strict verdict: `6 - i` is at most `6`, which `<=` reads as `true` where `<` reads nothing, and the same bound one higher is the strict one. The mirrored pair puts the literal on the left.
 #[test]
 fn nat_decides_a_bound_met_exactly_as_non_strict() {
-    let remainder = residue(7, sym(0, "i"));
+    let digit = capped(6, sym(0, "i"));
 
-    let (met, _, _) = compare_nat(&mut Inert, remainder.clone(), lit(6)).expect("reduces");
-    assert_eq!(met, Comparison::Le, "`Int/rem(i, 7) <= 6` for every `i`");
+    let (met, _, _) = compare_nat(&mut Inert, digit.clone(), lit(6)).expect("reduces");
+    assert_eq!(met, Comparison::Le, "`6 - i <= 6` for every `i`");
 
-    let (under, _, _) = compare_nat(&mut Inert, remainder.clone(), lit(7)).expect("reduces");
-    assert_eq!(under, Comparison::Lt, "`Int/rem(i, 7) < 7` for every `i`");
+    let (under, _, _) = compare_nat(&mut Inert, digit.clone(), lit(7)).expect("reduces");
+    assert_eq!(under, Comparison::Lt, "`6 - i < 7` for every `i`");
 
-    let (mirrored, _, _) = compare_nat(&mut Inert, lit(6), remainder).expect("reduces");
-    assert_eq!(
-        mirrored,
-        Comparison::Ge,
-        "`6 >= Int/rem(i, 7)` for every `i`"
-    );
+    let (mirrored, _, _) = compare_nat(&mut Inert, lit(6), digit).expect("reduces");
+    assert_eq!(mirrored, Comparison::Ge, "`6 >= 6 - i` for every `i`");
 }
 
 // Soundness gate: the conversions preserve the number. `Int/of_nat` folds every literal — ℕ embeds in ℤ, both unbounded here — and `Int/to_nat` folds a non-negative to the same value and leaves a negative stuck like a zero divisor, never wrapping bits.
@@ -195,37 +187,33 @@ fn nat_decides_a_difference_against_its_minuend() {
     assert_eq!(open, Comparison::Stuck, "`x % (y + 1) < y + 1` is a lemma");
 }
 
-// A difference standing as a whole side is read through the sum it is the residual of: `a - b <= c` exactly where `a <= b + c`, so the bound a divisor puts on an integer's remainder reaches the difference, `Int/rem(i, 16) - 10 < 6` as `Int/rem(i, 16) < 16`, and a floor across reaches it, `Int/rem(i, 8) - y <= 7` as `Int/rem(i, 8) <= y + 7`, on either side. The control: a strict bound carries strictly only past a positive other side, so `Int/rem(i, 8) - y` against `7` stops at the non-strict verdict, `Int/rem(i, 8)` being `7` at `i = 7, y = 0`.
+// A difference standing as a whole side is read through the sum it is the residual of: `a - b <= c` exactly where `a <= b + c`, so a bound on the minuend reaches the difference, `(15 - i) - 10 < 6` as `15 - i < 16`, and a floor across reaches it, `(7 - i) - y <= 7` as `7 - i <= y + 7`, on either side. The control: a strict bound carries strictly only past a positive other side, so `(7 - i) - y` against `7` stops at the non-strict verdict, `7 - i` being `7` at `i = 7, y = 0`.
 #[test]
 fn nat_decides_a_difference_through_the_sum_it_is_the_residual_of() {
     let (x, y) = (sym(0, "x"), sym(1, "y"));
-    let remainder = |divisor: u32| residue(divisor, sym(2, "i"));
+    let digit = |most: u32| capped(most, sym(2, "i"));
     let difference =
         |minuend: Term, subtrahend: Term| Term::intrinsic(Intrinsic::nat_sub(minuend, subtrahend));
 
     let (below, _, _) =
-        compare_nat(&mut Inert, difference(remainder(16), lit(10)), lit(6)).expect("reduces");
+        compare_nat(&mut Inert, difference(digit(15), lit(10)), lit(6)).expect("reduces");
     assert_eq!(
         below,
         Comparison::Lt,
-        "`Int/rem(i, 16) - 10 < 6`, since `Int/rem(i, 16) < 16`"
+        "`(15 - i) - 10 < 6`, since `15 - i < 16`"
     );
 
     let (at_most, _, _) =
-        compare_nat(&mut Inert, difference(remainder(8), y.clone()), lit(7)).expect("reduces");
+        compare_nat(&mut Inert, difference(digit(7), y.clone()), lit(7)).expect("reduces");
     assert_eq!(
         at_most,
         Comparison::Le,
-        "`Int/rem(i, 8) - y <= 7`, since `Int/rem(i, 8) <= y + 7`, and no more than that"
+        "`(7 - i) - y <= 7`, since `7 - i <= y + 7`, and no more than that"
     );
 
     let (at_least, _, _) =
-        compare_nat(&mut Inert, lit(7), difference(remainder(8), y.clone())).expect("reduces");
-    assert_eq!(
-        at_least,
-        Comparison::Ge,
-        "and mirrored, `7 >= Int/rem(i, 8) - y`"
-    );
+        compare_nat(&mut Inert, lit(7), difference(digit(7), y.clone())).expect("reduces");
+    assert_eq!(at_least, Comparison::Ge, "and mirrored, `7 >= (7 - i) - y`");
 
     let (open, _, _) =
         compare_nat(&mut Inert, difference(x.clone(), y.clone()), y.clone()).expect("reduces");
@@ -258,18 +246,18 @@ fn two_chains_of_differences_compare_each_pair_once() {
 // A side with a literal bound decides against the floor under a symbolic side, as it does against a bare literal: the other side is at least its floor whatever stands above it. The control is a floor one short of the bound.
 #[test]
 fn nat_decides_a_bounded_side_against_the_floor_under_a_symbolic_one() {
-    let (y, digit) = (sym(1, "y"), residue(16, sym(2, "i")));
+    let (y, digit) = (sym(1, "y"), capped(15, sym(2, "i")));
     let above = |floor: u32| Nat::rebuild(floor.into(), y.clone());
 
     let (met, _, _) = compare_nat(&mut Inert, digit.clone(), above(15)).expect("reduces");
-    assert_eq!(met, Comparison::Le, "`Int/rem(i, 16) <= y + 15`");
+    assert_eq!(met, Comparison::Le, "`15 - i <= y + 15`");
     let (under, _, _) = compare_nat(&mut Inert, digit.clone(), above(16)).expect("reduces");
-    assert_eq!(under, Comparison::Lt, "`Int/rem(i, 16) < y + 16`");
+    assert_eq!(under, Comparison::Lt, "`15 - i < y + 16`");
     let (mirrored, _, _) = compare_nat(&mut Inert, above(15), digit.clone()).expect("reduces");
-    assert_eq!(mirrored, Comparison::Ge, "`y + 15 >= Int/rem(i, 16)`");
+    assert_eq!(mirrored, Comparison::Ge, "`y + 15 >= 15 - i`");
 
     let (open, _, _) = compare_nat(&mut Inert, digit, above(14)).expect("reduces");
-    assert_eq!(open, Comparison::Stuck, "`i = 15` passes `y + 14` at zero");
+    assert_eq!(open, Comparison::Stuck, "`i = 0` passes `y + 14` at zero");
 }
 
 // The order the comparison decides is transitive over the shapes it reads: wherever `a <= b` and `b <= c` are each decided, so is `a <= c`.
@@ -277,7 +265,7 @@ fn nat_decides_a_bounded_side_against_the_floor_under_a_symbolic_one() {
 fn the_order_nat_decides_is_transitive() {
     let (x, y) = (sym(0, "x"), sym(1, "y"));
     let above = |floor: u32, inner: &Term| Nat::rebuild(floor.into(), inner.clone());
-    let remainder = |divisor: u32| residue(divisor, sym(3, "i"));
+    let digit = |most: u32| capped(most, sym(3, "i"));
     // A power and a quotient are atoms a comparison knows nothing of: that one is positive and the other at most its dividend are lemmas.
     let power = Term::intrinsic(Intrinsic::NatPow(lit(2), y.clone()));
     let shapes = [
@@ -298,15 +286,15 @@ fn the_order_nat_decides_is_transitive() {
             Term::intrinsic(Intrinsic::nat_sub(x.clone(), y.clone())),
         ),
         (
-            "Int/rem(i, 8) - y",
-            Term::intrinsic(Intrinsic::nat_sub(remainder(8), y.clone())),
+            "(7 - i) - y",
+            Term::intrinsic(Intrinsic::nat_sub(digit(7), y.clone())),
         ),
         (
-            "Int/rem(i, 16) - 10",
-            Term::intrinsic(Intrinsic::nat_sub(remainder(16), lit(10))),
+            "(15 - i) - 10",
+            Term::intrinsic(Intrinsic::nat_sub(digit(15), lit(10))),
         ),
-        ("Int/rem(i, 8)", remainder(8)),
-        ("Int/rem(i, 8) + 1", above(1, &remainder(8))),
+        ("7 - i", digit(7)),
+        ("7 - i + 1", above(1, &digit(7))),
         (
             "x / 3",
             Term::intrinsic(Intrinsic::NatDiv {
@@ -372,7 +360,7 @@ fn the_order_int_decides_is_transitive() {
     let integer = |value: i32| Term::intrinsic(Intrinsic::Int(Integer::from(value)));
     let plus = |left: &Term, right: Term| Term::intrinsic(Intrinsic::IntAdd(left.clone(), right));
     let widened = |natural: Term| Term::intrinsic(Intrinsic::NatToInt(natural));
-    let low = residue(8, sym(3, "j"));
+    let low = capped(7, sym(3, "j"));
     // `Nat`'s power widened, which a comparison pulls back to `Nat`.
     let power = Term::intrinsic(Intrinsic::NatPow(lit(2), n.clone()));
     let shapes = [

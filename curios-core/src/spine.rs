@@ -5,8 +5,7 @@
 use {
     super::{
         Atoms, Build, Declaration, Fronts, Intrinsic, Layer, Nat, Operands, Sequence, Subterm,
-        Term, fronts, int_cancellation, int_monomial, int_negate, int_preimage,
-        int_rebuild_cancelled, same_atom,
+        Term, fronts, int_cancellation, int_monomial, int_rebuild_cancelled, same_atom,
     },
     curios_algebra::{Carrier, Conclusion, Deduction, Operation, pair_factors},
 };
@@ -27,14 +26,8 @@ pub fn peel_intrinsic(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
 /// One of the peels at [`Deduction`]'s strength: what it concludes of a pair, or `None` for a pair that is not its shape.
 type Peel = fn(&Intrinsic, &Intrinsic) -> Option<Verdict>;
 
-/// The peels at [`Deduction`]'s strength: `Nat` the free commutative monoid on its summands, `Int` the group, `Bytes` and `List` read by their generators, a symmetric operation's two orders, and a widened natural's division against the natural's own. Each answers `None` for a pair that is not its shape, so the five are one set of alternatives.
-const PEELS: [Peel; 5] = [
-    peel_nat_pair,
-    peel_int_pair,
-    peel_sequence,
-    peel_symmetric,
-    peel_widened_division,
-];
+/// The peels at [`Deduction`]'s strength: `Nat` the free commutative monoid on its summands, `Int` the group, `Bytes` and `List` read by their generators, and a symmetric operation's two orders. Each answers `None` for a pair that is not its shape, so the four are one set of alternatives.
+const PEELS: [Peel; 4] = [peel_nat_pair, peel_int_pair, peel_sequence, peel_symmetric];
 
 /// What `PEELS` conclude of a pair, or `None` where the pair is no peel's shape: the one statement of the list, which inversion reads through [`peel_intrinsic`] and conversion between its own sufficient pairings.
 ///
@@ -246,52 +239,6 @@ fn int_shaped_intrinsic(intrinsic: &Intrinsic) -> bool {
     )
 }
 
-/// A widened natural's `Int` remainder or quotient against the natural's own: Euclid's division of a dividend that is no negative number is the natural's, so `Int/rem(Int/of_nat(a), d)` is `a % |d|` at every nonzero `d`, and `Int/of_nat(a) / d` is `Int/of_nat(a / d)` at every positive one. `Equal` where the `Int` dividend is the image of the natural one ([`int_preimage`]) and the divisors one magnitude — a literal and its absolute value, or `Int/of_nat(k)` and `k` — read as numbers ([`Nat::same`]); `Undecided` for any other pair of the two shapes, and never `Impossible`, since two unlike spellings may still hold one value; `None` for a pair of no such shape.
-///
-/// Decided here, as a comparison, because reduction cannot take it: each division carries a proof that its divisor is nonzero, `Int`'s stating `d != 0` and `Nat`'s `0 < |d|`, so a fold of one into the other would owe a proof no term in hand is (`documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md`). Comparing builds no term, so it owes no proof. A quotient by a negative divisor is the negation of the natural's, a sum no single atom faces, and is left to the comparisons that read sums.
-pub fn peel_widened_division(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
-    let paired = |left: &Intrinsic, right: &Intrinsic| match (left, right) {
-        (
-            Intrinsic::IntRem {
-                dividend, divisor, ..
-            },
-            Intrinsic::NatRem {
-                dividend: natural,
-                divisor: by,
-                ..
-            },
-        ) => Some(
-            widened(dividend, natural)
-                && (widened(divisor, by) || widened(&int_negate(divisor), by)),
-        ),
-        (
-            Intrinsic::IntDiv {
-                dividend, divisor, ..
-            },
-            Intrinsic::NatToInt(quotient),
-        ) => match &**quotient {
-            Subterm::Intrinsic(Intrinsic::NatDiv {
-                dividend: natural,
-                divisor: by,
-                ..
-            }) => Some(widened(dividend, natural) && widened(divisor, by)),
-            _ => None,
-        },
-        _ => None,
-    };
-    let same = paired(left, right).or_else(|| paired(right, left))?;
-
-    Some(match same {
-        true => Deduction::Equal,
-        false => Deduction::Undecided,
-    })
-}
-
-/// Whether the reduced `Int` term `int` is the image of the reduced `Nat` term `nat`, read as numbers.
-fn widened(int: &Term, nat: &Term) -> bool {
-    int_preimage(int).is_some_and(|preimage| Nat::same(&preimage, nat))
-}
-
 /// `Bytes` and `List` are the free monoids on their bytes and elements, and a generator is a constructor: two values are read together from their fronts ([`fronts`]), every generator they share as written comes off both, and what follows rides back on `Equivalent`, so the inverter can solve a flex binder forced to equal a leftover suffix and conversion can enqueue the rest. A byte facing a different one, or a generator facing the end, is `Impossible`, and two ends are `Equal`. `Undecided` where nothing comes off: two generators that are different terms, which may still convert, and an operand no generator is read off, of which nothing is known — that it is no longer than the value it stands in is a law, and no law is read here. `None` means the pair is not two values of one carrier, so the caller keeps its own handling.
 pub fn peel_sequence(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
     let (sequence, left, right) = paired_sequences(left, right)?;
@@ -387,5 +334,3 @@ mod monoid_tests;
 mod nat_tests;
 #[cfg(test)]
 pub mod test_support;
-#[cfg(test)]
-mod widened_tests;

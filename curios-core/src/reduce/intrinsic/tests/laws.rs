@@ -725,7 +725,17 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
     let nat_pow = |base: Term, exponent: Term| Term::intrinsic(Intrinsic::NatPow(base, exponent));
     let nat_shr = |value: Term, count: Term| Term::intrinsic(Intrinsic::NatShr(value, count));
     let int_shr = |value: Term, count: Term| Term::intrinsic(Intrinsic::IntShr(value, count));
-    let int_and = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntAnd(left, right));
+    // `-1 - natural`, the form of an integer below zero.
+    let below = |natural: Term| int_sub(integer(-1), widen(natural));
+    let next = plus(y.clone(), lit(1));
+    let forms = || {
+        vec![
+            vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
+            vec![(&nat_x, lit(7)), (&nat_y, lit(2))],
+            vec![(&nat_x, lit(8)), (&nat_y, lit(2))],
+            vec![(&nat_x, lit(3)), (&nat_y, lit(6))],
+        ]
+    };
     let int_abs = |operand: Term| Term::intrinsic(Intrinsic::IntAbs(operand));
     let pairs = || {
         vec![
@@ -1201,213 +1211,91 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             plus(nat_shr(plus(x.clone(), lit(1)), lit(2)), lit(2)),
             nats(),
         ),
-        // Euclid's identity, recombined over ℤ: a remainder beside the divisor times the matching quotient is the dividend, at both signs of the divisor and of the copies.
+        // ℤ's division is a case on the form of each operand over ℕ's, `below(x)` being `-1 - x`: at each pair of forms the quotient and the remainder are the natural's by the divisor's magnitude, and a right shift is the natural's shift under the same form.
         (
-            "(i / 3) * 3 + i % 3 = i",
-            int_add(
-                int_mul(int_div(i.clone(), integer(3)), integer(3)),
-                int_rem(i.clone(), integer(3)),
-            ),
-            i.clone(),
-            ints(),
+            "x / (y + 1) = of_nat(x / (y + 1))",
+            int_div(widen(x.clone()), widen(next.clone())),
+            widen(nat_div(x.clone(), next.clone(), qed())),
+            forms(),
         ),
         (
-            "i % -3 + (i / -3) * -3 = i",
-            int_add(
-                int_rem(i.clone(), integer(-3)),
-                int_mul(int_div(i.clone(), integer(-3)), integer(-3)),
-            ),
-            i.clone(),
-            ints(),
+            "x % (y + 1) = of_nat(x % (y + 1))",
+            int_rem(widen(x.clone()), widen(next.clone())),
+            widen(nat_rem(x.clone(), next.clone(), qed())),
+            forms(),
         ),
         (
-            "-(i % 3) - (i / 3) * 3 = -i",
-            int_sub(
-                int_sub(integer(0), int_rem(i.clone(), integer(3))),
-                int_mul(int_div(i.clone(), integer(3)), integer(3)),
-            ),
-            int_sub(integer(0), i.clone()),
-            ints(),
-        ),
-        // The laws of ℤ's division, each reading no sign: of zero, of the divisor itself, by a unit of either sign, and of an exact multiple whatever the signs of the coefficients and the divisor.
-        (
-            "0 / j = 0",
-            int_div(integer(0), j.clone()),
-            integer(0),
-            vec![vec![(&int_j, integer(-3))], vec![(&int_j, integer(5))]],
+            "x / below(y) = -of_nat(x / (y + 1))",
+            int_div(widen(x.clone()), below(y.clone())),
+            int_sub(integer(0), widen(nat_div(x.clone(), next.clone(), qed()))),
+            forms(),
         ),
         (
-            "0 % j = 0",
-            int_rem(integer(0), j.clone()),
-            integer(0),
-            vec![vec![(&int_j, integer(-3))], vec![(&int_j, integer(5))]],
+            "x % below(y) = of_nat(x % (y + 1))",
+            int_rem(widen(x.clone()), below(y.clone())),
+            widen(nat_rem(x.clone(), next.clone(), qed())),
+            forms(),
         ),
         (
-            "j / j = 1",
-            int_div(j.clone(), j.clone()),
-            integer(1),
-            vec![vec![(&int_j, integer(-3))], vec![(&int_j, integer(5))]],
+            "below(x) / (y + 1) = below(x / (y + 1))",
+            int_div(below(x.clone()), widen(next.clone())),
+            below(nat_div(x.clone(), next.clone(), qed())),
+            forms(),
         ),
         (
-            "j % j = 0",
-            int_rem(j.clone(), j.clone()),
-            integer(0),
-            vec![vec![(&int_j, integer(-3))], vec![(&int_j, integer(5))]],
+            "below(x) % (y + 1) = of_nat(y + 1 - (x % (y + 1) + 1))",
+            int_rem(below(x.clone()), widen(next.clone())),
+            widen(sub(
+                next.clone(),
+                plus(nat_rem(x.clone(), next.clone(), qed()), lit(1)),
+            )),
+            forms(),
         ),
         (
-            "i / 1 = i",
-            int_div(i.clone(), integer(1)),
-            i.clone(),
-            ints(),
+            "below(x) / below(y) = of_nat(x / (y + 1)) + 1",
+            int_div(below(x.clone()), below(y.clone())),
+            int_add(widen(nat_div(x.clone(), next.clone(), qed())), integer(1)),
+            forms(),
         ),
         (
-            "i % 1 = 0",
-            int_rem(i.clone(), integer(1)),
-            integer(0),
-            ints(),
+            "below(x) % below(y) = of_nat(y + 1 - (x % (y + 1) + 1))",
+            int_rem(below(x.clone()), below(y.clone())),
+            widen(sub(
+                next.clone(),
+                plus(nat_rem(x.clone(), next.clone(), qed()), lit(1)),
+            )),
+            forms(),
         ),
         (
-            "i / -1 = -i",
-            int_div(i.clone(), integer(-1)),
-            int_sub(integer(0), i.clone()),
-            ints(),
+            "shr(x, y) = of_nat(shr(x, y))",
+            int_shr(widen(x.clone()), y.clone()),
+            widen(nat_shr(x.clone(), y.clone())),
+            forms(),
         ),
         (
-            "i % -1 = 0",
-            int_rem(i.clone(), integer(-1)),
-            integer(0),
-            ints(),
+            "shr(below(x), y) = below(shr(x, y))",
+            int_shr(below(x.clone()), y.clone()),
+            below(nat_shr(x.clone(), y.clone())),
+            forms(),
         ),
-        // Euclid's division at either sign of the divisor: the split of a multiple beside a constant below it, and the floor law peeling a constant's whole divisors.
+        // A form is read through a product of two symbolic sums the fold leaves standing, distributed for the case: `-((x + 1) * (y + 1))` is below zero.
         (
-            "(2 * i + 1) / 2 = i",
+            "-((x + 1) * (y + 1)) / 2 = below((x * y + x + y) / 2)",
             int_div(
-                int_add(int_mul(integer(2), i.clone()), integer(1)),
-                integer(2),
-            ),
-            i.clone(),
-            ints(),
-        ),
-        (
-            "(2 * i + 1) % 2 = +1",
-            int_rem(
-                int_add(int_mul(integer(2), i.clone()), integer(1)),
-                integer(2),
-            ),
-            integer(1),
-            ints(),
-        ),
-        (
-            "(i + 5) / 2 = (i + 1) / 2 + 2",
-            int_div(int_add(i.clone(), integer(5)), integer(2)),
-            int_add(
-                int_div(int_add(i.clone(), integer(1)), integer(2)),
-                integer(2),
-            ),
-            ints(),
-        ),
-        (
-            "(i + 5) / -2 = (i + 1) / -2 - 2",
-            int_div(int_add(i.clone(), integer(5)), integer(-2)),
-            int_add(
-                int_div(int_add(i.clone(), integer(1)), integer(-2)),
-                integer(-2),
-            ),
-            ints(),
-        ),
-        // A right shift and a mask at `Int` are the quotient and the remainder by a power of two, below zero too: the split, and Euclid's recombination with the mask on either side.
-        (
-            "shr(4 * i + 3, 2) = i",
-            int_shr(int_add(int_mul(integer(4), i.clone()), integer(3)), lit(2)),
-            i.clone(),
-            ints(),
-        ),
-        (
-            "and(4 * i + 3, 3) = +3",
-            int_and(
-                int_add(int_mul(integer(4), i.clone()), integer(3)),
-                integer(3),
-            ),
-            integer(3),
-            ints(),
-        ),
-        (
-            "16 * shr(i, 4) + and(15, i) = i",
-            int_add(
-                int_mul(integer(16), int_shr(i.clone(), lit(4))),
-                int_and(integer(15), i.clone()),
-            ),
-            i.clone(),
-            vec![
-                vec![(&int_i, integer(-33))],
-                vec![(&int_i, integer(-1))],
-                vec![(&int_i, integer(0))],
-                vec![(&int_i, integer(37))],
-            ],
-        ),
-        (
-            "(i + 5) % -2 = (i + 1) % -2",
-            int_rem(int_add(i.clone(), integer(5)), integer(-2)),
-            int_rem(int_add(i.clone(), integer(1)), integer(-2)),
-            ints(),
-        ),
-        (
-            "(i * -6) / 2 = i * -3",
-            int_div(int_mul(i.clone(), integer(-6)), integer(2)),
-            int_mul(i.clone(), integer(-3)),
-            ints(),
-        ),
-        (
-            "(i * 2) / -2 = -i",
-            int_div(int_mul(i.clone(), integer(2)), integer(-2)),
-            int_sub(integer(0), i.clone()),
-            ints(),
-        ),
-        (
-            "(i * 4 + j * 6 + 8) / 2 = i * 2 + j * 3 + 4",
-            int_div(
-                int_add(
-                    int_add(
-                        int_mul(i.clone(), integer(4)),
-                        int_mul(j.clone(), integer(6)),
-                    ),
-                    integer(8),
+                int_sub(
+                    integer(0),
+                    widen(mul(plus(x.clone(), lit(1)), next.clone())),
                 ),
                 integer(2),
             ),
-            int_add(
-                int_add(
-                    int_mul(i.clone(), integer(2)),
-                    int_mul(j.clone(), integer(3)),
-                ),
-                integer(4),
-            ),
-            vec![
-                vec![(&int_i, integer(-3)), (&int_j, integer(5))],
-                vec![(&int_i, integer(0)), (&int_j, integer(-1))],
-                vec![(&int_i, integer(7)), (&int_j, integer(-4))],
-            ],
+            below(nat_div(
+                plus(plus(mul(x.clone(), y.clone()), x.clone()), y.clone()),
+                lit(2),
+                qed(),
+            )),
+            forms(),
         ),
-        (
-            "(i * 4 + j * 6 + 8) % -2 = 0",
-            int_rem(
-                int_add(
-                    int_add(
-                        int_mul(i.clone(), integer(4)),
-                        int_mul(j.clone(), integer(6)),
-                    ),
-                    integer(8),
-                ),
-                integer(-2),
-            ),
-            integer(0),
-            vec![
-                vec![(&int_i, integer(-3)), (&int_j, integer(5))],
-                vec![(&int_i, integer(0)), (&int_j, integer(-1))],
-                vec![(&int_i, integer(7)), (&int_j, integer(-4))],
-            ],
-        ),
-        // The bitwise lattice on ℤ's two's-complement expansion, where `-1` has every bit set: the unit of `and` and the absorber of `or`, beside the zero laws ℕ has; and the shifts' zero laws, the right shift arithmetic.
+        // The bitwise lattice on ℤ's two's-complement expansion, where `-1` has every bit set: the unit of `and` and the absorber of `or`, beside the zero laws ℕ has; and the shifts by no bits.
         (
             "and(i, -1) = i",
             Term::intrinsic(Intrinsic::IntAnd(i.clone(), integer(-1))),
@@ -1461,12 +1349,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             Term::intrinsic(Intrinsic::IntShr(i.clone(), lit(0))),
             i.clone(),
             ints(),
-        ),
-        (
-            "shr(0, x) = 0",
-            Term::intrinsic(Intrinsic::IntShr(integer(0), x.clone())),
-            integer(0),
-            nats(),
         ),
         // `Int/of_nat` as an ordered-semiring embedding: widening goes through a sum, a product and a floor; narrowing a non-negative combination of widened naturals reads its preimage back; and a comparison of two such combinations is decided by their preimages' — the floor `0 <= Int/of_nat(x)` being the one `Nat` already has.
         (
@@ -1754,41 +1636,6 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             vec![
                 vec![(&int_i, integer(-3)), (&nat_x, lit(0))],
                 vec![(&int_i, integer(5)), (&nat_x, lit(3))],
-            ],
-        ),
-        (
-            "shr(i, x + 1) = shr(shr(i, x), 1)",
-            Term::intrinsic(Intrinsic::IntShr(i.clone(), plus(x.clone(), lit(1)))),
-            Term::intrinsic(Intrinsic::IntShr(
-                Term::intrinsic(Intrinsic::IntShr(i.clone(), x.clone())),
-                lit(1),
-            )),
-            vec![
-                vec![(&int_i, integer(-7)), (&nat_x, lit(0))],
-                vec![(&int_i, integer(-29)), (&nat_x, lit(2))],
-                vec![(&int_i, integer(13)), (&nat_x, lit(1))],
-            ],
-        ),
-        (
-            "(i / (j * j + 1)) * (j * j + 1) + i % (j * j + 1) = i",
-            int_add(
-                int_mul(
-                    int_div(
-                        i.clone(),
-                        int_add(int_mul(j.clone(), j.clone()), integer(1)),
-                    ),
-                    int_add(int_mul(j.clone(), j.clone()), integer(1)),
-                ),
-                int_rem(
-                    i.clone(),
-                    int_add(int_mul(j.clone(), j.clone()), integer(1)),
-                ),
-            ),
-            i.clone(),
-            vec![
-                vec![(&int_i, integer(-7)), (&int_j, integer(2))],
-                vec![(&int_i, integer(9)), (&int_j, integer(0))],
-                vec![(&int_i, integer(4)), (&int_j, integer(-3))],
             ],
         ),
         // Each operation's own step on a generator, over a symbolic tail: a length counts it, a map applies its function to it, an index and a window pass it, and an append is the concatenation it is defined as. What an operation is over a concatenation whose first operand stands is a lemma of `/std`, and no row here.

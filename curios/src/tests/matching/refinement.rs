@@ -155,27 +155,27 @@ fn the_false_arm_of_a_comparison_proves_nothing_one_step_past_its_dual() {
     );
 }
 
-// The dead arm of a dispatched guard meets its dual where the procedure has decided it. The remainder is below 64, so the false arm of `Int/rem(i, +64) <= 63` is never taken, and `63 < Int/rem(i, +64)` there is `/std/Nat/lt`, whose comparison `64 <= Int/rem(i, +64)` the fold reaches only by folding `63 + 1`, deciding it `false` by the remainder's bound in the same step: no probe meets it stuck, the arm's equation is never asked, and a proof of it is refused with the arm named as never taken. The certifier's `a_dispatched_guard_answers_its_dual_before_the_procedure_folds_it` holds what the equation answers where the comparison itself is the probe.
+// The dead arm of a dispatched guard meets its dual where the procedure has decided it. A literal less a natural is at most the literal, so the false arm of `63 - n <= 63` is never taken, and `63 < 63 - n` there is `/std/Nat/lt`, whose comparison `64 <= 63 - n` the fold reaches only by folding `63 + 1`, deciding it `false` by that bound in the same step: no probe meets it stuck, the arm's equation is never asked, and a proof of it is refused with the arm named as never taken. The certifier's `a_dispatched_guard_answers_its_dual_before_the_procedure_folds_it` holds what the equation answers where the comparison itself is the probe.
 #[test]
 fn the_dead_arm_of_a_dispatched_guard_meets_a_dual_the_procedure_decided() {
     let source = r#"
-        use /std/{Nat, Int}
+        use /std/{Nat}
         use /std/Bool/{True, Holds}
 
-        let nested(i : Int) -> Nat =>
-            match Int/rem(i, +64) <= 63
+        let nested(n : Nat) -> Nat =>
+            match 63 - n <= 63
             | false =>
-                let _e : Holds(63 < Int/rem(i, +64)) = True/qed();
+                let _e : Holds(63 < 63 - n) = True/qed();
                 0
             | true => 1
             end;
 
-        /std/print(Nat/to_str(nested(+70000)))
+        /std/print(Nat/to_str(nested(70000)))
         "#;
     let message = error(source);
     assert!(
         message.contains("this arm is never taken")
-            && message.contains("its guard `Int/rem(i, +64) <= 63` is always `true`"),
+            && message.contains("its guard `63 - n <= 63` is always `true`"),
         "{message}"
     );
 }

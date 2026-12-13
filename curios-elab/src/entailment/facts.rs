@@ -7,7 +7,7 @@
 //! - A proof field of a tuple- or struct-typed application or field read the bound's own sides name, read as a hypothesis's is: `List/get(frame.list, y).counted`, so a bound holds of a call written in place as it does of one a `let` names.
 //! - A hypothesis or a field whose statement the arm's refinements reduce to an empty proposition — `in_range(n, 128, 191)` where a guard holds `n <= 127` — which refutes the scope by itself: read as `1 <= 0`, proved by its own zero-arm match.
 //! - A guard of an arm the hole sits in — the arm's at insertion, and at a retry the ones the hole was born under: a comparison scrutinee with the case it took, a negated one's false arm as what it negates, by the same split, an `==` scrutinee's true arm, and a conjunction's true arm, a range check's among them, each conjunct through `and/first` or `and/second`, since a split in the guard's own arm meets the guard's key, which answers `true` for the whole check and never unfolds it. Its proof is stated over the operands the guard spells ([`Reader::guards`]), and a guard recorded under two spellings is one fact.
-//! - What an operation a fact or the goal is read over defines: an integer quotient's bounds, a truncated subtraction's cases and an `abs`'s ([`Reader::definitions`]). A subtraction is read too through what both of its cases state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `le/add_sub` proves — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
+//! - What an operation a fact or the goal is read over defines: a truncated subtraction's cases and an `abs`'s ([`Reader::definitions`]). A subtraction is read too through what both of its cases state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `le/add_sub` proves — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
 //! - Where linear arithmetic over those finds an assignment, the product of each pair of them and the negated goal ([`products`]): what `nlinarith` adds, and what a multiplier that is no literal needs. A product of two sums, which the fold leaves standing, is read distributed ([`Reader::side`]).
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound conversion holds it to be, `n != 0` being `0 < n`, proved by what states it, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
 //! - That every monomial over naturals is at least zero, which conversion decides.
@@ -15,8 +15,6 @@
 //! A local definition and a variable a match refined need no reading of their own: every statement is read reduced, so a fact stated over a `let` meets a goal stated over its value, and one over `k` meets one over the successor an arm refined `k` to.
 //!
 //! **What a bound is found stated by**, at any type and whatever it is: a hypothesis and its fields ([`statements`]), and each conjunct of a conjunction one of them or a live guard's true arm opens to by its heads ([`conjuncts`], [`guard_conjuncts`]), which the fact that states a bound outright puts to it by conversion. A conjunction only a reduct holds is no statement's: reading one would be a search through what the definition behind it computes.
-//!
-//! **An integer's remainder is lifted away.** Conversion reads `k * (i / k) + i % k` as `i` at `Int` wherever one side of a comparison holds both, so a sum of facts that holds a remainder beside its quotient's multiple is not the sum of their views. Every fact over `i % k` is therefore raised by the multiple on both sides, which conversion reads as a fact over `i` ([`Lift`]), and the remainder stays out of every form the search reads. A natural's quotient and remainder are two atoms conversion ties by no identity, so they are summed as any others are, and what ties them is the fact a site hands over, `/std/Nat/DivMod/of`.
 //!
 //! **A statement is written as it is stated and read as it reduces.** A hypothesis, a field, a guard and the goal are opened by their heads alone, as a guard's resolved spelling is, to the comparison, range check or conjunction they state ([`opened`]) — `Bool/not` of a comparison being the comparison true exactly where it fails, `Bool/not(a < b)` being `b <= a` ([`sides`]) — and their sides are the operands as stated; only the view reads their reducts, each with the metavariables elaboration has solved substituted and its atoms classed by the elaborator's conversion among those of every operand read before it ([`reading`]), so a call is one atom however each statement spells it. A reduct is no spelling to write: a call reduced to the body it unfolds to carries that body's own arms, which elaborate only where they were written, and a local definition reduced to its value names locals the arm's key does not. What the facts invent over atoms is written through the spellings the atoms were read from ([`Facts::respelling`]). Where opening reaches none of the three, the statement is read reduced.
 //!
@@ -28,10 +26,9 @@ use {
     super::{decision_of, global, in_scope, is_empty, stated},
     crate::{
         Binders, Context, Error, Reported, answered_guard, asked_of_atoms, classing_among,
-        distributed, open_layer, reduce_with, synth_neutral, true_qed, unfolded_with,
-        zonk_solved_term_metas,
+        distributed, open_layer, reduce_with, synth_neutral, unfolded_with, zonk_solved_term_metas,
     },
-    curios_algebra::{Carrier, Half, LinearForm, Monomial, Operation},
+    curios_algebra::{Carrier, LinearForm, Monomial, Operation},
     curios_analysis::{
         ClassFound, Classes, RESOLVED_SPELLING_LAYERS, atoms_in, classed_in, is_node,
     },
@@ -62,7 +59,7 @@ pub enum Origin {
     },
     /// That a monomial over naturals is at least zero.
     Natural,
-    /// What an operation defines: an integer quotient's bound, or a case of a truncated subtraction or of an `abs`.
+    /// What an operation defines: a case of a truncated subtraction or of an `abs`.
     Definition,
     /// The product of two facts, from where each came.
     Product(Box<Origin>, Box<Origin>),
@@ -139,7 +136,7 @@ pub struct Fact {
     pub carrier: Carrier,
     pub left: Term,
     pub right: Term,
-    /// `left` and `right` as the search read them ([`reading`]), a strict fact's left as its successor's and a lifted fact's sides read again ([`Lift::apply`]): what the step writer spells a sum of facts by.
+    /// `left` and `right` as the search read them ([`reading`]), a strict fact's left as its successor's: what the step writer spells a sum of facts by.
     pub read: [Term; 2],
     /// `left - right`, aligned to `<=`.
     pub form: LinearForm,
@@ -181,7 +178,7 @@ pub struct Target {
     pub right: Term,
     /// `left` and `right` as the search read them ([`reading`]).
     pub read: [Term; 2],
-    /// `left - right`, aligned to `<=`: the goal's view where it is an order, and the view of `left <= right` where it is an equality or a disequality, which names the goal's atoms and holds whatever remainder is lifted out of them.
+    /// `left - right`, aligned to `<=`: the goal's view where it is an order, and the view of `left <= right` where it is an equality or a disequality, which names the goal's atoms.
     pub form: LinearForm,
     /// The decision as the bound's reduct spells it, by which an arm that decides it is told.
     pub decision: Term,
@@ -191,14 +188,13 @@ pub struct Target {
     pub negates: bool,
 }
 
-/// What the scope states: the facts read, the case splits their operations define, the remainders lifted out of them, the comparisons kept for the last reading, and the propositions stating a decision the view does not read.
+/// What the scope states: the facts read, the case splits their operations define, the comparisons kept for the last reading, and the propositions stating a decision the view does not read.
 #[derive(Clone)]
 pub struct Facts {
     facts: Vec<Fact>,
     splits: Vec<Split>,
     /// What both cases of a split state, where conversion decides it or a lemma of the operation's module proves it: asked only where the facts alone leave an assignment and before any case is opened (`plan`), so a bound the facts prove is proved as it was, and one that turns on no case opens none.
     common: Vec<Fact>,
-    lifts: Vec<Lift>,
     unread: Vec<(Origin, Term)>,
     /// What the scope states that the reader passed over: no decision, no empty proposition and no equation at a carrier. Kept whatever its sort, which is asked only of a refusal's ([`Facts::passed`]), so a proof pays nothing for it.
     passed: Vec<(Origin, Term)>,
@@ -252,7 +248,7 @@ impl Facts {
         &self.passed
     }
 
-    /// What writes every reduct an operand was read through as the operand was stated: what the facts invent over atoms — a natural's sign, a quotient's bounds, a subtraction's cases — is built from the atoms' reducts, and is written over the spellings in scope.
+    /// What writes every reduct an operand was read through as the operand was stated: what the facts invent over atoms — a natural's sign, a subtraction's cases — is built from the atoms' reducts, and is written over the spellings in scope.
     pub fn respelling(&self) -> Respelling<'_> {
         Respelling::of(&self.spelled)
     }
@@ -277,18 +273,11 @@ impl Facts {
         spellings.extend(self.beneath(context).unwrap_or_default());
         spellings
     }
-
-    /// Whether `form` holds a remainder the facts were lifted over: a goal that does is not met by their sum, which is over the dividend, and is proved by refuting its negation, lifted as they were.
-    pub fn lifted_over(&self, form: &LinearForm) -> bool {
-        self.lifts
-            .iter()
-            .any(|lift| lift.coefficient(form).is_some())
-    }
 }
 
 /// Reducts, each beside the operand stated in its place, in the order they are written back: an outer reduct before one inside it. A reduct spelled twice takes its first spelling: two equal reducts would each hold the other, and every reduct inside them, unreplaced. Ordered once, for every term written through it.
 ///
-/// **A proof is written in one spelling.** The operands a proof names come from the bound and the hypotheses as stated, where an operator's witness may still stand as the metavariable its resolution solved, and from the reducts the facts were read through, where it is the witness. A fold pairs by identity — Euclid's recombination pairs a quotient with a remainder of one dividend — so a proof naming one call both ways would not check. A reading is written through it where the proof names one: a leaf and a fact's proof, which the proof's function is applied to ([`Leaves`](super::Leaves)), a split's guard and the goal's decision, and nothing beneath a binder the proof writes, which is over the leaves' variables.
+/// **A proof is written in one spelling.** The operands a proof names come from the bound and the hypotheses as stated, where an operator's witness may still stand as the metavariable its resolution solved, and from the reducts the facts were read through, where it is the witness. A fold merges like monomials by identity, so a proof naming one call both ways would hold two monomials where its view reads one, and would not check. A reading is written through it where the proof names one: a leaf and a fact's proof, which the proof's function is applied to ([`Leaves`](super::Leaves)), a split's guard and the goal's decision, and nothing beneath a binder the proof writes, which is over the leaves' variables.
 ///
 /// **A constant is no reduct it holds.** A numeral or a truth value is named by its value, and conversion computes every operand that reduces to it, so none is written back: a constant written back as the one operand read through it would be written so wherever it stands, whatever it was read from.
 pub struct Respelling<'a>(Vec<&'a (Term, Term)>);
@@ -368,7 +357,6 @@ pub struct Reader<'a> {
     views: &'a mut LinearViews,
     classes: &'a mut Classes,
     read: Facts,
-    divided: Vec<Division>,
     subtracted: Vec<(Term, Term)>,
     signed: Vec<Term>,
 }
@@ -383,13 +371,11 @@ impl<'a> Reader<'a> {
                 facts: Vec::new(),
                 splits: Vec::new(),
                 common: Vec::new(),
-                lifts: Vec::new(),
                 unread: Vec::new(),
                 passed: Vec::new(),
                 kept: Vec::new(),
                 spelled: Vec::new(),
             },
-            divided: Vec::new(),
             subtracted: Vec::new(),
             signed: Vec::new(),
         }
@@ -941,13 +927,14 @@ impl<'a> Reader<'a> {
         Ok((relation, left, right))
     }
 
-    /// What the operations the facts and the goal are read over define, until a reading meets no new one: a quotient's bounds hold its dividend, which may be a widened truncated subtraction, and a subtraction's cases hold its operands, which may be remainders.
+    /// What the operations the facts and the goal are read over define, until a reading meets no new one: a magnitude's cases hold its operand, which may be a widened truncated subtraction, and a subtraction's cases hold its operands, which may be magnitudes.
+    ///
+    /// A quotient and a remainder are read as the atoms they are, at `Int` as at `Nat`: Euclid's facts of them are lemmas, `/std/Nat/DivMod/of` and `/std/Int/DivMod/of`, which a site binds where it reads them.
     fn definitions(&mut self, context: &mut Context, target: Option<&Target>) -> Result<(), Error> {
         loop {
-            let divided = self.quotients(context, target)?;
             let subtracted = self.subtractions(context, target)?;
             let magnitudes = self.magnitudes(context, target)?;
-            if !divided && !subtracted && !magnitudes {
+            if !subtracted && !magnitudes {
                 return Ok(());
             }
         }
@@ -1069,107 +1056,6 @@ impl<'a> Reader<'a> {
                 )
             }
         }
-    }
-
-    /// The bounds of each `Int` quotient and remainder among the atoms read so far — `d * (i / d) <= i` and `i < d * (i / d) + |d|` — with the remainder lifted out of every fact ([`Lift`]). Whether it read one.
-    ///
-    /// The bounds are `le_add_r(d * (i / d), i % d)`, the law's natural being the remainder before it is widened, and `lt_add_mono_l(d * (i / d), qed)` over `i % d < |d|`, whose types hold the remainder beside its quotient's multiple, which conversion reads as the dividend; their stated sides hold neither. The second is read at a literal divisor alone, where conversion decides that bound. A division is read only once no other still to be read divides its remainder, so the bounds of a quotient of a remainder, which hold that remainder, are read before it is lifted out of them.
-    ///
-    /// A natural's quotient and remainder are read as the atoms they are: Euclid's facts of them are lemmas, `/std/Nat/DivMod/of`, which a site binds where it reads them.
-    fn quotients(&mut self, context: &mut Context, target: Option<&Target>) -> Result<bool, Error> {
-        let ordered = context.syntax().entailment.ordered_semiring;
-        if !in_scope(context, &[ordered.concept()]) {
-            return Ok(false);
-        }
-        let (mut read, positive) = (false, true_qed(context)?);
-        loop {
-            let mut pending: Vec<Division> = Vec::new();
-            for atom in self.atoms(target) {
-                if let Some(division) = Division::of(self.views.term(&atom), &positive)
-                    && !self.divided.contains(&division)
-                    && !pending.contains(&division)
-                {
-                    pending.push(division);
-                }
-            }
-            let next = pending.iter().find(|division| {
-                let remainder = division.remainder();
-                !pending
-                    .iter()
-                    .any(|other| other.dividend.mentions_term(&remainder))
-            });
-            let Some(division) = next.cloned() else {
-                return Ok(read);
-            };
-            self.divided.push(division.clone());
-            read = true;
-            let Some(witness) = citing(context, ordered.concept(), Carrier::Integer) else {
-                continue;
-            };
-            // A remainder that does not read as an atom of its own is one conversion computes, and bounds held beside it would be summed as it reads them.
-            let Some(lift) = self.lift(context, &division, witness)? else {
-                continue;
-            };
-
-            let (multiple, remainder) = (division.multiple(), division.remainder());
-            let operands = [embed(&multiple), embed(&division.natural)];
-            let below = cited_at(witness, ordered.le_add_r, operands);
-            let floor = Intrinsic::IntLe(multiple.clone(), division.dividend.clone());
-            self.admit(context, floor, below, Origin::Definition)?;
-            if let Some(magnitude) = division.magnitude(context) {
-                let arguments = [
-                    (Plicity::Explicit, embed(&multiple)),
-                    (Plicity::Implicit, embed(&remainder)),
-                    (Plicity::Implicit, embed(&magnitude)),
-                    (Plicity::Explicit, qed(context)),
-                ];
-                let above = cited(witness, ordered.lt_add_mono_l, arguments);
-                let ceiling = Term::intrinsic(Intrinsic::IntAdd(multiple, magnitude));
-                let ceiling = Intrinsic::int_lt(division.dividend.clone(), ceiling);
-                self.admit(context, ceiling, above, Origin::Definition)?;
-            }
-
-            let cases = self
-                .read
-                .splits
-                .iter_mut()
-                .flat_map(|split| split.holds.iter_mut().chain(&mut split.fails));
-            let common = self.read.common.iter_mut();
-            for fact in self.read.facts.iter_mut().chain(common).chain(cases) {
-                lift.apply(context, self.classes, fact)?;
-            }
-            self.read.lifts.push(lift);
-        }
-    }
-
-    /// What lifting `division`'s remainder out of a fact takes: the remainder's monomial, and what it denotes — `x - d * (x / d)`, the form of `x <= d * (x / d)`. `None` where the remainder does not read as one atom.
-    fn lift(
-        &mut self,
-        context: &mut Context,
-        division: &Division,
-        witness: Global,
-    ) -> Result<Option<Lift>, Error> {
-        let zero = literal(Carrier::Integer, 0u32);
-        let Some(remainder) = self.form_of(context, &division.remainder(), &zero)? else {
-            return Ok(None);
-        };
-        let [(coefficient, monomial)] = remainder.terms.as_slice() else {
-            return Ok(None);
-        };
-        if *coefficient != Integer::from(1) || !remainder.constant.is_zero() {
-            return Ok(None);
-        }
-        let monomial = monomial.clone();
-        let Some(denotes) = self.form_of(context, &division.dividend, &division.multiple())? else {
-            return Ok(None);
-        };
-        Ok(Some(Lift {
-            remainder: monomial,
-            denotes,
-            multiple: division.multiple(),
-            shift: context.syntax().entailment.ordered_semiring.le_add_mono_l,
-            witness,
-        }))
     }
 
     /// Each truncated subtraction `a - b` among the atoms read so far, through the cases its definition makes: `b <= a`, where `b + (a - b) = a`, and `a < b`, where `a - b <= 0`. A case the scope already decides — under a guard, or where conversion decides `b <= a` — is read as facts; otherwise the cases are kept as a split the search opens where it needs one, beside what both of them state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `le/add_sub` proves — which the search asks before it opens a case ([`Facts::common`]): a bound that does not turn on the case opens no split, where a sum of `n` subtractions would open `2ⁿ` cases. Whether it read one.
@@ -1321,7 +1207,7 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    /// The facts `read` admits, kept apart from the scope's: one case of a split, lifted as every fact is.
+    /// The facts `read` admits, kept apart from the scope's: one case of a split.
     fn apart(
         &mut self,
         context: &mut Context,
@@ -1362,23 +1248,6 @@ impl<'a> Reader<'a> {
             .chain(cases)
             .map(|fact| &fact.form)
             .chain(target.map(|target| &target.form))
-    }
-
-    /// The form of `left <= right` at `Int`, read as [`Reader::admit`] reads a fact's: its operands reduced and the comparison not.
-    fn form_of(
-        &mut self,
-        context: &mut Context,
-        left: &Term,
-        right: &Term,
-    ) -> Result<Option<LinearForm>, Error> {
-        let read = Intrinsic::IntLe(
-            self.side(context, Carrier::Integer, left)?,
-            self.side(context, Carrier::Integer, right)?,
-        );
-        Ok(self
-            .views
-            .read(&read)
-            .map(|(_, view)| view.form().clone().aligned(view.relation()).1))
     }
 
     /// That every monomial over naturals is at least zero — clause 2 of what conversion decides, so `True/qed()` proves it — for every such monomial a fact, a case or the goal was read over: a goal over an atom no fact names still needs that atom's sign.
@@ -1428,7 +1297,7 @@ impl<'a> Reader<'a> {
 
     /// Admit the fact `proof` proves of `statement`, its operands read reduced — in the fold's normal form, a local definition unfolded, a refined variable read as what its arm refined it to — so its view is the one conversion computes; nothing where `statement` is no `Nat` or `Int` `<` or `<=`.
     ///
-    /// The operands are reduced and the comparison is not: a guard's own comparison, and a natural's non-negativity, would reduce to `true` under the arm's refinement and conversion's decision, and a fact decided away is a fact lost. Every remainder lifted so far is lifted out of it, as out of every fact before it.
+    /// The operands are reduced and the comparison is not: a guard's own comparison, and a natural's non-negativity, would reduce to `true` under the arm's refinement and conversion's decision, and a fact decided away is a fact lost.
     fn admit(
         &mut self,
         context: &mut Context,
@@ -1452,7 +1321,7 @@ impl<'a> Reader<'a> {
             Operation::Less => (successor(carrier, left), successor(carrier, read_left)),
             _ => (left, read_left),
         };
-        let mut fact = Fact {
+        self.read.facts.push(Fact {
             origin,
             stated,
             carrier,
@@ -1461,11 +1330,7 @@ impl<'a> Reader<'a> {
             read: [read_left, read_right],
             form,
             proof,
-        };
-        for lift in &self.read.lifts {
-            lift.apply(context, self.classes, &mut fact)?;
-        }
-        self.read.facts.push(fact);
+        });
         Ok(())
     }
 
@@ -1832,7 +1697,7 @@ fn subject_of(context: &Context, name: &Free) -> Term {
     }
 }
 
-/// What the comparisons the scope kept add to `facts`, read where a search over `facts` and their products left an assignment — by a reader of its own over the same atoms and classes, as [`products`] are, and lifted as every fact is. Whether there was one to read.
+/// What the comparisons the scope kept add to `facts`, read where a search over `facts` and their products left an assignment — by a reader of its own over the same atoms and classes, as [`products`] are. Whether there was one to read.
 pub fn disequalities(
     context: &mut Context,
     views: &mut LinearViews,
@@ -1845,9 +1710,8 @@ pub fn disequalities(
         return Ok(false);
     }
     let mut reader = Reader::new(views, classes);
-    // The splits already read, so a disequality's joins the one open on its comparison, and the lifts, so its facts are lifted as every fact is.
+    // The splits already read, so a disequality's joins the one open on its comparison.
     reader.read.splits = std::mem::take(&mut facts.splits);
-    reader.read.lifts = std::mem::take(&mut facts.lifts);
     for kept in kept {
         reader.last(context, kept)?;
     }
@@ -1855,7 +1719,6 @@ pub fn disequalities(
     reader.naturals(context, target)?;
     let read = reader.read;
     facts.splits = read.splits;
-    facts.lifts = read.lifts;
     facts.facts.extend(read.facts);
     facts.unread.extend(read.unread);
     facts.spelled.extend(read.spelled);
@@ -1879,8 +1742,7 @@ pub fn negated(
     let (carrier, left, right) = (target.carrier, &target.left, &target.right);
     let qed = qed(context);
     let mut reader = Reader::new(views, classes);
-    // The lifts, so the negation is lifted as every fact is, and the splits, so an equality's joins the one open on its comparison.
-    reader.read.lifts = std::mem::take(&mut facts.lifts);
+    // The splits already read, so an equality's joins the one open on its comparison.
     reader.read.splits = std::mem::take(&mut facts.splits);
     let open = reader.read.splits.len();
     match target.relation {
@@ -1915,7 +1777,6 @@ pub fn negated(
     if read.splits.len() > open {
         read.splits.rotate_right(1);
     }
-    facts.lifts = read.lifts;
     facts.splits = read.splits;
     Ok(read.facts)
 }
@@ -2028,188 +1889,6 @@ fn product(
         Box::new(second.origin.clone()),
     );
     reader.admit(context, statement, proof, origin)
-}
-
-/// A quotient or a remainder at `Int`, in any spelling Core reads one in ([`Intrinsic::division`]): its dividend, its divisor, and its quotient and remainder as the facts hold them, the remainder widened, beside the natural the remainder is, written with the program's proof that the divisor is not zero where the spelling carries one, so they are the atoms the program wrote.
-#[derive(Clone, PartialEq)]
-struct Division {
-    dividend: Term,
-    divisor: Term,
-    quotient: Term,
-    remainder: Term,
-    /// The remainder as the natural `Int/rem` answers.
-    natural: Term,
-}
-
-impl Division {
-    /// The division `term` is, where it is one by anything but the literal zero, whose proof of being nonzero only a contradiction in scope could hold; a widened `Int/rem` is read through its widening. A right shift by a literal `k` and a mask of `k` bits divide by a power of two conversion computes, so `qed` proves it nonzero.
-    fn of(term: &Term, qed: &Term) -> Option<Self> {
-        let (read, widened) = match &**term {
-            Subterm::Intrinsic(Intrinsic::NatToInt(natural)) => (natural, true),
-            _ => (term, false),
-        };
-        let Subterm::Intrinsic(intrinsic) = &**read else {
-            return None;
-        };
-        let division = intrinsic.division()?;
-        // A widening holds a remainder only as `Int/rem` answers one, a natural; a mask answers it widened already.
-        if widened != (division.half() == Half::Remainder && !division.widened()) {
-            return None;
-        }
-        let divisor = division.divisor();
-        let non_zero = match &division {
-            curios_core::Division::Proved { non_zero, .. } => {
-                if matches!(&*divisor, Subterm::Intrinsic(Intrinsic::Int(literal)) if literal.is_zero())
-                {
-                    return None;
-                }
-                non_zero.clone()
-            }
-            // Two to a count is nonzero by `qed` where conversion computes it, at a literal count: under any other, that a power of two is no nought is a lemma by induction on the count, which a site cites and this reader does not write.
-            curios_core::Division::Shifted { count, .. } => {
-                count.as_nat().and_then(|count| count.to_natural())?;
-                qed.clone()
-            }
-            curios_core::Division::Masked { .. } => qed.clone(),
-        };
-        let dividend = division.dividend().clone();
-        let natural = Term::intrinsic(Intrinsic::IntRem {
-            dividend: dividend.clone(),
-            divisor: divisor.clone(),
-            non_zero,
-        });
-        let (quotient, remainder) = match division.half() {
-            Half::Quotient => (
-                read.clone(),
-                Term::intrinsic(Intrinsic::NatToInt(natural.clone())),
-            ),
-            Half::Remainder => (division.quotient(), term.clone()),
-        };
-        Some(Division {
-            dividend,
-            divisor,
-            quotient,
-            remainder,
-            natural,
-        })
-    }
-
-    fn quotient(&self) -> Term {
-        self.quotient.clone()
-    }
-
-    fn remainder(&self) -> Term {
-        self.remainder.clone()
-    }
-
-    /// `d * (i / d)`, which conversion reads beside `i % d` as `i`.
-    fn multiple(&self) -> Term {
-        Term::intrinsic(Intrinsic::IntMul(self.divisor.clone(), self.quotient()))
-    }
-
-    /// The divisor's magnitude as a literal, where the divisor reduces to one, as a shift's two to a literal count does: what a remainder is below, conversion deciding that bound at a literal divisor alone.
-    fn magnitude(&self, context: &mut Context) -> Option<Term> {
-        match &*reduce_with(context, &self.divisor).ok()? {
-            Subterm::Intrinsic(Intrinsic::Int(value)) => Some(Term::intrinsic(Intrinsic::Int(
-                Integer::from(value.magnitude()),
-            ))),
-            _ => None,
-        }
-    }
-}
-
-/// An integer's remainder lifted out of the facts: a fact over it is raised by a multiple of its quotient's multiple on both sides, which conversion reads as a fact over the dividend, and its form has the remainder replaced by what it denotes.
-#[derive(Clone)]
-pub struct Lift {
-    remainder: Monomial,
-    /// `i - d * (i / d)`.
-    denotes: LinearForm,
-    /// `d * (i / d)`.
-    multiple: Term,
-    /// `le_add_mono_l`, cited through `witness`.
-    shift: ConceptField,
-    /// The order's witness at `Int`.
-    witness: Global,
-}
-
-impl Lift {
-    /// The remainder's coefficient in `form`, where it has one.
-    fn coefficient(&self, form: &LinearForm) -> Option<Integer> {
-        form.terms
-            .iter()
-            .find(|(_, monomial)| *monomial == self.remainder)
-            .map(|(coefficient, _)| coefficient.clone())
-    }
-
-    /// `fact` raised by `c * d * (i / d)` on both sides, `c` the remainder's coefficient in it, through `le_add_mono_l`: the remainder's `c` copies then stand beside as many multiples, which conversion reads as `c * i`, and so do its sides' readings, which are read again ([`reading`]). A fact at `Nat` holds no atom of an integer's and is left as it is.
-    fn apply(
-        &self,
-        context: &mut Context,
-        classes: &mut Classes,
-        fact: &mut Fact,
-    ) -> Result<(), Error> {
-        let Some(coefficient) = self.coefficient(&fact.form) else {
-            return Ok(());
-        };
-        if fact.carrier != Carrier::Integer {
-            return Ok(());
-        }
-        // The remainder stands on one side `|c|` times, and only as many multiples beside it recombine to the dividend, whichever side that is.
-        let copies = coefficient.magnitude();
-        let raise = match copies == Natural::from(1u32) {
-            true => self.multiple.clone(),
-            false => multiply(
-                Carrier::Integer,
-                literal(Carrier::Integer, copies),
-                self.multiple.clone(),
-            ),
-        };
-        let added = |left: Term, right: Term| add(Carrier::Integer, left, right);
-        let arguments = [
-            (Plicity::Explicit, embed(&raise)),
-            (Plicity::Implicit, embed(&fact.left)),
-            (Plicity::Implicit, embed(&fact.right)),
-            (Plicity::Explicit, fact.proof.clone()),
-        ];
-        fact.proof = cited(self.witness, self.shift, arguments);
-        fact.left = added(raise.clone(), fact.left.clone());
-        fact.right = added(raise, fact.right.clone());
-        fact.read = [
-            reading(context, classes, &fact.left)?,
-            reading(context, classes, &fact.right)?,
-        ];
-        fact.form = self.substituted(&fact.form, &coefficient);
-        Ok(())
-    }
-
-    /// `form` with its `coefficient · remainder` replaced by `coefficient · (i - d * (i / d))`.
-    fn substituted(&self, form: &LinearForm, coefficient: &Integer) -> LinearForm {
-        let mut terms = form
-            .terms
-            .iter()
-            .filter(|(_, monomial)| *monomial != self.remainder)
-            .cloned()
-            .collect::<Vec<_>>();
-        for (scale, monomial) in &self.denotes.terms {
-            let scaled = scale.clone() * coefficient.clone();
-            match terms.iter_mut().find(|(_, known)| known == monomial) {
-                Some((sum, _)) => *sum = sum.clone() + scaled,
-                None => terms.push((scaled, monomial.clone())),
-            }
-        }
-        terms.retain(|(coefficient, _)| !coefficient.is_zero());
-        let mut nonnegative = form.nonnegative.clone();
-        for atom in &self.denotes.nonnegative {
-            if !nonnegative.contains(atom) {
-                nonnegative.push(atom.clone());
-            }
-        }
-        LinearForm {
-            constant: form.constant.clone() + self.denotes.constant.clone() * coefficient.clone(),
-            terms,
-            nonnegative,
-        }
-    }
 }
 
 /// What a statement names once its heads are opened.

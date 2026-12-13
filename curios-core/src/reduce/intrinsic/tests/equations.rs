@@ -1,6 +1,10 @@
-//! The steps a shift, a bitwise operation and a power take past two literals, each its defining equation's, held against the operation computed at every closed instantiation.
+//! The steps a shift, a bitwise operation, a power and an integer's division take past two literals, each its defining equation's, held against the operation computed at every closed instantiation.
 
-use {crate::reduce::intrinsic::test_support::*, crate::*};
+use {crate::reduce::intrinsic::test_support::*, crate::*, curios_num::Integer};
+
+fn int(value: i32) -> Term {
+    Term::intrinsic(Intrinsic::Int(Integer::from(value)))
+}
 
 fn and(left: Term, right: Term) -> Term {
     Term::intrinsic(Intrinsic::NatAnd(left, right))
@@ -80,6 +84,77 @@ fn a_step_computes_what_its_operation_does() {
         let stepped = fold(written.clone());
         for a in 0..=20 {
             for b in 0..=20 {
+                let close = |term: &Term| {
+                    let closed = at(term.clone(), &first, lit(a));
+                    fold(at(closed, &second, lit(b)))
+                };
+                assert_eq!(
+                    close(&stepped),
+                    close(&written),
+                    "at x = {a}, y = {b}, a step took one value for another"
+                );
+            }
+        }
+    }
+}
+
+// The same at `Int`, whose division and right shift step by the form of each operand: a widened natural and the negation of one's successor, each as the operand the program wrote reduces to it, sums, scaled and a product of two sums among them, at a divisor of either sign.
+#[test]
+fn an_integers_step_computes_what_its_operation_does() {
+    let (first, second) = (Free::local(0, Some("x")), Free::local(1, Some("y")));
+    let (x, y) = (Term::free_var(&first), Term::free_var(&second));
+    let widened = |natural: Term| Term::intrinsic(Intrinsic::NatToInt(natural));
+    let sum = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntAdd(left, right));
+    let times = |left: Term, right: Term| Term::intrinsic(Intrinsic::IntMul(left, right));
+
+    let forms = |natural: &Term| {
+        [
+            widened(natural.clone()),
+            sum(widened(natural.clone()), int(3)),
+            sum(int(-1), times(int(-1), widened(natural.clone()))),
+            sum(int(-5), times(int(-2), widened(natural.clone()))),
+            times(
+                sum(widened(natural.clone()), int(2)),
+                sum(int(-1), times(int(-1), widened(natural.clone()))),
+            ),
+        ]
+    };
+
+    let mut cases = Vec::new();
+    for dividend in forms(&x) {
+        for divisor in [int(3), int(-4), int(1), int(-1)]
+            .into_iter()
+            .chain(forms(&y).into_iter().skip(1))
+        {
+            cases.push(Term::intrinsic(Intrinsic::int_div(
+                dividend.clone(),
+                divisor.clone(),
+                qed(),
+            )));
+            cases.push(Term::intrinsic(Intrinsic::int_rem(
+                dividend.clone(),
+                divisor,
+                qed(),
+            )));
+        }
+        for count in [lit(0), lit(2), y.clone(), plus(y.clone(), lit(1))] {
+            cases.push(Term::intrinsic(Intrinsic::IntShr(dividend.clone(), count)));
+        }
+    }
+
+    for written in cases {
+        let stepped = fold(written.clone());
+        assert!(
+            !matches!(
+                &*stepped,
+                Subterm::Intrinsic(
+                    Intrinsic::IntDiv { .. } | Intrinsic::IntRem { .. } | Intrinsic::IntShr(..)
+                )
+            ),
+            "an operation over two forms stood: {stepped:?}"
+        );
+        for a in 0..=12 {
+            for b in 0..=12 {
                 let close = |term: &Term| {
                     let closed = at(term.clone(), &first, lit(a));
                     fold(at(closed, &second, lit(b)))

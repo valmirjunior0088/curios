@@ -1,7 +1,7 @@
 mod tests
 
 pub use /sys/{let Int}
-pub use /sys/Int/{div, rem, ge, and, or, xor, shr, of_nat, to_nat}
+pub use /sys/Int/{div, rem, ge, and, or, xor, of_nat, to_nat}
 
 --- A difference, defined on the two forms [`view`] names, with the integers' induction over differences of two widened naturals.
 pub mod sub
@@ -53,6 +53,14 @@ pub use mul/{let mul}
 --- A left shift, the split of its count, and the one odd mantissa a value has at one count.
 pub mod shl
 pub use shl/{let shl}
+
+--- A right shift, its cases on the sign of its value, and the two bounds it is the quotient by.
+pub mod shr
+pub use shr/{let shr}
+
+--- Division with remainder, its cases on the signs of its operands, and the two facts it is Euclid's by.
+pub mod DivMod
+pub use DivMod/{let DivMod}
 
 --- The order of two integers as an `Ordering`, and the laws that tie each answer to the comparison it stands for.
 pub mod ord

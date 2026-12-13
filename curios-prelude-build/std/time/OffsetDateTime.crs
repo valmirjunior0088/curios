@@ -143,6 +143,8 @@ pub let to_timestamp(odt: OffsetDateTime) -> Timestamp =>
 pub let of_timestamp(t: Timestamp, o: Offset) -> OffsetDateTime =>
     let nanos = Timestamp/to_unix_nanos(t) + Offset/ahead(o) * 1000000000;
     let seconds = nanos / 1000000000;
+    let _ = Int/DivMod/of(seconds, 86400);
+    let _ = Int/DivMod/of(nanos, 1000000000);
     OffsetDateTime {
         date_time =
             DateTime {

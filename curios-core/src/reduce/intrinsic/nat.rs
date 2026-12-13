@@ -3,13 +3,10 @@
 //! [`nat_bound`] states how large a shape can be and [`nat_least`] how small; neither may claim more than holds at every value, since a comparison turns each into a verdict.
 
 use {
-    super::{compare_nat, int_literal_division, operand_bound, shift_bound},
-    crate::{
-        Build, Cost, Declaration, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, int_preimage,
-    },
+    super::{compare_nat, operand_bound, shift_bound},
+    crate::{Build, Cost, Declaration, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term},
     curios_algebra::{
-        Carrier, Comparison, FloorSplit, Half, Modular, Observed, Operation, floor_law,
-        power_of_two,
+        Carrier, Comparison, FloorSplit, Half, Modular, Operation, floor_law, power_of_two,
     },
     curios_common::recurse,
     curios_num::{Integer, Natural},
@@ -18,9 +15,9 @@ use {
 
 /// A statically known upper bound on every value a reduced term can take, or `None` where it has none: a floor over a bounded part, or an operation whose declared meaning bounds it from what its operands are observed to be.
 ///
-/// What bounds what is `curios-algebra`'s `Operation::upper_bound`, stated once per operation with the criterion that admits it; what is decided here is which intrinsic is which operation (`Intrinsic::algebra`), and the observations the bound reads — an operand's own bound, or its literal value — each taken only where the operation reads it. Every arm is unconditional, which is what lets its callers, a comparison's floors and a widened product's, turn a bound into a definitional equation.
+/// What bounds what is `curios-algebra`'s `Operation::upper_bound`, stated once per operation with the criterion that admits it; what is decided here is which intrinsic is which operation (`Intrinsic::algebra`), and the bounds of its operands the bound reads, each taken only where the operation reads it. Every arm is unconditional, which is what lets its callers, a comparison's floors and a widened product's, turn a bound into a definitional equation.
 ///
-/// **A shift and a bitwise operation have no bound**, as `Operation::upper_bound` records: a left shift arrives as the product it is defined to be, and what bounds a right shift, an `and`, an `or` or a `xor` is a lemma of `/std`.
+/// **A division, a shift and a bitwise operation have no bound**, as `Operation::upper_bound` records: a left shift arrives as the product it is defined to be, and what bounds a quotient, a remainder, a right shift, an `and`, an `or` or a `xor` is a lemma of `/std`.
 ///
 /// An over-report only withholds the rule; an *under*-report is a false definitional equation, which is the direction `bound_upper_bounds_every_closed_instantiation` asserts. That gate is a hand-written block per shape rather than an enumeration, so a bound added to the algebra owes it one or it passes while checking nothing. A wrong bound is a false equation and not a wrong value.
 ///
@@ -39,41 +36,26 @@ fn nat_bound_within(term: &Term, known: &mut HashMap<usize, Option<Natural>>) ->
     }
     let bound = match intrinsic {
         Intrinsic::Nat(Nat::Zero) => Some(Natural::zero()),
-        Intrinsic::Nat(Nat::Succ(floor, inner)) => Operation::Sum.upper_bound(&[
-            Observed {
-                bound: Some(floor.clone()),
-                literal: None,
-            },
-            Observed {
-                bound: recurse(|| nat_bound_within(inner, known)),
-                literal: None,
-            },
-        ]),
+        Intrinsic::Nat(Nat::Succ(floor, inner)) => {
+            let within = recurse(|| nat_bound_within(inner, known));
+            Operation::Sum.upper_bound(&[Some(floor.clone()), within])
+        }
         _ => match intrinsic.algebra() {
             Declaration::Operation {
                 carrier: Carrier::Natural,
                 operation,
                 operands,
             } => {
-                let (bounds, literals) = operation.bound_reads();
+                let reads = operation.bound_reads();
                 let observed = operands
                     .as_slice()
                     .iter()
                     .enumerate()
-                    .map(|(at, operand)| Observed {
-                        bound: bounds
+                    .map(|(at, operand)| {
+                        reads
                             .contains(&at)
                             .then(|| recurse(|| nat_bound_within(operand, known)))
-                            .flatten(),
-                        literal: literals
-                            .contains(&at)
-                            .then(|| {
-                                operand
-                                    .as_nat()
-                                    .and_then(|value| value.to_natural())
-                                    .or_else(|| operand.as_int().map(|value| value.magnitude()))
-                            })
-                            .flatten(),
+                            .flatten()
                     })
                     .collect::<Vec<_>>();
                 operation.upper_bound(&observed)
@@ -188,66 +170,6 @@ pub fn reduce_nat_division(
     nat_division_steps(reducer, half, &left, &right, |rest| {
         rebuild(rest, right.clone())
     })
-}
-
-/// An `Int` division its fold left neutral, in a spelling whose divisor is two to a literal count — a right shift or a mask, as [`Intrinsic::division`] reads one — folded by the laws of a literal divisor at `Int` ([`int_literal_division`]), what is left divided again in that spelling: the shift's laws are the quotient's and the mask's the remainder's, read through no rule of their own.
-///
-/// **The power is what this rule builds, and it is charged before it exists**, under the [`shift_bound`] [`then_coefficient`] pays for a left shift's coefficient, so `Int/shr(x, 400000000)` is refused rather than allocated; a mask's is no wider than the mask. A count past a `u64` declines, as there.
-pub fn then_power_division(
-    reducer: &mut impl Reducer,
-    result: Subterm,
-) -> Result<Subterm, ReduceError> {
-    let Subterm::Intrinsic(intrinsic) = &result else {
-        return Ok(result);
-    };
-    let Some(division) = intrinsic.division() else {
-        return Ok(result);
-    };
-    let Some(count) = division.count().and_then(|count| count.as_nat()) else {
-        return Ok(result);
-    };
-    let Some(exponent) = count.as_literal() else {
-        return Ok(result);
-    };
-    let Ok(amount) = u64::try_from(exponent) else {
-        return Ok(result);
-    };
-    reducer.spend(shift_bound(1, Some(amount)))?;
-    let Some(divisor) = power_of_two(exponent) else {
-        return Ok(result);
-    };
-
-    let divided = int_literal_division(
-        reducer,
-        division.dividend(),
-        &Integer::from(divisor),
-        division.half(),
-        division.widened(),
-        |rest| division.of(rest),
-    )?;
-    Ok(match divided {
-        Some(divided) => Term::unwrap_or_clone(divided),
-        None => result,
-    })
-}
-
-/// An `Int` right shift of a widened natural, read as the widening of the natural's shift: `shr(Int/of_nat(m), k) = Int/of_nat(shr(m, k))`, a floor of a value at least zero being the natural's quotient, so the shift goes on at `Nat`, by the steps its defining equations take there. A shift carries no proof, so the reduct invents none.
-pub fn then_widened_shift(
-    reducer: &mut impl Reducer,
-    result: Subterm,
-) -> Result<Subterm, ReduceError> {
-    let Subterm::Intrinsic(Intrinsic::IntShr(value, count)) = &result else {
-        return Ok(result);
-    };
-    let Some(natural) = int_preimage(value) else {
-        return Ok(result);
-    };
-    Ok(Term::unwrap_or_clone(reducer.reduce_forced(
-        Term::intrinsic(Intrinsic::NatToInt(Term::intrinsic(Intrinsic::NatShr(
-            natural,
-            count.clone(),
-        )))),
-    )?))
 }
 
 /// Reduce both operands of a `Nat` binary intrinsic, then either `fold` the two literals or `rebuild` the neutral term from the reduced operands.
@@ -396,27 +318,6 @@ pub fn reduce_nat_pow(
         |product, factor| Term::intrinsic(Intrinsic::nat_mul(product, factor)),
     );
     Ok(Term::unwrap_or_clone(reducer.reduce_forced(product)?))
-}
-
-/// A right shift whose count carries a literal floor over a symbolic part, taken in two steps — `shr(v, k₀ + f) = shr(shr(v, k₀), f)` — on `Int`, since a floored quotient by `2ᵏ⁰` and then by `2ᶠ` is the floored quotient by their product, below zero as above it. A left shift carries its count's floor as a coefficient ([`then_powered`]) and this one cannot: `shr(v, k₀ + 1)` is `shr(v, k₀) / 2`, and spelling it so would build a division node, which carries a proof that its divisor is nonzero that a reducer may not invent.
-pub fn then_split_shift(
-    reducer: &mut impl Reducer,
-    result: Subterm,
-) -> Result<Subterm, ReduceError> {
-    let Subterm::Intrinsic(Intrinsic::IntShr(value, count)) = &result else {
-        return Ok(result);
-    };
-    let (floor, inner) = Nat::decompose(count);
-    if floor.is_zero() || Nat::is_zero(&inner) {
-        return Ok(result);
-    }
-    let peeled = Intrinsic::IntShr(
-        Term::intrinsic(Intrinsic::IntShr(value.clone(), inner)),
-        Term::intrinsic(Intrinsic::Nat(Nat::new(floor))),
-    );
-    Ok(Term::unwrap_or_clone(
-        reducer.reduce_forced(Term::intrinsic(peeled))?,
-    ))
 }
 
 /// A left shift its fold and a literal count's coefficient left standing, as the product it is defined to be, on `Nat` and on `Int` alike, where it holds below zero too: `shl(x, k) = x · pow(2, k)`. `product` spells the carrier's own multiplication by that natural power, widened at `Int`, and the power is read by its own fold ([`reduce_nat_pow`]), so a shift states no law of its own and holds what the power's and the product's steps give it: `shl(x, k + 1)` is `2 · shl(x, k)`, `shl(1, k)` and `pow(2, k)` are one atom, and that `shl(shl(x, a), b)` is `shl(x, a + b)` is `/std/Nat/pow/of_add`'s.

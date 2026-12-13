@@ -1,8 +1,6 @@
-//! Division by the laws its operands' values do not decide: a zero dividend, a unit or equal divisor, and a literal divisor splitting a sum.
+//! What a Euclidean division is asked for, and the two facts of one that hold of literals under any symbol: a floor's whole divisors, and a coefficient's exact quotient.
 //!
-//! Every law here is unconditional — it holds for every value of every atom, over a divisor its caller's division states nonzero — and that is what admits it into a fold. `(a + b) / n = a / n + b / n` is not one: `1 / 2 + 1 / 2` is `0`, not `1`, and a law holding for only some values of a symbolic part would be a false definitional equation.
-//!
-//! **The floor law is read at both carriers, and every other law here at ℤ alone.** ℤ's division is Euclid's, its remainder in `[0, |n|)` whatever either sign, so a constant carries its whole divisors whatever any other summand is ([`signed_floor_law`]), as a natural floor does ([`floor_law`]). A sum that splits where every summand is a multiple of the divisor or a natural bounded above ([`signed_euclid_split`]), an exact multiple ([`signed_cofactor`]), and a zero dividend, a divisor of one or a dividend that is its divisor ([`Divided`]) are ℤ's: ℕ's division is its defining equation, which reads no such law.
+//! Each is unconditional, holding for every value of every atom, which is what admits it into a fold. `(a + b) / n = a / n + b / n` is not: `1 / 2 + 1 / 2` is `0`, not `1`.
 
 use curios_num::{Integer, Natural};
 
@@ -11,37 +9,6 @@ use curios_num::{Integer, Natural};
 pub enum Half {
     Quotient,
     Remainder,
-}
-
-/// What a division is by a law that needs no value: zero, its dividend, or one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Divided {
-    Zero,
-    Dividend,
-    One,
-}
-
-impl Half {
-    /// `0 / d = 0` and `0 % d = 0`, by any divisor.
-    pub fn of_zero(self) -> Divided {
-        Divided::Zero
-    }
-
-    /// `x / 1 = x` and `x % 1 = 0`.
-    pub fn by_one(self) -> Divided {
-        match self {
-            Half::Quotient => Divided::Dividend,
-            Half::Remainder => Divided::Zero,
-        }
-    }
-
-    /// `x / x = 1` and `x % x = 0`, on the division's own precondition that its divisor is nonzero.
-    pub fn by_itself(self) -> Divided {
-        match self {
-            Half::Quotient => Divided::One,
-            Half::Remainder => Divided::Zero,
-        }
-    }
 }
 
 /// A floor split by a literal divisor into the whole divisors it carries and what is left of it.
@@ -66,25 +33,4 @@ pub fn signed_cofactor(coefficient: &Integer, divisor: &Integer) -> Option<Integ
         true => coefficient.div(divisor).ok(),
         false => None,
     }
-}
-
-/// The floor law at ℤ, by Euclid's division: a constant `c` carries `c / n` whole divisors and leaves `c % n`, in `[0, |n|)`, whatever the rest of the dividend is, so `(i + c) / n = c / n + (i + c % n) / n` and `(i + c) % n = (i + c % n) % n` at every `i` and either sign of `n`. The whole divisors and what is left, or `None` where the constant carries none, so the rest cannot fire the law a second time.
-pub fn signed_floor_law(constant: &Integer, divisor: &Integer) -> Option<(Integer, Integer)> {
-    let whole = constant.div(divisor).ok()?;
-    let rest = constant.rem(divisor).ok()?;
-    (!whole.is_zero()).then_some((whole, rest))
-}
-
-/// The Euclidean split at ℤ, by Euclid's division: the constant's whole divisors and what it leaves, where that remainder and the bounds of the summands that are no multiple of the divisor — each a natural, at least zero — together stay below the divisor's magnitude, so the dividend's remainder is theirs at every value of its atoms. `None` where they reach it.
-pub fn signed_euclid_split(
-    constant: &Integer,
-    divisor: &Integer,
-    residual_bounds: impl IntoIterator<Item = Natural>,
-) -> Option<(Integer, Natural)> {
-    let whole = constant.div(divisor).ok()?;
-    let rest = constant.rem(divisor).ok()?.magnitude();
-    let ceiling = residual_bounds
-        .into_iter()
-        .fold(rest.clone(), |ceiling, bound| ceiling + bound);
-    (ceiling < divisor.magnitude()).then_some((whole, rest))
 }

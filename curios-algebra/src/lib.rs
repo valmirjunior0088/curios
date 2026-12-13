@@ -14,15 +14,10 @@ mod combination;
 pub use combination::{Cancelled, Coefficient, Combination, Progress, Summand};
 
 mod declaration;
-pub use declaration::{Carrier, Observed, Operation};
+pub use declaration::{Carrier, Operation};
 
 mod division;
-pub use division::{
-    Divided, FloorSplit, Half, floor_law, signed_cofactor, signed_euclid_split, signed_floor_law,
-};
-
-mod euclid;
-pub use euclid::{Recombination, Wanted};
+pub use division::{FloorSplit, Half, floor_law, signed_cofactor};
 
 mod law;
 pub use law::{Constant, Declared, Expr, Family, Law, Position, TABLE, declares};

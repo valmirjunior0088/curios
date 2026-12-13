@@ -242,11 +242,6 @@ pub const TABLE: &[Declared] = &[
     },
     Declared {
         carrier: Carrier::Integer,
-        operation: Operation::Quotient,
-        families: &[Family::Unit(Position::Right, Constant::One)],
-    },
-    Declared {
-        carrier: Carrier::Integer,
         operation: Operation::And,
         families: &[
             Family::Unit(Position::Both, Constant::MinusOne),
@@ -285,10 +280,7 @@ pub const TABLE: &[Declared] = &[
     Declared {
         carrier: Carrier::Integer,
         operation: Operation::ShiftRight,
-        families: &[
-            Family::Unit(Position::Right, Constant::Zero),
-            Family::Absorber(Position::Left, Constant::Zero),
-        ],
+        families: &[Family::Unit(Position::Right, Constant::Zero)],
     },
     Declared {
         carrier: Carrier::Integer,

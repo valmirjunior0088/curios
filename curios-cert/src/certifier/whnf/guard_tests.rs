@@ -86,15 +86,15 @@ fn a_strict_guard_answers_the_bound_of_its_successor() {
 ///
 /// **This is the divergence the resolved spelling closes.** A comparison through a concept elaborates to an application — `(?w).1(a, hi)` — whose intrinsic shape only a reduction of its head exposes. Met only as the settled reduct of the written key — at the second probe point, after the decision procedure has folded the probe — that shape would be answered from the procedure, where the elaborator, which registers the dispatch-resolved spelling beside the written one and asks it first, answers it from the equation: in an arm whose guard is decided against its case value, a program the elaborator accepts would be refused by the certifier.
 ///
-/// The stand-in for the dispatch is a witness holding the method, projected and applied as elaboration spells a concept call — a head that carries no name, which is the shape both checkers resolve — and the subject `Int/rem(i, 64)` is one whose bound the procedure reads. The control pins the premise: with no equation, the procedure folds the probe to `false`, so the arm is dead and the subject's `true` can have come only from the equation, read the other way.
+/// The stand-in for the dispatch is a witness holding the method, projected and applied as elaboration spells a concept call — a head that carries no name, which is the shape both checkers resolve — and the subject `63 - n` is one whose bound the procedure reads. The control pins the premise: with no equation, the procedure folds the probe to `false`, so the arm is dead and the subject's `true` can have come only from the equation, read the other way.
 #[test]
 fn a_dispatched_guard_answers_its_dual_before_the_procedure_folds_it() {
     let mut certifier = certifier();
     declared(&mut certifier, &fill!(WITNESS, compared = "#NatLe(a, b)"));
     let [guard, dual] = under(
         &mut certifier,
-        "i: #IntType, positive: /std/Bool/Holds(#NatLe(1, 64))",
-        "/witness.0(#IntRem(i, +64, positive), 63), #NatLe(64, #IntRem(i, +64, positive))",
+        "n: #NatType",
+        "/witness.0(#NatSub(63, n), 63), #NatLe(64, #NatSub(63, n))",
     );
 
     assert_eq!(

@@ -1,0 +1,37 @@
+pub use /sys/Int/{shr}
+
+use /std/{Nat, Int, Eq, prove}
+use /std/Bool/{Holds}
+
+-- `shr` takes a case on its value's form: these two are its definition, over `Nat`'s at the natural the form holds. Both checkers take each as a step where the form is written, and the build certifying them holds both to it. Every other law here is proved from them.
+--- A natural shifted is what `Nat` shifts it to.
+pub let natural(n: Nat, k: Nat) -> Eq()(shr(Int/of_nat(n), k), Int/of_nat(Nat/shr(n, k))) =>
+    Eq/refl();
+
+--- `-1 - n` shifted is as far below zero as `n` shifted is above.
+pub let negative(
+    n: Nat,
+    k: Nat,
+) -> Eq()(shr(-1 - Int/of_nat(n), k), -1 - Int/of_nat(Nat/shr(n, k))) =>
+    Eq/refl();
+
+--- A shift by no bits is the value: `shr(x, 0)` is `x`.
+pub let zero(x: Int) -> Eq()(shr(x, 0), x) =>
+    Eq/refl();
+
+-- On the form of the value, each from `Nat`'s bounds of the natural it holds.
+--- A shift by `k` bits is the quotient by the power of two at `k`, rounded down: `shr(x, k) * pow(2, k) <= x < (shr(x, k) + 1) * pow(2, k)`.
+pub let bounds(
+    x: Int,
+    k: Nat,
+) -> {
+    low: Holds(shr(x, k) * Int/of_nat(Nat/pow(2, k)) <= x),
+    high: Holds(x < (shr(x, k) + +1) * Int/of_nat(Nat/pow(2, k)))} =>
+    match Int/view(x)
+    | nonneg(n) =>
+        let _ = Nat/shr/bounds(n, k);
+        (low = prove(), high = prove())
+    | neg(n) =>
+        let _ = Nat/shr/bounds(n, k);
+        (low = prove(), high = prove())
+    end;

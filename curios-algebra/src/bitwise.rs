@@ -73,12 +73,11 @@ impl Operation {
         }
     }
 
-    /// A shift by `0` is the value, and a shifted `0` is `0`, on ℤ: the shift identities that build nothing. `None` for any other pair, or any other operation.
+    /// A shift by `0` is the value, on ℤ, and so is a left shift of `0`: the shift identities that build nothing. A right shift of `0` is the natural's, which no count but a literal decides. `None` for any other pair, or any other operation.
     pub fn shift_identity(self, pair: Pair) -> Option<Reduct> {
         match self {
-            Operation::ShiftLeft | Operation::ShiftRight if pair.left_zero || pair.right_zero => {
-                Some(Reduct::Left)
-            }
+            Operation::ShiftLeft if pair.left_zero => Some(Reduct::Left),
+            Operation::ShiftLeft | Operation::ShiftRight if pair.right_zero => Some(Reduct::Left),
             _ => None,
         }
     }

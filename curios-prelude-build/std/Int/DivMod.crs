@@ -1,0 +1,88 @@
+use /std/{Nat, Int, Eq, prove}
+use /std/Int/{NonZero}
+use /std/Bool/{Holds}
+
+--- `i` divided by `d`, rounded so that nothing is left below zero: the quotient and remainder, with Euclid's identity and the remainder's bound beside them.
+pub struct DivMod(i: Int, d: Int): pub Type {
+    --- The multiplier of `d` that leaves the remainder.
+    quotient: Int,
+    --- What is left over, which is never below zero.
+    remainder: Nat,
+    --- `i` is the quotient's multiple of `d` and the remainder.
+    joined: Eq()(i, quotient * d + Int/of_nat(remainder)),
+    --- The remainder is below the magnitude of `d`.
+    bounded: Holds(remainder < Int/abs(d)),
+}
+
+-- `/` and `Int/rem` take one case, on the form of each operand: these four are their definition, over `Nat`'s at the naturals the forms hold. Both checkers take each as a step where the forms are written, and the build certifying them holds both to it. Every other law here is proved from them.
+--- A natural divided by a natural is what `Nat` divides them to.
+pub let naturals(
+    a: Nat,
+    b: Nat,
+    @ok: Holds(b != 0),
+) -> {
+    quotient: Eq()(Int/of_nat(a) / Int/of_nat(b), Int/of_nat(a / b)),
+    remainder: Eq()(Int/rem(Int/of_nat(a), Int/of_nat(b)), a % b)} =>
+    (quotient = Eq/refl(), remainder = Eq/refl());
+
+--- A natural divided by `-1 - b` is divided by `b + 1`, its quotient negated.
+pub let by_negative(
+    a: Nat,
+    b: Nat,
+) -> {
+    quotient: Eq()(Int/of_nat(a) / (-1 - Int/of_nat(b)), +0 - Int/of_nat(a / (b + 1))),
+    remainder: Eq()(Int/rem(Int/of_nat(a), -1 - Int/of_nat(b)), a % (b + 1))} =>
+    (quotient = Eq/refl(), remainder = Eq/refl());
+
+--- `-1 - a` divided by a natural: its quotient is as far below zero as `a`'s is above, and its remainder is counted from the divisor down.
+pub let of_negative(
+    a: Nat,
+    b: Nat,
+    @ok: Holds(b != 0),
+) -> {
+    quotient: Eq()((-1 - Int/of_nat(a)) / Int/of_nat(b), -1 - Int/of_nat(a / b)),
+    remainder: Eq()(Int/rem(-1 - Int/of_nat(a), Int/of_nat(b)), b - (a % b + 1))} =>
+    (quotient = Eq/refl(), remainder = Eq/refl());
+
+--- `-1 - a` divided by `-1 - b` is divided by `b + 1`, its quotient negated.
+pub let negatives(
+    a: Nat,
+    b: Nat,
+) -> {
+    quotient: Eq()((-1 - Int/of_nat(a)) / (-1 - Int/of_nat(b)), Int/of_nat(a / (b + 1)) + +1),
+    remainder: Eq()(Int/rem(-1 - Int/of_nat(a), -1 - Int/of_nat(b)), b + 1 - (a % (b + 1) + 1))} =>
+    (quotient = Eq/refl(), remainder = Eq/refl());
+
+-- On the forms of the two, each over `Nat`'s own facts of the naturals they hold.
+let euclid(
+    i: Int,
+    d: Int,
+    @ok: NonZero(d),
+) -> {
+    joined: Eq()(i, i / d * d + Int/of_nat(Int/rem(i, d))),
+    bounded: Holds(Int/rem(i, d) < Int/abs(d))} =>
+    match (Int/view(i), Int/view(d))
+    | (nonneg(a), nonneg(b)) =>
+        let _ = Nat/DivMod/of(a, b);
+        (joined = prove(), bounded = prove())
+    | (nonneg(a), neg(b)) =>
+        let _ = Nat/DivMod/of(a, b + 1);
+        (joined = prove(), bounded = prove())
+    | (neg(a), nonneg(b)) =>
+        let _ = Nat/DivMod/of(a, b);
+        (joined = prove(), bounded = prove())
+    | (neg(a), neg(b)) =>
+        let _ = Nat/DivMod/of(a, b + 1);
+        (joined = prove(), bounded = prove())
+    end;
+
+--- Division with remainder, certified: the quotient and remainder `/` and `Int/rem` compute, with their equation and bound.
+---
+--- Bound by a `let` where a proof reads one of the two, as in `let _ = Int/DivMod/of(i, d);`: neither reduction nor the elaborator's procedure knows Euclid's facts of a quotient it is not handed them for.
+pub let of(i: Int, d: Int, @ok: NonZero(d)) -> DivMod(i, d) =>
+    let proved = euclid(i, d);
+    DivMod {
+        quotient = i / d,
+        remainder = Int/rem(i, d),
+        joined = proved.joined,
+        bounded = proved.bounded };

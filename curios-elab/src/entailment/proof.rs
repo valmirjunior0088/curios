@@ -14,8 +14,6 @@
 //!
 //! **A goal that is a disequality or an equality** is an order's wherever conversion holds it to be one, `n != 0` being `0 < n` at `Nat`, and is written as that order's is. Any other is written in the refuting form alone, its negation being no one bound the facts' sum could meet. `a != b` negated is the equation, whose two bounds `Eql/Lawful`'s law gives at `qed` in the false arm and the certificate weighs apart. `a == b` negated is the disequality, which that arm's `qed` proves and which is read as a disequality in scope is: a strict bound where reduction orders the two sides, and otherwise the two cases of a split on `a <= b`, each a combination of its own, so the split on the goal's decision stands inside each.
 //!
-//! **A remainder lifted out of the facts** leaves their sum over the dividend, so a goal over the remainder is not met by it and is proved in the refuting form, its negation lifted as the facts were.
-//!
 //! **A certificate over case splits** is written as the split on each opened guard, `b <= a` for a truncated `a - b`, with each arm's proof over the facts that case adds. One over what every case states opens none: `a - b <= a` and `a <= b + (a - b)` are facts as they stand, and the combination that weighs them is written as one over the facts is.
 //!
 //! **The carrier of a sum** is `Int` where the goal or any fact it sums is at `Int`, and `Nat` otherwise. A `Nat` fact enters an `Int` sum as its sides widened, the proposition `le` at `Int` steps to by its definition. `Nat` addition never truncates, so a `Nat` sum is exact, and its equation is proved at `Int` over its sides widened, the bound carried there and back by that step, which `Eq/refl()` proves at its statement.
@@ -125,7 +123,6 @@ pub fn write(
     negated: &[Fact],
     certificate: &Certificate,
 ) -> Written {
-    let lifted = goal.is_some_and(|goal| facts.lifted_over(&goal.form));
     let asked = goal
         .and_then(|goal| solved(context, &goal.decision).ok())
         .filter(|asked| {
@@ -135,7 +132,6 @@ pub fn write(
         goal,
         negated,
         common: facts.common(),
-        lifted,
         asked,
         respelling,
     };
@@ -158,8 +154,6 @@ struct Case<'a> {
     negated: &'a [Fact],
     /// What every case of the splits states, which a combination over no case may weigh.
     common: &'a [Fact],
-    /// Whether the goal holds a remainder the facts were lifted over, which their sum does not meet.
-    lifted: bool,
     /// The goal's decision as reduction leaves it, by which an enclosing arm that decides it is told, as [`Split::asked`] tells a split.
     asked: Option<Term>,
     /// What a reading the proof names outside the function of its leaves is written through: a split's guard and the goal's decision, which the search read reduced.
@@ -243,8 +237,7 @@ impl Case<'_> {
         }
         let direct = matches!(goal.relation, Operation::Less | Operation::AtMost)
             && matches!(negations.as_slice(), [(_, weight)] if **weight == Natural::from(1u32))
-            && !through_goal
-            && !self.lifted;
+            && !through_goal;
         if direct {
             let slack = slack(&used, goal);
             return proved(context, carrier, &used, slack, Some(goal), self.respelling);

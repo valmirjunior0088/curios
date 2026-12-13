@@ -163,17 +163,13 @@ fn a_reader_reports_the_carrier_and_spells_each_atom() {
     assert_eq!(carrier, curios_algebra::Carrier::Integer);
 }
 
-// Two truth values conversion holds one atom agree at every value their symbols take, which is what makes the reading a definitional equation rather than a guess: over a grid of comparisons a truncated difference stands in — bare on either side, floored, against a literal, against a bounded remainder, and at `Int` across a side that may be negative — every pair `same_atom` holds one is held to the carriers' values, and so is every verdict the view decides by its constant alone. The move across the comparison is what puts two spellings in one class, and an inexact one is a false equation congruence carries to `False`.
+// Two truth values conversion holds one atom agree at every value their symbols take, which is what makes the reading a definitional equation rather than a guess: over a grid of comparisons a truncated difference stands in — bare on either side, floored, against a literal, against a bounded difference, and at `Int` across a side that may be negative — every pair `same_atom` holds one is held to the carriers' values, and so is every verdict the view decides by its constant alone. The move across the comparison is what puts two spellings in one class, and an inexact one is a false equation congruence carries to `False`.
 #[test]
 fn two_truth_values_conversion_holds_one_agree_at_every_valuation() {
     let (x, y, i) = (sym(0, "x"), sym(1, "y"), sym(2, "i"));
     let sub =
         |minuend: Term, subtrahend: Term| Term::intrinsic(Intrinsic::nat_sub(minuend, subtrahend));
-    let remainder = Term::intrinsic(Intrinsic::IntRem {
-        dividend: image(&x),
-        divisor: int(4),
-        non_zero: sym(9, "qed"),
-    });
+    let capped = sub(nat(3), x.clone());
     let natural = [
         ("x", x.clone()),
         ("y", y.clone()),
@@ -185,8 +181,8 @@ fn two_truth_values_conversion_holds_one_agree_at_every_valuation() {
         ("y - x", sub(y.clone(), x.clone())),
         ("x - 2", sub(x.clone(), nat(2))),
         ("(x - y) + 1", add(sub(x.clone(), y.clone()), nat(1))),
-        ("Int/rem(Int/of_nat(x), 4)", remainder.clone()),
-        ("Int/rem(Int/of_nat(x), 4) - y", sub(remainder, y.clone())),
+        ("3 - x", capped.clone()),
+        ("(3 - x) - y", sub(capped, y.clone())),
     ];
     let integer = [
         ("Int/of_nat(x)", image(&x)),

@@ -119,14 +119,14 @@ fn a_division_whose_divisor_an_arm_assumes_nought_takes_no_step() {
 #[test]
 fn a_division_whose_quotient_is_large_is_taken_inside_a_small_budget() {
     let program = r#"
-        use /std/{Nat, Int, Eq, Io}
+        use /std/{Nat, Eq, Io}
         use /std/Bool/{Holds}
 
         let _bounded(
-            i: Int,
+            x: Nat,
         ) -> Eq()(
-            1000000000000 / (Int/to_nat(i % +256) + 1),
-            1000000000000 / (Int/to_nat(i % +256) + 1) + 0,
+            1000000000000 / (255 - x + 1),
+            1000000000000 / (255 - x + 1) + 0,
         ) =>
             Eq/refl();
 

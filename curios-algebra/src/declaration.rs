@@ -62,42 +62,28 @@ pub enum Operation {
     Successor,
     /// An integer's magnitude, a natural: declared at the naturals, over the integer it is the magnitude of.
     Absolute,
-    /// An integer's remainder by Euclid's division, a natural: declared at the naturals, over the integer dividend and divisor. It is below the divisor's magnitude and dominated by neither operand, which may be negative.
+    /// An integer's remainder by Euclid's division, a natural: declared at the naturals, over the integer dividend and divisor.
     Residue,
 }
 
-/// What one operand of an operation was observed to be: an upper bound on every value it takes, and its value when it is a literal — an integer's magnitude, which is all an operation declared at the naturals over integers reads of one. A caller observes only what [`Operation::bound_reads`] asks for; anything else may be left `None`.
-#[derive(Clone, Debug, Default)]
-pub struct Observed {
-    pub bound: Option<Natural>,
-    pub literal: Option<Natural>,
-}
-
 impl Operation {
-    /// The operands whose bounds [`Operation::upper_bound`] reads, and the operands whose literal values it reads, by position — so a caller observes nothing the bound does not use.
+    /// The operands whose bounds [`Operation::upper_bound`] reads, by position, so a caller observes nothing the bound does not use.
     ///
-    /// **Only what [`Operation::upper_bound`] reads is named.** A sum and a product are bounded by both operands, a difference by its first alone, since what is taken off only shrinks it, and a residue by its divisor's magnitude where that is a literal, whatever its dividend is. Every other operation has no upper bound, so nothing of it is observed.
-    pub fn bound_reads(self) -> (&'static [usize], &'static [usize]) {
+    /// **Only what [`Operation::upper_bound`] reads is named.** A sum and a product are bounded by both operands, and a difference by its first alone, since what is taken off only shrinks it. Every other operation has no upper bound, so nothing of it is observed.
+    pub fn bound_reads(self) -> &'static [usize] {
         match self {
-            Operation::Sum | Operation::Product => (&[0, 1], &[]),
-            Operation::Difference => (&[0], &[]),
-            Operation::Residue => (&[], &[1]),
-            _ => (&[], &[]),
+            Operation::Sum | Operation::Product => &[0, 1],
+            Operation::Difference => &[0],
+            _ => &[],
         }
     }
 
-    /// An upper bound on every value this operation takes over ℕ, from what its operands were observed to be; `None` where it has none.
+    /// An upper bound on every value this operation takes over ℕ, from the bounds its operands were observed to have, by position; `None` where it has none.
     ///
-    /// Every arm is unconditional, which is what lets a caller turn a bound into a definitional equation: an over-report only withholds a rule, and an *under*-report is a false equation. A product is monotone in each factor and still needs both bounded, since either one left free makes it unbounded. `x % n < n` holds by definition over a nonzero `n`. **A shift and a bitwise operation have no arm**: what bounds one is a lemma of its subject in `/std`, cited where it is read.
-    pub fn upper_bound(self, operands: &[Observed]) -> Option<Natural> {
-        let bound = |at: usize| operands.get(at).and_then(|operand| operand.bound.clone());
-        let literal = |at: usize| operands.get(at).and_then(|operand| operand.literal.clone());
+    /// Every arm is unconditional, which is what lets a caller turn a bound into a definitional equation: an over-report only withholds a rule, and an *under*-report is a false equation. A product is monotone in each factor and still needs both bounded, since either one left free makes it unbounded. **A quotient, a remainder, a shift and a bitwise operation have no arm**, at either carrier: what bounds one is a lemma of its subject in `/std`, cited where it is read.
+    pub fn upper_bound(self, operands: &[Option<Natural>]) -> Option<Natural> {
+        let bound = |at: usize| operands.get(at).cloned().flatten();
         match self {
-            // A residue is below its divisor's magnitude, the literal a caller observes of an integer.
-            Operation::Residue => {
-                let divisor = literal(1)?;
-                (!divisor.is_zero()).then(|| divisor - Natural::one())
-            }
             Operation::Difference => bound(0),
             Operation::Sum => Some(bound(0)? + bound(1)?),
             Operation::Product => Some(bound(0)? * bound(1)?),

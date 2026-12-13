@@ -66,7 +66,7 @@ fn every_bitwise_identity_names_the_value_the_operation_computes() {
     }
 }
 
-// A shift by zero is the value and a shifted zero is zero, at both shifts and both signs, the right shift arithmetic.
+// A shift by zero is the value at both shifts and both signs, the right shift arithmetic, and a left shift of zero is zero.
 #[test]
 fn every_shift_identity_names_the_value_the_shift_computes() {
     for value in integers() {

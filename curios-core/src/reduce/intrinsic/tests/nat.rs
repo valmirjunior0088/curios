@@ -5,57 +5,23 @@ use {
     crate::{spine::test_support::peel_nat_terms, test_support::*, *},
     curios_algebra::Deduction,
     curios_common::Qualifier,
-    curios_num::{Integer, Natural},
+    curios_num::Natural,
 };
 
-/// `Int/rem(integer, modulus)`: a natural below its modulus at every integer, the shape whose bound is read off the term alone.
-fn residue(modulus: u32, integer: Term) -> Term {
-    Term::intrinsic(Intrinsic::IntRem {
-        dividend: integer,
-        divisor: Term::intrinsic(Intrinsic::Int(Integer::from(modulus))),
-        non_zero: qed(),
-    })
+/// `most - natural`: a natural at most `most` at every value, the shape whose bound is read off the term alone.
+fn capped(most: u32, natural: Term) -> Term {
+    Term::intrinsic(Intrinsic::nat_sub(lit(most), natural))
 }
 
 // Soundness gate: `nat_bound` must never under-report, because the comparison turns a bound into a definitional equation — an under-report there is a false equation, not merely a wrong value. Every closed instantiation of each bounded shape must land at or below the bound the oracle states for the shape itself.
 #[test]
 fn bound_upper_bounds_every_closed_instantiation() {
-    for divisor in [1i64, -2, 7, 256, -1000] {
-        let residue = |dividend: Term, divisor: i64| {
-            Term::intrinsic(Intrinsic::IntRem {
-                dividend,
-                divisor: Term::intrinsic(Intrinsic::Int(Integer::from(divisor))),
-                non_zero: qed(),
-            })
-        };
-        let shape = residue(symbol(0, "i"), divisor);
-        let bound = nat_bound(&shape).expect("an integer's remainder carries a bound");
-        for dividend in [-100_000i64, -256, -1, 0, 1, 5, 255, 999, 100_000] {
-            let value = fold(residue(
-                Term::intrinsic(Intrinsic::Int(Integer::from(dividend))),
-                divisor,
-            ));
-            let value = value
-                .as_nat()
-                .expect("closed")
-                .to_natural()
-                .expect("literal");
-            assert!(
-                value <= bound,
-                "Int/rem({dividend}, {divisor}) exceeded its bound"
-            );
-        }
-    }
-
-    // The arms below state a shape once and then substitute every sample *into that shape*, rather than rebuilding a parallel closed term by hand: a block whose closed spelling could drift from the shape the bound was read off is checking two things rather than one. Each is the block its arm owes — the gate enumerates nothing, so an arm without one leaves it passing while checking nothing.
+    // Each arm states a shape once and then substitute every sample *into that shape*, rather than rebuilding a parallel closed term by hand: a block whose closed spelling could drift from the shape the bound was read off is checking two things rather than one. Each is the block its arm owes — the gate enumerates nothing, so an arm without one leaves it passing while checking nothing.
     let x = Free::local(0, Some("x"));
     let y = Free::local(1, Some("y"));
     let z = Free::local(2, Some("z"));
-    // A bounded operand for the arms that read one: an integer's remainder, the one shape whose bound is read off the term alone, its dividend a widened natural so that the samples close it.
-    let digit = residue(
-        256,
-        Term::intrinsic(Intrinsic::NatToInt(Term::free_var(&z))),
-    );
+    // A bounded operand for the arms that read one, a literal less what is taken off it.
+    let digit = capped(255, Term::free_var(&z));
     let samples = [
         (0u32, 0u32, 0u32),
         (1, 1, 1),
@@ -86,17 +52,14 @@ fn bound_upper_bounds_every_closed_instantiation() {
     // Truncated subtraction reads the left bound alone, so it has to hold at every subtrahend — including the samples far larger than the minuend, where the difference truncates to zero.
     under(
         Term::intrinsic(Intrinsic::nat_sub(digit.clone(), Term::free_var(&x))),
-        "Int/rem(z, 256) - x",
+        "(255 - z) - x",
     );
 
     // A sum and a product read both operands' bounds.
-    under(
-        plus(digit.clone(), digit.clone()),
-        "Int/rem(z, 256) + Int/rem(z, 256)",
-    );
+    under(plus(digit.clone(), digit.clone()), "(255 - z) + (255 - z)");
     under(
         Term::intrinsic(Intrinsic::nat_mul(digit.clone(), digit.clone())),
-        "Int/rem(z, 256) * Int/rem(z, 256)",
+        "(255 - z) * (255 - z)",
     );
 }
 
@@ -125,14 +88,14 @@ fn a_quotient_and_a_remainder_step_where_the_divisor_is_seen_to_fit() {
             Some((11, x.clone())),
         ),
         (
-            "x + 23 by a residue of 5",
+            "x + 23 by 4 - y",
             plus(x.clone(), lit(23)),
-            residue(5, y.clone()),
+            capped(4, y.clone()),
             Some((
                 5,
                 Term::intrinsic(Intrinsic::nat_sub(
                     plus(x.clone(), lit(23)),
-                    scaled(5, residue(5, y.clone())),
+                    scaled(5, capped(4, y.clone())),
                 )),
             )),
         ),
@@ -274,7 +237,7 @@ fn a_factor_at_two_universe_instances_is_two_factors_to_the_reader() {
     }
 }
 
-// A bounded operand decides a comparison the floors cannot: `Int/rem(i, 256)` is a stuck remainder the structural body has nothing to say about, yet it is below `256` for every `i`. The control is a natural's remainder, whose bound is Euclid's lemma and no reading of the term.
+// A bounded operand decides a comparison the floors cannot: `255 - i` is a stuck difference the structural body has nothing to say about, yet it is below `256` for every `i`. The control is a remainder, whose bound is Euclid's lemma and no reading of the term.
 #[test]
 fn a_bounded_operand_decides_a_comparison_against_a_literal() {
     let mut reducer = Folding;
@@ -283,7 +246,7 @@ fn a_bounded_operand_decides_a_comparison_against_a_literal() {
             .expect("reduces")
             .0
     };
-    let bounded = residue(256, symbol(0, "i"));
+    let bounded = capped(255, symbol(0, "i"));
     assert_eq!(against(&bounded, 256), Comparison::Lt);
     assert_eq!(against(&bounded, 200), Comparison::Stuck);
 

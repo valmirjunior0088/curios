@@ -8,15 +8,12 @@
 
 use {
     super::{
-        Atoms, Build, Division, Footprint, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term,
-        image_bound, product_bound, same_atom, sum_bound,
+        Atoms, Build, Footprint, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, image_bound,
+        product_bound, sum_bound,
     },
-    curios_algebra::{
-        Cancelled, Carrier, Combination, Deduction, Half, Progress, Recombination, Summand, Wanted,
-        distribute, signed_cofactor,
-    },
+    curios_algebra::{Cancelled, Combination, Deduction, Progress, Summand, distribute},
     curios_common::recurse,
-    curios_num::{Integer, Natural},
+    curios_num::Integer,
     std::collections::HashMap,
 };
 
@@ -288,7 +285,7 @@ pub fn int_sum(left: &Term, right: &Term) -> Term {
 
     let mut atoms = Atoms::default();
     let combination = int_combination(&mut atoms, constant_left + constant_right, &summands);
-    let (constant, written) = int_written_of(int_recombine(&mut atoms, combination));
+    let (constant, written) = int_written_of(combination);
     let chain = int_chain(left);
     match written
         .get(..held)
@@ -299,207 +296,11 @@ pub fn int_sum(left: &Term, right: &Term) -> Term {
     }
 }
 
-/// A constant and its summands merged into the normal form, a remainder beside its multiple recombined on the way — what every sum this module builds goes through, as `Nat::sum_over_floor` is for `Nat`.
+/// A constant and its summands merged into the normal form — what every sum this module builds goes through, as `Nat::sum_over_floor` is for `Nat`.
 fn int_merged(constant: Integer, summands: Vec<Term>) -> Term {
     let mut atoms = Atoms::default();
     let combination = int_combination(&mut atoms, constant, &summands);
-    int_from_combination(int_recombine(&mut atoms, combination))
-}
-
-/// `combination` with Euclid's identity applied until no remainder beside its multiple is left: the arithmetic is `curios-algebra`'s, including the rule that a copy counts only where every sign agrees.
-fn int_recombine(atoms: &mut Atoms, mut combination: Signed) -> Signed {
-    while let Some((recombination, dividend)) = int_euclid_pair(atoms, &combination) {
-        combination = combination.recombined(recombination, dividend);
-    }
-    combination
-}
-
-/// The first remainder in `combination` held beside at least one copy of its multiple: the recombination the algebra computes for it, and its dividend, read over the combination's atoms. The multiple is matched proof-insensitively and as a multiset of factors ([`int_same_factors`]), in the form the fold leaves it in: `(i / (j + 1)) · (j + 1)` is `j · (i / (j + 1)) + i / (j + 1)`, and the wanted monomials are computed the same way, through [`int_multiply`], so the two spellings meet.
-fn int_euclid_pair(atoms: &mut Atoms, combination: &Signed) -> Option<(Recombination, Signed)> {
-    combination
-        .summands
-        .iter()
-        .enumerate()
-        .find_map(|(index, summand)| {
-            let [factor] = summand.origin.factors.as_slice() else {
-                return None;
-            };
-            // Euclid's remainder is a natural: `Int/rem` answers it and a sum of integers holds it widened, where a mask answers it widened already ([`Intrinsic::division`]).
-            let remainder = match &**factor {
-                Subterm::Intrinsic(Intrinsic::NatToInt(natural)) => match &**natural {
-                    Subterm::Intrinsic(intrinsic) => {
-                        intrinsic.division().filter(|division| !division.widened())
-                    }
-                    _ => None,
-                },
-                Subterm::Intrinsic(intrinsic) => {
-                    intrinsic.division().filter(|division| division.widened())
-                }
-                _ => None,
-            }
-            .filter(|division| division.half() == Half::Remainder)?;
-            let (_, multiple) =
-                int_terms(&int_multiply(&remainder.divisor(), &remainder.quotient()));
-
-            // The monomials are collected by their atoms and the summand holding each is found by a coarser identity, a quotient in any of its spellings, so two of them may be one summand's: what the multiple wants is stated by the summand, which adds them.
-            let mut wanted = Wanted::default();
-            for (per_copy, monomial) in int_linear(multiple) {
-                let (at, holding) =
-                    combination
-                        .summands
-                        .iter()
-                        .enumerate()
-                        .find(|(_, candidate)| {
-                            int_same_factors(&candidate.origin.factors, &monomial)
-                        })?;
-                wanted.want(at, per_copy, holding.coefficient.clone());
-            }
-            let recombination = Recombination::of(index, &summand.coefficient, &wanted)?;
-            let (constant, summands) = int_terms(remainder.dividend());
-            Some((recombination, int_combination(atoms, constant, &summands)))
-        })
-}
-
-/// Whether two monomials' factors are one multiset, a quotient matching a quotient in any of its spellings, on its dividend and divisor alone, the proof it carries not being part of the number, or as one quotient by a power of two ([`PowerQuotient`]), so `i / 16` is `i / 4 / 4`.
-fn int_same_factors(left: &[Term], right: &[Term]) -> bool {
-    let one = |left: &Term, right: &Term| same_atom(Carrier::Integer, left, right);
-    let quotient = |term: &Term| match &**term {
-        Subterm::Intrinsic(intrinsic) => intrinsic
-            .division()
-            .filter(|division| division.half() == Half::Quotient),
-        _ => None,
-    };
-    let same = |left: &Term, right: &Term| match (quotient(left), quotient(right)) {
-        (
-            Some(Division::Proved {
-                dividend: left_dividend,
-                divisor: left_divisor,
-                ..
-            }),
-            Some(Division::Proved {
-                dividend: right_dividend,
-                divisor: right_divisor,
-                ..
-            }),
-        ) if one(&left_dividend, &right_dividend) && one(&left_divisor, &right_divisor) => true,
-        (Some(_), Some(_)) => PowerQuotient::of(left)
-            .zip(PowerQuotient::of(right))
-            .is_some_and(|(left, right)| left.same(&right)),
-        _ => one(left, right),
-    };
-    if left.len() != right.len() {
-        return false;
-    }
-    let mut unmatched = right.to_vec();
-    left.iter().all(|factor| {
-        match unmatched
-            .iter()
-            .position(|candidate| same(factor, candidate))
-        {
-            Some(position) => {
-                unmatched.swap_remove(position);
-                true
-            }
-            None => false,
-        }
-    })
-}
-
-/// An `Int` quotient by a power of two read as one: its innermost dividend, under the count its divisor is two to, summed over every right shift and every division by a power of two nested in it — `Int/shr(i / 4, k)` is `i` under `k + 2`, a nest being one quotient by the product of its divisors as Euclid divides. The count is held as a literal floor beside each monomial's coefficient, so two spellings of one count compare alike.
-struct PowerQuotient {
-    dividend: Term,
-    floor: Natural,
-    monomials: Vec<(Natural, Term)>,
-}
-
-impl PowerQuotient {
-    /// `term` read so; `None` where it is no quotient by a power of two.
-    fn of(term: &Term) -> Option<Self> {
-        let mut read = PowerQuotient {
-            dividend: term.clone(),
-            floor: Natural::zero(),
-            monomials: Vec::new(),
-        };
-        let mut nested = false;
-        while let Subterm::Intrinsic(intrinsic) = &*read.dividend {
-            let dividend = match intrinsic.division() {
-                Some(Division::Shifted { value, count, .. }) => {
-                    read.add_count(&count);
-                    value
-                }
-                Some(Division::Proved {
-                    dividend,
-                    divisor,
-                    half: Half::Quotient,
-                    ..
-                }) if read.add_power(&divisor) => dividend,
-                _ => break,
-            };
-            read.dividend = dividend;
-            nested = true;
-        }
-        nested.then_some(read)
-    }
-
-    /// A count as the fold leaves it, a floor over summands, each read as a coefficient on a monomial.
-    fn add_count(&mut self, count: &Term) {
-        let (floor, inner) = Nat::decompose(count);
-        self.floor += &floor;
-        for summand in Nat::summands(&inner) {
-            let (coefficient, monomial) = Nat::literal_factor(&summand);
-            match self
-                .monomials
-                .iter_mut()
-                .find(|(_, known)| same_atom(Carrier::Natural, known, &monomial))
-            {
-                Some((sum, _)) => *sum += &coefficient,
-                None => self.monomials.push((coefficient, monomial)),
-            }
-        }
-    }
-
-    /// The count `divisor` is two to, where it is one: a positive literal power of two times widened powers of two to a count each, as the fold leaves `Int/of_nat(Nat/pow(2, k + 1))`. `false`, and nothing added, otherwise.
-    fn add_power(&mut self, divisor: &Term) -> bool {
-        let (coefficient, factors) = int_monomial(divisor);
-        if coefficient.sign() != Integer::from(1i32) {
-            return false;
-        }
-        let Some(floor) = coefficient.magnitude().power_of_two_exponent() else {
-            return false;
-        };
-        let two = Natural::from(2u32);
-        let exponent = |factor: &Term| match &**factor {
-            Subterm::Intrinsic(Intrinsic::NatToInt(natural)) => match &**natural {
-                Subterm::Intrinsic(Intrinsic::NatPow(base, exponent))
-                    if base.as_nat().and_then(|base| base.to_natural()) == Some(two.clone()) =>
-                {
-                    Some(exponent.clone())
-                }
-                _ => None,
-            },
-            _ => None,
-        };
-        let Some(exponents) = factors.iter().map(exponent).collect::<Option<Vec<_>>>() else {
-            return false;
-        };
-        self.floor += &Natural::from(floor);
-        for exponent in &exponents {
-            self.add_count(exponent);
-        }
-        true
-    }
-
-    /// One dividend under one count.
-    fn same(&self, other: &PowerQuotient) -> bool {
-        same_atom(Carrier::Integer, &self.dividend, &other.dividend)
-            && self.floor == other.floor
-            && self.monomials.len() == other.monomials.len()
-            && self.monomials.iter().all(|(coefficient, monomial)| {
-                other.monomials.iter().any(|(theirs, known)| {
-                    theirs == coefficient && same_atom(Carrier::Natural, known, monomial)
-                })
-            })
-    }
+    int_from_combination(combination)
 }
 
 /// `Int/of_nat` of a reduced `Nat`, pushed through its normal form: the successor floor becomes the constant, a sum the sum of the widened summands, a product the product of the widened factors, and anything else — a symbol, a truncated difference, a quotient, a remainder — the widened atom it is. ℕ → ℤ is a semiring homomorphism, so every step is an equation on values; it is what lets a sum of widened naturals cancel as `Int` sums do, and what [`int_preimage`] reads back.
@@ -591,17 +392,6 @@ pub fn int_preimage(term: &Term) -> Option<Term> {
             Some(Nat::sum_over_floor(preimages, floor))
         })
     })
-}
-
-/// A reduced term divided by a nonzero literal that divides its constant and every coefficient, each divided in place: `(i * 4 + k * 6 + 8) / 2` is `i * 2 + k * 3 + 4`, and `i / -1` is `-i`. The quotient of an exact multiple is exact whichever way the division rounds (`curios-algebra`'s `signed_cofactor`), so this reads no sign, and the remainder of such a division is zero. `None` where the divisor leaves a remainder of the constant or of a coefficient: the quotient of such a sum turns on its sign.
-pub fn int_exact_quotient(term: &Term, divisor: &Integer) -> Option<Term> {
-    let (constant, summands) = int_terms(term);
-    let constant = signed_cofactor(&constant, divisor)?;
-    let monomials = int_linear(summands)
-        .into_iter()
-        .map(|(coefficient, factors)| Some((signed_cofactor(&coefficient, divisor)?, factors)))
-        .collect::<Option<Vec<_>>>()?;
-    Some(int_from_linear(constant, monomials))
 }
 
 /// `-term`, in normal form: every coefficient and the constant negated. What `IntSub` folds through, so no subtraction node survives reduction.

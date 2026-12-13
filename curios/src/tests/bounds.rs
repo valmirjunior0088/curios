@@ -464,28 +464,57 @@ const ROWS: &[Row] = &[
         "Holds(x / 64 + x / 64 <= x)",
         "let _ = Nat/DivMod/of(x, 64); prove()",
     ),
-    // A remainder at `Int`, a widened natural whose bounds conversion decides at either sign of the divisor.
-    claim("x: Int", "Holds(x % +3 < +3)"),
-    claim("x: Int", "Holds(+0 <= x % -3 && x % -3 < +3)"),
-    // An `Int` quotient's bounds, which the procedure reads off the quotient itself: at either sign of the divisor, through a shift at a literal count and of an odd number, and with a remainder lifted out of a fact, a mask's and one an equation states.
-    claim("i: Int", "Holds(2 * (i / 2) <= i && i < 2 * (i / 2) + 2)"),
-    claim(
+    // The same at `Int`, whose remainder is a natural: at either sign of the divisor, over a fact the remainder stands in, and through a mask and a shift by the equations that hold them one with a remainder and a quotient.
+    body(
+        "x: Int",
+        "Holds(x % +3 < +3)",
+        "let _ = Int/DivMod/of(x, +3); prove()",
+    ),
+    body(
+        "x: Int",
+        "Holds(+0 <= x % -3 && x % -3 < +3)",
+        "let _ = Int/DivMod/of(x, -3); prove()",
+    ),
+    body(
+        "i: Int",
+        "Holds(2 * (i / 2) <= i && i < 2 * (i / 2) + 2)",
+        "let _ = Int/DivMod/of(i, 2); prove()",
+    ),
+    body(
         "i: Int",
         "Holds(-3 * (i / -3) <= i && i < -3 * (i / -3) + 3)",
+        "let _ = Int/DivMod/of(i, -3); prove()",
     ),
-    claim(
-        "i: Int",
-        "Holds(+4 * Int/shr(i, 2) <= i && i < +4 * Int/shr(i, 2) + +4)",
-    ),
-    claim("i: Int, p: Holds(i < +256)", "Holds(Int/shr(i, 4) < +16)"),
-    claim("i: Int", "Holds(Int/shr(2 * i + 1, 1) == i)"),
-    claim(
-        "x: Int, p: Holds(Int/and(x, 15) < +10)",
-        "Holds(x < 16 * Int/shr(x, 4) + 10)",
-    ),
-    claim(
+    body(
         "x: Int, p: Holds(x % 4 == +1)",
         "Holds(x - 4 * (x / 4) == +1)",
+        "let _ = Int/DivMod/of(x, 4); prove()",
+    ),
+    body(
+        "x: Int, p: Holds(Int/and(x, 15) < +10), q: Eq()(Int/shr(x, 4), x / 16), r: Eq()(Int/and(x, 15), x % 16)",
+        "Holds(x < 16 * Int/shr(x, 4) + 10)",
+        "let _ = Int/DivMod/of(x, 16); prove()",
+    ),
+    // A right shift at `Int` by the bounds of its subject, `Int/shr/bounds`: its floor beside its ceiling, at a literal count and at a symbolic one, and what each gives a bounded value and an odd one.
+    body(
+        "i: Int",
+        "Holds(4 * Int/shr(i, 2) <= i && i < 4 * Int/shr(i, 2) + 4)",
+        "let _ = Int/shr/bounds(i, 2); prove()",
+    ),
+    body(
+        "i: Int, k: Nat",
+        "Holds(Int/of_nat(Nat/pow(2, k)) * Int/shr(i, k) <= i)",
+        "let _ = Int/shr/bounds(i, k); prove()",
+    ),
+    body(
+        "i: Int, p: Holds(i < +256)",
+        "Holds(Int/shr(i, 4) < +16)",
+        "let _ = Int/shr/bounds(i, 4); prove()",
+    ),
+    body(
+        "i: Int",
+        "Holds(Int/shr(2 * i + 1, 1) == i)",
+        "let _ = Int/shr/bounds(2 * i + 1, 1); prove()",
     ),
     // A natural's right shift is a quotient by a lemma of its subject, `Nat/shr/quotient`, and to the procedure only where that equation and Euclid's facts of the quotient are in scope: both bounds at a literal count and at a symbolic one, a byte's high nibble, and a shift of an odd number and of a left shift, each by what it undoes.
     body(
@@ -823,12 +852,21 @@ const CONTROLS: &[Row] = &[
         "Holds(x < 16 * Nat/shr(x, 4) + 9)",
         "let _ = Nat/DivMod/of(x, 16); prove()",
     ),
-    claim(
-        "x: Int, p: Holds(Int/and(x, 15) < +10)",
+    body(
+        "x: Int, p: Holds(Int/and(x, 15) < +10), q: Eq()(Int/shr(x, 4), x / 16), r: Eq()(Int/and(x, 15), x % 16)",
         "Holds(x < 16 * Int/shr(x, 4) + 9)",
+        "let _ = Int/DivMod/of(x, 16); prove()",
     ),
-    // A shift's ceiling, one short of it: `i = +3`.
-    claim("i: Int", "Holds(i < +4 * Int/shr(i, 2) + +3)"),
+    // A right shift's ceiling one short: `i = 3` is past `4 * 0 + 2`.
+    body(
+        "i: Int",
+        "Holds(i < 4 * Int/shr(i, 2) + 3)",
+        "let _ = Int/shr/bounds(i, 2); prove()",
+    ),
+    // An integer's quotient, remainder and shift with no lemma of their subject handed over, which the procedure reads as the atoms they are.
+    claim("x: Int", "Holds(x % +3 < +3)"),
+    claim("i: Int", "Holds(2 * (i / 2) <= i)"),
+    claim("i: Int", "Holds(i < 4 * Int/shr(i, 2) + 4)"),
     // A contradiction only over the integers: `2 * x = 3` has a rational solution, and finding the integer refutation needs a cut.
     body(
         "x: Nat, p: Holds(x * 2 <= 3), q: Holds(3 <= x * 2)",
@@ -848,14 +886,10 @@ const CONTROLS: &[Row] = &[
         "d: Nat, k: Nat, q: Holds(0 < Nat/pow(2, k))",
         "Holds(0 < Nat/shl(d, k))",
     ),
-    // A power no fact says is positive, which is a lemma of its subject and no reading of the procedure's, at `Nat` and under a shift of an integer by a count that is no literal, whose quotient's bounds ask for it.
+    // A power no fact says is positive, which is a lemma of its subject and no reading of the procedure's.
     claim(
         "d: Nat, k: Nat, p: Holds(0 < d)",
         "Holds(0 < Nat/shl(d, k))",
-    ),
-    claim(
-        "i: Int, k: Nat",
-        "Holds(Int/of_nat(Nat/pow(2, k)) * Int/shr(i, k) <= i)",
     ),
     // A power of a base nothing says is positive: `pow(0, 1)` is zero.
     claim(

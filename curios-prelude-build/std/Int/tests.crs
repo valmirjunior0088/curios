@@ -1,5 +1,5 @@
--- `Int` through its sign view, at zero, at both signs and at equal magnitudes of opposite sign: the order's laws, cancellation, the extrema, `abs` and `sign` of a product, the signed scale and floored division.
-use /std/{Nat, Int, Bool, List, Option, Ordering, Eq, Test}
+-- `Int` through its sign view, at zero, at both signs and at equal magnitudes of opposite sign: the order's laws, cancellation, the extrema, `abs` and `sign` of a product, the signed scale, and Euclid's division with the right shift it floors as.
+use /std/{Nat, Int, Bool, List, Option, Ordering, Eq, Test, prove}
 use /std/ops/{Ord}
 use /std/Bool/{True, Holds}
 
@@ -122,6 +122,25 @@ let _a_negative_divisor_ceils_its_quotient: Holds(-7 / -2 == +4 && Int/rem(-7, -
 
 let _an_exact_negative_multiple_leaves_no_remainder: Holds(-8 / 2 == -4 && Int/rem(-8, 2) == 0) =
     True/qed();
+
+-- Euclid's two facts of an integer the program does not write, by the lemma, at a divisor of either sign and at one known only to be no nought.
+let _a_division_by_minus_three_rejoins_below_three(
+    i: Int,
+) -> {joined: Eq()(i, i / -3 * -3 + i % -3), bounded: Holds(Int/rem(i, -3) < 3)} =>
+    let division = Int/DivMod/of(i, -3);
+    (joined = division.joined, bounded = division.bounded);
+
+let _a_remainder_is_below_the_divisors_magnitude(
+    i: Int,
+    d: Int,
+    @ok: Int/NonZero(d),
+) -> Holds(Int/rem(i, d) < Int/abs(d)) =>
+    Int/DivMod/of(i, d).bounded;
+
+-- What a right shift drops, by its bounds, at an integer of either sign and so at the natural or the negative it stands for.
+let _a_shift_by_one_undoes_a_double_and_its_odd_bit(x: Int) -> Eq()(Int/shr(2 * x + 1, 1), x) =>
+    let _ = Int/shr/bounds(2 * x + 1, 1);
+    prove();
 
 -- Euclid's division at both signs, each split rejoined: the quotient's multiple of the divisor and the remainder are the dividend, and the remainder is below the divisor's magnitude.
 test euclids_division_rejoins_every_dividend_with_a_remainder_below_its_divisor =>

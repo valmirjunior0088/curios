@@ -119,9 +119,9 @@ pub fn compare_nat_among(
     let same = same_atom(Carrier::Natural, &left.inner, &right.inner);
     let outcome = Comparison::of_floors(left.side(), right.side(), same);
 
-    // A statically bounded side decides against the other side's floor where the floors alone cannot: `bound(l)` below `r`'s floor forces `l < r` for every value either takes, whatever stands above that floor, and `bound(l)` meeting it forces `l <= r`. This is what reduces `Int/rem(i, 7) < 7`, whose left inner is a stuck remainder the structural body has nothing to say about. See `nat_bound` for why each bound holds unconditionally.
+    // A statically bounded side decides against the other side's floor where the floors alone cannot: `bound(l)` below `r`'s floor forces `l < r` for every value either takes, whatever stands above that floor, and `bound(l)` meeting it forces `l <= r`. This is what reduces `6 - x < 7`, whose left inner is a stuck difference the structural body has nothing to say about. See `nat_bound` for why each bound holds unconditionally.
     //
-    // Read against the floor and not only against a bare literal, because the order this decides has to be transitive: `Int/rem(i, 8) <= 7` and `7 <= y + 7` are each decided, so `Int/rem(i, 8) <= y + 7` is.
+    // Read against the floor and not only against a bare literal, because the order this decides has to be transitive: `7 - x <= 7` and `7 <= y + 7` are each decided, so `7 - x <= y + 7` is.
     let outcome = match outcome {
         Comparison::Stuck => match bounded(&left, &right) {
             Comparison::Stuck => bounded(&right, &left).mirrored(),
