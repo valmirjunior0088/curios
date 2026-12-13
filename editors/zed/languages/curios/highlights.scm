@@ -39,7 +39,8 @@
 (test_item name: (identifier) @function)
 (let_binding pattern: (identifier) @variable)
 (let_binding pattern: (identifier) @function parameters: (sugar_parameters))
-(mod_item name: (identifier) @module)
+; `@namespace` rather than `@module`: every theme Zed ships styles the one and none the other.
+(mod_item name: (identifier) @namespace)
 (induct_body name: (identifier) @type)
 (struct_member name: (identifier) @type)
 (concept_member name: (identifier) @type.interface)
@@ -68,7 +69,7 @@
 (list_pattern (identifier) @variable)
 (packed_pattern (identifier) @variable)
 
-; Paths: the last segment of a call head is a function, and a capitalized name is a type by the library's convention — the language itself has no lexical rule for it — in every position, so the `Eq` of `Eq/subst` reads as the `Eq` of `Eq(a, b)`. Lowercase leading segments stay `@variable`, as Zed's own Rust query leaves them: Zed has no module capture.
+; Paths: the last segment of a call head is a function, and a capitalized name is a type by the library's convention — the language itself has no lexical rule for it — in every position, so the `Eq` of `Eq/subst` reads as the `Eq` of `Eq(a, b)`. Lowercase leading segments stay `@variable`, as Zed's own Rust query leaves them.
 (path (identifier) @variable)
 (call function: (path (identifier) @function .))
 (struct_literal type: (path (identifier) @type .))

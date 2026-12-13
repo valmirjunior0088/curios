@@ -48,7 +48,7 @@ const CAPTURES: [(&str, &str); 24] = [
     ("punctuation.delimiter", "punctuation"),
     ("punctuation.goal", "goal"),
     ("attribute", "decorator"),
-    ("module", "module"),
+    ("namespace", "module"),
     ("type", "type"),
     ("constructor", "constructor"),
     ("type.interface", "concept"),
