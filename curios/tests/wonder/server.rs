@@ -124,6 +124,41 @@ impl Editor {
     }
 }
 
+/// `text` as a JSON string holds it between its quotes.
+fn quoted(text: &str) -> String {
+    text.replace('"', "\\\"").replace('\n', "\\n")
+}
+
+/// The notification that opens `uri` holding `text`.
+fn opened(uri: &str, text: &str) -> String {
+    let text = quoted(text);
+
+    fill!(
+        r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"${text}"}}}"#,
+        uri,
+        text
+    )
+}
+
+/// The notification that leaves the document at `uri` reading `text`.
+fn edited(uri: &str, text: &str) -> String {
+    let text = quoted(text);
+
+    fill!(
+        r#"{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"${uri}","version":2},"contentChanges":[{"text":"${text}"}]}}"#,
+        uri,
+        text
+    )
+}
+
+/// The notification that closes `uri`.
+fn closed(uri: &str) -> String {
+    fill!(
+        r#"{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"${uri}"}}}"#,
+        uri
+    )
+}
+
 /// The server publishes the record the query would have rendered — the goal at its own occurrence, as information — from the buffer the editor holds, and clears it once the edit removes it.
 #[test]
 fn the_server_publishes_from_the_buffer_and_clears() {
@@ -368,6 +403,117 @@ fn a_save_asks_about_every_open_document() {
     );
 }
 
+/// A close is answered from the disk: what the editor showed of the text it discards goes, and a document that read that text is checked against the file. `util.crs` is closed once holding a type error and once holding another name for what `app.crs` reads, neither saved. What proves it is what arrives ahead of the edit behind each close, an empty list last for the document it asks about.
+#[test]
+fn a_close_is_answered_from_the_disk() {
+    let root = project("closed");
+    let app = format!("file://{}", root.join("app.crs").display());
+    let util = format!("file://{}", root.join("util.crs").display());
+    let program = "/std/print(/app/util/word)\n";
+    let goal = "let m : /std/Nat = ?;\n/std/print(/app/util/word)\n";
+    let cleared = |ahead: &[String], uri: &str| {
+        ahead
+            .iter()
+            .rfind(|published| published.contains(uri))
+            .is_some_and(|published| published.contains(r#""diagnostics":[]"#))
+    };
+
+    let mut editor = Editor::launch(&root);
+    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    editor.receive();
+    editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+    editor.send(&opened(&app, program));
+    let accepted = editor.receive();
+    assert!(accepted.contains(r#""diagnostics":[]"#), "{accepted}");
+
+    editor.send(&opened(&util, "pub let word : /std/Str = 1;\n"));
+    let refused = editor.receive();
+    assert!(
+        refused.contains(&util) && refused.contains("type mismatch"),
+        "{refused}"
+    );
+    editor.send(&closed(&util));
+    thread::sleep(QUIET);
+    editor.send(&edited(&app, goal));
+    let ahead = editor.ahead_of("` expected");
+    assert!(
+        cleared(&ahead, &util),
+        "the close left the discarded text's refusal standing: {ahead:?}"
+    );
+
+    editor.send(&opened(&util, "pub let other : /std/Str = \"placed\";\n"));
+    editor.receive();
+    editor.send(&edited(&app, program));
+    let unnamed = editor.receive();
+    assert!(
+        unnamed.contains(&app) && unnamed.contains("has no `word`"),
+        "{unnamed}"
+    );
+    editor.send(&closed(&util));
+    thread::sleep(QUIET);
+    editor.send(&edited(&app, goal));
+    let ahead = editor.ahead_of("` expected");
+    assert!(
+        cleared(&ahead, &app),
+        "the close left the program answered from the discarded text: {ahead:?}"
+    );
+
+    let output = editor.finish();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// A program's check says nothing of a library an open document is of. `util.crs` holds a declaration and a test that do not check: the program, which compiles its library without its tests, says the first while nothing else is open, the library's own check says both, and once the declaration is mended the test's refusal stands through an edit of the program.
+#[test]
+fn a_program_says_nothing_of_a_library_that_is_open() {
+    let root = project("stopped-beneath");
+    let broken =
+        "use /std/{Test}\npub let word : /std/Str = 1;\ntest wrong => Test/equal(1, word);\n";
+    write(&root, "util.crs", broken);
+    let app = format!("file://{}", root.join("app.crs").display());
+    let util = format!("file://{}", root.join("util.crs").display());
+
+    let mut editor = Editor::launch(&root);
+    editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
+    editor.receive();
+    editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
+
+    editor.send(&opened(&app, "/std/print(/app/util/word)\n"));
+    let stopped = [editor.receive(), editor.receive()].concat();
+    assert!(
+        stopped.contains(&util) && stopped.contains("type mismatch"),
+        "{stopped}"
+    );
+    editor.send(&opened(&util, broken));
+    editor.receive();
+    editor.send(&edited(&util, &broken.replace("= 1;", "= \"placed\";")));
+    let tested = editor.receive();
+    assert!(
+        tested.contains(&util) && !tested.contains(r#""diagnostics":[]"#),
+        "{tested}"
+    );
+
+    editor.send(&edited(
+        &app,
+        "let m : /std/Nat = ?;\n/std/print(/app/util/word)\n",
+    ));
+    let ahead = editor.ahead_of("` expected");
+    assert!(
+        !ahead.iter().any(|published| published.contains(&util)),
+        "the program's check spoke of the library that is open: {ahead:?}"
+    );
+
+    let output = editor.finish();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 /// An editor discards what it held for a document it closed, so a reopen is answered even though the overlay it arrives with is exactly the one the last check read.
 #[test]
 fn a_reopened_document_is_published_again() {
@@ -390,7 +536,9 @@ fn a_reopened_document_is_published_again() {
     assert!(editor.receive().contains(r#""severity":3"#));
 
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"${uri}"}}}"#, uri));
-    thread::sleep(QUIET);
+    // Nothing open is of the closed file's subject, so what was said of it is taken back.
+    let closed = editor.receive();
+    assert!(closed.contains(r#""diagnostics":[]"#), "{closed}");
 
     editor.send(&opening);
     thread::sleep(QUIET);

@@ -6,7 +6,9 @@
 //!
 //! **Edits coalesce on the analyst, and a burst settles before it is compiled.** A job carries the whole overlay as it stood when the edit arrived; before compiling, the analyst drains every job queued behind it and keeps the latest overlay and the union of the documents to check, so a burst of keystrokes during one check costs one more check from the newest text rather than one per keystroke. Draining what is already queued is not enough on its own, because the analyst is *idle* when the first keystroke of a burst arrives: it would start a check on text the next keystroke replaces, and then publish an answer about a buffer nobody is looking at any more. So the drain waits for each further job — `SETTLE_SHARE` of what the last check cost, capped at `SETTLE` — which is the one figure this cadence needs and the reason it needs no second one per project. Incrementality inside a unit is not here, because it is the fold's: a unit the cabinet holds from an earlier text is a baseline the edited unit is compiled over (`curios-pipeline`), so a check after a keystroke re-elaborates the closure of the edit rather than the unit, and this module hands the fold the overlay and one thing more: the analyst's `Session`, which keeps the last unit it compiled for each unit it reached, so the baseline is the last keystroke's rather than the last build's and the closure is this edit's rather than every edit's since.
 //!
-//! **Every notification but a close is answered by a check, and a save asks about every open document.** A check reads more than the overlay — the disk under every file no editor holds, a file looked for and missing, the manifests a document's placement walks — so an overlay equal to the last check's says nothing of whether that check's answer stands, and a skip keyed on it would answer a save from a check the disk has since moved under. Whether anything moved is the fold's to decide (`curios-verdict`): a unit the cabinet holds is handed back where the disk still holds what its record says it read, and any other is compiled over the last unit the session kept for it, redoing what moved, so a check under which nothing moved costs little, and a save's check files the text the save put on disk, and a check that filed collects the project's own cabinet to what the project reaches (`curios-verdict`'s `collect_project`). A keystroke asks about the document it edits, which is where the editor is looking. A save is the editor's gesture for the disk having moved, under the files no editor holds and under the readers of the document saved, so it asks about every document the editor holds.
+//! **Every notification is answered by a check, and a save asks about every open document.** A check reads more than the overlay — the disk under every file no editor holds, a file looked for and missing, the manifests a document's placement walks — so an overlay equal to the last check's says nothing of whether that check's answer stands, and a skip keyed on it would answer a save from a check the disk has since moved under. Whether anything moved is the fold's to decide (`curios-verdict`): a unit the cabinet holds is handed back where the disk still holds what its record says it read, and any other is compiled over the last unit the session kept for it, redoing what moved, so a check under which nothing moved costs little, and a save's check files the text the save put on disk, and a check that filed collects the project's own cabinet to what the project reaches (`curios-verdict`'s `collect_project`). A keystroke asks about the document it edits, which is where the editor is looking. A save is the editor's gesture for the disk having moved, under the files no editor holds and under the readers of the document saved, so it asks about every document the editor holds. A close is answered as a save is: the text the editor held is gone from under every document that read it, and the disk's stands in its place.
+//!
+//! **What is shown is kept by the subject whose check said it** ([`Shown`]): the library, the program or the loose file a document is placed in, each of which answers for its own files. So a check replaces what its subject last said and nothing another did, and what a subject said goes when no document of it is open.
 //!
 //! **A change on disk the editor watched is answered as a save.** A checkout, a rebase, another editor or a formatter run from a terminal moves the disk with no save, so where the client watches files on request the server registers, before it reads a notification, for every module and every manifest under the workspace, and a change the client reports is answered as a save is: one check of every open document against the overlay as it stands. A client that does not watch on request is asked for nothing, and the save stays its gesture. `curios-wonder`'s README says why the watching is the client's and why every open document is checked rather than the readers of the paths that changed.
 //!
@@ -66,7 +68,7 @@ use {
         },
     },
     std::{
-        collections::{BTreeMap, BTreeSet},
+        collections::BTreeMap,
         io::{self, BufReader, Read, Write},
         path::{Path, PathBuf},
         str::FromStr,
@@ -141,7 +143,7 @@ pub fn serve(
             judging: judging.clone(),
             manifest: manifest.map(Path::to_path_buf),
             cabinet: cabinet.map(Path::to_path_buf),
-            published: BTreeMap::new(),
+            shown: Shown::default(),
             spent: None,
             progress: progress.then_some(0),
             refreshes: refreshes_tokens(&params),
@@ -379,7 +381,7 @@ fn register_watchers(connection: &Connection) -> Result<(), String> {
 
 /// What the protocol thread asks of the analyst: check each of `paths` against the overlay as it stood.
 struct Job {
-    /// What the notification asks about: the document opened or edited, every open document for a save or a change on disk, or the workspace root for warming.
+    /// What the notification asks about: the document opened or edited, every open document for a save, a close or a change on disk, or the workspace root for warming.
     paths: Vec<PathBuf>,
     raised: Raised,
     /// Every open document's text at the moment of the notification — `Overlay` itself holds an `Rc`, so it is built on the analyst's side.
@@ -389,7 +391,7 @@ struct Job {
 /// Why a job was raised, which is what decides whether its records reach the editor.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Raised {
-    /// A document was opened, edited or saved, or the client reported a change on disk.
+    /// A document was opened, edited, saved or closed, or the client reported a change on disk.
     Document,
     /// The workspace root, checked once at `initialize`. The job's path is a directory rather than a file, and the records go nowhere — see the module documentation.
     Warming,
@@ -567,6 +569,8 @@ impl Server {
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
                         .remove(&path);
+                    // The disk's text stands where the buffer's did, under every document that read it.
+                    self.check(self.documents.keys().cloned().collect(), Raised::Document)?;
                 }
             }
             _ => {}
@@ -1297,8 +1301,8 @@ struct Analyst {
     manifest: Option<PathBuf>,
     /// The cabinet the command line was handed, which a governing package is opened with.
     cabinet: Option<PathBuf>,
-    /// For each document checked, every path it last published diagnostics to — so a diagnostic that moved or vanished is cleared where it was. One entry for each document the session has checked, a closed one's among them.
-    published: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
+    /// What the editor is shown, so a diagnostic that moved or vanished is cleared where it was.
+    shown: Shown,
     /// How long the last batch of checks took — what the settle before the next burst is a fraction of. `None` until one has run.
     spent: Option<Duration>,
     /// Whether the client takes a request to refresh its semantic tokens ([`refreshes_tokens`]).
@@ -1326,10 +1330,18 @@ impl Analyst {
                 dirty.retain(|_, raised| *raised != Raised::Warming);
             }
 
+            // A document closed since its check was asked for is on disk alone, and its subject answers for it where another document of it is open.
+            dirty.retain(|path, raised| *raised == Raised::Warming || documents.contains_key(path));
+            self.shown.hold(&documents);
+
             let overlay = Overlay::of(documents);
             let started = Instant::now();
             for (document, raised) in &dirty {
                 self.check(document, *raised, &overlay, &session)?;
+            }
+
+            for file in self.shown.forget() {
+                publish(self.sender.as_ref(), &file, Vec::new())?;
             }
 
             // What the next burst is weighed against. A batch that checked nothing measures nothing: a save with no document open names none.
@@ -1391,6 +1403,12 @@ impl Analyst {
             _ => None,
         };
         let asked = selection.and_then(Asked::every);
+        // What the editor is shown of this check is kept by its subject, and by the document alone where nothing that governs it can be read.
+        let subject = asked
+            .as_ref()
+            .ok()
+            .and_then(|asked| SubjectName::of(asked))
+            .unwrap_or_else(|| SubjectName::alone(document));
         let judging = &self.judging;
         // What the document writes, read off the subject's lowering in this check's own fold: a file selects one subject, the unit that declares it or itself.
         let mut written = None;
@@ -1448,18 +1466,22 @@ impl Analyst {
             by_path.entry(path).or_default().push(diagnostic);
         }
 
-        // Clear wherever this document last put something that is not being replaced.
-        let previous = self.published.remove(document).unwrap_or_default();
-        for stale in previous.difference(&by_path.keys().cloned().collect()) {
-            publish(self.sender.as_ref(), stale, Vec::new())?;
-        }
+        let said = by_path
+            .into_iter()
+            .map(|(path, diagnostics)| {
+                let of = match path == document {
+                    true => subject.clone(),
+                    false => self
+                        .declaring(&path, overlay)
+                        .unwrap_or_else(|| subject.clone()),
+                };
 
-        let mut placed = BTreeSet::new();
-        for (path, diagnostics) in by_path {
-            placed.insert(path.clone());
+                (path, Spoken { of, diagnostics })
+            })
+            .collect();
+        for (path, diagnostics) in self.shown.check(document, subject, said) {
             publish(self.sender.as_ref(), &path, diagnostics)?;
         }
-        self.published.insert(document.to_path_buf(), placed);
 
         // Left for the protocol thread to answer a place from (see [`Answers`]), after the publish, so what a check says waits on nothing a request may ask later. A document whose subject has nothing to read leaves none, which answers every place of it with nothing.
         self.answers
@@ -1471,6 +1493,19 @@ impl Analyst {
             );
 
         Ok(())
+    }
+
+    /// The subject `file` belongs to, placed as a document at it would be. `None` where what governs it cannot be read.
+    fn declaring(&self, file: &Path, overlay: &Overlay) -> Option<SubjectName> {
+        let selection = Selection::of(
+            Sought::File(file.to_path_buf()),
+            self.manifest.as_deref(),
+            file.parent().unwrap_or(file),
+            overlay,
+            self.cabinet.as_deref(),
+        );
+
+        SubjectName::of(&selection.and_then(Asked::every).ok()?)
     }
 }
 
@@ -1727,6 +1762,9 @@ fn uri_of(path: &Path) -> Option<Uri> {
 
     Uri::from_str(&encoded).ok()
 }
+
+mod shown;
+use shown::*;
 
 #[cfg(test)]
 mod tests;

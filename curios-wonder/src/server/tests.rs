@@ -5,3 +5,4 @@ mod test_support;
 mod batch;
 mod document;
 mod place;
+mod shown;

@@ -52,6 +52,14 @@ What the compiler knows about a program, handed out as records: the `wonder` eng
 
 **Rejected.** A watcher of the server's own, which [LSP 3.17](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#workspace_didChangeWatchedFiles) recommends against ("getting file system watching on disk right is challenging", and a client usually starts more than one server), and which rust-analyzer keeps behind a setting whose default is the client's. Asking only about the open documents the changed paths reach, which needs reads no log holds: a refused unit is taken into no fold (`compile_units`, `curios-pipeline/src/compile.rs`), a file looked for and missing is no read (`RootSource::reads`), and the manifests and `mod` chains a placement walks are read by `Selection` into no log — where asking again about every open document costs what its reuse costs, as clangd revalidates every open file rather than the readers of the one changed ([D77847](https://github.com/llvm/llvm-project/commit/596b63ad4019e61030803789a1844a0f1aeb34db)). Registering each path dependency outside the workspace folder as a `RelativePattern` at its root, where the client states `relativePatternSupport`: the roots are the manifests' to state, so every manifest edit that adds or moves one would unregister and register again, for a directory the workspace does not hold and whose change the next save answers.
 
+### What the editor is shown is kept by the subject whose check said it
+
+**Decision.** A list of diagnostics the server publishes for a file belongs to the subject whose check said it: the library, the program or the loose file a document is placed in (`Shown`, `src/server/shown.rs`). A check replaces all that was said of its subject's files, whoever said it. One that stopped beneath its subject, as a program's does at a library that does not check, speaks of that library's files only while no document of the library is open. What a subject said goes when no document of it is open, and a close is answered as a save is, so that another subject still open says what it knows.
+
+**Rationale.** A library's own check reads the most there is to say of it: its tests, which a program's does not compile, and its lints. A list kept by the document whose check said it is replaced by one that knows less, and outlives the document.
+
+**Rejected.** The union of what every open document says of a file: an error that is mended stays until the last document that said it is checked again, and one said by two is shown twice.
+
 ## Measuring a question's latency
 
 The bench takes the figures its records hold, `reopen_measurements` and `keystroke_measurements` (`xbench/src/measurements/reopen.rs`), each session a server in the bench's process over a pipe each way. A session by hand speaks the same protocol to the binary:
