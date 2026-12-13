@@ -1,4 +1,4 @@
-use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Spell}
+use /std/{Bytes, Byte, Str, Nat, Bool, List, Option, Result, Spell}
 use /std/ops/{Eql}
 use /std/http/{Method, Field, Status, Version, Refusal, octets}
 
@@ -59,18 +59,36 @@ let codings(headers: List(Field)) -> Codings =>
         end
     end;
 
+-- The most digits a length is read with past its leading zeros: no body has 10^20 octets, and a digit costs more to read the more stand before it, which RFC 9110 §8.6 asks a recipient to foresee.
+let length_digits: Nat =
+    20;
+
+-- The length one member of `Content-Length` states, one of more digits than `length_digits` refused unread.
+let length_of(member: Bytes) -> Result(Refusal, Nat) =>
+    let digits =
+        match Bytes/find_index(member, (b) => Byte/to_nat(b) != '0')
+        | some(first) => Bytes/drop(member, first.at)
+        | none() => 0x[]
+        end;
+    match length_digits < Bytes/length(digits) && Bytes/all(digits, octets/is_digit)
+    | true => Result/failure(Refusal/content_too_large())
+    | false =>
+        Option/to_result(octets/number(member), Refusal/malformed("Content-Length is no number"))
+    end;
+
 -- The length `Content-Length` states: none where the field is absent, the number where every member of its list is that one number, and a refusal otherwise.
 let stated(headers: List(Field)) -> Result(Refusal, Option(Nat)) =>
     match present(headers, "Content-Length")
     | false => Result/success(Option/none())
     | true =>
-        match List/traverse(Field/members(headers, "Content-Length"), octets/number)
-        | some([first, ..rest]) =>
+        let lengths = List/traverse(Field/members(headers, "Content-Length"), length_of)!;
+        match lengths
+        | [first, ..rest] =>
             match List/all(rest, (n) => n == first)
             | true => Result/success(Option/some(first))
             | false => Result/failure(Refusal/malformed("Content-Length states two lengths"))
             end
-        | _ => Result/failure(Refusal/malformed("Content-Length is no number"))
+        | [] => Result/failure(Refusal/malformed("Content-Length is no number"))
         end
     end;
 

@@ -61,6 +61,23 @@ test a_request_reads_by_the_framing_it_states =>
         is("\r\n\r\nGET / HTTP/1.1\r\nHost: h\r\n\r\n", Method/get(), "http://h/", ""),
         is("GET / HTTP/1.0\r\nHost: h\r\n\r\n", Method/get(), "http://h/", "")]);
 
+-- A number in a head is read only where it could be what the field states: a length and a port of more digits than any has are refused as large, however many follow, and leading zeros are no digits of either.
+test a_number_no_field_could_state_is_refused_unread =>
+    let length(digits: Str) -> Str =>
+        Str/flatten(["POST / HTTP/1.1\r\nHost: h\r\nContent-Length: ", digits, "\r\n\r\nhello"]);
+    let port(digits: Str) -> Str => Str/flatten(["GET / HTTP/1.1\r\nHost: h:", digits, "\r\n\r\n"]);
+    Test/all([
+        answers(length(Str/repeat("9", 20)), 413),
+        answers(length(Str/repeat("9", 21)), 413),
+        answers(length(Str/repeat("9", 60000)), 413),
+        answers(length(Str/join([Str/repeat("9", 21), Str/repeat("8", 21)], ", ")), 413),
+        answers(length(Str/concat(Str/repeat("9", 21), "x")), 400),
+        is(length(Str/concat(Str/repeat("0", 40), "5")), Method/post(), "http://h/", "hello"),
+        answers(port("99999"), 400),
+        answers(port("999999"), 400),
+        answers(port(Str/repeat("9", 60000)), 400),
+        is(port(Str/concat(Str/repeat("0", 40), "81")), Method/get(), "http://h:81/", "")]);
+
 -- A request whose framing cannot be read is answered 400, a coding before `chunked` 501, and one that has not all arrived is cut short.
 test a_request_that_cannot_be_framed_is_refused =>
     Test/all([

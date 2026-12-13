@@ -78,6 +78,13 @@ let ends_authority(next: Option(Char)) -> Bool =>
     | none() => true
     end;
 
+-- How many digits `digits` has past its leading zeros.
+let significant(digits: Str) -> Nat =>
+    match Str/find_index(digits, (c) => Char/to_nat(c) != '0')
+    | some(first) => Str/length(Str/after(digits, first))
+    | none() => 0
+    end;
+
 -- The port after a `:`: its digits up to where the authority ends. None is the scheme's, as RFC 3986 §3.2.3 reads an empty port, and a number no port holds is refused here rather than at the connection.
 let port_number(s: Scheme) -> Parse(Str, Port) =>
     let _ = Parse/str/expect(':')!;
@@ -86,6 +93,7 @@ let port_number(s: Scheme) -> Parse(Str, Port) =>
     match
     | Bool/not(ends_authority(next)) => Parse/fail("a port is a number")
     | Str/is_empty(digits) => Parse/pure(Scheme/default_port(s))
+    | 5 < significant(digits) => Parse/fail("a port is at most 65535")
     | some(n) = Nat/try_of_str(digits) =>
         match Port/try_of_nat(n)
         | some(written) => Parse/pure(written)
