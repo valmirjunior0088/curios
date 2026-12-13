@@ -831,7 +831,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         str_literal(&syntax.string, &syntax.proof, bytes)
     }
 
-    // A registry-synthesized literal — its value is synthesized from the registry by the meta-emitter rather than lowered to a core intrinsic.
+    /// A literal no intrinsic is at this stage: a string's, built from the registry's names, and a character's, left to elaboration.
     pub fn proof_literal(&self, literal: &ProofLiteral) -> Result<Lowered, Error> {
         match literal {
             // A character literal is a polymorphic literal like a numeral: elaboration realizes it — `/std/Char` by default, a numeric carrier where one is expected — so the certified value is built there, not here.
@@ -855,7 +855,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             }
             Subterm::Derive(()) => Lowered::derive(),
             Subterm::Form(form) => match *form {},
-            // A registry-synthesized literal (string or list) desugars via the meta-emitter to a proof-carrying construction (see `proof_literal`), never a core intrinsic.
+            // A string literal is the structure the registry names with its proof, and a character literal is elaboration's to realize, as a numeral is (see `proof_literal`).
             Subterm::ProofLiteral(literal) => self.proof_literal(literal)?,
             Subterm::Literal(literal) => Lowered::intrinsic(self.literal(span, literal)?),
             Subterm::Intrinsic(intrinsic) => {
@@ -957,7 +957,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             Subterm::HeadlessMatch(headless) => {
                 MatchCompiler::new(self).headless(headless, MatchCompiler::term)?
             }
-            // A `let` block: each statement is in scope for the statements after it and the tail, and for itself — a lone binding that names itself, or a `let … and …;` group, lowers to a core `rec`; see [`Self::lower_let_group`].
+            // A `let` block: each statement is in scope for the statements after it and the tail, and for itself: a lone binding that names itself lowers to a core `rec`, and a `let … and …;` group to a `rec` for each recursion its members make and a `let` for each of the others; see [`Self::lower_let_group`].
             Subterm::Let(let_) => self.lower_let(&let_.groups, &let_.tail)?,
             // An annotation's expression is checked at its own expected type. A bang there still needs a monadic expectation; it never floats into the value whose annotation it is.
             Subterm::Bang(_) => self.region(&Term::from(term.clone()))?,
@@ -974,7 +974,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
 
     /// Desugars `term` as a single **region**. A region is a stretch of a value body that shares one continuation; each `!` in it hoists to the top of the region, never past a boundary (lambda body, match arm, recursive-group member). Boundaries re-root a region. Every hoisted action is sequenced through `/std/ops/Monad/bind` — see `wrap`.
     ///
-    /// Span stamping happens here for the reason [`Self::collect`] states, and for the arms that are not spines: `Let`, `Match`, `HeadlessMatch` and `Func` each *rebuild* their node below, so unstamped, a value body rooted at a whole-term form would reach elaboration with no span — its errors unlocated, and the `test` declaration's recorded body empty, since the runner slices that body from this very span. `with_span` is innermost-wins, so the spine arm keeps the one [`Self::collect`] already stamped.
+    /// Span stamping happens here for the reason [`Self::collect`] states, and for the arms that are not spines: `Let`, `Match`, `HeadlessMatch` and `Func` each *rebuild* their node below, so unstamped, a value body rooted at a whole-term form would reach elaboration with no span — its errors unlocated, and the `test` declaration's recorded body empty, since the runner slices that body from this very span. [`Context::placed`] is innermost-wins, so the spine arm keeps the one [`Self::collect`] already stamped.
     pub fn region(&self, term: &Term) -> Result<Lowered, Error> {
         let lowered = self
             .region_root(term)
@@ -1181,7 +1181,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
 
     /// Walks a non-boundary expression, elaborating to core and accumulating each `Bang` into `binds` (in evaluation order) replaced by a fresh variable. Function bodies and branch arms begin regions; ordinary `let` blocks contribute their lexical frames, and match scrutinees contribute their actions, to the enclosing context.
     ///
-    /// Span stamping happens here rather than inside the walk for the same reason [`Self::term`] stamps at its own boundary: every spine arm *rebuilds* its node (`apply_marked`, `proj`, `infix`, …) instead of routing through `term`, so a node lowered in a value body would otherwise reach elaboration with no span and report its errors unlocated. `with_span` is innermost-wins, so the arms that do delegate — leaves through `term`, lambdas through `region` — keep the span they already carry.
+    /// Span stamping happens here rather than inside the walk for the same reason [`Self::term`] stamps at its own boundary: every spine arm *rebuilds* its node (`apply_marked`, `proj`, `infix`, …) instead of routing through `term`, so a node lowered in a value body would otherwise reach elaboration with no span and report its errors unlocated. [`Context::placed`] is innermost-wins, so the arms that do delegate — leaves through `term`, lambdas through `region` — keep the span they already carry.
     pub fn collect(&self, term: &Term, binds: &mut Vec<RegionFrame>) -> Result<Lowered, Error> {
         let lowered = self
             .collect_spine(term, binds)
@@ -1316,9 +1316,9 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         self.wrap(local, body)
     }
 
-    /// Lowers a function's parameters into core binder `(name, domain)` pairs. A plain-name parameter binds its name directly, unchanged; an un-annotated parameter takes a fresh metavar domain. A compound pattern's core binder is a fresh synthetic name, and the (already lowered) `body` is wrapped with its field-`let` chain.
+    /// Lowers a function's parameters into core slots, each its mark, its binder and its domain. A plain-name parameter binds its name directly, unchanged; an un-annotated parameter takes a fresh metavar domain. A compound pattern's core binder is a fresh synthetic name, and the (already lowered) `body` is wrapped in what takes it apart ([`Self::destructured`]).
     ///
-    /// Each annotation sees the *preceding* parameters' binders, exactly as a dependent Π-type's domains do (the `Subterm::FuncType` arm), so a lambda may be written `(s, t, q : Eq()(s, t)) => …`. That is why the walk runs in declaration order under a progressively-extended scope: `Telescope::build` captures each earlier binder in every later domain, so the core side needs nothing further. A compound pattern binds no leaf name at the core binder — its leaves are projections off the synthetic binder — so a later annotation naming one of those leaves gets that pattern's field-`let` chain wrapped around the *domain* as well, mirroring what the body gets.
+    /// Each annotation sees the *preceding* parameters' binders, exactly as a dependent Π-type's domains do (the `Subterm::FuncType` arm), so a lambda may be written `(s, t, q : Eq()(s, t)) => …`. That is why the walk runs in declaration order under a progressively-extended scope: `Telescope::build` captures each earlier binder in every later domain, so the core side needs nothing further. A compound pattern binds no leaf name at the core binder, so a later annotation naming one of its leaves is wrapped as the body is, in what binds them.
     ///
     /// The chains wrap body and domains alike in reverse, so each pattern's chain wraps *before* an earlier pattern's chain wraps that, giving declaration-order nesting.
     pub fn lower_func_params(
@@ -1824,7 +1824,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
 
     /// Flush the pending elements onto `operands`, `last` where no entry follows them.
     ///
-    /// A literal reads right-nested, as a concatenation computes on its first operand: `[..acc, x, ..xs]` is `acc ++ ([x] ++ xs)`, so a run between two operands is an operand of its own, a `List` chunk however many elements it holds. A single element that ends the literal after an operand is an *append* onto that operand, `[..acc, x]`, which is `acc ++ [x]` by the append's own step: the surface wrote one generator, and `ListAppend` is what one generator is — the same reading `\.` takes on the packed side, so `[..acc, y]` and `0x[..acc, y]` lower alike.
+    /// A literal reads right-nested, as a concatenation computes on its first operand: `[..acc, x, ..xs]` is `acc ++ ([x] ++ xs)`, so a run between two operands is an operand of its own, a `List` chunk however many elements it holds. A single element that ends the literal after an operand is an *append* onto that operand, `[..acc, x]`, which is `acc ++ [x]` by the append's own step: the surface wrote one generator, and `ListAppend` is what one generator is. The packed side reads alike, `0x[..acc, y]` being a `BytesAppend`.
     fn flush_list_run(
         &self,
         span: Option<&Span>,
@@ -1903,7 +1903,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         }
     }
 
-    /// A constant element folded back into the literal's byte run. Escaped as `\48` it is already a run; written as a term (`0x48`) the parser cannot tell it from a computed one, and left as an atom it would build an append chain where the escaped spelling builds a single packed value. `core::spine` decodes a concrete appended atom as a length-1 literal run, so conversion equates the two spellings either way — this is compaction, not meaning.
+    /// The byte a constant entry spells, which joins the literal's packed run. The parser hands every entry over as a term, so a constant is told from a computed one here: left as an atom, each would be an append where the run is one packed value. Conversion reads a concrete appended atom as the generator it is (`curios_core`'s `peel_sequence`), so the two are one value either way: this is compaction, not meaning.
     ///
     /// A written sign excludes `Byte` (see `language.md`), and a magnitude past `255` is a type error elaboration should report against the expected element type rather than one this fold silently truncates; both stay atoms.
     fn bytes_constant_atom(term: &Term) -> Option<u8> {
@@ -2014,7 +2014,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         Ok(match literal {
             Literal::Bool(b) => curios_core::Intrinsic::Bool(*b),
             Literal::Flt(flt) => curios_core::Intrinsic::Flt(flt.value),
-            // `\hex` is a raw byte sequence; `\..` segments splice other `Bytes`s.
+            // Each segment is one byte or a spread of a whole `Bytes`.
             Literal::Bytes(segments) => {
                 Self::lower_bytes_literal(segments, |term| self.term(term))?
             }

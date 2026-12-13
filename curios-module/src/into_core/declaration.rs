@@ -84,7 +84,7 @@ pub(super) fn lower_declaration(
                 )),
                 [Lowered::tuple_type_unit()],
             );
-            // The empty telescope is not vestigial: it is the thunk. A test lowers to `() -> Test({})` so `/test/main` can hold it unforced and run only the one it selected.
+            // The empty telescope is the thunk.
             let type_ = lower.func_type_under(&func_sugar_type_params(&[]), || Ok(output))?;
             let body = Lowered::func_marked(
                 Vec::<(Plicity, curios_core::Free, Lowered)>::new(),
@@ -343,7 +343,7 @@ pub(super) fn lower_declaration(
                     .collect::<Result<Vec<_>, Error>>()?;
                 drop(prefixes);
 
-                // Registry entry: the parameter telescope, and the full field telescope (parameter binders first — field types may mention them — then field binders), as in `Inductive::indices`. The declared result sort (`Type`/`Prop`) — closed; the registry entry's sort, which its former's type ends in.
+                // The entry's sort, which its former's type ends in: the declared `Type` or `Prop`, closed. Its arity is the parameters over the fields, whose types may mention them.
                 let result_sort = lower.term(&s.result_sort)?;
 
                 lowered.struct_decls.insert(
@@ -480,7 +480,7 @@ pub(super) fn lower_declaration(
                         )
                     })
                     .collect();
-                // The entry its former is made of, exactly like a representation-public struct's.
+                // The entry its former is made of, as a structure's is.
                 nominals.push(FlatNominal {
                     name,
                     entry: curios_core::Nominal::Concept {
@@ -494,7 +494,7 @@ pub(super) fn lower_declaration(
             }
             lowered.items.push(FlatItem::Nominal(nominals));
         }
-        // A witness desugars to an anonymous top-level definition satisfy (tele) -> C(args) = C { f = e, … }; and marks it for registration in the program-wide witness table. It gets an *identity*, not a manufactured name: a `satisfy` block has no name a programmer wrote, and the module a diagnostic reports for it comes from `Definition::island`. The identity it is lowered under is its place in its module; the one it keeps is what its signature spells, read once every item is lowered (`name_witnesses`).
+        // A witness desugars to an anonymous top-level definition satisfy (tele) -> C(args) = C { f = e, … }; and marks it for registration in the program-wide witness table. It gets an *identity*, not a manufactured name: a `satisfy` block has no name a programmer wrote, and the module a diagnostic reports for it comes from `Definition::island`. The identity it is lowered under is its place in its module; the one it keeps is what its signature spells, read once every item is lowered (`witness_names`).
         // A group `satisfy … and …` lowers to one `rec` item, so its members' anonymous names are bound in one another; a lone witness stays a `let` item, and may still resolve through its own entry — that repair is elaboration's, since a witness references itself by resolution rather than by name.
         TopItem::Witness(group) => {
             context.sorts_stand_in(SortSite::Witness);
@@ -527,7 +527,7 @@ pub(super) fn lower_declaration(
                         witness.args.as_deref(),
                         witness.head.as_ref(),
                     );
-                    // A written body is the concept literal over its fields alone, so every `use`-marked position is left to resolution, under a bare head: the declared type states the arguments once, and the literal is checked against it. A derived one is the `Derive` transient, spanned at the concept application so a refusal lands on the declaration. Either way the telescope below wraps it identically.
+                    // A written body is the concept literal over its fields alone, so every `use`-marked position is left to resolution, under a bare head: the declared type states the arguments once, and the literal is checked against it. A derived one is the `Derive` transient, placed at the concept's first argument, the type it is derived for, so a refusal lands on that. Either way the telescope below wraps it identically.
                     let body: Term = match &witness.body {
                         Some(fields) => Subterm::StructLit(StructLit {
                             head: witness.concept.clone(),

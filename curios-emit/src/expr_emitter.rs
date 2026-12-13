@@ -123,7 +123,7 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
                     type_name: tuple_n_type,
                 });
             }
-            // Each slot is filled at the carrier its row declares: a scalar goes in raw, a shaped reference through a null-admitting cast — the null a padded slot travels as is exactly what the field holds — and a slot this constructor does not write takes that slot's own zero. A head rebuild is an ordinary construction: the field parameter it stores is the slot's value or its null, and nothing else can reach it.
+            // Each slot is filled at the carrier its row declares: a scalar goes in raw, a shaped reference through a null-admitting cast — the null a padded slot travels as is exactly what the field holds — and a slot this constructor does not write takes that slot's own zero.
             EmissionData::Row(row, slots) => {
                 let family_type = self.context.table().find_row_type(*row);
                 let carriers = self.context.table().row_slots(*row).to_vec();
@@ -269,7 +269,7 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
         });
     }
 
-    /// Allocate a fresh wasm local for `value_name` and record it in the current frame, so subsequent `find_local` lookups resolve to it. Called at the point a name is introduced — a shell or a fresh value — never for a fill, whose local its shell already owns.
+    /// Allocate a fresh wasm local for `value_name` and record it in the current frame, so subsequent `find_local` lookups resolve to it. Called at the point a name is introduced.
     fn declare_local(&mut self, value_name: &'a EmissionValueName) {
         let val_type = self.context.table().local_type(value_name);
         let local_name = self.context.push_local(value_name.as_str(), val_type);

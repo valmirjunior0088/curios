@@ -184,7 +184,7 @@ impl<'a> BlockData<'a> {
 pub struct Frame<'a> {
     pub params: HashMap<&'a EmissionValueName, LocalData>,
     pub values: HashMap<&'a EmissionValueName, curios_wasm::LocalName>,
-    /// The region's `Tuple`/`List` constructions, so a load of one at a raw carrier is a build failure rather than a `ref.cast` trap. See [`Context::refuse_raw_aggregate`](super::Context::refuse_raw_aggregate).
+    /// The region's `Tuple`, `List` and `Row` constructions, so a load of one at a raw carrier is a build failure rather than a `ref.cast` trap. See [`Context::refuse_raw_aggregate`](super::Context::refuse_raw_aggregate).
     pub aggregates: HashSet<&'a EmissionValueName>,
     pub blocks: Vec<(&'a EmissionBlockName, BlockData<'a>)>,
     pub instrs: Vec<curios_wasm::Instr>,

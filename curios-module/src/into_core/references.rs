@@ -95,7 +95,7 @@ impl LoweredItem {
     }
 }
 
-/// Whether the source wrote this definition under its own name, in the module that declares it. A member synthesized into a nested namespace — an inductive's constructor — sits below its declaring module, and a witness has no authored path at all.
+/// Whether the source wrote this definition under its own name, in the module that declares it: every one but a witness, which has no authored path.
 fn written_under_its_name(let_: &FlatLet) -> bool {
     let_.name
         .qualifier()
@@ -107,7 +107,7 @@ pub fn globals(names: &curios_core::Mentions) -> Vec<curios_core::Global> {
     names.declarations().copied().collect()
 }
 
-/// The full set of names one node's declaration references: the declarations its own terms reference, plus (for a declared inductive/struct) those its registry entry's do. An inductive's declaration is wider than its items: the registry entry's constructor payload and target types are elaborated alongside the type-binding group (`curios_elab::elaborate_module_rec` rebuilds the registry telescopes there), so a node declaring a registered name references everything its registry entry does — those names live nowhere in the type binding's own `type_`/`body`. Struct field types live in the registry too.
+/// The full set of names one node's declaration references: the declarations its own terms reference, plus (for a declared inductive/struct) those its registry entry's do. A nominal declaration is wider than its former: a constructor's payload and targets, and a structure's fields, live in the registry entry alone, so a node declaring a registered name references everything its entry does.
 pub fn node_reference_names(
     item: &FlatItem,
     declared: &[curios_core::Global],
@@ -130,7 +130,7 @@ pub fn node_reference_names(
 
 /// The names a derived witness body will reference once elaboration writes it — the vocabulary of the derivation registered for the concept its signature names, which the `Derive` transient stands for without spelling. References, as the written body's `Var`s would be: a renderer, a concept whose method the body calls or a piece of the string machinery that only a derived witness applies is used. Restricted to the signature's concept so one derivation's names never count for the other's rows, and empty for an item that derives nothing.
 ///
-/// **Every name a body *writes*, and nothing it merely dispatches through.** A concept reached by infix operator is not here and must not be: `&&` in the equality body is rebuilt by `elaborate_infix` as a projection off a resolved witness, never a wrapper `Var`, so it names no global at all.
+/// **Every name a body *writes*, and nothing it merely dispatches through.** A concept reached by infix operator is not here and must not be: `&&` in the equality body is rebuilt by `elaborate_infix` as a projection off a resolved witness, so it names no global at all.
 fn derived_vocabulary(item: &FlatItem, syntax: &SyntaxRegistry) -> Vec<curios_core::Global> {
     let mut vocabulary = Vec::new();
     for let_ in item.lets().iter().filter(|let_| let_.body.has_derive()) {
@@ -153,7 +153,7 @@ fn derived_vocabulary(item: &FlatItem, syntax: &SyntaxRegistry) -> Vec<curios_co
     vocabulary
 }
 
-/// The concept a witness row registers into — the head of its signature's terminal concept application, peeled through the premise telescope. LoweredItem form only: pre-elaboration the terminal is an `Apply`/`Var` spine, so the head is a free global rather than a `StructType` normal form (kept as a fallback for synthetic inputs).
+/// The concept a witness row registers into — the head of its signature's terminal concept application, peeled through the premise telescope. Read of the lowered form, where the terminal is a written name or an application of one, and no `StructType` normal form yet.
 fn witness_concept(let_: &FlatLet) -> Option<curios_core::Global> {
     fn head_of(term: &Lowered) -> Option<curios_core::Global> {
         match &**term {

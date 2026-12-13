@@ -86,7 +86,7 @@ mod tests;
 /// The span [`into_wasm`] opens.
 pub const INTO_WASM: &str = "into_wasm";
 
-/// Lower an optimized CPS module to a wasm-GC module — the pipeline's final stage. The private machine CFG is built, its reducible control structurized into blocks and loops and its constant data hoisted, then a `Table` is computed over the whole module (the name maps, the closure type per `clsr_arities` arity, tuple arities, rope helpers) and `ModuleEmitter` declares the host imports and emits every const, closure, and function, exporting the entry under its emitted name (`func/main` — the entry is always `main`).
+/// Lower an optimized CPS module to a wasm-GC module — the pipeline's final stage. The private machine CFG is built, its reducible control structurized into blocks and loops and its constant data hoisted, then a `Table` is computed over the whole module (the name maps, the closure type per `clsr_arities` arity, tuple arities, rope helpers) and `ModuleEmitter` declares the host imports, emits every const, closure, and function, and exports the entry as [`curios_abi::ENTRY`], with [`curios_abi::ADVANCE`] beside it where the program can suspend. Shapes past the engine's limits are then spilled and each function's locals folded by liveness.
 ///
 /// The module comes beside the rows its `ffi` imports are declared as, by import name: exactly the rows whose call sites the emitted code holds, which is what a program asks an implementation of. A row a unit declares and nothing calls is not among them.
 ///
@@ -138,7 +138,7 @@ fn closure_locals(
 
 /// The emission names the representation analysis decided to hold raw, and at which carrier.
 ///
-/// Translated here rather than threaded through the lowerings because both hops are total functions of an index: a machine value *is* its CPS value, and its emission name is that index spelled. Nothing has to be carried along to reconstruct it. A name codegen mints for itself — a hoisted literal, a wrapper argument, a closure shell — is not a CPS value, is therefore absent, and is held behind a reference, which is the correct default; the one exception, a resume block's result parameter, is recorded where structurization mints it ([`EmissionModule::minted_registers`]).
+/// Translated here rather than threaded through the lowerings because both hops are total functions of an index: a machine value *is* its CPS value, and its emission name is that index spelled. Nothing has to be carried along to reconstruct it. A name codegen mints for itself — a hoisted literal, a wrapper argument — is not a CPS value, is therefore absent, and is held behind a reference, which is the correct default; the exceptions, a resume block's result parameter and a small `Nat` literal standing as an operand, are recorded where structurization mints them ([`EmissionModule::minted_registers`]).
 fn raw_locals(
     representation: &curios_cps::Representation,
 ) -> HashMap<EmissionValueName, curios_cps::Repr> {

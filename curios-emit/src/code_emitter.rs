@@ -1291,7 +1291,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
 
     /// A suffix: the same helper as a window, with the count the *rope* decides rather than one an operand supplied.
     ///
-    /// **This is the only place a compiler-emitted window's extent is derived, and it derives it from the value.** Every window the compiler emits is a suffix — `into_cps`'s peel is the sole producer — and deriving `len - start` in each lowering would be an agreement between two crates rather than a fact about the rope. A start past the end underflows the subtraction to a count no run could hold, which the slice helper's own bounds test refuses exactly as it refuses the overshoot it is written for.
+    /// **This is the only place a compiler-emitted window's extent is derived, and it derives it from the value.** Every window the compiler emits is a suffix — `into_cps`'s peel is the sole producer — and deriving `len - start` in each lowering would be an agreement between two crates rather than a fact about the rope. A start past the end underflows the subtraction, and the slice helper refuses the window whatever the count came out as, since it tests the start against the length first.
     fn emit_rope_rest(
         &mut self,
         result_local: &curios_wasm::LocalName,
@@ -1360,7 +1360,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         });
     }
 
-    /// Lower a packed element read with the immediate split: an i31 answers by shift and mask — the bounds trap first, exactly where the helper's leaf arm traps — and a rope takes the leaf split in front of the shared helper. On an immediate key this is the whole read: no call, no load, no allocation. Inside a loop the read keeps the run it last resolved ([`Self::memoized_read`]), the immediate split standing behind that comparison.
+    /// Lower a packed element read with the immediate split: an i31 answers by shift and mask — the bounds refusal first, as the helper's is — and a rope takes the leaf split in front of the shared helper. On an immediate key this is the whole read: no call, no load, no allocation. Inside a loop the read keeps the run it last resolved ([`Self::memoized_read`]), the immediate split standing behind that comparison.
     fn emit_bytes_get(&mut self, carrier: &'a EmissionValueName, index: &'a EmissionValueName) {
         let len_shift = ImmediateLayout::new().len_shift;
         let rope = self.context.table().bytes_rope();
@@ -1386,7 +1386,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         ]);
         imm_arm.extend(self.context.load_value_instrs(index, LoadAs::Nat));
         imm_arm.extend([
-            // len <= i is the out-of-bounds the helper's leaf arm refuses; same trap, same point.
+            // len <= i is the index the helper refuses, with the same sentence.
             curios_wasm::Instr::I32LeU,
             curios_wasm::Instr::If {
                 label_name: self.context.table().special_label(),
@@ -1929,7 +1929,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
         });
     }
 
-    /// Lower a sequence read with the leaf split inline: a leaf answers `payload[i]` without leaving the function, and every other shape pays the shared `read` helper. Binaryen never produces this split from the module at any level setting. The split changes no trap: a leaf's payload length is its logical length, so the inline read refuses exactly the index the helper's leaf arm refuses. Inside a loop the read keeps the run it last resolved instead ([`Self::memoized_read`]), which a site that runs once would only pay for in code.
+    /// Lower a sequence read with the leaf split inline: a leaf answers `payload[i]` without leaving the function, and every other shape pays the shared `read` helper. Binaryen never produces this split from the module at any level setting. The split changes no answer: a leaf's payload length is its logical length, so the inline read stops at exactly the index the helper refuses, by the engine's trap rather than with a sentence. Inside a loop the read keeps the run it last resolved instead ([`Self::memoized_read`]), which a site that runs once would only pay for in code.
     fn emit_seq_get(
         &mut self,
         carrier: &'a EmissionValueName,
@@ -2530,7 +2530,7 @@ impl<'a, 'b, 'c> CodeEmitter<'a, 'b, 'c> {
             }
             curios_cps::Intrinsic::FltOfLeBytes => {
                 let operand = &args[0];
-                // The inverse of `FltToLeBytes`: trap (via the special label) unless the `Bytes` is exactly 8 bytes, then OR the bytes back into an i64 -- each `$bytes/read` zero-extends its packed byte to i32, which is widened again before it is shifted into place -- and reinterpret. Byte-for-byte `f64::from_le_bytes`, no host round-trip.
+                // The inverse of `FltToLeBytes`: refuse unless the `Bytes` is exactly 8 bytes, then OR the bytes back into an i64 -- each `$bytes/read` zero-extends its packed byte to i32, which is widened again before it is shifted into place -- and reinterpret. Byte-for-byte `f64::from_le_bytes`, no host round-trip.
                 let rope = self.context.table().bytes_rope();
                 let read = self.context.table().bytes_read_func();
                 self.emit_instrs(self.context.load_value_instrs(operand, LoadAs::Bytes));

@@ -225,7 +225,7 @@ struct Reader<'a> {
 impl Reader<'_> {
     /// What a consumer calls every declaration a page exposes out of a module with no page of its own — a private child, or a root this unit keeps to itself. Both are the same situation and take the same answer: the declaration is named for the page that shows it.
     ///
-    /// **A second name is a tie this breaks and does not report.** One declaration exposed under two paths is legal, and both pages document it; what needs a single answer is which page a *mark* naming it links to. The first in sorted order wins — sorted because the maps underneath are `HashMap`s, and a tie broken by their iteration order would move between compilations of the same source.
+    /// **A second name is a tie this breaks and does not report.** One declaration exposed under two paths is legal, and both pages document it; what needs a single answer is which page a *mark* naming it links to. The first in path order wins, so the modules are sorted here: a scope hands over the unit's own before those of the units beneath it.
     fn exposed_names(&self) -> HashMap<Qualifier, Qualifier> {
         let mut pages = self
             .public

@@ -1,4 +1,4 @@
-//! The programs the three carriers' read tests share: a run built in each shape a node's children take, every element of it read from the first to the last and back, against the same run settled into one flat payload; and runs flattened over one another, extending a payload in place or copying it, every element read against the leaf they repeat.
+//! The programs the two carriers' read tests share: a run built in each shape a node's children take, every element of it read from the first to the last and back, against the same run settled into one flat payload; and runs flattened over one another, extending a payload in place or copying it, every element read against the leaf they repeat.
 
 use curios_common::fill;
 

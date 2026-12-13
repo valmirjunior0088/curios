@@ -197,7 +197,6 @@ fn a_nat_literal_past_the_i31_is_built_from_a_limb_segment() {
     assert_refuses_nothing(&wat);
 }
 
-/// A count past one word is handed to the shift as an `i64`, never through the position's saturating `big/word`. Both carriers share this path.
 // A literal count the word admits is a shift as it stands: the right shift clamps no count to its width, and the left shift tests none against it, so it holds its helper's call once.
 #[test]
 fn a_shift_by_a_literal_count_reads_the_count_as_it_stands() {
@@ -226,6 +225,7 @@ fn a_shift_by_a_literal_count_reads_the_count_as_it_stands() {
     );
 }
 
+/// A count past one word is handed to the shift as an `i64`, never through the position's saturating `big/word`. Both carriers share this path.
 #[test]
 fn a_boxed_shift_count_crosses_as_a_wide_count_in_both_carriers() {
     for operation in [

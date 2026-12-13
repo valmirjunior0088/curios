@@ -4,7 +4,7 @@
 //!
 //! **Asked only where an edit could have reached** ([`Moved`]): a declaration of a file the edit did not touch, none of whose lookups read a binding that moved, is kept with nothing compared or asked, and what asking its lookups would have marked is marked from the bindings its record says they read ([`Consulted`]).
 //!
-//! **Decided by asking again, through the same doors.** A resolution marks the `use` it came through as used and the mount it was spelled under as reached, so a trace asked again leaves the unit's tables as lowering the declaration would have. An answer that differs, or a resolution the scope now refuses, lowers the declaration from its text, where the refusal is raised as it always was.
+//! **Decided by asking again, through the same doors.** A resolution marks the `use` it came through as used and the mount it was spelled under as reached, so a trace asked again leaves the unit's tables as lowering the declaration would have. An answer that differs, or a resolution the scope now refuses, lowers the declaration from its text, where the refusal is raised.
 //!
 //! **Found by its text, confirmed by its text.** A lowered declaration is held under its anchor and the stamp of the text it was lowered from, which is how a position finds its declaration too; a stamp is thirty-two bits, so the text itself is compared before a lowering is believed.
 //!
@@ -757,7 +757,7 @@ impl<'a> Baseline<'a> {
     }
 }
 
-/// One definition of a kept item as the walk holds one it lowered: a witness under the next name of its module, as a lowering gives it before its signature is read.
+/// One definition of a kept item as the walk holds one it lowered, a witness under the name the baseline gives it.
 fn kept_let(definition: &curios_core::Definition<Lowered>, context: &Context) -> FlatLet {
     // A kept witness keeps the name the baseline gives it, which naming changes where its place or its key may have moved; it still takes its place among its module's, which a witness lowered after it counts.
     if matches!(definition.kind, curios_core::DefinitionKind::Witness) {

@@ -126,7 +126,7 @@ pub fn emitted_functions(
     .map(curios_wasm::FuncName::from)
 }
 
-/// The Wasm function the emission function `name` is written as. The prefix is why the exported entrypoint is `func/main`: the entry is always `main`, and the export reuses the function's emitted name.
+/// The Wasm function the emission function `name` is written as. The prefix keeps an emitted function's name apart from a helper's.
 fn body_name(name: &EmissionFunctionName) -> String {
     format!("func/{name}")
 }
@@ -334,7 +334,7 @@ impl Signature {
         }
     }
 
-    /// The emitted name of this type. A type all of references keeps the spelling it had before any position was held in a register, `func/{parameters}` with one result and `func/{parameters}/{results}` with several; any other spells each position, `r` for a reference, `i` for a word, `u` for a length, `f` for a float and `c` with its arity for a closure, and `0` for none.
+    /// The emitted name of this type. A type all of references is `func/{parameters}` with one result and `func/{parameters}/{results}` with several; any other spells each position, `r` for a reference, `i` for a word, `u` for a length, `f` for a float and `c` with its arity for a closure, and `0` for none.
     ///
     /// What produces several results is `curios-cps`'s return protocol, which hands a class of functions back the leading fields of the construction they would otherwise allocate, and what produces a register position is its representation analysis; both are decided per tail-call class, because `return_call` requires a callee's results to match its caller's exactly. Closure supertypes are keyed separately, on arity alone, and stay uniform and single-result — which is why both decisions exclude any function that escapes.
     fn name(&self) -> curios_wasm::TypeName {
@@ -517,7 +517,7 @@ pub struct Table<'a> {
     func_types: BTreeMap<Signature, curios_wasm::TypeName>,
     // No accessor iterates `consts`, `clsrs` or `funcs`: they are `HashMap`s, so iteration order varies per process, and every consumer here emits into the module — where order is load-bearing for a reproducible build. A consumer walks `EmissionModule`'s own ordered sequence and resolves each name through these indices instead, which is what `curios-common`'s `name!` means by carrying an explicit sequence where the order matters.
     consts: HashMap<&'a EmissionValueName, curios_wasm::GlobalName>,
-    /// The module consts that are `Tuple`/`List` constructions — the hoisted half of the population `Context::refuse_raw_aggregate` refuses to hand to a register. A closed aggregate is lifted out of its region by `hoist`, so a guard reading region values alone would miss exactly the constant ones.
+    /// The module consts that are `Tuple`, `List` or `Row` constructions — the hoisted half of the population `Context::refuse_raw_aggregate` refuses to hand to a register. A closed aggregate is lifted out of its region by `hoist`, so a guard reading region values alone would miss exactly the constant ones.
     const_aggregates: HashSet<&'a EmissionValueName>,
     /// The scalar consts a register can hold, each with its carrier and the instruction that is its value there: a `Flt` and a small `Nat`. Hoisting renames a literal to its const whatever reads it, so a register read would otherwise take the global back out of its box.
     const_registers: HashMap<&'a EmissionValueName, (curios_cps::Repr, curios_wasm::Instr)>,
@@ -525,7 +525,7 @@ pub struct Table<'a> {
     /// The heap entries, each under its closure's name, at its closure's index and environment.
     heap_clsrs: HashMap<&'a EmissionClosureName, ClsrData<'a>>,
     funcs: HashMap<&'a EmissionFunctionName, FuncData<'a>>,
-    /// The values the representation analysis decided to hold in a register, and at which carrier. A name absent here is held behind a reference, which is every synthetic name codegen mints for itself.
+    /// The values the representation analysis decided to hold in a register, and at which carrier. A name absent here is held behind a reference, as a name codegen mints is unless structurization recorded a register for it ([`EmissionModule::minted_registers`]).
     raw: &'a HashMap<EmissionValueName, curios_cps::Repr>,
     /// The values the representation analysis knows hold closures of one arity, and that arity: each declared at its arity's environment type.
     closures: &'a HashMap<EmissionValueName, usize>,
@@ -1264,7 +1264,7 @@ impl<'a> Table<'a> {
         self.bytes_norm.get().is_some()
     }
 
-    /// `$list/embed (ref $elems) -> (ref $rope/list)`: the `List` mirror of [`bytes_embed_func`](Self::bytes_embed_func), for scalar-element results.
+    /// `$list/embed (ref $elems) -> (ref $rope/list)`: the `List` mirror of [`bytes_embed_func`](Self::bytes_embed_func), for a list whose elements are the references they crossed as.
     pub fn list_embed_func(&self) -> curios_wasm::FuncName {
         self.list_embed
             .get_or_init(|| curios_wasm::FuncName::from("list/embed"))
@@ -1403,7 +1403,7 @@ impl<'a> Table<'a> {
         self.bytes_eql.get().is_some()
     }
 
-    /// `$bytes/and (ref $payload, ref $payload, i32) -> (ref $rope/bytes)`: two forced payloads combined byte for byte, sealed at the logical length the caller supplies.
+    /// `$bytes/and (ref null $bytes, ref null $bytes, i32) -> (ref $rope/bytes)`: two forced payloads combined byte for byte, sealed at the length the caller supplies.
     ///
     /// The operands arrive forced, so this is a walk over two byte arrays.
     pub fn bytes_and_func(&self) -> curios_wasm::FuncName {
@@ -1427,7 +1427,7 @@ impl<'a> Table<'a> {
         self.bytes_or.get().is_some()
     }
 
-    /// The difference, as [`bytes_and_func`](Self::bytes_and_func).
+    /// The exclusive disjunction, as [`bytes_and_func`](Self::bytes_and_func).
     pub fn bytes_xor_func(&self) -> curios_wasm::FuncName {
         self.bytes_xor
             .get_or_init(|| curios_wasm::FuncName::from("bytes/xor"))
@@ -1568,7 +1568,7 @@ impl<'a> Table<'a> {
             .clone()
     }
 
-    /// Whether this name is a module const holding a `Tuple`/`List`. See `Context::refuse_raw_aggregate`.
+    /// Whether this name is a module const holding a `Tuple`, a `List` or a `Row`. See `Context::refuse_raw_aggregate`.
     pub fn is_aggregate_const(&self, const_name: &EmissionValueName) -> bool {
         self.const_aggregates.contains(const_name)
     }
@@ -1593,9 +1593,9 @@ impl<'a> Table<'a> {
         self.raw.get(value_name).copied()
     }
 
-    /// The wasm type this value's local is declared at: the machine type of its carrier when it is held in a register, and the top reference type otherwise.
+    /// The wasm type this value's local is declared at: the machine type of its carrier when it is held in a register, the environment type of the closures it is known to hold, and the top reference type otherwise.
     ///
-    /// The reference arms are unreachable — the analysis only ever answers a scalar carrier, since those are the only ones a register holds — and they answer `top_type` rather than panicking because a representation that cannot be held raw and a value that was never offered one are the same fact, and this function's job is to state it once.
+    /// A carrier that is itself a reference is never answered — a register holds a scalar alone — and it stands beside `None` rather than panicking because a representation that cannot be held raw and a value that was never offered one are the same fact, and this function's job is to state it once.
     pub fn local_type(&self, value_name: &EmissionValueName) -> curios_wasm::ValType {
         match self.raw_carrier(value_name) {
             Some(curios_cps::Repr::Nat | curios_cps::Repr::Length) => {

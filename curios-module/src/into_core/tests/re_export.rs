@@ -188,8 +188,6 @@ fn chained_pub_use_re_exports_transitively() {
     );
 }
 
-// --- Module-interface redesign acceptance cases ---
-
 // A re-exports x from B; B re-exports x from C; C declares x. A is declared before its providers. The `pub use` fixed point must resolve A/x to /C/x regardless of declaration order.
 #[test]
 fn chained_re_export_resolves_out_of_order() {

@@ -37,7 +37,7 @@ fn call_imports_and_invokes_the_host() {
 
 #[test]
 fn result_arity_shapes_the_resume() {
-    // A single scalar result forwards straight through; a multi-result row with a reference field embeds that field back into a rope before binding it.
+    // A row answering a status embeds nothing but the lane's token; one answering a record embeds its `Bytes` back into a rope before binding it.
     let one = wat(&foreign_call_to(bind()));
     assert_contains(&one, "call $host/ffi//bind");
     assert_absent(&one, "$bytes/embed");

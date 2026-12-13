@@ -653,7 +653,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         };
 
         let instrs = vec![
-            // The eager bounds trap. A leaf would trap in the engine on its own payload, but a *view* reads `base.payload[offset + i]`, and a position past the window is a position the base array still holds — so without this a read past the end answers a neighbouring element instead of refusing. What makes every read well-placed is the proof its caller discharged; this is the backstop for a wrong erasure or a wrong checker, and what makes the three carriers' reads agree.
+            // The eager bounds trap. A leaf would trap in the engine on its own payload, but a *view* reads `base.payload[offset + i]`, and a position past the window is a position the base array still holds — so without this a read past the end answers a neighbouring element instead of refusing. What makes every read well-placed is the proof its caller discharged; this is the backstop for a wrong erasure or a wrong checker, and what makes the two carriers' reads agree.
             get(&i),
             get(&r),
             field_get(&rope.base, &rope.len_field),
@@ -1144,9 +1144,9 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
         );
     }
 
-    /// `$<carrier>/replicate (i32 count) (i32 atom) -> (ref $rope/bytes)`: `count` copies of one generator, as one flat leaf.
+    /// `$bytes/replicate (i32 count) (i32 atom) -> (ref $rope/bytes)`: `count` copies of one byte, as one flat leaf.
     ///
-    /// No loop: `array.new` is the fill, every slot the generator.
+    /// No loop: `array.new` is the fill, every slot the byte.
     pub fn emit_replicate_func(&mut self, func_name: curios_wasm::FuncName) {
         let rope = self.table.bytes_rope();
 

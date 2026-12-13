@@ -12,7 +12,7 @@ use {
     },
 };
 
-// The export view of a module: public names only, each pointing at the canonical declaration site. Built to a fixed point before any body is elaborated.
+/// The export view of a module: public names only, each pointing at the canonical declaration site. Built to a fixed point before any body is lowered.
 #[derive(Clone, PartialEq)]
 #[curios_archive::archived]
 pub struct PublicInterface {
@@ -86,7 +86,7 @@ impl PubUse {
 //
 // The public interface is consulted first, so a `pub` declaration and a re-export target resolve identically for every consumer. The subtree fallback covers only what the interface deliberately omits: the module's own non-`pub` declarations, visible to itself and its descendants.
 //
-// Globs are deliberately *not* relaxed — `resolvable` reads the public interface alone, so `use M/*` imports M's exported surface and `pub use M/*` can never widen a subtree-private item's audience. Reaching a non-`pub` declaration always requires naming it.
+// Globs are deliberately *not* relaxed — a glob reads the public interface alone (`Context::exports`, `resolvable`), so `use M/*` imports M's exported surface and `pub use M/*` can never widen a subtree-private item's audience. Reaching a non-`pub` declaration always requires naming it.
 
 /// Who can see each declaration of one unit, as a set of subtree roots: a declaration is visible to consumer `C` when `C` lies within any of them.
 ///
@@ -208,7 +208,7 @@ impl Audiences {
             }
         }
 
-        // An audience is a set, and the walks above reach its roots in a hash's order: listed by root, so the list is the same from every compilation.
+        // An audience is a set, listed by root: one read again alone (`Audiences::read_again`) meets its roots in another order, and the two are compared (`Audiences::same_as`).
         for audience in modules.values_mut().chain(bindings.values_mut()) {
             audience.sort();
         }
@@ -1213,7 +1213,7 @@ fn seed_module(
                     let namespace = prefix.with(&concept.label);
 
                     let mut direct = ModuleInfo::new();
-                    // A superclass edge has no label — a positional slot with no name to reach it by, and no wrapper (`into_core` leaves it out of wrapper generation the same way) — so only the methods declare a binding.
+                    // A superclass edge has no label to reach it by, so only the methods declare a binding.
                     for label in &concept.fields {
                         direct.insert_binding(label, true)?;
                     }
@@ -1517,7 +1517,7 @@ fn producer(
     None
 }
 
-// Walk a `use` source path to its provider module, following re-export targets. A relative path's first segment may be the current module's own child of any visibility (you are inside it, so its privacy does not apply to itself); every later segment, and every segment of an absolute path, must be a public child. Each resolved hop is guarded so a consumer that did not declare it cannot follow a re-export into an internal root (`sys`) by any spelling. On failure, returns the precise error at the offending segment, using the direct-interface table to tell private from absent; `provider` is the `Option` view for callers where that is benign.
+// Walk a `use` source path to its provider module, following re-export targets. Each segment is a child its parent shows this module ([`visible_child`]): a public one, or one of any visibility where the module stands within that parent, as it does within itself for a relative path's first. Each resolved hop is guarded so a consumer that did not declare it cannot follow a re-export into an internal root (`sys`) by any spelling. On failure, returns the precise error at the offending segment, using the direct-interface table to tell private from absent; `provider` is the `Option` view for callers where that is benign.
 fn resolve_provider(
     public: &Scoped<'_, PublicInterface>,
     table: &Scoped<'_, ModuleInfo>,

@@ -670,7 +670,7 @@ pub fn tree_of(source: &Arc<Source>) -> Result<Module, LoadError> {
 ///
 /// **A hit hands back the same `Arc<Source>` the memo parsed and a clone of its tree**, so the read record digests exactly the text that was parsed, and the clone is an `Rc` bump per term and one vector per item. Keyed by the path's one spelling and validated by text equality rather than keyed by a digest: one entry per file ([`Held`]), its parse replaced when a later text of the file parses. A parse failure is not entered and evicts nothing, so the last good parse of a file being edited stays where the next read of that text wants it.
 ///
-/// Thread-local because a surface module is an `Rc` tree, which cannot cross a thread; its spans could, since a source is shared by `Arc`. A one-shot compilation parses each file once already, except where the fold asks for a header twice, which discovery and the declared-module walk do; the language server's one analyst thread keeps the memo across every check it runs, which is where parsing an unchanged tree on every keystroke went. Nothing evicts: the bound is the file count, and a file deleted or renamed leaves one entry nothing asks for again.
+/// Thread-local because a surface module is an `Rc` tree, which cannot cross a thread; its spans could, since a source is shared by `Arc`. A one-shot compilation parses each file once already, except where the fold asks for a header twice, which discovery and the declared-module walk do; the language server's one analyst thread keeps the memo across every check it runs, so a keystroke parses the file it changed and no other. Nothing evicts: the bound is the file count, and a file deleted or renamed leaves one entry nothing asks for again.
 pub fn parsed(
     path: &Path,
     held: Option<&str>,
@@ -683,7 +683,7 @@ pub fn parsed(
 
 /// Text standing in for files: `path → text`, consulted before the disk by every [`RootSource`] it is handed to, and by the entry opened through [`overlay_entrypoint`](crate::overlay_entrypoint).
 ///
-/// **One door for every source.** An editor holds documents the disk does not have yet, and a program on standard input has no file at all; both reach the compiler as an overlay rather than as a second way to read, so the path a language server takes is the path the one-shot query is tested on. A read that misses the overlay falls through to the disk unchanged, and a read that hits is recorded exactly as a disk read is — under the path, with the text that was parsed — so what a compilation was verified against stays one list.
+/// **One door for every source.** An editor holds documents the disk does not have yet, and they reach the compiler as an overlay rather than as a second way to read, so the path a language server takes is the path the one-shot query is tested on. A read that misses the overlay falls through to the disk unchanged, and a read that hits is recorded exactly as a disk read is — under the path, with the text that was parsed — so what a compilation was verified against stays one list.
 ///
 /// Keys are compared by [`identity`]: the canonical path when the file exists, and the canonical parent joined with the file name when it does not yet — which is the case an unsaved new module is.
 #[derive(Clone, Default)]

@@ -211,8 +211,7 @@ impl FlatLet {
             name: self.name,
             kind: self.kind,
             universe_context: curios_core::UniverseContext::empty(),
-            // Lowering cannot know this. Elaboration computes the definition's totality over its final terms, as its item is published, and writes it here.
-            // Nor this: elaboration states it as the item is published, with its binders' marks.
+            // Neither is lowering's to know: elaboration states both as the item is published.
             proof: false,
             value_sort: None,
             type_: self.type_,
@@ -342,7 +341,7 @@ impl FlatItem {
             )
     }
 
-    /// Every declaration this item names — the reachability prune's edges (see [`FlatItem::names`]). Locals are dropped: an item's binders are its own business, and reachability is a question about definitions.
+    /// Every declaration this item's types and bodies name: the edges `unused-declaration` walks, with what its registry entries name beside them (`node_reference_names`). Locals are dropped: an item's binders are its own business, and reachability is a question about definitions.
     pub fn declarations_named(&self) -> HashSet<curios_core::Global> {
         let formers = self
             .nominals()
@@ -396,7 +395,7 @@ fn group(items: Vec<FlatLet>, floor: u64) -> curios_core::RecItem<Lowered> {
     )
 }
 
-// The direct interface of a module: every declared label (public *and* private) in each namespace, with its visibility. This is the per-module body view used for lexical scope during elaboration, and to tell private from absent when a public lookup misses.
+/// How a module declares one child: what makes the namespace the child is, and whether it is written `pub`.
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[curios_archive::archived]
 pub enum ChildInfo {
@@ -426,6 +425,7 @@ impl ChildInfo {
     }
 }
 
+/// What a module declares: every label, public and private, in each namespace, with its visibility. What a consumer within the module's subtree resolves through where the export view holds nothing, and what tells a private name from an absent one.
 #[derive(Clone, PartialEq)]
 #[curios_archive::archived]
 pub struct ModuleInfo {
@@ -772,7 +772,7 @@ impl Shared {
     }
 }
 
-// The per-body elaboration context. `table`/`public` are frozen interface views, shared read-only across all nested contexts. `qualifiers`/`bindings` are the lexical scope of the module body being elaborated, populated source-ordered by declarations and `use` imports.
+/// What the lowering of one module body reads and writes. `table` and `public` are frozen interface views every nested context shares. `qualifiers` and `bindings` are the body's lexical scope: every name it declares, put in before its first item is lowered, and what each `use` imports, from where the line stands.
 pub struct Context<'a> {
     prefix: Qualifier,
     // Every prefix this compilation mounts and which of them this unit may name — see `super::Reach`. Shared read-only by every nested context, like `table`/`public`: which mount owns a module is `Mount::owning` over its qualifier, so nesting carries nothing about roots and nothing re-derives one from a string.
@@ -1209,7 +1209,7 @@ impl<'a> Context<'a> {
 
     /// The identity a witness is lowered under: its place among the witnesses of the module that declares it.
     ///
-    /// A `satisfy` declaration is anonymous by design, so it gets an identity rather than a manufactured name — see [`curios_core::Global::Witness`]. This one tells it from its module's others while the unit is lowered and no longer: the name it keeps is what its signature spells (`name_witnesses`), and a witness whose signature spells nothing keeps this one only as far as the refusal that names it.
+    /// A `satisfy` declaration is anonymous by design, so it gets an identity rather than a manufactured name — see [`curios_core::Global::Witness`]. This one tells it from its module's others while the unit is lowered and no longer: the name it keeps is what its signature spells (`witness_names`), and a witness whose signature spells nothing keeps this one only as far as the refusal that names it.
     ///
     /// The module is this context's own prefix rather than the mount it lies within, which would be disjoint enough to be sound and too coarse to be *placed*: an import scope is keyed by `Global`, and a page asks which declarations belong to the module it renders, to which every witness in the standard library would answer `/std`.
     pub fn fresh_witness(&self) -> curios_core::WitnessId {
@@ -1591,9 +1591,9 @@ impl<'a> Context<'a> {
         self.shared.closed.borrow_mut().insert(self.prefix);
     }
 
-    // Snapshot the imports in scope of this body as the view of the declaration `owner` — what a goal inside it may be offered, and what a page resolves the names in its signature through. `None` is the entrypoint tail, which closes the root body.
-    //
-    // Keyed by `Global` rather than by `Qualifier`, because a `satisfy` is anonymous: its identity is a `Global::Witness` and there is no name to hand over. Every other declaration wraps its own qualifier at the call site.
+    /// Snapshot the imports in scope of this body as the view of the declaration `owner` — what a goal inside it may be offered, and what a page resolves the names in its signature through. `None` is the entrypoint tail, which closes the root body.
+    ///
+    /// Keyed by `Global` rather than by `Qualifier`, because a `satisfy` is anonymous: its identity is a `Global::Witness` and there is no name to hand over. Every other declaration wraps its own qualifier at the call site.
     pub fn record_import_scope(&self, owner: Option<&curios_core::Global>) {
         let mut imports = self.shared.imports.borrow_mut();
         let in_scope = InScope {
@@ -1685,7 +1685,7 @@ impl<'a> Context<'a> {
         Ok(resolved)
     }
 
-    // A glob `use a/b/*` names a module directly and imports every public child and binding it exposes (including its re-exports), each under its own label.
+    /// A glob `use a/b/*` names a module directly and imports every public child and binding it exposes (including its re-exports), each under its own label.
     pub fn resolve_glob(&mut self, name: &Name) -> Result<Vec<(String, UseResolved)>, Error> {
         let from = self.in_scope.len();
         let result = (|| {
@@ -1879,7 +1879,7 @@ impl<'a> Context<'a> {
         }
     }
 
-    // Resolve a qualified/absolute term reference to its canonical binding target, reading the frozen public interfaces, and answer what the lowering reads of it.
+    /// Resolve a qualified/absolute term reference to its canonical binding target, reading the frozen public interfaces, and answer what the lowering reads of it.
     pub fn resolve_term_name(&self, name: &Name) -> Result<Found, Error> {
         let result = (|| {
             let last = name.qualifier().segments().len() - 1;
@@ -1978,7 +1978,7 @@ fn duplicate(label: &Label) -> Error {
     )
 }
 
-// [`duplicate`] for a label a structure already declares as a *field*. A field is not a module declaration — it occupies a slot in the structure's telescope and never reaches an inserter — so it needs its own refusal, and the message says so.
+/// [`duplicate`] for a label a structure already declares as a *field*. A field is not a module declaration — it occupies a slot in the structure's telescope and never reaches an inserter — so it needs its own refusal, and the message says so.
 pub fn duplicate_field(label: &Label) -> Error {
     located(
         Error::DuplicateField {

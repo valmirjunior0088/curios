@@ -231,9 +231,7 @@ pub fn audit_public_exposures(
     };
 
     for (name, declared) in definitions {
-        // Only definitions the source actually wrote, whose signature was taken. A member synthesized into a nested namespace — an inductive's constructor — sits below its declaring module rather than in it, and is audited through the declaration that produced it.
-        //
-        // A witness has no authored path at all, which is the same answer arrived at structurally: "who can see this by its name" is not a question an anonymous declaration has. Its reach is the coherence check's.
+        // A witness has no authored path: "who can see this by its name" is not a question an anonymous declaration has. Its reach is the coherence check's.
         let Some(path) = name.qualifier() else {
             continue;
         };
@@ -258,7 +256,7 @@ pub fn audit_public_exposures(
         })?;
     }
 
-    // By module and by label, so the exposure reported is the first the names give and not the first a hash's order does.
+    // By module and by label, so the exposure reported is the first the names give.
     let mut modules = match reexports {
         Some(reexports) => reexports
             .iter()

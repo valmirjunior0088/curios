@@ -113,7 +113,7 @@ fn an_unannotated_local_let_is_pinned_through_a_type_alias() {
     );
 }
 
-// A local binding is in scope of its own value: one that names itself lowers to a core `rec`, and a lone binding that does not stays the plain `let` it always was.
+// A local binding is in scope of its own value: one that names itself lowers to a core `rec`, and a lone binding that does not lowers to a `let`.
 #[test]
 fn a_local_binding_that_names_itself_lowers_to_a_rec() {
     assert_eq!(
@@ -258,7 +258,7 @@ fn a_nominal_head_that_resolves_to_a_local_names_no_structure() {
 
 #[test]
 fn a_test_declaration_registers_by_kind_in_declaration_order() {
-    // A lowered module's tests keep declaration order across module nesting — the order the synthesized tail schedules each module's in — while the definition itself is an ordinary item of kind `Test`, pinned through the registry-built `() -> /std/Test`.
+    // A lowered module's tests keep declaration order across module nesting — the order the synthesized tail schedules each module's in — while the definition itself is an ordinary item of kind `Test`, pinned through the registry-built `() -> /std/Test/Test({})`.
     let definitions =
         lowered_definitions("mod Inner {\ntest inner_holds => x;\n}\ntest outer_holds => y;\n()");
     assert_eq!(

@@ -1,14 +1,14 @@
 //! What a unit's text names, place by place: the read an answer about a position in a file is made from, and what a documentation page links a written name to.
 //!
-//! **Nothing is recorded for it.** A written name lowers to a variable holding the declaration it resolved to and the extent it was written at (`Lowerer::term`), and the unit's anchors hold where each definition's own name was written (`curios_surface::Anchors::labels`). So what a text names is read off the lowered items of the declaration written in it, that declaration's alone, where it is asked.
+//! **Nothing a lowered term holds is recorded for it.** A written name lowers to a variable holding the declaration it resolved to and the extent it was written at (`Lowerer::term`), and the unit's anchors hold where each definition's own name was written (`curios_surface::Anchors::labels`). A name resolved into a node instead, a literal's or a structure pattern's head or the declaration a path passes through, is minted with the declaration ([`Mints::named`]). So what a text names is read off the lowered items and the mints of the declaration written in it, that declaration's alone, where it is asked.
 //!
 //! **A text is one source declaration's, or the term a program closes with** ([`Text`]): what an extent is measured in, so a mention is found by the declaration it stands in and an edit elsewhere in its file moves none.
 //!
-//! **A path is one name with one place.** `Io/Reader/line` is a mention of `line` over the whole path, and no segment of it is a mention of the module it names.
+//! **A path is one name with one place.** `Io/Reader/line` is a mention of `line` over the whole path. A segment before its last that reaches a declaration's namespace, a family's or a concept's, is a mention of that declaration over the segment, and one that reaches a module is none and is read apart ([`Text::modules`]).
 //!
 //! **A place no name stands at is a term's.** Every term written with a span lowers to a node placed by its extent, whatever it lowers to, so the terms a text writes are read off the walk its names are ([`Text::terms`]).
 //!
-//! **What no term holds at its own place has no mention.** A bare literal's head and a struct pattern's are resolved into the node they open; a pattern's constructor, a projection's label, a field written in a literal and a method reached through a witness are the elaborator's to resolve; a `use` line's names are held by the import table under no place; and a binder is no declaration.
+//! **What elaboration resolves has no mention.** A pattern's constructor, a projection's label, a field written in a literal and a method reached through a witness are the elaborator's to resolve, and a binder is no declaration. A `use` or a `mod` line is a text of its own, and what it names is read off the import table, which holds each name's place.
 
 #[cfg(test)]
 mod tests;

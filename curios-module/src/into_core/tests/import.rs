@@ -158,7 +158,7 @@ fn underline(report: &str) -> String {
         .to_string()
 }
 
-// A group member is written apart from the path that reaches it, so the two halves are located separately and the caret goes on the half the refusal is about. Both directions are pinned, because one span for the whole name satisfied the first test and put every member's caret on the group's path.
+// A group member is written apart from the path that reaches it, so the two halves are located separately and the caret goes on the half the refusal is about. Both directions are pinned, because one span for the whole name would satisfy the first test and put every member's caret on the group's path.
 //
 // The names are deliberately of different lengths: the caret run can then only belong to one of them.
 #[test]

@@ -1,6 +1,6 @@
 //! How the lowering's own shapes are archived: a resolver map as its entries, sorted by key.
 //!
-//! Sorted because a `HashMap`'s iteration order is not deterministic, and the prelude image is compared byte-for-byte against a second serialization of the same value to prove it is. An unordered archive would fail that check on some runs and pass on others, which is the worst way for it to fail.
+//! Sorted because a `HashMap`'s iteration order is not deterministic, and one text compiled twice is held to store the same bytes (the bench's `reproductions`). An unordered archive would fail that on some runs and pass on others, which is the worst way for it to fail.
 
 use {
     curios_archive::{Proxy, Via},

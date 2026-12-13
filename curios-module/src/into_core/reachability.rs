@@ -224,7 +224,7 @@ impl Reachability {
         state
     }
 
-    /// These, of a baseline whose items were `then`, made what reaches each of `now`'s, a version of them, over what `edit` changed. `None` where the modules open to a consumer may have moved, and every item is decided again ([`Reachability::of`]).
+    /// These, of a baseline whose items were `then`, made what reaches each of `now`'s, a version of them, over what `edit` changed. The modules open to a consumer are the baseline's: where an edit may have moved one, the caller decides every item again ([`Reachability::of`]).
     pub(super) fn revised(
         &self,
         then: Items<'_>,
@@ -415,7 +415,7 @@ impl Reachability {
         }
     }
 
-    /// The `unused-declaration` lints of `items`, read off the items these say no root reaches: each dead declaration a reader wrote, and each private module every reportable declaration of which is dead, once, its subtree folded into it. `child` gives whether a module declares a child of a label public, `mod_spans` where each module was written, and `place_module` where in its parent's namespace a module's zero stands.
+    /// The `unused-declaration` lints of `items`, read off the items these say no root reaches: each dead declaration a reader wrote, and each private module every reportable declaration of which is dead, once, its subtree folded into it. `child` gives whether a module declares a child of a label public, `mod_spans` where each module was written, and `place_module` where in its parent's namespace a module's lint stands.
     pub(super) fn lints(
         &self,
         items: Items<'_>,

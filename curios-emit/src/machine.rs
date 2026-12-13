@@ -23,7 +23,7 @@ id!(MachineValueId, "~v", mint);
 pub enum MachineOperand {
     Value(MachineValueId),
     Literal(curios_cps::Literal),
-    /// [`curios_cps::Atom::Filler`] carried through unchanged: null, unless the destination turns out to be a register-held parameter, which is known only once `represent` has run.
+    /// [`curios_cps::Atom::Filler`] carried through unchanged: null, unless the destination is a register-held parameter or a typed slot, whose zero it is then.
     Filler,
 }
 
@@ -54,7 +54,7 @@ pub enum MachineInstruction {
         slots: Vec<usize>,
         values: Vec<MachineOperand>,
     },
-    /// Retained-ABI closure wrapper around direct code. The wrapper unpacks these captures and tail-calls `function`.
+    /// A closure over `function`: a wrapper that unpacks these captures and tail-calls its direct code.
     MakeClosure {
         result: MachineValueId,
         function: curios_cps::FunctionId,

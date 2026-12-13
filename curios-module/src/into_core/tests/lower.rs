@@ -74,7 +74,7 @@ fn a_named_final_arm_lowers_as_a_row_binding_its_name() {
 
 #[test]
 fn a_match_lowers_to_the_matrix_it_is_written_as() {
-    // A match is handed on as its arms, each a pattern and its body as a scope over the names the pattern binds, in the order it writes them, a `_` binding none: elaboration compiles the patterns, where the scrutinee's type is known. A binder beside a concrete pattern is nothing lowering refuses. (Names need not resolve: lowering precedes name resolution.)
+    // A match is handed on as its arms, each a pattern and its body as a scope over the names the pattern binds, in the order it writes them, a `_` binding none: elaboration compiles the patterns, where the scrutinee's type is known. A binder beside a concrete pattern is nothing lowering refuses. (The names are unbound: each lowers to a binder elaboration would report.)
     let term = run("match m | some(some(x)) => x | some(_) => 0 | none() => 1 end");
 
     let Node::Transient(Transient::Matrix(matrix)) = &*term else {
@@ -94,7 +94,7 @@ fn a_match_lowers_to_the_matrix_it_is_written_as() {
 
 #[test]
 fn constant_atoms_fold_into_the_packed_run() {
-    // A constant atom folds into the neighbouring run whatever radix spells it, so the literal stays one `Intrinsic::Bytes` rather than an append onto one. Conversion equates the spellings either way — `core::spine` decodes a concrete appended atom as a length-1 literal run — so this pins the compaction, not the meaning. (Names need not resolve: lowering precedes name resolution.)
+    // A constant atom folds into the neighbouring run whatever radix spells it, so the literal stays one `Intrinsic::Bytes` rather than an append onto one. Conversion equates the spellings either way — `curios_core`'s `peel_sequence` reads a concrete appended atom as the generator it is — so this pins the compaction, not the meaning. (The names are unbound: each lowers to a binder elaboration would report.)
     assert_eq!(run(r"0x[0x48, 0x69]"), run(r"0x[72, 105]"));
     assert!(!format!("{:?}", run(r"0x[0x48, 0x69]")).contains("BytesAppend"));
 
@@ -108,7 +108,7 @@ fn constant_atoms_fold_into_the_packed_run() {
 
 #[test]
 fn a_literal_reads_right_nested_and_appends_only_its_last_element() {
-    // A concatenation computes on its first operand, so a literal is the operands it writes in a row, `acc ++ ([x] ++ xs)`: a run between two spreads is an operand of its own, whatever it holds, and a single element ends a literal as an append onto the spread before it. Written as an append in the middle, `[..acc, x, ..xs]` would be `(acc ++ [x]) ++ xs`, which conversion does not regroup. (Names need not resolve: lowering precedes name resolution.)
+    // A concatenation computes on its first operand, so a literal is the operands it writes in a row, `acc ++ ([x] ++ xs)`: a run between two spreads is an operand of its own, whatever it holds, and a single element ends a literal as an append onto the spread before it. Written as an append in the middle, `[..acc, x, ..xs]` would be `(acc ++ [x]) ++ xs`, which conversion does not regroup. (The names are unbound: each lowers to a binder elaboration would report.)
     assert_eq!(run("[..acc, x, ..xs]"), run("[..acc, ..[x], ..xs]"));
     assert!(format!("{:?}", run("[..acc, x]")).contains("ListAppend"));
     assert!(!format!("{:?}", run("[..acc, x, ..xs]")).contains("ListAppend"));
@@ -120,7 +120,7 @@ fn a_literal_reads_right_nested_and_appends_only_its_last_element() {
 
 #[test]
 fn a_lone_non_sequence_spread_keeps_its_concat_wrapper() {
-    // `[..true]` must not collapse to the bare operand, which would lower the literal to `true` and typecheck it as `Bool`, never having been a list at all. Only the family the literal itself builds may collapse; anything else keeps its `ListConcat`/`BytesConcat` wrapper so elaboration checks the spread against the sequence type. (Names need not resolve: lowering precedes name resolution.)
+    // `[..true]` must not collapse to the bare operand, which would lower the literal to `true` and typecheck it as `Bool`, never having been a list at all. Only the family the literal itself builds may collapse; anything else keeps its `ListConcat`/`BytesConcat` wrapper so elaboration checks the spread against the sequence type. (The names are unbound: each lowers to a binder elaboration would report.)
     assert!(format!("{:?}", run("[..true]")).contains("ListConcat"));
     assert!(format!("{:?}", run(r"0x[..true]")).contains("BytesConcat"));
 

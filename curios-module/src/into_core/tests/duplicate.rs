@@ -37,7 +37,7 @@ fn rejects_a_duplicate_declaration() {
     );
 }
 
-// A constructor and a concept method are reached as path segments, so both are declaring positions: a repeat is refused at the one that arrived second, and the caret is on it. Located only once their labels carried a span — built from a bare `String`, every one of these refusals arrived with no line at all.
+// A constructor and a concept method are reached as path segments, so both are declaring positions: a repeat is refused at the one that arrived second, and the caret is on it, read off the span its label carries.
 #[test]
 fn locates_a_duplicate_constructor_and_a_duplicate_concept_method() {
     let cases = run_err_report(
@@ -84,7 +84,7 @@ fn accepts_two_superclass_fields() {
     );
 }
 
-// A structure's fields are not module declarations, so nothing above catches a repeated one: the telescope kept both, a literal set both, and every `.n` read the first. Refused here at the label that arrived second, like every other duplicate in this stage — including through the signature sugar, which is the same field written another way.
+// A structure's fields are not module declarations, so nothing above catches a repeated one: the telescope would keep both, a literal set both, and every `.n` read the first. Refused here at the label that arrived second, like every other duplicate in this stage — including through the signature sugar, which is the same field written another way.
 #[test]
 fn rejects_a_duplicate_struct_field() {
     for source in [

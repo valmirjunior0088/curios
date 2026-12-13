@@ -36,7 +36,7 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
             .add_type(rope.room.clone(), rope_room_sub_type(&rope));
     }
 
-    /// One rope carrier's row: its flat payload, the base, and its `leaf`/`node`/`view` subtypes. Each is its own singleton recursion group — `$bytes` must canonicalize equal to the type curios-js's bridge declares standalone, and a subtype may reference any *earlier* group.
+    /// One rope carrier's row: its flat payload, the base, and its `leaf`/`node`/`view` subtypes. Each is its own singleton recursion group — `$bytes` must canonicalize equal to the type curios-browser's bridge declares standalone, and a subtype may reference any *earlier* group.
     fn emit_rope_types(&mut self, rope: &RopeData, payload: curios_wasm::SubType) {
         self.module.add_type(rope.payload.clone(), payload);
         self.module
@@ -465,7 +465,7 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
             .push(curios_wasm::Instr::GlobalSet { global_name });
     }
 
-    /// Emit a module-level const. Every global is declared mutable so that aggregate (`Tuple`/`List`/`EmissionClosure`) consts can `global.get` their dependencies inside the start function — wasm constant expressions can only read immutable globals. An `Flt` and a small `Nat` or `Int` keep a self-contained const initializer (mutability is harmless when the init is constant); a boxed `Nat` or `Int`, `Bytes` and the aggregates declare a placeholder init and build the real value in the start function, the boxed value because its limbs come from a data segment, which no constant expression reads. `Bytes` is special-cased via [`Self::emit_let_bytes_data`] for its immediate form.
+    /// Emit a module-level const. Every global is declared mutable, since the start function sets those whose value no constant expression builds. An `Flt` and a small `Nat` or `Int` keep a self-contained const initializer (mutability is harmless when the init is constant); a boxed `Nat` or `Int`, `Bytes` and the aggregates declare a placeholder init and build the real value in the start function, the boxed value because its limbs come from a data segment, which no constant expression reads. `Bytes` is special-cased via [`Self::emit_let_bytes_data`] for its immediate form.
     fn emit_let_data(&mut self, name: &'a EmissionValueName, value: &'a EmissionData) {
         let constant = match value {
             EmissionData::Nat(number) => curios_cps::nat_is_small(number),
@@ -866,7 +866,7 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
         );
     }
 
-    /// Add the rope helpers the emitted code referenced. Helpers whose bodies call other helpers go first: *building* a body references its callees through the table, so the callee used-flags must settle before they are read — deep host-boundary forms, then everything else whose body calls `exact` or `force` (`norm`, `box`, `eql`, `map`, `slice`, `read`), then `exact`, then `force`/`embed`.
+    /// Add the rope helpers the emitted code referenced. Helpers whose bodies call other helpers go first: *building* a body references its callees through the table, so the callee used-flags must settle before they are read — deep host-boundary forms, then what calls `force` or nothing (`norm`, `box`, `eql`, the pointwise three, `replicate`, `map`, `slice`, `read`, `resolve`), then `exact`, then `overwrite` and the `set` it falls back to, then `force`/`embed`.
     fn emit_rope_funcs(&mut self) {
         let mut ropes = RopeEmitter::new(self.table, self.module);
 
@@ -963,7 +963,7 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
             ropes.emit_resolve_func(&self.table.list_rope(), self.table.list_resolve_func());
         }
 
-        // After everything that takes a run exact — a host operand, a settle, a host list's elements — and an update, and before `force`, which each calls.
+        // After everything that takes a run exact — a host operand, a settle, a host list's elements — and before `force`, which it calls.
         if self.table.bytes_exact_used() {
             ropes.emit_exact_func(
                 &self.table.bytes_rope(),
@@ -1135,7 +1135,6 @@ impl<'a, 'b> ModuleEmitter<'a, 'b> {
             curios_wasm::Func {
                 type_name: start_type_name,
                 params: vec![],
-                // A constant row's word slot is filled through a narrowing, which the start function hosts like any other.
                 locals: vec![],
                 expr: self.start_expr.clone(),
             },

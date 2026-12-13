@@ -27,10 +27,9 @@ pub enum EmissionData {
 /// One computation over already-bound values: every variant produces exactly one value and has no effect a reader can see, anything stateful being an [`EmissionTail`]. A rebuild writes, into memory nothing but it reads from there on, so it is ordered where it stands like every binding and never interned.
 #[derive(Debug, Clone)]
 pub enum EmissionCode {
-    /// One [`curios_cps::Intrinsic`] over its operands, in the order and arity the op fixes — verified at the CPS boundary, so codegen indexes the vector directly. The scalar rows (`Nat*`/`Int*`/`Flt*`) lower to the wasm ops they mirror one-for-one; the `Bytes*`/`List*` rows are rope operations codegen services through shared helper functions.
+    /// One [`curios_cps::Intrinsic`] over its operands, in the order and arity the op fixes — verified at the CPS boundary, so codegen indexes the vector directly. The scalar rows (`Nat*`/`Int*`/`Flt*`) compute inline on an i31 or an `f64` and call a shared helper past it; the `Bytes*`/`List*` rows are rope operations, inline where an immediate or a leaf answers and a shared helper otherwise.
     Intrinsic(curios_cps::Intrinsic, Vec<EmissionValueName>),
-    // `ListMap(src, f)`: map closure `f` over list `src` into a fresh list of the same length. Codegen lowers it to the shared `$list/map` rope helper: one allocation, one fill loop applying `f` per slot via `call_indirect`.
-    /// The list-map runtime helper call: list first, mapper second. Not an [`Intrinsic`](Self::Intrinsic) member because it is no [`curios_cps::Intrinsic`] upstream — it runs a closure, so CPS carries it as the call-shaped `curios_cps::IntrinsicCall` with a return continuation, and only structurization collapses it to a pure helper call.
+    /// The list-map runtime helper call: list first, mapper second, into a fresh list of the same length, through the shared `$list/map` rope helper. Not an [`Intrinsic`](Self::Intrinsic) member because it is no [`curios_cps::Intrinsic`] upstream — it runs a closure, so CPS carries it as the call-shaped `curios_cps::IntrinsicCall` with a return continuation, and only structurization collapses it to a pure helper call.
     ListMap(EmissionValueName, EmissionValueName),
     /// `of`, a value of `row`, with each of `slots` written with the value beside it: [`curios_cps::ValueExpr::Rebuilt`].
     Rebuild {
@@ -72,7 +71,7 @@ pub enum EmissionArg {
     Filler,
 }
 
-/// A multi-way branch on a scalar: `operand` is read as an unsigned `u32` (a constructor tag or nat), each case maps one value to its edge, and `default` catches the rest — `None` means the cases are exhaustive, and a match with no cases and no default lowers to a trap. Codegen picks the dispatch shape (a `br_table` for dense-from-zero tags, an `if` for two-way, a binary search otherwise); the IR just states the table.
+/// A multi-way branch on a scalar: `operand` is read as an unsigned `u32` (a constructor tag or nat), each case maps one value to its edge, and `default` catches the rest — `None` means the cases are exhaustive, and a match with no cases and no default lowers to a refusal. Codegen picks the dispatch shape (a `br_table` for dense-from-zero tags, an `if` for two-way, a binary search otherwise); the IR just states the table.
 #[derive(Debug, Clone)]
 pub struct EmissionMatchTarget {
     pub operand: EmissionValueName,
@@ -103,7 +102,7 @@ pub enum EmissionCallTarget {
 /// A host-provided intrinsic in tail position. Returning foreign calls carry the block that receives their results; a diverging one does not. Purity analysis treats any `EmissionTail::Host` as the impure boundary of its enclosing region tree.
 #[derive(Debug, Clone)]
 pub enum EmissionHostTarget {
-    /// A store-described host call: `function`'s `WireSignature` fixes the operand order/types and the resume shape — `resume` takes one block parameter per signature result, so a multi-result record arrives as parallel block parameters.
+    /// A store-described host call: `function`'s `WireSignature` fixes the operand order/types and the resume shape — `resume` takes one block parameter per result the import hands back, the signature's and then the lane's token, so a multi-result record arrives as parallel block parameters.
     Foreign {
         function: Arc<ForeignFunction>,
         operands: Vec<EmissionValueName>,
@@ -157,7 +156,7 @@ pub struct EmissionBoxTarget {
     pub resume: EmissionBlockName,
 }
 
-/// The sole control transfer out of a region — a region never falls through. `Jump` and `Match` stay within the body; `Call` transfers to user code; `Host` and `Cell` are the effectful intrinsics (the only impurity the IR admits — purity analysis marks a region tree impure exactly when one appears in it); `Panic` reports a failure of its class and stops; `Unreachable` traps, marking a path that cannot be taken (an absurd match).
+/// The sole control transfer out of a region — a region never falls through. `Jump` and `Match` stay within the body; `Call` transfers to user code; `Host` and `Cell` are the effectful intrinsics; `Panic` reports a failure of its class and stops; `Unreachable` refuses as the compiler's fault, marking a path that cannot be taken (an absurd match).
 #[derive(Debug, Clone)]
 pub enum EmissionTail {
     Jump(EmissionJumpTarget),
@@ -357,7 +356,7 @@ pub struct EmissionFunction {
     pub region: EmissionBody,
 }
 
-/// One whole program in the emission model: module-level consts (hoisted literals), the closure and function definitions, and the blessed entrypoint. Bodies reference consts and each other by name, and definition order is preserved end-to-end — it is the printed order and the wasm emission order. The collections are private to this module: structurization grows a module through the `add_*` methods, and the hoister, a child module, rewrites its bodies in place.
+/// One whole program in the emission model: module-level consts (hoisted literals), the closure and function definitions, and the blessed entrypoint. Bodies reference consts and each other by name, and definition order is preserved end-to-end: it is the wasm emission order. The collections are private to this module: structurization grows a module through the `add_*` methods, and the hoister rewrites its bodies in place through [`EmissionModule::regions_mut`].
 #[derive(Debug, Default, Clone)]
 pub struct EmissionModule {
     consts: Vec<(EmissionValueName, EmissionData)>,
@@ -504,7 +503,7 @@ impl EmissionModule {
         arities
     }
 
-    /// The function definitions, in insertion order — the order they print and emit in.
+    /// The function definitions, in insertion order — the order they emit in.
     pub fn funcs(&self) -> &[(EmissionFunctionName, EmissionFunction)] {
         &self.funcs
     }
@@ -553,7 +552,7 @@ impl EmissionModule {
         arities
     }
 
-    /// The entrypoint function — the program's sole root: the value the host invokes, the only export, and the seed of dead-code reachability. Recorded here so passes consult the module instead of re-deriving a blessed name.
+    /// The entrypoint function — the program's sole root, which the host enters, through the turns where the program can suspend. Recorded here so passes consult the module instead of re-deriving a blessed name.
     pub fn entry(&self) -> Option<&EmissionFunctionName> {
         self.entry.as_ref()
     }

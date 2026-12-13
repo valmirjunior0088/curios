@@ -213,7 +213,7 @@ impl<'a> MachineFunctionBridge<'a> {
                         MachineConstruct::Tuple(elements) => EmissionValue::Pure(
                             EmissionData::Tuple(self.operands(elements, &mut values)),
                         ),
-                        // A variant's slots are the second position that may defer a filler: the slot's carrier is the row's to declare, so materialising a zero here would pick the wrong one exactly where a slot is typed.
+                        // A variant's slots defer their fillers as a transfer's arguments do: the slot's carrier is the row's to declare, so materialising a zero here would pick the wrong one exactly where a slot is typed.
                         MachineConstruct::Row(row, elements) => EmissionValue::Pure(
                             EmissionData::Row(*row, self.jump_args(elements, &mut values)),
                         ),

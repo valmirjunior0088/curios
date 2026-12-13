@@ -221,7 +221,7 @@ impl<'a, 'b> Context<'a, 'b> {
         }
     }
 
-    /// Whether the definition of `value_name` is a `Tuple` or `List` construction — bound in a region in scope, or hoisted to a module const.
+    /// Whether the definition of `value_name` is a `Tuple`, `List` or `Row` construction — bound in a region in scope, or hoisted to a module const.
     ///
     /// Both halves are needed: `hoist` lifts a closed aggregate out of its region into a global, so a check reading frames alone answers `false` for exactly the constant ones.
     fn is_aggregate(&self, value_name: &EmissionValueName) -> bool {
@@ -239,7 +239,7 @@ impl<'a, 'b> Context<'a, 'b> {
 
     /// Refuse to hand an aggregate construction to a register.
     ///
-    /// A `Tuple` or `List` construction is a heap reference, so loading one at a scalar carrier emits `ref.cast (ref i31)` over a `struct.new`. That traps at run time, in a function far from whatever decided the carrier.
+    /// A `Tuple`, `List` or `Row` construction is a heap reference, so loading one at a scalar carrier emits `ref.cast (ref i31)` over a `struct.new`. That traps at run time, in a function far from whatever decided the carrier.
     ///
     /// **The representation analysis rules out what it can see, and the check holds the rest.** An aggregate's own definition offers `Offer::Never`, so no demand settles raw on *it*, and a continuation parameter is offered a word or a float only where every argument reaching it is one, so no edge it reads hands an aggregate to a register. What it cannot see is the *door's*: `curios-anf`'s lowering must never route an aggregate into a parameter something reads as a scalar. It breaks where an immediate arm's binder is aliased to its scrutinee, leaving the payload no definition of its own to refuse the demand — which is why `curios_cps::Intrinsic::ImmediateGet` exists. Both halves of the population are checked — a region binding and a `hoist`ed const — and both are pinned by `should_panic` fixtures in `tests::aggregate`.
     ///
@@ -873,7 +873,7 @@ impl<'a, 'b> Context<'a, 'b> {
 
         output.extend(self.load_value_instrs(target, LoadAs::Concrete(envr_type.clone())));
 
-        // The special field is the body's `i32` table index; `call_indirect` reads the funcref out of the table itself, so nothing here materializes one. A shell's zeroed field selects the null slot and traps.
+        // The special field is the body's `i32` table index; `call_indirect` reads the funcref out of the table itself, so nothing here materializes one.
         output.push(curios_wasm::Instr::StructGet {
             type_name: envr_type,
             field_name: self.table().special_field(),
@@ -1099,7 +1099,7 @@ impl<'a, 'b> Context<'a, 'b> {
         ]
     }
 
-    /// Emit a host intrinsic call in tail position, then branch to its resume. Models `call_direct_instrs`: load operands, call the host import, then either fall through to the function's return (when the resume happens to be the sentinel) or set up the dispatcher and branch into the resume block.
+    /// Emit a host intrinsic call in tail position, then branch to its resume. Models `call_direct_instrs`: load operands, call the host import, then either fall through to the function's return (when the resume happens to be the sentinel) or branch into the resume block, through the dispatcher where the block is one it holds.
     pub fn host_instrs(&mut self, host: &'a EmissionHostTarget) -> Vec<curios_wasm::Instr> {
         let mut output = Vec::new();
 
@@ -1311,7 +1311,7 @@ fn rope_read(table: &Table, load_as: &LoadAs) -> curios_wasm::Instr {
 /// The rope→wire step for a host argument crossing to the host: a reference param crosses as a flat payload exactly its run, since a host lifts the whole array, so the loaded rope is taken exact first — deeply for `List(Bytes)`, whose *elements* the host lifts as raw `$bytes`, and not at all for a `Handle`, alone or as an element, which crosses as the reference it is, and into `$longs` or `$words` for a list of scalars, each element narrowed as a lone argument is. An option of a reference is taken exact alone, its value read out of that list where it crosses (`option_instrs`).
 fn wire_forced(table: &Table, wire_type: &WireType) -> Vec<curios_wasm::Instr> {
     let force = match wire_type {
-        // No rope to force: a scalar reaches the wire from a register carrier, and `Flt`'s is the `f64` its box already holds.
+        // No rope to force: a scalar's load leaves the number that crosses.
         WireType::Nat | WireType::Bool | WireType::Byte | WireType::Int | WireType::Flt => {
             return vec![];
         }
@@ -1331,7 +1331,7 @@ fn wire_forced(table: &Table, wire_type: &WireType) -> Vec<curios_wasm::Instr> {
     vec![curios_wasm::Instr::Call { func_name: force }]
 }
 
-/// How a host-import operand of the given wire type is loaded at the call site: a `Bool` or a `Byte` as its word, a `Nat` or `Int` narrowed to the wire's `i64` — refusing a value the wire cannot carry, the one narrowing that refuses — `Flt` read out of its box, the rope shapes cast to their base type, and a `Handle` taken as the uniform reference it is — the force step to the flat wire payload follows in `wire_force_instrs`.
+/// How a host-import operand of the given wire type is loaded at the call site: a `Bool` or a `Byte` as its word, a `Nat` or `Int` narrowed to the wire's `i64` — refusing a value the wire cannot carry, the one narrowing that refuses — `Flt` read out of its box, the rope shapes cast to their base type, and a `Handle` taken as the uniform reference it is — the force step to the flat wire payload follows in [`wire_forced`].
 impl From<&WireType> for LoadAs {
     fn from(wire_type: &WireType) -> LoadAs {
         match wire_type {

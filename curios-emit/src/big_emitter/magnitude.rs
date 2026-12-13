@@ -1,4 +1,4 @@
-//! The `mag/` layer: arithmetic over bare magnitudes — `$words` arrays, least significant limb first — with no sign anywhere. Each helper allocates the array it answers and never writes one it was handed, which is what lets a literal's array be shared by every use of it.
+//! The `mag/` layer: arithmetic over bare magnitudes — `$words` arrays, least significant limb first — with no sign anywhere. No helper but `mag/negate` writes an array it was handed, which is what lets a literal's array be shared by every use of it; `mag/negate` works in place, over a copy its caller made.
 //!
 //! Inputs are trimmed wherever an order is read (`mag/cmp`, and `mag/divrem` through it) and may carry zero top limbs elsewhere; outputs are sized for the worst case and left untrimmed, since the `big/norm` every result passes through trims once.
 

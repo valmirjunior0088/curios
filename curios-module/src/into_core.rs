@@ -4,8 +4,8 @@
 //!
 //! 1. **Discovery** (`Resolved::of`): the prefixes the unit claims checked disjoint from the predecessors', then every module they declare read through its source, for what its items declare (`head`). A file a baseline read as the same text is not parsed: what it declares is what the baseline kept of it.
 //! 2. **Interface resolution** (`interface::resolve_unit`): each module's declarations seeded into its interface, then every `pub use` resolved to a fixed point, before any body is lowered.
-//! 3. **Lowering** (`process_items`): each item's names resolved against those interfaces, its sugar undone and each match written as its matrix (`match_compile`), then the entry's final term. A declaration a baseline lowered from the same text, every name it resolved resolving as it did, is taken from the baseline and not lowered (`lowered`), and a file is parsed where the first of its declarations is.
-//! 4. **Witness names** (`witness`): each witness given the name its signature spells, which is read through the unit's definitions and so only once every item is lowered.
+//! 3. **Lowering** (`process_items`): each item's names resolved against those interfaces, its sugar undone and each match written as its matrix (`match_compile`). A declaration a baseline lowered from the same text, every name it resolved resolving as it did, is taken from the baseline and not lowered (`lowered`), and a file is parsed where the first of its declarations is.
+//! 4. **Witness names** (`witness`): each witness given the name its signature spells, which is read through the unit's definitions and so only once every item is lowered. The entry's final term is lowered after it.
 //! 5. **Audit** (`audit`, `lint`): what the public interface exposes, and the declarations nothing reaches.
 //!
 //! A unit's documentation record is no pass of these: [`document_unit`] builds it where a command asks for one, from the tables this lowering stored and the surface tree its sources parse to.
@@ -702,7 +702,6 @@ pub struct Exposure {
 }
 
 impl PreparedText {
-    /// See the field.
     /// See the field.
     pub fn lints(&self) -> &[Lint] {
         &self.lints
@@ -1483,7 +1482,7 @@ fn scan_module_info(heads: &[Headed]) -> Result<ModuleInfo, Error> {
 //
 // **The head holds where it was written**, as a name written as a term does: what the lowering resolved at a place is read off the variable it lowers to.
 //
-// **Spanned over the written `C(args)`, because this is the only thing a `satisfy` refusal can point at.** A witness is anonymous, so nothing else in its declaration names it: `elaborate_module_let` locates a registration failure with `error.at_opt(def.type_.span())`, and this synthesized node is that type. Left spanless, every duplicate, orphan, unkeyable and irregular-premise refusal would arrive with no line at all — and a duplicate between two witnesses of one module would name that module twice and nothing else, which a reader cannot act on. `written` is the head as the parser read it, through the parenthesis that closes its arguments; `Term::with_span` keeps an innermost span already present, so the arguments are untouched.
+// **Spanned over the written `C(args)`, because this is the only thing a `satisfy` refusal can point at.** A witness is anonymous, so nothing else in its declaration names it: `elaborate_module_let` locates a registration failure with `error.at_opt(def.type_.extent())`, and this synthesized node is that type. Left spanless, every duplicate, orphan, unkeyable and irregular-premise refusal would arrive with no line at all — and a duplicate between two witnesses of one module would name that module twice and nothing else, which a reader cannot act on. `written` is the head as the parser read it, through the parenthesis that closes its arguments; `Term::with_span` keeps an innermost span already present, so the arguments are untouched.
 fn witness_concept_application(
     concept: &Name,
     args: Option<&[Argument]>,
@@ -2055,11 +2054,11 @@ impl<'a> UnitSource<'a> {
 
 /// Lower one unit against the units already lowered.
 ///
-/// **One walk for every configuration.** Where a unit's items sit, whether anything is already in scope, and where four counters start are all arguments here; a copy of the walk per configuration would agree with the others only by being read, which is the shape every configuration-dependent defect in this stage has had.
+/// **One walk for every configuration.** Where a unit's items sit, what is already in scope and what an earlier lowering left are all arguments here; a copy of the walk per configuration would agree with the others only by being read, which is the shape every configuration-dependent defect in this stage has had.
 ///
 /// `predecessors` are in dependency order. Reads span them and the unit's own; writes only ever touch the unit's own, which is what makes a layer sufficient rather than a copy.
 ///
-/// An entry source's final term is lowered too — a refusal in it is this lowering's — and handed back only by the entry's own spelling, [`into_core_with_prelude`]: a unit is a [`curios_core::Definitions`] alone.
+/// An entry source's final term is lowered too — a refusal in it is this lowering's — and handed back by the entry's own spellings, [`into_core_entry`] and [`into_core_with_prelude`]: a unit is a [`curios_core::Definitions`] alone.
 ///
 /// **Over a `baseline`**, the unit an earlier text of the same sources lowered to, a declaration the baseline lowered from the text it is written in now, every name it resolved resolving as it did, is the baseline's and is not lowered again; the unit is the one lowering the whole of it gives. The flag beside it says that `predecessors` are the units the baseline was lowered against: what an edit moved is then found from the edit, and a declaration no edit can have reached is kept unasked. Where it is false, or where the mounts `source` may write are not the ones the baseline's could, every declaration is asked. Over none, every declaration is lowered.
 pub fn into_core_unit(
@@ -2131,7 +2130,7 @@ fn into_core_unit_within(
     over: Option<(&PreparedText, bool)>,
 ) -> Result<(PreparedText, Option<curios_core::Entrypoint<Lowered>>), Error> {
     let baseline = over.map(|(baseline, _)| baseline);
-    // Every predecessor, in every reading but one. Per-dependency visibility narrows nothing here: a prefix this unit did not declare stays discoverable and its names stay resolvable, and what refuses is the reference itself — see `Reach::guard`. Hiding the tables instead would turn an undeclared dependency into an unbound name, which is the one diagnostic an undeclared dependency must not produce.
+    // Every predecessor, in every reading but one. Per-dependency visibility narrows nothing here: a prefix this unit did not declare stays discoverable and its names stay resolvable, and what refuses is the reference itself — see `Reach::refused`. Hiding the tables instead would turn an undeclared dependency into an unbound name, which is the one diagnostic an undeclared dependency must not produce.
     let predecessor_tables = predecessors
         .iter()
         .map(|unit| &unit.table)
@@ -2255,7 +2254,6 @@ fn into_core_unit_within(
         }
     }
 
-    // What the edit moved of what the lowering reads, found from the edit where the units in scope are the ones the baseline was lowered against: the modules whose text it touched or whose scope a binding that moved is read in, and the bindings whose entries are not the baseline's.
     // Who can see each name: the baseline's audiences, with those of the names the modules whose tables changed declare or export read again.
     let (audiences, reread) = match (settled, &revised) {
         (Some(baseline), Some(revised)) => baseline.audiences().revised(
@@ -2286,6 +2284,7 @@ fn into_core_unit_within(
         _ => BTreeSet::new(),
     };
     let revised_changed = revised.as_ref().map(|revised| revised.changed.clone());
+    // What the edit moved of what the lowering reads, found from the edit where the units in scope are the ones the baseline was lowered against: the modules whose text it touched or whose scope a binding that moved is read in, and the bindings whose entries are not the baseline's.
     let moved = settled
         .zip(revised)
         .map(|(baseline, revised)| Moved::found(baseline, revised));
@@ -2794,7 +2793,7 @@ fn into_core_unit_within(
         }
     }
 
-    // This unit's own items alone. A predecessor reaches later stages as an *environment* they are seeded from — `Globals` at the certifier, a replayed context at elaboration and erasure — and copying its items into every compilation only ever existed so those stages could then skip them again by index. See `documentation/design/compilation/a-unit-holds-its-own-definitions-and-the-prelude-is-an-environment.md`.
+    // This unit's own items alone: a predecessor reaches later stages as an *environment* they are seeded from, and its items copied in would only be skipped again. See `documentation/design/compilation/a-unit-holds-its-own-definitions-and-the-prelude-is-an-environment.md`.
     //
     // As they are written. No item is moved for another's sake: elaboration asks for each declaration when it is read, wherever it sits, refuses the ones that need one another by name, and stores the module in an order of its own (`curios_elab`'s `Demand`, `curios_core::Definitions::ordered`).
     let made = {
@@ -3014,7 +3013,7 @@ fn into_core_unit_within(
         _ => OnceCell::new(),
     };
 
-    // Each line a lint stands in is kept, and every other namespace text goes: one a lint this lowering no longer finds was sited for, or one a baseline held of a line since gone. A zero stands in a declaration's text, never on a line.
+    // Each line a lint stands in is kept, and every other namespace text goes: one a lint this lowering no longer finds was sited for, or one a baseline held of a line since gone. An unread binder's lint stands in its declaration's text, never on a line.
     // So is each line a `use` or a `mod` line names something on, which a place there answers.
     let named = shared
         .imports
@@ -3166,7 +3165,7 @@ pub struct LoweredEntry {
     pub anchors: Anchors,
 }
 
-/// How the entry's names can be written, where: what its `use` lines brought into scope, and what the paths a report spells a name by are made from — the entry's direct interface and export view with the audiences its lowering decided, the prefixes it claims and the ones it may name. An entry's lowering hands back no unit, so these are what a unit would have kept of them.
+/// How the entry's names can be written, where: what its `use` lines brought into scope, and what the paths a report spells a name by are made from — the entry's direct interface and export view with the audiences its lowering decided, the prefixes it claims and the ones it may name. [`into_core_with_prelude`] hands back no unit, so these are what a unit would have kept of them.
 pub struct EntryNames {
     imports: Imports,
     table: Table<ModuleInfo>,
@@ -3218,7 +3217,7 @@ fn spellings_over(
         .iter()
         .flat_map(|earlier| earlier.mounts.iter())
         .chain(own);
-    // What `Reach::guard` refuses a reference into: a mounted prefix that is not one the unit may name.
+    // What `Reach::refused` refuses a reference into: a mounted prefix that is not one the unit may name.
     let closed = mounted
         .map(|mount| mount.prefix)
         .filter(|prefix| !prefix.is_root())

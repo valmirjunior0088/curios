@@ -114,7 +114,7 @@ impl<'a, V: Clone> Scoped<'a, V> {
 
     /// Only what the unit declares.
     ///
-    /// Every walk that *reports* — dead-entry classification above all — wants this rather than the union: whether a scope's interface has an unused entry was settled when that unit was prepared, and re-deciding it against one program's imports would answer about the wrong thing.
+    /// What a pass that decides or reports on the unit's declarations reads rather than the union — who can see a name, what an export exposes, what the lint's roots are: each was settled for an earlier unit when that unit was lowered, and deciding it again here would answer about the wrong thing.
     pub fn own(&self) -> &Table<V> {
         &self.own
     }
