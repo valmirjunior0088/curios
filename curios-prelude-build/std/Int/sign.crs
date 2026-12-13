@@ -1,12 +1,12 @@
 use /std/{Int, Eq}
 use /std/Bool/{True, Holds}
 
--- `sign` is its cases, a match on a comparison with zero from each side, so both checkers step it where those reduce, an arm's equation included. Each law below is by [`Int/view`], in whose arms both reduce.
+-- `sign` is its cases, a match on a comparison with zero from each side, so both checkers step it where those reduce, an arm's equation included. Each is a `<=`, which computes on either form of an integer, where `a < +0` is `a + 1 <= +0` and asks it of a sum. Each law below is by [`Int/view`], in whose arms both reduce.
 --- `-1`, `+0` or `+1` by the sign of `a`.
 pub let sign(a: Int) -> Int =>
-    match +0 < a
-    | true => +1
-    | false => match a < +0 | true => -1 | false => +0 end
+    match +0 <= a
+    | true => match a <= +0 | true => +0 | false => +1 end
+    | false => -1
     end;
 
 --- A positive integer's sign is `+1`.

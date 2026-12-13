@@ -128,27 +128,17 @@ let below(
         Eq/subst((x: Int) => Holds(le(+0, x)), held, True/qed())
     end;
 
-let absurd_succ(@P: Sort, x: Nat, h: Holds(eql(+0, of_nat(x) + 1))) -> P =>
-    match h end;
-
--- Stated over `eql`, and decided through `lt` and `le`, each by name: an operator here would read the witness that names this.
+-- Stated over `eql` by name: an operator here would read the witness that names this. On the forms of the two, where a decided equality is `Nat`'s of the naturals they hold.
 --- `Eql/Lawful`'s law at `Int`: a decided equality is an equation.
 let eq_of_eql(a: Int, b: Int, h: Holds(eql(a, b))) -> Eq()(a, b) =>
-    match lt(a, b)
-    | true =>
-        let below: Holds(lt(a, b)) = True/qed();
-        absurd_succ(to_nat(b - a - 1, @below), h)
-    | false =>
-        let at_least: Holds(le(b, a)) = True/qed();
-        match lt(b, a)
-        | true =>
-            let above: Holds(lt(b, a)) = True/qed();
-            absurd_succ(to_nat(a - b - 1, @above), h)
-        | false =>
-            let at_most: Holds(le(a, b)) = True/qed();
-            le/antisym(a, b, at_most, at_least)
-        end
+    match (view(a), view(b))
+    | (nonneg(m), nonneg(n)) => Eq/cong(of_nat, Eql/Lawful/eq(m, n, h))
+    | (nonneg(_), neg(_)) | (neg(_), nonneg(_)) => match h end
+    | (neg(m), neg(n)) => Eq/cong((x: Nat) => -1 - of_nat(x), Eql/Lawful/eq(m, n, h))
     end;
+
+let eql_refl(a: Int) -> Holds(eql(a, a)) =>
+    match view(a) | nonneg(n) | neg(n) => Eql/Lawful/refl(n) end;
 
 --- The value with its sign written, `+3` or `-3`, so the text re-parses as an `Int` without context.
 pub let to_str(n: Int) -> Str =>
@@ -189,7 +179,7 @@ satisfy Eql(Int) {
 
 satisfy Eql/Lawful(Int) {
     eq = eq_of_eql,
-    refl(_) => True/qed(),
+    refl = eql_refl,
 }
 
 satisfy Add(Int) {

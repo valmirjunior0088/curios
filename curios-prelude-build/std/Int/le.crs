@@ -71,19 +71,11 @@ pub let of_nats(
         end
     end;
 
--- The floors the order laws stand on, stated over abstract naturals, where the comparison decides them by comparing preimages; a law instantiates one at the naturals its hypotheses name, and the instance reduces to the comparison the law concludes.
-let floor(x: Nat, y: Nat) -> Holds(le(+0, Int/of_nat(x) + Int/of_nat(y))) =>
-    True/qed();
-
--- Stated through `Int/lt` by name, as [`antisym`] is through `le`: `Eql/Lawful(Int)`'s law reads both, and an operator here would read the order's witness, which reads that one.
-let positive(m: Nat, y: Nat) -> Holds(Int/lt(+0, Int/of_nat(m + 1) + Int/of_nat(y))) =>
-    True/qed();
-
 --- Every integer is no greater than itself.
 pub let refl(n: Int) -> Holds(n <= n) =>
-    True/qed();
+    match Int/view(n) | nonneg(k) | neg(k) => Nat/le/refl(k) end;
 
--- Stated through `le` by name, with the floor it stands on: `Ord(Int)`'s laws read it, and an operator here would read that witness.
+-- Stated through `le` by name, as [`antisym`] is: `Ord(Int)`'s laws read it, and an operator here would read that witness. On the forms of the three, where each bound is `Nat`'s of the naturals they hold, or decided.
 --- Transitivity.
 pub let trans(
     @a: Int,
@@ -92,17 +84,20 @@ pub let trans(
     p: Holds(le(a, b)),
     q: Holds(le(b, c)),
 ) -> Holds(le(a, c)) =>
-    floor(Int/to_nat(b - a, @p), Int/to_nat(c - b, @q));
+    match (Int/view(a), Int/view(b), Int/view(c))
+    | (nonneg(x), nonneg(y), nonneg(z)) => Nat/le/trans(@x, @y, @z, p, q)
+    | (nonneg(_), nonneg(_), neg(_)) | (neg(_), nonneg(_), neg(_)) =>
+        match q end
+    | (nonneg(_), neg(_), _) => match p end
+    | (neg(_), _, nonneg(_)) => True/qed()
+    | (neg(x), neg(y), neg(z)) => Nat/le/trans(@z, @y, @x, q, p)
+    end;
 
--- The two differences are naturals summing to zero; a successor for the first is a positive sum, which the second hypothesis already refutes.
 --- Two bounds facing each other pin one value.
 pub let antisym(a: Int, b: Int, p: Holds(le(a, b)), q: Holds(le(b, a))) -> Eq()(a, b) =>
-    let other = Int/to_nat(a - b, @q);
-    let e: Eq()(Int/of_nat(Int/to_nat(b - a, @p)), b - a) = Eq/refl();
-    match Int/to_nat(b - a, @p)
-    | 0 => Eq/cong((x: Int) => a + x, e)
-    | m + 1 =>
-        let sum: Holds(Int/lt(+0, b - a + Int/of_nat(other))) =
-            Eq/subst((x: Int) => Holds(Int/lt(+0, x + Int/of_nat(other))), e, positive(m, other));
-        match sum end
+    match (Int/view(a), Int/view(b))
+    | (nonneg(x), nonneg(y)) => Eq/cong(Int/of_nat, Nat/le/antisym(x, y, p, q))
+    | (nonneg(_), neg(_)) => match p end
+    | (neg(_), nonneg(_)) => match q end
+    | (neg(x), neg(y)) => Eq/cong((n: Nat) => -1 - Int/of_nat(n), Nat/le/antisym(x, y, q, p))
     end;

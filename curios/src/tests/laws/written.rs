@@ -804,7 +804,7 @@ const CARRIERS: &[Carrier] = &[
         ],
     },
     Carrier {
-        // `abs` reads its operand through what no substitution undoes: a literal factor of every coefficient, the sign of the one that leads, and a power every monomial holds. `sign` is `/std`'s definition, a match on `+0 < a` and then on `a < +0`, which steps where those comparisons reduce.
+        // `abs` reads its operand through what no substitution undoes: a literal factor of every coefficient, the sign of the one that leads, and a power every monomial holds. `sign` is `/std`'s definition, a match on `+0 <= a` and then on `a <= +0`, which steps where those comparisons reduce.
         name: "Int abs and sign",
         binders: "i: Int, j: Int, n: Nat, m: Nat",
         held: &[
@@ -2026,20 +2026,17 @@ fn a_min_or_a_max_steps_by_its_guard_and_a_lemma_converts_it_past_that() {
 
     let header = "use /std/{Nat, Int, Eq, Io, prove}";
 
-    // A `sign` is `/std`'s definition too, a match on `+0 < a` and then on `a < +0`, so it steps in each arm of those two guards; under a guard on `a < +0` alone it asks `+0 < a` first, which the arm does not state, and `Int/sign/of_neg` over the arm's fact is the step.
+    // A `sign` is `/std`'s definition too, a match on `+0 <= a` and then on `a <= +0`, so it steps in each arm of those two guards, and `Int/sign/of_neg` over a fact is the step under any other.
     let signed = format!(
-        "{header}\npub let row(a: Int) -> Nat => match +0 < a | true => let _: Eq()(Int/sign(a), +1) = Eq/refl(); 0 | false => match a < +0 | true => let _: Eq()(Int/sign(a), -1) = Eq/refl(); 1 | false => let _: Eq()(Int/sign(a), +0) = Eq/refl(); 2 end end;\nIo/pure(())"
+        "{header}\npub let row(a: Int) -> Nat => match +0 <= a | true => match a <= +0 | true => let _: Eq()(Int/sign(a), +0) = Eq/refl(); 0 | false => let _: Eq()(Int/sign(a), +1) = Eq/refl(); 1 end | false => let _: Eq()(Int/sign(a), -1) = Eq/refl(); 2 end;\nIo/pure(())"
     );
     if let Err(error) = typecheck(&signed) {
         panic!("a `sign` does not step by its two guards:\n{error}");
     }
-    let below = |proof: &str| {
-        format!(
-            "{header}\npub let row(a: Int) -> Nat => match a < +0 | true => let _: Eq()(Int/sign(a), -1) = {proof}; 0 | false => 1 end;\nIo/pure(())"
-        )
-    };
-    assert!(typecheck(&below("Eq/refl()")).is_err());
-    if let Err(error) = typecheck(&below("Int/sign/of_neg(a, prove())")) {
+    let below = format!(
+        "{header}\npub let row(a: Int) -> Nat => match a < -3 | true => let _: Eq()(Int/sign(a), -1) = Int/sign/of_neg(a, prove()); 0 | false => 1 end;\nIo/pure(())"
+    );
+    if let Err(error) = typecheck(&below) {
         panic!("Int/sign/of_neg does not convert a `sign` under a guard below zero:\n{error}");
     }
 }

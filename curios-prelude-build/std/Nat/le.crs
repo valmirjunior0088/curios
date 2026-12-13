@@ -18,7 +18,7 @@ pub let succ(n: Nat, k: Nat) -> Eq()(n + 1 <= k + 1, n <= k) =>
 
 --- Every natural is no greater than itself.
 pub let refl(n: Nat) -> Holds(n <= n) =>
-    True/qed();
+    match n | 0 => True/qed() | np + 1 => refl(np) end;
 
 --- Transitivity.
 pub let trans(@a: Nat, @b: Nat, @c: Nat, p: Holds(a <= b), q: Holds(b <= c)) -> Holds(a <= c) =>

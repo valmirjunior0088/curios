@@ -1,6 +1,6 @@
 pub use /sys/Int/{abs}
 
-use /std/{Int, Eq}
+use /std/{Nat, Int, Eq}
 use /std/Bool/{True, Holds}
 
 -- By [`Int/view`], whose arms are the two forms a magnitude is computed of.
@@ -22,11 +22,17 @@ pub let of_neg(a: Int, p: Holds(a < +0)) -> Eq()(Int/of_nat(abs(a)), +0 - a) =>
 
 --- A magnitude widened back is at least the integer it was taken of, whatever its sign.
 pub let at_least(a: Int) -> Holds(a <= Int/of_nat(abs(a))) =>
-    match Int/view(a) | nonneg(_) | neg(_) => True/qed() end;
+    match Int/view(a)
+    | nonneg(n) => Nat/le/refl(n)
+    | neg(_) => True/qed()
+    end;
 
 --- A magnitude widened back is at least the negation of the integer it was taken of, whatever its sign.
 pub let at_least_negated(a: Int) -> Holds(+0 - a <= Int/of_nat(abs(a))) =>
-    match Int/view(a) | nonneg(_) | neg(_) => True/qed() end;
+    match Int/view(a)
+    | nonneg(n) => match n | 0 => True/qed() | _ + 1 => True/qed() end
+    | neg(n) => Nat/le/refl(n + 1)
+    end;
 
 --- The magnitude of an integer that is not zero is above zero.
 pub let positive(a: Int, p: Int/NonZero(a)) -> Holds(0 < abs(a)) =>

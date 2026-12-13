@@ -132,8 +132,11 @@ satisfy Eql(Nat) {
 
 satisfy Eql/Lawful(Nat) {
     eq = eq_of_eql,
-    refl(_) => True/qed(),
+    refl = eql_refl,
 }
+
+let eql_refl(n: Nat) -> Holds(eql(n, n)) =>
+    match n | 0 => True/qed() | np + 1 => eql_refl(np) end;
 
 satisfy Add(Nat) {
     add = add,
