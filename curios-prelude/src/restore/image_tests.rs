@@ -11,6 +11,20 @@ use {
     std::collections::{BTreeMap, BTreeSet},
 };
 
+/// The record ahead of the image `bytes` of `root`, and the index behind it.
+fn recorded(root: &str, bytes: &'static [u8]) -> (Record, &'static [u8]) {
+    let (record, unit) = segments(bytes).unwrap_or_else(|| panic!("/{root} is a stored unit"));
+    let record = curios_archive::from_bytes::<Record>(record)
+        .unwrap_or_else(|error| panic!("/{root} record restores: {error}"));
+
+    (record, unit)
+}
+
+/// The record of each root's image, in the fold's order.
+fn records() -> [Record; 2] {
+    ROOTS.map(|(root, bytes, _)| recorded(root, bytes).0)
+}
+
 /// Each lowered item a restored unit of the prelude keeps as it was stored archives again to the bytes it was stored as, which a filing hands on as they are ([`curios_module::PreparedText::items_blobs`]).
 #[test]
 fn an_item_kept_as_it_was_stored_archives_again_to_its_stored_bytes() {
@@ -71,7 +85,7 @@ fn a_place_in_the_image_is_spelled_by_its_sources_name() {
 /// `/sys` is supplied whole by the build script — no file is read and nothing precedes it — so its record says so, which is what keeps a source tree from ever claiming to be the one it came from.
 #[test]
 fn the_sys_image_records_no_reads_and_no_predecessor() {
-    let [(sys, _), _] = restore_archives();
+    let [sys, _] = records();
 
     assert!(sys.reads.is_empty());
     assert!(sys.after.is_empty());
@@ -80,7 +94,7 @@ fn the_sys_image_records_no_reads_and_no_predecessor() {
 /// The digest a record names its predecessor by is the one that predecessor's own record names itself by: the chain is checkable from the records alone.
 #[test]
 fn the_std_image_records_the_sys_image_as_its_predecessor() {
-    let [(sys, _), (std, _)] = restore_archives();
+    let [sys, std] = records();
 
     assert_eq!(std.after, [(Qualifier::from(["sys"]).join(), sys.unit)]);
 }
@@ -99,7 +113,7 @@ fn the_std_record_names_every_authored_source_and_no_other() {
         })
         .collect::<BTreeSet<_>>();
 
-    let [_, (std, _)] = restore_archives();
+    let [_, std] = records();
     let recorded = std
         .reads
         .iter()
@@ -263,9 +277,7 @@ fn no_image_holds_the_directory_it_was_built_in() {
 #[test]
 fn each_record_digests_the_index_it_sits_ahead_of() {
     for (root, bytes, _) in ROOTS {
-        let (record, unit) = segments(bytes).unwrap_or_else(|| panic!("/{root} is a stored unit"));
-        let record = curios_archive::from_bytes::<Record>(record)
-            .unwrap_or_else(|error| panic!("/{root} record restores: {error}"));
+        let (record, unit) = recorded(root, bytes);
 
         assert_eq!(record.unit, digest(unit));
     }

@@ -5,9 +5,7 @@ use {
     curios_common::Qualifier,
     curios_document::Documentation,
     curios_tracing::profile,
-    curios_unit::{
-        ArchivedRecord, ArchivedUnit, Pack, Record, Unit, apart_parts, halves, segments,
-    },
+    curios_unit::{ArchivedUnit, Pack, Unit, apart_parts, halves, segments},
     std::{cell::LazyCell, sync::OnceLock},
 };
 
@@ -53,23 +51,14 @@ static ROOTS: [(&str, &[u8], &[u8]); 2] = [
     (env!("CURIOS_PRELUDE_ROOT_1"), STD_BYTES, STD_PACK),
 ];
 
-/// One image validated: its record and its unit, each as the zero-copy view bytecheck confirmed, what the unit stores apart from itself as the bytes it is, which nothing here reads, and the pack of the blobs its index names.
-type Validated = Result<
-    (
-        &'static ArchivedRecord,
-        &'static ArchivedUnit,
-        &'static [u8],
-        &'static [u8],
-    ),
-    String,
->;
+/// One image validated: its unit, as the zero-copy view bytecheck confirmed, what the unit stores apart from itself as the bytes it is, which nothing here reads, and the pack of the blobs its index names.
+type Validated = Result<(&'static ArchivedUnit, &'static [u8], &'static [u8]), String>;
 
 static ARCHIVES: OnceLock<[Validated; 2]> = OnceLock::new();
 
 thread_local! {
     /// The reusable, restored fixed prelude: each root's certified unit, in dependency order. Held behind [`with_prelude`] so callers cannot mutate compiler-global state between invocations.
-    static PRELUDE: LazyCell<[Unit; 2]> =
-        LazyCell::new(|| restore_archives().map(|(_, unit)| unit));
+    static PRELUDE: LazyCell<[Unit; 2]> = LazyCell::new(restore_archives);
 }
 
 fn validate_archives() -> [Validated; 2] {
@@ -77,13 +66,13 @@ fn validate_archives() -> [Validated; 2] {
     ROOTS.map(|(root, bytes, pack)| validate_bytes(root, bytes, pack))
 }
 
-/// Validate through the zero-copy view — bytecheck for structural validity — without deserializing the image, whose full restoration is per-thread and on demand. The image is framed as a stored unit is, so it is split at the one framing `curios-unit` states before either half is checked.
+/// Validate through the zero-copy view — bytecheck for structural validity — without deserializing the image, whose full restoration is per-thread and on demand. The image is framed as a stored unit is, so it is split at the one framing `curios-unit` states before its unit is checked.
 ///
 /// There is deliberately no content-digest check. The archive reaches this function through `include_bytes!`, so it is a constant in the executable's own read-only data, and a digest computed by `build.rs` would be another constant from the same build: hashing one to compare it against the other could not fail except under corruption of our own image, and would cover only the prelude rather than any of the compiler's code. It could not detect a stale or substituted archive, because there is no runtime file to be stale or substituted. Bytecheck is what does real work here — it is what makes handing out references into these bytes sound. Nor is there an image of other sources to reject: the bytes are made, or taken from the images the checkout keeps under their key, by the build of the sources that compiles this line, so a schema or source fingerprint beside them could only ever compare those sources against themselves.
 ///
-/// The record is not checked against anything here either, for the same reason: nothing in this process is about to believe a verdict on its strength, and only this crate's tests read it, which hold it to the tree. It is carried because the image is framed exactly as an object is.
+/// The record ahead of the unit is not read, for the same reason: nothing in this process is about to believe a verdict on its strength. It is carried because the image is framed exactly as an object is, and this crate's tests hold it to the tree.
 fn validate_bytes(root: &str, bytes: &'static [u8], pack: &'static [u8]) -> Validated {
-    let (record, artifact) =
+    let (_, artifact) =
         segments(bytes).ok_or_else(|| format!("invalid archived /{root}: not a stored unit"))?;
     let (unit, apart) = halves(artifact)
         .ok_or_else(|| format!("invalid archived /{root}: not a unit's artifact"))?;
@@ -96,47 +85,40 @@ fn validate_bytes(root: &str, bytes: &'static [u8], pack: &'static [u8]) -> Vali
         })?;
     Pack::read(Bytes::from(pack))
         .ok_or_else(|| format!("invalid archived /{root}: its blobs are no pack"))?;
-    let record = curios_archive::access::<ArchivedRecord>(record)
-        .map_err(|error| format!("invalid archived /{root} record: {error}"))?;
     let unit = curios_archive::access::<ArchivedUnit>(unit)
         .map_err(|error| format!("invalid archived /{root}: {error}"))?;
 
-    Ok((record, unit, apart, pack))
+    Ok((unit, apart, pack))
 }
 
 fn archived() -> &'static [Validated; 2] {
     ARCHIVES.get_or_init(validate_archives)
 }
 
-/// Deserialize the validated images: each root's record beside its unit.
+/// Deserialize the validated images, each root's unit.
 ///
 /// The universe invariants are *not* re-checked here, nor is anything certified again. Both are settled once by the build, on the values it is about to serialize, and these bytes are exactly the bytes written from those values — constants of the same build, whose structure `validate_bytes` confirms. Walking the whole standard library again per compilation would re-derive an answer already settled.
-fn restore_archives() -> [(Record, Unit); 2] {
+fn restore_archives() -> [Unit; 2] {
     profile!("restore_archives");
     let mut units = archived()
         .iter()
         .zip(ROOTS)
         .map(|(archived, (root, _, _))| {
-            let (record, unit, apart, pack) = match archived {
+            let (unit, apart, pack) = match archived {
                 Ok(archived) => *archived,
                 Err(error) => panic!("{error}"),
             };
             let pack = Pack::read(Bytes::from(pack)).expect("a validated image's blobs are a pack");
 
-            (
-                curios_archive::deserialize::<Record>(record).unwrap_or_else(|error| {
-                    panic!("validated archived /{root} record failed to restore: {error}")
-                }),
-                // What the unit stores apart from itself, and each blob it names, stays the slice of the executable it is: a compilation reads a lowered item where it names its declaration, and the baseline half where it lowers over this root.
-                curios_archive::deserialize::<Unit>(unit)
-                    .unwrap_or_else(|error| {
-                        panic!("validated archived /{root} failed to restore: {error}")
-                    })
-                    .with_apart(Bytes::from(apart), &|digest| pack.get(digest))
-                    .unwrap_or_else(|error| {
-                        panic!("archived /{root} holds nothing stored apart: {error}")
-                    }),
-            )
+            // What the unit stores apart from itself, and each blob it names, stays the slice of the executable it is: a compilation reads a lowered item where it names its declaration, and the baseline half where it lowers over this root.
+            curios_archive::deserialize::<Unit>(unit)
+                .unwrap_or_else(|error| {
+                    panic!("validated archived /{root} failed to restore: {error}")
+                })
+                .with_apart(Bytes::from(apart), &|digest| pack.get(digest))
+                .unwrap_or_else(|error| {
+                    panic!("archived /{root} holds nothing stored apart: {error}")
+                })
         });
 
     [

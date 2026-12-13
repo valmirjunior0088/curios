@@ -211,7 +211,7 @@ fn holds_a_host_call(term: &Term) -> bool {
 /// A declaration of a module that performs nothing reaches no host operation, through anything it names, the items of a recursive group and the registry entries a declaration's elaboration consumed included, across `/sys` and `/std`: a `foreign` declaration is the one place a host call stands.
 #[test]
 fn a_declaration_of_a_pure_module_reaches_no_foreign_declaration() {
-    let [(_, sys), (_, std)] = restore_archives();
+    let [sys, std] = restore_archives();
     let modules = [sys.core(), std.core()];
 
     // Each declaration's reach read the other way, and the declarations a host call stands in.
