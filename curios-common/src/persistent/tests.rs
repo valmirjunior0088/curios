@@ -383,13 +383,6 @@ fn shape<K: Clone, T>(tree: &Tree<K, T>) -> Vec<K> {
     keys
 }
 
-/// The longest path from a tree's root.
-fn depth<K, T>(link: Option<&Node<K, T>>) -> usize {
-    link.map_or(0, |node| {
-        1 + depth(node.left.as_deref()).max(depth(node.right.as_deref()))
-    })
-}
-
 /// A union holds every entry either map holds, an entry both hold at what the combiner makes of the two in the union's own order, and is the tree inserting those entries builds, whichever map was the larger.
 #[test]
 fn a_sorted_union_answers_as_a_merge_of_btree_maps_does() {
@@ -490,22 +483,30 @@ fn a_sorted_walk_from_a_key_reads_the_entries_from_it() {
     }
 }
 
-/// A walk deeper than its stack holds in place spills the rest and still reads every entry in order.
+/// A walk deeper than its stack holds in place spills the rest and still reads every entry in order. The stack holds the nodes a walk went left from, and a treap of any size a test builds has fewer of them than fit, so the tree is a chain built by hand, each node the left child of the one above it.
 #[test]
 fn a_walk_deeper_than_its_inline_stack_reads_every_entry() {
-    let mut sorted = Sorted::new();
-    for key in 0..20_000u64 {
-        sorted.insert(key, ());
-    }
+    const KEYS: u64 = 2 * INLINE_DEPTH as u64;
 
-    assert!(depth(sorted.tree.root.as_deref()) > INLINE_DEPTH);
-    assert!(sorted.iter().map(|(key, ())| *key).eq(0..20_000));
-    assert!(
-        sorted
-            .iter_from(&7_000)
-            .map(|(key, ())| *key)
-            .eq(7_000..20_000)
-    );
+    let root = (0..KEYS).fold(None, |left, key| {
+        Some(Rc::new(Node {
+            key,
+            priority: key,
+            payload: (),
+            summary: (),
+            left,
+            right: None,
+        }))
+    });
+    let tree = Tree { root };
+
+    let walk = tree.iter();
+    assert_eq!(walk.spilled.len(), INLINE_DEPTH);
+    assert!(walk.map(|(key, ())| *key).eq(0..KEYS));
+
+    let walk = tree.iter_from(&5);
+    assert_eq!(walk.spilled.len(), INLINE_DEPTH - 5);
+    assert!(walk.map(|(key, ())| *key).eq(5..KEYS));
 }
 
 /// The greatest value of a subtree: the summary the tests below keep.
