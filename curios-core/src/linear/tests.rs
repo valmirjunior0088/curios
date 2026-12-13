@@ -169,9 +169,9 @@ fn two_truth_values_conversion_holds_one_agree_at_every_valuation() {
     let (x, y, i) = (sym(0, "x"), sym(1, "y"), sym(2, "i"));
     let sub =
         |minuend: Term, subtrahend: Term| Term::intrinsic(Intrinsic::nat_sub(minuend, subtrahend));
-    let remainder = Term::intrinsic(Intrinsic::NatRem {
-        dividend: x.clone(),
-        divisor: nat(4),
+    let remainder = Term::intrinsic(Intrinsic::IntRem {
+        dividend: image(&x),
+        divisor: int(4),
         non_zero: sym(9, "qed"),
     });
     let natural = [
@@ -185,8 +185,8 @@ fn two_truth_values_conversion_holds_one_agree_at_every_valuation() {
         ("y - x", sub(y.clone(), x.clone())),
         ("x - 2", sub(x.clone(), nat(2))),
         ("(x - y) + 1", add(sub(x.clone(), y.clone()), nat(1))),
-        ("x % 4", remainder.clone()),
-        ("x % 4 - y", sub(remainder, y.clone())),
+        ("Int/rem(Int/of_nat(x), 4)", remainder.clone()),
+        ("Int/rem(Int/of_nat(x), 4) - y", sub(remainder, y.clone())),
     ];
     let integer = [
         ("Int/of_nat(x)", image(&x)),

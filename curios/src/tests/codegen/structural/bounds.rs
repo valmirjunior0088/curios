@@ -11,7 +11,7 @@ const READS_EVERY_CARRIER: &str = r#"
         let bytes = Bytes/join(args, 0x[]);
         let from_list = Option/unwrap_or(List/first(values), 0);
         let from_bytes = Byte/to_nat(Option/unwrap_or(Bytes/try_get(bytes, 0), 0));
-        Proc/exit(Byte/of_nat((from_list + from_bytes) % 256)))
+        Proc/exit(Byte/low(from_list + from_bytes)))
     "#;
 
 /// Every carrier's read refuses a position past the value's own length, and the two agree.

@@ -18,8 +18,7 @@ pub use declaration::{Carrier, Observed, Operation};
 
 mod division;
 pub use division::{
-    Divided, FloorSplit, Half, cofactor, euclid_split, floor_law, signed_cofactor,
-    signed_euclid_split, signed_floor_law,
+    Divided, FloorSplit, Half, floor_law, signed_cofactor, signed_euclid_split, signed_floor_law,
 };
 
 mod euclid;

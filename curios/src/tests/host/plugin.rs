@@ -266,7 +266,7 @@ fn a_scalar_crosses_to_a_plugin_and_back() {
         r#"
         foreign double(Nat) -> Nat;
         let entry() -> /std/Io({}) =>
-            let _ = /std/Proc/exit(@{}, /std/Byte/of_nat(double(21)! % 256))!;
+            let _ = /std/Proc/exit(@{}, /std/Byte/low(double(21)!))!;
             /std/Io/pure(());
         entry()
         "#,
@@ -325,7 +325,7 @@ fn a_module_of_scalar_rows_needs_no_memory_and_no_allocator() {
         r#"
         foreign double(Nat) -> Nat;
         let entry() -> /std/Io({}) =>
-            let _ = /std/Proc/exit(@{}, /std/Byte/of_nat(double(21)! % 256))!;
+            let _ = /std/Proc/exit(@{}, /std/Byte/low(double(21)!))!;
             /std/Io/pure(());
         entry()
         "#,
@@ -408,7 +408,7 @@ fn a_declaration_nothing_answers_is_refused_where_a_program_reaches_it() {
         foreign double(Nat) -> Nat;
         foreign unclaimed(Nat) -> Nat;
         let entry() -> /std/Io({}) =>
-            let _ = /std/Proc/exit(@{}, /std/Byte/of_nat((double(21)! + unclaimed(1)!) % 256))!;
+            let _ = /std/Proc/exit(@{}, /std/Byte/low(double(21)! + unclaimed(1)!))!;
             /std/Io/pure(());
         entry()
         "#,
@@ -430,7 +430,7 @@ fn a_declaration_nothing_reaches_asks_for_no_implementation() {
         foreign double(Nat) -> Nat;
         foreign unclaimed(Nat) -> Nat;
         let entry() -> /std/Io({}) =>
-            let _ = /std/Proc/exit(@{}, /std/Byte/of_nat(double(21)! % 256))!;
+            let _ = /std/Proc/exit(@{}, /std/Byte/low(double(21)!))!;
             /std/Io/pure(());
         entry()
         "#,
@@ -471,7 +471,7 @@ fn a_claim_on_a_missing_export_is_refused_listing_what_there_is() {
         r#"
         foreign double(Nat) -> Nat;
         let entry() -> /std/Io({}) =>
-            let _ = /std/Proc/exit(@{}, /std/Byte/of_nat(double(21)! % 256))!;
+            let _ = /std/Proc/exit(@{}, /std/Byte/low(double(21)!))!;
             /std/Io/pure(());
         entry()
         "#,
@@ -513,7 +513,7 @@ fn a_declaration_two_modules_claim_is_refused() {
         r#"
         foreign double(Nat) -> Nat;
         let entry() -> /std/Io({}) =>
-            let _ = /std/Proc/exit(@{}, /std/Byte/of_nat(double(21)! % 256))!;
+            let _ = /std/Proc/exit(@{}, /std/Byte/low(double(21)!))!;
             /std/Io/pure(());
         entry()
         "#,
@@ -534,7 +534,7 @@ fn a_modules_trap_names_the_module_the_export_and_the_cause() {
         r#"
         foreign boom() -> Nat;
         let entry() -> /std/Io({}) =>
-            let _ = /std/Proc/exit(@{}, /std/Byte/of_nat(boom()! % 256))!;
+            let _ = /std/Proc/exit(@{}, /std/Byte/low(boom()!))!;
             /std/Io/pure(());
         entry()
         "#,
@@ -555,7 +555,7 @@ fn an_answer_past_a_modules_memory_names_the_module_and_the_export() {
         r#"
         foreign far() -> Bytes;
         let entry() -> /std/Io({}) =>
-            let _ = /std/Proc/exit(@{}, /std/Byte/of_nat(/std/Bytes/length(far()!) % 256))!;
+            let _ = /std/Proc/exit(@{}, /std/Byte/low(/std/Bytes/length(far()!)))!;
             /std/Io/pure(());
         entry()
         "#,
@@ -579,7 +579,7 @@ fn a_modules_recursion_from_a_deep_frame_stops_on_the_engines_trap() {
         let entry() -> /std/Io({}) =>
             let numbers = List/range(0, 2000000);
             let walked = List/traverse(numbers, (n: Nat) => match n == 1999999 | true => spin() | false => Io/pure(n) end)!;
-            let _ = /std/Proc/exit(@{}, /std/Byte/of_nat(List/length(walked) % 256))!;
+            let _ = /std/Proc/exit(@{}, /std/Byte/low(List/length(walked)))!;
             /std/Io/pure(());
         entry()
         "#,

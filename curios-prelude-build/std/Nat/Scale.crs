@@ -20,6 +20,7 @@ pub struct Scale(n: Nat): pub Type {
 pub let of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
     match 0 < n
     | true =>
+        let _ = Nat/DivMod/of(n, 2);
         match 0 < n % 2
         | true =>
             Scale {

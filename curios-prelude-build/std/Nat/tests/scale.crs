@@ -10,7 +10,8 @@ let _forty_without_them_is_five: Eq()(Nat/odd_part(40), 5) =
     Eq/refl();
 
 let _an_odd_number_holds_none(n: Nat) -> Eq()(Nat/trailing_zeros(2 * n + 1), 0) =>
-    Eq/refl();
+    let scale = Scale/of(2 * n + 1);
+    Eq/sym(Scale/unique(0, n, scale.count, scale.half, scale.joined).count);
 
 let _a_count_past_the_i31_is_counted: Eq()(Nat/trailing_zeros(Nat/shl(5, 31)), 31) =
     Eq/refl();

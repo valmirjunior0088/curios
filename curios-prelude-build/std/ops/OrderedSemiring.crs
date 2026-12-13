@@ -42,16 +42,6 @@ pub concept OrderedSemiring(
     le_add_mono_l(n: A, @a: A, @b: A, p: Holds(a <= b)) -> Holds(n + a <= n + b),
     --- Adding on the left keeps a strict bound.
     lt_add_mono_l(n: A, @a: A, @b: A, p: Holds(a < b)) -> Holds(n + a < n + b),
-    --- Two bounded digits in adjacent places stay under the product of their radices, the lower radix no less than nought.
-    lt_add_mul(
-        a: A,
-        b: A,
-        m: A,
-        n: A,
-        pa: Holds(a < m),
-        pb: Holds(b < n),
-        q: Holds(0 <= n),
-    ) -> Holds(a * n + b < m * n),
     --- Under `a <= b`, what `b - a` took off is added back whole.
     sub_cancel(a: A, b: A, p: Holds(a <= b)) -> Eq()(a + (b - a), b),
     --- Adding back what a subtraction took off reaches at least the minuend, whatever the two are.

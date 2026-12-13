@@ -187,7 +187,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             le_add_r: registry_field(&["std", "OrderedSemiring"], "le_add_r"),
             le_add_mono_l: registry_field(&["std", "OrderedSemiring"], "le_add_mono_l"),
             lt_add_mono_l: registry_field(&["std", "OrderedSemiring"], "lt_add_mono_l"),
-            lt_add_mul: registry_field(&["std", "OrderedSemiring"], "lt_add_mul"),
             sub_cancel: registry_field(&["std", "OrderedSemiring"], "sub_cancel"),
             le_add_sub: registry_field(&["std", "OrderedSemiring"], "le_add_sub"),
         },

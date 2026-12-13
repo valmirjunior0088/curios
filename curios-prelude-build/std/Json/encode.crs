@@ -1,4 +1,4 @@
-use /std/{Str, Bool, Char, Nat, Int, Option, List, Json, Fmt, prove}
+use /std/{Str, Bool, Byte, Char, Nat, Int, Option, List, Json, Fmt, prove}
 
 -- `Int/to_str` signs every integer, which an exponent JSON writes does not need when it is positive.
 --- `e` as an exponent is written: its digits, a minus before a negative one.
@@ -54,12 +54,7 @@ let escaped(c: Char) -> Option(Str) =>
     | '\u{C}' => Option/some("\\f")
     | _ =>
         match n < ' '
-        | true =>
-            Option/some(
-                Str/flatten([
-                    "\\u00",
-                    Str/of_char(Char/of_hex_digit(n / 0x10)),
-                    Str/of_char(Char/of_hex_digit(n % 0x10))]))
+        | true => Option/some(Str/concat("\\u00", Byte/to_hex_str(Byte/of_nat(n))))
         | false => Option/none()
         end
     end;

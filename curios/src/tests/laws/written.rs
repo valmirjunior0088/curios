@@ -182,11 +182,10 @@ const ATOMS_HELD: &[&str] = &[
     "Eq()(u((x) => x + a) - u((x) => a + x), 0)",
     "Eq()(h(i + j) == h(j + i), true)",
     "Eq()(match f(a + b) == f(b + a) | true => 0 | false => 1 end, 0)",
-    // Euclid's recombination pairs a remainder with its quotient's multiple on their dividend and divisor. The two are atoms of two kinds, which nothing asks about each other, so the dividend and the divisor of each are classed: a remainder beside the multiple of a quotient over a dividend conversion holds the same is recombined, at `Nat` and at `Int`, under a comparison as under an equation.
-    "Eq()(2 * (f(a + b) / 2) + f(b + a) % 2, f(a + b))",
-    "Eq()(2 * (f(a + b) / 2) + f(a + b) % 2, f(b + a))",
-    "Eq()(2 * (f(a + b) / 2) + f(b + a) % 2 <= f(a + b), true)",
+    // Euclid's recombination pairs a remainder with its quotient's multiple on their dividend and divisor. The two are atoms of two kinds, which nothing asks about each other, so the dividend and the divisor of each are classed: a remainder beside the multiple of a quotient over a dividend conversion holds the same is recombined, under a comparison as under an equation.
     "Eq()(+2 * (h(i + j) / +2) + h(j + i) % +2, h(i + j))",
+    "Eq()(+2 * (h(i + j) / +2) + h(i + j) % +2, h(j + i))",
+    "Eq()(+2 * (h(i + j) / +2) + h(j + i) % +2 <= h(i + j), true)",
     // Two atoms one by conversion alone, each holding a quotient or a remainder written apart from the other's. A written `/` takes a universe level of its own, the level of the precondition its concept states, which the quotient's value does not read; a checker asked whether the two atoms are one joins no two levels, and holds the two quotients one by what each reduces to.
     "Eq()((match n | 0 => a + b | _ => c / 2 end) + (match m | 0 => c + d | _ => a % 2 end), (match m | 0 => d + c | _ => a % 2 end) + (match n | 0 => b + a | _ => c / 2 end))",
     "Eq()((match n | 0 => a + b | _ => c / 2 end) == (match m | 0 => c + d | _ => a % 2 end), (match m | 0 => d + c | _ => a % 2 end) == (match n | 0 => b + a | _ => c / 2 end))",
@@ -328,45 +327,52 @@ const CARRIERS: &[Carrier] = &[
         ],
     },
     Carrier {
+        // Each is one case, whether the divisor fits the dividend, so a row is held where that test reduces as often as the row takes it, and everything else of the two is a lemma over Euclid's two facts, `/std/Nat/DivMod`'s.
         name: "Nat under / and %",
-        binders: "x: Nat, y: Nat, d: Nat, p: Holds(0 < d), q: Holds(0 < d), s: Holds(0 < y / 2 / 2 + y / 4)",
+        binders: "x: Nat, y: Nat, d: Nat, p: Holds(0 < d), q: Holds(0 < d)",
         held: &[
+            // A dividend below its divisor: no whole one, and itself left.
+            "Eq()(0 / (x + 1), 0)",
+            "Eq()(0 % (x + 1), 0)",
+            "Eq()(x / (x + y + 1), 0)",
+            "Eq()(x % (x + y + 1), x)",
+            // A divisor seen to fit: one whole one more, and what is left without it, once, as often as a floor holds it, and at a symbolic divisor until the test is open.
+            "Eq()((x + 1) / (x + 1), 1)",
+            "Eq()((x + 1) % (x + 1), 0)",
+            "Eq()((x + 5) / 3, (x + 2) / 3 + 1)",
+            "Eq()((x + 5) % 3, (x + 2) % 3)",
+            "Eq()((x + 8) / 3, (x + 2) / 3 + 2)",
+            "Eq()((2 * x + 3) / (x + 1), 1 / (x + 1) + 2)",
+            "Eq()((2 * x + 3) % (x + 1), 1 % (x + 1))",
+            "Eq()(37 / 5 + 37 % 5, 9)",
+            // A quotient and a remainder under two proofs of their divisor: one where their dividends and their divisors are, the proof each carries being of a proposition those two state.
+            "Eq()(Nat/div(x, d, @p) + Nat/rem(x, d, @q), Nat/rem(x, d, @p) + Nat/div(x, d, @q))",
+        ],
+        refused: &[
+            // Lemmas, each over an open test: a multiple divided, a nought, a divisor and a unit where nothing says which side of the test they are on, a nest of two quotients, and each half's bound.
             "Eq()((x * 2) / 2, x)",
             "Eq()((x * 2) % 2, 0)",
             "Eq()((x * 2 + 1) % 2, 1)",
+            "Eq()(Nat/div(0, d, @p), 0)",
+            "Eq()(Nat/div(d, d, @p), 1)",
+            "Eq()(x / 1, x)",
             "Eq()(x % 1, 0)",
-            "Eq()(0 / (x + 1), 0)",
-            "Eq()(0 % (x + 1), 0)",
-            "Eq()((x + 1) / (x + 1), 1)",
-            "Eq()((x + 1) % (x + 1), 0)",
-            // A remainder is below its divisor and a quotient no larger than its dividend, whatever the divisor is, on the division's own proof.
+            "Eq()(x / 2 / 2, x / 4)",
             "Eq()(Nat/rem(x, d, @p) < d, true)",
             "Eq()(Nat/div(x, d, @p) <= x, true)",
-            // Euclid's identity: a remainder beside the divisor times the matching quotient is the dividend, at a literal divisor, at a symbolic one, at multiplicity two beside an unrelated summand, and through the floor law.
+            // Euclid's identity, a lemma too, at a literal divisor and at a symbolic one.
             "Eq()((x / 10) * 10 + x % 10, x)",
-            "Eq()(x % 10 + 10 * (x / 10), x)",
-            "Eq()((x / (y + 1)) * (y + 1) + x % (y + 1), x)",
             "Eq()(Nat/div(x, d, @p) * d + Nat/rem(x, d, @p), x)",
-            // A quotient and a remainder under two proofs of their divisor: one where their dividends and their divisors are, the proof each carries being of a proposition those two state.
-            "Eq()(Nat/div(x, d, @p) + Nat/rem(x, d, @q), Nat/rem(x, d, @p) + Nat/div(x, d, @q))",
-            "Eq()(2 * ((x / 3) * 3) + y + 2 * (x % 3), 2 * x + y)",
-            "Eq()(((x + 5) / 3) * 3 + (x + 5) % 3, x + 5)",
-            // A divisor that names one quotient two ways, `y / 2 / 2 + y / 4`, a nest of divisions by powers of two being one quotient: its multiple holds that quotient twice, so a remainder beside one of them is beside no whole copy of its multiple, and the sum is itself in either order.
-            "Eq()(Nat/rem(x, y / 2 / 2 + y / 4, @s) + y / 4 * Nat/div(x, y / 2 / 2 + y / 4, @s), y / 4 * Nat/div(x, y / 2 / 2 + y / 4, @s) + Nat/rem(x, y / 2 / 2 + y / 4, @s))",
-            "Eq()(Nat/rem(x, y / 2 / 2 + y / 4, @s) + 2 * (y / 4 * Nat/div(x, y / 2 / 2 + y / 4, @s)), x)",
-        ],
-        refused: &[
-            // Controls, and none is a law: the multiple without its remainder, the wrong multiple of the quotient, and a remainder of another dividend.
+            // Controls, and none is a law: the multiple without its remainder, the wrong multiple of the quotient, a remainder of another dividend, and a step past the last the test gives (`x = 0`).
             "Eq()((x / 3) * 3, x)",
             "Eq()((x / 3) * 2 + x % 3, x)",
             "Eq()((x / 3) * 3 + y % 3, x)",
-            // The control for the Euclidean split, and not a law: the residual's bound, `7`, reaches the divisor, and the quotient is one more at `x = 0, y = 4`.
-            "Eq()((4 * x + y % 8) / 4, x)",
+            "Eq()((x + 2) / 3, x / 3 + 1)",
         ],
     },
     Carrier {
         name: "Nat comparisons",
-        binders: "x: Nat, y: Nat",
+        binders: "x: Nat, y: Nat, i: Int",
         held: &[
             "Eq()(x < x + 1, true)",
             "Eq()(0 < x + 1, true)",
@@ -384,26 +390,22 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(x < y, x + 1 <= y)",
             "Eq()(x + y + 1 <= y + y, x < y)",
             "Eq()(Bool/not(x < y) && Bool/not(y < x), y <= x && x <= y)",
-            // A bound met exactly is the non-strict verdict, on either side.
-            "Eq()(x % 7 <= 6, true)",
-            "Eq()(x % 7 > 6, false)",
-            "Eq()(6 >= x % 7, true)",
-            // A value against an operand it never exceeds.
+            // A bound met exactly is the non-strict verdict, on either side. An integer's remainder is the natural whose bound is read off the term.
+            "Eq()(Int/rem(i, 7) <= 6, true)",
+            "Eq()(Int/rem(i, 7) > 6, false)",
+            "Eq()(6 >= Int/rem(i, 7), true)",
+            // A difference against its minuend, which it never exceeds.
             "Eq()(x - y <= x, true)",
-            "Eq()(x / (y + 1) <= x, true)",
-            "Eq()(x % (y + 1) <= x, true)",
-            "Eq()(x % (y + 1) < y + 1, true)",
             "Eq()(x < x - y, false)",
             "Eq()(x - y <= x + 3, true)",
             // A difference standing as a whole side, through the sum it is the residual of: `a - b <= c` exactly where `a <= b + c`, so a bound on the minuend reaches the difference, on either side, strictly only past a positive other side.
-            "Eq()(x % 16 - 10 < 6, true)",
-            "Eq()(x % 8 - y <= 7, true)",
-            "Eq()(x % 8 - y < 8, true)",
-            "Eq()(7 >= x % 8 - y, true)",
-            // A remainder is strictly below its divisor, so at most whatever the divisor is at most one past: the two spellings of that across the `<`/`<=` seam decide alike, under whatever stands above a floor.
-            "Eq()(x % (y + 1) <= y, true)",
-            "Eq()(x % 8 <= y + 7, true)",
-            "Eq()(x % 8 <= y + 7, x % 8 < y + 8)",
+            "Eq()(Int/rem(i, 16) - 10 < 6, true)",
+            "Eq()(Int/rem(i, 8) - y <= 7, true)",
+            "Eq()(Int/rem(i, 8) - y < 8, true)",
+            "Eq()(7 >= Int/rem(i, 8) - y, true)",
+            // A bound against a floor, under whatever stands above it, the two spellings across the `<`/`<=` seam alike.
+            "Eq()(Int/rem(i, 8) <= y + 7, true)",
+            "Eq()(Int/rem(i, 8) <= y + 7, Int/rem(i, 8) < y + 8)",
             // Divisibility: every symbolic summand is a multiple of the gcd of the coefficients, so two floors apart modulo it meet at no value. Equality and its negation decide; the order stays open.
             "Eq()(x * 2 + 1 == y * 2, false)",
             "Eq()(x * 2 + 1 != y * 2, true)",
@@ -418,12 +420,14 @@ const CARRIERS: &[Carrier] = &[
             // Controls for the seam, and neither is a law: a floor of two is one step past the successor, and `x + 1 <= y` against `x <= y` differs at `x = y`.
             "Eq()(x + 2 <= y, x < y)",
             "Eq()(x + 1 <= y, x <= y)",
-            // The control for a bound against a floor, and not a law: `x % 8` is `7` at `x = 7`, past `y + 6` at zero.
-            "Eq()(x % 8 <= y + 6, true)",
-            // The control for a remainder against what its divisor is at most one past, and not a law: `x % 2` is `1` at `x = 1, y = 0`.
-            "Eq()(x % (y + 2) <= y, true)",
-            // Controls for the residual, and neither is a law: `x % 8 - y` is `7` at `x = 7, y = 0`, and `x - y` is `0` at `x = y`.
-            "Eq()(x % 8 - y < 7, true)",
+            // The control for a bound against a floor, and not a law: `Int/rem(i, 8)` is `7` at `i = 7`, past `y + 6` at zero.
+            "Eq()(Int/rem(i, 8) <= y + 6, true)",
+            // Laws no reading of a term gives, each a lemma over Euclid's facts: a natural's remainder below its divisor, literal and symbolic, and a quotient at most its dividend.
+            "Eq()(x % 7 < 7, true)",
+            "Eq()(x % (y + 1) <= y, true)",
+            "Eq()(x / (y + 1) <= x, true)",
+            // Controls for the residual, and neither is a law: `Int/rem(i, 8) - y` is `7` at `i = 7, y = 0`, and `x - y` is `0` at `x = y`.
+            "Eq()(Int/rem(i, 8) - y < 7, true)",
             "Eq()(0 < x - y, true)",
             // The control for divisibility across a product, and not a law: an odd factor beside one whose coefficients share nothing with it leaves the divisor `1`, and the product is `12` at `x = 1, y = 0`.
             "Eq()((2 * x + 2 * y + 1) * (3 * x + 3 * y + 1) == 12, false)",
@@ -449,11 +453,11 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(0 < x + y + 1, true)",
             "Eq()(x < 0, false)",
             "Eq()(Int/of_nat(m) + 1 > +0, true)",
-            // A side bounded by a literal, and a side through an operand it never exceeds.
-            "Eq()(x % 7 < 7, true)",
+            // A side bounded by a literal, and a difference through its minuend.
+            "Eq()(Int/rem(i, 7) < 7, true)",
             "Eq()(x - y <= x, true)",
             // A difference standing as a whole side, through the sum it is the residual of.
-            "Eq()(x % 8 - y <= 7, true)",
+            "Eq()(Int/rem(i, 8) - y <= 7, true)",
             // An equality whose constant the coefficients' gcd does not divide.
             "Eq()(2 * x + 1 == 2 * y, false)",
             // A sum of naturals against zero is its order comparison: at least zero by its shape, so zero exactly where it is at most zero, and not zero exactly where it is at least one — at `Nat`, on either side, over a sum and a product, and through the embedding.
@@ -486,7 +490,7 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(0 < x, true)",
             "Eq()(i + 1 > +0, true)",
             "Eq()(x - y < x, true)",
-            "Eq()(x % 8 - y < 7, true)",
+            "Eq()(Int/rem(i, 8) - y < 7, true)",
             "Eq()(2 * x == 2 * y + 2, false)",
             // Controls for the reading against zero, and none is a law: an `Int` atom is not zero below zero as above it (`i = -1`); a literal that is not zero leaves a value under it (`x = 0`); and two open sides are apart on either side (`x = 0, y = 1`).
             "Eq()(i != +0, +0 < i)",
@@ -595,10 +599,7 @@ const CARRIERS: &[Carrier] = &[
         held: &[
             // The transparency pair. `Byte/of_nat` states `nat < 256`, so the constructor is invertible and `Byte/to_nat` reduces back through it, and a byte is the byte of its own number under the bound it hands back, `Byte/below`.
             "Eq()(Byte/of_nat(Byte/to_nat(b), @Byte/below(b)), b)",
-            "Eq()(Byte/to_nat(Byte/of_nat(x % 256)), x % 256)",
-            // Euclid's seam over a bound the oracle reads off the term, and the same split with the operand sent through `Byte` and back: the arithmetic is identical and the round trip erases nothing the oracle reads.
-            "Eq()((16 * q + x % 16) / 16, q)",
-            "Eq()((16 * q + Byte/to_nat(Byte/of_nat(x % 16))) / 16, q)",
+            "Eq()(Byte/to_nat(Byte/low(x)), x % 256)",
         ],
         refused: &[
             // The carrier's own bound, which no step of conversion answers: it is the proof `Byte/below` hands back, cited where it is read.
@@ -608,7 +609,7 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Byte/to_nat(b) > 255, false)",
             "Eq()(256 >= Byte/to_nat(b) + 1, true)",
             "Eq()(Byte/to_nat(b) <= q + 255, true)",
-            // And what would follow from it: a residual carried in a `Byte` divides out of a scaled symbol only by that bound.
+            // And what follows from it by Euclid's lemma: a number below the divisor beside a multiple of it is the remainder, and the multiplier the quotient.
             "Eq()((256 * q + Byte/to_nat(b)) / 256, q)",
             "Eq()((256 * q + Byte/to_nat(b)) % 256, Byte/to_nat(b))",
             // The control for the carrier's bound, and not a law: one below it fails at the byte `255`.
@@ -718,20 +719,20 @@ const CARRIERS: &[Carrier] = &[
     Carrier {
         // `/std/Nat`'s `min` and `max` are definitions, each a `match` on `a <= b`: a row is held where that comparison reduces, and every law of the lattice is a lemma.
         name: "Nat min and max",
-        binders: "x: Nat, y: Nat, z: Nat",
+        binders: "x: Nat, y: Nat, z: Nat, i: Int",
         held: &[
             // An operand the comparison holds at most the other: the operand itself, a floor apart, a shared sum, a bound against a literal, two literals, through a nested node whose inner comparison reduces, and where the comparison decides `<=` and not `<`.
             "Eq()(Nat/min(x, x + 1), x)",
             "Eq()(Nat/max(x, x + 1), x + 1)",
             "Eq()(Nat/max(x + 3, x + 1), x + 3)",
             "Eq()(Nat/min(x + y + 1, y + x), x + y)",
-            "Eq()(Nat/min(x % 8, 8), x % 8)",
+            "Eq()(Nat/min(Int/rem(i, 8), 8), Int/rem(i, 8))",
             "Eq()(Nat/min(3, 5), 3)",
             "Eq()(Nat/max(3, 5), 5)",
             "Eq()(Nat/min(Nat/min(x, x + 1), y), Nat/min(x, y))",
             "Eq()(Nat/max(x, x + y), x + y)",
             "Eq()(Nat/min(x - y, x), x - y)",
-            "Eq()(Nat/max(Nat/max(x % 8, 7), y + 7), Nat/max(x % 8, Nat/max(7, y + 7)))",
+            "Eq()(Nat/max(Nat/max(Int/rem(i, 8), 7), y + 7), Nat/max(Int/rem(i, 8), Nat/max(7, y + 7)))",
         ],
         refused: &[
             // Lemmas, each by a split on the comparison its match is stuck on: a literal added to both operands, what each is at most or at least, absorption, commutation and association.

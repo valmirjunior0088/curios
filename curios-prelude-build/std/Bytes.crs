@@ -38,7 +38,7 @@ pub use to_nat/{let to_nat}
 pub mod ord
 pub use ord/{let ord}
 
-use /std/{List, Nat, Byte, Bool, Option, Eq, Char, Str, Show, Spell, Fmt, Hash, prove}
+use /std/{List, Nat, Byte, Bool, Option, Eq, Str, Show, Spell, Fmt, Hash, prove}
 use /std/ops/{Eql}
 use /std/Bool/{True, False, Holds}
 
@@ -58,7 +58,7 @@ pub let try_get(b: Bytes, i: Nat) -> Option(Byte) =>
 pub let of_nat(n: Nat) -> Bytes =>
     match n == 0
     | true => 0x[]
-    | false => 0x[Byte/of_nat(n % 256), ..of_nat(n / 256)]
+    | false => 0x[Byte/low(n), ..of_nat(n / 256)]
     end;
 
 -- A cons has no length of zero: the comparison that decides the two lengths refutes the equation.
@@ -99,6 +99,7 @@ pub let to_nat_inj(
 
 -- The recursion `of_nat` performs terminates, which is what lets injectivity recurse the same way.
 let high_below(n: Nat, positive: Holds(0 < n)) -> Holds(n / 256 < n) =>
+    let _ = Nat/DivMod/of(n, 256);
     prove();
 
 -- A cons taken apart, or `none` for no bytes: one function of the whole value, which congruence needs, and no half invented for the run that has none.
@@ -160,8 +161,7 @@ let encodes_zero_alone(d: Nat, e: Eq()(of_nat(0), of_nat(d))) -> Eq()(0, d) =>
     match d
     | 0 => Eq/refl()
     | dp + 1 =>
-        match no_empty(Byte/of_nat((dp + 1) % 256), of_nat((dp + 1) / 256), e)
-        end
+        match no_empty(Byte/low(dp + 1), of_nat((dp + 1) / 256), e) end
     end;
 
 -- The high parts of two positive numbers whose encodings are one encode alike: the rests past the first bytes, by the cons's injection of its tail.
@@ -180,17 +180,16 @@ let digits_agree(
 ) -> Eq()((x + 1) % 256, (y + 1) % 256) =>
     Eq/cong(Byte/to_nat, cons_inj_head(e));
 
--- Euclid's recombination: two numbers alike in their quotients and their remainders by 256 are rejoined alike.
-let recombined(
+-- Two numbers alike in their quotients and their remainders by 256 are one, each being its quotient's multiple and its remainder.
+let rejoined(
     x: Nat,
     y: Nat,
     highs: Eq()(x / 256, y / 256),
     digits: Eq()(x % 256, y % 256),
-) -> Eq()(256 * (x / 256) + x % 256, 256 * (y / 256) + y % 256) =>
-    Eq/subst(
-        (v) => Eq()(256 * (x / 256) + x % 256, 256 * (y / 256) + v),
-        digits,
-        Eq/subst((u) => Eq()(256 * (x / 256) + x % 256, 256 * u + x % 256), highs, Eq/refl()));
+) -> Eq()(x, y) =>
+    let _ = Nat/DivMod/of(x, 256);
+    let _ = Nat/DivMod/of(y, 256);
+    prove();
 
 -- Course-of-values induction, because the recursion divides rather than decrements. Each step takes the encodings apart at their first bytes: zero against anything is `encodes_zero_alone`'s, and two positive numbers rejoin their high parts, alike by the induction hypothesis, with their low digits.
 --- Distinct numbers encode distinctly.
@@ -206,7 +205,7 @@ pub let of_nat_inj(a: Nat, b: Nat, same: Eq()(of_nat(a), of_nat(b))) -> Eq()(a, 
                     match d
                     | 0 => Eq/sym(encodes_zero_alone(np + 1, Eq/sym(e)))
                     | dq + 1 =>
-                        recombined(
+                        rejoined(
                             np + 1,
                             dq + 1,
                             ih((np + 1) / 256, high_below(np + 1, True/qed()))(
@@ -317,18 +316,7 @@ satisfy Eql/Lawful(Bytes) {
 
 --- Hexadecimal, two digits per byte.
 satisfy Show(Bytes) {
-    show(b) =>
-        Str/flatten(
-            fold(
-                b,
-                [],
-                (byte, acc) =>
-                    let n = Byte/to_nat(byte);
-                    let _ = Byte/below(byte);
-                    [
-                        ..acc,
-                        Str/of_char(Char/of_hex_digit(n / 0x10)),
-                        Str/of_char(Char/of_hex_digit(n % 0x10))])),
+    show(b) => Str/flatten(fold(b, [], (byte, acc) => [..acc, Byte/to_hex_str(byte)])),
 }
 
 satisfy Spell(Bytes) {

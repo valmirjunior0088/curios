@@ -93,6 +93,56 @@ fn a_sum_denoted_from_its_syntax_is_the_sum_inside_its_budget() {
     );
 }
 
+/// A division in an arm that assumes its divisor nought stands as written, as one over a literal nought does, inside twenty-five thousand units in both checkers: the divisor fits the nought it divides, and a step taken there leaves that nought to be divided again.
+#[test]
+fn a_division_whose_divisor_an_arm_assumes_nought_takes_no_step() {
+    let program = r#"
+        use /std/{Nat, Eq, Io}
+        use /std/Bool/{Holds}
+
+        let _halves(
+            d: Nat,
+            @ok: Holds(0 < d),
+        ) -> {quotient: Eq()(0 / d + 0, 0 / d), remainder: Eq()(0 % d + 0, 0 % d)} =>
+            match d <= 0
+            | true => (quotient = Eq/refl(), remainder = Eq/refl())
+            | false => (quotient = Eq/refl(), remainder = Eq/refl())
+            end;
+
+        Io/pure(())
+        "#;
+
+    assert_eq!(typecheck_within(25_000, program), Ok(()));
+}
+
+/// A quotient of a trillion is taken by strides and not a unit at a time, inside fifty thousand units in both checkers: by a divisor known only by its bound, and by one the dividend holds that many times over.
+#[test]
+fn a_division_whose_quotient_is_large_is_taken_inside_a_small_budget() {
+    let program = r#"
+        use /std/{Nat, Int, Eq, Io}
+        use /std/Bool/{Holds}
+
+        let _bounded(
+            i: Int,
+        ) -> Eq()(
+            1000000000000 / (Int/to_nat(i % +256) + 1),
+            1000000000000 / (Int/to_nat(i % +256) + 1) + 0,
+        ) =>
+            Eq/refl();
+
+        let _held(
+            d: Nat,
+            x: Nat,
+            @ok: Holds(0 < d),
+        ) -> Eq()((1000000000000 * d + x) / d, x / d + 1000000000000) =>
+            Eq/refl();
+
+        Io/pure(())
+        "#;
+
+    assert_eq!(typecheck_within(50_000, program), Ok(()));
+}
+
 /// Two types nested alike five hundred deep and apart at their core are told apart inside a million units.
 #[test]
 fn two_types_nested_alike_are_told_apart_inside_their_budget() {
@@ -116,6 +166,7 @@ const A_PROOF_WHOSE_GUARDS_EVERY_ARM_SETTLES_AGAIN: &str = r#"
     let of(n: Int, d: Nat, @ok: Bool/Holds(0 < d)) -> DivMod(n, d) =>
         match Int/view(n)
         | nonneg(m) =>
+            let split = Nat/DivMod/of(m, d);
             DivMod {
                 quotient = Int/of_nat(m / d),
                 remainder = m % d,
@@ -124,8 +175,9 @@ const A_PROOF_WHOSE_GUARDS_EVERY_ARM_SETTLES_AGAIN: &str = r#"
                         Int/of_nat(m),
                         Int/of_nat(m / d) * Int/of_nat(d) + Int/of_nat(m % d),
                         prove()),
-                bounded = Bool/True/qed() }
+                bounded = split.bounded }
         | neg(m) =>
+            let _ = Nat/DivMod/of(m, d);
             DivMod {
                 quotient = -1 - Int/of_nat(m / d),
                 remainder = d - 1 - m % d,

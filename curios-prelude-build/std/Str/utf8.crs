@@ -223,7 +223,7 @@ pub let begins_scalars(c: Byte) -> Bool =>
 let each_below(k: Nat) -> Bool =>
     match k
     | 0 => true
-    | kp + 1 => begins_scalars(Byte/of_nat(kp % 256)) && each_below(kp)
+    | kp + 1 => begins_scalars(Byte/low(kp)) && each_below(kp)
     end;
 
 --- `classify`'s promise, checked once over all 256 bytes instead of proved family by family: the build evaluates it, so a change to `classify`'s ranges that broke it stops the build.
@@ -236,18 +236,18 @@ let begins_below(
     n: Nat,
     all: Holds(each_below(m)),
     inside: Holds(n < m),
-) -> Holds(begins_scalars(Byte/of_nat(n % 256))) =>
+) -> Holds(begins_scalars(Byte/low(n))) =>
     match m
     | 0 => match inside end
     | mp + 1 =>
-        match begins_scalars(Byte/of_nat(mp % 256))
+        match begins_scalars(Byte/low(mp))
         | false => match all end
         | true =>
             match n < mp
             | true => begins_below(mp, n, all, True/qed())
             | false =>
                 Eq/subst(
-                    (k: Nat) => Holds(begins_scalars(Byte/of_nat(k % 256))),
+                    (k: Nat) => Holds(begins_scalars(Byte/low(k))),
                     Nat/le/antisym(mp, n, prove(), inside),
                     True/qed())
             end
@@ -259,7 +259,7 @@ let begins_below(
 pub let begins_scalars_of(c: Byte) -> Holds(begins_scalars(c)) =>
     let n = Byte/to_nat(c);
     let own = Nat/DivMod/unique(n, 256, 0, n, prove(), Byte/below(c)).remainder;
-    let same: Eq()(Byte/of_nat(n % 256), c) = Byte/to_nat_inj(Byte/of_nat(n % 256), c, Eq/sym(own));
+    let same: Eq()(Byte/low(n), c) = Byte/to_nat_inj(Byte/low(n), c, Eq/sym(own));
     Eq/subst(
         (b: Byte) => Holds(begins_scalars(b)),
         same,

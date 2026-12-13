@@ -145,7 +145,7 @@ fn calling_double(root: &Path, name: &str, rows: &[(&str, &str)]) -> std::path::
         .expect("write the library");
     fs::write(
         package.join("exe.crs"),
-        fill!("let main() -> /std/Io({}) => let doubled = /${name}/double(3)!;\nlet _ = /std/Proc/exit(@{}, /std/Byte/of_nat(doubled % 256))!;\n/std/Io/pure(());\nmain()\n", name),
+        fill!("let main() -> /std/Io({}) => let doubled = /${name}/double(3)!;\nlet _ = /std/Proc/exit(@{}, /std/Byte/low(doubled))!;\n/std/Io/pure(());\nmain()\n", name),
     )
     .expect("write the temp source");
 

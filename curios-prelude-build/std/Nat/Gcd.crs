@@ -1,6 +1,6 @@
 use /std/{Nat, Eq}
 use /std/Nat/{Divides}
-use /std/Bool/{True, Holds}
+use /std/Bool/{Holds}
 
 --- A greatest common divisor of `a` and `b`, with what makes it one: it divides both, and every common divisor divides it.
 ---
@@ -21,7 +21,11 @@ pub struct Gcd(a: Nat, b: Nat): pub Type {
 pub let step(a: Nat, b: Nat, @ok: Holds(0 < b), below: Gcd(b, a % b)) -> Gcd(a, b) =>
     Gcd {
         value = below.value,
-        left = Divides/add(Divides/mul(below.left, a / b), below.right),
+        left =
+            Eq/subst(
+                (t: Nat) => Divides(below.value, t),
+                Eq/sym(Nat/DivMod/of(a, b).joined),
+                Divides/add(Divides/mul(below.left, a / b), below.right)),
         right = below.left,
         greatest(d, p, q) => below.greatest(d, q, Divides/rem(a, b, p, q)) };
 
@@ -41,7 +45,8 @@ pub let of(a: Nat, b: Nat) -> Gcd(a, b) =>
                         left = Divides/refl(x),
                         right = Divides/zero(x),
                         greatest(_, p, _) => p }
-                | yp + 1 => step(x, yp + 1, ih(x % (yp + 1), True/qed())(yp + 1))
+                | yp + 1 =>
+                    step(x, yp + 1, ih(x % (yp + 1), Nat/DivMod/of(x, yp + 1).bounded)(yp + 1))
                 end,
         b)(
         a);
@@ -68,10 +73,6 @@ pub let symmetric(a: Nat, b: Nat) -> Eq()(Nat/gcd(a, b), Nat/gcd(b, a)) =>
 pub let euclid(a: Nat, b: Nat, @ok: Holds(0 < b)) -> Eq()(Nat/gcd(a, b), Nat/gcd(b, a % b)) =>
     Eq/sym(unique(step(a, b, of(b, a % b))));
 
--- A sum scaled is its summands scaled, stated over variables: at a quotient and its remainder the left side is the dividend scaled, by Euclid's identity, which conversion would recombine before the product distributed.
-let spread(q: Nat, y: Nat, r: Nat, c: Nat) -> Eq()((q * y + r) * c, y * c * q + r * c) =>
-    Eq/refl();
-
 -- A common divisor of `a * c` and `b * c` divides `gcd(a, b) * c`: [`Gcd`]'s `greatest` with every operand scaled, by the recursion `of` takes.
 let common(
     c: Nat,
@@ -90,8 +91,9 @@ let common(
                 match y
                 | 0 => p
                 | yp + 1 =>
+                    let euclidean = Nat/DivMod/of(x, yp + 1);
                     let split: Eq()(x * c, (yp + 1) * c * (x / (yp + 1)) + x % (yp + 1) * c) =
-                        spread(x / (yp + 1), yp + 1, x % (yp + 1), c);
+                        Eq/cong((t: Nat) => t * c, euclidean.joined);
                     let whole: Divides(d, (yp + 1) * c * (x / (yp + 1)) + x % (yp + 1) * c) =
                         Eq/subst((t: Nat) => Divides(d, t), split, p);
                     let rest: Divides(d, x % (yp + 1) * c) =
@@ -99,7 +101,7 @@ let common(
                     Eq/subst(
                         (g: Nat) => Divides(d, g * c),
                         Eq/sym(euclid(x, yp + 1)),
-                        ih(x % (yp + 1), True/qed())(yp + 1, q, rest))
+                        ih(x % (yp + 1), euclidean.bounded)(yp + 1, q, rest))
                 end,
         b)(
         a,

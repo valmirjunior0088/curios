@@ -92,19 +92,6 @@ pub let le_add_r(a: Nat, k: Nat) -> Holds(a <= a + k) =>
 pub let le_add_mono_l(n: Nat, @a: Nat, @b: Nat, p: Holds(a <= b)) -> Holds(n + a <= n + b) =>
     p;
 
---- Two bounded digits in adjacent places stay under the product of their radices: `a < m` and `b < n` give `a * n + b < m * n`.
----
---- The bound every positional encoding needs, and the one a quotient's upper bound `x < (x / d + 1) * d` rests on.
-pub let lt_add_mul_lt(
-    a: Nat,
-    b: Nat,
-    m: Nat,
-    n: Nat,
-    pa: Holds(a < m),
-    pb: Holds(b < n),
-) -> Holds(a * n + b < m * n) =>
-    Nat/lt/of_lt_le(a * n + b, a * n + n, m * n, pb, le_mul_mono_r(n, pa));
-
 --- `a + (b - a) = b` under `a <= b`, which is what makes it true, since `Nat` subtraction truncates.
 pub let le_add_sub_cancel(a: Nat, b: Nat, p: Holds(a <= b)) -> Eq()(a + (b - a), b) =>
     match a
@@ -135,7 +122,6 @@ satisfy OrderedSemiring(Nat) {
     le_add_r = le_add_r,
     le_add_mono_l = le_add_mono_l,
     lt_add_mono_l = lt_add_mono_l,
-    lt_add_mul(a, b, m, n, pa, pb, _) => lt_add_mul_lt(a, b, m, n, pa, pb),
     sub_cancel = le_add_sub_cancel,
     le_add_sub = le_add_sub,
 }

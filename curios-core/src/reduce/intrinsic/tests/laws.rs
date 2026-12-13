@@ -1150,7 +1150,7 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             boolean(false),
             ints(),
         ),
-        // Subtraction's zero minuend and reassociation, and the division family's unconditional laws — the ones a symbolic part cannot falsify.
+        // Subtraction's zero minuend and reassociation.
         ("0 - x = 0", sub(lit(0), x.clone()), lit(0), nats()),
         (
             "(x - y) - 3 = x - (y + 3)",
@@ -1163,118 +1163,35 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
                 vec![(&nat_x, lit(2)), (&nat_y, lit(9))],
             ],
         ),
-        (
-            "x / 1 = x",
-            Term::intrinsic(Intrinsic::NatDiv {
-                dividend: x.clone(),
-                divisor: lit(1),
-                non_zero: qed(),
-            }),
-            x.clone(),
-            nats(),
-        ),
-        (
-            "x % 1 = 0",
-            Term::intrinsic(Intrinsic::NatRem {
-                dividend: x.clone(),
-                divisor: lit(1),
-                non_zero: qed(),
-            }),
-            lit(0),
-            nats(),
-        ),
+        // A quotient and a remainder at ℕ take the case their defining equations are, as often as the divisor is seen to fit and no further: a divisor that holds the dividend whole, one at a symbol over its floor, and a zero dividend.
         (
             "0 / (x + 1) = 0",
-            Term::intrinsic(Intrinsic::NatDiv {
-                dividend: lit(0),
-                divisor: plus(x.clone(), lit(1)),
-                non_zero: qed(),
-            }),
+            nat_div(lit(0), plus(x.clone(), lit(1)), qed()),
             lit(0),
             nats(),
         ),
         (
             "(x + 1) / (x + 1) = 1",
-            Term::intrinsic(Intrinsic::NatDiv {
-                dividend: plus(x.clone(), lit(1)),
-                divisor: plus(x.clone(), lit(1)),
-                non_zero: qed(),
-            }),
+            nat_div(plus(x.clone(), lit(1)), plus(x.clone(), lit(1)), qed()),
             lit(1),
             nats(),
         ),
         (
             "(x + 1) % (x + 1) = 0",
-            Term::intrinsic(Intrinsic::NatRem {
-                dividend: plus(x.clone(), lit(1)),
-                divisor: plus(x.clone(), lit(1)),
-                non_zero: qed(),
-            }),
+            nat_rem(plus(x.clone(), lit(1)), plus(x.clone(), lit(1)), qed()),
             lit(0),
             nats(),
         ),
-        // Euclid's identity, recombined: a remainder beside the divisor times the matching quotient is the dividend — at a literal divisor, at a symbolic one whose multiple the product fold has distributed, at multiplicity two beside an unrelated summand, after the floor law has rewritten both halves, with the quotient and the remainder carrying different proofs, and over ℤ at both signs of the divisor and of the copies.
         (
-            "(x / 3) * 3 + x % 3 = x",
-            plus(
-                mul(nat_div(x.clone(), lit(3), qed()), lit(3)),
-                nat_rem(x.clone(), lit(3), qed()),
-            ),
-            x.clone(),
-            vec![
-                vec![(&nat_x, lit(0))],
-                vec![(&nat_x, lit(2))],
-                vec![(&nat_x, lit(3))],
-                vec![(&nat_x, lit(11))],
-            ],
-        ),
-        (
-            "x % (y + 1) + (x / (y + 1)) * (y + 1) = x",
-            plus(
-                nat_rem(x.clone(), plus(y.clone(), lit(1)), qed()),
-                mul(
-                    nat_div(x.clone(), plus(y.clone(), lit(1)), qed()),
-                    plus(y.clone(), lit(1)),
-                ),
-            ),
-            x.clone(),
-            vec![
-                vec![(&nat_x, lit(0)), (&nat_y, lit(0))],
-                vec![(&nat_x, lit(7)), (&nat_y, lit(2))],
-                vec![(&nat_x, lit(2)), (&nat_y, lit(5))],
-            ],
-        ),
-        (
-            "2 * ((x / 3) * 3) + y + 2 * (x % 3) = y + 2 * x",
-            plus(
-                plus(
-                    mul(lit(2), mul(nat_div(x.clone(), lit(3), qed()), lit(3))),
-                    y.clone(),
-                ),
-                mul(lit(2), nat_rem(x.clone(), lit(3), qed())),
-            ),
-            plus(y.clone(), mul(lit(2), x.clone())),
-            vec![
-                vec![(&nat_x, lit(5)), (&nat_y, lit(1))],
-                vec![(&nat_x, lit(9)), (&nat_y, lit(0))],
-            ],
-        ),
-        (
-            "((x + 5) / 3) * 3 + (x + 5) % 3 = x + 5",
-            plus(
-                mul(nat_div(plus(x.clone(), lit(5)), lit(3), qed()), lit(3)),
-                nat_rem(plus(x.clone(), lit(5)), lit(3), qed()),
-            ),
-            plus(x.clone(), lit(5)),
+            "(x + 5) / 3 = (x + 2) / 3 + 1",
+            nat_div(plus(x.clone(), lit(5)), lit(3), qed()),
+            plus(nat_div(plus(x.clone(), lit(2)), lit(3), qed()), lit(1)),
             nats(),
         ),
         (
-            "(x / 3) * 3 + x % 3 = x, the two proofs apart",
-            plus(
-                mul(nat_div(x.clone(), lit(3), qed()), lit(3)),
-                nat_rem(x.clone(), lit(3), symbol(9_998, "other")),
-            ),
-            x.clone(),
+            "(x + 5) % 3 = (x + 2) % 3",
+            nat_rem(plus(x.clone(), lit(5)), lit(3), qed()),
+            nat_rem(plus(x.clone(), lit(2)), lit(3), qed()),
             nats(),
         ),
         // A right shift on ℕ steps as its defining equation does, once for each time the power of two at its count is seen to fit: a floor that holds two of them is two steps.
@@ -1284,6 +1201,7 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             plus(nat_shr(plus(x.clone(), lit(1)), lit(2)), lit(2)),
             nats(),
         ),
+        // Euclid's identity, recombined over ℤ: a remainder beside the divisor times the matching quotient is the dividend, at both signs of the divisor and of the copies.
         (
             "(i / 3) * 3 + i % 3 = i",
             int_add(
@@ -1311,7 +1229,7 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             int_sub(integer(0), i.clone()),
             ints(),
         ),
-        // The laws ℤ's truncated division shares with ℕ's, each reading no sign: of zero, of the divisor itself, by a unit of either sign, and of an exact multiple whatever the signs of the coefficients and the divisor.
+        // The laws of ℤ's division, each reading no sign: of zero, of the divisor itself, by a unit of either sign, and of an exact multiple whatever the signs of the coefficients and the divisor.
         (
             "0 / j = 0",
             int_div(integer(0), j.clone()),
@@ -1360,7 +1278,7 @@ fn every_open_fold_law_preserves_the_value_at_every_closed_instantiation() {
             integer(0),
             ints(),
         ),
-        // Euclid's division keeps ℕ's laws at ℤ, at either sign of the divisor: the split of a multiple beside a constant below it, and the floor law peeling a constant's whole divisors.
+        // Euclid's division at either sign of the divisor: the split of a multiple beside a constant below it, and the floor law peeling a constant's whole divisors.
         (
             "(2 * i + 1) / 2 = i",
             int_div(

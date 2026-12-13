@@ -324,59 +324,86 @@ pub let decode_head(h: Byte, @t: Bytes, w: from(Scan/lead(), 0x[h, ..t])) -> Cha
         end
     end;
 
--- Walked by the guards `Char/to_utf8` chose its family by, so each arm's goal reduces to that family's bytes read through `classify`. What reduction cannot see is where a lead byte narrows its first continuation's range, and each such edge is one arm: `E0` floors it at `A0`, so a three-byte form cannot spell what two bytes hold; `ED` caps it at `9F`, which excludes the surrogates; `F0` floors it at `90`, lifting a four-byte value past `U+FFFF`; and `F4` caps it at `8F`, at `U+10FFFF`. The code point's own bounds settle each — its guards, and `c.valid` where the ceiling is the scalar values' — and every other byte's range reduction decides.
+-- Walked by the guards `Char/to_utf8` chose its family by, so each arm's goal reduces to that family's bytes read through `classify`. A byte's range is the bound of the quotient or the remainder that selects its bits, which Euclid's facts bound ahead of the arms prove, so each is one `match` with one arm. Where a lead byte narrows its first continuation's range, the edge is an arm of its own: `E0` floors it at `A0`, so a three-byte form cannot spell what two bytes hold; `ED` caps it at `9F`, which excludes the surrogates; `F0` floors it at `90`, lifting a four-byte value past `U+FFFF`; and `F4` caps it at `8F`, at `U+10FFFF`. The code point's own bounds settle each — its guards, and `c.valid` where the ceiling is the scalar values'.
 --- A character's UTF-8 encoding is well-formed.
 pub let encoded(c: Char) -> Valid(Char/to_utf8(c)) =>
     match
     | c.code < 0x80 => True/qed()
     -- `C2..=DF`: the lead byte's payload is at least `2`, since the code point is at least `0x80`, and below `0x20`.
     | c.code < 0x800 =>
-        match c.code / 0x40 >= 2
-        | true => match c.code / 0x40 <= 0x1F | true => True/qed() end
+        let _ = Nat/DivMod/of(c.code, 0x40);
+        match c.code % 0x40 <= 0x3F
+        | true =>
+            match c.code / 0x40 >= 2
+            | true => match c.code / 0x40 <= 0x1F | true => True/qed() end
+            end
         end
     -- `E0..=EF`, the lead byte's payload being below `0x10`.
     | c.code < 0x10000 =>
-        match c.code / 0x1000 <= 0xF
+        let _ = Nat/DivMod/of(c.code, 0x40);
+        let _ = Nat/DivMod/of(c.code, 0x1000);
+        let _ = Nat/DivMod/of(c.code % 0x1000, 0x40);
+        match c.code % 0x40 <= 0x3F
         | true =>
-            match c.code / 0x1000 == 0
-            -- `E0`: the code point is at least `0x800` with nothing above its low twelve bits, so its next six are at least `0x20`.
+            match c.code % 0x1000 / 0x40 <= 0x3F
             | true =>
-                match c.code / 0x1000 == 0xD
-                | false =>
-                    match c.code % 0x1000 / 0x40 >= 0x20 | true => True/qed() end
-                end
-            | false =>
-                match c.code / 0x1000 == 0xD
-                -- `ED`: the code point is below `0xE000`, so validity puts it below the surrogates at `0xD800`, and its next six bits below `0x20`.
+                match c.code / 0x1000 <= 0xF
                 | true =>
-                    match c.code % 0x1000 / 0x40 <= 0x1F
-                    | true => True/qed()
+                    match c.code / 0x1000 == 0
+                    -- `E0`: the code point is at least `0x800` with nothing above its low twelve bits, so its next six are at least `0x20`.
+                    | true =>
+                        match c.code / 0x1000 == 0xD
+                        | false =>
+                            match c.code % 0x1000 / 0x40 >= 0x20 | true => True/qed() end
+                        end
                     | false =>
-                        let high = Char/Valid/below_surrogates_of(c.code, c.valid, prove());
-                        match prove(@False) end
+                        match c.code / 0x1000 == 0xD
+                        -- `ED`: the code point is below `0xE000`, so validity puts it below the surrogates at `0xD800`, and its next six bits below `0x20`.
+                        | true =>
+                            match c.code % 0x1000 / 0x40 <= 0x1F
+                            | true => True/qed()
+                            | false =>
+                                let high = Char/Valid/below_surrogates_of(c.code, c.valid, prove());
+                                match prove(@False) end
+                            end
+                        | false => True/qed()
+                        end
                     end
-                | false => True/qed()
                 end
             end
         end
     -- `F0..=F4`, the lead byte's payload being at most `4` because a scalar value is at most `U+10FFFF`.
     | _ =>
         let top = Char/Valid/at_most(c.code, c.valid);
-        match c.code / 0x40000 <= 4
+        let _ = Nat/DivMod/of(c.code, 0x40);
+        let _ = Nat/DivMod/of(c.code, 0x1000);
+        let _ = Nat/DivMod/of(c.code % 0x1000, 0x40);
+        let _ = Nat/DivMod/of(c.code, 0x40000);
+        let _ = Nat/DivMod/of(c.code % 0x40000, 0x1000);
+        match c.code % 0x40 <= 0x3F
         | true =>
-            match c.code / 0x40000 == 0
-            -- `F0`: the code point is at least `0x10000` with nothing above its low eighteen bits, so its next six are at least `0x10`.
+            match c.code % 0x1000 / 0x40 <= 0x3F
             | true =>
-                match c.code / 0x40000 == 4
-                | false =>
-                    match c.code % 0x40000 / 0x1000 >= 0x10 | true => True/qed() end
-                end
-            | false =>
-                match c.code / 0x40000 == 4
-                -- `F4`: the code point is at most `U+10FFFF`, so its next six bits are at most `0xF`.
+                match c.code % 0x40000 / 0x1000 <= 0x3F
                 | true =>
-                    match c.code % 0x40000 / 0x1000 <= 0xF | true => True/qed() end
-                | false => True/qed()
+                    match c.code / 0x40000 <= 4
+                    | true =>
+                        match c.code / 0x40000 == 0
+                        -- `F0`: the code point is at least `0x10000` with nothing above its low eighteen bits, so its next six are at least `0x10`.
+                        | true =>
+                            match c.code / 0x40000 == 4
+                            | false =>
+                                match c.code % 0x40000 / 0x1000 >= 0x10 | true => True/qed() end
+                            end
+                        | false =>
+                            match c.code / 0x40000 == 4
+                            -- `F4`: the code point is at most `U+10FFFF`, so its next six bits are at most `0xF`.
+                            | true =>
+                                match c.code % 0x40000 / 0x1000 <= 0xF | true => True/qed() end
+                            | false => True/qed()
+                            end
+                        end
+                    end
                 end
             end
         end

@@ -80,6 +80,7 @@ pub let try_of_nat(n: Nat) -> Option(Weekday) =>
 
 --- The day `n` days after a Monday: what `Date/weekday` reads a count of days through.
 pub let of_days_from_monday(n: Nat) -> Weekday =>
+    let _ = Nat/DivMod/of(n, 7);
     match n % 7
     | 0 => Weekday/monday()
     | 1 => Weekday/tuesday()

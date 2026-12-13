@@ -87,10 +87,12 @@ pub let antisym(@a: Nat, @b: Nat, p: Divides(a, b), q: Divides(b, a)) -> Eq()(a,
 
 --- A zero remainder is a divisor: `n % d == 0` gives `Divides(d, n)`, the quotient as the witness.
 pub let of_rem(n: Nat, d: Nat, @ok: Holds(0 < d), h: Holds(n % d == 0)) -> Divides(d, n) =>
-    let joined: Eq()(n, n / d * d + n % d) = Eq/refl();
     Divides/intro(
         n / d,
-        Eq/subst((r: Nat) => Eq()(n, n / d * d + r), prove(@Eq()(n % d, 0)), joined));
+        Eq/subst(
+            (r: Nat) => Eq()(n, n / d * d + r),
+            prove(@Eq()(n % d, 0)),
+            Nat/DivMod/of(n, d).joined));
 
 --- A divisor leaves no remainder: `Divides(d, n)` gives `n % d == 0`, the converse of [`of_rem`].
 ---
@@ -123,4 +125,9 @@ pub let rem(
     p: Divides(d, a),
     q: Divides(d, b),
 ) -> Divides(d, a % b) =>
-    sub(@d, @b * (a / b), @a % b, p, mul(q, a / b));
+    sub(
+        @d,
+        @b * (a / b),
+        @a % b,
+        Eq/subst((t: Nat) => Divides(d, t), Nat/DivMod/of(a, b).joined, p),
+        mul(q, a / b));

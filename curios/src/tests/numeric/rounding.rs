@@ -421,7 +421,7 @@ fn every_exception_is_raised_as_ieee_defines_it() {
         use /std/Flt/{Rounding, Exceptions, signals}
         let entry() -> /std/Io({}) =>
             let one = Flt/of_nat(List/length(Proc/args()!) + 3) / +3.0;
-            let tick = Byte/of_nat((List/length(Proc/args()!) + 1) % 256);
+            let tick = Byte/low(List/length(Proc/args()!) + 1);
             let signaling = Flt/of_le_bytes(0x[tick, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x7F]);
             let operands = [..List/map([
                 ${operands},
@@ -429,8 +429,8 @@ fn every_exception_is_raised_as_ieee_defines_it() {
             let scalings: List(Int) = [${scalings}];
             let flag(set: Bool, weight: Nat) -> Nat => match set | true => weight | false => 0 end;
             let code(e: Exceptions) -> Byte =>
-                Byte/of_nat((flag(e.invalid, 16) + flag(e.division_by_zero, 8) + flag(e.overflow, 4)
-                    + flag(e.underflow, 2) + flag(e.inexact, 1)) % 256);
+                Byte/low(flag(e.invalid, 16) + flag(e.division_by_zero, 8) + flag(e.overflow, 4)
+                    + flag(e.underflow, 2) + flag(e.inexact, 1));
             let addends(a: Flt, b: Flt) -> List(Flt) => [+0.0, +1.0, +1.0e-300, Flt/neg(a * b)];
             let direction(r: Rounding) -> List(Exceptions) =>
                 let pairs = List/concat_map(operands, (a) => List/concat_map(operands, (b) => [

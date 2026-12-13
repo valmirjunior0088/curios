@@ -15,11 +15,19 @@ let _a_zero_on_the_left_leaves_the_other_operand(b: Nat) -> Eq()(Nat/gcd(0, b), 
 let _zero_and_zero_share_zero: Eq()(Nat/gcd(0, 0), 0) =
     Eq/refl();
 
+let one_is_the_answer_against_a_one(a: Nat) -> Eq()(1, Nat/gcd(a, 1)) =>
+    Gcd/unique(
+        Gcd(a, 1) {
+            value = 1,
+            left = Divides/one(a),
+            right = Divides/refl(1),
+            greatest(_, _, q) => q });
+
 let _a_one_on_the_right_is_the_answer(a: Nat) -> Eq()(Nat/gcd(a, 1), 1) =>
-    Eq/refl();
+    Eq/sym(one_is_the_answer_against_a_one(a));
 
 let _a_one_on_the_left_is_the_answer(b: Nat) -> Eq()(Nat/gcd(1, b), 1) =>
-    Gcd/symmetric(1, b);
+    Eq/trans(Gcd/symmetric(1, b), Eq/sym(one_is_the_answer_against_a_one(b)));
 
 let _a_number_is_its_own_greatest_common_divisor(a: Nat) -> Eq()(a, Nat/gcd(a, a)) =>
     Gcd/unique(

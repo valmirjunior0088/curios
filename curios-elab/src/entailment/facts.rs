@@ -7,7 +7,7 @@
 //! - A proof field of a tuple- or struct-typed application or field read the bound's own sides name, read as a hypothesis's is: `List/get(frame.list, y).counted`, so a bound holds of a call written in place as it does of one a `let` names.
 //! - A hypothesis or a field whose statement the arm's refinements reduce to an empty proposition — `in_range(n, 128, 191)` where a guard holds `n <= 127` — which refutes the scope by itself: read as `1 <= 0`, proved by its own zero-arm match.
 //! - A guard of an arm the hole sits in — the arm's at insertion, and at a retry the ones the hole was born under: a comparison scrutinee with the case it took, a negated one's false arm as what it negates, by the same split, an `==` scrutinee's true arm, and a conjunction's true arm, a range check's among them, each conjunct through `and/first` or `and/second`, since a split in the guard's own arm meets the guard's key, which answers `true` for the whole check and never unfolds it. Its proof is stated over the operands the guard spells ([`Reader::guards`]), and a guard recorded under two spellings is one fact.
-//! - What an operation a fact or the goal is read over defines: a quotient's bounds, a truncated subtraction's cases and an `abs`'s ([`Reader::definitions`]). A subtraction is read too through what both of its cases state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `le/add_sub` proves — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
+//! - What an operation a fact or the goal is read over defines: an integer quotient's bounds, a truncated subtraction's cases and an `abs`'s ([`Reader::definitions`]). A subtraction is read too through what both of its cases state — `a - b <= a`, which conversion decides, and `a <= b + (a - b)`, which `le/add_sub` proves — and an `abs` through what every case states and a lemma of its module proves — a magnitude at least its operand and its negation — asked where the facts alone leave an assignment and before any case is opened, so a bound the facts prove is proved as it was and one that turns on no case opens none.
 //! - Where linear arithmetic over those finds an assignment, the product of each pair of them and the negated goal ([`products`]): what `nlinarith` adds, and what a multiplier that is no literal needs. A product of two sums, which the fold leaves standing, is read distributed ([`Reader::side`]).
 //! - Where their products leave an assignment too, a disequality the scope states — an `==` guard's false arm, a `!=` guard's true one, a hypothesis or a field stating either, `Bool/not` of an equality among them — as the strict bound conversion holds it to be, `n != 0` being `0 < n`, proved by what states it, and otherwise through the two cases the order of its sides makes ([`Reader::distinct`]); and a `!=` guard's false arm as the equation it is ([`disequalities`]). Read last and by a reader of its own, so what the scope kept hands out no atom, class or spelling a search before it reads ([`Kept`]).
 //! - That every monomial over naturals is at least zero, which conversion decides.
@@ -16,7 +16,7 @@
 //!
 //! **What a bound is found stated by**, at any type and whatever it is: a hypothesis and its fields ([`statements`]), and each conjunct of a conjunction one of them or a live guard's true arm opens to by its heads ([`conjuncts`], [`guard_conjuncts`]), which the fact that states a bound outright puts to it by conversion. A conjunction only a reduct holds is no statement's: reading one would be a search through what the definition behind it computes.
 //!
-//! **A remainder by a literal is lifted away.** Conversion reads `k * (x / k) + x % k` as `x` wherever one side of a comparison holds both, so a sum of facts that holds a remainder beside its quotient's multiple is not the sum of their views. Every fact over `x % k` is therefore raised by the multiple on both sides, which conversion reads as a fact over `x` ([`Lift`]), and the remainder stays out of every form the search reads.
+//! **An integer's remainder is lifted away.** Conversion reads `k * (i / k) + i % k` as `i` at `Int` wherever one side of a comparison holds both, so a sum of facts that holds a remainder beside its quotient's multiple is not the sum of their views. Every fact over `i % k` is therefore raised by the multiple on both sides, which conversion reads as a fact over `i` ([`Lift`]), and the remainder stays out of every form the search reads. A natural's quotient and remainder are two atoms conversion ties by no identity, so they are summed as any others are, and what ties them is the fact a site hands over, `/std/Nat/DivMod/of`.
 //!
 //! **A statement is written as it is stated and read as it reduces.** A hypothesis, a field, a guard and the goal are opened by their heads alone, as a guard's resolved spelling is, to the comparison, range check or conjunction they state ([`opened`]) — `Bool/not` of a comparison being the comparison true exactly where it fails, `Bool/not(a < b)` being `b <= a` ([`sides`]) — and their sides are the operands as stated; only the view reads their reducts, each with the metavariables elaboration has solved substituted and its atoms classed by the elaborator's conversion among those of every operand read before it ([`reading`]), so a call is one atom however each statement spells it. A reduct is no spelling to write: a call reduced to the body it unfolds to carries that body's own arms, which elaborate only where they were written, and a local definition reduced to its value names locals the arm's key does not. What the facts invent over atoms is written through the spellings the atoms were read from ([`Facts::respelling`]). Where opening reaches none of the three, the statement is read reduced.
 //!
@@ -62,7 +62,7 @@ pub enum Origin {
     },
     /// That a monomial over naturals is at least zero.
     Natural,
-    /// What an operation defines: a quotient's bound, or a case of a truncated subtraction or of an `abs`.
+    /// What an operation defines: an integer quotient's bound, or a case of a truncated subtraction or of an `abs`.
     Definition,
     /// The product of two facts, from where each came.
     Product(Box<Origin>, Box<Origin>),
@@ -941,7 +941,7 @@ impl<'a> Reader<'a> {
         Ok((relation, left, right))
     }
 
-    /// What the operations the facts and the goal are read over define, until a reading meets no new one: a quotient's bounds hold its dividend, which may be a truncated subtraction, and a subtraction's cases hold its operands, which may be quotients.
+    /// What the operations the facts and the goal are read over define, until a reading meets no new one: a quotient's bounds hold its dividend, which may be a widened truncated subtraction, and a subtraction's cases hold its operands, which may be remainders.
     fn definitions(&mut self, context: &mut Context, target: Option<&Target>) -> Result<(), Error> {
         loop {
             let divided = self.quotients(context, target)?;
@@ -1071,11 +1071,11 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// The bounds of each quotient and remainder among the atoms read so far — `d * (x / d) <= x` and `x < d * (x / d) + d` — with the remainder lifted out of every fact ([`Lift`]). Whether it read one.
+    /// The bounds of each `Int` quotient and remainder among the atoms read so far — `d * (i / d) <= i` and `i < d * (i / d) + |d|` — with the remainder lifted out of every fact ([`Lift`]). Whether it read one.
     ///
-    /// The bounds are `le_add_r(d * (x / d), x % d)` and `lt_add_mul(x / d, x % d, x / d + 1, d, qed, qed, qed)`, whose types hold the remainder beside its quotient's multiple, which conversion reads as the dividend; their stated sides hold neither. The second asks for `x % d < d`, which conversion decides at any divisor, where it decides the aligned `x % d + 1 <= d` only at a literal. A division is read only once no other still to be read divides its remainder, so the bounds of `(x % 4096) / 64`, which hold `x % 4096`, are read before that remainder is lifted out of them. Where the divisor is no literal its multiple is a product, which linear arithmetic reads as an unknown of its own and [`products`] relate to its factors.
+    /// The bounds are `le_add_r(d * (i / d), i % d)`, the law's natural being the remainder before it is widened, and `lt_add_mono_l(d * (i / d), qed)` over `i % d < |d|`, whose types hold the remainder beside its quotient's multiple, which conversion reads as the dividend; their stated sides hold neither. The second is read at a literal divisor alone, where conversion decides that bound. A division is read only once no other still to be read divides its remainder, so the bounds of a quotient of a remainder, which hold that remainder, are read before it is lifted out of them.
     ///
-    /// At `Int` the remainder is a widened natural and the bounds are `le_add_r(d * (i / d), i % d)`, the law's natural being the remainder before it is widened, and `lt_add_mono_l(d * (i / d), qed)` over `i % d < |d|`, the second read at a literal divisor alone, where conversion decides that bound; the lift raises a fact by any multiple, `Int` cancelling a summand at either sign.
+    /// A natural's quotient and remainder are read as the atoms they are: Euclid's facts of them are lemmas, `/std/Nat/DivMod/of`, which a site binds where it reads them.
     fn quotients(&mut self, context: &mut Context, target: Option<&Target>) -> Result<bool, Error> {
         let ordered = context.syntax().entailment.ordered_semiring;
         if !in_scope(context, &[ordered.concept()]) {
@@ -1103,7 +1103,7 @@ impl<'a> Reader<'a> {
             };
             self.divided.push(division.clone());
             read = true;
-            let Some(witness) = citing(context, ordered.concept(), division.carrier) else {
+            let Some(witness) = citing(context, ordered.concept(), Carrier::Integer) else {
                 continue;
             };
             // A remainder that does not read as an atom of its own is one conversion computes, and bounds held beside it would be summed as it reads them.
@@ -1112,47 +1112,21 @@ impl<'a> Reader<'a> {
             };
 
             let (multiple, remainder) = (division.multiple(), division.remainder());
-            match division.carrier {
-                Carrier::Integer => {
-                    let operands = [embed(&multiple), embed(&division.natural)];
-                    let below = cited_at(witness, ordered.le_add_r, operands);
-                    let floor = Intrinsic::IntLe(multiple.clone(), division.dividend.clone());
-                    self.admit(context, floor, below, Origin::Definition)?;
-                    if let Some(magnitude) = division.magnitude() {
-                        let arguments = [
-                            (Plicity::Explicit, embed(&multiple)),
-                            (Plicity::Implicit, embed(&remainder)),
-                            (Plicity::Implicit, embed(&magnitude)),
-                            (Plicity::Explicit, qed(context)),
-                        ];
-                        let above = cited(witness, ordered.lt_add_mono_l, arguments);
-                        let ceiling = Term::intrinsic(Intrinsic::IntAdd(multiple, magnitude));
-                        let ceiling = Intrinsic::int_lt(division.dividend.clone(), ceiling);
-                        self.admit(context, ceiling, above, Origin::Definition)?;
-                    }
-                }
-                _ => {
-                    let operands = [embed(&multiple), embed(&remainder)];
-                    let below = cited_at(witness, ordered.le_add_r, operands);
-                    let floor = Intrinsic::NatLe(multiple.clone(), division.dividend.clone());
-                    self.admit(context, floor, below, Origin::Definition)?;
-                    let quotient = division.quotient();
-                    // The law's third premise, that the divisor is no less than nought, is one conversion decides of every natural.
-                    let operands = [
-                        embed(&quotient),
-                        embed(&remainder),
-                        embed(&successor(Carrier::Natural, quotient)),
-                        embed(&division.divisor),
-                        qed(context),
-                        qed(context),
-                        qed(context),
-                    ];
-                    let above = cited_at(witness, ordered.lt_add_mul, operands);
-                    let ceiling =
-                        Term::intrinsic(Intrinsic::NatAdd(multiple, division.divisor.clone()));
-                    let ceiling = Intrinsic::nat_lt(division.dividend.clone(), ceiling);
-                    self.admit(context, ceiling, above, Origin::Definition)?;
-                }
+            let operands = [embed(&multiple), embed(&division.natural)];
+            let below = cited_at(witness, ordered.le_add_r, operands);
+            let floor = Intrinsic::IntLe(multiple.clone(), division.dividend.clone());
+            self.admit(context, floor, below, Origin::Definition)?;
+            if let Some(magnitude) = division.magnitude() {
+                let arguments = [
+                    (Plicity::Explicit, embed(&multiple)),
+                    (Plicity::Implicit, embed(&remainder)),
+                    (Plicity::Implicit, embed(&magnitude)),
+                    (Plicity::Explicit, qed(context)),
+                ];
+                let above = cited(witness, ordered.lt_add_mono_l, arguments);
+                let ceiling = Term::intrinsic(Intrinsic::IntAdd(multiple, magnitude));
+                let ceiling = Intrinsic::int_lt(division.dividend.clone(), ceiling);
+                self.admit(context, ceiling, above, Origin::Definition)?;
             }
 
             let cases = self
@@ -1175,9 +1149,8 @@ impl<'a> Reader<'a> {
         division: &Division,
         witness: Global,
     ) -> Result<Option<Lift>, Error> {
-        let carrier = division.carrier;
-        let zero = literal(carrier, 0u32);
-        let Some(remainder) = self.form_of(context, carrier, &division.remainder(), &zero)? else {
+        let zero = literal(Carrier::Integer, 0u32);
+        let Some(remainder) = self.form_of(context, &division.remainder(), &zero)? else {
             return Ok(None);
         };
         let [(coefficient, monomial)] = remainder.terms.as_slice() else {
@@ -1187,13 +1160,10 @@ impl<'a> Reader<'a> {
             return Ok(None);
         }
         let monomial = monomial.clone();
-        let Some(denotes) =
-            self.form_of(context, carrier, &division.dividend, &division.multiple())?
-        else {
+        let Some(denotes) = self.form_of(context, &division.dividend, &division.multiple())? else {
             return Ok(None);
         };
         Ok(Some(Lift {
-            carrier,
             remainder: monomial,
             denotes,
             multiple: division.multiple(),
@@ -1394,22 +1364,17 @@ impl<'a> Reader<'a> {
             .chain(target.map(|target| &target.form))
     }
 
-    /// The form of `left <= right` at `Nat`, read as [`Reader::admit`] reads a fact's: its operands reduced and the comparison not.
+    /// The form of `left <= right` at `Int`, read as [`Reader::admit`] reads a fact's: its operands reduced and the comparison not.
     fn form_of(
         &mut self,
         context: &mut Context,
-        carrier: Carrier,
         left: &Term,
         right: &Term,
     ) -> Result<Option<LinearForm>, Error> {
-        let (left, right) = (
-            self.side(context, carrier, left)?,
-            self.side(context, carrier, right)?,
+        let read = Intrinsic::IntLe(
+            self.side(context, Carrier::Integer, left)?,
+            self.side(context, Carrier::Integer, right)?,
         );
-        let read = match carrier {
-            Carrier::Integer => Intrinsic::IntLe(left, right),
-            _ => Intrinsic::NatLe(left, right),
-        };
         Ok(self
             .views
             .read(&read)
@@ -2065,20 +2030,19 @@ fn product(
     reader.admit(context, statement, proof, origin)
 }
 
-/// A quotient or a remainder, at `Nat` or at `Int`, in any spelling Core reads one in ([`Intrinsic::division`]): its dividend, its divisor, and its quotient and remainder as the facts hold them — an `Int` remainder widened — beside the natural the remainder is, written with the program's proof that the divisor is not zero where the spelling carries one, so they are the atoms the program wrote.
+/// A quotient or a remainder at `Int`, in any spelling Core reads one in ([`Intrinsic::division`]): its dividend, its divisor, and its quotient and remainder as the facts hold them, the remainder widened, beside the natural the remainder is, written with the program's proof that the divisor is not zero where the spelling carries one, so they are the atoms the program wrote.
 #[derive(Clone, PartialEq)]
 struct Division {
-    carrier: Carrier,
     dividend: Term,
     divisor: Term,
     quotient: Term,
     remainder: Term,
-    /// The remainder as the natural `Nat/rem` or `Int/rem` answers.
+    /// The remainder as the natural `Int/rem` answers.
     natural: Term,
 }
 
 impl Division {
-    /// The division `term` is, where it is one by anything but the literal zero, whose proof of being nonzero only a contradiction in scope could hold; a widened `Int/rem` is read through its widening. At `Int` a right shift by a literal `k` and a mask of `k` bits divide by a power of two conversion computes, so `qed` proves it nonzero.
+    /// The division `term` is, where it is one by anything but the literal zero, whose proof of being nonzero only a contradiction in scope could hold; a widened `Int/rem` is read through its widening. A right shift by a literal `k` and a mask of `k` bits divide by a power of two conversion computes, so `qed` proves it nonzero.
     fn of(term: &Term, qed: &Term) -> Option<Self> {
         let (read, widened) = match &**term {
             Subterm::Intrinsic(Intrinsic::NatToInt(natural)) => (natural, true),
@@ -2088,26 +2052,15 @@ impl Division {
             return None;
         };
         let division = intrinsic.division()?;
-        let carrier = division.carrier();
-        // A widening holds a remainder at `Int` only as `Int/rem` answers one, a natural; a mask answers it widened already.
-        if widened
-            != (carrier == Carrier::Integer
-                && division.half() == Half::Remainder
-                && !division.widened())
-        {
+        // A widening holds a remainder only as `Int/rem` answers one, a natural; a mask answers it widened already.
+        if widened != (division.half() == Half::Remainder && !division.widened()) {
             return None;
         }
         let divisor = division.divisor();
         let non_zero = match &division {
             curios_core::Division::Proved { non_zero, .. } => {
-                let zero = match &*divisor {
-                    Subterm::Intrinsic(Intrinsic::Nat(literal)) => {
-                        literal.to_natural().is_some_and(|value| value.is_zero())
-                    }
-                    Subterm::Intrinsic(Intrinsic::Int(literal)) => literal.is_zero(),
-                    _ => false,
-                };
-                if zero {
+                if matches!(&*divisor, Subterm::Intrinsic(Intrinsic::Int(literal)) if literal.is_zero())
+                {
                     return None;
                 }
                 non_zero.clone()
@@ -2120,28 +2073,19 @@ impl Division {
             curios_core::Division::Masked { .. } => qed.clone(),
         };
         let dividend = division.dividend().clone();
-        let natural = Term::intrinsic(match carrier {
-            Carrier::Integer => Intrinsic::IntRem {
-                dividend: dividend.clone(),
-                divisor: divisor.clone(),
-                non_zero,
-            },
-            _ => Intrinsic::NatRem {
-                dividend: dividend.clone(),
-                divisor: divisor.clone(),
-                non_zero,
-            },
+        let natural = Term::intrinsic(Intrinsic::IntRem {
+            dividend: dividend.clone(),
+            divisor: divisor.clone(),
+            non_zero,
         });
-        let held = match carrier {
-            Carrier::Integer => Term::intrinsic(Intrinsic::NatToInt(natural.clone())),
-            _ => natural.clone(),
-        };
         let (quotient, remainder) = match division.half() {
-            Half::Quotient => (read.clone(), held),
+            Half::Quotient => (
+                read.clone(),
+                Term::intrinsic(Intrinsic::NatToInt(natural.clone())),
+            ),
             Half::Remainder => (division.quotient(), term.clone()),
         };
         Some(Division {
-            carrier,
             dividend,
             divisor,
             quotient,
@@ -2158,15 +2102,12 @@ impl Division {
         self.remainder.clone()
     }
 
-    /// `d * (x / d)`, which conversion reads beside `x % d` as `x`.
+    /// `d * (i / d)`, which conversion reads beside `i % d` as `i`.
     fn multiple(&self) -> Term {
-        Term::intrinsic(match self.carrier {
-            Carrier::Integer => Intrinsic::IntMul(self.divisor.clone(), self.quotient()),
-            _ => Intrinsic::NatMul(self.divisor.clone(), self.quotient()),
-        })
+        Term::intrinsic(Intrinsic::IntMul(self.divisor.clone(), self.quotient()))
     }
 
-    /// The divisor's magnitude as a literal of the division's carrier, where the divisor is a literal: what an `Int` remainder is below, conversion deciding that bound at a literal divisor alone.
+    /// The divisor's magnitude as a literal, where the divisor is one: what a remainder is below, conversion deciding that bound at a literal divisor alone.
     fn magnitude(&self) -> Option<Term> {
         match &*self.divisor {
             Subterm::Intrinsic(Intrinsic::Int(value)) => Some(Term::intrinsic(Intrinsic::Int(
@@ -2177,18 +2118,17 @@ impl Division {
     }
 }
 
-/// A remainder lifted out of the facts: a fact over it is raised by a multiple of its quotient's multiple on both sides, which conversion reads as a fact over the dividend, and its form has the remainder replaced by what it denotes.
+/// An integer's remainder lifted out of the facts: a fact over it is raised by a multiple of its quotient's multiple on both sides, which conversion reads as a fact over the dividend, and its form has the remainder replaced by what it denotes.
 #[derive(Clone)]
 pub struct Lift {
-    carrier: Carrier,
     remainder: Monomial,
-    /// `x - d * (x / d)`.
+    /// `i - d * (i / d)`.
     denotes: LinearForm,
-    /// `d * (x / d)`.
+    /// `d * (i / d)`.
     multiple: Term,
     /// `le_add_mono_l`, cited through `witness`.
     shift: ConceptField,
-    /// The order's witness at the carrier.
+    /// The order's witness at `Int`.
     witness: Global,
 }
 
@@ -2201,7 +2141,7 @@ impl Lift {
             .map(|(coefficient, _)| coefficient.clone())
     }
 
-    /// `fact` raised by `c * d * (x / d)` on both sides, `c` the remainder's coefficient in it, through `le_add_mono_l` at the division's carrier: the remainder's `c` copies then stand beside as many multiples, which conversion reads as `c * x`, and so do its sides' readings, which are read again ([`reading`]). A fact of the other carrier holds no atom of this one and is left as it is.
+    /// `fact` raised by `c * d * (i / d)` on both sides, `c` the remainder's coefficient in it, through `le_add_mono_l`: the remainder's `c` copies then stand beside as many multiples, which conversion reads as `c * i`, and so do its sides' readings, which are read again ([`reading`]). A fact at `Nat` holds no atom of an integer's and is left as it is.
     fn apply(
         &self,
         context: &mut Context,
@@ -2211,24 +2151,20 @@ impl Lift {
         let Some(coefficient) = self.coefficient(&fact.form) else {
             return Ok(());
         };
-        if fact.carrier != self.carrier {
+        if fact.carrier != Carrier::Integer {
             return Ok(());
         }
         // The remainder stands on one side `|c|` times, and only as many multiples beside it recombine to the dividend, whichever side that is.
         let copies = coefficient.magnitude();
-        let raise = match self.carrier {
-            _ if copies == Natural::from(1u32) => self.multiple.clone(),
-            carrier => Term::intrinsic(match carrier {
-                Carrier::Integer => {
-                    Intrinsic::IntMul(literal(Carrier::Integer, copies), self.multiple.clone())
-                }
-                _ => Intrinsic::NatMul(literal(Carrier::Natural, copies), self.multiple.clone()),
-            }),
+        let raise = match copies == Natural::from(1u32) {
+            true => self.multiple.clone(),
+            false => multiply(
+                Carrier::Integer,
+                literal(Carrier::Integer, copies),
+                self.multiple.clone(),
+            ),
         };
-        let added = |left: Term, right: Term| match self.carrier {
-            Carrier::Integer => Term::intrinsic(Intrinsic::IntAdd(left, right)),
-            _ => Term::intrinsic(Intrinsic::NatAdd(left, right)),
-        };
+        let added = |left: Term, right: Term| add(Carrier::Integer, left, right);
         let arguments = [
             (Plicity::Explicit, embed(&raise)),
             (Plicity::Implicit, embed(&fact.left)),
@@ -2246,7 +2182,7 @@ impl Lift {
         Ok(())
     }
 
-    /// `form` with its `coefficient · remainder` replaced by `coefficient · (x - d * (x / d))`.
+    /// `form` with its `coefficient · remainder` replaced by `coefficient · (i - d * (i / d))`.
     fn substituted(&self, form: &LinearForm, coefficient: &Integer) -> LinearForm {
         let mut terms = form
             .terms

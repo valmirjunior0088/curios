@@ -354,7 +354,7 @@ fn foreign_declaration_runs_through_supplied_bindings() {
     let source = r#"
         foreign double(Nat) -> Nat;
         let entry() -> /std/Io({}) =>
-            let _ = /std/Proc/exit(@{}, /std/Byte/of_nat(double(21)! % 256))!;
+            let _ = /std/Proc/exit(@{}, /std/Byte/low(double(21)!))!;
             let _ = /std/print("unreachable")!;
             /std/Io/pure(());
         entry()
@@ -446,7 +446,7 @@ fn a_foreign_flt_may_stand_before_another_result() {
         let entry() -> /std/Io({}) =>
             let answered = probe(3)!;
             let matched = /std/Flt/eql(answered.value, /std/Flt/of_nat(6));
-            let _ = /std/Proc/exit(@{}, match matched | true => /std/Byte/of_nat(answered.status % 256) | false => 1 end)!;
+            let _ = /std/Proc/exit(@{}, match matched | true => /std/Byte/low(answered.status) | false => 1 end)!;
             /std/Io/pure(());
         entry()
         "#

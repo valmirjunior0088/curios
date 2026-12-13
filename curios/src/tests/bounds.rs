@@ -98,9 +98,10 @@ const ROWS: &[Row] = &[
     ),
     // A conjunction of bounds, proved conjunct by conjunct and joined, at any nesting: a time of day's fields from a count of seconds below a day's.
     claim("x: Nat, p: Holds(x < 10)", "Holds(x < 11 && x < 12)"),
-    claim(
+    body(
         "s: Nat, p: Holds(s < 86400)",
         "Holds(s / 3600 <= 23 && s % 3600 / 60 <= 59 && s % 60 <= 60)",
+        "let _ = Nat/DivMod/of(s, 3600); let _ = Nat/DivMod/of(s % 3600, 60); let _ = Nat/DivMod/of(s, 60); prove()",
     ),
     // A disjunction of bounds, refuted whole: either side, three sides as `||` nests them, an equation among them, and one inside a conjunction — a code point past the controls, from the block it lies in.
     claim("x: Nat, p: Holds(x < 10)", "Holds(x < 11 || x < 5)"),
@@ -447,17 +448,26 @@ const ROWS: &[Row] = &[
         "a: Nat, b: Nat, c: Nat, p: Holds(a <= b + c)",
         "Holds(a - b <= c)",
     ),
-    // Division and remainder by a literal, through the quotient and remainder they denote.
-    claim(
+    // Division and remainder by a literal, through Euclid's two facts of them, which a lemma hands over and the body binds: the procedure knows none of a quotient it is not handed them for.
+    body(
         "code: Nat, p: Holds(code < 0x800)",
         "Holds(code / 0x40 < 0x20)",
+        "let _ = Nat/DivMod/of(code, 0x40); prove()",
     ),
-    claim("x: Nat, y: Nat, p: Holds(y < 3)", "Holds(x % 5 + y < 7)"),
-    claim("x: Nat", "Holds(x / 64 + x / 64 <= x)"),
+    body(
+        "x: Nat, y: Nat, p: Holds(y < 3)",
+        "Holds(x % 5 + y < 7)",
+        "let _ = Nat/DivMod/of(x, 5); prove()",
+    ),
+    body(
+        "x: Nat",
+        "Holds(x / 64 + x / 64 <= x)",
+        "let _ = Nat/DivMod/of(x, 64); prove()",
+    ),
     // A remainder at `Int`, a widened natural whose bounds conversion decides at either sign of the divisor.
     claim("x: Int", "Holds(x % +3 < +3)"),
     claim("x: Int", "Holds(+0 <= x % -3 && x % -3 < +3)"),
-    // An `Int` quotient's bounds, read as a natural's are: at either sign of the divisor, through a shift at a literal count and of an odd number, and with a remainder lifted out of a fact, a mask's and one an equation states.
+    // An `Int` quotient's bounds, which the procedure reads off the quotient itself: at either sign of the divisor, through a shift at a literal count and of an odd number, and with a remainder lifted out of a fact, a mask's and one an equation states.
     claim("i: Int", "Holds(2 * (i / 2) <= i && i < 2 * (i / 2) + 2)"),
     claim(
         "i: Int",
@@ -473,39 +483,47 @@ const ROWS: &[Row] = &[
         "x: Int, p: Holds(x % 4 == +1)",
         "Holds(x - 4 * (x / 4) == +1)",
     ),
-    // A natural's right shift is a quotient by a lemma of its subject, `Nat/shr/quotient`, and to the procedure only where that equation is a fact in scope: both bounds at a literal count and at a symbolic one, a byte's high nibble, and a shift of an odd number and of a left shift, each by what it undoes.
-    claim(
+    // A natural's right shift is a quotient by a lemma of its subject, `Nat/shr/quotient`, and to the procedure only where that equation and Euclid's facts of the quotient are in scope: both bounds at a literal count and at a symbolic one, a byte's high nibble, and a shift of an odd number and of a left shift, each by what it undoes.
+    body(
         "x: Nat, q: Eq()(Nat/shr(x, 2), x / 4)",
         "Holds(4 * Nat/shr(x, 2) <= x)",
+        "let _ = Nat/DivMod/of(x, 4); prove()",
     ),
-    claim(
+    body(
         "x: Nat, q: Eq()(Nat/shr(x, 2), x / 4)",
         "Holds(x < 4 * Nat/shr(x, 2) + 4)",
+        "let _ = Nat/DivMod/of(x, 4); prove()",
     ),
-    claim(
+    body(
         "x: Nat, k: Nat, p: Holds(0 < Nat/pow(2, k)), q: Eq()(Nat/shr(x, k), x / Nat/pow(2, k))",
         "Holds(Nat/pow(2, k) * Nat/shr(x, k) <= x)",
+        "let _ = Nat/DivMod/of(x, Nat/pow(2, k)); prove()",
     ),
-    claim(
+    body(
         "x: Nat, k: Nat, p: Holds(0 < Nat/pow(2, k)), q: Eq()(Nat/shr(x, k), x / Nat/pow(2, k))",
         "Holds(x < Nat/pow(2, k) * Nat/shr(x, k) + Nat/pow(2, k))",
+        "let _ = Nat/DivMod/of(x, Nat/pow(2, k)); prove()",
     ),
-    claim(
+    body(
         "x: Nat, p: Holds(x < 256), q: Eq()(Nat/shr(x, 4), x / 16)",
         "Holds(Nat/shr(x, 4) < 16)",
+        "let _ = Nat/DivMod/of(x, 16); prove()",
     ),
-    claim(
+    body(
         "x: Nat, q: Eq()(Nat/shr(2 * x + 1, 1), (2 * x + 1) / 2)",
         "Holds(Nat/shr(2 * x + 1, 1) == x)",
+        "let _ = Nat/DivMod/of(2 * x + 1, 2); prove()",
     ),
-    claim(
+    body(
         "x: Nat, k: Nat, p: Holds(0 < Nat/pow(2, k)), q: Eq()(Nat/shr(Nat/shl(x, k), k), Nat/shl(x, k) / Nat/pow(2, k))",
         "Holds(Nat/shr(Nat/shl(x, k), k) == x)",
+        "let _ = Nat/DivMod/of(Nat/shl(x, k), Nat/pow(2, k)); prove()",
     ),
     // A natural's mask is a remainder by `Nat/and/remainder`, read the same way: a value below what its low bits allow, under the two equations.
-    claim(
+    body(
         "x: Nat, p: Holds(Nat/and(x, 15) < 10), q: Eq()(Nat/shr(x, 4), x / 16), r: Eq()(Nat/and(x, 15), x % 16)",
         "Holds(x < 16 * Nat/shr(x, 4) + 10)",
+        "let _ = Nat/DivMod/of(x, 16); prove()",
     ),
     // A strict bound over a remainder from its loose one and a disequality: the disequality's split is on the goal's comparison, whose arms decide the goal, so the goal's own split is that one.
     claim(
@@ -525,22 +543,24 @@ const ROWS: &[Row] = &[
     body(
         "n: Nat",
         "Nat",
-        "match n % 16 < 10 | true => 0 | false => let _: Holds(n % 16 - 10 < 6) = prove(); 0 end",
+        "let _ = Nat/DivMod/of(n, 16); match n % 16 < 10 | true => 0 | false => let _: Holds(n % 16 - 10 < 6) = prove(); 0 end",
     ),
-    // A remainder divided again, under `==` guards: `Str/Valid`'s shape, whose inner remainder is lifted away before the outer one.
+    // A remainder divided again, under `==` guards: `Str/Valid`'s shape, each quotient and remainder through its own two facts.
     body(
         "code: Nat",
         "Nat",
-        "match code >= 0x800 | false => 0 | true => match code / 4096 == 0 | false => 0 | true => match (code % 4096) / 64 >= 32 | true => 0 | false => match prove(@False) end end end end",
+        "let _ = Nat/DivMod/of(code, 4096); let _ = Nat/DivMod/of(code % 4096, 64); match code >= 0x800 | false => 0 | true => match code / 4096 == 0 | false => 0 | true => match (code % 4096) / 64 >= 32 | true => 0 | false => match prove(@False) end end end end",
     ),
     // Products of two facts for a variable multiplier: `Nat/DivMod`'s two proofs.
-    claim(
+    body(
         "m: Nat, n: Nat, d: Nat, ok: Holds(0 < d), p: Holds(m * d <= n)",
         "Holds(m <= Nat/div(n, d, @ok))",
+        "let _ = Nat/DivMod/of(n, d, @ok); prove()",
     ),
-    claim(
+    body(
         "m: Nat, n: Nat, d: Nat, ok: Holds(0 < d), p: Holds(n < m * d)",
         "Holds(Nat/div(n, d, @ok) < m)",
+        "let _ = Nat/DivMod/of(n, d, @ok); prove()",
     ),
     claim(
         "a: Int, b: Int, p: Holds(+0 <= a), q: Holds(+0 <= b)",
@@ -620,7 +640,7 @@ const ROWS: &[Row] = &[
     body(
         "n: Nat, f: (Nat) -> Nat, g: (m: Nat) -> Holds(f(m) <= m)",
         "Nat",
-        "let inner: Holds(f(n / 2) <= n / 2) = g(n / 2); let doubled: Holds(2 * f(n / 2) <= n) = prove(); 0",
+        "let _ = Nat/DivMod/of(n, 2); let inner: Holds(f(n / 2) <= n / 2) = g(n / 2); let doubled: Holds(2 * f(n / 2) <= n) = prove(); 0",
     ),
     // One call under two spellings only conversion holds one: an argument a statement writes as a sum beside the successor an arm refined a variable to, in a proof by recursion whose step is stated at `k + 1`; two orders of one sum; and a quotient over each.
     body(
@@ -632,9 +652,10 @@ const ROWS: &[Row] = &[
         "f: (Nat) -> Nat, a: Nat, b: Nat, m: Nat, h: Holds(f(a + b) <= m)",
         "Holds(f(b + a) <= m + 1)",
     ),
-    claim(
+    body(
         "f: (Nat) -> Nat, a: Nat, b: Nat, m: Nat, h: Holds(2 * m <= f(a + b))",
         "Holds(m <= f(b + a) / 2)",
+        "let _ = Nat/DivMod/of(f(b + a), 2); prove()",
     ),
     // One operation under two spellings its own reader holds one: a fact is read a term at a time, and the operation read later takes the spelling of the one read first.
     claim(
@@ -775,19 +796,28 @@ const CONTROLS: &[Row] = &[
     claim("x: Nat, p: Holds(Bool/not(x < 10))", "Holds(x < 11)"),
     // A fact too weak for the goal.
     claim("i: Nat, n: Nat, p: Holds(i <= n)", "Holds(i < n)"),
-    // A shift's bounds one past what they are: a byte's high nibble is at most fifteen, and a shift's multiple reaches its value less the low bits, `x = 3`.
+    // A natural's quotient and remainder with Euclid's facts of them unbound: true at every value, and a lemma's to say.
     claim(
+        "code: Nat, p: Holds(code < 0x800)",
+        "Holds(code / 0x40 < 0x20)",
+    ),
+    claim("x: Nat", "Holds(x % 5 < 5)"),
+    // A shift's bounds one past what they are: a byte's high nibble is at most fifteen, and a shift's multiple reaches its value less the low bits, `x = 3`.
+    body(
         "x: Nat, p: Holds(x < 256), q: Eq()(Nat/shr(x, 4), x / 16)",
         "Holds(Nat/shr(x, 4) < 15)",
+        "let _ = Nat/DivMod/of(x, 16); prove()",
     ),
-    claim(
+    body(
         "x: Nat, q: Eq()(Nat/shr(x, 2), x / 4)",
         "Holds(x < 4 * Nat/shr(x, 2) + 3)",
+        "let _ = Nat/DivMod/of(x, 4); prove()",
     ),
     // A value one below what its low bits allow, at `Nat` and at `Int`: `x = 9`.
-    claim(
+    body(
         "x: Nat, p: Holds(Nat/and(x, 15) < 10), q: Eq()(Nat/shr(x, 4), x / 16), r: Eq()(Nat/and(x, 15), x % 16)",
         "Holds(x < 16 * Nat/shr(x, 4) + 9)",
+        "let _ = Nat/DivMod/of(x, 16); prove()",
     ),
     claim(
         "x: Int, p: Holds(Int/and(x, 15) < +10)",
@@ -1374,7 +1404,7 @@ fn a_counterexample_spells_an_operand_of_an_operation_as_written() {
     for bound in [
         "let row(s: Str, t: Str, w: Nat) -> Holds(width(s) - width(t) < w) => prove();",
         "let row(s: Str, t: Str, w: Nat) -> {} => let x = width(s) - width(t); let _: Holds(x < w) = prove(); ();",
-        "let row(s: Str, w: Nat) -> Holds(width(s) / 2 < w) => prove();",
+        "let row(s: Str, w: Nat) -> Holds(width(s) / 2 < w) => let _ = Nat/DivMod/of(width(s), 2); prove();",
     ] {
         let refused = typecheck(&format!("{HEADER}\n{width}\n{bound}\nIo/pure(())"))
             .expect_err("the control is refused");

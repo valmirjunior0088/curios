@@ -43,6 +43,7 @@ let find(
             | false => Option/none()
             | true =>
                 let mid = (span.lo + span.hi) / 2;
+                let _ = Nat/DivMod/of(span.lo + span.hi, 2);
                 let inside: Holds(mid < records) = prove();
                 match
                 | key < first(mid, inside) =>
@@ -57,6 +58,7 @@ let find(
 --- The code `table`'s run holding `c` gives it, or `missing` where no run does: a search by halves over the runs of a table `/sys/unicode` holds, which ascend and never meet.
 pub let class(table: Bytes, missing: Nat, c: Char) -> Nat =>
     let runs = Bytes/length(table) / 7;
+    let _ = Nat/DivMod/of(Bytes/length(table), 7);
     match find(
         runs,
         (i, _) => number(table, 7 * i),
@@ -244,6 +246,7 @@ let onto(c: Char, r: Record, fact: Holds(lands(r))) -> Str =>
 --- What `c` becomes under the mapping `table` packs, every record of which lands among the scalars: the characters of the record that covers it, or `c` itself where none does.
 pub let mapping(table: Bytes, landing: Holds(every_record_lands(table)), c: Char) -> Str =>
     let records = Bytes/length(table) / 17;
+    let _ = Nat/DivMod/of(Bytes/length(table), 17);
     match find(
         records,
         (i, _) => number(table, 17 * i),
@@ -340,6 +343,7 @@ pub let decomposition(
     c: Char,
 ) -> Option(Str) =>
     let count = Bytes/length(entries) / 7;
+    let _ = Nat/DivMod/of(Bytes/length(entries), 7);
     match find(
         count,
         (i, _) => number(entries, 7 * i),
@@ -390,6 +394,7 @@ pub let composite(
     b: Char,
 ) -> Option(Char) =>
     let count = Bytes/length(table) / 9;
+    let _ = Nat/DivMod/of(Bytes/length(table), 9);
     match find(
         count,
         (i, _) => pair_key(table, i),

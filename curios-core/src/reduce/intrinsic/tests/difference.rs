@@ -3,6 +3,7 @@
 use {
     crate::reduce::intrinsic::test_support::*,
     crate::{test_support::*, *},
+    curios_num::Integer,
 };
 
 /// The sides a difference can stand on, each with the spelling to name it by: bare, floored, nested, inside a sum, scaled, and against a side the bounds oracle reads.
@@ -10,10 +11,11 @@ fn sides() -> Vec<(&'static str, Term)> {
     let (x, y, z) = (sym(0, "x"), sym(1, "y"), sym(2, "z"));
     let sub =
         |minuend: Term, subtrahend: Term| Term::intrinsic(Intrinsic::nat_sub(minuend, subtrahend));
-    let rem = |dividend: Term, divisor: u32| {
-        Term::intrinsic(Intrinsic::NatRem {
-            dividend,
-            divisor: lit(divisor),
+    // An integer's remainder, the shape whose bound is read off the term alone.
+    let rem = |natural: Term, divisor: u32| {
+        Term::intrinsic(Intrinsic::IntRem {
+            dividend: Term::intrinsic(Intrinsic::NatToInt(natural)),
+            divisor: Term::intrinsic(Intrinsic::Int(Integer::from(divisor))),
             non_zero: qed(),
         })
     };
@@ -46,11 +48,20 @@ fn sides() -> Vec<(&'static str, Term)> {
             "2 * x - (2 * y + 1)",
             sub(scaled(2, x.clone()), add(scaled(2, y.clone()), lit(1))),
         ),
-        ("x % 4 - y", sub(rem(x.clone(), 4), y.clone())),
-        ("y - x % 4", sub(y.clone(), rem(x.clone(), 4))),
-        ("x % 4 - 3", sub(rem(x.clone(), 4), lit(3))),
         (
-            "x % 4 - (y + 4)",
+            "Int/rem(Int/of_nat(x), 4) - y",
+            sub(rem(x.clone(), 4), y.clone()),
+        ),
+        (
+            "y - Int/rem(Int/of_nat(x), 4)",
+            sub(y.clone(), rem(x.clone(), 4)),
+        ),
+        (
+            "Int/rem(Int/of_nat(x), 4) - 3",
+            sub(rem(x.clone(), 4), lit(3)),
+        ),
+        (
+            "Int/rem(Int/of_nat(x), 4) - (y + 4)",
             sub(rem(x.clone(), 4), add(y.clone(), lit(4))),
         ),
         ("(x - y) + y", add(sub(x.clone(), y.clone()), y.clone())),

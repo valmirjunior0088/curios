@@ -1,7 +1,7 @@
 pub use /sys/{let Byte}
 pub use /sys/Byte/{of_nat, to_nat, below}
 
-use /std/{Ordering, Nat, Bool, Show, Spell, Hash, Eq, prove}
+use /std/{Ordering, Nat, Bool, Char, Str, Show, Spell, Hash, Eq, prove}
 use /std/ops/{Cmp, Ord, Eql, And, Or}
 use /std/Bool/{True, Holds}
 
@@ -24,6 +24,19 @@ let of_nat_cong(
 --- Two bytes of one number are one byte: [`to_nat`] is injective.
 pub let to_nat_inj(a: Byte, b: Byte, e: Eq()(to_nat(a), to_nat(b))) -> Eq()(a, b) =>
     of_nat_cong(to_nat(a), to_nat(b), @below(a), @below(b), e);
+
+-- A remainder by 256 is below it, which is Euclid's bound, so a site that takes a number's low byte carries no proof, a type among them.
+--- The least significant byte of `n`: its remainder by 256.
+pub let low(n: Nat) -> Byte =>
+    of_nat(n % 256, @Nat/DivMod/of(n, 256).bounded);
+
+-- The digits are the quotient and the remainder by sixteen, each below sixteen by Euclid's facts of them.
+--- `b` as two lowercase hexadecimal digits, the high one first: `0f` for `15`.
+pub let to_hex_str(b: Byte) -> Str =>
+    let n = to_nat(b);
+    let _ = below(b);
+    let _ = Nat/DivMod/of(n, 0x10);
+    Str/concat(Str/of_char(Char/of_hex_digit(n / 0x10)), Str/of_char(Char/of_hex_digit(n % 0x10)));
 
 -- `Eql/Lawful`'s law at `Byte`: the numbers are equal by `Nat`'s.
 let eq_of_eql(a: Byte, b: Byte, h: Holds(eql(a, b))) -> Eq()(a, b) =>

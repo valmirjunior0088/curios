@@ -79,7 +79,7 @@ pub let closing(d: Nat, rem: Nat, s: Nat, low: Bool, high: Bool) -> Nat =>
     | _ => d + 1
     end;
 
--- The gap below is positive and grows tenfold a step, and a step that goes on found it at or under a remainder of `s`, so every step leaves less of `s` above it, which the walk descends on.
+-- The gap below is positive and grows tenfold a step, and a step that goes on found it at or under a remainder by `s`, which is below `s`, so every step leaves less of `s` above it, which the walk descends on.
 --- The shortest digits that tell the float apart: one digit a step, until what is left of `r` falls within a half-gap of an end of the interval.
 pub let generate(
     r: Nat,
@@ -105,6 +105,7 @@ pub let generate(
                 let mp10 = mp * 10;
                 let mm10 = mm * 10;
                 let (d, rem) = div_mod(r * 10, s);
+                let _ = Nat/DivMod/of(r * 10, s);
                 let high =
                     match even | true => rem + mp10 >= s | false => rem + mp10 > s end;
                 match rem < mm10

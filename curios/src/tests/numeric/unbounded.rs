@@ -168,9 +168,8 @@ fn folded_and_executed_nans_agree() {
     };
     // A signaling NaN with a payload of one, positive, and a quiet one with a wider payload, negative.
     let signaling =
-        "Flt/of_le_bytes(0x[Byte/of_nat((n + 1) % 256), 0x00, 0x00, 0x00, 0x00, 0x00, 0xf0, 0x7f])";
-    let quiet =
-        "Flt/of_le_bytes(0x[Byte/of_nat((n + 2) % 256), 0x12, 0x00, 0x00, 0x00, 0x00, 0xf8, 0xff])";
+        "Flt/of_le_bytes(0x[Byte/low(n + 1), 0x00, 0x00, 0x00, 0x00, 0x00, 0xf0, 0x7f])";
+    let quiet = "Flt/of_le_bytes(0x[Byte/low(n + 2), 0x12, 0x00, 0x00, 0x00, 0x00, 0xf8, 0xff])";
     let zero = "Flt/of_nat(n)";
 
     let rows = [
@@ -198,7 +197,7 @@ fn folded_and_executed_nans_agree() {
         bytes(&format!("Flt/mul(Flt/add(+inf.0, {zero}), 0.0)")),
         bytes(&format!("Flt/sqrt(Flt/sub(-1.0, {zero}))")),
         bytes(&format!("Flt/rem(1.0, {zero})")),
-        "Flt/to_str(Flt/copysign(1.0, Flt/of_le_bytes(0x[Byte/of_nat((n + 1) % 256), 0x00, 0x00, 0x00, \
+        "Flt/to_str(Flt/copysign(1.0, Flt/of_le_bytes(0x[Byte/low(n + 1), 0x00, 0x00, 0x00, \
             0x00, 0x00, 0xf8, 0xff])))"
             .to_string(),
     ];
@@ -244,9 +243,8 @@ fn folded_and_executed_float_laws_hold_where_they_are_most_fragile() {
         )
     };
     let signaling =
-        "Flt/of_le_bytes(0x[Byte/of_nat((n + 1) % 256), 0x00, 0x00, 0x00, 0x00, 0x00, 0xf0, 0x7f])";
-    let quiet =
-        "Flt/of_le_bytes(0x[Byte/of_nat((n + 2) % 256), 0x12, 0x00, 0x00, 0x00, 0x00, 0xf8, 0xff])";
+        "Flt/of_le_bytes(0x[Byte/low(n + 1), 0x00, 0x00, 0x00, 0x00, 0x00, 0xf0, 0x7f])";
+    let quiet = "Flt/of_le_bytes(0x[Byte/low(n + 2), 0x12, 0x00, 0x00, 0x00, 0x00, 0xf8, 0xff])";
     let zero = "Flt/of_nat(n)";
     let negative_zero = "Flt/neg(Flt/of_nat(n))";
     let one = "Flt/of_nat(n + 1)";
@@ -458,19 +456,17 @@ fn a_growing_fold_declines_and_the_running_program_computes_the_value() {
 
 #[test]
 fn a_literal_divisor_sees_through_a_symbolic_dividend() {
-    // `/` and `%` join the floor seam `+`, `-`, and `*` already share, so a literal divisor reduces against an open term. Two unconditional laws do it: the floor law peels the whole divisors a literal floor certainly carries, and the split divides out a scaled symbol when every other summand is bounded below the divisor — which is exactly the shape a base-256 encoding produces, and what makes one provably injective.
+    // `/` and `%` take one case, whether the divisor fits the dividend, so a literal divisor steps over every whole divisor an open dividend's floor holds. What makes a base-256 encoding injective besides, its high part read back out of the sum, is `DivMod/unique`'s, from the low part's bound.
     assert_eq!(
         run(r#"
-        use /std/{Nat, Eq, Io}
-        -- The split: a remainder by `256` cannot carry, being below it.
-        let hi : (x : Nat, y : Nat) -> Eq()((256 * x + y % 256) / 256, x) =
-            (x, y) => Eq/refl();
-        let lo : (x : Nat, y : Nat) -> Eq()((256 * x + y % 256) % 256, y % 256) =
-            (x, y) => Eq/refl();
-        -- The floor law, with nothing bounded to split on.
-        let floor : (x : Nat) -> Eq()((x + 700) / 256, (x + 188) / 256 + 2) = (x) => Eq/refl();
-        -- A remainder is below its divisor, for every dividend.
-        let below : (x : Nat) -> Eq()(x % 256 < 256, true) = (x) => Eq/refl();
+        use /std/{Nat, Eq}
+        use /std/Nat/{DivMod}
+        let quotient : (x : Nat) -> Eq()((x + 700) / 256, (x + 188) / 256 + 2) = (x) => Eq/refl();
+        let remainder : (x : Nat) -> Eq()((x + 700) % 256, (x + 188) % 256) = (x) => Eq/refl();
+        let split(x : Nat, y : Nat) -> {
+            quotient: Eq()(x, (x * 256 + y % 256) / 256),
+            remainder: Eq()(y % 256, (x * 256 + y % 256) % 256)} =>
+            DivMod/unique(x * 256 + y % 256, 256, x, y % 256, Eq/refl(), DivMod/of(y, 256).bounded);
         /std/print("ok")
         "#),
         b"ok"

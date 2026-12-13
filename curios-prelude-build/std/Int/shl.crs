@@ -40,10 +40,10 @@ pub let unique(
     odd_n: Holds(Int/abs(n) % 2 == 1),
     e: Eq()(shl(m, k), shl(n, j)),
 ) -> {count: Eq()(k, j), value: Eq()(m, n)} =>
-    let left: Eq()(Int/abs(m), 2 * (Int/abs(m) / 2) + 1) =
-        Nat/le/antisym(Int/abs(m), 2 * (Int/abs(m) / 2) + 1, prove(), prove());
-    let right: Eq()(Int/abs(n), 2 * (Int/abs(n) / 2) + 1) =
-        Nat/le/antisym(Int/abs(n), 2 * (Int/abs(n) / 2) + 1, prove(), prove());
+    let _ = Nat/DivMod/of(Int/abs(m), 2);
+    let _ = Nat/DivMod/of(Int/abs(n), 2);
+    let left: Eq()(Int/abs(m), 2 * (Int/abs(m) / 2) + 1) = prove();
+    let right: Eq()(Int/abs(n), 2 * (Int/abs(n) / 2) + 1) = prove();
     let magnitudes: Eq()(Nat/shl(Int/abs(m), k), Nat/shl(Int/abs(n), j)) = Eq/cong(Int/abs, e);
     let shaped: Eq()(Nat/shl(2 * (Int/abs(m) / 2) + 1, k), Nat/shl(2 * (Int/abs(n) / 2) + 1, j)) =
         Eq/subst(

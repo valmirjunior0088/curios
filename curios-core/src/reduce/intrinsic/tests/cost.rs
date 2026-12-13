@@ -248,7 +248,7 @@ fn a_cancellation_is_charged_for_the_residuals_it_writes_back() {
     );
 }
 
-/// Every other fold that writes a sum back is charged for it as addition is: a widening for the image of each summand, a narrowing for each preimage, and the division's split for the summands it parts into a quotient and a residual — each at least [`sum_bound`] of its operand's summands over what the operand costs to reduce.
+/// Every other fold that writes a sum back is charged for it as addition is: a widening for the image of each summand, and a narrowing for each preimage — each at least [`sum_bound`] of its operand's summands over what the operand costs to reduce.
 ///
 /// Mutation-checked: with the charge taken out of a fold, its row costs less than the sum it writes.
 #[test]
@@ -266,16 +266,10 @@ fn a_fold_that_writes_a_sum_back_is_charged_for_it() {
         int: widened(),
         non_neg: qed(),
     });
-    let halved = Term::intrinsic(Intrinsic::NatDiv {
-        dividend: doubled(),
-        divisor: lit(2),
-        non_zero: qed(),
-    });
 
     for (fold, over, operand) in [
         ("Int/of_nat", widened(), doubled()),
         ("Int/to_nat", narrowed, widened()),
-        ("Nat/div", halved, doubled()),
     ] {
         assert!(
             charged(over) - charged(operand) >= sum_bound(SUMMANDS as usize).get(),

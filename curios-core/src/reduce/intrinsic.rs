@@ -364,12 +364,32 @@ pub fn reduce_intrinsic(
             dividend,
             divisor,
             non_zero,
-        } => reduce_nat_division(reducer, dividend, divisor, non_zero, Euclid::Quotient),
+        } => reduce_nat_division(
+            reducer,
+            dividend,
+            divisor,
+            Half::Quotient,
+            |dividend, divisor| Intrinsic::NatDiv {
+                dividend,
+                divisor,
+                non_zero: non_zero.clone(),
+            },
+        ),
         Intrinsic::NatRem {
             dividend,
             divisor,
             non_zero,
-        } => reduce_nat_division(reducer, dividend, divisor, non_zero, Euclid::Remainder),
+        } => reduce_nat_division(
+            reducer,
+            dividend,
+            divisor,
+            Half::Remainder,
+            |dividend, divisor| Intrinsic::NatRem {
+                dividend,
+                divisor,
+                non_zero: non_zero.clone(),
+            },
+        ),
         Intrinsic::NatLe(left, right) => reduce_nat_compare(
             reducer,
             left,

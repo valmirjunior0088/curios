@@ -534,6 +534,7 @@ pub let try_of_str(s: Str) -> Option(Flt) =>
 --- `n`'s hex digits, most significant first and lowercase, `0` for zero.
 let hex_str(n: Nat) -> Str =>
     let go(n: Nat, acc: Str) -> Str =>
+        let _ = Nat/DivMod/of(n, 16);
         let written = Str/concat(Str/of_char(Char/of_hex_digit(n % 16)), acc);
         match n < 16 | true => written | false => go(n / 16, written) end;
     go(n, "");

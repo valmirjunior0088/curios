@@ -15,7 +15,12 @@ let top_below(n: Nat) -> Holds(top(n) < 16) =>
         (m: Nat) => m,
         (m) => Holds(top(m) < 16),
         (m, ih) =>
-            match m < 16 | true => prove() | false => ih(m / 256, prove()) end,
+            match m < 16
+            | true => prove()
+            | false =>
+                let _ = Nat/DivMod/of(m, 256);
+                ih(m / 256, prove())
+            end,
         n);
 
 -- The first byte of a number of rank `l` and top `t`, behind a `0xFF` for every seven of its rank past six.
@@ -29,14 +34,14 @@ let first(l: Nat, t: Nat, @fits: Holds(t < 16)) -> Bytes =>
 let rest(n: Nat) -> Bytes =>
     match n < 16
     | true => 0x[]
-    | false => 0x[..rest(n / 256), Byte/of_nat(n % 256)]
+    | false => 0x[..rest(n / 256), Byte/low(n)]
     end;
 
 -- The encoding in one walk: the rank counted on the way down, the first byte written where the top is left, and the bytes appended on the way back.
 let from(n: Nat, l: Nat) -> Bytes =>
     match n < 16
     | true => first(l, n)
-    | false => 0x[..from(n / 256, l + 1), Byte/of_nat(n % 256)]
+    | false => 0x[..from(n / 256, l + 1), Byte/low(n)]
     end;
 
 --- A natural's encoding, in the order of the numbers: a smaller number's is before a larger one's as `Bytes/ord` reads them, and no number's begins another's.
@@ -61,14 +66,13 @@ let from_count(
                 match m < 16
                 | true => Eq/sym(Bytes/concat/empty_r(first(l + rank(m), top(m), @top_below(m))))
                 | false =>
+                    let _ = Nat/DivMod/of(m, 256);
                     Eq/trans(
-                        Eq/cong(
-                            (z: Bytes) => 0x[..z, Byte/of_nat(m % 256)],
-                            ih(m / 256, prove())(l + 1)),
+                        Eq/cong((z: Bytes) => 0x[..z, Byte/low(m)], ih(m / 256, prove())(l + 1)),
                         Bytes/concat/assoc(
                             first(l + rank(m), top(m), @top_below(m)),
                             rest(m / 256),
-                            0x[Byte/of_nat(m % 256)]))
+                            0x[Byte/low(m)]))
                 end,
         n)(
         l);
@@ -84,6 +88,8 @@ let rank_mono(a: Nat, b: Nat, le: Holds(a <= b)) -> Holds(rank(a) <= rank(b)) =>
                 | m < 16 => prove()
                 | b < 16 => match prove(@False) end
                 | _ =>
+                    let _ = Nat/DivMod/of(m, 256);
+                    let _ = Nat/DivMod/of(b, 256);
                     let inner: Holds(rank(m / 256) <= rank(b / 256)) =
                         ih(m / 256, prove())(b / 256, prove());
                     prove()
@@ -117,7 +123,10 @@ let top_mono(
                     end
                 | false =>
                     match b < 16
-                    | false => ih(m / 256, prove())(b / 256, prove(), prove())
+                    | false =>
+                        let _ = Nat/DivMod/of(m, 256);
+                        let _ = Nat/DivMod/of(b, 256);
+                        ih(m / 256, prove())(b / 256, prove(), prove())
                     end
                 end,
         a)(
@@ -305,30 +314,32 @@ let tails(
                     | false => match ranks end
                     end
                 | false =>
+                    let _ = Nat/DivMod/of(m, 256);
+                    let _ = Nat/DivMod/of(b, 256);
                     match
                     | b < 16 => match prove(@False) end
                     | m / 256 < b / 256 =>
                         Bytes/ord/below/onto(
                             rest(m / 256),
                             rest(b / 256),
-                            0x[Byte/of_nat(m % 256)],
-                            0x[Byte/of_nat(b % 256)],
+                            0x[Byte/low(m)],
+                            0x[Byte/low(b)],
                             ih(m / 256, prove())(b / 256, True/qed(), prove(), tops))
                     | _ =>
                         Eq/subst(
                             (q: Nat) =>
                                 Holds(
                                     Bytes/ord/below(
-                                        0x[..rest(m / 256), Byte/of_nat(m % 256)],
-                                        0x[..rest(q), Byte/of_nat(b % 256)])),
+                                        0x[..rest(m / 256), Byte/low(m)],
+                                        0x[..rest(q), Byte/low(b)])),
                             Nat/le/antisym(m / 256, b / 256, prove(), prove()),
                             Bytes/ord/below/past(
                                 rest(m / 256),
-                                0x[Byte/of_nat(m % 256)],
-                                0x[Byte/of_nat(b % 256)],
+                                0x[Byte/low(m)],
+                                0x[Byte/low(b)],
                                 Bytes/ord/below/of_heads(
-                                    Byte/of_nat(m % 256),
-                                    Byte/of_nat(b % 256),
+                                    Byte/low(m),
+                                    Byte/low(b),
                                     0x[],
                                     0x[],
                                     prove())))

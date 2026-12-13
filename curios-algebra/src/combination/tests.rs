@@ -245,30 +245,29 @@ fn a_deduction_is_a_conclusion_at_the_same_strength() {
 /// Mutation-checked: with a second monomial's need written over the first's, the summand held once gives a copy.
 #[test]
 fn a_multiple_wants_of_one_summand_what_its_monomials_need_together() {
-    let natural = |value: u32| Natural::from(value);
-    let twice = |available: u32| {
+    let integer = |value: i32| Integer::from(value);
+    let twice = |available: i32| {
         let mut wanted = Wanted::default();
-        wanted.want(1, natural(1), natural(available));
-        wanted.want(1, natural(1), natural(available));
+        wanted.want(1, integer(1), integer(available));
+        wanted.want(1, integer(1), integer(available));
         wanted
     };
 
-    assert_eq!(Recombination::natural(0, &natural(1), &twice(1)), None);
+    assert_eq!(Recombination::of(0, &integer(1), &twice(1)), None);
     assert_eq!(
-        Recombination::natural(0, &natural(3), &twice(2)),
+        Recombination::of(0, &integer(3), &twice(2)),
         Some(Recombination {
-            copies: natural(1),
-            spent: vec![(0, natural(1)), (1, natural(2))],
+            copies: integer(1),
+            spent: vec![(0, integer(1)), (1, integer(2))],
         })
     );
 
-    let integer = |value: i32| Integer::from(value);
     let mut opposite = Wanted::default();
     opposite.want(1, integer(1), integer(5));
     opposite.want(1, integer(-1), integer(5));
     opposite.want(2, integer(2), integer(4));
     assert_eq!(
-        Recombination::integer(0, &integer(3), &opposite),
+        Recombination::of(0, &integer(3), &opposite),
         Some(Recombination {
             copies: integer(2),
             spent: vec![(0, integer(2)), (1, integer(0)), (2, integer(4))],

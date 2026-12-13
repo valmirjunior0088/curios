@@ -14,6 +14,7 @@ pub let bounds(
     match n < 2
     | true => (low = prove(), high = prove())
     | false =>
+        let _ = Nat/DivMod/of(n, 2);
         let inner = bounds(n / 2);
         let step: Eq()(log2(n / 2) + 1, log2(n)) = Eq/refl();
         let low: Holds(2 * Nat/pow(2, log2(n / 2)) <= n) = prove();

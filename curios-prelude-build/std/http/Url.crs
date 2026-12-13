@@ -285,6 +285,7 @@ let escaped_bytes(b: Bytes) -> Field/Value =>
         let rest = escaped_bytes(t);
         let n = Byte/to_nat(h);
         let _ = Byte/below(h);
+        let _ = Nat/DivMod/of(n, 16);
         let quoted =
             Field/Value/cons(
                 Field/Value/Octet { byte = '%' },
@@ -308,17 +309,13 @@ pub let to_value(u: Url) -> Field/Value =>
 pub let segments(u: Url) -> List(Str) =>
     List/filter(Str/split(u.path, "/"), (segment) => Bool/not(Str/is_empty(segment)));
 
---- The hexadecimal digit of the nibble `n`, uppercase as a percent-encoding is written.
-let hex_digit(n: Nat, @ok: Holds(n < 16)) -> Str =>
-    Str/of_char(Char/to_ascii_upper(Char/of_hex_digit(n)));
-
 let unreserved(n: Nat) -> Bool =>
     Nat/in_range(n, 'a', 'z') || Nat/in_range(n, 'A', 'Z') || Nat/in_range(n, '0', '9') || n == '-'
         || n == '_'
         || n == '.'
         || n == '~';
 
---- What a character is written as in a percent-encoded component, when it is not written as itself: each of its UTF-8 bytes as `%XX`.
+--- What a character is written as in a percent-encoded component, when it is not written as itself: each of its UTF-8 bytes as `%XX`, its digits uppercase.
 let percent(c: Char) -> Option(Str) =>
     match unreserved(Char/to_nat(c))
     | true => Option/none()
@@ -328,10 +325,7 @@ let percent(c: Char) -> Option(Str) =>
                 Bytes/fold(
                     Char/to_utf8(c),
                     [],
-                    (byte, acc) =>
-                        let n = Byte/to_nat(byte);
-                        let _ = Byte/below(byte);
-                        [..acc, "%", hex_digit(n / 16), hex_digit(n % 16)])))
+                    (byte, acc) => [..acc, "%", Str/to_upper(Byte/to_hex_str(byte))])))
     end;
 
 --- `component` percent-encoded: every character but the unreserved ones as the `%XX` of each of its bytes.

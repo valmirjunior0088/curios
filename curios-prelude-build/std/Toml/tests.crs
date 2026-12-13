@@ -1,5 +1,5 @@
 -- The TOML codec: documents decoded and re-encoded, the refusals pinned to their reasons and their places, and floats pinned to their bits.
-use /std/{Toml, Str, Map, Flt, Bool, Bytes, Byte, Char, Nat, Result, Spell, Test}
+use /std/{Toml, Str, Map, Flt, Bool, Bytes, Byte, Nat, Spell, Test}
 use /std/Bool/{True, Holds}
 
 -- `ch` repeated `k` times: a digit run too long for a reader to count.
@@ -43,12 +43,7 @@ let verdict(input: Str) -> Str =>
 
 -- `b` as lowercase hexadecimal, two digits a byte.
 let hexs(b: Bytes) -> Str =>
-    Bytes/fold(b, "", (byte, acc) =>
-        let n = Byte/to_nat(byte);
-        let _ = Byte/below(byte);
-        let hi = Result/unwrap_or(Str/try_of_bytes(Char/to_utf8(Char/of_hex_digit(n / 16))), "");
-        let lo = Result/unwrap_or(Str/try_of_bytes(Char/to_utf8(Char/of_hex_digit(n % 16))), "");
-        Str/flatten([acc, hi, lo]));
+    Bytes/fold(b, "", (byte, acc) => Str/concat(acc, Byte/to_hex_str(byte)));
 
 -- The bits of the float the document's key `f` holds, or what stood in the way.
 let fbits(input: Str) -> Str =>

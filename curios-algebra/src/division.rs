@@ -59,36 +59,13 @@ pub fn floor_law(floor: &Natural, divisor: &Natural) -> Option<FloorSplit> {
     })
 }
 
-/// The quotient a summand with literal coefficient `coefficient` contributes to a split by `divisor`: its cofactor, where the divisor divides the coefficient.
-pub fn cofactor(coefficient: &Natural, divisor: &Natural) -> Option<Natural> {
-    (coefficient % divisor)
-        .is_zero()
-        .then(|| coefficient / divisor)
-}
-
-/// [`cofactor`] over ℤ: the quotient of `coefficient` by a nonzero `divisor` that divides it. An exact quotient is the same whichever way a division rounds, so this reads neither sign; the remainder of such a division is zero.
+/// The quotient of `coefficient` by a nonzero `divisor` that divides it. An exact quotient is the same whichever way a division rounds, so this reads neither sign; the remainder of such a division is zero.
 pub fn signed_cofactor(coefficient: &Integer, divisor: &Integer) -> Option<Integer> {
     let remainder = coefficient.rem(divisor).ok()?;
     match remainder.is_zero() {
         true => coefficient.div(divisor).ok(),
         false => None,
     }
-}
-
-/// The Euclidean split of a sum against a literal divisor: every summand either a multiple of the divisor — contributing its [`cofactor`] to the quotient — or bounded, and when the bounded summands together with the floor's remainder stay below the divisor, none of them can carry into the next multiple, so the split is exact for every value the symbolic parts take. That is what makes `(256 · x + b) / 256` be `x` for a byte `b`. `residual_bounds` are the bounds of the summands that are not multiples; `None` where they reach the divisor.
-pub fn euclid_split(
-    floor: &Natural,
-    divisor: &Natural,
-    residual_bounds: impl IntoIterator<Item = Natural>,
-) -> Option<FloorSplit> {
-    let rest = floor % divisor;
-    let ceiling = residual_bounds
-        .into_iter()
-        .fold(rest.clone(), |ceiling, bound| ceiling + bound);
-    (ceiling < *divisor).then(|| FloorSplit {
-        whole: floor / divisor,
-        rest,
-    })
 }
 
 /// The floor law at ℤ, by Euclid's division: a constant `c` carries `c / n` whole divisors and leaves `c % n`, in `[0, |n|)`, whatever the rest of the dividend is, so `(i + c) / n = c / n + (i + c % n) / n` and `(i + c) % n = (i + c % n) % n` at every `i` and either sign of `n`. The whole divisors and what is left, or `None` where the constant carries none, so the rest cannot fire the law a second time.

@@ -161,6 +161,7 @@ satisfy Rem(Nat) {
 
 --- The decimal digit of `d` modulo ten.
 let single_digit(d: Nat) -> Str =>
+    let _ = DivMod/of(d, 10);
     Str/of_char(Char/of_hex_digit(d % 10));
 
 --- The decimal digits of `n`.

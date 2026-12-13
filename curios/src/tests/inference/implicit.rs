@@ -325,6 +325,7 @@ fn a_solution_holding_a_call_whose_body_holds_a_proof_the_elaborator_wrote_is_th
         let of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
             match 0 < n
             | true =>
+                let _ = Nat/DivMod/of(n, 2);
                 match 0 < n % 2
                 | true =>
                     Scale {
@@ -379,6 +380,7 @@ fn a_local_recursive_function_elaborated_again_is_itself() {
             let of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
                 match 0 < n
                 | true =>
+                    let _ = Nat/DivMod/of(n, 2);
                     match 0 < n % 2
                     | true =>
                         Scale {

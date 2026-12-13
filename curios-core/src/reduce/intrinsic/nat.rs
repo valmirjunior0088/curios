@@ -1,61 +1,20 @@
-//! The `Nat` folds that need more than an operand pair: division, with the bound and split that make it decide under symbols, and the shifts and the bitwise operations, each stepped by its defining equations.
+//! The `Nat` folds that need more than an operand pair: the quotient and the remainder, the power, the shifts and the bitwise operations, each stepped by its defining equations, and the bounds a comparison reads of what stands stuck.
 //!
-//! `Nat` division is the one arithmetic family whose fold reaches past literals: [`nat_bound`] states how large a shape can be, and [`nat_euclid_split`] uses that to peel a quotient off a sum whose remainder cannot reach the divisor. The bound must never under-report — the split turns it into a definitional equation.
+//! [`nat_bound`] states how large a shape can be and [`nat_least`] how small; neither may claim more than holds at every value, since a comparison turns each into a verdict.
 
 use {
-    super::{int_literal_division, operand_bound, shift_bound, sum_bound},
+    super::{compare_nat, int_literal_division, operand_bound, shift_bound},
     crate::{
-        Build, Cost, Declaration, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term,
-        int_preimage, same_atom,
+        Build, Cost, Declaration, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, int_preimage,
     },
     curios_algebra::{
-        Carrier, Divided, FloorSplit, Half, Modular, Observed, Operation, cofactor, euclid_split,
-        floor_law, power_of_two,
+        Carrier, Comparison, FloorSplit, Half, Modular, Observed, Operation, floor_law,
+        power_of_two,
     },
     curios_common::recurse,
     curios_num::{Integer, Natural},
     std::{collections::HashMap, iter},
 };
-
-/// Which half of a Euclidean division a fold computes. One enum rather than the pair of closures the other families take: the symbolic laws below build the quotient and the remainder out of the *same* split, so the two halves cannot be parameterized independently.
-#[derive(Clone, Copy)]
-pub enum Euclid {
-    Quotient,
-    Remainder,
-}
-
-impl Euclid {
-    /// The half of Euclid's division this is, as `curios-algebra` names it.
-    pub fn half(self) -> Half {
-        match self {
-            Euclid::Quotient => Half::Quotient,
-            Euclid::Remainder => Half::Remainder,
-        }
-    }
-
-    pub fn fold(self, left: Nat, right: Nat) -> Option<Nat> {
-        match self {
-            Euclid::Quotient => left.checked_div(right),
-            Euclid::Remainder => left.checked_rem(right),
-        }
-    }
-
-    /// The neutral rebuild carries the *original* proof through unreduced. Its proposition is stated over the operands, which have only been reduced, so the two are convertible and the same proof still inhabits the rebuilt bound — reduction never has to derive one. Leaving it unreduced is deliberate besides: a bound's normal form is unobservable under proof irrelevance, and reducing into it would unfold whatever the caller proved it with, at every division this passes.
-    pub fn rebuild(self, left: Term, right: Term, non_zero: Term) -> Intrinsic {
-        match self {
-            Euclid::Quotient => Intrinsic::NatDiv {
-                dividend: left,
-                divisor: right,
-                non_zero,
-            },
-            Euclid::Remainder => Intrinsic::NatRem {
-                dividend: left,
-                divisor: right,
-                non_zero,
-            },
-        }
-    }
-}
 
 /// A statically known upper bound on every value a reduced term can take, or `None` where it has none: a floor over a bounded part, or an operation whose declared meaning bounds it from what its operands are observed to be.
 ///
@@ -198,153 +157,37 @@ fn nat_modular_within(term: &Term, known: &mut HashMap<usize, Modular>) -> Modul
     modular
 }
 
-/// The operands a reduced term never exceeds, as terms, each with whether the bound is strict — [`nat_bound`]'s criterion read at the operands instead of at a literal, as `curios-algebra`'s `Operation::dominators` states it per operation.
+/// `Nat/div` and `Nat/rem` by their defining equations, each a case on whether the divisor fits the dividend: two literals fold, and any other pair takes the steps its test decides ([`nat_division_steps`]). What else holds of the two, Euclid's identity and a remainder's being below its divisor among it, is a lemma of `/std/Nat/DivMod`.
 ///
-/// Every pair is unconditional, as the literal oracle's arms are, and for the same reason it may be turned into a verdict: an under-report here is a false definitional equation. `dominators_upper_bound_every_closed_instantiation` holds each listed pair over values, block per shape.
-pub fn nat_dominators(term: &Term) -> Vec<(Term, bool)> {
-    match &**term {
-        Subterm::Intrinsic(intrinsic) => match intrinsic.algebra() {
-            Declaration::Operation {
-                carrier: Carrier::Natural,
-                operation,
-                operands,
-            } => operation
-                .dominators()
-                .iter()
-                .map(|&(at, strict)| (operands.as_slice()[at].clone(), strict))
-                .collect(),
-            _ => Vec::new(),
-        },
-        _ => Vec::new(),
-    }
-}
-
-/// A reduced summand read as `coefficient · factor` with a *literal* coefficient, or `None` for a summand that is not such a product — the reading [`Nat::literal_factor`] takes, minus its unit default, for the callers that need to know whether a literal was there.
-fn nat_literal_factor(summand: &Term) -> Option<(Natural, Term)> {
-    matches!(&**summand, Subterm::Intrinsic(Intrinsic::NatMul(..)))
-        .then(|| Nat::literal_factor(summand))
-        .filter(|(_, factor)| factor != summand)
-}
-
-/// Split a reduced dividend against a literal divisor into `(quotient, remainder)`, or `None` where the division is not forced: `curios-algebra`'s `euclid_split`, over each summand's literal coefficient and, where the divisor does not divide it, its bound. That is what makes `(256·x + Byte/to_nat(b)) / 256` reduce to `x`.
-pub fn nat_euclid_split(dividend: &Term, divisor: &Natural) -> Option<(Term, Term)> {
-    let (floor, inner) = Nat::decompose(dividend);
-    let mut quotient = Vec::new();
-    let mut residual = Vec::new();
-    let mut bounds = Vec::new();
-    for summand in Nat::summands(&inner) {
-        let multiple = nat_literal_factor(&summand).and_then(|(coefficient, factor)| {
-            cofactor(&coefficient, divisor).map(|cofactor| (cofactor, factor))
-        });
-        match multiple {
-            Some((cofactor, factor)) => quotient.push(Nat::scaled(cofactor, factor)),
-            None => {
-                bounds.push(nat_bound(&summand)?);
-                residual.push(summand);
-            }
-        }
-    }
-
-    let FloorSplit { whole, rest } = euclid_split(&floor, divisor, bounds)?;
-    Some((
-        Nat::sum_over_floor(quotient, whole),
-        Nat::sum_over_floor(residual, rest),
-    ))
-}
-
-/// `Nat/div`/`Nat/rem`: partial, like [`reduce_nat_binary`] is not — a divisor that reduces to literal zero leaves the division stuck, past the domain its bound states (following `BytesGet`'s pattern), never a Rust panic.
+/// Partial, as [`reduce_nat_binary`] is not: a divisor that reduces to the literal zero is past the domain the division's bound states, which only a hypothesis stating the impossible reaches, and no natural answers it, so the division stays stuck (following `BytesGet`'s pattern) and no step is taken over it.
 ///
-/// Past the closed fold, two unconditional laws let a literal divisor see through a symbolic dividend. Writing the dividend as `inner + floor` and the divisor as `n`:
-///
-/// The *floor law* is the division twin of `NatAdd`'s: `(i + f) / n = f/n + (i + f%n) / n`, and `(i + f) % n = (i + f%n) % n`. Both hold for every `i`, because `f = (f/n)·n + f%n` contributes exactly `f/n` whole divisors whatever `i` is. As with addition the floor only moves outward, and the residual floor `f%n < n` cannot fire the rule a second time.
-///
-/// The *split* additionally reads the summands, and is the rule that makes a base-256 encoding provably injective; [`nat_euclid_split`] states it and [`nat_bound`] states why the bounds it rests on are unconditional.
-///
-/// Nothing conditional may be added here. `(a + b)/n = a/n + b/n` is false — `1/2 + 1/2 = 0 ≠ 1` — so a law holding only for some values of a symbolic part would be a false definitional equation, and congruence carries one of those to `False`.
+/// `rebuild` carries the *original* proof through unreduced. Its proposition is stated over the divisor, which has only been reduced, so the two are convertible and the same proof still inhabits the rebuilt bound, at every step too, since a step leaves the divisor as it is. Leaving it unreduced is deliberate besides: a bound's normal form is unobservable under proof irrelevance, and reducing into it would unfold whatever the caller proved it with, at every division this passes.
 pub fn reduce_nat_division(
     reducer: &mut impl Reducer,
     left: &Term,
     right: &Term,
-    non_zero: &Term,
-    euclid: Euclid,
+    half: Half,
+    rebuild: impl Fn(Term, Term) -> Intrinsic,
 ) -> Result<Subterm, ReduceError> {
     let left = reducer.reduce_forced(left.clone())?;
     let right = reducer.reduce_forced(right.clone())?;
 
-    // A literal zero divisor is past the domain `non_zero` states, which only a hypothesis stating the impossible reaches, and no natural answers it: the division stays stuck, and none of the laws below is read over it.
-    let divisor = right.as_nat().and_then(|divisor| divisor.to_natural());
-    if divisor.as_ref().is_some_and(Natural::is_zero) {
-        return Ok(Subterm::Intrinsic(euclid.rebuild(
-            left,
-            right,
-            non_zero.clone(),
-        )));
+    if Nat::is_zero(&right) {
+        return Ok(Subterm::Intrinsic(rebuild(left, right)));
+    }
+    if let (Some(dividend), Some(divisor)) = (left.as_nat(), right.as_nat()) {
+        let folded = match half {
+            Half::Quotient => dividend.checked_div(divisor),
+            Half::Remainder => dividend.checked_rem(divisor),
+        };
+        if let Some(folded) = folded {
+            return Ok(Subterm::Intrinsic(Intrinsic::Nat(folded)));
+        }
     }
 
-    if let (Some(dividend), Some(by)) = (left.as_nat(), right.as_nat())
-        && let Some(folded) = euclid.fold(dividend, by)
-    {
-        return Ok(Subterm::Intrinsic(Intrinsic::Nat(folded)));
-    }
-
-    // The unconditional laws a symbolic part cannot falsify: a zero dividend divides to `0` with remainder `0` by any divisor, a dividend divides by `1` to itself with remainder `0`, and a dividend divides by itself to `1` with remainder `0` — the last on the operation's own precondition that the divisor is nonzero, which its proof operand states for every value.
-    let half = euclid.half();
-    let divided = match () {
-        _ if Nat::is_zero(&left) => Some(half.of_zero()),
-        _ if divisor.as_ref().is_some_and(Natural::is_one) => Some(half.by_one()),
-        _ if same_atom(Carrier::Natural, &left, &right) => Some(half.by_itself()),
-        _ => None,
-    };
-    if let Some(divided) = divided {
-        return Ok(match divided {
-            Divided::Zero => Subterm::Intrinsic(Intrinsic::Nat(Nat::Zero)),
-            Divided::Dividend => Term::unwrap_or_clone(left),
-            Divided::One => Subterm::Intrinsic(Intrinsic::Nat(Nat::new(Natural::one()))),
-        });
-    }
-
-    if let Some(divisor) = &divisor
-        && let Some(divided) = literal_division(reducer, &left, divisor, half, |rest| {
-            euclid.rebuild(rest, right.clone(), non_zero.clone())
-        })?
-    {
-        return Ok(Term::unwrap_or_clone(divided));
-    }
-
-    Ok(Subterm::Intrinsic(euclid.rebuild(
-        left,
-        right,
-        non_zero.clone(),
-    )))
-}
-
-/// A half of the division of a symbolic `dividend` by the literal `divisor`, by the laws a literal divisor admits: the Euclidean split ([`nat_euclid_split`]), then the floor law alone for a dividend the split could not close, which peels the whole divisors the floor certainly carries and leaves the rest divided by `divided`, in the spelling the division was read in. `None` where neither law applies.
-///
-/// A right shift and a mask take none of them: each steps by its own defining equation ([`reduce_nat_shr`], [`reduce_nat_bitwise`]).
-fn literal_division(
-    reducer: &mut impl Reducer,
-    dividend: &Term,
-    divisor: &Natural,
-    half: Half,
-    divided: impl FnOnce(Term) -> Intrinsic,
-) -> Result<Option<Term>, ReduceError> {
-    reducer.spend(sum_bound(Nat::summands(&Nat::decompose(dividend).1).len()))?;
-    if let Some((quotient, remainder)) = nat_euclid_split(dividend, divisor) {
-        return Ok(Some(match half {
-            Half::Quotient => quotient,
-            Half::Remainder => remainder,
-        }));
-    }
-
-    let (floor, inner) = Nat::decompose(dividend);
-    let Some(FloorSplit { whole, rest }) = floor_law(&floor, divisor) else {
-        return Ok(None);
-    };
-    let peeled = Term::intrinsic(divided(Nat::rebuild(rest, inner)));
-    Ok(Some(match half {
-        Half::Quotient => Nat::rebuild(whole, peeled),
-        Half::Remainder => peeled,
-    }))
+    nat_division_steps(reducer, half, &left, &right, |rest| {
+        rebuild(rest, right.clone())
+    })
 }
 
 /// An `Int` division its fold left neutral, in a spelling whose divisor is two to a literal count — a right shift or a mask, as [`Intrinsic::division`] reads one — folded by the laws of a literal divisor at `Int` ([`int_literal_division`]), what is left divided again in that spelling: the shift's laws are the quotient's and the mask's the remainder's, read through no rule of their own.
@@ -593,7 +436,7 @@ pub fn then_powered(
     ))
 }
 
-/// `Nat/shr` by its defining equations, a case on its count and then on whether the divisor fits: a shift by no bits is the value, and a shift by a count with a successor is the quotient by `pow(2, count)`, stepped as a quotient is ([`nat_quotient_steps`]). A count no successor is read off leaves its case undecided, and the shift is the atom it is.
+/// `Nat/shr` by its defining equations, a case on its count and then on whether the divisor fits: a shift by no bits is the value, and a shift by a count with a successor is the quotient by `pow(2, count)`, stepped as a quotient is ([`nat_division_steps`]). A count no successor is read off leaves its case undecided, and the shift is the atom it is.
 ///
 /// A shift carries no proof, which is why it is no `/` in a reduct: it is the quotient by a power of two in the one spelling that needs none, and what else holds of it is a lemma of `/std/Nat/shr`.
 pub fn reduce_nat_shr(
@@ -621,7 +464,7 @@ pub fn reduce_nat_shr(
     let Some(divisor) = shift_divisor(reducer, count)? else {
         return Ok(shifted);
     };
-    nat_quotient_steps(reducer, value, &divisor, |rest| {
+    nat_division_steps(reducer, Half::Quotient, value, &divisor, |rest| {
         Intrinsic::NatShr(rest, count.clone())
     })
 }
@@ -649,15 +492,20 @@ fn shift_divisor(reducer: &mut impl Reducer, count: &Term) -> Result<Option<Term
     Ok(power_of_two(&exponent).map(|divisor| Term::intrinsic(Intrinsic::Nat(Nat::new(divisor)))))
 }
 
-/// A quotient by its defining equation, a case on whether the divisor fits: `dividend / divisor` is `(dividend - divisor) / divisor + 1` where `divisor <= dividend` reduces to `true`, `0` where it reduces to `false`, and stuck where the test stays stuck, the division left written by `stuck` over what is left of the dividend. Both operands are reduced, and the divisor is no zero.
+/// A quotient or a remainder by its defining equation, a case on whether the divisor fits: where `divisor <= dividend` reduces to `true`, `dividend / divisor` is `(dividend - divisor) / divisor + 1` and `dividend % divisor` is `(dividend - divisor) % divisor`; where it reduces to `false`, the quotient is `0` and the remainder the dividend; and where the test stays stuck so does the division, left written by `stuck` over what is left of the dividend. Both operands are reduced, and the divisor is no literal zero.
 ///
 /// **The test is put to reduction**, so it is decided wherever a match on it would be, an arm's equation in force included ([`nat_answered`]).
 ///
-/// **A literal divisor takes at once the steps the dividend's floor covers.** `(i + f) / n` is `f / n` steps from `(i + f % n) / n` whatever `i` is, each the equation's own, so a floor costs one division and no step for each divisor it holds; every other step is charged as the transition it is.
+/// **A literal divisor takes at once the steps the dividend's floor covers.** `(i + f) / n` is `f / n` steps from `(i + f % n) / n` whatever `i` is, each the equation's own, so a floor costs one division and no step for each divisor it holds.
 ///
-/// **Nothing else is read.** No summand is taken out as a multiple and no bound closes a remainder: where the test is undecided the quotient is the atom it is.
-pub fn nat_quotient_steps(
+/// **Any other divisor takes its steps by a stride that doubles.** A step taken is followed by two at once, then four, wherever so many divisors fit what is left, and the stride is halved where they are not seen to, so `10¹² / d` under a bound on `d` and `(10¹² · d + x) / d` cost a test for each doubling of the quotient and not one for each of its units. Each stride is charged as the transition it is. A stride past one is put to the comparison alone and no arm's equation: that `2 · d <= n` an arm may assume is no case this definition takes, and what the comparison holds of so many divisors it holds of each before them, so the steps taken are the ones taken one at a time.
+///
+/// **A divisor that fits nought is nought**, which only an arm no value reaches assumes of it: the division stays stuck there, as over a literal zero, where a step would take nothing off the dividend and be taken again until the budget ran out.
+///
+/// **Nothing else is read.** No summand is taken out as a multiple, no bound closes a remainder, and a dividend that is its divisor takes the one step it takes: where the test is undecided the division is the atom it is.
+pub fn nat_division_steps(
     reducer: &mut impl Reducer,
+    half: Half,
     dividend: &Term,
     divisor: &Term,
     stuck: impl FnOnce(Term) -> Intrinsic,
@@ -669,22 +517,41 @@ pub fn nat_quotient_steps(
             (steps, rest) = (whole, Nat::rebuild(left, inner));
         }
     }
-    loop {
-        let fits = Intrinsic::nat_le(divisor.clone(), rest.clone());
-        match nat_answered(reducer, fits)? {
-            Some(true) => {
+    let mut stride = Natural::one();
+    let decided = loop {
+        let (taken, fits) = match stride.is_one() {
+            true => {
+                let test = Intrinsic::nat_le(divisor.clone(), rest.clone());
+                (divisor.clone(), nat_answered(reducer, test)?)
+            }
+            false => {
+                let several = Term::intrinsic(Intrinsic::Nat(Nat::new(stride.clone())));
+                let several = Intrinsic::nat_mul(several, divisor.clone());
+                let taken = reducer.reduce_forced(Term::intrinsic(several))?;
+                let (verdict, ..) = compare_nat(reducer, taken.clone(), rest.clone())?;
+                let fit = matches!(verdict, Comparison::Lt | Comparison::Eq | Comparison::Le);
+                (taken, fit.then_some(true))
+            }
+        };
+        match fits {
+            Some(true) if !Nat::is_zero(&rest) => {
                 reducer.spend(Cost::STEP)?;
-                rest = reducer
-                    .reduce_forced(Term::intrinsic(Intrinsic::nat_sub(rest, divisor.clone())))?;
-                steps += Natural::one();
+                rest = reducer.reduce_forced(Term::intrinsic(Intrinsic::nat_sub(rest, taken)))?;
+                steps += &stride;
+                stride = &stride + &stride;
             }
-            Some(false) => return Ok(Subterm::Intrinsic(Intrinsic::Nat(Nat::new(steps)))),
-            None => {
-                let quotient = Term::intrinsic(stuck(rest));
-                return Ok(Term::unwrap_or_clone(Nat::rebuild(steps, quotient)));
-            }
+            _ if !stride.is_one() => stride = &stride >> &Natural::one(),
+            answer => break answer == Some(false),
         }
-    }
+    };
+    Ok(match (half, decided) {
+        (Half::Quotient, true) => Subterm::Intrinsic(Intrinsic::Nat(Nat::new(steps))),
+        (Half::Quotient, false) => {
+            Term::unwrap_or_clone(Nat::rebuild(steps, Term::intrinsic(stuck(rest))))
+        }
+        (Half::Remainder, true) => Term::unwrap_or_clone(rest),
+        (Half::Remainder, false) => Subterm::Intrinsic(stuck(rest)),
+    })
 }
 
 /// What reduction makes of `test`, a comparison a defining equation takes its case on: its answer, or `None` where the test stays stuck. Reduced as a match on it reduces its scrutinee, so the comparison's own fold decides it and so does an arm's equation in force.

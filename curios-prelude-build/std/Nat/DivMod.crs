@@ -1,5 +1,5 @@
 use /std/{Nat, Eq, prove}
-use /std/Bool/{True, Holds}
+use /std/Bool/{False, Holds}
 
 --- `n` divided by `d`: the quotient and remainder, with Euclid's identity and the remainder's bound beside them.
 pub struct DivMod(n: Nat, d: Nat): pub Type {
@@ -13,12 +13,63 @@ pub struct DivMod(n: Nat, d: Nat): pub Type {
     bounded: Holds(remainder < d),
 }
 
--- Both proofs are the reducer's own: Euclid's identity recombines the quotient and remainder into `n`, and a remainder sits below its divisor by definition.
---- Division with remainder, certified: the quotient and remainder `/` and `%` compute, with their equation and bound.
-pub let of(n: Nat, d: Nat, @ok: Holds(0 < d)) -> DivMod(n, d) =>
-    DivMod { quotient = n / d, remainder = n % d, joined = Eq/refl(), bounded = True/qed() };
+-- `/` and `%` take one case, on whether the divisor fits the dividend: these two are their definition. Both checkers take each as a step where its test reduces, in an arm of a match on it too, and the build certifying them holds both to it. Every other law here is proved from them.
+--- A dividend below its divisor has no whole one: `n / d` is `0` and `n % d` is `n`.
+pub let below(
+    n: Nat,
+    d: Nat,
+    @ok: Holds(0 < d),
+    small: Holds(n < d),
+) -> {quotient: Eq()(n / d, 0), remainder: Eq()(n % d, n)} =>
+    match d <= n
+    | true =>
+        let no: False = prove();
+        match no end
+    | false => (quotient = Eq/refl(), remainder = Eq/refl())
+    end;
 
--- A quotient below `m` would put `n` under `(n / d + 1) * d`, which the quotient's own bound puts above `n` — a product of the negated bound with `0 <= d`, which the elaborator proves from the facts in scope.
+--- A divisor that fits is one more whole one than what is left without it holds, and leaves the same: `n / d` is `(n - d) / d + 1` and `n % d` is `(n - d) % d`.
+pub let above(
+    n: Nat,
+    d: Nat,
+    @ok: Holds(0 < d),
+    fits: Holds(d <= n),
+) -> {quotient: Eq()(n / d, (n - d) / d + 1), remainder: Eq()(n % d, (n - d) % d)} =>
+    match d <= n
+    | true => (quotient = Eq/refl(), remainder = Eq/refl())
+    | false => match fits end
+    end;
+
+-- By recursion on the dividend, a divisor less at each step the two take.
+let euclid(
+    n: Nat,
+    d: Nat,
+    @ok: Holds(0 < d),
+) -> {joined: Eq()(n, n / d * d + n % d), bounded: Holds(n % d < d)} =>
+    Nat/descend(
+        (m: Nat) => m,
+        (m: Nat) => {joined: Eq()(m, m / d * d + m % d), bounded: Holds(m % d < d)},
+        (m, ih) =>
+            match d <= m
+            | true =>
+                let inner = ih(m - d, prove());
+                (joined = prove(), bounded = inner.bounded)
+            | false => (joined = Eq/refl(), bounded = prove())
+            end,
+        n);
+
+--- Division with remainder, certified: the quotient and remainder `/` and `%` compute, with their equation and bound.
+---
+--- Bound by a `let` where a proof reads one of the two, as in `let _ = Nat/DivMod/of(n, d);`: neither reduction nor the elaborator's procedure knows Euclid's facts of a quotient it is not handed them for.
+pub let of(n: Nat, d: Nat, @ok: Holds(0 < d)) -> DivMod(n, d) =>
+    let proved = euclid(n, d);
+    DivMod {
+        quotient = n / d,
+        remainder = n % d,
+        joined = proved.joined,
+        bounded = proved.bounded };
+
+-- A quotient below `m` would put `n` under `(n / d + 1) * d`, which Euclid's two facts put above `n` — a product of the negated bound with `0 <= d`, which the elaborator proves from the facts in scope.
 --- `m * d <= n` gives `m <= n / d`: the quotient is the largest multiplier that fits.
 pub let le_div_of_mul_le(
     m: Nat,
@@ -27,6 +78,7 @@ pub let le_div_of_mul_le(
     @ok: Holds(0 < d),
     p: Holds(m * d <= n),
 ) -> Holds(m <= n / d) =>
+    let _ = of(n, d);
     prove();
 
 --- `n < m * d` gives `n / d < m`: a quotient of at least `m` would scale past `n`, since the quotient's multiple of `d` is at most `n` — a product the elaborator proves from the facts in scope.
@@ -37,9 +89,10 @@ pub let div_lt_of_lt_mul(
     @ok: Holds(0 < d),
     p: Holds(n < m * d),
 ) -> Holds(n / d < m) =>
+    let _ = of(n, d);
     prove();
 
--- The quotient is pinned from both sides by its own bounds, each a product the elaborator proves from the facts in scope, and the remainder is what Euclid's identity leaves once the two quotients are one.
+-- The quotient is pinned from both sides by Euclid's facts of `n` and the ones given, each a product the elaborator proves from the facts in scope, and the remainder is what the identity leaves once the two quotients are one.
 --- A quotient and a remainder are the ones `/` and `%` compute: a `q` and an `r` with `n = q * d + r` and `r < d` are `n / d` and `n % d`.
 ---
 --- What a Euclidean argument ends in: a multiple's quotient is its multiplier, and its remainder zero.
@@ -52,10 +105,10 @@ pub let unique(
     joined: Eq()(n, q * d + r),
     bounded: Holds(r < d),
 ) -> {quotient: Eq()(q, n / d), remainder: Eq()(r, n % d)} =>
+    let euclid = of(n, d);
     let quotient: Eq()(q, n / d) = Nat/le/antisym(q, n / d, prove(), prove());
-    let euclid: Eq()(n, n / d * d + n % d) = Eq/refl();
     let rejoined: Eq()(n, q * d + n % d) =
-        Eq/subst((x: Nat) => Eq()(n, x * d + n % d), Eq/sym(quotient), euclid);
+        Eq/subst((x: Nat) => Eq()(n, x * d + n % d), Eq/sym(quotient), euclid.joined);
     (
         quotient = quotient,
         remainder = Eq/cong((x: Nat) => x - q * d, Eq/trans(Eq/sym(joined), rejoined)));

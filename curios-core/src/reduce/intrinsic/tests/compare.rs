@@ -69,23 +69,32 @@ fn nat_decides_the_bound_an_indexed_loop_walks_under() {
     );
 }
 
-// A bound met exactly is the non-strict verdict: `x % 7` is at most `6`, which `<=` reads as `true` where `<` reads nothing, and the same bound one higher is the strict one. The mirrored pair puts the literal on the left.
+/// `Int/rem(integer, modulus)`: a natural below its modulus at every integer, the shape whose bound is read off the term alone.
+fn residue(modulus: u32, integer: Term) -> Term {
+    Term::intrinsic(Intrinsic::IntRem {
+        dividend: integer,
+        divisor: Term::intrinsic(Intrinsic::Int(Integer::from(modulus))),
+        non_zero: qed(),
+    })
+}
+
+// A bound met exactly is the non-strict verdict: `Int/rem(i, 7)` is at most `6`, which `<=` reads as `true` where `<` reads nothing, and the same bound one higher is the strict one. The mirrored pair puts the literal on the left.
 #[test]
 fn nat_decides_a_bound_met_exactly_as_non_strict() {
-    let remainder = Term::intrinsic(Intrinsic::NatRem {
-        dividend: sym(0, "x"),
-        divisor: lit(7),
-        non_zero: qed(),
-    });
+    let remainder = residue(7, sym(0, "i"));
 
     let (met, _, _) = compare_nat(&mut Inert, remainder.clone(), lit(6)).expect("reduces");
-    assert_eq!(met, Comparison::Le, "`x % 7 <= 6` for every `x`");
+    assert_eq!(met, Comparison::Le, "`Int/rem(i, 7) <= 6` for every `i`");
 
     let (under, _, _) = compare_nat(&mut Inert, remainder.clone(), lit(7)).expect("reduces");
-    assert_eq!(under, Comparison::Lt, "`x % 7 < 7` for every `x`");
+    assert_eq!(under, Comparison::Lt, "`Int/rem(i, 7) < 7` for every `i`");
 
     let (mirrored, _, _) = compare_nat(&mut Inert, lit(6), remainder).expect("reduces");
-    assert_eq!(mirrored, Comparison::Ge, "`6 >= x % 7` for every `x`");
+    assert_eq!(
+        mirrored,
+        Comparison::Ge,
+        "`6 >= Int/rem(i, 7)` for every `i`"
+    );
 }
 
 // Soundness gate: the conversions preserve the number. `Int/of_nat` folds every literal — ℕ embeds in ℤ, both unbounded here — and `Int/to_nat` folds a non-negative to the same value and leaves a negative stuck like a zero divisor, never wrapping bits.
@@ -159,43 +168,38 @@ fn nat_agrees_with_literal_ordering() {
     }
 }
 
-// A value compared to an operand it never exceeds: the minuend bounds a difference whatever is subtracted, and a divisor bounds a remainder strictly, `non_zero` having placed it at one or more. One short of the divisor the verdict stops at the non-strict one: `x % (y + 1)` can be `y`.
+// A difference compared to its minuend, which it never exceeds whatever is subtracted. The controls are a quotient against its dividend and a remainder against its divisor, each of which holds at every value and is Euclid's lemma, no reading of the term.
 #[test]
-fn nat_decides_a_value_against_an_operand_it_never_exceeds() {
+fn nat_decides_a_difference_against_its_minuend() {
     let (x, y) = (sym(0, "x"), sym(1, "y"));
     let divisor = Nat::rebuild(1u32.into(), y.clone());
 
-    let difference = Term::intrinsic(Intrinsic::nat_sub(x.clone(), y.clone()));
+    let difference = Term::intrinsic(Intrinsic::nat_sub(x.clone(), y));
     let (at_most, _, _) = compare_nat(&mut Inert, difference, x.clone()).expect("reduces");
     assert_eq!(at_most, Comparison::Le, "`x - y <= x` for every `y`");
+
+    let quotient = Term::intrinsic(Intrinsic::NatDiv {
+        dividend: x.clone(),
+        divisor: divisor.clone(),
+        non_zero: qed(),
+    });
+    let (open, _, _) = compare_nat(&mut Inert, quotient, x.clone()).expect("reduces");
+    assert_eq!(open, Comparison::Stuck, "`x / (y + 1) <= x` is a lemma");
 
     let remainder = Term::intrinsic(Intrinsic::NatRem {
         dividend: x,
         divisor: divisor.clone(),
         non_zero: qed(),
     });
-    let (below, _, _) = compare_nat(&mut Inert, remainder.clone(), divisor).expect("reduces");
-    assert_eq!(below, Comparison::Lt, "`x % (y + 1) < y + 1` for every `x`");
-
-    let (at_most, _, _) = compare_nat(&mut Inert, remainder, y).expect("reduces");
-    assert_eq!(
-        at_most,
-        Comparison::Le,
-        "`x % (y + 1) <= y`, and no more than that"
-    );
+    let (open, _, _) = compare_nat(&mut Inert, remainder, divisor).expect("reduces");
+    assert_eq!(open, Comparison::Stuck, "`x % (y + 1) < y + 1` is a lemma");
 }
 
-// A difference standing as a whole side is read through the sum it is the residual of: `a - b <= c` exactly where `a <= b + c`, so the bound a divisor puts on a remainder reaches the difference, `x % 16 - 10 < 6` as `x % 16 < 16`, and a floor across reaches it as a dominator's does, `x % 8 - y <= 7` as `x % 8 <= y + 7`, on either side. The control: a strict bound carries strictly only past a positive other side, so `x % 8 - y` against `7` stops at the non-strict verdict, `x % 8` being `7` at `x = 7, y = 0`.
+// A difference standing as a whole side is read through the sum it is the residual of: `a - b <= c` exactly where `a <= b + c`, so the bound a divisor puts on an integer's remainder reaches the difference, `Int/rem(i, 16) - 10 < 6` as `Int/rem(i, 16) < 16`, and a floor across reaches it, `Int/rem(i, 8) - y <= 7` as `Int/rem(i, 8) <= y + 7`, on either side. The control: a strict bound carries strictly only past a positive other side, so `Int/rem(i, 8) - y` against `7` stops at the non-strict verdict, `Int/rem(i, 8)` being `7` at `i = 7, y = 0`.
 #[test]
 fn nat_decides_a_difference_through_the_sum_it_is_the_residual_of() {
     let (x, y) = (sym(0, "x"), sym(1, "y"));
-    let remainder = |divisor: u32| {
-        Term::intrinsic(Intrinsic::NatRem {
-            dividend: x.clone(),
-            divisor: lit(divisor),
-            non_zero: qed(),
-        })
-    };
+    let remainder = |divisor: u32| residue(divisor, sym(2, "i"));
     let difference =
         |minuend: Term, subtrahend: Term| Term::intrinsic(Intrinsic::nat_sub(minuend, subtrahend));
 
@@ -204,7 +208,7 @@ fn nat_decides_a_difference_through_the_sum_it_is_the_residual_of() {
     assert_eq!(
         below,
         Comparison::Lt,
-        "`x % 16 - 10 < 6`, since `x % 16 < 16`"
+        "`Int/rem(i, 16) - 10 < 6`, since `Int/rem(i, 16) < 16`"
     );
 
     let (at_most, _, _) =
@@ -212,12 +216,16 @@ fn nat_decides_a_difference_through_the_sum_it_is_the_residual_of() {
     assert_eq!(
         at_most,
         Comparison::Le,
-        "`x % 8 - y <= 7`, since `x % 8 <= y + 7`, and no more than that"
+        "`Int/rem(i, 8) - y <= 7`, since `Int/rem(i, 8) <= y + 7`, and no more than that"
     );
 
     let (at_least, _, _) =
         compare_nat(&mut Inert, lit(7), difference(remainder(8), y.clone())).expect("reduces");
-    assert_eq!(at_least, Comparison::Ge, "and mirrored, `7 >= x % 8 - y`");
+    assert_eq!(
+        at_least,
+        Comparison::Ge,
+        "and mirrored, `7 >= Int/rem(i, 8) - y`"
+    );
 
     let (open, _, _) =
         compare_nat(&mut Inert, difference(x.clone(), y.clone()), y.clone()).expect("reduces");
@@ -228,118 +236,49 @@ fn nat_decides_a_difference_through_the_sum_it_is_the_residual_of() {
     );
 }
 
-// A side is compared through each operand it never exceeds, and so is the other, so two sides nested this deep lead to one pair of their subterms along every interleaving of the two descents: more paths than a run walks. The comparison keeps each pair's verdict, and what it costs is the product of the two sides' sizes.
+// A difference is compared through its minuend, and so is one on the other side, so two sides nested this deep, each minuend the successor of a difference, lead to one pair of their subterms along every interleaving of the two descents: more paths than a run walks. The comparison keeps each pair's verdict, and what it costs is the product of the two sides' sizes.
 #[test]
-fn two_chains_of_operands_a_value_never_exceeds_compare_each_pair_once() {
-    let links: [fn(Term, Term) -> Term; 2] = [
-        |so_far, operand| {
-            Term::intrinsic(Intrinsic::NatDiv {
-                dividend: so_far,
-                divisor: Nat::rebuild(1u32.into(), operand),
-                non_zero: qed(),
-            })
-        },
-        |so_far, operand| {
-            Term::intrinsic(Intrinsic::NatRem {
-                dividend: so_far,
-                divisor: Nat::rebuild(1u32.into(), operand),
-                non_zero: qed(),
-            })
-        },
-    ];
-
-    for link in links {
-        let chain = |first: u32| {
-            (1..=24).fold(sym(first, "x"), |so_far, at| {
-                link(so_far, sym(first + at, "y"))
-            })
-        };
-        let (verdict, _, _) = compare_nat(&mut Inert, chain(0), chain(100)).expect("reduces");
-        assert_eq!(
-            verdict,
-            Comparison::Stuck,
-            "two chains that share no symbol decide nothing"
-        );
-    }
+fn two_chains_of_differences_compare_each_pair_once() {
+    let chain = |first: u32| {
+        (1..=24).fold(sym(first, "x"), |so_far, at| {
+            Term::intrinsic(Intrinsic::nat_sub(
+                Nat::rebuild(1u32.into(), so_far),
+                sym(first + at, "y"),
+            ))
+        })
+    };
+    let (verdict, _, _) = compare_nat(&mut Inert, chain(0), chain(100)).expect("reduces");
+    assert_eq!(
+        verdict,
+        Comparison::Stuck,
+        "two chains that share no symbol decide nothing"
+    );
 }
 
-// A side with a literal bound decides against the floor under a symbolic side, as it does against a bare literal: the other side is at least its floor whatever stands above it. A quotient of a remainder has a bound its one operand is far above, so nothing else decides these. The control is a floor one short of the bound.
+// A side with a literal bound decides against the floor under a symbolic side, as it does against a bare literal: the other side is at least its floor whatever stands above it. The control is a floor one short of the bound.
 #[test]
 fn nat_decides_a_bounded_side_against_the_floor_under_a_symbolic_one() {
-    let (y, digit) = (
-        sym(1, "y"),
-        Term::intrinsic(Intrinsic::NatDiv {
-            dividend: Term::intrinsic(Intrinsic::NatRem {
-                dividend: sym(2, "x"),
-                divisor: lit(256),
-                non_zero: qed(),
-            }),
-            divisor: lit(16),
-            non_zero: qed(),
-        }),
-    );
+    let (y, digit) = (sym(1, "y"), residue(16, sym(2, "i")));
     let above = |floor: u32| Nat::rebuild(floor.into(), y.clone());
 
     let (met, _, _) = compare_nat(&mut Inert, digit.clone(), above(15)).expect("reduces");
-    assert_eq!(met, Comparison::Le, "`x % 256 / 16 <= y + 15`");
+    assert_eq!(met, Comparison::Le, "`Int/rem(i, 16) <= y + 15`");
     let (under, _, _) = compare_nat(&mut Inert, digit.clone(), above(16)).expect("reduces");
-    assert_eq!(under, Comparison::Lt, "`x % 256 / 16 < y + 16`");
+    assert_eq!(under, Comparison::Lt, "`Int/rem(i, 16) < y + 16`");
     let (mirrored, _, _) = compare_nat(&mut Inert, above(15), digit.clone()).expect("reduces");
-    assert_eq!(mirrored, Comparison::Ge, "`y + 15 >= x % 256 / 16`");
+    assert_eq!(mirrored, Comparison::Ge, "`y + 15 >= Int/rem(i, 16)`");
 
     let (open, _, _) = compare_nat(&mut Inert, digit, above(14)).expect("reduces");
-    assert_eq!(open, Comparison::Stuck, "`x = 255` passes `y + 14` at zero");
+    assert_eq!(open, Comparison::Stuck, "`i = 15` passes `y + 14` at zero");
 }
 
-// A remainder is strictly below its divisor, so it is at most whatever the divisor is at most one past: the two spellings of that fact across the `<`/`<=` seam decide alike, at a literal divisor and at a symbolic one. The control is two short of the divisor.
-#[test]
-fn nat_decides_a_remainder_at_most_one_short_of_its_divisor() {
-    let (x, y, z) = (sym(0, "x"), sym(1, "y"), sym(3, "z"));
-    let remainder = |divisor: Term| {
-        Term::intrinsic(Intrinsic::NatRem {
-            dividend: x.clone(),
-            divisor,
-            non_zero: qed(),
-        })
-    };
-    let above = |floor: u32| Nat::rebuild(floor.into(), y.clone());
-
-    let (strict, _, _) = compare_nat(&mut Inert, remainder(lit(8)), above(8)).expect("reduces");
-    assert_eq!(strict, Comparison::Lt, "`x % 8 < y + 8`");
-    let (at_most, _, _) = compare_nat(&mut Inert, remainder(lit(8)), above(7)).expect("reduces");
-    assert_eq!(at_most, Comparison::Le, "`x % 8 <= y + 7`");
-    let (mirrored, _, _) = compare_nat(&mut Inert, above(7), remainder(lit(8))).expect("reduces");
-    assert_eq!(mirrored, Comparison::Ge, "`y + 7 >= x % 8`");
-    let (open, _, _) = compare_nat(&mut Inert, remainder(lit(8)), above(6)).expect("reduces");
-    assert_eq!(
-        open,
-        Comparison::Stuck,
-        "`x % 8` can be `7`, past `y + 6` at zero"
-    );
-
-    // No literal bounds a remainder by a symbolic divisor: only the divisor itself does.
-    let divisor = Nat::rebuild(1u32.into(), z.clone());
-    let sum = add(y.clone(), z.clone());
-    let (symbolic, _, _) =
-        compare_nat(&mut Inert, remainder(divisor.clone()), sum.clone()).expect("reduces");
-    assert_eq!(symbolic, Comparison::Le, "`x % (z + 1) <= y + z`");
-    let (mirrored, _, _) = compare_nat(&mut Inert, sum, remainder(divisor)).expect("reduces");
-    assert_eq!(mirrored, Comparison::Ge, "`y + z >= x % (z + 1)`");
-}
-
-// The order the comparison decides is transitive over the shapes it reads: wherever `a <= b` and `b <= c` are each decided, so is `a <= c`. An operation that keeps the least of its operands gives one answer for both associations only on that, since the inner node may drop the operand that ordered the other two.
+// The order the comparison decides is transitive over the shapes it reads: wherever `a <= b` and `b <= c` are each decided, so is `a <= c`.
 #[test]
 fn the_order_nat_decides_is_transitive() {
     let (x, y) = (sym(0, "x"), sym(1, "y"));
     let above = |floor: u32, inner: &Term| Nat::rebuild(floor.into(), inner.clone());
-    let remainder = |divisor: Term| {
-        Term::intrinsic(Intrinsic::NatRem {
-            dividend: x.clone(),
-            divisor,
-            non_zero: qed(),
-        })
-    };
-    // A power is an atom a comparison knows nothing of: that one is positive is a lemma.
+    let remainder = |divisor: u32| residue(divisor, sym(3, "i"));
+    // A power and a quotient are atoms a comparison knows nothing of: that one is positive and the other at most its dividend are lemmas.
     let power = Term::intrinsic(Intrinsic::NatPow(lit(2), y.clone()));
     let shapes = [
         ("0", lit(0)),
@@ -359,16 +298,15 @@ fn the_order_nat_decides_is_transitive() {
             Term::intrinsic(Intrinsic::nat_sub(x.clone(), y.clone())),
         ),
         (
-            "x % 8 - y",
-            Term::intrinsic(Intrinsic::nat_sub(remainder(lit(8)), y.clone())),
+            "Int/rem(i, 8) - y",
+            Term::intrinsic(Intrinsic::nat_sub(remainder(8), y.clone())),
         ),
         (
-            "x % 16 - 10",
-            Term::intrinsic(Intrinsic::nat_sub(remainder(lit(16)), lit(10))),
+            "Int/rem(i, 16) - 10",
+            Term::intrinsic(Intrinsic::nat_sub(remainder(16), lit(10))),
         ),
-        ("x % 8", remainder(lit(8))),
-        ("x % 8 + 1", above(1, &remainder(lit(8)))),
-        ("x % (y + 1)", remainder(above(1, &y))),
+        ("Int/rem(i, 8)", remainder(8)),
+        ("Int/rem(i, 8) + 1", above(1, &remainder(8))),
         (
             "x / 3",
             Term::intrinsic(Intrinsic::NatDiv {
@@ -434,11 +372,7 @@ fn the_order_int_decides_is_transitive() {
     let integer = |value: i32| Term::intrinsic(Intrinsic::Int(Integer::from(value)));
     let plus = |left: &Term, right: Term| Term::intrinsic(Intrinsic::IntAdd(left.clone(), right));
     let widened = |natural: Term| Term::intrinsic(Intrinsic::NatToInt(natural));
-    let low = Term::intrinsic(Intrinsic::NatRem {
-        dividend: n.clone(),
-        divisor: lit(8),
-        non_zero: qed(),
-    });
+    let low = residue(8, sym(3, "j"));
     // `Nat`'s power widened, which a comparison pulls back to `Nat`.
     let power = Term::intrinsic(Intrinsic::NatPow(lit(2), n.clone()));
     let shapes = [
@@ -460,8 +394,8 @@ fn the_order_int_decides_is_transitive() {
             "i + Int/of_nat(n) + 1",
             plus(&plus(&i, widened(n.clone())), integer(1)),
         ),
-        ("Int/of_nat(n % 8)", widened(low.clone())),
-        ("Int/of_nat(n % 8) + 1", plus(&widened(low), integer(1))),
+        ("j % 8", widened(low.clone())),
+        ("j % 8 + 1", plus(&widened(low), integer(1))),
         ("+1", integer(1)),
         ("Int/of_nat(Nat/pow(2, n))", widened(power.clone())),
         (

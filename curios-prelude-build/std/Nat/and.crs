@@ -101,17 +101,18 @@ pub let remainder(
     and(x, Nat/pow(2, k) - 1),
     Nat/rem(x, Nat/pow(2, k), @Nat/pow/positive(2, k, True/qed()))) =>
     match k
-    | 0 => zero_r(x)
+    | 0 => Eq/trans(zero_r(x), Nat/DivMod/unique(x, 1, x, 0, Eq/refl(), True/qed()).remainder)
     | kp + 1 =>
+        let _ = Nat/pow/positive(2, kp, True/qed());
         match x
-        | 0 => Eq/refl()
+        | 0 => Eq/sym(Nat/DivMod/below(0, Nat/pow(2, kp + 1), prove()).remainder)
         | xp + 1 =>
             let p = Nat/pow(2, kp);
-            let _ = Nat/pow/positive(2, kp, True/qed());
             let m = 2 * p - 1;
             let h = Nat/shr(xp + 1, 1);
             let _ = Nat/shr/halves(xp + 1);
             let _ = Nat/shr/halves(m);
+            let _ = Nat/DivMod/of(h, p);
             let inner = remainder(h, kp);
             let step = halved(xp + 1, m, prove(), prove());
             let half: Eq()(Nat/shr(m, 1), p - 1) = prove();

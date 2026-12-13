@@ -272,20 +272,30 @@ pub let try_to_ascii(c: Char) -> Option(Byte) =>
     | false => Option/none()
     end;
 
--- Each byte is built under the bound it is proved to satisfy, and none is masked. A continuation byte's six bits are below `0x40` by the remainder that selects them, which reduction decides. A lead byte's payload is below its family's width because the code point is below the family's end: the guard says so for the first three families, and for the fourth, which has no guard, `c.valid` does — a scalar value is at most `U+10FFFF`, so its lead byte is at most `F4`.
+-- Each byte is built under the bound it is proved to satisfy, and none is masked. A continuation byte's six bits are below `0x40` by the remainder or the quotient that selects them, Euclid's bounds of which are bound ahead of the bytes. A lead byte's payload is below its family's width because the code point is below the family's end: the guard says so for the first three families, and for the fourth, which has no guard, `c.valid` does — a scalar value is at most `U+10FFFF`, so its lead byte is at most `F4`.
 --- The UTF-8 encoding, one to four bytes: `/std/Str/Valid/encoded` proves them well-formed.
 pub let to_utf8(c: Char) -> Bytes =>
     let code = c.code;
     match
     | code < 0x80 => 0x[Byte/of_nat(code)]
-    | code < 0x800 => 0x[Byte/of_nat(0xC0 + code / 0x40), Byte/of_nat(0x80 + code % 0x40)]
+    | code < 0x800 =>
+        let _ = Nat/DivMod/of(code, 0x40);
+        0x[Byte/of_nat(0xC0 + code / 0x40), Byte/of_nat(0x80 + code % 0x40)]
     | code < 0x10000 =>
+        let _ = Nat/DivMod/of(code, 0x40);
+        let _ = Nat/DivMod/of(code, 0x1000);
+        let _ = Nat/DivMod/of(code % 0x1000, 0x40);
         0x[
             Byte/of_nat(0xE0 + code / 0x1000),
             Byte/of_nat(0x80 + code % 0x1000 / 0x40),
             Byte/of_nat(0x80 + code % 0x40)]
     | _ =>
         let scalar = Valid/at_most(code, c.valid);
+        let _ = Nat/DivMod/of(code, 0x40);
+        let _ = Nat/DivMod/of(code, 0x1000);
+        let _ = Nat/DivMod/of(code % 0x1000, 0x40);
+        let _ = Nat/DivMod/of(code, 0x40000);
+        let _ = Nat/DivMod/of(code % 0x40000, 0x1000);
         0x[
             Byte/of_nat(0xF0 + code / 0x40000),
             Byte/of_nat(0x80 + code % 0x40000 / 0x1000),

@@ -81,8 +81,7 @@ impl Operation {
         match self {
             Operation::Sum | Operation::Product => (&[0, 1], &[]),
             Operation::Difference => (&[0], &[]),
-            Operation::Quotient => (&[0], &[1]),
-            Operation::Remainder | Operation::Residue => (&[], &[1]),
+            Operation::Residue => (&[], &[1]),
             _ => (&[], &[]),
         }
     }
@@ -95,18 +94,11 @@ impl Operation {
         let literal = |at: usize| operands.get(at).and_then(|operand| operand.literal.clone());
         match self {
             // A residue is below its divisor's magnitude, the literal a caller observes of an integer.
-            Operation::Remainder | Operation::Residue => {
+            Operation::Residue => {
                 let divisor = literal(1)?;
                 (!divisor.is_zero()).then(|| divisor - Natural::one())
             }
             Operation::Difference => bound(0),
-            Operation::Quotient => {
-                let bound = bound(0)?;
-                match literal(1) {
-                    Some(divisor) => bound.div(&divisor).ok(),
-                    None => Some(bound),
-                }
-            }
             Operation::Sum => Some(bound(0)? + bound(1)?),
             Operation::Product => Some(bound(0)? * bound(1)?),
             _ => None,
@@ -167,17 +159,6 @@ impl Operation {
                 from == inner_carrier && carrier == source && round_trip(source, inner_carrier)
             }
             _ => false,
-        }
-    }
-
-    /// The operands the result of this operation over ℕ never exceeds, by position, each with whether it is exceeded strictly: a result antitone in one operand is at most its other, so the minuend and the dividend each bound their result, and a remainder is below its divisor outright.
-    ///
-    /// Every pair is unconditional, as [`Operation::upper_bound`]'s arms are, and for the same reason: a caller turns a dominator into a verdict.
-    pub fn dominators(self) -> &'static [(usize, bool)] {
-        match self {
-            Operation::Difference | Operation::Quotient => &[(0, false)],
-            Operation::Remainder => &[(0, false), (1, true)],
-            _ => &[],
         }
     }
 

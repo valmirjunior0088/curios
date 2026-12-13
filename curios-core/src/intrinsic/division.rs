@@ -1,20 +1,19 @@
-//! A division read through every spelling it has: at `Nat` and at `Int` a quotient or a remainder beside the proof that its divisor is nonzero, and at `Int` a right shift by `k`, the quotient by `2ᵏ`, and a mask of the `k` low bits, `and(x, 2ᵏ - 1)`, the remainder by `2ᵏ` — whose divisor is positive at every count and needs no proof.
+//! An `Int` division read through every spelling it has: a quotient or a remainder beside the proof that its divisor is nonzero, a right shift by `k`, the quotient by `2ᵏ`, and a mask of the `k` low bits, `and(x, 2ᵏ - 1)`, the remainder by `2ᵏ` — whose divisor is positive at every count and needs no proof.
 //!
-//! Every reader of a division — the folds, Euclid's recombination, the elaborator's procedure — takes a spelling through this view, so at `Int` a law of the quotient is a law of the shift, and one of the remainder a law of the mask, by being read here and through no rule of their own: `Int` divides as Euclid does below zero too, an arithmetic shift flooring and a mask of a two's-complement value being its residue. At `Nat` a shift and a mask are read as no division: each steps by its own defining equation, and what ties it to a quotient or a remainder is a lemma of `/std`.
+//! Every reader of one — the folds, Euclid's recombination, the elaborator's procedure — takes a spelling through this view, so a law of the quotient is a law of the shift, and one of the remainder a law of the mask, by being read here and through no rule of their own: `Int` divides as Euclid does below zero too, an arithmetic shift flooring and a mask of a two's-complement value being its residue. A natural's quotient, remainder, shift and mask are read as no division: each steps by its own defining equations, and what else holds of one is a lemma of `/std`.
 
 use {
     super::Intrinsic,
     crate::{Build, Nat, Term},
-    curios_algebra::{Carrier, Half},
+    curios_algebra::Half,
     curios_num::{Integer, Natural},
 };
 
-/// One half of a division, in the spelling an intrinsic writes it in, at the carrier of its dividend.
+/// One half of an `Int` division, in the spelling an intrinsic writes it in.
 #[derive(Clone)]
 pub enum Division {
     /// `x / d` or `x % d`, beside the proof that `d` is nonzero.
     Proved {
-        carrier: Carrier,
         dividend: Term,
         divisor: Term,
         non_zero: Term,
@@ -32,13 +31,6 @@ pub enum Division {
 }
 
 impl Division {
-    pub fn carrier(&self) -> Carrier {
-        match self {
-            Division::Proved { carrier, .. } => *carrier,
-            Division::Shifted { .. } | Division::Masked { .. } => Carrier::Integer,
-        }
-    }
-
     pub fn dividend(&self) -> &Term {
         match self {
             Division::Proved { dividend, .. } => dividend,
@@ -68,7 +60,7 @@ impl Division {
         }
     }
 
-    /// The divisor, as a term of the dividend's carrier: a proved one as written, a shift's as `pow(2, k)` widened, and a mask's as the literal `2ᵏ`.
+    /// The divisor, as an integer: a proved one as written, a shift's as `pow(2, k)` widened, and a mask's as the literal `2ᵏ`.
     pub fn divisor(&self) -> Term {
         match self {
             Division::Proved { divisor, .. } => divisor.clone(),
@@ -86,13 +78,11 @@ impl Division {
     pub fn quotient(&self) -> Term {
         match self {
             Division::Proved {
-                carrier,
                 dividend,
                 divisor,
                 non_zero,
                 ..
             } => Term::intrinsic(divided(
-                *carrier,
                 Half::Quotient,
                 dividend.clone(),
                 divisor.clone(),
@@ -112,12 +102,11 @@ impl Division {
     pub fn of(&self, dividend: Term) -> Intrinsic {
         match self {
             Division::Proved {
-                carrier,
                 divisor,
                 non_zero,
                 half,
                 ..
-            } => divided(*carrier, *half, dividend, divisor.clone(), non_zero.clone()),
+            } => divided(*half, dividend, divisor.clone(), non_zero.clone()),
             Division::Shifted { count, .. } => Intrinsic::IntShr(dividend, count.clone()),
             Division::Masked {
                 divisor,
@@ -135,16 +124,14 @@ impl Division {
 }
 
 impl Intrinsic {
-    /// The half of a division this intrinsic is, at `Nat` or at `Int`, in whichever spelling it is written; `None` for any other intrinsic.
+    /// The half of an `Int` division this intrinsic is, in whichever spelling it is written; `None` for any other intrinsic, a natural's division among them.
     pub fn division(&self) -> Option<Division> {
-        let proved =
-            |carrier, dividend: &Term, divisor: &Term, non_zero: &Term, half| Division::Proved {
-                carrier,
-                dividend: dividend.clone(),
-                divisor: divisor.clone(),
-                non_zero: non_zero.clone(),
-                half,
-            };
+        let proved = |dividend: &Term, divisor: &Term, non_zero: &Term, half| Division::Proved {
+            dividend: dividend.clone(),
+            divisor: divisor.clone(),
+            non_zero: non_zero.clone(),
+            half,
+        };
         let masked = |left: &Term, right: &Term| {
             let (value, (width, divisor), mask_first) = match (mask_width(right), mask_width(left))
             {
@@ -160,50 +147,16 @@ impl Intrinsic {
             })
         };
         match self {
-            Intrinsic::NatDiv {
-                dividend,
-                divisor,
-                non_zero,
-            } => Some(proved(
-                Carrier::Natural,
-                dividend,
-                divisor,
-                non_zero,
-                Half::Quotient,
-            )),
-            Intrinsic::NatRem {
-                dividend,
-                divisor,
-                non_zero,
-            } => Some(proved(
-                Carrier::Natural,
-                dividend,
-                divisor,
-                non_zero,
-                Half::Remainder,
-            )),
             Intrinsic::IntDiv {
                 dividend,
                 divisor,
                 non_zero,
-            } => Some(proved(
-                Carrier::Integer,
-                dividend,
-                divisor,
-                non_zero,
-                Half::Quotient,
-            )),
+            } => Some(proved(dividend, divisor, non_zero, Half::Quotient)),
             Intrinsic::IntRem {
                 dividend,
                 divisor,
                 non_zero,
-            } => Some(proved(
-                Carrier::Integer,
-                dividend,
-                divisor,
-                non_zero,
-                Half::Remainder,
-            )),
+            } => Some(proved(dividend, divisor, non_zero, Half::Remainder)),
             Intrinsic::IntShr(value, count) => Some(Division::Shifted {
                 value: value.clone(),
                 count: count.clone(),
@@ -212,45 +165,17 @@ impl Intrinsic {
             _ => None,
         }
     }
-
-    /// [`Intrinsic::division`] at `Nat`.
-    pub fn nat_division(&self) -> Option<Division> {
-        self.division()
-            .filter(|division| division.carrier() == Carrier::Natural)
-    }
-
-    /// [`Intrinsic::division`] at `Int`.
-    pub fn int_division(&self) -> Option<Division> {
-        self.division()
-            .filter(|division| division.carrier() == Carrier::Integer)
-    }
 }
 
-/// A half of a division with its proof, at `carrier`.
-fn divided(
-    carrier: Carrier,
-    half: Half,
-    dividend: Term,
-    divisor: Term,
-    non_zero: Term,
-) -> Intrinsic {
-    match (carrier, half) {
-        (Carrier::Integer, Half::Quotient) => Intrinsic::IntDiv {
+/// A half of an `Int` division with its proof.
+fn divided(half: Half, dividend: Term, divisor: Term, non_zero: Term) -> Intrinsic {
+    match half {
+        Half::Quotient => Intrinsic::IntDiv {
             dividend,
             divisor,
             non_zero,
         },
-        (Carrier::Integer, Half::Remainder) => Intrinsic::IntRem {
-            dividend,
-            divisor,
-            non_zero,
-        },
-        (_, Half::Quotient) => Intrinsic::NatDiv {
-            dividend,
-            divisor,
-            non_zero,
-        },
-        (_, Half::Remainder) => Intrinsic::NatRem {
+        Half::Remainder => Intrinsic::IntRem {
             dividend,
             divisor,
             non_zero,

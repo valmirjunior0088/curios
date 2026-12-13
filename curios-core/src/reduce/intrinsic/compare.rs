@@ -1,11 +1,11 @@
 //! Deciding a `Nat` comparison, including under symbols.
 //!
-//! [`compare_nat`] cancels what the two sides share before it looks at what is left, so `x + a < x + b` decides on `a` and `b` rather than stalling on the whole spine. `curios-algebra`'s `Comparison` is the verdict — which of the three orderings the operands may still take, so an undecided answer is carried back rather than guessed — and every fact that narrows it is the algebra's: the floors, a bound against a literal, a dominator, the sum a difference is the residual of, divisibility. What is decided here is what to observe and in what order: which terms to normalize, which side is bare, which operand bounds which.
+//! [`compare_nat`] cancels what the two sides share before it looks at what is left, so `x + a < x + b` decides on `a` and `b` rather than stalling on the whole spine. `curios-algebra`'s `Comparison` is the verdict — which of the three orderings the operands may still take, so an undecided answer is carried back rather than guessed — and every fact that narrows it is the algebra's: the floors, a bound against a literal, a difference's minuend, the sum it is the residual of, divisibility. What is decided here is what to observe and in what order: which terms to normalize, which side is bare, which side is a difference.
 //!
 //! **A pair decides how much of itself to build.** Two symbolic sides are distributed before they cancel, since what they share may be spelled two ways; a side against a literal is read as it stands, since nothing of it cancels but its floor, and its floor, what it is at least, its bounds and the divisor of its coefficients are read through a product the fold left stuck — so a web of products meets a literal with nothing distributed, as it meets one in the conversion chain.
 
 use {
-    super::{compare_int_among, nat_bound, nat_dominators, nat_least, nat_modular, sum_bound},
+    super::{compare_int_among, nat_bound, nat_least, nat_modular, sum_bound},
     crate::{Build, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, same_atom},
     curios_algebra::{Carrier, Comparison, Side},
     curios_common::Keyed,
@@ -15,7 +15,7 @@ use {
 
 /// The verdicts one comparison has reached of the pairs of terms it was led to.
 ///
-/// **A pair is compared once.** A side is compared through each operand it never exceeds, and so is the other side, so two sides nested `n` deep lead to one pair of their subterms along every interleaving of the two descents: as many paths as a binomial coefficient counts, where the pairs are the product of the two sides' sizes. A verdict is a function of the two terms, so the first one reached stands for every path.
+/// **A pair is compared once.** A difference is compared through its minuend, and so is one on the other side, so two sides nested `n` deep, each minuend the successor of a difference, lead to one pair of their subterms along every interleaving of the two descents: as many paths as a binomial coefficient counts, where the pairs are the product of the two sides' sizes. A verdict is a function of the two terms, so the first one reached stands for every path.
 ///
 /// It lives as long as the comparison that made it: an arm's equations and a reducer's state are one thing for the whole of a comparison, and may be another for the next.
 #[derive(Default)]
@@ -119,9 +119,9 @@ pub fn compare_nat_among(
     let same = same_atom(Carrier::Natural, &left.inner, &right.inner);
     let outcome = Comparison::of_floors(left.side(), right.side(), same);
 
-    // A statically bounded side decides against the other side's floor where the floors alone cannot: `bound(l)` below `r`'s floor forces `l < r` for every value either takes, whatever stands above that floor, and `bound(l)` meeting it forces `l <= r`. This is what reduces `x % n < n`, whose left inner is a stuck `NatRem` the structural body has nothing to say about. See `nat_bound` for why each bound holds unconditionally.
+    // A statically bounded side decides against the other side's floor where the floors alone cannot: `bound(l)` below `r`'s floor forces `l < r` for every value either takes, whatever stands above that floor, and `bound(l)` meeting it forces `l <= r`. This is what reduces `Int/rem(i, 7) < 7`, whose left inner is a stuck remainder the structural body has nothing to say about. See `nat_bound` for why each bound holds unconditionally.
     //
-    // Read against the floor and not only against a bare literal, because the order this decides has to be transitive: `x % 8 <= 7` and `7 <= y + 7` are each decided, and an operation that keeps the least of its operands gives one answer for both associations only where `x % 8 <= y + 7` is decided too.
+    // Read against the floor and not only against a bare literal, because the order this decides has to be transitive: `Int/rem(i, 8) <= 7` and `7 <= y + 7` are each decided, so `Int/rem(i, 8) <= y + 7` is.
     let outcome = match outcome {
         Comparison::Stuck => match bounded(&left, &right) {
             Comparison::Stuck => bounded(&right, &left).mirrored(),
@@ -130,9 +130,9 @@ pub fn compare_nat_among(
         decided => decided,
     };
 
-    // A symbolic bound decides by the same criterion, through the operand the value never exceeds: `x - y` is at most `x`, so `x - y <= x + z` is decided by comparing `x` in its place, and `x % (y + 1)` is below `y + 1` outright. The dominator is compared one strict subterm down, so the recursion ends. See `nat_dominators` for why each pair holds unconditionally.
+    // A symbolic bound decides by the same criterion: a difference is at most its minuend, so `x - y <= x + z` is decided by comparing `x` in its place, whatever floor stands over the difference. The minuend is one strict subterm down, so the recursion ends.
     let outcome = match outcome {
-        Comparison::Stuck => dominated(reducer, asked, &left, &right)?,
+        Comparison::Stuck => through_minuend(reducer, asked, &left, &right)?,
         decided => decided,
     };
 
@@ -164,53 +164,28 @@ fn bounded(bounded: &Operand, other: &Operand) -> Comparison {
     }
 }
 
-/// The verdict a dominator forces, tried on the left inner and then the right, or `Stuck` when no listed operand compares: the dominator's verdict against the other side, read through `Comparison::through_dominator`, and a strict dominator's against the other side's successor, read through `Comparison::through_strict_dominator`.
-fn dominated(
+/// The verdict a minuend forces, tried on the left and then on the right mirrored, or `Stuck` where neither side's symbolic part is a difference or the minuend's verdict forces nothing: the minuend, under its side's own floor, against the other side, read through [`Comparison::through_minuend`].
+fn through_minuend(
     reducer: &mut impl Reducer,
     asked: &mut Asked,
     left: &Operand,
     right: &Operand,
 ) -> Result<Comparison, ReduceError> {
-    let successor = |operand: &Operand| {
-        Nat::rebuild(
-            operand.floor.clone() + Natural::one(),
-            operand.inner.clone(),
-        )
-    };
-    for (bound, strict) in nat_dominators(&left.inner) {
-        let dominator = Nat::rebuild(left.floor.clone(), bound);
+    for (side, other, mirrored) in [(left, right, false), (right, left, true)] {
+        let Some((minuend, _)) = Nat::residual(&side.inner) else {
+            continue;
+        };
         let verdict = asked.verdict(
             reducer,
             Carrier::Natural,
-            dominator.clone(),
-            right.whole.clone(),
+            Nat::rebuild(side.floor.clone(), minuend),
+            other.whole.clone(),
         )?;
-        if let Some(verdict) = verdict.through_dominator(strict) {
-            return Ok(verdict);
-        }
-        if strict {
-            let verdict = asked.verdict(reducer, Carrier::Natural, dominator, successor(right))?;
-            if let Some(verdict) = verdict.through_strict_dominator() {
-                return Ok(verdict);
-            }
-        }
-    }
-    for (bound, strict) in nat_dominators(&right.inner) {
-        let dominator = Nat::rebuild(right.floor.clone(), bound);
-        let verdict = asked.verdict(
-            reducer,
-            Carrier::Natural,
-            left.whole.clone(),
-            dominator.clone(),
-        )?;
-        if let Some(verdict) = verdict.mirrored().through_dominator(strict) {
-            return Ok(verdict.mirrored());
-        }
-        if strict {
-            let verdict = asked.verdict(reducer, Carrier::Natural, successor(left), dominator)?;
-            if let Some(verdict) = verdict.mirrored().through_strict_dominator() {
-                return Ok(verdict.mirrored());
-            }
+        if let Some(verdict) = verdict.through_minuend() {
+            return Ok(match mirrored {
+                true => verdict.mirrored(),
+                false => verdict,
+            });
         }
     }
     Ok(Comparison::Stuck)

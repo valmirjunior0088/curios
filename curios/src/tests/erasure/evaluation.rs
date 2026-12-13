@@ -28,7 +28,7 @@ fn a_let_bound_proof_leaves_no_computation_behind() {
         Io/bind(Proc/args(), (args) =>
             let n = List/length(args);
             let p = le/trans(@n, @n, @n + 1, le/refl(n), True/qed());
-            Proc/exit(Byte/of_nat(use_it(n, n + 1, p) % 256)))
+            Proc/exit(Byte/low(use_it(n, n + 1, p))))
         "#;
     let optimized = cps_optm(source);
     assert!(
@@ -66,7 +66,7 @@ fn an_unused_total_value_leaves_no_computation_behind() {
         Io/bind(Proc/args(), (args) =>
             let n = List/length(args);
             let _unused = count(n, n);
-            Proc/exit(Byte/of_nat(n % 256)))
+            Proc/exit(Byte/low(n)))
         "#;
     let optimized = cps_optm(source);
     assert!(
@@ -85,7 +85,7 @@ fn an_unused_partial_value_is_still_computed() {
         Io/bind(Proc/args(), (args) =>
             let n = List/length(args);
             let _unused = count(n, n);
-            Proc/exit(Byte/of_nat(n % 256)))
+            Proc/exit(Byte/low(n)))
         "#;
     let optimized = cps_optm(source);
     assert!(
@@ -160,7 +160,7 @@ fn a_recursion_on_a_bound_is_fused_with_its_step() {
                 (_) => Nat,
                 (k, ih) => match k | 0 => 0 | kp + 1 => k + ih(kp, True/qed()) end,
                 n);
-        Io/bind(Proc/args(), (args) => Proc/exit(Byte/of_nat(sum_to(List/length(args)) % 256)))
+        Io/bind(Proc/args(), (args) => Proc/exit(Byte/low(sum_to(List/length(args)))))
         "#;
     let optimized = cps_optm(source);
     assert!(

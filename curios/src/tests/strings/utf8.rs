@@ -151,7 +151,7 @@ fn utf8_inductive_spike() {
         induct Utf8 : (s : Scan, b : Bytes) -> Type
         | stop() : (Scan/lead(), 0x[])
         | more(c : Nat, st : Scan, t : Bytes, rest : Utf8(step(c, st), t))
-            : (st, 0x[Byte/of_nat(c % 256), ..t])
+            : (st, 0x[Byte/low(c), ..t])
         end
 
         let seq(@s : Scan, @a : Bytes, @b : Bytes, va : Utf8(s, a), vb : Utf8(Scan/lead(), b))
@@ -431,7 +431,7 @@ fn decimal_is_ascii_carries_its_proof() {
         induct Utf8 : (s : Scan, b : Bytes) -> Type
         | stop() : (Scan/lead(), 0x[])
         | more(c : Nat, st : Scan, t : Bytes, rest : Utf8(step(c, st), t))
-            : (st, 0x[Byte/of_nat(c % 256), ..t])
+            : (st, 0x[Byte/low(c), ..t])
         end
 
         let Valid(b : Bytes) -> Type => Utf8(Scan/lead(), b);
@@ -448,7 +448,7 @@ fn decimal_is_ascii_carries_its_proof() {
             seq(va, vb);
 
         let single(c : Nat, ok : Eq()(step(c, Scan/lead()), Scan/lead()))
-            -> Valid(0x[Byte/of_nat(c % 256)]) =>
+            -> Valid(0x[Byte/low(c)]) =>
             let r : Utf8(step(c, Scan/lead()), 0x[]) =
                 Eq/subst((sc) => Utf8(sc, 0x[]), Eq/sym(ok), Utf8/stop());
             Utf8/more(c, Scan/lead(), 0x[], r);
@@ -469,7 +469,7 @@ fn decimal_is_ascii_carries_its_proof() {
 
         let single_digit(d : Nat) -> { b : Bytes, v : Valid(b) } =>
             let g = digit(d);
-            (0x[Byte/of_nat(g.c % 256)], single(g.c, g.ok));
+            (0x[Byte/low(g.c)], single(g.c, g.ok));
 
         let decimal(n : Nat) -> { b : Bytes, v : Valid(b) } =>
             match Nat/lt(n, 10)

@@ -136,11 +136,6 @@ pub const TABLE: &[Declared] = &[
     },
     Declared {
         carrier: Carrier::Natural,
-        operation: Operation::Quotient,
-        families: &[Family::Unit(Position::Right, Constant::One)],
-    },
-    Declared {
-        carrier: Carrier::Natural,
         operation: Operation::And,
         families: &[Family::Absorber(Position::Left, Constant::Zero)],
     },

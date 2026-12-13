@@ -701,14 +701,12 @@ pub struct OrderedSemiringSyntax {
     pub lt_of_le_ne: ConceptField,
     /// `a < b` gives `a <= b`: the case of a truncated subtraction that truncates, its guard loosened to the bound its difference's zero is.
     pub le_of_lt: ConceptField,
-    /// `a <= a + number(k)`: a quotient's multiple is at most its dividend, once conversion reads `d * (x / d) + x % d` as `x`.
+    /// `a <= a + number(k)`: an integer quotient's multiple is at most its dividend, once conversion reads `d * (i / d) + i % d` as `i`.
     pub le_add_r: ConceptField,
     /// `a <= b` gives `n + a <= n + b`: a fact over a remainder raised to one over its dividend.
     pub le_add_mono_l: ConceptField,
     /// `a < b` gives `n + a < n + b`: at `Int`, a dividend is below its quotient's multiple raised by its divisor's magnitude, from `i % d < |d|`.
     pub lt_add_mono_l: ConceptField,
-    /// `a < m` and `b < n` give `a * n + b < m * n` where `0 <= n`: at `Nat`, a dividend is below its quotient's successor's multiple, from `x % d < d`.
-    pub lt_add_mul: ConceptField,
     /// `a <= b` gives `a + (b - a) = b`: the case of a truncated subtraction that does not truncate.
     pub sub_cancel: ConceptField,
     /// `a <= b + (a - b)`: the half of the adjunction both cases of a truncated subtraction state, which conversion does not decide, read beside `a - b <= a` before any case is opened.
@@ -733,7 +731,6 @@ impl OrderedSemiringSyntax {
             le_add_r,
             le_add_mono_l,
             lt_add_mono_l,
-            lt_add_mul,
             sub_cancel,
             le_add_sub,
         } = self;
@@ -749,7 +746,6 @@ impl OrderedSemiringSyntax {
             le_add_r,
             le_add_mono_l,
             lt_add_mono_l,
-            lt_add_mul,
             sub_cancel,
             le_add_sub,
         ]

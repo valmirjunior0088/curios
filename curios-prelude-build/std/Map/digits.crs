@@ -14,6 +14,7 @@ let low(x: Nat) -> Nat =>
 let nibbles(x: Nat) -> {joined: Eq()(x, 16 * high(x) + low(x)), bounded: Holds(low(x) < 16)} =>
     let _ = Nat/shr/quotient(x, 4);
     let _ = Nat/and/remainder(x, 4);
+    let _ = Nat/DivMod/of(x, 16);
     (joined = prove(), bounded = prove());
 
 --- The digit of `k` at byte `g`, place `o` of four: place zero says whether the byte exists, the next two are its high and low nibble, and no fork reads the fourth. A missing byte has every digit zero, so a run that ends sorts before every run that continues.
@@ -108,13 +109,13 @@ let onward(
 
 -- A position below four is its place in the first byte.
 let inward(k: Bytes, j: Nat, under: Holds(j < 4)) -> Eq()(digit(k, j), at_place(k, 0, j)) =>
-    let first: Holds(j / 4 < 1) = Nat/DivMod/div_lt_of_lt_mul(1, j, 4, prove());
+    let split = Nat/DivMod/below(j, 4, under);
     Eq/subst(
         (v: Nat) => Eq()(at_place(k, j / 4, v), at_place(k, 0, j)),
-        Nat/le/antisym(j, j % 4, prove(), prove()),
+        Eq/sym(split.remainder),
         Eq/subst(
             (v: Nat) => Eq()(at_place(k, v, j), at_place(k, 0, j)),
-            Nat/le/antisym(0, j / 4, True/qed(), prove()),
+            Eq/sym(split.quotient),
             Eq/refl()));
 
 -- Two runs led by one byte agree at every position of it.

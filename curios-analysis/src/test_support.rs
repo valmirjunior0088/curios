@@ -191,7 +191,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             le_add_r: field(&["std", "OrderedSemiring"], "le_add_r"),
             le_add_mono_l: field(&["std", "OrderedSemiring"], "le_add_mono_l"),
             lt_add_mono_l: field(&["std", "OrderedSemiring"], "lt_add_mono_l"),
-            lt_add_mul: field(&["std", "OrderedSemiring"], "lt_add_mul"),
             sub_cancel: field(&["std", "OrderedSemiring"], "sub_cancel"),
             le_add_sub: field(&["std", "OrderedSemiring"], "le_add_sub"),
         },

@@ -266,6 +266,7 @@ pub let balanced(
         match
         | 1 < count =>
             let half = count / 2;
+            let _ = Nat/DivMod/of(count, 2);
             match half + half < count
             | false => combine(go(lo, half), go(lo + half, half))
             | true =>
