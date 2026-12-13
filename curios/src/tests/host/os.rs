@@ -145,6 +145,51 @@ fn a_real_child_given_an_empty_directory_fails_as_the_system_fails_it() {
     assert_eq!(written, b"exited(0) not_found");
 }
 
+// `fs/create_dir_all` makes what `mkdir -p` makes: a path through a directory the same call makes, and one that ends in a separator. Over a file it is refused as `mkdir` refuses it, and beneath one too, the file left as it was.
+#[test]
+fn every_missing_directory_is_made_and_a_file_in_the_way_is_refused() {
+    let root = Temporary::new("host", "os-directories");
+    std::fs::create_dir_all(&root).expect("a directory of its own");
+    std::fs::write(root.join("file"), "kept").expect("a file in the way");
+    let report = root.join("report");
+    let path = report.to_str().expect("a UTF-8 temporary path");
+    let base = root.to_str().expect("a UTF-8 temporary path");
+    let source = fill!(
+        r#"
+        use /std/{Str, List, Show, Try, Io, Path, File, fs}
+        let made(name: Str) -> Try(Io, Io/Error, Str) =>
+            let r = Try/run(fs/create_dir_all(Path/of_str(Str/concat("${base}/", name))))!;
+            Try/pure(match r | success(_) => "ok" | failure(e) => Show/show(e) end);
+        let program() -> Try(Io, Io/Error, {}) =>
+            let through = made("g/./h")!;
+            let ended = made("u/v/")!;
+            let again = made("u/v")!;
+            let over = made("file")!;
+            let beneath = made("file/w")!;
+            File/write_all(Path/of_str("${path}"), Str/to_bytes(Str/join([through, ended, again, over, beneath], " ")));
+        let main() -> Io({}) =>
+            let r = Try/run(program())!;
+            match r
+            | failure(e) => /std/print(Show/show(e))
+            | success(_) => Io/pure(())
+            end;
+        main()
+        "#,
+        base,
+        path
+    );
+
+    run_text(&source, OsHost::with_args(vec![])).expect("expected result");
+
+    let written = std::fs::read_to_string(&report).expect("the program wrote its report");
+    assert_eq!(written, "ok ok ok already_exists not_directory");
+    assert!(root.join("g/h").is_dir() && root.join("u/v").is_dir());
+    assert_eq!(
+        std::fs::read_to_string(root.join("file")).expect("the file"),
+        "kept"
+    );
+}
+
 /// The children the programs below wait on and write to, each through the stream its pipe gives, and a mebibyte of `a` to write: past what a pipe holds, so a write to a child that has not read yet waits.
 const PIPED: &str = r#"
     use /std/{Nat, Bytes, Str, Option, Result, Show, Try, Io, Path, File, Proc}
