@@ -35,7 +35,7 @@ Filing asks nobody. An entry commits the project to nothing, since no fix is bui
    - **What would make it correct**: the change, what it touches and what it costs. Where more than one design is reasonable, give each with its trade-off and recommend one.
    - **According to what**: the decision, the sentence of a reference, the theory or the peer that says so, cited. Where nothing does, say that it is a judgement.
 4. **Land it on the user's yes**: the fix, a test that fails without it, the documents it makes stale, and the entry's removal, in one commit on `main`. Nothing is pushed.
-5. **Where it does not hold**, take it out, restate the entry with what the attempt showed, and ask again.
+5. **Where it does not hold**, or holds only with a made-up value, a weaker test or a second path beside it, take it out, restate the entry with what the attempt showed and what the honest fix needs, and ask again.
 
 A question stands alone, since the user may have read nothing since the last one. It ends the turn, in a paragraph of its own. One decision is asked at a time. Fixes that share a build and leave no design open may be asked together, each with its four parts. An open question holds its own finding and nothing else.
 
@@ -94,12 +94,42 @@ A review task holds a bounded body of claims against something that can contradi
 | What landed last, the leader's own commits above all | a reader who did not write it |
 | A defect already fixed | every other place its cause could stand |
 | Tests, guards and exceptions | whether each can still fail, or still has its reason |
+| Values answered where a fact is missing: defaults, masks, clamps, empty texts, catch-all arms | where each value comes from: the operation's own meaning, or nobody |
 | Findings, specifications and figures | the tree, each claim shown again |
 | An open question of the leader's | peers surveyed, or a prototype in a scratch tree, as figures |
 
+### What keeps coming back
+
+These causes return after they are fixed, each time in a new place. Look for them in whatever the task holds, the first above all.
+
+| Cause | How it shows | What settles it |
+| --- | --- | --- |
+| **An answer made up** | a default on a miss, a mask or a clamp beside a type that states no bound, a failure read as an end or a success, a comment excusing it | the fact carried by the type, or the miss answered as a miss |
+| One rule written in two places | the two checkers, the evaluator and the emitted code, or a command and its document answer differently | one owner, which both call |
+| One spelling read | it works on a name, and not through an alias, a local `let`, a projection, an instance, a local group, a literal, or a value read from data | asking the judgment or the normal form, never the syntax |
+| Work done again | time or memory quadruples when the input doubles: a walk for each path over shared structure, a whole read at each step | one visit a node, counted at doubled sizes |
+| A report that points elsewhere | the wrong subject, no place, the compiler's own words, no way out | reading it as whoever wrote the program would |
+| A claim nothing holds | "never", "bounded", "small", "harmless"; a test that could not fail | a value past the bound; naming what would make the test fail |
+| Something kept for nobody | only tests read it, only one value is ever passed, a second path is kept to be safe | deleting it |
+| No bound | native recursion over data, a table never cleared, a wait with no limit, a handle never released | `recurse`, or a bound that is stated |
+| Order decides | the answer moves with the order of declarations, with a second run from the store, or with a minted name | the same program reordered, and run twice |
+
+A cause found once is looked for in every spelling and every sibling, then reported once, with its sites.
+
+### How a claim is shown
+
+- **A probe has a control** that comes out the other way, and its verdict is read before its figures. A probe refused for another reason shows nothing.
+- **A search that finds nothing is first tried on something known to be there.** A pattern that matched no file, an output cut short and a method searched for by its full path have each been read as "no other user".
+- **A comment is a claim**, and so is a figure, a test's name and an entry's stated cause.
+- **What was read is told from what was run**, and a guess at a cause is called one.
+- **Ask what the user will ask:** does anything need this? Is it one rule or two? Could the type or the grammar rule it out? Is this the cause or a symptom? Who meets it? What do the peers do?
+- **The smallest true claim is sent.** What would widen it is named as not checked.
+
+### A task, from its choice to its report
+
 **Choose** by what would cost most if wrong, then by what moved most since it was last read, then by what nobody has read. Findings that cluster are a reason to stay.
 
-**The brief** holds what the worker cannot find out alone: the subject, as a list that ends; what it is held against; where to start, and why there; what is filed or known already; the compiler to probe with; what is changing under it; and what the machine allows, in builds, memory and disk.
+**The brief** holds what the worker cannot find out alone: the subject, as a list that ends; what it is held against; where to start, and why there; what is filed or known already; what keeps coming back in that subject; the compiler to probe with; what is changing under it; and what the machine allows, in builds, memory and disk.
 
 **The report** holds, in this order: findings, as the entries they would be, each shown by a probe with its control or by the code at `path:line`, and marked uncertain where it was not shown; replacements for what is false in prose, the old text and the new, exact; which items share an owner or a cause; and what was read and found right, with what was not checked, so that silence is never taken for a pass.
 
@@ -142,7 +172,7 @@ Every fix still needs the user's answer. What differs is whether the work can co
 | | |
 | --- | --- |
 | **Lands on `main`** | Agreed fixes. Entries filed or restated. A document or a comment made true, where nothing is decided by it. |
-| **Is not done** | A push, a tag, a release, or anything sent outside the machine. A new dependency. A change to `CLAUDE.md`, `.claude/` or any setting. A limit raised, a test weakened, a snapshot blessed or a lint silenced so that a check passes. Anything deleted or stopped that this session did not make or start, caches included. Another session's uncommitted work touched. Agents or workflows spawned. |
+| **Is not done** | A gap closed with a made-up value, a weaker claim or a quiet workaround, so that a finding can be finished while nobody is there to ask. A push, a tag, a release, or anything sent outside the machine. A new dependency. A change to `CLAUDE.md`, `.claude/` or any setting. A limit raised, a test weakened, a snapshot blessed or a lint silenced so that a check passes. Anything deleted or stopped that this session did not make or start, caches included. Another session's uncommitted work touched. Agents or workflows spawned. |
 
 ### How the time is spent
 
