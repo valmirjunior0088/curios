@@ -10,8 +10,6 @@ use {
 };
 
 /// A declaration new to the unit is stored where the order puts it, the baseline's order kept around it: `alpha` and `delta` reach nothing of the unit and stand among the declarations of depth zero by name, around `beta`, and `gamma` reaches `zeta` and stands after it, one deeper.
-///
-/// Mutation-checked: with a new declaration stored after every other, the unit is stored in another order than the whole compile's.
 #[test]
 fn a_declaration_new_to_the_unit_is_stored_where_the_order_puts_it() {
     let base = "use /std/{Nat}
@@ -195,8 +193,6 @@ fn a_unit_whose_items_are_placed_apart_again_keeps_every_erased_form() {
 }
 
 /// A declaration an edit above it moves is kept, and says nothing of where it was written: the terms the baseline elaborated are placed on the lines the new text holds them at, covering the text they covered.
-///
-/// Mutation-checked against the anchor: measured from the start of the file, the positions land on other words, above the lines they were written on.
 #[test]
 fn a_kept_declaration_is_placed_where_an_edit_above_moved_it() {
     let baseline = unit_of(BASE);

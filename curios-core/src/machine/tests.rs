@@ -494,7 +494,7 @@ fn a_let_and_an_arm_bind_a_proof_as_written() {
     }
 }
 
-/// A match that states the proposition it eliminates, with one arm, no catch-all and no payload named, is its arm's body, its scrutinee unevaluated: the scrutinee here is a term no budget evaluates. The same match stating none is a match on data, whose closed scrutinee may be a loop no checker unfolds, and is run for its value, as the control naming the payload is. Mutation-checked: firing by the match's shape alone answers `5` for the match that states nothing.
+/// A match that states the proposition it eliminates, with one arm, no catch-all and no payload named, is its arm's body, its scrutinee unevaluated: the scrutinee here is a term no budget evaluates. The same match stating none is a match on data, whose closed scrutinee may be a loop no checker unfolds, and is run for its value, as the control naming the payload is.
 #[test]
 fn a_match_stating_what_it_eliminates_reads_nothing_of_its_scrutinee() {
     let x = binder(0, "x");

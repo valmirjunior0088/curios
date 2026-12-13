@@ -583,7 +583,6 @@ pub fn children_of(term: &Term) -> Vec<Term> {
 
 #[test]
 fn every_context_places_its_hole_under_the_former_it_names() {
-    // Mutation-checked: a list type's element declared under an application is named with the intrinsic node it landed under.
     let contexts = TYPED
         .iter()
         .chain(ARMS)

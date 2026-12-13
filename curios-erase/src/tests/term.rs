@@ -714,7 +714,7 @@ fn each_member_of_a_recursive_item_carries_its_own_lineage() {
     assert_eq!(lineages, [of("f", 0), of("g", 0), of("g", 1)]);
 }
 
-/// A lambda applied in full is erased as the `let` it is, whatever its parameters are marked: each argument is bound at its parameter's domain, read off the lambda itself, so erasure holds no opinion on what a declaration may type a `use` parameter at. Mutation-checked: with the application left to the call it is written as, a function is minted and called.
+/// A lambda applied in full is erased as the `let` it is, whatever its parameters are marked: each argument is bound at its parameter's domain, read off the lambda itself, so erasure holds no opinion on what a declaration may type a `use` parameter at.
 #[test]
 fn an_applied_lambda_with_a_witness_slot_erases() {
     let nat = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);

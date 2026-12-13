@@ -36,7 +36,7 @@ fn unclosed(verdicts: &[Refusal], name: Option<Global>) -> bool {
 
 /// A definition mentioning a local no binder of its opens is refused, at every index the certifier could mint for the binder it opens.
 ///
-/// The certifier's counter starts at zero, so the local is one it can hand out again: opening `x` at the stray's index turns `(x : Nat) => stray` into the identity, which inhabits `(x : Nat) -> Nat`, and the judgment — which then sees a bound variable — accepts. The refusal is taken at the boundary for that reason. Mutation-checked: dropping it certifies the definition at the colliding index.
+/// The certifier's counter starts at zero, so the local is one it can hand out again: opening `x` at the stray's index turns `(x : Nat) => stray` into the identity, which inhabits `(x : Nat) -> Nat`, and the judgment — which then sees a bound variable — accepts. The refusal is taken at the boundary for that reason.
 #[test]
 fn a_definition_mentioning_a_free_local_is_refused() {
     for index in COLLIDING {
@@ -100,7 +100,7 @@ fn a_stated_value_sort_is_read_by_nothing() {
     }
 }
 
-/// The entry is held to the same boundary as the module's items, since it is judged in the same walk by the same counter. Mutation-checked as above.
+/// The entry is held to the same boundary as the module's items, since it is judged in the same walk by the same counter.
 #[test]
 fn an_entry_mentioning_a_free_local_is_refused() {
     for index in COLLIDING {
@@ -118,7 +118,7 @@ fn an_entry_mentioning_a_free_local_is_refused() {
 
 /// Every position of a definition is held closed: a bound variable no scope in it binds is refused rather than aborted on.
 ///
-/// `Var::bound` is public, so a module built by hand carries an occurrence no binder of its own opens. No boundary saw one, because every one asks `Mentions`, which is built from `var.as_free()` and answers nothing for a bound occurrence — and a position no rule types, a stated value sort, is met by nothing at all, where [the board](../../../documentation/design/soundness/the-soundness-board.md) requires a refusal. The last case is the one no arity check sees either: the index is loose *past* a binder, so the scope it sits under is a legitimate one and only its depth is wrong. Mutation-checked: with the boundary dropped, the stated value sort is admitted, and a body and a type are refused by `infer`'s own `Var` rule instead.
+/// `Var::bound` is public, so a module built by hand carries an occurrence no binder of its own opens. No boundary saw one, because every one asks `Mentions`, which is built from `var.as_free()` and answers nothing for a bound occurrence — and a position no rule types, a stated value sort, is met by nothing at all, where [the board](../../../documentation/design/soundness/the-soundness-board.md) requires a refusal. The last case is the one no arity check sees either: the index is loose *past* a binder, so the scope it sits under is a legitimate one and only its depth is wrong.
 #[test]
 fn a_definition_position_holding_a_loose_bound_variable_is_refused() {
     for (position, text) in [

@@ -160,8 +160,6 @@ fn a_clash_between_two_forcings_of_one_binder_excuses_the_arm() {
 /// One variable of the scrutinee's indices forced to two values that clash makes the case impossible as two forcings of one binder do, so the arm may be omitted — and at a proposition they do not, so it may not.
 ///
 /// The mirror of the fixture above. The targets are closed, `apart() : (a(), b())`, and it is the scrutinee's indices that name one variable twice, `(x, x)`. The unifier solves `x` to the first target, and the second position, read through that solution, asks whether the two targets can be one value. At a relevant carrier they cannot, so no value of `Apart(x, x)` is `apart()` and the omission stands. At a `Prop` carrier they are one value, `apart()` inhabits `Apart(x, x)` for every `x`, and the omitted arm is one the elimination cannot prove absent.
-///
-/// Mutation-checked: with the outer variables left out of the flexible set, the relevant half demands the arm.
 #[test]
 fn an_outer_variable_forced_two_ways_excuses_the_arm() {
     for (label, carrier_sort, omission_stands) in CARRIERS {
@@ -286,8 +284,6 @@ fn a_match_that_states_no_instance_stands_and_is_refused_naming_its_payload() {
 }
 
 /// The instance a match states is held to the type its scrutinee is inferred at: a match over a scrutinee at `Same(n, m)` that states `Same(n, n)` is refused where it is typed. Reduced where nothing typed it, it is its arm at the payload it states, the step every reader of the term takes alike, with the scrutinee's own type read by none.
-///
-/// Mutation-checked: with the stated instance left unheld, the match is typed at `Nat`.
 #[test]
 fn a_stated_instance_is_held_to_the_scrutinees_type() {
     let mut certifier = certifier();

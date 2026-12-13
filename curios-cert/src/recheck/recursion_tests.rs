@@ -203,8 +203,6 @@ let /loop: #{node = InductType} /Absurd() =
 /// A group's calls are the ones the certifier types, and [`Calls::record_call`](crate::Certifier) takes a head that *is* a member local. Neither spelling applies one: a `let` is bound and not substituted ([`under_bindings`](crate::infer)), so the tail's head is the alias, and a lambda applied on the spot is typed with its binder standing for the argument, so the body's head is that binder. A group whose calls were all spelled this way would close with no edge at all, and a group with no edges descends — which would certify `rec f : Absurd = f` under another spelling.
 ///
 /// What catches both is the bare occurrence the indirection has to pass through — the `let`'s value, checked where the `let` binds it, and the redex's argument, checked against its domain. `infer`'s `Var` rule records a member named anywhere but at an application's head as a call with no arguments, which grades as unknown throughout, so the verdict is the same as the direct spelling's.
-///
-/// Mutation-checked: with that `record_call` removed, both modules certify a closed inhabitant of an empty proposition and this test fails — as the direct spellings' tests in this module do, which is the point: the indirection is held by the same rule and by no second one.
 #[test]
 fn an_indirection_does_not_launder_a_member_past_the_call_recorder() {
     for (label, text) in [
@@ -281,8 +279,6 @@ let /g : (n: #NatType) ->
 "#;
 
 // A type is typed as written, so the goal's `g(n)` is an application the walk types and records, at an argument nothing is below: a group whose calls were looked for in its arms alone would read none here and descend. `curios`'s `tests::rules::totality_descent` puts the program to the elaborator under this name.
-//
-// Mutation-checked at the `Apply` rule of `infer_within`: with no call recorded for an application whose head is a member, `g` descends and is not refused.
 #[test]
 fn a_member_named_only_in_its_own_goal_is_a_call_its_group_must_descend_on() {
     let verdicts = core_text_refusals(&fill!(
@@ -370,8 +366,6 @@ and /witness : (
 "#;
 
 // The signature's typing of `loop(0)` is remembered, the group having no body under check there, and is never the answer in `loop`'s body, where a term naming a member is typed at every occurrence: the call is recorded and `loop` does not descend.
-//
-// Mutation-checked at `Certifier::infer_hit` and `Certifier::check_hit`: answering a term that names a member of a group whose body is being checked, the body's `loop(0)` is answered from the signature, no call is recorded, the group closes total and `loop(5)` is admitted at `False`.
 #[test]
 fn a_call_typed_first_in_a_siblings_signature_is_recorded_in_the_body() {
     let verdicts = core_text_refusals(&fill!(
@@ -476,8 +470,6 @@ let /control : /std/Bool/Holds(true) =
 "#;
 
 // A member of a group that descends is read by value in the group's bodies, as its tail reads it: `Flip` calls nothing and the group states its descent, and `claimed` states `Flip(false)` in its own body, which is `True` there as it is where `stated`'s body is checked, and both stand. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
-//
-// Mutation-checked at `check_group`: with no member read by value, `/outer` and `/control` are refused `Mismatch`.
 #[test]
 fn a_member_known_to_terminate_is_read_by_value_in_its_groups_bodies() {
     let verdicts = core_text_refusals(&fill!(
@@ -513,8 +505,6 @@ let /outer : (n: #NatType) -> #NatType =
 "#;
 
 // A body is checked at its signature as the group's bodies read it, so a binder it restates at a sibling is the type its signature reads. `curios`'s `tests::recursion::group::a_member_typed_at_a_sibling_reads_it_by_value` runs the program both ways it is written.
-//
-// Mutation-checked at `check_group`: with each member assumed, and its body checked, at its signature read through the folded group, and no member read by value, `/outer` is refused `Mismatch`, `T(0)` at the local against `T(0)` at the group.
 #[test]
 fn a_lambda_typed_at_a_sibling_stands() {
     let verdicts = core_text_refusals(&fill!(
@@ -544,8 +534,6 @@ let /read : #BoolType =
 "#;
 
 // A group that owes no descent reads a member by value where it states one: `b` calls nothing, so `Holds(b)` is the `True` `qed` inhabits. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
-//
-// Mutation-checked at `check_group`: with no member read by value, `/read` is refused `Mismatch`.
 #[test]
 fn a_member_of_a_group_that_owes_no_descent_is_read_once_known_to_terminate() {
     let verdicts = core_text_refusals(&fill!(
@@ -583,8 +571,6 @@ let /withheld : #BoolType =
 "#;
 
 // A member of a group that does not descend stands for nothing in the group's bodies: the group states no descent, and an equation of a member that need not terminate is no fact, so `Holds(b(0))` is no `True` for `qed` to inhabit, though `b(0)` is `true`. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
-//
-// Mutation-checked at `check_group`: with every member read by value whatever its group states, `/withheld` stands.
 #[test]
 fn a_member_on_a_cycle_that_does_not_descend_stands_for_nothing_in_its_bodies() {
     let verdicts = core_text_refusals(&fill!(
@@ -679,8 +665,6 @@ let /listing : #NatType =
 "#;
 
 // A group that owes descent is named where it does not, rather than refused for its budget: `b` calls itself with nothing below. Stating nothing, the group is refused for what it owes before `c`'s body, which reads `b` to check `[]` at it, is typed; stating that it descends, it is refused for the statement before anything unfolds `b`. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
-//
-// Mutation-checked at `check_group`: with the statement taken at its word, `c`'s body unfolds `b` into a list of itself without end and `/listing` is refused for its budget.
 #[test]
 fn a_group_listing_itself_is_refused_for_not_descending() {
     for descends in [false, true] {
@@ -740,8 +724,6 @@ and /h : (n: #NatType) ->
 "#;
 
 // A group whose members are read by value in its bodies still spells every term it types with its members' locals, so a call two bodies state is typed, and recorded, in each: no remembered typing answers for a term naming a member. `h`'s own call keeps the group from the descent it states, which the group is refused for.
-//
-// Mutation-checked at `Calls::names_member`: with a remembered typing answering for a term that names a member, `h`'s typing of its goal is answered by the one `g`'s filled, the call is never recorded, and the group stands.
 #[test]
 fn a_call_two_goals_state_is_recorded_in_each_body() {
     let verdicts = core_text_refusals(&fill!(
@@ -999,7 +981,7 @@ fn a_knot_across_members_is_refused_for_not_descending() {
     }
 }
 
-/// A member of a group that descends unfolds to its selection read as the scope stands where it is unfolded: `g` reads `c`, and in `m`'s `true` arm on `c`, which binds `c` to `true`, `g(3)` is `7`, so the arm's `Holds(g(3) == 7)` holds by reduction, as the elaborator reads it. Mutation-checked: with `step_var` handing the selection on as the group's reading left it, `c` stands in it as written, `g(3) == 7` is stuck, and `/f` is refused.
+/// A member of a group that descends unfolds to its selection read as the scope stands where it is unfolded: `g` reads `c`, and in `m`'s `true` arm on `c`, which binds `c` to `true`, `g(3)` is `7`, so the arm's `Holds(g(3) == 7)` holds by reduction, as the elaborator reads it.
 #[test]
 fn a_member_read_in_an_arm_reads_what_the_arm_bound() {
     let module = r#"

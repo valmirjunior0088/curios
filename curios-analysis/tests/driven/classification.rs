@@ -110,8 +110,6 @@ fn atoms_equal_up_to_their_arguments_convert_in_whichever_order_their_sum_holds_
 }
 
 /// A magnitude orients its operand by the order of its atoms, and two spellings of one call of two shapes rank apart: `abs(h(i + j) - e(n))` leads with the call or with `e(n)` as their ranks fall, and `abs(h((j + i) + 0) - e(n))` as the other spelling's does, so wherever the two fall on two sides of `e(n)` the folds lead apart and the congruence compares a difference with its negation. Classed, the pair is read with the fold taken again over one spelling of the call, and both checkers' magnitudes are led alike. The literals `n` sweep the places `e(n)` ranks at. The control holds one argument genuinely different, and stays apart.
-///
-/// Mutation-checked: with no magnitude's fold taken again by the classification, the certifier refuses the two `abs`es at some `n` of the sweep.
 #[test]
 fn a_magnitude_over_two_spellings_of_its_atoms_converts_whichever_way_they_rank() {
     let int = || Term::intrinsic(Intrinsic::IntType);

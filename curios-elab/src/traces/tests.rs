@@ -104,8 +104,6 @@ fn parts_meet_where_they_share_one() {
 }
 
 /// A recorded type numbers its locals in the order they first appear in it, whatever their own numbers were, each keeping its hint: two of one hint stay two, and one that only a metavariable's spine names is numbered with the rest.
-///
-/// Mutation-checked: with `recorded`'s term hook handing a metavariable back whole, the locals in its spine keep their own numbers.
 #[test]
 fn a_recorded_type_numbers_its_locals_by_first_appearance() {
     let [early, late, spined] = [(3, "n"), (8, "n"), (40, "m")]

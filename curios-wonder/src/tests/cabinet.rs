@@ -745,8 +745,6 @@ impl Cache for Noting<'_> {
 }
 
 /// A file no package declares has no cabinet, and the session that asks about it keeps what it compiled of it all the same. A module is compiled whole at the first check and over what the session kept at the next, with the text an editor holds; and nothing is filed, there being nowhere to file it.
-///
-/// Mutation-checked: with a handle that has no cabinet given no object to keep a unit at, the second check compiles the module whole.
 #[test]
 fn a_file_no_package_declares_is_compiled_over_what_its_session_kept() {
     let root = Temporary::new("wonder", "loose-module");

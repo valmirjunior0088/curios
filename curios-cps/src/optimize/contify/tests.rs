@@ -349,8 +349,6 @@ fn a_nested_callback_calling_the_loop_is_not_duplicated() {
 }
 
 /// A loop's copy is called from outside itself by the call it was made for alone, which contification makes the copy's continuation: copied bare, and with the helpers it captures.
-///
-/// Mutation-checked: with the call left on the loop, the copy has no caller outside it.
 #[test]
 fn a_loop_copy_is_called_from_outside_by_its_call_alone() {
     for nested in [false, true] {
@@ -744,7 +742,7 @@ fn calling_back(defined_by_owner: bool) -> (Module, FunctionId) {
     (module, walker)
 }
 
-/// A loop its caller defines is contified though its step calls back into the caller: it is the caller's loop, and the call back is the caller's own recursion. Mutation-checked: refusing every callee that reaches its caller leaves it a function.
+/// A loop its caller defines is contified though its step calls back into the caller: it is the caller's loop, and the call back is the caller's own recursion.
 #[test]
 fn contifies_a_loop_its_caller_defines_though_its_step_calls_back() {
     let (mut module, walker) = calling_back(true);
@@ -900,7 +898,7 @@ fn stepped(both_tail: bool) -> (Module, FunctionId, [NodeId; 2]) {
     (module, step, [first, second])
 }
 
-/// A step its definer tail-calls from two sites returns to one place, the definer's own return, and is a continuation over what the definer binds it for: each site is a jump, and the call it makes back is the definer's own recursion. Mutation-checked: admitting one external site alone leaves the step a function.
+/// A step its definer tail-calls from two sites returns to one place, the definer's own return, and is a continuation over what the definer binds it for: each site is a jump, and the call it makes back is the definer's own recursion.
 #[test]
 fn contifies_a_step_its_definer_tail_calls_from_two_sites() {
     let (mut module, step, sites) = stepped(true);
@@ -920,7 +918,7 @@ fn contifies_a_step_its_definer_tail_calls_from_two_sites() {
     }
 }
 
-/// And one whose sites return to two places stays a function: a site that returns into its definer's body is no tail call, and a continuation cannot return to both. Mutation-checked: admitting several sites whatever each returns to contifies it.
+/// And one whose sites return to two places stays a function: a site that returns into its definer's body is no tail call, and a continuation cannot return to both.
 #[test]
 fn does_not_contify_a_step_one_of_whose_sites_is_no_tail_call() {
     let (mut module, step, _) = stepped(false);

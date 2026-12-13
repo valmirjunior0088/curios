@@ -257,7 +257,7 @@ fn applying() -> (Module, FunctionId, ValueId, FunctionId) {
     (module, apply, f, pick)
 }
 
-/// A function applying a parameter does what the call hands it, so it crosses as droppable given that parameter rather than as an unknown; one applying a value it computed applies what nothing here can name, and crosses as never droppable. Mutation-checked: judging every applied value an unknown leaves `apply` never droppable.
+/// A function applying a parameter does what the call hands it, so it crosses as droppable given that parameter rather than as an unknown; one applying a value it computed applies what nothing here can name, and crosses as never droppable.
 #[test]
 fn a_function_applying_its_parameter_is_droppable_given_it() {
     let (module, apply, f, pick) = applying();

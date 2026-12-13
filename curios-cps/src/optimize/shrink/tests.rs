@@ -719,7 +719,7 @@ fn a_function_whose_one_call_is_its_own_stays_where_it_is() {
     ));
 }
 
-/// A claim follows the substitution of what it names: `go` captures `f` and is droppable given it, and once the continuation binding `f` is put in place with a function droppable at every call, `go` is too; handed one that is not, `go` is never. Mutation-checked: a substitution that leaves claims as they stand keeps `go`'s naming `f`, which no call can hand.
+/// A claim follows the substitution of what it names: `go` captures `f` and is droppable given it, and once the continuation binding `f` is put in place with a function droppable at every call, `go` is too; handed one that is not, `go` is never.
 #[test]
 fn a_claim_follows_the_substitution_of_what_it_names() {
     for (stepper, after) in [

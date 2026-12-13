@@ -448,7 +448,7 @@ fn a_derived_witness_compared_through_a_definition_elaborates_within_a_small_bud
     .expect("the two instances are one within the budget");
 }
 
-/// **The certifier holds a recursive witness's method compared through a definition one where the elaborator does.** The method is read off a call of the witness and applied, so its call is compared through the field, which keeps the call folded where unfolding it posed the same pair again at every level of the tree; a witness concatenating its subtrees' spellings and one summing their sizes both check within a small budget. Mutation-checked: with the field compared at nothing, the concatenating witness exhausts the budget.
+/// **The certifier holds a recursive witness's method compared through a definition one where the elaborator does.** The method is read off a call of the witness and applied, so its call is compared through the field, which keeps the call folded where unfolding it posed the same pair again at every level of the tree; a witness concatenating its subtrees' spellings and one summing their sizes both check within a small budget.
 #[test]
 fn a_recursive_witness_compared_through_a_definition_is_certified_within_a_small_budget() {
     let witnesses = [

@@ -318,7 +318,7 @@ fn a_callback_handed_to_a_member_at_a_place_its_leading_lambdas_bind_is_graded_w
     });
 }
 
-// A member's hidden parameters are its parameters as its plain ones are, in the places Core gives them: `wrap` binds `@B`, `m` and an erased bound by its leading lambda and answers a function, so `wrap(@A, n)(f)` hands `f` at the fourth place, past the three it takes, to the function `wrap` answers, which applies it to `0`. Counted by its type's lists, `wrap` would take a fourth parameter at `f`'s place, which no body applies, and `hide`'s summary would hold `f(k)` alone, below `n`, admitting `spin`, which at `0` is `spin(0)` again. The control hands `wrap` a callback of its own, so `hide` applies `f` below `n` alone. Mutation-checked: with `*position < arity` removed from `handed_on` in `curios-analysis/src/totality.rs`, the refusal is admitted.
+// A member's hidden parameters are its parameters as its plain ones are, in the places Core gives them: `wrap` binds `@B`, `m` and an erased bound by its leading lambda and answers a function, so `wrap(@A, n)(f)` hands `f` at the fourth place, past the three it takes, to the function `wrap` answers, which applies it to `0`. Counted by its type's lists, `wrap` would take a fourth parameter at `f`'s place, which no body applies, and `hide`'s summary would hold `f(k)` alone, below `n`, admitting `spin`, which at `0` is `spin(0)` again. The control hands `wrap` a callback of its own, so `hide` applies `f` below `n` alone.
 #[test]
 fn a_callback_handed_past_a_members_hidden_and_plain_parameters_is_graded_as_unrelated() {
     control(
@@ -352,7 +352,7 @@ fn a_callback_handed_past_a_members_hidden_and_plain_parameters_is_graded_as_unr
     });
 }
 
-// A call split across a `let` is the call it spells: the tail is read with `w` standing for `wrap(n)`, so `w(f)` is `wrap(n)(f)`, which hands `f` past `wrap`'s one parameter to the function `wrap` answers, and `hide` publishes nothing for `f`. Read as an application of the binder `w`, or as `wrap`'s call with `f` at a place it takes, `hide`'s summary would hold `f(k)` alone and admit `spin`, which at `0` is `spin(0)` again. The control hands `w` a callback of its own. Mutation-checked: with `*position < arity` removed from `handed_on` in `curios-analysis/src/totality.rs`, the refusal is admitted.
+// A call split across a `let` is the call it spells: the tail is read with `w` standing for `wrap(n)`, so `w(f)` is `wrap(n)(f)`, which hands `f` past `wrap`'s one parameter to the function `wrap` answers, and `hide` publishes nothing for `f`. Read as an application of the binder `w`, or as `wrap`'s call with `f` at a place it takes, `hide`'s summary would hold `f(k)` alone and admit `spin`, which at `0` is `spin(0)` again. The control hands `w` a callback of its own.
 #[test]
 fn a_callback_handed_past_a_members_parameters_through_a_let_is_graded_as_unrelated() {
     control(

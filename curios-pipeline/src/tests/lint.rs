@@ -34,8 +34,6 @@ pub let alike(i: Nat, n: Nat, p: Holds(i == n), spare: Nat) -> Holds(i <= n) => 
 }
 
 /// A program checked again over the unit kept of it, refused for `_other`, keeps `_halves` as it was elaborated, and the proof of `/`'s bound that reads `ok` stands in the record kept with it: what the refusal reports reads that proof as the accepted check did, and `_other`'s own `n` is the one binder nothing reads.
-///
-/// Mutation-checked: with the refusal handed out before the kept records' credits join, `ok` is reported.
 #[test]
 fn a_kept_declarations_proof_reads_its_hypothesis_beside_a_refusal() {
     let accepted = "use /std/{Nat, Eq}

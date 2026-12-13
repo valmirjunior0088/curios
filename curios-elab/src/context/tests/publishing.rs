@@ -72,8 +72,6 @@ fn children(term: &Term) -> Vec<usize> {
 }
 
 /// A group's members are read as the table's nodes, as every other name is: `f` and `g`, each typed over the group's own `A`, are read at one type, and the `A` that type names is the projection `A` is read as. Opening a member's type builds anew what mentions the group, and a projection is made where it is asked for, so neither is the group's own node.
-///
-/// Mutation-checked: with a member's type bound as it is opened, the two types are two nodes; with its projection bound as it is made, the `A` the type names is another node than the one `A` is read as.
 #[test]
 fn a_groups_members_are_read_as_the_tables_nodes() {
     let mut context = context();
@@ -125,8 +123,6 @@ fn family() -> Item {
 }
 
 /// A unit in scope is read as the table's nodes, the compiler's own as any other: what its definition, its family's constructor and its group's member are read at is the node a declaration the unit publishes is read at, where the two spell one type, each built apart.
-///
-/// Mutation-checked: with the compiler's own units read where they stand, or the scope consed in a table apart from the context's, every pair is two nodes; with a made name left as its item makes it, the constructor's pair is, and with a member left as its group makes it, the member's.
 #[test]
 fn a_unit_in_scope_is_read_as_the_tables_nodes() {
     let plain = || {

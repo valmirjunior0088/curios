@@ -296,8 +296,6 @@ fn a_bounded_operand_decides_a_comparison_against_a_literal() {
 }
 
 // Soundness gate for the lower bound, the mirror of the gates above: `nat_least` must never over-report, because the comparison turns what a side is at least into a verdict. Each shape is taken as its fold leaves it, is at least what the gate states of it, and is held to that at every sample: a product of two floored sums is at least the product of the floors, a factor nothing is known of takes its product to zero, and a difference, a right shift and a power are at least nothing whatever they are taken from.
-//
-// Mutation-checked: a lower bound that takes a right shift for what it shifts states `4` of `shr(x + 4, y)`, which is `0` at `x = 0, y = 9`.
 #[test]
 fn least_lower_bounds_every_closed_instantiation() {
     let x = Free::local(0, Some("x"));
@@ -368,8 +366,6 @@ fn least_lower_bounds_every_closed_instantiation() {
 }
 
 /// What a sum is at least and what bounds it are read once per node: sixty levels each adding the level below to itself, over `x + 1`, a tree no walk per path finishes, answer in the graph's own size — at least two to the sixtieth, and bounded by nothing.
-///
-/// Mutation-checked: with either fold reading the term once per path, the test does not return.
 #[test]
 fn a_shared_sum_is_bounded_once_per_node() {
     let mut term = add(sym(0, "x"), lit(1));

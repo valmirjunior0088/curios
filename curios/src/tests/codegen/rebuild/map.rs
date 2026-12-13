@@ -96,7 +96,7 @@ fn map_insert_rebuilds_its_node_at_every_level_in_a_loop_using_its_map_once() {
     assert!(rebuilds_of(&module, NODE) >= 8, "{module}");
 }
 
-/// A map a read-only walk takes apart before an insert: `Map/update` reads the value at its key through `try_get`'s descent, which the optimizer makes a loop, and `Map/has` asks the same of a key before an insert at it, each arm inserting another value. The loop only reads the map it is handed, so its parameter borrows it, the insert after it holds the one name the map goes by, and it rebuilds its node at every level as an insert alone does. Mutation-checked: with a jump into a continuation counted as consuming what it hands, both copy every level.
+/// A map a read-only walk takes apart before an insert: `Map/update` reads the value at its key through `try_get`'s descent, which the optimizer makes a loop, and `Map/has` asks the same of a key before an insert at it, each arm inserting another value. The loop only reads the map it is handed, so its parameter borrows it, the insert after it holds the one name the map goes by, and it rebuilds its node at every level as an insert alone does.
 #[test]
 fn a_map_a_loop_reads_before_an_insert_rebuilds_its_node_at_every_level() {
     for insert in [
@@ -223,7 +223,7 @@ fn map_remove_rebuilds_its_node_at_every_level_in_a_loop_using_its_map_once() {
     assert!(rebuilds_of(&module, NODE) >= 4, "{module}");
 }
 
-/// A map nothing else holds has each level's twigs written in place by an insert and by a remove: the descent reads the twig at its digit, hands it down and sets what comes back at the same index, so the list is the node's alone and nothing else reads it, and no update of it copies. Mutation-checked: with no list written in place, both copy at every level.
+/// A map nothing else holds has each level's twigs written in place by an insert and by a remove: the descent reads the twig at its digit, hands it down and sets what comes back at the same index, so the list is the node's alone and nothing else reads it, and no update of it copies.
 #[test]
 fn a_maps_descent_writes_each_levels_twigs_in_place() {
     for (definitions, result, function) in [
@@ -434,7 +434,7 @@ fn an_insert_returning_the_node_it_was_handed_rebuilds_where_it_descends() {
     }
 }
 
-/// A probe through an accessor before each replace: `get` hands back a field of the twigs it is handed, so a call of it reads them as a row read in the probe's own body would, its parameter borrowing them, and every level the replace takes apart is rebuilt as where the probe reads the twigs itself. Mutation-checked: with an accessor's returned field making its parameter own, the probe consumes the trie and nothing is rebuilt.
+/// A probe through an accessor before each replace: `get` hands back a field of the twigs it is handed, so a call of it reads them as a row read in the probe's own body would, its parameter borrowing them, and every level the replace takes apart is rebuilt as where the probe reads the twigs itself.
 #[test]
 fn a_probe_through_an_accessor_leaves_what_it_reads_to_be_rebuilt() {
     let (_, module) = modules(&program(ACCESSED_TRIE, ACCESSED_TRIE_SUM));

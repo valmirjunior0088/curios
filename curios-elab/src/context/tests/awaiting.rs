@@ -344,8 +344,6 @@ fn a_term_that_adopts_a_hole_awaits_what_is_linked_to_it() {
 }
 
 // A discharge fills its own hole alone, so no solution for one metavariable of a bound's scope comes by another through it. Held together, as a problem's own are, what no term awaits would wait for the whole of a term that awaits another, and so would every choice made where it completes.
-//
-// Mutation-checked: with what the scope holds linked, the metavariable no term awaits is awaited.
 #[test]
 fn a_refused_bound_links_nothing_its_scope_holds() {
     let mut context = context();

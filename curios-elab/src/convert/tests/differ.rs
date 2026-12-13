@@ -16,8 +16,6 @@ fn level(context: &Context, meta: UniverseMetaId) -> Level {
 }
 
 /// Two applications of one name at two open levels are one once the levels are, so they are not apart, and the levels are left as they were. A question that joins no levels answers that they are not one, which is no verdict that they part.
-///
-/// Mutation-checked: asked with no level joined, the two are apart; and with what the question wrote kept, the levels are one after it.
 #[test]
 fn two_terms_apart_in_open_levels_alone_do_not_differ() {
     let mut context = context();
@@ -40,8 +38,6 @@ fn two_terms_apart_in_open_levels_alone_do_not_differ() {
 }
 
 /// An unknown term that may be the other side is not apart from it, and is left unknown.
-///
-/// Mutation-checked: with an answer that took a solution read as a difference, the two are apart; and with what the question wrote kept, the term is known after it.
 #[test]
 fn an_unknown_term_does_not_differ_from_what_it_may_be() {
     let mut context = context();
@@ -55,8 +51,6 @@ fn an_unknown_term_does_not_differ_from_what_it_may_be() {
 }
 
 /// A pair conversion cannot decide yet is not apart: `?0 - 1` is `0` where `?0` is `1`.
-///
-/// Mutation-checked: with every answer but yes read as a difference, the two are apart.
 #[test]
 fn two_terms_not_yet_decided_do_not_differ() {
     let mut context = context();
@@ -74,8 +68,6 @@ fn two_terms_not_yet_decided_do_not_differ() {
 }
 
 /// Two constants are apart, alone and beside a part that was solved on the way to them, which is left unknown.
-///
-/// Mutation-checked: with no difference ever answered, neither pair is apart; and with what the question wrote kept, the part is known after it.
 #[test]
 fn two_terms_no_solution_makes_one_differ() {
     let mut context = context();

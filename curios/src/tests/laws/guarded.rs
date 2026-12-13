@@ -211,7 +211,6 @@ fn asked_under_guards(rows: &[Guarded]) -> Vec<Answers> {
 
 #[test]
 fn every_chain_guards_fix_holds_under_them_and_none_with_one_dropped() {
-    // Mutation-checked: with the last guard hidden from the certifier's statement alone, it refuses every second step and every bare chain, which the elaborator holds.
     let rows = rows();
     let found = rows
         .iter()

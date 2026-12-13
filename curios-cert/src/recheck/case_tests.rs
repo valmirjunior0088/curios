@@ -298,7 +298,7 @@ let /data :
 /std/Bool/False
 "#;
 
-// `never_taken` reads the call by value, the constructed value it builds, and asks the unifier, whose test of a family's sort keeps a proposition's cases one: `data`'s `r` arm is not typed, while `prop`'s `b` arm is typed and refused. Mutation-checked: with a constructed value read as no case, `data` is refused.
+// `never_taken` reads the call by value, the constructed value it builds, and asks the unifier, whose test of a family's sort keeps a proposition's cases one: `data`'s `r` arm is not typed, while `prop`'s `b` arm is typed and refused.
 #[test]
 fn an_arm_under_a_call_of_another_constructor_is_not_typed() {
     let verdicts = core_text_refusals(&fill!(
@@ -444,8 +444,6 @@ let /excused : (
 "#;
 
 // An absent arm is excused only where the unifier finds a definite clash: `j + j` against `0` or against `k + 1` is a disagreement only arithmetic could settle, which keeps each arm mandatory, while `j + 1` against `0` clashes and excuses `zero`, the control. `curios`'s `tests::rules::coverage` puts the program to the elaborator under this name.
-//
-// Mutation-checked at `check_induct_arms`: with the coverage loop taken out, neither `only_zero` nor `only_succ` is refused.
 #[test]
 fn an_arm_absent_where_a_sum_may_meet_its_target_is_refused() {
     let verdicts = core_text_refusals(&fill!(
@@ -538,8 +536,6 @@ let /undecided : (n: #NatType) ->
 "#;
 
 // The elaborator refuses all three arms, as a reader wrote them; the certifier withdraws a refused arm only where its scrutinee computes to another case, so it is one no reduction takes, which `excused`'s is and `taken`'s and `undecided`'s are not.
-//
-// Mutation-checked at `unless_never_taken`: with a refused arm withdrawn whatever its scrutinee computes to, `taken` and `undecided` are admitted.
 #[test]
 fn an_ill_typed_arm_is_excused_only_where_no_reduction_takes_it() {
     let verdicts = core_text_refusals(&fill!(
@@ -759,8 +755,6 @@ let /filled : (
 "#;
 
 // An absent arm is excused only where the carriers' algebra concludes a clash that holds at every value, so each near miss keeps its case mandatory and each control's case is excused; the closing term types, so the seven refusals are all that stand between the module and `False`. `curios`'s `tests::rules::coverage` puts the program to the elaborator under this name.
-//
-// Mutation-checked at `Cancelled::<Natural, _>::deduction` (`curios-algebra/src/combination.rs`): with an impossible arm asking only that the emptied side's constant be zero, `self.left.constant.is_zero()` for `self.left.is_zero()` and its mirror, `/sum`, `/product` and `/difference` are excused.
 #[test]
 fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
     let verdicts = core_text_refusals(&fill!(
@@ -861,8 +855,6 @@ let /apart : (
 "#;
 
 // No clash is concluded between two of a proposition's constructors, and a list's elements are terms rather than decided values, so two runs that differ at a proof are no clash: `mk` stays mandatory in `/absurd`, while `/apart`'s clash of length is excused. The refusal in `/absurd` is all that stands between the module and `False`. `curios`'s `tests::rules::coverage` puts the program to the elaborator under this name.
-//
-// Mutation-checked at `Run for Vec<E>` (`curios-algebra/src/word.rs`): with `DECIDED` true, the two runs' heads clash, `/absurd` is excused and the walk returns no verdict.
 #[test]
 fn two_lists_of_proofs_that_irrelevance_holds_one_do_not_clash() {
     let verdicts = core_text_refusals(&fill!(
@@ -913,8 +905,6 @@ let /drain : (
 "#;
 
 // What stands between the reading and `False` is coverage: inversion concludes no clash between two of a proposition's constructors, so `nil`'s arm is mandatory and `drain` is refused for the arm it omits, not for its descent. `curios`'s `tests::rules::totality` puts the program to the elaborator under this name.
-//
-// Mutation-checked at `unify_node` (`curios-analysis/src/invert.rs`): with its `Prop`-sorted family answering by tags, `Wit/triv()` against `Wit/s(v)` clashes, `nil` is excused and the walk returns no verdict.
 #[test]
 fn a_recursion_on_a_propositions_case_still_needs_the_arm_it_omits() {
     let verdicts = core_text_refusals(&fill!(
@@ -1107,8 +1097,6 @@ let /falias : (p: /Alias(/Wit/b())) -> #{node = InductType} /std/Bool/True() =
 "#;
 
 // The size order reads each `step(q)` as a descent, so a recursion that omits `base` is refused by coverage alone, at every shape an index carries its proof in: no clash is concluded between two of a proposition's constructors at any depth of an index, through a tuple, a type family's payload or a group, at any level, nor at a stated instance or a type a definition spells. The control writes `base`'s arm and every recursion stands, which is what makes each refusal coverage's and not the descent's. `curios`'s `tests::rules::totality` puts the shapes a program can write to the elaborator under this name.
-//
-// Mutation-checked at `unify_node` (`curios-analysis/src/invert.rs`): with its `Prop`-sorted family answering by tags, every `base` is excused and no recursion above is refused.
 #[test]
 fn no_index_holding_a_proof_excuses_the_arm_a_recursion_on_a_propositions_case_omits() {
     let members = [
@@ -1157,7 +1145,7 @@ fn no_index_holding_a_proof_excuses_the_arm_a_recursion_on_a_propositions_case_o
     }
 }
 
-/// A value of a case its family does not declare is refused as that case, by the family and the tag: the family is declared, and naming it undeclared would send a reader to look for a declaration that is there. Mutation-checked: with the lookup refusing the family as undeclared, the error is `Undeclared`.
+/// A value of a case its family does not declare is refused as that case, by the family and the tag: the family is declared, and naming it undeclared would send a reader to look for a declaration that is there.
 #[test]
 fn a_value_of_a_case_its_family_does_not_declare_is_refused_by_the_tag() {
     let verdicts = core_text_refusals(&fill!(
@@ -1249,7 +1237,7 @@ let /bytes : (c: #ByteType, v: #{node = InductType} /E()(#BytesAppend(0x[], c), 
 /swapped(#{node = Variant} /Ix/mk())
 "#;
 
-// Two `List` literals of one length are decided pointwise and two whose lengths differ by their lengths, and neither reads a clash where a value meets the case: two of a proposition's constructors are one value wherever they stand, in a list, in a pair or forced twice, and a chunk, an appended base and a window hold lengths no literal fixes. So each case stays mandatory, and the eight refusals are all that stand between the module and `False`. `curios`'s `tests::rules::coverage` puts the program to the elaborator under this name, with its control. Mutation-checked: with the `Variant` arm of `Unifier::unify_node` (`curios-analysis/src/invert.rs`) deciding a proposition's constructors by their tags, the declarations over lists of proofs are excused and this fails.
+// Two `List` literals of one length are decided pointwise and two whose lengths differ by their lengths, and neither reads a clash where a value meets the case: two of a proposition's constructors are one value wherever they stand, in a list, in a pair or forced twice, and a chunk, an appended base and a window hold lengths no literal fixes. So each case stays mandatory, and the eight refusals are all that stand between the module and `False`. `curios`'s `tests::rules::coverage` puts the program to the elaborator under this name, with its control.
 #[test]
 fn two_lists_that_meet_their_case_at_some_value_are_no_clash() {
     let verdicts = core_text_refusals(&fill!(

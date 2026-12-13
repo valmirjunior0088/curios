@@ -209,8 +209,6 @@ fn outside() -> Vec<Term> {
 /// A row is the definition of what its operation means, so a wrong one disagrees with nothing a program can spell — but it disagrees with the fold, the carrier's own computation, whose operands and result are Rust values of one type each. A row stating another operand carrier than the fold reads leaves a closed application stuck; one stating another result types the application at a carrier its reduct is not a value of, and conversion then holds that reduct at the wrong type; a bound weaker than the fold's domain admits an application the fold has no value for, under laws that take the bound for granted.
 ///
 /// So every application in [`inside`] is typed by its row, folds to a value, and that value is typed by its own literal row at the type the operation's row stated.
-///
-/// Mutation-checked a row at a time: the `Nat` comparisons producing `Nat` fail here on the two types, an `Int` shift counted by an `Int` on the application its row no longer types, and `NatToByte`'s bound tightened to `nat < 255` on the edge it no longer admits.
 #[test]
 fn every_fold_lands_in_the_carrier_its_row_states() {
     for application in inside() {
@@ -237,8 +235,6 @@ fn every_fold_lands_in_the_carrier_its_row_states() {
 /// The other side of each edge: one step past the domain a row states, the proof that closed the bound inside it no longer does, and the certifier refuses the application by that mismatch — at operands the fold has no value for, where it reports or declines.
 ///
 /// The second assertion holds each sample to the edge: one the fold still answered would show a bound stronger than its operation needs, and say nothing about where the row draws it.
-///
-/// Mutation-checked as the fixture above is: `NatToByte`'s bound loosened to `nat < 257`, and `BytesGet`'s to `index <= len`, each admit their sample here.
 #[test]
 fn a_bounded_row_is_refused_one_step_past_its_folds_domain() {
     for application in outside() {
@@ -263,8 +259,6 @@ fn a_bounded_row_is_refused_one_step_past_its_folds_domain() {
 /// The carriers are written a second time inside the trusted base: `Intrinsic::algebra` declares each operation a law reads at a carrier, and a law is stated per operation of a carrier — a bound over the naturals, a negation over a total order — so an operation declared at a carrier its row does not type is a law applied to values it was never true of. Each declaration is read against its row: a conversion from its source into the carrier, a comparison over the carrier into `Bool`, a shift of the carrier by a natural, an integer's magnitude from the integers into the naturals, and every other operation closed on the carrier, over one operand, two, or a fused multiply-add's three.
 ///
 /// The tally is every declaration `algebra` makes today, so a grid that stopped reaching them fails. A declaration added there owes [`inside`] its row, and nothing fails until it has one.
-///
-/// Mutation-checked: `IntShr` declared at the naturals, where a right shift never exceeds what it shifts, fails on the row's `Int`.
 #[test]
 fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
     let mut declared = 0;
@@ -340,8 +334,6 @@ fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
 }
 
 /// The classification walks a declared operation by position: the operands its meaning reads are the first its traversal meets, in the declaration's order, and what the traversal meets after them is what the declaration leaves out. So a walk that reads as many children as the declaration has operands reads the declaration's, and rebuilds the operation by the same traversal.
-///
-/// Mutation-checked: `NatDiv` declared over its divisor and then its dividend fails on the first child.
 #[test]
 fn the_operands_an_operation_is_declared_over_are_the_first_its_traversal_meets() {
     for application in inside() {
@@ -404,8 +396,6 @@ fn the_row_that_hands_a_bytes_bound_back_states_the_bound_its_constructor_takes(
 }
 
 /// The rows no fold answers and that produce no proof are the effect carrier's: its two constructors, and the latch and box operations. Nothing computes against them, and the one thing a wrong row among them could do to admit is hand out what a description yields — `Io` has no eliminator only while no row is one, and a host call that diverges inhabits `Io` at any type. So each is typed at an `Io`, and reduction leaves each the node it was: `bind(pure(x), f)` is not `f(x)`.
-///
-/// Mutation-checked as the grid above is: `IoBind` producing its bare result type, and a box's read its bare element, each fail the first assertion.
 #[test]
 fn every_row_no_fold_answers_produces_an_inert_description() {
     let mut certifier = certifier_with_bounds();
@@ -442,8 +432,6 @@ fn every_row_no_fold_answers_produces_an_inert_description() {
 }
 
 /// What the grid above hangs from: a fold's value is typed by its literal's row, so a literal's row wrong in step with an operation's would pass there. A literal's payload is a Rust value of one carrier, and its row states that carrier, whose former is small.
-///
-/// Mutation-checked as the grid is: a handle typed at `Nat` fails here and nowhere else in this file.
 #[test]
 fn a_literal_is_typed_at_the_carrier_its_payload_is_a_value_of() {
     let mut certifier = certifier();
@@ -467,8 +455,6 @@ fn a_literal_is_typed_at_the_carrier_its_payload_is_a_value_of() {
 }
 
 /// A parameterized former's sort is its element's level and never its element's sort: a list, a box or a description of proofs is data at level zero, and one of types sits where those types do, a level above the types themselves. Reading the element's sort instead would type a list of proofs at `Prop`, and pinning the level at zero would make a list of types as small as the types it lists.
-///
-/// Mutation-checked at `sort_of_intrinsic`: answering `Prop` for an element that is one fails the first case, and answering level zero whatever the element's level fails the third.
 #[test]
 fn a_parameterized_former_sits_at_its_elements_level_and_never_in_prop() {
     for former in ["#ListType", "#BoxType", "#IoType"] {

@@ -521,8 +521,6 @@ fn a_case_equation_does_not_refine_an_occurrence_at_another_universe_instance() 
 /// The control: an equation still refines the occurrence the arm actually scrutinized.
 ///
 /// A goal over the scrutinee is the shape where the equation is load-bearing rather than incidental — the arm body is `q : Q(f<0>(x))` and the goal puts it at `Q(wrap(T))`, and nothing but `f<0>(x) ≡ wrap(T)` bridges those. So a key strict enough to refuse the witness above and *also* strict enough to miss its own scrutinee would fail here, which is the brick this fixture exists to catch: the convoy pattern is what the store is for, and refusing everything would take it with the fix.
-///
-/// Mutation-checked: emptying `Scope::refinement_of` to `None` leaves the witness above passing and fails this, so the two are not testing one thing twice.
 #[test]
 fn a_case_equation_still_refines_the_occurrence_it_scrutinized() {
     let at_zero = "#{node = InductType} /Q()((#{universes = {levels = [0]}} /f)(x))";
@@ -720,8 +718,6 @@ let /reads: #{level = ${claimed}} Type =
 ///
 /// Reachable from no surface program — `validate_universes` holds every level of a module to its declaration's count before the module leaves the elaborator — so only this fixture puts the certifier's copy of the rule at this position.
 ///
-/// Mutation-checked, which is what makes the claim above a demonstration: with `universe_escape` answering `None`, the walk returns **zero** verdicts over the first module, so the reader's `Type 0` stands at a level the member never meant.
-///
 /// The control is the same group with the item declaring the parameter its member names, read at an instance that states both.
 #[test]
 fn a_group_members_level_names_only_its_items_universe_parameters() {
@@ -865,8 +861,6 @@ let /cast : (
 "#;
 
 // Every table is cleared where the budget is restored, and `cast`'s judgment restores it, so its comparison of the two levels is asked again under its own constraints and refused; the closing term, a proposition and no proof of one, is refused where it stands.
-//
-// Mutation-checked at `Memos::begin_declaration`: with the declaration's verdicts left standing, `cast` is admitted.
 #[test]
 fn a_verdict_under_one_declarations_constraints_is_no_answer_under_anothers() {
     let verdicts = core_text_refusals(&fill!(
@@ -938,8 +932,6 @@ let /goalLowered : (n: #NatType) -> #{level = 7} Type =
 "#;
 
 /// A group nested in a group, and a group a goal names, are read at the levels the instance of the declaration holding them states, as the four sites [`a_declared_type_that_is_a_bare_projection_is_read_at_its_instances_levels`] and its neighbours hold read a group standing alone: `Type 5` inhabits `Nested@{5}` and an arm of `Type 5` stands at `Goal@{5}`, where `Type 6` does neither, whatever the reader's own level is held to.
-///
-/// Mutation-checked: with `RecGroup::traverse` visiting no member scope where `instantiate_universes` substitutes, `nestedHonest` and `goalHonest` are refused.
 #[test]
 fn a_group_nested_in_a_group_or_named_by_a_goal_is_read_at_its_instances_levels() {
     let verdicts = core_text_refusals(&fill!(
@@ -1011,8 +1003,6 @@ let /held: #{level = u + 1} Type =
 "#;
 
 // A constraint is assumed for what it states over the naturals, whoever wrote it: `v + 2 ≤ u + 2` is `v ≤ u`, and under either `Type v` stands at `Type (u + 1)`, which asks `v + 1 ≤ u + 1`. The elaborator cancels the offset two sides share before it files a constraint, so the first spelling is Curios/Core's alone. Under the opposite bound the definition is refused, as under none.
-//
-// Mutation-checked in `curios-analysis`'s model, a clause fired as it is written: the bound stated two levels up proves nothing below them, and the first definition is refused.
 #[test]
 fn a_bound_stated_some_levels_up_is_assumed_for_what_it_states() {
     let verdicts =

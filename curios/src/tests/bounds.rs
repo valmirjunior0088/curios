@@ -1054,7 +1054,7 @@ fn a_split_opens_nearest_guard_first_and_the_cap_bounds_the_rest() {
     );
 }
 
-/// A bound whose cases' products run out of a stage's cap is answered by the stages around them: with a disequality in scope it is proved by the stage that reads it, and with none it is refused at the assignment the linear search found, `d = b`, rather than for the cap. Mutation-checked: with one cap for every stage, the first is refused and the second answers that the cap ran out.
+/// A bound whose cases' products run out of a stage's cap is answered by the stages around them: with a disequality in scope it is proved by the stage that reads it, and with none it is refused at the assignment the linear search found, `d = b`, rather than for the cap.
 #[test]
 fn a_stage_that_runs_out_is_passed_over() {
     let goal = "Holds(b - (d + 1) + 1 <= b - d)";
@@ -1564,8 +1564,6 @@ fn a_proof_field_of_a_term_a_bound_names_is_a_fact_where_the_term_stands() {
 }
 
 /// A guard read out of a tuple is a fact where it reduces to a comparison, as a guard a `let` names is: `i < List/length(xs)` in the first place of `p` bounds a read under `p.0`. One short of the bound is listed beside the comparison it reduces to.
-///
-/// Mutation-checked: with a guard written as a projection passed over, the bound under `p.0` is not discharged.
 #[test]
 fn a_guard_read_out_of_a_tuple_is_a_fact() {
     for (held, opens, closes, read, listed) in [

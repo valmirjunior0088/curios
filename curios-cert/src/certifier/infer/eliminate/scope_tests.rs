@@ -16,8 +16,6 @@ fn family(v: &str) -> String {
 }
 
 /// A case value is bound at its own type, which its case's targets give it. `s(p) : Ix(p + 1)` matched against `subject : Ix(a + b)` leaves `a + b ~ p + 1` standing, an index the unifier does not take apart, so `subject` stands for `s(p) : Ix(p + 1)` where its own type is `Ix(a + b)`, and the arm hands it to `need`, whose parameter is at the targets, at the type the value has.
-///
-/// Mutation-checked: with a solution bound at the type its variable stands at in scope, `subject` is at `Ix(a + b)` where `need` asks for `Ix(p + 1)`.
 #[test]
 fn a_case_value_is_bound_at_its_own_type() {
     let mut certifier = certifier();
@@ -121,8 +119,6 @@ fn refused_after_the_split(verdict: Result<Term, Error>) -> bool {
 }
 
 /// A guard settled where a split re-types its operands at the unit type answers a term inside a lambda there, and nothing after the split: `((u : family(k(0))) => 0)(3)` in the split's arm, and `family(k(0))` asked once `c` is open again. The control is the lambda alone, which the split's spelling answers.
-///
-/// Mutation-checked: with `Scope::restate` restating only the equations whose spellings name a solved variable, reading no local's type or value, the certifier admits the term asked after the split.
 #[test]
 fn a_guard_settled_in_a_lambda_inside_a_split_answers_nothing_after_the_split() {
     let lambda = split(&fill!("((u: ${claimed}) => 0)(3)", claimed = claimed()));
@@ -135,8 +131,6 @@ fn a_guard_settled_in_a_lambda_inside_a_split_answers_nothing_after_the_split() 
 }
 
 /// The same guard settled under an arm nested in the split, on a second variable the guard does not read: the nested arm restates nothing, and what the split re-typed is read there as in the split itself.
-///
-/// Mutation-checked as [`a_guard_settled_in_a_lambda_inside_a_split_answers_nothing_after_the_split`] is.
 #[test]
 fn a_guard_settled_under_an_arm_nested_in_a_split_answers_nothing_after_the_split() {
     let nested = split(&fill!(
@@ -152,8 +146,6 @@ fn a_guard_settled_under_an_arm_nested_in_a_split_answers_nothing_after_the_spli
 }
 
 /// The same guard settled beside a `let` bound under the split, `let r : carried = p`, which the split's solution binds at the unit type.
-///
-/// Mutation-checked as [`a_guard_settled_in_a_lambda_inside_a_split_answers_nothing_after_the_split`] is.
 #[test]
 fn a_guard_settled_beside_a_let_bound_under_a_split_answers_nothing_after_the_split() {
     let bound = split(&fill!(
@@ -170,8 +162,6 @@ fn a_guard_settled_beside_a_let_bound_under_a_split_answers_nothing_after_the_sp
 }
 
 /// A guard settled in one arm of a split answers nothing in its sibling: the operands are units at `c = false`, the arm the certifier types first, and numbers at `c = true`, where `family(k(0))` is asked.
-///
-/// Mutation-checked as [`a_guard_settled_in_a_lambda_inside_a_split_answers_nothing_after_the_split`] is.
 #[test]
 fn a_guard_settled_in_one_arm_of_a_split_answers_nothing_in_the_other() {
     let both = |sibling: &str| {
@@ -190,8 +180,6 @@ fn a_guard_settled_in_one_arm_of_a_split_answers_nothing_in_the_other() {
 }
 
 /// A guard whose operands meet the re-typed binders only as the arms of a stuck elimination, `h(match d | true => p | false => p end)` against the same over `q`, where conversion reads the binders' type off the binders themselves: what the split decided of them is the split's alone. The elimination's goal spells the binders' type, so the guard names the split's variable and is restated by the variable it names, before any type is read.
-///
-/// Mutation-checked: with `Scope::restate` restating no equation, the certifier admits the term asked after the split; restating only the equations whose spellings name a solved variable still refuses it.
 #[test]
 fn a_guard_over_eliminations_of_re_typed_binders_answers_nothing_after_the_split() {
     let measured = |x: &str| {

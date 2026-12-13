@@ -82,7 +82,7 @@ fn a_definition_reduction_discards_is_no_reach_and_one_it_keeps_is() {
     assert_eq!(reached("/K(/spin(0), 1)"), Some(global("spin")));
 }
 
-// A match that states its proposition reads nothing of a closed scrutinee and is its arm, so reduction alone would pass over `/lp` and leave `0`. The walk reads the scrutinee first, and refuses it; a scrutinee that is the constructor lets the match reduce, and what its arm discards is no reach. Mutation-checked: reading no scrutinee before the match reduces admits `/lp`.
+// A match that states its proposition reads nothing of a closed scrutinee and is its arm, so reduction alone would pass over `/lp` and leave `0`. The walk reads the scrutinee first, and refuses it; a scrutinee that is the constructor lets the match reduce, and what its arm discards is no reach.
 #[test]
 fn a_matchs_scrutinee_is_read_before_the_match_reduces() {
     let stated = |scrutinee: &str, arm: &str| {
@@ -97,7 +97,7 @@ fn a_matchs_scrutinee_is_read_before_the_match_reduces() {
     assert_eq!(reached(&stated("/P/c()", "/K(0, /spin(0))")), None);
 }
 
-// A lambda's body that reads its binder is read by the names it writes: forced, a recursion that descends on the binder would unfold once for every arm the walk opened. One that reads no binder is closed, forced, and what it discards is no reach. Mutation-checked: forcing a part whatever it reads unfolds `/K(x, /spin(0))` to `x`, and admits it.
+// A lambda's body that reads its binder is read by the names it writes: forced, a recursion that descends on the binder would unfold once for every arm the walk opened. One that reads no binder is closed, forced, and what it discards is no reach.
 #[test]
 fn a_part_reading_a_binder_the_proof_writes_is_read_by_the_names_it_writes() {
     assert_eq!(
@@ -107,7 +107,7 @@ fn a_part_reading_a_binder_the_proof_writes_is_read_by_the_names_it_writes() {
     assert_eq!(reached("(x: #NatType) => /K(0, /spin(0))"), None);
 }
 
-// `/exits` unfolds to a call of a host row that diverges, which no checker evaluates and which names no definition: the reduct keeps it, and it is reached by the definition that unfolded to it. Discarded, it is no reach. Mutation-checked: reading a kept call as nothing admits `/exits(0)`.
+// `/exits` unfolds to a call of a host row that diverges, which no checker evaluates and which names no definition: the reduct keeps it, and it is reached by the definition that unfolded to it. Discarded, it is no reach.
 #[test]
 fn a_host_row_that_diverges_is_reached_by_the_definition_unfolding_to_it() {
     assert_eq!(reached("/exits(0)"), Some(global("exits")));

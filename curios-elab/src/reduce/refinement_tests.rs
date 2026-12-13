@@ -75,8 +75,6 @@ fn instance(context: &Context, meta: UniverseMetaId) -> Level {
 /// A fresh instance is undecided and is held to the recorded one — the test above is that rule, and it is what the prelude needs — but `Type u` embeds a level in a *term*, so a definition carrying its parameter into a constructor payload reduces to genuinely different values at two ground instances. A key that held them one for being one up to their levels would identify them, and the arm's equation would then refine a stuck term it was never shown to be about. The certifier refuses the coercion this forges (`curios-cert`'s `recheck::universes_tests::a_case_equation_does_not_refine_an_occurrence_at_another_universe_instance`, over the whole module); this is the elaborator's own store, asked directly.
 ///
 /// The probe is checker-level rather than a source program on purpose: the surface has no spelling for an instance, so a program arranges two ground instances only through what bounds them, where this states them.
-///
-/// Mutation-checked: removing the guard fails these two and leaves both `holds_fresh_universe_instances_to_one` tests green, so the forgery pair and the collapse pair are not testing one thing twice — which is the whole of what the guard is claimed to do.
 #[test]
 fn scrutinee_refinement_does_not_fire_at_another_ground_universe_instance() {
     let mut context = context();
@@ -241,7 +239,7 @@ fn a_refinement_is_not_read_where_its_frame_is_set_aside() {
 
 /// An equation in force follows the solution an arm is checked under: under the guard `f(n) < 5`, an arm that refines `n` to `0` holds `f(0) < 5`, the recorded spelling stepping aside for that instance, and gives both back when it is left. The certifier's `whnf::equation_scope_tests` holds this proposition under this name, by substituting the solution through the arm; here the variable stays spelled, so a term of the arm that still names it — the guard as written, or `f(n + 0) < 5`, which is no key — is read as the arm spells it.
 ///
-/// Mutation-checked four ways. With `Context::refine` restating nothing the instance stays stuck inside the arm. With the recorded equation left answering beside its instance, the recorded key still answers there. With a key spelled as it is written, the guard and its instance are two keys in the arm. With a stuck form put to the reduced spellings as it is written, `f(n + 0) < 5` is put to no equation, the instance naming no `n`. `context::tests::retry` holds an instance that names no local withheld.
+/// `context::tests::retry` holds an instance that names no local withheld.
 #[test]
 fn a_case_equation_follows_the_solution_an_arm_is_checked_under() {
     let mut context = context();
@@ -322,8 +320,6 @@ fn a_case_equation_follows_the_solution_an_arm_is_checked_under() {
 }
 
 /// A solution may name a variable an arm inside solves in turn: under the guard `f(n) < 5`, the arm that solves `n` as `k + 1` holds the equation at `f(k + 1) < 5`, and the arm inside it that solves `k` as `0` holds it at that instance again. The certifier has substituted both solutions by then; here both variables stay spelled, so a term is spelled as refined until no refined variable is left in it.
-///
-/// Mutation-checked: with a term spelled as refined for one round only, the guard as written still names `k` in the inner arm and meets no equation.
 #[test]
 fn a_case_equation_follows_a_solution_naming_a_variable_solved_in_turn() {
     let mut context = context();
@@ -397,8 +393,6 @@ fn function(context: &mut Context, hint: &str) -> Free {
 }
 
 /// What an equation's reduced spelling answers with is folded over its atoms as conversion classes them, as any stuck form is: the answer is put to no reduced spelling again, and a fold is none. `n + (30 + 34)` is assumed `h(a + b) == h(b + a)`, whose sides conversion holds one. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with no fold taken once a reduced spelling has answered, the comparison stays stuck.
 #[test]
 fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
     let mut context = context();
@@ -428,8 +422,6 @@ fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
 }
 
 /// What an equation's reduced spelling answers with is asked about as written where reduction stops at it, though it is put to no reduced spelling again. `n + (30 + 34)` is assumed `0 + a < b`, which is no key and folds to the key `a < b`, assumed `true`, only where reduction stops. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with the written spellings not asked where reduction stops, the comparison it folds to stays stuck.
 #[test]
 fn what_a_reduced_spelling_answers_is_asked_about_as_written_where_it_stops() {
     let mut context = context();
@@ -455,8 +447,6 @@ fn what_a_reduced_spelling_answers_is_asked_about_as_written_where_it_stops() {
 }
 
 /// An equation on a projection follows the solution an arm is checked under, as one on a call does: under `f(n).0` assumed `3`, an arm that refines `n` to `0` holds `f(0).0`. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with an equation on a projection not restated and no projection put to a reduced spelling, `f(0).0` stays stuck under the arm. Either alone answers it.
 #[test]
 fn a_projections_equation_follows_the_solution_an_arm_is_checked_under() {
     let mut context = context();
@@ -480,8 +470,6 @@ fn a_projections_equation_follows_the_solution_an_arm_is_checked_under() {
 }
 
 /// An equation on a projection answers a projection of another spelling of its base, which conversion holds one with it. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with no projection put to a reduced spelling, `f(n + 0).0` stays stuck.
 #[test]
 fn a_projections_equation_answers_another_spelling_of_its_base() {
     let mut context = context();
@@ -497,8 +485,6 @@ fn a_projections_equation_answers_another_spelling_of_its_base() {
 }
 
 /// An equation's filter reads with no equation on a projection in force. Under `p(n).0` assumed `0` and then `f(b)` assumed `1`, the form `f(b + p(n).0 * c)` names `c` to the filter, which drops it only by the first, so the second is not asked of it. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with the filter reading under the equation on `p(n).0`, the form is answered `1`.
 #[test]
 fn an_equations_filter_reads_with_no_projections_equation_in_force() {
     let mut context = context();
@@ -522,8 +508,6 @@ fn an_equations_filter_reads_with_no_projections_equation_in_force() {
 }
 
 /// A filter asked inside a settlement again reads with no equation in force, the one settled again included, though it stands beneath every other: the settlement withholds that equation alone, and shows the one inside it.
-///
-/// Mutation-checked: with the filter withholding the refinements of the frames from the outermost that registers an equation in view inwards, the equation settled again is in its view.
 #[test]
 fn a_filter_inside_a_settlement_again_reads_with_the_settled_equation_withheld() {
     let mut context = context();
@@ -568,8 +552,6 @@ fn a_filter_inside_a_settlement_again_reads_with_the_settled_equation_withheld()
 }
 
 /// An equation on a projection that an arm's solution leaves naming no local is not in force, as none is: under `v.0` assumed `5`, an arm that refines `v` to `(3, 4)` reads `v.0` as `(3, 4).0`, which computes. The certifier's `whnf::equation_scope_tests` holds this proposition under this name, by substituting the solution.
-///
-/// Mutation-checked: with the equation on `v.0` left in force under the arm, `v.0` is answered `5`.
 #[test]
 fn a_projections_equation_an_arm_closes_is_not_in_force() {
     let mut context = context();
@@ -586,8 +568,6 @@ fn a_projections_equation_an_arm_closes_is_not_in_force() {
 }
 
 /// An equation on a projection answers before the base is reduced, as one on a call answers before the call is, so it answers a projection whose base the budget cannot reduce. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with a projection told apart by no slot ([`KeyHead`]), the subject is exhausted as the control is.
 #[test]
 fn a_projections_equation_answers_a_term_the_budget_cannot_reduce() {
     let unaffordable = || {

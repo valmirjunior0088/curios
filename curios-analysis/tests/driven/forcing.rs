@@ -127,7 +127,7 @@ fn a_variable_at_a_sort_keeps_only_a_value_its_sort_holds() {
     }
 }
 
-/// A variable the judge holds no type for keeps no value, as a field whose type is not read keeps none: whether the value's sort sits below the variable's is a question nothing answers. The value is the literal `Type 4`, met at a binder assumed nowhere. Mutation-checked: with such a variable answered as fitting, the binder is solved to `Type 4`.
+/// A variable the judge holds no type for keeps no value, as a field whose type is not read keeps none: whether the value's sort sits below the variable's is a question nothing answers. The value is the literal `Type 4`, met at a binder assumed nowhere.
 #[test]
 fn a_variable_the_judge_holds_no_type_for_keeps_no_value() {
     let target = Term::type_at(Level::constant(4));
@@ -523,8 +523,6 @@ fn a_value_is_another_case_only_where_it_names_one_that_clashes() {
 /// Depth is bought with stack: a pair of index terms nested five thousand layers deep is inverted on the default test-thread stack, where the walk descends a tuple's fields one level at a time and forces both sides at each.
 ///
 /// What this guards is the shape `.claude/rules/rust.md` asks of every walk over data-shaped depth, which the two analyses beside this one were brought to first. The two towers differ only at the bottom, `0` against `1`, so no structural shortcut can answer and the descent is forced the whole way; the answer is a clash, which is what the intrinsic carriers' deduction says of two different literals.
-///
-/// Mutation-checked: with `Walk::unify_index`'s `recurse` bracket removed, the run prints `has overflowed its stack` and aborts, which is a death and not a refusal.
 #[test]
 fn a_deep_pair_of_index_terms_is_inverted_on_the_default_stack() {
     let mut certifier = certifier();
@@ -553,7 +551,7 @@ fn a_deep_pair_of_index_terms_is_inverted_on_the_default_stack() {
     ));
 }
 
-/// Two `List` literals over `Nat` apart in an element, or in their lengths, are no case a value meets: inverted pointwise as a tuple's fields are, and by length where the strip leaves runs alone, through the certifier that judges them. Mutation-checked: with `unify_node` reading two literals as any two words, the element pair is undecided, and with the strip reading no length, so is the length pair.
+/// Two `List` literals over `Nat` apart in an element, or in their lengths, are no case a value meets: inverted pointwise as a tuple's fields are, and by length where the strip leaves runs alone, through the certifier that judges them.
 #[test]
 fn two_list_literals_apart_in_an_element_or_in_length_are_impossible() {
     let list = |items: &[u64]| {
@@ -677,7 +675,7 @@ fn a_variable_met_against_a_struct_literal_holding_it_is_a_cycle() {
     }
 }
 
-/// The occurs check reads through the field reads equated so far, as it reads through the solutions: actuals `(p.0, q)` against targets `(f(q), g(p))` equate `p.0` with `f(q)`, and `q := g(p)` would then hand `p.0` a value that names its own root, so `q` stays unsolved and the field equation stands as found. Mutation-checked: with the check reading no field equation, `q` is solved and the field's value reads back to `p`.
+/// The occurs check reads through the field reads equated so far, as it reads through the solutions: actuals `(p.0, q)` against targets `(f(q), g(p))` equate `p.0` with `f(q)`, and `q := g(p)` would then hand `p.0` a value that names its own root, so `q` stays unsolved and the field equation stands as found.
 #[test]
 fn a_variable_is_not_solved_to_a_value_a_field_equation_holds_it_in() {
     let mut certifier = certifier();
@@ -708,7 +706,7 @@ fn a_variable_is_not_solved_to_a_value_a_field_equation_holds_it_in() {
     assert_eq!(fields, vec![(read, applied(&f, &q))]);
 }
 
-/// A root solved after one of its fields turns that field's equation into one between the solution's field and the value: actuals `((p.0, p))` against targets `((3, (5,)))` equate `p.0` with `3`, then solve `p := (5,)`, and `5 ~ 3` clashes, so the case is one no value reaches. The control's literal holds `3`, and the case stands with `p` solved and no field equation left. Mutation-checked: with the equation left standing, both cases stand.
+/// A root solved after one of its fields turns that field's equation into one between the solution's field and the value: actuals `((p.0, p))` against targets `((3, (5,)))` equate `p.0` with `3`, then solve `p := (5,)`, and `5 ~ 3` clashes, so the case is one no value reaches. The control's literal holds `3`, and the case stands with `p` solved and no field equation left.
 #[test]
 fn a_root_solved_after_its_field_turns_the_fields_equation() {
     let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));

@@ -8,7 +8,7 @@ use {
     curios_wasm::{Names, to_bytes},
 };
 
-/// A loop parameter whose one reader builds its own next value is dead, and so is that work: `seen`, a hidden argument carrying what the walk has read, is read only by the append that hands it back as the next `seen`, so the loop takes neither the parameter nor the append. With the append gone no byte is read, so the loop carries the bytes' length and its count alone. Mutation-checked: with droppable work asking of its operands whether or not its result is read, the loop keeps `seen` and appends a byte at every step.
+/// A loop parameter whose one reader builds its own next value is dead, and so is that work: `seen`, a hidden argument carrying what the walk has read, is read only by the append that hands it back as the next `seen`, so the loop takes neither the parameter nor the append. With the append gone no byte is read, so the loop carries the bytes' length and its count alone.
 #[test]
 fn a_parameter_read_only_to_build_its_own_next_value_is_dead() {
     let source = r#"

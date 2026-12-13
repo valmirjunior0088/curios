@@ -202,7 +202,7 @@ fn recursion_agrees_to_a_literal_and_stays_folded_otherwise() {
     ));
 }
 
-/// One reduction costs both reducers the same: a β step and a group's opening are charged by the one formula `curios-core` states (`Cost::beta`, `Cost::unfolding`), and a forced demand of what was just reduced is answered from each one's table. So a literal forced, a β step, and a recursive call run to a literal, left folded on a variable, or taking a step before it folds spend in the certifier what they spend here. Mutation-checked: with the elaborator's β step uncharged, the certifier's opening uncharged, or the certifier's forced demand running its machine again, the two part.
+/// One reduction costs both reducers the same: a β step and a group's opening are charged by the one formula `curios-core` states (`Cost::beta`, `Cost::unfolding`), and a forced demand of what was just reduced is answered from each one's table. So a literal forced, a β step, and a recursive call run to a literal, left folded on a variable, or taking a step before it folds spend in the certifier what they spend here.
 #[test]
 fn one_reduction_costs_both_reducers_the_same() {
     let mut context = context();
@@ -265,7 +265,7 @@ fn one_reduction_costs_both_reducers_the_same() {
     }
 }
 
-// Of the calls a force unfolds, both reducers keep the last whose group the stuck form names, whichever group it is: a block whose tail reaches another group's call forces to that call, and one whose tail reaches its own sibling's to the sibling's. Unfolded, either would be its body at the call's argument, which a reader would read again on every path that reaches it. Each caller takes a parameter it leaves unread, so its body is no η-redex its reduction would contract to the callee alone. Mutation-checked: with the earliest entry of a group kept over the last, the second block is handed back.
+// Of the calls a force unfolds, both reducers keep the last whose group the stuck form names, whichever group it is: a block whose tail reaches another group's call forces to that call, and one whose tail reaches its own sibling's to the sibling's. Unfolded, either would be its body at the call's argument, which a reader would read again on every path that reaches it. Each caller takes a parameter it leaves unread, so its body is no η-redex its reduction would contract to the callee alone.
 #[test]
 fn forcing_keeps_the_last_call_its_stuck_form_names_whichever_group_it_is_of() {
     let mut context = context();
@@ -349,7 +349,7 @@ fn forcing_keeps_the_last_call_its_stuck_form_names_whichever_group_it_is_of() {
     );
 }
 
-// A call that takes its arms before it sticks is kept where they leave it, in both reducers, a function's and a method's alike: `moving(x + 2, y)` is `moving(x, y + 1 + 1)`, with the accumulator its arms wrote. Forcing the call kept hands it back. Mutation-checked: with the earliest call of a group kept over the last, the call begun with is handed back.
+// A call that takes its arms before it sticks is kept where they leave it, in both reducers, a function's and a method's alike: `moving(x + 2, y)` is `moving(x, y + 1 + 1)`, with the accumulator its arms wrote. Forcing the call kept hands it back.
 #[test]
 fn a_call_that_takes_its_arms_is_kept_where_they_leave_it() {
     let mut context = context();
@@ -440,7 +440,7 @@ fn agreed_over((name, type_, value): (Global, Term, Term), term: Term) -> Term {
     kept
 }
 
-// A recursion that hands its match to another group's function sticks in that function's answer, on its own recursion: both reducers keep its own last call, `through(x)` of `through(x + 2)`, and neither the stuck form nor the first. Mutation-checked: with only the last call unfolded asked after, the stuck form is handed back.
+// A recursion that hands its match to another group's function sticks in that function's answer, on its own recursion: both reducers keep its own last call, `through(x)` of `through(x + 2)`, and neither the stuck form nor the first.
 #[test]
 fn a_recursion_stuck_in_another_groups_answer_keeps_its_own_last_call() {
     let mut context = context();
@@ -509,7 +509,7 @@ fn a_recursion_stuck_in_another_groups_answer_keeps_its_own_last_call() {
     );
 }
 
-// Where the stuck form names several groups the chain entered, both reducers keep the last call unfolded among theirs: `both(x)`, which is `each(both, x)`, is stuck on a form that names the two, and is the call of `each`. Mutation-checked: with the earliest call among them kept, `both(x)` is handed back.
+// Where the stuck form names several groups the chain entered, both reducers keep the last call unfolded among theirs: `both(x)`, which is `each(both, x)`, is stuck on a form that names the two, and is the call of `each`.
 #[test]
 fn of_several_groups_a_stuck_form_names_the_last_entered_keeps_its_call() {
     let mut context = context();
@@ -569,7 +569,7 @@ fn of_several_groups_a_stuck_form_names_the_last_entered_keeps_its_call() {
     );
 }
 
-// A call nothing unfolds ends its chain and is kept by both reducers, though an earlier call of its group was unfolded: `down(1)` reaches `held(0)`, whose member is a function only where `x` is known. Mutation-checked: with the form the chain ends on asked after whether or not it is a call, `down(0)` is kept.
+// A call nothing unfolds ends its chain and is kept by both reducers, though an earlier call of its group was unfolded: `down(1)` reaches `held(0)`, whose member is a function only where `x` is known.
 #[test]
 fn a_call_nothing_unfolds_is_kept_over_the_one_that_reached_it() {
     let mut context = context();
@@ -677,7 +677,7 @@ fn recursion_through_a_field_agrees_to_a_literal_and_stays_folded_otherwise() {
 
 /// A guard answers its own definition one unfolding down, in both checkers.
 ///
-/// With `small(x) = x < 10`, the type `T = match n < 10 | true => Nat | false => Bool` is `Nat` in the true arm of `match small(n)` and `Bool` in the false one — the guard itself, met unfolded. The certifier settles the guard's reduced spelling and answers `n < 10` from it, and the elaborator settles reduced spellings the same way — comparing guards only as written, it would refuse. So the certifier is asked to accept the match whose arms inhabit `T` at `0` and `false`, and the elaborator to reduce `T` to each carrier under the arm's equation. Mutation-checked: without `reduce::refined_reduct`, the elaborator's `T` stays a stuck match in both arms.
+/// With `small(x) = x < 10`, the type `T = match n < 10 | true => Nat | false => Bool` is `Nat` in the true arm of `match small(n)` and `Bool` in the false one — the guard itself, met unfolded. The certifier settles the guard's reduced spelling and answers `n < 10` from it, and the elaborator settles reduced spellings the same way — comparing guards only as written, it would refuse. So the certifier is asked to accept the match whose arms inhabit `T` at `0` and `false`, and the elaborator to reduce `T` to each carrier under the arm's equation.
 #[test]
 fn a_guard_answers_its_definition_one_unfolding_down() {
     let mut context = context();
@@ -742,7 +742,7 @@ fn a_guard_answers_its_definition_one_unfolding_down() {
     }
 }
 
-/// A call of a definition whose unfolding is a stuck `match` is its own weak-head form in both checkers, reached plainly and under a forced demand: `pred(n)`, with `pred(x) = match x | 0 => 0 | p + 1 => p end`, is that call, as a recursive member's call stays folded where its unfolding sticks again, and `pred(4)` is the `3` it computes. Mutation-checked at each strategy's statement alone, the elaborator's `kept_call` and the certifier's: unfolding the call there hands back the `match`.
+/// A call of a definition whose unfolding is a stuck `match` is its own weak-head form in both checkers, reached plainly and under a forced demand: `pred(n)`, with `pred(x) = match x | 0 => 0 | p + 1 => p end`, is that call, as a recursive member's call stays folded where its unfolding sticks again, and `pred(4)` is the `3` it computes.
 #[test]
 fn a_call_whose_unfolding_is_stuck_is_its_weak_head_form_in_both_checkers() {
     let mut context = context();
@@ -788,7 +788,7 @@ fn a_call_whose_unfolding_is_stuck_is_its_weak_head_form_in_both_checkers() {
     assert_eq!(certifier.reduce_forced(call(nat(4))), Ok(nat(3)));
 }
 
-/// A match on data that turns closed under a beta step stands in both checkers where its scrutinee unfolds to nothing: `((x) => match loop | c() => 7 end)(n)` is open, so neither checker hands it to the closed machine, and the step makes the match closed with `loop`, a name of `F(1)` declared with no value, as a definition whose recursion does not descend is. A match reads nothing of its scrutinee only where it states the proposition it eliminates, and one on data is taken by its scrutinee's value. Mutation-checked: firing on data by its shape reads `7` past `loop`.
+/// A match on data that turns closed under a beta step stands in both checkers where its scrutinee unfolds to nothing: `((x) => match loop | c() => 7 end)(n)` is open, so neither checker hands it to the closed machine, and the step makes the match closed with `loop`, a name of `F(1)` declared with no value, as a definition whose recursion does not descend is. A match reads nothing of its scrutinee only where it states the proposition it eliminates, and one on data is taken by its scrutinee's value.
 #[test]
 fn a_match_on_data_over_a_name_with_no_value_stands_in_both_checkers() {
     let mut context = context();

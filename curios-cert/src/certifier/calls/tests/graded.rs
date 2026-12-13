@@ -19,7 +19,7 @@ fn spent_inferring(certifier: &mut Certifier, term: &Term) -> u64 {
 /// `rec f(h, a, b, n) -> Type`, its successor arm calling `f` at `match ${left} == ${right} | false => n | true => pred end`.
 const ASKED_ARGUMENT: &str = "#{node = Rec, descends = true} (let f: (h: (x: #NatType) -> #NatType, a: #NatType, b: #NatType, n: #NatType) -> Type = (h2: (x: #NatType) -> #NatType, a2: #NatType, b2: #NatType, n2: #NatType) => #{goal = Type} match n2 | 0 => #NatType | pred + 1 => f(h2, a2, b2, #{goal = #NatType} match #NatEql(${left}, ${right}) | false => n2 | true => pred end) end; f)";
 
-/// The control every accepting fixture below is read against: a call at the caller's own argument is a cycle with nothing decreasing, and the gate refuses it. Mutation-checked: recording no applied call empties the group's calls, and this is then accepted.
+/// The control every accepting fixture below is read against: a call at the caller's own argument is a cycle with nothing decreasing, and the gate refuses it.
 #[test]
 fn a_type_calling_itself_at_its_own_argument_is_refused() {
     assert!(matches!(
@@ -28,13 +28,13 @@ fn a_type_calling_itself_at_its_own_argument_is_refused() {
     ));
 }
 
-/// A `Nat` arm refines its scrutinee to one successor over the predecessor it binds, so a call at the predecessor is below the caller's argument. Mutation-checked: refining the scrutinee from the arm's typing spelling, `pred + 1`, reads nothing below it, and this is refused.
+/// A `Nat` arm refines its scrutinee to one successor over the predecessor it binds, so a call at the predecessor is below the caller's argument.
 #[test]
 fn a_type_descending_through_a_nat_arm_is_accepted() {
     assert!(infer(&mut certifier(), &group(&split("n", "f(pred)"))).is_ok());
 }
 
-/// A lambda applied on the spot is read through its binder: `((m) => f(m))(pred)` calls `f` at what `m` stands for, which is below the caller's argument. Mutation-checked: typing the lambda without its binders standing for the arguments leaves `m` a fresh binder nothing is below, and this is refused.
+/// A lambda applied on the spot is read through its binder: `((m) => f(m))(pred)` calls `f` at what `m` stands for, which is below the caller's argument.
 #[test]
 fn a_descent_through_an_applied_lambda_is_read_through_its_binder() {
     let body = split("n", "((m: #NatType) => f(m))(pred)");
@@ -57,7 +57,7 @@ fn a_guard_behind_a_definition_establishes_what_its_arm_descends_on() {
     assert!(infer(&mut certifier, &group(body)).is_ok());
 }
 
-/// A typing remembered on one side of what an arm establishes for the recorder does not answer on the other. A group typed inside a term closes under what the arms around it established, and the default arm of a `switch` rules zero out for its scrutinee while assuming no equation and opening no binder, so nothing else stands between a term typed outside it and the same term inside. Mutation-checked: without the clear where the arm's knowledge is entered the term is answered inside the bracket for nothing, and without the one where it is retracted, after it.
+/// A typing remembered on one side of what an arm establishes for the recorder does not answer on the other. A group typed inside a term closes under what the arms around it established, and the default arm of a `switch` rules zero out for its scrutinee while assuming no equation and opening no binder, so nothing else stands between a term typed outside it and the same term inside.
 #[test]
 fn a_remembered_type_does_not_outlive_what_an_arm_established() {
     let stated = group("#NatType");
@@ -89,7 +89,7 @@ fn a_remembered_type_does_not_outlive_what_an_arm_established() {
     assert!(after > 0, "and retracted");
 }
 
-/// An arm that splits a lambda's binder splits what the binder stands for: in `((x) => match x | 0 => … | k + 1 => f(k) end)(n)` the lambda's body runs with `x` being `n`, so the arm's `k + 1` is `n`'s case too and `k` is below `n`. Mutation-checked: with the arm refining `x` alone, `k` is below nothing the caller's parameter reads, and this is refused.
+/// An arm that splits a lambda's binder splits what the binder stands for: in `((x) => match x | 0 => … | k + 1 => f(k) end)(n)` the lambda's body runs with `x` being `n`, so the arm's `k + 1` is `n`'s case too and `k` is below `n`.
 #[test]
 fn an_arm_splitting_an_applied_lambdas_binder_splits_what_the_binder_stands_for() {
     let body = fill!(
@@ -100,7 +100,7 @@ fn an_arm_splitting_an_applied_lambdas_binder_splits_what_the_binder_stands_for(
     assert!(infer(&mut certifier(), &group(&body)).is_ok());
 }
 
-/// Zero ruled out of a lambda's binder is ruled out of what it stands for: in `((x) => match x | 0 => … | _ => f(x - 1) end)(n)` the default runs with `x` being `n` and nonzero, so `x - 1` is below `n`, as a default over `n` itself reads it, and a boolean guard's `false` arm over `x == 0` alike. Mutation-checked: ruling zero out of the binder alone, the call reads at most `n`, and both are refused.
+/// Zero ruled out of a lambda's binder is ruled out of what it stands for: in `((x) => match x | 0 => … | _ => f(x - 1) end)(n)` the default runs with `x` being `n` and nonzero, so `x - 1` is below `n`, as a default over `n` itself reads it, and a boolean guard's `false` arm over `x == 0` alike.
 #[test]
 fn zero_ruled_out_of_an_applied_lambdas_binder_is_ruled_out_of_what_it_stands_for() {
     for body in [
@@ -111,7 +111,7 @@ fn zero_ruled_out_of_an_applied_lambdas_binder_is_ruled_out_of_what_it_stands_fo
     }
 }
 
-/// A lambda applied on the spot to a `let`-bound local stands for what the `let` stands for, as every graded call reads the local: in `let u = n; ((x) => match x | 0 => … | pred + 1 => f(pred) end)(u)` the arm takes `n` apart, so the call descends. Mutation-checked: with `infer_telescope` handing `refine_size` the argument as written, `x` stands for `u`, which no graded call names, and the group is refused.
+/// A lambda applied on the spot to a `let`-bound local stands for what the `let` stands for, as every graded call reads the local: in `let u = n; ((x) => match x | 0 => … | pred + 1 => f(pred) end)(u)` the arm takes `n` apart, so the call descends.
 #[test]
 fn a_lambda_applied_to_a_let_bound_local_stands_for_what_the_let_stands_for() {
     let body = fill!(
@@ -122,7 +122,7 @@ fn a_lambda_applied_to_a_let_bound_local_stands_for_what_the_let_stands_for() {
     assert!(infer(&mut certifier(), &group(&body)).is_ok(), "{body}");
 }
 
-/// A self-call the closure cannot read as a square matrix does not descend: `t(n, n)` in `m`'s type is typed before `m` is bound, so it is graded against `n` alone, one row short of `t`'s two parameters, and a cycle through it is one `decide` reads as `Partial` rather than passes. Mutation-checked: with `decide` passing a self-call whose matrix is not square, and `close` dropping a pair it cannot compose, the group closes with no cycle and is accepted.
+/// A self-call the closure cannot read as a square matrix does not descend: `t(n, n)` in `m`'s type is typed before `m` is bound, so it is graded against `n` alone, one row short of `t`'s two parameters, and a cycle through it is one `decide` reads as `Partial` rather than passes.
 #[test]
 fn a_self_call_graded_short_in_a_leading_binders_type_does_not_descend() {
     let group = term(
@@ -229,7 +229,7 @@ fn a_member_called_across_two_lists_is_one_call_of_both_its_parameters() {
     ));
 }
 
-/// An arm's case stands for the scrutinee as a graded call reads it, a variable an index inversion solved standing as written: under `q`'s arm, whose inversion solves `t` to `k`, `match t` takes `t` apart, so the call on `pred` descends. Mutation-checked: with the arm assuming its case of the scrutinee read by value, `k` stands where `t` was matched, no call names it, and the group is refused.
+/// An arm's case stands for the scrutinee as a graded call reads it, a variable an index inversion solved standing as written: under `q`'s arm, whose inversion solves `t` to `k`, `match t` takes `t` apart, so the call on `pred` descends.
 #[test]
 fn an_arm_after_an_inversion_takes_apart_the_variable_a_call_names() {
     let mut certifier = certifier();
@@ -244,7 +244,7 @@ fn an_arm_after_an_inversion_takes_apart_the_variable_a_call_names() {
     assert!(infer(&mut certifier, &group).is_ok());
 }
 
-/// A guard rules zero out of its comparison's operand as a graded call reads it, a variable an index inversion solved standing as written: under `q`'s arm, whose inversion solves `t` to `k`, the `false` arm of `t == 0` rules zero out of `t`, so the call on `t - 1` descends. Mutation-checked: with the guard read off the scrutinee by value, zero is ruled out of `k`, which no call names, and the group is refused.
+/// A guard rules zero out of its comparison's operand as a graded call reads it, a variable an index inversion solved standing as written: under `q`'s arm, whose inversion solves `t` to `k`, the `false` arm of `t == 0` rules zero out of `t`, so the call on `t - 1` descends.
 #[test]
 fn a_guard_after_an_inversion_rules_zero_out_of_the_variable_a_call_names() {
     let mut certifier = certifier();
@@ -259,7 +259,7 @@ fn a_guard_after_an_inversion_rules_zero_out_of_the_variable_a_call_names() {
     assert!(infer(&mut certifier, &group).is_ok());
 }
 
-/// A case of an expression takes its value apart as a case of a binder does, so the binders it opens are below the value the expression reads at: a payload of a case on `x.next` is below `x`, and the call on it descends. Mutation-checked: with an expression's case refining nothing, the payload stands for no value below `x`, and the group is refused.
+/// A case of an expression takes its value apart as a case of a binder does, so the binders it opens are below the value the expression reads at: a payload of a case on `x.next` is below `x`, and the call on it descends.
 #[test]
 fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
     let mut certifier = certifier();
@@ -294,7 +294,7 @@ fn a_call_is_read_with_no_equation_an_arm_assumes() {
     assert!(infer(&mut certifier, &group(body)).is_ok());
 }
 
-/// A field read an index inversion equated stands as written where a graded call reads it, as a variable it solved does: under the arm where `n` is not zero, `w(n - 1)`'s inversion equates `p.0` with `n - 1`, and a call on `id(p.0)`, which the size order unfolds, reads a field of `p` and nothing below `n`, so it is refused where the call on `n - 1` descends. Mutation-checked: with a graded call reading the field's equation, `id(p.0)` unfolds to `n - 1` and the group is accepted.
+/// A field read an index inversion equated stands as written where a graded call reads it, as a variable it solved does: under the arm where `n` is not zero, `w(n - 1)`'s inversion equates `p.0` with `n - 1`, and a call on `id(p.0)`, which the size order unfolds, reads a field of `p` and nothing below `n`, so it is refused where the call on `n - 1` descends.
 #[test]
 fn a_field_read_an_inversion_equated_is_no_descent() {
     let mut certifier = certifier();

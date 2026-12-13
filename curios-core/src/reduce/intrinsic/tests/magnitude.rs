@@ -43,8 +43,6 @@ fn a_literal_folds_to_its_magnitude() {
 }
 
 // A sum of both signs is read from one end, whichever it was written from: `abs(i - j)` and `abs(j - i)` are one term, the stuck node over one operand. An operand that already leads above zero is the node over it.
-//
-// Mutation-checked: a reading that negates only where every coefficient is below zero leaves `abs(i - j)` and `abs(j - i)` two terms.
 #[test]
 fn a_sum_of_both_signs_is_read_from_one_end() {
     let (i, j) = (sym(0, "i"), sym(1, "j"));
@@ -56,8 +54,6 @@ fn a_sum_of_both_signs_is_read_from_one_end() {
 }
 
 // A magnitude reads no sign, so an operand that leads below zero leaves no product outside its `abs` for a reducer to fold: over a reduced operand, the fold through a reducer that reduces nothing is the term the folding reducer reaches. A classing takes the fold over operands no reducer reduces again (`curios-analysis`'s `classify`), and reads what it builds as it stands.
-//
-// Mutation-checked: with a negated unit scale read as no unit, the inert fold of the operand that leads below zero is `1 * abs(…)`.
 #[test]
 fn a_magnitude_leading_below_zero_builds_its_own_normal_form() {
     let (i, j) = (sym(0, "i"), sym(1, "j"));

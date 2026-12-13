@@ -1522,7 +1522,7 @@ fn a_worker_backedge_projects_its_own_rebuilt_parameter() {
     module.verify().unwrap();
 }
 
-/// A filler entering a window region stands where no run reads the window, as a product split's padding for a list field does, so it opens as an empty window over itself and reads nothing: a length read of it would refuse at run time, the filler being no rope. Mutation-checked: opened as a whole window, the entry measures the filler.
+/// A filler entering a window region stands where no run reads the window, as a product split's padding for a list field does, so it opens as an empty window over itself and reads nothing: a length read of it would refuse at run time, the filler being no rope.
 #[test]
 fn a_filler_entering_a_window_region_opens_an_empty_window() {
     let (mut module, header) = walk_module();

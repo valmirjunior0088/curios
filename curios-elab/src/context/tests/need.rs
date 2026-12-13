@@ -92,8 +92,6 @@ fn unit_of_entries(context: &mut Context) -> [Global; 4] {
 }
 
 /// A registry entry read before its declaration has elaborated is the lowered one, so the read is a need, in each registry, as a missed name is.
-///
-/// Mutation-checked against each accessor's record: with one left out, its read needs nothing.
 #[test]
 fn a_registry_entry_read_before_its_declaration_has_finished_is_a_need() {
     let mut context = context();
@@ -134,8 +132,6 @@ fn a_declarations_own_entry_and_a_finished_one_are_read_without_a_need() {
 }
 
 /// A body asked for of a declaration that has not elaborated is a need, by each way a reduction asks: the name would reduce once its declaration has finished, so a reduction that goes stuck on it has read it.
-///
-/// Mutation-checked against each accessor's record: with one left out, its read needs nothing.
 #[test]
 fn a_body_read_of_a_declaration_that_has_not_elaborated_is_a_need() {
     let mut context = context();

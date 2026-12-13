@@ -146,8 +146,6 @@ fn what_is_no_datum_is_read_as_before() {
 }
 
 // A value at a type a proof equates with a sort can be the type parameter itself: `W`'s `T` stands only inside the cast `G`'s `x` is handed, at `A`, a variable `p` equates with `Type`, and `G` puts what `x` casts back to left of an arrow. Read as a datum, `W` would be `Unused` in `T`, and a family holding a `W` of itself would hold a function out of itself; `T` reads `Neg`, while the cast's head and its instance, which only select its one arm, are read past.
-//
-// Mutation-checked at `curios-analysis`'s data classification: reading a variable as data reads `W` `Unused` in `T`.
 #[test]
 fn a_value_a_proof_casts_to_a_variable_it_equates_with_a_sort_carries_the_type_parameter() {
     let polarities = family_polarities(
@@ -178,8 +176,6 @@ fn a_value_a_proof_casts_to_a_variable_it_equates_with_a_sort_carries_the_type_p
 }
 
 // A proof standing as a datum may equate a variable with a sort: `IsType(A)` holds no payload, so its proof is data and is read past, but the value `G` casts by it stands at `A`, which `W` hands `Type`, a sort, so `T` there is read where it stands, left of the arrow `G` puts the cast's answer in.
-//
-// Mutation-checked at `curios-analysis`'s data classification: reading a sort as data reads `W` `Unused` in `T`.
 #[test]
 fn a_proof_datum_equating_a_variable_with_a_sort_leaves_the_value_it_casts_read() {
     let polarities = family_polarities(

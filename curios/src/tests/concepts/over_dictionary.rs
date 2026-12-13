@@ -111,8 +111,6 @@ fn the_laws_of_a_concept_take_the_laws_beneath_it_at_its_own_dictionary() {
 }
 
 // The laws beneath are asked at the dictionary the order holds, which a pair's order holds as the pair's `Same` applied to its parts' own, read through the order's slot: the laws of the pair's `Same` are found there, their premises named through that witness where unification sees them only beneath the `Same` each part's order holds. Without them the laws of the order are refused for want of them.
-//
-// Mutation-checked: with the order's slot not read, the pair's laws are not found, both parts' dictionaries standing under a projection of a premise unification has to solve.
 #[test]
 fn the_laws_beneath_are_found_at_a_pair_through_the_slot_its_order_holds() {
     let program = |laws: &str| {

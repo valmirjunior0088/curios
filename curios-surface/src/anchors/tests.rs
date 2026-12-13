@@ -56,8 +56,6 @@ fn an_extent_follows_its_declaration_to_where_an_edit_moved_it() {
 }
 
 /// An extent taken in a text its declaration no longer has resolves to the declaration, never to offsets that lay on the earlier text.
-///
-/// Mutation-checked against the stamp: resolved by its offsets alone, the extent lands on `= 0; -`.
 #[test]
 fn an_extent_of_a_changed_text_resolves_to_the_declaration() {
     let before = Source::inline("let second = first;\n");

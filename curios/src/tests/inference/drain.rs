@@ -93,7 +93,7 @@ fn two_holes_held_to_one_another_report_only_the_implicit_left() {
     );
 }
 
-// A destructuring whose head's type nothing decided is refused where it is written, at its pattern: it holds its value to a tuple of as many fields, located at the pattern's fields rather than at the `let` of the value it destructures. Mutation-checked: lowering the hold unlocated reports the line of `let p`.
+// A destructuring whose head's type nothing decided is refused where it is written, at its pattern: it holds its value to a tuple of as many fields, located at the pattern's fields rather than at the `let` of the value it destructures.
 #[test]
 fn a_destructuring_nothing_types_is_refused_at_its_pattern() {
     let report = error(
@@ -222,7 +222,7 @@ fn a_refusal_at_the_entrys_drain_is_reported_once() {
     );
 }
 
-// A written argument is checked as written, and then held to its call's type. A tuple at a slot whose type is still a metavariable waits behind a placeholder, as a numeral does in a list read where it stands, and the call's expected type states the slot's value before the argument is checked. Conversion waits on the placeholder as it waits on a recursive group's slot, so nothing but the argument's own check fills it, and the value the type states meets the argument that was written. Mutation-checked: letting conversion solve a placeholder accepts both, with the type's value standing where the argument was written.
+// A written argument is checked as written, and then held to its call's type. A tuple at a slot whose type is still a metavariable waits behind a placeholder, as a numeral does in a list read where it stands, and the call's expected type states the slot's value before the argument is checked. Conversion waits on the placeholder as it waits on a recursive group's slot, so nothing but the argument's own check fills it, and the value the type states meets the argument that was written.
 #[test]
 fn a_hidden_argument_is_held_to_the_value_its_calls_type_states() {
     let tagged = error(
@@ -247,7 +247,7 @@ fn a_hidden_argument_is_held_to_the_value_its_calls_type_states() {
     assert!(reflexive.contains("term mismatch"), "{reflexive}");
 }
 
-// A plain argument as well, where what would stand in its place is a value the program runs with. Mutation-checked, as above: the payload read back is the type's.
+// A plain argument as well, where what would stand in its place is a value the program runs with.
 #[test]
 fn a_plain_argument_is_held_to_the_value_its_calls_type_states() {
     let list = error(
@@ -275,7 +275,7 @@ fn a_plain_argument_is_held_to_the_value_its_calls_type_states() {
     assert!(tuple.contains("term mismatch"), "{tuple}");
 }
 
-// A literal that parks inside an argument — a match arm's tuple — is run by its retry or by the completion of the term that awaits its type, and is held to the call's type as the argument itself is. Mutation-checked, as above.
+// A literal that parks inside an argument — a match arm's tuple — is run by its retry or by the completion of the term that awaits its type, and is held to the call's type as the argument itself is.
 #[test]
 fn a_literal_inside_an_argument_is_held_to_the_value_its_calls_type_states() {
     let arm = error(

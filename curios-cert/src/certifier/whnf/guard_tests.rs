@@ -87,8 +87,6 @@ fn a_strict_guard_answers_the_bound_of_its_successor() {
 /// **This is the divergence the resolved spelling closes.** A comparison through a concept elaborates to an application — `(?w).1(a, hi)` — whose intrinsic shape only a reduction of its head exposes. Met only as the settled reduct of the written key — at the second probe point, after the decision procedure has folded the probe — that shape would be answered from the procedure, where the elaborator, which registers the dispatch-resolved spelling beside the written one and asks it first, answers it from the equation: in an arm whose guard is decided against its case value, a program the elaborator accepts would be refused by the certifier.
 ///
 /// The stand-in for the dispatch is a witness holding the method, projected and applied as elaboration spells a concept call — a head that carries no name, which is the shape both checkers resolve — and the subject `Int/rem(i, 64)` is one whose bound the procedure reads. The control pins the premise: with no equation, the procedure folds the probe to `false`, so the arm is dead and the subject's `true` can have come only from the equation, read the other way.
-///
-/// Mutation-checked: recording no resolved spelling in `Certifier::refine` answers the probe `false` — the procedure's fold, with the equation never met — and moves no other fixture in this module.
 #[test]
 fn a_dispatched_guard_answers_its_dual_before_the_procedure_folds_it() {
     let mut certifier = certifier();
@@ -121,8 +119,6 @@ fn a_dispatched_guard_answers_its_dual_before_the_procedure_folds_it() {
 /// **The written key's gate does not cover it, and the probe that asks it is the one every term reaches.** Resolving a dispatch substitutes its arguments into the method's body, and a method that ignores its local argument resolves a local-bearing guard to a local-free comparison — here `(w.0)(n, 5)` to `5 <= 63`. Recorded, it would answer that comparison, a term that has nothing to do with `n`, at the probe before decomposition: `false` inside an arm where it is `true`, and through the memo entry that reduction stores, outside the arm as well. That is the interlock [`a_local_free_term_is_never_refined`] holds for the reduced spelling, held here for the resolved one.
 ///
 /// Both sides are asserted for the reason that fixture asserts both: the inside reduct is what a recorded local-free key corrupts, and the outside one is what the leaked memo entry then hands back.
-///
-/// Mutation-checked: recording the resolved spelling unfiltered in `Scope::refine` refines `5 <= 63` to `false` inside the arm and outside it, and moves no other fixture in this module.
 #[test]
 fn a_resolved_spelling_that_drops_its_locals_is_never_recorded() {
     let mut certifier = certifier();
@@ -172,8 +168,6 @@ fn dispatched_through(certifier: &mut Certifier, layers: usize) -> [Term; 2] {
 }
 
 /// The layers a dispatch opens are bounded, and a spine that has not settled inside the bound resolves to nothing, never to however far it was opened: the arm then records its written spelling alone, which the equation still answers through the key's own reduct.
-///
-/// Mutation-checked against the bound: handing back what the last layer opened to once the layers run out resolves the deeper dispatch too.
 #[test]
 fn a_dispatch_deeper_than_the_layers_opened_resolves_to_nothing() {
     let resolved_through = |layers: usize| {
@@ -205,8 +199,6 @@ fn a_dispatch_deeper_than_the_layers_opened_resolves_to_nothing() {
 /// **This is what makes recording the resolved spelling at entry affordable.** A guard is how a program avoids evaluating its subject — `i < len(b)` over a `b` built by an accumulation — and a resolution that reduced its operands would evaluate that subject at every arm that tests it, before anything asked. Only heads are reduced, so the guard's operand here, an accumulation the budget cannot fold, is carried into the resolved spelling as written; and the dual probe meets it there, so the arm answers without folding it either.
 ///
 /// The control fixes the premise: the probe alone exhausts the same budget, so neither the recording nor the answer can have come from folding it.
-///
-/// Mutation-checked: reducing each argument before `resolved_spelling` opens the method exhausts the budget at `Certifier::refine`, and moves no other fixture in this module.
 #[test]
 fn resolving_a_dispatched_guard_forces_none_of_its_operands() {
     let budget = Cost::FRAME.get() * 4;

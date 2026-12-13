@@ -69,8 +69,6 @@ const PROJECTED_AT_PROP: &str = r"
 ";
 
 /// A group that leaves a sort to its caller is filed under its own spelling with what every assignment reached, so a later walk reading it at `Prop`, where its field is a proof, reads it partial over its unit's record.
-///
-/// Mutation-check: have `check_rec_group` file the group under its own spelling `Total` whatever its assignments reached, and the proof is admitted at `False`.
 #[test]
 fn a_group_generic_in_a_sort_filed_partial_is_read_partial_at_prop() {
     let mut history = History::new();
@@ -139,7 +137,7 @@ let /down : (
     );
 }
 
-/// `p` proves `c == 0` by `refl`, so it reads `c`'s body; the edit to `c` leaves `p`'s terms as they were. Mutation-checked: with `Changed::of` following no reader of what moved, the step builds.
+/// `p` proves `c == 0` by `refl`, so it reads `c`'s body; the edit to `c` leaves `p`'s terms as they were.
 #[test]
 fn a_proof_unfolding_a_definition_an_edit_moved_is_judged_again() {
     let unit = |value: u8| {
@@ -172,7 +170,7 @@ let /lib/p :
     );
 }
 
-/// `/app/p` unfolds `/mid/m`, a unit that does not move, into `/lib/c`, which an edit moves: both bodies were read by `p`'s judgment, so the read of `/lib` is asked again. Mutation-checked: with `read_stands` answering that every read of a unit in scope stands, the step builds.
+/// `/app/p` unfolds `/mid/m`, a unit that does not move, into `/lib/c`, which an edit moves: both bodies were read by `p`'s judgment, so the read of `/lib` is asked again.
 #[test]
 fn a_proof_unfolding_through_a_unit_that_did_not_move_into_one_that_did_is_judged_again() {
     let lib = |value: u8| fill!("use /std/{Nat}\n\npub let c: Nat = ${value};\n", value);
@@ -349,7 +347,7 @@ let /lib/f : (
     )
 }
 
-/// Adopted, `f(T/b())` would be a `Q(T/b())`, which has no case. Mutation-checked: with `Filed::entries_alike` answering alike whatever the entries, the step builds.
+/// Adopted, `f(T/b())` would be a `Q(T/b())`, which has no case.
 #[test]
 fn a_match_over_a_family_an_edit_gave_a_case_is_judged_again() {
     let mut history = History::new();
@@ -390,8 +388,6 @@ fn q_and_t(q: &str, t_first: bool) -> String {
 }
 
 /// `t` moved ahead of the `Q` it reads while `Q` is made `False`: `Q` is not the baseline's, so `t`, which read `Q`'s body, is asked where it now stands, before `Q` is settled, and is judged there and finds `Q` unbound, as a walk over every declaration does.
-///
-/// Mutation-check to make: with the closure `verdicts_within` hands `Adopting::adopts` answering that every declaration the module holds stands, `t` is adopted and the step builds.
 #[test]
 fn a_declaration_an_edit_moved_past_its_reader_is_unbound_where_the_reader_is_judged() {
     let mut history = History::new();
@@ -677,8 +673,6 @@ fn session_library(edited: bool) -> String {
 }
 
 /// A unit a session kept across its questions, itself a recompile and so a version of the unit before it, is the baseline of a module made of it with `Q` replaced, past the elaborator: the walk compares the two by what they do not share, finds `Q` replaced and judges `t`, which unfolded `Q`, again. [Cached verdicts](../../../documentation/design/soundness/cached-verdicts.md): "A language server's baseline may itself be a recompile (`curios-verdict`'s `Session`), which extends by induction".
-///
-/// Mutation-check to make: with `Changed::of` asking no item `Items::changed_since` reports whether it is the baseline's, so `items` is empty where the module is a version of the baseline, the module is admitted.
 #[test]
 fn a_proof_over_a_unit_a_session_kept_is_judged_again_where_what_it_read_moved() {
     let directory = Temporary::new("history", "session");
@@ -771,7 +765,7 @@ fn a_proof_over_a_unit_a_session_kept_is_judged_again_where_what_it_read_moved()
     );
 }
 
-/// `t` reads `Q`, and a step stores the two the other way round: a walk over every declaration meets `t` before `Q` is declared and refuses it, and so does a walk over the baseline, which held the two in the order `t` read them. Mutation-checked: with `Changed::of` visiting no held declaration stored ahead of what it read, the second step builds.
+/// `t` reads `Q`, and a step stores the two the other way round: a walk over every declaration meets `t` before `Q` is declared and refuses it, and so does a walk over the baseline, which held the two in the order `t` read them.
 #[test]
 fn a_declaration_stored_ahead_of_what_it_reads_is_refused_over_its_baseline() {
     let ordered = "\
@@ -806,7 +800,7 @@ let /lib/Q : Prop =
     assert!(undeclared(&stepped), "{stepped:?}");
 }
 
-/// `/u/A` is indexed by `/u/V`, and a step makes `/u/V` hold an `/u/A`: a walk over every declaration refuses `/u/A` as indexed by a family that holds it, and so does a walk over the baseline, though only `/u/V`'s terms moved, since what `/u/A`'s domains reach back is what the items around it now hold. Mutation-checked: with the cycle asked only of the items whose terms are not the baseline's, the second step builds.
+/// `/u/A` is indexed by `/u/V`, and a step makes `/u/V` hold an `/u/A`: a walk over every declaration refuses `/u/A` as indexed by a family that holds it, and so does a walk over the baseline, though only `/u/V`'s terms moved, since what `/u/A`'s domains reach back is what the items around it now hold.
 #[test]
 fn a_family_a_step_makes_its_index_hold_is_refused_over_its_baseline() {
     let holding = |wrap: &str| {
@@ -842,7 +836,7 @@ end
     assert!(indexed(&stepped), "{stepped:?}");
 }
 
-/// A family whose one edit is the variance vector it carries, now claiming an irrelevance its telescope denies: a walk over every declaration refuses the claim where the family is declared, and so does a walk over the baseline, which held the family carrying another vector. Mutation-checked: with `induct_alike` reading no carried vector, the second step builds.
+/// A family whose one edit is the variance vector it carries, now claiming an irrelevance its telescope denies: a walk over every declaration refuses the claim where the family is declared, and so does a walk over the baseline, which held the family carrying another vector.
 #[test]
 fn a_family_stepped_to_a_variance_its_telescope_denies_is_refused_over_its_baseline() {
     let carrying = |variance: &str| {
@@ -875,7 +869,7 @@ end
     assert!(denied(&stepped), "{stepped:?}");
 }
 
-/// [`a_family_stepped_to_a_variance_its_telescope_denies_is_refused_over_its_baseline`] for a record, whose entry `struct_alike` compares. Mutation-checked: with `struct_alike` reading no carried vector, the second step builds.
+/// [`a_family_stepped_to_a_variance_its_telescope_denies_is_refused_over_its_baseline`] for a record, whose entry `struct_alike` compares.
 #[test]
 fn a_record_stepped_to_a_variance_its_fields_deny_is_refused_over_its_baseline() {
     let carrying = |variance: &str| {
@@ -1005,7 +999,7 @@ fn filed_total(history: &History, name: &Global) -> bool {
         .is_some_and(Totality::is_total)
 }
 
-/// `loop` is graded through what `/lib`'s record files of how `apply` applies `k`: below `x`, so `loop` is total and `loop(0)` is `N/z()`. Edited at the same type to apply `k` at `0` itself, `apply` moves its summary and nothing else `loop` reads of it, so `/app`, compiled over its baseline, keeps `loop` total only where a read of `apply`'s signature digests no summary. Stepped back and forth, `/app` finds `loop`'s verdict among the records the cabinet filed of its item, one under each summary, and takes the one filed under the summary `/lib` files now. Mutation-check: leave `self.applications` out of the signature part `Readable::digest` archives (`curios-cert/src/baseline.rs`), and the proof over a library last stepped to apply `k` at `0` is admitted at `False`.
+/// `loop` is graded through what `/lib`'s record files of how `apply` applies `k`: below `x`, so `loop` is total and `loop(0)` is `N/z()`. Edited at the same type to apply `k` at `0` itself, `apply` moves its summary and nothing else `loop` reads of it, so `/app`, compiled over its baseline, keeps `loop` total only where a read of `apply`'s signature digests no summary. Stepped back and forth, `/app` finds `loop`'s verdict among the records the cabinet filed of its item, one under each summary, and takes the one filed under the summary `/lib` files now.
 #[test]
 fn a_recursion_through_a_callees_summary_is_judged_again_where_the_callee_moves_in_another_unit() {
     for steps in [
@@ -1085,7 +1079,7 @@ pub let loop(x: Nat) -> N =>
     apply(x, ((y) => N/s(loop(y)),));
 ";
 
-/// The history above with the callback held at a record's field: what `/lib`'s record files of `k` is how `apply` applies `k.0`, so an edit moving that alone moves the summary `loop` was graded through. Mutation-check: as for the history above.
+/// The history above with the callback held at a record's field: what `/lib`'s record files of `k` is how `apply` applies `k.0`, so an edit moving that alone moves the summary `loop` was graded through.
 #[test]
 fn a_recursion_through_a_callees_summary_of_a_field_is_judged_again_where_the_callee_moves() {
     for steps in [
@@ -1152,7 +1146,7 @@ pub let loop(x: N) -> N =>
     )
 }
 
-/// What `apply`'s record files of `k` is what its grader unfolds `fwd(p)` to: `p`, below `x`, while `fwd` is the identity, and `x` itself once `fwd` rebuilds the successor, where `loop(N/s(N/z()))` is `N/s` of itself. The edit moves `fwd`'s body alone, so `apply`, whose terms are the baseline's, is judged again for the body its grader read, and `loop`, whose terms are the baseline's too, for the summary it read of `apply`. Mutation-check: as for the history across units above, and the proof over the edited unit is admitted.
+/// What `apply`'s record files of `k` is what its grader unfolds `fwd(p)` to: `p`, below `x`, while `fwd` is the identity, and `x` itself once `fwd` rebuilds the successor, where `loop(N/s(N/z()))` is `N/s` of itself. The edit moves `fwd`'s body alone, so `apply`, whose terms are the baseline's, is judged again for the body its grader read, and `loop`, whose terms are the baseline's too, for the summary it read of `apply`.
 #[test]
 fn a_recursion_through_a_summary_is_judged_again_where_what_the_callees_grader_unfolded_moves() {
     for edited in [false, true] {
@@ -1249,7 +1243,7 @@ pub let loop(x: N) -> N =>
     apply(x, (y) => N/s(loop(y)));
 ";
 
-/// What `/lib`'s record files of `apply`'s `k` is read off `/base`: through the witness `Down/down(p)` resolves to, or through `each`'s summary. Either reads `k` applied below `x` as `/base` is first written, and at `x` itself once it is edited, where `loop(N/s(N/z()))` is `N/s` of itself. Neither `/lib` nor `/app` is edited, so `apply` is judged again for what it read of `/base`, and `loop` for the summary it read of `apply`. Mutation-check: as for the history across units above, and the proof over each edited carrier is admitted.
+/// What `/lib`'s record files of `apply`'s `k` is read off `/base`: through the witness `Down/down(p)` resolves to, or through `each`'s summary. Either reads `k` applied below `x` as `/base` is first written, and at `x` itself once it is edited, where `loop(N/s(N/z()))` is `N/s` of itself. Neither `/lib` nor `/app` is edited, so `apply` is judged again for what it read of `/base`, and `loop` for the summary it read of `apply`.
 #[test]
 fn a_recursion_through_a_summary_is_judged_again_where_a_unit_the_callee_read_moves() {
     for (carrier, library) in [

@@ -101,7 +101,7 @@ fn a_filed_verdict_is_what_a_later_unit_reads_back() {
 
 #[test]
 fn an_unfounded_definition_of_another_unit_unfolds_to_nothing() {
-    // A unit's filed verdicts are what a later unit reads its definitions by: one filed `Unfounded` is defined with no value to unfold to, as a proof is, which is what keeps a loop of the prelude folded in a user unit, and one filed `Partial` keeps its value. Mutation-checked: establishing a definition by its mark alone leaves `looping` its body.
+    // A unit's filed verdicts are what a later unit reads its definitions by: one filed `Unfounded` is defined with no value to unfold to, as a proof is, which is what keeps a loop of the prelude folded in a user unit, and one filed `Partial` keeps its value.
     let module = definitions(vec![
         mentioning("looping", "elsewhere"),
         mentioning("reaching", "elsewhere"),

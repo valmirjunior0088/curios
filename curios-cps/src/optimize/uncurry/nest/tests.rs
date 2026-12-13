@@ -322,8 +322,6 @@ fn calling_in_the_innermost_tail(itself: bool) -> Module {
 }
 
 /// An application standing in a collapsed nest's innermost tail resumes where that nest's function now returns, the nest its own or another collapsed before it: the module verifies.
-///
-/// Mutation-checked: with each application jumping to the resume the plan read, both modules leave a jump to a removed continuation.
 #[test]
 fn an_application_in_a_collapsed_innermost_tail_resumes_where_the_function_returns() {
     for itself in [false, true] {

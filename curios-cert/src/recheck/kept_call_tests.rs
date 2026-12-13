@@ -181,8 +181,6 @@ let /absurd: /std/Bool/False =
 /// Each equation two kept calls compute apart from is refused where it is claimed, so its proof of `False` stands on nothing; the equation they compute is accepted.
 ///
 /// The claim is false at the two numbers named, where both sides are closed and compute the two values `parted` names, so a claim accepted would make `/absurd` a proof of `False`: an equation between two constructors, which conversion holds the claim at those numbers to be, is matched on with no arm.
-///
-/// Mutation-checked: with two calls of one member held equal whatever their arguments, every claim but the sibling's, whose calls are of two members, is admitted, and `/absurd` with it.
 #[test]
 fn an_equation_two_kept_calls_compute_apart_from_proves_nothing() {
     let mut admitted = Vec::new();

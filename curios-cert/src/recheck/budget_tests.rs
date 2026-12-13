@@ -68,8 +68,6 @@ fn spent() -> Global {
 /// `spent` spends everything it has: checking `0` against `Spin` unfolds it a billion times. `Good`'s payload is `Alias`, which the analysis has to unfold to read the strict occurrence of `Good` behind it. `Good`'s former is the module's last item, so its entry is accepted once every other item has been judged: on `spent`'s leftover the unfold would be refused, the alias read at `Mixed`, and `Good` refused for a budget it never spent.
 ///
 /// `spent`'s own exhaustion is the control: without it the leftover would be most of a budget, and the fixture would pass whether or not positivity restores one.
-///
-/// Mutation-checked against the restore: with the analysis run on what the judgment before it left, `Good` is refused for the budget.
 #[test]
 fn positivity_is_judged_on_its_own_budget() {
     let verdicts = text_certified_within(SPENT_BESIDE_AN_ALIASED_PAYLOAD, 100_000).into_refusals();
@@ -96,8 +94,6 @@ const BETWEEN: u64 = 4 * Cost::FRAME.get();
 /// A variance walk the budget cuts short is refused for the budget, so it files no vector, a refused walk filing no record: a reduction the budget refuses reads its term as holding every level it carries, so what the walk computed past it may be the budget's and not the declaration's.
 ///
 /// Two controls hold the budget to the walk alone. The same module with a count that unfolds in a step is accepted on the short budget, so typing fits it, and the costly one is accepted on a budget that runs the folds; each files `Held` irrelevant in its level, which its constructor's target does not hold once `Count` is unfolded.
-///
-/// Mutation-checked against the refusal: with a walk cut short filed as it stands, the costly module is accepted on the short budget.
 #[test]
 fn a_variance_walk_the_budget_cuts_short_is_refused_and_files_no_vector() {
     let certified = |side: usize, budget: u64| {

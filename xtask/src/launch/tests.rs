@@ -26,7 +26,7 @@ fn launched(text: &str) -> (String, Vec<String>, Vec<(String, String)>) {
     )
 }
 
-/// No word is read by its look: a first word holding `=` is the program it names, and the environment is what a command states beside its words. Mutation-checked: with leading `NAME=value` words read as assignments, the first word sets the environment.
+/// No word is read by its look: a first word holding `=` is the program it names, and the environment is what a command states beside its words.
 #[test]
 fn no_word_is_read_as_an_assignment() {
     assert_eq!(
@@ -39,7 +39,7 @@ fn no_word_is_read_as_an_assignment() {
     );
 }
 
-/// A first word the setting states a program for launches that program, and any other is launched as written. Mutation-checked: with the setting's programs unread, `build` launches as written.
+/// A first word the setting states a program for launches that program, and any other is launched as written.
 #[test]
 fn a_first_word_the_setting_names_launches_the_program_it_states() {
     assert_eq!(

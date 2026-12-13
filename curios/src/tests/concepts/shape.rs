@@ -40,7 +40,7 @@ fn a_labeled_goal_does_not_reach_the_positional_witness() {
     ));
 }
 
-// The orphan rule takes a witness at a tuple shape only where the concept is declared, so where another package declares it the report asks for a struct alone. Mutation-checked: with `may_declare` (`curios-elab/src/resolve.rs`) answering that it may, this report asks for a witness `satisfy` then refuses as an orphan.
+// The orphan rule takes a witness at a tuple shape only where the concept is declared, so where another package declares it the report asks for a struct alone.
 #[test]
 fn a_labeled_goal_of_another_packages_concept_is_told_to_name_a_struct() {
     let report = error(

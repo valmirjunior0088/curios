@@ -258,8 +258,6 @@ no entry
 }
 
 /// A value computed where it is erased ran the erased form of what it applied, whole, so it is computed again where that form is another: `step` is elaborated again to add `2`, under the signature and the interface `stepped` read it by, and `stepped`, whose declaration is the baseline's, holds the `6` a whole erasure computes.
-///
-/// Mutation-checked against the question about a form whole: with every form an evaluation ran taken to stand, `stepped` keeps the baseline's `5`.
 #[test]
 fn a_value_is_computed_again_where_a_form_its_evaluation_ran_is_another() {
     let (before, baseline) = stepping(1);
@@ -385,8 +383,6 @@ fn a_unit_erased_over_a_baseline_erases_what_it_holds_otherwise_and_no_other() {
 }
 
 /// An erased form of a declaration that is the baseline's is erased again where a name it uses is bound another way: `caller` reads `callee` as the constant it is bound to, so with `callee` elaborated again to another constant, `caller`'s erased form is the one a whole erasure makes, though its declaration is the baseline's.
-///
-/// Mutation-checked against the question about a binding: with no erased form's reads noted, `caller` keeps the baseline's, which holds the old constant.
 #[test]
 fn an_erased_form_is_erased_again_where_a_name_it_uses_is_bound_another_way() {
     let (before, baseline) = calling(1);
@@ -547,8 +543,6 @@ fn a_computed_only_evaluation_cycle_is_rejected_as_an_error() {
 }
 
 /// A program's entry stands under no scheme, so it is sealed under the empty context, as the certifier judged it. `held.{u, v | u + 1 ≤ v} : Type v = Type u` is the item erased last, under its own constraint, and once the program is erased the certifier assumes none.
-///
-/// Mutation-checked: with the entry sealed under what the last item assumed, the certifier is left assuming `u + 1 ≤ v`.
 #[test]
 fn a_programs_entry_is_sealed_under_the_empty_context() {
     let parameter = |index| curios_core::Level::param(curios_core::UniverseParam(index));

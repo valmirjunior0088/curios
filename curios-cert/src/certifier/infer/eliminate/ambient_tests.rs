@@ -191,8 +191,6 @@ fn nested_count(side: usize) -> String {
 }
 
 /// An arm reduction never takes is not typed: over the literal `false` an elimination is its `false` arm wherever it stands, and nothing reads the other. Here the other holds a `Bool` where the result is `Nat`, as the result an arm is checked at leaves a proof standing under a guard that is no longer one.
-///
-/// Mutation-checked: with every arm typed, the elimination is refused.
 #[test]
 fn an_arm_under_a_scrutinee_that_is_another_case_is_not_typed() {
     let mut certifier = certifier();
@@ -228,8 +226,6 @@ fn nat_by(scrutinee: &str, in_true: &str) -> String {
 const WRONG: &str = "true";
 
 /// A scrutinee that is no case as it stands has every arm typed, and a refused one is no arm of the elimination only where the scrutinee computes to another case. Over a variable the `Bool` in the `true` arm of a `Nat` result is refused. Over `not(true)`, which computes to `false`, that arm is one no reduction takes. Over `not(false)` it is the arm taken, and its refusal stands.
-///
-/// Mutation-checked: with no refused arm withdrawn, the second elimination is refused; with one withdrawn whatever its scrutinee computes to, the third is accepted.
 #[test]
 fn an_arm_refused_under_a_scrutinee_that_computes_to_another_case_is_not_typed() {
     let mut certifier = certifier();
@@ -253,8 +249,6 @@ fn an_arm_refused_under_a_scrutinee_that_computes_to_another_case_is_not_typed()
 }
 
 /// An arm is typed under the equations around it as its own case restates them, and one of those may be what computes to another case. The outer arm assumes `not(c)` is `true`; inside it the `true` arm of a split on `c` restates that as `not(true)`, which names no local and computes to `false`, so the inner arm is one no reduction takes and the `Bool` it holds is not typed. The inner `false` arm restates it as `not(false)`, which holds, and the same `Bool` there is refused.
-///
-/// Mutation-checked: with the restated equations left out of what an arm assumed, the first elimination is refused.
 #[test]
 fn an_arm_refused_under_an_equation_its_case_closed_is_not_typed() {
     let nested = |in_false: &str, in_true: &str| {
@@ -315,8 +309,6 @@ fn a_budget_that_cannot_compute_the_scrutinee_withdraws_no_refusal() {
 }
 
 /// A term typed in an arm no reduction takes is recorded where it is typed again, as fully as a term typed once: the arm's refusal is withdrawn, and what its walk recorded is taken back with the typings remembered beside it. The `true` arm under `not(true)` applies `fun (x : Nat) => x` to a `Bool`, refused once the lambda is typed; its scrutinee names no local, so no equation is in force and the lambda's typing is one of the declaration's. Typed again after the elimination, the lambda records its domain, a type position, as it does typed alone.
-///
-/// Mutation-checked: with the typings kept past a refusal, the lambda typed again records no position.
 #[test]
 fn a_term_typed_in_an_arm_no_reduction_takes_is_recorded_when_typed_again() {
     let identity = "((x: #NatType) => x)";

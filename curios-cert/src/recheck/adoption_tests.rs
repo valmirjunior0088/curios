@@ -12,8 +12,6 @@ use {
 };
 
 /// A share of a unit walked alone judges the items it is handed and only those, every other item standing on the baseline's record of it: `identity` returning a type where a `Nat` is due is refused where the share holds it, with the memos on and off alike, and stands on the record where the share holds only `five`, which reads it. What `curios-prelude`'s memo parity puts the prelude to the certifier by, a share to a test.
-///
-/// Mutation-checked: with the share's walk visiting nothing, `identity` goes unjudged and nothing is refused.
 #[test]
 fn a_chosen_share_is_judged_and_the_rest_stands_on_the_record() {
     let baseline = written();
@@ -104,8 +102,6 @@ fn a_walk_over_a_version_files_what_a_walk_over_every_declaration_files() {
 }
 
 /// A declaration a recompile writes under a name a unit in scope declares is refused for the name over a baseline, as over every declaration, though the unit in scope is the one the baseline's walk read: `three` respelled as the environment's `shadowed`, the baseline's other declarations shared.
-///
-/// Mutation-checked: with a changed item never asked whether a unit in scope declares its name, the module is judged and `shadowed` refused where the walk writes it, twice.
 #[test]
 fn a_name_a_unit_in_scope_declares_written_over_a_baseline_is_refused_for_it() {
     let environment = already_judged(&judged_environment());
@@ -163,8 +159,6 @@ let /user: #{level = v} Type =
 "#;
 
 /// A scheme's constraint strengthened under the same type and body reaches the declaration that instantiated it, as a walk over every declaration does: `A<u, v | u + 2 <= v>` in place of `u + 1 <= v`, beside `user<u, v | u + 1 <= v> : Type v = A<u, v>`, whose instance discharged the constraint `A` stated and not the one it states now.
-///
-/// Mutation-checked: with a signature read digested without its scheme's constraints, `user` is adopted and the walk refuses nothing.
 #[test]
 fn a_schemes_constraint_strengthened_reaches_the_declaration_that_instantiated_it() {
     let scheme = |offset: usize| fill!(SCHEME, offset);
@@ -192,8 +186,6 @@ fn a_schemes_constraint_strengthened_reaches_the_declaration_that_instantiated_i
 }
 
 /// A declaration the walk does not visit is read once the walk has passed its place: `alias` respelled to name `five`, stored after it, finds it unbound, as a walk over every declaration does, though nothing `five` read moved and the walk adopts `five` without visiting it.
-///
-/// Mutation-checked: with a declaration the walk does not visit read wherever it stands, `alias` finds `five` and is refused for its type instead.
 #[test]
 fn a_declaration_the_walk_does_not_visit_is_unbound_before_its_place() {
     let baseline = versioned(written());
@@ -256,8 +248,6 @@ fn chained_definitions(partial: bool) -> Definitions {
 }
 
 /// A verdict that moves reaches what read it through a declaration whose terms stand: `base`, made to enclose a group that does not descend, is judged and comes out `Unfounded`, `middle`, which read its signature, is judged and comes out partial, and so does `top`, which read `middle` alone and whose terms are the baseline's. `apart` reads nothing that moved and keeps the baseline's verdict.
-///
-/// Mutation-checked: with the declarations that read a moved one marked and theirs not, `top` keeps the baseline's `Total`.
 #[test]
 fn a_verdict_that_moves_reaches_what_read_it_through_a_declaration_whose_terms_stand() {
     let baseline = chained_definitions(false);
@@ -343,8 +333,6 @@ fn two_registry_entries(varied: Varied) -> Definitions {
 }
 
 /// A registry entry is the baseline's by what the certifier reads of it: its terms, and the variance vector it carries, which `accept` holds to the vector the walk computes. Elaboration's other stamps take no part — the polarity vector, in whose place a walk holds the one the certifier computed, and the representation's privacy — so an entry differing from the baseline's in those alone is the baseline's, and one differing in its variance vector or in a field's type is not.
-///
-/// Mutation-checked against each comparison: taken over the whole entry, the stamped pair is another declaration; with the variance vector left out, the family carrying another is the baseline's; and with the arity left out the record is the baseline's.
 #[test]
 fn a_registry_entry_is_the_baselines_by_what_the_certifier_reads_of_it() {
     let held = two_registry_entries(Varied::Nothing);
@@ -790,8 +778,6 @@ fn a_module_that_declares_a_name_twice_reaches_no_walk_over_a_baseline() {
 }
 
 /// Two items the elaborator made again, each standing where the other stood, are handed back with what the baseline's walk stated of the item of their own name, under their own binders' names: `lemma`'s second binder binds a proof and `datum`'s does not, though the module states each the other way round and holds each at the other's place.
-///
-/// Mutation-check to make: with the item whose statements are carried taken where the baseline holds the place the module holds the item at, rather than where it holds the item's first name (`held_item`), each takes the other's.
 #[test]
 fn items_made_again_in_each_others_places_take_the_statements_of_their_own_names() {
     let stated = walked(&core_text_module(&fill!(

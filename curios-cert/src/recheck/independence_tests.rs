@@ -38,8 +38,6 @@ let /truth: #{node = InductType} /Absurd() =
 /// A family admitted by composing through the polarity vector a refused declaration's judgment filed leaves the module refused.
 ///
 /// `accept` files each entry's polarity vector the moment `positivity_vectors` hands one back, and `check_induct_decl` runs after that, so a vector stands in the environment for an entry the walk goes on to refuse — `Shape(A : Type)` below carries a `Type` in its `mk`, too large for a family in `Type`, which `check_signature` refuses, while its parameter is strictly positive and the vector filed for it says so. `Knot`, declared after it, puts itself inside that parameter, and its own strict positivity composes through the filed vector and accepts; with no vector on record the parameter would answer `Mixed` and `Knot` would be refused. So the vector a refused declaration's judgment filed is what a later declaration's verdict rests on, and what stands between that and a family nothing established the positivity of is the walk's own list: the walk reports the family with the oversized payload and nothing else.
-///
-/// Mutation-checked against `Knot`'s acceptance resting on anything else: with `Shape`'s payload at `(A) -> Nat`, so that the filed vector reads the parameter `Neg`, the same module is refused twice over, `Knot` by `NotPositive { polarity: Neg }` at its `wrap` payload.
 #[test]
 fn a_family_admitted_through_a_refused_declarations_vector_leaves_the_module_refused() {
     // `Shape` carries a type too large for it, and `Knot` wraps itself in a `Shape`.

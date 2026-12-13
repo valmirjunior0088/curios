@@ -122,7 +122,7 @@ fn open_parameter_does_not_infer_from_the_witness() {
     );
 }
 
-// A key an open argument holds, where no witness agrees with what is known of it, misses for the ordinary reason: no witness stands for `Bool`, whatever the second argument would be. Mutation-checked: naming the argument for any open key reports this one as an uninferred argument too.
+// A key an open argument holds, where no witness agrees with what is known of it, misses for the ordinary reason: no witness stands for `Bool`, whatever the second argument would be.
 #[test]
 fn an_open_key_no_witness_agrees_with_reports_no_witness() {
     let source = r#"

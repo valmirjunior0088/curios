@@ -74,8 +74,6 @@ let /spin: (n: #NatType) -> #{node = InductType} /std/Bool/True() =
 "#;
 
 // A member's parameters are the ones its leading lambdas bind, whatever its type takes: `/relay` named as `/apply` or as `/pick(0)` binds none, so `/hide` handing `f` to it at its own place hands `f` to what `/relay` is, which applies it to `0`, and `/hide` publishes nothing for `f`. Counted by its type, `f` would be `/relay`'s second parameter, which no body of the group applies: `/hide`'s summary would hold `f(k)` alone, below `n`, and `/spin`, which at `0` is `/apply(0, …)`, `/spin(0)` again, would descend. No program reaches either module, since the elaborator refuses a group whose members do not all need one another. The control hands `/relay` a callback of its own, so `/hide` applies `f` below `n` alone and `/spin` descends. `curios`'s `tests::rules::totality_descent` puts a member whose body binds fewer parameters than its type takes to both checkers as `a_callback_handed_past_a_members_parameters_is_graded_as_unrelated`.
-//
-// Mutation-checked: with `*position < arity` removed from `handed_on` in `curios-analysis/src/totality.rs`, both refusals certify and this test fails.
 #[test]
 fn a_callback_handed_to_a_member_whose_body_binds_no_parameter_is_graded_as_unrelated() {
     let verdicts = |relay: &str, callback: &str| {
@@ -122,8 +120,6 @@ let /loop: (n: #NatType) -> /Next =
 "#;
 
 // A member's parameters as the certifier records its calls against them are the ones the walk counts as the columns of a call to it: both are its leading lambdas, the second here checked against `/Next` reduced, so `/loop(n)(f)` grades on a square matrix and its diagonal, `n` handed back at `n`, carries no decrease. Bound by the first lambda alone, `/loop` would grade the call on one row against two columns, which composes with nothing and is no idempotent, so the group would descend on a call that hands back everything it was handed. The control descends on `k`.
-//
-// Mutation-checked: with `continue_parameters` dropped from `check_lambda`'s `Step::Bodies` arm in `curios-cert/src/certifier/infer.rs`, the refusal certifies and this test fails.
 #[test]
 fn a_member_whose_second_list_is_a_definitions_value_is_graded_over_both_its_lambdas() {
     let verdicts = |call: &str| {
@@ -501,8 +497,6 @@ let /m: (c: #BoolType) -> /One =
 "#;
 
 // A member's field handed on is the member at that path, whatever arguments its head holds: `at` applies the field `f` of `m(c)` to what stands beside it, so the recursion descends where that is below `u`, and does not where it is `u` itself.
-//
-// Mutation-checked: with the projection taking what it is handed once its head is typed (`infer_within`, `curios-cert/src/certifier/infer.rs`), the head's argument has cleared it, and `m` handed `k` is refused.
 #[test]
 fn a_members_field_handed_on_is_graded_at_its_path_whatever_its_head_holds() {
     let verdicts =

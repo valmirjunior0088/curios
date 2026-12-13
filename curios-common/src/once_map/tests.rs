@@ -18,8 +18,6 @@ impl Hash for Alike {
 }
 
 /// A reference handed out stays good as the map grows: the entries made after it move none, and each is found again where it was made.
-///
-/// Mutation-checked: with each lookup hashing a key its own way, an entry past the root is looked for down another path and made again.
 #[test]
 fn an_entry_stays_where_it_is_as_the_map_grows() {
     let map = OnceMap::default();
@@ -44,8 +42,6 @@ fn an_entry_stays_where_it_is_as_the_map_grows() {
 }
 
 /// Keys of one hash are told apart, past where their path has read the whole hash.
-///
-/// Mutation-checked: with a filled slot answering whatever it is asked for, every key is handed the first one's entry.
 #[test]
 fn keys_of_one_hash_are_told_apart() {
     let map = OnceMap::default();
@@ -63,8 +59,6 @@ fn keys_of_one_hash_are_told_apart() {
 }
 
 /// An entry is made once, however often it is asked for.
-///
-/// Mutation-checked: with a key not looked for before its entry is made, each asking makes it again.
 #[test]
 fn an_entry_is_made_once() {
     let map = OnceMap::default();
@@ -78,8 +72,6 @@ fn an_entry_is_made_once() {
 }
 
 /// What makes an entry may ask the map in its turn, for another key or for the one being made: the first entry made at a key is the one kept.
-///
-/// Mutation-checked: with an entry made inside the cell it fills, asking the map from there panics; with its place found before it is made and not looked for again, the entry another key put there is handed back.
 #[test]
 fn what_makes_an_entry_may_ask_the_map() {
     let map = OnceMap::default();

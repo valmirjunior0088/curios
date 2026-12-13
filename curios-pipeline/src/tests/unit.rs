@@ -379,8 +379,6 @@ fn opened_at<'u>(unit: &'u Unit, name: &str) -> Option<&'u str> {
 }
 
 /// A record restored from a stored unit calls a local what its own declaration's text does. `first` and `second` each bind a type first, one as `A` and one as `B`, and a declaration counts its binders from its own floor, so the two types are one index; a unit stores its declarations' records as one run, consed in one table, and each record comes back holding its own.
-///
-/// Mutation-checked: with a free local consed by its index alone, `second`'s record is restored calling its type `A`.
 #[test]
 fn a_restored_record_calls_a_local_what_its_own_declaration_does() {
     let unit = restored(&unit_of(
@@ -416,8 +414,6 @@ fn a_program_that_checks_restores_no_anchors_of_the_units_before_it() {
 
 /// A unit in scope declaring `double` and `label`, whose text writes a `Str`.
 /// Each lowered item a unit keeps as it was stored, restored or kept from its baseline over an edit, archives again to the bytes it was stored as, which a filing hands on as they are ([`PreparedText::items_blobs`]).
-///
-/// Mutation-checked: with `Items::part` answering a restored unit's blob for the place after the one asked, the bytes differ; with a kept item's answered for the item after it, the recompiled unit keeps none.
 #[test]
 fn an_item_kept_as_it_was_stored_archives_again_to_its_stored_bytes() {
     let baseline = restored(&unit_of(LABELLED));
@@ -464,8 +460,6 @@ pub let has: {Eq()(double(1), 2), List(Str)} = (Eq/refl(), List/map([1], label))
 ";
 
 /// A declaration files the places of its own text alone, so a unit is stored alike compiled after a unit in scope held as that unit was compiled and after the same unit restored: the `Str` `has` settles `List/map`'s element type at is `label`'s, a term that carries its position in the `/dep` compiled in the same process and none in the one restored, and is read under none of either, so no place is filed for it.
-///
-/// Mutation-checked: with a scope read where it stands, `has`'s record after `/dep` in hand holds a place in `label`'s text, and the two units are named apart.
 #[test]
 fn a_declaration_files_the_places_of_its_own_text_alone() {
     let dependency = unit_after("dep", LABELLED, &[]);
@@ -477,8 +471,6 @@ fn a_declaration_files_the_places_of_its_own_text_alone() {
 }
 
 /// A unit is stored alike however a unit in its scope was come by: `/dep` in hand, restored from the one run a filing writes, and restored from a run for each item, as a filing an item leaves it. `/dep` is all that `stuck` reads in [`A_BAD_SCAN`], and `/app` is `stuck`, which compares the `Scan/bad()` that `interrupted`'s signature names with the one `from_bad`'s does. The two are one node where `/dep` is read from one run and two where it is in hand or lies in a run an item, and the walk that pairs two terms' levels passes over one node and asks what `bad` declares of two.
-///
-/// Mutation-checked: with a scope read where it stands, `/app` after `/dep` from one run is named apart from `/app` after `/dep` in hand.
 #[test]
 fn a_unit_is_stored_alike_however_one_in_its_scope_was_come_by() {
     let (read, stuck) = A_BAD_SCAN
@@ -501,8 +493,6 @@ fn a_unit_is_stored_alike_however_one_in_its_scope_was_come_by() {
 }
 
 /// A unit is stored alike over a library however many runs the library was restored from: the declarations of a program that decodes a document, after `/std` as an ordinary unit, whose reads are recorded, restored from the one run it is imaged in and from seven.
-///
-/// Mutation-checked: with a scope read where it stands, `execute` asks otherwise over the two, and the unit is named apart.
 #[test]
 fn a_unit_is_stored_alike_over_a_library_restored_from_one_run_and_from_several() {
     let declarations = include_str!(concat!(

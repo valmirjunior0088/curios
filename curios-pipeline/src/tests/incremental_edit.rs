@@ -39,8 +39,6 @@ fn an_edited_body_is_elaborated_again_and_what_read_its_signature_alone_is_reuse
 }
 
 /// An edited body reaches the value computed over it. `twice` is elaborated from `double`'s signature alone and stays the declaration it was; what it erased to is `double(2)` computed where the unit was erased, over the erased form of `double` whole, so it is computed again, and the unit is the one a whole compile of the edited text stores.
-///
-/// Mutation-checked: with an erased form an evaluation ran taken to stand whatever it is now, `twice` is stored as the `4` it computed over a body that is gone.
 #[test]
 fn an_edited_body_reaches_the_value_computed_over_it() {
     let edited = BASE.replace("n + n", "n + n + 1");
@@ -56,8 +54,6 @@ fn an_edited_body_reaches_the_value_computed_over_it() {
 }
 
 /// An edited value reaches a value computed over one computed over it: `b` is computed from `a` where the unit is erased, and `c` from `b`, so `a` respelled is erased again, `b` with it, and `c`, which ran what `b` erased to, with that. Each reads the one before it by its signature alone, so each is the declaration it was.
-///
-/// Mutation-checked: with the items that read an item erased again marked and theirs not, `c` is stored as the value it computed over `b`'s old form.
 #[test]
 fn an_edited_value_reaches_a_value_computed_over_one_computed_over_it() {
     let base = "use /std/{Nat}
@@ -145,8 +141,6 @@ pub let unrelated: Nat = 7;
 }
 
 /// A renamed parameter is a change, to its item and to every item that read its signature: a binder's name is in what is stored, the item's own and a dependent's that was handed its signature.
-///
-/// Mutation-checked: with a part compared up to its binders' names, the dependents are reused and the unit is stored under the old ones.
 #[test]
 fn a_renamed_parameter_is_elaborated_again_with_its_dependents() {
     let edited = BASE.replace(
@@ -312,8 +306,6 @@ pub let unrelated: Nat = 7;
 }
 
 /// A type former elaborated again that comes out as it was moves nothing: `Chain` holds itself through `Wrapped`, which strict positivity unfolds, so respelling `Wrapped`'s body elaborates `Chain` again, to the former and the entry the baseline holds, and `length`, which read its signature, is reused. A former carries its entry, and what it is declared as is compared with the entry left out, an entry being a part of its own.
-///
-/// Mutation-checked: with a former's kind compared entry and all, `length` is elaborated again.
 #[test]
 fn a_type_former_elaborated_again_to_what_it_was_keeps_what_read_it() {
     let base = "use /std/{Nat, Option}
@@ -509,8 +501,6 @@ pub let z: /std/Nat = 3;
 ";
 
 /// A declaration's lowered form is the baseline's where its text stands and every name it resolved resolves as it did, and is lowered again where one does not: an edit to the `use` above `y` touches no character of `y`, and the `x` it names is another declaration.
-///
-/// Mutation-checked: kept by its text alone, `y` goes on naming `/lib/a/x`, and the unit is not the one a whole compile stores.
 #[test]
 fn a_declaration_is_lowered_again_where_a_name_it_wrote_resolves_elsewhere() {
     let edited = SHADOWED.replace("use /lib/a/{x}", "use /lib/b/{x}");
@@ -569,8 +559,6 @@ pub let longs(r: Row, s: Str) -> Row => Row { ..r, aliases = [..r.aliases, item(
 ";
 
 /// A declaration reads its neighbours as their unit stores them, elaborated beside them or again over them restored: the `Item` that `Row`'s fields and `item`'s signature both name is one node of the table the unit's declarations are published through, as it is one node of the run a stored unit restores them from, so `longs` elaborated again asks what its whole compile asks.
-///
-/// Mutation-checked: with a declaration published as it was elaborated, and with `Row`'s polarities written back onto the entry it was elaborated to, `longs` asks otherwise compiled whole, and the unit is named apart.
 #[test]
 fn a_reader_of_two_neighbours_asks_what_its_whole_compile_asks() {
     let edited = TWO_NEIGHBOURS.replace("item(s)] }", "item(s), r.long] }");
@@ -590,8 +578,6 @@ fn a_reader_of_two_neighbours_asks_what_its_whole_compile_asks() {
 }
 
 /// A declaration reads a neighbour kept and one made again as their unit stores them, the baseline held as it was compiled or restored: with `from_bad` and `stuck` respelled, the two are made again and `Scan` and `interrupted` are kept, each published as it is first read, so the `Scan/bad()` that `interrupted`'s signature and `from_bad`'s both name is one node of the table the compile publishes through, as in a whole compile, and `stuck` asks no more of `bad` than its whole compile asks.
-///
-/// Mutation-checked: with a kept declaration read where the baseline holds it, `stuck` asks otherwise over either baseline, and the unit is named apart.
 #[test]
 fn a_reader_of_a_kept_neighbour_and_a_made_one_asks_what_its_whole_compile_asks() {
     let edited = A_BAD_SCAN

@@ -177,8 +177,6 @@ fn a_judgment_reads_the_definitions_of_the_frames_its_metavariable_was_born_unde
 }
 
 /// A scope of any depth drops on a bounded stack. Each frame is an arm and refines a variable, so its links to the nearest frames beneath that register a refinement, are arms and refine a variable all name the one directly beneath, and one left standing would drop that frame inside the drop of the one above.
-///
-/// Mutation-checked: with a frame's drop leaving any one of those three links standing, the test overflows its stack. Its jump left standing is not caught: it drops one frame inside another a jump at a time, and a logarithm of the depth reaches the base frame.
 #[test]
 fn a_deep_scope_drops_on_a_bounded_stack() {
     let mut context = context();
@@ -195,8 +193,6 @@ fn a_deep_scope_drops_on_a_bounded_stack() {
 }
 
 /// A judgment standing on held frames from within the filter's view reads the equations they register, and the view withholds each again once it ends.
-///
-/// Mutation-checked: with `Frames::install` leaving the equations withheld, the judgment reads none.
 #[test]
 fn a_judgment_on_held_frames_reads_their_equations_from_within_the_filters_view() {
     let mut context = context();
@@ -221,8 +217,6 @@ fn a_judgment_on_held_frames_reads_their_equations_from_within_the_filters_view(
 }
 
 /// A key's head is refined where a frame that registers the key stands, in the frames inside it, and where a judgment standing on held frames has set it aside, and no longer once the frame has left; one the base frame registers is everywhere. A projection is told by its slot. A head of no key is refined nowhere.
-///
-/// Mutation-checked: with a key registered without its head, a frame carrying none of the heads beneath it, or the gate passing over the base frame or the frames set aside, a head of a key in force is not refined; with a head kept past its frame, one of no key is.
 #[test]
 fn a_head_is_refined_wherever_a_frame_that_registers_a_key_of_it_is_in_force() {
     let mut context = context();
@@ -258,8 +252,6 @@ fn a_head_is_refined_wherever_a_frame_that_registers_a_key_of_it_is_in_force() {
 }
 
 /// The gate before a written lookup looks at no term, however many keys are in force.
-///
-/// Mutation-checked: with each key in force asked what it is told apart by, the gate looks at every one.
 #[test]
 fn the_gate_before_a_written_lookup_looks_at_no_key() {
     let asked = |registered: usize| {

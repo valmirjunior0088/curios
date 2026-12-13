@@ -531,7 +531,7 @@ pub const SEEDS: &[Seeds] = &[
                 "List/get(ys, i, @q)",
                 "List/get(xs, i, @p)",
             ),
-            // Written as a call, a read is typed by its definition, and as what a redex reduces to it is the operation alone. Mutation-checked: with no lookup of an operation, this row alone is the certifier's to refuse, and the elaborator refuses each two reads and two folds.
+            // Written as a call, a read is typed by its definition, and as what a redex reduces to it is the operation alone.
             held(
                 "unit eta at a list read, two reads, one behind a redex",
                 "(() => List/get(ys, i, @q))()",
@@ -858,7 +858,6 @@ pub fn claim(type_: &str, left: &str, right: &str) -> String {
 
 #[test]
 fn every_seed_is_on_the_side_each_checker_puts_it() {
-    // Mutation-checked both ways: a near miss stated as held is named as refused by both and unlisted, and a row taken off the table is named as parting and unlisted.
     let found = SEEDS
         .iter()
         .flat_map(|seeds| {

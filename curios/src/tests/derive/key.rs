@@ -132,7 +132,7 @@ fn a_family_holding_itself_through_another_keys_type_derives_its_key() {
     assert_eq!(run(source), b"1 2 3");
 }
 
-/// And so do the two families of a mutual group, their witnesses declared as groups: a payload of the other family is the other's key, whose order one member's reads through its sibling, a call conversion opens as it opens two functions' calls. Mutation-checked: with two siblings' calls compared as stuck applications, the key of `Tree` is refused, its order over two `node`s against `Forest`'s order over their payloads.
+/// And so do the two families of a mutual group, their witnesses declared as groups: a payload of the other family is the other's key, whose order one member's reads through its sibling, a call conversion opens as it opens two functions' calls.
 #[test]
 fn the_families_of_a_mutual_group_derive_their_keys() {
     let source = r#"
@@ -280,8 +280,6 @@ fn a_key_over_a_written_encoding_is_refused_naming_the_encoding() {
 }
 
 /// A family that holds itself under a premise derives its key, directly or through a list, an option or a tuple, and a map walks its values in their order. There the order the key resolves and the order its derivation writes name one witness at two instances, whose levels nothing has fixed, so the two are one order only with those levels joined.
-///
-/// Mutation-checked: with the two compared joining no levels, each is refused for an `Ord` that was derived.
 #[test]
 fn a_family_that_holds_itself_under_a_premise_derives_its_key() {
     let program = |declared: &str, tail: &str| {

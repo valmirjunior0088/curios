@@ -105,8 +105,6 @@ fn an_item_alone_holds_its_names_where_a_module_of_it_alone_does() {
 }
 
 /// A table of a module declaring a name twice would hold one of the two declarations for every reader, so none is made of it.
-///
-/// Mutation-checked against the assertion: with the later declaration left standing, a table is made.
 #[test]
 #[should_panic(expected = "a module declares one name twice")]
 fn a_module_declaring_a_name_twice_has_no_places() {

@@ -219,8 +219,6 @@ fn closing_over(units: &[&Unit], text: &str) -> Vec<curios_cert::Refusal> {
 }
 
 // A unit stores the module its certifier's walk handed back, so a unit after it reads `/lib/T` by the sort the walk stated its value inhabits, `Type`, and not by the decorator the unit's text arrived with: the two calls of `/lib/H` stay apart.
-//
-// Mutation-check: have `compile_read` store the module as it arrived rather than `rechecked.definitions`, and the closing term is admitted at `False`.
 #[test]
 fn a_value_sort_a_unit_arrives_with_is_not_what_a_unit_after_it_reads() {
     let unit = compiled(FORGED, None).expect("the unit is made");
@@ -240,8 +238,6 @@ fn a_value_sort_a_unit_arrives_with_is_not_what_a_unit_after_it_reads() {
 }
 
 // `/lib/T`'s terms are its baseline's, so the walk over the baseline does not judge it again and hands it back with what the baseline's walk stated of it, `Type`, whatever its decorator says now; a unit after it reads that, and the two calls of `/lib/H` stay apart.
-//
-// Mutation-check: have `certifier::stating::carried_marks` keep the item's own `value_sort` in place of the baseline's, and the closing term is admitted at `False`.
 #[test]
 fn a_value_sort_an_item_its_baseline_holds_arrives_with_is_the_baselines() {
     let first = compiled("let /lib/T : Type = #BoolType;\n", None).expect("the unit is made");

@@ -33,8 +33,6 @@ fn a_clashing_absent_arm_is_legitimately_absent() {
 }
 
 /// A written arm whose targets clash with the scrutinee's indices is not typed, by the answer that excuses its absence: no value of that constructor carries them, so no reduction takes the arm. `s(p)` aims at `p + 1`, the scrutinee sits at `0`, and the `s` arm holds a `Bool` where the result is `Nat`. At a variable index nothing clashes, and the same arm is refused.
-///
-/// Mutation-checked: with a clashing arm typed as written, the first elimination is refused.
 #[test]
 fn a_clashing_written_arm_is_not_typed() {
     let over = |binders: &str, index: &str| {

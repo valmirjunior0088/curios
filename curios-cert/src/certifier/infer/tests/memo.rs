@@ -55,8 +55,6 @@ fn doubled_pair(depth: usize) -> String {
 }
 
 /// A term naming a local is typed once per node too, for as long as what its typing read of the scope stands: sixty levels of a pair over a binder are sixty-one nodes, and inferring it answers where a walk per path does not. At a depth the uncached certifier affords, both give the same type.
-///
-/// Mutation-checked: with no type read off the scope answered, the sixty-level inference runs the budget out.
 #[test]
 fn a_shared_term_over_a_local_is_typed_once_per_node() {
     let inferred = |mut certifier: Certifier<'static>, depth| {
@@ -93,8 +91,6 @@ fn a_shared_term_under_an_arm_is_typed_once_per_node() {
 }
 
 /// A tuple checked against a record reaches no inference — the Σ rule checks each field at its entry's type — so the check itself is remembered: a pair of the level below with itself, sixty deep, checks against the record of its type in the size of the two graphs.
-///
-/// Mutation-checked: with no check read off the scope answered, it runs the budget out.
 #[test]
 fn a_shared_tuple_is_checked_once_per_node() {
     let mut certifier = certifier();
@@ -104,8 +100,6 @@ fn a_shared_tuple_is_checked_once_per_node() {
 }
 
 /// A remembered type, and a remembered check, live as long as the equations they were taken under. `f(a)` is typed only where `a`'s type converts with `f`'s domain, which holds under `n = 0` and nowhere else: refused before the arm, accepted inside it, refused after it — and the uncached certifier agrees on all three, inferring and checking.
-///
-/// Mutation-checked: with either scoped table left standing where an equation moves, its judgment accepts the term after the arm.
 #[test]
 fn a_remembered_type_does_not_outlive_the_equations_it_was_taken_under() {
     type Judge = fn(&mut Certifier, &Term) -> bool;
@@ -143,8 +137,6 @@ fn a_remembered_type_does_not_outlive_the_equations_it_was_taken_under() {
 }
 
 /// Nor its binder: a name assumed again at another type, once its first binder is closed, is typed at the second.
-///
-/// Mutation-checked: answering a scoped type without asking whether its binders stand types the second `h` at `Nat`.
 #[test]
 fn a_remembered_type_does_not_outlive_its_binder() {
     let mut certifier = certifier();
@@ -193,8 +185,6 @@ fn a_refused_walk_takes_back_the_positions_it_recorded() {
 }
 
 /// A term first typed inside a refused [`Certifier::tried`] walk is recorded where it is typed again, as fully as a term typed once. A remembered typing records the term's own position and none inside it, which its first typing recorded; the refusal takes those back, and the typing with them. The control types the term twice in an ordinary bracket, where nothing is taken back and the two typings record what one does.
-///
-/// Mutation-checked: with the typings kept past a refusal, the lambda typed again records no position.
 #[test]
 fn a_term_typed_in_a_refused_walk_is_recorded_when_typed_again() {
     let lambda = term("(x: #NatType) => x");
@@ -236,8 +226,6 @@ const CHECKED_AT_ALIAS: &str = "((z: /alias) => 0)(())";
 const NEVER_TAKEN: &str = "#{goal = #NatType} match ((c: #BoolType) => #{goal = #BoolType} match c | false => true | true => false end)(true) | false => 0 | true => ${arm} end";
 
 /// A classification that failed is asked again where its type is met next: a withdrawn arm checks a value at `alias` first, and the same check outside the match records the failure again, with the memos on as with them off.
-///
-/// Mutation-checked: with a failed classification remembered, the check outside the arm records nothing and raises nothing.
 #[test]
 fn a_classification_that_failed_in_a_withdrawn_arm_fails_again_outside_it() {
     for mut certifier in [certifier(), Certifier::uncached(100_000, SYNTAX)] {
@@ -277,8 +265,6 @@ fn a_classification_that_failed_only_in_a_withdrawn_arm_is_withdrawn_with_it() {
 }
 
 /// A check remembered under an arm's binding answers only while the binders it was read under stand. Binding `b` to `true`, as the arm of a `match b` at `true` does, records no equation, and no local's type names `b`, so retracting the binding clears no table: `0` checks at `match b | false => Bool | true => Nat` under the binding, and after it, where that type is stuck, the same check is refused, with the memos on as with them off.
-///
-/// Mutation-checked: with a scoped check answered without asking whether its binders stand, `0` checks after the binding.
 #[test]
 fn a_check_remembered_under_an_arms_binding_does_not_outlive_it() {
     for mut certifier in [certifier(), Certifier::uncached(100_000, SYNTAX)] {

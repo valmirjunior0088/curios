@@ -99,8 +99,6 @@ fn a_hash_derivation_needs_its_payloads_own_witness() {
 }
 
 /// The type a field's missing witness is wanted at is spelled as the struct declares it, an earlier field by its label: a derivation reads a struct's fields off a parameter of its own, which stands nowhere in the program. A constructor's payload reads the same.
-///
-/// Mutation-checked: with `fields_by_label` (`curios-elab/src/resolve.rs`) answering the goal as it is, the field's type is wanted over a binder of the compiler's.
 #[test]
 fn a_fields_missing_witness_is_wanted_at_the_type_its_declaration_states() {
     let wanted = |declared: &str, witness: &str| {

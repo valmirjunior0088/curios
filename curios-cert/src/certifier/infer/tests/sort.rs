@@ -78,8 +78,6 @@ let /Small: #{level = 1} Type = Prop;
 "#;
 
 /// A definition that names a sort or a function type is subsumed as what it names: `subsumes` reads both sides forced, so an alias of `(x: Nat) -> Type 0` stands where `(x: Nat) -> Type 1` is wanted and an alias of `Prop` where `Prop 1` is, while an alias of a predicate, or of `Prop`, stands for no type on either side. Read as written, the aliases' cumulative halves would go on as the equations they are not, which conversion refuses once it has unfolded them.
-///
-/// Mutation-checked: with `subsumes` matching on its two sides unreduced, the alias of a function type is refused where `(x: Nat) -> Type 1` is wanted, and no other fixture of this module moves.
 #[test]
 fn a_definition_naming_a_sort_or_a_function_type_is_subsumed_as_what_it_names() {
     let mut certifier = certifier();
@@ -106,8 +104,6 @@ fn a_definition_naming_a_sort_or_a_function_type_is_subsumed_as_what_it_names() 
 const HOLDING: &str = "(k: (n: #NatType) -> #BoolType, P: Prop, f: (n: #NatType) -> Type, g: (n: #NatType) -> Prop) => #{goal = #NatType} match k(0) | false => 0 | true => (let u: #{goal = #{level = 2} Type} match k(0) | false => #NatType | true => ${upper} end = ${held}; 0) end";
 
 /// A type that is a sort or a function type only where an arm's case equation is in force is subsumed there as the one the case makes it, cumulatively and holding no proposition: under `k(0) = true`, `decided(Type 1)` takes `Nat` and refuses `P`, and `decided((n: Nat) -> Type 1)` takes the family of small types `f` and refuses the predicate `g`. `curios`'s `tests::rules::subsumption` puts the same propositions to the elaborator under this name.
-///
-/// Mutation-checked: with `subsumes` matching on its two sides unreduced, `Nat` is refused at the sort the case reaches.
 #[test]
 fn what_an_arms_case_makes_a_sort_or_a_function_type_is_subsumed_as_one_there() {
     let judged =
@@ -124,8 +120,6 @@ fn what_an_arms_case_makes_a_sort_or_a_function_type_is_subsumed_as_one_there() 
 /// An argument reaches the *checked* rules, not merely inference and subsumption.
 ///
 /// `check` dispatches let-descent, Π-introduction and Σ-introduction before falling through to infer-then-subsume, and an argument position must reach them. A typing walk driving its child obligations through an explicit worklist that calls the node rule and `subsumes` directly loses all three rules at every argument, constructor payload and record field, and nothing in the prelude or the corpus reaches a shape that shows it — which is why this fixture is written against the *rule* rather than against a program.
-///
-/// Mutation-checked: replacing the `check` call at the application arm of `infer_within` with an inference and a `subsumes` refuses this term with a mismatch between `(Type, Nat)` and the dependent pair.
 #[test]
 fn a_dependent_tuple_in_argument_position_reaches_the_sigma_rule() {
     let mut certifier = certifier();
@@ -142,8 +136,6 @@ fn a_dependent_tuple_in_argument_position_reaches_the_sigma_rule() {
 /// The Π half of the rule above: a lambda in argument position is checked against its expected function type, so its *body* keeps the expectation.
 ///
 /// Routing the body through `check` is what lets it reach the Σ rule with that expectation intact; inferring the lambda instead manufactures the non-dependent codomain `(Type, Nat)` first, and the mismatch surfaces at the codomain rather than at the body. The two rules compose here exactly as they do in `check`.
-///
-/// Mutation-checked with the fixture above, and by the same edit.
 #[test]
 fn a_lambda_in_argument_position_reaches_the_pi_rule() {
     let mut certifier = certifier();

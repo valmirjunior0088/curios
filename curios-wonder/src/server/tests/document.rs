@@ -149,7 +149,7 @@ let Count: Type = /std/Nat;
     );
 }
 
-/// A selection grows from the innermost term holding a position through each term around it to its declaration, and a position between two declarations is held by none. Mutation-checked: with every term inside the last one kept whether or not it holds the position, the chain runs into the parameter's type.
+/// A selection grows from the innermost term holding a position through each term around it to its declaration, and a position between two declarations is held by none.
 #[test]
 fn a_selection_grows_through_each_term_around_a_position_to_its_declaration() {
     let program = "pub let double(x: Nat) -> Nat => x + x * 2;\n\n/std/print(\"ok\")\n";
@@ -184,7 +184,7 @@ fn a_selection_grows_through_each_term_around_a_position_to_its_declaration() {
     );
 }
 
-/// A declaration written over several lines folds from its first line to its last, and one written on one line does not. Mutation-checked: with a text folded on its one line too, the one-line declaration folds.
+/// A declaration written over several lines folds from its first line to its last, and one written on one line does not.
 #[test]
 fn a_declaration_over_several_lines_folds_and_one_on_a_line_does_not() {
     let program = "pub let one(x: Nat) -> Nat => x;\n\npub let two(x: Nat) -> Nat =>\n    x + x;\n\n/std/print(\"ok\")\n";
@@ -196,7 +196,7 @@ fn a_declaration_over_several_lines_folds_and_one_on_a_line_does_not() {
     assert_eq!(folds, [(2, 3)]);
 }
 
-/// A segment of a path that reaches a module the program declares links to where its `mod` line names it, and the mount a `use` line starts from links nowhere. Mutation-checked: with a segment linked to itself, the link at `Shapes` lands on the call.
+/// A segment of a path that reaches a module the program declares links to where its `mod` line names it, and the mount a `use` line starts from links nowhere.
 #[test]
 fn a_path_through_a_module_links_to_where_its_mod_line_names_it() {
     let program = "use /std/{Nat}\n\nmod Shapes {\n    use /std/{Nat}\n\n    pub let side() -> Nat => 3;\n}\n\n/std/print(Nat/to_str(Shapes/side()))\n";
@@ -214,7 +214,7 @@ fn a_path_through_a_module_links_to_where_its_mod_line_names_it() {
     );
 }
 
-/// A `let`'s binder and a lambda's parameter written as a name with no type are hinted with the type they were opened at, after the name, and a `let` and a parameter that state theirs, or a match arm's binder, whose form takes none, are not. Mutation-checked: with every written binder noted as stating no type, the stated ones and the arm's are hinted too.
+/// A `let`'s binder and a lambda's parameter written as a name with no type are hinted with the type they were opened at, after the name, and a `let` and a parameter that state theirs, or a match arm's binder, whose form takes none, are not.
 #[test]
 fn a_binder_that_states_no_type_where_it_could_is_hinted_with_its_type() {
     let program = "use /std/{Nat, List, Option}\n\npub let total(n: Nat, o: Option(Nat)) -> Nat =>\n    let sum = n + 1;\n    let stated: Nat = sum;\n    let held = match o | some(v) => v | none() => 0 end;\n    List/fold([1, 2], stated + held, (x, acc: Nat) => x + acc);\n\n/std/print(\"ok\")\n";

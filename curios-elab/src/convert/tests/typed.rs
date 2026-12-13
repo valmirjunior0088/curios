@@ -15,8 +15,6 @@ use {
 /// A stuck elimination is typed by its goal as written. So where a child is compared with no type, an elimination at a proposition converges with a variable at it and with an elimination of another scrutinee, and one at a record of units with a variable at it. The certifier's twin of this proposition shares the name.
 ///
 /// The refusals are what the type does not decide: an elimination at a relevant type against a variable at it, and one at a proposition against a variable at another.
-///
-/// Mutation-checked: with no type read off an elimination the three held goals are refused.
 #[test]
 fn a_stuck_elimination_is_typed_by_its_goal() {
     let mut context = context();
@@ -125,8 +123,6 @@ fn two_eliminations_are_compared_at_the_instance_they_state() {
 /// A constructor's value is typed by its declaration: the family at the value's parameters and at the index targets its constructor states. So where a child is compared with no type, a proof a constructor builds converges with a proof a variable names and with one another constructor builds. The certifier's twin of this proposition shares the name.
 ///
 /// The refusals: two constructors of a relevant family, a constructor's value against a variable at it, and a proof against a variable at the family's other index.
-///
-/// Mutation-checked: with no type read off a constructor's value the three held goals are refused, and with the index targets left out the indexed one is.
 #[test]
 fn a_constructors_value_is_typed_by_its_declaration() {
     let mut context = context();
@@ -211,8 +207,6 @@ fn a_constructors_value_is_typed_by_its_declaration() {
 /// An arm's binders are opened at the types its position gives them: a constructor's arm at its telescope over the scrutinee's parameters, and a cons arm at its carrier's domains. Two eliminations whose arms differ in which of two bound proofs they hand on are one term, as are two folds over a list of proofs, one handing on the head it peeled and the other a proof in scope. The certifier's twin of this proposition shares the name.
 ///
 /// The control for each is the same pair over a relevant family, where the two binders stay apart; and where no lookup types the scrutinee the arm's binders carry no type, under which the first pair stays apart too.
-///
-/// Mutation-checked: with no type recorded for an arm's binders the two held goals are refused.
 #[test]
 fn an_arms_binders_are_opened_at_the_types_their_constructor_gives_them() {
     let judged = |sort: Term| {

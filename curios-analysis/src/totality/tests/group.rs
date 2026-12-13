@@ -187,7 +187,7 @@ fn mutual_recursion_is_caught_only_by_the_closure() {
     assert!(cycles.iter().all(|call| call.matrix.descends()));
 }
 
-// The closure's bound turns a verdict into a refusal and into nothing else: a group whose closure outgrows it is partial whatever it descends on. One member that hands its eight parameters on swapped and rotated, each with a strict descent, closes to every permutation of them, 40 320 matrices of which each that repeats descends, and the bound stops the closure short. Mutation-checked both ways: with the bound lifted the group is judged total, and answering total past the bound certifies it unjudged.
+// The closure's bound turns a verdict into a refusal and into nothing else: a group whose closure outgrows it is partial whatever it descends on. One member that hands its eight parameters on swapped and rotated, each with a strict descent, closes to every permutation of them, 40 320 matrices of which each that repeats descends, and the bound stops the closure short.
 #[test]
 fn a_closure_past_its_limit_claims_nothing() {
     let swapped = permuted([1, 0, 2, 3, 4, 5, 6, 7]);
@@ -199,7 +199,7 @@ fn a_closure_past_its_limit_claims_nothing() {
     );
 }
 
-// Members that all reach each other close to a call for every ordered pair of them, so the bound leaves a ring of any size its closure: the ring one member past what the fixed part alone holds is judged, and so is one of twice its side. Mutation-checked: under the fixed part alone, either ring is partial.
+// Members that all reach each other close to a call for every ordered pair of them, so the bound leaves a ring of any size its closure: the ring one member past what the fixed part alone holds is judged, and so is one of twice its side.
 #[test]
 fn a_ring_is_judged_whatever_its_size() {
     let side = CLOSURE_LIMIT.isqrt();
@@ -316,8 +316,6 @@ fn an_application_of_a_constructor_payload_grades_below_the_constructor() {
 }
 
 /// A tower that holds no call is passed over. The walk reads a `let`'s tail with each binder standing for its value, so sixty lines each pairing the one before with itself hand it a tail of 2⁶⁰ leaves; a term that holds no group holds no call, and the one call beside the tower is all the walk finds.
-///
-/// Mutation-checked: with every term entered whether or not it holds a group, the walk does not return.
 #[test]
 fn a_tower_that_holds_no_call_is_passed_over() {
     let n = Free::local(2, Some("n"));
@@ -332,8 +330,6 @@ fn a_tower_that_holds_no_call_is_passed_over() {
 }
 
 /// A tower whose every line calls the member is walked once per line: a value is walked where its `let` binds it, and a copy of it the tail holds is passed over, its calls being the ones already recorded graded under a context that only grew.
-///
-/// Mutation-checked: with a walked value entered again wherever the tail holds it, the walk does not return.
 #[test]
 fn a_value_walked_where_it_is_bound_is_passed_over_in_the_tail() {
     let n = Free::local(2, Some("n"));
@@ -352,8 +348,6 @@ fn a_value_walked_where_it_is_bound_is_passed_over_in_the_tail() {
 }
 
 /// A tower handed whole to the member is read in its size. The call's argument is graded as a shape, and sixty lines each pairing the one before with itself are a graph of sixty nodes whose tree has 2⁶⁰ leaves: a reader that remembers each term's shape, and a shape that shares what it holds, read a line for a line.
-///
-/// Mutation-checked: with a term's shape read again wherever the term is met, the walk does not return.
 #[test]
 fn a_tower_handed_to_the_member_is_read_in_its_size() {
     let n = Free::local(2, Some("n"));
@@ -372,8 +366,6 @@ fn a_tower_handed_to_the_member_is_read_in_its_size() {
 }
 
 /// A call in a `let`'s value reads the bindings before it, as one in its tail does. `let same = n; let r = f(same); r` hands the member its own parameter, so the call is graded `Same`; a value walked as it is stored names the binding before it by a position nothing stands at, and the call reads as unrelated to every parameter.
-///
-/// Mutation-checked: with a binding's value walked as stored, the call is graded as unrelated.
 #[test]
 fn a_call_in_a_lets_value_reads_the_bindings_before_it() {
     let n = Free::local(2, Some("n"));
@@ -393,8 +385,6 @@ fn a_call_in_a_lets_value_reads_the_bindings_before_it() {
 }
 
 /// A walked value is passed over in its own `let`'s tail and nowhere else: a sibling position holds the same call under another context, which the value's walk did not grade it under.
-///
-/// Mutation-checked: with a value kept past the tail it was walked for, a call after it is lost.
 #[test]
 fn a_walked_value_is_forgotten_past_its_tail() {
     let n = Free::local(2, Some("n"));
@@ -446,8 +436,6 @@ fn holding_parts(arity: usize) -> Vec<PartShape> {
 }
 
 /// A member named bare and handed to a definition held at a field of its own record is walked as it stands where the record is answered: `hold`'s leading lambdas apply `g` nowhere and its field lambda applies it, which no part of `m` grades, so `m`'s record escapes there and each of its parts is called.
-///
-/// Mutation-checked: with the member handed what `hold`'s leading lambdas apply of it, the walk records no call.
 #[test]
 fn a_member_named_bare_handed_to_a_definition_held_at_its_field_is_a_call_of_each_of_its_parts() {
     let m = Free::local(1, Some("m"));
@@ -498,8 +486,6 @@ fn a_member_named_bare_handed_to_a_definition_held_at_its_field_is_a_call_of_eac
 }
 
 /// A lambda handed to a definition held at a field is walked as it stands where the record is answered: `hold`'s leading lambdas apply `g` nowhere and its field lambda applies it, so the callback `f` that the lambda applies is applied wherever that field runs, and `m`'s summary states it applied, not applied nowhere.
-///
-/// Mutation-checked: with the lambda handed what `hold`'s leading lambdas apply of it, its body is never walked, and the summary states `f` applied nowhere.
 #[test]
 fn a_lambda_handed_to_a_definition_held_at_a_field_is_walked_as_it_stands() {
     let n = Free::local(1, Some("n"));
@@ -593,8 +579,6 @@ fn applying(count: usize) -> Applications {
 }
 
 /// A part whose applications of a parameter outgrow their bound states nothing of it and is filed all the same, so a reader finds it where its field is called: left out, its field would be read as one the leading lambdas filled, whose summary states the parameter applied nowhere. At the bound the part states each application.
-///
-/// Mutation-checked: with a part that states nothing left out, none is found at the field past the bound.
 #[test]
 fn a_part_past_its_bound_is_filed_stating_nothing() {
     let stated = |applications: &Applications| {

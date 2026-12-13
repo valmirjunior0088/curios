@@ -115,8 +115,6 @@ fn laws_derive_beside_a_written_equality_that_is_the_term_a_derivation_writes() 
 }
 
 /// An equality decided by another computation, here of two constructors' codes, has laws, and none a derivation proves of it: the derivation is refused naming `Eql`, and the same laws written are accepted.
-///
-/// Mutation-checked: with the two operations not compared, no refusal names `Eql`.
 #[test]
 fn laws_beside_a_written_equality_that_computes_otherwise_are_refused_naming_it() {
     let program = |laws: &str| {
@@ -156,8 +154,6 @@ fn laws_beside_a_written_equality_that_computes_otherwise_are_refused_naming_it(
 }
 
 /// A payload's laws are asked of its own type, beside the dictionary they are of, which is found as `use _` finds one: where the type has an `Eql` and no laws the refusal names the laws at that payload, and where it is a variable of the telescope, the premise to add.
-///
-/// Mutation-checked: with the goal in the slot past the concept's implicit parameters alone, it stands for the dictionary, and the laws are resolved as a slot left out is, so ones that are missing are not reported against the payload.
 #[test]
 fn a_payload_without_laws_is_reported_against_the_payload() {
     let program = |payload: &str, laws: &str| {
@@ -197,8 +193,6 @@ fn a_payload_without_laws_is_reported_against_the_payload() {
 }
 
 /// A payload whose type reads an earlier one has two types where two values each bring their own, so derived laws, which compare two values as the operation they are of does, refuse it by name, ahead of what their proofs would ask.
-///
-/// Mutation-checked: with `comparable` taken out of `eql_lawful_body` or `ord_lawful_body` (`curios-elab/src/derive.rs`), the laws are refused as a type mismatch instead.
 #[test]
 fn laws_over_a_payload_two_values_read_at_two_types_are_refused_by_name() {
     let report = error(&fill!(

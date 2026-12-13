@@ -34,7 +34,7 @@ fn a_case_equation_does_not_outlive_its_scope() {
 ///
 /// The whole sequence then runs again with the memos off, which is the parity half: with nothing remembered, an equation that leaked into a table cannot leak, so the two certifiers agreeing on all four reducts is the property `memo_parity_in` asserts over the prelude, asked here of terms chosen to reach the gate.
 ///
-/// Mutation-checked: dropping the clear of the local-bearing tables at `Certifier::scoped`'s retract remembers the arm's answer for the open term under the `local_forced` table, and the outside reduction hands back `1` where the stuck successor of `n` is what the term reduces to — failing at the retraction assertion below and leaving the closed half green. The other direction, an entry from before the arm answering inside it, is `a_remembered_reduct_does_not_outlive_the_equations_it_was_taken_under`'s.
+/// An entry from before the arm answering inside it is `a_remembered_reduct_does_not_outlive_the_equations_it_was_taken_under`'s.
 #[test]
 fn a_case_equation_reaches_the_reduct_and_not_the_memos() {
     let mut cached = certifier();
@@ -72,7 +72,7 @@ fn a_case_equation_reaches_the_reduct_and_not_the_memos() {
 
 /// The same interlock from the other side, which a local-bearing memo raises: a stuck reduct remembered *before* an arm must not answer inside it, where an equation has since made the term something else — and the arm's answer, remembered inside, must not answer after it.
 ///
-/// This is the fixture for the rule that a local-bearing reduct lives exactly as long as the set of equations in force: `Memos::begin_equations` clears the local tables where an equation is assumed, where it is retracted, and around a settlement. The open term is reduced before the arm, inside it, and after it; the first and third are the stuck successor and the second is `1`, and the uncached certifier agrees on all three. Mutation-checked: dropping the clear at `Certifier::refine` answers the inside reduction from the entry the outside one stored, and the middle assertion is what sees it.
+/// This is the fixture for the rule that a local-bearing reduct lives exactly as long as the set of equations in force: `Memos::begin_equations` clears the local tables where an equation is assumed, where it is retracted, and around a settlement. The open term is reduced before the arm, inside it, and after it; the first and third are the stuck successor and the second is `1`, and the uncached certifier agrees on all three.
 #[test]
 fn a_remembered_reduct_does_not_outlive_the_equations_it_was_taken_under() {
     let sequence = |certifier: &mut Certifier| {
@@ -114,7 +114,7 @@ fn a_remembered_reduct_does_not_outlive_the_equations_it_was_taken_under() {
 
 /// A quotient whose only local is the proof of its bound names a local, and its reduct lives as such a term's does: an equation answers it inside its arm alone. A fold reads no proof, so `6 / 2` under the proof `p` folds to `3` as it does under any proof, and only the free-variable walk, which hands the proof of a bound out beside the operands (`Intrinsic::for_each_operand`), says the term is not local-free. Counted local-free, it would take the closed machine, file its reduct in the tables that live the declaration and record no equation, so the arm's `0` would never be its answer.
 ///
-/// The quotient is reduced before the arm, inside it and after it, as `a_remembered_reduct_does_not_outlive_the_equations_it_was_taken_under` reduces its open term, and the uncached certifier agrees on all three. Mutation-checked: with `Intrinsic::for_each_operand` handing a bound's proof to no reader, the quotient reads `3` inside the arm and the assertion on `inside` is what sees it; the same mutation fails six of `certifier::infer`'s intrinsic and signature tests, where `operands` comes up one short of its row.
+/// The quotient is reduced before the arm, inside it and after it, as `a_remembered_reduct_does_not_outlive_the_equations_it_was_taken_under` reduces its open term, and the uncached certifier agrees on all three.
 #[test]
 fn a_quotient_naming_a_local_only_in_its_bound_is_refined_within_its_arm_alone() {
     let sequence = |certifier: &mut Certifier| {
@@ -171,8 +171,6 @@ fn a_local_bearing_reduct_is_a_free_hit_within_its_span() {
 /// The probe before decomposition is what makes an equation's answer independent of affording the reduction it spares.
 ///
 /// The key is stored as written — the shape `assume_case_value`'s error path records, and the shape whose folding the early ask exists to spare — over an accumulation this budget cannot fold. The subject answers the case value in one step; the control differs from it only in never assuming the equation, and exhausts on the same term under the same budget, which is the demonstration that the subject's answer did not come from the reduction. Without the control, the assertion would hold of a budget that simply afforded the fold.
-///
-/// Mutation-checked against the probe points one at a time: with the ask before decomposition removed from `whnf_within`, the subject exhausted exactly as the control does, so this is the fixture that distinguishes that point; with the ask at the stuck reduct removed instead, it still passed, which is `the_two_consultation_points_answer_one_equation_alike`'s half to see.
 #[test]
 fn a_case_equation_answers_a_term_the_budget_cannot_reduce() {
     let budget = Cost::FRAME.get() * 4;
@@ -205,8 +203,6 @@ const FOLDING: &str = "#NatAdd(n, #NatAdd(30, 34)),";
 /// The two consultation points answer one equation alike, and the match between them is structural — universe instances included, since the key is compared as written.
 ///
 /// The key is taken as the certifier's own reduct of a written term whose inner operand folds, so it is a spelling that exists only as a reduct: the written form can reach it through reduction alone, which is what makes the ask at the stuck value the only probe that can see it. The control certifier — the same two reductions with no equation assumed — pins the two premises the subject rests on: the key differs from the written spelling, so the two probes below genuinely take different routes to it, and the key re-reduces to itself, which is the idempotence argument for merging the points in executable form. Each certifier's `n` is the first local it opens, so the control's key is a term the subject reads.
-///
-/// Mutation-checked the other way around from `a_case_equation_answers_a_term_the_budget_cannot_reduce`: with the ask at the stuck reduct removed from `whnf_within`, the written probe handed back the unrefined key, so this is the fixture that distinguishes that point; with the ask before decomposition removed instead, both probes still answered, the key's own spelling being re-derived by decomposition and caught at the reduct. Neither other case-equation fixture moved under either mutation, which is why this pair exists.
 #[test]
 fn the_two_consultation_points_answer_one_equation_alike() {
     let mut control = certifier();
@@ -245,8 +241,6 @@ fn the_two_consultation_points_answer_one_equation_alike() {
 /// This is the half of the two-tier key that keeping the *written* spelling alone would lose, and losing it is not hypothetical — keying on the written form alone refuses prelude items whose decided propositions then fail to collapse to `True`. Here the subject probes with the equation's reduct, which the written spelling cannot match; the answer comes from a reduced spelling `refined_reduct` settled on demand, at the stuck-reduct probe point, because that is where a spelling reduction produced arrives.
 ///
 /// The control fixes the premise the fixture rests on: the written form has to reduce to something else, or the probe below would hit the written spelling and this would be testing the first tier over again.
-///
-/// Mutation-checked three ways, all of which return the unrefined `n + 64`. Removing the escalation from `refined_reduct` leaves only the written spelling, which does not match. Narrowing `Scope::hide_refinements_from` to withhold nothing — or to withhold the equations inside the settling one but not it — makes the settlement meet its own equation at the reducer's first probe and settle the reduced spelling to the case value it was assuming, which no reduct will ever equal. None of the three moved [`a_local_free_term_is_never_refined`], [`a_case_equation_reaches_the_reduct_and_not_the_memos`] or either consultation-point fixture.
 #[test]
 fn a_case_equation_answers_a_spelling_only_reduction_reaches() {
     let mut control = certifier();
@@ -275,8 +269,6 @@ fn a_case_equation_answers_a_spelling_only_reduction_reaches() {
 /// **This is what makes a deferred reduction mean what an eager one would.** A reduction at registration runs before the equations inside the arm exist, with the stack below it frozen; running it later has to reconstruct that view, or the reduct rests on an equation that retracts before the entry holding it does — a remembered spelling outliving its own justification.
 ///
 /// The subject nests an inner equation over `n + 1` inside an outer one, then probes with the outer equation's true reduct — what a certifier that never assumed the inner one computes, which is what `control` is for. Reaching it means the settlement did not consult the inner equation.
-///
-/// Mutation-checked by leaving `Scope::keys_in_force`'s reading of the limit alone — so a nest of settlements still ends — while the two lookups skip only the equation being settled, which moves five other tests of this crate too. The inner equation then fires inside the outer's reduction, which answers `5 + 64` and settles the outer spelling to `69`, so the probe misses and the unrefined reduct comes back. The three coarser mutations recorded on [`a_case_equation_answers_a_spelling_only_reduction_reaches`] move this fixture too, and none of them separates the two halves of what withholding does; this one does. Reading no limit in either instead sends the settlement back into the entry it is already settling, until the depth allowed it is spent, which `Scope::keys_in_force`'s reading keeps it from and is not this fixture's to hold.
 #[test]
 fn settling_a_reduced_spelling_withholds_the_equations_inside_it() {
     let nested = "#NatAdd(n, 1), #NatAdd(#NatAdd(n, 1), #NatAdd(30, 34))";
@@ -316,8 +308,6 @@ const KONST: &str = "let /konst: (x: #NatType) -> #NatType = (x: #NatType) => 7;
 /// **The interlock's other half, and the one the written key does not cover.** `Scope::refine` admits only a local-bearing scrutinee, so nothing an equation is *recorded* under can collide with what the evaluation memos store; a reduced spelling is whatever reduction returned, and can perfectly well be local-free. What holds the line there is `refined_reduct`'s gate: a term with no local free is not probed at all, so it cannot be answered by an equation and its remembered reduct cannot outlive the arm.
 ///
 /// Both sides are asserted for the reason `a_case_equation_reaches_the_reduct_and_not_the_memos` asserts both: the inside reduct is what a leak would corrupt, and the outside one is what a leaked memo entry would then hand back.
-///
-/// Mutation-checked: dropping the gate settles `konst(n)`'s reduced spelling to `7` and refines the local-free `konst(1)` to `0`, inside the arm and — through the memo entry that reduction stores — outside it as well. It is the only mutation in this module's set that moves this fixture, it moves no other new one, and it also moves [`a_case_equation_answers_a_term_the_budget_cannot_reduce`], whose deliberately tiny budget then goes on a settlement no probe asked for.
 #[test]
 fn a_local_free_term_is_never_refined() {
     let mut certifier = certifier();
@@ -344,8 +334,6 @@ fn a_local_free_term_is_never_refined() {
 /// A closed term remembered before an arm answers inside it as a certifier with no memo would, which is the precondition of `whnf_within` asking the memo before the equations.
 ///
 /// The memo's declaration-lived tables hold only local-free terms, and no equation is recorded under a local-free spelling (`records_case_equation`), so an entry can never stand in for an answer an equation in force would give. The fixture asks for exactly that: `konst(1)` reduced outside, then an arm that would equate `konst(1)` with `0` were the equation recorded, and the same term asked inside it — of a caching certifier and an uncaching one, which must agree.
-///
-/// Mutation-checked: recording the local-free equation while keeping the order has the caching certifier answer `7` from the entry it stored outside, and the uncaching one `0` from the equation, and the assertion sees them part.
 #[test]
 fn a_remembered_closed_term_answers_inside_an_arm_as_an_uncached_certifier_does() {
     let sequence = |certifier: &mut Certifier| {
@@ -376,8 +364,6 @@ fn a_remembered_closed_term_answers_inside_an_arm_as_an_uncached_certifier_does(
 }
 
 /// An equation is settled again under an arm on an expression, with the arm's equation in view. The guard `match e(c) | false => k(1) | true => k(0) end`, settled where it is recorded, is the match stuck on `e(c)`; in an arm on `e(c)` at `true` it is `k(0)`, so the guard answers `k(0)` there, and `k(1)` in the arm at `false`.
-///
-/// Mutation-checked: with an equation's own spelling read at every height, the guard's spelling in the arm is the stuck match, and `k(0)` stays stuck.
 #[test]
 fn an_equation_is_settled_again_under_an_arm_on_an_expression() {
     let mut certifier = certifier();
@@ -413,8 +399,6 @@ fn an_equation_is_settled_again_under_an_arm_on_an_expression() {
 }
 
 /// An answer a reduced spelling gave is final. Each guard is a match on `e(c)`, so an arm on `e(c)` at `true` spells it as its `true` arm. The first is assumed `(c, c)` and spelled `(c, c)`, its own value; the other two are spelled as each other's values, `(c, d)` assumed `(d, c)` and `(d, c)` assumed `(c, d)`. A form that comes to the first value is it, and one that comes to `(c, d)` is `(d, c)`: each equation answers once, and what it answers is put to no reduced spelling. The written spellings are still asked of it: the last guard is spelled `(d, d)` and assumed `f(c)`, which is a scrutinee itself, assumed `(c, c)`, so a form that comes to `(d, d)` is `(c, c)`.
-///
-/// Mutation-checked: with the answer put to the reduced spellings again, the first reduction exhausts the budget; with an answer taken wherever it is another term than the form asked about, and put to them again, the first reduces and the second exhausts it; with no equation answering where it is spelled as a value, the second is `(c, d)`; with the written spellings asked only until a reduced one answers, the last is `f(c)`.
 #[test]
 fn an_answer_a_reduced_spelling_gave_is_put_to_none_again() {
     let mut certifier = Certifier::new(20_000, SYNTAX);
@@ -467,8 +451,6 @@ fn an_answer_a_reduced_spelling_gave_is_put_to_none_again() {
 }
 
 /// A spelling settled again under an arm goes with the arm. The guard above is `k(0)` in the arm on `e(c)` at `true`; in the arm beside it, at `false`, which stands at the same position among the equations, it is `k(1)`, and `k(0)` is no term the guard answers.
-///
-/// Mutation-checked: with a retraction keeping the spellings settled again, the second arm reads the first's, and `k(0)` reduces to `true` under `e(c)` at `false`.
 #[test]
 fn a_spelling_settled_under_an_arm_goes_with_the_arm() {
     let mut certifier = certifier();
@@ -508,8 +490,6 @@ fn a_spelling_settled_under_an_arm_goes_with_the_arm() {
 }
 
 /// An equation is settled again from its own spelling, never from its key. The guard `NatLe(c + 1 + … + 1, d)` folds its sums where its own spelling is settled; asked again under an arm on `e(c)`, which moves nothing of it, it walks the folded spelling, one sum, so the probe that settles both spends fewer units past the probe that settles its own than the key has sums.
-///
-/// Mutation-checked: with the key reduced again at the arm's height, the probe under the arm walks every sum again, past thirty units a sum.
 #[test]
 fn an_equation_is_settled_again_from_its_own_spelling() {
     let sums = 200;
@@ -551,8 +531,6 @@ fn an_equation_is_settled_again_from_its_own_spelling() {
 }
 
 /// A spelling is kept, not reduced, across a height whose equation answers none of the forms it asks. Under a catch-all's `n` tests `NatEql(c, k)` at `false`, the probe `NatEql(c, 0)`, which the filter admits for each and none answers, settles each test a few times, its own spelling, its first spelling again and wherever the scan reaches a height before the one below it is asked, and keeps it at every other height: twice as many spend less than five times as much. Settled again at each height, each test read every other one height down, and what the probe spent grew with the cube.
-///
-/// Mutation-checked: with no spelling kept, the forty tests run the fixture's certifier out of its budget.
 #[test]
 fn a_spelling_is_kept_across_a_height_whose_equation_answers_none_of_its_probes() {
     let few = catch_all_spent::<21>();
@@ -565,8 +543,6 @@ fn a_spelling_is_kept_across_a_height_whose_equation_answers_none_of_its_probes(
 }
 
 /// A stuck form is put to no settled spelling whose threshold it does not meet. Under a catch-all's `n` tests `NatEql(c, k)` at `false`, the probe `NatEql(c, 0)` meets none of their thresholds, each test's constant being its own, so the shared rule is asked of none of them, in the probe's scan or in the test that keeps a spelling, and what the probe spends grows with the tests: twice as many spend less than two and a half times as much. Each read, it grew with their square.
-///
-/// Mutation-checked: with no threshold compared in the scan, or in the test that keeps a spelling, twice as many tests spend more than two and a half times as much.
 #[test]
 fn a_stuck_form_is_put_to_no_settled_spelling_whose_threshold_it_does_not_meet() {
     let few = catch_all_spent::<21>();
@@ -600,8 +576,6 @@ fn catch_all_spent<const N: usize>() -> u64 {
 }
 
 /// A spelling is settled again where the equation a height adds answers a form it asked. The guard `match e(c) | false => k(1) | true => k(0) end` is spelled again past an equation on `u(b)`, which moves nothing of it; one height up, an arm on `e(c)` answers the scrutinee its spelling is stuck on, so it is settled again, to `k(0)`, and answers `k(0)` there.
-///
-/// Mutation-checked: with every spelling kept past its first spelling again, the guard stays the stuck match under the arm on `e(c)`, and `k(0)` stays stuck.
 #[test]
 fn a_spelling_is_settled_again_where_the_equation_a_height_adds_answers_a_probe() {
     let mut certifier = certifier();
@@ -638,8 +612,6 @@ fn a_spelling_is_settled_again_where_the_equation_a_height_adds_answers_a_probe(
 }
 
 /// A spelling is settled again where a spelling it reads has moved, though the equation a height adds answers none of its forms. The guard `match k(0) | false => s(2) | true => s(1) end` reads the guard `match e(c) | false => k(1) | true => k(0) end` at its scrutinee, one height down; an arm on `e(c)` moves that one to `k(0)` where it is read a height past the arm, so there the first takes its `true` arm, `s(1)`, and answers `s(1)`.
-///
-/// Mutation-checked: with what a spelling's stuck forms admitted left unread, the first guard is kept past the arm as the match stuck on `k(0)`, and `s(1)` stays stuck.
 #[test]
 fn a_spelling_is_settled_again_where_a_spelling_it_reads_has_moved() {
     let mut certifier = certifier();
@@ -686,8 +658,6 @@ fn a_spelling_is_settled_again_where_a_spelling_it_reads_has_moved() {
 }
 
 /// An arm's own equation answers before one recorded outside it, where the two disagree: an arm no value reaches still holds its own case. Under `e(c)` at `false`, a second arm on `e(c)` at `true` reads `e(c)` as `true`.
-///
-/// Mutation-checked: with the equations read outermost first, the inner arm reads `false`.
 #[test]
 fn an_arms_own_equation_answers_before_one_recorded_outside_it() {
     let mut certifier = certifier();
@@ -718,8 +688,6 @@ fn an_arms_own_equation_answers_before_one_recorded_outside_it() {
 }
 
 /// An equation is settled again in view of every equation in force but itself, a neighbour's among them. The guard matches on `e(c)` and, in that match's `true` arm, on `r(c)`; under an arm on `r(c)` and one on `e(c)` inside it, the guard's spelling is the innermost case, which the arm on `e(c)` reaches only with the one on `r(c)` in view.
-///
-/// Mutation-checked: with every equation but the innermost withheld beside the guard, the spelling stops at the match on `r(c)`, and `k(0)` stays stuck.
 #[test]
 fn an_equation_settled_again_reads_its_neighbours() {
     let mut certifier = certifier();
@@ -751,8 +719,6 @@ fn an_equation_settled_again_reads_its_neighbours() {
 }
 
 /// An arm's own equation is settled with the equations recorded outside it in view. Under `h(c) = 0`, the equation `NatLe(h(c) + 1, d) = false` settles to `NatLe(1, d)` and answers it.
-///
-/// Mutation-checked: with every equation withheld while one's own spelling is settled, the inner equation settles to the form as written, and `NatLe(1, d)` stays stuck.
 #[test]
 fn an_arms_own_equation_is_settled_with_the_equations_outside_it_in_view() {
     let mut certifier = certifier();
@@ -811,8 +777,6 @@ fn a_reduct_that_drops_a_local_is_still_reached() {
 }
 
 /// An arm that records no equation changes nothing a remembered answer read. A scrutinee naming no local records none — and an arm on a variable substitutes its case through its body, so every match beneath it on that variable scrutinizes a literal — so what was reduced before such an arm answers inside it and after it, for nothing.
-///
-/// Mutation-checked: with the scoped tables cleared at every arm whether or not it recorded an equation, the reduction inside the arm is paid for again.
 #[test]
 fn an_arm_that_records_no_equation_leaves_what_was_remembered() {
     let mut certifier = certifier();
@@ -835,8 +799,6 @@ fn an_arm_that_records_no_equation_leaves_what_was_remembered() {
 /// An equation in force follows the solution an arm is checked under.
 ///
 /// The certifier reads an arm with its case's solution substituted, so under `match f(n) < 5` a second match on `n` reads its `0` arm with `f(0) < 5` where the program wrote `f(n) < 5`, and the guard's equation, keyed on the term that names `n`, would answer nothing the arm holds — the certifier refusing a fact the elaborator, which refines `n` in a store and keeps it spelled, accepts. Restated, the equation answers the instance for as long as the arm stands, and as it was recorded once the arm is gone.
-///
-/// Mutation-checked three ways. With `Scope::restate` assuming nothing the instance stays stuck inside the arm. With the recorded equation left answering beside its restatement, the recorded spelling still answers there. With `Scope::retract` reviving nothing, the recorded spelling answers nothing after the arm.
 #[test]
 fn a_case_equation_follows_the_solution_an_arm_is_checked_under() {
     let mut certifier = certifier();
@@ -980,8 +942,6 @@ fn a_restated_equation_steps_aside_until_its_arm_closes() {
 }
 
 /// A reduct taken under an arm's binding does not outlive the types the binding re-assumed its locals at. Binding `b` to `true`, as the arm of a `match b` at `true` does, records no equation and re-assumes `f : (z: D(b)) -> Nat` and `p`, `q : D(b)` at `D(true)`, where `D(b)` is `match b | false => Nat | true => {}`: there `{}` has one inhabitant, `f(p)` and `f(q)` are one atom, and `f(p) + f(q) == f(p) + f(p)` folds to `true`. Before the binding and after it the type is stuck and the comparison stands, with the memos on as with them off.
-///
-/// Mutation-checked: with `Scope::retract` reading no re-typing where it retracts the shadow of a binder that stands for nothing, the arm's `true` answers after it.
 #[test]
 fn a_remembered_reduct_does_not_outlive_the_types_a_binding_re_assumed_its_locals_at() {
     let sequence = |mut certifier: Certifier| {
@@ -1016,8 +976,6 @@ fn a_remembered_reduct_does_not_outlive_the_types_a_binding_re_assumed_its_local
 }
 
 /// What an equation's reduced spelling answers with is folded over its atoms as conversion classes them, as any stuck form is: the answer is put to no reduced spelling again, and a fold is none. [`FOLDING`] is assumed `NatEql(h(a + b), h(b + a))`, whose sides conversion holds one. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with no fold taken once a reduced spelling has answered, the comparison stays stuck.
 #[test]
 fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
     let binders = "n: #NatType, a: #NatType, b: #NatType, h: (x: #NatType) -> #NatType";
@@ -1050,8 +1008,6 @@ fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
 }
 
 /// What an equation's reduced spelling answers with is asked about as written where reduction stops at it, though it is put to no reduced spelling again. [`FOLDING`] is assumed `NatLe((0 + a) + 1, b)`, which is no key and folds to the key `NatLe(Succ(1, a), b)`, assumed `true`, only where reduction stops. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with the written spellings not asked where reduction stops, the comparison it folds to stays stuck.
 #[test]
 fn what_a_reduced_spelling_answers_is_asked_about_as_written_where_it_stops() {
     let binders = "n: #NatType, a: #NatType, b: #NatType";
@@ -1087,8 +1043,6 @@ fn what_a_reduced_spelling_answers_is_asked_about_as_written_where_it_stops() {
 }
 
 /// An equation on a projection follows the solution an arm is checked under, as one on a call does: under `f(n).0` assumed `3`, an arm that solves `n` to `0` holds `f(0).0`. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with an equation on a projection not restated, `f(0).0` stays stuck under the arm.
 #[test]
 fn a_projections_equation_follows_the_solution_an_arm_is_checked_under() {
     let mut certifier = certifier();
@@ -1116,8 +1070,6 @@ fn a_projections_equation_follows_the_solution_an_arm_is_checked_under() {
 }
 
 /// An equation on a projection answers a projection of another spelling of its base, which conversion holds one with it. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with no projection put to a reduced spelling, `f(n + 0).0` stays stuck.
 #[test]
 fn a_projections_equation_answers_another_spelling_of_its_base() {
     let mut certifier = certifier();
@@ -1136,8 +1088,6 @@ fn a_projections_equation_answers_another_spelling_of_its_base() {
 }
 
 /// An equation's filter reads with no equation on a projection in force. Under `p(n).0` assumed `0` and then `f(b)` assumed `1`, the form `f(b + p(n).0 * c)` names `c` to the filter, which drops it only by the first, so the second is not asked of it. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with the filter reading under the equation on `p(n).0`, the form is answered `1`.
 #[test]
 fn an_equations_filter_reads_with_no_projections_equation_in_force() {
     let mut certifier = certifier();
@@ -1161,8 +1111,6 @@ fn an_equations_filter_reads_with_no_projections_equation_in_force() {
 }
 
 /// An equation on a projection that an arm's solution leaves naming no local is not recorded, as none is: under `v.0` assumed `5`, an arm that solves `v` to `(3, 4)` reads `(3, 4).0`, which computes. The elaborator's `reduce::refinement_tests` holds this proposition under this name, where the variable stays spelled.
-///
-/// Mutation-checked two ways. With the equation not restated, `v.0` still answers `5`. With an equation on a projection recorded whatever it names, `(3, 4).0` answers `5`.
 #[test]
 fn a_projections_equation_an_arm_closes_is_not_in_force() {
     let mut certifier = certifier();
@@ -1184,8 +1132,6 @@ fn a_projections_equation_an_arm_closes_is_not_in_force() {
 }
 
 /// An equation on a projection answers before the base is reduced, as [`a_case_equation_answers_a_term_the_budget_cannot_reduce`] holds of a call. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with no projection asked about before it is taken apart, the subject is exhausted as the control is.
 #[test]
 fn a_projections_equation_answers_a_term_the_budget_cannot_reduce() {
     let budget = Cost::FRAME.get() * 4;
@@ -1213,8 +1159,6 @@ fn a_projections_equation_answers_a_term_the_budget_cannot_reduce() {
 }
 
 /// A frame's newest equation is asked before an older one is settled for the probe. Under `n < 20` and then `(n, 0).0`, recorded in one bracket, the probe `n` is the newer one's reduced spelling and nothing the older one answers, and it leaves the older one unsettled at the height in view. The probe is a local because a form's parts are probes of their own, and one that nothing answers settles every equation its filter admits. The elaborator's `reduce::settlement_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with the oldest unsettled equation settled first, the older one is settled.
 #[test]
 fn a_frames_newest_equation_answers_before_an_older_one_is_settled() {
     let mut certifier = certifier();
@@ -1245,8 +1189,6 @@ fn a_frames_newest_equation_answers_before_an_older_one_is_settled() {
 }
 
 /// A settlement settles, at the height in view, its own equation and no other but the newest. Each of three equations is a match on `e(c)`, over `k`, `s` and `y`, oldest first, and the probe `k(0)` is admitted for the first alone. Settling that one again reduces `e(c)`, which is put to the other two one height down, where each reads its own spelling; at the height in view the newest reads its own still, and the one between them another. So a scan that read that one before this settlement reads it as it stands. The elaborator's `reduce::settlement_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with an equation withheld alone leaving the height as it is, the one between is settled at three.
 #[test]
 fn a_settlement_settles_only_itself_and_the_newest_at_the_height_in_view() {
     let mut certifier = certifier();

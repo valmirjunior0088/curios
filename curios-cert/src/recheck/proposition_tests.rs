@@ -123,7 +123,7 @@ fn an_exit_inside_a_proof_is_refused_with_no_definition_to_blame() {
 
 /// The anonymous route's other trigger: a group that never descends, enclosed by a proof. `wait` is at `Io({})`, a relevant type, so `check_group`'s own gate lets it stand, and nothing else refuses it but the proof around it.
 ///
-/// The walk types the group with the binders around it opened, and notes the verdict against every position and definition it was typed within — the only place the two can be joined, since the term holding the group spells it closed. Mutation-checked: a group closing without that note leaves the proof accepted.
+/// The walk types the group with the binders around it opened, and notes the verdict against every position and definition it was typed within — the only place the two can be joined, since the term holding the group spells it closed.
 #[test]
 fn a_wait_inside_a_proof_is_refused_with_no_definition_to_blame() {
     let verdicts = carried_refusals("#{node = Rec} (let wait: #IoType({}) = wait; wait)");
@@ -354,8 +354,6 @@ let /H : (
 "#;
 
 // A proposition may hold data, a payload at a sort its caller states being a proof at `Prop` and a `Bool` at `Type`, and its two values at `Bool` are one by irrelevance: the closing term stands at `/H` of `box(false)` because the two calls of `/H` are one by their spines. What keeps that from `False` is that no payload is taken out of the proposition into a type: `/H` is refused, and the closing term, read against `/H` as it stands, is not.
-//
-// Mutation-check: let the certifier's large-elimination guard take a proposition of one constructor into a type whatever its payloads, as though each were pinned, and the module is admitted whole.
 #[test]
 fn a_proposition_holding_a_payload_at_its_callers_sort_is_not_taken_apart_into_a_type() {
     let verdicts = core_text_refusals(&fill!(
@@ -479,8 +477,6 @@ let /in_a_type_in_a_groups_tail : #NatType =
 "#;
 
 // The certifier records a position wherever it types a term at a proposition or a sort, so each is refused under the declaration that holds it: a proof by the definition it reaches, or with no name to blame where it reaches a member of a group standing in a term, which it reads by value; and a type where it holds such a group, a type naming a finished definition that does not descend, `in_a_signature`'s, being no fault, since the definition unfolds to nothing. `curios`'s `tests::rules::totality_partiality` puts the positions a program writes to the elaborator under this name.
-//
-// Mutation-checked at `Certifier::record_checked`: with every position dropped before it is recorded, nothing here is refused `NotTotal`.
 #[test]
 fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
     let verdicts = core_text_refusals(&fill!(
@@ -546,8 +542,6 @@ let /held : Type =
 "#;
 
 // An occurrence's parameters are checked as arguments are, by subsumption, which holds no proposition below a type: the head rule `certifier::infer::tests::sort`'s `the_head_rules_still_decide_a_bare_sort` pins, reached through a family's occurrence. `curios`'s `tests::rules::subsumption` puts the program to the elaborator under this name.
-//
-// Mutation-checked at `subsumes`: with two sorts compared by their levels whatever their qualities, `held` types.
 #[test]
 fn a_proposition_is_no_parameter_a_type_is_wanted_at() {
     let verdicts = core_text_refusals(&fill!(
@@ -615,8 +609,6 @@ let /f : (
 "#;
 
 // The elimination whose conversion Carneiro (*The Type Theory of Lean*, 2019, §3.1) shows no checker decides transitively is refused at its source: a proposition is taken apart into data only where its indices pin every payload, and `below` is a proof no index pins. `curios`'s `tests::rules::proposition_elimination` puts the program to the elaborator under this name.
-//
-// Mutation-checked at `guard_large_elimination` (`curios-cert/src/certifier/infer/eliminate.rs`): with the singleton rung excusing a payload whose type is a proposition, as Lean's subsingleton elimination does, `/f` is admitted.
 #[test]
 fn a_proposition_holding_a_proof_cannot_be_eliminated_into_data() {
     let verdicts = core_text_refusals(&fill!(
@@ -708,7 +700,7 @@ and /v :
 /std/Bool/True/qed()
 "#;
 
-// A member stands in its group's own signatures and bodies as the local it is assumed at, which names nothing, so a proof or a type there that reaches a member of a group that does not descend is read as it stands outside the group, under the item that holds the group: an item's member by its declaration, which the refusal names, and a member of a group in a term as that group closed, which the position encloses and no name holds. Mutation-checked: with `Positions::close_over_group` leaving its positions as they are, each refusal of an item's group names nothing and this fails.
+// A member stands in its group's own signatures and bodies as the local it is assumed at, which names nothing, so a proof or a type there that reaches a member of a group that does not descend is read as it stands outside the group, under the item that holds the group: an item's member by its declaration, which the refusal names, and a member of a group in a term as that group closed, which the position encloses and no name holds.
 #[test]
 fn a_group_that_does_not_descend_is_reached_by_every_proof_or_type_naming_a_member() {
     for (module, holder, erased, reached) in [
@@ -767,7 +759,7 @@ let /named : #NatType =
 /std/Bool/False
 "#;
 
-// A member stands in its group's own signatures as a local that holds no group, so a type position naming one is read as it stands outside the group, naming the member's declaration, and `/named`, whose value is no proof, is refused as holding a type that does not terminate. The control, whose signatures name no member, stands. Mutation-checked: with `Positions::close_over_group` leaving its positions as they are, `/named` stands and this fails.
+// A member stands in its group's own signatures as a local that holds no group, so a type position naming one is read as it stands outside the group, naming the member's declaration, and `/named`, whose value is no proof, is refused as holding a type that does not terminate. The control, whose signatures name no member, stands.
 #[test]
 fn a_signature_naming_a_member_that_does_not_descend_is_a_type_that_does_not_terminate() {
     let named = |parameter: &str| {

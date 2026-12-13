@@ -146,8 +146,6 @@ fn a_window_charges_for_no_payload_it_did_not_build() {
 }
 
 /// A sum is written back whole where it is added to, so an addition is charged for the sum it builds and not for the summand it adds: over what its two operands cost to reduce, the fold pays [`sum_bound`] of every summand they hold, on each carrier, and a budget one unit short of that refuses it before anything is built.
-///
-/// Mutation-checked: with the charge taken out of either fold, its row costs nothing over its operands.
 #[test]
 fn a_sum_is_charged_for_every_summand_it_writes_back() {
     const SUMMANDS: u32 = 64;
@@ -189,8 +187,6 @@ fn a_sum_is_charged_for_every_summand_it_writes_back() {
 }
 
 /// A subtraction and a comparison write back two residuals where a summand cancels, and are charged for those: two sums that share one summand cost each fold [`sum_bound`] of what is left of both over what the same two sums cost it sharing nothing, which are handed back as they stand.
-///
-/// Mutation-checked: with the charge taken out of a cancellation, its row costs what the pair sharing nothing does.
 #[test]
 fn a_cancellation_is_charged_for_the_residuals_it_writes_back() {
     const SUMMANDS: u32 = 32;
@@ -249,8 +245,6 @@ fn a_cancellation_is_charged_for_the_residuals_it_writes_back() {
 }
 
 /// Every other fold that writes a sum back is charged for it as addition is: a widening for the image of each summand, and a narrowing for each preimage — each at least [`sum_bound`] of its operand's summands over what the operand costs to reduce.
-///
-/// Mutation-checked: with the charge taken out of a fold, its row costs less than the sum it writes.
 #[test]
 fn a_fold_that_writes_a_sum_back_is_charged_for_it() {
     const SUMMANDS: u32 = 32;
@@ -279,8 +273,6 @@ fn a_fold_that_writes_a_sum_back_is_charged_for_it() {
 }
 
 /// The literal a sum computes is charged by its operands' widths wherever the fold adds two, over a symbolic part as between two closed literals, on each carrier: two wide floors, each over a symbol, cost their sum at least the number it builds, and a wide floor added to a bare symbol, which stands as it was, costs nothing for its width.
-///
-/// Mutation-checked: with the literals charged only between closed operands, a carrier's first sum costs less than its floor.
 #[test]
 fn a_floor_added_over_a_symbol_is_charged_by_its_width() {
     const DIGITS: usize = 1_000;
@@ -311,8 +303,6 @@ fn a_floor_added_over_a_symbol_is_charged_by_its_width() {
 }
 
 /// A sum no product changed is handed back as the fold left it, the node it was, on each carrier: normalizing writes back, and is charged for, only a sum one of whose summands it distributed.
-///
-/// Mutation-checked: with the sum written back whatever its summands, a carrier's answer is another node.
 #[test]
 fn a_sum_no_product_changed_is_handed_back_unbuilt() {
     type Join = fn(Term, Term) -> Term;
@@ -336,8 +326,6 @@ fn a_sum_no_product_changed_is_handed_back_unbuilt() {
 }
 
 /// A product over a symbol is written back distributed, so the fold is charged for what distribution writes and not for one node: over what its two operands cost to reduce, a sum of symbols times a symbol pays [`product_bound`] of the two, on each carrier, and a budget one unit short of that refuses it before anything is built.
-///
-/// Mutation-checked: with the charge taken out of either fold, its row costs nothing over its operands and its literal row.
 #[test]
 fn a_product_is_charged_for_every_monomial_it_writes_back() {
     const SUMMANDS: u32 = 64;
@@ -391,8 +379,6 @@ fn a_product_is_charged_for_every_monomial_it_writes_back() {
 }
 
 /// A monomial is as long as the two it is the product of, so a product is charged by its operands' factors and a power built a factor at a time costs each step what it has grown to: a symbol times a monomial of so many factors pays a node for each of them, on each carrier.
-///
-/// Mutation-checked: with a product charged by its monomials alone, each row costs one node whatever its degree.
 #[test]
 fn a_product_is_charged_for_every_factor_it_writes_back() {
     const FACTORS: u32 = 64;
@@ -417,8 +403,6 @@ fn a_product_is_charged_for_every_factor_it_writes_back() {
 }
 
 /// A coefficient is as wide as the two it is the product of and is written once for every summand it is multiplied over, so a wide literal times a sum of symbols costs at least that many numbers of its width, on each carrier.
-///
-/// Mutation-checked: with a product charged for no coefficient, each row costs its literal row's one number at most.
 #[test]
 fn a_coefficient_multiplied_over_a_sum_is_charged_by_its_width() {
     const DIGITS: usize = 1_000;
@@ -452,8 +436,6 @@ fn a_coefficient_multiplied_over_a_sum_is_charged_by_its_width() {
 }
 
 /// A product of two symbolic sums stands as written and costs nothing over its operands, on each carrier; it is charged where its value is asked for by name and distribution writes it, every summand of one against every summand of the other: normalizing it pays [`product_bound`] of the two over what reducing it costs.
-///
-/// Mutation-checked: with the charge taken out of either normalization, its row pays nothing for the product.
 #[test]
 fn a_product_of_two_sums_is_charged_where_it_is_distributed() {
     const SUMMANDS: u32 = 16;
@@ -504,8 +486,6 @@ fn a_product_of_two_sums_is_charged_where_it_is_distributed() {
 }
 
 /// A normalization forces its term once, at its root, on each carrier: a fold forces its operands before it writes, so the nodes under a weak-head term are weak-head already, and a monomial normalized costs what reducing it costs and nothing for its factors forced again.
-///
-/// Mutation-checked: with each node forced on the way down, a carrier's monomial costs a reduction a level.
 #[test]
 fn a_normalization_forces_its_term_once() {
     const FACTORS: u32 = 16;
@@ -532,8 +512,6 @@ fn a_normalization_forces_its_term_once() {
 }
 
 /// A monomial the fold wrote is handed back as it stands, the node it was, on each carrier: normalizing distributes, and is charged for, only a product of two sums and what holds one.
-///
-/// Mutation-checked: with every product distributed again, a carrier's answer is another node.
 #[test]
 fn a_monomial_the_fold_wrote_is_handed_back_unbuilt() {
     type Join = fn(Term, Term) -> Term;
@@ -555,8 +533,6 @@ fn a_monomial_the_fold_wrote_is_handed_back_unbuilt() {
 }
 
 /// A monomial's image under the embedding of `Nat` in `Int` is one spine, written once, so each fold that writes an image or reads one back is charged by the factors it holds and no more: a monomial of so many factors widened, narrowed and taken the magnitude of pays each a node a factor at least, and no fold pays for the square of them. The comparison that reads two images back is held to its figure by the cancellation above.
-///
-/// Mutation-checked: with the charge taken out of a fold, its row costs less than its factors.
 #[test]
 fn an_image_is_charged_for_every_factor_it_writes() {
     const FACTORS: u32 = 64;

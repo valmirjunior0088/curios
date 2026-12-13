@@ -117,7 +117,7 @@ fn names(pattern: &str, package: &str) -> bool {
     }
 }
 
-/// Every member of the workspace is taken either by the compiler's lint and tests, through the patterns `package` stands for where none is given, or by each of the jig's steps that names its crates, through the patterns its commands name, and never by both: a crate added under either prefix is checked with no list to edit, one under neither is named here, and the jig's crates never join the compiler's selection, where cargo would unify their features into it. Mutation-checked: with `package`'s `else` written `curios-*` or `*`, with Clippy reading no `package`, and with the jig's tests narrowed to `xt*`, a member is named.
+/// Every member of the workspace is taken either by the compiler's lint and tests, through the patterns `package` stands for where none is given, or by each of the jig's steps that names its crates, through the patterns its commands name, and never by both: a crate added under either prefix is checked with no list to edit, one under neither is named here, and the jig's crates never join the compiler's selection, where cargo would unify their features into it.
 #[test]
 fn every_member_is_taken_by_the_compiler_s_steps_or_the_jig_s_alone() {
     let tree = tree();
@@ -226,7 +226,7 @@ fn jobs_of(workflow: &str) -> Vec<(&str, Vec<&str>)> {
     jobs
 }
 
-/// Every job of either workflow that runs `cargo` installs the toolchain `rust-toolchain.toml` pins through the shared setup step before it, so no job leaves the toolchain to rustup's first `cargo`, which installs it with a warning and caches nothing. Mutation-checked: with the release job's setup step taken out, the job is named here.
+/// Every job of either workflow that runs `cargo` installs the toolchain `rust-toolchain.toml` pins through the shared setup step before it, so no job leaves the toolchain to rustup's first `cargo`, which installs it with a warning and caches nothing.
 #[test]
 fn every_job_that_runs_cargo_installs_the_pinned_toolchain_first() {
     for (workflow, text) in [("check", CHECK_WORKFLOW), ("release", RELEASE_WORKFLOW)] {

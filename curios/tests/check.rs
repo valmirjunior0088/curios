@@ -346,8 +346,6 @@ fn a_cabinet_that_cannot_be_written_is_said_once_and_changes_nothing() {
 }
 
 /// A loose module is mounted below the root, where only a program's declarations stand at it. A path written from the root that names nothing, where the same path under the unit's own mount names a declaration, is told where that declaration stands, as a name that is not in scope is; one that names nothing under the mount either is refused with no such line; and the same text as a program, whose declarations stand at the root, is checked.
-///
-/// Mutation-checked: with the step's refusal reading no mount, the first report says nothing of `/stdin/Owner`.
 #[test]
 fn a_path_from_the_root_that_misses_its_units_mount_is_told_where_the_name_stands() {
     const MODULE: &str = "pub mod Owner {\n    pub let secret: /std/Nat = 3;\n\n    pub mod Worker {\n        use /{${named}}\n\n        pub let read: /std/Nat = Owner/secret;\n    }\n}\n";

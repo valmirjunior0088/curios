@@ -68,7 +68,7 @@ const WALKS: &str = r#"
     entry()
     "#;
 
-/// A total walk whose answer nothing reads leaves no loop, whether what it applies is a field of what it is handed or a parameter: the loop carries its function's termination, and its body, once the applied function is known, observes nothing. Mutation-checked: with the loop's termination left unset, both walks stay.
+/// A total walk whose answer nothing reads leaves no loop, whether what it applies is a field of what it is handed or a parameter: the loop carries its function's termination, and its body, once the applied function is known, observes nothing.
 #[test]
 fn a_total_walk_nothing_reads_leaves_no_loop() {
     let module = optimized(WALKS);
@@ -78,8 +78,6 @@ fn a_total_walk_nothing_reads_leaves_no_loop() {
 }
 
 /// A total walk handed a partial function stays, its answer unread, where the function's loop enters a total one each round and resumes at its exit: `g` is contified into the walk's loop and `h`'s into `g`'s, so `g`'s cycle passes through `h`'s marked loop, and closes by `g`'s own back edge, which no termination covers. Run, the program never ends.
-///
-/// Mutation-checked: with every marked continuation taken out of the cycle check, the walk goes.
 #[test]
 fn a_total_walk_whose_partial_step_cycles_through_a_total_loop_stays() {
     let module = optimized(

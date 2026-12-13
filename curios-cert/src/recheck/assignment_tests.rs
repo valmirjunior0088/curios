@@ -403,8 +403,6 @@ fn refused_at(
 }
 
 /// A definition and a top-level group that hold two values of a sort left to their caller one are true at `Prop` alone, and refused at `Type`, where the closing term would carry `Holds(true)` to `Holds(false)`. `curios`'s `tests::rules::subsumption` puts the definition to the elaborator under this name. Rename both or neither.
-///
-/// Mutation-check: cut `at_every_sort` to its first assignment, the one stating `Prop`, and each module is admitted at `False`.
 #[test]
 fn two_values_of_a_sort_left_to_a_caller_are_not_one() {
     for (rule, text) in [
@@ -423,7 +421,7 @@ fn two_values_of_a_sort_left_to_a_caller_are_not_one() {
     }
 }
 
-/// A registry entry typed by what irrelevance grants is judged at the assignment that grants nothing, as a definition is. Mutation-check: cut `at_every_sort` to its first assignment, the one stating `Prop`, and the module is admitted at `False`.
+/// A registry entry typed by what irrelevance grants is judged at the assignment that grants nothing, as a definition is.
 #[test]
 fn an_entry_well_typed_at_prop_alone_is_refused_at_type() {
     let verdicts = refusals(AN_ENTRY_WELL_TYPED_AT_PROP_ALONE);
@@ -438,8 +436,6 @@ fn an_entry_well_typed_at_prop_alone_is_refused_at_type() {
 }
 
 /// A family's vector speaks of its levels and never of its sorts: two instances apart in a sort are two types where the levels they are also apart in are irrelevant. The route to `False` stands but for `/up` and `/down`.
-///
-/// Mutation-check: drop the comparison of sorts from `Certifier::instances_eq`, and the module is admitted at `False`.
 #[test]
 fn a_sort_is_compared_whatever_a_familys_vector_says_of_its_levels() {
     let verdicts = refusals(TWO_INSTANCES_APART_IN_A_SORT);
@@ -457,8 +453,6 @@ fn a_sort_is_compared_whatever_a_familys_vector_says_of_its_levels() {
 }
 
 /// Inversion reads the instance it is handed: an index at a sort its caller states `Prop` holds proofs, which no tag tells apart, so `yes` stays mandatory. The route to `False` stands but for `/bad`.
-///
-/// Mutation-check: let `curios-analysis`'s `Unifier::unify_node` take two variants of a `Prop`-sorted family apart by their tags, and the module is admitted at `False`.
 #[test]
 fn no_case_is_impossible_between_two_proofs_a_sort_left_to_a_caller_indexes() {
     let verdicts = refusals(TWO_PROOFS_AT_AN_INDEX_OF_A_SORT_LEFT_TO_A_CALLER);
@@ -501,8 +495,6 @@ fn a_nominal_node_states_every_sort_its_family_leaves() {
 }
 
 /// The scan made before any judgment sees a sort at every route a declaration can state one: each is refused under its own name, by the scan's `OpenSort`, and judged no further, since no assignment of its own sorts reads it.
-///
-/// Mutation-check: drop `open_sort` from `universe_residue`, and the walk reads each declaration at an assignment, where `instantiate_qualities` refuses the sort nothing binds as the construction bug it then is.
 #[test]
 fn a_sort_no_declaration_binds_is_refused_at_every_route_before_any_judgment() {
     let verdicts = refusals(A_SORT_NO_DECLARATION_BINDS);
@@ -526,8 +518,6 @@ fn a_sort_no_declaration_binds_is_refused_at_every_route_before_any_judgment() {
 }
 
 /// A group inside a term binds no sort of its own, and is read at each assignment with the declaration that holds it: at `Prop` its member is a proof's recursion, which owes the descent it does not make, and proof totality refuses `/spin` for a position that assignment alone records as a proof. `curios`'s `tests::rules::totality_partiality` puts the same declaration to both checkers under this name. Rename both or neither.
-///
-/// Mutation-check: cut `at_every_sort` to its last assignment, the one stating `Type`, and `/spin` is refused at no assignment; proof totality still refuses the closing term, which reaches a definition enclosing a group that does not descend.
 #[test]
 fn a_group_inside_a_term_is_judged_at_every_assignment_of_its_declarations_sorts() {
     let verdicts = refusals(A_GROUP_INSIDE_A_TERM);
@@ -560,8 +550,6 @@ fn a_parameter_a_sort_left_to_a_caller_would_uncover_is_read_where_the_arm_puts_
 }
 
 /// A level only the arm of a match on an equation at a sort left to the caller holds is a level of the family: where the caller states `Prop` the arm is what the match is, and as stated the match stands holding it, so the variance walk reads every part of it. `sort_tests::a_level_a_standing_match_carries_is_held_by_its_family` holds a level the goal carries at `Type`.
-///
-/// Mutation-check: have the variance walk read a match as mentioning no level, and `/up` is accepted.
 #[test]
 fn a_level_the_arm_of_a_standing_match_holds_is_held_by_its_family() {
     let verdicts = refusals(A_LEVEL_IN_THE_ARM_OF_A_MATCH);

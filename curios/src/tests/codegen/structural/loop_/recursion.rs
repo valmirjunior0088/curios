@@ -360,7 +360,7 @@ fn a_map_inserts_leaf_key_is_encoded_through_a_direct_call() {
     );
 }
 
-/// A loop a total definition defines in its body is part of that definition's evaluation, so a call of the definition nothing reads is dropped with its loop; the same loop in a definition the certifier found partial keeps its call, since it may never return. What licenses the drop is the definition's record reaching the function nested in it ([`curios_anf::Function::total`]). The partial loop dispatches on its parameter, so the literal that marks it stays read: one whose parameter only builds its own next value keeps its call with no parameter left to mark it. Mutation-checked: marking only the functions a name is bound to keeps the total definition's loop.
+/// A loop a total definition defines in its body is part of that definition's evaluation, so a call of the definition nothing reads is dropped with its loop; the same loop in a definition the certifier found partial keeps its call, since it may never return. What licenses the drop is the definition's record reaching the function nested in it ([`curios_anf::Function::total`]). The partial loop dispatches on its parameter, so the literal that marks it stays read: one whose parameter only builds its own next value keeps its call with no parameter left to mark it.
 #[test]
 fn an_unread_call_through_a_total_definitions_local_loop_is_dropped() {
     const LOCAL_LOOPS: &str = r#"
@@ -390,7 +390,7 @@ fn an_unread_call_through_a_total_definitions_local_loop_is_dropped() {
     );
 }
 
-/// An unread fold handed a pure stepper is dropped, though the fold applies a function it was handed: the summary names what it applies, and the call hands a function droppable at every call ([`curios_cps::Droppable`]). A fold handed a stepper that may never return is kept, the stepper dispatching on its parameter so the literal that marks it stays read. Mutation-checked: a function applying its parameter judged an unknown keeps the pure ones.
+/// An unread fold handed a pure stepper is dropped, though the fold applies a function it was handed: the summary names what it applies, and the call hands a function droppable at every call ([`curios_cps::Droppable`]). A fold handed a stepper that may never return is kept, the stepper dispatching on its parameter so the literal that marks it stays read.
 #[test]
 fn an_unread_fold_handed_a_pure_stepper_is_dropped() {
     const FOLDS: &str = r#"
@@ -425,7 +425,7 @@ fn an_unread_fold_handed_a_pure_stepper_is_dropped() {
     );
 }
 
-/// A fold the program calls once is moved into its call, its stepper put in place of its parameter, and the loop it defines, droppable given that parameter, is then droppable given the stepper: the caller reads nothing of it, so the call to the loop goes ([`curios_cps::Droppable::mapped`]). Mutation-checked: a claim left naming the parameter the move put the stepper in place of keeps the loop.
+/// A fold the program calls once is moved into its call, its stepper put in place of its parameter, and the loop it defines, droppable given that parameter, is then droppable given the stepper: the caller reads nothing of it, so the call to the loop goes ([`curios_cps::Droppable::mapped`]).
 #[test]
 fn an_unread_fold_inlined_into_its_one_caller_is_dropped() {
     const FOLD: &str = r#"

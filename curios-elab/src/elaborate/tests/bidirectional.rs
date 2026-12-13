@@ -242,7 +242,7 @@ fn a_context_argument_the_budget_cannot_read_propagates_the_refusal() {
     assert!(shape.is_err_and(|spent| spent.is_exhausted()));
 }
 
-/// A method named by its path is called by opening its form at the arguments, and each argument keeps where it was written there, as an operator's operand does: the form's variables were written nowhere, and an argument placed by the variable it replaces would stand nowhere either. Mutation-checked: opening the form at the arguments directly leaves both without a place.
+/// A method named by its path is called by opening its form at the arguments, and each argument keeps where it was written there, as an operator's operand does: the form's variables were written nowhere, and an argument placed by the variable it replaces would stand nowhere either.
 #[test]
 fn a_method_called_by_its_path_keeps_each_arguments_place() {
     let mut context = context();

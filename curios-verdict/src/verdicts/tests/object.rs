@@ -297,8 +297,6 @@ fn a_moved_project_keeps_its_stored_units() {
 }
 
 /// A program's declarations are a unit, filed by the executable it is. Two entries each claim the empty prefix and are filed apart, so each finds its own unit where it left it; an edit to one's declarations compiles it over the unit it filed, and leaves the other's where it was.
-///
-/// Mutation-checked: with an entry filed by the prefix it claims, as any unit is, the second entry's unit takes the first one's place and the first is compiled whole again.
 #[test]
 fn an_entrys_declarations_are_filed_by_the_executable_it_is() {
     let root = project("entries");
@@ -324,8 +322,6 @@ fn an_entrys_declarations_are_filed_by_the_executable_it_is() {
 }
 
 /// An executable's object answers only for the file its entry is: a manifest that points the executable at another file finds the object's record naming the first, whose text still stands, and compiles the second's declarations rather than believing the first's.
-///
-/// Mutation-checked at `agrees`: with the record held only to the files it names, the second file's term is compiled over the first file's declarations.
 #[test]
 fn an_executables_object_answers_for_no_file_but_the_one_it_was_filed_from() {
     let root = project("entry-moved");

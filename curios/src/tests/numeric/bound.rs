@@ -105,7 +105,7 @@ fn a_difference_over_a_folded_recursion_converts_with_its_unfolding() {
     );
 }
 
-// A bound whose subject does not descend is refused by name, rather than reported as exhaustion or as a bound the facts do not imply: no checker unfolds such a subject, so the bound is decided by none, whether or not the subject would return at its input, and any proof of it would reach the subject, which proof totality refuses. `spin` recurses on `p + 1`, which no size-change order accepts. Mutation-checked: without the re-reading, the bound is reported undischarged, with a counterexample read at `spin(3)` as if it were a variable.
+// A bound whose subject does not descend is refused by name, rather than reported as exhaustion or as a bound the facts do not imply: no checker unfolds such a subject, so the bound is decided by none, whether or not the subject would return at its input, and any proof of it would reach the subject, which proof totality refuses. `spin` recurses on `p + 1`, which no size-change order accepts.
 //
 // The budget is stated rather than defaulted so that a checker unfolding `spin` again spends it in well under a second, where the default would buy nothing but the wait.
 #[test]

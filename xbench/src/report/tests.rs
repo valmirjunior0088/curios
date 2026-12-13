@@ -238,7 +238,7 @@ fn disjoint_spans_are_reported_as_a_movement() {
     assert!(rendered.contains("moved, -8.4%"), "{rendered}");
 }
 
-/// A table reads each contestant against both Rusts, a column each, a control's own cell empty in its column. Mutation-checked: with Rust (WebAssembly) no control, its column is gone.
+/// A table reads each contestant against both Rusts, a column each, a control's own cell empty in its column.
 #[test]
 fn a_table_reads_each_contestant_against_both_rusts() {
     let rendered = table(
@@ -267,7 +267,7 @@ fn a_table_reads_each_contestant_against_both_rusts() {
     );
 }
 
-/// Two records read Curios against each Rust, a table each: an engine that got faster for Curios and Rust (WebAssembly) alike moves Curios against native Rust and leaves it where it was against the WebAssembly one, so the second table tells the engine's movement from the code's. Mutation-checked: with Rust (WebAssembly) no control, its table is gone.
+/// Two records read Curios against each Rust, a table each: an engine that got faster for Curios and Rust (WebAssembly) alike moves Curios against native Rust and leaves it where it was against the WebAssembly one, so the second table tells the engine's movement from the code's.
 #[test]
 fn a_comparison_reads_curios_against_each_rust() {
     let webassembly = |groups| took("lcg", "rust-wasm", groups);

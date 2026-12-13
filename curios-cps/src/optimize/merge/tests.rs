@@ -147,8 +147,6 @@ fn two_arms(reads: impl Fn(ValueId, ValueId) -> (ValueId, ValueId), lineages: bo
 }
 
 /// Two arms equal up to nothing they bind are one: the module holds one addition, every edge reaches it, and a second run finds nothing.
-///
-/// Mutation-checked: with every member left as it is, two additions stay.
 #[test]
 fn two_equal_arms_are_kept_once() {
     let mut module = two_arms(|x, _| (x, x), false);
@@ -189,8 +187,6 @@ fn adds(module: &mut Module, read: ValueId, count: usize, to: ContinuationId) ->
 }
 
 /// Two arms past the line that read `x` and `y` are one, kept with a parameter each hands what it read: the module holds one chain of additions, and a second run finds nothing.
-///
-/// Mutation-checked: with a class kept only where its members read alike, two chains stay.
 #[test]
 fn arms_past_the_line_reading_apart_are_kept_once_with_a_parameter() {
     let mut module = main_of(|module, x, y, main_return| {
@@ -227,8 +223,6 @@ fn a_class_inside_a_member_kept_is_merged_in_the_same_run() {
 }
 
 /// Two equal arms that each jump to a continuation bound beside them are one, kept where that continuation is in scope: what every member reads is in scope wherever each is bound, so at the innermost `LetCont` enclosing them all.
-///
-/// Mutation-checked: with no class merged, the merge answers nothing.
 #[test]
 fn arms_reaching_a_continuation_bound_beside_them_are_kept_where_it_is_in_scope() {
     let mut module = main_of(|module, x, _, main_return| {

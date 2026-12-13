@@ -218,8 +218,6 @@ let /vacuous: (h: #{node = InductType} /Held()(#{node = Variant} /Two/b())) ->
 /// `Pin(1)` below is inhabited by `Pin/no()`, and the `yes` arm's target `0` clashes with the index, so `specialize` reports the case impossible and no rule types that arm. Only coverage is left: `no` has no arm and is not impossible at `Pin(1)`. Excused, `forged(Pin/no())` would reduce to the `yes` arm's body — the sort `Prop`, a term nothing typed standing at `False`.
 ///
 /// Only a fixture reaches the certifier's own loop with this shape: `curios-elab` refuses the same sole-arm match with `MatrixUncovered` while the module is still being built, so no surface program leaves one behind and `curios`'s `tests::rules::index` reads the elaborator's matrix rather than this.
-///
-/// Mutation-checked, which is what makes this a forgery rather than a refusal: with the coverage loop's `MissingArm` suppressed, the walk returns **zero** verdicts over this module, so the entry is certified at `False`.
 #[test]
 fn a_sole_arm_elimination_must_still_rule_out_the_constructors_it_omits() {
     let verdicts = text_refusals(&fill!(
@@ -388,8 +386,6 @@ let /vacuous: (
 /// A stuck `match` is what tells the two apart, because it is the one shape in Core that *states* its own sort instead of having one derived: `Sort::of` reads the goal, and the goal is a claim the term makes about itself. Where the judgment runs, `infer` reaches `goal_sort` and the arms are checked against the goal, so `#{goal = Prop} match b | false => Nat | true => Nat end` is refused by the arm — `Nat` at `Type 0` against the `Prop` the goal claims. Where only the classifier runs, that same term reads as a proposition and carries a `Nat`, which is the forgery [`a_proposition_may_not_carry_a_computed_relevant_field`] derives `False` from.
 ///
 /// So the table below is one probe per position, each refused by that arm mismatch and by nothing else. The diagnostic is asserted rather than the mere presence of a verdict, because most of these types are uninhabitable while the lie stands: a body-driven refusal would name the body's own type and would pass a test that only counted verdicts.
-///
-/// Mutation-checked, which is what separates this from a fixture that asserts nothing: replacing `infer_telescope`'s `infer_type` with `Sort::of` — the exact weakening this guards against — makes "a lambda's domain annotation" come back with **zero** verdicts while every other row stays refused.
 ///
 /// A declaration's own domains are the seventh position and are not repeated here; [`a_proposition_may_not_carry_a_computed_relevant_field`] holds that one, and holds it with the derivation rather than with the position alone.
 #[test]
@@ -618,7 +614,7 @@ fn a_refinements_fit_is_decided_at_the_levels_its_variables_instance_states() {
     );
 }
 
-/// A match states the instance it eliminates over a proposition alone: stated over a family of data, as `forged` states `F(0)`, it is refused, since a match that states one reads nothing of its closed scrutinee, which a proof's totality licenses and a value's does not. Mutation-checked: without the refusal `forged` stands.
+/// A match states the instance it eliminates over a proposition alone: stated over a family of data, as `forged` states `F(0)`, it is refused, since a match that states one reads nothing of its closed scrutinee, which a proof's totality licenses and a value's does not.
 #[test]
 fn a_match_stating_an_instance_of_data_is_refused() {
     let verdicts = text_refusals(
@@ -645,7 +641,7 @@ let /forged: (d: #{node = InductType} /F()(0)) -> #NatType =
     );
 }
 
-/// A match that names a proposition's payload in data states the instance it eliminates: `read` takes a `TEq(X, Y)` apart into the type its arm reads off the proof's payload, and stating no instance it would read it off the proof's value, which irrelevance lets another proof stand in for, so it is refused; stating `TEq(X, Y)`, it stands. Mutation-checked: without the refusal the `read` that states none stands.
+/// A match that names a proposition's payload in data states the instance it eliminates: `read` takes a `TEq(X, Y)` apart into the type its arm reads off the proof's payload, and stating no instance it would read it off the proof's value, which irrelevance lets another proof stand in for, so it is refused; stating `TEq(X, Y)`, it stands.
 #[test]
 fn a_match_naming_a_propositions_payload_in_data_states_its_instance() {
     let read = |stated: &str| {
@@ -727,7 +723,7 @@ let /delta: (t: #{node = InductType} /Trap(${instance})) ->
     )
 }
 
-// A family whose payload is computed by a total type-level function, instantiated at a loop, ties no knot: `/inf` unfolds to nothing, so `Trap(/inf)`'s payload is `Shape(/inf)` standing as written, never `Sink(Shape(/inf))`, and the inner match finds no family to take it apart as. Mutation-checked: `/inf` unfolding, `Shape(/inf)` is `Sink(Shape(/inf))` and `/delta` is refused only at `g(())`, a mismatch. The control instantiates `/Trap` at a value that terminates, whose payload is `Sink({})`. `curios`'s `tests::rules::totality_partiality` puts the same declarations to the elaborator under this name. Rename both or neither.
+// A family whose payload is computed by a total type-level function, instantiated at a loop, ties no knot: `/inf` unfolds to nothing, so `Trap(/inf)`'s payload is `Shape(/inf)` standing as written, never `Sink(Shape(/inf))`, and the inner match finds no family to take it apart as. The control instantiates `/Trap` at a value that terminates, whose payload is `Sink({})`. `curios`'s `tests::rules::totality_partiality` puts the same declarations to the elaborator under this name. Rename both or neither.
 #[test]
 fn a_family_instantiated_at_a_loop_ties_no_knot() {
     let refusals = |instance: &str| {

@@ -340,7 +340,7 @@ fn a_constant_fork_two_loops_start_on_is_never_rebuilt() {
     }
 }
 
-/// A loop that reads a list nothing else holds at an index and updates it there writes every update into the list it is handed, and answers as copying each does. Mutation-checked: with a list's read a consumption, the read and the update consume it twice and nothing is written in place.
+/// A loop that reads a list nothing else holds at an index and updates it there writes every update into the list it is handed, and answers as copying each does.
 #[test]
 fn a_loop_updating_a_list_nothing_else_holds_writes_into_it() {
     let (lowered, module) = modules(&program(BUMPS, BUMPS_SUM));
@@ -351,7 +351,7 @@ fn a_loop_updating_a_list_nothing_else_holds_writes_into_it() {
     assert_eq!(run(&module, "300"), run(&kept, "300"));
 }
 
-/// An insert into a trie holding its twigs in a list rebuilds every level it takes apart and writes the list at each into itself: the twig read at the key is held by nothing else once the list is updated there, and what a constant list stores elsewhere in the program says nothing of what this list holds. Mutation-checked: with every list's elements followed as one, the constants the library's lists hold reach the twig read and nothing is rebuilt.
+/// An insert into a trie holding its twigs in a list rebuilds every level it takes apart and writes the list at each into itself: the twig read at the key is held by nothing else once the list is updated there, and what a constant list stores elsewhere in the program says nothing of what this list holds.
 #[test]
 fn an_insert_into_a_trie_of_listed_twigs_writes_every_level_in_place() {
     let (lowered, module) = modules(&program(LIST_TRIE, LIST_TRIE_SUM));

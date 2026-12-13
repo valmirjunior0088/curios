@@ -78,8 +78,6 @@ fn a_refused_program_tells_the_declarations_that_elaborated() {
 }
 
 /// Over the unit a cache kept, a refused edit tells what its walk made and what it kept: `eight` is elaborated again, `seven` is kept, and neither the refused `double` nor `quad`, which reaches it, is told, though the baseline holds both.
-///
-/// Mutation-checked: with every item the baseline holds told but a dropped one's, `double` and `quad` come back as the baseline holds them.
 #[test]
 fn a_refused_recompile_tells_what_its_walk_made_and_kept() {
     let cache = Keeping::default();

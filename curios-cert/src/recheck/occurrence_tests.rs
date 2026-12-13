@@ -165,7 +165,7 @@ fn a_nominal_value_at_its_declared_arity_is_accepted() {
 
 /// A nominal value's parameters are typed as an occurrence's are: its signature or field telescope is read at them, and its type carries them to every rule that meets it.
 ///
-/// Each value here is handed `((b : Bool) => Nat)(3)` for its one `Type`-sorted parameter — an application at an argument of the wrong type, which β takes to `Nat` without looking. So the payload checks against the telescope at it, the value's type converts with the declared `S(Nat)` and `F(Nat)`, and nothing but typing the parameter itself can refuse it. Counted and never typed, both would be certified. Mutation-checked: counting a value's parameters without typing them accepts both. The control is [`a_nominal_value_at_its_declared_arity_is_accepted`].
+/// Each value here is handed `((b : Bool) => Nat)(3)` for its one `Type`-sorted parameter — an application at an argument of the wrong type, which β takes to `Nat` without looking. So the payload checks against the telescope at it, the value's type converts with the declared `S(Nat)` and `F(Nat)`, and nothing but typing the parameter itself can refuse it. Counted and never typed, both would be certified. The control is [`a_nominal_value_at_its_declared_arity_is_accepted`].
 #[test]
 fn a_nominal_value_types_its_parameters() {
     let ill_typed = "((b: #BoolType) => #NatType)(3)";

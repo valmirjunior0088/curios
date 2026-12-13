@@ -3,7 +3,7 @@ use {
     std::{os::unix::fs::PermissionsExt, process::Command},
 };
 
-/// An executable written again while it runs takes its new bytes, where a write in place is refused as a busy text file, and leaves no staging file behind. Mutation-checked: written in place, the second write fails.
+/// An executable written again while it runs takes its new bytes, where a write in place is refused as a busy text file, and leaves no staging file behind.
 #[test]
 fn an_executable_running_is_written_again_whole() {
     let directory = std::env::temp_dir().join(format!("curios-staged-{}", std::process::id()));

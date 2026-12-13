@@ -70,8 +70,6 @@ fn group_of(term: &Term) -> Option<RecGroup> {
 }
 
 /// A call whose arms are taken before it sticks is kept where they leave it, its accumulator as they wrote it.
-///
-/// Mutation-checked: with the first call of a group kept over the last, the first two are apart.
 #[test]
 fn a_call_is_kept_where_the_arms_it_took_leave_it() {
     let mut certifier = certifier();
@@ -89,8 +87,6 @@ fn a_call_is_kept_where_the_arms_it_took_leave_it() {
 }
 
 /// A recursion that hands its match to another group's function sticks in that function's answer, which names the recursion alone: its own last call is kept, neither the stuck form nor the first call of the chain.
-///
-/// Mutation-checked: with only the last call unfolded asked after, the stuck form is handed back; with the first call of a group kept over the last, the two are apart.
 #[test]
 fn a_recursion_stuck_in_another_groups_answer_keeps_its_own_last_call() {
     let mut certifier = certifier();
@@ -112,8 +108,6 @@ fn a_recursion_stuck_in_another_groups_answer_keeps_its_own_last_call() {
 }
 
 /// Where the stuck form names several groups the chain entered, the call kept is the last unfolded among theirs, whichever is named first.
-///
-/// Mutation-checked: with the earliest call among them kept, the chain's first call is handed back.
 #[test]
 fn of_several_groups_a_stuck_form_names_the_last_entered_keeps_its_call() {
     let mut certifier = certifier();
@@ -146,8 +140,6 @@ fn a_form_that_names_no_group_entered_is_the_answer() {
 }
 
 /// A call nothing unfolds ends its chain and is kept, though an earlier call of its group was unfolded: `down(1)` reaches `held(0)`, whose member is a function only where `x` is known.
-///
-/// Mutation-checked: with the form the chain ends on asked after whether or not it is a call, `down(0)` is kept.
 #[test]
 fn a_call_nothing_unfolds_is_kept_over_the_one_that_reached_it() {
     let mut certifier = certifier();
@@ -180,8 +172,6 @@ fn a_call_nothing_unfolds_is_kept_over_the_one_that_reached_it() {
 }
 
 /// A chain is charged the two handles of a group's entry where it first enters the group, and nothing where it calls in the group again.
-///
-/// Mutation-checked: with the charge left out, the first call of a group costs what the next does.
 #[test]
 fn a_chain_is_charged_for_each_group_it_enters_once() {
     let mut certifier = certifier();
@@ -265,8 +255,6 @@ fn passing(certifier: &mut Certifier, count: usize, size: usize) -> Term {
 }
 
 /// A call nothing unfolds is handed back as the term forced, an application's and a projection's alike, and never as an equal term built again from its parts.
-///
-/// Mutation-checked: with either built again where nothing unfolds it, another allocation is handed back.
 #[test]
 fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
     for text in [
@@ -302,8 +290,6 @@ fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
 }
 
 /// A stuck form is the answer unwalked where its chain entered no group, and walked where it entered one the form does not name.
-///
-/// Mutation-checked: with the form walked whatever was entered, the first costs the looks the second does.
 #[test]
 fn a_stuck_form_no_call_led_to_is_not_walked() {
     const SIZE: usize = 1_000;
@@ -338,8 +324,6 @@ fn a_stuck_form_no_call_led_to_is_not_walked() {
 }
 
 /// Asking which of the groups a chain entered its stuck form names is one walk of that form, however many they are: what more groups add to the looks is the same over a form of any size, where a walk for each would add the form's size each time.
-///
-/// Mutation-checked: with the form walked once for each group, what the groups add grows with the form.
 #[test]
 fn a_stuck_form_is_walked_once_however_many_groups_its_chain_entered() {
     const SIZES: [usize; 2] = [1_000, 4_000];

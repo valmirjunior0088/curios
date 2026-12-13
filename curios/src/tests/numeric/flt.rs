@@ -70,8 +70,6 @@ fn the_non_finite_literals_are_the_values_flt_computes() {
 }
 
 /// `Flt`'s six operators are IEEE's comparisons: a NaN is unequal to everything and ordered at nothing, on either side and against itself, and the two zeros are `==` and neither is below the other. That is no equality and no order, so a struct holding a float derives its `==` and not its laws, for want of `Eql/Lawful(Flt)`, and a sort of floats, or a comparison of two lists of them, is refused for want of `Ord(Flt)`.
-///
-/// Mutation-checked: with `Cmp(Flt)`'s `lt` and `le` swapped, or `Eql(Flt)`'s `eql` the bit pattern's, the answers are others.
 #[test]
 fn floats_compare_as_ieee_with_no_laws_and_no_order() {
     let program = |last: &str| {

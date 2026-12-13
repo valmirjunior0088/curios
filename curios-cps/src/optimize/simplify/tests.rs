@@ -626,7 +626,7 @@ fn dead_calls_go_by_what_they_hand() {
     }
 }
 
-/// What a round knows of a value reaches the claims naming it: `fold`'s claim names a value no call of it hands, so its call stays, until the round knows that value for a function droppable at every call, and then the call goes. Mutation-checked: rewriting the nodes alone keeps the call.
+/// What a round knows of a value reaches the claims naming it: `fold`'s claim names a value no call of it hands, so its call stays, until the round knows that value for a function droppable at every call, and then the call goes.
 #[test]
 fn a_claim_follows_what_the_round_knows_of_what_it_names() {
     let (mut module, call, stepping, named) = handing(Droppable::ALWAYS, false);
@@ -853,8 +853,6 @@ fn a_partial_loop_through_a_total_one() -> (Module, NodeId, ContinuationId) {
 }
 
 /// A loop marked terminating stays, its answer unread, where a loop inside it that no mark covers cycles through a marked one, entering it and resuming at its exit: the cycle is the unmarked loop's, closed by its own back edge, which no termination covers. The marked loop inside, which observes nothing either, is the one the pass drops.
-///
-/// Mutation-checked: with every marked continuation taken out of the cycle check, `walk` is entered no more.
 #[test]
 fn a_dead_loop_whose_partial_loop_cycles_through_a_total_one_stays() {
     let (mut module, entering_walk, walk) = a_partial_loop_through_a_total_one();

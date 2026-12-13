@@ -232,8 +232,6 @@ fn folded_and_executed_nans_agree() {
 }
 
 /// The laws conversion takes of a float hold of the folded and the executed program at the patterns they are most fragile at: each pair of rows is a law's two sides, which conversion holds one term, and the running program computes them to one pattern, as the folders do. The operands are assembled from bytes with a runtime-tainted low byte, as [`folded_and_executed_nans_agree`]'s are, and a zero is the runtime zero converted, so a signaling NaN reaches each instruction unquieted and a signed zero keeps its sign.
-///
-/// Mutation-checked: with the model's NaN rule answering its first NaN operand quieted, the folded product of two NaNs parts from the executed one.
 #[test]
 fn folded_and_executed_float_laws_hold_where_they_are_most_fragile() {
     let bytes = |term: &str| {

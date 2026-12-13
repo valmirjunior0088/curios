@@ -808,8 +808,6 @@ fn a_lambda_handed_to_a_definition_held_at_a_field_is_walked_as_it_stands() {
 }
 
 // A definition held at a field is one held in its member's own record: a record a field lambda answers is its own call's, and a definition applied at one of its fields is called there, its summary grading what it is handed. `w`'s field `make` answers a record holding `hold` applied to a lambda, which `hold`'s field lambda applies below `k`, so the lambda's call of `make` descends, the record a struct or a tuple. The refusal has `hold` apply it at `k` itself.
-//
-// Mutation-checked: with a record a field lambda answers read as its member's, the certifier refuses each control.
 #[test]
 fn a_definition_applied_in_a_record_a_field_lambda_answers_is_graded_by_its_summary() {
     for (answered, made, reached) in [
@@ -866,8 +864,6 @@ const READS_LOOPS: &str = "
         print(\"ok\")";
 
 // An argument of an application that is handed on is handed what both routes state, and nothing where either states nothing. `make` calls `f` through `keep`, a use its summary states nothing of, and `read` reads a field of `make`'s record and applies nothing: the lambda still runs where `make` is called, so a recursion in it is a call `loops` makes, at an argument that does not descend. The same holds of `loops` handed bare. The ticket is `xboard/tickets/totality/2026_12_01_an_argument_of_an_application_handed_to_a_definition_that_applies_nothing_of_it_is_read_as_applied_nowhere_where_the_applications_own_callee_uses_it_otherwise`.
-//
-// Mutation-checked: with `Applied::by_both` (`curios-analysis/src/totality/grade.rs`) reading a route that states nothing as one that applies nothing, each refusal below is admitted.
 #[test]
 fn an_argument_its_own_call_states_nothing_of_is_walked_as_any_term() {
     let program = format!(
@@ -918,8 +914,6 @@ fn an_argument_its_own_call_states_nothing_of_is_walked_as_any_term() {
 }
 
 // The same where the definition the application is handed to does apply a field of it, one that uses the argument nowhere, and the application's own callee states nothing of the argument because its leading lambdas apply it at more argument lists than a summary keeps: sixty-five, where at sixty-four the summary states them and the recursion is counted by it.
-//
-// Mutation-checked: as the test above; at sixty-five alone the refusal is admitted.
 #[test]
 fn an_argument_its_own_call_applies_past_the_bound_is_walked_as_any_term() {
     let applied = |count: usize| {

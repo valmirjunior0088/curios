@@ -49,7 +49,7 @@ let /lemma : (
 /lemma(false, /std/Bool/True/qed())
 "#;
 
-// The machine evaluates a substituend before it substitutes it, and one whose evaluation errors falls back to its spelling in its own slot, as the strategy substitutes it as written: `b` reads `c`, and the closing instance is `Holds(false)`. A fallback that stood the spelling, or the error, anywhere else would answer `b` otherwise, and one that let the error through refuses the closing term by `Reduce`, which is the mutation check: `Machine::catch` returning every error outright.
+// The machine evaluates a substituend before it substitutes it, and one whose evaluation errors falls back to its spelling in its own slot, as the strategy substitutes it as written: `b` reads `c`, and the closing instance is `Holds(false)`. A fallback that stood the spelling, or the error, anywhere else would answer `b` otherwise, and one that let the error through refuses the closing term by `Reduce`.
 #[test]
 fn a_substituend_whose_evaluation_errors_falls_back_in_its_own_slot() {
     let verdicts = core_text_refusals(&fill!(
@@ -110,7 +110,7 @@ let /lemma : (
 /lemma(false, /std/Bool/True/qed())
 "#;
 
-// The machine leaves a proof as written where its binder says it binds one: the constructor's wrapper at its proof binder, the arm at the payload `Pk`'s declaration states is a proof, and the `let` at its proof binder, so the recursion no budget evaluates is never run and `b` reads `c`. Mutation checks: `ClosedHost::payload_proofs` answering no marks for the certifier, and `Machine::let_advance` ignoring `binds_proof`, each run the proof and refuse the closing term by `Reduce`.
+// The machine leaves a proof as written where its binder says it binds one: the constructor's wrapper at its proof binder, the arm at the payload `Pk`'s declaration states is a proof, and the `let` at its proof binder, so the recursion no budget evaluates is never run and `b` reads `c`.
 #[test]
 fn a_proof_payload_and_a_let_bound_proof_are_left_as_written_beside_the_data_read() {
     let verdicts = core_text_refusals(&fill!(
@@ -165,7 +165,7 @@ let /lemma : (
 /lemma(false, /std/Bool/True/qed())
 "#;
 
-// A name at a universe instance passed at a `use` position is bound as that name, as the strategy substitutes it, so its value is never run and `b` reads `c`. Passed at a plain position the same instance is evaluated, and the closing term is refused by `Reduce`; the mutation check is `Machine::beta` marking no witness written, which refuses it so here too.
+// A name at a universe instance passed at a `use` position is bound as that name, as the strategy substitutes it, so its value is never run and `b` reads `c`. Passed at a plain position the same instance is evaluated, and the closing term is refused by `Reduce`.
 #[test]
 fn a_witness_named_at_an_instance_is_left_as_written_beside_the_data_read() {
     let verdicts = core_text_refusals(&fill!(
@@ -268,7 +268,7 @@ let /lemma : (
 /lemma(false, /std/Bool/True/qed())
 "#;
 
-// A match with one arm and no catch-all is its arm with its scrutinee unread where the arm names no payload, and where it names one, bound to what the instance the match states says of it, each payload off the index that pins it: `x != 5 || y != 9` is `false`, and the cast's arm reads `c`. Mutation checks: `ClosedHost::stated_payload` answering `None` runs the proofs, refusing the closing term by `Reduce`; `pinned_instance` reading the binders off the indices in reverse makes the closing instance `true`, which `qed` then inhabits.
+// A match with one arm and no catch-all is its arm with its scrutinee unread where the arm names no payload, and where it names one, bound to what the instance the match states says of it, each payload off the index that pins it: `x != 5 || y != 9` is `false`, and the cast's arm reads `c`.
 #[test]
 fn a_match_that_reads_nothing_of_its_proof_answers_as_the_strategy_does() {
     let verdicts = core_text_refusals(&fill!(
@@ -362,7 +362,7 @@ let /lemma : (
 /lemma(false, /std/Bool/True/qed())
 "#;
 
-// Eta under the hosts' own probe contracts a literal only where it forwards each of its binders, in order and under its mark, to a head that names none: a literal forwarding them out of order, one forwarding a binder twice and one whose head names its binder are applied as they are, and each reads `c`, the last as `c || c`, which the lemma states. Contracted, the first is `/second(c, true)`, which is `true`; the mutation check is `eta_head` asking only that each argument be one of the binders, which admits the closing term.
+// Eta under the hosts' own probe contracts a literal only where it forwards each of its binders, in order and under its mark, to a head that names none: a literal forwarding them out of order, one forwarding a binder twice and one whose head names its binder are applied as they are, and each reads `c`, the last as `c || c`, which the lemma states. Contracted, the first is `/second(c, true)`, which is `true`.
 #[test]
 fn a_literal_that_only_looks_like_an_eta_redex_is_applied_as_it_is() {
     let verdicts = core_text_refusals(&fill!(
@@ -423,7 +423,7 @@ let /lemma : (
 /lemma(false, /std/Bool/True/qed())
 "#;
 
-// An arm binds the values of a constructed value's payload, the certifier's rule on both sides: in order, past the family's parameter, with the implicit payload ahead of the plain ones and the one whose evaluation errors falling back to its spelling, so `b` reads `c`. The mutation check is `Machine::dispatch` running the payload without catching, which refuses the closing term by `Reduce`.
+// An arm binds the values of a constructed value's payload, the certifier's rule on both sides: in order, past the family's parameter, with the implicit payload ahead of the plain ones and the one whose evaluation errors falling back to its spelling, so `b` reads `c`.
 #[test]
 fn an_arm_binds_a_constructed_values_payload_in_order_past_a_parameter_and_an_implicit() {
     let verdicts = core_text_refusals(&fill!(

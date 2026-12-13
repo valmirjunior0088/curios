@@ -274,7 +274,7 @@ fn function_field_sugar_in_values() {
     assert!(field.func_params.is_some());
 }
 
-/// A literal's field over parameters written in the old form, `label(params) = value`, is refused at its `=` for the arrow it takes, in a tuple and in a structure alike, as a head is: no positional field holds a lone `=`, so the field's reader owns the report. Mutation-checked: with the arrow read uncommitted, the tuple's report expects `)` at the parameter's `:` and the structure's `}`.
+/// A literal's field over parameters written in the old form, `label(params) = value`, is refused at its `=` for the arrow it takes, in a tuple and in a structure alike, as a head is: no positional field holds a lone `=`, so the field's reader owns the report.
 #[test]
 fn an_old_form_field_over_parameters_is_refused_at_its_equals_for_the_arrow() {
     for source in [

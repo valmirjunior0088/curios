@@ -1305,7 +1305,7 @@ fn every_row_is_on_the_side_the_compiler_puts_it() {
 
 #[test]
 fn every_row_is_on_the_side_the_certifier_puts_it_asked_alone() {
-    // The same rows put to the certifier with the elaborator's verdict left out: a held row it refuses is the reader's fault, and a refused row it holds is an equation the trusted checker believes and the elaborator has been keeping from every program. Mutation-checked: a held law planted among a carrier's refused rows is named.
+    // The same rows put to the certifier with the elaborator's verdict left out: a held row it refuses is the reader's fault, and a refused row it holds is an equation the trusted checker believes and the elaborator has been keeping from every program.
     let found = CARRIERS
         .iter()
         .flat_map(|carrier| {

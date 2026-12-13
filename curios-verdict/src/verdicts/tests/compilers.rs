@@ -227,7 +227,7 @@ fn a_compile_looks_among_its_own_compilers_packs_alone() {
     assert!(held("two").is_empty(), "another holds none of them");
 }
 
-/// What an address offers a compile is every blob its packs hold under a candidate's name, one no record names among them: a blob two filings back stays until its pack is rewritten, and a candidate is believed on the digests of the parts it read. Mutation-checked: with `Offered` handing over any fewer, the unnamed candidate is not found.
+/// What an address offers a compile is every blob its packs hold under a candidate's name, one no record names among them: a blob two filings back stays until its pack is rewritten, and a candidate is believed on the digests of the parts it read.
 #[test]
 fn every_candidate_the_packs_hold_is_offered_whatever_a_record_names() {
     let directory = Temporary::new("cache", "offered");

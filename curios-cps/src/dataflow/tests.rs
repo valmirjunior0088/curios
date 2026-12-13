@@ -55,8 +55,6 @@ fn a_transitive_chain_settles_at_its_least_fixpoint() {
 }
 
 /// A chain stated against the order its facts flow runs each of its rules once more than it settles, where running every rule until none changes a fact runs the whole chain once for each of its links.
-///
-/// Mutation-checked: with every rule queued again at any move, the chain's rules run the square of its length.
 #[test]
 fn a_rule_runs_again_only_where_a_fact_it_read_moved() {
     let length = 100;
@@ -178,8 +176,6 @@ fn members(items: impl IntoIterator<Item = u32>) -> Members {
 }
 
 /// Members sent into the head of a chain of copies one at a time each cross every copy once, however many the chain holds already.
-///
-/// Mutation-checked: with a copy handing on the whole fact its source holds, the chain is handed the square of the members' count.
 #[test]
 fn a_copy_hands_on_only_what_its_source_gained() {
     let (length, count) = (20, 50);

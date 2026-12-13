@@ -474,8 +474,6 @@ fn siblings(name: &str) -> Temporary {
 }
 
 /// A unit is addressed by who it is, and believed on the units it could have read: an edit to one of two packages that do not name each other leaves the other's unit reused, and the unit that depends on both is compiled over the one it filed, each stage asking again what it read of the package that moved.
-///
-/// Mutation-checked against the record: with a unit's record naming every unit the fold took before it, `/beta` is compiled over its baseline for an edit to `/alpha` it cannot read.
 #[test]
 fn an_edit_to_one_package_leaves_a_sibling_it_cannot_read_reused() {
     let root = siblings("e2e-siblings");
@@ -501,8 +499,6 @@ fn an_edit_to_one_package_leaves_a_sibling_it_cannot_read_reused() {
 }
 
 /// A unit two folds reach after different others is filed once: `left` depends on `alpha` and `beta`, `right` on `beta` alone, and the `/beta` the first fold filed is the one the second is handed, though the first took `/alpha` ahead of it.
-///
-/// Mutation-checked against the record: naming every unit the fold took before its own, the `/beta` filed after `/alpha` is a baseline to the second fold and no hit.
 #[test]
 fn a_unit_reached_after_different_others_is_filed_once() {
     let root = tree(

@@ -208,7 +208,7 @@ fn an_implicit_solves_through_an_arm_whose_guard_it_meets_respelled() {
     );
 }
 
-/// An implicit born inside an arm is solved under the refinements it was born under, so its solution may rest on the arm's guard: `Eq/sym`'s `@x` is `Bytes/get(b, k)`, whose bound `k < Bytes/length(b)` holds only in the arm. Mutation-checked: re-validating with every refinement withheld refuses the program at `found`.
+/// An implicit born inside an arm is solved under the refinements it was born under, so its solution may rest on the arm's guard: `Eq/sym`'s `@x` is `Bytes/get(b, k)`, whose bound `k < Bytes/length(b)` holds only in the arm.
 #[test]
 fn an_implicit_born_in_an_arm_is_solved_under_the_arms_guard() {
     let output = run(r#"
@@ -261,7 +261,7 @@ fn an_implicit_born_outside_an_arm_is_solved_without_its_guard() {
     assert_eq!(output, b"tft");
 }
 
-/// An implicit born under an arm's binder is re-expressed over the match's own where it rides into the match's type: `Result/success(v)`'s error type is minted under `v` and embedded in the match's type at `success(v)`, so it becomes a stand-in applied to `success(v)`, the match's type is solved from the first arm, and the second solves the stand-in to `Io/Error`. Waiting for it would hold the match's type open until `read!` pinned it to the region's monad, refusing the first arm with `Io(Result(?, Bytes))`. Mutation-checked: refusing every binder the match's type lacks refuses the program.
+/// An implicit born under an arm's binder is re-expressed over the match's own where it rides into the match's type: `Result/success(v)`'s error type is minted under `v` and embedded in the match's type at `success(v)`, so it becomes a stand-in applied to `success(v)`, the match's type is solved from the first arm, and the second solves the stand-in to `Io/Error`. Waiting for it would hold the match's type open until `read!` pinned it to the region's monad, refusing the first arm with `Io(Result(?, Bytes))`.
 #[test]
 fn an_implicit_born_under_an_arms_binder_is_re_expressed_over_the_match_to_type_it() {
     let output = run(r#"
@@ -289,7 +289,7 @@ fn an_implicit_born_under_an_arms_binder_is_re_expressed_over_the_match_to_type_
     assert_eq!(output, b"read");
 }
 
-/// An elided element type is restricted as an omitted implicit is: each arm's `[]` leaves its element type open inside the match's type, and were both arms to wait on it, matching on `xs` would meet a type still a metavariable and refuse it as no list. The hole is minted as a silent one, the origin a parked check's placeholder shares, and it is the placeholder's own kind that keeps that one waiting. Mutation-checked: waiting on every silent hole refuses the program.
+/// An elided element type is restricted as an omitted implicit is: each arm's `[]` leaves its element type open inside the match's type, and were both arms to wait on it, matching on `xs` would meet a type still a metavariable and refuse it as no list. The hole is minted as a silent one, the origin a parked check's placeholder shares, and it is the placeholder's own kind that keeps that one waiting.
 #[test]
 fn an_elided_element_type_is_restricted_like_an_implicit_to_type_the_match() {
     let output = run(r#"

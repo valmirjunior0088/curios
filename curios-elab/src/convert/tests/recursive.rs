@@ -125,8 +125,6 @@ fn structural_rec_proj(context: &mut Context, body: impl FnOnce(&Free) -> Term) 
 }
 
 /// Two heads are asked no type, so no literal is opened there, and a lambda, a tuple or a struct literal beside a recursive member, or beside a folded call, is compared with what the other side unfolds to. Each is one with the literal its side stands for and apart from another. The certifier's twin of this proposition shares the name.
-///
-/// Mutation-checked: with a literal that is not opened ending its pair, each side is refused beside its own literal.
 #[test]
 fn a_head_beside_a_literal_is_compared_with_what_it_unfolds_to() {
     let mut context = context();
@@ -256,8 +254,6 @@ fn two_groups_whose_bodies_convert_are_one() {
 }
 
 /// The control: two groups of one shape whose base cases part are two functions, bare and at the head of two calls, where the delta step the comparison leaves them to meets the two base cases.
-///
-/// Mutation-checked: with the comparison holding any two groups of one shape, the two calls convert.
 #[test]
 fn two_groups_whose_bodies_part_are_apart() {
     let mut context = context();
@@ -346,8 +342,6 @@ fn shifting(context: &mut Context) -> Term {
 }
 
 /// A pair of calls is unfolded against itself once, and met again inside that unfolding it is apart. The first two are one recursion over two orders of its arguments, which no comparison as binders holds; unfolded, they pose their two heads again one binder further in. The second two are two calls of one member that a second unfolding would reconcile, and the first poses the member against itself at two spines, which is where it stops. The calls one unfolding reconciles are still one. The certifier's twin shares the name.
-///
-/// Mutation-checked: with a pair unfolded however often it is met, the budget, small here, runs out on the first two and the second two convert.
 #[test]
 fn a_pair_met_again_inside_its_own_unfolding_is_apart() {
     let mut context = Context::new(10_000, SYNTAX);
@@ -391,8 +385,6 @@ fn alternating(context: &mut Context) -> [Term; 2] {
 }
 
 /// A pair met again inside its own unfolding is unfolded again where one call's unfolding takes its match apart. `a(m + 2)` and `b(m + 1)`, two members of one group, unfold to `b(m + 1)` and `a(m)`, the same two heads, and `b(m + 1)` takes its successor apart: a second unfolding meets `a(m)` against its own body, one term. `a(m)` and `b(m)` unfold to two matches stuck on `m` whose arms pose `b(pred)` and `a(pred)`, both re-stuck, and that pair is apart, as an induction would hold it. The certifier's twin shares the name.
-///
-/// Mutation-checked: with every pair met again apart, the first two are refused; and with none, the budget, small here, runs out on the second two.
 #[test]
 fn a_pair_met_again_where_one_call_computes_is_unfolded_again() {
     let mut context = Context::new(10_000, SYNTAX);
@@ -572,8 +564,6 @@ fn equirecursive(context: &mut Context, padded: bool) -> Term {
 }
 
 /// Two recursive types of two shapes that unfold alike are apart: no goal is held for having been met before. Both sides are the type `X = (X) -> Nat`, spelled as groups of two lengths, so no position pairs them as binders, and their two bodies are function types whose domains pose the two again. Inside their own unfolding the pair is apart. The certifier's twin shares the name.
-///
-/// Mutation-checked: with a pair unfolded however often it is met, the budget, small here, runs out.
 #[test]
 fn two_groups_of_two_shapes_that_unfold_alike_are_apart() {
     let mut context = Context::new(10_000, SYNTAX);
@@ -584,8 +574,6 @@ fn two_groups_of_two_shapes_that_unfold_alike_are_apart() {
 }
 
 /// A problem a run poses twice is decided once. Two towers of pairs built apart, each line naming the line before it twice, are two graphs of forty nodes whose trees have 2⁴⁰ leaves, and the run that compares them remembers what it has posed, so it takes them in their size. `curios`'s `tests::towers` holds the program at sixty lines.
-///
-/// Mutation-checked: with a problem posed however often it is met, the budget, small here, runs out.
 #[test]
 fn a_problem_a_run_poses_twice_is_decided_once() {
     let mut context = Context::new(10_000, SYNTAX);
@@ -608,8 +596,6 @@ fn a_problem_a_run_poses_twice_is_decided_once() {
 }
 
 /// A recursive value that is its own body is not held by meeting itself. `rec xs : E = xs; xs`, opened alone against a term with nothing to open, poses the problem it was opened from, and a run that took that for posed already would hold the value equal to anything. It is posed inside the unfolding it came out of, which is another problem, so the walk goes on until its budget ends. Totality refuses the definition.
-///
-/// Mutation-checked: with a head unfolded alone left out of what a problem stands inside, the two convert.
 #[test]
 fn a_recursive_value_that_is_its_own_body_is_not_held_by_meeting_itself() {
     let mut context = Context::new(10_000, SYNTAX);
@@ -869,8 +855,6 @@ fn two_instances_kept_apart_only_by_a_metavariable_identify_their_levels_once_it
 }
 
 /// A pair met again inside its own unfolding that only an unsolved metavariable keeps from being a level question waits, parked, where one a rule had decided would be apart, and commits the identification once the metavariable is solved: the two zero arms are distinct unsolved holes, so nothing in the walk solves them, and the outcome is undecided; solved by hand, the same comparison converts with the levels identified.
-///
-/// Mutation-checked: with the pair left apart where it is met again, the outcome is a mismatch.
 #[test]
 fn a_pair_met_again_that_a_metavariable_keeps_open_parks_and_commits_once_it_is_solved() {
     let mut context = context();

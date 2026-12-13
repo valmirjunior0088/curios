@@ -507,7 +507,7 @@ fn one_mismatch_in(verdicts: &[Refusal], name: &str) -> bool {
     )
 }
 
-/// A hidden member takes no position among the members an author writes and every position among a value's slots: eta at the struct, which projects both sides, compares `k`. Mutation-checked: with `eta_struct` comparing the plain fields alone, the module is admitted at `False`.
+/// A hidden member takes no position among the members an author writes and every position among a value's slots: eta at the struct, which projects both sides, compares `k`.
 #[test]
 fn a_hidden_field_keeps_a_struct_literal_apart_from_a_neutral() {
     let verdicts = refusals(A_HIDDEN_FIELD_KEEPS_A_STRUCT_LITERAL_APART_FROM_A_NEUTRAL);
@@ -515,7 +515,7 @@ fn a_hidden_field_keeps_a_struct_literal_apart_from_a_neutral() {
     assert!(one_mismatch_in(&verdicts, "cast"), "{verdicts:?}");
 }
 
-/// What one inhabitant reads of a struct is every field its declaration holds, a hidden one among them. Mutation-checked: with `fields_inhabited_once` passing a hidden field over, the module is admitted at `False`.
+/// What one inhabitant reads of a struct is every field its declaration holds, a hidden one among them.
 #[test]
 fn two_neutrals_at_a_struct_whose_relevant_field_is_hidden_stay_apart() {
     let verdicts = refusals(TWO_NEUTRALS_AT_A_STRUCT_WHOSE_RELEVANT_FIELD_IS_HIDDEN_STAY_APART);
@@ -523,7 +523,7 @@ fn two_neutrals_at_a_struct_whose_relevant_field_is_hidden_stay_apart() {
     assert!(one_mismatch_in(&verdicts, "cast"), "{verdicts:?}");
 }
 
-/// The singleton rung asks every payload to be pinned, a hidden one as a plain one. Mutation-checked: with `wholly_pinned` asked of the plain payloads alone, the module is admitted at `False`.
+/// The singleton rung asks every payload to be pinned, a hidden one as a plain one.
 #[test]
 fn a_hidden_payload_no_index_pins_is_not_read_out_of_a_proof() {
     let verdicts = refusals(A_HIDDEN_PAYLOAD_NO_INDEX_PINS_IS_NOT_READ_OUT_OF_A_PROOF);

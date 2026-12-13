@@ -58,16 +58,12 @@ fn a_sixty_line_tower_compiles() {
 }
 
 /// A tower of bounded lines compiles at sixty lines: each line names the one before three times, and the proof bounding the last is checked by folding comparisons over the whole tower, each side read for what it is at least and what bounds it, while the certifier remembers each line's reduct.
-///
-/// Mutation-checked: with a remembered reduct's hit adding its computation's identities to the counter, the certifier passes its identity space before seventeen lines; with the two `Nat` bound folds reading the tower once per path, every line doubles the time.
 #[test]
 fn a_sixty_line_bounded_tower_compiles() {
     assert_eq!(compiles(&tower(Shape::Bounded, 60)), Ok(()));
 }
 
 /// A closed call whose value shares its parts is compiled in its size. The optimizer asks of each value that it would write out whether a description stands in it, and a tree of sixty-four levels that each hold the one below twice has 2⁶⁴ paths to ask along and sixty-four parts: built by a recursion and matched once, and written a line a level and handed to a recursion beside a value the program reads as it runs.
-///
-/// Mutation-checked: with `reaches_description` (`curios-anf/src/optimize/evaluate/value.rs`) walking a constructor's payloads whether or not it has walked them before, neither program finishes compiling.
 #[test]
 fn a_closed_value_of_shared_parts_compiles_in_its_size() {
     let tree = "use /std/{Nat, List, Io, Proc, print}

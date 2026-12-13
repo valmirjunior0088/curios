@@ -16,8 +16,6 @@ satisfy Eql(Task) { eql(a, b) => a.rank == b.rank }
 const CROSSED: &str = "let crossed(@A: Type, use Eql(A), use Eql/Lawful(A), a: A, b: A, h: Holds(a == b)) -> Eq()(a, b) => prove();";
 
 /// A type with an equality and no laws answers `==`, and an equation at it is refused naming the laws it wants, with the equality known to hold or with nothing known: its own, those of a container of it, which rest on them, and those of a type variable under a premise on its equality alone. A type with no equality has no laws to name.
-///
-/// Mutation-checked: with no laws asked for, the equation at the type is reported as the compiler's fault, and with a missing premise of the laws overlooked, the one at the container is.
 #[test]
 fn an_equality_without_laws_answers_and_proves_no_equation() {
     let compared = fill!(
@@ -125,8 +123,6 @@ fn the_laws_of_one_dictionary_prove_nothing_of_another() {
 }
 
 /// Where a type's laws are refused themselves, an equation that rests on them reports nothing of its own, at the type and at a container of it, as the law applied by hand does not: it is the refusal's dependent.
-///
-/// Mutation-checked: with refused laws taken as missing, where they are the type's own or where a container's rest on them, the equation is reported beside them.
 #[test]
 fn an_equation_over_refused_laws_leaves_the_report_to_them() {
     for (at, proof) in [
@@ -153,8 +149,6 @@ fn an_equation_over_refused_laws_leaves_the_report_to_them() {
 }
 
 /// Laws that are not yet known are waited for: the premise holds the laws of `pick(b)`, which is the dictionary `==` reads where `b` is true and one that holds no two values equal where it is false. Whether `b` is solved before the proof or after it, the equation is crossed where it is true, at the type and at a container of it, and refused naming the laws where it is false.
-///
-/// Mutation-checked: with no laws asked for, the equation at the type is reported as the compiler's fault where `b` is false, and with a missing premise of the laws overlooked, the one at the container is.
 #[test]
 fn an_equation_is_crossed_alike_whenever_its_laws_are_known() {
     let program = |at: &str, value: &str, before: bool| {
@@ -206,8 +200,6 @@ fn an_equation_is_crossed_alike_whenever_its_laws_are_known() {
 }
 
 /// Laws found with a bound of their own still undecided are not known either. `Tag(k)`'s hold where `k < 10`, at a parameter `k`, so nothing in the equation waits, and the search is made while the one fact that can prove the bound, `k < n`, waits on `n`. Whether `n` is solved before the proof or after it, the equation is crossed where the fact gives the bound, and where it does not, the bound is what is reported.
-///
-/// Mutation-checked: with a lookup that declined to park taken as resolved, the equation the fact allows is refused for the laws' bound where `n` is solved after it.
 #[test]
 fn laws_found_with_a_bound_undecided_are_waited_for() {
     let program = |value: &str, before: bool| {
@@ -261,8 +253,6 @@ fn laws_found_with_a_bound_undecided_are_waited_for() {
 }
 
 /// A goal written on an equation shows what the search finds of it. The premise holds the laws of `pick(b)`: where they are those of the equality the goal is of, the goal is offered `prove()`, and where they are of another, or of one that a second goal leaves open for good, it names the laws it wants. Laws still undecided are no fault of the compiler's.
-///
-/// Mutation-checked: with the equation refused only where its laws are certainly missing, the goal whose laws another leaves open reports the compiler's fault.
 #[test]
 fn a_goal_on_an_equation_names_the_laws_it_wants() {
     let shown = |value: &str, known: &str| {

@@ -203,8 +203,6 @@ fn a_sum_nested_to_the_right_is_classified_from_the_sum_it_holds() {
 }
 
 /// A difference whose subtrahend is a long sum, and a product whose first factor is a literal: a small operand placed before the classification of a large one.
-///
-/// Mutation-checked: with an atom both hold left where the seed opened it, the classes are opened in another order.
 #[test]
 fn a_small_operand_is_placed_before_a_large_one() {
     let n = sym(1, "n");
@@ -231,8 +229,6 @@ fn a_tower_of_lines_is_classified_from_the_line_before() {
 }
 
 /// Operations a reader holds one across the operands: the later one is spelled as the earlier, by the walk from the first operand where it is small and first.
-///
-/// Mutation-checked: with the seed's nodes never read against the prefix's, the sum's node keeps a spelling of its own.
 #[test]
 fn an_operation_held_to_one_across_operands_is_held_alike() {
     let int_and =
@@ -264,8 +260,6 @@ fn quotients_over_one_dividend_are_spelled_alike_across_operands() {
 }
 
 /// A sum of calls of one head, some of them one to the judge: the checker is asked of the atoms past what a classification kept, and the classes come out as one classing of every atom.
-///
-/// Mutation-checked: with a prefix's atom placed before the seed's with no check that it may be one with them, a later call keeps the class the seed opened for it.
 #[test]
 fn calls_of_one_head_are_classed_as_one_classing_of_them_all() {
     let calls = |order: &[(u32, u32)]| {

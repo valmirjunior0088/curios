@@ -70,7 +70,7 @@ fn a_name_without_its_leading_dot_is_refused() {
     }
 }
 
-/// A table at a file's top that states no `what` and is no value is a table of values, data like any other, each value named by its path below it, and a table that states its `what` is a task. Mutation-checked: with no table read as a table of values, `scripts` is a group without its `what`.
+/// A table at a file's top that states no `what` and is no value is a table of values, data like any other, each value named by its path below it, and a table that states its `what` is a task.
 #[test]
 fn a_table_of_values_names_each_value_by_its_path() {
     let tree = tree(&[(

@@ -149,8 +149,6 @@ fn unit_typed_neutrals_in_a_type_argument_converge() {
 /// Unit eta, by the goal's type: at the empty Σ and at a nominal struct that declares no field, any two terms converge whatever their shapes — two stuck applications of two heads, which the structural rule compares head against head and would refuse. It composes with the eta between two neutrals that reaches it: two variables at a record of units converge by their projections, each at its field's type, and two at a function into a unit by their applications. The certifier's twin of this proposition shares the name.
 ///
 /// The rule is the type's: with no type two variables stay apart, and so do two at a record or a struct that has a relevant field.
-///
-/// Mutation-checked: without the check ahead of the structural dispatch the first goal is refused, with a tuple neutral's projections compared by their heads the record of units' is, and with a struct's fields uncounted the last goal is accepted.
 #[test]
 fn any_two_terms_converge_at_a_type_with_no_field() {
     let mut context = context();
@@ -193,8 +191,6 @@ fn any_two_terms_converge_at_a_type_with_no_field() {
 /// Any two terms converge at a struct every field of which has one inhabitant — a unit, a proof, a function into a unit, a record of such, another such struct — whatever their shapes: by eta at a struct the checker has judged, and read off the type at one not yet judged, which has no eta by its type inside its own declaration. The certifier's twin of this proposition shares the name.
 ///
 /// The refusals are the rule's bounds. One relevant field keeps two variables apart, at whatever depth it sits; and a struct the elaborator has not judged answers no where it is met again, which is what ends the walk: `R`, and `Left` through `Right`, are declared by the attempt under way, the only structs a program can have reach themselves so. A judged struct nested in its own parameter is met again too, and is read again: the formation rules held its declaration to reach itself through none of the positions the walk opens, and the parameter is what bounds the walk.
-///
-/// Mutation-checked: with eta by the goal's type taken at no judged struct ahead of the structural rules the goals at two applications, at a struct of such and at the struct nested in its own parameter are refused, and with eta at a judged struct answering no the dispatch's assertion that it enqueues its goals fails; with every struct counted the four refused goals are accepted; with every struct met again refused the goal at the struct nested in its own parameter is; and with none refused the last two goals spend the budget.
 #[test]
 fn any_two_terms_converge_at_a_struct_with_one_inhabitant() {
     let mut context = context();
@@ -306,8 +302,6 @@ fn any_two_terms_converge_at_a_struct_with_one_inhabitant() {
 }
 
 /// A goal's type is read forced: a member of a declaration group is folded in weak-head form, and every rule a type directs is keyed on the type's own shape. Two variables converge at a group's member that is a struct of a unit, closed or over a variable, the unit, a record of units or a function into a unit, and stay apart at one that is a struct or a record with a relevant field. The certifier's twin of this proposition shares the name.
-///
-/// Mutation-checked: with the type read in weak-head form, the goal at the struct over a variable is refused; a closed type's forced form is the reduct the sort judgment left cached, and the other goals are met again by eta where the dispatch ends.
 #[test]
 fn a_goals_type_is_read_forced() {
     let mut context = context();
@@ -401,8 +395,6 @@ fn a_goals_type_is_read_forced() {
 }
 
 /// Eta by the goal's type is fired ahead of every structural rule, whatever the two sides' shapes: two stuck applications of two heads converge at a record of units, by their projections, and at a function into a unit, by their applications, where the structural rule would set head against head and refuse. At a record with a relevant field the projections are compared, and the two stay apart. The certifier's twin of this proposition shares the name.
-///
-/// Mutation-checked: with eta by the type left to the dispatch's last arm, the two goals a unit decides are refused.
 #[test]
 fn eta_by_the_goals_type_is_fired_whatever_the_two_sides_shapes() {
     let mut context = context();
@@ -494,8 +486,6 @@ fn two_calls_of_one_definition_convert_by_their_spines_whatever_spells_them() {
 /// Neither side is expanded, and the refusals say what that keeps apart: two variables at a record with a relevant field, two proofs of two propositions and two numbers.
 ///
 /// A looked-up type is read through the solutions already committed: two proofs whose proposition a solved metavariable spells converge as two at the proposition written do.
-///
-/// Mutation-checked: without the lookup the ten held goals are refused; with the two looked-up types left uncompared two proofs of two propositions converge; and with each looked-up type read as written the pair a solved metavariable types is refused.
 #[test]
 fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() {
     let mut context = context();
@@ -619,8 +609,6 @@ fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() 
 }
 
 /// A literal's eta is taken at the literal's own type and at no other. At another former the two sides are not of one type, and a literal with no field — whose walk compares nothing — would convert with anything: a lambda, the unit literal and a field-less struct's literal against a variable at `Nat`, that struct's literal at another struct, and the unit literal against `1`, are refused. Each is taken at its own type, which is the goal's, or where the position gives none the one a lookup gives the other side. The certifier's twin of this proposition shares the name.
-///
-/// Mutation-checked: with a literal opened whatever the goal's type every refused goal is accepted, and with no literal compared at a looked-up type the last three held are refused.
 #[test]
 fn eta_by_a_literal_is_refused_at_a_type_former_that_is_not_its_own() {
     let mut context = context();
@@ -683,8 +671,6 @@ fn eta_by_a_literal_is_refused_at_a_type_former_that_is_not_its_own() {
 }
 
 /// A literal's eta is taken against a neutral, at the type a lookup gives it, and against no other head. A stuck elimination is one as a variable is: a lambda, a tuple literal and a struct literal each converge with the stuck elimination they expand, where the position gives no type and at the struct's own type — the lambda past a fold, since one that only forwards reduces to what it forwards — and each near miss beside them — a binder dropped, two components swapped, two fields swapped — is refused. A number and a lambda no lookup types, and a constructor's value is typed at its family, so none of them is one with a literal of another former, and the unit literal, with no field to compare, is equated with nothing. The certifier's twin of this proposition shares the name.
-///
-/// Mutation-checked: with no literal compared at a looked-up type the first three held goals are refused, and with a tuple literal's eta taken by its shape the unit literal converges with a number.
 #[test]
 fn eta_by_a_literal_is_taken_against_a_neutral_alone() {
     let mut context = context();
@@ -777,8 +763,6 @@ fn eta_by_a_literal_is_taken_against_a_neutral_alone() {
 }
 
 /// A type still stuck once forced gives a pair none, and a literal is compared with a side a lookup types at that side's type or not at all. So at such a type and where the position has none alike, the unit literal and a variable at the unit are one, and a variable at the stuck type is neither of them; nor is the literal a number. The certifier's twin of this proposition shares the name.
-///
-/// Mutation-checked: with a stuck type taken as given the unit literal and the variable at the unit part at it, and with a tuple literal's eta taken by its shape the literal is held one with the variable at the stuck type and with the number.
 #[test]
 fn a_literal_is_no_value_at_a_type_a_case_decides() {
     let mut context = context();

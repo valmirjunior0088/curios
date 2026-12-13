@@ -190,7 +190,7 @@ impl Serving {
     }
 }
 
-/// A test that panics before it stops what it serves leaves nothing serving: the command is stopped as its handle goes, so its port refuses a connection once the test has ended. Mutation-checked: with the handle dropped bare, the port still answers.
+/// A test that panics before it stops what it serves leaves nothing serving: the command is stopped as its handle goes, so its port refuses a connection once the test has ended.
 #[test]
 fn a_test_that_panics_leaves_nothing_serving() {
     let root = Temporary::new("cli-serve", "panicked");

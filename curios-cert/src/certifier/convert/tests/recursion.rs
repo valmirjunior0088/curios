@@ -115,8 +115,6 @@ fn bare_and_called(certifier: &mut Certifier, left: &str, right: &str) -> [Term;
 }
 
 /// Two recursive groups are compared as the binders they are: the same member of two groups is one where, member for member, their types and their bodies convert under one shared set of binders. The two here are one recursion whose step is `f(pred) + 2` in one and `2 + f(pred)` in the other, so no spelling relates them, and an unfolding of both poses the same two calls under fresh binders without end. They are compared bare, at their function type, and as two calls, whose heads are compared before their spines. The elaborator's twin shares the name.
-///
-/// Mutation-checked: with the comparison removed the budget, small here, runs out on both; with it holding any two groups of one shape, `two_groups_whose_bodies_part_are_apart` fails.
 #[test]
 fn two_groups_whose_bodies_convert_are_one() {
     let mut certifier = Certifier::new(10_000, SYNTAX);
@@ -163,8 +161,6 @@ fn two_groups_whose_bodies_part_are_apart() {
 }
 
 /// Two heads are asked no type, so no literal is opened there, and a lambda, a tuple or a struct literal beside a recursive member, or beside a folded call, is compared with what the other side unfolds to. Each is one with the literal its side stands for and apart from another. The elaborator's twin of this proposition shares the name.
-///
-/// Mutation-checked: with two heads neither forced nor unfolded by the retry, each side is refused beside its own literal.
 #[test]
 fn a_head_beside_a_literal_is_compared_with_what_it_unfolds_to() {
     let mut certifier = certifier();
@@ -220,8 +216,6 @@ const HANDING_BACK_FLIPPED: &str = "#{node = Rec, descends = true} (let f: (x: #
 const SHIFTING: &str = "#{node = Rec, descends = true} (let g: (x: #NatType, y: #NatType, z: #NatType) -> #NatType = (x: #NatType, y: #NatType, z: #NatType) => #{goal = #NatType} match z | 0 => 0 | pred + 1 => g(y, 0, pred) end; g)";
 
 /// A pair of calls is unfolded against itself once, and met again inside that unfolding it is apart. The first two are one recursion over two orders of its arguments, which no comparison as binders holds, one binder standing for both members where their calls take their arguments in two orders. Unfolded, they pose their two heads again one binder further in, and would again at every round, in a scope no round has met. The second two are two calls of one member that a second unfolding would reconcile: the first poses the same member against itself at two spines, and that is where it stops. What holds either pair is an induction, which a lemma states, and the calls one unfolding reconciles are still one. The elaborator's twin shares the name.
-///
-/// Mutation-checked: with a pair unfolded however often it is met, the budget, small here, runs out on the first two and the second two convert.
 #[test]
 fn a_pair_met_again_inside_its_own_unfolding_is_apart() {
     let mut certifier = Certifier::new(10_000, SYNTAX);
@@ -249,8 +243,6 @@ fn a_pair_met_again_inside_its_own_unfolding_is_apart() {
 const ALTERNATING: &str = "#{node = Rec, descends = true} (let a: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => b(pred) end and b: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => a(pred) end; ${member})";
 
 /// A pair met again inside its own unfolding is unfolded again where one call's unfolding takes its match apart. `a(m + 2)` and `b(m + 1)`, two members of one group, unfold to `b(m + 1)` and `a(m)`, the same two heads, and `b(m + 1)` takes its successor apart: a second unfolding meets `a(m)` against its own body, one term. `a(m)` and `b(m)` unfold to two matches stuck on `m` whose arms pose `b(pred)` and `a(pred)`, both re-stuck, and that pair is apart, as an induction would hold it. The elaborator's twin shares the name.
-///
-/// Mutation-checked: with every pair met again apart, the first two are refused; and with none, the budget, small here, runs out on the second two.
 #[test]
 fn a_pair_met_again_where_one_call_computes_is_unfolded_again() {
     let mut certifier = Certifier::new(10_000, SYNTAX);
@@ -270,8 +262,6 @@ fn a_pair_met_again_where_one_call_computes_is_unfolded_again() {
 }
 
 /// A verdict that rested on a pair left apart is not remembered. Two calls are apart inside their own unfolding and nowhere else, so a refusal that met one is true of the path it was reached on, and it is filed nowhere — where a comparison that met none is filed, and forgotten with the budget.
-///
-/// Mutation-checked: with a verdict filed whatever was left apart while deciding it, the two calls are remembered apart; and with the declaration's verdicts kept across a restore, the control still answers after it.
 #[test]
 fn a_verdict_that_rested_on_a_pair_left_apart_is_not_remembered() {
     let mut certifier = Certifier::new(10_000, SYNTAX);
@@ -315,7 +305,7 @@ fn a_verdict_that_rested_on_a_pair_left_apart_is_not_remembered() {
 
 /// Conversion keeps the constant function apart from the identity whatever index the local it mentions was minted at.
 ///
-/// A positive control for capture-avoidance. Eta at a function type opens a binder that would alias a free local the certifier could mint again — `(x) => y` and `(x) => x` become the same term the moment the opened binder *is* `y` — so `y` is assumed at each of the first identities a fresh certifier hands out, one of which is the binder the comparison opens, the constant naming it by the identity the text states. `Certifier::assume` raises the counter past it, so that binder is another. Mutation-checked: an `assume` that leaves the counter alone makes the two convertible.
+/// A positive control for capture-avoidance. Eta at a function type opens a binder that would alias a free local the certifier could mint again — `(x) => y` and `(x) => x` become the same term the moment the opened binder *is* `y` — so `y` is assumed at each of the first identities a fresh certifier hands out, one of which is the binder the comparison opens, the constant naming it by the identity the text states. `Certifier::assume` raises the counter past it, so that binder is another.
 #[test]
 fn conversion_separates_a_constant_from_the_identity_at_every_colliding_index() {
     let nat = term("#NatType");
@@ -339,8 +329,6 @@ fn conversion_separates_a_constant_from_the_identity_at_every_colliding_index() 
 }
 
 /// Two recursive types of two shapes that unfold alike are apart: no goal is held for having been met before. Both sides are the type `X = (X) -> Nat`, spelled as groups of two lengths — the right carries a second, unused member — so no position pairs them as binders, and forced against each other each is a function type whose domain poses the two again. Inside their own unfolding the pair is apart. What the two spellings share is a coinduction, which no rule of conversion checks. The elaborator's twin shares the name.
-///
-/// Mutation-checked: with a pair unfolded however often it is met, the budget, small here, runs out.
 #[test]
 fn two_groups_of_two_shapes_that_unfold_alike_are_apart() {
     let mut certifier = Certifier::new(10_000, SYNTAX);
@@ -487,8 +475,6 @@ fn two_calls_of_one_recursive_group_with_different_spines_still_retry_through_an
 }
 
 /// **Two calls of one recursive group differing only in a proof convert by their spines, the proof compared at the member's own type.** A `rec` projection carries its member type, so `spine_telescope` reads the telescope there as it does off a variable's declaration. `tests::rules`'s `a_recursive_function_carrying_a_proof_converts_without_unfolding` is the program, reaching the group through a global it is the value of; `two_calls_of_one_recursive_group_with_different_spines_still_retry_through_an_unfolding`, whose spines differ in an argument the fold discards, is the control that a mismatch still unfolds.
-///
-/// Mutation-checked against the two halves of the rule, neither of which this goal holds alone: with no telescope read off a `rec` projection it still passes, the two proofs compared by a lookup and one at the proposition it types both at (`own_type`), and removing the spine attempt before forcing leaves it passing — that half is `irrelevance`'s `a_definition_applied_to_two_proofs_converts_before_unfolding`, which fails under it.
 #[test]
 fn two_calls_of_one_recursive_group_at_two_proofs_convert_without_unfolding() {
     let mut certifier = Certifier::new(10_000, SYNTAX);
@@ -603,8 +589,6 @@ fn what_the_intrinsic_rule_hands_on_is_compared_inside_the_pairs_of_its_goal() {
 }
 
 /// A verdict reached across a pair left apart is no answer from no pair. `x + g(a, c, n)` against `x + g(b, c, n)`, asked first inside `g`'s unfolding against itself, where the two calls are apart, and then from no pair, where one unfolding reconciles them, is one there, with the memos on as with them off.
-///
-/// Mutation-checked: with `compare` filing a verdict whether or not `Pairs::apart` moved across it, the comparison from no pair answers the `false` filed inside the unfolding.
 #[test]
 fn a_verdict_reached_across_a_pair_left_apart_is_no_answer_from_no_pair() {
     for mut certifier in [certifier(), Certifier::uncached(100_000, SYNTAX)] {

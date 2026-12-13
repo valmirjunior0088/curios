@@ -57,7 +57,7 @@ fn a_commands_rows_face_its_output_and_a_steps_row_stands_apart() {
     );
 }
 
-/// A command run in a directory of its own is drawn after it, each in a span of its own, so the command's span holds what its task file writes and nothing else. Mutation-checked: with the directory and the command joined in one span, both rows differ.
+/// A command run in a directory of its own is drawn after it, each in a span of its own, so the command's span holds what its task file writes and nothing else.
 #[test]
 fn a_command_run_elsewhere_is_drawn_beside_its_directory() {
     let took = std::time::Duration::from_millis(100);
@@ -77,7 +77,7 @@ fn a_command_run_elsewhere_is_drawn_beside_its_directory() {
     );
 }
 
-/// A command's environment is drawn in a span of its own, after its directory's where it states one, so the command's span still holds the command alone. Mutation-checked: with the environment left out of the row, both rows differ.
+/// A command's environment is drawn in a span of its own, after its directory's where it states one, so the command's span still holds the command alone.
 #[test]
 fn a_command_s_environment_is_drawn_in_a_span_of_its_own() {
     let took = std::time::Duration::from_millis(100);

@@ -179,7 +179,7 @@ fn a_recursive_function_matching_its_proof_converts() {
     assert_eq!(run(A_RECURSIVE_FUNCTION_MATCHING_ITS_PROOF_CONVERTS), b"1");
 }
 
-// **Irrelevance decides a goal before either side is reduced, in the elaborator as in the certifier, wherever nothing is flexible.** `spin` walks its argument, so the proof `spin(100000000000)` is a hundred billion steps from its constructor, and the same walk at a data type runs out of steps: a checker that reduced a proof to learn it equals another would never answer. Compared at the proposition, the two are one before either is read. Mutation-checked: without the check ahead of reduction the elaborator runs out of steps on exactly that goal.
+// **Irrelevance decides a goal before either side is reduced, in the elaborator as in the certifier, wherever nothing is flexible.** `spin` walks its argument, so the proof `spin(100000000000)` is a hundred billion steps from its constructor, and the same walk at a data type runs out of steps: a checker that reduced a proof to learn it equals another would never answer. Compared at the proposition, the two are one before either is read.
 #[test]
 fn a_proof_is_not_reduced_to_compare_it_with_another() {
     assert_eq!(run(A_PROOF_IS_NOT_REDUCED_TO_COMPARE_IT_WITH_ANOTHER), b"1");

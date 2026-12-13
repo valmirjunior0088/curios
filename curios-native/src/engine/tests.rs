@@ -205,7 +205,7 @@ impl Subscriber for Marked {
     fn exit(&self, _: &Id) {}
 }
 
-/// A recorder its caller set for its own thread alone is the one a module runs under on the thread built for it, so a measurement's phase and a test hear the module's host calls. Mutation-checked: with the guest's thread spawned bare, the module runs under the process's default.
+/// A recorder its caller set for its own thread alone is the one a module runs under on the thread built for it, so a measurement's phase and a test hear the module's host calls.
 #[test]
 fn a_module_runs_under_the_recorder_its_caller_set() {
     let recorder = Dispatch::new(Marked);

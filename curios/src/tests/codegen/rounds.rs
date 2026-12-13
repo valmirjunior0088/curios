@@ -71,8 +71,6 @@ programs! {
 struct Lowered;
 
 /// `source` lowered to Curios/CPS as the pipeline hands it to the optimizer, its rounds run until one settles, each round's close held to the module's structure and the settled module verified whole.
-///
-/// Mutation-checked: with scoped CSE keeping a binding past its subtree, round 1 closes on a use out of its binding's scope.
 fn rounds_close_well_formed(source: &str) {
     let entrypoint = source
         .parse::<Entrypoint>()

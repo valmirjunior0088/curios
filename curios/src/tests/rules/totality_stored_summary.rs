@@ -68,8 +68,6 @@ fn spin(reached: &str) -> String {
 const LOOPS: (&str, &str) = ("(_) => spin(k)", "(x) => spin(x)");
 
 // A callback the holder hands the member it stores at its own place is applied where the member's field lambda runs, so the holder's summary states it there: by the path through the slot, through a definition that applies the slot, and where the record escapes. A record that stores the holder states it in turn.
-//
-// Mutation-checked: with a part a field makes handing nothing on, each refusal of the first holder is admitted.
 #[test]
 fn a_callback_handed_to_a_stored_member_is_applied_where_its_field_runs() {
     let holder = "let less(e: (Nat) -> True) -> Less =>\n            Less { lt(n) => let _ = order(e).ord(n); e(n) }\n        and order(e: (Nat) -> True) -> Order => Order { less = less(e), ord = (n) => n };";
@@ -92,8 +90,6 @@ fn a_callback_handed_to_a_stored_member_is_applied_where_its_field_runs() {
 }
 
 // A callback the holder hands the member it stores any other way, at another place or wrapped in a lambda, is used otherwise wherever the record is answered, since no summary looks for it where the member's field lambda applies it.
-//
-// Mutation-checked: with a stored member's arguments read nowhere, each refusal is admitted.
 #[test]
 fn a_callback_handed_to_a_stored_member_any_other_way_is_used_otherwise() {
     for (less, given) in [
@@ -111,8 +107,6 @@ fn a_callback_handed_to_a_stored_member_any_other_way_is_used_otherwise() {
 }
 
 // A callback a stored member's field lambda takes of its own is handed on where it stands at one place in the holder's part and in the member's, as it does where the two take as many parameters, and is used otherwise where it stands at another: past the holder's own parameter, past the member's, and last, where no other parameter of the group stands at its place.
-//
-// Mutation-checked: with a parameter standing at another place read as no use, the last refusal is admitted.
 #[test]
 fn a_callback_a_stored_field_lambda_takes_is_applied_at_its_place() {
     for (declared, reached) in [
@@ -209,8 +203,6 @@ fn a_recursion_through_a_stored_field_of_a_member_is_refused() {
 }
 
 // A callback a stored function takes of its own is handed on or used otherwise by its place as a stored field lambda's is, the function named whole, or applied to what its holder hands it or to a constant: where the field hands it as many arguments as its holder takes, the callback stands at one place in both, and where it does not, the last at a place no other parameter of the group stands at.
-//
-// Mutation-checked: with a parameter standing at another place read as no use, the last refusal is admitted; with a part a field makes handing nothing on, the third is.
 #[test]
 fn a_callback_a_stored_function_takes_is_applied_at_its_place() {
     for (declared, reached) in [

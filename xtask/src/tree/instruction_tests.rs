@@ -190,7 +190,7 @@ fn a_flag_holding_another_key_or_a_help_that_is_no_string_is_refused() {
     }
 }
 
-/// A flag is spelled as its name, so one named `help`, which the command line's own `--help` is, is refused where it is declared. Mutation-checked: with the name taken, the run is read.
+/// A flag is spelled as its name, so one named `help`, which the command line's own `--help` is, is refused where it is declared.
 #[test]
 fn a_flag_named_help_is_refused() {
     assert!(
@@ -202,7 +202,7 @@ fn a_flag_named_help_is_refused() {
     );
 }
 
-/// Two flags of one name in two files are two flags, each declared where it is read; a step reading both could not tell them apart on its command line, so it is refused as the files are read. Mutation-checked: with the spellings a step reads left unchecked, the tree is read.
+/// Two flags of one name in two files are two flags, each declared where it is read; a step reading both could not tell them apart on its command line, so it is refused as the files are read.
 #[test]
 fn a_step_reading_two_flags_of_one_spelling_is_refused() {
     let refusal = refused(&[

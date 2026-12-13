@@ -291,8 +291,6 @@ fn a_record_holding_itself_through_a_functions_result_is_refused() {
 }
 
 // **A record that holds itself through a recursive function of types is refused where it is declared.** `Wind(n, S(n))` is stuck on `n`, and at nought it answers what its first arm does: `S(0)` itself where that arm answers its argument, so `S(0)`'s field is an `S(0)`, a record no finite value has. The walk reads the stuck call by what the function's body holds of its parameters, found over its unfolding: an argument it answers at a field-only position continues the path, and one it wraps in a family does not.
-//
-// Mutation-checked: with a recursive call left folded ending the path in `Holding::position_within` (`curios-analysis/src/positivity.rs`), `S` answered at nought is admitted.
 #[test]
 fn a_record_holding_itself_through_a_recursive_function_of_types_is_refused() {
     // A function that answers none of its arguments holds nothing, whatever it builds of itself: a `Tup(n)` holds a number and a shorter `Tup`, and no `Vect`.

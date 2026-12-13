@@ -17,8 +17,6 @@ let /g : (_x: #NatType, y: #NatType, z: #NatType) -> #NatType =
 "#;
 
 /// `g(p, a, m)` and `g(q, b, m)` unfold, as a pair, to `g(a, 0, m - 1)` and `g(b, 0, m - 1)`: the same two heads, apart inside their own unfolding, where the outer pair is refused. Compared from no pair, that inner pair unfolds once to two equal calls and holds. Asked first, its verdict would answer inside the outer pair's unfolding, and the outer pair would hold where asked alone it does not: acceptance would follow the order goals were met in. Whichever is asked first, the outer pair is refused, with the memos on as off.
-///
-/// Mutation-checked: with a remembered verdict answering whatever is being unfolded where it is asked, the outer pair asked after the inner one holds with the memos on.
 #[test]
 fn a_verdict_reached_by_unfolding_a_pair_does_not_answer_inside_that_pairs_unfolding() {
     let outer = "#NatEql(/g(p, a, m), /g(q, b, m))";

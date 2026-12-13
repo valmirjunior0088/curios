@@ -64,8 +64,6 @@ fn a_type_compares_without_an_order() {
 }
 
 // An order states no law, so a type ordered by one field has one: its `ord` ties two tasks of one rank that are not one, which no total order does, so it has no `Ord/Lawful`. `<` runs and `List/sort_by` sorts by the order, which asks for no law, while `List/sort` is refused for want of the laws, and a map keyed by the type for want of a key.
-//
-// Mutation-checked: with `List/sort` asking for the order alone, it sorts the tasks.
 #[test]
 fn an_order_without_laws_compares_and_sorts_by_but_neither_sorts_nor_keys() {
     let program = |last: &str| {

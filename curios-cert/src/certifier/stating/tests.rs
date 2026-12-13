@@ -95,8 +95,6 @@ fn a_constructors_binders_state_what_the_certifier_reads_of_their_types() {
 }
 
 /// A binder at a sort its declaration leaves to its caller binds no proof: `(A: Sort, a: A) => a` and `box(A: Sort, a: A)` hold a proof at `Prop` and data at `Type`, and a mark is stated once, of the declaration as written, and read at every assignment, so `a` states none in either, the opposite of what the module says.
-///
-/// Mutation-check: have a binder bind a proof where any assignment answers so, rather than every one, and both state `a` a proof.
 #[test]
 fn a_binder_at_a_sort_left_to_the_caller_binds_no_proof() {
     let held = read_module(&fill!(
@@ -163,8 +161,6 @@ fn stated_under(families: &str, context: &str, literal: &str) -> Vec<bool> {
 }
 
 /// A binder at a proposition binds a proof at a sort its declaration leaves to its caller: `Same(A)(x, x)` is one at every assignment of `A`'s sort, so `p` binds a proof, while `A` at the sort and `x` at a value of it bind none, each the opposite of what the module says. The judgment never reads a term at an open sort, and nor does the mark's question.
-///
-/// Mutation-check: ask each binder's type at the declaration as written rather than at each assignment, and `p` states no proof.
 #[test]
 fn a_binder_at_a_proposition_binds_a_proof_at_a_sort_left_to_the_caller() {
     let proofs = stated_under(
@@ -177,8 +173,6 @@ fn a_binder_at_a_proposition_binds_a_proof_at_a_sort_left_to_the_caller() {
 }
 
 /// A binder's type is asked under its declaration's own constraints, whatever the walk assumed before: `Tight(A)(a)` at `[u, v]` stands only where `u ≤ v`, which the item's scheme says and no scheme assumed before it does, so `t` binds a proof, the opposite of what the module says.
-///
-/// Mutation-check: leave a definition's constraints unassumed as its marks are stated, and `t` states no proof.
 #[test]
 fn a_binder_is_asked_under_its_declarations_own_constraints() {
     let proofs = stated_under(

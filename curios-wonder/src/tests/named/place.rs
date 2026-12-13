@@ -183,8 +183,6 @@ fn a_locals_type_is_spelled_with_its_own_binders_names() {
 }
 
 /// A type that names two locals of one name spells them apart, though each declaration's record numbers a type's locals anew: the numbers are what tells the two apart.
-///
-/// Mutation-checked: with `recorded` (`curios-elab/src/traces.rs`) numbering every local nought, both are spelled `n`.
 #[test]
 fn a_type_that_names_two_locals_of_one_name_spells_them_apart() {
     let both = match at(TWO_OF_ONE_NAME, "both", 0, 0).map(|answer| answer.stands) {

@@ -38,7 +38,7 @@ fn parsed(words: &[&str]) -> Result<Asked, clap::Error> {
         .map(|matches| asked(&matches))
 }
 
-/// The command line is named and versioned as its setting states, in its usage and its version alike. Mutation-checked: with the name or the version written in place of the setting's, this fails.
+/// The command line is named and versioned as its setting states, in its usage and its version alike.
 #[test]
 fn the_command_line_is_named_and_versioned_as_its_setting_states() {
     let tree = tree(&[SUBJECT]).unwrap();
@@ -80,7 +80,7 @@ fn a_path_the_tree_does_not_hold_is_refused() {
     assert!(parsed(&["b"]).is_err());
 }
 
-/// A flag is taken by the step whose commands read it, spelled `--` and its name, and by no group holding that step, so the path alone chooses the steps; a step that reads none takes none, and no flag has a short form. Mutation-checked: with a group taking its steps' flags, the group's command line is taken.
+/// A flag is taken by the step whose commands read it, spelled `--` and its name, and by no group holding that step, so the path alone chooses the steps; a step that reads none takes none, and no flag has a short form.
 #[test]
 fn a_flag_is_taken_by_the_step_that_reads_it_and_by_no_group() {
     assert_eq!(
@@ -128,7 +128,7 @@ fn a_flag_given_twice_is_gathered_twice() {
     );
 }
 
-/// A flag that states no `else` is required, and the command line takes no positional argument: it refuses the flag missing, with its usage, before anything runs, and a word standing where a value would. Mutation-checked: with every flag optional, a run that leaves it out is taken.
+/// A flag that states no `else` is required, and the command line takes no positional argument: it refuses the flag missing, with its usage, before anything runs, and a word standing where a value would.
 #[test]
 fn a_flag_stating_no_else_is_required_and_no_word_stands_for_it() {
     let tree = tree(&[(

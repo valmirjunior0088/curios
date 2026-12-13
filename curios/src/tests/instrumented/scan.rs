@@ -9,8 +9,6 @@ use {
 };
 
 /// A stuck form's scan passes over the equations in force at most once, in both checkers: over a chain of forty guards, each checker makes no more passes than it has forms to put to them. A pass a settlement makes a square of the guards, and each reads them all, a cube. What a pass reads is no part of this count.
-///
-/// Mutation-checked: with a pass made again after each settlement, in either checker, that checker makes more passes than it has forms.
 #[test]
 fn a_scan_passes_over_the_equations_once() {
     let entrypoint = guard_chain(40)

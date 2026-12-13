@@ -129,7 +129,7 @@ fn a_runtime_dependent_tuple_width_is_split_into_fields() {
     }
 }
 
-/// An exit arm that builds a value nothing reads leaves the loop its window: the unread `0x[h, ..t]` goes as a total operation does, so no arm reads the suffix as a value and the loop carries `(base, end, length)` instead of cutting a view at every byte. Mutation-checked: with an unread allocation kept, the arm reads `t` whole and the loop takes the bytes as one parameter.
+/// An exit arm that builds a value nothing reads leaves the loop its window: the unread `0x[h, ..t]` goes as a total operation does, so no arm reads the suffix as a value and the loop carries `(base, end, length)` instead of cutting a view at every byte.
 #[test]
 fn an_unread_construction_in_an_exit_arm_leaves_the_loop_its_window() {
     let source = r#"

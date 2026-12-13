@@ -28,8 +28,6 @@ fn a_memoized_unfold_answers_the_same_across_scopes() {
 /// A remembered reduct is served only to the spelling it carries to, in either order: a polymorphic declaration's bare occurrence stays its own normal form after its instance has unfolded, and its instance unfolds after the bare occurrence has been remembered stuck.
 ///
 /// Asked in *one* certifier, which is what makes it about the memo rather than about the two rules. Every reference to a declaration is an `Instance` node, so the bare occurrence and the instance differ in the node's universe vector alone, and nothing but exact keying tells them apart: a door that erased the levels would hand `f@{3}` the stuck `f` it had remembered, or hand `f` a reduct of an instance nobody stated. `curios-elab`'s `polymorphic_definition_unfolds_only_through_an_explicit_universe_instance` asks the same of the reducer that does have such a door.
-///
-/// Mutation-checked: with `Memos::whnf` and its store keyed with their universes left out, the first instance's reduct answers the bare occurrence and the second assertion fails.
 #[test]
 fn a_remembered_reduct_is_served_only_to_the_spelling_it_carries_to() {
     let define = |certifier: &mut Certifier| {
@@ -120,8 +118,6 @@ fn restoring_the_budget_forgets_the_term_keyed_memos() {
 /// What a declaration spends does not depend on what the declarations before it reduced. The first declaration here reduces a definition's body and then unfolds the definition by name, and the second unfolds it again: the second spends exactly what unfolding it costs a certifier that reduced nothing before it.
 ///
 /// A table outliving its declaration would break it, whether its hits were free or charged at the price its first computation paid — which counts that computation's own free hits, so the declaration that unfolded a name first would decide what every later one is charged. The occurrence is local-bearing, so it takes the strategy's delta rather than the closed machine.
-///
-/// Mutation-checked: keeping any reduct table across [`Certifier::restore_budget`] fails it.
 #[test]
 fn what_a_declaration_spends_does_not_depend_on_what_was_reduced_before_it() {
     let occurrence = term("/chain");
@@ -164,8 +160,6 @@ fn cached_spend_never_exceeds_uncached() {
 }
 
 /// A remembered reduct's hit mints nothing, as it spends nothing. Each level here adds the level below to itself, over a lambda applied to a local, whose reduction opens a binder to eta-contract the lambda; counted per hit, that identity doubles with every level as a memo-free certifier's would, and forty levels are past any fixed identity space. A hit opens nothing, so the sum mints what reducing each of its nodes once does, read off the identities minted on either side.
-///
-/// Mutation-checked: with every hit adding what its computation minted to the counter, the identity minted after the sum is past the identity space.
 #[test]
 fn a_remembered_reducts_hit_mints_nothing() {
     let sum = doubled(
@@ -194,8 +188,6 @@ fn spent_classifying(certifier: &mut Certifier, type_: &Term) -> u64 {
 }
 
 /// A remembered sort lives as long as the budget does, as a reduct does: classified twice within one declaration a type pays once, and across a restore it pays again, so a sort one declaration filed never spares the next the reduction it rests on. Both lives are held to it — a closed type's, and that of a type naming a local.
-///
-/// Mutation-checked: with `Memos::begin_declaration` leaving the sorts alone, the closed type after the boundary is answered for nothing.
 #[test]
 fn restoring_the_budget_forgets_a_remembered_sort() {
     for type_ in [term("((x: Type) => x)(#NatType)"), term("/alias")] {
@@ -225,8 +217,6 @@ fn spent_judging(certifier: &mut Certifier, judge: Judge, term: &Term) -> u64 {
 }
 
 /// A remembered type and a remembered check live as long as the budget does too, under both lives.
-///
-/// Mutation-checked: with `Memos::begin_declaration` leaving either table alone, the closed term after the boundary is judged for less than it costs.
 #[test]
 fn restoring_the_budget_forgets_a_remembered_type_and_a_remembered_check() {
     let inferring: Judge = |certifier, term| {

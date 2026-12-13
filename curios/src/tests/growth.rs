@@ -200,8 +200,6 @@ fn literal_arms(size: usize) -> String {
 }
 
 /// A match settles each fact above its arms once, and reads a fact only where a form may meet it: forty literal arms and a guarded catch-all elaborate within a hundred and fifty thousand units, and forty guards each discharging two bounds within nine hundred and twenty thousand. A spelling is kept across a height whose equation answers none of the forms its reduction asked, and the shared rule is asked of a settled spelling, in a probe's scan and in that test alike, only where the form meets its threshold, so a form meets a catch-all's literals at a comparison each, where reading each cost a square in the arms, and settling each fact again at every arm's height a cube.
-///
-/// Mutation-checked: with no spelling kept, or no threshold compared in either the scan or the test that keeps a spelling, each match runs out of its budget.
 #[test]
 fn a_match_settles_each_fact_above_its_arms_once() {
     assert_eq!(elaborates_within(&literal_arms(40), 150_000), Ok(()));
@@ -257,8 +255,6 @@ fn range_guards(size: usize) -> String {
 }
 
 /// A guard's operators put nothing to the guards above it: a classifier of a hundred and sixty ranges, whose arms claim nothing, elaborates within a hundred thousand units. Each `<=` and `&&` resolves its witness at a goal that names no local once its metavariable is read, which no guard's equation says anything of.
-///
-/// Mutation-checked: with the probe at a stuck reduct refusing a form that names no local so read only where it still holds a metavariable, each guard settles every one above it at every goal, and the classifier runs out of its budget.
 #[test]
 fn a_guards_operators_put_nothing_to_the_guards_above_it() {
     assert_eq!(elaborates_within(&range_guards(160), 100_000), Ok(()));
@@ -411,7 +407,7 @@ fn nesting_ten_thousand_deep_compiles_on_a_test_thread() {
 /// What each checker may spend on one declaration of a chain of recursive definitions sixteen links long: twice what the longest link's comparison costs the certifier, so each link is read once, where read on every path to it the budget runs out within the chain's first six links.
 const CHAIN_BUDGET: u64 = 400_000;
 
-/// Both checkers take a chain of recursive definitions in its length: sixteen families, each holding the one before it and spelt by its derived `Spell` witness, and sixteen functions, each spelling through `Spell/call` and calling the one before it by name, each chain's last link compared through a definition that spells as it does. The comparison decides two instances of each link's spelling by what its unfolding holds, and a link's spelling holds the one before it in `List/balanced`'s group, so forcing it reaches the previous link's member call: kept where its unfolding re-sticks, it is read once, by its group, where unfolded it would be read again on every path to it, twice a link. Mutation-checked: with forcing unfolding another group's re-stuck call, the derived chain spends the elaborator's budget.
+/// Both checkers take a chain of recursive definitions in its length: sixteen families, each holding the one before it and spelt by its derived `Spell` witness, and sixteen functions, each spelling through `Spell/call` and calling the one before it by name, each chain's last link compared through a definition that spells as it does. The comparison decides two instances of each link's spelling by what its unfolding holds, and a link's spelling holds the one before it in `List/balanced`'s group, so forcing it reaches the previous link's member call: kept where its unfolding re-sticks, it is read once, by its group, where unfolded it would be read again on every path to it, twice a link.
 #[test]
 fn a_chain_of_recursive_definitions_is_checked_in_its_length() {
     for growth in [Growth::WitnessChain, Growth::FunctionChain] {

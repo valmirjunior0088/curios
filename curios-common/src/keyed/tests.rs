@@ -30,8 +30,6 @@ impl Hash for Counted {
 }
 
 /// Two keys that differ in a later field are told apart by their hashes, the field they share never compared; a key is compared field by field only with the key it is.
-///
-/// Mutation-checked: with the fields compared whatever the hashes say, the shared field is read where the keys differ.
 #[test]
 fn a_key_that_differs_is_told_apart_before_a_field_is_compared() {
     let compared = Rc::new(Cell::new(0));

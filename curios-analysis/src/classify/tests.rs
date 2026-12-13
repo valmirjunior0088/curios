@@ -360,8 +360,6 @@ fn a_term_read_alone_is_its_own_atom_where_it_is_no_operation() {
 }
 
 /// A reader that keeps its classes meets an atom a second time in another term: it joins the class the first reading opened, and a term read after is spelled with that class's representative whether it is an operation over the atom or is the atom itself.
-///
-/// Mutation-checked: a `join` that opens its classes afresh at each call leaves the second call an atom of its own.
 #[test]
 fn an_atom_read_later_joins_the_class_an_earlier_reading_opened() {
     let (a, b, c) = (sym(1, "a"), sym(2, "b"), sym(3, "c"));
@@ -393,8 +391,6 @@ fn an_atom_read_later_joins_the_class_an_earlier_reading_opened() {
 }
 
 /// An atom the classes already hold is asked about no more, neither a representative nor an atom that joined one, so reading a term again costs no question.
-///
-/// Mutation-checked: a `join` that skips nothing asks about the second call against the first once more.
 #[test]
 fn an_atom_already_classed_is_asked_about_no_more() {
     let (a, b) = (sym(1, "a"), sym(2, "b"));
@@ -429,8 +425,6 @@ fn taken_again(operation: Intrinsic) -> Option<Term> {
 }
 
 /// An equality, an ordering and a truncated difference over two calls a judge holds one are each stuck to a fold that pairs atoms by identity, and each is decided once the fold is taken again over one spelling to the class. A difference's fold cancels what its two operands share, which no reader of a pair reads, so it is here by name.
-///
-/// Mutation-checked with the test below: a `refold` that keeps whatever the classed fold built passes this one.
 #[test]
 fn a_fold_over_atoms_classed_as_one_is_taken_again() {
     let (a, b) = (sym(1, "a"), sym(2, "b"));
@@ -445,8 +439,6 @@ fn a_fold_over_atoms_classed_as_one_is_taken_again() {
 }
 
 /// A fold that decides no more keeps the spelling it had: `f(a + b) < f(b + a) * c` classed is still a comparison, and the representative it would be spelled with was picked by the order a walk met the atoms in, which is no property of the term. So nothing is handed back, and the operation stands as it was written.
-///
-/// Mutation-checked: a `refold` that keeps whatever the classed fold built hands back a comparison over one spelling of the call.
 #[test]
 fn a_fold_that_decides_no_more_keeps_its_spelling() {
     let (a, b, c) = (sym(1, "a"), sym(2, "b"), sym(3, "c"));
@@ -478,8 +470,6 @@ fn layered(reducer: &mut impl Reducer, this: &Term, that: &Term) -> Option<(Term
 }
 
 /// An operation one reader reads is one atom of the reader above it wherever its own reader holds it one: the sum under `Nat/and` is commuted, no two of the pair's atoms may be one, and the two sides are spelled as one term with no checker asked.
-///
-/// Mutation-checked: a walk that holds no node to another hands nothing back.
 #[test]
 fn an_operation_under_another_readers_is_spelled_as_the_first_its_own_reader_holds_it_one_with() {
     let (a, b, c) = (sym(1, "a"), sym(2, "b"), sym(3, "c"));
@@ -498,8 +488,6 @@ fn an_operation_under_another_readers_is_spelled_as_the_first_its_own_reader_hol
 }
 
 /// Two operations of two kinds are never held one, whatever their operands: a node is held only to the earlier nodes of its own operation. So two sums over them are two sums, though they stand over one set of atoms.
-///
-/// Mutation-checked: with any two nodes of a bucket held one, the two sums are.
 #[test]
 fn an_operation_is_held_only_to_operations_of_its_kind() {
     let (a, b, c) = (sym(1, "a"), sym(2, "b"), sym(3, "c"));
@@ -543,8 +531,6 @@ fn folded(operation: Intrinsic) -> Term {
 }
 
 /// A magnitude is spelled by its own fold over its classed operand. `h(i + j)` and `h((j + i) + 0)` are two spellings of one call of two shapes, which rank apart, so for some `n` they rank on the two sides of `e(n)`, and `abs(h(i + j) - e(n))` and `abs(h((j + i) + 0) - e(n))` lead their operands apart. Classed, the second call is spelled as the first, and the fold taken again over it leads both sides alike at every `n` swept.
-///
-/// Mutation-checked: with no magnitude's fold taken again, the two `abs`es stay oriented apart at some `n` of the sweep.
 #[test]
 fn a_magnitude_is_spelled_by_its_fold_over_its_classed_operand() {
     let (i, j) = (sym(1, "i"), sym(2, "j"));
@@ -594,8 +580,6 @@ fn an_operation_holding_a_proof_is_handed_out_once_its_operands_are_walked() {
 }
 
 /// Operations over different atoms are told apart with nothing read: each of four `Int/and`s over two variables of its own is kept in a bucket of its own, so the same four written backwards with their operands swapped are each read against their twin alone.
-///
-/// Mutation-checked: with every operation kept by its operation alone, the four stand in one bucket.
 #[test]
 fn an_operation_is_read_only_against_operations_over_its_atoms() {
     let pairs = [(1, 2), (3, 4), (5, 6), (7, 8)].map(|(i, j)| (sym(i, "i"), sym(j, "j")));
@@ -621,8 +605,6 @@ fn an_operation_is_read_only_against_operations_over_its_atoms() {
 }
 
 /// A node under a node of its own operation is held where the law table does not declare that operation associative, and not where it does: the inner sum of `(a + b) + c` is no atom of the outer sum's reader, which flattens it, where the inner `Nat/and` of `Nat/and(Nat/and(a, b), c)` is one of the outer's.
-///
-/// Mutation-checked: with every node held the inner sum is held too, and with no node held under its own operation the inner `Nat/and` is not.
 #[test]
 fn an_operation_under_its_own_is_held_where_its_reader_does_not_flatten_it() {
     let (a, b, c) = (sym(1, "a"), sym(2, "b"), sym(3, "c"));

@@ -13,8 +13,6 @@ use {
 };
 
 /// [`scrutinee_refinement_does_not_fire_at_another_ground_universe_instance`] with the level on a nominal node. Where the node's family is irrelevant in the level, the key still keeps the two spellings apart — its guard reads no family's variance, the certifier's key being the scrutinee compared with every level — and the equation answers all the same at the stuck form reduction leaves, where each checker goes by what its conversion holds one: `Wrap.{0}(Nat)` and `Wrap.{1}(Nat)` are one type with nothing required of the two levels, so a call respelled in another argument as well is the scrutinee to a question that commits nothing. Where the family is invariant the two are two types and the call stays stuck. `curios-cert`'s `certifier::convert::tests::variance` holds the answers under this name.
-///
-/// Mutation-checked three ways: against a key guard handed the context's registries, under which the key itself answers; against a guard past the key that reads no variance; and against a question that reads a weak equation as a commit. Under each of the last two the calls at `Wrap` stay stuck.
 #[test]
 fn a_case_equation_answers_at_another_instance_of_an_irrelevant_level() {
     let mut context = context();
@@ -269,8 +267,6 @@ fn a_guard_answers_a_term_conversion_holds_equal_to_it() {
 }
 
 /// A shared analysis reads a term by plain reduction, which asks the elaborator's conversion nothing, in either order the two reductions are taken in: under a guard, the respelling a judgment's reduction answers by asking stays stuck through `Driver::force`, so totality rests on no verdict of conversion's, and a reduct one of the two filed does not answer the other. The certifier's `whnf::question_tests` holds the first half under this name.
-///
-/// Mutation-checked: with `Driver::force` reducing as a judgment does the respelling is `true` to the analysis, and with the judgment's reduction table read whichever reduction asks, the judgment's `true` answers the analysis in the first order.
 #[test]
 fn a_shared_analysis_reads_a_term_by_reduction_that_asks_nothing() {
     let mut context = context();
@@ -294,8 +290,6 @@ fn a_shared_analysis_reads_a_term_by_reduction_that_asks_nothing() {
 }
 
 /// A question reduction puts to conversion is answered by plain reduction, so an answer that needs a question answered inside a question is refused: under the guards `f(a + b) < 10` and `h(f(a + b) < 10) < 5`, the term `h(f(b + a) < 10) < 5` stays stuck, the second guard naming every binder it names. The certifier's `whnf::question_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with the lookup asking under plain reduction too, the question decides the argument and the term is `true`.
 #[test]
 fn a_question_is_answered_by_reduction_that_asks_nothing() {
     let mut context = context();
@@ -381,8 +375,6 @@ fn assumed<T>(
 }
 
 /// A guard answers a call under another proof of its bound, and so does a match on the call itself: the form names a proof the scrutinee does not, so it is no reduct of it, and the filter in front of every entry passes over a binder that is itself a proof. The certifier's `whnf::question_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with a proof counted as any other binder, both forms stay stuck.
 #[test]
 fn a_guard_answers_a_call_under_another_proof_of_its_bound() {
     let mut context = context();
@@ -401,8 +393,6 @@ fn a_guard_answers_a_call_under_another_proof_of_its_bound() {
 }
 
 /// A form naming a binder the scrutinee does not, where reducing an argument erases it, is answered: `f(b + 0 * c) < 10` converts with the guard `f(b) < 10`, and its argument `b + 0 * c`, reduced, names no `c`, so the filter reads past it as conversion does. The certifier's `whnf::question_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with the filter counting every binder a form names, a proof apart, the form stays stuck.
 #[test]
 fn a_binder_an_arguments_reduction_erases_is_read_past() {
     let mut context = context();
@@ -511,8 +501,6 @@ fn a_lambdas_annotation_is_left_to_eta() {
 }
 
 /// An entry's reduced spelling is settled by the reduction that asks for it, once for each. Under the guard `f(a + b) < 10`, the inner guard `f(b + a) < 10 && c < 3`, registered in a frame of its own so the outer guard stands while it is settled, reduces to `c < 3` for a judgment, which asks its conversion about the left operand, and stands as written for plain reduction; so `c < 3` is `true` to a judgment and stuck to an analysis, whichever asked first. The certifier's `whnf::question_tests` holds this proposition under this name.
-///
-/// Mutation-checked both ways: with the spelling read as a judgment's whichever reduction asks, plain reduction is handed `true` in the first order, and with it filed there whichever reduction settled it, the judgment meets plain reduction's spelling in the second and answers nothing.
 #[test]
 fn a_reduced_spelling_is_settled_by_the_reduction_that_asks_for_it() {
     let mut context = context();
@@ -589,8 +577,6 @@ fn a_stuck_fold_is_taken_again_over_atoms_conversion_holds_one() {
 }
 
 /// A fold inside a question is not taken again, a question being answered by plain reduction: `h(f(a + b) == f(b + a)) == h(true)` stays stuck. The certifier's `whnf::question_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with the fold taken again under plain reduction too, the question decides the argument and the comparison is `true`.
 #[test]
 fn a_fold_inside_a_question_is_not_taken_again() {
     let mut context = context();
@@ -662,8 +648,6 @@ fn a_stuck_elimination_takes_the_arm_the_algebra_reads() {
 }
 
 /// A guard over a local definition answers a term spelled over the definition's value: under `let n = a + 0` and the guard `f(n) < 5`, `f(a) < 5` is `true`. The certifier holds the guard by value, so the filter in front of its equation reads `a`; the elaborator's key names `n`, and its filter reads the scrutinee as the certifier spells it, or the form is put to no equation. `curios`'s `tests::matching` holds a program of this shape under this name, through both checkers.
-///
-/// Mutation-checked: with the filter reading the scrutinee as written, `f(a) < 5` stays stuck.
 #[test]
 fn a_guard_over_a_local_definition_answers_a_term_over_its_value() {
     let mut context = context();
@@ -904,8 +888,6 @@ fn unheld(context: &mut Context) -> (Term, Term) {
 }
 
 /// Two instances whose sorts clash are not held one, and the solver is as it was: a spelling filed beside its state still stands ([`unheld`]).
-///
-/// Mutation-checked: with the levels held before the sorts, the spelling is to be settled again.
 #[test]
 fn a_clash_of_sorts_leaves_a_spelling_beside_the_solvers_state_standing() {
     let mut context = context();
@@ -950,8 +932,6 @@ fn a_clash_of_sorts_leaves_a_spelling_beside_the_solvers_state_standing() {
 }
 
 /// An equation whose sorts clash with a form's keeps no other equation from answering it. The probe is `e(h, a + b)`, at one of two instances of `h` that cannot be held one ([`unheld`]). The older equation assumes `e(h, a + b)` `false` at the other instance, so the probe is compared with it and not answered. The newer one, assumed `true`, comes to `e(h, b + a)` at the probe's instance, which is the probe to conversion alone; conversion reduces both calls, and each is compared with the older equation on the way. `h` is an argument of a call, which the readers leave to conversion.
-///
-/// Mutation-checked: with the levels held before the sorts, the probe stays stuck.
 #[test]
 fn an_equation_whose_sorts_clash_keeps_no_other_from_answering() {
     let mut context = context();
@@ -1019,8 +999,6 @@ fn an_equation_whose_sorts_clash_keeps_no_other_from_answering() {
 }
 
 /// A binder is counted no proof while it is asked, and the entry that says so stands for the asking alone: `h`'s type is a definition that unfolds to itself, the question runs the budget out, and no answer of `h` is left behind for a later stuck form to read as one that was asked through.
-///
-/// Mutation-checked: with the entry left where the question fails, `h` is remembered as no proof.
 #[test]
 fn a_proof_question_the_budget_ends_leaves_no_answer_behind() {
     let mut context = context();

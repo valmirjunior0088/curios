@@ -279,7 +279,7 @@ fn a_closure_call_consumes_its_arguments_whole() {
     assert_eq!(demand_of(&demands, argument), Demand::Opaque);
 }
 
-/// A loop parameter read only by work that builds its own next value asks nothing: the append is read only as the argument the loop hands itself, so the parameter, the append and its result are all unused. The same append handed out where the function halts asks its operands whole. Mutation-checked: with droppable work asking of its operands whether or not its result is read, the looping parameter is opaque.
+/// A loop parameter read only by work that builds its own next value asks nothing: the append is read only as the argument the loop hands itself, so the parameter, the append and its result are all unused. The same append handed out where the function halts asks its operands whole.
 #[test]
 fn a_parameter_read_only_to_build_its_own_next_value_is_unused() {
     let demand_on_seen = |looped: bool| {

@@ -312,8 +312,6 @@ fn a_groups_claim_does_not_decide_the_sort_of_its_members_application() {
 /// Depth is bought with stack: a tower of negations five thousand deep is classified on the default test-thread stack, where the walk descends into a Π's domain to classify it and the memo is written only where each classification returns. Each level is a frame the budget pays for, so the certifier is given two frames a level.
 ///
 /// What this guards is the shape `.claude/rules/rust.md` asks of every walk over data-shaped depth. A sort walk that recursed natively would die on the segment it was entered on rather than refuse, and the soundness board requires the implementation to fail closed — a stack overflow is acceptable only where it refuses.
-///
-/// Mutation-checked: with `Sort::of`'s `recurse` bracket removed, the run prints `has overflowed its stack` and aborts, which is a death and not a refusal.
 #[test]
 fn a_tower_of_negations_is_classified_on_the_default_stack() {
     const DEPTH: u32 = 5_000;
@@ -332,8 +330,6 @@ fn a_tower_of_negations_is_classified_on_the_default_stack() {
 }
 
 /// A type that unfolds to a list of itself runs the budget out on the levels its classification descends: a list's sort is its element's, `b`'s reduct is `List(b)` again, and every reduction after the first is a memo hit, which spends nothing. Curios/Core meets such a member where a sibling is checked at it (`rec b: Type = #ListType(b) and c: b = #List(b, [])`), which the elaborator's own budget refuses before the certifier sees it.
-///
-/// Mutation-checked: with `Sort::of` entering no level, the walk grows its stack until the process is killed.
 #[test]
 fn a_type_that_unfolds_to_a_list_of_itself_runs_the_budget_out() {
     let mut certifier = certifier();

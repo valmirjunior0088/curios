@@ -151,8 +151,6 @@ fn a_payload_type_the_driver_cannot_reduce_is_refused_not_admitted() {
 }
 
 /// The same route to `False` behind an alias named as a universe instance: `Bad`'s constructor takes `D@{0}`, an instance of a definition generic in one level whose value is `(Bad) -> False`. An instance names a declaration at levels, which the walk records nothing at unless it forces the instance to the value it stands for, as it forces a bare name, and the instance of a definition is its value. With the budget to unfold it the set is refused by the rule, at `Bad`.
-///
-/// Mutation-checked against `forceable` declining an `Instance`: the instance then falls to the walk's variable arm, names no parameter, and `Bad` is admitted.
 #[test]
 fn a_payload_behind_a_universe_instance_of_an_alias_is_refused_by_the_rule() {
     let mut certifier = certifier();
@@ -402,8 +400,6 @@ fn a_vector_an_entry_is_handed_in_with_is_not_the_certifiers() {
 /// Depth is bought with stack: a payload type that is a tower of negations five thousand deep is analysed on the default test-thread stack, where the walk descends into each arrow's domain and nothing between the levels is a loop.
 ///
 /// What this guards is the shape `.claude/rules/rust.md` asks of every walk over data-shaped depth, and which `Sort::of` was brought to first. The tower holds no family of the analysed set, so the analysis has an answer to give — `Bad` reaches nothing and the fixpoint closes at once — and the only question is whether the walk survives to give it. Dying instead is no refusal, and the soundness board requires the implementation to fail closed.
-///
-/// Mutation-checked: with `Walk::walk`'s `recurse` bracket removed, the run prints `has overflowed its stack` and aborts.
 #[test]
 fn a_tower_of_negations_is_analysed_on_the_default_stack() {
     let mut certifier = certifier();

@@ -632,8 +632,6 @@ and /shifted : #{level = v} Type = #{universes = {levels = [v, v]}} /Smaller;
 "#;
 
 /// A member named through its sibling is read at the instance a reader states of the declaration that holds its group, held to that declaration's constraints: `named@{0, 0}` is refused for its instance and `named@{0, 1}` stands. A group binds no universe, so inside it a member at any instance but the group's own names no declaration in scope.
-///
-/// Mutation-checked at `synth_neutral`'s `Instance` arm: with `check_instance` dropped, `/collapse` stands.
 #[test]
 fn a_member_named_through_its_sibling_is_held_to_its_items_scheme() {
     let verdicts = core_text_refusals(&fill!(

@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
 };
 
-/// An entry stating no type is refused rather than inferred: elaboration writes the type it judged the body at, so an entry without one did not come through it, and inferring one would accept a program against a contract nobody checked. Mutation-checked: letting an untyped entry through accepts it.
+/// An entry stating no type is refused rather than inferred: elaboration writes the type it judged the body at, so an entry without one did not come through it, and inferring one would accept a program against a contract nobody checked.
 #[test]
 fn an_entry_stating_no_type_is_refused() {
     let verdicts = text_refusals("0");

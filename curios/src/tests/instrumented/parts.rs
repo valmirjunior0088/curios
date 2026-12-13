@@ -50,8 +50,6 @@ fn parts_opened(source: &str) -> Vec<u64> {
 }
 
 // A definition held at a field brings its parts there, its own held parts among them, so along a chain in which each record holds the one before it twice they would double at each level. A field holds no definition past a bound, so doubling the chain at most doubles the parts opened.
-//
-// Mutation-checked at depths 8 and 10, past which the chain is too large to check with the bound taken out: with it out, the parts opened at 10 are more than twice those at 8, and with it in they are within it.
 #[test]
 fn the_parts_of_a_chain_of_held_definitions_grow_no_faster_than_the_chain() {
     let opened = [8, 16, 32, 64].map(|depth| parts_opened(&held_chain(depth)).iter().sum::<u64>());
@@ -91,8 +89,6 @@ fn stored_chain(depth: usize) -> String {
 }
 
 // A member stored at a field brings its parts there as a definition held there does, and a field stores none past the same bound, so doubling a chain of members that each store the one before it twice at most doubles the parts of their group. Its largest opening is compared, since a group is opened again at each member's turn, which a total counts whatever its fields store.
-//
-// Mutation-checked at depths 8 and 10, past which the chain is too large to check with the bound taken out: with it out, the parts opened at 10 are more than twice those at 8, and with it in they are within it.
 #[test]
 fn the_parts_of_a_chain_of_stored_members_grow_no_faster_than_the_chain() {
     let opened = [8, 16, 32, 64].map(|depth| {

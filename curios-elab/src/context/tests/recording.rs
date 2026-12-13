@@ -8,8 +8,6 @@ use {
 };
 
 /// A declaration's record keeps the same types wherever its locals began to be numbered, which is above what its lowering minted: the type a written binder was opened at, and the type a written place settled at.
-///
-/// Mutation-checked: with `recorded` (`curios-elab/src/traces.rs`) answering its argument, both halves of the two records differ.
 #[test]
 fn a_record_keeps_the_types_it_would_from_another_first_number() {
     let recorded = |started| {

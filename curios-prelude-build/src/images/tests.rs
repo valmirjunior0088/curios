@@ -215,8 +215,6 @@ fn a_build_dependency_a_target_table_adds_takes_its_crate_into_the_key() {
 }
 
 /// Each part of how the script was built moves the key: another compiler, another flag and other Unicode tables. Two parts moved are no key one part moved gives.
-///
-/// Mutation-checked: with any one part left out of what `key` feeds, that part's key is the one it began with.
 #[test]
 fn each_part_of_how_the_script_was_built_moves_the_key() {
     let root = workspace("built");

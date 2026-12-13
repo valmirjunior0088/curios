@@ -613,8 +613,6 @@ fn a_floored_le_meets_the_lt_it_spells() {
 }
 
 // A natural against zero, as conversion aligns it: `x != 0` and `0 < x` have one view once the disequality of a sum of naturals is read as the order comparison it is, and so do `x == 0` and `x <= 0` — on either side of the pair.
-//
-// Mutation-checked: with the reading left out of `LinearForm::aligned`, each pair is respelled.
 #[test]
 fn a_natural_against_zero_meets_the_order_it_spells() {
     let x = sym(0, "x");

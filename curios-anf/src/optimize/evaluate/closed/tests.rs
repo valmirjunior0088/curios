@@ -76,7 +76,7 @@ fn live_functions(module: &Module) -> usize {
 ///
 /// Counted in live functions because that is what a copy costs the module: `make`, `inner`, the two hosts, and *one* specialization.
 ///
-/// Mutation-checked two ways, and the second is the more interesting. Withholding the position from a block-owned candidate makes the second candidate copy `inner` again and the delta two. Keeping the position while splicing back into the candidate's own block does not merely lose the sharing: it panics in `Module::verify` with `statement ~s5 references ~f4 out of scope`, because the second candidate then names a function bound in a block that does not dominate it. **The position and the placement are one decision, and the verifier is what says so** — the same backstop the reification memo rests on.
+/// **The position and the placement are one decision, and the verifier is what says so** — the same backstop the reification memo rests on.
 #[test]
 fn one_copy_serves_two_block_candidates() {
     let mut module = two_block_candidates();
@@ -463,7 +463,7 @@ fn a_closure_over_a_block_bound_value() -> Module {
 ///
 /// **The assumption `reify_closure` states and this is what checks it.** An uncovered free value is kept verbatim on the reasoning that it is a top-level identity; `z` is not one, so a copy of `inner` bound anywhere but inside `host`'s own block names a value nothing in scope binds. `outward_ok` does not catch it — it asks the question about reachable *functions*, and deliberately not about values, since a free value is ordinarily covered by the captures and substituted away. Here the captures are empty.
 ///
-/// **What this pins, and what it does not.** Mutation-checked by making `free_values_settled` answer `true`: the candidate then folds and a copy of `inner` appears, which is what the count asserts. The module still verifies under that mutation, because here the group is spliced into `host`'s own block and `z` is in scope there — so this is a pin on the *decision*, not a reproduction of the miscompilation. The dangling reference needs the copy to travel, which takes a later round reusing it from another block.
+/// **What this pins, and what it does not.** The count holds the *decision* `free_values_settled` makes, and not a miscompilation: here the group is spliced into `host`'s own block, where `z` is in scope, so a copy of `inner` verifies. The dangling reference needs the copy to travel, which takes a later round reusing it from another block.
 #[test]
 fn a_closure_whose_uncovered_free_value_is_block_bound_is_not_reified() {
     let mut module = a_closure_over_a_block_bound_value();
@@ -806,7 +806,7 @@ fn constant_of(module: &Module, atom: &Atom) -> Option<Constant> {
     }
 }
 
-/// A call in its body's tail takes its caller's place, so a walk of a thousand calls, past the depth a call that waits may reach, is computed whole: `walk(1000, 0)` is `1000`. Mutation-checked: entering each tail call as a call that waits declines it at the depth cap.
+/// A call in its body's tail takes its caller's place, so a walk of a thousand calls, past the depth a call that waits may reach, is computed whole: `walk(1000, 0)` is `1000`.
 #[test]
 fn a_walk_of_tail_calls_past_the_depth_cap_is_computed() {
     let (mut module, answer) = applying(|builder| {

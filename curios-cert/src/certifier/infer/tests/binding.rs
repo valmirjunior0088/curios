@@ -25,8 +25,6 @@ fn named(local: &Free, word: &str) -> Term {
 }
 
 /// A `let`'s tail is typed over its binder — a variable there has the binder's type — and the `let`'s own type is stated by value, since the binder closes with it.
-///
-/// Mutation-checked: with the doors handing their terms on as written (`Certifier::read_by_value`), conversion compares the second binding's annotation, a name reduction has no value for.
 #[test]
 fn a_lets_tail_is_typed_over_its_binder_and_its_type_stated_by_value() {
     let mut certifier = certifier();
@@ -41,8 +39,6 @@ fn a_lets_tail_is_typed_over_its_binder_and_its_type_stated_by_value() {
 }
 
 /// Reduction reads by value where typing enters it: a lambda checks against a `let`-bound function type, which the rule reduces to find its telescope.
-///
-/// Mutation-checked: with the doors handing their terms on as written (`Certifier::read_by_value`), the annotation's name reaches the reducer.
 #[test]
 fn a_lambda_checks_against_a_let_bound_function_type() {
     let mut certifier = certifier();
@@ -60,8 +56,6 @@ fn a_lambda_checks_against_a_let_bound_function_type() {
 const SPLIT: &str = "(b: #BoolType) => (${lets} #{goal = #NatType} match b | false => 0 | true => (let z: ${family} = ${value}; 0) end)";
 
 /// An arm binds again the `let` its solution moves. `c` stands for `b`, and in the arm where `b` is `true` it stands for `true`: a substituted `let` would have had the solution substituted through its value, and a bound one is bound again at it.
-///
-/// Mutation-checked: with a binding over a local that stood for nothing leaving a moved `let` as it was, `family(c)` is stuck on `b` inside the arm that decided it.
 #[test]
 fn an_arm_binds_again_the_let_its_solution_moves() {
     let split = fill!(
@@ -75,8 +69,6 @@ fn an_arm_binds_again_the_let_its_solution_moves() {
 }
 
 /// A `let` that stands for a moved `let` moves with it: `d` is `c` and `c` is `b`, so where `b` is `true` so is `d`. Each is bound again from its value as written, and `d` after `c`, so `d` reads `c` where it now stands.
-///
-/// Mutation-checked: with the `let`s bound again innermost first, `d` is read through the `c` the arm has not yet moved.
 #[test]
 fn a_let_over_a_moved_let_moves_with_it() {
     let split = fill!(
@@ -90,8 +82,6 @@ fn a_let_over_a_moved_let_moves_with_it() {
 }
 
 /// And a `let` the solution re-types stays a `let`: bound again at its specialized type, it still stands for its value. `c` is `b` stated at a type that names `b`, and the arm reads `c`'s value through `family`.
-///
-/// Mutation-checked: with a re-typed `let` assumed at its new type, it stands for nothing and `family(c)` is stuck on it.
 #[test]
 fn a_let_an_arm_retypes_keeps_its_value() {
     // `Bool` under either case, and stuck on a variable: a type that names `b` and says nothing more.
@@ -115,8 +105,6 @@ fn a_let_an_arm_retypes_keeps_its_value() {
 }
 
 /// A `let` bound again is typed again: what was remembered of a term naming it was read off the type and the value it had, and an arm that moves it gives it others. `w` is typed at `family(b)` before the match, and is a `Nat` in the arm where `b` is `true`.
-///
-/// Mutation-checked: with the typings left standing where a `let` is bound again, `w` answers inside the arm at the type it had outside.
 #[test]
 fn a_let_bound_again_is_typed_again() {
     let split = fill!(
@@ -133,8 +121,6 @@ fn a_let_bound_again_is_typed_again() {
 }
 
 /// An elimination reads its scrutinee by value: `x` stands for `g(b)`, so the arm's equation is `g(b) = true`, kept under the spelling a substituted `let` leaves, and it answers `g(b)` written out in the arm.
-///
-/// Mutation-checked: with the scrutinee read as it is written, `x` is a variable the arm solves, and nothing is known of `g(b)`.
 #[test]
 fn an_elimination_reads_a_let_bound_scrutinee_by_value() {
     let eliminated = fill!(
@@ -164,8 +150,6 @@ fn a_guard_read_through_a_let_answers_a_split_inside_its_arm_and_nothing_after_i
 }
 
 /// A recorded position states what its term stands for: the obligations read a position for what it reaches, and a `let`-bound local's name reaches nothing. `h` stands for the proof `p`, and the position the tail records is `p`.
-///
-/// Mutation-checked: with a position recorded as it is written, one names the binder the certifier minted for `h`.
 #[test]
 fn a_recorded_position_is_stated_by_value() {
     let mut certifier = certifier();
@@ -204,8 +188,6 @@ fn over_a_group(certifier: &mut Certifier, term: &Term) -> Vec<bool> {
 }
 
 /// A position that reaches a group that does not descend says so, though the group was typed where a `let` binds it and not inside the position's term: `stuck` is a `Bool` that never arrives, and the type stated over it holds the group once it is read by value.
-///
-/// Mutation-checked: with no `let`-bound local read as enclosing such a group, the type over `stuck` is recorded as reaching none.
 #[test]
 fn a_position_over_a_let_bound_partial_group_says_so() {
     let mut certifier = certifier();
@@ -231,8 +213,6 @@ fn descends_once_typed(certifier: &mut Certifier, term: &Term) -> bool {
 }
 
 /// A call is graded on what it passes: `k` stands for the predecessor, so `countdown(k)` descends as `countdown(pred)` does.
-///
-/// Mutation-checked: with a call's arguments graded as they are written, `k` is a binder nothing is known of and the group does not descend.
 #[test]
 fn a_call_through_a_let_bound_argument_is_graded_by_value() {
     let mut certifier = certifier();
@@ -247,8 +227,6 @@ fn a_call_through_a_let_bound_argument_is_graded_by_value() {
 }
 
 /// A member of a group that stands in a term is bound in the group's tail, as a `let` binds: `countdown(3)` computes there, so a type stated over it is the type it reduces to.
-///
-/// Mutation-checked: with the tail typed over members that stand for nothing, `countdown(3) == 0` is a `Bool` that never arrives, and the tail's `let` is refused.
 #[test]
 fn a_member_stands_for_its_group_in_the_groups_tail() {
     let mut certifier = certifier();
@@ -267,8 +245,6 @@ fn a_member_stands_for_its_group_in_the_groups_tail() {
 }
 
 /// And a member of a group that does not descend stands for nothing in its own bodies: `countdown` calls itself at `3`, nothing below its argument, so its group states no descent, and there `countdown(3) == 0` is a `Bool` that never arrives, and a type stated over it in the body is stuck where the same type in the tail is the one it reduces to. A value a body reads of a member that need not terminate is no fact the certifier holds, whoever wrote the term that reads it.
-///
-/// Mutation-checked: with every member read by value whatever its group states, `countdown(3)` computes in the body and its `let` is accepted.
 #[test]
 fn a_member_not_known_to_terminate_stands_for_nothing_in_its_bodies() {
     let mut certifier = certifier();
@@ -305,8 +281,6 @@ fn a_position_over_a_member_of_a_partial_group_says_so() {
 }
 
 /// Reduction reads by value where it is entered: a `let`-bound name gives way to what it stands for.
-///
-/// Mutation-checked: with the doors handing their terms on as written (`Certifier::read_by_value`), the name reaches the reducer, which has no value for it.
 #[test]
 fn reduction_reads_a_let_bound_name_by_value() {
     let mut certifier = certifier();
@@ -321,8 +295,6 @@ fn reduction_reads_a_let_bound_name_by_value() {
 }
 
 /// Binding over a local that stood for nothing reads it again wherever the scope named it, whoever binds: `v`'s type and `c`'s value were taken while `b` stood for nothing, and once `b` stands for `true`, `v` is at `family(true)` and `c` stands for `true`.
-///
-/// Mutation-checked: with `Certifier::bind` leaving what named the local as it was, `v` stays at `family(b)`, and `c` hands reduction `b`, a `let`-bound name.
 #[test]
 fn binding_over_a_local_that_stood_for_nothing_reads_it_again_where_the_scope_named_it() {
     let mut certifier = certifier();
@@ -347,8 +319,6 @@ fn binding_over_a_local_that_stood_for_nothing_reads_it_again_where_the_scope_na
 }
 
 /// A remembered reduct is keyed on its term by value, so it never rests on what a `let`-bound name stood for when it was taken. An arm binds `x` again at another value; the reduct tables carry no binder and are not cleared when the arm is left, so an entry filed under a spelling that names `x` would answer for the outer `x` with what the inner one stood for.
-///
-/// Mutation-checked: with the doors handing their terms on as written (`Certifier::read_by_value`), a forced reduction asks its table about the term by name, and the reduct taken under the arm's binding answers after the arm.
 #[test]
 fn a_remembered_reduct_does_not_rest_on_a_lets_binding() {
     let mut certifier = certifier();

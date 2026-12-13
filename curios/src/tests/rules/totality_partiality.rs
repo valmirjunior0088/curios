@@ -603,7 +603,7 @@ fn a_family_whose_index_type_names_a_loop_stays_folded() {
     .folding(|folded| folded.definition == global("/spin") && folded.through.is_none());
 }
 
-// A proof standing as a match's scrutinee and naming a loop is refused by proof totality, by the loop's name, in both checkers: `spin` is `Unfounded`, so it is defined with no value, and the index unification the match asks of `Eq()(spin(0), spin(0))` reads `spin(0)` as it stands. Mutation-checked: with `spin` defined by its value, the elaborator unfolds `spin(0)` until the budget is spent and refuses the program for that. The control's lemma stands at a value that terminates.
+// A proof standing as a match's scrutinee and naming a loop is refused by proof totality, by the loop's name, in both checkers: `spin` is `Unfounded`, so it is defined with no value, and the index unification the match asks of `Eq()(spin(0), spin(0))` reads `spin(0)` as it stands. The control's lemma stands at a value that terminates.
 #[test]
 fn a_proof_scrutinee_naming_a_loop_is_refused_by_name_and_not_by_the_budget() {
     control(
@@ -643,7 +643,7 @@ fn a_proof_scrutinee_naming_a_loop_is_refused_by_name_and_not_by_the_budget() {
     });
 }
 
-// A type may name a loop it never applies: a finished declaration whose recursion does not descend unfolds to nothing in either checker, so a type naming it reaches nothing that loops, and type totality asks no more of it. `spin` is such a declaration, and so is the witness `Joint` resolves to for a pair of actions, whose method runs `Io/both`: a parameter type counting a list `spin` is mapped over, a pair's answers read through the witness's `Answers`, and a list of actions `spin` is mapped over counted through a function's result type, each formerly refused as a type reaching what may not terminate, are accepted, and run. Mutation-checked: reaching every name a type position mentions refuses each again.
+// A type may name a loop it never applies: a finished declaration whose recursion does not descend unfolds to nothing in either checker, so a type naming it reaches nothing that loops, and type totality asks no more of it. `spin` is such a declaration, and so is the witness `Joint` resolves to for a pair of actions, whose method runs `Io/both`: a parameter type counting a list `spin` is mapped over, a pair's answers read through the witness's `Answers`, and a list of actions `spin` is mapped over counted through a function's result type, each formerly refused as a type reaching what may not terminate, are accepted, and run.
 #[test]
 fn a_type_naming_a_loop_it_never_applies_is_accepted() {
     let preamble = r#"
@@ -701,7 +701,7 @@ fn a_type_naming_a_loop_it_never_applies_is_accepted() {
     }
 }
 
-// A type naming a loop is no fault once the loop is withheld, so what keeps a family from holding itself negatively behind one is positivity alone: `G` matches on a value of `F(1)`, which `loop` would be, and `B` holds itself as `G`'s second argument left of an arrow. `G(loop(()), B)` unfolds to a match stuck on `loop`, and positivity reads a stuck match as every arm it could reduce to, so `B`, which the arm puts left of the arrow, is refused. Mutation-checked: reading a stuck match's suppliers alone admits `B`. `curios-cert`'s `recheck::positivity_tests` puts the same declarations to the certifier under this name. Rename both or neither. The control hands `G` a type that is not `B`.
+// A type naming a loop is no fault once the loop is withheld, so what keeps a family from holding itself negatively behind one is positivity alone: `G` matches on a value of `F(1)`, which `loop` would be, and `B` holds itself as `G`'s second argument left of an arrow. `G(loop(()), B)` unfolds to a match stuck on `loop`, and positivity reads a stuck match as every arm it could reduce to, so `B`, which the arm puts left of the arrow, is refused. `curios-cert`'s `recheck::positivity_tests` puts the same declarations to the certifier under this name. Rename both or neither. The control hands `G` a type that is not `B`.
 #[test]
 fn a_family_behind_a_stuck_loop_is_held_to_positivity() {
     control(

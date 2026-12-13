@@ -71,8 +71,6 @@ fn register_a_guard(context: &mut Context) {
 }
 
 /// The filter reads a term anew where a frame refines a variable it names, and as it read it before once that frame has left: what it remembered is the refined variables', and the equation around both frames is none of it.
-///
-/// Mutation-checked: with the base frame keeping what the filter remembers whatever is refined, `n` reads as it did unrefined.
 #[test]
 fn the_filter_reads_a_term_anew_in_a_frame_that_refines_its_variable() {
     let mut context = context();
@@ -93,8 +91,6 @@ fn the_filter_reads_a_term_anew_in_a_frame_that_refines_its_variable() {
 }
 
 /// A frame that refines another variable forgets what the filter remembered under those it refined before.
-///
-/// Mutation-checked: with `Frames::refine` leaving the filter's windows alone, `n` reads as it did unrefined.
 #[test]
 fn a_frame_that_refines_another_variable_forgets_what_the_filter_read_there() {
     let mut context = context();
@@ -112,8 +108,6 @@ fn a_frame_that_refines_another_variable_forgets_what_the_filter_read_there() {
 }
 
 /// What the filter remembers is kept by the innermost frame in view that refines a variable, as a walk of the frames would find it. Each such frame files another reduct for `x`, so what is read back says which frame it was: a frame that registers a guard alone answers for the one beneath it, one that refines a variable for itself, and a settlement's view for the innermost frame it leaves in view, where what it withholds refines a variable.
-///
-/// Mutation-checked: with a frame's link passing over the frame beneath, the frame over the one refining `m` reads the base frame's; with the link lost past a frame that refines none, the second such frame does; and with the innermost frame that stands asked in place of the innermost in view, a settlement's view reads what the frame refining `n` keeps.
 #[test]
 fn what_the_filter_remembers_is_kept_by_the_innermost_frame_that_refines_a_variable() {
     let mut context = context();
@@ -171,8 +165,6 @@ fn what_the_filter_remembers_is_kept_by_the_innermost_frame_that_refines_a_varia
 }
 
 /// What the filter remembers where a judgment stands on held frames answers nothing where they are live, and what it remembers there nothing on the held ones, though the frames it is kept by are the same.
-///
-/// Mutation-checked: with `Frames::take_window` taking a window whether or not what it read stands, what was filed on the live frames answers on the held ones.
 #[test]
 fn what_the_filter_remembers_on_held_frames_answers_nothing_on_the_live_ones() {
     let mut context = context();
@@ -208,8 +200,6 @@ fn what_the_filter_remembers_on_held_frames_answers_nothing_on_the_live_ones() {
 }
 
 /// A fresh definition forgets what the filter remembers stuck on the name it defines, where the base frame keeps it and where a frame that refines a variable does.
-///
-/// Mutation-checked: with `Frames::forget_spellings_naming` passing over the base frame's windows, the local frames' or the filter's, the product stays stuck on `later`.
 #[test]
 fn a_fresh_definition_forgets_what_the_filter_read_stuck_on_it() {
     for refining in [false, true] {

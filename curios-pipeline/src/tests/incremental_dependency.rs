@@ -65,8 +65,6 @@ fn a_standing_files_declaration_is_lowered_again_where_another_files_edit_moves_
 }
 
 /// A file no edit reached keeps every lowering it holds without asking any, and still says what its declarations read: `d` respelled moves no binding anything reads, so `y` and `z` are kept unasked, the import of `Nat` they read is used, the import of `Bool` nothing reads is the one finding, and the unit is stored as the whole compile stores it.
-///
-/// Mutation-checked: with what the declarations kept unasked read not marking the imports they read, `Nat`'s import is reported as unused.
 #[test]
 fn a_file_no_edit_reached_keeps_what_its_declarations_read_without_asking_them() {
     let (directory, modules) = written_files("unreached-file", &FILES);
@@ -125,8 +123,6 @@ fn after_an_edited_dependency(edited: &str) -> (Unit, Unit, Unit) {
 }
 
 /// A read of another unit stands where the part read is the part that was read, whatever else of the unit moved. `/dep`'s `double` is respelled under its signature, so `twice`, which read the signature, is reused; `two`, which unfolded the body, is elaborated again; and `bound` and `unrelated`, which read nothing that moved, are reused. The unit is the one a whole compile after the edited `/dep` stores, what each stage recorded of `/dep` with it.
-///
-/// Mutation-checked both ways: with every read of a unit that moved taken to stand, `two` is reused over a body that is gone; with none taken to stand, `twice` is elaborated again.
 #[test]
 fn a_dependency_respelled_under_its_signature_redoes_what_unfolded_it_and_no_other() {
     let (baseline, incremental, whole) =
@@ -182,8 +178,6 @@ fn a_dependency_that_gained_a_declaration_redoes_nothing_of_its_dependent() {
 }
 
 /// What a unit records of another unit's parts follows what its declarations read now: `bound` stops reading `/dep`'s `limit`, which nothing else read, and `unrelated` starts reading `double`'s body, which `two` read already, so the record of `limit` is taken out and the one of `double` stands, as a whole compile of the edited text records them.
-///
-/// Mutation-checked: with a part no declaration reads any more left recorded, the unit records `limit`, and is not the one a whole compile stores.
 #[test]
 fn what_a_unit_records_of_another_follows_what_its_declarations_read_now() {
     let dependency = unit_after("dep", DEPENDENCY, &[]);
@@ -255,8 +249,6 @@ fn certified_after(definitions: &Definitions, units: &[&Unit]) -> Vec<curios_cer
 }
 
 /// A family whose parameter turns negative only through a family it holds is composed through at the vector a whole compile files: `Arrow` respelled to take `T` to a function's domain leaves `Wrap`'s terms the baseline's, and `Knot`, tied through `Wrap` and admitted while `Arrow` held `T` as a payload, is refused by a certifier reading the recompiled `/dep`.
-///
-/// Mutation-checked: with every signature read taken to stand over a baseline, `Wrap` keeps the baseline's vector and the certifier admits `Knot`.
 #[test]
 fn a_family_turned_negative_through_one_it_holds_is_composed_through_as_a_whole_compile_files_it() {
     let negative = ARROW.replace("| arrow(t: T)", "| arrow(f: (T) -> /std/Nat)");
@@ -277,8 +269,6 @@ fn a_family_turned_negative_through_one_it_holds_is_composed_through_as_a_whole_
 }
 
 /// A value computed where its unit is erased ran the erased forms of what it reaches in other units too, each recorded by the digest it had. `/dep`'s `double` is given another body under its signature, so `/lib`'s `twice` is elaborated once and what it erased to is computed again over the `double` that is there now: the unit is the one a whole compile after the edited `/dep` stores.
-///
-/// Mutation-checked: with every erased form of a unit that moved taken to be the one an evaluation ran, `twice` is stored as the `4` it computed over the `/dep` that is gone.
 #[test]
 fn a_dependency_given_another_body_reaches_the_value_computed_over_it() {
     let dependency = "use /std/{Nat}\n\npub let double(n: Nat) -> Nat => n + n;\n";

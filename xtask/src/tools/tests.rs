@@ -366,7 +366,7 @@ fn data_whose_files_differ_from_its_digest_is_refused() {
     assert!(!kept, "refused data was kept");
 }
 
-/// Data a build reads is kept beside the directory its table names, under its name and version, in that directory's directory of kept things, for a run none of whose steps names it: its files, published one by one, are each read here where a hand placed it, and the directory holds nothing else. Mutation-checked: with a manifest asked of the directory, the data is refused.
+/// Data a build reads is kept beside the directory its table names, under its name and version, in that directory's directory of kept things, for a run none of whose steps names it: its files, published one by one, are each read here where a hand placed it, and the directory holds nothing else.
 #[test]
 fn data_a_build_reads_is_gathered_beside_its_directory_whatever_the_run_s_steps_name() {
     let setting = scratch("tables");

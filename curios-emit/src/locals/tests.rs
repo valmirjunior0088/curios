@@ -147,8 +147,6 @@ fn values_of_two_types_never_share_a_local() {
 }
 
 /// Locals are declared a run per value type, the types by their locals' accesses, each run by its locals' accesses: four live together, allocated `a`, `b`, `c`, `d` with their types alternating, are declared `b` and `d`, the `i64`s named seven times, before `c` and `a`, the `i32`s named five, each run its most-named first.
-///
-/// Mutation-checked: declared in the order allocation made them, or by accesses alone, the locals interleave.
 #[test]
 fn locals_are_declared_a_run_per_type_each_run_by_use() {
     let i64_const = |value: i64| curios_wasm::Instr::I64Const { value };

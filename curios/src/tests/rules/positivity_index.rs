@@ -158,8 +158,6 @@ fn a_recursive_occurrence_in_an_index_target_is_admitted() {
 }
 
 // A parameter a case targets as an index is an index at every occurrence of the family: a match on a `Wit(D)(E)` holds `E` to be `D`. So `abs`, keeping a `Wit(Dom)(E)` beside a function from `E`, keeps a function from `Dom` under a name that is never `Dom` as written, and `odd` does the same of `Odd(T)` through its own parameter. Read as unused, the parameter left that to the universe check alone, which refuses the value because `Dom` stores `E`. What fills it is read as the index it is, at `Mixed`, as `Dom` standing at the index itself always was.
-//
-// Mutation-checked: with a target's indices unread in `sweep` (`curios-analysis/src/positivity.rs`), `Dom` holding a `Wit(Dom)(E)` and `Odd` are admitted.
 #[test]
 fn what_fills_a_parameter_a_case_targets_is_read_as_an_index() {
     for (declared, name, edit) in [

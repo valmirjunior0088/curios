@@ -52,7 +52,7 @@ fn a_retry_does_not_see_a_refinement_of_the_context_it_runs_in() {
     });
 }
 
-/// A frame's guards are read back in the order they were recorded, by the context and by a judgment standing on the frame alike. A proof the elaborator writes admits its guards as it meets them, so their order is the proof's; a hash map's own order differs from one run to the next, and eight keys agreeing with it by chance is one run in forty thousand. Mutation-checked: reading the store back in its map's order fails it.
+/// A frame's guards are read back in the order they were recorded, by the context and by a judgment standing on the frame alike. A proof the elaborator writes admits its guards as it meets them, so their order is the proof's; a hash map's own order differs from one run to the next, and eight keys agreeing with it by chance is one run in forty thousand.
 #[test]
 fn a_frames_guards_are_read_back_in_the_order_they_were_recorded() {
     let mut context = context();
@@ -195,8 +195,6 @@ fn a_retry_inside_a_retry_gives_the_outer_one_its_frames_back() {
 /// An equation whose scrutinee names no local once an arm refines a variable answers nothing in that arm, and answers again after it. The certifier restates the equations in force under an arm's solution and records none under a closed spelling, so an equation left answering here would accept in the arm a proof the certifier refuses.
 ///
 /// The control is an equation that names a second variable the arm does not refine: its instance still names a local, the certifier still records it, and it answers at that instance, the recorded spelling stepping aside for the arm.
-///
-/// Mutation-checked: with `Context::refine` withholding no equation its refinement closes, the guard's instance at the arm's value is in force there, a closed term the certifier records nothing under.
 #[test]
 fn an_equation_a_refinement_closes_is_withheld_for_the_arm() {
     let mut context = context();
@@ -263,8 +261,6 @@ fn an_equation_a_refinement_closes_is_withheld_for_the_arm() {
 }
 
 /// An equation whose settlement would read an arm's refinement, though its scrutinee does not name the variable, is restated under its own key in the arm's frame, and the entry there stands in for the recorded one while the arm stands: one equation is in view under the key, the arm's, and the recorded one again once the arm is left.
-///
-/// Mutation-checked: with `Frames::refine_scrutinee` keeping no key its entry restates, the recorded equation is in view beside the one standing in for it; and with `Frames::withheld_inside` counting an entry's own frame among those inside it, neither is.
 #[test]
 fn an_equation_an_arm_restates_under_its_own_key_stands_in_for_the_recorded_one() {
     let mut context = context();
@@ -309,8 +305,6 @@ fn an_equation_an_arm_restates_under_its_own_key_stands_in_for_the_recorded_one(
 }
 
 /// An arm that withholds an equation sets it aside as one that restates it under its own key does, whether its refinement closes the equation or keys its instance otherwise, so no spelling is kept across a height while the arm stands (`reduce`'s `kept_spelling`), as the certifier keeps none while an arm's restatement has set an equation aside. Outside the arm nothing is set aside.
-///
-/// Mutation-checked: with `Frames::withhold_scrutinee` keeping no key it withholds, neither arm sets an entry aside.
 #[test]
 fn an_arm_that_withholds_an_equation_sets_it_aside() {
     let mut context = context();
@@ -339,8 +333,6 @@ fn an_arm_that_withholds_an_equation_sets_it_aside() {
 }
 
 /// A frame's entry under a key is the last it registered: where an arm withholds the equation a key holds outside it and then records an equation of its own under that key, the arm sets nothing aside, and both equations are in view, the arm's first.
-///
-/// Mutation-checked: with `set_entry_aside` leaving a key as the arm's withholding left it, the recorded equation stays aside though no entry withholds it.
 #[test]
 fn an_arm_that_records_under_a_key_it_withheld_sets_nothing_aside() {
     let mut context = context();
@@ -410,8 +402,6 @@ fn a_withheld_equation_stays_withheld_where_its_frames_are_stood_on() {
 }
 
 /// An arm that refines a variable restates every equation naming it into its own frame, numbered outermost frame first, the order the certifier restates them in (`Scope::restate`), so the two checkers number an arm's instances alike.
-///
-/// Mutation-checked: with `Context::restate_equations` taking the equations innermost frame first, as the frames are walked, the inner guard's instance is numbered first.
 #[test]
 fn an_arms_restated_equations_are_numbered_outermost_frame_first() {
     let mut context = context();
@@ -447,8 +437,6 @@ fn an_arms_restated_equations_are_numbered_outermost_frame_first() {
 }
 
 /// A bound the search refused is woken by a metavariable its scope holds, wherever the scope holds it, since the refusal read all of it: in the type of a binder or of a `use` premise, in what a local definition or a refined variable stands for, and in a guard or the case it was taken at. One the search was never asked for waits on its statement alone.
-///
-/// Mutation-checked: with the binders' types, the definitions, the refined variables, the guards or their cases left out of what the scope holds, that part's bound is not woken; and with every parked bound watching its scope, the one never refused is.
 #[test]
 fn a_refused_bound_is_woken_by_what_its_scope_holds() {
     type Holding = fn(&mut Context, &Free, Term);
@@ -497,8 +485,6 @@ fn a_refused_bound_is_woken_by_what_its_scope_holds() {
 }
 
 /// What the scope holds may be solved to a term that holds another metavariable, and the bound waits on that one then.
-///
-/// Mutation-checked: with no solution read through, the scope waits on nothing.
 #[test]
 fn a_refused_bound_waits_on_what_its_scopes_metavariables_were_solved_to() {
     let mut context = context();

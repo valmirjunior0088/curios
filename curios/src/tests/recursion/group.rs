@@ -337,8 +337,6 @@ fn a_slot_reached_from_its_own_solution_is_judged() {
 }
 
 /// Two members of one group that hand each other a constructor's fields convert where one unfolding of each meets the same two again. `first_in([T/node(kids), ..r])` and `first(T/node(kids))` unfold to `first(T/node(kids))` and `first_in(kids)`, the same two heads, and the first of those still takes its match apart, so the pair is unfolded again rather than apart; the closed pair, `first_in([T/node([])])` and `first(T/node([]))`, walks the same way to `0` on both sides. Both checkers read a pair met again by the same test.
-///
-/// Mutation-checked: with every pair met again apart, in either checker, both are refused.
 #[test]
 fn two_members_met_again_where_one_takes_a_constructor_apart_convert() {
     let program = |claim: &str| {

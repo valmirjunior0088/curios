@@ -81,8 +81,6 @@ fn a_core_text_unit_stepped_twice_is_the_unit_its_last_text_is() {
 }
 
 /// A step that rewrites a program's unit as Curios/Core is read from its Curios/Core: the record the program's step filed names the program's file, whose text still stands, and not the one the unit is now written in.
-///
-/// Mutation-checked at `Verdicts`' `agrees`: with the record held only to the files it names, the program's unit is mounted and its lowering with it.
 #[test]
 fn a_unit_stepped_from_a_program_to_core_text_is_read_from_its_core_text() {
     let mut history = History::new();

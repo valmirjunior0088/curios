@@ -702,7 +702,7 @@ fn a_proof_naming_its_own_groups_member_is_read_as_reduced_by_the_members_name()
     );
 }
 
-// A proof carrying a loop its reduction discards proves its proposition by a total term: the bound `List/get(answers.list, 2)` owes over a vector counted by `List/length([spin(1), Io/pure(2), Io/pure(3)])` is discharged by a proof whose arguments spell that count, and the count reduces to `3` whatever `spin` does. Both checkers read the proof as they reduce it, so `spin` is no reach. Mutation-checked: reading a proof by the names it writes refuses `first` as reaching `spin`.
+// A proof carrying a loop its reduction discards proves its proposition by a total term: the bound `List/get(answers.list, 2)` owes over a vector counted by `List/length([spin(1), Io/pure(2), Io/pure(3)])` is discharged by a proof whose arguments spell that count, and the count reduces to `3` whatever `spin` does. Both checkers read the proof as they reduce it, so `spin` is no reach.
 #[test]
 fn a_proof_carrying_a_loop_its_reduction_discards_is_accepted() {
     let source = r#"

@@ -201,8 +201,6 @@ fn an_eta_probes_argument_may_be_a_bound_index() {
 /// Across a mark it declines as it does for a local head: `(@x) => f@{3}(x)` is a function at `(@x : Nat) -> …` and `f@{3}` one at a type plicity holds apart.
 ///
 /// Asked of both statements of the rule, which must agree: the forwarding whose domain names an assumed local is one the closed machine's gate declines, so `step_func` decides it, and the local-free one is the machine's own `curios_core::eta_head`.
-///
-/// Mutation-checked, in the open case: with `step_func` handing back `Term::instance(name, Universes::default())` for an `Instance` head, the open forwarding reduces to the stuck bare occurrence instead of to `Type 3`.
 #[test]
 fn eta_contracts_to_the_instance_the_occurrence_states() {
     let mut certifier = certifier();

@@ -58,8 +58,6 @@ fn every_declaration_of_the_library_is_held_to_its_record_and_its_answers() {
 }
 
 /// A derived witness says nothing where a helper its derivation writes is refused. `/std/Spell/call`, which a derived `Spell` calls and no derived witness's text names, is made a `Nat` where it states a `Str`, and the library compiled over its archive reports that one refusal: an item is withheld where its lowered form reaches a refused name, a name an elaboration writes is no part of that form, and the witness that meets it unbound is the refusal's dependent as any other (`curios-elab`'s `Context::unbound_variable`).
-///
-/// Mutation-checked: with every unbound name refused as one its reader wrote, each derived witness reports `Spell/call` as not in scope.
 #[test]
 fn a_derived_witness_reports_nothing_where_a_helper_its_derivation_writes_is_refused() {
     let directory = std_directory();

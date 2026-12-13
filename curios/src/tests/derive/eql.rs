@@ -72,8 +72,6 @@ fn proofs_take_no_part_in_equality() {
 }
 
 /// A payload whose type reads an earlier one has two types where two values each bring their own, so a derivation that compares two refuses it by name, with the payload its type reads: a field of a struct, a payload of a constructor, and one whose earlier payload an index holds beneath a function, which fixes nothing. `Ord` and `Hash/Key` refuse as `Eql` does, ahead of the superclass each would ask for.
-///
-/// Mutation-checked: with the three calls of `comparable` taken out of `eql_body`, `ord_body` and `key_body` (`curios-elab/src/derive.rs`), each derivation's report is another; with `read_alike` solving no index, the families below are refused.
 #[test]
 fn a_payload_two_values_read_at_two_types_is_refused_by_name() {
     let refused = |declared: &str, witness: &str| {

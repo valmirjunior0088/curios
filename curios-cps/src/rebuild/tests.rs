@@ -155,7 +155,7 @@ fn called_both_ways(tested: bool) -> Module {
     module
 }
 
-/// A function one call hands a constant and another a value nothing else holds rebuilds what it takes apart only under a test of its tag that rules the constant's out: a constant shares nothing, so both calls hand `t` a value nothing else holds and reach one version, copied within the allowance or the original without one, and the constant is kept from the rebuild by its tag alone, where nothing tests it nothing being rebuilt. Mutation-checked: routing a call that hands a constant to the original, as `route` once did, keeps the original beside its copy and rebuilds the untested `bump` in the copy.
+/// A function one call hands a constant and another a value nothing else holds rebuilds what it takes apart only under a test of its tag that rules the constant's out: a constant shares nothing, so both calls hand `t` a value nothing else holds and reach one version, copied within the allowance or the original without one, and the constant is kept from the rebuild by its tag alone, where nothing tests it nothing being rebuilt.
 #[test]
 fn a_value_a_constant_may_be_is_rebuilt_only_under_a_test_of_its_tag() {
     for tested in [true, false] {
@@ -1411,7 +1411,7 @@ fn child_beside_its_holder(apart: bool) -> Module {
     module
 }
 
-/// A child read out of a value and handed beside it names what the value holds in that slot, so a rebuild of what another name reads out of that slot would write what the first still reads. Mutation-checked: with a value consumed while a field read out of it still names what it read left unique, `b`'s child is rebuilt under `a`.
+/// A child read out of a value and handed beside it names what the value holds in that slot, so a rebuild of what another name reads out of that slot would write what the first still reads.
 #[test]
 fn a_child_handed_beside_its_holder_is_written_into_by_nothing_the_other_reads() {
     for (apart, rebuilt) in [(false, 0), (true, 1)] {
@@ -1559,7 +1559,7 @@ fn child_read_before_its_holder_is_handed_on(apart: bool) -> Module {
     module
 }
 
-/// A child read out of a value before the value is handed on, and read again after, names what the callee takes apart: the callee may not rebuild that child in place. Mutation-checked: with a value consumed while a field read out of it is live left unique, `deep` rebuilds the child `held` reads.
+/// A child read out of a value before the value is handed on, and read again after, names what the callee takes apart: the callee may not rebuild that child in place.
 #[test]
 fn a_child_read_before_its_holder_is_handed_on_is_written_into_by_nothing_the_callee_reads() {
     for (apart, rebuilt) in [(false, 0), (true, 1)] {
@@ -1799,7 +1799,7 @@ fn written_while_read(write: Write, apart: bool) -> Module {
     module
 }
 
-/// A continuation's parameter that only reads what it was handed is borrowed, and nothing writes into what it names while it is live: not an owned parameter the same jump hands a field read out of it, which the continuation rebuilds; not an owned parameter of a continuation it hands that value to, which rebuilds it; and not a construction beside that value dying. Each is written into where it is `q`'s, which nothing the parameter reads is. Mutation-checked, each write against the rule only it answers to: with a value handed to a borrowed parameter beside a field of it handed to an owned one left borrowed, `Field` rebuilds `p`'s inner `Pair`; with a value consumed while the parameter is live left borrowed, `Jumped` rebuilds `p`; and with the rebuilds the facts admit not read against the borrows, `Built` does.
+/// A continuation's parameter that only reads what it was handed is borrowed, and nothing writes into what it names while it is live: not an owned parameter the same jump hands a field read out of it, which the continuation rebuilds; not an owned parameter of a continuation it hands that value to, which rebuilds it; and not a construction beside that value dying. Each is written into where it is `q`'s, which nothing the parameter reads is.
 #[test]
 fn what_a_borrowed_continuation_parameter_reads_is_written_into_by_nothing_while_it_is_live() {
     for write in [Write::Field, Write::Jumped, Write::Built] {
@@ -2152,7 +2152,7 @@ fn passed_over(element: bool, between: bool, handed: Handed) -> Module {
     })
 }
 
-/// A part read out of a whole and passed over, the whole handed on only where the part is not taken, is held by nothing else where it is taken: on the path that hands the whole on, the part is named no more and nothing between its read and that hand-off writes it, so the arm that takes it rebuilds it, an element of a list or a field of a product alike. Where the path that hands the whole on builds first, a rebuild there could write the part before the whole goes on, so the part is the whole's and nothing is rebuilt. Mutation-checked: keeping a part wherever its whole is consumed after the read, as the rule once did, rebuilds neither.
+/// A part read out of a whole and passed over, the whole handed on only where the part is not taken, is held by nothing else where it is taken: on the path that hands the whole on, the part is named no more and nothing between its read and that hand-off writes it, so the arm that takes it rebuilds it, an element of a list or a field of a product alike. Where the path that hands the whole on builds first, a rebuild there could write the part before the whole goes on, so the part is the whole's and nothing is rebuilt.
 #[test]
 fn a_part_a_search_passes_over_is_held_by_nothing_else_where_it_is_taken() {
     for element in [true, false] {
@@ -2178,7 +2178,7 @@ fn a_part_a_search_passes_over_is_held_by_nothing_else_where_it_is_taken() {
     }
 }
 
-/// A part the switch hands out on the edge of the arm that takes it alone, while the other arm hands the whole on, is held by nothing else where it is taken: the switch consumes the part on an edge that never reaches the whole's hand-off, so nothing on the path that hands the whole on touches it, and the arm rebuilds it, as a search's loop answering the twig it stops on leaves the twig its own. Handed on both edges, the part goes on beside the whole, and nothing is rebuilt. Mutation-checked: reading a consumption on a switch's edge as the switch's, whichever edge it is on, rebuilds neither.
+/// A part the switch hands out on the edge of the arm that takes it alone, while the other arm hands the whole on, is held by nothing else where it is taken: the switch consumes the part on an edge that never reaches the whole's hand-off, so nothing on the path that hands the whole on touches it, and the arm rebuilds it, as a search's loop answering the twig it stops on leaves the twig its own. Handed on both edges, the part goes on beside the whole, and nothing is rebuilt.
 #[test]
 fn a_part_handed_out_on_the_edge_that_takes_it_is_held_by_nothing_else_there() {
     for element in [true, false] {
@@ -2250,7 +2250,7 @@ fn fresh_before_keeping() -> Module {
     })
 }
 
-/// A construction keeping a slot of the value dying beside it is rebuilt into it before one keeping none is, whichever the arena holds first: the first saves the copy of what it keeps, the second only its allocation, so the fresh `Fork` is built anew and the one keeping a slot writes only what it changes. Mutation-checked: admitted in arena order, the fresh `Fork` takes the value and the other is copied.
+/// A construction keeping a slot of the value dying beside it is rebuilt into it before one keeping none is, whichever the arena holds first: the first saves the copy of what it keeps, the second only its allocation, so the fresh `Fork` is built anew and the one keeping a slot writes only what it changes.
 #[test]
 fn a_construction_keeping_a_slot_is_rebuilt_before_one_keeping_none() {
     let module = fresh_before_keeping();

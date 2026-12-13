@@ -379,8 +379,6 @@ fn paired(base: Term, depth: usize) -> Term {
 }
 
 /// A print is bounded by its term's graph and not by its tree: sixty levels of a pair naming the level below twice are sixty-one nodes and a print of 2⁶⁰ leaves, which renders its beginning and elides the rest. Both the render and the dry run a rename is built from are bounded, and they elide at the same subterms. A term with no subterm met after the allowance is spent still prints, since naming it costs what eliding it would.
-///
-/// Mutation-checked: with the allowance never spent, neither call returns; with a term that has no subterm elided like any other, the print ends in `…`.
 #[test]
 fn a_print_is_bounded_by_its_terms_graph() {
     let term = Term::tuple([paired(numeral(7), 60), numeral(0)]);
@@ -401,8 +399,6 @@ fn a_print_is_bounded_by_its_terms_graph() {
 }
 
 /// And a term whose tree is within its allowance prints whole, however large: six thousand pairs that share nothing between them are past the floor three times over, and their tree is hardly more than their graph. Nothing below the floor is elided either, shared or not.
-///
-/// Mutation-checked: with the allowance set to the floor alone, the six thousand are elided.
 #[test]
 fn a_print_within_its_allowance_is_whole() {
     let wide = Term::tuple((0..6_000).map(|index| Term::tuple([numeral(index), numeral(index)])))

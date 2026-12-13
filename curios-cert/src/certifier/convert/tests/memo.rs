@@ -14,8 +14,6 @@ fn tower(base: &str, depth: usize, keys: usize) -> String {
 }
 
 /// Two terms that are equal graphs built apart are compared once per pair of their nodes. Sixty levels of `f(x, x)` over a local function — one tower over `n`, one over a redex that reduces to it — convert in their size, and a tower over another local is refused in its size. At a depth the uncached certifier affords, both give the same verdicts.
-///
-/// Mutation-checked: with no remembered verdict answered, the sixty-level comparison runs the budget out.
 #[test]
 fn two_towers_built_apart_are_compared_once_per_pair_of_nodes() {
     let verdicts = |mut certifier: Certifier, depth: usize| {
@@ -46,8 +44,6 @@ fn two_towers_built_apart_are_compared_once_per_pair_of_nodes() {
 }
 
 /// A remembered verdict lives as long as the equations it was reached under: `n` and `0` are apart before an arm that assumes `n = 0`, one inside it, and apart after it — and the uncached certifier agrees on all three.
-///
-/// Mutation-checked: with the scoped verdicts left standing where an equation moves, the comparison inside the arm answers what it answered before it.
 #[test]
 fn a_remembered_verdict_does_not_outlive_the_equations_it_was_reached_under() {
     let sequence = |mut certifier: Certifier| {
@@ -74,8 +70,6 @@ fn a_remembered_verdict_does_not_outlive_the_equations_it_was_reached_under() {
 }
 
 /// A verdict read off a type's *shape* lives no longer than the case that gave the type that shape. `x` and `y` at `match c | true => W | false => Nat end`, a struct of a unit under `c = true` and `Nat` under `c = false`, are apart before an arm that assumes `c = true`, one inside it where the type has one inhabitant, and apart after it. It is the shape-reading counterpart of `a_remembered_verdict_does_not_outlive_the_equations_it_was_reached_under`, which reaches `true` by the equation making its two terms one rather than by the type's shape, so neither covers the other's path. The uncached certifier agrees on all three.
-///
-/// Mutation-checked: with the scoped verdicts left standing where an equation moves, the comparison inside the arm answers what it answered before it.
 #[test]
 fn a_one_inhabitant_verdict_does_not_outlive_the_case_that_shaped_its_type() {
     let sequence = |mut certifier: Certifier| {
@@ -110,8 +104,6 @@ const SHAPED: &str =
     "#{goal = Type} match c | false => #NatType | true => #{node = StructType} /W() end";
 
 /// Nor its binder. `p(a)` and `p(b)` are one where `p` takes a proof — its arguments compare at a proposition — and apart where it takes data, and a name assumed again at another type, once its first binder is closed, is compared at the second.
-///
-/// Mutation-checked: answering a scoped verdict without asking whether its binders stand calls the two applications under the second `h` one.
 #[test]
 fn a_remembered_verdict_does_not_outlive_its_binder() {
     let mut certifier = certifier();

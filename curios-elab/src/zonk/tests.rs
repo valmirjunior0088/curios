@@ -260,8 +260,6 @@ fn a_hole_zonked_once_keeps_each_occurrence_s_extent() {
 }
 
 /// A budget that runs out while a term under a binder is zonked is refused in words. The level the walk cannot pay for is the body's, which it reads where it stands, its binder's occurrence a loose index; a report over that body is one the printer has no name for, so the report is over the nearest enclosing term that holds no loose index.
-///
-/// Mutation-checked: with the body reported as it stands, rendering the refusal panics on the loose index.
 #[test]
 fn a_budget_spent_under_a_binder_is_reported_over_a_term_that_prints() {
     // The function's level and its body's are two frames, and this pays for one and a half.

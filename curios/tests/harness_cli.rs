@@ -525,7 +525,7 @@ fn a_module_on_standard_input_runs_its_own_tests_and_is_no_program_to_run() {
     );
 }
 
-/// A run where a test did not pass closes on where each such test is found, a line each in the order they ran, a blank line above and below, then on its tally, though one subject's tree closed on it already: the tests to go back to are the last thing a long run writes. A run where every test passed ends on its tally too, its one subject's beneath it, so every run's last line is its total. Mutation-checked: with the run's tally drawn only past one subject, the passing run ends on its subject's.
+/// A run where a test did not pass closes on where each such test is found, a line each in the order they ran, a blank line above and below, then on its tally, though one subject's tree closed on it already: the tests to go back to are the last thing a long run writes. A run where every test passed ends on its tally too, its one subject's beneath it, so every run's last line is its total.
 #[test]
 fn a_run_closes_on_where_each_test_that_did_not_pass_is_found() {
     let root = temporary("unpassed");

@@ -333,7 +333,7 @@ fn one_level() -> UniverseContext {
     }
 }
 
-// A declaration's entries are of one kind whichever door built it: `Second` replaced by a family beside the record `First` is refused in the words `Nominals::new` refuses a mixed list in. Mutation-checked with `with_entries` handing back what it replaced unheld: no panic.
+// A declaration's entries are of one kind whichever door built it: `Second` replaced by a family beside the record `First` is refused in the words `Nominals::new` refuses a mixed list in.
 #[test]
 #[should_panic(expected = "a declaration's entries are of one kind")]
 fn an_entry_replaced_by_one_of_another_kind_is_refused() {
@@ -344,7 +344,7 @@ fn an_entry_replaced_by_one_of_another_kind_is_refused() {
     });
 }
 
-// And under one scheme: `Second` replaced by a record of one level parameter beside `First` under none is refused, where every entry replaced so is the declaration under that scheme. Mutation-checked as the kind's is.
+// And under one scheme: `Second` replaced by a record of one level parameter beside `First` under none is refused, where every entry replaced so is the declaration under that scheme.
 #[test]
 #[should_panic(expected = "a declaration's entries share one scheme")]
 fn an_entry_replaced_by_one_under_another_scheme_is_refused() {
@@ -520,7 +520,7 @@ fn bits() -> (Item, InductDecl) {
     (item, declaration)
 }
 
-/// An item makes one constructor of a family it declares as the family's entry makes each of its cases, and none for a name no case holds: a reader of one constructor is handed what `Made::constructors` makes of that case, made alone. Mutation-checked: with every name handed its family's first case, `one` and `two` are made as `zero` is.
+/// An item makes one constructor of a family it declares as the family's entry makes each of its cases, and none for a name no case holds: a reader of one constructor is handed what `Made::constructors` makes of that case, made alone.
 #[test]
 fn an_item_makes_one_constructor_as_its_family_makes_each() {
     let (item, declaration) = bits();

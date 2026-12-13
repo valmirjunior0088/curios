@@ -85,8 +85,6 @@ fn a_reader_classifies_a_types_values_as_the_obligations_do() {
 }
 
 /// A reader records nothing of the walk that certified: the proof a check records as an erased position, a reader types and leaves unrecorded.
-///
-/// Mutation-checked: with `Certifier::read` not holding the positions for reading, the reader's typing records the proof.
 #[test]
 fn a_reader_records_no_position() {
     let mut certifier = certifier();
@@ -105,8 +103,6 @@ fn a_reader_records_no_position() {
 }
 
 /// Nor does a walk take what a reader typed: `rec f(n : Nat) -> Nat = f(n)` does not descend and owes no descent, and a reader types it recording no call, so the walk that types it afterwards types it again and grades the call. The reader counts no group, and the walk, which types it again, counts it among those that do not descend, with the memos on as with them off.
-///
-/// Mutation-checked: with the read's typings kept past it, the walk answers from the reader's and no group is counted.
 #[test]
 fn a_walk_types_again_what_a_reader_typed() {
     let group = term("#{node = Rec} (let f: (n: #NatType) -> #NatType = (n: #NatType) => f(n); f)");
@@ -120,8 +116,6 @@ fn a_walk_types_again_what_a_reader_typed() {
 }
 
 /// A case stands for its value inside the frame it was put in force in, as an arm is checked under it, and nowhere after: a variable scrutinee bound to the value, and an expression's equation recorded.
-///
-/// Mutation-checked: with the case's solution left unbound, `b` reduces to itself inside the frame.
 #[test]
 fn a_case_stands_for_its_value_within_its_frame() {
     let mut certifier = certifier();
@@ -144,8 +138,6 @@ fn a_case_stands_for_its_value_within_its_frame() {
 }
 
 /// An arm is entered as it is checked: the payload under the reader's binders, the case's targets and value handed back, the index the case forces solved and the scrutinee standing for the value. An arm whose indices clash is entered and said to be ruled out.
-///
-/// Mutation-checked: with the solutions left unbound, `b` reduces to itself inside the arm.
 #[test]
 fn a_reader_enters_an_arm_as_it_is_checked() {
     let mut certifier = certifier();

@@ -436,7 +436,7 @@ fn a_bare_name_the_disk_does_not_hold_is_spelled_under_the_current_directory() {
     );
 }
 
-/// A source spells its file once: asked again it hands back the spelling it found, the same allocation, which is what a reader telling many sources' files apart at every check pays once a source; text no file holds spells none, and a source held as another file's spells that file. Mutation-checked: with the spelling made at each asking, the two askings hand back two allocations.
+/// A source spells its file once: asked again it hands back the spelling it found, the same allocation, which is what a reader telling many sources' files apart at every check pays once a source; text no file holds spells none, and a source held as another file's spells that file.
 #[test]
 fn a_source_spells_its_file_once() {
     let file = Path::new("src/curios-does-not-exist.crs");

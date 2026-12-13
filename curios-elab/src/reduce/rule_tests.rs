@@ -27,8 +27,6 @@ fn apply_beta_reduces() {
 }
 
 /// A call nothing unfolds is handed back as the term forced, an application's and a projection's alike, and never as an equal term built again from its parts.
-///
-/// Mutation-checked: with either built again where nothing unfolds it, another allocation is handed back.
 #[test]
 fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
     let mut context = context();
@@ -72,8 +70,6 @@ fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
 }
 
 /// Asking which of the groups a chain entered its stuck form names is one walk of that form, however many they are: what more groups add to the looks is the same over a form of any size, where a walk for each would add the form's size each time. The chain is `count` functions, each a group that calls the next at zero and the last of which answers its second argument, a stuck form of `size` additions that names none of them.
-///
-/// Mutation-checked: with the form walked once for each group, what the groups add grows with the form.
 #[test]
 fn a_stuck_form_is_walked_once_however_many_groups_its_chain_entered() {
     const SIZES: [usize; 2] = [1_000, 4_000];
@@ -332,8 +328,6 @@ fn inductive_match_present_tag_ignores_default() {
 }
 
 /// A match taking a proof into data stands while the instance it states holds a metavariable no solution has landed for, and fires on that instance once one has. Over `induct Zero : (n : Nat) -> Prop | zero() : (0)`, `match p | zero() => 7 end` stating `Zero(?m)` is left as it is, whether `p` is a variable or the constructor's own value, whose arm the ordinary rule would take; with `?m` solved to `0` each is `7`, the variable unread.
-///
-/// Mutation-checked: with an open instance answered as one that says nothing, the match on the constructor's value fires before the solution lands.
 #[test]
 fn a_proofs_match_stands_while_the_instance_it_states_is_open() {
     let mut context = context();

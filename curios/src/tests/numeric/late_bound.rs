@@ -226,8 +226,6 @@ fn known_before_and_after(scope: &str, goal: &str) -> Vec<String> {
 /// A bound is proved wherever its scope is known by the end, whether what the scope holds is solved before the proof is asked for or after it: a proof stands however a metavariable is solved, and a refusal does not, so a refused bound is asked again. The fact is a field of a hypothesis, an equation read as two comparisons, one that states the bound, and one stated of a local definition.
 ///
 /// A bound the fact does not give is refused in both orders, for the fact as it comes to stand.
-///
-/// Mutation-checked: where a refused bound is not parked as it is inserted, `prove(@goal)` is refused if its scope is solved after it, and where one is given up on its first retry, `prove()` is.
 #[test]
 fn a_bound_is_proved_alike_whenever_its_scope_is_solved() {
     let field = "{at: Nat, ok: Holds(x < n)}";
@@ -285,8 +283,6 @@ fn a_bound_is_proved_alike_whenever_its_scope_is_solved() {
 }
 
 /// A bound refused again on a retry goes on waiting while its scope does: the fact is of two metavariables, each solved by an argument of its own, and gives the bound only once both are.
-///
-/// Mutation-checked: given up on its first retry, the bound the fact gives is refused.
 #[test]
 fn a_bound_refused_on_a_retry_waits_on_the_rest_of_its_scope() {
     let program = |goal: &str| {
@@ -322,8 +318,6 @@ fn a_bound_refused_on_a_retry_waits_on_the_rest_of_its_scope() {
 }
 
 /// A bound over a definition not known to terminate is proved by a fact that states it and by nothing else, so its refusal, which names the definition, waits as any other does: the fact is of two metavariables that the arguments after the bound solve, one at a time. The same refusal is given where the fact comes to be of other values, and where there is none.
-///
-/// Mutation-checked: with the definition named at once, as the bound is inserted or on a retry, the bound the fact comes to state is refused; with it never named on a retry, the one the fact does not state is reported as an undischarged bound alone.
 #[test]
 fn a_bound_over_a_loop_is_refused_once_no_fact_can_come_to_state_it() {
     let program = |row: &str| {
@@ -366,8 +360,6 @@ fn a_bound_over_a_loop_is_refused_once_no_fact_can_come_to_state_it() {
 }
 
 /// What a bound states may name a metavariable whose solution holds another, which reduction leaves where it stands beneath a stuck call: `ok` is `Holds(f(o))` with `o` solved to `Option/some(n)` and `n` known only by the argument after it. Refused before that argument is read, it is asked again once it is, and proved by the fact that states it. With no such fact it is refused.
-///
-/// Mutation-checked: with no solution read through, the bound the fact states is refused.
 #[test]
 fn a_bound_waits_on_what_its_statements_metavariables_were_solved_to() {
     let program = |fact: &str| {
@@ -402,8 +394,6 @@ fn a_bound_waits_on_what_its_statements_metavariables_were_solved_to() {
 }
 
 /// Where nothing ever solves what the scope holds, that is what is reported, and the bound that waited on it says nothing of its own: the argument nothing inferred, or the goal a program wrote for what would have solved it. It is so of a comparison and of an equation, whose search elaborates statements and solves metavariables of their own.
-///
-/// Mutation-checked: with what a refused search solved left in place, the equation is asked again without end and spends the budget.
 #[test]
 fn a_bound_whose_scope_is_never_solved_leaves_the_report_to_what_it_waits_on() {
     let reported = |parameter: &str, argument: &str, goal: &str| {

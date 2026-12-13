@@ -119,8 +119,6 @@ let /held: #{level = v} Type =
 }
 
 /// What typing a registry entry records is checked under the item that declares it. A constructor's payload type is a type position, and `Carrier`'s, `((g : (Nat) -> Nat) => Nat)(rec x = (n2) => x(n2); x)`, is `Nat` once reduced and holds a group that does not descend, written inline, which type totality asks of the declaration that writes it: refused under `Carrier`, whether a definition follows it or it is the module's last.
-///
-/// Mutation-checked: with an item's positions drained before its entries are accepted, the refusal names the definition after `Carrier`, and no name where `Carrier` is last.
 #[test]
 fn an_entrys_obligation_is_reported_under_the_item_that_declares_it() {
     for (followed, after) in [(true, "\nlet /after: #NatType = 0;"), (false, "")] {

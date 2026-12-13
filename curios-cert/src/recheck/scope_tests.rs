@@ -34,8 +34,6 @@ let /reader: #NatType =
 /// A definition under a name the environment holds, differing from the environment's, is refused for the name.
 ///
 /// `shadowed` is `Nat` in the environment and `Bool` in the module, and `reader : Nat = shadowed` reads it. Standing alone the module is refused, `reader` inferring `Bool` where `Nat` was declared. Passed over by name it would be certified, `reader` typed against the environment's `shadowed` while every stage below compiles the body the module holds; so the module is refused for `shadowed`, and `reader` is not judged at all.
-///
-/// Mutation-checked against the environment's question: with an item's held name never asked after, the module is judged, and `shadowed` is refused where the walk writes it and no sooner.
 #[test]
 fn a_definition_differing_from_the_environments_is_refused() {
     let alone = text_refusals(SHADOWING);
@@ -64,8 +62,6 @@ end
 /// A registry entry under a name the environment holds, differing from the environment's, is refused for the name.
 ///
 /// Declared over the environment's it would be the entry every rule reads, with the clauses that check a declaration passed over: a payload at `Type 5` under a family declared at `Type 0` is refused as `Oversized` standing alone, and by name alone it would be certified against an environment holding a benign `Shadowed`.
-///
-/// Mutation-checked against the environment's question: with a held name never asked after, the entry is refused where the walk writes it and judged all the same, `Oversized` beside the name's refusal.
 #[test]
 fn a_registry_entry_differing_from_the_environments_is_refused() {
     let oversized = fill!(SHADOWING_FAMILY, domain = "#{level = 5} Type");
@@ -120,8 +116,6 @@ fn outer_not_positive(verdicts: &[Refusal]) -> bool {
 /// `Wrapper(A)` holds a function out of `A`, and its entry is stamped `Strict` in `A`: elaboration's vector, and here a lie. `Outer` stores a `Wrapper(Outer)`, so it reaches itself to the left of an arrow and is refused. The walk over `Outer` is handed `Wrapper`'s unit as the walk over it filed it, whose record files the vector that walk computed. Believing the stamp accepts `Outer`, a family negative in itself.
 ///
 /// The control is the same with `Wrapper` holding an `A`: the stamp is then the truth and `Outer` is accepted, so the refusal is the vector's and not that of every family storing itself in a mounted one.
-///
-/// Mutation-checked against the environment's construction: keeping the vector each entry carries accepts `Outer`.
 #[test]
 fn a_mounted_familys_vector_is_the_certifiers_and_not_its_entrys() {
     let verdicts = stored_refusals("(taken: A) -> #NatType");
@@ -138,8 +132,6 @@ fn a_mounted_familys_vector_is_the_certifiers_and_not_its_entrys() {
 }
 
 /// The same lie told of a carrier: `Wrapper(A)` holds its parameter in a box, which is read and written and so invariant, or a function out of it in a list or a description, which are covariant and keep the arrow's left where it stands, and its entry is stamped `Strict` in `A` all the same. The walk reads an intrinsic carrier's parameter by its own rule and files that vector, so `Outer`, storing a `Wrapper(Outer)`, is refused.
-///
-/// Mutation-checked at `curios-analysis`'s positivity walk: reading a box's element at the polarity it stands at accepts `Outer`.
 #[test]
 fn a_mounted_familys_carrier_is_read_by_the_certifier_and_not_by_its_entry() {
     let carriers = [
@@ -172,8 +164,6 @@ let /reader: #NatType =
 /// A declaration under a name the environment holds is refused for the name though it is the environment's, term for term: what an environment holds is read where it stands, and no comparison decides that two declarations under one name are one.
 ///
 /// The module carries the environment's `shadowed` and `Shadowed`, read again so that neither is the environment's allocation, beside `reader : Nat = shadowed`. Each held name is refused once and nothing is judged, `reader` with the rest: the refusals are all the walk answers.
-///
-/// Mutation-checked against the environment's question: with a held name never asked after, the module is judged, and each name is refused where the walk writes it, once for each write.
 #[test]
 fn a_declaration_equal_to_the_environments_is_refused_for_its_name() {
     let rechecked = over_the_environment(&fill!(
@@ -206,8 +196,6 @@ let /Shadowed: #NatType =
 /// A name is one declaration whatever it declares: a definition under a name the environment declares a family by is refused for it.
 ///
 /// The definition is well typed, and standing alone it is certified, so the refusal is the name's.
-///
-/// Mutation-checked against the environment's question: with a held name never asked after, the definition is judged and refused where the walk writes it.
 #[test]
 fn a_definition_under_a_name_the_environment_declares_a_family_by_is_refused() {
     assert_eq!(
@@ -232,8 +220,6 @@ and /fresh: #NatType =
 "#;
 
 /// A group one of whose names the environment holds is refused, named by its first member as a group is.
-///
-/// Mutation-checked against the environment's question: with an item's held name never asked after, the group is judged and refused where the walk writes its members, and no sooner.
 #[test]
 fn a_group_the_environment_holds_in_part_is_refused() {
     assert_eq!(
@@ -285,8 +271,6 @@ and /shadowed: #NatType =
 /// A name is declared by one item of a module: a second item under it is refused, and so is a group naming one member twice.
 ///
 /// The walk takes items as they are stored, and a name declared twice is written twice: `thm : p` is typed while `p` is `Holds`, the second `p` names `thm`, and its definition would stand where the first did — the closing `thm` then read at a `p` that reduces to `Absurd`. With `p` declared once the closing term is the `Mismatch` it should be.
-///
-/// Mutation-checked against the set of names already declared: with it never consulted the module is judged, and `p` is refused where the walk writes it again and no sooner.
 #[test]
 fn a_name_declared_by_two_items_is_refused() {
     let once = text_refusals(&fill!(A_STATEMENT, again = ""));
@@ -325,8 +309,6 @@ struct /Bad: pub Type {
 /// A name declares one nominal: a `struct` and an `induct` under one name are refused.
 ///
 /// Every analysis over the declaration set files a declaration under its name, so of two under one name one is never analysed: `struct Bad { f : (Bad) -> Absurd }` beside an empty `induct Bad` read as the family twice lets the record's negative occurrence close Curry's paradox. With the record alone it is the `NotPositive` it should be. An entry is held by its former, so the two are two items under the name, refused as `a_name_declared_by_two_items_is_refused`'s are.
-///
-/// Mutation-checked against the set of names already declared: with it never consulted the module is judged, `Bad` is refused where the walk writes it again, and the record is analysed with the item that declares it, `NotPositive` beside the name's refusal.
 #[test]
 fn a_name_under_a_family_and_a_record_is_refused() {
     let alone = text_refusals(&fill!(A_RECORD_NEGATIVE_IN_ITSELF, family = ""));
@@ -349,8 +331,6 @@ fn a_name_under_a_family_and_a_record_is_refused() {
 }
 
 /// A driver mounts a unit once. Mounting one twice is a construction bug, a family's unit as much as a definition's.
-///
-/// Mutation-checked against the assertion: without it the second mount returns.
 #[test]
 #[should_panic(expected = "a mounted unit redeclared a name already in scope")]
 fn a_registry_entry_mounted_twice_is_a_construction_bug() {
@@ -424,8 +404,6 @@ let /coerce: (x: /alias, y: /alias, v: #{node = InductType} /Idx()(y)) ->
 /// A definition's mark withholds the sort its value inhabits with its body, as `define_as_stated` writes the two together: a reader that took one and not the other would hold a definition in scope otherwise than the walk that judged it.
 ///
 /// `alias : Type = Nat` carries `Prop 0` as the sort its value inhabits, which no walk over its unit states, the walk stating the sort its own reading of the value finds — the forgery that makes the reading visible, since of an honest statement the published sort is the one reduction reaches anyway. Published, it makes `alias` a proposition to the irrelevance gate (`declared_into_prop`), and `coerce` is admitted, two inhabitants of `Nat` being one. Marked a proof, the definition publishes no sort, so `alias` reads at `Type 0` and the coercion is the `Mismatch` it should be — as it is where the unit states no sort at all.
-///
-/// Mutation-checked: with `held` publishing a marked definition's `value_sort` all the same, the marked arm is admitted and this test fails.
 #[test]
 fn a_mounted_definition_marked_a_proof_publishes_no_value_sort() {
     assert_eq!(over_the_alias(COERCE, "#{value_sort = Prop}"), Vec::new());
@@ -468,7 +446,7 @@ let /G : (b2: #BoolType) -> Prop =
 
 /// A module cannot make a name the certifier's registry knows stand for something else: every bound `Intrinsic::signature` states is built from the registry's `Holds`, so the one declared over an environment holding it is refused for the name before anything is judged, the closing term among it.
 ///
-/// Mutation-checked against the environment's question in `redeclarations`: with a held name never asked after, the walk goes on, the module's `Holds` is refused where the walk writes it and the closing term beside it, the bound being the environment's. Put with nothing in scope, `HOLDS_RESTATED_TO_GAUGE_A_BYTE` is admitted, its closing term a proof of `False`: the bound's whole force is what the registry's name means.
+/// Put with nothing in scope, `HOLDS_RESTATED_TO_GAUGE_A_BYTE` is admitted, its closing term a proof of `False`: the bound's whole force is what the registry's name means.
 #[test]
 fn the_registrys_reflection_is_not_declared_again() {
     let environment = core_text_module(PROPOSITIONS);

@@ -55,8 +55,6 @@ fn called(term: &Term) -> Option<&str> {
 }
 
 /// A structure met under two parents is one node: the second parent is built over the node the first adopted, and is not handed back holding the copy it came with.
-///
-/// Mutation-checked: answered with the node it had whenever its rebuilt payload equals its own, as every other rebuild is, a parent met for the first time keeps every duplicate beneath it.
 #[test]
 fn a_structure_under_two_parents_is_one_node() {
     let g = Term::free_var(&Free::local(2, Some("g")));
@@ -73,8 +71,6 @@ fn a_structure_under_two_parents_is_one_node() {
 }
 
 /// Two structures equal up to their binders' names are two nodes, each under the names it was written with, and a structure spelled as one already met is that one's node.
-///
-/// Mutation-checked: looked up by the term alone, whose equality reads no label, the second is handed the first's node and its names with it.
 #[test]
 fn a_structure_keeps_the_binder_names_it_was_written_with() {
     let sharing = Sharing::new();
@@ -91,8 +87,6 @@ fn a_structure_keeps_the_binder_names_it_was_written_with() {
 }
 
 /// Two free locals of one index called apart are two nodes, each under the name it was written with, and a local called as one already met is that one's node: an index is its declaration's own, counted from that declaration's floor, and one table conses every declaration a unit stores.
-///
-/// Mutation-checked: told by its structure alone, whose equality reads no hint, the second is handed the first's node and its name with it.
 #[test]
 fn a_free_local_keeps_the_name_it_was_written_with() {
     let local = |hint| Term::free_var(&Free::local(0, Some(hint)));
@@ -109,8 +103,6 @@ fn a_free_local_keeps_the_name_it_was_written_with() {
 }
 
 /// A term consed already is consed again as the nodes it is, each adopted as itself rather than copied.
-///
-/// Mutation-checked: built anew at every node, the second consing hands back a copy.
 #[test]
 fn a_consed_term_is_adopted_as_itself() {
     let consed = Sharing::new().share(&binary("a", "b"));

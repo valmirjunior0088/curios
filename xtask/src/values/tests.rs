@@ -120,7 +120,7 @@ fn a_string_sits_inside_a_word_beside_text() {
     assert_eq!(words(&tree, &[]).unwrap(), ["echo", "--x=1"]);
 }
 
-/// A variable's word may hold what the runner fills, filled where a step reads it, so two steps reading one variable are handed one value. Mutation-checked: with a variable's word read as its text alone, the braces reach the command.
+/// A variable's word may hold what the runner fills, filled where a step reads it, so two steps reading one variable are handed one value.
 #[test]
 fn a_variables_word_holds_what_the_runner_fills() {
     let tree = step("at = \"--target={!platform}\"", "[\"echo\", \"{.a.at}\"]");

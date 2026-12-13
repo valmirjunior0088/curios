@@ -229,7 +229,7 @@ fn reflexivity_at_a_lambda_waits_for_the_type_the_drain_settles() {
     assert_eq!(run(source), b"1");
 }
 
-// What the wait gives: the argument is checked first, so what it says reaches the metavariables its call's type leaves open — `h` and `l` are read off the written list — and an argument that agrees with the type up to conversion is the one the program holds. Mutation-checked: with conversion solving the placeholder, the written list is never compared and `h` is reported as not inferred.
+// What the wait gives: the argument is checked first, so what it says reaches the metavariables its call's type leaves open — `h` and `l` are read off the written list — and an argument that agrees with the type up to conversion is the one the program holds.
 #[test]
 fn a_written_argument_solves_what_its_calls_type_leaves_open() {
     let source = r#"

@@ -195,8 +195,6 @@ fn a_guard_over_a_let_meets_a_definition_that_binds_its_own() {
 }
 
 // A guard over a local definition answers a term written over the definition's value. The certifier reads the guard by value, so `Nat/in_range(m, 240, 244)` is its scrutinee as the certifier holds it; the elaborator's key names `n`, and it meets the term at the guard's reduced spelling, where the filter in front of the equation reads the guard as the certifier spells it. The control is the guard written over `m` itself. `curios-elab`'s `reduce::question_tests` holds the filter under this name.
-//
-// Mutation-checked: with the elaborator's filter reading the guard as written, the first program is refused at `True/qed()`, whose expected `Holds(Nat/in_range(m, 240, 244))` is no `True` there.
 #[test]
 fn a_guard_over_a_local_definition_answers_a_term_over_its_value() {
     for guard in [

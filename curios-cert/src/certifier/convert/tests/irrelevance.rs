@@ -142,8 +142,6 @@ const AT_A_NUMBER: &str = "#{goal = #NatType, cases = {family = /P}} match ${scr
 /// Where a child is compared with no type, what a type directs between two neutrals is read off the type a lookup gives both: two proofs of one proposition converge, and so do two variables at the empty record, at a record of units, at a function into a unit, at a struct that declares no field, at a struct of a unit and at a recursive definition's call that unfolds to one of these, at whatever depth; and two eliminations of two such proofs, whose scrutinees are compared with no type, are one term. It is what keeps a verdict from following whether a definition's call was unfolded before the pair was posed. The elaborator's twin of this proposition shares the name.
 ///
 /// Neither side is expanded, and the refusals say what that keeps apart: two variables at a record with a relevant field, two proofs of two propositions and two numbers.
-///
-/// Mutation-checked: without the lookup the nine held goals are refused; and with the two looked-up types left uncompared, two proofs of two propositions converge. Eta taken at the looked-up type in place of reading it is no mutation that returns: the projections' heads ask the pair again, without end.
 #[test]
 fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() {
     let mut certifier = certifier();
@@ -234,8 +232,6 @@ fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() 
 /// A stuck elimination is typed by its goal as written. So where a child is compared with no type, an elimination at a proposition converges with a variable at it and with an elimination of another scrutinee, and one at a record of units with a variable at it. The elaborator's twin of this proposition shares the name.
 ///
 /// The refusals are what the type does not decide: an elimination at a relevant type against a variable at it, and one at a proposition against a variable at another.
-///
-/// Mutation-checked: with no type read off an elimination the three held goals are refused.
 #[test]
 fn a_stuck_elimination_is_typed_by_its_goal() {
     let mut certifier = certifier();
@@ -285,8 +281,6 @@ fn a_stuck_elimination_is_typed_by_its_goal() {
 }
 
 /// Two eliminations that state the instance they eliminate are compared by it: the two instances, and then the scrutinees at the instance, a typed position where two proofs are one unread and no lookup types either. Two variables nothing was assumed of converge there, and stay apart where the eliminations state no instance, where the two instances differ, and where one states its instance and the other none. The elaborator's twin of this proposition shares the name.
-///
-/// Mutation-checked: with the scrutinees compared at `Type` whatever the eliminations state, the held goal is refused.
 #[test]
 fn two_eliminations_are_compared_at_the_instance_they_state() {
     let mut certifier = certifier();
@@ -340,8 +334,6 @@ end
 /// A constructor's value is typed by its declaration: the family at the value's parameters and at the index targets its constructor states. So where a child is compared with no type, a proof a constructor builds converges with a proof a variable names and with one another constructor builds. The elaborator's twin of this proposition shares the name.
 ///
 /// The refusals: two constructors of a relevant family, a constructor's value against a variable at it, and a proof against a variable at the family's other index.
-///
-/// Mutation-checked: with no type read off a constructor's value the three held goals are refused, and with the index targets left out the indexed one is.
 #[test]
 fn a_constructors_value_is_typed_by_its_declaration() {
     let mut certifier = certifier();
@@ -381,8 +373,6 @@ fn a_constructors_value_is_typed_by_its_declaration() {
 /// An arm's binders are opened at the types its position gives them: a constructor's arm at its telescope over the scrutinee's parameters, and a cons arm at its carrier's domains. Two eliminations whose arms differ in which of two bound proofs they hand on are one term, as are two folds over a list of proofs, one handing on the head it peeled and the other a proof in scope. The elaborator's twin of this proposition shares the name.
 ///
 /// The control for each is the same pair over a relevant family, where the two binders stay apart; and where no lookup types the scrutinee the arm keeps the stand-in, under which the first pair stays apart too.
-///
-/// Mutation-checked: with every arm at the stand-in the two held goals are refused.
 #[test]
 fn an_arms_binders_are_opened_at_the_types_their_constructor_gives_them() {
     let judged = |sort: &str| {
@@ -717,8 +707,6 @@ fn a_struct_parameter_at_a_proposition_is_not_read() {
 /// A local group whose tail is stuck is typed by that tail, so an elimination of one opens its arm's binders at the types its constructor gives them. Two eliminations of one such call that hand on two proofs their arm binds are one term.
 ///
 /// The control is the same pair over a relevant family, where the two binders stay apart.
-///
-/// Mutation-checked: with no type read off a group the held goal is refused.
 #[test]
 fn an_elimination_of_a_local_groups_stuck_call_opens_its_binders_at_their_types() {
     let judged = |sort: &str| {

@@ -55,8 +55,6 @@ fn pair(stored: &str) -> String {
 const READ: &str = "let read(n: Nat) -> Eq()(less.lt(n), order.ord(n) == 0) => Eq/refl();";
 
 // Naming a member at a field calls nothing of it but its leading lambdas, so a record and the member read off it are no loop, whether the field names the member or writes it out by eta. Each refusal has `less.lt` reach itself through `order`: the field applied, the field named and handed on, bound by a `let`, read off a binder `order` is applied to, `order` handed to a function that applies the field or hands it on, and `order`'s other field running what `order` stores.
-//
-// Mutation-checked: with the parts a field makes calling nothing, the refusals through the field are admitted.
 #[test]
 fn a_field_that_stores_a_member_is_the_member_where_it_is_read() {
     let lt = |body: &'static str| ("lt = (n) => order.ord(n) == 0", body);
@@ -151,8 +149,6 @@ fn a_member_stored_applied_is_handed_its_holders_parameters() {
 }
 
 // Answering a record answers what it stores, so the leading lambdas of a stored member are called there: `holder(k)` stores `fun(k)`, and each is answered once the other's field lambdas alone read it. The refusal has `fun(k)` read `holder(k)` as it is answered, where no field lambda runs, and no function calls itself: answering either answers the other, for ever.
-//
-// Mutation-checked: with answering a holder's record calling nothing of what it stores, the refusal is admitted.
 #[test]
 fn answering_a_record_calls_the_leading_lambdas_of_what_it_stores() {
     stores(
@@ -179,8 +175,6 @@ fn answering_a_record_calls_the_leading_lambdas_of_what_it_stores() {
 }
 
 // Fields that name each other's members in a circle store nothing and are terms their records run: each calls the leading lambdas it names, so the circle is a recursion of those, which must descend on its own. The control's `size` names no member. The refusal's names a field of `holder`, whose own field names `fun`, so answering either answers the other.
-//
-// Mutation-checked: with the fields of a circle read as nothing, the refusal is admitted.
 #[test]
 fn fields_that_name_each_others_members_are_terms_their_records_run() {
     stores(
@@ -275,8 +269,6 @@ fn wide(fields: usize) -> String {
 }
 
 // A field stores a member of at most 64 parts, and names one of more as any term, whose record escapes where its own is answered: `order` stores `big` at 64 field lambdas. The refusal gives `big` one more, so answering `order`, which each field lambda's call of it does, lets `big` escape, and the group is read as it would be with every field lambda called there.
-//
-// Mutation-checked: with no bound on what a field stores, the refusal is admitted.
 #[test]
 fn a_member_past_the_bound_is_named_as_any_term() {
     let last = "f63: (Nat) -> Nat }";
@@ -298,8 +290,6 @@ fn a_member_past_the_bound_is_named_as_any_term() {
 }
 
 // A field may store a function, which is the member applied to what the field does not hand it: named bare, named with fewer lists of arguments than its leading lambdas take, and a function of none named as it stands. Each is accepted written either way, and answering the record runs none of them. The refusals have each reach itself at its own argument, through the field.
-//
-// Mutation-checked: with answering a record calling the function it stores, the controls named bare are refused; with a function of none told from what it answers by its arguments alone, its control is.
 #[test]
 fn a_field_that_stores_a_function_is_the_function_where_it_is_applied() {
     for stored in ["go", "(n) => go(n)"] {
@@ -386,8 +376,6 @@ fn a_field_that_stores_a_function_is_the_function_where_it_is_applied() {
 }
 
 // What a stored function answers where it is applied escapes, as what `(n) => go(n)` answers does: `make` stores `go`, whose record's field lambda reads `make`'s other field. The refusal has that lambda call itself through `make.go`, a recursion no call of `go`'s leading lambdas holds.
-//
-// Mutation-checked: with a stored function's part calling its leading lambdas alone, the refusal is admitted.
 #[test]
 fn what_a_stored_function_answers_escapes() {
     stores(

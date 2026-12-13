@@ -110,8 +110,6 @@ const A_GUARD_SETTLED_UNDER_AN_INNER_ARMS_EQUATION: &str = r#"
 "#;
 
 // Settled with the inner arm's equation in force, the guard's spelling would be `k(0)`, kept with the guard past the arm, and the `qed` after the split would hold at `Holds(k(0))`, which at `g` the identity and `c := false` is `Holds(false)`: the closing term would be admitted at `False`. A settlement withholds the equation it settles and every one inside it, so the spelling is the stuck match and that `qed` is refused. `curios`'s `tests::rules::arm` holds the elaborator to the same term.
-//
-// Mutation-checked at `Scope::in_force_innermost_first`: with a settlement withholding the equation it settles alone, and not those inside it, the module is admitted.
 #[test]
 fn a_guard_settled_under_an_inner_arms_equation_answers_nothing_after_that_arm() {
     let verdicts = core_text_refusals(&fill!(
@@ -257,8 +255,6 @@ const A_READERS_ANSWER_UNDER_A_SPLIT: &str = r#"
 "#;
 
 // What the readers answered of a restated guard inside the split goes with the restatement: after the split `c` is open, the guard's spelling is the stuck match, `b <= a` is nothing the equation answers, and `after` is refused. Kept past the split, the readers' answer would type `after`, and at `c := false`, `a := 0`, `b := 1`, where the guard is `1 < 0`, `false`, `Holds(1 <= 0)` is `False`, so the closing term would be admitted at `False`.
-//
-// Mutation-checked at `Scope::restate`: with no equation restated, the module is admitted, the recorded guard settling inside the split.
 #[test]
 fn a_readers_answer_through_a_restated_guard_answers_nothing_after_the_split() {
     let verdicts = core_text_refusals(&fill!(
@@ -356,8 +352,6 @@ const A_CONVERSIONS_ANSWER_UNDER_A_SPLIT: &str = r#"
 "#;
 
 // What the certifier's conversion answered of a restated guard inside the split, asked from inside reduction, goes with the restatement: `after` is refused. Kept past the split, the answer would type `after`, and at `c := false`, `p := 0`, `q := 1`, `k` the identity, `m(_) := false`, `m2 := true`, where the guard is `true`, `Holds(k(m(s)))` is `Holds(false)`, so the closing term would be admitted at `False`.
-//
-// Mutation-checked at `Scope::restate`: with no equation restated, the module is admitted, the recorded guard settling inside the split.
 #[test]
 fn a_conversions_answer_through_a_restated_guard_answers_nothing_after_the_split() {
     let verdicts = core_text_refusals(&fill!(
@@ -872,8 +866,6 @@ fn refused_at_a_claim(verdicts: &[Refusal]) -> bool {
 }
 
 /// A fact answers a form whose proof's place only an arm's variable shows to be one: under `n` at `0`, a local bound at `F(n)` takes a proof second, so another proof there leaves the form the fact's. So it does under an arm on an unrelated expression around the case, and where one arm on an expression of `Tag(n)` solves `n` itself. The elaborator's `curios` `tests::matching::refinement` holds this proposition under this name.
-///
-/// Mutation-checked: with the certifier's filter taking no part of a form for a proof, the program with no arm around it is refused.
 #[test]
 fn a_fact_answers_past_a_proof_typed_by_a_variable_an_arm_refines() {
     for (opens, closes) in [
@@ -914,8 +906,6 @@ fn judged_claim_by_claim(claims: &[(&str, &str)], verdicts: impl Fn(&[&str]) -> 
 }
 
 /// A fact is read by the variables its own arm refines, whatever the filter read in another: in sibling arms where `F(n)`'s second argument is a proof in one and a number in the other, and before, inside and after an arm on `n` within one on `m`. Each claim is refused where it alone is false. Core lists a natural's cases in one order, so the siblings stand in that one. The elaborator's `curios` `tests::matching::refinement` holds this proposition under this name.
-///
-/// Mutation-checked: with the certifier's filter taking no part of a form for a proof, the first program is refused.
 #[test]
 fn a_fact_is_read_by_the_variables_its_own_arm_refines() {
     // Each claim as it holds and as it does not.

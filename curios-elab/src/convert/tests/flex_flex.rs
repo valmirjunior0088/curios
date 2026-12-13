@@ -80,7 +80,7 @@ fn flex_flex_distinct_heads_with_a_common_solution_stays_blocked() {
     assert_eq!(context.metavar_solution(MetavarId(1)), None);
 }
 
-/// Two distinct heads met where a completing term holds the spines it awaits, the last resort imitation takes: the younger is solved as the older through the renaming, the older restricted to a stand-in where its birth reaches binders the younger's does not, and the pair converts, asked again with nothing more to solve. Mutation-checked: with the pair postponed there as anywhere, it stays blocked.
+/// Two distinct heads met where a completing term holds the spines it awaits, the last resort imitation takes: the younger is solved as the older through the renaming, the older restricted to a stand-in where its birth reaches binders the younger's does not, and the pair converts, asked again with nothing more to solve.
 #[test]
 fn a_completing_term_solves_two_distinct_heads_the_younger_as_the_older() {
     let mut context = context();

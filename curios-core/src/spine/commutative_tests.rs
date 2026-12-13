@@ -221,7 +221,7 @@ fn a_pair_two_peels_read_is_answered_as_the_stronger_does_whichever_is_asked_fir
     }
 }
 
-// Two peels that part over one pair, one concluding it equal and one impossible, are refused whichever is asked first, and with a residual between them: no honest peel is either of these two, so they are written here. Mutation-checked with the assertion out: the pair is answered as the first asked concludes.
+// Two peels that part over one pair, one concluding it equal and one impossible, are refused whichever is asked first, and with a residual between them: no honest peel is either of these two, so they are written here.
 #[test]
 fn two_peels_that_part_over_a_pair_are_refused_whichever_is_asked_first() {
     fn equal(_: &Intrinsic, _: &Intrinsic) -> Option<Verdict> {

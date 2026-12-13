@@ -241,8 +241,6 @@ fn a_deduction_is_a_conclusion_at_the_same_strength() {
 }
 
 /// What a multiple wants of one summand is one amount, however many of its monomials the summand holds: a remainder held once beside a summand held once, which two monomials of its multiple each need one of, holds no copy of the pair, where each monomial read alone would take the summand whole and the two together go below nought. Held twice, the same summand gives one copy and is spent whole; and at `Int` two monomials needing opposite amounts of one summand need nothing of it.
-///
-/// Mutation-checked: with a second monomial's need written over the first's, the summand held once gives a copy.
 #[test]
 fn a_multiple_wants_of_one_summand_what_its_monomials_need_together() {
     let integer = |value: i32| Integer::from(value);

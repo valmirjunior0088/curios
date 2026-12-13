@@ -213,8 +213,6 @@ fn a_witness_goal_on_a_flexible_key_is_refused_inside_an_oracle_and_parks_outsid
 }
 
 /// A witness found with a bound of its own that still waits leaves an answer not yet known, as a goal on a flexible key does: `Show(List(t))` stands under `P(t)`, and is asked for at a list of lists, whose element is a metavariable. Inside an oracle the bound is not parked and the question ends there, the witness not found, and outside one it parks.
-///
-/// Mutation-checked: where the oracle is not asked whether the bound may park, and where no solution of its statement is read through, the witness is found inside the oracle.
 #[test]
 fn a_witness_whose_bound_waits_is_not_found_inside_an_oracle_and_parks_outside_it() {
     let mut context = context();
@@ -279,8 +277,6 @@ fn a_witness_whose_bound_waits_is_not_found_inside_an_oracle_and_parks_outside_i
 }
 
 /// A rollback invalidates what can rest on what it undid. One that unwound nothing keeps the cached reducts — a witness probe rolls back after every trial, and a clear at each would throw away the reducts the next node needs — and one that unwound a solution keeps what was filed before its mark, which read nothing it unwound, and drops what was filed since, which may have read what it unwound.
-///
-/// Mutation-checked both ways: with every reduct cleared where a solution was unwound, the one filed before the mark goes; with every one kept, the one filed since stays.
 #[test]
 fn a_rollback_keeps_the_reducts_filed_before_its_mark() {
     let mut context = context();
@@ -305,8 +301,6 @@ fn a_rollback_keeps_the_reducts_filed_before_its_mark() {
 }
 
 /// A reduct is remembered for the declaration that computed it and no longer. A hit on it is free, so an entry that outlived its declaration would let the declarations compiled first decide what a later one can afford.
-///
-/// Mutation-checked: keeping the reduction table across [`Context::restore_budget`] fails it.
 #[test]
 fn a_closed_reduct_does_not_outlive_its_declaration() {
     let mut context = context();
@@ -320,8 +314,6 @@ fn a_closed_reduct_does_not_outlive_its_declaration() {
 }
 
 /// What a declaration spends does not depend on what the declarations before it reduced. The first declaration here reduces a definition's body and then the definition's name, and the second reduces the name again: the second spends exactly what reducing it costs a context that reduced nothing before it — `curios-cert`'s test of the same name, put to the elaborator.
-///
-/// Mutation-checked: keeping the reduction table across [`Context::restore_budget`] fails it.
 #[test]
 fn what_a_declaration_spends_does_not_depend_on_what_was_reduced_before_it() {
     let literal = |n: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(n)));
@@ -386,8 +378,6 @@ fn a_proof_credits_the_written_binder_a_local_was_opened_from_and_a_rollback_wit
 }
 
 /// An elaboration is remembered by the reduction it ran under, in the cache and in an oracle's table: a run under plain reduction, which asks the elaborator's conversion nothing, is not answered from what a judgment's run remembered, nor a judgment's from plain reduction's. A judgment's run may rest on a fold or an equation its conversion decided, which plain reduction refuses, and asking writes nothing, so the purity gate lets such a run in.
-///
-/// Mutation-checked for each table: with its key read as a judgment's whichever reduction asks, the plain run is answered by the judgment's.
 #[test]
 fn an_elaboration_is_remembered_by_the_reduction_it_ran_under() {
     let mut context = context();
@@ -430,8 +420,6 @@ fn an_elaboration_is_remembered_by_the_reduction_it_ran_under() {
 }
 
 /// A sort is remembered by the reduction that read it, as an elaboration is: what plain reduction classified is not answered where a judgment asks, nor a judgment's where plain reduction does.
-///
-/// Mutation-checked both ways: with the table read as a judgment's whichever reduction asks, plain reduction finds nothing of what it filed, and with the answer filed there whichever reduction read it, a judgment is handed plain reduction's.
 #[test]
 fn a_sort_is_remembered_by_the_reduction_that_read_it() {
     let mut context = context();
@@ -458,8 +446,6 @@ fn a_sort_is_remembered_by_the_reduction_that_read_it() {
 }
 
 /// A rollback that withdrew level constraints clears the reducts where a judgment's reduction put a question to conversion inside the scope, and only there. A question is answered on the constraints that stand, so a reduct taken inside may rest on one the rollback withdraws; a scope that asked nothing leaves the reducts alone, no rule of reduction reading a level. A reduct over a term that names no local is kept either way: reduction asks conversion nothing about one.
-///
-/// Mutation-checked both ways: with the reducts kept whatever was asked, the second scope's reduct outlives its constraint, and with them cleared whatever was asked, the first scope loses a reduct it had no reason to.
 #[test]
 fn a_rollback_that_withdrew_a_level_constraint_clears_what_a_question_may_rest_on() {
     let mut context = context();
@@ -503,8 +489,6 @@ fn a_rollback_that_withdrew_a_level_constraint_clears_what_a_question_may_rest_o
 }
 
 /// Whether a binder is a proof is read off its type under the solutions in force, so an answer is kept as a reduct is: a rollback that unwound nothing keeps it, and one that unwound a solution keeps what was filed before its mark and drops what was filed since, which may have read the solution and is asked again.
-///
-/// Mutation-checked both ways, as the reducts' is: with the table left alone at a rollback, the answer filed since stays; with it cleared, the one filed before goes.
 #[test]
 fn a_rollback_keeps_the_proof_binders_asked_before_its_mark() {
     let mut context = context();

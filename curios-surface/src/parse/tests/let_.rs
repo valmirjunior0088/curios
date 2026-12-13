@@ -215,7 +215,7 @@ fn a_chain_is_read_wherever_a_body_is() {
     }
 }
 
-/// A `let` written `name(…) =` holds its value to the case `name`, its payloads binder patterns under their marks, and prints back as written; written with `=>`, as a lambda's body is, it defines a local function, its types left out where a lambda's may be, and a result in parentheses is the result and never a lambda's parameters. Mutation-checked: with the constructor pattern left out of the binder patterns, the first `let` is refused; with the lambda form left out of a local `let`'s signatures, the untyped function is refused; and with the result read as any term, the parenthesized one takes the body as a lambda's.
+/// A `let` written `name(…) =` holds its value to the case `name`, its payloads binder patterns under their marks, and prints back as written; written with `=>`, as a lambda's body is, it defines a local function, its types left out where a lambda's may be, and a result in parentheses is the result and never a lambda's parameters.
 #[test]
 fn a_let_tells_a_constructor_pattern_from_a_local_function_at_its_arrow() {
     let first = |source: &str| {

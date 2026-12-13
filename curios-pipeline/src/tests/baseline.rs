@@ -225,8 +225,6 @@ fn program_through(source: &str, cache: &dyn Cache) -> String {
 }
 
 /// A program's declarations are a unit: asked of the cache, handed to it where they were compiled, and compiled over the one it kept. `double`'s body is edited, so it is elaborated again; `seven`, which the edit does not reach, is the declaration the kept unit holds; and the program is the one a compile through no cache emits.
-///
-/// Mutation-checked: with the entry compiled whole whatever the cache offers, `seven` is elaborated again.
 #[test]
 fn a_programs_declarations_are_compiled_over_the_unit_a_cache_kept() {
     let edited = PROGRAM.replace("n + n", "n + n + 0");

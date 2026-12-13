@@ -53,7 +53,7 @@ fn impossible_constructors_are_not_suggested() {
     assert!(!error.contains("cons"), "unexpected error: {error}");
 }
 
-/// A constructor's binder the goal's index solves is offered at its solution, its case opened as a written arm's is, each binder assumed at its type: `U`, at a sort, keeps `Nat`, whose sort the variable's holds. Mutation-checked: with the binders left unassumed, `U` keeps nothing, and the candidate is offered with a hole.
+/// A constructor's binder the goal's index solves is offered at its solution, its case opened as a written arm's is, each binder assumed at its type: `U`, at a sort, keeps `Nat`, whose sort the variable's holds.
 #[test]
 fn a_constructors_binder_at_a_sort_is_offered_the_index_that_solves_it() {
     let source = r#"

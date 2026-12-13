@@ -46,8 +46,6 @@ fn reduct(reduct: Reduct, left: &Integer, right: &Integer) -> Integer {
 }
 
 // Every identity names the value the operation computes, on ℤ's two's-complement expansion: at every pair of values, whatever an identity makes of what the pair was observed to be is what `curios-num` computes.
-//
-// Mutation-checked: an `or` that takes an all-ones operand for its unit fails at `-9 | -1`.
 #[test]
 fn every_bitwise_identity_names_the_value_the_operation_computes() {
     for operation in [Operation::And, Operation::Or, Operation::Xor] {

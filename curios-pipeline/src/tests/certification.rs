@@ -128,7 +128,7 @@ fn a_compiled_unit_files_the_certifiers_record_of_every_definition() {
     assert_eq!(classified(&unit, "twice"), Some(Totality::Total));
 }
 
-/// An item whose recursion does not descend is `Unfounded` in both checkers' records, each of its definitions alike, the member whose own calls descend among them, and so is a definition enclosing a group that does not; a definition that reaches one, or calls a host row that never returns, is `Partial`, its own recursion descending. Mutation-checked: with the certifier reading no `let` as enclosing a group, `encloses` is filed `Total`.
+/// An item whose recursion does not descend is `Unfounded` in both checkers' records, each of its definitions alike, the member whose own calls descend among them, and so is a definition enclosing a group that does not; a definition that reaches one, or calls a host row that never returns, is `Partial`, its own recursion descending.
 #[test]
 fn an_item_whose_recursion_does_not_descend_is_unfounded_in_both_records() {
     let unit = unit_of(VERDICTS);
@@ -172,7 +172,7 @@ fn an_item_level_recompile_keeps_the_baselines_record_for_what_it_reuses() {
     );
 }
 
-/// Each definition's record holds what judging it read, and nothing another judgment read: `3` is a `Count` only once `Count` unfolds to `Nat`, so `three` reads its body, while `four` reads nothing of it. A declaration's registry entry is accepted as part of its type former, so `Box`'s record holds what accepting `mk(Count)` read — typing the former alone names no `Count`. Mutation-checked: filing an entry's reads nowhere fails the last assertion and no other.
+/// Each definition's record holds what judging it read, and nothing another judgment read: `3` is a `Count` only once `Count` unfolds to `Nat`, so `three` reads its body, while `four` reads nothing of it. A declaration's registry entry is accepted as part of its type former, so `Box`'s record holds what accepting `mk(Count)` read — typing the former alone names no `Count`.
 #[test]
 fn a_compiled_unit_files_what_judging_each_definition_read() {
     let unit = unit_of(READING);
@@ -188,7 +188,7 @@ fn a_compiled_unit_files_what_judging_each_definition_read() {
     assert!(boxed.signatures.contains(&count) || boxed.bodies.contains(&count));
 }
 
-/// The certifier reads along the graph elaboration built, over the whole prelude. Every name a definition mentions where the certifier types is read — its signature where the name is typed, its body where a type naming it is typed by reducing it first — a group's own members excepted, which it types as the locals it opens, and a nominal value's parameters excepted, which it never types ([`typed_mentions`]); and nothing is read that the definition's item does not [reach](curios_core::Definitions::reaches) transitively — the graph an item-level recompile invalidates along, a declaring item reaching what its registry entry names. The first half is what catches a way of consulting the environment that records nothing, and the second what makes the record no coarser than the graph it refines. An arm no reduction takes is typed by no rule either: a name mentioned there alone is read only as the classification reads it, its signature, and this walk does not tell such an arm from one that is typed, so the arm is left out. Mutation-checked: recording no body read leaves the first half with 1 511 unread mentions.
+/// The certifier reads along the graph elaboration built, over the whole prelude. Every name a definition mentions where the certifier types is read — its signature where the name is typed, its body where a type naming it is typed by reducing it first — a group's own members excepted, which it types as the locals it opens, and a nominal value's parameters excepted, which it never types ([`typed_mentions`]); and nothing is read that the definition's item does not [reach](curios_core::Definitions::reaches) transitively — the graph an item-level recompile invalidates along, a declaring item reaching what its registry entry names. The first half is what catches a way of consulting the environment that records nothing, and the second what makes the record no coarser than the graph it refines. An arm no reduction takes is typed by no rule either: a name mentioned there alone is read only as the classification reads it, its signature, and this walk does not tell such an arm from one that is typed, so the arm is left out.
 #[test]
 fn the_prelude_reads_along_the_graph_its_definitions_reach() {
     with_prelude(|prelude| {
@@ -286,7 +286,7 @@ fn the_restored_prelude_carries_a_record_covering_every_definition() {
 
 /// A sealed program's functions are marked total from the certifier's records of everything it was erased from — the prelude's and the entry's own — and from nothing else: erasure marks nothing, so every mark here is one a record justified.
 ///
-/// A record speaks of an item's evaluation, the functions nested in it included, and of no performance and no machinery ([`curios_anf::Role`]), so the check runs by role and by name: no function that performs a description or runs one is marked, though the crossing `Proc/args` reaches puts machinery in an item the prelude classifies total; of the definitions `subject` reaches, which the entry prints, the total one is marked with the loop it defines, and its partial one with its loop is not; and the prelude contributes marks at all. Mutation-checked: marking from no unit's record in scope fails the prelude's half, marking only the functions a name is bound to fails the nested loop's, and marking whatever the role fails the machinery's.
+/// A record speaks of an item's evaluation, the functions nested in it included, and of no performance and no machinery ([`curios_anf::Role`]), so the check runs by role and by name: no function that performs a description or runs one is marked, though the crossing `Proc/args` reaches puts machinery in an item the prelude classifies total; of the definitions `subject` reaches, which the entry prints, the total one is marked with the loop it defines, and its partial one with its loop is not; and the prelude contributes marks at all.
 #[test]
 fn a_sealed_program_marks_its_functions_from_the_certifiers_records() {
     let source = "use /std/{Nat, List, Proc}

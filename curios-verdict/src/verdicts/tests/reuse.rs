@@ -368,8 +368,6 @@ fn a_damaged_pack_is_taken_away_and_written_again() {
 }
 
 /// A hit rests on every unit its unit could have read, the ones those could read among them. `base`'s `x` respelled to add two leaves `mid` stored as it was, `g` calling `x` by its signature alone; `top`, which declares `mid` and nothing of `base`, unfolded `x` through `g` to prove `g(0)` is `1`, so it is no hit, and is refused as a build with nothing stored refuses it.
-///
-/// Mutation-checked: with a unit's reach left without the units its own reach holds, `base` and `mid` are compiled again, `top` is reused, and the build admits `p` with `g(0)` at `2`.
 #[test]
 fn a_unit_reaching_an_edited_one_through_a_unit_stored_as_it_was_is_not_reused() {
     let root = chained("chained", "n + 1");

@@ -71,8 +71,6 @@ fn a_proof_payload_below_the_familys_level_is_admitted() {
 }
 
 /// An intrinsic carrier of propositions is data at their level, and a list of the ground propositions themselves sits where they do, a level above them: `induct Box : Prop | mk(x : List(Prop))` holds a code for every proposition of its own level, the carrier Coquand's paradox of trees needs, and is refused as `mk(x : Prop)` is. `Box : Prop 1` holds it, which is the control.
-///
-/// Mutation-checked at `sort_of_intrinsic`: a carrier pinned at level zero admits the small proposition.
 #[test]
 fn a_proposition_holding_a_list_of_its_own_propositions_is_refused() {
     let codes = "#ListType(Prop)";

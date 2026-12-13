@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill};
 //
 // Two occurrences, two routes to the same intrinsic. `x && h(7)` arrives at each reducer as the witness projection the scrutinee was written as; `Bool/and(x, h(7))` arrives under the wrapper's own head, which no key is gated on, and becomes the intrinsic only once the wrapper unfolds. In both checkers each is decided at the stuck reduct, brought to operand-canonical form by `refined_reduct`.
 //
-// Both checkers run this. Mutation-checked: dropping `BoolAnd` from `head_key` refuses it at `p`, and so does comparing either checker's probed value uncanonicalized.
+// Both checkers run this.
 #[test]
 fn a_boolean_refinement_reaches_an_occurrence_spelled_differently_on_its_right() {
     let source = r#"
@@ -354,8 +354,6 @@ fn a_bound_the_guards_do_not_imply_is_still_stuck() {
 }
 
 // A guard's fact holds under a second match on a variable the guard names. The certifier checks that arm with the variable substituted by its case value, so the guard's equation has to follow the substitution, or the certifier refuses what the elaborator, which keeps the variable spelled, accepts: the `0` arm states the bound as the guard wrote it and with the case value written, and both discharge.
-//
-// Mutation-checked: without `Certifier::restate_refinements` at `assume_case_value` the certifier refuses the program, its expected type reading `0` for `i`.
 #[test]
 fn a_guards_fact_holds_under_a_match_on_a_variable_it_names() {
     let source = r#"
@@ -409,8 +407,6 @@ fn an_arms_goal_takes_the_case_where_an_operator_spells_the_scrutinee() {
 const READ: [(&str, &str, &str); 2] = [("{Nat, Nat}", ".0", "(3, m)"), ("Nat", "", "3")];
 
 /// An arm on a projection is followed into a match on a variable its base names, as an arm on a call is: under `g(i).0` at `3`, the `0` arm of a match on `i` holds `g(0).0 == 3`.
-///
-/// Mutation-checked: with the elaborator neither restating an equation on a projection nor putting a projection to a reduced spelling, the proof about `g(0).0` is refused.
 #[test]
 fn a_projections_fact_holds_under_a_match_on_a_variable_it_names() {
     for (answer, read, value) in READ {
@@ -441,8 +437,6 @@ fn a_projections_fact_holds_under_a_match_on_a_variable_it_names() {
 }
 
 /// An arm on a projection answers the projection of another spelling of its base, as an arm on a call answers another spelling of the call: under `g(i).0` at `3`, `g(i + 0).0 == 3`.
-///
-/// Mutation-checked: with the elaborator putting no projection to a reduced spelling, the proof about `g(i + 0).0` is refused.
 #[test]
 fn a_projections_fact_answers_another_spelling_of_its_base() {
     for (answer, read, value) in READ {
@@ -469,8 +463,6 @@ fn a_projections_fact_answers_another_spelling_of_its_base() {
 }
 
 /// A form that drops a binder only through an arm around a guard is not put to the guard, whether the arm is on a projection or on a call, since the filter in front of an equation reads with none in force: the proof is refused where it is written, in both, and not by the certifier.
-///
-/// Mutation-checked: with the elaborator's filter reading under the equation on `p(n).0`, the program is refused by the certifier alone.
 #[test]
 fn a_form_an_outer_arm_alone_rids_of_a_binder_is_refused_where_it_is_written() {
     for (answer, read, _) in READ {
@@ -503,8 +495,6 @@ fn a_form_an_outer_arm_alone_rids_of_a_binder_is_refused_where_it_is_written() {
 }
 
 /// An arm on a projection that an inner arm's solution closes is in force no longer, as a guard it closes is not: with `v` solved to `(3, 4)`, `v.0` is `3`, and a proof that it is `5` is refused where it is written.
-///
-/// Mutation-checked: with the elaborator leaving the closed equation in force, the program is accepted.
 #[test]
 fn an_arm_on_a_projection_a_solution_closes_proves_nothing() {
     for (binders, scrutinee, case, claim) in [
@@ -598,8 +588,6 @@ fn typed_by_a_variable(body: &str) -> String {
 }
 
 /// A fact answers a form whose proof's place only an arm's variable shows to be one: under `n` at `0`, a local bound at `F(n)` takes a proof second, so another proof there leaves the form the fact's. So it does under an arm on an unrelated expression around the case, and where one arm on an expression of `Tag(n)` solves `n` itself. The certifier's `recheck::equation_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with the elaborator's filter withholding the refinements of the frames from the outermost that registers an equation inwards, the program under the unrelated arm is refused; with it withholding every frame's, the one with no arm around it is.
 #[test]
 fn a_fact_answers_past_a_proof_typed_by_a_variable_an_arm_refines() {
     for (opens, closes) in [
@@ -636,8 +624,6 @@ fn judged_claim_by_claim(claims: &[(&str, &str, &str)], program: impl Fn(&[&str]
 }
 
 /// A fact is read by the variables its own arm refines, whatever the filter read in another: in sibling arms where `F(n)`'s second argument is a proof in one and a number in the other, in either order, and before, inside and after an arm on `n` within one on `m`. Each claim is refused where it alone is false. The certifier's `recheck::equation_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with the elaborator's filter withholding the refinements of the frames from the outermost that registers an equation inwards, or every frame's, the first program is refused.
 #[test]
 fn a_fact_is_read_by_the_variables_its_own_arm_refines() {
     // Each claim as it holds, as it does not, and what the second is refused at.

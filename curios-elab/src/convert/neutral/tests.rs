@@ -10,8 +10,6 @@ use {
 };
 
 /// A name opened again is read at its innermost type while that stands, and at the one before once it is closed.
-///
-/// Mutation-checked: a close that forgot the position it shadowed leaves the name unbound.
 #[test]
 fn a_name_opened_again_is_read_innermost_until_it_is_closed() {
     let name = Free::local(0, Some("x"));

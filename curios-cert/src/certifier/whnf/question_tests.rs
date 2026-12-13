@@ -25,8 +25,6 @@ fn guarded<T>(
 /// A guard answers a term the carriers' readers hold equal to it: its sum commuted, and its dual with the sum commuted, neither a spelling the key is held under.
 ///
 /// Conversion holds `a + b < 10` and `b + a < 10` equal wherever no arm stands, by the comparisons' linear views. Inside the guard's arm the written spelling is `true` by its equation, so while nothing answered the respelling, conversion refused inside the arm a pair it held outside it. `curios_analysis::answers` is the rule, the elaborator's reducer asks it at the same point, and `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with `answers` holding only a term identical to its key, both respellings stay stuck.
 #[test]
 fn a_guard_answers_a_term_the_readers_hold_equal_to_it() {
     let mut certifier = certifier();
@@ -82,7 +80,7 @@ fn asked<const N: usize>(certifier: &mut Certifier, terms: &str) -> [Term; N] {
 
 /// A guard answers a term the certifier's own conversion holds equal to its scrutinee: a call respelled in its argument, the guard's dual over that call, and — where the scrutinee is no operation of the algebra — the call itself. The control is a call on another argument.
 ///
-/// The shared rule hands the question back and the certifier asks its conversion; `curios-elab`'s `reduce::question_tests` holds this proposition under this name. Mutation-checked: asked of the whole pair with the key's own equation left in force, the key reduces to its case value and the call is never the scrutinee.
+/// The shared rule hands the question back and the certifier asks its conversion; `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
 #[test]
 fn a_guard_answers_a_term_conversion_holds_equal_to_it() {
     let mut certifier = certifier();
@@ -114,8 +112,6 @@ fn a_guard_answers_a_term_conversion_holds_equal_to_it() {
 }
 
 /// A shared analysis reads a term by plain reduction, which asks the certifier's conversion nothing: under a guard, the respelling a judgment's reduction answers by asking stays stuck through `Driver::force`. Totality and positivity read terms this way, and conversion's proof irrelevance is sound because acceptance waits on totality, so what totality reads may rest on no verdict of conversion's.
-///
-/// Mutation-checked: with `Driver::force` reducing as a judgment does, the respelling is `true` to the analysis.
 #[test]
 fn a_shared_analysis_reads_a_term_by_reduction_that_asks_nothing() {
     let mut certifier = certifier();
@@ -133,8 +129,6 @@ fn a_shared_analysis_reads_a_term_by_reduction_that_asks_nothing() {
 }
 
 /// A reduct is remembered by the reduction that took it: what plain reduction made of a term does not answer for it where a judgment reduces it, nor the other way, whichever came first. Both orders are run, each in an arm of its own so neither meets the other's reducts, on a certifier with its memos on and on one with them off, which must agree.
-///
-/// Mutation-checked both ways at each entry point's table: a hit read from the judgment's table whichever reduction asks hands plain reduction the judgment's `true` in the first order, and a store filed there whichever reduction took it hands the judgment plain reduction's stuck form in the second.
 #[test]
 fn a_reduct_is_remembered_by_the_reduction_that_took_it() {
     let orders = |certifier: &mut Certifier| {
@@ -171,8 +165,6 @@ fn a_reduct_is_remembered_by_the_reduction_that_took_it() {
 }
 
 /// A question reduction puts to conversion is answered by plain reduction, so an answer that needs a question answered inside a question is refused. Under the guards `f(a + b) < 10` and `h(f(a + b) < 10) < 5`, the term `h(f(b + a) < 10) < 5` is the second guard's scrutinee only to a conversion that asks the first guard about the respelled argument, and it stays stuck. The second guard names every binder the term names, so the filter in front of it passes the term and nothing but the question inside the question stands in the way. That is what ends the regress of reduction asking conversion asking reduction, and it leaves a question one conversion the budget bounds.
-///
-/// Mutation-checked: with the lookup asking under plain reduction too, the question decides the argument and the term is `true`.
 #[test]
 fn a_question_is_answered_by_reduction_that_asks_nothing() {
     let mut certifier = certifier();
@@ -205,7 +197,7 @@ const PROVED: &str =
 
 /// A guard answers a call under another proof of its bound, and so does a match on the call itself. `w(a, p2) < 10` is the scrutinee `w(a, p1) < 10` to the certifier's conversion, which reads no proof, and it names a proof the key does not: so it is no reduct of the key. The filter that keeps settlement rare (`curios_analysis::could_answer`) counts the binders a form reads that the key does not, and passes over one that is itself a proof.
 ///
-/// `curios-elab`'s `reduce::question_tests` holds this proposition under this name, and `curios`'s `tests::respelling` puts the programs through both checkers. Mutation-checked: with a proof counted as any other binder, both forms stay stuck.
+/// `curios-elab`'s `reduce::question_tests` holds this proposition under this name, and `curios`'s `tests::respelling` puts the programs through both checkers.
 #[test]
 fn a_guard_answers_a_call_under_another_proof_of_its_bound() {
     let mut certifier = certifier();
@@ -240,7 +232,7 @@ fn a_guard_answers_a_call_under_another_proof_of_its_bound() {
 
 /// A form naming a binder the key does not, where reducing an argument erases it, is answered: `f(b + 0 * c) < 10` converts with the guard `f(b) < 10`, and its argument `b + 0 * c`, reduced, names no `c`, so the filter that keeps settlement rare reads past it as conversion does, and the guard's equation answers the form.
 ///
-/// `curios-elab`'s `reduce::question_tests` holds this proposition under this name. Mutation-checked: with the filter counting every binder a form names, a proof apart, the form stays stuck.
+/// `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
 #[test]
 fn a_binder_an_arguments_reduction_erases_is_read_past() {
     let mut certifier = certifier();
@@ -265,7 +257,7 @@ fn a_binder_an_arguments_reduction_erases_is_read_past() {
 
 /// A form naming a binder the key does not beneath a lambda's binder is left to conversion: `u((x) => x + 0 * c) < 10` converts with the guard `u((x) => x) < 10`, comparing the two bodies in step, so the filter in front of an equation passes the body (`curios_analysis::could_answer`) and the guard's equation answers the form.
 ///
-/// `curios-elab`'s `reduce::question_tests` holds this proposition under this name. Mutation-checked: with a part beneath a binder of the form's read as it stands, `c` is counted and the form stays stuck.
+/// `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
 #[test]
 fn a_binder_beneath_a_lambda_is_left_to_conversion() {
     let mut certifier = certifier();
@@ -290,7 +282,7 @@ fn a_binder_beneath_a_lambda_is_left_to_conversion() {
 
 /// A lambda's annotation is left to eta, which never reads it: `u2((x: T(c)) => f2(x)) < 5` converts with the guard `u2(f2) < 5` by eta at `f2`'s function type, though its annotation names `c` and the guard does not, so the filter in front of an equation passes the lambda whole and the guard's equation answers the form.
 ///
-/// `curios-elab`'s `reduce::question_tests` holds this proposition under this name. Mutation-checked: with a lambda's annotation reduced and read, `c` is counted and the form stays stuck.
+/// `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
 #[test]
 fn a_lambdas_annotation_is_left_to_eta() {
     let mut certifier = certifier();
@@ -314,8 +306,6 @@ fn a_lambdas_annotation_is_left_to_eta() {
 }
 
 /// A comparison's verdict is remembered by the reduction it was reached under: under a guard, the respelling a judgment's reduction answers by asking converts with `true` for a judgment and not for plain reduction, whichever compared first. Both orders are run, each in an arm of its own so neither meets the other's verdicts, and the uncached certifier agrees.
-///
-/// Mutation-checked both ways: a verdict read from the judgment's table whichever reduction asks hands plain reduction the judgment's `true` in the first order, and one filed there whichever reduction reached it hands the judgment plain reduction's `false` in the second.
 #[test]
 fn a_verdict_is_remembered_by_the_reduction_that_reached_it() {
     let orders = |certifier: &mut Certifier| {
@@ -351,8 +341,6 @@ fn a_verdict_is_remembered_by_the_reduction_that_reached_it() {
 }
 
 /// An equation's reduced spelling is settled by the reduction that asks for it, once for each. Under the guard `f(a + b) < 10`, the inner guard `f(b + a) < 10 && c < 3` reduces to `c < 3` for a judgment, which asks its conversion about the left operand, and stands as written for plain reduction; so `c < 3` is `true` to a judgment and stuck to an analysis, whichever asked first. `curios-elab`'s `reduce::question_tests` holds this proposition under this name.
-///
-/// Mutation-checked both ways: with the spelling read as a judgment's whichever reduction asks, plain reduction is handed `true` in the first order, and with it filed there whichever reduction settled it, the judgment meets plain reduction's spelling in the second and answers nothing.
 #[test]
 fn a_reduced_spelling_is_settled_by_the_reduction_that_asks_for_it() {
     let orders = |certifier: &mut Certifier| {
@@ -438,8 +426,6 @@ fn a_stuck_fold_is_taken_again_over_atoms_conversion_holds_one() {
 }
 
 /// A fold inside a question is not taken again, a question being answered by plain reduction (`a_question_is_answered_by_reduction_that_asks_nothing` holds the same of a guard's lookup): `h(f(a + b) == f(b + a)) == h(true)` stays stuck, its two calls being one only to a conversion that takes the fold in the first one's argument again.
-///
-/// Mutation-checked: with the fold taken again under plain reduction too, the question decides the argument and the comparison is `true`.
 #[test]
 fn a_fold_inside_a_question_is_not_taken_again() {
     let mut certifier = certifier();

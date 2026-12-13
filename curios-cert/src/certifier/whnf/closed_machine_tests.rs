@@ -129,7 +129,7 @@ fn the_closed_machine_agrees_with_the_strategy() {
         call
     );
 
-    // The same order through a call and through a match rather than a bare selection: the `let` value's operand is forced, so the call — or the match whose arm is the call — is remembered with the value the fold computes, and the tail asks the same term plainly, where the folded call is the answer. Keyed on the term alone, the memo would serve the forced value; mutation-checked by reading the forced table at a plain demand.
+    // The same order through a call and through a match rather than a bare selection: the `let` value's operand is forced, so the call — or the match whose arm is the call — is remembered with the value the fold computes, and the tail asks the same term plainly, where the folded call is the answer. Keyed on the term alone, the memo would serve the forced value.
     let forced_then_plain_through = |subject: &str| {
         fill!(
             "(let x: #NatType = #NatAdd(${subject}, 1); ${subject})",
@@ -376,8 +376,6 @@ fn the_closed_machine_folds_a_call_restuck_under_a_reached_head_as_the_strategy_
 /// The call the closed machine keeps is the strategy's, the last whose group the stuck form names: `member(3)`, which descends to zero and is stuck there on the opaque `g`, is `member(0)`, where the recursion answers its own call and where it hands its match to `pick`, another group's function, and is stuck in that function's answer.
 ///
 /// No step leaves an argument to evaluate, which the machine does before the call and the strategy after it.
-///
-/// Mutation-checked: with a folded call answered by a guard as a stuck form is, the machine hands back `member(3)`.
 #[test]
 fn the_closed_machine_keeps_the_last_call_its_stuck_form_names_as_the_strategy_does() {
     let declare = |certifier: &mut Certifier| {
@@ -477,8 +475,6 @@ fn an_operand_a_fold_reads_plainly_is_not_served_its_forced_value() {
 /// **A match or a projection that forces an intrinsic reads the forced form of what the fold answers.**
 ///
 /// A fold over `[5]` whose step hands its accumulator back answers its initial value, here the folded call `member(3)`: the plain form, which a match on it or a projection out of it has to force, as the strategy forces what `whnf` answered before it dispatches. Handed the folded call, the machine's match stood stuck, and a recursion stepping through one never computed.
-///
-/// Mutation-checked at the machine's `Finish::Intrinsic`: with the answer handed back at whatever demand the intrinsic was evaluated at, the match stands stuck and the projection with it.
 #[test]
 fn a_match_or_a_projection_forces_what_an_intrinsic_answers() {
     let pair = "{first: #NatType, second: #NatType}";
@@ -597,7 +593,7 @@ fn declare_opaque_cases(certifier: &mut Certifier) {
     }
 }
 
-/// A closed one-arm match reads nothing of its scrutinee only where it states the proposition it eliminates, under the machine as under the strategy: `match held | q() => 7 end`, stating `Q(0)`, is `7` with `held` unread, while `match loop | c() => 7 end` on data is taken by its scrutinee's value and stands where `loop` unfolds to nothing, its arm being one the indices rule out and no judgment typed. Mutation-checked at the machine's statement and at the strategy's, each alone: firing on data by shape reads `7` past `loop`.
+/// A closed one-arm match reads nothing of its scrutinee only where it states the proposition it eliminates, under the machine as under the strategy: `match held | q() => 7 end`, stating `Q(0)`, is `7` with `held` unread, while `match loop | c() => 7 end` on data is taken by its scrutinee's value and stands where `loop` unfolds to nothing, its arm being one the indices rule out and no judgment typed.
 #[test]
 fn a_closed_match_reads_nothing_of_its_scrutinee_only_where_it_states_a_proposition() {
     let on_data = term("#{goal = #NatType, cases = {family = /F}} match /loop | c() => 7 end");

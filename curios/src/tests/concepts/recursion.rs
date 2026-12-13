@@ -454,7 +454,7 @@ fn a_lone_witness_not_known_to_terminate_reads_nothing_through_its_entry() {
     );
 }
 
-/// Two witnesses of one group, one's method calling the other's: the call over a constructor is its sibling's call over the payload, held by `Eq/refl()` in both checkers, as the same equation is over two mutual functions; a sibling's call that computes otherwise is apart, and so are the two at two variables, which one step opens to nothing alike. Mutation-checked: with two siblings' calls compared as stuck applications, the first equation is refused.
+/// Two witnesses of one group, one's method calling the other's: the call over a constructor is its sibling's call over the payload, held by `Eq/refl()` in both checkers, as the same equation is over two mutual functions; a sibling's call that computes otherwise is apart, and so are the two at two variables, which one step opens to nothing alike.
 #[test]
 fn a_witnesss_call_over_a_constructor_is_its_siblings_call_over_the_payload() {
     let group = r#"

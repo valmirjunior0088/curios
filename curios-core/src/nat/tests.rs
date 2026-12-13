@@ -70,8 +70,6 @@ fn a_sum_in_normal_form_reads_back_as_itself() {
 }
 
 // A sum one summand longer is written over the chain it extends, so a reduct holds the sum before it and a walk over the two meets one node; the term is the one the fold writes from nothing.
-//
-// Mutation-checked: with every sum written from nothing, the longer sum's chain is another node.
 #[test]
 fn a_sum_one_summand_longer_holds_the_sum_it_extends() {
     let (a, b, c) = (sym(0, "a"), sym(1, "b"), sym(2, "c"));

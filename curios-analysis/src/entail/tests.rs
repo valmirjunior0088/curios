@@ -369,7 +369,7 @@ fn every_goal_the_oracle_accepts_holds_in_every_small_instance() {
     );
 }
 
-/// A hypothesis is read with the offset every part of both its sides shares cancelled: `v + 2 ≤ u + 2` is `v ≤ u` over the naturals, so it gives `v + 1 ≤ u + 1` and `v ≤ u`, which a clause shifted up and never down would not; a constant a side rests on is a part, `2 ≤ u + 2` saying nothing of `u`; and the other direction is refused as it was. Mutation-checked: with a constraint fired as it is written, neither bound below the stated one follows.
+/// A hypothesis is read with the offset every part of both its sides shares cancelled: `v + 2 ≤ u + 2` is `v ≤ u` over the naturals, so it gives `v + 1 ≤ u + 1` and `v ≤ u`, which a clause shifted up and never down would not; a constant a side rests on is a part, `2 ≤ u + 2` saying nothing of `u`; and the other direction is refused as it was.
 #[test]
 fn a_hypothesis_is_read_with_the_offset_its_sides_share_cancelled() {
     let (u, v) = (param(0), param(1));

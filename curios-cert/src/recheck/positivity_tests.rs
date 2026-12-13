@@ -147,8 +147,6 @@ end
 "#;
 
 // `Bad` reaches itself only through the list, its index carrying the length a read at the head needs, and the term it closes with types at `False` once the family is admitted. `List` is covariant, so the arrow inside it counts where it stands, and the certifier's refusal of the family is the only one.
-//
-// Mutation-checked at `curios-analysis`'s positivity walk: reading nothing through `ListType` admits the module whole.
 #[test]
 fn curry_through_a_list_is_refused_at_the_family_alone() {
     let verdicts = core_text_refusals(&fill!(
@@ -558,8 +556,6 @@ end
 "#;
 
 // What the group's body names other than through its own parameters is read through its summary too: `X`, closed over, stands strictly in the first arm and left of an arrow one unfolding down, so `/S` is mixed in it and `/G` is refused. `curios`'s `tests::rules::positivity_recursion` puts the same declarations to the elaborator under this name. Rename both or neither.
-//
-// Mutation-checked at `curios-analysis`'s summary: recording a member's own parameters alone admits `/G`.
 #[test]
 fn a_group_closed_over_the_declarations_parameter_is_read_by_its_unfolding() {
     let verdicts = core_text_refusals(&fill!(
@@ -640,7 +636,7 @@ end
     )
 }
 
-// A type naming a loop is no fault once the loop is withheld, so what keeps a family from holding itself negatively behind one is positivity alone: `/loop` unfolds to nothing, so `/G(/loop(()), /B())` unfolds to a match stuck on it, and positivity reads a stuck match as every arm it could reduce to, so `/B`, which the arm puts left of the arrow, is refused. Mutation-checked: reading a stuck match's suppliers alone admits `/B`. The control hands `/G` a type that is not `/B`. `curios`'s `tests::rules::totality_partiality` puts the same declarations to the elaborator under this name. Rename both or neither.
+// A type naming a loop is no fault once the loop is withheld, so what keeps a family from holding itself negatively behind one is positivity alone: `/loop` unfolds to nothing, so `/G(/loop(()), /B())` unfolds to a match stuck on it, and positivity reads a stuck match as every arm it could reduce to, so `/B`, which the arm puts left of the arrow, is refused. The control hands `/G` a type that is not `/B`. `curios`'s `tests::rules::totality_partiality` puts the same declarations to the elaborator under this name. Rename both or neither.
 #[test]
 fn a_family_behind_a_stuck_loop_is_held_to_positivity() {
     let refusals = |held: &str| {
@@ -713,7 +709,7 @@ end
     )
 }
 
-// A family classified while another of its group is answers on what that one is taken to need, every parameter, and the answer does not outlive the assumption: `/Mix` holds a type, so `/Other`, holding a `/Mix`, is no datum whichever of the two `/G`'s parameters put first, `/W`'s `T` inside a value of it is read where it stands, and `/Bad` reaches itself left of `/G`'s arrow. Mutation-checked: with a family's answer kept as it was first computed, `/Other` classified while `/Mix` is stands as data, and `/Bad` is admitted where `/Mix` comes first — Curry's paradox, the board's ticket.
+// A family classified while another of its group is answers on what that one is taken to need, every parameter, and the answer does not outlive the assumption: `/Mix` holds a type, so `/Other`, holding a `/Mix`, is no datum whichever of the two `/G`'s parameters put first, `/W`'s `T` inside a value of it is read where it stands, and `/Bad` reaches itself left of `/G`'s arrow.
 #[test]
 fn a_family_classified_while_another_of_its_group_is_holds_what_that_one_holds() {
     let mix = "#{node = InductType} /Mix(#NatType)";
@@ -784,7 +780,7 @@ end
     )
 }
 
-// A family classified while another of its group is keeps its answer where that one comes to need no more than was assumed of it: `/Rose` and `/Forest` hold no type, so a `/Forest(#NatType)` is a datum whichever of the two `/G`'s parameters put first, `/W`'s `T` inside the one `h` makes of it is read past, and `/Good` is admitted. Mutation-checked: with every answer read off an assumption dropped when the assumed family is done, whatever it came to, `/Forest` classified while `/Rose` is stands as no datum, and `/Good` is refused where `/Rose` comes first.
+// A family classified while another of its group is keeps its answer where that one comes to need no more than was assumed of it: `/Rose` and `/Forest` hold no type, so a `/Forest(#NatType)` is a datum whichever of the two `/G`'s parameters put first, `/W`'s `T` inside the one `h` makes of it is read past, and `/Good` is admitted.
 #[test]
 fn a_group_that_holds_no_type_is_data_whichever_family_is_classified_first() {
     let rose = "#{node = InductType} /Rose(#NatType)";
@@ -862,8 +858,6 @@ end
 }
 
 // Definitional K reads the arm's binder off the instance the match states, so the instance supplies it as a head does: read at `Mixed` where an arm reads what it supplies, `/D` is mixed in `X` and `Y`, and `/G`, holding a `/D` at itself whose proof names nothing of it, is refused, the closing term refused for nothing of its own, and `/pf`, naming `/G` ahead of it, finds no entry for it. Read as an annotation, the instance would leave `X` and `Y` unused, and at `pf` the match, closed, is its arm at `G`. The control's arm reads nothing the instance supplies, so the instance only selects it and `/G` stands, the closing term refused as a term that does not type.
-//
-// Mutation-checked at `curios-analysis`'s positivity walk: reading a stuck match's suppliers past its head as annotations where an arm reads a binder admits the module whole.
 #[test]
 fn a_type_a_stated_instance_supplies_to_an_arm_is_read_at_mixed() {
     let refusals = |arm: &str| {
@@ -939,8 +933,6 @@ end
 "#;
 
 // The arm reads its binder, which index inversion solves to `/D`'s parameter `X`, a parameter the walk reads nowhere: what supplies the binder is the head, read at `Mixed`, so `/G`, whose `mk(@G)` the head is handed, reaches itself at `Mixed` and is refused, and the closing term, which types once it is admitted, is refused for nothing of its own. Read as an annotation, as a head no arm reads is, `/G` is admitted.
-//
-// Mutation-checked at `curios-analysis`'s positivity walk: reading a stuck match's head as an annotation where an arm reads a binder admits the module whole.
 #[test]
 fn a_binder_index_inversion_solves_to_a_parameter_is_read_through_its_head() {
     let verdicts = core_text_refusals(&fill!(
@@ -1207,8 +1199,6 @@ end
 "#;
 
 // A parameter a case targets as an index is an index at every occurrence of the family, a match on a `Wit(D)(E)` holding `E` to be `D`: `Dom` filling it is `Dom` to the left of `abs`'s arrow under the name `E`, and is refused as `Dom` at the index itself is. A type that names no `Dom` there is admitted.
-//
-// Mutation-checked at `curios-analysis`'s positivity walk: with a target's indices unread in `sweep`, `Dom` filling the parameter is admitted.
 #[test]
 fn what_fills_a_parameter_a_case_targets_is_read_as_an_index() {
     let dom = "#{node = InductType, universes = {levels = [u, v]}} /Dom()";
@@ -1252,8 +1242,6 @@ struct /S(n: #NatType): pub #{level = u} Type {
 "#;
 
 // A recursive call reduction leaves folded answers what its body answers at some instance, so a record handed to one that answers its argument, bare or as a component of a tuple, holds itself there, and is refused as one that names itself in its field is. One that answers a family of its argument, or nothing of it, holds nothing.
-//
-// Mutation-checked at `curios-analysis`'s walk for what a structure holds: with a recursive call left folded ending the path, `/S` is admitted where `/Wind` answers its argument.
 #[test]
 fn a_record_held_through_a_recursive_function_of_types_is_refused() {
     for (answer, holds) in [
@@ -1298,8 +1286,6 @@ struct /S(n: #NatType): pub #{level = u} Type {
 "#;
 
 // What a member's body holds of a parameter is found over its unfolding, as a group's polarities are: `/Turn` answers its second argument at nought, and at one what its own call was handed second. Where that call exchanges the two, `/Turn(1, …)` answers its third argument, the record itself, which is refused; where it hands each on in its place the third is never answered, and the record holds nothing.
-//
-// Mutation-checked at `curios-analysis`'s walk for what a structure holds: with a member's own call read as holding nothing while its group is summarized, the exchange is admitted.
 #[test]
 fn a_record_held_through_a_members_own_call_is_refused() {
     for (passed, holds) in [("Y, X", true), ("X, Y", false)] {

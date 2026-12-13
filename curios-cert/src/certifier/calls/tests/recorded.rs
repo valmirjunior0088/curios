@@ -11,7 +11,7 @@ use {
 /// A proposition with one proof, which the fixtures below that state a proof declare.
 const TRUE: &str = "induct /True: pub Prop\n| qed()\nend";
 
-/// A call standing only in a nominal value's parameter is recorded, because the parameter is typed: `f(n)` sits in `Box(f(n)) { 3 }`, whose field is projected where it is inferred, so no conversion ever reads the value's type. Mutation-checked: counting a value's parameters without typing them leaves the group with no call, and it is accepted.
+/// A call standing only in a nominal value's parameter is recorded, because the parameter is typed: `f(n)` sits in `Box(f(n)) { 3 }`, whose field is projected where it is inferred, so no conversion ever reads the value's type.
 #[test]
 fn a_call_in_a_nominal_values_parameter_is_recorded() {
     let mut certifier = certifier();
@@ -28,7 +28,7 @@ fn a_call_in_a_nominal_values_parameter_is_recorded() {
     ));
 }
 
-/// A term naming a member is typed wherever it stands, whatever the certifier remembers of it. `rec a : Prop = b, b : Prop = b` states one body twice, and the call it holds is `a`'s to `b` in the first and `b`'s to itself in the second — the cycle the gate refuses. The members are propositions, so the group owes descent and its bodies read it by value, and nothing there classifies `b`: a body that is a type former over `b`, as `List(b)` is, would read `b` by value at its sort and run the budget out before the gate. Mutation-checked: with a remembered judgment answering for a term that names a member, the second body's call is never recorded, and the group is accepted.
+/// A term naming a member is typed wherever it stands, whatever the certifier remembers of it. `rec a : Prop = b, b : Prop = b` states one body twice, and the call it holds is `a`'s to `b` in the first and `b`'s to itself in the second — the cycle the gate refuses. The members are propositions, so the group owes descent and its bodies read it by value, and nothing there classifies `b`: a body that is a type former over `b`, as `List(b)` is, would read `b` by value at its sort and run the budget out before the gate.
 #[test]
 fn a_call_is_recorded_in_every_body_that_states_it() {
     assert!(matches!(
@@ -74,8 +74,6 @@ fn a_refused_walk_takes_back_the_calls_it_recorded() {
 }
 
 /// An arm that is no arm of its elimination records no call: `f`'s body splits on `not(true)`, and its `true` arm adds `f` at the caller's own argument to a number applied, which no rule types. The call is typed, and graded, before its neighbour is refused; the arm is one no reduction takes, so the call is taken back with it, and the group's frame holds none. The control is the same arm under `not(false)`, where it is the arm taken and its refusal is the body's.
-///
-/// Mutation-checked: with what a refused walk recorded kept, the frame holds the call.
 #[test]
 fn an_arm_no_reduction_takes_records_no_call() {
     let checked = |argument: &str| {
@@ -128,7 +126,7 @@ fn a_group_is_counted_by_what_it_states_whatever_its_typed_calls_close_to() {
     assert_eq!(closes(false), (true, 1));
 }
 
-/// A carrier's element type is typed where the match states it, so a call standing there is recorded: `f(n)` sits in the element type of a split over `id(l)`, which no reduction reads past conversion and no variable's solution types. Mutation-checked: converting the element type without typing it leaves the group with no call, and it is accepted.
+/// A carrier's element type is typed where the match states it, so a call standing there is recorded: `f(n)` sits in the element type of a split over `id(l)`, which no reduction reads past conversion and no variable's solution types.
 #[test]
 fn a_call_in_a_carriers_element_type_is_recorded() {
     let mut certifier = certifier();
@@ -191,8 +189,6 @@ fn a_call_in_a_list_literals_element_type_is_recorded() {
 }
 
 /// A field that stores a member records the calls it makes whatever its typing recorded: typed under its mark, it records no call of its path, and the group, whose `order` stores `less` and whose `less` calls `order`'s other field, descends. Typed under none, it records its path as any other member named bare is, a call of each of `less`'s parts from `order`'s leading lambdas, beside the calls it makes, and the group does not. So a mark that is missed refuses more, and records nothing less.
-///
-/// Mutation-checked: with every typing of a member named bare taken as marked, the second group records no escape and descends.
 #[test]
 fn a_stored_field_records_its_calls_whatever_its_typing_recorded() {
     let closed = |marked: bool| {

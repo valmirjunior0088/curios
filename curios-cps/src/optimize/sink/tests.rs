@@ -1,8 +1,6 @@
 use {super::*, crate::*, curios_num::Natural};
 
 /// [`sink_computations`], with placement's index held to the module as the pass leaves it.
-///
-/// Mutation-checked: with a computation moved to the head of a continuation's body left in the chain it came from, the index is refused.
 fn sunk(module: &mut Module) -> bool {
     let pass = Sink::placed(module);
     check_index(&pass);

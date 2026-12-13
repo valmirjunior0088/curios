@@ -42,8 +42,6 @@ fn reductions(text: &str) -> usize {
 }
 
 /// A body written at two leaves that reads only what both leaves share is emitted once: the optimized module and the WebAssembly each hold one copy of its forty reductions, and each leaf answers what it computes.
-///
-/// Mutation-checked: with no class merged, each holds two copies.
 #[test]
 fn a_body_written_at_two_leaves_is_emitted_once() {
     assert_eq!(reductions(&cps_optm(SHARED)), 40);
@@ -63,8 +61,6 @@ fn a_body_written_at_two_leaves_is_emitted_once() {
 }
 
 /// A body written at two leaves that read it apart, past the line the inliner copies a callee at, is emitted once too, what each leaf binds handed to it: the optimized module and the WebAssembly each hold one copy of its forty reductions, and each leaf answers what it computes.
-///
-/// Mutation-checked: with a class kept only where its members read alike, each holds two copies.
 #[test]
 fn a_body_two_leaves_bind_apart_is_emitted_once() {
     assert_eq!(reductions(&cps_optm(ALTERNATIVES)), 40);

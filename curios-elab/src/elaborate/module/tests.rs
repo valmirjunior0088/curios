@@ -335,8 +335,6 @@ fn a_published_proof_is_marked_and_unfolds_to_nothing() {
 }
 
 /// A void attempt takes back the written sites it opened: the attempt made again counts its metavariables anew, so a binder read off a site the void attempt opened would be read at a type of another state, and the place would answer two openings where one stands.
-///
-/// Mutation-checked: with the sites left standing where an attempt is undone, the binder is read at the type the void attempt opened it at.
 #[test]
 fn a_void_attempt_takes_back_the_written_sites_it_opened() {
     let mut context = context();

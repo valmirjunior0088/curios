@@ -474,7 +474,7 @@ fn the_pattern_of_no_fields_takes_apart_the_unit_alone() {
     }
 }
 
-// A pattern written in a shape its column does not have is wrong whichever arm reads it. A row written after an arm a guard rules out joins that arm's case, so the pattern is first met there, and the refusal states the pattern's shape alone, with no word of the dead arm it was met in. Mutation-checked: keeping the guard's reason on a shape refusal reports the arm as never taken.
+// A pattern written in a shape its column does not have is wrong whichever arm reads it. A row written after an arm a guard rules out joins that arm's case, so the pattern is first met there, and the refusal states the pattern's shape alone, with no word of the dead arm it was met in.
 #[test]
 fn a_pattern_of_the_wrong_shape_is_refused_whatever_arm_reads_it() {
     let program = |pattern: &str| {

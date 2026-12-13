@@ -252,7 +252,7 @@ fn a_set_is_satisfiable_exactly_when_it_has_a_model_in_the_naturals() {
     assert!(answers[0] > 0 && answers[1] > 0, "{answers:?}");
 }
 
-/// A side that rests on its constant shares that constant and no more, as a clause fires: `v + 2 ≤ 1` has no model, an upper side of no atom standing at its constant, and `v + 2 ≤ 2` has one, at `v = 0`. Mutation-checked: with a side's constant left out of what the two sides share, the first comes down to `v ≤ 0` and is called satisfiable.
+/// A side that rests on its constant shares that constant and no more, as a clause fires: `v + 2 ≤ 1` has no model, an upper side of no atom standing at its constant, and `v + 2 ≤ 2` has one, at `v = 0`.
 #[test]
 fn a_bound_past_a_constant_upper_side_has_no_model() {
     let v = param(0);

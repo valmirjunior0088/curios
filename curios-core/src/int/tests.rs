@@ -166,8 +166,6 @@ fn a_sum_in_normal_form_reads_back_as_itself() {
 }
 
 // A sum one summand longer is written over the spine it extends, under the constant it moves to the end, and is the term the fold writes from nothing.
-//
-// Mutation-checked: with every sum written from nothing, the longer sum's spine is another node.
 #[test]
 fn a_sum_one_summand_longer_holds_the_sum_it_extends() {
     let (i, j, k) = (sym(0, "i"), sym(1, "j"), sym(2, "k"));
@@ -193,8 +191,6 @@ fn a_sum_one_summand_longer_holds_the_sum_it_extends() {
 }
 
 // A sum that keeps a monomial hands back the spine it read, the node it was, under whatever coefficient the sum leaves it: a merge writes a node for the monomial and none for its factors, as `Nat`'s keeps the factor it read.
-//
-// Mutation-checked: with no spine kept, the monomial of each sum is another node.
 #[test]
 fn a_sum_hands_back_the_monomial_it_read() {
     let (i, j, k) = (sym(0, "i"), sym(1, "j"), sym(2, "k"));
@@ -242,8 +238,6 @@ fn a_widened_product_of_sums_is_the_preimage_of_the_product_of_theirs() {
 }
 
 // A preimage is written as the fold writes the natural. A literal over a product of two widened sums of one symbol each is distributed, as `2 * ((x + 1) * (y + 1))` is at `Nat`: its floor is the sum's, which a successor's elimination reads, and each summand a monomial over no sum. A literal over a product of two sums of two symbols each stands over the product the fold leaves stuck, as `2 * ((a + b) * (x + y))` does at `Nat`. A literal written over the first sum, or the second product distributed, is one number under a spelling the fold never leaves.
-//
-// Mutation-checked: with a monomial's coefficient written over its factors' product and the product kept as one summand, the first preimage is not the natural the fold writes, `Nat::same` holding the two apart; with the factors multiplied by distribution in full, the second is a sum under no literal.
 #[test]
 fn a_preimage_is_written_as_the_fold_writes_the_natural() {
     let (x, y, a, b) = (sym(0, "x"), sym(1, "y"), sym(2, "a"), sym(3, "b"));

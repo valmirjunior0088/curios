@@ -70,7 +70,7 @@ fn a_warming_batch_waits_the_cap_until_a_document_joins_it() {
     assert_eq!(waits, [SETTLE, Duration::ZERO]);
 }
 
-/// A check is told the editor as it goes where the client takes progress: a progress begun under a token the client is asked to create, a report for each unit the fold compiles and none for one it reuses or for the program, and an end; a client that advertises none is told none. Mutation-checked: with a report at a reused unit too, the reused prefix is reported.
+/// A check is told the editor as it goes where the client takes progress: a progress begun under a token the client is asked to create, a report for each unit the fold compiles and none for one it reuses or for the program, and an end; a client that advertises none is told none.
 #[test]
 fn a_check_is_told_as_a_progress_reporting_each_unit_compiled() {
     let sent = Arc::new(std::sync::Mutex::new(Vec::new()));

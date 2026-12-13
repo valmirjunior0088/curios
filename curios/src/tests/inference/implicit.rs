@@ -174,7 +174,7 @@ fn an_undetermined_hidden_field_is_reported_as_an_uninferred_field() {
     );
 }
 
-/// A solution is committed as written where its reduct does not re-check. `reach` reduces to `k` plus `hop` inlined, and `hop`'s absurd arm types only because its own arm refines the variable `b`: inlined, its scrutinee's type is `Holds(0 < Bytes/length(b) - k)`, which the arm's equation on `Bytes/slice(…)` never reaches, so the reduct is refused at re-validation and `Eq/refl`'s `@x` is solved to `reach(b, k, @within, @here)` as written. Mutation-checked: committing the reduct alone refuses the program at `Eq/refl()`.
+/// A solution is committed as written where its reduct does not re-check. `reach` reduces to `k` plus `hop` inlined, and `hop`'s absurd arm types only because its own arm refines the variable `b`: inlined, its scrutinee's type is `Holds(0 < Bytes/length(b) - k)`, which the arm's equation on `Bytes/slice(…)` never reaches, so the reduct is refused at re-validation and `Eq/refl`'s `@x` is solved to `reach(b, k, @within, @here)` as written.
 #[test]
 fn a_solution_whose_reduct_does_not_recheck_is_committed_as_written() {
     let output = run(r#"
@@ -360,8 +360,6 @@ fn a_solution_holding_a_call_whose_body_holds_a_proof_the_elaborator_wrote_is_th
 }
 
 /// A local recursive function elaborated again is itself. A local group has no name a solution could take, so `Eq/refl`'s implicit holds a copy of `of`'s group, and re-validating it elaborates the group again: each rebuilt match keeps the goal it holds, where the type it is checked at converts with it. Given the goal its arm specializes the second time, the copy is a second term to conversion, which holds the two groups one where their members convert under shared binders, and unfolds neither.
-///
-/// Mutation-checked: with a rebuilt match taking the type it is checked at, the program is still accepted, the copy and the group compared as the binders they are; with that comparison gone as well, it runs out of steps.
 #[test]
 fn a_local_recursive_function_elaborated_again_is_itself() {
     typecheck_within(

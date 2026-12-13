@@ -235,8 +235,6 @@ fn a_use_names_its_functions_and_not_its_types() {
 }
 
 /// A function of the shared layer enters a judgment's reach through the roster alone, so the list is where a reader finds what a verdict calls and where a change to it is seen; and the roster lists nothing a judgment does not call, so it states the reach and no more.
-///
-/// Mutation-checked both ways: `curios_analysis::refold` struck from the roster fails this for `certifier/whnf.rs`, and `curios_core::reduce` added to it fails this as imported nowhere.
 #[test]
 fn the_roster_is_what_the_certifier_imports() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

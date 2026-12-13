@@ -6,7 +6,7 @@ use {
     curios_core::{Build, Intrinsic, MetavarId, MetavarOrigin, MetavarSpine, Subterm, Term},
 };
 
-/// A metavariable born under binders the candidate's metavariable lacks is re-expressed over the candidate's own: `?0 ≟ (x : ?1(z, w)) -> Nat` solves, `?1` is solved to a stand-in over `?0`'s binder `z` applied to `y` — `z` spelled in `?1`'s birth names — and `w`, which no entry of `?0`'s spine reaches, is pruned, since no solution of `?1` using it could be one `?0` takes. Mutation-checked: refusing every binder `?0` lacks leaves `?0` unsolved.
+/// A metavariable born under binders the candidate's metavariable lacks is re-expressed over the candidate's own: `?0 ≟ (x : ?1(z, w)) -> Nat` solves, `?1` is solved to a stand-in over `?0`'s binder `z` applied to `y` — `z` spelled in `?1`'s birth names — and `w`, which no entry of `?0`'s spine reaches, is pruned, since no solution of `?1` using it could be one `?0` takes.
 #[test]
 fn a_stand_in_keeps_the_binders_the_candidate_reaches_and_prunes_the_rest() {
     let mut context = context();
@@ -53,7 +53,7 @@ fn a_stand_in_keeps_the_binders_the_candidate_reaches_and_prunes_the_rest() {
     assert!(entry.solution().is_none());
 }
 
-/// An argument the candidate's metavariable reaches only inside a non-pattern entry of its spine is spelled through that entry, as the inversion abstracts it: a match's type `?0(r, (v,))`, met by an arm's type embedding `?1(r, v)`, solves `?1` to a stand-in over the match's binders applied to `(r, (v,))`, and `?0` to the arm's type over the stand-in at its own binders. Pruning `v` instead would lose every solution of `?1` through `(v,)`, which is how a match's inferred type depends on its scrutinee. The control passes `?1` the entry itself, which is no renaming its birth names could spell the spine through, and waits. Mutation-checked: carrying only the entries that are variables fails the first half.
+/// An argument the candidate's metavariable reaches only inside a non-pattern entry of its spine is spelled through that entry, as the inversion abstracts it: a match's type `?0(r, (v,))`, met by an arm's type embedding `?1(r, v)`, solves `?1` to a stand-in over the match's binders applied to `(r, (v,))`, and `?0` to the arm's type over the stand-in at its own binders. Pruning `v` instead would lose every solution of `?1` through `(v,)`, which is how a match's inferred type depends on its scrutinee. The control passes `?1` the entry itself, which is no renaming its birth names could spell the spine through, and waits.
 #[test]
 fn an_argument_reached_through_a_non_pattern_entry_is_spelled_through_it() {
     let embedding = |renaming: bool| {

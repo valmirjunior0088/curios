@@ -403,7 +403,7 @@ const KNOT: &str = r#"
         print("ok")
         "#;
 
-/// A value that reads itself outside a lambda is refused, where a proof reaches it, as the evaluation cycle it is: the rule erasure holds of the twin whose method answers a `Nat`, held here where erasure, which deletes the proof, never reads it. What each stage says of the cycle is a report's claim (`tests::reports`). Mutation-checked: with `reads_itself` answering no, `r` is refused as reaching a definition not known to terminate.
+/// A value that reads itself outside a lambda is refused, where a proof reaches it, as the evaluation cycle it is: the rule erasure holds of the twin whose method answers a `Nat`, held here where erasure, which deletes the proof, never reads it. What each stage says of the cycle is a report's claim (`tests::reports`).
 #[test]
 fn a_value_reading_itself_outside_a_lambda_is_refused_as_an_evaluation_cycle() {
     let proof = (
@@ -1055,7 +1055,7 @@ const A_LAW_THROUGH_A_LISTS_WITNESS: &str = r#"
     print(Show/show(Same/same(r, r)))
     "#;
 
-/// A law beside a method that recurses through its own witness descends in both checkers, directly and through a container's witness at the family's own dictionary: each grades the calls the law's binder type makes, through its copy of the method, against every parameter of the law. Mutation-checked: with the certifier grading such a call against the parameters bound where it stands, both controls are refused by the certifier alone. Each refusal reads the method and the law through the witness at the values they were handed.
+/// A law beside a method that recurses through its own witness descends in both checkers, directly and through a container's witness at the family's own dictionary: each grades the calls the law's binder type makes, through its copy of the method, against every parameter of the law. Each refusal reads the method and the law through the witness at the values they were handed.
 #[test]
 fn a_law_beside_a_method_recursing_through_its_own_witness_descends() {
     for (source, at, edits) in [
@@ -1111,7 +1111,7 @@ fn a_law_beside_a_method_recursing_through_its_own_witness_descends() {
     }
 }
 
-// A value is read to its depth on a stack that grows. `w(20000).v` unfolds to a record whose field reads the record before it, twenty thousand deep, and the size order reads it whole where it grades `f`'s call, in both checkers: a program whose two functions both descend, which the native stack alone ends the compiler on. Mutation-checked: with the reader's bracket taken out, the check dies of its stack.
+// A value is read to its depth on a stack that grows. `w(20000).v` unfolds to a record whose field reads the record before it, twenty thousand deep, and the size order reads it whole where it grades `f`'s call, in both checkers: a program whose two functions both descend, which the native stack alone ends the compiler on.
 #[test]
 fn a_deep_value_is_graded_on_a_stack_that_grows() {
     control(

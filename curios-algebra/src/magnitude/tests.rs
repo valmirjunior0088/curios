@@ -27,8 +27,6 @@ fn divisor(scale: &Scale) -> i64 {
 }
 
 // A combination is its scale's divisor times what is left: at every three coefficients of a grid and every value of its two monomials, each coefficient is an exact multiple of the divisor, and the combination's absolute value is the factor times what is left's and its sign what is left's, flipped where the scale negates. What is left shares no literal factor and leads with a coefficient above zero, so reading it again changes nothing; and a combination and its negation leave the same thing.
-//
-// Mutation-checked: a scale that negates only where every coefficient is below zero leaves `2 - x` and `-2 + x` two readings.
 #[test]
 fn a_combination_is_its_scale_over_what_is_left() {
     for constant in COEFFICIENTS {

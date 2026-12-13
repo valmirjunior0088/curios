@@ -108,8 +108,6 @@ fn a_nested_own_declaration_does_not_claim_its_bare_label() {
 }
 
 /// The render meets the binders its dry run met, in the same order: two nested binders written `x` read apart only if the rename built from the dry run's labels spells the labels the render mints, since a label it cannot find falls back to its bare hint.
-///
-/// Mutation-checked: a dry run that mints from a different position than the render fails it.
 #[test]
 fn a_render_spells_the_binders_its_dry_run_met() {
     let nat = Term::intrinsic(Intrinsic::NatType);

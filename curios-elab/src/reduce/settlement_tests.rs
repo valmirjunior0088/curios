@@ -125,8 +125,6 @@ fn a_form_read_against_a_spelling_over_an_unsolved_metavariable_is_reduced_again
 }
 
 /// A settled spelling is left alone by what cannot change what its key reduces to: a refinement registered in a frame inside its entry's, that frame's exit, a judgment standing on its frame, and a rewrite of levels where it holds no universe metavariable, since reduction reads no level. The first three cleared every spelling while they were kept in a table beside the reducts, and settling again after them was most of what the probe at a stuck reduct cost.
-///
-/// Mutation-checked: with a rewrite of levels forgetting every spelling, its row fails.
 #[test]
 fn a_settled_spelling_outlives_what_cannot_change_it() {
     let Guarded {
@@ -159,8 +157,6 @@ fn a_settled_spelling_outlives_what_cannot_change_it() {
 }
 
 /// And it is forgotten by what can: its key registered again, which is another entry; a redefinition, which may change what any key reduces to; and the declaration's boundary, which nothing a budget paid for outlives.
-///
-/// Mutation-checked: keeping the spelling where its key is registered again, where a name is redefined, or where the budget is restored each fails its row.
 #[test]
 fn a_settled_spelling_is_forgotten_where_its_key_may_reduce_otherwise() {
     type Forget = fn(&mut Context, &Free, &Term);
@@ -197,8 +193,6 @@ fn a_settled_spelling_is_forgotten_where_its_key_may_reduce_otherwise() {
 }
 
 // A name is read while the frame that registers its entry stands, and one read after its frame has left is refused, where a lookup that went on would answer for an entry that is not there: a spelling nobody asked for, and a bound taken off no equation.
-//
-// Mutation-checked, with the two below: with the lookup answering the base frame where it finds none of the name's, no reading here is refused.
 #[test]
 #[should_panic(
     expected = "an entry is read while the frame that registers it holds it as it was named"
@@ -216,8 +210,6 @@ fn a_name_read_after_its_frame_has_left_is_refused() {
 }
 
 // A frame's depth is taken again once the frame has left, where its number never is: another frame entered at the depth, registering the same key at the same equation, holds another entry, and the name of the first is refused there.
-//
-// Mutation-checked: with the lookup reading no number, the second frame answers for the first's entry.
 #[test]
 #[should_panic(
     expected = "an entry is read while the frame that registers it holds it as it was named"
@@ -239,8 +231,6 @@ fn a_name_read_in_another_frame_at_its_depth_is_refused() {
 }
 
 // A key registered again in one frame is another entry, of a later equation: the name of the first is refused once the frame holds the key at the second.
-//
-// Mutation-checked: with the lookup reading no equation, the later entry answers for the earlier.
 #[test]
 #[should_panic(
     expected = "an entry is read while the frame that registers it holds it as it was named"
@@ -263,8 +253,6 @@ fn a_name_read_after_its_key_is_registered_again_is_refused() {
 }
 
 // A height names frames too, and a spelling read at a height whose frame has left is refused as a name is: the height taken inside an inner arm ends at that arm's frame, and outside it nothing stands there to hold what was settled at it.
-//
-// Mutation-checked: with the lookup answering the base frame where the height's has left, the reading answers that no probe asked there.
 #[test]
 #[should_panic(expected = "a frame a height names stands while the height is read")]
 fn a_spelling_read_at_a_height_whose_frame_has_left_is_refused() {
@@ -287,8 +275,6 @@ fn a_spelling_read_at_a_height_whose_frame_has_left_is_refused() {
 }
 
 /// A fresh definition forgets the spellings that were stuck on the name it defines, as it forgets the reducts naming it, and leaves the others.
-///
-/// Mutation-checked: with a fresh definition leaving every spelling alone, the entry stuck on the name stays settled at its stuck form.
 #[test]
 fn a_fresh_definition_forgets_the_spellings_stuck_on_it() {
     let Guarded {
@@ -316,8 +302,6 @@ fn a_fresh_definition_forgets_the_spellings_stuck_on_it() {
 }
 
 /// A form naming a local only inside an unsolved metavariable's spine is put to no equation: the metavariable is the unifier's to solve and no reduct of any key, and the certifier, handed its solution, never meets the form. So an open metavariable whose spine names the guard's local settles nothing, and neither does a sum stuck on one, though the filter in front of every entry reads no binder of either the key does not. A stuck form over the local itself settles the entry after them.
-///
-/// Mutation-checked: with the probe at a stuck reduct asking a form whose locals all stand in an unsolved metavariable's spine, reducing the metavariable settles the entry.
 #[test]
 fn a_form_naming_a_local_only_in_an_unsolved_metavariable_is_put_to_no_equation() {
     let Guarded {
@@ -349,8 +333,6 @@ fn a_form_naming_a_local_only_in_an_unsolved_metavariable_is_put_to_no_equation(
 }
 
 /// A form naming a local only inside a solved metavariable's spine names none once the solution is read, and is put to no equation, as the certifier puts none that names none. So `g(?m)` over a `g` with no definition, its `?m` born under the guard's local and solved to `2`, settles nothing, though the filter in front of every entry reads no binder of it the key does not. A stuck form over the local itself settles the entry after it.
-///
-/// Mutation-checked: with the probe at a stuck reduct refusing such a form only where it still holds a metavariable, reducing `g(?m)` settles the entry.
 #[test]
 fn a_form_naming_a_local_only_in_a_solved_metavariable_is_put_to_no_equation() {
     let Guarded {
@@ -379,8 +361,6 @@ fn a_form_naming_a_local_only_in_a_solved_metavariable_is_put_to_no_equation() {
 }
 
 /// A spelling settled while its key held an unsolved metavariable is asked for again once a solution has landed, since the solution may be what its key was stuck on; one that held none is not.
-///
-/// Mutation-checked: with the solutions committed since left unread, the spelling over the metavariable stays settled after the solve.
 #[test]
 fn a_spelling_that_held_an_unsolved_metavariable_is_settled_again_after_a_solution() {
     let Guarded {
@@ -418,8 +398,6 @@ fn a_spelling_that_held_an_unsolved_metavariable_is_settled_again_after_a_soluti
 }
 
 /// A rollback forgets a spelling settled after a solution it unwinds, which may be what its key reduced through, and leaves one settled before its mark: what a spelling read of the solutions is the ones committed when it settled.
-///
-/// Mutation-checked: with every spelling forgotten at a rollback, the one settled before the mark goes with it; with none, the one settled after the solution stays.
 #[test]
 fn a_rollback_forgets_only_the_spellings_settled_past_what_it_unwinds() {
     let Guarded {
@@ -462,8 +440,6 @@ fn a_rollback_forgets_only_the_spellings_settled_past_what_it_unwinds() {
 }
 
 /// A spelling dies with its entry's frame: the same key registered in a frame entered at the same depth is another entry, with nothing settled.
-///
-/// Mutation-checked: with a left frame's spellings kept, the second entry reads the first one's.
 #[test]
 fn a_settled_spelling_dies_with_its_frame() {
     let Guarded {
@@ -485,8 +461,6 @@ fn a_settled_spelling_dies_with_its_frame() {
 }
 
 /// A spelling settled again under an arm is read at its height while that height's view holds still, and is forgotten where the frame it ends at registers another equation, which it was not settled with in view. Its own spelling stays.
-///
-/// Mutation-checked: with a frame's registration leaving its spellings settled again alone, the spelling settled before the second registration is read after it.
 #[test]
 fn a_spelling_settled_again_is_forgotten_where_its_height_registers_another() {
     let Guarded {
@@ -518,8 +492,6 @@ fn a_spelling_settled_again_is_forgotten_where_its_height_registers_another() {
 }
 
 /// A spelling settled again answers only beside the own spelling it was reduced on from: where the entry's own is settled anew to another term, what was reduced on from the one before is no reduct of it.
-///
-/// Mutation-checked: with a spelling settled again read whatever its entry's own spelling is now, it answers beside the new one.
 #[test]
 fn a_spelling_settled_again_answers_only_beside_the_own_spelling_it_came_from() {
     let Guarded {
@@ -557,8 +529,6 @@ fn a_spelling_settled_again_answers_only_beside_the_own_spelling_it_came_from() 
 }
 
 /// A spelling is kept, not reduced, across a height whose equation answers none of the forms it asks. Under a catch-all's `n` tests `n == k` at `false`, registered in one frame as a catch-all registers them, the probe `n == 0`, which the filter admits for each and none answers, settles each test a few times, its own spelling, its first spelling again and wherever the scan reaches a height before the one below it is asked, and keeps it at every other height: twice as many spend less than five times as much. Settled again at each height, each test read every other one height down, and what the probe spent grew with the cube. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with no spelling kept, the sixteen tests run the fixture out of its budget.
 #[test]
 fn a_spelling_is_kept_across_a_height_whose_equation_answers_none_of_its_probes() {
     let few = catch_all_spent(8);
@@ -571,8 +541,6 @@ fn a_spelling_is_kept_across_a_height_whose_equation_answers_none_of_its_probes(
 }
 
 /// A stuck form is put to no settled spelling whose threshold it does not meet. Under a catch-all's `n` tests `n == k` at `false`, the probe `n == 0` meets none of their thresholds, each test's constant being its own, so the shared rule is asked of none of them, in the probe's scan or in the test that keeps a spelling, and what the probe spends grows with the tests: twice as many spend less than two and a half times as much. Each read, it grew with their square. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with no threshold compared in the scan, or in the test that keeps a spelling, the thirty-two tests run the fixture out of its budget.
 #[test]
 fn a_stuck_form_is_put_to_no_settled_spelling_whose_threshold_it_does_not_meet() {
     let few = catch_all_spent(16);
@@ -659,8 +627,6 @@ fn guard_over(head: Term, f: &Free) -> Term {
 }
 
 /// A spelling is settled again where the equation a height adds answers a form it asked. The guard `match e(c) | false => k(1) | true => k(0) end` is spelled again past an equation on `u(b)`, which moves nothing of it; one height up, an arm on `e(c)` answers the scrutinee its spelling is stuck on, so it is settled again, to `k(0)`, and answers `k(0)` there. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with every spelling kept past its first spelling again, the guard stays the stuck match under the arm on `e(c)`, and `k(0)` stays stuck.
 #[test]
 fn a_spelling_is_settled_again_where_the_equation_a_height_adds_answers_a_probe() {
     let Calls {
@@ -699,8 +665,6 @@ fn a_spelling_is_settled_again_where_the_equation_a_height_adds_answers_a_probe(
 }
 
 /// A spelling is settled again where a spelling it reads has moved, though the equation a height adds answers none of its forms. The guard `match k(0) | false => s(1) | true => s(0) end` reads the guard `match e(c) | false => k(1) | true => k(0) end` at its scrutinee, one height down; an arm on `e(c)` moves that one to `k(0)` where it is read a height past the arm, so there the first takes its `true` arm, `s(0)`, and answers `s(0)`. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with what a spelling's stuck forms admitted left unread, the first guard is kept past the arm as the match stuck on `k(0)`, and `s(0)` stays stuck.
 #[test]
 fn a_spelling_is_settled_again_where_a_spelling_it_reads_has_moved() {
     let Calls {
@@ -748,8 +712,6 @@ fn a_spelling_is_settled_again_where_a_spelling_it_reads_has_moved() {
 }
 
 /// A frame's newest equation is asked before an older one is settled for the probe. Under `n < 20` and then `(n, 0).0`, registered in one frame, the probe `n` is the newer one's reduced spelling and nothing the older one answers, and it leaves the older one unsettled at the height in view. The probe is a local because a form's parts are probes of their own, and one that nothing answers settles every equation its filter admits. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with a frame's entries read in the order they were registered, the older one is settled.
 #[test]
 fn a_frames_newest_equation_answers_before_an_older_one_is_settled() {
     let Guarded { mut context, n, .. } = guarded();
@@ -774,8 +736,6 @@ fn a_frames_newest_equation_answers_before_an_older_one_is_settled() {
 }
 
 /// A settlement settles, at the height in view, its own equation and no other but the newest. Each of three equations is a match on `e(c)`, over `k`, `s` and `y`, oldest first, and the probe `k(0)` is admitted for the first alone. Settling that one again reduces `e(c)`, which is put to the other two one height down, where each reads its own spelling; at the height in view the newest reads its own still, and the one between them another. So a scan that read that one before this settlement reads it as it stands. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
-///
-/// Mutation-checked: with an equation withheld alone leaving the height as it is, the settlements nest until the depth allowed them is spent.
 #[test]
 fn a_settlement_settles_only_itself_and_the_newest_at_the_height_in_view() {
     let Calls {

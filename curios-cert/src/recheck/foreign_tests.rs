@@ -95,8 +95,6 @@ let /gone : (A: Prop) -> A =
 "#;
 
 /// A declaration stated beside a row cannot take the row's answer out of `Io`: the call is typed by the row it carries, whatever the declaration around it states, so the declaration's body is refused at its type, and the closing term, which reaches the refused declaration, as not known to terminate.
-///
-/// Mutation-checked at `curios_core::foreign_produced`: with a diverging row's result handed back bare rather than in `Io`, the declaration types and no mismatch is refused under `/gone`.
 #[test]
 fn a_declaration_beside_a_row_cannot_take_its_answer_out_of_io() {
     let verdicts = core_text_refusals(&fill!(

@@ -11,7 +11,7 @@ fn group() -> Name {
     vec!["a".to_string()]
 }
 
-/// A step behind one that did not pass is not run, since what it reads is not there, and a step that reads nothing of the failure goes on: each writes a file where it runs, and the run hands back that not every step passed. Mutation-checked: with no step held back, `behind`'s file is written.
+/// A step behind one that did not pass is not run, since what it reads is not there, and a step that reads nothing of the failure goes on: each writes a file where it runs, and the run hands back that not every step passed.
 #[test]
 fn a_step_behind_one_that_failed_is_not_run_and_the_rest_go_on() {
     let setting = scratch("behind");
@@ -77,7 +77,7 @@ fn a_write_leaves_its_file_holding_its_contents() {
     assert_eq!(held.expect("the file is written"), "held");
 }
 
-/// A command runs where its `in` says, read from the setting's root, and a write lands under its own `in` where it states one and from the root where it does not, as every path a step states is read: here a shell that finds itself in `inner`, a write from the root and a write under `inner/deeper`. Mutation-checked: with the command run at the root, the shell's `test` fails.
+/// A command runs where its `in` says, read from the setting's root, and a write lands under its own `in` where it states one and from the root where it does not, as every path a step states is read: here a shell that finds itself in `inner`, a write from the root and a write under `inner/deeper`.
 #[test]
 fn an_instruction_stands_where_its_in_says_and_at_the_root_otherwise() {
     let setting = scratch("in");
@@ -146,7 +146,7 @@ fn a_command_s_environment_is_set_for_it_alone() {
     assert_eq!(performed, Ok(true));
 }
 
-/// The path chooses the steps and a flag never does: a flag given keeps in the run every step it would hold without it, those that do not read it among them. Mutation-checked: with the run kept to the steps that read every flag given, the step that reads none does not run.
+/// The path chooses the steps and a flag never does: a flag given keeps in the run every step it would hold without it, those that do not read it among them.
 #[test]
 fn a_flag_given_moves_no_step_out_of_the_run() {
     let setting = scratch("unchosen");
@@ -164,7 +164,7 @@ fn a_flag_given_moves_no_step_out_of_the_run() {
     assert!(apart_ran, "a flag given moved a step out of the run");
 }
 
-/// A flag a scheduled step reads, the run reaching it through a requirement, that nothing gives and that states no `else` refuses the run before its first step, naming the step: nothing runs. Mutation-checked: with the run not held to its flags first, the step before it runs and the run fails at the step instead.
+/// A flag a scheduled step reads, the run reaching it through a requirement, that nothing gives and that states no `else` refuses the run before its first step, naming the step: nothing runs.
 #[test]
 fn a_flag_a_scheduled_step_needs_and_nothing_gives_is_refused_before_the_first_step() {
     let setting = scratch("ungiven");
@@ -184,7 +184,7 @@ fn a_flag_a_scheduled_step_needs_and_nothing_gives_is_refused_before_the_first_s
     assert!(!first_ran, "a step ran before the run was refused");
 }
 
-/// A flag given twice where a scheduled step's string stands for one word of it refuses the run before its first step, where a list of it takes both. Mutation-checked: with the count left to the step, the run is not refused and fails at the step instead.
+/// A flag given twice where a scheduled step's string stands for one word of it refuses the run before its first step, where a list of it takes both.
 #[test]
 fn a_flag_given_twice_where_a_string_stands_for_one_word_is_refused_before_the_first_step() {
     let setting = scratch("doubled");
@@ -208,7 +208,7 @@ fn a_flag_given_twice_where_a_string_stands_for_one_word_is_refused_before_the_f
     );
 }
 
-/// A step reading a command's output that printed nothing fails where the output states no `else`, rather than leaving its command out and passing, so the check of files a pattern no longer matches never passes. Mutation-checked: with a command whose words cannot be had skipped, the step passes.
+/// A step reading a command's output that printed nothing fails where the output states no `else`, rather than leaving its command out and passing, so the check of files a pattern no longer matches never passes.
 #[test]
 fn a_step_reading_an_output_that_printed_nothing_fails() {
     let setting = scratch("unprinted");
@@ -223,7 +223,7 @@ fn a_step_reading_an_output_that_printed_nothing_fails() {
     assert_eq!(performed, Ok(false));
 }
 
-/// A write from a template, read from the root, leaves the template's text with each of its values filled and every other brace kept, a shell's `${HOME}` and `{ …; }` among them. Mutation-checked: with each value read as the setting's first filled value, the variable's value is not written.
+/// A write from a template, read from the root, leaves the template's text with each of its values filled and every other brace kept, a shell's `${HOME}` and `{ …; }` among them.
 #[test]
 fn a_write_from_a_template_fills_its_values() {
     let setting = scratch("template");

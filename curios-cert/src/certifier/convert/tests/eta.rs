@@ -43,8 +43,6 @@ fn eta_makes_a_pair_converge_with_its_projections() {
 }
 
 /// Eta by the lambda, where the position gives no type, as in a stuck elimination's arm: a lambda converges with the neutral it expands, both applied to one binder at the type a lookup gives the neutral. The lambda is no forwarder, `(x) => f(x + 0)`, so `whnf` does not contract it and the rule is what decides. The near miss drops the binder and is refused: the rule compares the body.
-///
-/// Mutation-checked: with no literal compared at a looked-up type the first two are refused.
 #[test]
 fn eta_by_the_lambda_converges_a_function_with_a_neutral_at_no_type() {
     let mut certifier = certifier();
@@ -70,8 +68,6 @@ fn eta_by_the_lambda_converges_a_function_with_a_neutral_at_no_type() {
 }
 
 /// Eta by the literal at a record, where the position gives no type: a tuple literal converges with the variable it projects, at the type a lookup gives the variable, and one with its components swapped does not.
-///
-/// Mutation-checked: with no literal compared at a looked-up type the first two are refused.
 #[test]
 fn eta_by_the_literal_converges_a_pair_with_a_neutral_at_no_type() {
     let mut certifier = certifier();
@@ -97,8 +93,6 @@ fn eta_by_the_literal_converges_a_pair_with_a_neutral_at_no_type() {
 }
 
 /// `{}` has one inhabitant, so the unit literal and a variable at it are one: at the goal's type, and where the position gives none, at the type a lookup gives the variable. A word nothing types is at no type there, and a literal with no field, whose walk would compare nothing, is not taken for it.
-///
-/// Mutation-checked: with no literal compared at a looked-up type the second is refused, and with a tuple literal's eta taken by its shape the last is accepted.
 #[test]
 fn the_unit_literal_converges_with_a_neutral_a_lookup_types() {
     let mut certifier = certifier();
@@ -129,8 +123,6 @@ struct /S: pub Type {
 /// Unit eta, by the goal's type: at the empty Σ and at a nominal struct that declares no field, any two terms converge without being read — two variables, and two stuck applications of two heads, which no structural rule equates. It composes with the eta that reaches it: two variables at a record of units converge by their projections, and two at a function into a unit by their applications.
 ///
 /// The rule is the type's. With no type, two variables nothing is assumed of stay apart, and so do two at a record or a struct that has a relevant field.
-///
-/// Mutation-checked: with the empty Σ left to the structural rules the first goal is refused, without the struct's arm the field-less struct's is, and with that arm taken whatever the declaration's fields the last goal is accepted.
 #[test]
 fn any_two_terms_converge_at_a_type_with_no_field() {
     let mut certifier = certifier();
@@ -191,8 +183,6 @@ struct /Pair(n: Type): pub Type {
 /// Any two terms converge at a struct every field of which has one inhabitant — a unit, a proof, a function into a unit, a record of such, another such struct — whatever their shapes: by eta at a struct the checker has judged, and read off the type at one not yet judged, which has no eta by its type inside its own declaration. The elaborator's twin of this proposition shares the name.
 ///
 /// The refusals are the rule's bounds. One relevant field keeps two variables apart, at whatever depth it sits; and a struct the certifier has not judged answers no where it is met again, which is what ends the walk: `R`, and `Left` through `Right`, declared and never judged, stand for a struct whose own declaration is under way, the only one a program can have reach itself so. A judged struct nested in its own parameter is met again too, and is read again: the formation rules held its declaration to reach itself through none of the positions the walk opens, and the parameter is what bounds the walk.
-///
-/// Mutation-checked: with a struct not yet judged left to the structural rules the four held goals at one are refused, and with eta taken at no judged struct the goal at the struct nested in its own parameter is; with every struct counted the four refused goals are accepted; with every struct met again refused the goal at the struct nested in its own parameter is; and with none refused the last two goals spend the budget.
 #[test]
 fn any_two_terms_converge_at_a_struct_with_one_inhabitant() {
     let mut certifier = certifier();
@@ -247,8 +237,6 @@ struct /Tagged(n: #NatType): pub Type {
 "#;
 
 /// A goal's type is read forced: a member of a declaration group is folded in weak-head form, and every rule a type directs is keyed on the type's own shape. Two variables converge at a group's member that is a struct of a unit, closed or over a variable, the unit, a record of units or a function into a unit, and stay apart at one that is a struct or a record with a relevant field. The elaborator's twin of this proposition shares the name.
-///
-/// Mutation-checked: with the type read in weak-head form, the five held goals are refused.
 #[test]
 fn a_goals_type_is_read_forced() {
     let mut certifier = certifier();
@@ -298,8 +286,6 @@ fn eta_by_the_goals_type_is_fired_whatever_the_two_sides_shapes() {
 }
 
 /// A literal's eta is taken at the literal's own type and at no other. At another former the two sides are not of one type, and a literal with no field — whose walk compares nothing — would convert with anything: a lambda, the unit literal and a field-less struct's literal against a variable at `Nat`, and that struct's literal at another struct, are refused. Each is taken at its own type, which is the goal's, or where the position gives none the one a lookup gives the other side; the two structs are judged, as every struct a literal of which stands in an accepted module is. The elaborator's twin of this proposition shares the name.
-///
-/// Mutation-checked: with no literal compared at a looked-up type the last three held are refused.
 #[test]
 fn eta_by_a_literal_is_refused_at_a_type_former_that_is_not_its_own() {
     let mut certifier = certifier();
@@ -365,8 +351,6 @@ end
 const STUCK: &str = "#{goal = ${goal}, cases = {family = /E}} match c end";
 
 /// A literal's eta is taken against a neutral, at the type a lookup gives it, and against no other head. A stuck elimination is one as a variable is: a lambda, a tuple literal and a struct literal each converge with the stuck elimination they expand, where the position gives no type and at the struct's own type, `S` judged — the lambda past a fold, since one that only forwards reduces to what it forwards — and each near miss beside them — a binder dropped, two components swapped, two fields swapped — is refused. A number and a lambda no lookup types, and a constructor's value is typed at its family, so none of them is one with a literal of another former, and the unit literal, with no field to compare, is equated with nothing. The elaborator's twin of this proposition shares the name.
-///
-/// Mutation-checked: with no literal compared at a looked-up type the first three held goals are refused, and with a tuple literal's eta taken by its shape the unit literal converges with a number.
 #[test]
 fn eta_by_a_literal_is_taken_against_a_neutral_alone() {
     let mut certifier = certifier();
@@ -480,8 +464,6 @@ fn a_short_struct_literal_does_not_convert_with_a_neutral() {
 const REVEALED: &str = "#{goal = Type} match c | false => #NatType | true => {} end";
 
 /// A type still stuck once forced gives a pair none, and a literal is compared with a side a lookup types at that side's type or not at all. So at such a type and where the position has none alike, the unit literal and a variable at the unit are one, and a variable at the stuck type is neither of them; nor is the literal a number. The elaborator's twin of this proposition shares the name.
-///
-/// Mutation-checked: with a stuck type taken as given the unit literal and the variable at the unit part at it, and with a tuple literal's eta taken by its shape the literal is held one with the variable at the stuck type and with the number.
 #[test]
 fn a_literal_is_no_value_at_a_type_a_case_decides() {
     let mut certifier = certifier();

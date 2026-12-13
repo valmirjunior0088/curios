@@ -14,8 +14,6 @@ const NARROWED_PAST_ITS_DOMAIN: &str = r#"
 "#;
 
 // The row that hands the bound back types at any byte, so the one refusal is the bound's, at the narrowing: what stands between the term and `False` is the operand `Intrinsic::signature` demands of `NatToByte`, the fold leaving a narrowing past the carrier stuck and `Byte/to_nat` undoing it to `300`.
-//
-// Mutation-checked at `Intrinsic::signature`: with the `NatToByte` row's bound stated as `holds(Self::Bool(true))` rather than over its `nat` operand, the bound types, and no mismatch is refused.
 #[test]
 fn a_narrowing_bound_is_a_proof_about_its_own_operand() {
     let verdicts = core_text_refusals(&fill!(
@@ -46,7 +44,6 @@ let /divided : (h: /std/Bool/Holds(#BoolXor(#NatEql(0, 0), true))) -> /std/Bool/
     (h: /std/Bool/Holds(#BoolXor(#NatEql(0, 0), true))) => /std/Bool/True/qed();
 "#;
 
-/// Mutation-checked: with either fold refusing past its domain, the declaration holding it is refused `Reduce`.
 #[test]
 fn a_narrowing_and_a_division_past_their_domains_are_stuck_under_hypotheses_stating_them() {
     let module = core_text_module(&fill!(
@@ -149,8 +146,6 @@ let /gone : #NatType = 0;
 "#;
 
 // `Io` has no eliminator: its scrutinee is no family's occurrence and no `Bool`, so each case form refuses it as unclassified, and a projection finds no components in it. The closing term, which types through `matched`'s stated type, is refused all the same, by proof totality, the row that does not return standing in a proof with no definition to blame. `curios`'s `tests::rules::effect` puts the program to the elaborator under this name.
-//
-// Mutation-checked at `check_cases`: with a `Bool` case form no longer held to a `Bool` scrutinee, `split` types and is not refused.
 #[test]
 fn a_description_is_taken_apart_by_no_elimination() {
     let verdicts = core_text_refusals(&fill!(

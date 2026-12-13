@@ -111,8 +111,6 @@ impl ReadsProofs for Counting {
 }
 
 /// A form is read once for each set of locals its keys name, and admitted for the keys it would be admitted for one at a time, whichever set is read first. `f(b + 0 * c)`, whose argument reduces to `b`, is read once for the two keys that name `f` and `b`, which admit it, and once for the two that name `f` alone, which do not; the key that names `c` too admits it with nothing read.
-///
-/// Mutation-checked: with the form read for each key, four of its parts are read; with every key answered as the first one read, the keys that name `f` alone admit it, and where one of them is read first, those that name `b` do not.
 #[test]
 fn a_form_is_read_once_for_each_set_of_locals_its_keys_name() {
     let [f, b, c] = [0, 1, 2].map(|index| Free::local(index, None));

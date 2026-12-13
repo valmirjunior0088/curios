@@ -157,8 +157,6 @@ let /coerce: (x: #{universes = {levels = [1]}} /held) -> #{universes = {levels =
 }
 
 // `Box` holds its level only as the element of an intrinsic carrier: a list, a `#BoxType` or a description of `Type u`. A carrier is compared by its element, so two instances apart in the level hold carriers of different universes, and granted irrelevant, `box([Type 0]) : Box.{1}` read back at `Box.{0}` would list `Type 0` among the types of `Type 0`. Carried honestly the coercion is refused, and nothing else is; carried as irrelevant the declaration is denied.
-//
-// Mutation-checked at `curios-analysis`'s variance walk: reading no carrier's element admits the honest coercion.
 #[test]
 fn a_level_only_a_carriers_element_holds_is_invariant() {
     let family = global("Box");
@@ -547,7 +545,7 @@ end
     ) + &coercion("InductType", "Held", "(3)", "0", "1")
 }
 
-// A block forcing keeps whole is read by its tail opened over its members, so a level only a member's parameter states, which no unfolding holds, is irrelevant, and the two instances are one type; one an arm of the tail holds is invariant. Mutation-checked: with the block read whole, every level it states is marked, and the first module is refused.
+// A block forcing keeps whole is read by its tail opened over its members, so a level only a member's parameter states, which no unfolding holds, is irrelevant, and the two instances are one type; one an arm of the tail holds is invariant.
 #[test]
 fn a_level_a_block_whose_tail_is_stuck_does_not_hold_is_irrelevant() {
     let unheld = stuck_tail(&["Irrelevant"], "Type", "{#NatType, m(#NatType, j)}");
@@ -781,8 +779,6 @@ let /coerce_definition : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_
 "#;
 
 // A level a group's unfolding reaches by any route tells two of its instances apart: through a sibling the member calls, an argument it calls itself at, a group nested in an arm, a family or a constructor's value at a level the family is invariant in, and a definition the walk unfolds. Each coercion is refused, and nothing it reads is.
-//
-// Mutation-checked at `curios-analysis`'s variance walk: with `Walk::nominal` skipped for a `Variant`, `by_value`'s coercion is admitted.
 #[test]
 fn a_level_a_groups_unfolding_reaches_by_any_route_tells_two_instances_apart() {
     let verdicts = core_text_refusals(&fill!(
@@ -936,7 +932,7 @@ let /attack0: (x: #BoolType) -> (
 /std/Bool/True/qed()
 "#;
 
-// Two instances of a group are generalized at levels nothing in scope names: `attack0` binds a level and matches on `g` at it, so its arm's case equation is keyed at that level, and the two groups, apart in `g`'s level alone and naming no parameter, are generalized above it, the walk meeting `g` at a level the equation says nothing of, reading the stuck match as written and holding the position. So the identity from one group to the other is refused, and nothing it reads is. Mutation-checked: generalized above the parameters the two terms name alone, the first position stands at the item's own level, the equation answers the walk, and `attack0` is admitted — a `Type 1` read at `Type 0`, the board's ticket.
+// Two instances of a group are generalized at levels nothing in scope names: `attack0` binds a level and matches on `g` at it, so its arm's case equation is keyed at that level, and the two groups, apart in `g`'s level alone and naming no parameter, are generalized above it, the walk meeting `g` at a level the equation says nothing of, reading the stuck match as written and holding the position. So the identity from one group to the other is refused, and nothing it reads is.
 #[test]
 fn two_instances_of_a_group_are_generalized_above_every_level_in_scope() {
     let verdicts = core_text_refusals(&fill!(
