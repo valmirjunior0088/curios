@@ -46,6 +46,8 @@ pub concept OrderedSemiring(
     sub_cancel(a: A, b: A, p: Holds(a <= b)) -> Eq()(a + (b - a), b),
     --- Adding back what a subtraction took off reaches at least the minuend, whatever the two are.
     le_add_sub(a: A, b: A) -> Holds(a <= b + (a - b)),
+    --- What a subtraction leaves is at most what the subtrahend lacks of a bound on the minuend.
+    sub_le(a: A, b: A, c: A, p: Holds(a <= b + c)) -> Holds(a - b <= c),
 }
 
 pub use OrderedSemiring/*

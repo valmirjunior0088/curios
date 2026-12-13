@@ -121,6 +121,10 @@ pub let le_add_mono_l(n: Int, @a: Int, @b: Int, p: Holds(a <= b)) -> Holds(n + a
 pub let lt_add_mono_l(n: Int, @a: Int, @b: Int, p: Holds(a < b)) -> Holds(n + a < n + b) =>
     p;
 
+--- `a <= b + c` gives `a - b <= c`: the bound with `b` taken off both sides.
+pub let sub_le(a: Int, b: Int, c: Int, p: Holds(a <= b + c)) -> Holds(a - b <= c) =>
+    le_add_mono_l(+0 - b, p);
+
 let floor_mul(x: Nat, y: Nat) -> Holds(+0 <= Int/of_nat(x) * Int/of_nat(y)) =>
     True/qed();
 
@@ -137,4 +141,5 @@ satisfy OrderedSemiring(Int) {
     lt_add_mono_l = lt_add_mono_l,
     sub_cancel(a, b, _) => sub_cancel(a, b),
     le_add_sub = le_add_sub,
+    sub_le = sub_le,
 }

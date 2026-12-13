@@ -19,6 +19,10 @@ fn a_law_cited_at_a_carrier_states_the_carriers_own() {
             OrderedSemiring/le_add_r(x, k);
         pub let truncated(a: Nat, b: Nat) -> Holds(a <= b + (a - b)) =>
             OrderedSemiring/le_add_sub(a, b);
+        pub let left(a: Nat, b: Nat, c: Nat, p: Holds(a <= b + c)) -> Holds(a - b <= c) =>
+            OrderedSemiring/sub_le(a, b, c, p);
+        pub let across(x: Int, y: Int, z: Int, p: Holds(x <= y + z)) -> Holds(x - y <= z) =>
+            OrderedSemiring/sub_le(x, y, z, p);
         pub let moved(x: Int, y: Int) -> Eq()(x <= y, +0 <= y - x) =>
             OrderedRing/le_sub_nonneg(x, y);
         print("ok")

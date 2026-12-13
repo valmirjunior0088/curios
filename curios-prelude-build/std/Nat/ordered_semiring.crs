@@ -111,6 +111,15 @@ pub let le_add_sub(a: Nat, b: Nat) -> Holds(a <= b + (a - b)) =>
         match a | 0 => True/qed() | ap + 1 => le_add_sub(ap, bp) end
     end;
 
+-- The other half of `a - b <= c` iff `a <= b + c`: with [`le_add_sub`], all a truncated difference is bounded by.
+--- `a <= b + c` gives `a - b <= c`: what a subtraction leaves is at most what the subtrahend lacks of a bound on the minuend.
+pub let sub_le(a: Nat, b: Nat, c: Nat, p: Holds(a <= b + c)) -> Holds(a - b <= c) =>
+    match b
+    | 0 => p
+    | bp + 1 =>
+        match a | 0 => True/qed() | ap + 1 => sub_le(ap, bp, c, p) end
+    end;
+
 satisfy OrderedSemiring(Nat) {
     le_add = le_add,
     le_scale(k, p, _) => le_mul_mono_r(k, p),
@@ -124,4 +133,5 @@ satisfy OrderedSemiring(Nat) {
     lt_add_mono_l = lt_add_mono_l,
     sub_cancel = le_add_sub_cancel,
     le_add_sub = le_add_sub,
+    sub_le = sub_le,
 }
