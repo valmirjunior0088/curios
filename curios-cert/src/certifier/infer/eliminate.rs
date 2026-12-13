@@ -355,10 +355,10 @@ pub fn assume_case_value(
     Ok(assumed)
 }
 
-/// Assume each field read a case's inversion equated, as an arm on that field read assumes its own case ([`Certifier::assume_field`]), after the solved variables are bound, so each is keyed by the spelling the readings inside the arm are handed. Nothing is bound and no identity is minted, so a reader of the finished term reads the arm as written; the enclosing `mark`/`retract` bracket retracts each with the arm.
+/// Assume each field read a case's inversion equated, as an arm on that field read assumes its own case ([`Certifier::refine`]), after the solved variables are bound, so each is keyed by the spelling the readings inside the arm are handed. Nothing is bound and no identity is minted, so a reader of the finished term reads the arm as written; the enclosing `mark`/`retract` bracket retracts each with the arm.
 fn assume_fields(certifier: &mut Certifier, fields: &[(Term, Term)]) -> Result<(), Error> {
     for (read, value) in fields {
-        certifier.assume_field(read.clone(), value.clone())?;
+        certifier.refine(read.clone(), value.clone())?;
     }
 
     Ok(())

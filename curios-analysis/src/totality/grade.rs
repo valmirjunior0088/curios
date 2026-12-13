@@ -898,13 +898,13 @@ impl<'a, D: Driver> Grader<'a, D> {
             return Ok(Shape::smaller(shape));
         }
         Ok(match shape {
-            // A successor run is not zero by its shape: `n` where an arm refined it to `pred + 1`, or what a case equation rewrote it to.
+            // A successor run is not zero by its shape: `n` where an arm refined it to `pred + 1`, or an operand written as one.
             run @ Shape::UnaryRun { .. } => Shape::smaller(run),
             // Already below `below`, or at most `above`, and these operations never grow: dividing or subtracting again keeps it so.
             Shape::Smaller(below) => Shape::Smaller(below),
             Shape::AtMost(above) => Shape::AtMost(above),
             Shape::Opaque => Shape::Opaque,
-            // Not known nonzero, so possibly zero, where the operation is a fixed point, and never above `left`: what a parameter `left` is below is above it too. A case equation is where this is met, `(x + 1) - 2` cancelling to `x - 1` before it is read.
+            // Not known nonzero, so possibly zero, where the operation is a fixed point, and never above `left`: what a parameter `left` is below is above it too. `(x + 1) - 2` is met so, cancelling to `x - 1` before it is read.
             operand => Shape::at_most(operand),
         })
     }

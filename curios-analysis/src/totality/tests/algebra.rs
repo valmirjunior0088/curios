@@ -134,7 +134,7 @@ fn an_arithmetic_decrease_on_a_successor_is_below_it() {
 
 #[test]
 fn an_arithmetic_result_is_at_most_its_operand() {
-    // Neither operation grows, so `x - 1` with `x` not known nonzero is at most `x`: the parameter's size where the parameter is `x`, a fixed point at zero and no descent, and below a parameter `x` is below. A successor arm's case equation is where the second is met: the certifier reads `n - 2` under `n = x + 1`, which cancels to `x - 1`.
+    // Neither operation grows, so `x - 1` with `x` not known nonzero is at most `x`: the parameter's size where the parameter is `x`, a fixed point at zero and no descent, and below a parameter `x` is below. The second is a call on `x - 1` in the arm where `n` is `x + 1`.
     let mut probe = Unreducing::default();
     let n = Free::local(1, Some("n"));
     let x = Free::local(2, Some("x"));

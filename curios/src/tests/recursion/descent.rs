@@ -82,6 +82,23 @@ fn a_proof_splitting_an_applied_lambdas_binder_descends_on_what_it_stands_for() 
     assert_eq!(run(source), b"held");
 }
 
+/// A call on what an arm scrutinizes descends inside the arm as it does outside it: where `n` is not zero `n - 1` is below it, and an arm on `n - 1` says which case that is and nothing of its size. Both checkers hold it, the arm's equation answering neither where it reads the call.
+#[test]
+fn a_descent_is_read_past_an_arm_on_the_argument_it_is_made_at() {
+    let source = r#"
+        use /std/{Nat}
+        pub let f(n: Nat) -> Type =>
+            match n == 0
+            | true => Nat
+            | false => match n - 1 | 0 => Nat | _ + 1 => f(n - 1) end
+            end;
+        let held: f(3) = 7;
+        /std/print(Nat/to_str(held))
+        "#;
+
+    assert_eq!(run(source), b"7");
+}
+
 /// A proof whose first argument is smaller at every call descends however the calls permute the arguments beside it: seven permuted at two calls close to a matrix for each of their 5040 permutations, past the bound of the closure, unless the entries among them, on no cycle that shrinks, are erased first. Both checkers hold it.
 #[test]
 fn a_descent_beside_arguments_permuted_without_shrinking_is_held() {

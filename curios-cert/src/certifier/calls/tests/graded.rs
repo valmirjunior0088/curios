@@ -42,7 +42,7 @@ fn a_descent_through_an_applied_lambda_is_read_through_its_binder() {
     assert!(infer(&mut certifier(), &group(&body)).is_ok());
 }
 
-/// A comparison behind a definition is read as a guard before the arm's case equation is assumed: the arm where `is_zero(n)` is false rules zero out for `n`, so `n - 1` is below it. Mutation-checked: read after the equation, the scrutinee reduces to the arm's own `false` and compares nothing, and this is refused.
+/// A comparison behind a definition is read as a guard: the arm where `is_zero(n)` is false rules zero out for `n`, so `n - 1` is below it.
 #[test]
 fn a_guard_behind_a_definition_establishes_what_its_arm_descends_on() {
     let mut certifier = certifier();
@@ -279,6 +279,19 @@ fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
         infer(&mut certifier, &group("f(x)")),
         Err(Error::NotDescending { .. }),
     ));
+}
+
+/// A call's argument is read as it is written, and no equation an arm assumes answers it: under the arm where `n` is not zero, an arm on `n - 1` assumes it is `pred + 1`, and the call on `id(n - 1)`, which the size order unfolds, is below `n` there as it is outside.
+#[test]
+fn a_call_is_read_with_no_equation_an_arm_assumes() {
+    let mut certifier = certifier();
+    declared(
+        &mut certifier,
+        "let /id: (x: #NatType) -> #NatType = (x: #NatType) => x;",
+    );
+    let body = "#{goal = Type} match #NatEql(n, 0) | false => #{goal = Type} match #NatSub(n, 1) | 0 => #NatType | pred + 1 => f(/id(#NatSub(n, 1))) end | true => #NatType end";
+
+    assert!(infer(&mut certifier, &group(body)).is_ok());
 }
 
 /// A field read an index inversion equated stands as written where a graded call reads it, as a variable it solved does: under the arm where `n` is not zero, `w(n - 1)`'s inversion equates `p.0` with `n - 1`, and a call on `id(p.0)`, which the size order unfolds, reads a field of `p` and nothing below `n`, so it is refused where the call on `n - 1` descends. Mutation-checked: with a graded call reading the field's equation, `id(p.0)` unfolds to `n - 1` and the group is accepted.

@@ -856,7 +856,7 @@ impl Certifier<'_> {
     ///
     /// Nothing the arm's index inversion solved enters the size order, for the reason [`refined_by_arm`] states; what it solves still specializes the arm for typing, which `bind_solutions` binds.
     ///
-    /// Read before the arm assumes its case equation, and it must be, where [`Certifier::assume_guard`] is asked after it: that equation makes an expression `scrutinee` reduce to `value` itself, and the case's binders, read below their own case, stand below nothing a call is made at.
+    /// The expression is read with no equation in force, the arm's own among them, as a graded call is (`Driver::force_graded`): under that equation it would reduce to `value` itself, and the case's binders, read below their own case, stand below nothing a call is made at.
     pub(super) fn assume_arm(
         &mut self,
         scrutinee: &Term,
@@ -884,7 +884,7 @@ impl Certifier<'_> {
 
     /// Within the current bracket, a boolean arm of `scrutinee` took `value`: what a decrease under it asks of whether its operand can be zero ([`SizeContext::guard`]). The scrutinee is handed as a graded call reads it, as [`Certifier::assume_arm`]'s is: a binder an index inversion solved stands as written, so zero is ruled out of the binder a call names, and nothing an inversion concluded enters the size order.
     ///
-    /// Asked after the arm assumes its case equation, which leaves the answer standing: the scrutinee is asked with zero put for a binder it names, which that equation does not rewrite, and what any equation in scope rewrites it to is its value in the arm.
+    /// Asked where a decrease needs it, of the scrutinee with zero put for a binder it names, and with no equation in force (`Driver::force_graded`): the scrutinee computes what it is at zero, and never the case the arm assumes of it.
     pub(super) fn assume_guard(&mut self, scrutinee: &Term, value: &Term) {
         if !self.recording() {
             return;
