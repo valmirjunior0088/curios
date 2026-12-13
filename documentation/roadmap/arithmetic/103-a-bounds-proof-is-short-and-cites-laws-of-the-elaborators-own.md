@@ -1,0 +1,82 @@
+# A bound's proof is short, and cites laws of the elaborator's own
+
+**What breaks today.** A bound proved from eight facts takes about a second to check, and one from sixteen costs 4.6 times that: the elaborator writes every algebraic step of the proof as a law applied, and both checkers read each. `/std` pays it everywhere. Elaborated whole under the profiler, proving its omitted bounds is 155 s of 431 s, and 113 s of that is checking the proofs the prover wrote. The laws those proofs cite stand in the library as four public concepts, `Semiring`, `Ring`, `OrderedSemiring` and `OrderedRing`, that the compiler alone is written over. Instead the proofs are short, and the laws they cite are the elaborator's own: each proved once in Curios, in a private module of `/std`, named by the registry and checked as the library is built. The search stays as it is and the trusted base gains nothing, since the certifier types and computes a proof as any other term.
+
+**Its next step is refinement**: the first question under *Open* settled, by the reading it names. It comes before [The ring's equations and the theory leave the trusted base](108-the-rings-equations-and-the-theory-leave-the-trusted-base.md), which has the elaborator write a proof at every site conversion answers by a law today, and whose identities are proved as this settles.
+
+## What is wrong today
+
+- **A proof's cost outgrows its facts**, by 4.6 times from eight to sixteen. The looks of the elaborator and of the certifier, per proof, over 20 copies of a chain less the program without them, at `b2d94edcd`:
+
+  | Facts | Elaborator | Certifier |
+  | --- | --- | --- |
+  | 2 | 417,000 | 221,000 |
+  | 4 | 1,127,000 | 593,000 |
+  | 8 | 4,020,000 | 2,090,000 |
+  | 16 | 18,757,000 | 9,634,000 |
+
+- **The closing equation is the cause.** The facts are summed by `le_scale` and `le_add`, and the sum is carried to the goal by an equation between two differences at `Int` (`closed`, `curios-elab/src/entailment/proof.rs`). `identity.rs` proves it by spelling each atom `+1 * x + +0`, three laws an atom, and inserting each into a sorted sum, each step stated under the rest of the sum.
+
+- **The prover writes 540 such proofs over `/std` and its tests**, of 2,600,000 distinct nodes between them, the largest of 114,556. The 235 declarations that hold one take 173 s of the certifier's 206 s, what else they hold counted.
+
+- **A proof from one fact is dear where a statement holds it.** `m / d` asks that `d != 0`, and where what is in scope is `0 < d` the prover writes the proof at each division, so every statement over one holds it again. At the commit that takes the order out of conversion, the elaborated text of one definition that proves `Int/of_nat(m) == Int/of_nat(m / d) * Int/of_nat(d) + Int/of_nat(m % d)` from `Nat/DivMod/of(m, d)` is 84,000 lines handed `0 < d` and 13,000 handed `d != 0` (`curios wonder --stage core-elab`).
+
+- **Four concepts of `/std` are the prover's vocabulary.** They hold 28 laws. The registry names 25 for the prover; the library cites three outside the proofs of `Int`'s own operations, `add_zero_l`, `sub_cancel` and `le_scale`; nothing cites `le_add_mono_l` or `lt_add_mono_l` through it; and no declaration of the library or of `programs/` is written over any of the four, whose only witnesses are `Nat`'s and `Int`'s. They are concepts so that the compiler names an interface and no theorem, which put what serves the compiler alone in front of every reader of the library.
+
+- **The compiler states the algebra in Rust a second time.** `identity.rs` is 966 lines of code that `proof.rs` alone reads, to write the steps the laws it cites take.
+
+## What was read
+
+- **How a proof is written decides its cost.** The looks of the elaborator and of the certifier, per proof of a chain, read as above:
+
+  | Written as | 8 facts | 16 facts |
+  | --- | --- | --- |
+  | steps at `Int`, as today | 4,020,000 and 2,090,000 | 18,757,000 and 9,634,000 |
+  | steps at `Nat`, the sum cancelled by a law | 3,245,000 and 1,104,000 | not read |
+  | the facts summed by steps, the closing equation by a theorem assumed | 593,000 and 201,000 | not read |
+  | one certificate, checked by a theorem | 552,000 and 369,000 | 1,401,000 and 911,000 |
+  | the same, the theorem cited by its path | 387,000 and 349,000 | not read |
+
+- **A theorem that checks a certificate is proved in Curios**, in about 160 lines both checkers accept in about a second, with the order in conversion and with it gone. `Poly` is an atom's place, a literal, a sum, a difference or a product; `denote` reads one over a list of integers; a normal form lists monomials with their coefficients, and a lemma says it denotes what its polynomial does. A `Fact` holds its weight, its two sides and its proof. Where the goal's difference less the weighted differences of the facts normalizes to a constant that is not negative, the goal holds. It refuses a literal one too strong, a fact read as another, a product's fact left out and a weight of nought, and accepts a chain, a product of two bounds and a contradiction. A fact over naturals is taken as it stands: with each atom widened by `Int/of_nat`, the denotation computes to the fact's own statement, as it does to a goal's.
+
+- **A proof names what is private already.** The witnesses the prover cites stand in modules of `/std/Nat` and `/std/Int` that are not public, and both checkers take the proofs that name them: what a program may name is resolution's to say, and an elaborated term is past it.
+
+- **The lint does not know what the compiler names.** `unused-declaration` starts from what a unit hands out, runs or keeps (`curios-module/src/into_core/lint.rs`), so a private declaration the registry alone names is reported.
+
+## Settled
+
+By the user on 2026-12-13.
+
+- **The elaborator does all of the algebra, and the certifier none.** The elaborator finds a proof and writes it out as a term; the certifier types the term and computes. A law reaches the certifier as a declaration it has checked, and never as a rule.
+- **The laws a proof cites are the elaborator's own.** Each is proved once in Curios, in a private module of `/std`, at `Nat` or at `Int`, and is a slot of `SyntaxRegistry`, which the library's build holds to a declaration. No program can name one, so a law is added, restated or dropped with the code that cites it, and a wrong entry writes a term the certifier refuses.
+- **The four concepts leave `/std`**, with their witnesses. What the library or an author cites is a lemma of its subject. `Eql/Lawful` and `Ord/Lawful` stay: a type's author writes their witnesses, and generic code takes them.
+- **The search stays in the elaborator, untrusted**, and what it finds today is what a proof is written from.
+
+## Open
+
+- **How a proof is written.** By steps, each citing a law that takes several of today's at once; or as one certificate, the facts used with their weights and each side in a small syntax of polynomials, which a theorem among the private laws checks by closed computation. What was read favours the certificate: a step states its two sides, so a proof by steps grows with the square of its facts, where a certificate's grew 2.5 times from eight to sixteen. Steps written by laws stated for the prover are not read: a chain carried by transitivity, a sum cancelled as it is added, an atom spelled as it stands. Reading: the chains of 2, 4, 8 and 16 facts by such steps, beside the table above. A certificate is chosen where they stay past twice its figure at sixteen.
+- **What a certificate's theorem rests on, where it is the answer, once the ring leaves conversion.** Its lemmas close their steps by `Eq/refl()` where conversion takes the ring's laws, so `arithmetic/108` writes those by the private laws, by hand, `prove()` citing the theorem itself. And whether an equality is proved by a theorem beside it or as two bounds, which `arithmetic/108` reads for the identities it has the elaborator write.
+- **A proof many statements hold**, as the one of `d != 0` above: whether it is written once and named in each, or is short enough written in full.
+- **Where the private laws stand**, one module or one to a carrier, and how their slots are grouped in the registry.
+
+## Weighed against it
+
+- **The laws as fields of public concepts**, as they stand, or the theorem as the one field of a concept of its own: the prover's vocabulary read by every user of the library as theirs, for a name that looks like an interface.
+- **Each law's proof written out at every use**, which names nothing: an induction in each proof, checked again each time, where the size of a proof is what is wrong.
+- **The certificate checked by a rule of the certifier**: a checker of arithmetic inside what is trusted, for what an ordinary definition computes.
+- **A normal form of coefficients alone**, which costs about half of the certificate's and holds no product.
+
+## Peers
+
+Lean's `omega` writes a term of steps ([`Lean.Elab.Tactic.Omega.Core`](https://lean-lang.org/doc/api/Lean/Elab/Tactic/Omega/Core.html)) from lemmas it keeps apart as "useful for constructing proof expressions, but unlikely to be widely useful, so are inside the `Lean.Omega` namespace" ([`Init.Omega.Int`](https://lean-lang.org/doc/api/Init/Omega/Int.html)), a convention where a private module is a rule; and its library holds a polynomial syntax, its denotation and lemmas over certificates ([`Init.Data.Int.Linear`](https://lean-lang.org/doc/api/Init/Data/Int/Linear.html)). Rocq's `lia` has an oracle outside the kernel return a certificate that is then checked ([Micromega](https://rocq-prover.org/doc/v9.1/refman/addendum/micromega.html)). Chaieb and Nipkow measured the reflected checker one to two orders of magnitude faster than a proof of steps in Isabelle (2008).
+
+## Stages
+
+Restated as the first question under *Open* settles.
+
+1. **The proofs.** The private laws they are written by, and the prover writing them so; the steps of `identity.rs` go with whatever the new proofs do not cite. The lint reads the registry's names as roots.
+2. **The four concepts leave.** Their witnesses with them and every slot that names a field of one, the library's citations restated over lemmas of their subjects, and what states them: `documentation/language.md`, the citation [A diagnostic spells what its reader can write](../../design/tooling/a-diagnostic-spells-what-its-reader-can-write.md) prints, and the rejection [A bound that follows from the facts in scope is proved by the elaborator](../../design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md) keeps of a structure per carrier.
+
+## Verification and retirement
+
+A test counts the looks of a chain of 2, 4, 8 and 16 facts and holds the growth from 8 to 16 under three times. Every bound `/std` and the corpus prove is proved still. No public declaration of `/std` is one the compiler's arithmetic alone names. The share of `/std`'s elaboration its proofs take is read after.

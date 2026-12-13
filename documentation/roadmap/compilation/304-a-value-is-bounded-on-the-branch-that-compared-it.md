@@ -29,7 +29,6 @@ Nothing writes a clamp whose result rides a word. A remainder by a literal and a
 
 - **Which edges.** An argument handed along in the arm itself, as a `min` or a `max` written in place is, or every use the arm dominates, as a guard's body is.
 - **Which comparisons.** One against a literal or against any bounded value, and `<`'s and `==`'s forms beside `<=`'s.
-- **Whether a declared `Int` pays it.** [An integer is a family declared over the naturals](../arithmetic/107-an-integer-is-a-family-declared-over-the-naturals.md) makes each operation of `Int` a definition by cases, and what reaches this analysis of one is not read.
 
 ## Retirement
 
