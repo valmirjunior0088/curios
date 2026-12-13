@@ -6,7 +6,7 @@
 
 mod judge;
 use judge::*;
-pub use judge::{Driver, Judge};
+pub use judge::{ArmHeads, Driver, Judge, arm_heads};
 
 mod by;
 pub use by::By;

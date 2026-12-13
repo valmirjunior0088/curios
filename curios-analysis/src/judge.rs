@@ -25,8 +25,8 @@
 use {
     crate::HeldHeads,
     curios_core::{
-        Applications, Bound, Exhaustion, Free, Global, InductDecl, Obtains, Polarity, RecGroup,
-        StructDecl, Subterm, Term, Variance,
+        Applications, Bound, Carrier, Cases, Exhaustion, Free, Global, InductDecl, Obtains,
+        Polarity, RecGroup, StructDecl, Subterm, Term, Variance,
     },
 };
 
@@ -46,6 +46,117 @@ pub fn forceable(term: &Term) -> bool {
             | Subterm::Let(_)
             | Subterm::Rec(_)
     ) && term.reach() == 0
+}
+
+/// What the weak-head form of a type can be, as a reading of its arms found it ([`arm_heads`]): each kind some arm is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ArmHeads {
+    /// An arm is a function type.
+    pub function: bool,
+    /// An arm is a structure type or a tuple type.
+    pub product: bool,
+}
+
+/// How many nodes one reading of [`arm_heads`] visits before it answers nothing. A reading visits heads, bodies and arms, never an argument or a scrutinee, so the bound is on how many declarations and arms stand between a type as written and its formers.
+const ARM_HEADS_NODES: usize = 64;
+
+/// The formers the weak-head form of `type_` can be, read with nothing run: a declaration at the head is read through its body, an application through its head, a `let` through its tail and a match through every arm, its scrutinee never looked at, down to formers. `None` where an arm ends at anything else — a local, a metavariable, a recursive member, an intrinsic, a carrier's type among them — or the reading runs past its bound, and the caller forces the type as it would have.
+///
+/// **It answers more than reduction does, never less.** The weak-head form of a type so read is one of the arms read, under a substitution, which leaves a former the kind it is, or a match standing on its scrutinee, which is no former at all. So a kind no arm is, is one no reduction of the type reaches: whatever the scrutinee is, whichever case an arm in force refined it to, and whether or not a budget affords running it. A kind some arm is may be one the type never reduces to, which only reduction says.
+pub fn arm_heads<D: Driver>(driver: &D, type_: &Term) -> Option<ArmHeads> {
+    let mut reading = ArmReading {
+        driver,
+        nodes: ARM_HEADS_NODES,
+        heads: ArmHeads::default(),
+    };
+    let read = reading.read(type_, 0);
+
+    read.then_some(reading.heads)
+}
+
+/// One reading of [`arm_heads`]: the nodes it may still visit and the kinds its arms have been so far.
+struct ArmReading<'a, D: Driver> {
+    driver: &'a D,
+    nodes: usize,
+    heads: ArmHeads,
+}
+
+impl<D: Driver> ArmReading<'_, D> {
+    /// Whether every arm of `term`, applied to `applied` arguments, ends at a former, each joined to the kinds read so far. The depth is bounded by the nodes a reading visits, so it recurses plainly.
+    fn read(&mut self, term: &Term, applied: usize) -> bool {
+        let Some(nodes) = self.nodes.checked_sub(1) else {
+            return false;
+        };
+        self.nodes = nodes;
+        let driver = self.driver;
+        match &**term {
+            Subterm::Sort(_) | Subterm::InductType(_) => applied == 0,
+            Subterm::FuncType(_) => {
+                self.heads.function = true;
+                applied == 0
+            }
+            Subterm::StructType(_) | Subterm::TupleType(_) => {
+                self.heads.product = true;
+                applied == 0
+            }
+            Subterm::Apply(apply) => self.read(&apply.head, applied + apply.arguments.len()),
+            Subterm::Instance(instance) => driver
+                .body(&instance.name)
+                .is_some_and(|body| self.read(body, applied)),
+            // A lambda short of its arguments is a function, no type: only one given every argument is read on.
+            Subterm::Func(func) => {
+                let taken = func.telescope.len();
+                taken != 0
+                    && taken <= applied
+                    && self.read(func.telescope.terminal(), applied - taken)
+            }
+            Subterm::Let(let_) => self.read(let_.tail().body(), applied),
+            Subterm::Match(match_) => self.arms(&match_.cases, applied),
+            Subterm::Intrinsic(_)
+            | Subterm::Foreign(_)
+            | Subterm::Tuple(_)
+            | Subterm::Variant(_)
+            | Subterm::Struct(_)
+            | Subterm::Proj(_)
+            | Subterm::Rec(_)
+            | Subterm::Var(_)
+            | Subterm::Metavar(_) => false,
+        }
+    }
+
+    /// [`ArmReading::read`] of every arm of `cases`, the catch-all among them, each under its own binders unopened: a bound variable at an arm's head is no former, and one inside a former is not looked at.
+    fn arms(&mut self, cases: &Cases, applied: usize) -> bool {
+        match cases {
+            Cases::Bool {
+                false_case,
+                true_case,
+            } => self.read(false_case, applied) && self.read(true_case, applied),
+            Cases::Switch { keys, default } => {
+                keys.bodies().all(|arm| self.read(arm, applied)) && self.read(default, applied)
+            }
+            Cases::Induct { cases, default, .. } => {
+                cases
+                    .iter()
+                    .all(|(_, arm)| self.read(arm.body().body(), applied))
+                    && default.as_ref().is_none_or(|arm| self.read(arm, applied))
+            }
+            Cases::FreeMonoid { carrier } => match carrier {
+                Carrier::Nat {
+                    empty_case,
+                    cons_case,
+                } => self.read(empty_case, applied) && self.read(cons_case.body(), applied),
+                Carrier::Bytes {
+                    empty_case,
+                    cons_case,
+                }
+                | Carrier::List {
+                    empty_case,
+                    cons_case,
+                    ..
+                } => self.read(empty_case, applied) && self.read(cons_case.body(), applied),
+            },
+        }
+    }
 }
 
 /// What a shared analysis may ask of the checker running it, beyond the terms it was handed.

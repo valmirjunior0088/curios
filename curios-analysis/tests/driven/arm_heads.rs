@@ -1,0 +1,96 @@
+//! What a type's weak-head form can be, read off its arms with nothing run, through a real certifier: the scrutinee left unrun, every arm joined, and what stops the reading.
+
+use {
+    super::test_support::*,
+    curios_analysis::{ArmHeads, Driver, arm_heads},
+    curios_cert::{Certifier, test_support::*},
+    curios_core::Subterm,
+};
+
+/// `/Holds` is `/Top` or `/Bottom` by its argument, `/Pick` is a function type in one arm alone, `/Pair` a tuple type in one, and `/Id` is whatever it is handed; `/far` walks two hundred thousand steps, past what a certifier here is given.
+const DECLARATIONS: &str = r#"
+induct /Top: Prop
+| qed()
+end
+
+induct /Bottom: Prop
+end
+
+let /Holds : (b: #BoolType) -> Prop =
+    (b: #BoolType) => #{goal = Prop} match b | false => #{node = InductType} /Bottom() | true => #{node = InductType} /Top() end;
+
+let /Pick : (b: #BoolType) -> Prop =
+    (b: #BoolType) => #{goal = Prop} match b | false => #{node = InductType} /Top() | true => (k: #NatType) -> #{node = InductType} /Top() end;
+
+let /Pair : (b: #BoolType) -> Type =
+    (b: #BoolType) => #{goal = Type} match b | false => #{node = InductType} /Top() | true => {#NatType, #NatType} end;
+
+let /Id : (P: Prop) -> Prop = (P: Prop) => P;
+
+#{node = Rec}
+let /walk : (n: #NatType) -> #BoolType =
+    (n: #NatType) => #{goal = #BoolType} match n | 0 => true | k + 1 => /walk(k) end;
+
+let /far : #BoolType = /walk(200000);
+"#;
+
+fn over_declarations() -> Certifier<'static> {
+    let mut certifier = certifier();
+    declared(&mut certifier, DECLARATIONS);
+
+    certifier
+}
+
+const NEITHER: ArmHeads = ArmHeads {
+    function: false,
+    product: false,
+};
+
+/// `/Holds(/far)` is one of two families whichever way `/far` goes, so the reading answers where reduction, which runs `/far` first, spends the certifier's budget.
+#[test]
+fn a_type_decided_by_a_computation_is_read_with_the_computation_unrun() {
+    let mut certifier = over_declarations();
+    let type_ = term("/Holds(/far)");
+
+    assert_eq!(arm_heads(&certifier, &type_), Some(NEITHER));
+    assert!(
+        certifier.force(&type_).is_err(),
+        "the fixture's walk fits the budget, so the reading spares nothing"
+    );
+}
+
+/// A kind any arm is, is answered whichever arm the scrutinee selects: `/Pick(false)` reduces to a family and is read as what may be a function.
+#[test]
+fn a_kind_one_arm_is_is_answered_whatever_the_scrutinee_selects() {
+    let mut certifier = over_declarations();
+    let type_ = term("/Pick(false)");
+    let reduced = certifier.force(&type_).expect("the type reduces");
+
+    assert!(matches!(&*reduced, Subterm::InductType(_)));
+    assert_eq!(
+        arm_heads(&certifier, &type_),
+        Some(ArmHeads {
+            function: true,
+            ..NEITHER
+        })
+    );
+    assert_eq!(
+        arm_heads(&certifier, &term("/Pair(false)")),
+        Some(ArmHeads {
+            product: true,
+            ..NEITHER
+        })
+    );
+}
+
+/// The reading answers nothing where an arm ends at no former: `/Id` hands back its argument, which the reading does not follow, and `/Holds` short of its argument is no type. The caller then reduces, as it would have.
+#[test]
+fn a_type_with_an_arm_that_is_no_former_is_not_read() {
+    let certifier = over_declarations();
+
+    assert_eq!(
+        arm_heads(&certifier, &term("/Id(#{node = InductType} /Top())")),
+        None
+    );
+    assert_eq!(arm_heads(&certifier, &term("/Holds")), None);
+}

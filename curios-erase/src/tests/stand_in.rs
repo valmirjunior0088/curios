@@ -7,7 +7,6 @@ use {
     curios_cert::{Globals, certify_definitions},
     curios_core::{Build, test_support::BuildMatch},
     curios_elab::DEFAULT_BUDGET,
-    std::collections::BTreeMap,
 };
 
 /// Erasure's reader is handed no proof's body either: the certifier it reads through defines a definition marked a proof as unfolding to nothing, so a reduction leaves its name standing, and the definition beside it to its body.
@@ -64,12 +63,10 @@ fn a_proofs_body_is_withheld_from_erasures_reader() {
     });
 }
 
-/// A decided bound's stand-in is shaped without evaluating its subject. `H(b)` is a match on `b` whose arms are the proposition `Top`, `c` recurs on a `Nat` two hundred thousand times, and `head` hands `need` the proof `Top/qed()` of `H(c)`, which the certifier accepts by evaluating `c`. At a fresh `b`, `H(b)` is a match on it whose every arm is no function type, so no instance of it is one and the stand-in is the unit constant: erasing `head` charges under a tenth of what reducing `H(c)` alone does, where shaping the stand-in by that reduction ran the recursion a second time.
-#[test]
-fn a_decided_bounds_stand_in_reads_nothing_of_its_subject() {
-    let (b, p, pred, k, walk) = (
+/// A bound a computation decides: the definition `H`, with `H(b)` a match on `b` whose arms are the proposition `Top`; `H(c)`, with `c` a recursion on a `Nat` of two hundred thousand steps; and its proof `Top/qed()`.
+fn decided_bound() -> (curios_core::Item, curios_core::Term, curios_core::Term) {
+    let (b, pred, k, walk) = (
         fresh(Some("b")),
-        fresh(Some("p")),
         fresh(Some("pred")),
         fresh(Some("k")),
         fresh(Some("walk")),
@@ -87,7 +84,7 @@ fn a_decided_bounds_stand_in_reads_nothing_of_its_subject() {
             label: walk,
             type_: curios_core::Term::func_type([(k, nat_type.clone())], bool_type.clone()),
             body: curios_core::Term::func(
-                [(k, nat_type.clone())],
+                [(k, nat_type)],
                 curios_core::Term::nat_match(
                     curios_core::Term::free_var(&k),
                     bool_type.clone(),
@@ -102,43 +99,52 @@ fn a_decided_bounds_stand_in_reads_nothing_of_its_subject() {
         }],
         curios_core::Term::apply(curios_core::Term::free_var(&walk), [nat_lit(200_000)]),
     );
-    let bound = curios_core::Term::apply(reference("H"), [subject]);
+    let holds = definition(
+        "H",
+        curios_core::Term::func_type([(b, bool_type.clone())], curios_core::Term::prop()),
+        curios_core::Term::func(
+            [(b, bool_type)],
+            curios_core::Term::bool_match(
+                curios_core::Term::free_var(&b),
+                curios_core::Term::prop(),
+                top.clone(),
+                top,
+            ),
+        ),
+    );
     let qed = curios_core::Term::variant(
         nominal("Top"),
         Vec::<curios_core::Term>::new(),
         curios_core::Atom::from("qed"),
         Vec::<curios_core::Term>::new(),
     );
-    let items = vec![
-        definition(
-            "H",
-            curios_core::Term::func_type([(b, bool_type.clone())], curios_core::Term::prop()),
-            curios_core::Term::func(
-                [(b, bool_type.clone())],
-                curios_core::Term::bool_match(
-                    curios_core::Term::free_var(&b),
-                    curios_core::Term::prop(),
-                    top.clone(),
-                    top,
-                ),
-            ),
+
+    (
+        holds,
+        curios_core::Term::apply(reference("H"), [subject]),
+        qed,
+    )
+}
+
+/// `need`, a function of one parameter at `bound` answering a natural.
+fn needing(bound: &curios_core::Term) -> curios_core::Item {
+    let p = fresh(Some("p"));
+
+    definition(
+        "need",
+        curios_core::Term::func_type(
+            [(p, bound.clone())],
+            curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
         ),
-        definition(
-            "need",
-            curios_core::Term::func_type([(p, bound.clone())], nat_type.clone()),
-            curios_core::Term::func([(p, bound.clone())], nat_lit(1)),
-        ),
-        definition(
-            "head",
-            nat_type,
-            curios_core::Term::apply(reference("need"), [qed]),
-        ),
-    ];
-    let mut induct_decls = BTreeMap::new();
-    induct_decls.insert(nominal("Top"), top_induct());
+        curios_core::Term::func([(p, bound.clone())], nat_lit(1)),
+    )
+}
+
+/// What erasing the last of `items` charges, and what reducing `bound` alone does, in budget units. `Top` is declared beside `items`.
+fn charged(items: Vec<curios_core::Item>, bound: &curios_core::Term) -> (u64, u64) {
     let unit = curios_core::test_support::declaring(
         module(items, nat_lit(0)).definitions,
-        induct_decls,
+        [(nominal("Top"), top_induct())],
         [],
         [],
     );
@@ -148,18 +154,59 @@ fn a_decided_bounds_stand_in_reads_nothing_of_its_subject() {
     let accepted = accepted(rechecked);
 
     erase_unit(&mut certifier, Erasures::nothing(), &accepted, None).expect("the unit erases");
-    // `head` is the last item erased, on a budget restored for it.
+    // The last item is erased on a budget restored for it.
     let erasing = certifier.read(|reader| reader.consumed().units());
     let reducing = certifier.read(|reader| {
         reader.restore_budget();
-        crate::reduced(reader, &bound).expect("the bound reduces");
+        crate::reduced(reader, bound).expect("the bound reduces");
         reader.consumed().units()
     });
+
+    (erasing, reducing)
+}
+
+/// A decided bound's stand-in is shaped without evaluating its subject: no arm of the match `H(c)` unfolds to is a function type, so it is none whatever `c` is and the stand-in is the unit constant. `head` hands `need` the proof of `H(c)`, which the certifier accepts by evaluating `c`, and erasing `head` charges under a tenth of what reducing `H(c)` alone does.
+#[test]
+fn a_decided_bounds_stand_in_reads_nothing_of_its_subject() {
+    let (holds, bound, qed) = decided_bound();
+    let head = definition(
+        "head",
+        curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
+        curios_core::Term::apply(reference("need"), [qed]),
+    );
+    let (erasing, reducing) = charged(vec![holds, needing(&bound), head], &bound);
 
     assert!(
         erasing * 10 < reducing,
         "erasing `head` charged {erasing} units, reducing its bound {reducing}"
     );
+}
+
+/// A proof's binder states its register without its type being evaluated: what is held is the unit constant that stands in for it, so `need`'s parameter at `H(c)` is a word, and erasing `need` charges under a tenth of what reducing `H(c)` does.
+#[test]
+fn a_decided_proofs_register_reads_nothing_of_its_subject() {
+    let (holds, bound, qed) = decided_bound();
+    let (erasing, reducing) = charged(vec![holds.clone(), needing(&bound)], &bound);
+    assert!(
+        erasing * 10 < reducing,
+        "erasing `need` charged {erasing} units, reducing its bound {reducing}"
+    );
+
+    let (erased, _) = stand_in(vec![holds], bound, qed);
+    assert_eq!(needed(&erased), Some(curios_anf::RegisterShape::Immediate));
+}
+
+/// The register the one parameter of [`stand_in`]'s `need` states, the only binder it names `f`.
+fn needed(module: &curios_anf::Module) -> Option<curios_anf::RegisterShape> {
+    module
+        .functions()
+        .iter()
+        .flatten()
+        .flat_map(|function| &function.params)
+        .filter_map(|&parameter| module.value(parameter))
+        .find(|value| value.debug_name.as_deref() == Some("f"))
+        .expect("`need` has its parameter")
+        .register
 }
 
 // induct Top : Prop | qed() end — a proposition holding nothing, which every arm of the bound above lands in.
@@ -235,7 +282,7 @@ fn top_everywhere() -> (curios_core::Term, curios_core::Term) {
     )
 }
 
-/// A slot whose type a definition unfolds to a function type at every argument holds a stand-in a callee can apply: `Each(P)` at a fresh `P` is `(k: Nat) -> P(k)`, which tells nothing against reducing the slot's type whole, so the stand-in is a function of the one parameter that type has.
+/// A slot whose type a definition unfolds to a function type at every argument holds a stand-in a callee can apply: `Each(P)` is `(k: Nat) -> P(k)` whatever `P` is, so the stand-in is a function of the one parameter that type has, and the proof's binder, held as that function, states no register.
 #[test]
 fn a_slot_typed_by_a_definition_of_a_function_type_holds_a_function_stand_in() {
     let (p, k) = (fresh(Some("P")), fresh(Some("k")));
@@ -260,9 +307,10 @@ fn a_slot_typed_by_a_definition_of_a_function_type_holds_a_function_stand_in() {
 
     let (erased, handed) = stand_in(vec![each], slot, witness);
     assert_eq!(arity(&erased, handed), Some(1));
+    assert_eq!(needed(&erased), None);
 }
 
-/// A slot whose type a definition's match makes a function type in one arm holds a stand-in a callee can apply: `Pick(b, P)` at a fresh `b` is a match on it with `(k: Nat) -> P(k)` in its `true` arm, so it tells nothing, and `Pick(true, P)` reduced whole is that function type.
+/// A slot whose type a definition's match makes a function type in one arm holds a stand-in a callee can apply: `Pick(b, P)` is a match on `b` with `(k: Nat) -> P(k)` in its `true` arm, so its arms do not settle it, and `Pick(true, P)` reduced whole is that function type.
 #[test]
 fn a_slot_typed_by_a_match_with_a_function_arm_holds_a_function_stand_in() {
     let (b, p, k) = (fresh(Some("b")), fresh(Some("P")), fresh(Some("k")));

@@ -648,3 +648,42 @@ fn a_declaration_that_passes_decided_lemmas_on_decides_none_of_them() {
         "expected a spent-budget refusal, got: {refusal}"
     );
 }
+
+/// A parameter whose type a walk decides is taken without the walk being run: what either checker asks of the parameter's type, and what erasure does, is which kinds of type it can be, which the arms of `Holds` say whatever the walk answers.
+///
+/// The control decides the same walk under the same budget and is refused, so an acceptance is no sign of a budget that affords it.
+#[test]
+fn a_declaration_that_takes_a_decided_proof_runs_none_of_its_walk() {
+    const BUDGET: u64 = 50_000;
+    let program = |tail: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool}
+            use /std/Bool/{True, Holds}
+            let small(k: Nat) -> Bool => Nat/all_below(k, (i) => i < k);
+            let needs(k: Nat, _proof: Holds(small(k)), i: Nat) -> Nat => i;
+            ${tail}
+            /std/print("ok")
+            "#,
+            tail
+        )
+    };
+
+    typecheck_within(
+        BUDGET,
+        &program(
+            "pub let user(proof: Holds(small(12000)), i: Nat) -> Nat => needs(12000, proof, i);",
+        ),
+    )
+    .expect("a proof taken and passed on is decided nowhere");
+
+    let refusal = typecheck_within(
+        BUDGET,
+        &program("pub let lemma: Holds(small(12000)) = True/qed();"),
+    )
+    .expect_err("the walk does not fit the budget");
+    assert!(
+        refusal.contains("budget spent"),
+        "expected a spent-budget refusal, got: {refusal}"
+    );
+}

@@ -13,7 +13,7 @@ mod test_support;
 use {
     super::{Certifier, enter_arm, enter_case},
     crate::{Error, erased_half, infer},
-    curios_analysis::Erased,
+    curios_analysis::{ArmHeads, Erased, arm_heads},
     curios_common::SyntaxRegistry,
     curios_core::{
         Atom, Cost, Free, Global, InductDecl, InductType, Reads, ReduceError, Reducer, StructDecl,
@@ -105,6 +105,11 @@ impl<'s> Reader<'_, 's> {
     /// Which half a value of `type_` is in — a proof, a type, or neither, `None` — as the erasure obligations classify a position, remembered beside the certifier's sorts (`erased_half`).
     pub fn erased(&mut self, type_: &Term) -> Result<Option<Erased>, Error> {
         erased_half(self.certifier, type_)
+    }
+
+    /// The formers the weak-head form of `type_` can be, with nothing run, as the analyses both checkers share read them ([`arm_heads`]).
+    pub fn arm_heads(&self, type_: &Term) -> Option<ArmHeads> {
+        arm_heads(&*self.certifier, type_)
     }
 
     /// Put the case `value` of `scrutinee` in force, as an arm of a `Bool` or `Switch` elimination is checked under it: the scrutinee read by value, as typing reads a match's ([`infer`]), so a case equation names no `let`-bound local.

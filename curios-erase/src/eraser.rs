@@ -15,6 +15,7 @@ pub use unit::{ERASE_ITEM, ERASE_UNIT, ErasedProgram, erase_program, erase_unit}
 mod binding;
 
 mod function;
+pub use function::function_type;
 
 mod aggregate;
 

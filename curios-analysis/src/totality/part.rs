@@ -7,7 +7,7 @@ mod tests;
 
 use {
     super::{Applied, Call},
-    crate::Driver,
+    crate::{Driver, arm_heads},
     curios_common::Plicity,
     curios_core::{
         Advance, Applications, Build, CallMatrix, Entry, Extent, Free, Func, Global, Inward,
@@ -444,6 +444,10 @@ pub(super) fn open_definition<D: Driver>(
 /// Whether any of `types` is of a type that is applied or projected — a function, a structure or a tuple — which is what a summary of applications can state anything of.
 pub(super) fn any_applicable<D: Driver>(driver: &mut D, types: &[Term]) -> Result<bool, D::Error> {
     for type_ in types {
+        // A type no arm of which is applied or projected is settled before anything is run ([`arm_heads`]).
+        if arm_heads(&*driver, type_).is_some_and(|heads| !heads.function && !heads.product) {
+            continue;
+        }
         if matches!(
             &*driver.force(type_)?,
             Subterm::FuncType(_) | Subterm::StructType(_) | Subterm::TupleType(_)

@@ -15,8 +15,8 @@
 use {
     super::{ByValue, Certifier, Error, Globals, ItemPositions, declared_into_prop},
     curios_analysis::{
-        Erased, LocalHead, known_inhabited, local_heads, local_root, obtained_from_no_value,
-        reached_as_reduced,
+        Erased, LocalHead, arm_heads, known_inhabited, local_heads, local_root,
+        obtained_from_no_value, reached_as_reduced,
     },
     curios_core::{
         Enter, Entry, Foreign, FuncType, Global, Item, Reducer, Sharing, Subterm, Term, Totality,
@@ -280,6 +280,10 @@ pub fn check_positions(
 impl ByValue<'_, '_> {
     /// What a head of type `type_` is ([`LocalHead`]): a value's head where it is no function, or a function answering a type, or data a total term is known to inhabit ([`known_inhabited`]); a law where it answers a proposition; and otherwise a function no checker judged.
     pub(crate) fn local_head(&mut self, type_: &Term) -> Result<LocalHead, Error> {
+        // A type no arm of which is a function is a value's, settled before anything is run ([`arm_heads`]).
+        if arm_heads(&*self, type_).is_some_and(|heads| !heads.function) {
+            return Ok(LocalHead::Value);
+        }
         let reduced = self.reduce_forced(type_.clone())?;
         let Subterm::FuncType(FuncType { telescope }) = &*reduced else {
             return Ok(LocalHead::Value);

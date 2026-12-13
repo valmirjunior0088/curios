@@ -3,7 +3,8 @@
 //! **Only a declaration drops.** A structure's fields and a constructor's payload are classified once, against the declaration's own signature, and every construction and elimination reads that one row. A function type and an anonymous tuple type have no declaration: the type a value of one stands at differs from site to site by a substitution or a refinement, and a domain one site reads as a proof or a type another reads as a variable. So neither is classified for its shape at all — a function has a parameter for each binder and a tuple a field for each member — and what [`Eraser::is_erasable`] decides of a slot is only what fills it.
 
 use {
-    crate::{AtSorts, Eraser, Error, Sorts, advance_assumed, reduced},
+    crate::{AtSorts, Eraser, Error, Sorts, advance_assumed, function_type, reduced},
+    curios_analysis::Erased,
     curios_cert::Reader,
     curios_core::{Advance, Bound},
     std::collections::BTreeSet,
@@ -48,11 +49,22 @@ fn field_shape(
 }
 
 /// The register carrier a value of `type_` is held in where a register holds it ([`curios_anf::RegisterShape`]): read by the walk a field's shape is read by, so a value and a field of one type agree, with a product and a family answering nothing rather than naming their rows — a value is held as a reference whatever row it holds.
+///
+/// A proof is held as what stands in for it, whatever data its proposition would lay out: the unit constant, or a function where its type is one. So its type is never read as a value's is, and a bound decided by a computation states its register with the computation unrun.
 pub fn register_shape(
     lowering: &mut Eraser<'_>,
     context: &mut Reader,
     type_: &curios_core::Term,
 ) -> Result<Option<curios_anf::RegisterShape>, Error> {
+    let half = context
+        .erased(type_)
+        .map_err(|refusal| Error::reading(type_, refusal))?;
+    if let Some(Erased::Proof) = half {
+        return Ok(function_type(context, type_)?
+            .is_none()
+            .then_some(curios_anf::RegisterShape::Immediate));
+    }
+
     Ok(
         match shape_walk(
             lowering,

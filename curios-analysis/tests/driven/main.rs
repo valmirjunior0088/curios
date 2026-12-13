@@ -8,6 +8,7 @@
 
 mod test_support;
 
+mod arm_heads;
 mod circuit;
 mod classification;
 mod forcing;

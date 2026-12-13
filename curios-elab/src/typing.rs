@@ -16,7 +16,7 @@ use {
         sort_of_in, tuple_literal,
     },
     curios_analysis::{
-        Invert, LocalHead, RESOLVED_SPELLING_LAYERS, another_case, known_inhabited,
+        Invert, LocalHead, RESOLVED_SPELLING_LAYERS, another_case, arm_heads, known_inhabited,
         records_case_equation, scrutinee_solution, solve_indices, unfold_kept_call,
     },
     curios_core::{
@@ -208,6 +208,10 @@ pub fn local_head(
     opened: &mut Opened,
     type_: &Term,
 ) -> Result<LocalHead, Error> {
+    // A type no arm of which is a function is a value's, settled before anything is run ([`arm_heads`]).
+    if arm_heads(&*context, type_).is_some_and(|heads| !heads.function) {
+        return Ok(LocalHead::Value);
+    }
     let mark = opened.len();
     let found = answered_by(context, opened, type_);
     opened.truncate(mark);
