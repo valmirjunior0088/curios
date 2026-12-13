@@ -3,8 +3,8 @@ use {
         insert_implicit_argument, insert_witness_argument, method_call, method_type, reference,
     },
     crate::{
-        Context, Error, Mode, SlotPositions, attempt_witness_goal, expect_as, lowered_mention,
-        reduce_with, stuck_on_metavar,
+        Context, Error, Mode, SlotPositions, attempt_witness_goal, equal_to_itself, expect_as,
+        lowered_mention, reduce_with, stuck_on_metavar,
     },
     curios_common::Plicity,
     curios_core::{
@@ -273,7 +273,17 @@ pub fn reduces_to_false(context: &Context, reduct: &Term) -> bool {
             .is_some_and(|family| family.constructors().is_empty())
 }
 
-/// The canonical inhabitant of `type_`, when it has exactly one and no argument is needed to build it.
+/// What [`trivially_inhabited`] makes of a proposition.
+pub enum Trivial {
+    /// Its proof.
+    Proof(Term),
+    /// No proof, and what the proposition reduced to: what a caller that mints a hole for an undischarged bound records — `False` — for the report that hole becomes.
+    Reduct(Term),
+}
+
+/// The canonical inhabitant of `type_`, when it has exactly one and no argument is needed to build it, or the reflexivity it states.
+///
+/// **An equality of a term with itself is proved as written**, by `Eql/Lawful`'s `refl` ([`equal_to_itself`]), before the proposition is reduced: `Holds(length(xs) == length(xs))` reads no list, here or in the certifier.
 ///
 /// **This is not proof search.** The answer is unique, so there is no choice to make, nothing to backtrack over, and no incompleteness to reason about — it is the introduction-side counterpart of the singleton condition `singleton_eliminable` applies to elimination, and of proof irrelevance, which already holds that every inhabitant of a proposition is interchangeable. This rule only says that where exactly one exists and it takes no arguments, the elaborator may write it down.
 ///
@@ -281,25 +291,21 @@ pub fn reduces_to_false(context: &Context, reduct: &Term) -> bool {
 ///
 /// A *spent* budget is not an answer. Reduction failing to reach `True` because it ran out of steps is not evidence that the proposition is untrue, so the failure propagates instead of collapsing into `None`: the caller's fallback mints a hole, and a hole minted here reports as an uninferred implicit against a caller who may well have established the bound. That reads as the user's fault at the argument rather than as the resource limit it is, and it is the one place where an exhausted budget could be mistaken for a judgment.
 ///
-/// Answers the reduct beside the inhabitant, since the caller that mints a hole for an undischarged bound records what the bound came to — `False` — for the report that hole becomes.
-///
 /// **A search beside it, not in it.** Where this answers nothing, [`crate::entail`] may still prove the bound from the facts in scope — a separate, fallible step with its own contract, after which this remains a unique answer or none.
-pub fn trivially_inhabited(
-    context: &mut Context,
-    type_: &Term,
-) -> Result<(Term, Option<Term>), Error> {
+pub fn trivially_inhabited(context: &mut Context, type_: &Term) -> Result<Trivial, Error> {
+    if let Some(proof) = equal_to_itself(context, type_)? {
+        return Ok(Trivial::Proof(proof));
+    }
     let truth = context.syntax().proof.true_type.qualifier();
 
     let reduced = reduce_with(context, type_)?;
-    let Subterm::InductType(induct) = &*reduced else {
-        return Ok((reduced, None));
-    };
+    let holds =
+        matches!(&*reduced, Subterm::InductType(induct) if induct.name == Global::Authored(truth));
 
-    if induct.name != Global::Authored(truth) {
-        return Ok((reduced, None));
-    }
-
-    Ok((reduced, Some(true_qed(context)?)))
+    Ok(match holds {
+        true => Trivial::Proof(true_qed(context)?),
+        false => Trivial::Reduct(reduced),
+    })
 }
 
 /// `True/qed()`, referenced as elaboration writes any occurrence of it, so it stands at the instance elaboration chooses.

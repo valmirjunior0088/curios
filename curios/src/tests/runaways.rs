@@ -227,6 +227,20 @@ fn a_proof_whose_guards_every_arm_settles_again_answers_inside_its_budget() {
     );
 }
 
+/// A bound that states a term equal to itself is proved as it is written, and neither checker computes the term: a `zip` of a list of twenty thousand with itself, whose hidden bound compares the one length twice.
+#[test]
+fn a_term_compared_with_itself_is_computed_by_neither_checker() {
+    let source = r#"
+        use /std/{List, Nat, Io}
+        pub let paired() -> Nat =>
+            let numbers = List/range(0, 20000);
+            List/length(List/zip(numbers, numbers));
+        Io/pure(())
+        "#;
+
+    assert_eq!(typecheck_within(25_000, source), Ok(()));
+}
+
 /// A clash the budget cannot finish is not concluded, at any budget. `countdown(2000)` is `0`, so `Eq()(countdown(2000), 0)` is inhabited — and `zero` proves it by induction without running the recursion, a cheap proof of an expensive equation. The arm of `match h end` may be left out only where the two forcings of `refl`'s binder definitely clash; they never do, because the two sides are one number. A budget that cannot reduce the recursion leaves them undecided and one that can holds them one, so the program is refused at every budget, below for exhaustion and above for the arm.
 ///
 /// What an acceptance between the two would be: the arm excused at an equation `zero(2000)` inhabits, and `_absurd(zero(2000))` a closed inhabitant of `False`. The three budgets are the three refusals the sweep finds — reduction out of steps, conversion out of steps, and the arm demanded — so an acceptance window opening anywhere between them fails here.

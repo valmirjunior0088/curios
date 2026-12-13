@@ -14,9 +14,9 @@
 
 use {
     super::{
-        Answer, Context, Entailed, Error, HeldFrames, Outcome, Problem, check, convert_outcome,
-        entail, facts_in_scope, is_prop, open_payload, proved_there, reduce_with, subsume_outcome,
-        trivially_inhabited, zonk_solved_term_metas,
+        Answer, Context, Entailed, Error, HeldFrames, Outcome, Problem, Trivial, check,
+        convert_outcome, entail, facts_in_scope, is_prop, open_payload, proved_there, reduce_with,
+        subsume_outcome, trivially_inhabited, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, invert_indices},
     curios_common::Plicity,
@@ -198,8 +198,7 @@ fn answered(context: &mut Context, goal_type: &Term) -> Option<Answer> {
     }
     let mark = context.solution_mark();
     let answer = (|| -> Result<Option<Answer>, Error> {
-        let (reduced, inhabitant) = trivially_inhabited(context, goal_type)?;
-        if inhabitant.is_none() {
+        if let Trivial::Reduct(reduced) = trivially_inhabited(context, goal_type)? {
             match entail(context, goal_type, &reduced)? {
                 Entailed::Proved(_) => {}
                 Entailed::Refused(refused) if !refused.is_silent() => {

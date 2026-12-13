@@ -342,7 +342,7 @@ Against `join(@A: Type, use Show(A), values: List(A))`, `join(values)`, `join(@N
 
 An omitted implicit argument is inferred, from every part of its call and within the statement it stands in, and never picked between two solutions. Why: [A term is one where conversion says so](design/arithmetic/a-term-is-one-where-conversion-says-so.md) and [`curios-elab`](../curios-elab/README.md#postponement-is-a-parked-obligation-never-a-raw-substitution).
 
-An omitted implicit whose type is a proposition, a bound, is filled where the proposition reduces to `True`, and otherwise proved from the facts in scope ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)). An omitted witness is resolved ([Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md)).
+An omitted implicit whose type is a proposition, a bound, is filled where the proposition equates a value with itself or reduces to `True`, and otherwise proved from the facts in scope ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)). An omitted witness is resolved ([Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md)).
 
 A call fills one parameter list: the one its head's type opens with. A function whose result is a function is called once per list: `let f(T: Type) -> (Nat) -> Type` is called `f(T)(n)`, and an indexed family `Sized(T)(n)`. A list of hidden parameters alone is no exception: its call carries its `@` and `use` arguments, or none, before the next list's call, as in `Eq()(x, y)` and `Eq(@Nat)(x, y)`, and the bare name is the function it names, never its empty call. Why: [A call fills one parameter group](design/theory/a-call-fills-one-parameter-group.md).
 

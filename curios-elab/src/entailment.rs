@@ -44,15 +44,16 @@ mod tests;
 
 use {
     crate::{
-        Context, Error, Expectation, Mode, Reported, elaborate, is_prop, named_members,
-        reduce_with, resolves, same_uncommitted, trivially_inhabited, unfolded_with,
+        Context, Error, Expectation, Mode, Reported, Trivial, convert, elaborate, is_prop,
+        named_members, reduce_with, resolves, same_uncommitted, trivially_inhabited, unfolded_with,
         zonk_solved_term_metas,
     },
     curios_algebra::{LinearForm, Monomial},
     curios_analysis::Classes,
-    curios_common::{InfixOp, Plicity, Said, SyntaxName},
+    curios_common::{EqlSyntax, InfixOp, Plicity, Said, SyntaxName},
     curios_core::{
-        Build, Cases, Exhaustion, Global, LinearViews, Match, Names, Probe, Subterm, Term,
+        Apply, Build, Cases, Exhaustion, Field, Global, LinearViews, Match, Names, Probe, Proj,
+        Subterm, Term,
     },
     curios_surface::{Lowered, embed},
     curios_tracing::{profile, sample},
@@ -272,11 +273,13 @@ fn conjoined(
                     None => over(reduced, conjunct),
                 };
                 // A conjunct is a bound of its own, asked of the fill first as every bound is: conversion may decide it, as it decides `9216 <= 9216 + c`, where the conjunction it stands in was decided by neither.
-                let (reduct, inhabitant) = trivially_inhabited(context, &stated)?;
-                if let Some(inhabitant) = inhabitant {
-                    proofs.push(inhabitant);
-                    continue;
-                }
+                let reduct = match trivially_inhabited(context, &stated)? {
+                    Trivial::Proof(proof) => {
+                        proofs.push(proof);
+                        continue;
+                    }
+                    Trivial::Reduct(reduct) => reduct,
+                };
                 match entail(context, &stated, &reduct)? {
                     Entailed::Proved(proof) => proofs.push(proof),
                     Entailed::Refused(refusal) => {
@@ -327,18 +330,16 @@ fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option
     let Some(decided) = stated(context, &Lowered::apply(global(holds), [decision]))? else {
         return Ok(None);
     };
-    // Its laws, elaborated as a program writes them, so the dictionary they are of is the one `==` resolves. They are asked for before the decision is proved: without them a proof of it crosses to nothing, and the crossing written would be refused as the procedure's mistake.
-    let laws = global(context.syntax().eql.lawful.eq.concept);
-    let Some(laws) = stated(context, &Lowered::apply(laws, [embed(carrier)]))? else {
+    // Asked for before the decision is proved: without them a proof of it crosses to nothing, and the crossing written would be refused as the procedure's mistake.
+    let Some(laws) = laws_at(context, carrier)? else {
         return Ok(None);
     };
     if !resolves(context, &laws, &embed(carrier))? {
         return Ok(Some(Entailed::Refused(Refusal::lawless(laws))));
     }
-    let (reduct, inhabitant) = trivially_inhabited(context, &decided)?;
-    let proof = match inhabitant {
-        Some(inhabitant) => inhabitant,
-        None => match entail(context, &decided, &reduct)? {
+    let proof = match trivially_inhabited(context, &decided)? {
+        Trivial::Proof(proof) => proof,
+        Trivial::Reduct(reduct) => match entail(context, &decided, &reduct)? {
             Entailed::Proved(proof) => proof,
             Entailed::Refused(refusal) => return Ok(Some(Entailed::Refused(refusal))),
         },
@@ -370,6 +371,101 @@ fn crossed(
             (Plicity::Explicit, proof),
         ],
     )
+}
+
+/// `Eql/Lawful(carrier)`, elaborated as a program writes it, so the dictionary its laws are of is the one `==` resolves at `carrier`: `None` where `==` has no witness there.
+fn laws_at(context: &mut Context, carrier: &Term) -> Result<Option<Term>, Error> {
+    let laws = global(context.syntax().eql.lawful.eq.concept);
+    stated(context, &Lowered::apply(laws, [embed(carrier)]))
+}
+
+/// The type `dictionary`, a witness of `Eql`, is one at: the argument its type gives the concept.
+fn carrier_of(context: &mut Context, dictionary: &Term) -> Result<Option<Term>, Error> {
+    let typed = context.with_oracle(|context| elaborate(context, &embed(dictionary), Mode::Infer));
+    let Some((_, type_)) = typed.probed()? else {
+        return Ok(None);
+    };
+    Ok(match &*reduce_with(context, &type_)? {
+        Subterm::StructType(concept) => concept.params.first().cloned(),
+        _ => None,
+    })
+}
+
+/// The proof of a bound that states a term equal to itself, `Holds(a == a)` with the two sides one term as written: `Eql/Lawful`'s `refl` applied as a program applies it, with nothing of the term computed. One but for universe levels, since two occurrences of a declaration each take a level of their own, which no value reads and the proof's check joins: `length(xs)` beside `length(xs)` in the bound a `zip` of one list with itself asks. `None` where `bound` states anything else, where the type has no laws in scope, as `Flt` has none, and where those in scope are of another dictionary than the bound's: what it reduces to answers it there.
+///
+/// The carrier is read off the dictionary `==` was resolved to, so the law's witness is asked for as [`crossed`]'s is, where it is born.
+pub fn equal_to_itself(context: &mut Context, bound: &Term) -> Result<Option<Term>, Error> {
+    let Some(decision) = held(context, bound)? else {
+        return Ok(None);
+    };
+    let decision = zonk_solved_term_metas(context, &decision);
+    let EqlSyntax { eql, lawful } = context.syntax().eql;
+    let Subterm::Apply(Apply { head, arguments }) = &*decision else {
+        return Ok(None);
+    };
+    let Subterm::Proj(Proj {
+        head: dictionary,
+        field: Field::Struct(concept, _),
+    }) = &**head
+    else {
+        return Ok(None);
+    };
+    let [left, right] = arguments.as_slice() else {
+        return Ok(None);
+    };
+    let one = left
+        .term
+        .level_differences(&right.term, |_| false, &())
+        .is_some();
+    if *concept != Global::Authored(eql.concept.qualifier()) || !one || !crossing_in_scope(context)
+    {
+        return Ok(None);
+    }
+    let Some(carrier) = carrier_of(context, dictionary)? else {
+        return Ok(None);
+    };
+    let Some(laws) = laws_at(context, &carrier)? else {
+        return Ok(None);
+    };
+    if !resolves(context, &laws, &embed(&carrier))? {
+        return Ok(None);
+    }
+    let proof = Lowered::apply_marked(
+        Lowered::registered_method(lawful.refl),
+        [
+            (Plicity::Implicit, embed(&carrier)),
+            (Plicity::Explicit, embed(&left.term)),
+        ],
+    );
+    as_spelled(context, &proof, bound)
+}
+
+/// Elaborate `candidate` as written code is and hold its type and `bound` one by an equation: [`check`]'s answer for a candidate that states the bound as it is spelled. A check subsumes the one type to the other, which reads both reduced before it reads them as written, so it would compute the term [`equal_to_itself`] leaves alone; an equation joins two spellings' levels first and is done. `None` where either half refuses, what the attempt solved undone.
+fn as_spelled(
+    context: &mut Context,
+    candidate: &Lowered,
+    bound: &Term,
+) -> Result<Option<Term>, Error> {
+    let mark = context.solution_mark();
+    let inferred = context
+        .with_oracle(|context| elaborate(context, candidate, Mode::Infer))
+        .probed();
+    let verdict = match inferred {
+        Ok(Some((proof, type_))) => convert(context, &Term::type_ground(), &type_, bound)
+            .map(|one| one.then_some(proof))
+            .map_err(|error| {
+                Error::from_reduce(error, |refusal| {
+                    Error::convert_exhausted(type_.clone(), bound.clone(), refusal)
+                })
+            }),
+        Ok(None) => Ok(None),
+        Err(error) => Err(error),
+    };
+    if !matches!(verdict, Ok(Some(_))) {
+        context.rollback_solutions(mark);
+    }
+    context.end_solutions(mark);
+    verdict
 }
 
 /// Whether [`crossed`] may be written: `Eql/Lawful` is a declaration the proof may name.

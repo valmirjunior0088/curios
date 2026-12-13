@@ -1,5 +1,5 @@
 use {
-    super::{Fill, Misaligned, align, method_call, park_checking, trivially_inhabited},
+    super::{Fill, Misaligned, Trivial, align, method_call, park_checking, trivially_inhabited},
     crate::{
         BoundAt, Context, Entailed, ErasedSite, Error, Expectation, FunctionTyped, HeldFrames,
         Mode, ParkedWork, attempt_witness_goal, blocked_on_metavar, bound_over_a_loop, callee,
@@ -166,11 +166,12 @@ pub fn insert_implicit_argument(
         plicity: Plicity::Implicit,
         position,
     };
-    let (reduced, inhabitant) = trivially_inhabited(context, type_)
-        .map_err(|error| bound_exhausted(context, error, type_, &provenance))?;
-    if let Some(inhabitant) = inhabitant {
-        return Ok(inhabitant);
-    }
+    let reduced = match trivially_inhabited(context, type_)
+        .map_err(|error| bound_exhausted(context, error, type_, &provenance))?
+    {
+        Trivial::Proof(proof) => return Ok(proof),
+        Trivial::Reduct(reduced) => reduced,
+    };
 
     // Whether the slot is a bound or a value is decided here, where the sort can still be asked, and kept on the birth record for the report an unsolved one becomes — with what the bound reduced to, when that is an inductive type the report can name.
     let proposition = is_prop(context, type_).probed()?.unwrap_or(false);
@@ -272,13 +273,16 @@ pub fn attempt_discharge(
         .metavar_entry(slot)
         .map(|entry| entry.frames().clone())
         .expect("a bound's slot has a birth record");
-    let (reduced, inhabitant) = context
+    let reduced = match context
         .at_birth(&birth, |context| trivially_inhabited(context, bound))
-        .map_err(|error| exhausted_at(context, error, bound, at))?;
-    if let Some(inhabitant) = inhabitant {
-        context.solve_metavar(slot, inhabitant);
-        return Ok(false);
-    }
+        .map_err(|error| exhausted_at(context, error, bound, at))?
+    {
+        Trivial::Proof(proof) => {
+            context.solve_metavar(slot, proof);
+            return Ok(false);
+        }
+        Trivial::Reduct(reduced) => reduced,
+    };
     if waits_past_its_group(context, &reduced) {
         return Ok(true);
     }

@@ -8,7 +8,7 @@
 
 use {
     crate::{
-        Binders, Context, Entailed, InductCase, Occurrence, Opened, Outcome, Resolution,
+        Binders, Context, Entailed, InductCase, Occurrence, Opened, Outcome, Resolution, Trivial,
         convert_outcome, entail, enter_induct_case, is_prop, method_type, reduce_with, reference,
         refine_head, resolve_witness, sort_of, subsume_outcome, synth_neutral, trivially_inhabited,
         zonk_solved_term_metas,
@@ -1281,11 +1281,13 @@ pub fn proved_there(context: &mut Context, bound: &Term) -> bool {
     if !matches!(is_prop(context, bound), Ok(true)) {
         return false;
     }
-    let Ok((reduced, inhabitant)) = trivially_inhabited(context, bound) else {
-        return false;
-    };
-
-    inhabitant.is_some() || matches!(entail(context, bound, &reduced), Ok(Entailed::Proved(_)))
+    match trivially_inhabited(context, bound) {
+        Ok(Trivial::Proof(_)) => true,
+        Ok(Trivial::Reduct(reduced)) => {
+            matches!(entail(context, bound, &reduced), Ok(Entailed::Proved(_)))
+        }
+        Err(_) => false,
+    }
 }
 
 /// Whether unification, asked where the context stands, solves the type operand at `slot` of an intrinsic over `operands` to the operand it stands for, from the operands after it: a hole put where the operand stands in the type each later one is checked at, as `types` states it, that operand's own type held to it, and the hole's solution is the operand. A type no later operand's type names is not one elaboration infers.
