@@ -216,10 +216,10 @@ fn a_renamed_item_leaves_no_entry_under_its_old_name() {
     );
 }
 
-/// A moved declaration changes the lowering's order and nothing about any item, so everything is reused.
+/// A moved declaration changes the lowering's order and nothing about any item, so everything is reused: one moved past a declaration that has nothing to do with it, and one moved past its own reader, which is stored after it wherever the two are written.
 #[test]
 fn an_item_moved_past_another_reuses_every_item() {
-    let moved = "use /std/{Nat}
+    let past_another = "use /std/{Nat}
 
 pub let unrelated: Nat = 7;
 
@@ -227,18 +227,28 @@ pub let double(n: Nat) -> Nat => n + n;
 
 pub let twice: Nat = double(2);
 ";
+    let past_its_reader = "use /std/{Nat}
+
+pub let twice: Nat = double(2);
+
+pub let double(n: Nat) -> Nat => n + n;
+
+pub let unrelated: Nat = 7;
+";
     let baseline = unit_of(BASE);
 
-    let incremental = recompile_over(moved, &baseline).unwrap();
+    for moved in [past_another, past_its_reader] {
+        let incremental = recompile_over(moved, &baseline).unwrap();
 
-    for name in ["double", "twice", "unrelated"] {
-        assert!(
-            reuses_body(&baseline, &incremental, name),
-            "{name} was re-elaborated"
-        );
+        for name in ["double", "twice", "unrelated"] {
+            assert!(
+                reuses_body(&baseline, &incremental, name),
+                "{name} was re-elaborated over:\n{moved}"
+            );
+        }
+        assert_definitions_agree(unit_of(moved).core(), incremental.core());
+        assert_stored_alike(&unit_of(moved), &incremental);
     }
-    assert_definitions_agree(unit_of(moved).core(), incremental.core());
-    assert_stored_alike(&unit_of(moved), &incremental);
 }
 
 /// A witness is named by what it witnesses, so one written ahead of another renames nothing: the witness after it and the declaration that resolves through that one are reused. Named by its place among its module's witnesses, the second would be another name once one is written ahead of it, and `measured`, whose term names it, would be elaborated again.
