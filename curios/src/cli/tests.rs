@@ -346,6 +346,14 @@ fn a_line_that_does_not_parse_is_refused_as_a_report() {
             "missing argument\n│  `curios wonder` takes `--name <PATH>`\n├─ try; curios wonder --help\n└─ [error] curios wonder",
         ),
         (
+            vec!["curios"],
+            "missing argument\n│  `curios` takes a command\n├─ try; curios --help\n└─ [error] curios",
+        ),
+        (
+            vec!["curios", "pin"],
+            "missing argument\n│  `curios pin` takes a command\n├─ try; curios pin --help\n└─ [error] curios pin",
+        ),
+        (
             vec!["curios", "curate", "extra"],
             "surplus argument\n│  `extra` is no argument `curios curate` takes\n├─ try; curios curate --help\n└─ [error] extra",
         ),

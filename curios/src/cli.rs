@@ -907,7 +907,8 @@ pub fn refused(error: &Error, words: &[OsString]) -> Box<Report> {
             )),
             named.clone(),
         ),
-        ErrorKind::MissingSubcommand => (
+        // A command named with no command after it is said by the second kind where it would answer with its help in the refusal's place, as clap derives one that holds commands.
+        ErrorKind::MissingSubcommand | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => (
             Refused::of("missing argument").stating(format_args!("`{named}` takes a command")),
             named.clone(),
         ),
