@@ -124,9 +124,9 @@ fn allows_a_closed_root_declaration_through_its_std_facade() {
     assert!(lower_with_prelude("use /std/Bool/{True} Type").is_ok());
 }
 
-// **The desugaring never spells the root it reaches.** An operator lowers to a witness projection built from an already-resolved identity, so closing `/sys` to authors costs it nothing — the property that makes this tier affordable, checked here rather than argued.
+// **The desugaring never spells the concept it reaches.** An operator lowers to a projection of a witness of an identity the registry holds, so a program writes one with nothing of `/std/ops` in scope, and this fixture's `/std` holds no such module.
 #[test]
-fn allows_an_operator_whose_concept_lives_in_the_closed_root() {
+fn allows_an_operator_whose_concept_nothing_in_scope_declares() {
     assert!(lower_with_prelude("use /std/{Nat} let n: Nat = 1 + 1; Type").is_ok());
 }
 

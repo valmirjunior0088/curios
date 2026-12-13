@@ -17,13 +17,7 @@ const FIXTURE_STD: &str = r#"
     }
     pub use Nat/{let Nat}
     pub mod Bool {
-        pub let Holds : Type = Type;
         pub use /sys/Bool/{True}
-    }
-    pub mod Shape {
-        pub concept Shape(A : Type) : pub Type {
-            area(A, A) -> Type,
-        }
     }
     mod Hidden {
         pub use /sys/{Handle}
