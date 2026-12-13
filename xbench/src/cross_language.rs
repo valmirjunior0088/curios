@@ -311,13 +311,8 @@ fn build(workload: &Workload, root: &Path) -> Result<(), String> {
     )
 }
 
-/// Whether every contestant printed `expected`, or, where nothing is expected, the same answer as the others; and which did not where they differ.
-pub fn agreement(answers: &[(&str, String)], expected: Option<&str>) -> Result<(), String> {
-    let Some(expected) = expected.or_else(|| answers.first().map(|(_, first)| first.as_str()))
-    else {
-        return Ok(());
-    };
-
+/// Whether every contestant printed `expected`, and what each printed where one did not.
+pub fn agreement(answers: &[(&str, String)], expected: &str) -> Result<(), String> {
     if answers.iter().all(|(_, answer)| answer == expected) {
         return Ok(());
     }
@@ -329,15 +324,9 @@ pub fn agreement(answers: &[(&str, String)], expected: Option<&str>) -> Result<(
         .join("\n"))
 }
 
-/// Hold every contestant of `workload` to the answer it should print at `size`, before anything is timed.
-fn agree(workload: &Workload, size: u64, root: &Path) -> Result<(), String> {
+/// Hold every contestant of `workload` to `expected`, the answer it should print at `size`, before anything is timed.
+fn agree(workload: &Workload, size: u64, expected: &str, root: &Path) -> Result<(), String> {
     eprintln!(">> checking {} at {size}", workload.name);
-
-    let expected = match size {
-        size if size == workload.check => Some(workload.answer),
-        size if size == workload.size => Some(workload.anchor),
-        _ => None,
-    };
 
     let mut answers = Vec::new();
     for contestant in CONTESTANTS {
@@ -346,11 +335,8 @@ fn agree(workload: &Workload, size: u64, root: &Path) -> Result<(), String> {
     }
 
     agreement(&answers, expected).map_err(|answers| {
-        let wanted = expected.map_or(String::new(), |expected| {
-            format!(", where {expected} is right")
-        });
         format!(
-            "the contestants answer {} at {size} wrongly{wanted}:\n{answers}",
+            "the contestants answer {} at {size} wrongly, where {expected} is right:\n{answers}",
             workload.name
         )
     })
@@ -435,8 +421,8 @@ pub fn cross_language_sitting(filed: usize) -> Result<(), String> {
         build(workload, &root)?;
     }
     for workload in WORKLOADS {
-        agree(workload, workload.check, &root)?;
-        agree(workload, workload.size, &root)?;
+        agree(workload, workload.check, workload.answer, &root)?;
+        agree(workload, workload.size, workload.anchor, &root)?;
     }
 
     let mut figures = Vec::new();
@@ -454,13 +440,7 @@ pub fn cross_language_sitting(filed: usize) -> Result<(), String> {
             .collect::<Vec<_>>();
         eprint!(
             "\n{}",
-            table(
-                workload.title,
-                workload.letter,
-                workload.size,
-                Measure::Microseconds,
-                &times
-            )
+            table(workload.title, workload.letter, workload.size, &times)
         );
 
         figures.extend(measured);

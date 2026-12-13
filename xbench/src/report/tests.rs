@@ -189,7 +189,6 @@ fn a_table_puts_the_fastest_first_and_reads_the_rest_against_rust() {
         "LCG",
         "N",
         100_000_000,
-        Measure::Microseconds,
         &[
             ("Curios", grouped(&[&[438.0, 438.4], &[439.0, 439.2]])),
             ("Rust (Native)", grouped(STEADY)),
@@ -245,7 +244,6 @@ fn a_table_reads_each_contestant_against_both_rusts() {
         "LCG",
         "N",
         100_000_000,
-        Measure::Microseconds,
         &[
             ("Curios", grouped(&[&[438.0, 438.4], &[439.0, 439.2]])),
             ("Rust (Native)", grouped(STEADY)),

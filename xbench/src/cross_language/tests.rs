@@ -8,13 +8,13 @@ fn every_contestant_agreeing_on_the_expected_answer_passes() {
         ("rust-wasm", "9345".to_string()),
     ];
 
-    assert!(agreement(&answers, Some("9345")).is_ok());
+    assert!(agreement(&answers, "9345").is_ok());
 }
 
 #[test]
 fn one_contestant_disagreeing_names_every_answer() {
     let answers = vec![("curios", "9344".to_string()), ("rust", "9345".to_string())];
-    let reported = agreement(&answers, Some("9345")).unwrap_err();
+    let reported = agreement(&answers, "9345").unwrap_err();
 
     assert!(reported.contains("curios"));
     assert!(reported.contains("9344"));
@@ -26,17 +26,7 @@ fn one_contestant_disagreeing_names_every_answer() {
 fn every_contestant_agreeing_on_the_wrong_answer_fails() {
     let answers = vec![("curios", "9344".to_string()), ("rust", "9344".to_string())];
 
-    assert!(agreement(&answers, Some("9345")).is_err());
-}
-
-/// Where a size has no recorded answer the contestants are held to each other, which still catches a mistranslation in one of them.
-#[test]
-fn with_nothing_expected_the_contestants_are_held_to_each_other() {
-    let agreeing = vec![("curios", "7".to_string()), ("rust", "7".to_string())];
-    let differing = vec![("curios", "7".to_string()), ("rust", "8".to_string())];
-
-    assert!(agreement(&agreeing, None).is_ok());
-    assert!(agreement(&differing, None).is_err());
+    assert!(agreement(&answers, "9345").is_err());
 }
 
 /// Every contestant reads its size on the command line, and the same spelling is what the agreement check runs and what is timed.

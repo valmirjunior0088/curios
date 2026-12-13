@@ -167,14 +167,8 @@ fn tabulated(headers: &[&str], rows: &[Vec<String>]) -> String {
     out
 }
 
-/// One workload's table in `measure`, over however its samples are held: the contestants least first, each with its span and how many times Rust it is.
-pub fn table(
-    title: &str,
-    letter: &str,
-    size: u64,
-    measure: Measure,
-    rows: &[(&str, Vec<Vec<f64>>)],
-) -> String {
+/// One workload's table of times, over however its samples are held: the contestants least first, each with its span and how many times Rust it is.
+pub fn table(title: &str, letter: &str, size: u64, rows: &[(&str, Vec<Vec<f64>>)]) -> String {
     let mut figures = rows
         .iter()
         .filter_map(|(contestant, groups)| Some((*contestant, figure(groups)?)))
@@ -203,7 +197,7 @@ pub fn table(
             format!(
                 "{mark}{} {}{mark}",
                 stated(figure.middle, half),
-                measure.stated()
+                Measure::Microseconds.stated()
             ),
             format!(
                 "{}–{}",
@@ -221,17 +215,12 @@ pub fn table(
         rows.push(cells);
     }
 
-    let counted = match measure {
-        Measure::Microseconds => String::new(),
-        other => format!(", {}", other.name()),
-    };
-
     let against = CONTROLS.map(|control| format!("× {}", titled(control)));
     let mut headers = vec!["Contestant", "Median", "Span"];
     headers.extend(against.iter().map(String::as_str));
 
     format!(
-        "### `{title}` ({letter} = {size}){counted}\n\n{}",
+        "### `{title}` ({letter} = {size})\n\n{}",
         tabulated(&headers, &rows)
     )
 }
@@ -279,13 +268,7 @@ pub fn one(number: usize, record: &Record) -> String {
         let _ = write!(
             out,
             "\n{}",
-            table(
-                workload.title,
-                workload.letter,
-                size,
-                Measure::Microseconds,
-                &rows
-            )
+            table(workload.title, workload.letter, size, &rows)
         );
     }
 
@@ -358,9 +341,9 @@ fn crossed(before: &Record, after: &Record, measure: Measure) -> Option<Crossed>
         .or_else(|| gated.pins.then(built).flatten())
 }
 
-/// Why `before` and `after` cannot be compared in `measure`, where they cannot, as the cross-language measurement's report states it.
-fn incomparable(before: &Record, after: &Record, measure: Measure) -> Option<String> {
-    crossed(before, after, measure).map(|crossed| {
+/// Why the times of `before` and `after` cannot be compared, where they cannot, as the cross-language measurement's report states it.
+fn incomparable(before: &Record, after: &Record) -> Option<String> {
+    crossed(before, after, Measure::Microseconds).map(|crossed| {
         format!(
             "  {}  {}\n       -> {}",
             crossed.line, crossed.before, crossed.after
@@ -393,7 +376,7 @@ fn verdict(workload: &str, before: &Record, after: &Record, was: &Spanned, is: &
 
 /// The two records' times, read as Curios over each control group by group, a table a control, where they compare at all: Rust (Native)'s always, and Rust (WebAssembly)'s where both records time it.
 fn times_compared(before: &Record, after: &Record) -> String {
-    if let Some(why) = incomparable(before, after, Measure::Microseconds) {
+    if let Some(why) = incomparable(before, after) {
         return format!("Not comparable.\n\n```\n{why}\n```\n");
     }
 
