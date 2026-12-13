@@ -89,13 +89,13 @@ impl Verdicts {
         );
         let opened = opened(&path)?;
         let record = curios_archive::from_bytes::<Record>(opened.record()).ok()?;
-        // Machine code for another engine is no payload here, which its record says before the artifact is read.
-        if record.engine.as_deref() != engine(runs) {
+        // A record is judged before its artifact is read: one for another engine, or of another compilation, is not worth reading past.
+        if record.engine.as_deref() != engine(runs) || !agrees(program, &record, &units) {
             return None;
         }
         let bytes = opened.artifact()?;
 
-        match agrees(program, &record, &units, &bytes) {
+        match record.payload == digest(&bytes) {
             true => Some((bytes, record.foreigns)),
             false => None,
         }
@@ -168,9 +168,8 @@ fn engine(runs: Runs<'_>) -> Option<&str> {
 /// Whether `record` still describes the world: the payload is intact, each unit of the compilation is filed as what it was, the entry is the same file holding the same text, and every file its loader read still holds the text it was read as.
 ///
 /// All of it or nothing. The files are opened last, so a record that disagrees of anything else spares the reading.
-fn agrees(program: &Program<'_>, record: &Record, units: &[String], bytes: &[u8]) -> bool {
-    record.payload == digest(bytes)
-        && record.predecessors == units
+fn agrees(program: &Program<'_>, record: &Record, units: &[String]) -> bool {
+    record.predecessors == units
         && record.tests == selection(program)
         && record.declares == declared(program)
         && record.entry == entered(program)
