@@ -99,3 +99,20 @@ fn retain_keeps_exactly_the_named_ids() {
     );
     assert_eq!(arena.live_ids().collect::<Vec<_>>(), vec![first, third]);
 }
+
+#[test]
+fn compact_packs_the_live_entries_and_answers_where_each_moved() {
+    let mut arena: Arena<ProbeId, u32> = Arena::new();
+    let first = arena.mint(1);
+    let second = arena.mint(2);
+    let third = arena.mint(3);
+    arena.remove(second);
+
+    let moved = arena.compact();
+
+    assert_eq!(arena.tombstone_count(), 0);
+    assert_eq!(arena.len(), 2);
+    assert_eq!(moved.len(), 2);
+    assert_eq!(arena.get(moved[&first]), Some(&1));
+    assert_eq!(arena.get(moved[&third]), Some(&3));
+}
