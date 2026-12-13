@@ -7,7 +7,7 @@ use {
         Floating, Natural, Rounding,
         floating::{INFINITE_FIELD, MANTISSA_BITS, MANTISSA_MASK, SIGN_MASK, round},
     },
-    std::{num::NonZero, thread},
+    std::{collections::BTreeSet, num::NonZero, thread},
 };
 
 /// Agreement is bit-for-bit on a non-NaN result and by NaN-ness on a NaN one: which NaN is the model's rule, not the host's, and the float tests' `a_nan_result_is_the_greatest_quieted_nan_operand_or_the_default` holds it.
@@ -106,13 +106,19 @@ pub const MANTISSA_CORNERS: [u64; 14] = [
     0x000f_0f0f_0f0f_0f0f,
 ];
 
-/// Every unary operation at every exponent field, over all 2¹⁶ low mantissa bits at each, the high bits taken from [`MANTISSA_CORNERS`], of either sign, split across the machine's threads: how many values the model was held to the host's at. A value the two answer apart panics, naming it.
+/// Every unary operation at every exponent field, over all 2¹⁶ low mantissa bits at each, under each high part [`MANTISSA_CORNERS`] holds, of either sign, split across the machine's threads: how many values the model was held to the host's at. A value the two answer apart panics, naming it.
 ///
 /// The low bits are where rounding is decided — the guard, the sticky residue and the tie — so taking them whole at every exponent is the strongest completeness claim available once 2⁶⁴ is off the table.
 pub fn sweep_low_mantissas() -> u64 {
     let threads = thread::available_parallelism().map_or(1, NonZero::get);
     let fields = INFINITE_FIELD as u64 + 1;
     let span = fields.div_ceil(threads as u64);
+    // Corners apart in their low bits alone share a high part, which is swept once.
+    let highs = MANTISSA_CORNERS
+        .into_iter()
+        .map(|corner| corner & !0xffff)
+        .collect::<BTreeSet<_>>();
+    let highs = &highs;
 
     thread::scope(|scope| {
         for thread in 0..threads as u64 {
@@ -121,9 +127,7 @@ pub fn sweep_low_mantissas() -> u64 {
 
             scope.spawn(move || {
                 for field in start..end {
-                    for high in MANTISSA_CORNERS {
-                        let high = high & !0xffff;
-
+                    for high in highs {
                         for low in 0..=0xffffu64 {
                             let bits = (field << MANTISSA_BITS) | high | low;
 
@@ -136,7 +140,7 @@ pub fn sweep_low_mantissas() -> u64 {
         }
     });
 
-    fields * MANTISSA_CORNERS.len() as u64 * (1 << 16) * 2
+    fields * highs.len() as u64 * (1 << 16) * 2
 }
 
 /// `magnitude · 2^exponent`, negated when `negative`, rounded once under `rounding`: the model's own rounding, over a value given exactly rather than as operands. `/std/Flt/internal/Dyadic/to_flt` is its Curios twin. An exact zero keeps the sign it is given.
