@@ -58,9 +58,7 @@ pub struct ExposureLine {
     pub owner: Qualifier,
     /// The members the line exposes, as it lists them; a glob's, in the order their owner declares them.
     pub names: Vec<String>,
-    /// The line as a module writes it, `pub use Option/{none, some}`, the owner and each member marked as a signature's names are.
-    pub signature: Signature,
-    /// The line written of each member alone, in `names`' order and marked as the whole one is, `pub use Option/{none}`: what a page shows of one member where its module exposes it.
+    /// The line as a module writes it of each member alone, in `names`' order, `pub use Option/{none}`, the owner and the member marked as a signature's names are: what a page shows of one member where its module exposes it.
     pub alone: Vec<Signature>,
 }
 

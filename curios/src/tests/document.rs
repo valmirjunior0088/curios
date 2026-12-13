@@ -198,7 +198,6 @@ fn the_standard_library_documents_from_the_archive() {
         .expect("the line that exposes the constructors");
     assert_eq!(exposed.owner.join(), "/std/Ordering/Ordering");
     assert_eq!(exposed.names, ["lt", "eq", "gt"]);
-    assert_eq!(exposed.signature.text, "pub use Ordering/{lt, eq, gt}");
     assert_eq!(
         exposed
             .alone
@@ -214,9 +213,9 @@ fn the_standard_library_documents_from_the_archive() {
     );
     assert_eq!(
         exposed
-            .signature
-            .marks
+            .alone
             .iter()
+            .flat_map(|alone| &alone.marks)
             .filter_map(|mark| match &mark.marked {
                 Marked::Name { referent, .. } => Some(referent.join()),
                 Marked::Word(_) => None,
@@ -225,10 +224,12 @@ fn the_standard_library_documents_from_the_archive() {
         [
             "/std/Ordering/Ordering",
             "/std/Ordering/Ordering/lt",
+            "/std/Ordering/Ordering",
             "/std/Ordering/Ordering/eq",
+            "/std/Ordering/Ordering",
             "/std/Ordering/Ordering/gt",
         ],
-        "the owner and each member are marked as a signature's names are"
+        "the owner and the member are marked on each as a signature's names are"
     );
     // The line stands where the module writes it: right after the type it follows.
     let after = ordering
@@ -425,7 +426,11 @@ fn a_member_a_module_exposes_is_the_line_that_exposes_it() {
         .iter()
         .map(|entry| match entry {
             Entry::Declaration(declaration) => declaration.signature.text.clone(),
-            Entry::Exposure(line) => format!("{} of {}", line.signature.text, line.owner.join()),
+            Entry::Exposure(line) => {
+                let alone = line.alone.iter().map(|alone| alone.text.as_str());
+                let alone = alone.collect::<Vec<_>>().join(", ");
+                format!("{alone} of {}", line.owner.join())
+            }
         })
         .collect::<Vec<_>>();
 
@@ -437,7 +442,7 @@ fn a_member_a_module_exposes_is_the_line_that_exposes_it() {
             "pub use Tone/{low} of /shades/tone/Tone",
             "pub induct Shade: pub Type\n| dark()\n| light()\nend",
             "pub let other: /std/Nat",
-            "pub use Shade/{dark, light} of /shades/Shade",
+            "pub use Shade/{dark}, pub use Shade/{light} of /shades/Shade",
             "pub concept Named(A: Type): pub Type {\n    name(A) -> /std/Str,\n}",
             "satisfy Named(Shade)",
             "pub let same(s: Shade) -> /std/Eq()(s, s)",

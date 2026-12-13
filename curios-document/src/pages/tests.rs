@@ -110,7 +110,6 @@ fn record() -> Documentation {
                     Entry::Exposure(ExposureLine {
                         owner: Qualifier::from(["shapes", "Shape", "Shape"]),
                         names: vec!["circle".to_string(), "square".to_string()],
-                        signature: signature("pub use Shape/{circle, square}"),
                         alone: vec![
                             signature("pub use Shape/{circle}"),
                             signature("pub use Shape/{square}"),
@@ -545,7 +544,6 @@ fn a_member_a_line_exposes_says_what_it_is() {
         .push(Entry::Exposure(ExposureLine {
             owner: Qualifier::from(["shapes", "Area"]),
             names: vec!["area".to_string()],
-            signature: signature("pub use Area/{area}"),
             alone: vec![signature("pub use Area/{area}")],
         }));
     let landing = pages(&record)("index.html");

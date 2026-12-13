@@ -32,7 +32,6 @@ use {
         ops::Range,
         path::PathBuf,
         rc::Rc,
-        slice,
         sync::Arc,
     },
 };
@@ -468,38 +467,13 @@ impl Reader<'_> {
         for label in labels {
             self.expose(module, label, placed, out, &mut exposures);
         }
-
-        // A line's head is printed once every member it exposes is known, since the names decide where it breaks.
-        for at in exposures.into_values() {
-            let Entry::Exposure(exposure) = &mut out[at] else {
-                unreachable!("an exposure is filed where its line's first member stands");
-            };
-            let owner = self.spelled_from(module, &exposure.owner);
-            exposure.signature = self
-                .signature(module, None, print_exposure_head(&owner, &exposure.names))
-                .signature;
-            // The same line of each member alone, printed as the whole one is: a page shows a member by it.
-            let alone = exposure
-                .names
-                .iter()
-                .map(|name| {
-                    self.signature(
-                        module,
-                        None,
-                        print_exposure_head(&owner, slice::from_ref(name)),
-                    )
-                    .signature
-                })
-                .collect();
-            exposure.alone = alone;
-        }
     }
 
     /// The name `module` exposes as `label`, appended to `out`: a declaration of this page, or one more member of the exposure `exposures` holds for its owner.
     ///
     /// **A page shows what it offers, not what it wrote.** Where the declaration lives decides only what its entry says of it: every mark names it by one path ([`Declaration::named`]), its own where this page is where a consumer finds it, and a module with no page — a private child, or a root a consumer cannot name — is not named at all, because for a consumer this page is where the declaration lives. A name declared on this page is skipped, since its own item already placed it, and one declared outside this unit is skipped because nothing here can read it.
     ///
-    /// **A member is no declaration of its own.** A constructor or a concept's method a module exposes beside its owner is shown in its owner's block, on its owner's page, so the page that exposes it says the line that does, with the member linked there: the line whole, as a block shows it, and written of each member alone, as a page shows each ([`ExposureLine::alone`]).
+    /// **A member is no declaration of its own.** A constructor or a concept's method a module exposes beside its owner is shown in its owner's block, on its owner's page, so the page that exposes it says the line that does, with the member linked there: written of each member alone, as a page shows each ([`ExposureLine::alone`]).
     fn expose(
         &self,
         module: &Qualifier,
@@ -526,23 +500,22 @@ impl Reader<'_> {
 
         if self.is_member(&entry.target) {
             let owner = self.public_name(&declaring);
+            let head = print_exposure_head(&self.spelled_from(module, &owner), label);
+            let alone = self.signature(module, None, head).signature;
             match exposures.get(&owner) {
                 Some(&at) => {
                     let Entry::Exposure(exposure) = &mut out[at] else {
                         unreachable!("an exposure is filed where its line's first member stands");
                     };
                     exposure.names.push(label.to_string());
+                    exposure.alone.push(alone);
                 }
                 None => {
                     exposures.insert(owner, out.len());
                     out.push(Entry::Exposure(ExposureLine {
                         owner,
                         names: vec![label.to_string()],
-                        signature: Signature {
-                            text: String::new(),
-                            marks: Vec::new(),
-                        },
-                        alone: Vec::new(),
+                        alone: vec![alone],
                     }));
                 }
             }

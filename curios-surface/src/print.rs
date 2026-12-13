@@ -2751,12 +2751,12 @@ pub fn print_concept_block(item: &TopConcept, sys: &'static str) -> Printer {
     program(FlatMatch::DEFAULT, sys).concept_member(item, &[Keyword::Concept])
 }
 
-/// The line by which a module exposes the members `names` of the declaration it writes `owner`, as the formatter writes a `pub use`, by the printer it writes one with: what a page shows of a constructor or a method a module exposes beside its owner, the owner and each member set apart as names.
-pub fn print_exposure_head(owner: &str, names: &[String]) -> Printer {
+/// The line by which a module exposes the member `name` of the declaration it writes `owner`, as the formatter writes a `pub use`, by the printer it writes one with: what a page shows of a constructor or a method a module exposes beside its owner, the owner and each member set apart as names.
+pub fn print_exposure_head(owner: &str, name: &str) -> Printer {
     use_line(
         true,
         named(owner.to_string()),
-        names.iter().map(|name| named(name.clone())).collect(),
+        vec![named(name.to_string())],
     )
 }
 
