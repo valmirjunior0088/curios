@@ -2,7 +2,7 @@
 
 use {
     crate::*,
-    curios_analysis::test_support::*,
+    curios_common::test_support::*,
     curios_core::{
         Build, Free, Intrinsic, Level, MetavarId, Nat, Sort, Subterm, Term, UniverseMetaId,
     },

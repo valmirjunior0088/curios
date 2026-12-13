@@ -1,7 +1,6 @@
 use {
     crate::*,
-    curios_analysis::test_support::*,
-    curios_common::Qualifier,
+    curios_common::{Qualifier, test_support::*},
     curios_core::{
         Anchor, Anchored, Build, Cost, Definition, DefinitionKind, Definitions, Extent, Free,
         Global, Intrinsic, Item, MetavarId, Nat, Subterm, Term, Tuple, UniverseContext,

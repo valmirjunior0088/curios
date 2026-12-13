@@ -3,9 +3,8 @@
 use {
     crate::eraser::test_support::*,
     crate::test_support::*,
-    curios_analysis::test_support::*,
     curios_cert::{Globals, certify_definitions},
-    curios_common::{Plicity, grown},
+    curios_common::{Plicity, grown, test_support::*},
     curios_core::Build,
     curios_elab::DEFAULT_BUDGET,
 };

@@ -6,8 +6,7 @@
 
 use {
     crate::{test_support::*, *},
-    curios_analysis::test_support::SYNTAX,
-    curios_common::{Candidates, Qualifier, SyntaxRegistry, fill},
+    curios_common::{Candidates, Qualifier, SyntaxRegistry, fill, test_support::*},
     curios_core::{
         Abroad, Certification, Certified, Definitions, Entrypoint, Global, Item, Places, Program,
         Reads, Term,

@@ -4,8 +4,8 @@
 
 use {
     crate::{convert::convert_under, *},
-    curios_analysis::{By, test_support::*},
-    curios_common::Qualifier,
+    curios_analysis::By,
+    curios_common::{Qualifier, test_support::*},
     curios_core::{
         Atom, Build, Constructors, Free, Global, InductDecl, InductParam, Intrinsic, Level, Nat,
         ReduceError, StructDecl, StructType, Subterm, Telescope, Term, UniverseContext,

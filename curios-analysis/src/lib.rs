@@ -109,6 +109,6 @@ pub use satisfy::{model, satisfiable};
 #[cfg(test)]
 mod tests;
 
-// A namespace rather than a root export, for `curios-native`'s `test_support` reason: `curios_analysis::test_support::SYNTAX` says at its use site that the caller reached for scaffolding rather than product API. The path is the warning label.
+// A namespace rather than a root export, for `curios-native`'s `test_support` reason: `curios_analysis::test_support::Chain` says at its use site that the caller reached for scaffolding rather than product API. The path is the warning label.
 #[cfg(feature = "test-support")]
 pub mod test_support;

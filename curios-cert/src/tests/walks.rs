@@ -2,8 +2,7 @@
 
 use {
     crate::{test_support::*, *},
-    curios_analysis::test_support::*,
-    curios_common::fill,
+    curios_common::{fill, test_support::*},
     curios_core::{Level, Reducer, Term},
 };
 

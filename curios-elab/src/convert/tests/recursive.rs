@@ -3,7 +3,8 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_analysis::{By, test_support::*},
+    curios_analysis::By,
+    curios_common::test_support::*,
     curios_core::{
         Build, Exhaustion, Free, Intrinsic, Level, MetavarId, RecMember, Subterm, Telescope, Term,
         UniverseMetaId, UniverseRole,

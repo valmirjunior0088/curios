@@ -1,6 +1,6 @@
 //! What a judgment concludes of the work it judged.
 
-use {super::*, curios_analysis::test_support::*};
+use {super::*, curios_common::test_support::*};
 
 /// Work an oracle left undecided where a site would have parked waits as parked work does, so the judgment of it concludes `blocked`, with the site's own refusal or with none and under whatever located it, where any other refusal is the term refused at the type.
 #[test]

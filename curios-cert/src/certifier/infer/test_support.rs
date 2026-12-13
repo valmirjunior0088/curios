@@ -2,7 +2,7 @@
 //!
 //! `pub(super)` rather than private: consumed by the sibling suites across this module, and nothing outside it.
 
-use {crate::*, curios_analysis::test_support::*};
+use {crate::*, curios_common::test_support::*};
 
 pub fn certifier() -> Certifier<'static> {
     Certifier::new(100_000, SYNTAX)

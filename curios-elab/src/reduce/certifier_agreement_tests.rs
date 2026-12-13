@@ -7,9 +7,8 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_analysis::test_support::*,
     curios_cert::Certifier,
-    curios_common::Qualifier,
+    curios_common::{Qualifier, test_support::*},
     curios_core::{
         Build, DefinitionKind, Free, Global, Intrinsic, Nat, RecGroup, RecMember, Reducer, Subterm,
         Term, UniverseContext, Universes,

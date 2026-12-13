@@ -1,7 +1,9 @@
 //! Variance of a family's universe levels: which instances the walk compares at a level and which it treats as one, what the walk files of each level, and a carried vector held to what the walk would file.
 
 use {
-    super::test_support::*, crate::*, curios_analysis::test_support::*, curios_common::fill,
+    super::test_support::*,
+    crate::*,
+    curios_common::{fill, test_support::*},
     curios_core::Global,
 };
 

@@ -1,10 +1,13 @@
-//! What tests share: a directory of its own that goes away with the test, however the test ends, and a fixture's text with values spliced into it.
+//! What tests share: a directory of its own that goes away with the test, however the test ends, a fixture's text with values spliced into it, and the registry of compiler-known names a suite builds a checker or a lowering with.
 
 #[cfg(test)]
 mod tests;
 
 mod fill;
 pub use fill::*;
+
+mod registry;
+pub use registry::SYNTAX;
 
 use std::{
     env, fs,

@@ -3,7 +3,7 @@
 use {
     super::{proofs_named, test_support::*},
     crate::*,
-    curios_analysis::test_support::*,
+    curios_common::test_support::*,
     curios_core::{
         Build, Constructors, Exhaustion, Free, InductDecl, Intrinsic, Level, MetavarId, Quality,
         Telescope, Term, UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam,

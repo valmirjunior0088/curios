@@ -9,7 +9,7 @@ description = "Foundational utilities shared across every Curios stage and tool:
 workspace = true
 
 [features]
-# `test_support`'s `Temporary`, the directory of its own a test that touches the disk works in, removed when dropped. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate's tests — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
+# `test_support`: `Temporary`, the directory of its own a test that touches the disk works in, removed when dropped; `fill!`'s splicing; and the registry of compiler-known names a suite beneath `curios-prelude` builds a checker or a lowering with. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate's tests — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
 test-support = []
 
 # Every content digest, cabinet key and tree hash of the product crates is spelled through `digest.rs`, which frames each part of a key one way.

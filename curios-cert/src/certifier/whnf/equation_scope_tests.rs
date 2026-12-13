@@ -3,8 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::test_support::*,
-    curios_common::{Qualifier, fill},
+    curios_common::{Qualifier, fill, test_support::*},
     curios_core::{Cost, Exhaustion, Global, Reducer, Term, UniverseContext},
 };
 

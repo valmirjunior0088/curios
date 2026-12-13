@@ -1,8 +1,7 @@
 use {
     super::*,
     crate::*,
-    curios_analysis::test_support::*,
-    curios_common::Qualifier,
+    curios_common::{Qualifier, test_support::*},
     curios_core::{Build, DefinitionKind, Intrinsic, Trace, UniverseContext, Universes},
     std::rc::Rc,
 };

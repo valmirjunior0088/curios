@@ -8,9 +8,8 @@ use crate::*;
 
 #[cfg(test)]
 use {
-    curios_analysis::test_support::*,
     curios_cert::{Globals, certify_definitions, certify_program},
-    curios_common::Qualifier,
+    curios_common::{Qualifier, test_support::*},
     curios_core::Build,
     curios_elab::DEFAULT_BUDGET,
 };

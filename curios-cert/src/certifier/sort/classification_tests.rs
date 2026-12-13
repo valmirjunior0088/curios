@@ -3,8 +3,8 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::{Erased, test_support::*},
-    curios_common::fill,
+    curios_analysis::Erased,
+    curios_common::{fill, test_support::*},
     curios_core::{Category, Cost, Level, ReduceError, UniverseContext},
 };
 

@@ -1,9 +1,8 @@
 //! What the driven suites share: a certifier, a family declared over a single payload, and the declarations a fixture states.
 
 use {
-    curios_analysis::test_support::*,
     curios_cert::Certifier,
-    curios_common::Qualifier,
+    curios_common::{Qualifier, test_support::*},
     curios_core::{
         Atom, Constructors, Free, Global, InductDecl, InductParam, Telescope, Term, UniverseContext,
     },

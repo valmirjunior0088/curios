@@ -4,8 +4,7 @@
 
 use {
     crate::*,
-    curios_analysis::test_support::*,
-    curios_common::Qualifier,
+    curios_common::{Qualifier, test_support::*},
     curios_core::{Build, Global, Intrinsic, Nat, Term},
 };
 

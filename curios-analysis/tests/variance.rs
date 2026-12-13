@@ -3,9 +3,9 @@
 //! An integration test for the reason `tests/driven/main.rs` gives: the analysis is written against `Driver`, and the only implementations that reduce sit above this crate. A family here is built by hand at its universe parameters, declared to the certifier and put to `variance_vectors`; a vector is spelled with `*` for an irrelevant level and `=` for an invariant one.
 
 use {
-    curios_analysis::{Declarations, held_levels, test_support::*, variance_vectors},
+    curios_analysis::{Declarations, held_levels, variance_vectors},
     curios_cert::Certifier,
-    curios_common::Qualifier,
+    curios_common::{Qualifier, test_support::*},
     curios_core::{
         Atom, Build, Constructors, Free, Global, InductDecl, InductParam, Intrinsic, Level,
         LevelHead, StructDecl, Telescope, Term, UniverseContext, UniverseMetaId, UniverseParam,

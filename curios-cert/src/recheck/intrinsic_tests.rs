@@ -1,6 +1,10 @@
 //! An intrinsic node as the certifier types it, written in Curios/Core and put with nothing in scope: at what its variant produces and with each operand at what its variant demands, whatever the text around it states, so a bound proves the decision its own operands make, and a handle no host gave is a value of no proposition outside the description it stands in.
 
-use {super::test_support::*, crate::*, curios_analysis::test_support::*, curios_common::fill};
+use {
+    super::test_support::*,
+    crate::*,
+    curios_common::{fill, test_support::*},
+};
 
 /// Every byte is below 256, which a byte hands back as the proof its constructor took; a byte narrowed from 300 would read back as 300, and the bound handed back of it is a proof of `Holds(300 < 256)`, which is `False`. The narrowing's bound is stated over its own operand, `Holds(300 < 256)`, and `qed` proves `True`.
 const NARROWED_PAST_ITS_DOMAIN: &str = r#"

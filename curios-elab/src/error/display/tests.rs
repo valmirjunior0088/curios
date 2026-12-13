@@ -4,8 +4,7 @@
 
 use {
     super::*,
-    curios_analysis::test_support::*,
-    curios_common::Qualifier,
+    curios_common::{Qualifier, test_support::*},
     curios_core::{Build, Cost, Free, Global, Intrinsic, Level, Term, WitnessRole},
 };
 

@@ -3,8 +3,8 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::{RESOLVED_SPELLING_LAYERS, test_support::*},
-    curios_common::fill,
+    curios_analysis::RESOLVED_SPELLING_LAYERS,
+    curios_common::{fill, test_support::*},
     curios_core::{Cost, Exhaustion, Reducer, Term},
 };
 

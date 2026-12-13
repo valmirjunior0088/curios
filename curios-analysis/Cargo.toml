@@ -9,8 +9,8 @@ description = "The analyses both Curios checkers run, behind the Driver/Judge se
 workspace = true
 
 [features]
-# The shared syntax-registry stand-in both checkers' tests are built against, in `test_support`. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to `curios-cert`'s and `curios-elab`'s tests — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.** The module spells prelude names, and the gate is what keeps them out of every build that ships.
-test-support = []
+# `test_support`: the scope this crate's unit tests read local definitions through, and the calls a chain of forcing has entered, which `curios-cert`'s suites read too. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to another crate's tests — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
+test-support = ["curios-common/test-support"]
 
 [dependencies]
 curios-archive = { workspace = true }
@@ -27,5 +27,7 @@ curios-abi = { workspace = true }
 # `BuildMatch`, by which `tests/driven/walk.rs` and `tests/driven/classification.rs` state an eliminator. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
 curios-core = { workspace = true, features = ["test-support"] }
 curios-cert = { workspace = true, features = ["test-support"] }
+# The registry every checker and walk this crate's tests build is handed (`curios_common::test_support`). A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
+curios-common = { workspace = true, features = ["test-support"] }
 # This crate on itself, only to turn `test-support` on for its own tests: `tests/driven/` links the library as an external crate, so `#[cfg(test)]` inside the lib would not reach it and the feature is the only switch that does.
 curios-analysis = { path = ".", features = ["test-support"] }

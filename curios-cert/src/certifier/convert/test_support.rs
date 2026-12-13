@@ -5,8 +5,8 @@
 use {
     super::{Pairs, compare},
     crate::{test_support::*, *},
-    curios_analysis::{By, test_support::*},
-    curios_common::fill,
+    curios_analysis::By,
+    curios_common::{fill, test_support::*},
     curios_core::Term,
 };
 

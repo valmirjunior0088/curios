@@ -4,10 +4,10 @@ use {
     super::test_support::*,
     curios_analysis::{
         Answered, ClassFound, Classes, Thresholds, answers, answers_classed, equation_threshold,
-        group_totality, probe_thresholds, read_scrutinee, test_support::*,
+        group_totality, probe_thresholds, read_scrutinee,
     },
     curios_cert::{Certifier, convert},
-    curios_common::Qualifier,
+    curios_common::{Qualifier, test_support::*},
     curios_core::{
         Build, Cases, Exhaustion, Free, Global, Intrinsic, Keyed, Keys, Level, Match, Nat,
         RecMember, ReduceError, Reducer, Subterm, Term, Totality, test_support::BuildMatch,

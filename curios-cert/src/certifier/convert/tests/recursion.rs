@@ -3,8 +3,8 @@
 use {
     crate::certifier::convert::{Pairs, convert_intrinsic, test_support::*},
     crate::{test_support::*, *},
-    curios_analysis::{By, test_support::*},
-    curios_common::{Qualifier, fill},
+    curios_analysis::By,
+    curios_common::{Qualifier, fill, test_support::*},
     curios_core::{
         Free, Global, Intrinsic, Level, Subterm, Term, UniverseConstraint, UniverseContext,
         UniverseParam, Variance,

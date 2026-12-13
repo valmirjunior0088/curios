@@ -3,8 +3,8 @@
 use {
     super::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::{Driver, test_support::*},
-    curios_common::fill,
+    curios_analysis::Driver,
+    curios_common::{fill, test_support::*},
     curios_core::{Reducer, Term},
 };
 

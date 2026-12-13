@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_analysis::test_support::*,
+    curios_common::test_support::*,
     curios_core::{
         Build, Cost, Exhaustion, Free, Intrinsic, Level, Term, UniverseConstraintOrigin,
         UniverseMetaId, UniverseRole,

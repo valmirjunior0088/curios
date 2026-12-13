@@ -19,9 +19,9 @@ use {
     },
 };
 
-/// The registry the lowering's suites lower through ([`crate::test_support::SYNTAX`]).
+/// The registry the lowering's suites lower through ([`curios_common::test_support::SYNTAX`]), and not the crate's own, whose names `/std` declares.
 pub fn syntax() -> &'static SyntaxRegistry {
-    &crate::test_support::SYNTAX
+    &curios_common::test_support::SYNTAX
 }
 
 /// A top-level definition's identity, from the path a test writes. Fixture-only — production code carries the `Qualifier` from resolution instead of recovering it from a spelling.

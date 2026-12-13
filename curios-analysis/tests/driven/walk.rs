@@ -5,10 +5,10 @@ use {
     curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
     curios_analysis::{
         Declarations, Invert, PositivityRefusal, group_totality, invert_indices,
-        positivity_vectors, test_support::*, variance_vectors,
+        positivity_vectors, variance_vectors,
     },
     curios_cert::{Certifier, Error},
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Plicity, Qualifier, test_support::*},
     curios_core::{
         Apply, Argument, Build, Carrier, Cases, Field, Free, Global, InductArm, InductType,
         Instance, Intrinsic, Keyed, Keys, Level, Many, Match, Metavar, MetavarId, MetavarOrigin,

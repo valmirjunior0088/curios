@@ -1,8 +1,7 @@
 use {
     crate::*,
-    curios_analysis::test_support::*,
     curios_cert::{Certifier, carries_information},
-    curios_common::Qualifier,
+    curios_common::{Qualifier, test_support::*},
     curios_core::{
         Build, Constructors, Free, Global, InductDecl, Intrinsic, Level, MetavarId, Subterm,
         Telescope, Term, UniverseContext,

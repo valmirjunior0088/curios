@@ -3,8 +3,8 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_analysis::{test_support::*, unfold_rec, unfold_rec_apply},
-    curios_common::Qualifier,
+    curios_analysis::{unfold_rec, unfold_rec_apply},
+    curios_common::{Qualifier, test_support::*},
     curios_core::{
         Apply, Atom, Bound, Build, DefinitionKind, Exhaustion, Free, Global, InductDecl, Intrinsic,
         Level, MetavarId, MetavarOrigin, Nat, RecGroup, RecMember, Subterm, Telescope, Term,

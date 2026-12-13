@@ -11,7 +11,6 @@ workspace = true
 [features]
 # `test_support`: what a reading through the certifier spends, which `curios-erase`'s suite measures, a certifier and a walk with their memos off, which `curios-analysis`'s and `curios-prelude`'s suites reduce and measure under, and the harness its suites put a candidate through, Curios/Core read by `curios-surface`'s reader, the reader `curios-pipeline`'s door reads the board's tickets and a `.crsc` with. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness. **Never add this to `default`.**
 test-support = [
-    "curios-analysis/test-support",
     "curios-common/test-support",
     "dep:curios-surface",
 ]
@@ -19,11 +18,11 @@ test-support = [
 [dev-dependencies]
 # The carriers and operations `Intrinsic::algebra` declares an intrinsic at, which a fixture reads against the row that types it. Inside this crate's normal graph through `curios-core`, so this adds nothing to what `cargo tree -p curios-cert --edges normal` reaches.
 curios-algebra = { workspace = true }
-# The shared syntax-registry stand-in in `curios_analysis::test_support`, which every certifier this crate's tests build is handed. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
+# The calls a chain of forcing has entered (`curios_analysis::test_support`), which the suites of unfolding read. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
 curios-analysis = { workspace = true, features = ["test-support"] }
 # The printer a test renders a refusal through, as a reporter hands the certifier one ([`curios_core::Notation`]). Tests only: the certifier's own graph never reaches a printer.
 curios-surface = { workspace = true }
-# `fill!`, by which a fixture splices a value into text whose own braces stay single. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
+# `fill!`, by which a fixture splices a value into text whose own braces stay single, and the registry every certifier this crate's tests build is handed. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
 curios-common = { workspace = true, features = ["test-support"] }
 
 [dependencies]

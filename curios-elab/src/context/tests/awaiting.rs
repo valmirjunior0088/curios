@@ -3,7 +3,7 @@
 use {
     crate::context::test_support::park_bound,
     crate::*,
-    curios_analysis::test_support::*,
+    curios_common::test_support::*,
     curios_core::{
         Build, CalleeId, Free, Intrinsic, Mention, MetavarId, Nat, Term, WitnessOrigin, WitnessRole,
     },

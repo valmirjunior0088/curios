@@ -1,8 +1,8 @@
 //! What the suites of `totality` share: the matrices and shapes they compose.
 
 use {
-    crate::{HeldHeads, test_support::SYNTAX, totality::*},
-    curios_common::SyntaxRegistry,
+    crate::{HeldHeads, totality::*},
+    curios_common::{SyntaxRegistry, test_support::*},
     curios_core::{
         Applications, CallMatrix, Free, Global, InductDecl, Obtains, Polarity, RecGroup, Size,
         StructDecl, Term, Variance,

@@ -2,8 +2,7 @@
 
 use {
     crate::*,
-    curios_analysis::test_support::*,
-    curios_common::Qualifier,
+    curios_common::{Qualifier, test_support::*},
     curios_core::{
         Build, DefinitionKind, Free, Global, Intrinsic, Level, Nat, Quality, Sort, Term, Universes,
     },

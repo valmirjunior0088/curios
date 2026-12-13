@@ -2,11 +2,9 @@
 
 use {
     super::test_support::*,
-    curios_analysis::{
-        Declarations, Driver, PositivityRefusal, positivity_vectors, test_support::*,
-    },
+    curios_analysis::{Declarations, Driver, PositivityRefusal, positivity_vectors},
     curios_cert::{Certifier, test_support::*},
-    curios_common::Qualifier,
+    curios_common::{Qualifier, test_support::*},
     curios_core::{
         Build, Free, Global, Intrinsic, Level, Polarity, Telescope, Term, UniverseContext,
         Universes,

@@ -31,8 +31,8 @@ curios-surface = { workspace = true }
 curios-elab = { workspace = true }
 # What a reading through the certifier spends, which this crate's suite measures. A dev-dependency entry beside the normal one, for the same reason.
 curios-cert = { workspace = true, features = ["test-support"] }
-# The shared syntax-registry stand-in in `curios_analysis::test_support`, which every reader this crate's tests build is handed. A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
-curios-analysis = { workspace = true, features = ["test-support"] }
+# The registry every reader this crate's tests build is handed (`curios_common::test_support`). A dev-dependency entry beside the normal one, because the feature must not reach a build that ships.
+curios-common = { workspace = true, features = ["test-support"] }
 # The fixture builders the suite declares its units with (`curios_core::test_support`). A dev-dependency entry beside the normal one, for the same reason.
 curios-core = { workspace = true, features = ["test-support"] }
 # The structural digest of a module, which the erasure suite pins. A dev-dependency entry beside the normal one, for the same reason.

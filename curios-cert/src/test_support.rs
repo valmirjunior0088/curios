@@ -7,8 +7,7 @@ use {
         Certifier, Filed, Globals, Rechecked, Refusal, certify_definitions,
         recheck::{CertifiedBaseline, Changed, refusals_from, verdicts_visiting},
     },
-    curios_analysis::test_support::*,
-    curios_common::{Candidates, SyntaxRegistry, fill, grown},
+    curios_common::{Candidates, SyntaxRegistry, fill, grown, test_support::*},
     curios_core::{
         Build, Certification, Definitions, Entry, Entrypoint, Free, Global, Item, Obtains, Places,
         Subterm, Term, Universes,

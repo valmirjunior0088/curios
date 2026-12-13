@@ -9,7 +9,7 @@ description = "The Curios module system: loading, module resolution, lints, the 
 workspace = true
 
 [features]
-# `RootSource::one_file`: a unit of one file whose text is in hand, logged as read, for the soundness board's histories; and `test_support`, the registry the lowering's suites lower through and the refusal its unresolved names make, which other crates' suites read too. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
+# `RootSource::one_file`: a unit of one file whose text is in hand, logged as read, for the soundness board's histories; and `test_support`, the refusal a lowering's unresolved names make, which other crates' suites read too. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
 test-support = []
 
 [dependencies]
@@ -28,5 +28,5 @@ curios-surface = { workspace = true }
 [dev-dependencies]
 # The elaborator the lowering suites run their output through: `into_core/test_support.rs` checks what a lowering produced. A dev-dependency, because the lowering itself builds terms with `curios-core`'s constructors and never names the elaborator.
 curios-elab = { workspace = true }
-# The directory of its own every suite here works in, canonical and removed however the test ends.
+# The directory of its own every suite here works in, canonical and removed however the test ends, and the registry the lowering's suites lower through.
 curios-common = { workspace = true, features = ["test-support"] }

@@ -3,8 +3,8 @@
 use {
     crate::test_support::*,
     crate::*,
-    curios_analysis::test_support::*,
     curios_cert::{Globals, certify_definitions},
+    curios_common::test_support::*,
     curios_core::{
         Build,
         test_support::{BuildMatch, descending_rec},

@@ -3,8 +3,7 @@
 use {
     super::*,
     crate::*,
-    curios_analysis::test_support::*,
-    curios_common::Qualifier,
+    curios_common::{Qualifier, test_support::*},
     curios_core::{
         Build, Constructors, Definition, DefinitionKind, Definitions, Free, Global, InductDecl,
         Intrinsic, Item, Nat, Nominal, Nominals, Telescope, Term, UniverseContext, Universes,

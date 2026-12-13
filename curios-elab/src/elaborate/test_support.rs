@@ -2,8 +2,7 @@
 
 use {
     crate::*,
-    curios_analysis::test_support::*,
-    curios_common::{Plicity, Qualifier},
+    curios_common::{Plicity, Qualifier, test_support::*},
     curios_core::{
         Atom, Build, Global, InductDecl, Intrinsic, Nat, Subterm, Telescope, Term, UniverseContext,
     },

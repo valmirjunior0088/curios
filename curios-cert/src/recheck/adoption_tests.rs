@@ -3,8 +3,7 @@
 use {
     super::test_support::*,
     crate::{test_support::refusals_of_chosen, *},
-    curios_analysis::test_support::*,
-    curios_common::fill,
+    curios_common::{fill, test_support::*},
     curios_core::{
         Abroad, Applications, Certification, Certified, Definitions, Func, Item, Places, Reads,
         Subterm, Totality,

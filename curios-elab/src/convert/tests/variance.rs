@@ -3,8 +3,8 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_analysis::{By, test_support::*},
-    curios_common::Plicity,
+    curios_analysis::By,
+    curios_common::{Plicity, test_support::*},
     curios_core::{
         Atom, Build, Definition, DefinitionKind, Free, InductDecl, Level, Telescope, Term,
         UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam, UniverseRole,

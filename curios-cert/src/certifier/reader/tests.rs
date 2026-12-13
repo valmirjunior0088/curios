@@ -2,8 +2,8 @@
 
 use {
     crate::{test_support::*, *},
-    curios_analysis::{Erased, test_support::*},
-    curios_common::{Qualifier, fill},
+    curios_analysis::Erased,
+    curios_common::{Qualifier, fill, test_support::*},
     curios_core::{Cost, Free, Global, InductType, Subterm, Term},
 };
 

@@ -3,8 +3,8 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_analysis::{Erased, test_support::*},
-    curios_common::{Qualifier, fill},
+    curios_analysis::Erased,
+    curios_common::{Qualifier, fill, test_support::*},
     curios_core::{Abroad, Certification, Certified, Definitions, Global, Totality},
 };
 

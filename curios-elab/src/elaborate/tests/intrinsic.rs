@@ -2,7 +2,7 @@
 
 use {
     crate::*,
-    curios_analysis::test_support::*,
+    curios_common::test_support::*,
     curios_core::{Build, Intrinsic, Nat, Term},
     curios_surface::embed,
 };

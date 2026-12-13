@@ -2,8 +2,7 @@
 
 use {
     super::*,
-    curios_analysis::test_support::*,
-    curios_common::{Source, Span},
+    curios_common::{Source, Span, test_support::*},
     curios_core::{Anchor, Anchored},
 };
 

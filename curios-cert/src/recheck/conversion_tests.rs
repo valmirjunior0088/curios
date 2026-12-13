@@ -1,6 +1,10 @@
 //! Conversion as a walk takes it: where a remembered verdict answers.
 
-use {super::test_support::*, crate::*, curios_analysis::test_support::*, curios_common::fill};
+use {
+    super::test_support::*,
+    crate::*,
+    curios_common::{fill, test_support::*},
+};
 
 /// `g(x, y, z)`, which steps to `g(y, 0, z - 1)` until `z` is zero.
 const STEPPING: &str = r#"
