@@ -5,7 +5,7 @@
 **Rationale.**
 
 - **A call's shape is read off its head's type alone**, so every call has one spelling and a declaration's parameter lists are the calls a use site writes. Lambdas take one list each (`(@A) => (x) => x` against `(@A: Type) -> (A) -> A`), so introduction and elimination group alike.
-- **A head that is a type is elaborated as the type.** Lowering states a literal at its applied head (`curios-core`'s `Ascribed`) rather than handing the literal a second argument list, so a head with a mark, a hole or an omitted hidden argument means what the same application means in a signature, and a declaration whose parameter is `@` or `use` has a literal and a witness.
+- **A head that is a type is elaborated as the type.** Lowering states a literal at its applied head (`curios-surface`'s `Ascribed`) rather than handing the literal a second argument list, so a head with a mark, a hole or an omitted hidden argument means what the same application means in a signature, and a declaration whose parameter is `@` or `use` has a literal and a witness.
 - **Parameters are uniform across constructors and indices are not.** A constructor's target states only indices and a match refines only indices, so `Sized(T)` is the family a match eliminates, and a partially applied family is first-class without a lambda: `Eq(@Nat)` is the relation a statement over `(Nat, Nat) -> Prop` is handed. The header separates the two at the colon, as Lean 4 and Agda do, where application is juxtaposition and the question of where a call ends never arises.
 
 **Rejected.**
