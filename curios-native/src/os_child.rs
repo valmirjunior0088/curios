@@ -94,14 +94,18 @@ fn wiring(
     }
 }
 
-/// How a reaped child ended. A signal that ended a child is never zero, and an exit code is `WEXITSTATUS`, a byte.
+/// How a reaped child ended. A signal that ended a child is never zero, and an exit code is `WEXITSTATUS`, a byte. A child is reaped once it has ended, so its status holds one of the two.
 fn child_exit(status: std::process::ExitStatus) -> ChildExit {
     match status
         .signal()
         .and_then(|signal| NonZeroU32::new(signal.unsigned_abs()))
     {
         Some(signal) => ChildExit::Signal(signal),
-        None => ChildExit::Code(status.code().map_or(0, |code| code as u8)),
+        None => ChildExit::Code(
+            status
+                .code()
+                .expect("a reaped child ended by a signal or an exit") as u8,
+        ),
     }
 }
 
