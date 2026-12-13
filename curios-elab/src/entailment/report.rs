@@ -22,8 +22,8 @@ pub struct Refusal {
     conclusion: Conclusion,
     /// Whether the bound was an empty proposition, which only a contradiction among the facts proves: a counterexample then shows them all holding, not a goal failing.
     absurd: bool,
-    /// Whether the counterexample is one no program takes (`refuted`): a report then states it, with the heading above it, as what the search found, each atom read as a number of its own.
-    refuted: bool,
+    /// Whether the counterexample is one a program is sure to take (`confirmed`): a report states any other, with the heading above it, as what the search found, each atom read as a number of its own.
+    confirmed: bool,
     /// Of a bound that is a conjunction, the conjunct the rest of the refusal is about: the first one not proved, at the depth its conjunction nests it.
     conjunct: Option<Box<Reported>>,
     /// The decision the bound asks for, as the bound spells it, where it is one: what a guard that decides the bound writes.
@@ -77,8 +77,8 @@ impl Refusal {
         self.absurd
     }
 
-    pub fn refuted(&self) -> bool {
-        self.refuted
+    pub fn confirmed(&self) -> bool {
+        self.confirmed
     }
 
     pub fn conjunct(&self) -> Option<&Reported> {
@@ -203,13 +203,13 @@ impl Refusal {
         views: &LinearViews,
         outcome: SearchOutcome,
         absurd: bool,
-        refuted: bool,
+        confirmed: bool,
         passed: Vec<(Origin, Term)>,
     ) -> Self {
         let considered = considered(facts);
         let outcome = match outcome {
             SearchOutcome::Counterexample(assignment) => {
-                counterexample(views, &assignment, refuted)
+                counterexample(views, &assignment, confirmed)
             }
             SearchOutcome::Exhausted(cap) => Conclusion::Exhausted(cap),
             SearchOutcome::Unwritten => Conclusion::Unwritten,
@@ -226,7 +226,7 @@ impl Refusal {
                 .collect(),
             conclusion: outcome,
             absurd,
-            refuted,
+            confirmed,
             conjunct: None,
             goal: None,
             flow: None,
@@ -296,11 +296,11 @@ impl Answer {
     }
 }
 
-/// Each atom's term and value, where every unknown is an atom, and [`Conclusion::Undecided`] where one is a product. An atom is the reduct the view read, written as its operands state it once every spelling a report has is known ([`Refusal::respelled`]). `refuted` says that no program takes the values, which every atom is then named to show.
+/// Each atom's term and value, where every unknown is an atom, and [`Conclusion::Undecided`] where one is a product. An atom is the reduct the view read, written as its operands state it once every spelling a report has is known ([`Refusal::respelled`]). `confirmed` says that a program takes the values: where none is known to, every atom is named, to show what the search read.
 fn counterexample(
     views: &LinearViews,
     assignment: &[(Monomial, Rational)],
-    refuted: bool,
+    confirmed: bool,
 ) -> Conclusion {
     if assignment
         .iter()
@@ -320,7 +320,7 @@ fn counterexample(
         .collect::<Vec<_>>();
     // An operation of the carriers' arithmetic over another atom — `List/length(xs) - 1` beside `List/length(xs)` — is what the operation makes of that one, and in values a program takes, its value follows from theirs: named beside them, the two read as a contradiction to a reader who does not know how the operation is defined. Where no program takes the values, the atom is what shows it, `Nat/pow(2, n) = 1` beside `n = 1`, and stays. A call is no such operation, whatever it names inside it: the search reads it as an unknown of its own, and so does its reader.
     let held = |atom: &Term| {
-        !refuted
+        confirmed
             && matches!(&**atom, Subterm::Intrinsic(_))
             && values
                 .iter()
@@ -335,22 +335,23 @@ fn counterexample(
     )
 }
 
-/// Whether no program takes `outcome`'s values, where it is a counterexample: a value that is no integer, or an atom that, with each variable's value put in, reduces to a literal other than its own value. An assignment this cannot refute is read as the search read it: an atom that names a local given no value, or that reduces to no literal, is not checked.
+/// Whether a program is sure to take `outcome`'s values, where it is a counterexample: each is an integer, no unknown is a product, and each atom is one a program may give any value ([`any_value`]), two of them that are the same at the variables' values being given one, or reduces to its own value with the variables' put in.
 ///
-/// Asked once the search is over and only for a report, as what a report names an atom by is ([`Facts::beneath`]); a reduction that fails refutes nothing.
-pub fn refuted(context: &mut Context, views: &LinearViews, outcome: &SearchOutcome) -> bool {
+/// What this does not confirm a report says as the search found it, since the search reads each atom as a number of its own: `x - y` at one past `x` is a value no program takes, and a call whose argument is given no value may take its value or may not. Asked once the search is over and only for a report, as what a report names an atom by is ([`Facts::beneath`]); a reduction that fails confirms nothing.
+pub fn confirmed(context: &mut Context, views: &LinearViews, outcome: &SearchOutcome) -> bool {
     let SearchOutcome::Counterexample(assignment) = outcome else {
         return false;
     };
-    let mut values = Vec::new();
-    for (monomial, value) in assignment {
-        let Some(value) = value.integer() else {
-            return true;
-        };
-        if let [atom] = monomial.atoms() {
-            values.push((views.term(atom).clone(), value.clone()));
-        }
-    }
+    let values = assignment
+        .iter()
+        .map(|(monomial, value)| match monomial.atoms() {
+            [atom] => Some((views.term(atom).clone(), value.integer()?.clone())),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>();
+    let Some(values) = values else {
+        return false;
+    };
 
     // Each variable at its value, as a literal of the carrier its binder is typed at.
     let mut solutions: Vec<(Free, Term)> = Vec::new();
@@ -363,19 +364,33 @@ pub fn refuted(context: &mut Context, views: &LinearViews, outcome: &SearchOutco
         }
     }
 
-    values.iter().any(|(term, value)| {
-        if matches!(&**term, Subterm::Var(_)) {
-            return false;
-        }
+    let mut given: Vec<(Term, &Integer)> = Vec::new();
+    values.iter().all(|(term, value)| {
         let closed = term.substitute(&solutions);
-        if closed.has_local_free() {
-            return false;
+        if !any_value(term) {
+            return reduce_with(context, &closed)
+                .ok()
+                .and_then(|reduced| integer(&reduced))
+                .is_some_and(|reduced| reduced == *value);
         }
-        reduce_with(context, &closed)
-            .ok()
-            .and_then(|reduced| integer(&reduced))
-            .is_some_and(|reduced| reduced != *value)
+        let alone = matches!(&**term, Subterm::Var(_))
+            || given
+                .iter()
+                .all(|(other, held)| *other != closed || *held == value);
+        given.push((closed, value));
+        alone
     })
+}
+
+/// Whether a program may give `term` any value of its type, whatever it gives a term of another spelling: a local, a call or a field of one, and the length of a list that is one.
+fn any_value(term: &Term) -> bool {
+    match &**term {
+        Subterm::Var(_) => true,
+        Subterm::Apply(apply) => any_value(&apply.head),
+        Subterm::Proj(proj) => any_value(&proj.head),
+        Subterm::Intrinsic(Intrinsic::ListLen { list, .. }) => any_value(list),
+        _ => false,
+    }
 }
 
 /// `value` as a literal of the carrier `free` is assumed at, a `Nat` or an `Int`, and none at any other or at a value the carrier does not hold.

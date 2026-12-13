@@ -274,10 +274,10 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
         ));
     }
     if !refusal.considered().is_empty() {
-        // A counterexample no program takes says what the search found, and nothing of the facts themselves.
+        // A counterexample no program is known to take says what the search found, and nothing of the facts themselves.
         let heading = match refusal.conclusion() {
             Conclusion::Counterexample(_) | Conclusion::Undecided
-                if refusal.absurd() && refusal.refuted() =>
+                if refusal.absurd() && !refusal.confirmed() =>
             {
                 "the search finds no contradiction among the facts in scope:"
             }
@@ -286,7 +286,7 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             {
                 "the facts in scope do not refute each other:"
             }
-            Conclusion::Counterexample(_) | Conclusion::Undecided if refusal.refuted() => {
+            Conclusion::Counterexample(_) | Conclusion::Undecided if !refusal.confirmed() => {
                 "the search finds no proof from the facts in scope:"
             }
             Conclusion::Exhausted(_) => "the facts in scope the search ran over:",
@@ -314,13 +314,13 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
                 .map(|(atom, value)| format!("`{} = {value}`", atom.spelled(spelling)))
                 .collect::<Vec<_>>()
                 .join(", ");
-            said.stating(match (refusal.absurd(), refusal.refuted()) {
-                (true, false) => format!("they all hold at {values}"),
-                (false, false) => format!("it fails at {values}"),
-                (true, true) => format!("the search finds them all holding at {values}"),
-                (false, true) => format!("the search finds it failing at {values}"),
+            said.stating(match (refusal.absurd(), refusal.confirmed()) {
+                (true, true) => format!("they all hold at {values}"),
+                (false, true) => format!("it fails at {values}"),
+                (true, false) => format!("the search finds them all holding at {values}"),
+                (false, false) => format!("the search finds it failing at {values}"),
             });
-            if refusal.refuted() {
+            if !refusal.confirmed() {
                 said.stating("each atom is read as a number of its own");
             }
         }

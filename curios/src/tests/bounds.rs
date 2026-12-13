@@ -1281,7 +1281,7 @@ fn a_counterexample_spells_an_atom_as_the_bound_states_it() {
         let refused = typecheck(&format!("{HEADER}\n{body}\nIo/pure(())"))
             .expect_err("the control is refused");
         assert!(
-            refused.contains("it fails at `Nat/bit_length(n) = 0`"),
+            refused.contains("the search finds it failing at `Nat/bit_length(n) = 0`"),
             "{body:?} reported {refused}"
         );
     }
@@ -1410,7 +1410,7 @@ fn a_counterexample_spells_an_operand_of_an_operation_as_written() {
             .expect_err("the control is refused");
         let failing = refused
             .lines()
-            .find(|line| line.contains("it fails at"))
+            .find(|line| line.contains("the search finds it failing at"))
             .unwrap_or_default();
         assert!(
             failing.contains("width(s) = ") && !refused.contains("List/fold"),
@@ -1457,7 +1457,7 @@ fn a_counterexample_names_a_call_whatever_a_fact_spells_inside_it() {
     );
     let failing = original
         .lines()
-        .find(|line| line.contains("it fails at"))
+        .find(|line| line.contains("the search finds it failing at"))
         .unwrap_or_default();
     assert!(
         failing.contains("split(n, d).remainder = ") && !failing.contains("match"),
@@ -1477,7 +1477,7 @@ fn a_counterexample_names_a_call_whatever_a_fact_spells_inside_it() {
         let refused = refusal(binders, body);
         let failing = refused
             .lines()
-            .find(|line| line.contains("it fails at"))
+            .find(|line| line.contains("the search finds it failing at"))
             .unwrap_or_default();
         assert!(
             failing.contains("split(n, d).remainder = ") && !failing.contains("match"),
@@ -1812,4 +1812,51 @@ fn an_undischarged_bounds_reduct_evaluates_the_parts_of_a_lists_elements() {
         report.contains("which reduces to `Refused([Note { 4 }])`"),
         "{report}"
     );
+}
+
+/// A bound is said to fail at values only where a program takes them: a variable's, and an operation's that its operands' values give it. A value the search gave an operation with an operand it named no value for, or one no operand's value gives, is the search's own, and so are the values beside it.
+#[test]
+fn a_bound_is_said_to_fail_only_at_values_a_program_takes() {
+    let refusal = |binders: &str, claim: &str| {
+        let claim = fill!("Holds(${claim})", claim);
+        error(&fill!(
+            "${HEADER}\nlet row(${binders}) -> ${claim} => prove(@${claim});\nIo/pure(())",
+            HEADER,
+            binders,
+            claim
+        ))
+    };
+
+    for (binders, claim) in [
+        ("x: Nat, y: Nat", "Nat/min(x, y) <= x"),
+        ("x: Nat, y: Nat", "x * y / 2 <= x"),
+        ("a: Nat, c: Nat", "a == a / (c + 1)"),
+        ("a: Nat, c: Nat", "a % (c + 1) <= c"),
+        (
+            "f: (Nat) -> Nat, x: Nat, y: Nat, p: Holds(x == y)",
+            "f(x) <= f(y)",
+        ),
+    ] {
+        let refused = refusal(binders, claim);
+        assert!(
+            !refused.contains("it fails at"),
+            "{claim} reported {refused}"
+        );
+    }
+
+    for (binders, claim, values) in [
+        ("x: Nat, y: Nat", "x <= y", "`x = "),
+        (
+            "xs: List(Nat)",
+            "List/length(xs) < 1",
+            "`List/length(xs) = 1`",
+        ),
+        ("f: (Nat) -> Nat, x: Nat", "f(x) < 1", "`f(x) = 1`"),
+    ] {
+        let refused = refusal(binders, claim);
+        assert!(
+            refused.contains(&format!("│  it fails at {values}")),
+            "{claim} reported {refused}"
+        );
+    }
 }
