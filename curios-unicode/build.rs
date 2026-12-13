@@ -513,9 +513,7 @@ fn main() {
         (fields.get(1) == Some(&"InCB")).then(|| fields.get(2).copied().unwrap_or("").to_string())
     };
 
-    let mut out = format!(
-        "/// The version of the Unicode Character Database every table is built from.\npub const UNICODE_VERSION: &str = \"{VERSION}\";\n\n"
-    );
+    let mut out = String::new();
     classes_table(
         &mut out,
         "GRAPHEME_BREAK",

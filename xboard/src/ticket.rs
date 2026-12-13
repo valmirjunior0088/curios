@@ -146,14 +146,10 @@ impl Proof {
     }
 }
 
-/// How a witness reads on the board: the form of its proof, what it puts, and what refuses it where it expects a refusal.
+/// How a witness reads on the board: the form it is put as, what it puts, and what refuses it.
 impl fmt::Display for Witness {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{:<7}  {}", self.kind(), self.what)?;
-        if self.expect.is_empty() {
-            return Ok(());
-        }
-        formatter.write_str(" — refused by ")?;
+        write!(formatter, "{:<7}  {} — refused by ", self.kind(), self.what)?;
 
         for (index, expected) in self.expect.iter().enumerate() {
             if index > 0 {

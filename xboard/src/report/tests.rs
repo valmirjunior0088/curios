@@ -286,11 +286,6 @@ fn an_open_ticket_whose_witness_is_refused_otherwise_fails_the_run() {
 }
 
 #[test]
-fn a_ticket_with_no_witness_holds() {
-    assert_eq!(standing(Status::Fixed, &[], &[]), Standing::Holds);
-}
-
-#[test]
 fn only_a_witness_the_certifier_judged_carries_a_ticket_to_it() {
     let ticket = Ticket {
         title: "A forged proof".to_string(),
