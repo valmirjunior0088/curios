@@ -2,7 +2,7 @@
 //!
 //! **Pinning is the act, and adding is what it does the first time — which is why there is no `add` verb.** A row that names where its subject comes from and does not say what it must hash to is a row nothing can refuse a substitution against, so the hash is computed from the delivery at the moment the row is written; a row that did not exist is simply one with nothing to keep. Nothing here accepts bytes against a pin, it *derives* one — the single operation in this toolchain that trusts what arrived, which is the whole reason `--refresh` is spelled separately and reports before it overwrites.
 //!
-//! **The document is edited, never regenerated.** `toml_edit` writes back every byte it was not asked to change, so a manifest keeps its comments, its ordering and its formatting; and the write is verified by reading the document back and comparing it key by key against the one that went in, so a row written here cannot have disturbed a row it was not asked about. A regenerating writer would have to be trusted not to; this is checked.
+//! **The document is edited, never regenerated.** `toml_edit` writes back every byte it was not asked to change, so a manifest keeps its comments, its ordering and its formatting; and before anything is written the edited document is compared key by key against the one that was read, so a row written here cannot have disturbed a row it was not asked about. A regenerating writer would have to be trusted not to; this is checked.
 
 #[cfg(test)]
 mod tests;
@@ -185,7 +185,7 @@ impl Subject {
 /// [`Repoint::Refresh`] and [`Repoint::Revised`] both keep part of what the row already says, which is what makes them edits of an existing row rather than ways of writing one — a row that does not exist yet is refused under either, naming the form that would create it.
 #[derive(Debug, Clone)]
 pub enum Repoint {
-    /// A file or tree the package carries, at a path relative to the manifest.
+    /// A file the package carries, or for a dependency the live sibling it reaches, at a path relative to the manifest.
     Carried(PathBuf),
     /// One fetched from a URL. A dependency states the revision too; a foreign module has none to state.
     Fetched { url: String, rev: Option<String> },
@@ -202,7 +202,7 @@ impl Repoint {
     }
 }
 
-/// What a delivery turned out to be, described before the pin derived from it is believed.
+/// What a module's delivery turned out to be, for whoever pins it to read before believing the pin derived from it.
 ///
 /// **A report rather than a check, and it says so.** Nothing verified these bytes — deriving a pin is exactly the step where there is no pin to verify against — so what this offers is a description of what arrived and, for a fetch, the reminder that a description is all it is.
 ///
@@ -215,7 +215,7 @@ pub struct Probe {
     pub kind: String,
     /// Whether a caller that can read a WebAssembly module's exports should: a native delivery that opens with the magic. Bytes that are not a module at all have already been answered by [`Probe::kind`], and asking a WebAssembly implementation to confirm it earns a byte-by-byte report of the mismatch and no new fact; a browser delivery is a JavaScript gateway, whose exports are held to its rows where the page loads it.
     pub magic: bool,
-    /// Whether these bytes came over the network, which is what nothing vouched for. A module the package carries is already in the tree its consumer pinned.
+    /// Whether these bytes came over the network, which is what nothing vouched for. A module the package carries is a file already in the project.
     pub fetched: bool,
     /// Where the delivery now sits — filed under its digest when fetched, and where the row names it when carried.
     pub at: PathBuf,
@@ -272,7 +272,7 @@ pub struct Pinned {
     pub fields: Vec<(String, Option<String>, String)>,
     /// Whether the manifest was written. False under `--check`, and false when nothing differed.
     pub wrote: bool,
-    /// What a fetched delivery turned out to be, for a report to print before the pin is trusted.
+    /// What a module's delivery turned out to be, fetched or carried, for a report to print above what was recorded. `None` for a dependency.
     pub probe: Option<Probe>,
 }
 
@@ -641,7 +641,7 @@ fn settled_foreign(
                 ("hash".to_string(), FileHash::of_bytes(&bytes).to_string()),
             ],
             cleared: vec!["url"],
-            // Described like any other delivery — what it exports is worth seeing whichever way it arrived — but not flagged as unvouched-for: a carried module is already inside the tree its consumer pinned.
+            // Described like any other delivery — what it exports is worth seeing whichever way it arrived — but not flagged as fetched: a carried module is a file already in the project.
             probe: Some(Probe::of(&bytes, false, at, target)),
         })
     };
@@ -684,7 +684,7 @@ fn settled_foreign(
                     Subject::Foreign(target).invocation(name)
                 )),
         )),
-        // Whichever delivery the row already states, performed again. The row has one or the other, because a row stating both is refused where it is read.
+        // Whichever delivery the row already states, performed again. A row stating both keeps its `path`, and its `url` is cleared: a pin reads the row before the manifest's rules are asked of it.
         Repoint::Refresh => {
             match (
                 stated(document, Subject::Foreign(target), name, "path"),
@@ -706,7 +706,7 @@ fn settled_foreign(
 
 /// What a `[dependencies]` row is to say.
 ///
-/// Every form but the carried one checks the name it was given against the name the delivery declares, which is the check [`Subject`] exists to make.
+/// Every form checks the name it was given against the name the delivery declares, which is the check [`Subject`] exists to make.
 fn settled_dependency(
     pinning: &Pinning,
     name: &str,

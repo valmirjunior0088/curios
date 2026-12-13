@@ -1,6 +1,6 @@
 //! The pipeline's test suite, one file per subject.
 //!
-//! Every case here compiles a program end to end and reads the answer off the fold's own report, which is what [`test_support`] wraps.
+//! A case compiles a program or a unit, whole or short of a stage, through what [`test_support`] wraps, and reads the answer off what the compile reports or stores.
 
 pub mod test_support;
 

@@ -49,7 +49,7 @@ pub enum Step {
 }
 
 impl Step {
-    /// The node's label in the tree: `check with its tests`.
+    /// The node's label in the tree: `check`.
     pub fn label(self) -> &'static str {
         match self {
             Step::Check => "check",

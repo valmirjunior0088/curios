@@ -11,7 +11,7 @@ use {
     wasmtime::{AsContextMut, RootScope},
 };
 
-/// What every handle names is one [`OsResource`], so the enum's size is what a plain file or an unconnected socket costs to hold. The two TLS variants are boxed because a `rustls` connection carries its record buffers inline, and unboxed it would set the size of every other kind.
+/// What every handle names is one [`OsResource`], so the enum's size is what a plain file or an unconnected socket costs to hold. The two TLS variants are boxed because a `rustls` connection carries its state inline, and unboxed it would set the size of every other kind.
 ///
 /// The bound is the guard rather than the figure: unboxing either variant, or adding a third large one inline, puts a kilobyte back on every handle and fails here.
 #[test]

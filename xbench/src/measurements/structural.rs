@@ -8,31 +8,15 @@ use {
 
 /// What the closure table index is worth at product level.
 ///
-/// It asserts nothing. The structural claim is `curios`'s `closures_carry_their_code_as_a_table_index`'s to make; this reads the static shape of the dispatch over the corpus — `<program>/table slots`, `/dispatch sites`, `/environment constructions` and `/interned as consts` — so a timing of the dispatch stays pinned to the modules that produced it.
+/// It asserts nothing. The structural claim is `curios`'s `closures_carry_their_code_as_a_table_index`'s to make; this reads the static shape of the dispatch over the corpus — `<program>/table slots`, `/dispatch sites`, `/environment constructions` and `/interned as consts`.
 ///
 /// # Its records
 ///
 /// `cargo xbench report closure_index_dispatch_measurements` reads them: each figure's readings by group, and what each sitting was taken under.
 ///
-/// # What the index buys
-///
-/// A change here is timed as native binaries of two compiler builds, `echo <N> | /usr/bin/time -v <bin>`, arms interleaved run-by-run to keep thermal drift out of the comparison, every pair printing identical output before any figure is read.
-///
-/// A code field holding an `i32` table index rather than a funcref moves the monadic loop it was priced for: `monad_io` binds a description per step, so each iteration builds one closure and forces it. The string walks move too, since two `call_indirect` per character replace two funcref constructions' interns, and the closure-free controls, `lcg` and `rng_manual`, do not.
-///
-/// Typing each arity's table `(ref null $clsr/N)`, with bodies declared at the arity type, deletes both per-dispatch engine checks: the `call_indirect` signature check compiles away (the table's element type is the expected type — Wasmtime's `StaticMatch`), and no named-final-subtype mismatch is left to take the `is_subtype` libcall. It moves the two programs whose hot loop dispatches an unknown callee, `monad_io` and `parse_digits`, and leaves the loops carrying no indirect call where they were. What remains per dispatch is one `ref.cast (ref $envr/N)` to the non-final environment supertype, where the closure arrives from a parameter.
-///
-/// # What keying rows and typing their slots buys
-///
-/// A family read being one exact cast on the row's own final type, rather than a `ref.test` cascade over the arity roster, moves exactly the programs whose hot loop walks a heap variant family — `parse_digits`, `chain`, `trees`, `spines` — while `lcg`, which declares none, does not move, and over optimized `spines` most of the cascade's `ref.test` and `ref.cast (ref $tuple/N)` are gone.
-///
-/// Declaring each slot at the carrier its recorded shape names — the tag as a packed `i8` read through `struct.get_u`, a scalar payload raw, an `Flt` inline as `f64`, a list at its rope base, a row at its own type — moves the programs whose hot loop reads a *typed payload*: `spines`, `trees`, `chain`. It costs `parse_digits`, whose only families are `Option` and `Result` with polymorphic payloads that stay `anyref`, a little: the tag's packing is a small charge and the payload's carrier is what pays for it. Typed slots also keep a row's struct distinct from a same-width `$tuple/N`, which Binaryen's closed-world type merging would otherwise fold together, so `TypeRefining` has something to refine — the emitted module names `(ref (exact $row/5$/std/Map/internal/Node/Node))` in a signature, and the descent loop reads its `crit` straight into `i32.shr_u`.
-///
-/// **One negative result.** Typing `List` slots at the rope base moves few of the references that enter a rope base: nearly every one is on the `Bytes` key path, and `Repr::Bytes` is sometimes-immediate — a small `Bytes` rides the i31 — so no local, field or slot can be declared at `$rope/bytes`. Such a reference enters the base by testing each final shape (`a_rope_is_entered_through_its_final_shapes`), the standing price of the packed immediate.
-///
 /// # The two scale questions
 ///
-/// `call_indirect` against many distinct final subtypes in one table, and instantiating a table at hundreds of entries, have no instance in the corpus: every table a measured program emits is tens of slots (`<program>/table slots`), because dead-code elimination keeps only reachable closure bodies. At that size neither the per-call check nor instantiation is an attributable share — `monad_io` is measured *through* a table whose every entry is its own final subtype. A program with hundreds of live closures re-opens the question; nothing in the corpus can.
+/// `call_indirect` against many distinct final subtypes in one table, and instantiating a table at hundreds of entries, have no instance in the corpus: every table a measured program emits is tens of slots (`<program>/table slots`), because dead-code elimination keeps only reachable closure bodies. A program with hundreds of live closures re-opens the question; nothing in the corpus can.
 ///
 /// # Constant closures
 ///
@@ -142,15 +126,13 @@ pub fn split_return_measurements() {
 ///
 /// # Which instrument sees what
 ///
-/// **Peak memory cannot see a transient allocation, and it is not a shortcoming of the measurement.** The return protocol removes roughly one five-field object per character, and running `programs/parse_digits.crs` at 1000000 with that pass withheld and nothing else changed leaves its maximum resident set flat, each side's span holding the other's median: five runs of the native binary under `/usr/bin/time -v` a side, the two interleaved and printing the same answer. The pass is withheld in a copy of the tree, where the round in `curios-cps/src/optimize.rs` reads `false && split_returns(module)` in place of the call, and the copy's release compiler builds the second binary. Transient garbage never accumulates, so its cost is allocation *work* rather than footprint, and that lands on the clock. Retention is the opposite: `trees` holds what it builds, and its resident set grows with its depth on nothing but what it keeps.
+/// **Peak memory cannot see a transient allocation.** Transient garbage never accumulates, so its cost is allocation *work* rather than footprint, and that lands on the clock. Retention is the opposite: what a program keeps is in its resident set for as long as it keeps it.
 ///
 /// So: **time for a change to transient allocation, resident set for a change to retention, emitted size for a change that copies.** Reaching for the wrong one reports a confident null.
 ///
-/// # How the three are taken
+/// # What this one reads
 ///
-/// Time and resident set are read over native binaries built with `cargo run --release --package curios -- compile <program> -o <path>`, `parse_digits` at 1000000 and `trees` at 21, each run five times under `/usr/bin/time`, the median read. The binary embeds the runtime launcher, so its absolute size is mostly launcher and only the *difference* between two builds is compiled code.
-///
-/// What this measurement itself reads is the third unit — `<fixture>/emitted bytes`, the raw pre-Binaryen module size for each structural fixture, which is where code growth shows up first and without a runtime at all.
+/// The third unit, `<fixture>/emitted bytes`: the raw pre-Binaryen module size for each structural fixture, which is where code growth shows up first and without a runtime at all.
 ///
 /// # Its records
 ///

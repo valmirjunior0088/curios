@@ -1,4 +1,4 @@
-//! Compiling a program end to end and reading the answer back: the harness every case in these suites asserts through.
+//! Compiling a program or a unit, whole or short of a stage, and reading the answer back: the harness these suites assert through.
 
 use {
     crate::{compile::test_support::*, test_support::*, *},
@@ -125,7 +125,7 @@ pub fn mentions_metavar_id(report: &str) -> bool {
         .any(|(a, b)| a == '?' && b.is_ascii_digit())
 }
 
-// --- A: typecheck-only (stop after zonk, no lowering) ---------------------
+// --- Short of the whole compile -------------------------------------------
 
 pub fn typecheck(source: &str) -> Result<(), String> {
     let entrypoint = entrypoint_of(source);
@@ -144,7 +144,7 @@ pub fn typecheck(source: &str) -> Result<(), String> {
     .map_err(String::from)
 }
 
-/// Elaborate `source` to its meta-free Core program and erase it as `compile_entrypoint` does — the program's own items erased over the archived prelude's erased forms and linked with what they reach — short of marking its functions' termination flags, which takes the certifier's records and is `erase_checked`'s.
+/// Elaborate `source` to its meta-free Core program and erase it as `compile_entrypoint` does — the program's own items erased over the archived prelude's erased forms and linked with what they reach — short of marking its functions' termination flags, which takes the certifier's records and is done as the program is linked (`mark_total`).
 ///
 /// Over the archive rather than erased fresh: a compiled module carries the entry's own items alone, so a from-scratch erasure of it would leave every prelude name unbound. It is also the path production takes, so what these tests exercise is what actually runs; erasing the prelude fresh is `erase_unit`'s job at archive-build time, where a failure panics the build.
 pub fn erase_to_anf(source: &str) -> curios_anf::Module {
@@ -188,8 +188,6 @@ pub fn erase_to_anf(source: &str) -> curios_anf::Module {
 }
 
 // --- The unit boundary ----------------------------------------------------
-//
-// These tests come in a pair. A unit boundary is not packaging: it is where coherence is enforced, so the same three declarations are *refused* across units and *accepted* across modules of one unit. Either half alone proves nothing — the first could pass because the fixture is malformed, the second because the rule never ran.
 
 /// Compile `sources` as units in order, then `entrypoint` as the entry against all of them.
 pub fn compile_with_units(

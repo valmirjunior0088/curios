@@ -388,7 +388,7 @@ impl Cache for Overlaid<'_> {
         self.cache.get_overlaid(source, self.overlay)
     }
 
-    /// The cabinet's own answer ([`Verdicts`]' `Cache::baseline`): the session's last unit, then the object this tree filed, then what the scope offered. A build run in another terminal mid-session can leave the cabinet nearer than the session, and then the recompile redoes more than it had to and answers the same.
+    /// The cabinet's own answer ([`Verdicts`]' `Cache::baseline`), which states what is taken first. A build run in another terminal mid-session can leave the cabinet nearer than the session, and then the recompile redoes more than it had to and answers the same.
     fn baseline(&self, source: &UnitSource<'_>, offered: Option<&Unit>) -> Option<Earlier> {
         Cache::baseline(self.cache, source, offered)
     }

@@ -84,7 +84,7 @@ fn bool_and_byte_keep_their_shapes() {
         ],
         curios_core::Term::free_var(&proof),
     );
-    // Bool stays Bool-shaped and Byte stays Byte-shaped: no Nat carrier appears anywhere in the erased output.
+    // Bool stays Bool-shaped and Byte stays Byte-shaped: the conjunction is an operation on booleans and the narrowing answers a byte, and the one natural is the literal the program narrows.
     let body = curios_core::Term::let_(
         &b,
         curios_core::Term::intrinsic(curios_core::Intrinsic::BoolType),

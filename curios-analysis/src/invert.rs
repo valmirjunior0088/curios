@@ -19,7 +19,7 @@
 //!
 //! # Shared, not duplicated
 //!
-//! Both checkers run *this* unifier. It is a total function of finished terms, and it runs post-zonk on both sides, each handing the indices as the certifier reads them, so a second implementation would be a second run of the same function on the same input rather than a second opinion. They share its composition too: [`solve_indices`] is the one substitution an arm is specialized by, so what the arm learns about its indices is computed by one function whichever checker asks. What each side supplies for itself is its judgment's reduction, its refinements in force and a judgment of sorts, through [`Judge`] — see that module for the line, and for the concession borrowing a judgment represents.
+//! Both checkers run *this* unifier. It is a total function of finished terms, and it runs post-zonk on both sides, each handing the indices as the certifier reads them, so a second implementation would be a second run of the same function on the same input rather than a second opinion. They share its composition too: [`solve_indices`] is the one substitution an arm is specialized by, so what the arm learns about its indices is computed by one function whichever checker asks. What each side supplies for itself is its judgment's reduction, its refinements in force, a judgment of sorts and the type a lookup reads, through [`Judge`] — see that module for the line, and for the concession borrowing a judgment represents.
 
 #[cfg(test)]
 mod tests;

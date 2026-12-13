@@ -107,7 +107,7 @@ pub enum Fetch<'a> {
 
 /// Bring every snapshot the governing package reaches into the cabinet, and then every foreign module the manifests now readable name, `told` of each fetch as it goes.
 ///
-/// Iterated to a fixed point rather than walked once, because a dependency's own dependencies cannot be read until it is there: each round materializes what the manifests currently reachable declare, and the next round sees further. A round that fetches nothing new is the end of it — and a round that fetches without revealing anything is impossible, since a fetched tree either has a manifest or is refused for having none.
+/// Iterated to a fixed point rather than walked once, because a dependency's own dependencies cannot be read until it is there: each round materializes what the manifests currently reachable declare, and the next round sees further. A round that finds nothing absent is the end of it.
 ///
 /// Modules come after, in one pass. A fetched module is a file and declares nothing, so it can reveal no further rows — which is what lets this be a pass rather than another fixed point.
 pub fn curate(
@@ -159,11 +159,7 @@ pub fn curate(
     Ok(curated)
 }
 
-/// Every acquisition reachable through manifests that are readable *now*, and every foreign module those manifests name.
-///
-/// Unreadable ones are not an error here: a dependency that has not been materialized is precisely what this walk exists to discover, and refusing on it would make the first round the only round.
-///
-/// Both are collected in the one walk because both are read off the same manifests. A second traversal would have to resolve each dependency row a second time to find them, and resolution is where a cabinet path comes from — so the two walks could disagree about which tree a row meant.
+/// What one walk of a graph's manifests found.
 #[derive(Default)]
 struct Reachable {
     /// The trees to bring in.
@@ -217,6 +213,11 @@ pub fn pins(governing: &Governing) -> Result<Pins, Box<Report>> {
     })
 }
 
+/// Every acquisition reachable through manifests that are readable *now*, and every foreign module those manifests name.
+///
+/// Unreadable ones are not an error here: a dependency that has not been materialized is precisely what this walk exists to discover, and refusing on it would make the first round the only round.
+///
+/// Both are collected in the one walk because both are read off the same manifests. A second traversal would have to resolve each dependency row a second time to find them, and resolution is where a cabinet path comes from — so the two walks could disagree about which tree a row meant.
 fn acquisitions(governing: &Governing) -> Result<Reachable, Box<Report>> {
     let mut reachable = Reachable::default();
     let mut seen = BTreeSet::new();
@@ -427,7 +428,7 @@ fn accept_module(
     let delivered = FileHash::of_bytes(&bytes);
 
     if delivered != acquisition.hash {
-        // The same two conditions `Foreign::bytes` states, with the likely one inverted: bytes that arrived from elsewhere changed without you, where bytes you build change because you built them.
+        // The same two conditions `Delivery::bytes` states, with the likely one inverted: bytes that arrived from elsewhere changed without you, where bytes you build change because you built them.
         return Err(acquisition.written.refuse_at(
             "hash",
             Refused::of("hash mismatch")

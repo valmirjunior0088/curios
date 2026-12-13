@@ -128,7 +128,7 @@ fn levels() -> Vec<Level> {
 ///
 /// It cannot happen, and the reason is structural rather than empirical: the oracle's model starts from exactly the facts `structurally_leq` reads — `upper`'s atoms at their offsets, and its floor under the constant — and asks the goal of that model before firing any hypothesis, and firing only raises it. So the oracle contains the fast path whatever the hypotheses are, and the disjunction is `entails`. This sweeps the claim over every pair of levels above, under four hypothesis sets including a cyclic one and one that gains an offset.
 ///
-/// The second assertion is what keeps this from being vacuous: the two predicates really do differ, so the containment is a fact about the pair rather than about them being the same function. That is the same guard `a_binder_forced_twice_survives_only_when_its_forcings_convert` needs for the same reason — a differential over two predicates that never disagree establishes nothing.
+/// The second assertion is what keeps this from being vacuous: the two predicates really do differ, so the containment is a fact about the pair rather than about them being the same function. A differential over two predicates that never disagree establishes nothing.
 #[test]
 fn the_structural_fast_path_never_outruns_the_oracle() {
     let (u, v) = (param(0), param(1));

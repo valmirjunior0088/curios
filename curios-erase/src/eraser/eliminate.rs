@@ -1,6 +1,6 @@
 //! Eliminations: the semantic identity each Core elimination selects.
 //!
-//! Each Core elimination erases to its most precise erased form — `SwitchBool`, `Switch` (a `Nat` case split's too, one key and a default), first-class `UnconsSequence` over the sequence itself, one peel, and schema-carrying `MatchVariant` whose arms bind the payload directly. A sequence's peel names no read: how a sequence is taken apart belongs to the lowering that performs it, and this crate names no index, window or length at all — see [A lowering names the elimination it performs](../../../documentation/design/compilation/a-lowering-names-the-elimination-it-performs.md).
+//! Each Core elimination erases to its most precise erased form — `SwitchBool`, `Switch` (a `Nat` case split's too, one key and a default), first-class `UnconsSequence` over the sequence itself, one peel, and schema-carrying `MatchVariant` whose arms bind the payload directly. A sequence's peel names no read: how a sequence is taken apart belongs to the lowering that performs it, and a match's erasure names no index, window or length at all — see [A lowering names the elimination it performs](../../../documentation/design/compilation/a-lowering-names-the-elimination-it-performs.md).
 //!
 //! The scrutinee is erased exactly once, and every arm is erased under the refinement it was elaborated under, keyed on the *original* head term: arm bodies were elaborated against reductions keyed on that term, and erasure re-types what it walks, so refining an alias in its place loses them. No elimination therefore re-derives a Core term from its head — the `Nat` case split computes its predecessor from the erased operand, and the sequence forms bind their element and suffix as values the peel fills. `List/fold`'s loop peels its list as a case split does, aliasing its compound operands on the Core side first — a fresh variable defined as the operand, its label mapped to the once-erased atom — so its step reads each once. Arm-side refinement is typing-only: it reproduces the context the arm was elaborated in and emits nothing.
 
@@ -515,13 +515,11 @@ impl Eraser<'_> {
         ))
     }
 
-    /// A `List`/`Bytes` case split: a first-class `UnconsSequence` binding the element and the suffix. It hands the reads to `curios-anf`'s lowering rather than emitting them, which is what keeps a window's operand convention out of this crate.
+    /// A `List`/`Bytes` case split: a first-class `UnconsSequence` binding the element and the suffix. It hands the reads to `curios-anf`'s lowering (`into_cps`'s `emit_peel`) rather than emitting them, which is what keeps a window's operand convention out of this crate.
     ///
     /// The peel binds *names* for the element and the suffix rather than writing `get`/`slice` terms into the arm and letting the walk typecheck them. That is a typing requirement, not a style choice: both reads are bounded operations, and the bound each would carry — `0 < len` for the element, `1 <= len` for the window — is exactly what the dispatch establishes, so at the point the terms would be constructed there is no proof to hand them.
     ///
     /// The binders are opaque assumptions of the element and sequence types rather than the reads themselves, so the connection back to the scrutinee is restored by the refinement the arm was elaborated under: it is erased under `head = [element, ..suffix]`. Erasure re-types what it walks, and a proof in the arm may need the scrutinee at its case — `len(suffix) < len(head)` is decided only there.
-    ///
-    /// **The reads are not emitted here at all.** `UnconsSequence` is one peel, and how a peel is performed belongs to the lowering that performs it — `into_cps`'s `emit_peel`. Open-coding it here would make this crate hold a window's operand convention, which is the lowering's.
     fn erase_seq_split(
         &mut self,
         context: &mut Reader,

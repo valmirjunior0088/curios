@@ -2,7 +2,7 @@
 
 use {super::*, curios::test_support::*};
 
-/// The cross-language workload, read from the corpus so the probe measures the program the results files time.
+/// The cross-language workload, read from the corpus so the probe measures the program the cross-language measurement times.
 const SPINES: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../programs/spines/spines.crs"

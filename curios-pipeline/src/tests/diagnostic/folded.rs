@@ -23,7 +23,7 @@ const ROUNDED: &str = r#"
 
 #[test]
 fn an_abstract_witness_folds_back_to_its_operator() {
-    // Under a `use Add(A)` parameter the projection is stuck on a witness that is a *binderso no amount of reduction reaches the operator: the fold must resolve it through the concept the binder's declared type names, or the report spells `a + a` as `(#6561).0(a, a)`.
+    // Under a `use Add(A)` parameter the projection is stuck on a witness that is a *binder*, so no amount of reduction reaches the operator: the fold must resolve it through the concept the binder's declared type names, or the report spells `a + a` as `(#6561).0(a, a)`.
     let source = r#"
         use /std/ops/{Add}
         use /std/{Nat, Eq}

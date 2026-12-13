@@ -432,7 +432,7 @@ fn a_candidate_of_the_other_sort_is_not_suggested() {
     assert!(!error.contains("? \u{2248} p"), "unexpected error: {error}");
 }
 
-/// A goal written under two guards holds by its inner guard under the outer, and is offered `prove()`. `q(p(x), y) <= z` is `y <= z` once the outer guard has made `p(x)` true, and the goal is answered standing on the frames it was born under, the inner guard's inside the outer's. With the two registered side by side in one frame the inner one said nothing, and the report read `a proof was found and did not check, which is the compiler's fault`, where a proof written in the goal's place compiled.
+/// A goal written under two guards holds by its inner guard under the outer, and is offered `prove()`. `q(p(x), y) <= z` is `y <= z` once the outer guard has made `p(x)` true, and the goal is answered standing on the frames it was born under, the inner guard's inside the outer's. With the two registered side by side in one frame the inner one said nothing, and the report said `a proof was found and did not check`, the compiler's own fault, where a proof written in the goal's place compiled.
 #[test]
 fn a_goal_under_two_guards_is_offered_the_proof_the_inner_one_gives() {
     let source = r#"

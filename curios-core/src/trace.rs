@@ -9,7 +9,7 @@
 //!
 //! **Records are read backwards by one map.** What an edit reaches is found from the edit, by who read what moved, and never by asking every task whether it was reached. A stage's index of that is its own, since what it reads and who reads it are, and each of its maps is a [`ReadersOf`].
 //!
-//! **What an edit reaches is one walk.** The items a walk over a baseline asks again are found alike in every stage, a [`Visited`]: seeded with what the stage's own comparison of its input and its baseline says moved, and closed over the stage's own readers.
+//! **What an edit reaches is one walk.** The items a walk over a baseline asks again are found alike by the certifier and by erasure, a [`Visited`]: seeded with what the stage's own comparison of its input and its baseline says moved, and closed over the stage's own readers.
 
 use {
     crate::{Global, Items, Places},
@@ -244,7 +244,7 @@ impl<K: Hash + Eq + Clone, E: Clone> ReadersOf<K, E> {
 
 /// The places of a module's items an edit could have reached, found from the edit by who read what moved: the items a walk over a baseline asks again, every other keeping what the baseline holds of it unasked, nothing it read having moved.
 ///
-/// **Seeded alike in every stage, and closed over the stage's own readers.** A stage hands the walk what moved, in any order: each item its input holds otherwise than its baseline's, by its own comparison of the two ([`Visited::visit`]); each name the baseline declared and the module does not ([`Visited::lose`]); and each reader of a part of another unit that moved, visited as an item is. The walk finds for itself a declaration stored ahead of one it read ([`Visited::visit_ahead`]), and [`Visited::close`] visits every reader of a name handed on, and every reader of what those declare, by the index the stage reads its records backwards with.
+/// **Seeded alike by the certifier and by erasure, and closed over each one's own readers.** A stage hands the walk what moved, in any order: each item its input holds otherwise than its baseline's, by its own comparison of the two ([`Visited::visit`]); each name the baseline declared and the module does not ([`Visited::lose`]); and each reader of a part of another unit that moved, visited as an item is. The walk finds for itself a declaration stored ahead of one it read ([`Visited::visit_ahead`]), and [`Visited::close`] visits every reader of a name handed on, and every reader of what those declare, by the index the stage reads its records backwards with.
 ///
 /// **A place visited has handed its names on.** No place is held here that has not: an item a stage walks for a reason of its own, one it holds at another place than its baseline did, is the stage's to hold beside this, so an item reached through a reader is never passed over for being walked already.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

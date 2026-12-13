@@ -26,7 +26,7 @@ const RUN: [(&str, u64); 7] = [
     ("json_round_trip", 820),
 ];
 
-/// How many runs a program is read at at its size: what a run retires moves with what it draws.
+/// How many times a program is run at its size, since a run's time moves.
 const RUNS: usize = 3;
 
 /// Every program of `programs/`, by its name, with its source: each `.crs` file, and each workload's directory by the Curios program it holds, `<name>/<name>.crs`.

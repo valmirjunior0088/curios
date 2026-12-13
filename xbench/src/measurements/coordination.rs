@@ -9,7 +9,7 @@ use {
 
 /// Measure the compilation and execution of guest coordination.
 ///
-/// Guest coordination is write-once cells, bounded channels and level waiting. This is a local native measurement, separate from the containerized cross-language series.
+/// Guest coordination is write-once cells, bounded channels and level waiting. The cross-language measurement times none of it.
 ///
 /// ## Workloads and reproduction
 ///

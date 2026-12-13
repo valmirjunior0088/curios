@@ -235,7 +235,7 @@ pub induct Knot: pub Type
 end
 ";
 
-/// `module`, elaborated already, put to the certifier alone with the prelude and then `units` in scope.
+/// `definitions`, elaborated already, put to the certifier alone with the prelude and then `units` in scope.
 fn certified_after(definitions: &Definitions, units: &[&Unit]) -> Vec<curios_cert::Refusal> {
     with_prelude(|prelude| {
         let scope = prelude.iter().chain(units).copied().collect::<Vec<_>>();

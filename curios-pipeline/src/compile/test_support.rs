@@ -4,9 +4,9 @@
 
 use super::*;
 
-/// The type-checking prologue of [`compile_entrypoint`] (and the tests' typecheck-only path): lower to core, elaborate (checking against the entrypoint's type when it carries one, else synthesizing), then zonk metavariable solutions in so the module is meta-free — the `elaborate → zonk` half of the `elaborate → zonk → erase` data flow. Elaboration is authoritative: it returns a rebuilt module (lambda domains solved, binders re-closed), and it is *that* module — not the lowered one — that zonk makes meta-free. `zonk` is also where an unsolved hole is rejected, so a program that merely *type-checks* is fully validated by the time this returns. Elaboration and zonking share one context (the solutions live in its solution store); the returned module is self-contained, so the caller's `erase` runs over a fresh one.
+/// `entrypoint` lowered, elaborated and zonked whole over `predecessors`: its declarations and the term that closes it as one module, the term checked at what `tail` judges it at, and an erasure obligation raised as the refusal a compilation makes of it. A hole nothing solved is refused as the module is zonked, so a program this accepts is checked in full by everything before the certifier, and what comes back holds no metavariable.
 ///
-/// The `/sys`/`/std` prelude is neither lowered nor elaborated per call: prepared Text state is merged with the user graph, then the archived Core prelude is replayed into the elaboration context and only the entry's own items are type-checked.
+/// What is in scope is neither lowered nor elaborated here: the lowering reads the predecessors' text and elaboration their Core, each by reference, and only the entry's own items are checked.
 pub fn elaborate_and_zonk<O>(
     judging: &Judging,
     predecessors: Predecessors<'_>,

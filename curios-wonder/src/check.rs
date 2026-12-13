@@ -1,6 +1,6 @@
 //! `curios check`: the one command that checks.
 //!
-//! The same subjects, the same records, the same rendering: a lint is a diagnostic the compilation reports and nothing stops on, and this subcommand is where it turns into an exit code. What it adds is the one lint no unit can decide alone — a declared dependency nothing in the package wrote, decided here off the union of the prefixes every unit spelled ([`unused_dependencies`]), the one lint whose last fact is the package's — and it asks only when the subject is the package entire, because a dependency is a fact of the package and a file asked about alone reaches what it reaches.
+//! The same subjects, the same records, the same rendering: a lint is a diagnostic the compilation reports and nothing stops on, and this subcommand is where it turns into an exit code. What it adds is the one lint no unit can decide alone — a declared dependency nothing in the package wrote, decided here off the union of the prefixes every unit spelled ([`unused_dependencies`]) — and it asks only when the subject is the package entire, because a dependency is a fact of the package and a file asked about alone reaches what it reaches.
 
 #[cfg(test)]
 mod tests;
@@ -85,7 +85,7 @@ pub fn check(
     Ok(checked)
 }
 
-/// Renderings in the order they arrived, each distinct one once — the collapse `wonder` applies, since the subjects of a package overlap on their library.
+/// Renderings in the order they arrived, each distinct one once, since the subjects of a package overlap on their library.
 #[derive(Default)]
 struct Renderings {
     rendered: Vec<String>,

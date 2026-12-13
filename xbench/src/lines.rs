@@ -1,4 +1,4 @@
-//! The lines a measurement prints for its record: one reading a line, under a prefix nothing else a test prints opens with, so the runner reads them off whatever else the test writes.
+//! The lines a measurement prints for its record: one reading a line, under a prefix nothing else it prints opens with, so the runner reads them off whatever else it writes.
 //!
 //! A line is `xbench: <measure> <size> <value> <name>`, the size `-` where the figure is taken at none, and the name last, since it alone may hold a space.
 
@@ -35,7 +35,7 @@ impl Line {
         )
     }
 
-    /// The reading `text` carries, where it opens with [`PREFIX`]: `None` for every other line a test prints, and an error for one that opens with it and reads as no reading.
+    /// The reading `text` carries, where it opens with [`PREFIX`]: `None` for every other line a measurement prints, and an error for one that opens with it and reads as no reading.
     pub fn read(text: &str) -> Option<Result<Line, String>> {
         let rest = text.strip_prefix(PREFIX)?;
 

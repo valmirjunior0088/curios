@@ -1,8 +1,8 @@
 //! The plain drawing: a line an event, each standing alone — a verb, the subject's name in backticks, then what the event carries.
 //!
 //! ```text
-//! Checking `/app` with its tests
-//! Checked `/app` with its tests in 0.1s
+//! Checking `/app` · tests
+//! Checked `/app` · tests in 0.1s
 //! Testing `/app/draws_a_square`
 //! `/app/draws_a_square`> ■■■■
 //! Tested `/app/draws_a_square`: passed in 0.0s

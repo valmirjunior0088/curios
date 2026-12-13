@@ -731,7 +731,7 @@ fn dispatch() -> Result<(), Failure> {
             }
             let pinned = pinned?;
 
-            // Before what was written, because this is what the write is about to believe.
+            // Above what was recorded, because the hash there is derived from this delivery and nothing else vouches for it.
             if let Some(probe) = &pinned.probe {
                 // What the provider's `answers` table may name as an export, read by compiling the module — which `curios-package` cannot do and this can, since the runtime is here. A module that will not compile reports why instead, and that is the more useful half of the answer. Bytes with no magic are not put to it: the delivery's line answers already, and wasmtime would answer again by printing both magic numbers byte by byte.
                 let read = |at| module_exports(&fs::read(at).map_err(|error| error.to_string())?);
@@ -750,7 +750,7 @@ fn dispatch() -> Result<(), Failure> {
                     ))],
                 };
 
-                // Only for a fetch. A module the package carries arrived inside the tree its consumer pinned; one that came over the wire is vouched for by nothing until this row says what it must hash to.
+                // Only for a fetch. A module the package carries is a file already in the project; one that came over the wire is vouched for by nothing until this row says what it must hash to.
                 if probe.fetched {
                     beneath.push(Piece::from(
                         "nothing verified this download — the hash below is derived from it, not checked against it",

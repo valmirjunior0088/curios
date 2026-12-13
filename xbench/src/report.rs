@@ -2,7 +2,7 @@
 //!
 //! **A difference is proven only where two spans are disjoint.** A figure's span is the least and greatest of what its groups give, and two records whose spans overlap could have produced each other, so the report says `no difference proven` rather than a percentage. The rule assumes nothing about how the samples are distributed, and it errs toward missing a real movement rather than announcing one: a single bad batch widens a span and hides a change, which is the direction worth being wrong in.
 //!
-//! **A movement is read against Rust (Native).** Across two records the report compares Curios's time over native Rust's, group by group. The two ran interleaved in each group, so what moved the machine during a group or between the two sittings reaches both and cancels in the ratio, and what is left is Curios's own.
+//! **A movement is read against each Rust.** Across two records the report compares Curios's time over native Rust's and over Rust's to WebAssembly, a table each, group by group. The contestants ran interleaved in each group, so what moved the machine during a group or between the two sittings reaches all and cancels in a ratio; what moved the engine alone moves the first ratio and leaves the second where it was.
 //!
 //! **No figure states a precision its span does not support.** Every number is rounded to the place of the first significant digit of its half-span, so a median of 438.2 with a span of six milliseconds prints as 438.
 
@@ -495,7 +495,7 @@ fn in_unit(value: f64, half: f64, measure: Measure) -> String {
     }
 }
 
-/// A record of a measurement beside the code, in full: what it says of itself, then each figure's median and span in the unit it is stated in.
+/// A record of any measurement but the cross-language one, in full: what it says of itself, then each figure's median and span in the unit it is stated in.
 pub fn figures_one(number: usize, record: &Record) -> String {
     let rows = record
         .figures
@@ -611,7 +611,7 @@ pub fn figures_compare(number: usize, before: &Record, after: &Record) -> String
     out
 }
 
-/// Every record of `measurement` so far, a measurement beside the code: each in full, with what changed between consecutive ones.
+/// Every record of `measurement` so far, any but the cross-language one: each in full, with what changed between consecutive ones.
 pub fn figures_report(measurement: &str, records: &[Record]) -> String {
     let Some((first, rest)) = records.split_first() else {
         return format!(

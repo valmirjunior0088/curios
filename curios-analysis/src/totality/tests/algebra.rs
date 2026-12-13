@@ -47,7 +47,7 @@ fn an_unread_term_is_never_equal_to_another_unread_term() {
 
 #[test]
 fn a_rebuilt_constructor_is_smaller_than_the_binder_it_rebuilds() {
-    // `raw_trimmed(cons(a2, b2), …)` where `y` refined to `cons(yh, yt)` and `yt` refined to `cons(a2, b2)`: the argument is reached structurally, without folding the constructor back to `yt`.
+    // A call handed `cons(a2, b2)` where `y` refined to `cons(yh, yt)` and `yt` refined to `cons(a2, b2)`: the argument is reached structurally, without folding the constructor back to `yt`.
     let (outer, a2, b2) = (
         Free::local(1, None),
         Free::local(2, None),

@@ -161,7 +161,7 @@ enum OsResource {
     Listener(Arc<Socket>),
     /// A client-side TLS stream: the encrypted conduit a `Connected` socket became under `tls_start`, serving the same `handle_read`/`handle_write`/`handle_close`.
     ///
-    /// The connection stands beside its socket and takes it at each use ([`Stream`]), so that a wait shares the socket as it shares any other's. It is boxed, and so is [`OsResource::ServerTls`]'s, because an enum is as large as its largest variant and a `rustls` connection carries its record buffers inline — around a kilobyte each. Unboxed they set the size of *every* resource, so an open file or a plain socket paid a kilobyte for TLS state it does not have.
+    /// The connection stands beside its socket and takes it at each use ([`Stream`]), so that a wait shares the socket as it shares any other's. It is boxed, and so is [`OsResource::ServerTls`]'s, because an enum is as large as its largest variant and a `rustls` connection carries its state inline, around a kilobyte of it. Unboxed they set the size of *every* resource, so an open file or a plain socket paid a kilobyte for TLS state it does not have.
     ClientTls {
         conn: Box<ClientConnection>,
         socket: Arc<Socket>,
@@ -171,7 +171,7 @@ enum OsResource {
         conn: Box<ServerConnection>,
         socket: Arc<Socket>,
     },
-    /// An opaque server TLS configuration minted by `tls_server_config`, held in the table as a handle and consumed by `tls_start_server`.
+    /// An opaque server TLS configuration minted by `tls_server_config` and shared out to each `tls_start_server`, so one configuration serves every connection.
     TlsConfig(Arc<ServerConfig>),
     /// A watch minted by `handle_watch`: the handle it watches and the flags it asks of that handle's descriptor. It holds no descriptor of its own — the watched handle's is resolved wherever the watch is waited on — so a watched handle closed under it leaves a watch that is ready at once.
     Watch {
@@ -1008,7 +1008,7 @@ impl Drop for OsHost {
     }
 }
 
-/// A terminal `tty_take` took: its handle, which keeps it open until it is given back, a descriptor of its own on the terminal, the termios it had, and the bytes that undo what the program set on it. The descriptor is the record's, so a terminal is given back however its handle went and from a thread that holds no handle table.
+/// A terminal `tty_take` took: its handle, which keeps it open until it is given back, a descriptor of its own on the terminal, the termios it had, and the bytes that undo what the program set on it. The descriptor is the record's, so a terminal is given back however its handle went and from a thread that holds no host.
 struct Taken {
     handle: Handle,
     fd: OwnedFd,

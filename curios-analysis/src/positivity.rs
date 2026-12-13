@@ -2,7 +2,7 @@
 //!
 //! An `induct` declaration is a claim that a functor has an initial algebra, and the eliminator it hands back is the statement that the algebra is initial. Strict positivity is a syntactic sufficient condition for that functor being polynomial, hence accessible, hence for the initial algebra existing. Without it, `induct Bad | c(f : (Bad) -> False) end` yields a closed inhabitant of `False` in four lines with no recursion at all.
 //!
-//! "Modulo polarity" is load-bearing, not a refinement. A check that only recognizes recursive occurrences in immediate payload positions rejects `/std/Toml`, whose recursion travels `Toml → Map(Toml) → struct field → Option → Node → leaf`. Polarity does not weaken the rule — every functor it admits was polynomial already; it only lets the checker recognize that fact through abstraction.
+//! "Modulo polarity" is load-bearing, not a refinement. A check that only recognizes recursive occurrences in immediate payload positions rejects `/std/Toml`, whose recursion travels `Toml → Map(Str, Toml) → struct field → Node → leaf`. Polarity does not weaken the rule — every functor it admits was polynomial already; it only lets the checker recognize that fact through abstraction.
 //!
 //! The pass computes two facts over the same walk (`occurrences`). The **parameter polarities** — how each type former uses its *i*th parameter — are what composition consumes, and they persist on [`curios_core::InductDecl`] and [`curios_core::StructDecl`] so the prelude's are computed once at archive-build time rather than re-derived per compilation. The **occurrence relation** — at what polarity declaration `D` appears inside declaration `E`, transitively closed — is transient; it exists to answer the acceptance test and is discarded.
 //!
@@ -22,7 +22,7 @@
 //!
 //! Both checkers run *this* analysis, through [`Driver`]. It is a total function of post-zonk declarations, so a second implementation would be a second run of the same function on the same input rather than a second opinion; what each side supplies for itself is reduction, unfolding, and the registry fallback for declarations outside the analyzed set. A reduction the driver refuses does not stop the walk — the term is read as opaque, which is the conservative direction — but it is kept, and the set is refused for it: reading the term at `Mixed` may be all that refuses a declaration, and all that puts a `Mixed` in a vector the analysis would hand back, which a family declared later would then be refused by with no word of the budget. So the analysis fails in exactly two ways, the refusal it exists to produce and a budget that ran out before it could decide.
 //!
-//! Two obligations are deliberately out of scope. A declaration that takes a *type-former* parameter — `induct Mu(F : (Type) -> Type) | fix(F(Mu(F))) end` — cannot be checked from its own body, because `F` is a binder with no known polarity; discharging that needs an inferred per-binder obligation in a side store, never a field on `FuncType`, and nothing in the corpus takes such a parameter. And whether a `rec` terminates is size-change totality's question (`totality`), a separate mechanism rather than a refinement of this one.
+//! Two obligations are deliberately out of scope. A declaration that takes a *type-former* parameter — `induct Mu(F : (Type) -> Type) | fix(F(Mu(F))) end` — is refused, because `F` is a binder with no known polarity, so what it is applied to is read at `Mixed`; admitting one needs an inferred per-binder obligation in a side store, never a field on `FuncType`. One that applies `F` to anything but itself is admitted, as `/std/Try` and the concepts over a type former are. And whether a `rec` terminates is size-change totality's question (`totality`), a separate mechanism rather than a refinement of this one.
 
 #[cfg(test)]
 mod tests;
@@ -445,7 +445,7 @@ impl<D: Driver> Holding<'_, '_, D> {
     }
 }
 
-/// One walkable piece of a declaration: a constructor payload binder, a struct field, or an index binder's type — named so a rejection can point at it.
+/// A declaration opened for analysis: its parameter binders, and every piece of it the walk consumes.
 #[derive(Debug)]
 struct Split {
     params: Vec<Free>,
@@ -456,7 +456,7 @@ struct Split {
     targets: Vec<(Term, Option<Term>)>,
 }
 
-/// A declaration opened for analysis: its parameter binders, and every piece of it the walk consumes.
+/// One walkable piece of a declaration: a constructor payload binder or a struct field, named so a rejection can point at it.
 #[derive(Debug)]
 struct Piece {
     part: DeclaredPart,
@@ -1017,7 +1017,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
 
     /// Weak-head-reduce `term` when its head could reduce, which is what unfolds a type-level `let` — `Valid(bytes)` inside `struct Str` — into the type former it actually names.
     ///
-    /// Forces a `rec` head rather than leaving it stuck, because a mutually recursive `induct` group lowers its *type constructors* into a top-level `rec`: `Pause` inside `step(pause : Pause, …)` elaborates to a universe instance of a projection, and without forcing it the whole `Pause`/`Step` group reads as `Mixed` and is rejected.
+    /// Forces a `rec` head rather than leaving it stuck, because a type may be computed by a recursive definition: what it holds is read off what it unfolds to, and left stuck it would read as `Mixed`.
     ///
     /// Declines in two cases, both of which leave the term to be treated as opaque, which is conservative. [`forceable`] owns the first — a head that cannot move, or a term still under enclosing binders. And a reduction the driver refuses (an exhausted budget on a type-level `rec` that will not converge) does not stop the walk: the refusal is kept in [`Walk::refused`], and the flag says so, because [`Walk::walk`] then follows the term's definitions at `Mixed` itself — a refused name would otherwise stand as a bare `Var` that records nothing, and a payload type the driver could not read would be admitted through.
     fn forced(&mut self, term: &Term) -> (Term, bool) {
@@ -1059,7 +1059,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
         }
     }
 
-    /// A nominal type former's arguments, composed against how that former uses each one, each a datum where the parameter it fills is typed at data. `Toml/table(Map(Toml))` is admitted here and nowhere else: `Map` is `Strict` in its parameter, so the `Toml` inside stays strict.
+    /// A nominal type former's arguments, composed against how that former uses each one, each a datum where the parameter it fills is typed at data. `Toml/table(Map(Str, Toml))` is admitted here and nowhere else: `Map` is `Strict` in its value parameter, so the `Toml` inside stays strict.
     fn arguments(
         &mut self,
         name: &Global,
@@ -1420,7 +1420,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             Subterm::FuncType(FuncType { telescope, .. }) => self.arrow(telescope, polarity),
             Subterm::TupleType(TupleType { telescope }) => self.fields(telescope, polarity),
 
-            // A nominal occurrence is recorded at the polarity it stands at — `Strict` at the top of a payload, but `Neg` for the `Waker` in `park((Waker) -> {})`. Its arguments are walked *as well*, not instead: `Vec(T, n)` inside `Vec`'s own payload is both a recursive occurrence and a use of `T`.
+            // A nominal occurrence is recorded at the polarity it stands at — `Strict` at the top of a payload, but `Neg` for the `Bad` in `c((Bad) -> False)`. Its arguments are walked *as well*, not instead: `Vec(T, n)` inside `Vec`'s own payload is both a recursive occurrence and a use of `T`.
             Subterm::InductType(InductType {
                 name,
                 params,
@@ -1494,7 +1494,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
 
             // `Io` is covariant, and by the same reading as `List` rather than by analogy to `Box`.
             //
-            // A description of a `T` is operationally the delayed `T` its thunk erasure makes it — `{} -> T`, whose codomain is a strictly positive position. What decides the polarity is what the eliminations can extract, and `Io`'s are *weaker* than `List`'s: `List/at` hands back a `T` outright, while `bind` never exposes the `A` except inside another `Io`, and there is no `Io(T) -> T` for any other rule to lean on. A carrier whose only reader is stricter than a covariant carrier's cannot be less positive than it.
+            // A description of a `T` is operationally the delayed `T` its thunk erasure makes it — `{} -> T`, whose codomain is a strictly positive position. What decides the polarity is what the eliminations can extract, and `Io`'s are *weaker* than `List`'s: `List/get` hands back a `T` outright, while `bind` never exposes the `A` except inside another `Io`, and there is no `Io(T) -> T` for any other rule to lean on. A carrier whose only reader is stricter than a covariant carrier's cannot be less positive than it.
             //
             // This is the rule that admits a step whose continuation is computed by performing an effect — `Step(A) | step(next: Io(Step(A)))`.
             Intrinsic::IoType(result) => self.walk(result, polarity),

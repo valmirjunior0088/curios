@@ -44,7 +44,7 @@ fn a_piped_child_stream_is_filed_non_blocking() {
         Ok(Some(Box::from(*b"abc")))
     );
 
-    // Another test's child may have been forked while this write end was open and hold it until its `exec`, so the end of the stream may arrive a few reads late as `WouldBlock`.
+    // `cat` ends only once it has read the end of its own input, so the end of its output may arrive a few reads late as `WouldBlock`.
     host.handle_close(stdin);
     let mut outcome = host.handle_read(stdout.clone(), 8);
     for _ in 0..100 {

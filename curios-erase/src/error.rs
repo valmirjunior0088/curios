@@ -1,6 +1,6 @@
 //! What erasure refuses a program for.
 //!
-//! **Erasure's refusals are what only erasing the program shows.** Two recursion rules `curios-anf`'s verifier holds a fragment to — values whose initializers evaluate one another, and an initializer that performs an effect — each named by the source names erasure minted the verifier's identities for; a natural case key past what a branch table holds; and the budget erasing an item spends, run out on a term it was reading. Each is worded as erasure's: the program was certified, and only erasing it stopped.
+//! **Erasure's refusals are what only erasing the program shows.** Two recursion rules `curios-anf`'s verifier holds a fragment to — values whose initializers evaluate one another, and an initializer that performs an effect — each named by the source names erasure minted the verifier's identities for; and the budget erasing an item spends, run out on a term it was reading. Each is worded as erasure's: the program was certified, and only erasing it stopped.
 //!
 //! **Anything else the certifier refuses of a term erasure reads is a fault of the compiler's**, since the certifier accepted the term: reported as a term erasure could not read, with the certifier's refusal beneath it, and never as the certifier's verdict on the program.
 

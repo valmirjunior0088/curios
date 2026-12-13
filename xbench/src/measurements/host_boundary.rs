@@ -1,4 +1,4 @@
-//! Repeatable measurements of the host and guest boundary, with compilation and execution captured separately. The measurement below owns its workload settings and individual results.
+//! What crossing between the host and a program costs, with compilation and execution captured separately.
 
 use {
     super::*,
@@ -403,7 +403,7 @@ fn counted_loops(root: &Path) {
 
 /// Measure compilation and execution around the host and guest boundary: the adapter, the rows' requirements and the library's readings of their replies.
 ///
-/// This capture times compilation and execution around the host and guest boundary — [a host operation is a foreign declaration whose types are its whole contract](../../../../documentation/design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md): the host's adapter, the rows' requirements and the readings `/std` makes of wire-shaped replies. It is a local native measurement, separate from the containerized cross-language series.
+/// This capture times compilation and execution around the host and guest boundary — [a host operation is a foreign declaration whose types are its whole contract](../../../../documentation/design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md): the host's adapter, the rows' requirements and the readings `/std` makes of wire-shaped replies. The cross-language measurement times none of it.
 ///
 /// ## Workloads and reproduction
 ///

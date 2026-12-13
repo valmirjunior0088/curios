@@ -49,7 +49,7 @@ fn a_negative_self_occurrence_is_refused() {
 
 /// The same route to `False` with the negative occurrence spelled through an indirection: an identity lambda applied to the family, a `let` bound to it, and the first component of a tuple of it. Each is a shape the walk cannot read as a type former until it has reduced it, and each must leave `Bad` reaching itself at a non-accepting polarity — an occurrence a reduction loses stays at the `Unused` the fixpoint seeds a target at, which admits the declaration outright.
 ///
-/// These are the nearest representable neighbours of `a_parameter_named_through_an_instance_is_an_occurrence_positivity_does_not_see`, a ticket of the board's formation part retired at `d5c4715c2`: an instance names a declaration, so no parameter can be named through one, and a telescope built by hand puts these in its place. The alias cases below exercise the same arm through delta; these exercise it through beta, zeta and iota.
+/// An instance names a declaration, so no parameter can be named through one and no case here is an instance. The alias cases below exercise the same arm through delta; these exercise it through beta, zeta and iota.
 #[test]
 fn a_negative_occurrence_through_an_indirection_is_refused() {
     let false_name = Global::Authored(Qualifier::from(["False"]));
@@ -399,7 +399,7 @@ fn a_vector_an_entry_is_handed_in_with_is_not_the_certifiers() {
 
 /// Depth is bought with stack: a payload type that is a tower of negations five thousand deep is analysed on the default test-thread stack, where the walk descends into each arrow's domain and nothing between the levels is a loop.
 ///
-/// What this guards is the shape `.claude/rules/rust.md` asks of every walk over data-shaped depth, and which `Sort::of` was brought to first. The tower holds no family of the analysed set, so the analysis has an answer to give — `Bad` reaches nothing and the fixpoint closes at once — and the only question is whether the walk survives to give it. Dying instead is no refusal, and the soundness board requires the implementation to fail closed.
+/// What this guards is the shape `.claude/rules/rust.md` asks of every walk over data-shaped depth. The tower holds no family of the analysed set, so the analysis has an answer to give — `Bad` reaches nothing and the fixpoint closes at once — and the only question is whether the walk survives to give it. Dying instead is no refusal, and the soundness board requires the implementation to fail closed.
 #[test]
 fn a_tower_of_negations_is_analysed_on_the_default_stack() {
     let mut certifier = certifier();

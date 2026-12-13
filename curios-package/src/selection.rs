@@ -91,7 +91,7 @@ impl Selection {
         }
     }
 
-    /// What `sought` selects, under the manifest `manifest` names or the one nearest `directory`, reading `overlay`'s text before the disk for every header a file's placement walks, and filing into the cabinet `cabinet` names or the governing root's own. Standard input is drained by `stdin`, here and only where `-` asks for it, so what it holds travels with what is selected and nothing past admission reads it.
+    /// What `sought` selects, under the manifest `manifest` names or the one nearest `directory`, reading `overlay`'s text before the disk for every header a file's placement walks, and filing into the cabinet `cabinet` names or the governing root's own. Standard input is no part of this: whoever reads the command line drains it where `-` asks for it, and selects what it held by [`Selection::stdin`].
     pub fn of(
         sought: Sought,
         manifest: Option<&Path>,
@@ -260,7 +260,7 @@ enum Scope {
     /// A declared executable of its package.
     Declared {
         home: Home,
-        /// The units it is compiled against — its own library last, everything that depends on before that.
+        /// The units it is compiled against — its own library last, everything it depends on before that.
         units: Vec<RootSource>,
         /// The prefixes the entry may name: its package's declared dependencies, its own library, and `/std`. Carried rather than derived by the caller, because it is the manifest's statement and nothing downstream reads a manifest.
         declares: Vec<Qualifier>,
@@ -440,7 +440,7 @@ fn placed(
     let directory = identity(&governing.directory);
     let package = PackageRoot::new(&governing.package.name, &directory);
 
-    // A file is a unit's when its `mod` chain reaches it, and roots that sit in one directory share it: the package's directory holds the library's modules and those of every executable beside the manifest alike. Where a file sits says which roots may declare it, and only their chains say which does; the package's reading has already refused a file two of them reach.
+    // A file is a unit's when its `mod` chain reaches it, and roots that sit in one directory share it: the package's directory holds the library's modules and those of every executable beside the manifest alike. Where a file sits says which roots may declare it, and only their chains say which does. A file two of them reach is taken for the first here, and refused as that one's units are ordered (`order`).
     for (name, executable) in &governing.package.executables {
         let entry = identity(&governing.directory.join(&executable.path));
         if spelled == entry {

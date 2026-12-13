@@ -169,7 +169,7 @@ fn a_stream_is_open_the_ways_its_host_opened_it() {
     assert_eq!(host.handle_write(writing, Box::from(*b"x")), Ok(()));
 }
 
-/// A request for nothing checks the handle and moves nothing: a zero read of a spent stream is empty bytes rather than its end, and an empty write is `0`.
+/// A request for nothing checks the handle and moves nothing: a zero read of a spent stream is empty bytes rather than its end, and an empty write is a success.
 #[test]
 fn a_request_for_nothing_moves_nothing() {
     let (host, _io) = MockHost::builder().build();
@@ -366,7 +366,7 @@ fn a_write_takes_the_whole_of_its_message() {
     assert_eq!(io.output(), b"hello");
 }
 
-/// A watch is ready for what it asks and no other: a stream with a chunk to read is ready to read and to write, and a child that still runs, which a watch waits on for its end, for neither. A look at several answers a byte for each, in their order.
+/// A watch is ready for what it asks and no other: a stream with a chunk to read is ready to read and to write, and a child that still runs, which a watch waits on for its end, for neither. A look at several answers the positions of the ready ones.
 #[test]
 fn a_watch_is_ready_for_what_it_asks() {
     let (host, _io) = MockHost::builder()

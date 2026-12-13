@@ -64,24 +64,7 @@ const PARSE_MANUAL: &str = include_str!(concat!(
 
 /// Every static figure this attribution leans on, taken over the three programs above.
 ///
-/// `cargo xbench measure string_walk_ladder_measurements` takes it: `<rung>/closure sites`, `/env sites`, `/slice calls` and `/wat bytes`, and `<rung>/walk/<environment>` the sites of each environment the walk itself allocates. It asserts nothing and cannot fail — a measurement that fails is a measurement with an opinion. Allocation *sites* are counted, not allocations: a site inside the per-character walk runs once per character and a site in the program's setup runs once, and this instrument cannot tell them apart. That is what the timings below are for, and why neither half is quoted without the other.
-///
-/// # The dynamic half, and how to retake it
-///
-/// Timings are taken over native binaries rather than in-process, because the in-process module is the raw pre-Binaryen one and the native path is what a user runs:
-///
-/// ```sh
-/// cargo xtask compiler launcher
-/// cargo build --release --package curios
-/// cargo run --release --package curios -- compile programs/parse_digits.crs -o /tmp/parse_digits
-/// /usr/bin/time -v /tmp/parse_digits 1000000    # and the same for the other two rungs
-/// ```
-///
-/// Check the output, not just the clock: all three programs print the same number for the same input, and a rung that has stopped agreeing is measuring something else.
-///
-/// # The regime
-///
-/// N is read from the command line and the string decoded is `Nat/to_str(n)`, so at N = 1 000 000 these programs decode a **seven-character** string a million times — seven million characters through a seven-link chain, not one walk over a million. Per-call overhead amortizes differently in the two regimes, so a per-character figure derived here does not transfer to a long string without saying so.
+/// `cargo xbench measure string_walk_ladder_measurements` takes it: `<rung>/closure sites`, `/env sites`, `/slice calls` and `/wat bytes`, and `<rung>/walk/<environment>` the sites of each environment the walk itself allocates. It asserts nothing and cannot fail — a measurement that fails is a measurement with an opinion. Allocation *sites* are counted, not allocations: a site inside the per-character walk runs once per character and a site in the program's setup runs once, and this instrument cannot tell them apart.
 ///
 /// # Its records
 ///
@@ -93,7 +76,7 @@ pub fn string_walk_ladder_measurements() {
         ("parse_manual", PARSE_MANUAL),
     ] {
         let wat = wat(source);
-        // The three allocation kinds `structural.rs` separates. A closure's *environment* is the one that answers this document's question: `$envr/<N>$<hint>` carries the hint of the function whose closure it is, so the walk's own allocations can be named rather than merely counted.
+        // The three allocation kinds `structural.rs` separates. A closure's *environment* is the one that says which function allocates: `$envr/<N>$<hint>` carries the hint of the function whose closure it is, so the walk's own allocations can be named rather than merely counted.
         let closures = user_allocations(&wat, "struct.new $clsr/").len();
         let envs = user_allocations(&wat, "struct.new $envr/");
         // A rope view is allocated *inside* the shared `slice` helper, so no `struct.new` site in this module moves when a caller stops slicing — the call sites are what move. Counted directly rather than through [`user_allocations`], whose `$io/` separation exists for instructions that name their own definition and would report nothing here.
@@ -142,16 +125,6 @@ pub fn string_walk_ladder_measurements() {
 ///
 /// `cargo xbench measure walk_mirror_attribution_measurements` takes it: `<member>/tuple4`, `/tuple2`, `/slice calls` and `/mstep calls`, the module-wide counts the family's claims are stated over, and `<member>/raw` and `<member>/binaryen`, a run's time on each path at N = 300 000, every member's two runs turned round-robin seven times after an untimed round, so no member is measured on a warmer machine than another.
 ///
-/// # The dynamic half, and how to retake it
-///
-/// The test times the family in process, under the release build the runner takes it in, so an allocation share reads as the shipped runtime's. The native protocol of [`string_walk_ladder_measurements`] retakes it outside a test:
-///
-/// ```sh
-/// cargo xtask distribution build
-/// ./target/release/curios compile programs/walk_mirror_baseline.crs -o /tmp/wm-baseline    # and the other four
-/// echo 300000 | /usr/bin/time -f "%U" /tmp/wm-baseline                                    # five runs each
-/// ```
-///
 /// # What each member isolates
 ///
 /// | Rung | Isolates |
@@ -168,9 +141,7 @@ pub fn string_walk_ladder_measurements() {
 ///
 /// `cargo xbench report walk_mirror_attribution_measurements` reads them: each figure's readings by group, and what each sitting was taken under.
 pub fn walk_mirror_attribution_measurements() {
-    // The size the family's own recorded protocol uses. At 2000 the walk is a minority of each run — module
-    // instantiation is the rest, and it scales with a member's module rather than with what the member removed,
-    // which prices the largest module slowest whatever its walk costs.
+    // The size the native protocol above uses. At 2000 the walk is a minority of each run: module instantiation is the rest, and it scales with a member's module rather than with what the member removed, which prices the largest module slowest whatever its walk costs.
     let input = "300000";
 
     // Every member is compiled before anything is timed: a compile between two timings is a position

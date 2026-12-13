@@ -48,7 +48,7 @@ pub enum Unanswered {
 /// Why a program's rung could not be shown.
 #[derive(Debug)]
 pub enum Refusal {
-    /// The subject is a unit rather than a program: it is written as a module, with no final term to compile a program from, and only a program has rungs.
+    /// The subject is a unit rather than a program: it is written as a module, with no final term to compile a program from, and the rung asked for is read off a program. The rungs a unit has are [`unit_stage`]'s.
     Unit,
     Unanswered(Unanswered),
 }

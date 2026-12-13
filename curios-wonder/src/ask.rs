@@ -2,7 +2,7 @@
 //!
 //! **The answer goes to stdout, and nothing else does** ([`answer`]). A query executes no program, so stdout is free to be the answer — which is what lets `curios wonder --stage wasm app > app.wat` mean what it says. Status lines stay on stderr as everywhere else, told to whoever narrates the question ([`Telling`]): that the cabinet took nothing of what it compiled, handed to the caller, which has the terminal to say it on.
 //!
-//! **Exit 0 means the question was answered, including when the answer is a list of errors.** Non-zero means it could not be asked: no such subject, no such stage, a scope that cannot be assembled. `stage`, `footprint` and `tests` are where the two meet — a program that stops before the answer has not answered the question, so what stopped it goes to stderr, stdout stays empty rather than holding text nothing downstream expected, and the exit is a build's: 2 when written goals alone stopped it, and 1 when anything was refused.
+//! **Exit 0 means the question was answered.** A question that could not be asked is exit 1: no such subject, no such stage, a scope that cannot be assembled. One that a program stops before its answer exits as a build does, 2 when written goals alone stopped it and 1 when anything was refused: what stopped it goes to stderr, and stdout stays empty rather than holding text nothing downstream expected. How far a program must come is each question's: `--classes` needs its lowering alone, and `--false` answers a refusal of the checkers, which is what it asks for.
 
 use {
     crate::{
@@ -650,7 +650,7 @@ fn no_lowering(rung: Rung) -> CompileError {
         .into()
 }
 
-/// `wonder --name PATH --stage STAGE [SUBJECT]`: the declaration `path` names in `scope`, at a rung a unit has, to stdout — the block `--name` answers with, without the source it holds there, then, a blank line before, its part of the rung, printed as the rung prints its whole (`named_stage`). A path that names nothing in scope is refused, as `core` is of a unit in scope's declaration, with the command that asks it of the file that holds it. `telling` is told as [`check()`](crate::check())'s is.
+/// `wonder --name PATH --stage STAGE [SUBJECT]`: the declaration `path` names in `scope`, at a rung a unit has, to stdout — the block `--name` answers with, without the source it holds there, then, a blank line before, its part of the rung, printed as the rung prints its whole (`named_unit_stage`). A path that names nothing in scope is refused, as `core` is of a unit in scope's declaration, with the command that asks it of the file that holds it. `telling` is told as [`check()`](crate::check())'s is.
 pub fn wonder_named_stage(
     judging: &Judging,
     scope: Scope,
@@ -1364,7 +1364,7 @@ fn stopped(diagnostics: Vec<Diagnosis>) -> CompileError {
     }
 }
 
-/// A file the question can be about: one the disk holds. A path that cannot be read is "no such subject" — the question could not be asked, and the exit says so — refused by the command line before placement reads it, in the words the read would have failed with. The engine would otherwise answer it as one diagnostic and exit 0. The server never comes through here: a document an editor holds may not be on disk yet, which is why the check is the command line's and not `Asked`'s.
+/// A file the question can be about: one the disk holds. A path that cannot be read is "no such subject" — the question could not be asked, and the exit says so — refused by the command line before placement reads it, in the words the read would have failed with. Placement would otherwise take a missing file under a package for a module of its library, and the question would be answered about the library. The server never comes through here: a document an editor holds may not be on disk yet, which is why the check is the command line's and not `Asked`'s.
 pub fn file_subject(path: PathBuf) -> Result<PathBuf, Box<Report>> {
     let readable = fs::metadata(&path).and_then(|metadata| match metadata.is_dir() {
         true => Err(io::Error::from(io::ErrorKind::IsADirectory)),

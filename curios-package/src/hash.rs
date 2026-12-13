@@ -49,7 +49,7 @@ fn parse_under(spelling: &str, scheme: &str) -> Result<String, Said> {
     }
 }
 
-/// A hash over one delivered file — a foreign module a provider names by `url` — doing the two jobs [`TreeHash`] does for a tree: the criterion the delivery is accepted against, and the key the cabinet files it under.
+/// A hash over one delivered file — a foreign module or a browser's gateway, carried or fetched — doing the two jobs [`TreeHash`] does for a tree: the criterion the delivery is accepted against, and for a fetched one the key the cabinet files it under.
 ///
 /// **`f1:` is plain SHA-256 over the file's bytes, and deliberately nothing more.** A tree hash has to frame its parts because a tree is many files and two of them could otherwise share a spelling; one file has no parts to separate. Leaving it unframed is what lets a publisher compute the digest with `sha256sum` and a consumer read the same string back — which matters, because unlike a `rev` this is a number somebody writes into a manifest by hand or reads out of a release's checksum file.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -84,7 +84,7 @@ impl fmt::Display for FileHash {
 ///
 /// `c1:` is SHA-256 over the tree's regular files sorted by relative path, each contributing its path and its contents. Permissions and timestamps do not exist for it, and a symlink in a delivered tree is refused. The scheme prefix is carried rather than assumed, because a hash outlives any implementation: a successor is `c2:`, and the prefix is what lets both verify during a transition.
 ///
-/// Nobody writes one by hand — `curate` computes it on first materialization, and a wrong or missing hash is refused stating the correct one. This type only ever holds a well-formed spelling, so everything downstream compares rather than validates.
+/// Nobody writes one by hand — `curios pin` derives it from the delivery and writes it, and `curate` refuses a delivery that hashes to something else, stating what it hashes to. This type only ever holds a well-formed spelling, so everything downstream compares rather than validates.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TreeHash(String);
 

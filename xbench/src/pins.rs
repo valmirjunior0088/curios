@@ -4,7 +4,7 @@
 //!
 //! No engine is found on the path: `rust-wasm` runs under the bench's own runner, which links the `wasmtime` `Cargo.lock` resolves for the compiler's own, so the WebAssembly comparison is between two compilers on one engine by construction, and the record names that engine for each.
 //!
-//! What a pin buys is that Rust cannot drift for a reason the record does not show: a comparison reads Curios against it, and a new toolchain moves Rust alone. The ratio still cancels what moves both, and a pin moved deliberately is a visible commit; a toolchain that floats is the drift that left run 04's result unattributable in the bench this one replaces.
+//! What a pin buys is that Rust cannot drift for a reason the record does not show: a comparison reads Curios against it, and a new toolchain moves Rust alone. The ratio still cancels what moves both, and a pin moved deliberately is a visible commit, where a toolchain that floats moves Rust with nothing to show for it.
 
 #[cfg(test)]
 mod tests;
@@ -45,7 +45,7 @@ pub fn edition(root: &Path) -> Result<String, String> {
     stated(root, "edition")
 }
 
-/// The version every package of the workspace is at, which a record of a measurement beside the code names its subject by, with the commit it was taken at.
+/// The version every package of the workspace is at, which a record names its subject by, with the commit it was taken at.
 pub fn workspace_version(root: &Path) -> Result<String, String> {
     stated(root, "version")
 }

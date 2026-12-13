@@ -1,6 +1,6 @@
 //! The steps both checkers' reductions take alike on a folded recursive call, each stated once behind [`ReductionDriver`].
 //!
-//! Each checker keeps its own strategy: the loop that decides what it reduces and in what order, and what it reads of its metavariables, its refinements and its case equations. A step the two loops take alike is no part of that difference, and written in each it was one text to keep in step with itself. A step here re-enters the strategy that called it, so what it costs, what it remembers and how deep it stands are its checker's.
+//! The loop that decides what is reduced and in what order is stated once too ([`weak_head`](crate::weak_head())); what each checker keeps is the door it enters it by, its tables, and what it reads of its metavariables, its refinements and its case equations. A step here re-enters the reduction that called it through that door, so what it costs, what it remembers and how deep it stands are its checker's.
 
 use curios_core::{
     Apply, Cost, Func, Proj, Rec, RecGroup, ReduceError, Reducer, Subterm, Term, project_literal,
@@ -54,7 +54,7 @@ pub fn unfold_rec_apply(
     let head = driver.whnf(head)?;
     let head = expose_rec_tail(driver, head)?;
 
-    // A projection is the shape a *recursive* member keeps: opening the group's tail over its own members reproduces it, which is where `expose_rec_tail` stops. A member that does not occur in its own body has no fixed point to keep, so the same opening reduces past the projection to the member's value, and the applicable term is then the exposed head itself. Both are the one beta step this function exists to take, and the elaborator's twin takes them the same way — an `induct`'s type constructor lowers into a `rec` whatever its arity, since otherwise a caller reaching the unfolded spelling would see a nominal type where one reaching the folded spelling sees a stuck application.
+    // A projection is the shape a *recursive* member keeps: opening the group's tail over its own members reproduces it, which is where `expose_rec_tail` stops. A member that does not occur in its own body has no fixed point to keep, so the same opening reduces past the projection to the member's value, and the applicable term is then the exposed head itself. Both are the one beta step this function exists to take: taken for the first alone, a caller reaching the member's value would see it applied where one reaching the folded spelling sees a stuck application.
     let body = match head.as_rec_proj() {
         Some((group, index)) => {
             let Some(body) = group.member_unfolding(index) else {
@@ -79,7 +79,7 @@ pub fn unfold_rec_apply(
                 .into()
             }));
         }
-        // The head is a folded call projected by a field: a member whose result is a record, its field applied, as a recursive witness's method is called. Unfolding the projected call one step and applying what the field becomes is this application's one step, as the elaborator's twin takes it.
+        // The head is a folded call projected by a field: a member whose result is a record, its field applied, as a recursive witness's method is called. Unfolding the projected call one step and applying what the field becomes is this application's one step.
         Subterm::Proj(inner) => {
             return Ok(unfold_rec_proj(driver, inner)?.map(|unfolded| {
                 Subterm::Apply(Apply {

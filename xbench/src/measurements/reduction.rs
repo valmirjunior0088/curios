@@ -17,7 +17,7 @@ use {
     curios_surface::Entrypoint,
 };
 
-/// The bound read off an opaque parameter: reduction stops at `b`, the guard refines it once and generically, and nothing is evaluated. The control the other two arms are read against, and the workaround `tests::runtime`'s accumulation measurement relies on.
+/// The bound read off an opaque parameter: reduction stops at `b`, the guard refines it once and generically, and nothing is evaluated. The control the other two arms are read against.
 fn bytes_opaque(n: usize) -> String {
     fill!(
         r#"
@@ -161,22 +161,14 @@ fn elaborated(source: &str) {
 
 /// What a type-level accumulation costs, divided three ways per carrier.
 ///
-/// `cargo xbench measure type_level_sequence_cost_measurements` takes it: `<carrier>/<arm> at <n>`, the time an arm's elaboration takes, every arm at every rung turned round-robin three times after an untimed round, so the excesses `fixed − opaque` and `growing − fixed` are differences of medians; and `<carrier>/floor fixed at <n>` and `<carrier>/floor growing at <n>`, the least power of two the compile path accepts each at. It asserts nothing beyond each arm elaborating at all — a measurement that fails is a measurement with an opinion. What it does *not* cover is peak process memory, which no figure taken inside this process would be honest about: the allocator has already returned intermediates to the pool by the time a test could read a high-water mark. That half is taken from outside, with its command recorded below.
+/// `cargo xbench measure type_level_sequence_cost_measurements` takes it: `<carrier>/<arm> at <n>`, the time an arm's elaboration takes, every arm at every rung turned round-robin three times after an untimed round, so the excesses `fixed − opaque` and `growing − fixed` are differences of medians; and `<carrier>/floor fixed at <n>` and `<carrier>/floor growing at <n>`, the least power of two the compile path accepts each at. It asserts nothing beyond each arm elaborating at all — a measurement that fails is a measurement with an opinion.
 ///
 /// # Its records
 ///
 /// `cargo xbench report type_level_sequence_cost_measurements` reads them: each figure's readings by group, and what each sitting was taken under.
-///
-/// # Peak memory
-///
-/// Taken from outside the process, because a high-water mark read from inside it would already have been returned to the allocator:
-///
-/// ```sh
-/// /usr/bin/time -l target/release/curios compile bytes_growing_6400.crs -o out
-/// ```
 pub fn type_level_sequence_cost_measurements() {
     type Build = fn(usize) -> String;
-    // Each carrier carries its own ladder, because one ladder cannot show both shapes: a packed byte copy is a `memcpy` and an element copy is a reference-count increment per element, so `List` reaches the same construction volume two orders of magnitude sooner. Both ladders stop where the default budget does — the floors below are linear in the iteration count, so the last rung of each is about the largest that still elaborates.
+    // Each carrier carries its own ladder, because one ladder cannot show both shapes: a packed byte copy is a `memcpy` and an element copy is a reference-count increment per element, so `List` reaches the same construction volume two orders of magnitude sooner.
     let carriers: [(&str, [usize; 4], [Build; 3]); 2] = [
         (
             "Bytes",
@@ -446,7 +438,7 @@ pub fn parse_primitive_measurements() {
 
 /// What each claim of the type-level benchmark set costs each checker: an equality a type states and `Eq/refl()` proves, so that checking the program is reducing the claim's left side to its right. Six take a `Str` apart, one reads a `Flt`, one searches a `Str` and maps the position found.
 ///
-/// `cargo xbench measure type_level_claim_measurements` takes it, each claim's figures as [`read_cost`] reads them. Counted, so a reading transports between machines. A change to how a `Str` or a `Flt` is read at the type level retakes it and accounts for each row that moved. Each checker reports its heaviest declaration, and a program that states no claim reads under 2 300 units ([`str_literal_cost_measurements`]'s `Bytes` row), so each row is its claim's.
+/// `cargo xbench measure type_level_claim_measurements` takes it, each claim's figures as [`read_cost`] reads them. Counted, so a reading transports between machines. A change to how a `Str` or a `Flt` is read at the type level retakes it and accounts for each row that moved. Each checker reports its heaviest declaration, and a claim's row is its claim's where it stands above what a program stating none reads, which [`str_literal_cost_measurements`]'s `Bytes` row bounds.
 ///
 /// # Its records
 ///

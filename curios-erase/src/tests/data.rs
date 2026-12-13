@@ -47,7 +47,7 @@ fn opt_type() -> curios_core::Term {
     )
 }
 
-// induct Opt : Type | none() | some(x : Nat) end — `none` is tag 0, `some` tag 1 (registry-sorted). Registered on the module so erasure seeds it.
+// induct Opt : Type | none() | some(x : Nat) end — `none` is tag 0 and `some` tag 1, in the order the family declares them.
 fn opt_induct() -> curios_core::InductDecl {
     let x = fresh(Some("x"));
     curios_core::InductDecl::new(
@@ -487,10 +487,10 @@ entry
 }
 
 #[test]
-fn an_effectful_scrutinee_is_erased_once() {
+fn a_compound_scrutinee_is_erased_once() {
     let x = fresh(Some("x"));
     let pred = fresh(Some("pred"));
-    // The peel path re-derives Core terms from the head (`n - 1`); an effectful compound head must still evaluate exactly once, through the alias.
+    // The scrutinee is a call, and both the dispatch and the predecessor (`n - 1`) read it: it is erased once, and the predecessor is computed from the operand it was bound to.
     let io_read = curios_core::Term::apply(reference("read"), [nat_lit(0)]);
     let items = vec![definition(
         "read",
@@ -559,7 +559,7 @@ fn unary_induct(payload: curios_core::Term) -> curios_core::InductDecl {
     )
 }
 
-/// The payload-shape classifier chases newtype chains and terminates on cycles: a payload wrapped in two single-field structs lands on `Nat` and records `Immediate`; a payload whose single-constructor family names itself is `Opaque` because the visited guard cuts the cycle, a struct holding itself through its fields alone being refused where it is declared; a boxed `Flt` payload records its carrier, `Flt`.
+/// The payload-shape classifier chases newtype chains and terminates on cycles: a payload wrapped in two single-field structs lands on `Nat` and records `Number`; a payload whose single-constructor family names itself is `Opaque` because the visited guard cuts the cycle, a struct holding itself through its fields alone being refused where it is declared; a boxed `Flt` payload records its carrier, `Flt`.
 #[test]
 fn payload_shapes_chase_newtype_chains_and_terminate_on_cycles() {
     let mut struct_decls = BTreeMap::new();
@@ -599,7 +599,7 @@ fn payload_shapes_chase_newtype_chains_and_terminate_on_cycles() {
     induct_decls.insert(nominal("Chained"), unary_induct(induct_type("Inner")));
     induct_decls.insert(nominal("Selfy"), unary_induct(induct_type("Selfy")));
 
-    // The families register lazily on first construction, and the classifier reads the declared field types: each family is built by a function of its payload, so a family no value inhabits is built as readily as the others.
+    // A program holds the families its entry reaches, and the classifier reads the declared field types: each family is built by a function of its payload, so one no value inhabits is reached as readily as the others.
     let building = |family: &str, payload: curios_core::Term| {
         let value = fresh(Some("v"));
         (

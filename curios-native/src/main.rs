@@ -10,7 +10,7 @@ use {
     std::{env, ffi::OsString, fs, process::ExitCode},
 };
 
-/// Recover the appended bundle from this executable's own tail. The tail format lives in `curios_native::bundle`, shared with the bundler.
+/// Recover the appended bundle from this executable's own tail. The tail format is [`Bundle`]'s, shared with the bundler.
 fn bundle() -> Result<Bundle, Stop> {
     let exe = env::current_exe().map_err(|error| {
         Stop::of(
@@ -38,7 +38,7 @@ fn main() -> ExitCode {
         start_engine(GuestMap::Unwritten).map_err(|refusal| Stop::of("host failure", refusal))?;
         let bundle = bundle()?;
 
-        // Every module the bundle carries is machine code this engine emitted: nothing here compiles, which is what keeps a backend out of this binary. `plugin_bindings` still checks the coverage rule against the store, so a bundle whose modules and declarations disagree is refused here exactly as it would have been at `curios run`.
+        // Every module the bundle carries is machine code this engine emitted: nothing here compiles, which is what keeps a backend out of this binary. `plugin_bindings` still holds each export to the row it answers, so a bundle whose modules and declarations disagree is refused here exactly as it would have been at `curios run`.
         let declared = bundle
             .plugins
             .into_iter()

@@ -56,7 +56,7 @@ fn a_clock_answers_the_nanoseconds_within_a_second() {
     assert!(host.clock_mono().unwrap().nanos < 1_000_000_000);
 }
 
-/// A file dated before 1970 crosses as itself: its seconds below zero and its nanoseconds counting forward, where it once crossed as the epoch.
+/// A file dated before 1970 crosses as itself: its seconds below zero and its nanoseconds counting forward, never as the epoch.
 #[test]
 fn a_modification_time_before_the_epoch_crosses_as_itself() {
     let host = OsHost::with_args(vec![]);

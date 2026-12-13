@@ -6,7 +6,7 @@
 //!
 //! **Edits coalesce on the analyst, and a burst settles before it is compiled.** A job carries the whole overlay as it stood when the edit arrived; before compiling, the analyst drains every job queued behind it and keeps the latest overlay and the union of the documents to check, so a burst of keystrokes during one check costs one more check from the newest text rather than one per keystroke. Draining what is already queued is not enough on its own, because the analyst is *idle* when the first keystroke of a burst arrives: it would start a check on text the next keystroke replaces, and then publish an answer about a buffer nobody is looking at any more. So the drain waits for each further job — `SETTLE_SHARE` of what the last check cost, capped at `SETTLE` — which is the one figure this cadence needs and the reason it needs no second one per project. Incrementality inside a unit is not here, because it is the fold's: a unit the cabinet holds from an earlier text is a baseline the edited unit is compiled over (`curios-pipeline`), so a check after a keystroke re-elaborates the closure of the edit rather than the unit, and this module hands the fold the overlay and one thing more: the analyst's `Session`, which keeps the last unit it compiled for each unit it reached, so the baseline is the last keystroke's rather than the last build's and the closure is this edit's rather than every edit's since.
 //!
-//! **Every notification is answered by a check, and a save asks about every open document.** A check reads more than the overlay — the disk under every file no editor holds, a file looked for and missing, the manifests a document's placement walks — so an overlay equal to the last check's says nothing of whether that check's answer stands, and a skip keyed on it would answer a save from a check the disk has since moved under. Whether anything moved is the fold's to decide (`curios-verdict`): a unit the cabinet holds is handed back where the disk still holds what its record says it read, and any other is compiled over the last unit the session kept for it, redoing what moved, so a check under which nothing moved costs little, and a save's check files the text the save put on disk, and a check that filed collects the project's own cabinet to what the project reaches (`curios-verdict`'s `collect_project`). A keystroke asks about the document it edits, which is where the editor is looking. A save is the editor's gesture for the disk having moved, under the files no editor holds and under the readers of the document saved, so it asks about every document the editor holds.
+//! **Every notification but a close is answered by a check, and a save asks about every open document.** A check reads more than the overlay — the disk under every file no editor holds, a file looked for and missing, the manifests a document's placement walks — so an overlay equal to the last check's says nothing of whether that check's answer stands, and a skip keyed on it would answer a save from a check the disk has since moved under. Whether anything moved is the fold's to decide (`curios-verdict`): a unit the cabinet holds is handed back where the disk still holds what its record says it read, and any other is compiled over the last unit the session kept for it, redoing what moved, so a check under which nothing moved costs little, and a save's check files the text the save put on disk, and a check that filed collects the project's own cabinet to what the project reaches (`curios-verdict`'s `collect_project`). A keystroke asks about the document it edits, which is where the editor is looking. A save is the editor's gesture for the disk having moved, under the files no editor holds and under the readers of the document saved, so it asks about every document the editor holds.
 //!
 //! **A change on disk the editor watched is answered as a save.** A checkout, a rebase, another editor or a formatter run from a terminal moves the disk with no save, so where the client watches files on request the server registers, before it reads a notification, for every module and every manifest under the workspace, and a change the client reports is answered as a save is: one check of every open document against the overlay as it stands. A client that does not watch on request is asked for nothing, and the save stays its gesture. `curios-wonder`'s README says why the watching is the client's and why every open document is checked rather than the readers of the paths that changed.
 //!
@@ -127,8 +127,8 @@ pub fn serve(
         .map_err(|error| error.to_string())?;
     let params: InitializeParams =
         serde_json::from_value(initialization).map_err(|error| error.to_string())?;
-    // Asked once the session is initialized and before any notification is read, so no change on disk falls between the two.
     let progress = reports_progress(&params);
+    // Asked once the session is initialized and before any notification is read, so no change on disk falls between the two.
     if watches_on_request(&params) {
         register_watchers(&connection)?;
     }
@@ -379,7 +379,7 @@ fn register_watchers(connection: &Connection) -> Result<(), String> {
 
 /// What the protocol thread asks of the analyst: check each of `paths` against the overlay as it stood.
 struct Job {
-    /// What the notification asks about: the document opened or edited, every open document for a save, or the workspace root for warming.
+    /// What the notification asks about: the document opened or edited, every open document for a save or a change on disk, or the workspace root for warming.
     paths: Vec<PathBuf>,
     raised: Raised,
     /// Every open document's text at the moment of the notification — `Overlay` itself holds an `Rc`, so it is built on the analyst's side.
@@ -389,7 +389,7 @@ struct Job {
 /// Why a job was raised, which is what decides whether its records reach the editor.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Raised {
-    /// A document was opened, edited or saved.
+    /// A document was opened, edited or saved, or the client reported a change on disk.
     Document,
     /// The workspace root, checked once at `initialize`. The job's path is a directory rather than a file, and the records go nowhere — see the module documentation.
     Warming,
@@ -1015,7 +1015,7 @@ fn witnessed_at(buffer: &str, checked: &Placed, offset: usize) -> Option<Vec<Spa
     )
 }
 
-/// What stands at a place as an editor shows it, in Markdown: a declaration by its head as source, or the path it is exposed at where its text states none, a local by its name and a term by its text; then each fact a block states of it a line ([`Answer::facts`]); then the prose above a declaration; and last the `use` line a bare name came in through, as it is written.
+/// What stands at a place as an editor shows it, in Markdown: a declaration by its head as source, or the path it is exposed at where its text states none, a local and a field by its name, a module by its path and a term by its text; then each fact a block states of it a line ([`Answer::facts`]); then the prose above a declaration; and last the `use` line a bare name came in through, as it is written.
 fn markup(answer: &Answer) -> String {
     let fenced = |source: &str| format!("```curios\n{source}\n```");
     let facts = answer
@@ -1296,7 +1296,7 @@ struct Analyst {
     manifest: Option<PathBuf>,
     /// The cabinet the command line was handed, which a governing package is opened with.
     cabinet: Option<PathBuf>,
-    /// For each document checked, every path it last published diagnostics to — so a diagnostic that moved or vanished is cleared where it was.
+    /// For each document checked, every path it last published diagnostics to — so a diagnostic that moved or vanished is cleared where it was. One entry for each document the session has checked, a closed one's among them.
     published: BTreeMap<PathBuf, BTreeSet<PathBuf>>,
     /// How long the last batch of checks took — what the settle before the next burst is a fraction of. `None` until one has run.
     spent: Option<Duration>,

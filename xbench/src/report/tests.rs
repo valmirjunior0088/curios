@@ -309,7 +309,7 @@ fn a_different_arrangement_of_the_machine_refuses_the_comparison() {
     assert!(!rendered.contains("moved,"), "{rendered}");
 }
 
-/// A workload resized, or one entering the record later, must not refuse the records' other rows — the old harness based a late workload at its own first capture, and the gate has to allow that.
+/// A workload resized, or one entering the record later, must not refuse the records' other rows.
 #[test]
 fn a_workload_resized_says_so_on_its_own_row_and_leaves_the_rest_comparable() {
     /// `trees` holds still across both records, so only its size can speak on its row.

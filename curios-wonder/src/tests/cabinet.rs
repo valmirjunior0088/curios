@@ -1,4 +1,4 @@
-//! What a question takes from the cabinet and its session, and what it gives back: a hit verified against the text the compilation would read, a unit filed where the disk holds every text the fold has read, whole or over a baseline, and kept and placed otherwise, and a baseline — filed or kept — that a unit is recompiled over only while the units before it still hold what they held when it was made.
+//! What a question takes from the cabinet and its session, and what it gives back: a hit verified against the text the compilation would read, a unit filed where the disk holds every text the fold has read, whole or over a baseline, and kept alone otherwise, and a baseline — filed or kept — that a unit is recompiled over whatever has moved before it, asking again what it read of the units that moved.
 
 use {
     super::test_support::*,
@@ -469,11 +469,11 @@ fn a_unit_compiled_whole_in_a_new_scope_is_filed_there() {
     );
 }
 
-/// A kept unit is refused once a unit before it holds something else, and what it would have hidden is reported.
+/// A kept unit is compiled over once a unit before it holds something else, and what it read of that unit is asked again.
 ///
-/// **The guard an address cannot provide.** An address names nothing of what a unit's predecessors hold, and the recompile diffs a unit's own lowered items alone — a reference into an edited predecessor lowers to the same name either way. So without the guard, `/beta`'s kept unit would be offered after `/alpha` changed its declared type, the diff would be empty, every item reused, and the mismatch this asserts never reported.
+/// **Neither its address nor its own diff says that unit moved.** An address names nothing of what a unit's predecessors hold, and the recompile diffs a unit's own lowered items alone — a reference into an edited predecessor lowers to the same name either way. So the session offers `/beta`'s kept unit naming those it was compiled after that still stand ([`After`](curios_pipeline::After)): with `/alpha` named among them after its declared type changed, every item would be reused, and the mismatch this asserts never reported.
 #[test]
-fn a_kept_unit_after_a_changed_predecessor_is_refused() {
+fn a_kept_unit_is_asked_again_what_it_read_of_a_changed_predecessor() {
     let root = mounted_project("session-guard");
     write(&root, "b/lib.crs", READER);
     let session = Session::default();
@@ -488,11 +488,11 @@ fn a_kept_unit_after_a_changed_predecessor_is_refused() {
     assert_mismatch(&checked(&root, &retyped, &session));
 }
 
-/// The guard holds over a predecessor the cabinet could not take: a unit is kept, and what it read is logged, whether or not it is filed.
+/// The same holds over a predecessor the cabinet could not take.
 ///
-/// `/beta` is held edited, so it is kept and never filed, and `/alpha` is compiled whole from the disk twice, the cabinet taking neither. A cache that logged only what it did not file would keep `/beta` after an empty log, offer it again after `/alpha` had changed its declared type, and report nothing.
+/// `/beta` is held edited and the cabinet cannot be written, so neither unit is filed and `/alpha` has no bytes to be known again by: that it moved is told by the unit in hand being another than the one `/beta` was compiled after.
 #[test]
-fn a_kept_unit_is_refused_once_a_predecessor_the_cabinet_could_not_take_has_changed() {
+fn a_kept_unit_is_asked_again_what_it_read_of_a_predecessor_the_cabinet_could_not_take() {
     let root = mounted_project("session-guard-unfiled");
     unwritable(&root);
     let session = Session::default();

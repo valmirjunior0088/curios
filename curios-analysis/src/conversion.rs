@@ -13,7 +13,7 @@
 //!
 //! `Bool`'s connectives are in no step: each is a match on its first operand, which reduction takes, and what one is equal to past that is a law `/std` states.
 //!
-//! **The chain decides; each checker discharges.** What it cannot settle comes back — a residual pair, the congruence's levels and operands, or the atoms it needs classed before it can read on — rather than being compared here, because the two checkers compare differently and must: the elaborator enqueues and may solve, while the certifier compares in order, inside the pairs its goal stands in. Nothing here calls a judgment.
+//! **The chain decides; each checker discharges.** What it cannot settle comes back — a residual pair, the congruence's operands, or the atoms it needs classed before it can read on — rather than being compared here, because the two checkers compare differently and must: the elaborator enqueues and may solve, while the certifier compares in order, inside the pairs its goal stands in. Nothing here calls a judgment.
 //!
 //! **Shared on the terms `curios-analysis` already states for itself.** The chain is algebra over the representation — the peels, the laws and the views are `curios-core`'s and `curios-algebra`'s, trusted by both checkers alike — and a second copy of it would be a second transcription of one function rather than a second opinion. What stays each checker's own is what does differ between them: the terms they are handed, how a residual is compared, and how levels are.
 //!
@@ -250,7 +250,7 @@ fn chained(
         return Ok((Pass::Settled(outcome), "solving view"));
     }
 
-    // The shapes carry everything that is not a term — which operation, which literal, which successor floor, which foreign row — so comparing them settles the operation's identity in one derived equality. Their result levels are the driver's to compare.
+    // The shapes carry everything that is not a term — which operation, which literal, which successor floor — so comparing them settles the operation's identity in one derived equality.
     let (this_shape, this_operands) = decompose(&this);
     let (that_shape, that_operands) = decompose(&that);
     let one_operation = this_shape == that_shape && this_operands.len() == that_operands.len();
@@ -415,7 +415,7 @@ pub fn read(
     Ok(Read::Undecided(Box::new((this, that))))
 }
 
-/// Step 7: `this` and `that` read once more as the classification spells them, each opaque atom as its class's representative and each node as the first node its readers hold it one with — `None` where that moved neither side, or the classed pair decided nothing either — with the step that decided it, the classes themselves where they spell the two as one.
+/// Step 5's second reading: `this` and `that` read once more as the classification spells them, each opaque atom as its class's representative and each node as the first node its readers hold it one with — `None` where that moved neither side, or the classed pair decided nothing either — with the step that decided it, the classes themselves where they spell the two as one.
 ///
 /// **Every reader above keys an atom on its spelling**, so two atoms that convert without being identical — `f(a + b)` and `f(b + a)`, one call under two proofs of its bound, or `Int/and(i, j)` and `Int/and(j, i)` under a sum — are two atoms to all of them, though the checker's conversion decides the first pairs the moment it compares them and the bitwise operation's own reader the last. Left there, such a pair falls to the congruence, which compares operands in the order the term holds them, so one equation would hold or fail with the order its operands were written in or its binders declared in. The partition is the checker's answer to which opaque atoms are one, and it is asked for only where the pair as it stood decided nothing.
 ///

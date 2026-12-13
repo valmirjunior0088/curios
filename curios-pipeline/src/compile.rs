@@ -111,7 +111,7 @@ pub struct CheckedProgram {
 
 /// A compile failure, split for process-level reporting: a written-goal batch is *incomplete* development state, everything else a hard *failure*, and hard failures beside written goals are *mixed*. The CLI maps them to exit codes — 2 for incomplete, 1 for the other two, since a refusal is one whatever stands beside it — so tooling can distinguish "here is your goal batch" from "something is wrong" without parsing stderr.
 ///
-/// All three carry what was said as located [`Report`]s — one per goal for a batch, one per refusal otherwise — rather than as text, so a consumer placing a diagnostic in a buffer reads the span instead of parsing the `-->` header back out. The text is the reports rendered, through `Display` or the `String` conversion, and it is exactly the text the CLI prints: the located form and the printed form are one value.
+/// All three carry what was said as located [`Report`]s — one per goal for a batch, one per refusal otherwise — rather than as text, so a consumer placing a diagnostic in a buffer reads the span instead of parsing the place back out of the text. The text is the reports rendered, through `Display` or the `String` conversion, and it is exactly the text the CLI prints: the located form and the printed form are one value.
 #[derive(Debug)]
 pub enum CompileError {
     Incomplete(Vec<Report>),
@@ -255,7 +255,7 @@ pub fn anchors_of<'a>(text: &'a PreparedText, predecessors: Predecessors<'a>) ->
         .collect()
 }
 
-/// What elaboration or erasure refused `module` with, as a compilation reports it: every member read against one set of tables, so a name is spelled and a declaration placed alike whichever stage refused. `text` is the lowering the refused terms came from and `predecessors` the units it was lowered against, whose tables say how a name is written and where a declaration lies; `lexicons` are those of every unit `module` was read over, which is the lowering's own unit too where `module` is a term elaborated over it.
+/// What elaboration refused `definitions` with, as a compilation reports it: every member read against one set of tables, so a name is spelled and a declaration placed alike in each. `text` is the lowering the refused terms came from and `predecessors` the units it was lowered against, whose tables say how a name is written and where a declaration lies; `lexicons` are those of every unit `definitions` was read over, which is the lowering's own unit too where `definitions` is a term elaborated over it.
 pub fn elaborator_refusal<T: Build + 'static>(
     error: &curios_elab::Error,
     definitions: &curios_core::Definitions<T>,
@@ -295,7 +295,7 @@ pub fn lowering_refusal(
     )
 }
 
-/// What elaboration refused `module` with, read against `kept`, the lexicon and places its unit keeps for it, where there are any.
+/// What elaboration refused `definitions` with, read against `kept`, the lexicon and places its unit keeps for it, where there are any.
 fn refusal_read<T: Build + 'static>(
     error: &curios_elab::Error,
     definitions: &curios_core::Definitions<T>,
@@ -316,7 +316,7 @@ fn refusal_read<T: Build + 'static>(
     )
 }
 
-/// What erasure refused `module` with, as the one report each of its refusals is: in erasure's words, the program having been certified.
+/// What erasure refused `definitions` with, as the one report each of its refusals is: in erasure's words, the program having been certified.
 pub fn erasure_refusal(
     error: &curios_erase::Error,
     definitions: &curios_core::Definitions,
@@ -379,7 +379,7 @@ pub fn elaborating<'s, T>(
     (walked, context.observed())
 }
 
-/// `report` over the reading a refusal of `module` is spelled and placed by: its unit's names spelled as resolution reaches them from the reader's place, and its positions placed in the files they were written in.
+/// `report` over the reading a refusal of `definitions` is spelled and placed by: its unit's names spelled as resolution reaches them from the reader's place, and its positions placed in the files they were written in.
 fn read_for_report<T: Build + 'static>(
     definitions: &curios_core::Definitions<T>,
     kept: Option<(&curios_core::Lexicon, &curios_core::Places)>,
@@ -681,7 +681,7 @@ const WITHHELD_ONLY_WHEN_BROKEN: &str = "an entry is withheld only for reaching 
 pub enum EntryTail {
     /// The authored entrypoint as a program: judged at `Io({})`, each of its tails run through `/std/Program`.
     Program,
-    /// The authored entrypoint as an alleged proof of the empty proposition, judged at `/sys/Bool/False`: how the soundness board puts a witness through [`examine_entrypoint`].
+    /// The authored entrypoint as an alleged proof of the empty proposition, judged at `/sys/Bool/False`: how `wonder --false` and the soundness board put a subject through [`examine_entrypoint`].
     False,
     /// The synthesized `/test/main([...])` over the tests in scope at or under any of `under`, a whole segment at a time, replacing an executable's authored tail, or a library's absence of one, where the entry is an empty program, closed over `runner`, the compiled `/test`, after every unit and the entry's own declarations. Only the unit compiled tested holds tests ([`curios_module::RootSource::tested`]), so they are that unit's, wherever it stands in the fold. A tail selecting none is `/test/main([])`, which runs nothing and reports nothing.
     ///
@@ -907,7 +907,7 @@ where
     (findings, verdict)
 }
 
-/// The elaboration of a program put whole, its declarations and the term that closes it as one module, in `context`, which the caller reads its credits and its consumption from however this ends. Beside the program come the erasure obligations elaboration decided over it, reported and never raised: what puts a program whole is an instrument that hands the same program to the certifier (`typecheck_entrypoint`, [`examine_entrypoint`]), where a compilation takes a program's declarations as the unit they are (`enter`). What the entry is judged at is stated once for both (`state`).
+/// The elaboration of a program put whole, its declarations and the term that closes it as one module, in `context`, which the caller reads its credits and its consumption from however this ends. Beside the program come the erasure obligations elaboration decided over it, reported and never raised: what puts a program whole hands the same program to the certifier (`typecheck_entrypoint`, [`examine_entrypoint`]), where a compilation takes a program's declarations as the unit they are (`enter`). What the entry is judged at is stated once for both (`state`).
 ///
 /// `predecessors` are the units in scope, read where a report is made: where each one's declarations lie, which a report placed in one of them is resolved against, after the entry's own, the paths each gives its names, and the lexicon each keeps, which a report spells a name by.
 pub fn elaborate_entry<'s, O>(
@@ -1027,7 +1027,7 @@ where
 ///
 /// **Erasure is a verdict, which is why the line is drawn under it rather than under the certifier.** It narrows every numeral into the erased carriers and refuses one that does not fit, and it hands the module to the erased representation's verifier, which rejects the recursion classes the language does not admit — a mutual value group no forcing order satisfies among them. Stopping at the certifier would let `wonder` report a clean program that `run` then refuses, which is the one thing that query may not do. Below here nothing decides: `lower_from_anf` — private, so named here rather than linked — returns no `Result` at all.
 ///
-/// The erased module is discarded. Producing it is the whole cost, and the caller wants the Core module. `read`, where there is one, is told the program's lowering as soon as it is made ([`ReadLowering`]).
+/// The erased module is discarded. Producing it is the whole cost, and the caller wants the Core module. The program's lowering is told as soon as it is made, where `told` holds a [`ReadLowering`].
 pub fn check_entrypoint<O>(
     judging: &Judging,
     predecessors: Predecessors<'_>,
@@ -1535,7 +1535,7 @@ pub struct Examined {
     pub verdicts: Vec<Refuted>,
 }
 
-/// Put `entrypoint` to both checkers at what `tail` judges it at — the program contract, as a suite guarding a rule puts a program, or `False`, as the soundness board puts a witness — and hand back what each said rather than stopping at the first refusal: lowering, elaboration, the certifier.
+/// Put `entrypoint` to both checkers at what `tail` judges it at — the program contract, as a suite guarding a rule puts a program, or `False`, as `wonder --false` and the soundness board put a subject — and hand back what each said rather than stopping at the first refusal: lowering, elaboration, the certifier.
 ///
 /// The program is put whole, its declarations and the term that closes it elaborated as one module and judged as one, with one difference from the compile path: the elaborator's erasure obligations are reported rather than raised, so a program only it refuses still reaches the certifier. That is what a consumer asking which checker refused a program needs, and what `check_entrypoint` cannot say, since it stops at the first refusal. It stops under the certifier: erasure decides whether a program can be built, which is no part of whether its entry has the type it states.
 pub fn examine_entrypoint(
@@ -1641,7 +1641,7 @@ where
 
 /// Compile one unit against `predecessors`: lower, elaborate, judge, erase, `told` the unit's lowering as soon as it is made, whatever its compile goes on to conclude, and `telling` how far its elaboration has come as it goes and its lowering where it is refused ([`Telling`]).
 ///
-/// **The judgment sits between elaboration and erasure and that ordering is the point.** A module the certifier refuses never reaches erasure's budget, and a refusal reads as a refusal rather than as whatever erasure made of an ill-typed term. It is also why this is a fold step rather than one operation: the producer of a stored unit runs the same sequence *without* the judge, because the crate that writes an image deliberately cannot reach the certifier.
+/// **The judgment sits between elaboration and erasure and that ordering is the point.** A module the certifier refuses never reaches erasure's budget, and a refusal reads as a refusal rather than as whatever erasure made of an ill-typed term.
 ///
 /// **Over a baseline** (`over`, [`Over`]) what does not stand of the baseline is lowered, elaborated, judged and erased: each stage decides by its own record what it keeps. Over none, the unit is compiled whole.
 pub fn compile_unit(

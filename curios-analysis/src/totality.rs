@@ -64,7 +64,7 @@ use {
 
 /// Whether every recursive call path in `group` descends, discovering the calls by walking its member bodies: `Total` where it does, and `Unfounded` where it does not, a group's verdict being of its own recursion alone.
 ///
-/// This is the whole of size-change termination as the elaborator applies it: collect one matrix per call site, close them under composition, and demand a decrease on the diagonal of every idempotent result — [`decide`]. A group with no recursive call at all closes to nothing and is accepted, which is how the prelude's call-free `; ih` folds pass — their recursion is the intrinsic eliminator's, already structural by construction.
+/// This is the whole of size-change termination over a group's bodies: collect one matrix per call site, close them under composition, and demand a decrease on the diagonal of every idempotent result — [`decide`]. A group with no recursive call at all closes to nothing and is accepted.
 pub fn group_totality<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<Totality, D::Error> {
     profile!("group_totality");
     let opened = open_parts(driver, group);
@@ -1038,7 +1038,7 @@ impl<D: Driver> Walk<'_, D> {
 
     /// Walk a `Func`/`FuncType` telescope: each entry, then the terminal.
     ///
-    /// A loop rather than a recursion, because a telescope is a list and this iterates it. Each binder is minted only after the entry before it has been walked, which is where the recursive walk minted it.
+    /// A loop rather than a recursion, because a telescope is a list and this iterates it. Each binder is minted only after the entry before it has been walked.
     fn walk_terms(&mut self, telescope: Telescope<Term>) -> Result<(), D::Error> {
         let mut cursor = telescope.cursor();
         while let Some(curios_core::Entry { domain: entry, .. }) = cursor.entry() {

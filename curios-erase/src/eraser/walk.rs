@@ -434,7 +434,7 @@ impl<'s> Eraser<'s> {
                     )
                 };
 
-                // The arena identity uniquifies by index, so the hint stays the clean source label; the `#`-uniquified fresh name is only the Core context key.
+                // The arena identity uniquifies by index, so the hint stays the source label as it was written; the fresh name is only the Core context's key.
                 let label = binding.tail().hint_iter().nth(index).flatten();
                 let hint = label.map(str::to_string);
                 let name = context.fresh(label);

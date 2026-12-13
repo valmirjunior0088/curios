@@ -16,7 +16,7 @@ use {
 pub enum Binding {
     /// The operand holding the name's erased value.
     Atom(curios_anf::Atom),
-    /// A dropped (erasable) binder — a proof or a type with no runtime value. Referencing it yields the unit constant and records the dangle for the function-body collapse.
+    /// A name bound to nothing at run time, a proof or a type: referencing it yields the unit constant.
     Dropped,
 }
 
@@ -70,7 +70,7 @@ pub struct Environment {
     /// The rows another item declares, as this fragment imports them at the sorts it reads them at: a structure's schema, which a newtype has none of, and an inductive's family with the constructors named of it. Each stands for that item's form's.
     struct_imports: BTreeMap<AtSorts, Option<curios_anf::ProductId>>,
     induct_imports: BTreeMap<AtSorts, ImportedFamily>,
-    /// Anonymous tuple schemas, interned by relevant-field width — an arity-`n` product is one untyped layout regardless of which tuple built it.
+    /// Anonymous tuple schemas, interned by width — an arity-`n` product is one untyped layout regardless of which tuple built it.
     tuples: BTreeMap<usize, curios_anf::ProductId>,
 }
 

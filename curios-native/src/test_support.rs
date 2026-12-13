@@ -1,20 +1,20 @@
 //! Driving a wasm module by hand, without naming wasmtime.
 //!
-//! Instantiating a module and poking at its exports is what a *test* of an emitted module does — `curios-js`'s bridge suite builds the JavaScript-side accessor module and round-trips bytes through it. That work needs `Store`, `Instance`, `Linker`, `Func`, `Val` and `Memory`, none of which any product code in this workspace touches, and exposing them for a test's sake would put wasmtime's vocabulary back into a crate that has no other use for it.
+//! Instantiating a module and poking at its exports is what a *test* of an emitted module does — `curios-browser`'s bridge suite builds the JavaScript-side accessor module and round-trips bytes through it. That work needs `Store`, `Instance`, `Linker`, `Func`, `Val` and `Memory`, which no product code above this crate names, and exposing them for a test's sake would put wasmtime's vocabulary into a crate that has no other use for it.
 //!
-//! So this module hands out two opaque types instead. [`GuestValue`](crate::test_support::GuestValue) carries a wasm value the caller cannot inspect except as an `i32` — which is what lets a test thread an opaque GC reference from one call into the next, the thing a scalar-only API could not express — and [`GuestInstance`](crate::test_support::GuestInstance) owns the store and the instance together, so no lifetime or borrow of wasmtime's escapes. Both are spelled from the crate root because this module's declaration carries a doc comment of its own, and a merged one resolves in the scope the outer half was written in.
+//! So this module hands out two opaque types instead. [`GuestValue`] carries a wasm value the caller reads only as an `i32` or an `i64`, and may hold without reading — which is what lets a test thread an opaque GC reference from one call into the next, the thing a scalar-only API could not express — and [`GuestInstance`] owns the store and the instance together, so no lifetime or borrow of wasmtime's escapes.
 //!
-//! **Behind `test-support`.** A test hands [`GuestInstance`](crate::test_support::GuestInstance) machine code the compiler's crate made, since this one links no backend. That it is a feature rather than `#[cfg(test)]` is not a stylistic choice — `cfg(test)` is set only while *this* crate is compiled as its own test harness, so a `cfg(test)` item is invisible to another crate's tests, which is exactly the case here.
+//! **Behind `test-support`.** A test hands [`GuestInstance`] machine code the compiler's crate made, since this one links no backend. That it is a feature rather than `#[cfg(test)]` is not a stylistic choice — `cfg(test)` is set only while *this* crate is compiled as its own test harness, so a `cfg(test)` item is invisible to another crate's tests, which is exactly the case here.
 //!
 //! Calls are untyped, and deliberately: they type-check dynamically against the module's declared signatures, so a call succeeding *is* the assertion that the emitted shapes are right.
 //!
-//! It counts what the engine's collector does while a program runs: [`collected`](crate::test_support::collected) listens to the engine's own announcements, which are wasmtime's strings on wasmtime's channel, the `log` facade, and so are read here beside the pin that decides them. The facade is the process's and a record reaches it from whichever thread wrote it, which matters because the engine runs a module on a thread of its own: a listener bound to the calling thread hears nothing of a run.
+//! It counts what the engine's collector does while a program runs: [`collected`] listens to the engine's own announcements, which are wasmtime's strings on wasmtime's channel, the `log` facade, and so are read here beside the pin that decides them. The facade is the process's and a record reaches it from whichever thread wrote it, which matters because the engine runs a module on a thread of its own: a listener bound to the calling thread hears nothing of a run.
 //!
-//! It starts the engine as every test does, with no map for a sampler ([`start_test_engine`](crate::test_support::start_test_engine)).
+//! It starts the engine as every test does, with no map for a sampler ([`start_test_engine`]).
 //!
-//! And it holds the mock host the suites run programs against, [`MockHost`](crate::test_support::MockHost): a host made of memory, whose disk, network and devices a test seeds and reads back, and which no build that ships runs a program under.
+//! And it holds the mock host the suites run programs against, [`MockHost`]: a host made of memory, whose disk, network and devices a test seeds and reads back, and which no build that ships runs a program under.
 //!
-//! And a terminal as a drawing that redraws in place writes to one, [`Screen`](crate::test_support::Screen): what the command line's live transcript is checked against, frame by frame and over a whole run.
+//! And a terminal as a drawing that redraws in place writes to one, [`Screen`]: what the command line's live transcript is checked against, frame by frame and over a whole run.
 
 #[cfg(test)]
 mod tests;
@@ -222,7 +222,7 @@ impl Log for CollectorRecorder {
 
 /// Run `operation` and report what the engine's collector did meanwhile, from the engine's own records, on whatever thread they were written.
 ///
-/// The facade admits one logger for the process, so this one is installed where a count is first taken and stays, with the facade's level at `Off` between counts: a build that never counts pays nothing, and a process that counts pays one relaxed atomic load for each suppressed record. A count raises the level for its duration, which prices every record the engine writes, so a duration taken inside one is no timing. Counts are taken one at a time: the level and what is records are the process's.
+/// The facade admits one logger for the process, so this one is installed where a count is first taken and stays, with the facade's level at `Off` between counts: a build that never counts pays nothing, and a process that counts pays one relaxed atomic load for each suppressed record. A count raises the level for its duration, which prices every record the engine writes, so a duration taken inside one is no timing. Counts are taken one at a time: the level and what the listener records are the process's.
 pub fn collected<T>(operation: impl FnOnce() -> T) -> (T, Collected) {
     static INSTALL: Once = Once::new();
     static COUNTING: Mutex<()> = Mutex::new(());

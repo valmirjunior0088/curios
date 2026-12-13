@@ -18,7 +18,7 @@
 //!     compiler                          this machine's memo of the digest of the compiler running now
 //! ```
 //!
-//! One transient entry passes through the cabinet beside its families: `pinning.<pid>`, where `curios pin` stages a delivery whose digest it has yet to compute, before renaming it into the family it belongs to. See [`Cabinet::staging`](crate::Cabinet::staging).
+//! Two transient entries pass through the cabinet beside its families, each renamed into its place: `pinning.<pid>`, where `curios pin` stages a delivery whose digest it has yet to compute ([`Cabinet::staging`](crate::Cabinet::staging)), and `compiler.<pid>`, the memo as it is written.
 //!
 //! Separated because the alternative re-invites a collision that nesting otherwise removes: a hash has to be transformed to sit in a directory name at all — `c1:<digest>` most naturally becoming `c1/<digest>` — and a package legitimately named `c1` would then land on top of it.
 //!

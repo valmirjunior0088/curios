@@ -4,7 +4,7 @@
 
 use {super::*, curios::test_support::*, curios_native::Compiled};
 
-/// The cross-language workloads, read from the corpus so the probes measure the programs the results files time.
+/// The cross-language workloads, read from the corpus so the probes measure the programs the cross-language measurement times.
 const CHAIN: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../programs/chain/chain.crs"
@@ -84,7 +84,7 @@ fn decomposed(rounds: usize, runs: &[(&str, &Compiled, u64)]) {
 ///
 /// # The reading
 ///
-/// The engine grows the heap only when a single post-collection allocation cannot fit, so a heap left unsized parks barely above a tiny live set, a collection fires more than once a round, and every cell is copied more often than it is born. Under the default, stock *is* the sized arrangement — no growth is ever recorded because the initial size absorbs the whole run — and it matches the 32 MiB ballast arm in collections, which is the ballast-to-initial-size equivalence this probe's method assumes. The 500k arm reads under stock in time because its ballast phase pre-touches the pages stock first meets cold, and over-sizing (the 256 MiB arm) gives the win back to cold pages and TLB misses, so the lever is a sizing *policy*, not a maximal pre-grow. The residual warm-heap floor is the compiler-side birth path. Collection counts are deterministic and transport across machines; the time shares are this machine's.
+/// The engine grows the heap only when a single post-collection allocation cannot fit, so a heap left unsized parks barely above a tiny live set, a collection fires more than once a round, and every cell is copied more often than it is born. Under the default, stock *is* the sized arrangement — no growth is ever recorded because the initial size absorbs the whole run — and it collects within one of as often as the 32 MiB ballast arm, which is the ballast-to-initial-size equivalence this probe's method assumes. The 500k arm reads under stock in time because its ballast phase pre-touches the pages stock first meets cold, and over-sizing (the 256 MiB arm) gives the win back to cold pages and TLB misses, so the lever is a sizing *policy*, not a maximal pre-grow. The residual warm-heap floor is the compiler-side birth path. Collection counts are deterministic and transport across machines; the time shares are this machine's.
 pub fn chain_collection_decomposition() {
     let stock = compiled_of(CHAIN);
 

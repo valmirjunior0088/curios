@@ -412,7 +412,6 @@ fn a_program_that_checks_restores_no_anchors_of_the_units_before_it() {
     );
 }
 
-/// A unit in scope declaring `double` and `label`, whose text writes a `Str`.
 /// Each lowered item a unit keeps as it was stored, restored or kept from its baseline over an edit, archives again to the bytes it was stored as, which a filing hands on as they are ([`PreparedText::items_blobs`]).
 #[test]
 fn an_item_kept_as_it_was_stored_archives_again_to_its_stored_bytes() {
@@ -445,6 +444,7 @@ fn an_item_kept_as_it_was_stored_archives_again_to_its_stored_bytes() {
     }
 }
 
+/// A unit in scope declaring `double` and `label`, whose text writes a `Str`.
 const LABELLED: &str = "use /std/{Nat, Str}
 
 pub let double(n: Nat) -> Nat => n + n;

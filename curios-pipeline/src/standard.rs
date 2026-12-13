@@ -47,7 +47,7 @@ fn runner(judging: &Judging, roots: Predecessors<'_>) -> Result<Unit, CompileErr
 
 /// Compile `entrypoint` against the fixed prelude — the two units every product path puts in scope, `/sys` then `/std`.
 ///
-/// Reports no progress. Every caller of this one is a test, an embedder or the browser, none of which has a terminal to narrate to; the CLI folds its units through a [`Fold`] instead.
+/// Reports no progress. Every caller of this one is a test, a measurement, an embedder or the browser, none of which narrates; the CLI folds its units through a [`Fold`] instead.
 pub fn compile_with_prelude<O>(
     judging: &Judging,
     entrypoint: &curios_surface::Entrypoint,

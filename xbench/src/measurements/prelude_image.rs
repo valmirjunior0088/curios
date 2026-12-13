@@ -18,7 +18,7 @@ use {
 ///
 /// `cargo xbench measure stored_prelude_measurements` takes it: `cold restore`, both roots restored on a thread that had restored neither, and for each root `<root>/re-erasing` and `<root>/certifying`, each step's time, `<root>/refusals`, `<root>/heaviest declaration/units`, the units its heaviest declaration spent, `<root>/deepest declaration/depth` and `/frame units`, the deepest level any declaration of it reached and what the frame row charged for that, and `<root>/items`, `/definitions`, `/witnesses`, `/inductives`, `/structures` and `/concepts`.
 ///
-/// It asserts nothing and cannot fail — a measurement that fails is a measurement with an opinion. What it does not cover: the elaboration figures come from the trace `cargo xbench sit prelude_build_measurements --profile <PATH>` writes and need no probe, and the witness inventory is a term walk this does not do.
+/// It judges no figure, and stops only where a root does not restore, certify or erase again. What it does not cover: what elaborating the roots costs is `prelude_build_measurements`', and what each declaration costs the trace `cargo xbench sit prelude_build_measurements --profile <PATH>` writes.
 ///
 /// # Its records
 ///

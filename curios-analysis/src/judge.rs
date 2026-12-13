@@ -16,7 +16,7 @@
 //!
 //! # The concession this records
 //!
-//! [`Driver`] is environment queries only — nothing it answers is a judgment, so an analysis needing no more than `Driver` borrows no opinion from its driver. [`Judge`] adds three judgments: whether a type's sort sits below a universe, so an analysis requiring it takes its driver's word on the levels, the judgment's reduction, whose questions its driver's conversion answers, and the type a lookup reads for a side, so an analysis taking a literal apart against it takes its driver's word on what that side is. That is a real concession and the split exists to keep it visible in the type system rather than buried in a call graph: today `invert` is the only consumer of [`Judge`], which asks the first of a variable whose type is a sort before solving it, reads each side of an index equation by the second, so the indices an arm is specialized by are read as the arm's typing reads them, and takes a record literal apart only against a side the third types at the literal's record, as conversion takes the literal's eta. If its products are ever emitted as certificates the certifier type-checks instead, `Judge` losing its last implementor is the signal the concession is gone.
+//! [`Driver`] is environment queries only — nothing it answers is a judgment, so an analysis needing no more than `Driver` borrows no opinion from its driver. [`Judge`] adds four judgments: whether a type's sort sits below a universe, so an analysis requiring it takes its driver's word on the levels; the judgment's reduction, whose questions its driver's conversion answers; the type a lookup reads for a side, so an analysis taking a literal apart against it takes its driver's word on what that side is; and the type an operation or a call answers. That is a real concession and the split exists to keep it visible in the type system rather than buried in a call graph: [`invert_indices`](crate::invert_indices) asks the first of a variable whose type is a sort before solving it, reads each side of an index equation by the second, so the indices an arm is specialized by are read as the arm's typing reads them, and takes a record literal apart only against a side the third types at the literal's record, as conversion takes the literal's eta; [`another_case`](crate::another_case) asks it of a scrutinee and a case; and [`obtained_from_no_value`](crate::obtained_from_no_value) asks the fourth of what may apply a function no checker judged. If its products are ever emitted as certificates the certifier type-checks instead, `Judge` losing its last implementor is the signal the concession is gone.
 //!
 //! # Errors belong to the driver
 //!
@@ -233,7 +233,7 @@ pub trait Driver {
     fn variance(&self, name: &Global, index: usize) -> Variance;
 }
 
-/// [`Driver`], plus the one judgment a shared analysis is allowed to borrow.
+/// [`Driver`], plus the judgments a shared analysis is allowed to borrow.
 ///
 /// Typing is duplicated between the two checkers on purpose, so an analysis that asks for a judgment here is trusting whichever implementation is driving it. See the module documentation on what that concession is and why it is a separate trait.
 pub trait Judge: Driver {

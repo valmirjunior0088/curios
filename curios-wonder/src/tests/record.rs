@@ -169,7 +169,7 @@ fn a_program_that_does_not_lower_reports_the_error_alone() {
     assert_eq!(severities, [Severity::Error]);
 }
 
-/// A library's lints are the unit's own, read off the unit the fold placed last — not the empty entry it is checked through.
+/// A library's lints are the unit's own, read off the unit the fold placed last.
 #[test]
 fn a_library_reports_its_own_lints() {
     let root = mounted_project("library-lints");

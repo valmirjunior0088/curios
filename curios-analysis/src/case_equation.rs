@@ -156,7 +156,7 @@ fn called_constructor<D: Driver>(driver: &D, term: &Term) -> Option<(Global, Ato
 ///
 /// **A value only where the elimination then takes an arm**, a successor, so no stuck form is respelled. A match of any other kind reads nothing here: a `Bool` connective is a match on its first operand, which the fold takes, and nothing past it is definitional.
 ///
-/// **An elimination reads its scrutinee as conversion does.** Conversion holds the scrutinee equal to that value and is a congruence, so it holds the match equal to the value's arm, and a match left stuck there would be refused against its arm where two steps of conversion hold the two one. Both checkers call it, in both reductions and at one point, since the distribution asks no judgment, as a fold asks none.
+/// **Both checkers call it**, in both reductions and at one point, since the distribution asks no judgment, as a fold asks none.
 pub fn read_scrutinee(
     reducer: &mut impl Reducer,
     cases: &Cases,

@@ -884,7 +884,7 @@ fn own_declaration(package: &str, spelled: &str, row: &str) -> Result<String, Re
     Ok(format!("/{package}/{spelled}"))
 }
 
-/// A path a row names inside its own package, refused where it is not one — the rule an executable's `path` keeps, stated once for both.
+/// A path a row names inside its own package, refused where it is not one — the rule an executable's `path` keeps too.
 fn plain_relative(path: &str, subject: &str) -> Result<PathBuf, Refused> {
     let path = PathBuf::from(path);
 

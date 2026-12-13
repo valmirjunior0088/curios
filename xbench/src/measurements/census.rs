@@ -1,6 +1,6 @@
 //! Aggregate-flow census over optimized CPS — the corpus survey behind `documentation/design/compilation/a-value-costs-when-it-is-kept-not-when-it-is-named.md`.
 //!
-//! For every corpus program this classifies each tuple construction and rope-slice result by how its value travels: projection, continuation transfer, known-function transfer, return, closure capture, heap storage, unknown call, and mixed flow. Values that merge at a parameter are surveyed as one region, because eligibility in the spec is a property of the merged flow rather than of a single construction site — the fold accumulator's arm constructions and the loop parameter they meet at are one candidate, not five.
+//! For each program of `CORPUS` this classifies each tuple construction and rope-slice result by how its value travels: projection, continuation transfer, known-function transfer, return, closure capture, heap storage, unknown call, and mixed flow. Values that merge at a parameter are surveyed as one region, because eligibility is a property of the merged flow rather than of a single construction site — the fold accumulator's arm constructions and the loop parameter they meet at are one candidate, not five.
 //! The census is a measurement, not an assertion: the measurement prints the classification, and the machinery is pinned by the tests beside it rather than by the survey's own figures.
 //!
 //! A region whose constructions disagree about width is reported as a *variant* beside its roster and class-merged width, and return components are surveyed apart from the regions — a variant-width return need contain no construction at all, an immediate family's bare constructor returning its payload, so a walk seeded at tuple sites would report its absence as its absence.
@@ -282,7 +282,7 @@ impl Region {
         }
     }
 
-    /// Which of the design record's two capabilities reaches this region, if any: continuation splitting alone, splitting plus known-function workers, or neither.
+    /// What would carry this region as fields, if anything: continuation splitting alone, splitting with known-function workers, or neither.
     fn bucket(&self) -> &'static str {
         let eligible: BTreeSet<&'static str> = if self.slice_sites.is_empty() {
             [
@@ -966,7 +966,7 @@ pub fn aggregate_flow_census() {
                 );
             }
 
-            // The boxed-tag annex: a construction leading with a literal discriminant that nothing in its flow ever reads back. Counted over tag-led constructions rather than over families, because CPS holds no family identity — the tag is what survives the door.
+            // The boxed-tag annex: a construction leading with a literal discriminant that nothing in its flow ever reads back. Counted over the constructions that lead with a literal, so a structural tuple whose first field is one counts as well.
             if !region.tags.is_empty() {
                 tagged_constructions += region.tuple_sites.len() - region.untagged;
                 if !region.reads.contains(&0) {
@@ -1251,7 +1251,7 @@ fn rebirth(census: &Census) -> Rebirth {
     tally
 }
 
-/// The workloads — the corpus's cross-language entries, so the classifier reads the programs the results files time.
+/// The workloads — the corpus's cross-language entries, so the classifier reads programs the cross-language measurement times.
 const WORKLOADS: [(&str, &str); 3] = [
     (
         "chain",

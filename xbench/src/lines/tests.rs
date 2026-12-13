@@ -21,7 +21,7 @@ fn a_line_reads_back_as_the_reading_it_printed() {
     }
 }
 
-/// A test prints other lines, the harness's own among them, and the runner reads only the record's.
+/// Whatever else a process prints is no reading: the runner reads only the lines that open with the prefix.
 #[test]
 fn a_line_without_the_prefix_is_no_reading() {
     assert_eq!(Line::read("running 1 test"), None);

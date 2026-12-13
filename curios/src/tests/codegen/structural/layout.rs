@@ -19,16 +19,6 @@ fn trees_constructor_payloads_stay_boxed() {
 }
 
 /// The leaf constructor rides its payload — the immediate encoding. `build`'s leaf arm returns the payload with no allocation, so its body holds exactly one construction (the node's), and `sum` discriminates leaf from node with `ref.test (ref i31)` in place of a tag read — with only one boxed constructor the tag is never read, so no read of the row's packed tag survives in `sum`.
-///
-/// # What it last measured, and how to retake it
-///
-/// Native binaries, the ladder's protocol — `cargo run --package curios -- compile programs/trees/trees.crs -o /tmp/trees`, then `echo 21 | /usr/bin/time -v /tmp/trees`, five runs, `user` seconds and max RSS, on x86-64 Linux:
-///
-/// | Encoding | `user` | Max RSS |
-/// | --- | --- | --- |
-/// | leaves ride their payloads | 0.25–0.27 s | 134 MB |
-///
-/// Leaves are half of a perfect tree's 2^(D+1)−1 objects, and under the all-live semi-space collector the live bytes a boxed leaf would add are also what every collection copies, so the encoding saves time with the memory rather than by the allocation count alone. The program prints its anchors (`trees(10) = 96122`, `trees(21) = 536864`) before any figure is read.
 #[test]
 fn trees_leaf_rides_its_payload() {
     let wat = wat(TREES);

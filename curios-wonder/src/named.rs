@@ -1,4 +1,4 @@
-//! The `at` query and what a check leaves of a file for the server's requests: what stands at a place, read off the subject as the check's fold left it.
+//! What stands at a place and what a path names: the `at` query, what a check leaves of a file for the server's requests, and the `name` and `witnesses` queries, each read off the subject as a fold left it.
 //!
 //! **A place answers an occurrence, and what it refers to is stated once** ([`Placed`]): each text of a file with the names and the terms it writes, and what each declaration they name is answered with, made once a check by the function a declaration asked about by its path is answered by, however often the file names it. A type is spelled for the reader of each text, where the name is written, so it pastes back there.
 //!
@@ -226,7 +226,7 @@ impl Answer {
         }
     }
 
-    /// What is stated of what stands here, a fact a line in the order a block states them: a declaration's ([`Described::facts`]), a local's — that it is one, and its type — and a term's type.
+    /// What is stated of what stands here, a fact a line in the order a block states them: a declaration's ([`Described::facts`]), a local's — that it is one, and its type —, a field's — what it is a field of, and its type —, that a module is one, and a term's type.
     pub fn facts(&self) -> Vec<Fact> {
         let typed = |type_: &Option<String>| -> Vec<Fact> {
             type_
@@ -873,12 +873,12 @@ fn found<'s>(scope: &[&'s Unit], own: &'s PreparedText, name: &Global) -> Option
     })
 }
 
-/// A declaration asked about by its path ([`described`]): what it is declared as and where, as a question about a place answers a name written there, the type it was elaborated at, and what the lowering says of it beside.
+/// A declaration, asked about by its path ([`described`]) or named at a place of a file ([`Placed::answer`]): what it is declared as and where, the type it was elaborated at, and what the lowering says of it beside.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Described {
-    /// The path it was asked by.
+    /// What it is answered by: the path it was asked by, or the path it is exposed at where a file names it, and for a witness whose text is held its head as its author wrote it.
     pub asked: String,
-    /// The path it is declared at: the one asked, or that of the declaration a module exports there.
+    /// The path it is declared at, which is another than the one asked where a module exports it there; for a witness, its name as Curios/Core writes it.
     pub path: String,
     pub declared: Declared,
     /// Whether it is written `pub`, where it is a binding of its module.
@@ -889,7 +889,7 @@ pub struct Described {
     pub stated: Option<Stated>,
     /// The type it was elaborated at, spelled for a reader standing at it; none where the unit that declares it holds no definition under the name.
     pub type_: Option<String>,
-    /// Whether a definition terminates on every input, as the certifier recorded it of the unit that declares it: `Partial` where it is not known to, and none for anything but a definition, or where the record files none under the name.
+    /// Whether a definition terminates on every input, as the certifier recorded it of the unit that declares it ([`Totality`]), and none for anything but a function or a value, or where the record files none under the name.
     pub totality: Option<Totality>,
     /// Its members by name, in the order they are declared: a family's constructors, a structure's fields, a concept's methods.
     pub members: Vec<String>,
@@ -935,7 +935,7 @@ pub struct Fact {
 }
 
 impl Described {
-    /// What is stated of the declaration, a fact a line in the order a block states them ([A block and a page draw one answer](../../documentation/design/tooling/a-block-and-a-page-draw-one-answer.md)). Where a block shows its source ([`Stated`]), what the source does not show: one line of words, each the word a documentation page says the same fact in — how its representation stands, what the root that declares it says it is where no reader names that root, that the compiler writes its body, and whether it is proven total — then the path it is declared at, where that is not the one it is answered by and the block closes on a place, which does not say it, and how many witnesses in scope it takes part in, where any does. Where no source is shown, what one would have shown stands first: what it is declared as and whether it is written `pub`, its type, and its members. The one statement both transports render ([`Placed::answer`]).
+    /// What is stated of the declaration, a fact a line in the order a block states them ([A block and a page draw one answer](../../documentation/design/tooling/a-block-and-a-page-draw-one-answer.md)). Where a block shows its source ([`Stated`]), what the source does not show: one line of words, each the word a documentation page says the same fact in — how its representation stands, what the root that declares it says it is where no reader names that root, whether the compiler or its author writes a witness's body, and its totality — then the path it is declared at, where that is not the one it is answered by and the block closes on a place, which does not say it, and how many witnesses in scope it takes part in, where any does. Where no source is shown, what one would have shown stands first: what it is declared as and whether it is written `pub`, its type, and its members. The one statement both transports render, through [`Answer::facts`] where a place is asked about.
     pub fn facts(&self) -> Vec<Fact> {
         let fact = |lead: &str, values: Vec<String>| Fact {
             lead: lead.to_string(),

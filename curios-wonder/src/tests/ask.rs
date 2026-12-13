@@ -2,7 +2,7 @@
 
 use {crate::*, curios_common::test_support::*, std::fs};
 
-/// A file subject the disk does not hold could not be asked about: the one-shot transport refuses it before membership places it, in `run`'s words, rather than answering with the read failure as a diagnostic and exit 0 — or, under a package, placing the missing file as a library module and answering about the library.
+/// A file subject the disk does not hold could not be asked about: the one-shot transport refuses it before membership places it, in `run`'s words, rather than placing it, under a package, as a module of the library and answering about the library.
 #[test]
 fn a_file_subject_the_disk_does_not_hold_is_refused_before_it_is_placed() {
     // Asked of a file inside a directory nothing has created yet, and then of that directory once it exists.

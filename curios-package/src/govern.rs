@@ -4,7 +4,7 @@
 //!
 //! So there are two questions, and neither is answered by a guess: *which package* is the nearest manifest, which is where a command run anywhere inside a package — in a module's directory, say — means to land, and *what governs it* is an enumeration somebody wrote. The first walk stops at the first manifest it finds, so a package nested in another's directory is its own, and an umbrella found first governs no package, since it declares none. A walk makes a directory's meaning depend on what sits above it, and that is paid for by saying so: a build names the manifest when it is not in the working directory.
 //!
-//! Only the declared-artifact forms of `run` reach any of this. A file argument triggers no lookup, so project scope stays reachable only through something a manifest declares — the scratch-file hazard is not mitigated but unconstructible.
+//! A file argument is looked up too, from the file rather than from where the invocation stands ([`Governing::of_file`]), and the manifest found gives it nothing by itself: project scope is reached only where a `mod` chain or an `[executables]` row of that package declares the file, so a scratch file beside a package's own is compiled against the prelude alone.
 
 #[cfg(test)]
 mod tests;
@@ -42,7 +42,7 @@ pub struct Governing {
 }
 
 impl Governing {
-    /// Check the selected package's effective minimum before compiling or reusing a cached executable.
+    /// Refuse a compiler the package's statement does not accept, its own or its umbrella's, before compiling or reusing a cached executable.
     pub(crate) fn check_compiler(&self) -> Result<(), Box<Report>> {
         require_compiler(
             &self.package,

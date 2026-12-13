@@ -192,7 +192,7 @@ fn every_wire_type() -> Vec<WireType> {
     .collect()
 }
 
-/// A reply to come is filled as it was before its carrier was read for it: a zero for a number, null for a handle and for an option, and an empty array of its kind for any other reference.
+/// What fills a reply to come: a zero for a number, null for a handle and for an option, and an empty array of its kind for any other reference.
 #[test]
 fn a_reply_to_come_is_filled_by_its_carrier() {
     let mut store = store();

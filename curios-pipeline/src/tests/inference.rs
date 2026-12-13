@@ -215,7 +215,7 @@ fn a_solved_metavariable_in_a_candidate_does_not_strand_the_wake_cascade() {
 
 #[test]
 fn a_conversion_held_up_by_a_goal_and_an_implicit_still_reports_postponement() {
-    // The diversion above applies only when written goals are *all* that holds a conversion up. Here the goal's congruence equation rides under a lambda binder — `f`'s implicit meets `(n: Nat) -> Eq()(?f(k), ?f(7))` whose metavariables were minted under that binder, so the containment exemption cannot commit the candidate and it postpones — and the survivor watches the goal and the implicit both, reporting as a postponement naming each by what it is: never by an id, which is elaboration state the reader cannot decode. The sides show every solved metavariable beside the open one — `?(k)`, not `?(?)` — because display materializes tolerantly.
+    // A conversion that written goals *alone* hold up is reported as the goals' own (`goal::a_hole_where_a_congruences_function_belongs_reports_as_a_goal_with_its_obligation`). Here the goal's congruence equation rides under a lambda binder — `f`'s implicit meets `(n: Nat) -> Eq()(?f(k), ?f(7))` whose metavariables were minted under that binder, so the containment exemption cannot commit the candidate and it postpones — and the survivor watches the goal and the implicit both, reporting as a postponement naming each by what it is: never by an id, which is elaboration state the reader cannot decode. The sides show every solved metavariable beside the open one — `?(k)`, not `?(?)` — because display materializes tolerantly.
     let source = r#"
         use /std/{Nat, Eq}
         let f(@A : Type, a : A) -> {} => ();
@@ -292,7 +292,7 @@ fn empty_array_postpones_until_a_sibling_pins_its_element_type() {
 
 #[test]
 fn continuation_postpones_until_the_result_type_pins_its_codomain() {
-    // A `!` region whose tail is `Parse/pure((x, x))` — a *bare tuplecheckable only against a known tuple type. The expected type reaches the tail solely through each bind's result metavar `?B`, which the turnaround solves *after* the continuation is checked. Elaboration must postpone the continuation lambda (its codomain `M(?B)` carries a result metavar) until `expect` grounds `?B` against the concrete `Parse(Bytes, { Byte, Byte })`, then re-check it. Guards the codomain arm of `blocked_on_metavar`; without it the tail fails "unexpected tuple where the unexpected tuple".
+    // A `!` region whose tail is `Parse/pure((x, x))` — a *bare tuple*, checkable only against a known tuple type. The expected type reaches the tail solely through each bind's result metavar `?B`, which the turnaround solves *after* the continuation is checked. Elaboration must postpone the continuation lambda (its codomain `M(?B)` carries a result metavar) until `expect` grounds `?B` against the concrete `Parse(Bytes, { Byte, Byte })`, then re-check it. Guards the codomain arm of `blocked_on_metavar`; without it the tail fails "unexpected tuple".
     let source = r#"
         use /std/{Bytes, Parse}
         use /std/{Byte}
@@ -318,7 +318,7 @@ fn continuation_postpones_until_the_result_type_pins_its_codomain() {
 
 #[test]
 fn closure_returning_a_bare_projection_lowers() {
-    // A closure whose body *is* a tuple projection (`(pair) => pair.0`), handed to a higher-order function over an empty array, never constructs a tuple anywhere in the module — yet lowering must still emit the arity-1 tuple type the projection reads through. The wasm `Table` sizes its tuple types from the max arity it sees; scanning only tuple *constructions* would miss this projection-only arity and panic "`Table` lacks tuple type for arity `1`". Guards folding projection (`index + 1`) and prealloc arities into that scan.
+    // A closure whose body *is* a tuple projection (`(pair) => pair.0`), handed to a higher-order function over an empty array, never constructs a tuple anywhere in the module. The wasm `Table` declares a tuple type for each arity the module builds, so it holds none this projection could read through, and the read is emitted as the refusal of a path no value reaches: asked for a type of the projection's own arity, the `Table` would panic with "`Table` lacks tuple type for arity `1`".
     let source = r#"
         use /std/{List}
         use /std/{Nat}

@@ -81,7 +81,7 @@ fn taken(measurement: &str) -> Result<(), String> {
 
 /// Every record of `measurement` filed, oldest first: a record's number is its index here and its file's name. A name the bench takes no measurement by is refused rather than answered with no records.
 ///
-/// A measurement begins with none, as the board began with no ticket. A record is filed by the sitting that took it, never written by hand, and the ones a vanished harness took are not carried in: none was taken under a protocol this bench records, so none could be compared with a record taken now.
+/// A measurement begins with none, and a record is filed by the sitting that took it, never written by hand.
 fn records(measurement: &str) -> Result<Vec<Record>, String> {
     taken(measurement)?;
 

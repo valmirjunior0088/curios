@@ -171,7 +171,7 @@ fn a_standard_stream_is_open_one_way() {
     );
 }
 
-/// A request for nothing moves nothing: a read of zero bytes answers empty bytes, never the end of a stream it did not look at, and an empty write answers `0` — each only after checking the handle is a stream at all.
+/// A request for nothing moves nothing: a read of zero bytes answers empty bytes, never the end of a stream it did not look at, and an empty write is a success — each only after checking the handle is a stream at all.
 #[test]
 fn a_request_for_nothing_checks_the_handle_and_moves_nothing() {
     let host = OsHost::with_args(vec![]);

@@ -2,7 +2,7 @@
 //!
 //! A declaration's post-erasure shape is registered once at each assignment of the sorts it leaves open, by the form of the item that declares it at that assignment, from the opaque signature view: parameters opened as fresh abstract variables, each field classified against the preceding binders. Every other item imports what it reads of the row, off that item's erased form (the order a module's items are stored in puts it first), which a program resolves to the declaration's own: a structure's schema at its width, and an inductive's family with each constructor the item names, at its position and width. Neither says anything of a field, and a mask is read where the declaring item holds it, so an item holds of a row what it names of it. The mask is therefore fixed per declaration, so construction, matching, and projection agree on the relevant-field arithmetic at every instantiation; a kept slot whose *instantiation* is a proof is filled with the unit constant at the site instead ([`Eraser::kept_operand`]).
 //!
-//! Collapses: a structure or subset tuple left with a single relevant field erases to that bare field (no product, no projection); anonymous tuples share one interned schema per relevant width.
+//! Collapses: a structure left with a single relevant field, and a tuple of one field, erase to that bare field (no product, no projection); anonymous tuples share one interned schema per width.
 
 use {
     super::{Eraser, Outcome},
@@ -332,7 +332,7 @@ impl<'s> Eraser<'s> {
         self.induct_family(context, name)
     }
 
-    /// The interned anonymous product schema of the given relevant width.
+    /// The interned anonymous product schema of the given width.
     pub fn tuple_schema(&mut self, width: usize) -> curios_anf::ProductId {
         if let Some(schema) = self.environment.tuple_schema(width) {
             return schema;

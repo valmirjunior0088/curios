@@ -8,12 +8,6 @@ description = "Curios packages: the manifest, the governance walk, the dependenc
 [lints]
 workspace = true
 
-# The reader and the writer of a Curios manifest: one crate holds the format and its error shape,
-# so a manifest is read one way. `toml`
-# reads a manifest and `toml_edit` writes one back preserving every byte it did not set — the read
-# and the write halves of one concern, which is why they sit together rather than a crate apart.
-# `/std`'s TOML codec is a guest library — it runs in the compiled program — and cannot serve the
-# driver; xtask's own `toml_edit` answers for `Cargo.toml`, which is not this format's business.
 [features]
 # `Cabinet`'s families by directory: what a suite lists, damages or blocks, which no product asks for. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
 test-support = []
@@ -25,6 +19,7 @@ curios-common = { workspace = true }
 curios-module = { workspace = true }
 curios-surface = { workspace = true }
 serde = { workspace = true }
+# `toml` reads a manifest; `toml_edit` writes one back, preserving every byte it did not set, and finds where in one a refusal stands. `/std`'s TOML codec runs in a compiled program and cannot serve the driver.
 toml = { workspace = true }
 toml_edit = { workspace = true }
 semver = { version = "1.0.28", features = ["serde"] }

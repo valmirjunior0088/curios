@@ -1,6 +1,6 @@
 //! Fixtures the classification's suite reads its terms through: the two reducers a reading is stated under, and the terms it is stated over.
 //!
-//! `pub(super)` rather than private: consumed by the suite beside it, and nothing outside this module.
+//! Read by the suite beside it and by nothing outside this module.
 
 use {
     curios_core::{

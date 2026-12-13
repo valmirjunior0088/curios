@@ -18,7 +18,7 @@ pub struct Record {
     /// The day it was taken, a TOML local date: TOML refuses a day its month does not have.
     #[serde(serialize_with = "day", deserialize_with = "dated")]
     pub taken: Date,
-    /// The compiler the record is about: the version it reports of itself and the commit it was built from.
+    /// The compiler the record is about: the workspace's version and the commit checked out as the sitting was taken.
     pub subject: String,
     /// The build of the bench the sitting ran in, as Cargo names its profile: what the bench and every crate it links were compiled under, which a time and a count a pinned build decides move with. Absent in a record taken before the bench sat in the build it runs as.
     #[serde(default, skip_serializing_if = "Option::is_none")]

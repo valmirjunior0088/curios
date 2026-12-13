@@ -42,7 +42,7 @@ fn surveys_the_fold_accumulator_region() {
     assert!(!regions.is_empty(), "the census still surveys the walk");
 }
 
-/// The classifier pinned on the canonical pair, so the census above stays a measurement: a cons rebuilt from a predecessor dying in the same function pairs at its row, and a program whose constructions never see a dying same-layout value reports none.
+/// The classifier pinned on the canonical pair, so the census above stays a measurement: a cons rebuilt from a predecessor dying in the same function pairs at its row.
 #[test]
 fn death_birth_classifier_pins_the_canonical_pair() {
     let paired = r#"

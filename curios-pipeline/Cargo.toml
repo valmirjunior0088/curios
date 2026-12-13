@@ -9,7 +9,7 @@ description = "The pure Curios compile driver, from surface text to a WebAssembl
 workspace = true
 
 [features]
-# `test_support`: the puts, a program handed to the checkers with the fixed prelude in scope, for `curios`'s suites that judge what the checkers judge, and a unit read from Curios/Core compiled over a baseline, for the soundness board's histories. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
+# `test_support`: the puts, a program handed to the checkers with the fixed prelude in scope, for `curios`'s suites that judge what the checkers judge, and a unit read from Curios/Core compiled over a baseline, for the soundness board's histories, with the library's edits and what a unit stores, for the suites and the bench. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness, so a `cfg(test)` item is invisible to every other crate — the same reason `curios-native`'s `test-support` is a feature. **Never add this to `default`.**
 test-support = ["dep:curios-archive", "dep:curios-prelude-build"]
 
 [dependencies]
@@ -31,8 +31,7 @@ curios-surface = { workspace = true }
 curios-document = { workspace = true }
 curios-unit = { workspace = true }
 curios-wasm = { workspace = true }
-# The standard prefix, for `standard.rs` alone: the fold itself never names it, and the boundary this
-# crate keeps is against Binaryen, Wasmtime, the runtime and the CLI — none of which this is.
+# The standard prefix, for `standard.rs` and the test support over it: the fold itself never names it, and the boundary this crate keeps is against Binaryen, Wasmtime, the runtime and the CLI, none of which this is.
 curios-prelude = { workspace = true }
 
 [dev-dependencies]

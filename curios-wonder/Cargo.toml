@@ -9,7 +9,7 @@ description = "What the compiler knows about a program, handed out as records: t
 workspace = true
 
 [features]
-# `test_support`: a library's documentation record made the way a question compiles, and the names a subject and its records are read by, which `curios`'s suites read. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness. **Never add this to `default`.**
+# `test_support`: a subject made of standard input's text or of a file's, a library's documentation record made the way a question compiles, and a text checked as an editor holds it, which `curios`'s suites read. A feature rather than `#[cfg(test)]` because that cfg is set only while this crate is its own test harness. **Never add this to `default`.**
 test-support = []
 
 # Under `curios` and free of everything it links: no Binaryen, no Wasmtime, no launcher. A question runs the compiler as far as it needs and reads the answer off the cabinet through `curios-verdict`. The language server's protocol crates have this crate as their one owner.

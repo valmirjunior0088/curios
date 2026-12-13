@@ -13,7 +13,7 @@ use {
 ///
 /// # How to take it
 ///
-/// `cargo xbench measure combinator_sharing_measurements` takes it: `<spelling> at <rules>`, a compile's time through the ANF optimizer, every spelling at every size turned round-robin three times after an untimed round, with `/chain copies`, the copies of `Parse/chain`, and `/functions`, the functions it emits. The wall clocks are dominated by `curios_cps::optimize`; the counts are deterministic.
+/// `cargo xbench measure combinator_sharing_measurements` takes it: `<spelling> at <rules>`, a compile's time, every spelling at every size turned round-robin three times after an untimed round, with `/chain copies`, the copies of `Parse/chain`, and `/functions`, the functions it emits. The wall clocks are dominated by `curios_cps::optimize`; the counts are deterministic.
 ///
 /// # Its records
 ///

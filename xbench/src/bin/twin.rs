@@ -1,6 +1,6 @@
 //! The runner `rust-wasm` runs under: a Rust twin built for `wasm32-wasip2`, a command component, precompiled once on the engine `Cargo.lock` resolves for the compiler's own and run from that precompile at every execution, handed its arguments and this process's standard output and error.
 //!
-//! **A process, as every contestant is.** The cross-language measurement starts it as it starts the other two, so its wall clock covers what starting a process costs, and a count opened before it inherits into it. What an execution spends is a load and a run, as the CLI's cached runs were: the twin is compiled once, when the cross-language measurement builds the contestants, by this binary, so the precompile and every run of it are of one engine.
+//! **A process, as every contestant is.** The cross-language measurement starts it as it starts the other two, so its wall clock covers what starting a process costs. What an execution spends is a load and a run, as the CLI's cached runs were: the twin is compiled once, when the cross-language measurement builds the contestants, by this binary, so the precompile and every run of it are of one engine.
 
 use {
     clap::Parser,

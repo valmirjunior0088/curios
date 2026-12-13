@@ -5,7 +5,7 @@ use {
     curios_core::{Build, Demand, Intrinsic, Term, reduce_closed, test_support::*},
 };
 
-/// What the three recursion shapes spend per element, read rather than asserted — the assertions live in the budget bounds of the ordinary tests above. `cargo xbench measure spend_probe` takes it: `non-tail at <n>`, `tail at <n>` and `neutral at <n>`, the units each shape spends over `n` elements, and `neutral at <n>/<category>`, what the neutral fold spent in each category of the price list. Set `CURIOS_MACHINE_TRACE` to shrink the ladder and print every dispatch.
+/// What the three recursion shapes spend per element, read rather than asserted. `cargo xbench measure spend_probe` takes it: `non-tail at <n>`, `tail at <n>` and `neutral at <n>`, the units each shape spends over `n` elements, and `neutral at <n>/<category>`, what the neutral fold spent in each category of the price list.
 pub fn spend_probe() {
     for n in [250, 500, 1000, 2000] {
         let budget = 1_000_000_000u64;

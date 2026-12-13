@@ -4,7 +4,7 @@
 
 use super::*;
 
-/// Two is the fewest that yields a span rather than a single difference, and the report's whole test is whether two spans are disjoint.
+/// The fewest groups any measurement's sitting takes, a measurement's whose every figure repeats ([`Spread::groups`]).
 const LEAST_GROUPS: usize = 2;
 
 /// Every record of the cross-language measurement filed, each read as the bench reads it.

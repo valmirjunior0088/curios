@@ -134,7 +134,7 @@ impl Elaboration {
 
 #[derive(Debug, Subcommand)]
 pub enum Mode {
-    /// What the four forms mean is `documentation/usage.md`'s Running and compiling. The dispatch is lexical and probes no disk: the four spaces cannot overlap, so nothing here needs to look before deciding.
+    /// What the four forms mean is `documentation/usage.md`'s `run`. The dispatch is lexical and probes no disk: the four spaces cannot overlap, so nothing here needs to look before deciding.
     #[command(
         about = "Execute an executable, a `.crs` file, or standard input, or serve its page to a browser",
         override_usage = "curios run [OPTIONS] [SUBJECT] [ARGS]..."
@@ -202,7 +202,7 @@ pub enum Mode {
         elaboration: Elaboration,
     },
 
-    /// A library is the one thing with an interface, so the subject names one — none for the governing package's, or a file its library declares — and `--std` names the standard library this compiler was built with, which has no package to be compiled from and so no cabinet to file its pages under: the flag takes the directory they go in. Where the pages go is `documentation/usage.md`'s Documenting.
+    /// A library is the one thing with an interface, so the subject names one — none for the governing package's, or a file its library declares — and `--std` names the standard library this compiler was built with, which has no package to be compiled from and so no cabinet to file its pages under: the flag takes the directory they go in. Where the pages go is `documentation/usage.md`'s `document`.
     #[command(about = "Write a library's interface as pages")]
     Document {
         #[arg(value_name = "SUBJECT", help = DOCUMENT.subject_help())]
@@ -228,7 +228,7 @@ pub enum Mode {
         elaboration: Elaboration,
     },
 
-    /// The subject is placed as every command places one, and narrows the run to what it selects; the reasoning is `documentation/usage.md`'s Testing.
+    /// The subject is placed as every command places one, and narrows the run to what it selects; the reasoning is `documentation/usage.md`'s `test`.
     #[command(about = "Run the declared tests of a package, a program, a library or a file")]
     Test {
         #[arg(value_name = "SUBJECT", help = TEST.subject_help())]
@@ -270,7 +270,7 @@ pub enum Mode {
         manifest: ManifestFlag,
     },
 
-    /// The one command that writes a manifest, and the only thing in this toolchain that derives a pin rather than checking one. What each form takes is `documentation/usage.md`'s Pinning.
+    /// The one command that writes a manifest, and the only thing in this toolchain that derives a pin rather than checking one. What each form takes is `documentation/usage.md`'s `pin`.
     #[command(about = "Write or re-pin a manifest row, deriving its hash from the delivery")]
     Pin {
         #[command(subcommand)]
@@ -287,7 +287,7 @@ pub enum Mode {
         directory: PathBuf,
     },
 
-    /// The one command that checks: every diagnostic, goal and lint of each subject, and — for the package entire — the dependencies nothing reached, with the exit code turning on them. Each subject is admitted alone, as `format`'s are, and what they report is one report. The reasoning is `documentation/usage.md`'s Linting.
+    /// The one command that checks: every diagnostic, goal and lint of each subject, and — for the package entire — the dependencies nothing reached, with the exit code turning on them. Each subject is admitted alone, as `format`'s are, and what they report is one report. The reasoning is `documentation/usage.md`'s `check`.
     #[command(
         about = "Report every error, goal and lint of each subject; exit 1 on an error or a lint, 2 on goals alone"
     )]
@@ -302,7 +302,7 @@ pub enum Mode {
         elaboration: Elaboration,
     },
 
-    /// Each subject is admitted alone, and what they name is rewritten once however many of them name it; the reasoning is `documentation/usage.md`'s Formatting.
+    /// Each subject is admitted alone, and what they name is rewritten once however many of them name it; the reasoning is `documentation/usage.md`'s `format`.
     #[command(about = "Format `.crs` and `.crsc` files canonically, in place")]
     Format {
         #[arg(value_name = "SUBJECT", help = FORMAT.subject_help())]
@@ -473,7 +473,7 @@ pub struct CheckFlag {
     pub check: bool,
 }
 
-/// What `wonder` is asked of its subject: the check where no query is named, and otherwise the one its option names. At most one: the options form one group, so two are refused where the line is parsed, and this is the one value the parse leaves. A subject takes the four forms `run` takes, with the one difference `documentation/usage.md`'s Asking about a program states; the placement itself is `curios_package::Selection`'s.
+/// What `wonder` is asked of its subject: the check where no query is named, and otherwise the one its option names. At most one: the options form one group, so two are refused where the line is parsed, and this is the one value the parse leaves. A subject takes the four forms `run` takes, with the one difference `documentation/usage.md`'s `wonder` states; the placement itself is `curios_package::Selection`'s.
 #[derive(Debug, Clone)]
 pub enum Query {
     Tests,

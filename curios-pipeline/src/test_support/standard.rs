@@ -37,7 +37,7 @@ pub fn edits() -> [Edit; 2] {
     ]
 }
 
-/// The names of each declaration of `module`, in item order: each item's, a family's constructors among its own.
+/// The names of each declaration of `definitions`, in item order: each item's, a family's constructors among its own.
 pub fn declarations<T: Build>(definitions: &Definitions<T>) -> Vec<BTreeSet<Global>> {
     definitions
         .items

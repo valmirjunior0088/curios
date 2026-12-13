@@ -61,7 +61,7 @@ fn opened(path: &Path, source: &Arc<Source>, package: Option<&PackageRoot>) -> R
 
 /// Parses `text`, read from standard input, as an entrypoint, paired with the [`RootSource`] that resolves nothing — the counterpart of [`open_entrypoint`] for a program that arrived as text rather than as a file. It is named [`SourceName::stdin`] in diagnostics, where a file would go.
 ///
-/// **Nothing resolves because there is nowhere to resolve from.** A root's file-backed modules live in the directory it sits in, and text sits in none, so `mod util;` fails here as an unfound module rather than reading a directory somebody upstream had to invent. Inline modules are untouched, which leaves a supplied program able to declare everything it uses — it just cannot spread itself over files it has no name for.
+/// **Nothing resolves because there is nowhere to resolve from.** A root's file-backed modules live in the directory it sits in, and text sits in none, so `mod util` fails here as an unfound module rather than reading a directory somebody upstream had to invent. Inline modules are untouched, which leaves a supplied program able to declare everything it uses — it just cannot spread itself over files it has no name for.
 ///
 /// The pairing lives here for the reason [`open_entrypoint`]'s does: which `RootSource` goes with an entrypoint is one answer, not a caller's choice. The source comes back for the same reason too, though nothing verifies a supplied program against it — text that was never on disk cannot go stale, so what a caller has here is the third element of one shape rather than a second one to handle.
 pub fn supply_entrypoint(text: &str) -> Result<(Entrypoint, RootSource, Arc<Source>), Unread> {

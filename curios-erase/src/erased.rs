@@ -320,7 +320,7 @@ type InductRowRead<'a> = (
     Vec<(Option<&'a str>, usize, &'a Vec<bool>)>,
 );
 
-/// A unit's erased forms by place, which item declares each name, and which items initialize observably: what the unit is restored with, the forms stored beside it.
+/// A unit's erased forms by place, and which item declares each name. The unit is restored with the second, the forms stored beside it.
 ///
 /// **By the place the unit's module holds each item at** ([`curios_core::Items::places`]), in maps that are persistent: a unit erased over a baseline whose module is a version of the baseline's is the baseline's index with the forms of what it erased again placed again. What is stored names an item by its rank among the unit's items, read off where the unit is filed ([`Ranking`]).
 #[derive(Debug, Clone, Default)]
@@ -395,7 +395,7 @@ fn place_of(position: i64) -> usize {
 ///
 /// Each is held by a handle of its own, the form or the bytes it was stored as until something reads it: a unit compiled over a baseline keeps the baseline's own handle for every item it does not erase again, so it copies none and reads none, and where it is filed that form's bytes are the ones it was restored from.
 ///
-/// **What the unit is restored with is its index**, which name each item declares and which items initialize observably: the forms are stored beside it, each a blob of its own ([`ErasedUnit::items_blobs`]), since erasing a unit reads the forms of the names its items use and a program the forms it links.
+/// **What the unit is restored with is its index**, which item declares each name: the forms are stored beside it, each a blob of its own ([`ErasedUnit::items_blobs`]), since erasing a unit reads the forms of the names its items use and a program the forms it links.
 #[derive(Debug, Clone, Default)]
 #[curios_archive::archived]
 pub struct ErasedUnit {

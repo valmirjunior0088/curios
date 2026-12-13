@@ -243,7 +243,7 @@ fn heads<'a>(
 
 /// The value `level` cannot go below, whatever its parameters are assigned: a parameter ranges over the naturals, so an atom at offset `k` already carries `k`, and the level is at least the largest of those and its own constant.
 ///
-/// This is the one fact both constant rules rest on, named once rather than spelled twice. [`Level::structurally_leq`] reads it on the *upper* side — a constant is dominated when the upper level's floor reaches it — and [`LevelModel::raise`] reads it on a clause's *lower* side, where it is what lets a premise carrying atoms bound a bare constant at all.
+/// Read of a goal's and a hypothesis's *upper* side, where it starts the model at the constant the level is known to reach, as [`Level::structurally_leq`] holds a constant dominated by an atom's offset; and of a clause's *lower* side, where it is what lets a premise carrying atoms bound a bare constant at all.
 fn floor(level: &Level) -> u32 {
     level
         .atoms

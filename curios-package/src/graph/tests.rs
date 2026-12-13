@@ -327,7 +327,7 @@ fn two_dependents_pinning_one_name_two_ways_is_refused() {
     assert!(refusal.contains("pinned two ways"), "{refusal}");
 }
 
-/// A pin reached through the catalog is a pin: a member drawing `http` from the umbrella's `[catalog]` and a member pinning it directly at another revision are refused naming both pins, before the direct one's tree exists — where reading the snapshot off the marker itself found none, sent the reader to `curate`, and after it reported two cabinet paths.
+/// A pin reached through the catalog is a pin: a member drawing `http` from the umbrella's `[catalog]` and a member pinning it directly at another revision are refused naming both pins, before the direct one's tree exists: the pin is the catalog row's, since the marker itself states none.
 #[test]
 fn a_catalogued_pin_against_a_direct_pin_is_refused_as_two_pins() {
     let root = tree(

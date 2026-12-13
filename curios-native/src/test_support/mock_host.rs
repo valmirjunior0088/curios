@@ -437,7 +437,7 @@ struct MockSerial {
     bytes: Chunked,
 }
 
-/// A non-stdio handle in [`MockHost`]'s unified table — the scripted, in-memory mirror of `OsHost`'s `OsResource`. The BSD lifecycle moves a handle between states: `socket_open` mints a `Socket` that `socket_connect` turns into an `Outbound` stream, and `socket_listen` mints a `Listener` that `socket_accept` pulls `Inbound` streams from; `file_open` files a `File`; `proc_spawn` files a `Child` with a `Piped` stream per piped output and a `Sink` for a piped stdin; `serial_open` files a `Serial` port; `later` files a reply to come, `Later` until it has come and `Settled` after. `handle_close` drops any kind.
+/// What a non-stdio handle of [`MockHost`]'s names — the scripted, in-memory mirror of `OsHost`'s `OsResource`. The BSD lifecycle moves a handle between states: `socket_open` mints a `Socket` that `socket_connect` turns into an `Outbound` stream, and `socket_listen` mints a `Listener` that `socket_accept` pulls `Inbound` streams from; `file_open` files a `File`; `proc_spawn` files a `Child` with a `Piped` stream per piped output and a `Sink` for a piped stdin; `serial_open` files a `Serial` port; `later` files a reply to come, `Later` until it has come and `Settled` after. `handle_close` drops any kind.
 enum MockResource {
     File(MockFile),
     Child(MockChild),
@@ -615,7 +615,7 @@ pub struct MockHost {
     errors: Arc<Mutex<Vec<u8>>>,
     /// The in-memory filesystem backing `file_open`/`handle_read`/`handle_write`/`handle_close`. Shared with [`MockIo::file`].
     files: MockFileSystem,
-    /// Every handle the host has answered, in the order it made them. Shared with [`MockIo::held`], which reads which of them the table still files.
+    /// Every handle the host has answered, in the order it made them. Shared with [`MockIo::held`], which reads which of them still name something.
     minted: Arc<Mutex<Vec<Handle>>>,
     /// Scripted network endpoints: `host:port` → the peer a connection reads from. Read-only during the run; connecting elsewhere is refused.
     endpoints: HashMap<Vec<u8>, Script>,
@@ -1035,7 +1035,7 @@ impl HostOps for MockHost {
     fn socket_accept(&self, io: Handle) -> Result<Handle, Failure> {
         named(&io, |resource| matches!(resource, MockResource::Listener))?;
 
-        // Pull the next scripted request. An exhausted queue fails the accept, ending the serve loop (a real blocking accept would park forever).
+        // Pull the next scripted request. An exhausted queue fails the accept, ending the serve loop, where a real one answers `WouldBlock` and the program waits on.
         let request = match self.inbound.lock().unwrap().pop_front() {
             Some(request) => request,
             None => return Err(Failure::NotFound),
@@ -1636,7 +1636,6 @@ impl HostOps for MockHost {
     }
 }
 
-/// A scripted clock reading, or the epoch once the script is spent.
 /// A scripted `(secs, nanos)` as nanoseconds on the mock's timeline.
 fn nanoseconds((secs, nanos): (i64, u64)) -> i128 {
     i128::from(secs) * NANOS_PER_SECOND + i128::from(nanos)
@@ -1741,7 +1740,7 @@ impl MockIo {
         self.captures.lock().unwrap().clone()
     }
 
-    /// What happened on the scripted connections, in order: each write, each read that met the end of the stream, each finish and each close.
+    /// What happened on the scripted connections, in order: each write, each flush, each read that met the end of the stream, each finish and each close.
     pub fn socket_events(&self) -> Vec<SocketEvent> {
         self.socket_events.lock().unwrap().clone()
     }
@@ -1863,7 +1862,7 @@ impl MockHostBuilder {
         self
     }
 
-    /// Give the host a controlling terminal of `cols` by `rows`: `file_open` answers it at `/dev/tty`, reading the scripted standard input and writing where standard output writes, `tty_size` answers its size and `tty_take` and `tty_give` record its switches. Without one, opening `/dev/tty` answers `ENXIO`, and the terminal rows answer `ENOTTY` of any other handle.
+    /// Give the host a controlling terminal of `cols` by `rows`: `file_open` answers it at `/dev/tty`, reading the scripted standard input and writing where standard output writes, `tty_size` answers its size and `tty_take` and `tty_give` record its switches. Without one, opening `/dev/tty` answers `ENXIO`, and `tty_take` and `tty_size` answer `ENOTTY` of any other handle.
     pub fn tty_size(self, cols: u64, rows: u64) -> Self {
         self.tty_sizes([(cols, rows)])
     }
@@ -2033,7 +2032,7 @@ impl MockHostBuilder {
         self
     }
 
-    /// Script the inbound requests served by `socket_accept`, one per accepted connection (FIFO), each served whole and ready at once. An exhausted queue makes `socket_accept` fail, which ends a `serve` loop (a real blocking `socket_accept` would park there).
+    /// Script the inbound requests served by `socket_accept`, one per accepted connection (FIFO), each served whole and ready at once. An exhausted queue makes `socket_accept` fail, which ends a `serve` loop, where a real one answers `WouldBlock` and the program waits on.
     pub fn inbound<R: AsRef<[u8]>, I: IntoIterator<Item = R>>(self, requests: I) -> Self {
         self.inbound_chunks(requests.into_iter().map(|request| vec![request]))
     }

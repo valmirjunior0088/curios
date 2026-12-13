@@ -6,7 +6,7 @@
 //!
 //! **That refusal is a floor, not a ceiling, and the import list is where the ceiling would rise.** A module's imports are exactly the interface through which one payload could ask another for what it exports — which is how wasm composition works generally, and what would let several already-compiled modules share a library between them instead of each carrying a copy. Refusing by *naming what was demanded* is chosen with that in mind: the day some demands can be answered, this narrows to the ones that cannot, and no mechanism has to be invented to replace a blanket no.
 //!
-//! **One instance per row, not per module.** Two packages naming one module by its hash get one instance each, so a plugin holding state in its memory cannot have it observed or corrupted across a package boundary. Identical bytes cost an instantiation twice, which is cheap beside the confusion of shared mutable memory nobody declared.
+//! **One instance per `[foreign]` row of a manifest, not per module.** Two packages naming one module by its hash get one instance each, so a plugin holding state in its memory cannot have it observed or corrupted across a package boundary. Identical bytes cost an instantiation twice, which is cheap beside the confusion of shared mutable memory nobody declared.
 //!
 //! **An instance lives in the store of the program that calls it.** A module is resolved once — compiled or read back, refused if no plugin can be made of it, each export held to the declaration it answers — and instantiated where a program is run, in that program's own store, ahead of the program itself. It is still an instance and a memory of its own, which the program cannot name; what the two share is the engine's accounting, so the stack limit set where the program is entered bounds a module's frames too, and a recursion with no end inside one stops on the engine's trap wherever in the program it was called from. A store of its own would be handed the whole limit again below the frame that called it, of a stack that holds it once.
 //!
@@ -24,7 +24,7 @@ use {
 
 /// The allocator a plugin exports, by the name every raw-ABI toolchain gives it: bytes in, an offset into the plugin's own memory out.
 ///
-/// Nothing is freed. A plugin is instantiated per row and lives as long as the run, so a call's scratch is reclaimed when the run ends — and a `dealloc` the plugin may also export is deliberately not called, because pairing allocations across a boundary whose far side may have panicked is a way to corrupt a heap rather than to save one.
+/// Nothing is freed. A plugin is instantiated once per `[foreign]` row of a manifest and lives as long as the run, so a call's scratch is reclaimed when the run ends — and a `dealloc` the plugin may also export is deliberately not called, because pairing allocations across a boundary whose far side may have panicked is a way to corrupt a heap rather than to save one.
 const ALLOC: &str = "alloc";
 
 /// The memory a plugin exports, through which every byte string crosses.
@@ -773,7 +773,7 @@ impl Row {
 
 /// Resolve the modules a program's packages declared against `foreigns`, the rows the program reaches, into the bindings a run of it instantiates them from.
 ///
-/// **The coverage rule is checked against the store rather than against the manifests.** The [`ForeignStore`] is what actually holds the rows the program imports, so a check over it cannot disagree with what the module demands — where a check over manifests would have to predict a declaration's qualified name from its source position, which is a second derivation of something the compilation already computed.
+/// **Each export is held to its row by the store rather than by the manifests.** The [`ForeignStore`] is what actually holds the rows the program imports, so a check over it cannot disagree with what the program demands — where a check over manifests would have to predict a declaration's qualified name from its source position, which is a second derivation of something the compilation already computed.
 pub fn plugin_bindings(
     foreigns: &ForeignStore,
     declared: Vec<DeclaredModule>,

@@ -192,7 +192,7 @@ fn forms(term: &Term) -> Vec<&'static str> {
 
 /// The position-coverage differential: `Walk::walk` visits every child position `Subterm::any_child_term` reports, minus a named whitelist.
 ///
-/// This matters more here than anywhere else on the soundness board because this is the only analysis whose blindness *admits*. Every other one refuses when it cannot see — positivity answers `Mixed` at an out-of-set name, `whnf` goes stuck, inversion derives nothing at a `Prop`-valued position, an under-applied call is graded `Matrix::unknown` — while a call site the walk never visits contributes no edge, and a group with no edges is `Total`. A projected inner group left unwalked is exactly that: `rec f(n) -> False = (rec g(m) -> False = f(m); g)(n)` would close to no call whatsoever, both groups would classify `Total`, and `f(0)` would diverge through `g` while proof totality read the verdict.
+/// This matters more here than anywhere else on the soundness board because this is the only analysis whose blindness *admits*. Every other one refuses when it cannot see — positivity answers `Mixed` at an out-of-set name, `whnf` goes stuck, inversion derives nothing at a `Prop`-valued position, an under-applied call is graded `CallMatrix::unknown` — while a call site the walk never visits contributes no edge, and a group with no edges is `Total`. A projected inner group left unwalked is exactly that: `rec f(n) -> False = (rec g(m) -> False = f(m); g)(n)` would close to no call whatsoever, both groups would classify `Total`, and `f(0)` would diverge through `g` while proof totality read the verdict.
 ///
 /// The probe needs no instrumentation because the engine types nothing: it is a total function of post-zonk terms, so an ill-typed fixture is a legitimate input. Each row plants a *nullary* self-call at one child position — the member takes no lambda, so a self-call from it is a 0x0 matrix, idempotent with no diagonal — which makes the verdict `Unfounded` exactly when the walk reached the plant and `Total` exactly when it did not.
 ///
@@ -200,7 +200,7 @@ fn forms(term: &Term) -> Vec<&'static str> {
 ///
 /// **What that does and does not hold.** A term-bearing field added to a form whose specimen is a struct literal is a compile error at that literal, and the marker that repairs it is planted with no further edit. `Func`, `FuncType`, `TupleType`, `Let` and `Rec` are built through `Term`'s constructors, their fields being private, so a field added behind one of those is held only by whoever extends the constructor.
 ///
-/// **The whitelist is three mechanisms.** A `Metavar`'s spine, which the elaborator's strict zonk refuses before this pass runs. A group member's declared type, in the one spelling a group is reached by, a nested `Rec`. And the one the fold cannot show, because it is not a child position but a peel: a group's parts take the member body's *leading* lambdas, and each lambda field of the record literal under them, and discard their domain annotations at `Telescope::Cons(_, _, rest)`, so a call planted there is invisible while the same lambda as an argument is walked — which is why every row is wrapped in an application of a variable no member is, and why the spellings are asserted against each other at the end.
+/// **The whitelist is three mechanisms.** A `Metavar`'s spine, which the elaborator's strict zonk refuses before this pass runs. A group member's declared type, in the one spelling a group is reached by, a nested `Rec`. And the one the fold cannot show, because it is not a child position but a peel: a group's parts take the member body's *leading* lambdas, and each lambda field of the record literal under them, and keep their domain annotations apart, where no walk reads them, so a call planted there is invisible while the same lambda as an argument is walked — which is why every row is wrapped in an application of a variable no member is, and why the spellings are asserted against each other at the end.
 ///
 /// All three are type positions, and the argument that they are safe is the audit's: a call in one is consumed by β or read only by typing, never reduced, and an edge the engine misses is dangerous only where it can complete a reduction cycle. That argument is not what this test checks.
 #[test]
@@ -487,9 +487,9 @@ fn argument_of_another(term: Term) -> Term {
 
 /// A declaration whose payload type an inline `rec` computes by calling itself: `rec Count : (n : Nat) -> Type = (n) => {Nat, Count(n)}`, planted as `Count(0)`.
 ///
-/// The walk forces the `rec` head because a mutual `induct` group lowers its type constructors into one, then descends into what forcing exposed — and `RecGroup::member_body` substitutes `Term::rec_proj` for every recursive occurrence, so what it descends into holds the same group again. Each turn of the loop opens a fresh binder, so nothing about the term repeats for a memo on terms to catch, and `unfolded` cannot catch it either: it keys on `Free`, and an inline group has no name.
+/// The walk forces the `rec` head because a payload type may be computed by one, then descends into what forcing exposed — and `RecGroup::member_body` substitutes `Term::rec_proj` for every recursive occurrence, so what it descends into holds the same group again. Each turn of the loop opens a fresh binder, so nothing about the term repeats for a memo on terms to catch, and `unfolded` cannot catch it either: it keys on a definition's name, and an inline group has none.
 ///
-/// Written against the certifier rather than as a Curios program because this is where the shared analysis is *the* subject: the elaborator has its own copy of the divergence, but the certifier's is the one on the soundness board, and a program-level fixture exercises the elaborator's first and aborts before reaching this one.
+/// Written against the certifier rather than as a Curios program because the analysis is the subject: a program reaches it through the elaborator first, and one that did not terminate there would never reach the certifier.
 #[test]
 fn a_self_calling_type_level_rec_leaves_the_walk_terminating() {
     let mut certifier = certifier();
@@ -768,7 +768,7 @@ fn a_binder_forced_to_a_top_level_name_is_solved_to_it() {
     }
 }
 
-/// The walks of the crate that read through a checker, over one doubling term, as `src/walk_tests.rs` holds those that read through a reducer alone: a tuple sixty levels deep, each level holding the one below twice, a tree no walk per path finishes and a graph of sixty-one nodes. A walk the crate adds that reads through a checker joins the table here.
+/// The walks of the crate that read through a checker, over one doubling term, as `src/tests.rs` holds those that read through a reducer alone: a tuple sixty levels deep, each level holding the one below twice, a tree no walk per path finishes and a graph of sixty-one nodes. A walk the crate adds that reads through a checker joins the table here.
 #[test]
 fn every_walk_answers_a_doubling_term_in_its_own_size() {
     let x = Free::local(910, Some("x"));

@@ -25,7 +25,7 @@ fn a_goal_mentioning_a_type_param_lowers() {
 
 #[test]
 fn projection_through_a_stuck_inductive_payload_lowers() {
-    // `Fmt/print`'s return type is `format_type_with({}, parse(s))`, so erasing `print` evaluates `parse(s)` at compile time with a *symbolic* `s`. The `Parse` combinator's result is a `Result` inductive whose discriminant is therefore stuck, and the inlined `success` payload is reached by a projection. `erase` must lower that projection through the neutral payload `match` (every variant carries the field at the same index) instead of demanding a literal `TupleType`. Guards the projection lowering; without it this panics `erase: projected a non-tuple/struct`.
+    // `Fmt/print`'s return type is `format_type_with(Io({}), parse(s))`, so erasing `print` evaluates `parse(s)` at compile time with a *symbolic* `s`. The `Parse` combinator's result is a `Result` inductive whose discriminant is therefore stuck, and the inlined `success` payload is reached by a projection. `erase` must lower that projection through the neutral payload `match` (every variant carries the field at the same index) instead of demanding a literal `TupleType`. Guards the projection lowering; without it this panics `erase: projected a non-tuple/struct`.
     let source = r#"
         use /std/{Fmt, Bytes}
         Fmt/print("% is %")("a")(1)
@@ -36,7 +36,7 @@ fn projection_through_a_stuck_inductive_payload_lowers() {
 
 #[test]
 fn checked_constructor_postpones_a_tuple_under_a_holed_type_arg() {
-    // `Result/success((a, a))` checked against a known `Result(...)`. The tuple is an introduction form whose parameter type is the inserted implicit `?A`, so it can't be checked until `?A` is known. Elaboration postpones it, unifies the result against the expected `Result` — solving `?A` (the success type, which the tuple's own result witnesses) and the *phantom* `?E` (the failure type, carried only by the expected type) — then re-checks the tuple. Guards the result-directed argument order in `elaborate_apply`; without it this fails "unexpected tuple where the unexpected tuple".
+    // `Result/success((a, a))` checked against a known `Result(...)`. The tuple is an introduction form whose parameter type is the inserted implicit `?A`, so it can't be checked until `?A` is known. Elaboration postpones it, unifies the result against the expected `Result` — solving `?A` (the success type, which the tuple's own result witnesses) and the *phantom* `?E` (the failure type, carried only by the expected type) — then re-checks the tuple. Guards the result-directed argument order in `elaborate_apply`; without it this fails "unexpected tuple".
     let source = r#"
         use /std/{Result}
         use /std/{Nat}
@@ -134,7 +134,7 @@ fn match_on_a_non_inductive_scrutinee_is_rejected_directly() {
 
 #[test]
 fn new_style_inductive_match_lowers_end_to_end() {
-    // The same program with correct arities compiles through to wasm: the `Result` declaration takes the intrinsic-inductive path (InductiveType / Variant / InductiveMatch) and erases to its runtime shape.
+    // The same program with correct arities compiles through to wasm: the `Result` declaration takes the intrinsic-inductive path (`InductType`, `Variant`, `Match`) and erases to its runtime shape.
     let source = r#"
         use /std/{Result}
         use /std/{Nat, Bytes}
@@ -477,7 +477,7 @@ fn payload_relying_on_implicit_insertion_is_rebuilt() {
     "#;
     assert!(typecheck(payload).is_ok());
 
-    // Index types take the same path — and left lowered would panic even earlier, while the type-constructor binding itself elaborated (its body's `InductiveType` node checks against the index telescope).
+    // Index types take the same path — and left lowered would panic even earlier, while the type-constructor binding itself elaborated (its body's `InductType` node checks against the index telescope).
     let index = r#"
         induct Eq(@A : Type) : (x : A, y : A) -> Type
         | refl(z : A) : (z, z)

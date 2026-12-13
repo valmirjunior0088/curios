@@ -1,4 +1,4 @@
-//! The README's examples are what the compiler makes of them: every `crs` block of `README.md` is written as `curios format` writes it, and the error it shows, its one `text` block, is what `curios wonder` prints for the `crs` block before it.
+//! The README's examples are what the compiler makes of them: every `crs` block of `README.md` is written as `curios format` writes it, and the error it shows, its one `text` block, is what `curios check` prints for the `crs` block before it.
 
 use {
     crate::test_support::*,
@@ -13,7 +13,7 @@ use {
     },
 };
 
-/// The file the README has its reader save the error example in, which is the path `wonder` prints.
+/// The file the README has its reader save the error example in, which is the path `check` prints.
 const ERROR_EXAMPLE: &str = "vector.crs";
 
 fn readme() -> String {
@@ -49,7 +49,7 @@ fn every_crs_block_is_written_as_format_writes_it() {
 }
 
 #[test]
-fn the_error_shown_is_what_wonder_prints() {
+fn the_error_shown_is_what_check_prints() {
     let readme = readme();
     let Ok([(shown_at, shown)]) = <[_; 1]>::try_from(fenced(&readme, "text")) else {
         panic!("the README shows one error, in its one `text` block");
@@ -71,6 +71,6 @@ fn the_error_shown_is_what_wonder_prints() {
         .map(|report| report.rendered(&Style::plain()))
         .collect();
 
-    // `wonder` prints its reports a blank line apart, the last ending its line.
+    // `check` prints its reports a blank line apart, the last ending its line.
     assert_eq!(format!("{}\n", printed.join("\n\n")), shown);
 }

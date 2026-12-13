@@ -1,4 +1,4 @@
-//! The language reference's examples check clean: every `crs` block of `documentation/language.md` is a whole program or module, asked about as `curios wonder -` asks about standard input, and reports nothing — no error, goal or lint — and is canonical, as `curios format --check -` asks. A form shown on its own, outside a program, is a `text` block, which nothing compiles.
+//! The language reference's examples check clean: every `crs` block of `documentation/language.md` is a whole program or module, asked about as `curios check -` asks about standard input, and reports nothing — no error, goal or lint — and is canonical, as `curios format --check -` asks. A form shown on its own, outside a program, is a `text` block, which nothing compiles.
 
 use {
     crate::test_support::*,

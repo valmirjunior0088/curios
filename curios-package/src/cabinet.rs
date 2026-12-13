@@ -60,7 +60,7 @@ impl Cabinet {
     ///
     /// **The one fetch in this toolchain with no pin to fetch against**, because deriving the pin is what `curios pin` is doing. Every other stages under the key it already has — `curate` uses `source(hash).with_extension("fetching")` — which is exactly what this cannot do.
     ///
-    /// It still lands in the cabinet rather than being hashed and thrown away: the bytes that were just fetched are the bytes the next command wants, and a delivery discarded here would be downloaded a second time by the `curate` that follows. What makes filing it sound is that the digest is computed *from* the delivery, so the entry it is renamed onto holds bytes that hash to its own name by construction — and every reader re-hashes what it takes out.
+    /// It still lands in the cabinet rather than being hashed and thrown away: the bytes that were just fetched are the bytes the next command wants, and a delivery discarded here would be downloaded a second time by the `curate` that follows. What makes filing it sound is that the digest is computed *from* the delivery, so the entry it is renamed onto holds bytes that hash to its own name by construction. A module is hashed again where it is read; a tree is not, its place in the cabinet being what says it was accepted.
     ///
     /// In the cabinet beside the families, so the rename onto a digest is within one filesystem wherever the cabinet stands; `what` carries the process id, so two `pin`s at once stage two paths.
     pub fn staging(&self, what: &str) -> PathBuf {
@@ -80,7 +80,7 @@ impl Cabinet {
     ///
     /// Beside `sources` rather than within it, and for the reason the two are different kinds: a source is a tree a package *is*, a foreign module is one file a package *names*. Both are content-keyed and both live in the cabinet, so one machine sharing one fetches a module once however many projects reach for it — which is what makes a module too large to commit affordable to depend on.
     ///
-    /// A module the package carries has no entry here at all: it is already in the delivered tree, and the tree hash its consumer pinned covers it.
+    /// A module the package carries has no entry here at all: it is read where it lies in its package and held to its row's hash there, since no tree hash covers it where that package is the entry or a `path` or `member` dependency.
     pub fn foreign(&self, hash: &FileHash) -> PathBuf {
         let (scheme, digest) = hash.split();
 

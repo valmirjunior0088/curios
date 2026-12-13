@@ -52,7 +52,7 @@ curios-pipeline = { workspace = true, features = ["test-support"] }
 curios-prelude = { workspace = true, features = ["test-support"] }
 # The standard library's sources, whose written sites the allowance's classification reads.
 curios-prelude-build = { workspace = true }
-# The instructions each contestant retires, `Instructions`, opened before it starts and inherited into it.
+# The recorder a taking runs under, what its allocator counted, and the trace a sitting writes.
 curios-profile = { workspace = true }
 # The program a measurement's text is parsed as, and the printing an inventory names a type and a level with.
 curios-surface = { workspace = true }
