@@ -75,6 +75,20 @@ fn a_total_term_is_known_to_inhabit_a_type_only_through_a_case_it_builds_from_su
     assert!(!inhabited("#{node = InductType} /Zero()(0)"));
 }
 
+// A carrier is inhabited whatever it is of. An operation that answers a type and stands unreduced answers whatever its operands make of it, so nothing is known of one, nor of what it answers applied.
+#[test]
+fn an_operation_that_answers_a_type_is_not_known_to_be_inhabited() {
+    assert!(inhabited(
+        "(xs: #ListType(#NatType)) -> #ListType(#{node = InductType} /Empty())"
+    ));
+    assert!(!inhabited(
+        "(xs: #ListType(#NatType)) -> #ListFold(#NatType, Type, xs, #{node = InductType} /Empty(), (item: #NatType, answered: Type) => answered)"
+    ));
+    assert!(!inhabited(
+        "(xs: #ListType(#NatType)) -> #ListFold(#NatType, (n: #NatType) -> Type, xs, (n: #NatType) => #{node = InductType} /Empty(), (item: #NatType, answered: (n: #NatType) -> Type) => answered)(0)"
+    ));
+}
+
 // A proof that takes its first parameter apart obtains `False` from it, and one it only holds is obtained from by nothing: a caller handing the first what is no value is refused, and one handing the second is not.
 #[test]
 fn a_proof_obtains_from_a_parameter_it_takes_apart_and_not_from_one_it_holds() {

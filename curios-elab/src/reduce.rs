@@ -247,6 +247,10 @@ impl Driver for Context<'_> {
         Driver::force(self, term)
     }
 
+    fn syntax(&self) -> SyntaxRegistry {
+        Context::syntax(self)
+    }
+
     fn assumption(&self, name: &Free) -> Option<&Term> {
         Context::assumption(self, name)
     }

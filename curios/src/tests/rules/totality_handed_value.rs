@@ -301,6 +301,32 @@ fn a_proof_field_of_what_a_programs_recursion_builds_from_a_parameter_obtains_fr
     );
 }
 
+// A type computed by a fold over a variable stands unreduced, and what it answers is known for no list: `Empty` at every one here, so what a function typed at it answers is no value, the fold answering a type, a family applied to its argument, or the type of what a case holds.
+#[test]
+fn what_is_typed_by_an_unreduced_fold_obtains_from_no_value() {
+    let program = control(HANDED, b"computed first");
+    for refute in [
+        "let refute(g : (xs : List(Nat)) -> List/fold(xs, Empty, (_, t) => t)) -> False => match g([]) end;\n\n    let handed(xs : List(Nat)) -> List/fold(xs, Empty, (_, t) => t) => handed(xs);",
+        "let refute(g : (xs : List(Nat)) -> List/fold(xs, (_ : Nat) => Empty, (_, t) => t)(0)) -> False => match g([]) end;\n\n    let handed(xs : List(Nat)) -> List/fold(xs, (_ : Nat) => Empty, (_, t) => t)(0) => handed(xs);",
+        "induct Held(xs : List(Nat)) : Type\n    | held(p : List/fold(xs, False, (_, t) => t))\n    end\n\n    let refute(g : (xs : List(Nat)) -> Held(xs)) -> False => match g([]) | held(p) => p end;\n\n    let handed(xs : List(Nat)) -> Held(xs) => handed(xs);",
+    ] {
+        refused_as_obtaining_from_no_value(
+            &program.refused(&[
+                (
+                    "use /std/{Nat, Str, Eq, print}",
+                    "use /std/{Nat, Str, List, Eq, print}",
+                ),
+                ("let refute(e : Empty) -> False => match e end;", refute),
+                (
+                    "let e = f(n);\n            cast(match refute(e) end, 5)",
+                    "cast(match refute(handed) end, 5)",
+                ),
+            ]),
+            "/refute",
+        );
+    }
+}
+
 // A part an arm binds of what a function answers is no value either: `Wrap`'s one case holds what no total term builds, so a match with no arm on the payload obtains `False` from what `g` answers, whether the arm is on the application or on a local a `let` binds to it, and each checker's refusal names `g(0)`, the application the payload is a part of.
 #[test]
 fn a_payload_of_what_a_parameter_answers_obtains_from_no_value() {

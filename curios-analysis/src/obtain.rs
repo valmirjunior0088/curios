@@ -109,7 +109,7 @@ fn collect_heads(
     });
 }
 
-/// Whether a total term is known to inhabit `type_`, read off declarations with nothing marked: an intrinsic carrier, whatever it is applied to; a function type answering such a type; a tuple of such types; a family at no index and not at `Prop` with a constructor whose every payload is such a type; a record not at `Prop` whose every field is such a type. No proposition is one, so neither is a payload or a field that is a proof. The least fixpoint, so `W`, whose one constructor needs a `W`, is not one, and a type variable never is.
+/// Whether a total term is known to inhabit `type_`, read off declarations with nothing marked: an intrinsic carrier, whatever it is of, and never an operation that answers a type, which stands for whatever it would answer; a function type answering such a type; a tuple of such types; a family at no index and not at `Prop` with a constructor whose every payload is such a type; a record not at `Prop` whose every field is such a type. No proposition is one, so neither is a payload or a field that is a proof. The least fixpoint, so `W`, whose one constructor needs a `W`, is not one, and a type variable never is.
 pub fn known_inhabited<D: Driver>(driver: &mut D, type_: &Term) -> Result<bool, D::Error> {
     Inhabitation {
         driver,
@@ -129,8 +129,7 @@ impl<D: Driver> Inhabitation<'_, D> {
         recurse(|| {
             let type_ = forced(self.driver, type_)?;
             Ok(match &*type_ {
-                Subterm::Intrinsic(_) => true,
-                Subterm::Apply(apply) => matches!(&*apply.head, Subterm::Intrinsic(_)),
+                Subterm::Intrinsic(carrier) => carrier.is_type_former(&self.driver.syntax()),
                 Subterm::FuncType(FuncType { telescope }) => {
                     let terminal = past_every_entry(self.driver, telescope);
                     self.inhabited(&terminal)?
@@ -929,7 +928,8 @@ impl<'a, D: Driver> Proofs<'a, D> {
         recurse(|| {
             let type_ = forced(self.driver, type_)?;
             Ok(match &*type_ {
-                Subterm::Sort(_) | Subterm::Intrinsic(_) => true,
+                Subterm::Sort(_) => true,
+                Subterm::Intrinsic(carrier) => carrier.is_type_former(&self.driver.syntax()),
                 Subterm::FuncType(FuncType { telescope }) => {
                     let (_, terminal) = self.parameters(telescope.clone());
                     self.types_no_proof(&terminal)?
@@ -946,10 +946,7 @@ impl<'a, D: Driver> Proofs<'a, D> {
                     .struct_decl(&record.name)
                     .is_some_and(|declaration| at_type(&declaration.result_sort)),
                 Subterm::Var(_) => self.answers_a_type(&type_)?,
-                Subterm::Apply(apply) => {
-                    matches!(&*apply.head, Subterm::Intrinsic(_))
-                        || self.answers_a_type(&apply.head)?
-                }
+                Subterm::Apply(apply) => self.answers_a_type(&apply.head)?,
                 _ => false,
             })
         })

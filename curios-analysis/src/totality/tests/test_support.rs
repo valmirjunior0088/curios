@@ -1,7 +1,8 @@
 //! What the suites of `totality` share: the matrices and shapes they compose.
 
 use {
-    crate::{HeldHeads, totality::*},
+    crate::{HeldHeads, test_support::SYNTAX, totality::*},
+    curios_common::SyntaxRegistry,
     curios_core::{
         Applications, CallMatrix, Free, Global, InductDecl, Obtains, Polarity, RecGroup, Size,
         StructDecl, Term, Variance,
@@ -30,6 +31,10 @@ impl Driver for Unreducing {
 
     fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
         Ok(term.clone())
+    }
+
+    fn syntax(&self) -> SyntaxRegistry {
+        SYNTAX
     }
 
     fn assumption(&self, _: &Free) -> Option<&Term> {

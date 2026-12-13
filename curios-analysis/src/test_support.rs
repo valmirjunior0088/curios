@@ -230,6 +230,10 @@ impl Driver for Scope {
         Ok(term.clone())
     }
 
+    fn syntax(&self) -> SyntaxRegistry {
+        SYNTAX
+    }
+
     fn assumption(&self, _: &Free) -> Option<&Term> {
         None
     }

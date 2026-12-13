@@ -24,6 +24,7 @@
 
 use {
     crate::HeldHeads,
+    curios_common::SyntaxRegistry,
     curios_core::{
         Applications, Bound, Carrier, Cases, Exhaustion, Free, Global, InductDecl, Obtains,
         Polarity, RecGroup, StructDecl, Subterm, Term, Variance,
@@ -175,6 +176,9 @@ pub trait Driver {
 
     /// [`Driver::force`] for the size order, which reads a term as a graded call writes it: no equation an arm assumes answers, and a variable an arm's index inversion solved stands as written, since what an arm establishes of a size is the [`SizeContext`](crate::SizeContext)'s and nothing an inversion concluded is part of it ([`refined_by_arm`](crate::refined_by_arm)). A driver that grades only by a walk minting every binder it grades answers it as `force` does, since no equation in force names such a binder.
     fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error>;
+
+    /// The registry an operation's signature is read through, which is what tells a carrier from an operation that answers a type.
+    fn syntax(&self) -> SyntaxRegistry;
 
     /// The type `name` was assumed at, or `None` for a name not in scope.
     fn assumption(&self, name: &Free) -> Option<&Term>;

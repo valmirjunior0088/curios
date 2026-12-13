@@ -17,7 +17,7 @@ use {
         By, Classification, Driver, Erased, HeldHeads, LocalHead, ReadsProofs, Threshold,
         Thresholds, canonical_operands, equation_threshold, resolved_spelling, unfold_kept_call,
     },
-    curios_common::recurse,
+    curios_common::{SyntaxRegistry, recurse},
     curios_core::{
         Advance, Applications, Build, ClosedMemo, Cost, Free, Global, Hearing, InductDecl,
         Intrinsic, Obtains, Polarity, Probe, RecGroup, ReduceError, Reducer, StructDecl, Subterm,
@@ -624,6 +624,10 @@ impl Driver for ByValue<'_, '_> {
         Driver::force(self, term)
     }
 
+    fn syntax(&self) -> SyntaxRegistry {
+        Certifier::syntax(self)
+    }
+
     fn assumption(&self, name: &Free) -> Option<&Term> {
         Driver::assumption(&**self, name)
     }
@@ -727,6 +731,10 @@ impl Driver for Certifier<'_> {
                 false => read(certifier),
             }
         })?)
+    }
+
+    fn syntax(&self) -> SyntaxRegistry {
+        Certifier::syntax(self)
     }
 
     fn assumption(&self, name: &Free) -> Option<&Term> {
