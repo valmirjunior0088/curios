@@ -4,18 +4,20 @@
 //!
 //! **A combination is read from one end.** Its monomials are put in one order, by their factors' ranks as a product orders its factors, and the first of them leads: so `i - j` and `j - i` leave one operand under opposite signs, and `abs` of either is one term. Two spellings of one factor rank apart, so two magnitudes over them may lead apart; conversion takes this fold again over the classes it reads a pair in (`curios-analysis`'s `classify`), and leads both alike.
 //!
-//! **What is left is a natural outright, or is compared, or stands.** `abs` of a non-negative combination of widened naturals is its preimage, and anything else is the stuck node over what is left. It computes from the operand as a term and reads no arm, so `abs(i)` under a guard on `+0 <= i` is the node it was and a `/std` lemma converts it.
+//! **What is left is a natural outright, or stands.** `abs` of a non-negative combination of widened naturals is its preimage, and anything else is the stuck node over what is left, whatever an arm says of its sign: no term of `Nat` holds what it is there.
+//!
+//! **Widened back it is a case on its operand's sign test**, `x` where `+0 <= x` reduces to `true` and `+0 - x` where it reduces to `false`, in an arm of a match on that test too, as every operation defined by a case on a comparison computes. It is what says that an integer not at least zero is the negation of a natural, which no other equation of `Int` does, the carrier having no eliminator: `/std/Int/view` rests on it.
 //!
 //! The operand is normalized before it is read, a product of sums distributed by name, so one value has one reading.
 
 use {
-    super::{compare_int, image_bound},
+    super::image_bound,
     crate::{
         Build, Cost, Intrinsic, Nat, ReduceError, Reducer, Subterm, Term, int_footprint,
         int_from_linear, int_has_stuck_product, int_linear, int_negate, int_normalize,
         int_preimage, int_terms,
     },
-    curios_algebra::{Comparison, Scale, signed_cofactor},
+    curios_algebra::{Scale, signed_cofactor},
     curios_num::Integer,
 };
 
@@ -158,7 +160,7 @@ pub fn reduce_int_abs(reducer: &mut impl Reducer, operand: &Term) -> Result<Subt
     Ok(Term::unwrap_or_clone(reducer.reduce_forced(product)?))
 }
 
-/// A stuck magnitude widened back, where the plain comparison decides its operand's sign: `to_int(abs(x))` is `x` where `x` is held at least zero and `-x` where at most. `None` for any other operand of the widening, and where the sign is not decided.
+/// A stuck magnitude widened back, where its operand's sign test reduces: `to_int(abs(x))` is `x` where `+0 <= x` is `true` and `+0 - x` where it is `false`. `None` for any other operand of the widening, and where the test is stuck.
 pub fn widened_magnitude(
     reducer: &mut impl Reducer,
     natural: &Term,
@@ -167,10 +169,10 @@ pub fn widened_magnitude(
         return Ok(None);
     };
     let zero = Term::intrinsic(Intrinsic::Int(Integer::from(0i32)));
-    let (verdict, _, _) = compare_int(reducer, operand.clone(), zero)?;
-    Ok(match verdict {
-        Comparison::Gt | Comparison::Ge | Comparison::Eq => Some(operand.clone()),
-        Comparison::Lt | Comparison::Le => Some(int_negate(operand)),
+    let test = Term::intrinsic(Intrinsic::IntLe(zero, operand.clone()));
+    Ok(match &*reducer.reduce_forced(test)? {
+        Subterm::Intrinsic(Intrinsic::Bool(true)) => Some(operand.clone()),
+        Subterm::Intrinsic(Intrinsic::Bool(false)) => Some(int_negate(operand)),
         _ => None,
     })
 }

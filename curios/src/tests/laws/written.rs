@@ -816,8 +816,6 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Int/abs(+0 - Int/of_nat(n) - 1), n + 1)",
             "Eq()(Int/abs(Int/of_nat(Int/abs(i))), Int/abs(i))",
             "Eq()(Int/of_nat(Int/abs(Int/of_nat(n))), Int/of_nat(n))",
-            // Widened back, the `abs` of an operand the comparison holds non-negative is the operand, where no natural is its preimage.
-            "Eq()(Int/of_nat(Int/abs(Int/of_nat(n) - Int/of_nat(n - m))), Int/of_nat(n) - Int/of_nat(n - m))",
             "Eq()(Int/sign(Int/of_nat(n) + 1), +1)",
             "Eq()(Int/sign(+0 - Int/of_nat(n) - 1), -1)",
             "Eq()(Int/abs(-3), 3)",
@@ -842,11 +840,12 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Int/abs((i + 1) * (j + 1)), Int/abs(i * j + i + j + 1))",
         ],
         refused: &[
-            // Lemmas, which no stage moves: a product reaches `abs` distributed and `sign`'s comparisons whole, so deciding these takes factoring it; the decomposition is a product of the two; and a comparison of an `abs` with zero is a case split.
+            // Lemmas, which no stage moves: a product reaches `abs` distributed and `sign`'s comparisons whole, so deciding these takes factoring it; the decomposition is a product of the two; a comparison of an `abs` with zero is a case split; and an operand that is non-negative by a fact of the order is one `of_non_neg` reads.
             "Eq()(Int/abs(i * j), Int/abs(i) * Int/abs(j))",
             "Eq()(Int/sign(i * j), Int/sign(i) * Int/sign(j))",
             "Eq()(Int/sign(i) * Int/of_nat(Int/abs(i)), i)",
             "Eq()(Int/abs(i) == 0, i == +0)",
+            "Eq()(Int/of_nat(Int/abs(Int/of_nat(n) - Int/of_nat(n - m))), Int/of_nat(n) - Int/of_nat(n - m))",
             // Lemmas of `sign`: a negation or a factor moves the operand's order to zero, which no step of its matches reads through.
             "Eq()(Int/sign(+0 - i), +0 - Int/sign(i))",
             "Eq()(Int/sign(i - j), +0 - Int/sign(j - i))",
@@ -1946,6 +1945,42 @@ fn a_mismatch_nothing_compared_says_so() {
     );
 }
 
+// A magnitude widened back is a case on its operand's sign test: under a guard on `+0 <= i`, `Eq/refl()` closes `Int/of_nat(Int/abs(i))` against `i` where it holds and against `+0 - i` where it fails, which is what says that an integer not at least zero is the negation of a natural. The controls are the two arms exchanged, and a hypothesis, which is no equation reduction reads: under one `Eq/refl()` is refused and `Int/abs`'s lemma over the fact is the step.
+#[test]
+fn a_widened_magnitude_steps_by_its_operands_sign_test() {
+    let header = "use /std/{Nat, Int, Eq, Io} use /std/Bool/{Holds}";
+    let guarded = |holds: &str, fails: &str| {
+        format!(
+            "{header}\npub let row(i: Int) -> Nat => match +0 <= i | true => let _: Eq()(Int/of_nat(Int/abs(i)), {holds}) = Eq/refl(); 0 | false => let _: Eq()(Int/of_nat(Int/abs(i)), {fails}) = Eq/refl(); 1 end;\nIo/pure(())"
+        )
+    };
+    if let Err(error) = typecheck(&guarded("i", "+0 - i")) {
+        panic!("a widened magnitude does not step by its sign test:\n{error}");
+    }
+    for (holds, fails) in [("+0 - i", "+0 - i"), ("i", "i")] {
+        let refused = typecheck(&guarded(holds, fails))
+            .expect_err("a widened magnitude read as its operand's other sign");
+        assert!(refused.contains("type mismatch"), "{refused}");
+    }
+
+    for (fact, signed, lemma) in [
+        ("+0 <= i", "i", "of_non_neg"),
+        ("i < +0", "+0 - i", "of_neg"),
+    ] {
+        let stated = |proof: &str| {
+            format!(
+                "{header}\npub let row(i: Int, p: Holds({fact})) -> Eq()(Int/of_nat(Int/abs(i)), {signed}) => {proof};\nIo/pure(())"
+            )
+        };
+        let refused =
+            typecheck(&stated("Eq/refl()")).expect_err("a widened magnitude read a hypothesis");
+        assert!(refused.contains("type mismatch"), "{refused}");
+        if let Err(error) = typecheck(&stated(&format!("Int/abs/{lemma}(i, p)"))) {
+            panic!("`Int/abs/{lemma}` does not convert it under the hypothesis:\n{error}");
+        }
+    }
+}
+
 // A `min` or a `max` is `/std`'s definition, a match on `a <= b`, so it steps wherever that comparison reduces, an arm's equation included: under a guard on `a <= b`, `Eq/refl()` closes `Nat/min(a, b)` against `a` where it holds and against `b` where it fails. It is decided no further: with its operands exchanged it asks `b <= a`, which the arm does not state, so `Eq/refl()` is refused of the two and `Nat/min/symmetric` is the step. A hypothesis is no equation reduction reads, so under one the call stays as it was and `Nat/min/of_le` over the fact converts it. The same at `Int`, and for a `max`.
 #[test]
 fn a_min_or_a_max_steps_by_its_guard_and_a_lemma_converts_it_past_that() {
@@ -1991,16 +2026,7 @@ fn a_min_or_a_max_steps_by_its_guard_and_a_lemma_converts_it_past_that() {
 
     let header = "use /std/{Nat, Int, Eq, Io, prove}";
 
-    // An `abs` widened back reads no arm: under a guard on `+0 <= a` it is the node it was, and `Int/abs/of_non_neg` over the arm's fact is the step. A `sign` is `/std`'s definition too, a match on `+0 < a` and then on `a < +0`, so it steps in each arm of those two guards; under a guard on `a < +0` alone it asks `+0 < a` first, which the arm does not state, and `Int/sign/of_neg` over the arm's fact is the step.
-    let widened = |proof: &str| {
-        format!(
-            "{header}\npub let row(a: Int) -> Nat => match +0 <= a | true => let _: Eq()(Int/of_nat(Int/abs(a)), a) = {proof}; 0 | false => 1 end;\nIo/pure(())"
-        )
-    };
-    assert!(typecheck(&widened("Eq/refl()")).is_err());
-    if let Err(error) = typecheck(&widened("Int/abs/of_non_neg(a, prove())")) {
-        panic!("Int/abs/of_non_neg does not convert it under the guard:\n{error}");
-    }
+    // A `sign` is `/std`'s definition too, a match on `+0 < a` and then on `a < +0`, so it steps in each arm of those two guards; under a guard on `a < +0` alone it asks `+0 < a` first, which the arm does not state, and `Int/sign/of_neg` over the arm's fact is the step.
     let signed = format!(
         "{header}\npub let row(a: Int) -> Nat => match +0 < a | true => let _: Eq()(Int/sign(a), +1) = Eq/refl(); 0 | false => match a < +0 | true => let _: Eq()(Int/sign(a), -1) = Eq/refl(); 1 | false => let _: Eq()(Int/sign(a), +0) = Eq/refl(); 2 end end;\nIo/pure(())"
     );

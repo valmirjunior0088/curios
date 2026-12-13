@@ -711,7 +711,7 @@ pub fn reduce_intrinsic(
             if let Some(operand) = intrinsic.undone(&inner) {
                 return reducer.reduce(operand.clone()).map(Term::unwrap_or_clone);
             }
-            // A magnitude widened back is its operand, or the operand negated, where the comparison decides which.
+            // A magnitude widened back is its operand, or the operand negated, where its sign test reduces.
             if let Some(signed) = widened_magnitude(reducer, &inner)? {
                 return Ok(Term::unwrap_or_clone(signed));
             }

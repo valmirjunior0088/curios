@@ -96,7 +96,7 @@ pub let NonNeg(a: Int) -> Prop =>
 
 --- An integer is a widened natural, or one below the negation of one: its two canonical forms, as the family's indices.
 ---
---- Matching on [`view`] refines `i` to its form in each arm, which is how a proof takes an integer apart: `Int` has no constructors of its own, and this is the case split they would give. Nothing here is primitive: the view is built from `Int/to_nat`, and the order laws in `lt` and `le` go through it and through `Nat`.
+--- Matching on [`view`] refines `i` to its form in each arm, which is how a proof takes an integer apart: `Int` has no constructors of its own, and this is the case split they would give. Nothing here is primitive: the view is built from `Int/to_nat` and `Int/abs`, and the order laws in `lt` and `le` go through it and through `Nat`.
 pub induct Sign: (Int) -> pub Type
 --- `i` is the natural `n`, widened.
 | nonneg(n: Nat): (of_nat(n))
@@ -106,9 +106,26 @@ end
 
 --- `i`'s form: the natural it is, or the natural one below its negation is.
 pub let view(i: Int) -> Sign(i) =>
-    match i >= +0
+    match le(+0, i)
     | true => Sign/nonneg(to_nat(i))
-    | false => Sign/neg(to_nat(-1 - i))
+    | false => Sign/neg(to_nat(-1 - i, @below(i, abs(i), Eq/refl(), True/qed())))
+    end;
+
+-- What a failed sign test says of an integer, from the one equation that reads it: where `+0 <= i` is `false`, `abs(i)` widened back is `+0 - i`. A magnitude that is nought makes `i` nought, where the test holds, and a successor's is one more than `-1 - i`.
+let below(
+    i: Int,
+    n: Nat,
+    negated: Eq()(of_nat(n), +0 - i),
+    failed: Holds(Bool/not(le(+0, i))),
+) -> Holds(le(+0, -1 - i)) =>
+    match n
+    | 0 =>
+        let nought: Eq()(i, +0) = Eq/sym(Eq/cong((x: Int) => +0 - x, negated));
+        match Eq/subst((x: Int) => Holds(Bool/not(le(+0, x))), nought, failed)
+        end
+    | m + 1 =>
+        let held: Eq()(of_nat(m), -1 - i) = Eq/cong((x: Int) => x - 1, negated);
+        Eq/subst((x: Int) => Holds(le(+0, x)), held, True/qed())
     end;
 
 let absurd_succ(@P: Sort, x: Nat, h: Holds(eql(+0, of_nat(x) + 1))) -> P =>
