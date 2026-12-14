@@ -948,3 +948,123 @@ fn an_effect_past_a_walk_of_tail_calls_is_left_as_the_call_that_reached_it() {
         "the candidate is the call that reached the effect:\n{module}"
     );
 }
+
+/// `build(n, acc) = match n | 0 => acc | _ => build(n - 1, step(acc))`, bound as an item: a loop that carries what `step` makes of it, each turn.
+fn define_loop(
+    builder: &mut Builder,
+    step: impl FnOnce(&mut Builder, ValueId) -> ValueId,
+) -> FunctionId {
+    let build = builder.reserve_function();
+    let n = builder.value(Some("n".into()));
+    let acc = builder.value(Some("acc".into()));
+    let one = builder.constant(Constant::Nat(Natural::from(1u32)));
+
+    builder.open_block();
+    let base = builder.seal_block(Terminator::Return(Atom::Value(acc)));
+    builder.open_block();
+    let less = builder.let_value(
+        None,
+        Rhs::Operation {
+            operation: Operation::NatSub,
+            operands: vec![Atom::Value(n), Atom::Constant(one)],
+        },
+    );
+    let next = step(builder, acc);
+    let call = builder.let_value(
+        None,
+        Rhs::Apply {
+            callee: Atom::Function(build),
+            arguments: vec![Atom::Value(less), Atom::Value(next)],
+        },
+    );
+    let turn = builder.seal_block(Terminator::Return(Atom::Value(call)));
+    builder.open_block();
+    let switched = builder.let_value(
+        None,
+        Rhs::Switch {
+            scrutinee: Atom::Value(n),
+            keys: Keys::Nat(vec![Case {
+                key: Natural::from(0u32),
+                block: base,
+            }]),
+            default: turn,
+        },
+    );
+    let body = builder.seal_block(Terminator::Return(Atom::Value(switched)));
+    builder.define_function(build, Some("build".into()), vec![n, acc], body);
+    builder.item_functions(vec![build]);
+    build
+}
+
+/// A loop that adds an element to a list at each turn writes each element once, so what it is charged grows with its turns and two thousand of them are computed, where a copy of the list at each would be charged two million.
+#[test]
+fn a_loop_that_builds_a_list_is_computed() {
+    let (mut module, answer) = applying(|builder| {
+        let unit = builder.constant(Constant::Unit);
+        let build = define_loop(builder, |builder, acc| {
+            builder.let_value(
+                None,
+                Rhs::Sequence {
+                    operation: SequenceOp::ListAppend,
+                    operands: vec![Atom::Value(acc), Atom::Constant(unit)],
+                },
+            )
+        });
+        let turns = builder.constant(Constant::Nat(Natural::from(2000u32)));
+        let empty = builder.item_value(
+            None,
+            Rhs::Sequence {
+                operation: SequenceOp::ListBuild,
+                operands: Vec::new(),
+            },
+        );
+        (build, vec![Atom::Constant(turns), Atom::Value(empty)])
+    });
+
+    assert!(evaluate_closed_terms(&mut module), "the loop folds");
+    module.verify().expect("the folded module verifies");
+    let Rhs::Alias(Atom::Value(list)) = bound_to(&module, answer) else {
+        panic!("the loop is its answer:\n{module}");
+    };
+    assert!(
+        matches!(bound_to(&module, *list), Rhs::Sequence { operation: SequenceOp::ListBuild, operands } if operands.len() == 2000),
+        "the answer holds an element a turn:\n{module}"
+    );
+}
+
+/// An operation is charged for the numbers it reads and builds, so a loop that squares one under a wide modulus is left to run, where as many turns under a narrow one are computed.
+#[test]
+fn a_loop_over_wide_numbers_is_left_to_run() {
+    for (bits, folds) in [(8u32, true), (32_768, false)] {
+        let (mut module, _) = applying(|builder| {
+            let modulus = builder.constant(Constant::Nat(&wide(bits) + &Natural::one()));
+            let build = define_loop(builder, |builder, acc| {
+                let square = builder.let_value(
+                    None,
+                    Rhs::Operation {
+                        operation: Operation::NatMul,
+                        operands: vec![Atom::Value(acc), Atom::Value(acc)],
+                    },
+                );
+                builder.let_value(
+                    None,
+                    Rhs::Operation {
+                        operation: Operation::NatRem,
+                        operands: vec![Atom::Value(square), Atom::Constant(modulus)],
+                    },
+                )
+            });
+            let turns = builder.constant(Constant::Nat(Natural::from(1000u32)));
+            let three = builder.constant(Constant::Nat(Natural::from(3u32)));
+            (build, vec![Atom::Constant(turns), Atom::Constant(three)])
+        });
+        assert_eq!(evaluate_closed_terms(&mut module), folds, "{bits} bits");
+    }
+}
+
+/// A number of `bits` bits, the highest alone.
+fn wide(bits: u32) -> Natural {
+    Natural::one()
+        .shl_within(&Natural::from(bits - 1), u64::from(bits))
+        .expect("the width is allowed")
+}

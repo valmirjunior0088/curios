@@ -5,18 +5,22 @@
 use {
     crate::{Constant, ConstructorId, FunctionId, Module, ProductId, Role, ValueId},
     curios_num::{Binary, Floating, Integer, Natural},
-    std::{cell::RefCell, collections::HashSet, ops::Deref, rc::Rc},
+    std::{
+        cell::{Ref, RefCell},
+        collections::HashSet,
+        rc::Rc,
+    },
 };
 
-/// A compile-time runtime value. Aggregates are `Rc`-shared so an environment clones freely; a closure names its module function and carries its resolved local captures.
+/// A compile-time runtime value. Aggregates and numbers are `Rc`-shared so an environment clones freely, and a number is copied only where an operation, which is charged for it, reads it; a closure names its module function and carries its resolved local captures.
 #[derive(Clone)]
 pub enum Value {
     /// The unit value — the carrier of an erased proof or type slot.
     Unit,
     Bool(bool),
-    Nat(Natural),
+    Nat(Rc<Natural>),
     Byte(u8),
-    Int(Integer),
+    Int(Rc<Integer>),
     Flt(Floating),
     Handle(u32),
     Bytes(Rc<Binary>),
@@ -37,9 +41,11 @@ pub struct Closure {
 /// An immutable window over shared list elements — the list mirror of [`Binary`], so a suffix or a slice is a start and a length over the same allocation rather than a copy of the elements.
 ///
 /// This is the runtime's own shape, not an evaluator convenience: `ListRest` and `ListSlice` are windows over one rope, and the peel the interpreter performs has to cost what the door's `emit_peel` costs, or a walk the program takes in linear time is taken here in quadratic.
+///
+/// **What follows a window is written past its end where nothing has extended it**, so a loop that builds a list copies each element once, as the runtime's flattening does. The elements only grow in number and none is written twice, so every window over them reads what it read before. A list appended to itself holds its own allocation, as a recursive closure's environment does, and neither is freed before the process ends.
 #[derive(Clone)]
 pub struct ListWindow {
-    items: Rc<[Value]>,
+    items: Rc<RefCell<Vec<Value>>>,
     start: usize,
     len: usize,
 }
@@ -49,7 +55,7 @@ impl ListWindow {
     pub fn new(items: Vec<Value>) -> Self {
         let len = items.len();
         Self {
-            items: Rc::from(items),
+            items: Rc::new(RefCell::new(items)),
             start: 0,
             len,
         }
@@ -62,6 +68,48 @@ impl ListWindow {
             start: self.start + start,
             len,
         })
+    }
+
+    /// How many elements the window holds.
+    pub fn len(&self) -> usize {
+        self.len
+    }
+
+    /// The elements, to read. No list is extended while they are borrowed.
+    pub fn elements(&self) -> Ref<'_, [Value]> {
+        Ref::map(self.items.borrow(), |items| {
+            &items[self.start..self.start + self.len]
+        })
+    }
+
+    /// Whether the window ends where its elements do, so that what follows it can be written there.
+    fn open(&self) -> bool {
+        self.start + self.len == self.items.borrow().len()
+    }
+
+    /// How many elements [`ListWindow::extended`] writes to add `count`: those alone where it writes past the window's end, and the window's own beside them where it copies it.
+    pub fn extension(&self, count: usize) -> usize {
+        match self.open() {
+            true => count,
+            false => self.len + count,
+        }
+    }
+
+    /// The window's elements followed by `added`, written past its end where nothing has extended it and in a copy where something has.
+    pub fn extended(&self, added: Vec<Value>) -> Self {
+        let len = self.len + added.len();
+        if self.open() {
+            self.items.borrow_mut().extend(added);
+            return Self {
+                items: Rc::clone(&self.items),
+                start: self.start,
+                len,
+            };
+        }
+        let mut items = Vec::with_capacity(len);
+        items.extend(self.elements().iter().cloned());
+        items.extend(added);
+        Self::new(items)
     }
 }
 
@@ -91,14 +139,6 @@ impl Part {
     }
 }
 
-impl Deref for ListWindow {
-    type Target = [Value];
-
-    fn deref(&self) -> &[Value] {
-        &self.items[self.start..self.start + self.len]
-    }
-}
-
 impl Value {
     /// Whether this value holds an erased description anywhere — a closure stamped at its birth by erasure's `thunk` or `description`, directly or through captures and containers. A replacement holding one reifies a closure over nothing its candidate names as that function (`ReifyScope::in_scope`), and declines a copy that leads back to its candidate's function (`ReifyScope::reaches_candidate`): what a description runs after its performance is the program's own code, which a copy would carry into the next round.
     ///
@@ -121,6 +161,7 @@ impl Value {
             Value::List(items) => {
                 walked.insert(Part::window(items))
                     && items
+                        .elements()
                         .iter()
                         .any(|item| item.reaches_description(module, walked))
             }
@@ -149,9 +190,9 @@ impl Value {
         Some(match self {
             Value::Unit => Constant::Unit,
             Value::Bool(value) => Constant::Bool(*value),
-            Value::Nat(value) => Constant::Nat(value.clone()),
+            Value::Nat(value) => Constant::Nat(value.as_ref().clone()),
             Value::Byte(value) => Constant::Byte(*value),
-            Value::Int(value) => Constant::Int(value.clone()),
+            Value::Int(value) => Constant::Int(value.as_ref().clone()),
             Value::Flt(value) => Constant::Flt(*value),
             Value::Handle(value) => Constant::Handle(*value),
             Value::Bytes(value) => Constant::Bytes(value.as_ref().clone()),
@@ -166,9 +207,9 @@ impl Value {
         match constant {
             Constant::Unit => Value::Unit,
             Constant::Bool(value) => Value::Bool(*value),
-            Constant::Nat(value) => Value::Nat(value.clone()),
+            Constant::Nat(value) => Value::Nat(Rc::new(value.clone())),
             Constant::Byte(value) => Value::Byte(*value),
-            Constant::Int(value) => Value::Int(value.clone()),
+            Constant::Int(value) => Value::Int(Rc::new(value.clone())),
             Constant::Flt(value) => Value::Flt(*value),
             Constant::Handle(value) => Value::Handle(*value),
             Constant::Bytes(value) => Value::Bytes(Rc::new(value.clone())),
@@ -205,3 +246,6 @@ pub enum Bail {
     /// The computation reached a form the interpreter does not evaluate.
     Unsupported,
 }
+
+#[cfg(test)]
+mod tests;

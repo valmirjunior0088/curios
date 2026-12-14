@@ -7,7 +7,7 @@
 //! Closedness and scope: a candidate call is evaluated from an empty frame; every atom it transitively reads must resolve to a constant, a module function, or a value a `Let` or a recursive group of the module binds, forced from an empty frame on demand and memoized, never a runtime binder. A function reference closes on demand against the current frame. Scalar and packed-binary operations fold through [`Semantics`] — the single source of truth under the numeric law — while list operations, closures, and `ListMap` are interpreted directly.
 
 use {
-    super::{Bail, Budget, Closure, ListWindow, MAX_FOLD_BITS, MAX_FOLD_ELEMENTS, Value},
+    super::{Bail, Budget, Closure, ListWindow, MAX_FOLD_BITS, MAX_FOLD_ELEMENTS, Value, weight},
     crate::{
         Atom, BlockId, Constant, FoldOutcome, ForeignId, FreeValues, FunctionId, Intrinsic, Keys,
         Module, Operation, Rhs, Semantics, SequenceGrain, SequenceOp, Statement,
@@ -177,7 +177,13 @@ impl<'m> Evaluator<'m> {
     fn eval_atom(&mut self, atom: Atom, frame: &Frame) -> Result<Value, Bail> {
         match atom {
             Atom::Constant(id) => match self.module.constant(id) {
-                Some(constant) => Ok(Value::from_constant(constant)),
+                Some(constant) => {
+                    // A number is copied out of the module; a `Bytes` is a window over what the module holds.
+                    if let Constant::Nat(_) | Constant::Int(_) = constant {
+                        self.budget.charge(weight(constant))?;
+                    }
+                    Ok(Value::from_constant(constant))
+                }
                 None => Err(Bail::Unknown),
             },
             Atom::Function(function) => self.close(function, frame),
@@ -240,7 +246,7 @@ impl<'m> Evaluator<'m> {
 
     /// Evaluate a block: statements in order, then the terminator. The last statement — when it defines the returned value — stands where the block does, so a `Foreign` there residualizes in the candidate's tail and a call there is a jump in its body's.
     fn eval_block(&mut self, block: BlockId, frame: &mut Frame, at: Position) -> Outcome {
-        if let Err(bail) = self.budget.charge() {
+        if let Err(bail) = self.budget.charge(1) {
             return Outcome::Bail(bail);
         }
         let module = self.module;
@@ -303,7 +309,7 @@ impl<'m> Evaluator<'m> {
     }
 
     fn eval_rhs(&mut self, rhs: &Rhs, frame: &mut Frame, at: Position) -> Outcome {
-        if let Err(bail) = self.budget.charge() {
+        if let Err(bail) = self.budget.charge(1) {
             return Outcome::Bail(bail);
         }
         match rhs {
@@ -361,14 +367,14 @@ impl<'m> Evaluator<'m> {
                 (Ok(Value::Nat(key)), Keys::Nat(cases)) => {
                     let block = cases
                         .iter()
-                        .find(|case| case.key == key)
+                        .find(|case| case.key == *key)
                         .map_or(*default, |case| case.block);
                     self.eval_block(block, frame, at)
                 }
                 (Ok(Value::Int(key)), Keys::Int(cases)) => {
                     let block = cases
                         .iter()
-                        .find(|case| case.key == key)
+                        .find(|case| case.key == *key)
                         .map_or(*default, |case| case.block);
                     self.eval_block(block, frame, at)
                 }
@@ -508,11 +514,25 @@ impl<'m> Evaluator<'m> {
         let Some(constants) = leaves(&operands) else {
             return Outcome::Bail(Bail::Unsupported);
         };
-        fold(Semantics::fold_operation(
+        // A scalar operation reads its operands whole and builds its answer.
+        if let Err(bail) = self.budget.charge(constants.iter().map(weight).sum()) {
+            return Outcome::Bail(bail);
+        }
+        self.built(Semantics::fold_operation(
             operation,
             &constants,
             MAX_FOLD_BITS,
         ))
+    }
+
+    /// [`fold`], charged for the value it built.
+    fn built(&mut self, folded: FoldOutcome) -> Outcome {
+        if let FoldOutcome::Value(constant) = &folded
+            && let Err(bail) = self.budget.charge(weight(constant))
+        {
+            return Outcome::Bail(bail);
+        }
+        fold(folded)
     }
 
     fn eval_sequence(
@@ -532,16 +552,25 @@ impl<'m> Evaluator<'m> {
             | SequenceOp::ListSet
             | SequenceOp::ListAppend
             | SequenceOp::ListConcat
-            | SequenceOp::ListBuild => outcome(interpret_list(operation, &operands)),
+            | SequenceOp::ListBuild => {
+                outcome(interpret_list(operation, &operands, &mut self.budget))
+            }
             _ => {
                 let Some(constants) = leaves(&operands) else {
                     return Outcome::Bail(Bail::Unsupported);
                 };
-                fold(Semantics::fold_sequence(
-                    operation,
-                    &constants,
-                    MAX_FOLD_BITS,
-                ))
+                let folded = Semantics::fold_sequence(operation, &constants, MAX_FOLD_BITS);
+                match operation {
+                    // A slice is a window over the run it is cut from, so it builds nothing.
+                    SequenceOp::BytesSlice => fold(folded),
+                    SequenceOp::BytesEql => {
+                        match self.budget.charge(constants.iter().map(weight).sum()) {
+                            Ok(()) => fold(folded),
+                            Err(bail) => Outcome::Bail(bail),
+                        }
+                    }
+                    _ => self.built(folded),
+                }
             }
         }
     }
@@ -601,7 +630,7 @@ impl<'m> Evaluator<'m> {
             return self.eval_block(empty, frame, at);
         };
 
-        if let Err(bail) = self.budget.charge() {
+        if let Err(bail) = self.budget.charge(1) {
             return Outcome::Bail(bail);
         }
 
@@ -619,7 +648,7 @@ impl<'m> Evaluator<'m> {
             return Outcome::Bail(Bail::Arity);
         };
         let elements = match self.eval_atom(*source, frame) {
-            Ok(Value::List(elements)) => elements,
+            Ok(Value::List(list)) => list,
             Ok(_) => return Outcome::Bail(Bail::Unsupported),
             Err(bail) => return Outcome::Bail(bail),
         };
@@ -629,11 +658,13 @@ impl<'m> Evaluator<'m> {
             Err(bail) => return Outcome::Bail(bail),
         };
         let mut mapped = Vec::with_capacity(elements.len());
-        for element in elements.iter() {
-            if let Err(bail) = self.budget.charge() {
+        // Each element is taken out before the mapper runs, which may extend the list it stands in.
+        for index in 0..elements.len() {
+            let element = elements.elements()[index].clone();
+            if let Err(bail) = self.budget.charge(1) {
                 return Outcome::Bail(bail);
             }
-            match self.enter(&mapper, vec![element.clone()], false) {
+            match self.enter(&mapper, vec![element], false) {
                 Outcome::Done(held) => mapped.push(held),
                 Outcome::Stuck(_) => unreachable!("non-tail evaluation never residualizes"),
                 Outcome::Jump(_) => unreachable!("an entered call makes no jump of its own"),
@@ -677,14 +708,14 @@ fn leaves(values: &[Value]) -> Option<Vec<Constant>> {
 /// Read off the original value the way the door's `Emitter::emit_peel` reads it at runtime — the head by index and the suffix as a window sharing the allocation — so a peel costs the same whether three elements or a hundred thousand follow it. Rebuilding each suffix element by element would make a recursive byte walk quadratic.
 fn peel(grain: SequenceGrain, sequence: &Value) -> Result<Option<(Value, Value)>, Bail> {
     match (grain, sequence) {
-        (SequenceGrain::List, Value::List(elements)) => {
-            let Some(element) = elements.first() else {
+        (SequenceGrain::List, Value::List(list)) => {
+            let Some(element) = list.elements().first().cloned() else {
                 return Ok(None);
             };
-            let suffix = elements
-                .window(1, elements.len() - 1)
+            let suffix = list
+                .window(1, list.len() - 1)
                 .expect("the suffix after an element is within its list");
-            Ok(Some((element.clone(), Value::List(suffix))))
+            Ok(Some((element, Value::List(suffix))))
         }
         (SequenceGrain::Bytes, Value::Bytes(packed)) => {
             let length = packed.len();
@@ -710,19 +741,29 @@ fn list_within(length: Option<usize>) -> Result<(), Bail> {
     }
 }
 
-fn interpret_list(operation: SequenceOp, operands: &[Value]) -> Result<Value, Bail> {
+/// A list operation, charged beside its step for each element it writes: those of a list built, all of one with an element set, and what an append or a concatenation adds, beside its first list's own where that is copied ([`ListWindow::extension`]). A length, a read and a slice write none.
+fn interpret_list(
+    operation: SequenceOp,
+    operands: &[Value],
+    budget: &mut Budget,
+) -> Result<Value, Bail> {
     let list = |index: usize| match operands.get(index) {
         Some(Value::List(elements)) => Ok(elements.clone()),
         _ => Err(Bail::Unsupported),
     };
     let index = |position: usize| match operands.get(position) {
-        Some(Value::Nat(value)) => usize::try_from(value).ok().ok_or(Bail::Unsupported),
+        Some(Value::Nat(value)) => usize::try_from(value.as_ref())
+            .ok()
+            .ok_or(Bail::Unsupported),
         _ => Err(Bail::Unsupported),
     };
     match operation {
-        SequenceOp::ListBuild => Ok(Value::List(ListWindow::new(operands.to_vec()))),
-        SequenceOp::ListLen => Ok(Value::Nat(Natural::from(list(0)?.len()))),
-        SequenceOp::ListGet => match list(0)?.get(index(1)?) {
+        SequenceOp::ListBuild => {
+            budget.charge(operands.len())?;
+            Ok(Value::List(ListWindow::new(operands.to_vec())))
+        }
+        SequenceOp::ListLen => Ok(Value::Nat(Rc::new(Natural::from(list(0)?.len())))),
+        SequenceOp::ListGet => match list(0)?.elements().get(index(1)?) {
             Some(element) => Ok(element.clone()),
             None => Err(Bail::Trap),
         },
@@ -734,7 +775,9 @@ fn interpret_list(operation: SequenceOp, operands: &[Value]) -> Result<Value, Ba
         // An index past the end has no element to write, as it has none to read.
         SequenceOp::ListSet => {
             let at = index(1)?;
-            let mut elements = list(0)?.to_vec();
+            let list = list(0)?;
+            budget.charge(list.len())?;
+            let mut elements = list.elements().to_vec();
             match (elements.get_mut(at), operands.get(2)) {
                 (Some(slot), Some(element)) => *slot = element.clone(),
                 (None, Some(_)) => return Err(Bail::Trap),
@@ -745,12 +788,13 @@ fn interpret_list(operation: SequenceOp, operands: &[Value]) -> Result<Value, Ba
         SequenceOp::ListAppend => {
             let list = list(0)?;
             list_within(list.len().checked_add(1))?;
-            let mut elements = list.to_vec();
             match operands.get(1) {
-                Some(element) => elements.push(element.clone()),
-                None => return Err(Bail::Arity),
+                Some(element) => {
+                    budget.charge(list.extension(1))?;
+                    Ok(Value::List(list.extended(vec![element.clone()])))
+                }
+                None => Err(Bail::Arity),
             }
-            Ok(Value::List(ListWindow::new(elements)))
         }
         SequenceOp::ListConcat => {
             let lists = (0..operands.len())
@@ -761,11 +805,16 @@ fn interpret_list(operation: SequenceOp, operands: &[Value]) -> Result<Value, Ba
                     .iter()
                     .try_fold(0usize, |length, list| length.checked_add(list.len())),
             )?;
-            let mut elements = Vec::new();
-            for list in &lists {
-                elements.extend(list.iter().cloned());
+            let Some((first, rest)) = lists.split_first() else {
+                return Ok(Value::List(ListWindow::new(Vec::new())));
+            };
+            // Read out before anything is written, since a list may follow itself.
+            let mut added = Vec::new();
+            for list in rest {
+                added.extend(list.elements().iter().cloned());
             }
-            Ok(Value::List(ListWindow::new(elements)))
+            budget.charge(first.extension(added.len()))?;
+            Ok(Value::List(first.extended(added)))
         }
         SequenceOp::BytesLen
         | SequenceOp::BytesGet

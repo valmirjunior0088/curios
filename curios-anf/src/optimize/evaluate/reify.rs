@@ -34,7 +34,7 @@ pub fn reify_check(
     match value {
         Value::List(elements) => {
             budget.payload(elements.len())?;
-            for element in elements.iter() {
+            for element in elements.elements().iter() {
                 reify_check(module, element, budget, scope)?;
             }
             Ok(())
@@ -109,7 +109,7 @@ pub fn reify(
     match value {
         Value::List(elements) => {
             budget.payload(elements.len())?;
-            let operands = reify_all(module, elements, budget, out, scope)?;
+            let operands = reify_all(module, &elements.elements(), budget, out, scope)?;
             Ok(emit(
                 module,
                 out,

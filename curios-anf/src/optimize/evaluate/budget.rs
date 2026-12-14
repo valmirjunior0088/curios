@@ -1,8 +1,8 @@
 //! The deterministic fuel that bounds compile-time evaluation.
 //!
-//! Every limit is a fixed constant, so a compile is reproducible regardless of machine or timing. A format-string parse over a short literal runs hundreds of steps and its UTF-8 revalidation a few thousand, so the per-candidate step budget is generous while the shared pass pool caps the whole-module cost. The call-depth cap bounds native recursion (each interpreted call that waits on its answer recurses into a host Rust frame, where a tail call takes its caller's place); the reify caps bound one replacement. Exhaustion bails to leave the candidate untouched — never a panic.
+//! Every limit is a fixed constant, so a compile is reproducible regardless of machine or timing. A step is charged for each block and each statement, and an operation beside it for the size of what it reads and builds ([`weight`]), so the steps spent bound the time and not only the statements taken. A format-string parse over a short literal runs hundreds of steps and its UTF-8 revalidation a few thousand, so the per-candidate step budget is generous while the shared pass pool caps the whole-module cost. The call-depth cap bounds native recursion (each interpreted call that waits on its answer recurses into a host Rust frame, where a tail call takes its caller's place); the reify caps bound one replacement. Exhaustion bails to leave the candidate untouched — never a panic.
 
-use super::Bail;
+use {super::Bail, crate::Constant};
 
 /// Per-candidate step budget.
 pub const STEP_BUDGET: usize = 50_000;
@@ -28,13 +28,28 @@ pub const PASS_REIFY_BUDGET: usize = 100_000;
 
 /// The widest scalar a fold may build, in bits — [`MAX_REIFY_BYTES`] read in the unit a numeral grows in.
 ///
-/// The erased carriers are unbounded, so multiplication, the power and the left shifts can be asked to build without bound while costing one step each; a step budget cannot see that and a width can. A constant wider than one replacement may reify could not be placed in the module even if it were built, so this is the point past which folding is work with no possible use. Exhaustion here is a *decline*, like every other bound in this module: partial evaluation that folds less is always sound.
+/// The erased carriers are unbounded, so one multiplication, power or left shift can be asked to build without bound, and what it builds is charged once it is built; a width declines it before. A constant wider than one replacement may reify could not be placed in the module even if it were built, so this is the point past which folding is work with no possible use. Exhaustion here is a *decline*, like every other bound in this module: partial evaluation that folds less is always sound.
 pub const MAX_FOLD_BITS: u64 = MAX_REIFY_BYTES as u64 * 8;
 
 /// The longest list a fold may build, in elements — [`MAX_REIFY_BYTES`] read in the unit a list grows in, an element charged a replacement as a byte of payload is.
 ///
-/// A concatenation costs one step whatever it joins, so a chain of them doubles a list past any memory there is in a few dozen steps, as a chain of products does a numeral. A `Bytes` is held to [`MAX_FOLD_BITS`] where the oracle folds it, and exhaustion here is a decline as it is there.
+/// A chain of concatenations doubles a list past any memory there is in a few dozen steps, as a chain of products does a numeral. A `Bytes` is held to [`MAX_FOLD_BITS`] where the oracle folds it, and exhaustion here is a decline as it is there.
 pub const MAX_FOLD_ELEMENTS: usize = MAX_REIFY_BYTES;
+
+/// What `constant` weighs in steps: one for each whole eight bytes of a number or a `Bytes`, the payload unit both checkers price a step by, and none for what a register holds.
+pub fn weight(constant: &Constant) -> usize {
+    let words = |bits: u64| usize::try_from(bits / 64).expect("a number is held in memory");
+    match constant {
+        Constant::Nat(value) => words(value.bits()),
+        Constant::Int(value) => words(value.bits()),
+        Constant::Bytes(value) => value.len() / 8,
+        Constant::Unit
+        | Constant::Bool(_)
+        | Constant::Byte(_)
+        | Constant::Flt(_)
+        | Constant::Handle(_) => 0,
+    }
+}
 
 /// The step fuel shared across a pass, plus the per-candidate counters.
 pub struct Budget {
@@ -58,13 +73,16 @@ impl Budget {
         self.depth = 0;
     }
 
-    pub fn charge(&mut self) -> Result<(), Bail> {
-        if self.pool == 0 || self.steps >= STEP_BUDGET {
-            return Err(Bail::Fuel);
+    /// Charge `steps` to the candidate and to the pass, refused where either holds fewer, which then holds none.
+    pub fn charge(&mut self, steps: usize) -> Result<(), Bail> {
+        let held = self.pool.min(STEP_BUDGET - self.steps);
+        let charged = steps.min(held);
+        self.pool -= charged;
+        self.steps += charged;
+        match steps <= held {
+            true => Ok(()),
+            false => Err(Bail::Fuel),
         }
-        self.pool -= 1;
-        self.steps += 1;
-        Ok(())
     }
 
     pub fn enter(&mut self) -> Result<(), Bail> {

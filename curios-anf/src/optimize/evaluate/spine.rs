@@ -245,7 +245,7 @@ fn spine_key(value: &Value, out: &mut String) {
         }
         Value::List(elements) => {
             out.push('[');
-            for element in elements.iter() {
+            for element in elements.elements().iter() {
                 spine_key(element, out);
                 out.push(',');
             }
