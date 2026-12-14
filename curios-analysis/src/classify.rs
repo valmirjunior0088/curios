@@ -1587,8 +1587,12 @@ impl<'r, 'c, R: Reducer> Walk<'r, 'c, R> {
             let mut operands = operands.into_iter();
             let rebuilt = intrinsic.traverse(&mut Visit::rewriting(
                 |_, _: &Var| None,
-                Box::new(move |_, operand: &Term| {
-                    Some(operands.next().unwrap_or_else(|| operand.clone()))
+                Box::new(move |_, _| {
+                    Some(
+                        operands
+                            .next()
+                            .expect("a result for every operand of the node"),
+                    )
                 }),
             ));
             Subterm::Intrinsic(rebuilt).into()

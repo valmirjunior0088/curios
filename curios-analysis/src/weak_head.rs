@@ -223,14 +223,15 @@ pub fn canonical_operands(host: &mut impl WeakHeadHost, term: &Term) -> Result<T
         operands.push(host.whnf(operand.clone()).probed()?.unwrap_or(operand));
     }
 
-    let mut index = 0;
+    let mut operands = operands.into_iter();
     let rebuilt = intrinsic.traverse(&mut Visit::rewriting(
         |_, _: &Var| None,
-        Box::new(move |_, operand: &Term| {
-            let value = operands.get(index).cloned();
-            index += 1;
-
-            Some(value.unwrap_or_else(|| operand.clone()))
+        Box::new(move |_, _| {
+            Some(
+                operands
+                    .next()
+                    .expect("a value for every operand of the node"),
+            )
         }),
     ));
 

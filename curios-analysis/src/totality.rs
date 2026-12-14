@@ -231,9 +231,8 @@ fn summaries<D: Driver>(
                                     .filter(|call| handed && call.caller == part)
                                 {
                                     for applied in uses[call.callee].at(position, path) {
-                                        if let Some(through) = call.matrix.compose(&applied) {
-                                            matrices.insert(through.over(arities[part]));
-                                        }
+                                        let through = call.matrix.compose(&applied)?;
+                                        matrices.insert(through.over(arities[part]));
                                     }
                                 }
                                 (matrices.len() <= APPLICATIONS_LIMIT)

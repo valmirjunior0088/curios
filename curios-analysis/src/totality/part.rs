@@ -11,7 +11,7 @@ use {
     curios_common::Plicity,
     curios_core::{
         Advance, Applications, Build, CallMatrix, Entry, Extent, Free, Func, Global, Inward,
-        PartApplications, RecGroup, Size, Struct, Subterm, Term, Tuple,
+        RecGroup, Size, Struct, Subterm, Term, Tuple,
     },
     curios_tracing::sample,
     std::{collections::VecDeque, mem},
@@ -647,13 +647,19 @@ impl Opening {
             given,
             applications,
         } = holding;
-        let leading = applications.part(&[]).map_or(0, PartApplications::arity);
         for part in applications
             .parts()
             .iter()
             .filter(|part| !part.path().is_empty())
         {
-            let own = part.arity().saturating_sub(leading);
+            let leading = applications
+                .part(&[])
+                .expect("a definition whose fields have parts has its own")
+                .arity();
+            let own = part
+                .arity()
+                .checked_sub(leading)
+                .expect("a field's part takes its definition's parameters before its own");
             let mut params = self.opened.parts[owner].params.clone();
             params.extend((0..own).map(|_| driver.fresh(None)));
             let mut marks = self.opened.parts[owner].marks.clone();
