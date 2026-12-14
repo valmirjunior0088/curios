@@ -6,6 +6,10 @@ pub use Exit/{let Exit}
 pub mod Child
 pub use Child/{let Child}
 
+-- The pipe a child's output arrives through, and what a wait for the child holds of it.
+mod Pipe
+use Pipe/{let Pipe}
+
 use /std/{Byte, Bytes, Str, List, Option, Path, Try, Io}
 use /std/internal/{Handle, Status, read_to_end}
 
@@ -90,7 +94,7 @@ pub let run(
                     stderr = Stdio/piped() }),
             (c) => exchange(c, input)));
 
---- `p` run with its streams as wired, and how it ended.
+--- `p` run with its streams as wired, and how it ended. Nothing is left to read an output `p` pipes: what the child writes to it is held until the child has ended, and then dropped. Wired `Stdio/null()`, it is not held at all.
 pub let status(p: Proc) -> Try(Io, Io/Error, Exit) =>
     Try/scope((s) => Try/bind(Child/spawn(s, p), (c) => Child/wait(c)));
 
@@ -136,9 +140,12 @@ pub let exit(@A: Type, code: Byte) -> Io(A) =>
     proc_exit(code);
 
 --- A stream this process reads: its own standard input, or the output of a child it started, piped to it.
-pub struct Input: Type {
-    Handle,
-}
+pub induct Input: Type
+-- This process's standard input.
+| standard()
+-- A child's output.
+| piped(Pipe)
+end
 
 --- A stream this process writes: its own standard output or error, or the input of a child it started, piped from it.
 pub struct Output: Type {
@@ -147,7 +154,7 @@ pub struct Output: Type {
 
 --- This process's standard input.
 pub let stdin: Input =
-    Input { Handle/stdin };
+    Input/standard();
 
 --- This process's standard output.
 pub let stdout: Output =
@@ -158,7 +165,11 @@ pub let stderr: Output =
     Output { Handle/stderr };
 
 satisfy Io/Read(Input) {
-    read(i, n, @positive) => Io/read(@Handle, i.0, n, @positive),
+    read(i, n, @positive) =>
+        match i
+        | standard() => Io/read(Handle/stdin, n, @positive)
+        | piped(p) => Pipe/read(p, n, @positive)
+        end,
 }
 
 satisfy Io/Write(Output) {
@@ -166,9 +177,13 @@ satisfy Io/Write(Output) {
     flush(o) => Io/flush(o.0),
 }
 
---- Close this input before its scope or the process's end does.
+--- Close this input before its scope or the process's end does: a read of it answers `closed` from then on, whatever a wait for its child held of it.
 satisfy Io/Close(Input) {
-    close(i) => Io/close(i.0),
+    close(i) =>
+        match i
+        | standard() => Io/close(Handle/stdin)
+        | piped(p) => Pipe/close(p)
+        end,
 }
 
 --- Close this output before its scope or the process's end does: its reader reads the end of the stream.

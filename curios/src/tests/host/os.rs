@@ -328,6 +328,175 @@ fn a_rest_a_timeout_cuts_loses_nothing() {
     assert_eq!(String::from_utf8_lossy(&written), "cut|abcdef");
 }
 
+/// What `seq 1 last` writes: a line for each number, so a byte lost, read twice or out of its place shows.
+fn numbers(last: u32) -> Vec<u8> {
+    let mut lines = Vec::new();
+    for number in 1..=last {
+        writeln!(lines, "{number}").expect("a buffer takes a line");
+    }
+    lines
+}
+
+// A wait takes what its child writes, so a child that writes more than its two pipes hold ends, and both outputs are read whole after it, standard error ahead of standard output. Each is 938,895 bytes, fourteen times what a pipe holds, and a wait that took nothing left the child asleep in its write and never answered.
+#[test]
+fn both_outputs_are_read_whole_after_a_wait() {
+    let written = reported(
+        "wait-then-read",
+        r#"
+        let program() -> Try(Io, Io/Error, {}) =>
+            Try/scope((s) =>
+                let c = Proc/Child/spawn(s, Proc {
+                    ..Proc/new("/bin/sh", ["-c", "seq 1 150000; seq 1 150000 >&2"]),
+                    stdout = Proc/Stdio/piped(),
+                    stderr = Proc/Stdio/piped() })!;
+                let exit = Proc/Child/wait(c)!;
+                let errors = Io/Reader/new(Proc/Child/stderr(c))!;
+                let second = Io/Reader/rest(errors)!;
+                let output = Io/Reader/new(Proc/Child/stdout(c))!;
+                let first = Io/Reader/rest(output)!;
+                File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(Show/show(exit)), ..first, ..second]));
+        "#,
+    );
+
+    let expected = [
+        b"exited(0)".as_slice(),
+        &numbers(150_000),
+        &numbers(150_000),
+    ]
+    .concat();
+    assert!(written == expected, "{} bytes were read", written.len());
+}
+
+// What a program read before the wait, what the wait took and what is read after it are the child's output in its order, each byte once.
+#[test]
+fn a_wait_between_two_reads_loses_nothing() {
+    let written = reported(
+        "read-wait-read",
+        r#"
+        let program() -> Try(Io, Io/Error, {}) =>
+            Try/scope((s) =>
+                let c = started(s, "seq 1 30000", Proc/Stdio/null(), Proc/Stdio/piped())!;
+                let head = Io/read(Proc/Child/stdout(c), 10)!;
+                let first = match head | bytes(b) => b | ended() => Str/to_bytes("ended") end;
+                let _ = Proc/Child/wait(c)!;
+                let output = Io/Reader/new(Proc/Child/stdout(c))!;
+                let rest = Io/Reader/rest(output)!;
+                File/write_all(Path/of_str("${path}"), 0x[..first, ..rest]));
+        "#,
+    );
+
+    let expected = numbers(30_000);
+    assert!(written == expected, "{} bytes were read", written.len());
+}
+
+// A branch that reads beside the wait reads the child's lines in their order, to the end, though the wait stands first and takes each line as it comes. Against a wait that held the lines where a read looked once, the reader read `end` ahead of them.
+#[test]
+fn a_reader_beside_a_wait_reads_in_order() {
+    let written = reported(
+        "read-beside-a-wait",
+        r#"
+        let program() -> Try(Io, Io/Error, {}) =>
+            Try/scope((s) =>
+                let c = started(s, "for i in 1 2 3 4 5 6 7 8 9; do echo $i; sleep 0.02; done; echo end", Proc/Stdio/null(), Proc/Stdio/piped())!;
+                let output = Io/Reader/new(Proc/Child/stdout(c))!;
+                let (exit, read) = Try/both(Proc/Child/wait(c), Io/Reader/rest(output))!;
+                File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(Show/show(exit)), '|', ..read]));
+        "#,
+    );
+
+    assert_eq!(
+        String::from_utf8_lossy(&written),
+        "exited(0)|1\n2\n3\n4\n5\n6\n7\n8\n9\nend\n"
+    );
+}
+
+// A branch that waits to read beside the wait is woken by what the wait took, while the child still runs. Against a wait that woke no reader, the line was there to read only once the child had ended, and the wait answered first.
+#[test]
+fn a_reader_beside_a_wait_is_woken_by_what_the_wait_takes() {
+    let written = reported(
+        "woken-beside-a-wait",
+        r#"
+        let program() -> Try(Io, Io/Error, {}) =>
+            Try/scope((s) =>
+                let c = started(s, "sleep 0.1; echo early; sleep 2", Proc/Stdio/null(), Proc/Stdio/piped())!;
+                let waits() -> Try(Io, Io/Error, Bytes) =>
+                    let exit = Proc/Child/wait(c)!;
+                    Try/pure(Str/to_bytes(Show/show(exit)));
+                let reads() -> Try(Io, Io/Error, Bytes) =>
+                    let chunk = Io/read(Proc/Child/stdout(c), 100)!;
+                    Try/pure(match chunk | bytes(b) => b | ended() => Str/to_bytes("ended") end);
+                let first = Try/attempt(Io/select([Try/run(waits()), Try/run(reads())]))!;
+                File/write_all(Path/of_str("${path}"), first));
+        "#,
+    );
+
+    assert_eq!(String::from_utf8_lossy(&written), "early\n");
+}
+
+// A process the child leaves behind holds the pipe past the child's end: the wait answers for the child alone, and the pipe is read on to what that process writes.
+#[test]
+fn an_output_a_child_left_to_another_process_is_read_past_the_wait() {
+    let written = reported(
+        "left-behind",
+        r#"
+        let program() -> Try(Io, Io/Error, {}) =>
+            Try/scope((s) =>
+                let c = started(s, "(sleep 0.5; echo late) & echo now", Proc/Stdio/null(), Proc/Stdio/piped())!;
+                let exit = Proc/Child/wait(c)!;
+                let output = Io/Reader/new(Proc/Child/stdout(c))!;
+                let read = Io/Reader/rest(output)!;
+                File/write_all(Path/of_str("${path}"), 0x[..Str/to_bytes(Show/show(exit)), '|', ..read]));
+        "#,
+    );
+
+    assert_eq!(String::from_utf8_lossy(&written), "exited(0)|now\nlate\n");
+}
+
+// A child's status answers however much it wrote to an output its `Proc` pipes: 65,537 bytes is one past what a pipe holds, where the child slept in its write and the status never answered.
+#[test]
+fn the_status_of_a_child_that_fills_its_pipe_is_answered() {
+    let written = reported(
+        "status-of-a-full-pipe",
+        r#"
+        let program() -> Try(Io, Io/Error, {}) =>
+            let exit = Proc/status(Proc { ..Proc/new("head", ["-c", "65537", "/dev/zero"]), stdout = Proc/Stdio/piped() })!;
+            File/write_all(Path/of_str("${path}"), Str/to_bytes(Show/show(exit)));
+        "#,
+    );
+
+    assert_eq!(String::from_utf8_lossy(&written), "exited(0)");
+}
+
+// A child waited for holds no descriptor of this process's, its output read or not, so a scope that outlives many children holds no more for each: `/dev/fd` lists as many after the eleventh wait as after the first. Against a wait that left its child's pipe to the scope, each child added one.
+#[test]
+fn a_child_waited_for_holds_no_descriptor() {
+    let written = reported(
+        "descriptors",
+        r#"
+        use /std/{fs, List}
+        let waited(s: Io/Scope, n: Nat) -> Try(Io, Io/Error, Nat) =>
+            let c = started(s, "echo written", Proc/Stdio/null(), Proc/Stdio/piped())!;
+            let _ = Proc/Child/wait(c)!;
+            match n
+            | 0 =>
+                let open = fs/list(Path/of_str("/dev/fd"))!;
+                Try/pure(List/length(open))
+            | m + 1 => waited(s, m)
+            end;
+        let program() -> Try(Io, Io/Error, {}) =>
+            Try/scope((s) =>
+                let after_one = waited(s, 0)!;
+                let after_eleven = waited(s, 9)!;
+                let shown = Str/join([Nat/to_str(after_one), Nat/to_str(after_eleven)], " ");
+                File/write_all(Path/of_str("${path}"), Str/to_bytes(shown)));
+        "#,
+    );
+
+    let written = String::from_utf8(written).expect("two counts are text");
+    let (after_one, after_eleven) = written.split_once(' ').expect("two counts");
+    assert_eq!(after_one, after_eleven);
+}
+
 /// A tree under the real host's temporary directory with symbolic links in it: `tree` holds `f` and `sub/g`, `tree/out` links to `outside`, a directory beside the tree holding `kept`, and `tree/sub/up` links back to `tree`; what a program whose `body` reads the three paths as `tree`, `outside` and `report` wrote to `report`, its paths relative to the root.
 fn linked(name: &str, body: &str) -> String {
     let root = Temporary::new("host", name);

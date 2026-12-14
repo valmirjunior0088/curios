@@ -310,6 +310,46 @@ fn a_child_is_ended_and_its_pipes_are_closed() {
     );
 }
 
+/// A wait for a child whose output is piped, beside a branch that yields a pass for each of its arguments and then answers, which drops the wait wherever it waits by then; and then the output read to its end, with what the wait had taken of it by that pass.
+const WAIT_CUT: &str = r#"
+    use /std/{Nat, List, Try, Io, Proc, print}
+    let cutter(k: Nat) -> Io({}) =>
+        match k
+        | 0 => Io/pure(())
+        | j + 1 => Io/bind(Io/yield(), (()) => cutter(j))
+        end;
+    let program(passes: Nat) -> Try(Io, Io/Error, {}) =>
+        Try/scope((s) =>
+            let c = Proc/Child/spawn(s, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
+            let waits() -> Io({}) => Io/bind(Try/run(Proc/Child/wait(c)), (_) => Io/pure(()));
+            let () = Io/select([waits(), cutter(passes)])!;
+            let output = Io/Reader/new(Proc/Child/stdout(c))!;
+            let read = Io/Reader/rest(output)!;
+            Io/write(Proc/stdout, read));
+    let main() -> Io({}) =>
+        let arguments = Proc/args()!;
+        let ended = Try/run(program(List/length(arguments)))!;
+        match ended | success(()) => Io/pure(()) | failure(e) => print(/std/Show/show(e)) end;
+    main()
+    "#;
+
+// Dropped at each pass in turn, a wait for a child leaves the host holding nothing once the child's scope ends, and has lost nothing it took: the output is read whole after it, from what it held and from the pipe.
+#[test]
+fn a_wait_for_a_child_cut_at_any_pass_loses_nothing() {
+    let compiled = compile(WAIT_CUT).expect("the program compiles");
+
+    for passes in 0..PASSES {
+        let (system, io) = MockHost::builder()
+            .args(cut_after(passes))
+            .children([("greet", "hello\n", "", ChildExit::Code(0))])
+            .build();
+        let ended = compiled.run(system, ForeignBindings::empty());
+        assert_eq!(ended.map_err(|stop| stop.to_string()), Ok(0));
+        assert_eq!(io.output(), b"hello\n", "cut after {passes} passes");
+        assert_eq!(io.held(), Vec::<&str>::new(), "cut after {passes} passes");
+    }
+}
+
 // The scripted clock moves only where the host waits, which a branch that only yields never lets it, so the sleep is cut at every count, and its deadline closed each time.
 #[test]
 fn a_sleep_leaves_no_deadline() {

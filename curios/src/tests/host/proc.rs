@@ -2,13 +2,16 @@
 
 use {
     crate::test_support::*,
-    curios_abi::ChildExit,
+    curios_abi::{ChildExit, Failure, Handle, HostFront, HostOps},
     curios_common::fill,
     curios_module::RootSource,
     curios_native::{ForeignBindings, test_support::*},
     curios_pipeline::{Judging, compile_with_prelude},
     curios_surface::Entrypoint,
-    std::num::NonZeroU32,
+    std::{
+        num::NonZeroU32,
+        sync::atomic::{AtomicBool, Ordering},
+    },
 };
 
 /// The arguments cross as a host-built `List(Bytes)` that starts after the program's name, so the first of them is the first word after it.
@@ -408,6 +411,109 @@ fn a_piped_output_is_read_through_the_stream_witness() {
         .build();
     run_text(&source, system).expect("expected result");
     assert_eq!(io.output(), b"hello\n|exited(0)");
+}
+
+// What a child wrote is read after the wait for it as it would be before: the wait holds each output's bytes for the reads to come, and the end of the stream after them.
+#[test]
+fn both_outputs_are_read_after_a_wait() {
+    let source = child_program(
+        r#"
+            let child = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped(), stderr = Proc/Stdio/piped() })!;
+            let exit = Proc/Child/wait(child)!;
+            let errors = Io/Reader/new(Proc/Child/stderr(child))!;
+            let second = Io/Reader/rest(errors)!;
+            let output = Io/Reader/new(Proc/Child/stdout(child))!;
+            let first = Io/Reader/rest(output)!;
+            Try/pure(Str/flatten([Show/show(exit), "|", text(first), "|", text(second)]))
+        "#,
+    );
+
+    let (system, io) = MockHost::builder()
+        .children([("greet", "hello\n", "warn\n", ChildExit::Code(0))])
+        .build();
+    run_text(&source, system).expect("expected result");
+    assert_eq!(io.output(), b"exited(0)|hello\n|warn\n");
+}
+
+/// A host whose pipes always have as many bytes as a read asks for, as where a child writes faster than it is read, and whose child still runs when it is first asked how it ended; every other row is answered as `behind` does.
+struct Overflowing {
+    behind: MockHost,
+    asked: AtomicBool,
+}
+
+impl HostFront for Overflowing {
+    type Behind = MockHost;
+
+    fn behind(&self) -> &MockHost {
+        &self.behind
+    }
+
+    fn handle_read(&self, _io: Handle, count: u64) -> Result<Option<Box<[u8]>>, Failure> {
+        let count = usize::try_from(count).expect("a read asks for a count in memory");
+        Ok(Some(vec![b'y'; count].into_boxed_slice()))
+    }
+
+    fn proc_wait(&self, child: Handle) -> Result<ChildExit, Failure> {
+        match self.asked.swap(true, Ordering::Relaxed) {
+            false => Err(Failure::WouldBlock),
+            true => self.behind.proc_wait(child),
+        }
+    }
+}
+
+// A pipe that never runs dry holds no wait: the wait lets what runs beside its reads go on after each, so it sees the child end, and then takes as much as a pipe holds and no more. Against a wait that read for as long as there was something to read, the child's end was never seen.
+#[test]
+fn a_wait_answers_though_the_output_never_stops() {
+    let source = child_program(
+        r#"
+            let child = Proc/Child/spawn(scope, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
+            let exit = Proc/Child/wait(child)!;
+            Try/pure(Show/show(exit))
+        "#,
+    );
+
+    let (behind, io) = MockHost::builder()
+        .children([("greet", "", "", ChildExit::Code(0))])
+        .build();
+    let host = Overflowing {
+        behind,
+        asked: AtomicBool::new(false),
+    };
+    run_text(&source, host).expect("expected result");
+    assert_eq!(io.output(), b"exited(0)");
+}
+
+// An output that was closed answers `closed` whatever a wait held of it, and whoever closed it: the program, the kill of its child, or the end of the scope the child was started into.
+#[test]
+fn an_output_closed_after_a_wait_answers_nothing_the_wait_held() {
+    let source = child_program(
+        r#"
+            let greeted(s: Io/Scope) -> Try(Io, Io/Error, Proc/Child(Proc/Stdio/inherit(), Proc/Stdio/piped(), Proc/Stdio/inherit())) =>
+                let child = Proc/Child/spawn(s, Proc { ..Proc/new("greet", []), stdout = Proc/Stdio/piped() })!;
+                let _ = Proc/Child/wait(child)!;
+                Try/pure(child);
+            let answered(i: Proc/Input) -> Try(Io, Io/Error, Str) =>
+                let r = Try/run(Io/read(i, 100))!;
+                Try/pure(match r | success(bytes(b)) => text(b) | success(ended()) => "ended" | failure(e) => Show/show(e) end);
+            let held = greeted(scope)!;
+            let read = answered(Proc/Child/stdout(held))!;
+            let closed = greeted(scope)!;
+            let () = Io/close(Proc/Child/stdout(closed))!;
+            let by_the_program = answered(Proc/Child/stdout(closed))!;
+            let killed = greeted(scope)!;
+            let () = Proc/Child/kill(killed)!;
+            let by_the_kill = answered(Proc/Child/stdout(killed))!;
+            let left = Try/scope(greeted)!;
+            let by_the_scope = answered(Proc/Child/stdout(left))!;
+            Try/pure(Str/join([by_the_program, by_the_kill, by_the_scope, read], " "))
+        "#,
+    );
+
+    let (system, io) = MockHost::builder()
+        .children([("greet", "hello\n", "", ChildExit::Code(0))])
+        .build();
+    run_text(&source, system).expect("expected result");
+    assert_eq!(io.output(), b"closed closed closed hello\n");
 }
 
 // A child holds a pipe for exactly the streams its `Proc` piped, whichever of the three they are, and its type says which: the end of a piped stream is the stream, and an inherited stream's and a null one's are the unit.

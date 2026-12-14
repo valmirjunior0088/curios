@@ -3,9 +3,12 @@
 use {
     super::test_support::*,
     crate::test_support::*,
-    curios_abi::{ChildExit, Failure, HostFront, HostOp, HostOps, Later},
+    curios_abi::{ChildExit, Failure, Handle, HostFront, HostOp, HostOps, Later},
     curios_native::{ForeignBindings, test_support::*},
-    std::future,
+    std::{
+        future,
+        sync::atomic::{AtomicUsize, Ordering},
+    },
 };
 
 /// The code a program ends with for `permission_denied`, the failure each case's row answers; `0` is a success, `2` a `not_found` and `1` any other failure.
@@ -281,6 +284,53 @@ fn a_process_row_s_failure_is_the_error_it_names() {
                Try/pure(())"#,
         denying(with_child(false), HostOp::ProcWait),
     )]);
+}
+
+/// A host whose second read fails, every other answered as `behind` does.
+struct FailingOnce {
+    behind: MockHost,
+    reads: AtomicUsize,
+}
+
+impl HostFront for FailingOnce {
+    type Behind = MockHost;
+
+    fn behind(&self) -> &MockHost {
+        &self.behind
+    }
+
+    fn handle_read(&self, io: Handle, count: u64) -> Result<Option<Box<[u8]>>, Failure> {
+        match self.reads.fetch_add(1, Ordering::Relaxed) {
+            1 => Err(Failure::PermissionDenied),
+            _ => self.behind.handle_read(io, count),
+        }
+    }
+}
+
+/// A failure the wait for a child meets in its output is the program's to hear: it follows the bytes taken before it, and the wait itself answers how the child ended.
+#[test]
+fn a_failure_a_wait_meets_in_a_pipe_is_answered_by_the_read_that_reaches_it() {
+    let host = FailingOnce {
+        behind: MockHost::builder()
+            .children([("x", "hello", "", ChildExit::Code(0))])
+            .build()
+            .0,
+        reads: AtomicUsize::new(0),
+    };
+
+    assert_eq!(
+        exit_code(
+            r#"let c = Proc/Child/spawn(s, Proc { ..Proc/new("x", []), stdout = Proc/Stdio/piped() })!;
+               let _ = Proc/Child/wait(c)!;
+               let first = Io/read(Proc/Child/stdout(c), 100)!;
+               match first
+               | bytes(_) => Try/bind(Io/read(Proc/Child/stdout(c), 100), (_) => Try/pure(()))
+               | ended() => Try/raise(Io/Error/closed())
+               end"#,
+            host,
+        ),
+        DENIED
+    );
 }
 
 /// `/std` absorbs two failures by design: a kill that fails leaves a child the scope reaps regardless, and a socket's finish is a courtesy to a peer that may already be gone.

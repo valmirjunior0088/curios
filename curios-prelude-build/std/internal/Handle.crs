@@ -85,7 +85,7 @@ foreign handle_flush(Handle) -> Nat;
 foreign handle_finish(Handle) -> Nat;
 
 --- A wait on a watch of `h` for `interest`: the watch is closed whether the wait ends or is cancelled.
-let watching(h: Handle, interest: Interest) -> Io(Waiting) =>
+pub let watching(h: Handle, interest: Interest) -> Io(Waiting) =>
     let watch = handle_watch(h, interest.readable, interest.writable)!;
     Io/pure(Waiting { on = [watch], tripped = [], release = Io/close(watch) });
 
@@ -119,19 +119,20 @@ pub let retried(
     let (reply, settled) = until(settled_reply(attempt, status), watching(h, interest))!;
     settle(reply, settled);
 
+--- Up to `n` bytes without waiting, or nothing where the host would block.
+pub let read_now(h: Handle, n: Nat, @_: Holds(0 < n)) -> Io(Option(Result(Error, Io/Chunk))) =>
+    let got = settled_reply(handle_read(h, n), (r) => r.status)!;
+    Io/pure(
+        match got
+        | some((reply, ok())) => Option/some(Result/success(answered(reply.bytes)))
+        | some((_, ended())) => Option/some(Result/success(Io/Chunk/ended()))
+        | some((_, failed(e))) => Option/some(Result/failure(e))
+        | none() => Option/none()
+        end);
+
 --- Up to `n` bytes, waiting while the host would block.
 let read_waiting(h: Handle, n: Nat, @_: Holds(0 < n)) -> Io(Result(Error, Io/Chunk)) =>
-    retried(
-        h,
-        Interest/readable,
-        handle_read(h, n),
-        (r) => r.status,
-        (reply, settled) =>
-            match settled
-            | ok() => Io/pure(Result/success(answered(reply.bytes)))
-            | ended() => Io/pure(Result/success(Io/Chunk/ended()))
-            | failed(e) => Io/pure(Result/failure(e))
-            end);
+    until(read_now(h, n), watching(h, Interest/readable));
 
 --- The whole of `b` written to `h`: taken whole into what the host holds of `h`'s writes before anything waits, then handed on, waiting while the host still holds any; the first failure is the answer. Cancelled where it waits, the write leaves its bytes whole in what the host holds, which the next write, flush or finish of `h` hands on first. The host's reply says whether it still holds any of `h`'s writes, and the wait follows only where it does: a write the handle takes whole is one host call.
 let write_waiting(h: Handle, b: Bytes) -> Io(Result(Error, {})) =>
