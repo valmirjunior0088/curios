@@ -1,23 +1,23 @@
 # A bound's proof is short, and cites laws of the elaborator's own
 
-**What breaks today.** A bound proved from eight facts takes about a second to check, and one from sixteen costs 4.6 times that: the elaborator writes every algebraic step of the proof as a law applied, and both checkers read each. `/std` pays it everywhere. Elaborated whole under the profiler, proving its omitted bounds is 155 s of 431 s, and 113 s of that is checking the proofs the prover wrote. The laws those proofs cite stand in the library as four public concepts, `Semiring`, `Ring`, `OrderedSemiring` and `OrderedRing`, that the compiler alone is written over. Instead the proofs are short, and the laws they cite are the elaborator's own: each proved once in Curios, in a private module of `/std`, named by the registry and checked as the library is built. The search stays as it is and the trusted base gains nothing, since the certifier types and computes a proof as any other term.
+**What breaks today.** A bound proved from eight facts takes a quarter of a second to check, and one from sixteen a second: the elaborator writes every algebraic step of the proof as a law applied, and both checkers read each. `/std` pays it everywhere. Elaborated whole under the profiler, proving its omitted bounds is 81 s of 293 s, and 58 s of that is checking the proofs the prover wrote. The laws those proofs cite stand in the library as four public concepts, `Semiring`, `Ring`, `OrderedSemiring` and `OrderedRing`, that the compiler alone is written over. Instead the proofs are short, and the laws they cite are the elaborator's own: each proved once in Curios, in a private module of `/std`, named by the registry and checked as the library is built. The search stays as it is and the trusted base gains nothing, since the certifier types and computes a proof as any other term.
 
 **Its next step is refinement**: the first question under *Open* settled, by the reading it names. It comes before [The ring's equations and the theory leave the trusted base](108-the-rings-equations-and-the-theory-leave-the-trusted-base.md), which has the elaborator write a proof at every site conversion answers by a law today, and whose identities are proved as this settles.
 
 ## What is wrong today
 
-- **A proof's cost outgrows its facts**, by 4.6 times from eight to sixteen. The looks of the elaborator and of the certifier, per proof, over 20 copies of a chain less the program without them, at `b2d94edcd`:
+- **A proof's cost outgrows its facts**, by 3.9 times from eight to sixteen. The looks of the elaborator and of the certifier, per proof, over 20 copies of a chain less the program without them, at `e0ed6dded`:
 
   | Facts | Elaborator | Certifier |
   | --- | --- | --- |
-  | 2 | 417,000 | 221,000 |
-  | 4 | 1,127,000 | 593,000 |
-  | 8 | 4,020,000 | 2,090,000 |
-  | 16 | 18,757,000 | 9,634,000 |
+  | 2 | 182,000 | 113,000 |
+  | 4 | 414,000 | 254,000 |
+  | 8 | 1,231,000 | 740,000 |
+  | 16 | 4,856,000 | 2,834,000 |
 
 - **The closing equation is the cause.** The facts are summed by `le_scale` and `le_add`, and the sum is carried to the goal by an equation between two differences at `Int` (`closed`, `curios-elab/src/entailment/proof.rs`). `identity.rs` proves it by spelling each atom `+1 * x + +0`, three laws an atom, and inserting each into a sorted sum, each step stated under the rest of the sum.
 
-- **The prover writes 540 such proofs over `/std` and its tests**, of 2,600,000 distinct nodes between them, the largest of 114,556. The 235 declarations that hold one take 173 s of the certifier's 206 s, what else they hold counted.
+- **The library's build is mostly such proofs to the certifier.** The elaborator checks a proof the prover wrote 1,303 times over `/std` and its tests, 723 of them past 10 ms, and the 410 declarations that hold one take 91 s of the certifier's 122 s, what else they hold counted. Elaborating the library takes 1,012,504,608 looks and certifying it 478,020,090, counts that repeat (`cargo xbench sit prelude_build_measurements`, at `e0ed6dded`).
 
 - **A proof from one fact is dear where a statement holds it.** `m / d` asks that `d != 0`, and where what is in scope is `0 < d` the prover writes the proof at each division, so every statement over one holds it again. At the commit that takes the order out of conversion, the elaborated text of one definition that proves `Int/of_nat(m) == Int/of_nat(m / d) * Int/of_nat(d) + Int/of_nat(m % d)` from `Nat/DivMod/of(m, d)` is 84,000 lines handed `0 < d` and 13,000 handed `d != 0` (`curios wonder --stage core-elab`).
 
@@ -31,11 +31,11 @@
 
   | Written as | 8 facts | 16 facts |
   | --- | --- | --- |
-  | steps at `Int`, as today | 4,020,000 and 2,090,000 | 18,757,000 and 9,634,000 |
-  | steps at `Nat`, the sum cancelled by a law | 3,245,000 and 1,104,000 | not read |
-  | the facts summed by steps, the closing equation by a theorem assumed | 593,000 and 201,000 | not read |
-  | one certificate, checked by a theorem | 552,000 and 369,000 | 1,401,000 and 911,000 |
-  | the same, the theorem cited by its path | 387,000 and 349,000 | not read |
+  | steps at `Int`, as today | 1,231,000 and 740,000 | 4,856,000 and 2,834,000 |
+  | steps at `Nat`, the sum cancelled by a law | 2,798,000 and 709,000 | not read |
+  | the facts summed by steps, the closing equation by a theorem assumed | 587,000 and 200,000 | not read |
+  | one certificate, checked by a theorem | 544,000 and 365,000 | 1,384,000 and 899,000 |
+  | the same, the theorem cited by its path | 379,000 and 345,000 | 957,000 and 857,000 |
 
 - **A theorem that checks a certificate is proved in Curios**, in about 160 lines both checkers accept in about a second, with the order in conversion and with it gone. `Poly` is an atom's place, a literal, a sum, a difference or a product; `denote` reads one over a list of integers; a normal form lists monomials with their coefficients, and a lemma says it denotes what its polynomial does. A `Fact` holds its weight, its two sides and its proof. Where the goal's difference less the weighted differences of the facts normalizes to a constant that is not negative, the goal holds. It refuses a literal one too strong, a fact read as another, a product's fact left out and a weight of nought, and accepts a chain, a product of two bounds and a contradiction. A fact over naturals is taken as it stands: with each atom widened by `Int/of_nat`, the denotation computes to the fact's own statement, as it does to a goal's.
 
