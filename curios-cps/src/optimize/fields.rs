@@ -17,10 +17,10 @@ use {
     crate::{
         Atom, CallAnalysis, Callee, ContinuationId, Demand, Edge, FunctionId, Intrinsic,
         IntrinsicBinding, KnownCall, Literal, Module, Node, NodeId, Origin,
-        PARAM_SPLIT_GROWTH_LIMIT, RowId, Transfer, UseTarget, ValueExpr, ValueId, atoms, demand_of,
-        rewire_node, visit_atoms_mut,
+        PARAM_SPLIT_GROWTH_LIMIT, Repr, RowId, Transfer, UseTarget, ValueExpr, ValueId, atoms,
+        demand_of, rewire_node, visit_atoms_mut,
     },
-    curios_num::Natural,
+    curios_common::recurse,
     std::collections::{BTreeMap, BTreeSet},
 };
 
@@ -58,6 +58,49 @@ fn projection_of(row: Option<RowId>, index: usize) -> Intrinsic {
     match row {
         Some(row) => Intrinsic::RowGet(row, index),
         None => Intrinsic::TupleGet(index),
+    }
+}
+
+/// What says that a read put ahead of a transfer meets an operand it can read.
+///
+/// A slot of a family's row holds what its constructor put there: constructors of unlike fields share it, and one narrower than the row leaves it a filler. The tag alone says which, and once the row travels as its fields nothing beside a field says it is read under that tag. So a read moved above a jump runs before any test the target makes, over whatever the slot holds, and an operation that is total over what its type admits ([`Intrinsic::effect`]) traps there as any other does.
+#[derive(Debug, Clone, Copy)]
+enum Ahead {
+    /// Every value that reaches the operand is a construction of at least this many fields, by the forward fixpoint ([`Origin::settled_width`]).
+    Constructed(usize),
+    /// The operand is a rope of the row read by what made it ([`ropes`]), so there is nothing of another kind for the read to meet.
+    Rope,
+    /// Every path from the transfer's target reads the operand so before any call ([`awaited`]), so a run this read stops is one that read would have stopped.
+    Awaited,
+}
+
+/// A read put ahead of a transfer that hands its operand, or a part of it, on: `result` is what `op` reads of `source`.
+struct EarlyRead {
+    result: ValueId,
+    op: Intrinsic,
+    source: Atom,
+    ahead: Ahead,
+}
+
+impl EarlyRead {
+    /// The read, going on to `next`: the one way this pass puts an operation of its own ahead of a transfer.
+    fn into_node(self, next: NodeId) -> Node {
+        match (self.op, self.ahead) {
+            (
+                Intrinsic::TupleGet(index) | Intrinsic::RowGet(_, index),
+                Ahead::Constructed(width),
+            ) if index < width => {}
+            (Intrinsic::BytesLen | Intrinsic::ListLen, Ahead::Rope | Ahead::Awaited) => {}
+            (op, ahead) => {
+                panic!("{op:?} is put ahead of a transfer on {ahead:?}, which does not license it")
+            }
+        }
+        Node::LetIntrinsic {
+            result: self.result,
+            op: self.op,
+            args: vec![self.source],
+            next,
+        }
     }
 }
 
@@ -252,32 +295,22 @@ fn apply_split(
             for index in 0..carried {
                 let projection =
                     module.add_value(Some(format!("field/{}/{index}", carrier.index())));
-                chain.push((projection, index, source));
+                chain.push(
+                    EarlyRead {
+                        result: projection,
+                        op: projection_of(split.row, index),
+                        source: Atom::Value(source),
+                        ahead: Ahead::Constructed(carried),
+                    }
+                    .into_node(carrier),
+                );
                 replacement.push(Atom::Value(projection));
             }
             replacement.extend((carried..split.width).map(|index| module.pad(split.row, index)));
             edge.args
                 .splice(split.position..=split.position, replacement);
         }
-        let ids = chain
-            .iter()
-            .map(|_| module.reserve_node())
-            .collect::<Vec<_>>();
-        if let Some(&first) = ids.first() {
-            rewire_node(module, carrier, first);
-        }
-        for (offset, (projection, index, source)) in chain.into_iter().enumerate() {
-            let next = ids.get(offset + 1).copied().unwrap_or(carrier);
-            module.define_node(
-                ids[offset],
-                Node::LetIntrinsic {
-                    result: projection,
-                    op: projection_of(split.row, index),
-                    args: vec![Atom::Value(source)],
-                    next,
-                },
-            );
-        }
+        insert_above(module, carrier, chain);
         module.set_node(carrier, transfer.into_node());
     }
     // Last, so a projection of the parameter itself, made for an edge handing it back, reads the rebuild as every other use of it does.
@@ -347,18 +380,11 @@ fn admit_workers(
     workers
 }
 
-/// A projection a worker split puts above a call: `result` is field `op` reads of `source`.
-struct Projection {
-    result: ValueId,
-    op: Intrinsic,
-    source: ValueId,
-}
-
 /// Compatible worker edits accumulated before a single substitution and predecessor-redirection walk.
 #[derive(Default)]
 struct WorkerEdits {
     substitutions: BTreeMap<ValueId, Atom>,
-    projections: BTreeMap<NodeId, Vec<Projection>>,
+    projections: BTreeMap<NodeId, Vec<EarlyRead>>,
 }
 
 impl WorkerEdits {
@@ -399,10 +425,11 @@ impl WorkerEdits {
             for index in 0..carried {
                 let projection =
                     module.add_value(Some(format!("worker/{}/{index}", caller.index())));
-                projections.push(Projection {
+                projections.push(EarlyRead {
                     result: projection,
                     op: projection_of(worker.row, index),
-                    source,
+                    source: Atom::Value(source),
+                    ahead: Ahead::Constructed(carried),
                 });
                 replacement.push(Atom::Value(projection));
             }
@@ -428,12 +455,7 @@ impl WorkerEdits {
             for (index, projection) in projections.into_iter().enumerate() {
                 module.define_node(
                     ids[index],
-                    Node::LetIntrinsic {
-                        result: projection.result,
-                        op: projection.op,
-                        args: vec![Atom::Value(projection.source)],
-                        next: ids.get(index + 1).copied().unwrap_or(carrier),
-                    },
+                    projection.into_node(ids.get(index + 1).copied().unwrap_or(carrier)),
                 );
             }
         }
@@ -517,7 +539,7 @@ pub fn split_workers(module: &mut Module) -> bool {
 
 // -- prepared windows --------------------------------------------------------
 //
-// The rope analogue of the product split, sharing the record rather than growing a second coordination discipline. A window is `(base, end, length)`, the last `length` elements before `end`: any rope is its own whole window as `(r, len r, len r)`, a virtual slice is monus arithmetic behind a `WindowExtent` guard that keeps the eager bounds trap at the original evaluation point, and a read reaches the base directly at `end ∸ (length ∸ index)`. Counting down to an end rather than up from an offset is what bounds a window: every field is a length or what a monus of one leaves, so the representation analysis puts each below `2³²` and holds it in a word read unsigned, where an offset grown by a sum round a loop is bounded by nothing it can see. A read — the read helper already forces and memoizes an uncached node on first contact, so deferring the physical slice's force changes no observable value. Unlike products there is no cheap head rebuild, so the rewrite is region-atomic: a region is admitted only when every use of every member — the parameters and the slice results flowing between them — is a length, a read, a further slice, or a transfer into the region, and a region with any other use is declined whole, the conservative limit the value-lifetime decision states.
+// The rope analogue of the product split, sharing the record rather than growing a second coordination discipline. A window is `(base, end, length)`, the last `length` elements before `end`: any rope is its own whole window as `(r, len r, len r)`, a virtual slice is monus arithmetic behind a `WindowExtent` guard that keeps the eager bounds trap at the original evaluation point, and a read reaches the base directly at `end ∸ (length ∸ index)`. Counting down to an end rather than up from an offset is what bounds a window: every field is a length or what a monus of one leaves, so the representation analysis puts each below `2³²` and holds it in a word read unsigned, where an offset grown by a sum round a loop is bounded by nothing it can see. A read — the read helper already forces and memoizes an uncached node on first contact, so deferring the physical slice's force changes no observable value. Unlike products there is no cheap head rebuild, so the rewrite is region-atomic: a region is admitted only when every use of every member — the parameters and the slice results flowing between them — is a length, a read, a further slice, or a transfer into the region, and a region with any other use is declined whole, the conservative limit the value-lifetime decision states. Opening a rope reads its length above the jump that enters the region, so a region is admitted only where each rope brought into it is one by what made it ([`ropes`]), or every path from the continuation it enters reads it before any call ([`awaited`]).
 
 /// Which sequence row a window region reads through, unified across every operation the region contains.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -538,6 +560,15 @@ impl WindowFamily {
             Intrinsic::ListSlice => Some((Self::List, WindowRead::Slice)),
             Intrinsic::ListRest => Some((Self::List, WindowRead::Rest)),
             _ => None,
+        }
+    }
+
+    /// The row of the rope `op` answers, where it answers one.
+    fn answered_by(op: Intrinsic) -> Option<Self> {
+        match op.result_repr() {
+            Repr::Bytes => Some(Self::Bytes),
+            Repr::List => Some(Self::List),
+            Repr::Nat | Repr::Flt | Repr::Length | Repr::Number | Repr::Ref => None,
         }
     }
 
@@ -645,10 +676,146 @@ struct WindowRegion {
     members: BTreeSet<ValueId>,
 }
 
-/// Grow a region from `seed` or refuse it: every member's every use must be a window read or a transfer into a splittable parameter, and the region must consume at least one slice — a rope that is only read is not paying the cost this rewrite removes.
+/// The row of every value that is a rope by what made it: an operation that answers one, or a rope written out. What a parameter, a slot or a call hands on is none of these, whatever its type was: its tag may say it is something else.
+fn ropes(module: &Module) -> BTreeMap<ValueId, WindowFamily> {
+    module
+        .live_nodes()
+        .filter_map(|(_, node)| match node {
+            Node::LetIntrinsic { result, op, .. } => {
+                Some((*result, WindowFamily::answered_by(*op)?))
+            }
+            Node::LetValue { result, value, .. } => match value {
+                ValueExpr::List(_) => Some((*result, WindowFamily::List)),
+                ValueExpr::Literal(Literal::Bytes(_)) => Some((*result, WindowFamily::Bytes)),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+/// The row of the rope `atom` is by what made it ([`ropes`]).
+fn rope_of(ropes: &BTreeMap<ValueId, WindowFamily>, atom: &Atom) -> Option<WindowFamily> {
+    match atom {
+        Atom::Value(value) => ropes.get(value).copied(),
+        Atom::Literal(Literal::Bytes(_)) => Some(WindowFamily::Bytes),
+        _ => None,
+    }
+}
+
+/// Whether every path from `target` reads the value it is handed at `position` as a window is read, before any call and before the path ends. An arm proved unreachable is no path, since no run takes it; a path that comes back to where it was with nothing read reads nothing.
+fn awaited(module: &Module, target: ContinuationId, position: usize) -> bool {
+    let Some(&param) = module
+        .continuation(target)
+        .and_then(|definition| definition.params.get(position))
+    else {
+        return false;
+    };
+    Awaiting {
+        module,
+        answers: BTreeMap::new(),
+    }
+    .from(target, BTreeSet::from([param]))
+}
+
+/// The walk [`awaited`] answers by, one value followed under every name it is handed on at.
+struct Awaiting<'a> {
+    module: &'a Module,
+    /// What each continuation answers under the names the value has there, and no while it is being answered.
+    answers: BTreeMap<(ContinuationId, BTreeSet<ValueId>), bool>,
+}
+
+impl Awaiting<'_> {
+    fn from(&mut self, target: ContinuationId, names: BTreeSet<ValueId>) -> bool {
+        // A function's return has no body here: the value leaves unread.
+        let Some(definition) = self.module.continuation(target) else {
+            return false;
+        };
+        let entered = (target, names);
+        if let Some(&answer) = self.answers.get(&entered) {
+            return answer;
+        }
+        self.answers.insert(entered.clone(), false);
+        let answer = recurse(|| self.through(definition.body, &entered.1));
+        self.answers.insert(entered, answer);
+        answer
+    }
+
+    fn through(&mut self, from: NodeId, names: &BTreeSet<ValueId>) -> bool {
+        let mut at = from;
+        loop {
+            let node = self.module.node(at).expect("a live body is defined");
+            match node {
+                Node::LetIntrinsic { op, args, .. }
+                    if WindowFamily::of(*op).is_some()
+                        && matches!(args.first(), Some(Atom::Value(read)) if names.contains(read)) =>
+                {
+                    return true;
+                }
+                Node::Unreachable => return true,
+                Node::ApplyCont(_) | Node::Switch { .. } => {
+                    return edges_of(node)
+                        .into_iter()
+                        .all(|edge| self.from(edge.target, self.handed(edge, names)));
+                }
+                _ => match node.successor() {
+                    Some(next) => at = next,
+                    None => return false,
+                },
+            }
+        }
+    }
+
+    /// The names the value has past `edge`: those it had, less the target's own parameters, which the edge binds afresh, and each of them it is handed at.
+    fn handed(&self, edge: &Edge, names: &BTreeSet<ValueId>) -> BTreeSet<ValueId> {
+        let params = self
+            .module
+            .continuation(edge.target)
+            .map_or(&[][..], |definition| definition.params.as_slice());
+        let mut past = names.clone();
+        for param in params {
+            past.remove(param);
+        }
+        past.extend(params.iter().zip(&edge.args).filter_map(|(param, arg)| {
+            matches!(arg, Atom::Value(value) if names.contains(value)).then_some(*param)
+        }));
+        past
+    }
+}
+
+/// Whether every edge that brings a value of its own into the region spanning `params` may open it as a rope of `row`: what made it says it is one, or the target awaits it and the edge hands one. A filler is none, and no length is made up for it.
+fn enterable(
+    module: &Module,
+    carriers: &BTreeMap<ContinuationId, Vec<NodeId>>,
+    ropes: &BTreeMap<ValueId, WindowFamily>,
+    row: WindowFamily,
+    params: &[(ContinuationId, usize, ValueId)],
+    members: &BTreeSet<ValueId>,
+) -> bool {
+    params.iter().all(|&(continuation, position, _)| {
+        let mut brought = carriers
+            .get(&continuation)
+            .into_iter()
+            .flatten()
+            .filter_map(|&carrier| module.node(carrier))
+            .flat_map(edges_of)
+            .filter(|edge| edge.target == continuation)
+            .map(|edge| &edge.args[position])
+            .filter(|atom| !matches!(atom, Atom::Value(value) if members.contains(value)))
+            .filter(|atom| rope_of(ropes, atom) != Some(row))
+            .peekable();
+        brought.peek().is_none()
+            || brought.all(|atom| !matches!(atom, Atom::Filler))
+                && awaited(module, continuation, position)
+    })
+}
+
+/// Grow a region from `seed` or refuse it: every member's every use must be a window read or a transfer into a splittable parameter, the region must consume at least one slice — a rope that is only read is not paying the cost this rewrite removes — and every rope brought into it must be one its entry may open ([`enterable`]).
 fn grow_window_region(
     module: &Module,
     uses: &BTreeMap<ValueId, Vec<WindowUse>>,
+    carriers: &BTreeMap<ContinuationId, Vec<NodeId>>,
+    ropes: &BTreeMap<ValueId, WindowFamily>,
     resumes: &BTreeSet<ContinuationId>,
     seed: (ContinuationId, usize, ValueId),
 ) -> Option<WindowRegion> {
@@ -722,8 +889,12 @@ fn grow_window_region(
     }) {
         return None;
     }
+    let row = row?;
+    if !enterable(module, carriers, ropes, row, &params, &members) {
+        return None;
+    }
     Some(WindowRegion {
-        row: row?,
+        row,
         params,
         slices,
         members,
@@ -766,11 +937,12 @@ pub fn split_windows(module: &mut Module) -> bool {
     loop {
         let uses = window_uses(module);
         let resumes = resume_targets(module);
-        let regions = admitted_regions(module, &uses, &resumes);
+        let carriers = carriers_of(module);
+        let ropes = ropes(module);
+        let regions = admitted_regions(module, &uses, &carriers, &ropes, &resumes);
         if regions.is_empty() {
             return split;
         }
-        let carriers = carriers_of(module);
         let mut members = BTreeSet::new();
         let mut continuations = BTreeSet::new();
         let mut progressed = false;
@@ -787,7 +959,7 @@ pub fn split_windows(module: &mut Module) -> bool {
             }
             members.extend(region.members.iter().copied());
             continuations.extend(region.params.iter().map(|(continuation, ..)| *continuation));
-            if split_window(module, &uses, &carriers, region).is_some() {
+            if split_window(module, &uses, &carriers, &ropes, region).is_some() {
                 split = true;
                 progressed = true;
             }
@@ -804,6 +976,8 @@ pub fn split_windows(module: &mut Module) -> bool {
 fn admitted_regions(
     module: &Module,
     uses: &BTreeMap<ValueId, Vec<WindowUse>>,
+    carriers: &BTreeMap<ContinuationId, Vec<NodeId>>,
+    ropes: &BTreeMap<ValueId, WindowFamily>,
     resumes: &BTreeSet<ContinuationId>,
 ) -> Vec<WindowRegion> {
     let mut regions = Vec::new();
@@ -817,9 +991,8 @@ fn admitted_regions(
             {
                 continue;
             }
-            if let Some(region) =
-                grow_window_region(module, uses, resumes, (continuation, position, param))
-            {
+            let seed = (continuation, position, param);
+            if let Some(region) = grow_window_region(module, uses, carriers, ropes, resumes, seed) {
                 regions.push(region);
             }
         }
@@ -850,6 +1023,7 @@ fn split_window(
     module: &mut Module,
     uses: &BTreeMap<ValueId, Vec<WindowUse>>,
     carriers: &BTreeMap<ContinuationId, Vec<NodeId>>,
+    ropes: &BTreeMap<ValueId, WindowFamily>,
     region: WindowRegion,
 ) -> Option<()> {
     // A region split before this one in the same plan may have moved what one of its bindings reads or where it goes on, so each is read again as it stands, and a region whose reads are no longer what its plan found waits for fresh facts.
@@ -1052,7 +1226,7 @@ fn split_window(
 
     module.replace_values(&aliased);
 
-    // 4. Rewrite every edge into a split continuation, highest position first: a member argument travels as its fields, any other rope opens as its own whole window with one length read above the jump, and a filler, which stands where no run reads the window, opens as an empty one over itself and reads nothing.
+    // 4. Rewrite every edge into a split continuation, highest position first: a member argument travels as its fields, any other rope opens as its own whole window with one length read above the jump, which the region's admission licensed.
     let carriers = splits
         .iter()
         .flat_map(|(continuation, ..)| carriers.get(continuation).into_iter().flatten().copied())
@@ -1068,19 +1242,22 @@ fn split_window(
                 let atom = edge.args[position].clone();
                 let replacement = match &atom {
                     Atom::Value(value) if fields.contains_key(value) => fields[value].to_vec(),
-                    Atom::Filler => {
-                        let empty = Atom::Literal(Literal::Nat(Natural::from(0u32)));
-                        vec![Atom::Filler, empty.clone(), empty]
-                    }
                     _ => {
                         let length =
                             module.add_value(Some(format!("window/{}/open", carrier.index())));
-                        openings.push(Node::LetIntrinsic {
-                            result: length,
-                            op: region.row.len_op(),
-                            args: vec![atom.clone()],
-                            next: carrier,
-                        });
+                        openings.push(
+                            EarlyRead {
+                                result: length,
+                                op: region.row.len_op(),
+                                source: atom.clone(),
+                                // Admission held whatever is no rope by what made it to a target that awaits it ([`enterable`]).
+                                ahead: match rope_of(ropes, &atom) == Some(region.row) {
+                                    true => Ahead::Rope,
+                                    false => Ahead::Awaited,
+                                },
+                            }
+                            .into_node(carrier),
+                        );
                         vec![atom, Atom::Value(length), Atom::Value(length)]
                     }
                 };

@@ -1522,9 +1522,9 @@ fn a_worker_backedge_projects_its_own_rebuilt_parameter() {
     module.verify().unwrap();
 }
 
-/// A filler entering a window region stands where no run reads the window, as a product split's padding for a list field does, so it opens as an empty window over itself and reads nothing: a length read of it would refuse at run time, the filler being no rope.
+/// A filler brought into a region is no rope, and no length is made up for it: the region is left whole.
 #[test]
-fn a_filler_entering_a_window_region_opens_an_empty_window() {
+fn a_window_region_a_filler_enters_is_left_whole() {
     let (mut module, header) = walk_module();
     let entries = module
         .live_nodes()
@@ -1534,33 +1534,203 @@ fn a_filler_entering_a_window_region_opens_an_empty_window() {
         })
         .collect::<Vec<_>>();
     for entry in entries {
-        if let Some(Node::ApplyCont(edge)) = module.node_mut(entry)
-            && let Some(Atom::Value(_)) = edge.args.first()
-        {
+        if let Some(Node::ApplyCont(edge)) = module.node_mut(entry) {
             edge.args[0] = Atom::Filler;
         }
     }
     module.verify().expect("the fixture is well-formed");
 
-    assert!(super::split_windows(&mut module));
+    assert!(!super::split_windows(&mut module));
+}
+
+/// What the arm that does not walk the window does with it.
+#[derive(Clone, Copy)]
+enum OtherArm {
+    LeavesUnread,
+    ReadsItsLength,
+    ReadsItsLengthAfterACall,
+    IsUnreachable,
+}
+
+/// A suffix walk that tests a tag beside its window before it reads it, as a loop over a family that travels as its fields does: one arm walks, the other does what `other` says.
+fn tagged_walk_module(other: OtherArm) -> Module {
+    let mut module = Module::default();
+    let [rope, tag, held, window, length, tail] =
+        ["rope", "tag", "held", "window", "length", "tail"]
+            .map(|name| module.add_value(Some(name.into())));
+    let function = module.reserve_function();
+    let return_cont = module.reserve_continuation();
+    let [header, walk, rest, resumed] = [(); 4].map(|()| module.reserve_continuation());
+    let nat = |value: u32| Atom::Literal(Literal::Nat(Natural::from(value)));
+    let continuation = |name: &str, params: Vec<ValueId>, body: NodeId| Continuation {
+        lineage: None,
+        debug_name: Some(name.into()),
+        params,
+        body,
+        terminates: false,
+    };
+
+    let again = module.add_node(Node::ApplyCont(Edge {
+        target: header,
+        args: vec![Atom::Value(held), Atom::Value(tail)],
+    }));
+    let slice = module.add_node(Node::LetIntrinsic {
+        result: tail,
+        op: Intrinsic::BytesRest,
+        args: vec![Atom::Value(window), nat(1)],
+        next: again,
+    });
+    let read = module.add_node(Node::LetIntrinsic {
+        result: length,
+        op: Intrinsic::BytesLen,
+        args: vec![Atom::Value(window)],
+        next: slice,
+    });
+    module.define_continuation(walk, continuation("walk", vec![], read));
+
+    let answer_length = |module: &mut Module| {
+        let measured = module.add_value(Some("measured".into()));
+        let answer = module.add_node(Node::ApplyCont(Edge {
+            target: return_cont,
+            args: vec![Atom::Value(measured)],
+        }));
+        module.add_node(Node::LetIntrinsic {
+            result: measured,
+            op: Intrinsic::BytesLen,
+            args: vec![Atom::Value(window)],
+            next: answer,
+        })
+    };
+    let (body, resumes) = match other {
+        OtherArm::LeavesUnread => (
+            module.add_node(Node::ApplyCont(Edge {
+                target: return_cont,
+                args: vec![nat(0)],
+            })),
+            false,
+        ),
+        OtherArm::ReadsItsLength => (answer_length(&mut module), false),
+        OtherArm::ReadsItsLengthAfterACall => {
+            let after = answer_length(&mut module);
+            let called = module.add_value(Some("called".into()));
+            module.define_continuation(resumed, continuation("resumed", vec![called], after));
+            (
+                module.add_node(Node::ApplyFun {
+                    callee: Callee::Known(function),
+                    args: vec![Atom::Value(rope), Atom::Value(held)],
+                    return_to: resumed,
+                }),
+                true,
+            )
+        }
+        OtherArm::IsUnreachable => (module.add_node(Node::Unreachable), false),
+    };
+    let body = match resumes {
+        true => module.add_node(Node::LetCont {
+            continuations: vec![resumed],
+            body,
+        }),
+        false => body,
+    };
+    module.define_continuation(rest, continuation("rest", vec![], body));
+
+    let test = module.add_node(Node::Switch {
+        scrutinee: Atom::Value(held),
+        cases: [(
+            0,
+            Edge {
+                target: rest,
+                args: vec![],
+            },
+        )]
+        .into(),
+        default: Some(Edge {
+            target: walk,
+            args: vec![],
+        }),
+    });
+    let arms = module.add_node(Node::LetCont {
+        continuations: vec![walk, rest],
+        body: test,
+    });
+    module.define_continuation(header, continuation("header", vec![held, window], arms));
+    let enter = module.add_node(Node::ApplyCont(Edge {
+        target: header,
+        args: vec![Atom::Value(tag), Atom::Value(rope)],
+    }));
+    let body = module.add_node(Node::LetCont {
+        continuations: vec![header],
+        body: enter,
+    });
+    module.define_function(
+        function,
+        Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![rope, tag],
+            return_cont,
+            body,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(function);
+    module
+}
+
+/// Opening a window reads its length above the jump into the loop, ahead of every test the loop makes, so a loop keeps its rope whole where a path leaves it unread: the slot may hold what another constructor put there. A read past a call is no licence either, since the call may never come back.
+#[test]
+fn a_window_is_opened_only_where_every_path_reads_it_before_a_call() {
+    for (other, opened) in [
+        (OtherArm::LeavesUnread, false),
+        (OtherArm::ReadsItsLengthAfterACall, false),
+        (OtherArm::ReadsItsLength, true),
+        (OtherArm::IsUnreachable, true),
+    ] {
+        let mut module = tagged_walk_module(other);
+        module.verify().expect("the fixture is well-formed");
+        assert_eq!(super::split_windows(&mut module), opened, "{module}");
+        module
+            .verify()
+            .expect("the window split preserves well-formedness");
+    }
+}
+
+/// What an operation that answers a text made is a text whatever a loop tests before it reads it, so its window opens where a text come out of a slot stays whole: the walk of a loop that counts first allocates no rest.
+#[test]
+fn a_window_is_opened_over_a_text_an_operation_made_whatever_its_loop_tests_first() {
+    let mut module = tagged_walk_module(OtherArm::LeavesUnread);
+    let main = module.entry().expect("the fixture has an entry");
+    let entry = module.function(main).expect("the entry is live").params[0];
+    let (enter, header) = module
+        .live_nodes()
+        .find_map(|(id, node)| match node {
+            Node::ApplyCont(edge) if edge.args.contains(&Atom::Value(entry)) => {
+                Some((id, edge.target))
+            }
+            _ => None,
+        })
+        .expect("the fixture enters its loop with the rope");
+    let made = module.add_value(Some("made".into()));
+    super::insert_above(
+        &mut module,
+        enter,
+        vec![Node::LetIntrinsic {
+            result: made,
+            op: Intrinsic::BytesConcat(2),
+            args: vec![Atom::Value(entry), Atom::Value(entry)],
+            next: enter,
+        }],
+    );
+    let Some(Node::ApplyCont(edge)) = module.node_mut(enter) else {
+        panic!("the loop is entered by a jump");
+    };
+    assert_eq!(edge.target, header);
+    edge.args[1] = Atom::Value(made);
+    module.verify().expect("the fixture is well-formed");
+
+    assert!(super::split_windows(&mut module), "{module}");
     module
         .verify()
         .expect("the window split preserves well-formedness");
-
-    let measured = module
-        .nodes()
-        .iter()
-        .flatten()
-        .filter(|node| {
-            matches!(
-                node,
-                Node::LetIntrinsic {
-                    op: Intrinsic::ListLen | Intrinsic::BytesLen,
-                    args,
-                    ..
-                } if args.first() == Some(&Atom::Filler)
-            )
-        })
-        .count();
-    assert_eq!(measured, 0, "no length read of the filler:\n{module}");
 }

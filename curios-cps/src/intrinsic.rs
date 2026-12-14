@@ -643,6 +643,8 @@ impl Intrinsic {
 
     /// What this operation does beyond producing its result, *as emitted* — which is not what it means in the language.
     ///
+    /// An operation here is total over the operands its type admits. A slot of a family's row holds one only under its tag, so `Total` licenses no read ahead of the test that guards it (`optimize/fields.rs`).
+    ///
     /// The `MayTrap` set is what is partial in the language — a division, a narrowing of an `Flt` to `Nat` or `Int`, an index and a projection — which `curios-anf`'s `Semantics` says too. `Nat` and `Int` arithmetic is not in it: both are unbounded at run time, so a sum or a product that outgrows the i31 becomes a boxed magnitude rather than a failure, and allocating one is invisible, as an `Flt` box is.
     ///
     /// Exhaustive on purpose: a wildcard defaulting to `Total` would silently let every guarded operation it missed move past a call, and the window guard go where nothing reads it — the same hazard the representation table is exhaustive to avoid, one accessor over.

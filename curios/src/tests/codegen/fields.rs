@@ -2,6 +2,7 @@
 
 use {
     crate::test_support::*,
+    curios_common::fill,
     curios_cps::{FieldGroup, Intrinsic, Node, NodeId, ValueExpr},
     curios_module::RootSource,
     curios_native::{ForeignBindings, test_support::*},
@@ -242,5 +243,150 @@ fn a_walk_through_a_step_its_decoder_calls_twice_keeps_its_window() {
         let (system, io) = MockHost::builder().args(named(&[argument])).build();
         assert_eq!(compiled.run(system, ForeignBindings::empty()), Ok(0));
         assert_eq!(io.output(), expected);
+    }
+}
+
+/// A loop over a family that travels as its fields, testing the tag before it takes the text apart. The slot holds no text where the family's other constructor built the value, so a length read above the loop's entry stops the program before its first turn.
+#[test]
+fn a_slot_is_read_as_a_text_only_under_its_tag() {
+    let option = r#"
+        use /std/{print, Nat, List, Option, Str, Io, Proc}
+        let weigh(lines: List(Str), mode: Option(Str), total: Nat) -> Nat =>
+            match lines
+            | [] => total
+            | [line, ..rest] =>
+                match mode
+                | some("long") => weigh(rest, mode, total + Str/length(line))
+                | _ => weigh(rest, mode, total + 1)
+                end
+            end;
+        let program() -> Io({}) =>
+            let mode: Option(Str) =
+                match Proc/args()!
+                | [first, ..rest] => Option/some(Str/of_bytes_lossy(first))
+                | [] => Option/none()
+                end;
+            print(Nat/to_str(weigh(["one", "three"], mode, 0)));
+        program()
+        "#;
+    let sequence = r#"
+        use /std/{print, Nat, List, Option, Io, Proc}
+        let weigh(n: Nat, mode: Option(List(Nat)), total: Nat) -> Nat =>
+            match n
+            | 0 => total
+            | k + 1 =>
+                match mode
+                | some([3]) => weigh(k, mode, total + 5)
+                | _ => weigh(k, mode, total + 1)
+                end
+            end;
+        let program() -> Io({}) =>
+            let mode: Option(List(Nat)) =
+                match Proc/args()!
+                | [_, ..rest] => Option/some([List/length(rest)])
+                | [] => Option/none()
+                end;
+            print(Nat/to_str(weigh(2, mode, 0)));
+        program()
+        "#;
+
+    assert_eq!(run_raw(option, &[]), b"2");
+    assert_eq!(run_raw(option, &["long"]), b"8");
+    assert_eq!(run_raw(option, &["short"]), b"2");
+    assert_eq!(run_raw(sequence, &[]), b"2");
+    assert_eq!(run_raw(sequence, &["a", "b", "c", "d"]), b"10");
+}
+
+/// No slot here is left unwritten: the two constructors share one, a text's beside a number's, and a number past an i31 is boxed, so its length as a text is asked of a value of another kind.
+#[test]
+fn a_slot_two_constructors_share_is_read_as_the_one_its_tag_names() {
+    let source = r#"
+        use /std/{Nat, List, Option, Str, Io, Proc}
+        induct Event: Type
+        | moved(Nat, Nat)
+        | typed(Str, Nat)
+        end
+        let replay(times: Nat, event: Event, total: Nat) -> Nat =>
+            match times
+            | 0 => total
+            | k + 1 =>
+                match event
+                | moved(_, by) => replay(k, event, total + by)
+                | typed("q", _) => replay(k, event, total)
+                | typed(_, by) => replay(k, Event/moved((by + k) * 4000000000000, by), total + by)
+                end
+            end;
+        let read(y: Nat) -> Event =>
+            match y % 2
+            | 0 => Event/moved((y + 1) * 4000000000000, 10)
+            | _ => Event/typed(Nat/to_str(y), 1)
+            end;
+        let top(n: Nat, y: Nat) -> Nat => replay(n, read(y), 0) * 1000 + replay(y, read(n), 0);
+        let number(text: /std/Bytes) -> Nat => Option/unwrap_or(Nat/try_of_str(Str/of_bytes_lossy(text)), 0);
+        let program() -> Io({}) =>
+            match Proc/args()!
+            | [a, b, ..rest] => /std/print(Nat/to_str(top(number(a), number(b))))
+            | _ => Io/pure(())
+            end;
+        program()
+        "#;
+
+    for (arguments, answer) in [
+        (["0", "0"], "0"),
+        (["1", "0"], "10000"),
+        (["1", "1"], "1001"),
+        (["1", "2"], "10002"),
+        (["2", "1"], "2010"),
+    ] {
+        assert_eq!(
+            run_raw(source, &arguments),
+            answer.as_bytes(),
+            "{arguments:?}"
+        );
+    }
+}
+
+/// No family stands here at all: what the loop carries has a type a `Bool` decides, so the arm that takes it apart as bytes says nothing of what travels under the other, which hands it on unread.
+#[test]
+fn a_value_whose_type_another_decides_is_taken_apart_only_where_it_is_read() {
+    let program = |other: &str, made: &str| {
+        fill!(
+            r#"
+        use /std/{Bool, Byte, Bytes, List, Nat, Proc}
+
+        let Held(b: Bool) -> Type => match b | true => Bytes | false => ${other} end;
+
+        let walk(k: Nat, b: Bool, x: Held(b), total: Nat) -> Nat =>
+            match k
+            | 0 => total
+            | m + 1 =>
+                match b
+                | true =>
+                    match x
+                    | 0x[] => total
+                    | 0x[h, ..t] => walk(m, true, t, total + Byte/to_nat(h))
+                    end
+                | false => walk(m, false, x, total + 1)
+                end
+            end;
+
+        let entry() -> /std/Io({}) =>
+            let n = List/length(Proc/args()!);
+            let total = walk(n + 3, n == 1, match n == 1 | true => 0x[1, 2, 3] | false => ${made} end, 0);
+            /std/print(Nat/to_str(total));
+        entry()
+        "#,
+            other,
+            made
+        )
+    };
+
+    for (other, made) in [
+        ("List(Nat)", "[n, 7]"),
+        ("Nat", "n + 100000000000000000000000"),
+    ] {
+        let source = program(other, made);
+        assert_eq!(run_raw(&source, &[]), b"3", "{other}");
+        assert_eq!(run_raw(&source, &["one"]), b"6", "{other}");
     }
 }
