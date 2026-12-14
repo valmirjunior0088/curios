@@ -11,7 +11,7 @@ mod magnitude;
 use super::{
     BigData, Chunk, FltHelper, Scope, Table, block, br, br_if, branch, call, cast, concrete_val,
     declare_helper, either, f64_type, field_get, get, i32_const, i32_type, i64_const, i64_type,
-    repeat, set, tee, when,
+    overflowed, repeat, set, tee, when,
 };
 
 /// Every big-number helper, named by what it computes.
@@ -1184,13 +1184,14 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
         self.add_helper(BigHelper::Shr, scope, Table::top_type(false), instrs);
     }
 
-    /// `big/to_f64`: an i31 converts exactly; a magnitude of at most 64 bits converts through `f64.convert_i64_u`, which rounds to nearest, ties to even; a wider one converts its top 64 bits with every lower set bit ORed into the last, which keeps a tie a tie only when it is one, and is scaled back by its power of two — exact, since a normal float times a power of two only ever overflows, and overflow is `inf` as rounding would have made it.
+    /// `big/to_f64`: an i31 converts exactly; a magnitude of more than 32 limbs is past every finite float, so it answers what the direction sends an overflow to ([`overflowed`]) and its bits are never counted, a count an `i32` need not hold; any other is its top 64 bits at a power of two, what lies below them sticky, rounded once in the direction named by [`FltHelper::Pack`].
     fn emit_big_to_f64(&mut self) {
         let mut scope = Scope::default();
         let x = scope.param("x", Table::top_type(true));
         let direction = scope.param("direction", i32_type());
         let b = scope.local("b", self.big_type());
         let m = scope.local("m", self.words_type());
+        let negative = scope.local("negative", i32_type());
         let la = scope.local("la", i32_type());
         let width = scope.local("width", i32_type());
         let shift = scope.local("shift", i32_type());
@@ -1317,8 +1318,19 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
             set(&b),
             self.magnitude(&b),
             set(&m),
+            self.sign(&b),
+            i32_const(0),
+            curios_wasm::Instr::I32Ne,
+            set(&negative),
             len(&m),
             set(&la),
+            get(&la),
+            i32_const(32),
+            curios_wasm::Instr::I32GtU,
+            when(wasm![
+                overflowed(&negative, &direction),
+                curios_wasm::Instr::Return,
+            ]),
             get(&la),
             i32_const(5),
             curios_wasm::Instr::I32Shl,
@@ -1331,9 +1343,7 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
             curios_wasm::Instr::I32LeU,
             branch(narrow, wide),
             // The top 64 bits of the magnitude at `2^shift`, the rest sticky, rounded once in the direction named.
-            self.sign(&b),
-            i32_const(0),
-            curios_wasm::Instr::I32Ne,
+            get(&negative),
             get(&w),
             get(&shift),
             get(&sticky),

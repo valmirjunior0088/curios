@@ -1695,15 +1695,8 @@ fn rounds_up(
     )
 }
 
-/// The float a significand under `2^53` and its exponent encode: a subnormal when the hidden bit is clear, which leaves the exponent at the grid; otherwise the biased field, past the largest of which an overflow answers the infinity, or the largest finite value where the direction stops short of it (§7.4).
-fn encode(negative: &Local, significand: &Local, exponent: &Local, direction: &Local) -> Instrs {
-    let field = || {
-        wasm![
-            get(exponent),
-            i32_const(EXPONENT_BIAS),
-            curios_wasm::Instr::I32Add
-        ]
-    };
+/// The magnitude an overflow answers, in its stored pattern: the infinity where the direction reaches it at this sign, the largest finite value where it does not — the model's `Rounding::overflows_to_infinity`.
+fn overflow(negative: &Local, direction: &Local) -> Instrs {
     // Every direction to nearest reaches the infinity; toward zero never does; toward an infinity only at its own sign.
     let reaches = pick(
         vec![i32_const(1)],
@@ -1724,6 +1717,34 @@ fn encode(negative: &Local, significand: &Local, exponent: &Local, direction: &L
     );
 
     wasm![
+        i64_const(INFINITY_BITS),
+        i64_const(MAX_FINITE_BITS),
+        reaches,
+        curios_wasm::Instr::Select { val_types: vec![] },
+    ]
+}
+
+/// The float a magnitude past every finite one rounds to, at its sign and in its direction: [`overflow`]'s, signed.
+pub fn overflowed(negative: &Local, direction: &Local) -> Instrs {
+    wasm![
+        get(negative),
+        sign_bit(),
+        overflow(negative, direction),
+        curios_wasm::Instr::I64Or,
+        curios_wasm::Instr::F64ReinterpretI64,
+    ]
+}
+
+/// The float a significand under `2^53` and its exponent encode: a subnormal when the hidden bit is clear, which leaves the exponent at the grid; otherwise the biased field, past the largest of which an overflow answers the infinity, or the largest finite value where the direction stops short of it (§7.4).
+fn encode(negative: &Local, significand: &Local, exponent: &Local, direction: &Local) -> Instrs {
+    let field = || {
+        wasm![
+            get(exponent),
+            i32_const(EXPONENT_BIAS),
+            curios_wasm::Instr::I32Add
+        ]
+    };
+    wasm![
         get(negative),
         sign_bit(),
         get(significand),
@@ -1738,12 +1759,7 @@ fn encode(negative: &Local, significand: &Local, exponent: &Local, direction: &L
                 curios_wasm::Instr::I32GeS,
                 either(
                     i64_type(),
-                    wasm![
-                        i64_const(INFINITY_BITS),
-                        i64_const(MAX_FINITE_BITS),
-                        reaches,
-                        curios_wasm::Instr::Select { val_types: vec![] },
-                    ],
+                    overflow(negative, direction),
                     wasm![
                         field(),
                         curios_wasm::Instr::I64ExtendI32U,
