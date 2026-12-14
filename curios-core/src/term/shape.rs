@@ -965,14 +965,14 @@ pub struct WantedPremise {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub enum MetavarOrigin {
-    /// A silent inference hole: an elided annotation, lambda domain or element type (`into_core` mints it via `Term::hole`), or an elaborator placeholder with no provenance of its own — the goal of a match nothing expects a type of, a parked problem's stand-in, a recursive group's slot, the type a goal in synthesis position stands over. Its solution is spliced without comment; unsolved, it is the bare "cannot infer".
+    /// A silent inference hole: an elided annotation, lambda domain or element type, opened where the attempt that reads it begins ([`Build::hole`]), or an elaborator placeholder with no provenance of its own — the goal of a match nothing expects a type of, a parked problem's stand-in, a recursive group's slot, the type a goal in synthesis position stands over. Its solution is spliced without comment; unsolved, it is the bare "cannot infer".
     Hole,
     /// A settle-synthesized lambda's unannotated domain, named by its binder where it has a name: minted when a lambda whose expectation never gained structure is synthesized at a settle tier, replacing the silent hole (which is solved with it). Solved — by the body, or by whatever the settled type later unifies with — it splices silently like a hole; unsolved, zonk reports the parameter whose type was never determined, by name where it has one.
     Domain(Option<String>),
     /// An inserted implicit argument: the applied callee had no `@`-argument for an implicit slot at some call site, so the elaborator filled it with a fresh metavariable, named by the slot it fills.
     Implicit(ArgumentSite),
     Witness(WitnessOrigin),
-    /// A written goal `?` (`into_core` mints it via `Term::goal`): the user asked what elaboration determines here, so zonk errors with the goal's scope, type, and solution — solved or not — instead of splicing.
+    /// A written goal `?`, opened as a hole is ([`Build::goal`]): the user asked what elaboration determines here, so zonk errors with the goal's scope, type, and solution — solved or not — instead of splicing.
     Goal,
 }
 
@@ -1001,9 +1001,9 @@ impl fmt::Display for MetavarId {
 
 /// A metavariable: a placeholder term standing for an as-yet-unknown subterm, born from a surface hole `?` and (possibly) solved by unification. The solution, when one exists, lives in the elaborator's solution store (`Solutions`), keyed by `id`, spelled with the *birth telescope's* free names.
 ///
-/// `origin` rides with the node and says what minted it — a silent hole, an elaborator-inserted implicit/witness argument (zonk's unsolved report then names the slot instead of a bare id), or a written goal `?` (zonk reports it unconditionally). Each id is minted exactly once (`into_core` desugared holes as `Hole` and written goals as `Goal`, core insertions above the floor `into_core` returns with theirs), so every occurrence of an id carries the same origin and the derived equality never splits an id.
+/// `origin` rides with the node and says what minted it — a silent hole, an elaborator-inserted implicit/witness argument (zonk's unsolved report then names the slot instead of a bare id), or a written goal `?` (zonk reports it unconditionally). Each id is minted exactly once, with its origin, so every occurrence of an id carries the same origin and the derived equality never splits an id.
 ///
-/// `spine` is the delayed substitution — one term per binder of the birth telescope (`MetaEntry::telescope` order), recording what that binder corresponds to at this occurrence. Identity (`Var::free(name)`) at birth. The entries are ordinary term content: `traverse` walks them, so `close` captures them and `open` substitutes them, and the mapping survives re-closing under fresh names — which is what lets a solution mentioning a sibling binder resolve correctly wherever the occurrence ends up. An empty spine is a not-yet-birthed `into_core` hole and resolves as the identity. The entries are terms of Core whichever term holds the node, a solution being read through them.
+/// `spine` is the delayed substitution — one term per binder of the birth telescope (`MetaEntry::telescope` order), recording what that binder corresponds to at this occurrence. Identity (`Var::free(name)`) at birth. The entries are ordinary term content: `traverse` walks them, so `close` captures them and `open` substitutes them, and the mapping survives re-closing under fresh names — which is what lets a solution mentioning a sibling binder resolve correctly wherever the occurrence ends up. An empty spine is a hole's or a goal's as it is opened, before its birth, and resolves as the identity. The entries are terms of Core whichever term holds the node, a solution being read through them.
 ///
 /// The spine is persistent and carries its own facts ([`MetavarSpine`]): every metavariable born under one scope shares the scope's identity spine, and a node holding one derives its hash and flags without reading it, which is what keeps minting a metavariable O(1) instead of O(|Γ|).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

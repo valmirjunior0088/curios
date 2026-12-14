@@ -42,7 +42,7 @@ pub struct Symbols {
 }
 
 impl Symbols {
-    /// `names`, each counted once: one global can be listed twice, an inductive being both an `induct_decls` registry key and an `items` type-constructor definition, and such a name would otherwise look ambiguous with itself and never shorten.
+    /// `names`, each counted once however often it is listed: a name counted twice would look ambiguous with itself and never shorten.
     pub fn of(names: impl IntoIterator<Item = Global>) -> Self {
         let mut symbols = Self::default();
         for name in names {

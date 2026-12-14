@@ -82,7 +82,7 @@ pub fn reduce_int_shift(
     }))
 }
 
-/// `Int` counterpart of [`reduce_nat_binary`](super::reduce_nat_binary): fold both literal operands or rebuild the neutral term. The fold is partial for the same reason — the shifts decline a negative or oversized literal shift count (`None`); the total ops just wrap their result in `Some`.
+/// `Int` counterpart of [`reduce_nat_binary`](super::reduce_nat_binary): fold both literal operands or rebuild the neutral term.
 pub fn reduce_int_binary(
     reducer: &mut impl Reducer,
     left: &Term,

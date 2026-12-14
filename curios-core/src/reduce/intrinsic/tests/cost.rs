@@ -41,7 +41,7 @@ fn an_oversized_shift_is_refused_before_it_is_built() {
 
 /// The refusal is target-independent, which a shift priced through `usize` would not be: `usize` is 32 bits on wasm32 and 64 natively, so an amount between the two would be folded on one target and left neutral on the other. Any such amount prices at 2^32 bits or more — sixty-seven million units before the value's own width — which no shippable budget affords, so both targets refuse.
 ///
-/// The budget below is a thousand times the shipped default and still refuses, which is the margin that makes "no shippable budget" a claim rather than a hope. **It is also a live regression guard**: with the charge removed, this test does not fail, it *aborts* — `memory allocation of 2305843009213693960 bytes failed`, which is what the fold does when nothing stops it.
+/// The budget below is thirty times the shipped default and still refuses, which is the margin that makes "no shippable budget" a claim rather than a hope. **It is also a live regression guard**: with the charge removed, this test does not fail, it *aborts* — `memory allocation of 2305843009213693960 bytes failed`, which is what the fold does when nothing stops it.
 #[test]
 fn a_shift_amount_past_a_host_index_is_refused_rather_than_folded() {
     let huge = Term::intrinsic(Intrinsic::NatShl(
@@ -130,7 +130,7 @@ fn every_payload_carrier_is_charged_for_at_least_what_it_builds() {
     }
 }
 
-/// A window over a value builds no payload — it takes a reference count on the buffer somebody else owns — so slicing a large run costs about what slicing a small one costs. This is the sharing half of the audit's central distinction, and the half a price list gets wrong by charging for every value it touches rather than every value it builds.
+/// A window over a value builds no payload — it takes a reference count on the buffer somebody else owns — so slicing a large run costs about what slicing a small one costs. This is the sharing half, the half a price list gets wrong by charging for every value it touches rather than every value it builds.
 #[test]
 fn a_window_charges_for_no_payload_it_did_not_build() {
     let slice = |n: usize| {

@@ -13,7 +13,7 @@ use {
     std::collections::HashMap,
 };
 
-/// A type-level natural in successor-floor form: `Zero`, or `Succ(floor, inner)` — a [`Natural`] count of successors stacked on a tail term `inner`, so a closed literal is one node and `x + 3` is `Succ(3, x)`, never a unary chain. Unbounded — the type level pretends ℕ, like `Integer`'s ℤ, and so does every stage below it; the runtime's 31-bit envelope is enforced at one place only, where `curios-emit` materializes a value into an `i31ref`. Reduction keeps the form canonical — nested `Succ` flattened, zero floors collapsed (see `Nat::decompose` and `Nat::rebuild`) — so arithmetic on the floor is [`Natural`] arithmetic.
+/// A type-level natural in successor-floor form: `Zero`, or `Succ(floor, inner)` — a [`Natural`] count of successors stacked on a tail term `inner`, so a closed literal is one node and `x + 3` is `Succ(3, x)`, never a unary chain. Unbounded — the type level pretends ℕ, like `Integer`'s ℤ, and so does every stage below it, the running program's numbers growing past the i31 they start in. Reduction keeps the form canonical — nested `Succ` flattened, zero floors collapsed (see `Nat::decompose` and `Nat::rebuild`) — so arithmetic on the floor is [`Natural`] arithmetic.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub enum Nat<T = Term> {
@@ -77,7 +77,7 @@ impl Nat {
         }
     }
 
-    /// `None` on a symbolic operand *or* a zero divisor — never a panic; the reducer reports the zero-divisor case before folding.
+    /// `None` on a symbolic operand *or* a zero divisor — never a panic; a division by a literal zero stays stuck.
     pub(crate) fn checked_div(self, other: Self) -> Option<Self> {
         Some(Self::new(
             self.to_natural()?.div(&other.to_natural()?).ok()?,
@@ -159,7 +159,7 @@ impl Nat {
 
     /// A reduced count read as one generator over the rest: `Some(rest)` when the term carries a positive floor, `None` when it carries none — literal zero, a variable, a stuck intrinsic. The caller tells those two apart with [`Nat::is_zero`], because a count of zero and a count of unknown size mean opposite things to a reader that has to decide whether a generator is there.
     ///
-    /// The successor peel a *fill* is taken apart by, shared so `free_monoid`'s destructor and `spine`'s conversion segment cannot come to different answers about what `replicate(n + 1, a)` is. Both need it because a fill is the one packed shape whose leading generator is known without its length being known.
+    /// The successor peel a *fill* is taken apart by, shared so the eliminator's decode and the reading of a fill's front cannot come to different answers about what `replicate(n + 1, a)` is. Both need it because a fill is the one packed shape whose leading generator is known without its length being known.
     pub fn peel_succ(term: &Term) -> Option<Term> {
         let (floor, inner) = Self::decompose(term);
 
@@ -496,7 +496,7 @@ impl Nat {
         Self::rebuild(floor, Self::chained(None, &summands))
     }
 
-    /// A weak-head `Nat` with every product of two symbolic sums distributed, and the result re-merged — the one normalization the fold does not perform on its own, asked for by name where a comparison needs the value: `compare_nat`, the converters' rule for two symbolic `Nat`s, and a structural elimination's stuck scrutinee (`curios-analysis`'s `read_scrutinee`). See `documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md`.
+    /// A weak-head `Nat` with every product of two symbolic sums distributed, and the result re-merged — the one normalization the fold does not perform on its own, asked for by name where a reader needs the value: `compare_nat`, the case a division or a power turns on (`nat_case`), the rule both converters run for two symbolic `Nat`s, a classing's nodes, a case equation's key, and a structural elimination's stuck scrutinee (`curios-analysis`'s `read_scrutinee`). See `documentation/design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md`.
     ///
     /// The fold keeps every sum merged and every difference cancelled, so this walks only into products and the sums that hold them; a term with no stuck product comes back untouched. A memo keyed on node identity keeps a shared operand distributed once and holds each input alive beside its answer, since an identity is an address; the descent re-enters [`recurse`] per level. A product it distributes is charged as the fold charges one, by what distribution writes (`product_bound`), and a monomial the fold already wrote is handed back as it stands.
     ///
@@ -595,7 +595,7 @@ impl Nat {
 
     /// The sum of two already-reduced `Nat` terms, landing in the normal form [`Nat::decompose`] and [`Nat::summands`] read back: the literal floors added and hoisted outward, the symbolic summands juxtaposed.
     ///
-    /// The one place a sum is needed *without* a reducer in hand. `spine`'s window fusion adds two lengths while flattening a value for comparison, and a flattening walk cannot re-enter reduction — so the form has to be constructed rather than folded into. Stating it here is what keeps it this module's invariant instead of a second opinion about it held next door: a fused window's length is then the same term `NatAdd`'s fold would have produced, which is what lets it still compare against an unfused window's.
+    /// What `NatAdd`'s fold answers of two operands it has reduced, stated here because the form is this module's invariant.
     ///
     /// **A sum is written over the chain it extends.** Where the merged summands begin with the left operand's own, unchanged and in their order, the rest are folded onto the left operand's chain itself, as a rebuild that changes nothing hands back the node it was given; the term is the one [`Nat::sum_over_floor`] writes. So a stuck sum one summand longer holds the sum it extends, and a reduction of a long sum builds its graph a summand at a time where a copy of the chain at each level would build its square, which every walk and table over the reduct would then pay again (`documentation/design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md`).
     pub(crate) fn sum(left: &Term, right: &Term) -> Term {
@@ -640,7 +640,7 @@ impl Nat {
     ///
     /// **Why it is sound for every consumer.** `Nat` under `+` is a cancellative commutative monoid. Every order relation reads through it — `x + a ⋈ x + b` iff `a ⋈ b` — and so does truncated subtraction: either `a ≥ b`, where both differences are `a - b` because the `x` cancels in the borrow, or `a < b`, where `x + a < x + b` makes both sides zero. So removing a common addend preserves the answer rather than approximating it.
     ///
-    /// **A multiset, never a set.** `a + a + b` against `a + c` cancels *one* `a` and leaves `a + b` against `c`. Cancelling both would read `a + b ⋈ c` off `a + a + b ⋈ a + c`, which is false — and false definitional equations are the route this file's soundness board records as reaching `False` by congruence.
+    /// **A multiset, never a set.** `a + a + b` against `a + c` cancels *one* `a` and leaves `a + b` against `c`. Cancelling both would read `a + b ⋈ c` off `a + a + b ⋈ a + c`, which is false, and a false definitional equation reaches `False` by congruence.
     ///
     /// **Summands pair by equality as written.** A definitionally equal pair spelled two ways still does not cancel — the match does not reduce candidates against each other, so incompleteness in that direction costs reductions and never correctness. Two occurrences of a polymorphic name at two instances are two summands too: whether they are one number is conversion's to say, and a checker that holds them one hands the reader operands it has classed, one spelling to a class (`curios_analysis::Classes`).
     ///
@@ -657,7 +657,7 @@ impl Nat {
 
     /// The terms a cancellation of `left` against `right` leaves.
     ///
-    /// **A pass that cancels no summand hands its inners back untouched.** Rebuilding through [`Nat::from_linear`] re-associates and reorders a sum — `a + (b + c)` comes back as `(c + b) + a`, and again as `(a + b) + c` — so a stuck comparison rebuilt from reordered operands is a *different* term, which the caller reduces again, reorders again, and never settles. Taking the floors off the original inners is what the comparison family did before summands were read at all, and it is stable because it rewrites nothing below the floor.
+    /// **A pass that cancels no summand hands its inners back untouched.** Rebuilding through [`Nat::from_linear`] re-associates a sum — `a + (b + c)` comes back as `(a + b) + c` — so a stuck comparison rebuilt from it would be a *different* term, which nothing recorded under the one it was handed would be found by. Taking the floors off the original inners is stable because it rewrites nothing below the floor.
     pub(crate) fn rebuild_cancelled(
         cancelled: Cancelled<Natural, NatOrigin>,
         left: &Term,

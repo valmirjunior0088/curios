@@ -236,7 +236,7 @@ pub enum Demand {
 
 /// Evaluate a closed `term` to the value `demand` asks for, spending from `host`'s counter.
 ///
-/// The caller is responsible for the gate: `term` must satisfy [`accelerable`], and no case-equation refinement may be in scope. The result is a weak-head value under the host's own reduction rules — computed in constant native depth per element of any data-shaped walk, which is the entire difference.
+/// The caller is responsible for the gate: `term` must satisfy [`accelerable`], and nothing else is asked. The result is a weak-head value under the host's own reduction rules — computed in constant native depth per element of any data-shaped walk, which is the entire difference.
 pub fn reduce_closed<H: ClosedHost>(
     host: &mut H,
     term: Term,
@@ -292,7 +292,7 @@ struct Fold {
 
 /// A left-to-right evaluation of a fixed list of terms, then a [`Finish`] over the values.
 ///
-/// `catch` marks the positions the hosts substitute unreduced — beta arguments and arm payload binds — where an evaluation error must fall back to the original spelling rather than surface, because the host would have deferred it until the position was demanded. Intrinsic and foreign operands are strict in the hosts too, so their runs do not catch.
+/// `catch` marks the positions the hosts substitute unreduced — beta arguments and arm payload binds — where an evaluation error must fall back to the original spelling rather than surface, because the host would have deferred it until the position was demanded. An intrinsic's operands are strict in the hosts too, so its run does not catch.
 ///
 /// `written` says which of those positions are bound as they are written, one answer per term and none where no position is: the ones whose binder states that it binds a proof ([`Scope::binds_proof`]), and at a beta step a witness named at an instance. No judgment reads a proof's value, so the run does not compute it; a body that eliminates one demands it where it does, once, through the memo.
 struct Args {
@@ -307,7 +307,7 @@ struct Args {
 
 /// One reified level of the recursive strategy: what the enclosing computation will do with the value under focus.
 enum Frame {
-    /// An application waiting for its head. `memo_key` is the application itself, recorded with its value when the head exposes a plain function — see the machine's eval arm for why the decision lives here.
+    /// An application waiting for its head. `memo_key` is the application itself, recorded with its value whatever the head turns out to be.
     Head {
         arguments: Vec<Argument>,
         demand: Demand,
@@ -528,7 +528,7 @@ impl Machine {
             return Ok(Step::Value(term));
         }
 
-        // A plain request reads what plain requests produced; a forced one may read either — see [`Machine::forced`]. Keyed on the term alone, a forced call's or a forced match's value answered a later plain request for the same term, where the strategy answers the folded call.
+        // A plain request reads what plain requests produced; a forced one may read either (`ClosedMemo::remembered`). Keyed on the term alone, a forced call's or a forced match's value answered a later plain request for the same term, where the strategy answers the folded call.
         if let Some(value) = host.closed_memo().remembered(&term, demand) {
             return Ok(Step::Value(value.clone()));
         }
@@ -557,7 +557,7 @@ impl Machine {
             },
 
             Subterm::Apply(apply) => {
-                // The application is remembered whole so that, if its head turns out to be a plain function, its value can be recorded under it — the same closed call, `step` at the same byte and state, then evaluates once and probes thereafter. Whether to record is the head frame's decision, because only there is the head known: a member selection's calls never repeat within a run (their fold argument strictly shrinks), and a folded spelling must never be served to a demand that would unfold it.
+                // The application is remembered whole so that its value can be recorded under it — the same closed call, `step` at the same byte and state, then evaluates once and probes thereafter. The head frame records it, whatever its head turns out to be.
                 let Apply { head, arguments } = apply.clone();
                 let key = Term::from(Subterm::Apply(apply));
                 self.push(

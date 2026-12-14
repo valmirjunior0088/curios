@@ -64,7 +64,7 @@ pub trait Build: Shaped + From<Subterm<Self>> {
         }))
     }
 
-    /// A variable occurrence. External callers can only build free variables ([`Var::free`]); bound ones are the scope machinery's business.
+    /// A variable occurrence: a free variable's ([`Var::free`]), or a bound one's, which is the scope machinery's business.
     fn var(var: Var) -> Self {
         Self::from(Subterm::Var(var))
     }
@@ -119,7 +119,7 @@ pub trait Build: Shaped + From<Subterm<Self>> {
         )
     }
 
-    /// Build a Π-type from `(plicity, label, type)` binders, each entry of its telescope under its mark. The all-explicit shorthand is the crate-internal `func_type`.
+    /// Build a Π-type from `(plicity, label, type)` binders, each entry of its telescope under its mark. The all-explicit shorthand is [`Build::func_type`].
     fn func_type_marked<I, N, T, O>(params: I, output: O) -> Self
     where
         I: IntoIterator<Item = (Plicity, N, T)>,

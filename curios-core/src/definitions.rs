@@ -1,8 +1,8 @@
-//! The finished program: a flat list of top-level [`Item`]s, each nominal declaration's entry held by the definition that is its former.
+//! The finished program: a flat list of top-level [`Item`]s, each nominal declaration's entry an item of its own.
 //!
 //! This is what a checker is handed. Elaboration produces it and erasure consumes it, but the shape itself is representation — a [`Definition`] is a name, a universe context, a type, and a body, and a [`RecItem`] is the same for a recursive group whose members reference each other through one shared [`RecGroup`] binder rather than through free names. Both checkers walk this structure, which is why it lives here rather than beside either of them.
 //!
-//! Items are stored in dependency order, each at its depth and among items of one depth by name, so every item after the items it reaches ([`Order`](crate::Order), [`Definitions::ordered`]), and every walk reads them as stored. The entry an item's types may name ([`InductDecl`], [`StructDecl`], [`ConceptDecl`]) is carried by the type former that declares it ([`Nominal`]), and beside its items a unit's [`Definitions`] carry its mounts, the witness set and its tests. The one compilation with an entrypoint holds a [`Program`], the module beside the entry's type and body.
+//! Items are stored in dependency order, each at its depth and among items of one depth by name, so every item after the items it reaches ([`Order`](crate::Order), [`Definitions::ordered`]), and every walk reads them as stored. The entry an item's types may name ([`InductDecl`], [`StructDecl`], [`ConceptDecl`]) is an item's ([`Nominal`]), which its former and its constructors are made of, and a unit's [`Definitions`] hold its items and nothing beside them. The one compilation with an entrypoint holds a [`Program`], the module beside the entry's type and body.
 //!
 //! Well-formedness that *judges* rather than describes is not decided here. Whether a universe context is satisfiable is `curios-analysis`'s `satisfiable`, and whether a definition terminates its size-change engine: both checkers drive each. [`Totality`] is the classification those judgments record onto a definition, and the enum lives here because the field does.
 
@@ -725,7 +725,7 @@ impl<T: Build> Nominal<T> {
 
 /// A single top-level definition: `name` bound to `body` of declared `type_`.
 ///
-/// A standalone top-level `let` uses free `Var`s keyed by `name`. A definition returned by [`RecItem::definitions`] is the opened view of a scoped recursive member and likewise uses the group's export names; the authoritative recursive type and body remain in [`RecItem::group`].
+/// Its terms name other declarations by [`Instance`](super::Instance)s of them, and no free variable. A definition returned by [`RecItem::definitions`] is the opened view of a scoped recursive member, its siblings named so too; the authoritative recursive type and body remain in [`RecItem::group`].
 #[derive(Debug, Clone, PartialEq)]
 #[curios_archive::archived]
 pub struct Definition<T: Shaped = Term> {
@@ -1605,7 +1605,7 @@ pub struct Program<T: Shaped = Term> {
     pub entrypoint: Entrypoint<T>,
 }
 
-/// The whole of one unit as a *flat* list of top-level `items`. A nominal declaration's registry entry is held by the definition that is its former ([`Nominal`]), so the registries a stage checks against are read off the items and a module holds none beside them.
+/// The whole of one unit as a *flat* list of top-level `items`. A nominal declaration is its registry entry ([`Nominal`]), an item like any other, so the registries a stage checks against are read off the items and a module holds none beside them.
 ///
 /// Flat rather than one N-deep nested `Subterm::Let`/`Rec` term: folding a unit into one would make its construction (`Scope::close` over the whole accumulator at each step) and every pass that recursed along its `.tail` spine O(N) in stack, overflowing at prelude depth. `Subterm::Let`/`Rec` remain for genuine *local*, in-expression bindings, which are shallow.
 ///
@@ -1698,9 +1698,9 @@ impl<T: Build> Definitions<T> {
 
     /// Each nominal declaration's argument plicities, keyed by the family's name — parameters then indices, in the order a use site supplies them.
     ///
-    /// Read off the type constructor's own definition, whose declared type is the one or two `FuncType`s lowering nests — the parameters', then an indexed family's indices' — ending in the sort: the parameters keep their declared marks and the indices are always explicit. That type is the marks' one home a checker establishes: `InductType` carries none (for a fixed name they are a function of the name, so storing them per-occurrence would be derived data that conversion must then either compare pointlessly or exclude from `Hash`, and excluding them lets hash-consing collapse differently-marked equal nodes), and the marks a registry entry's arity states for the elaborator ([`InductDecl::arity`], [`StructDecl::arity`]) are checked by no one, so a report does not read them.
+    /// Read off the type of the former each entry makes ([`Made::former`]), the one or two `FuncType`s over the parameters and then an indexed family's indices, ending in the sort: the parameters keep their declared marks and the indices are always explicit. `InductType` carries none: for a fixed name they are a function of the name, so storing them per-occurrence would be derived data that conversion must then either compare pointlessly or exclude from `Hash`, and excluding them lets hash-consing collapse differently-marked equal nodes.
     ///
-    /// The formers are the definitions declared as one, which each place of the module says of its names with no item read ([`Items::declared`]), each then read where the module holds it and no other item with it: a member of a `rec` item for an inductive, which refers to itself, and a plain `let` for a structure or a concept. A nullary declaration has no `FuncType` wrapper at all and contributes nothing.
+    /// The formers are the names declared as one, which each place of the module says of its names with no item read ([`Items::declared`]), each then made where the module holds its entry and no other item read with it. A nullary declaration has no `FuncType` wrapper at all and contributes nothing.
     fn nominal_plicities(&self, located: &Located) -> Marks {
         let mut marks = Marks::new();
         // Which definitions are type formers is what each place says it declares, so the formers are read and no other item is.
@@ -1984,7 +1984,7 @@ fn term_reaches(term: &Term) -> BTreeSet<Global> {
 
 /// The nominal heads `term`'s constructions and type-former normal forms name.
 ///
-/// On the shared walk driver, deduplicated on node identity, for the reason every walk over shared structure is: a string literal's scan chain is linear in nodes and quadratic in paths, and a walk that revisits shared nodes pays the square.
+/// On the shared walk driver, deduplicated on node identity, for the reason every walk over shared structure is: a chain whose every link names the one before it twice is linear in nodes and exponential in paths, and a walk that revisits shared nodes pays for the paths.
 fn construction_heads(term: &Term) -> BTreeSet<Global> {
     let mut state: (HashSet<Term>, BTreeSet<Global>) = (HashSet::new(), BTreeSet::new());
     term.walk(
@@ -2062,7 +2062,7 @@ fn payload_reaches<T: Shaped>(signature: &Telescope<Vec<T>, T>) -> BTreeSet<Glob
 
 /// One question a walk asks of whatever sits at a module position.
 ///
-/// A [`Bound`] behind a trait object rather than a generic parameter, so [`item_positions`] can offer one list of positions to more than one collector. Three reads: the two identities findable by looking at a term, which are the local binder indices it mentions and whether a metavariable node survives in it, and the terms themselves, for a read that asks where each was written.
+/// A [`Bound`] behind a trait object rather than a generic parameter, so [`item_positions`] can offer one list of positions to more than one collector. Four reads: the two identities findable by looking at a term, which are the local binder indices it mentions and whether a metavariable node survives in it, how far past its own binders it reaches, and the terms themselves, for a read that asks where each was written.
 trait Carried<T> {
     fn mentions(&self) -> Mentions;
     fn has_metavar(&self) -> bool;
@@ -2193,7 +2193,7 @@ impl fmt::Display for Positional {
 ///
 /// Five of the classes are refused here. The remaining one, an unsolved universe metavariable, is refused at the same seam by `curios-elab`'s `validate_universes`, which names it in as many words; restating it would be a second implementation of one predicate rather than a second opinion about it, which is the standing [`UniverseContext::is_closed`] holds for the same reason.
 ///
-/// The two witness classes are asked differently from the other two, and deliberately. Those are read off the module's *terms*, because a metavariable or a free local anywhere in one is disqualifying. A witness reference is not: a stored unit legitimately mentions witnesses its predecessors declared, scoped to *their* mounts. What must hold is that every witness this module **declares** is scoped to a mount it owns and named by what it witnesses, which are questions about `Definitions::witnesses` rather than about any position — so they are asked over the declarations and not through the walk.
+/// The two witness classes are asked differently from the other three, and deliberately. Those are read off the module's *terms*, because a metavariable, a free local or an index no scope binds is disqualifying anywhere in one. A witness reference is not: a stored unit legitimately mentions witnesses its predecessors declared, scoped to *their* mounts. What must hold is that every witness this module **declares** is scoped to a mount it owns and named by what it witnesses, which are questions about `Definitions::witnesses` rather than about any position — so they are asked over the declarations and not through the walk.
 ///
 /// The terms are those of the items the module holds as other than a blob a cabinet holds, made by the compilation filing it: an item read out of the blob it was stored as was refused or admitted by the filing that wrote it, the prelude's by its build, so a filing walks what its edit made and not the unit (`made_positions`).
 ///

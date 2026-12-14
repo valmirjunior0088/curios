@@ -365,7 +365,7 @@ fn a_struct_declaration_reaches_its_field_types() {
     assert!(reached.contains(&authored("Payload")));
 }
 
-/// A unit's nominal marks are read off the definitions it declares as type formers, which each place says of its names: of a stored module the formers are restored, and no other item is, each other item standing on bytes that hold none.
+/// A unit's nominal marks are read off the formers its entries make, which each place says of its names: of a stored module the entries are restored, and no other item is, each other item standing on bytes that hold none.
 #[test]
 fn nominal_marks_read_the_type_formers_and_no_other_item() {
     let former = boxed("Box");

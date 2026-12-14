@@ -37,7 +37,7 @@ fn an_atom_is_known_as_written_at_every_carrier() {
     }
 }
 
-/// A product's factor is known as written at every carrier: its rank is its own structural hash, which is the order distribution spells a spine in.
+/// A product's factor is known as written at every carrier: two uses apart in their levels alone are two factors, though one rank orders both.
 #[test]
 fn a_factor_as_written_is_two_at_two_instances() {
     let (this, that, _) = calls();

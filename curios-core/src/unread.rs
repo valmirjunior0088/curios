@@ -113,7 +113,7 @@ impl Binds {
 }
 
 impl WrittenBinder {
-    /// This binder re-keyed to the name `names` maps the definition it is written in to, where it maps it: a witness's, whose name is given anew by every lowering.
+    /// This binder re-keyed to the name `names` maps the definition it is written in to, where it maps it: a witness's, lowered under its place in its module and then named by what its signature spells.
     pub fn renamed(&self, names: &BTreeMap<Global, Global>) -> Self {
         Self {
             declaration: self

@@ -1,6 +1,6 @@
 //! Fixtures the intrinsic-fold suites share: the terms they fold and the reducer they fold through.
 //!
-//! `pub(super)` rather than private: consumed by the sibling suites across this module, and nothing outside it but [`Folding`], which `linear`'s suite folds a closed comparison with.
+//! Read by the sibling suites across this module, and nothing outside it.
 
 use {
     super::*,
@@ -152,7 +152,7 @@ pub fn fold(term: Term) -> Term {
     Folding.reduce(term).expect("reduces")
 }
 
-/// `term` with the free variable `binder` replaced by `value`: close over the binder, then open at the value. Comparing *values* rather than shapes is what this gate needs — `4 · (3 · x)` and `12 · x` are the same number, and reduction does not re-associate nested literal factors.
+/// `term` with the free variable `binder` replaced by `value`: close over the binder, then open at the value. A law held at every value is a claim about the numbers its two sides are, whatever shapes they fold to.
 pub fn at(term: Term, binder: &Free, value: Term) -> Term {
     Scope::close(One, &[binder], term).open(&[&value])
 }
@@ -186,7 +186,7 @@ pub fn groupings(whole: &[u8]) -> Vec<Term> {
     ]
 }
 
-/// The `List` twin of the three tests above, in one: its carrier flattens element vectors where `Bytes` copies packed bytes, and the walks are written separately, so agreement on one is not agreement on the other. Elements are symbols, compared syntactically — which is all the property needs, since regrouping never changes an element, only which run it sits in.
+/// A literal `List` whose elements are the symbols `elements` number, compared syntactically.
 pub fn list_of(elements: &[u32]) -> Term {
     Term::intrinsic(Intrinsic::List {
         element: symbol(1000, "T"),

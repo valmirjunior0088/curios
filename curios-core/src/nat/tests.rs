@@ -20,7 +20,7 @@ fn cancelled(left: &Term, right: &Term) -> (Term, Term) {
     Nat::rebuild_cancelled(Nat::cancellation(left, right), left, right)
 }
 
-// Soundness gate on the cancellation: it is a *multiset* operation. A summand held twice on one side against once on the other must leave one behind, because reading `a + b ⋈ c` off `a + a + b ⋈ a + c` is a false definitional equation — the route this file's board records as reaching `False` by congruence.
+// Soundness gate on the cancellation: it is a *multiset* operation. A summand held twice on one side against once on the other must leave one behind, because reading `a + b ⋈ c` off `a + a + b ⋈ a + c` is a false definitional equation, which reaches `False` by congruence.
 #[test]
 fn cancellation_removes_one_occurrence_per_match() {
     let (a, b, c) = (sym(0, "a"), sym(1, "b"), sym(2, "c"));
@@ -36,7 +36,7 @@ fn cancellation_removes_one_occurrence_per_match() {
     assert_eq!(occurrences(&right, &c), 1, "`c` is shared with nothing");
 }
 
-// Regression: a pass that cancels nothing must return its operands *identically*, not merely equivalently. Rebuilding a sum through `sum_over_floor` re-associates and reorders it, so a stuck comparison rebuilt from reordered operands is a new term the caller reduces again — which reorders again. That oscillation is not a slow reduction, it is an unbounded one, and it would overflow the stack building the fixed prelude.
+// Regression: a pass that cancels nothing must return its operands *identically*, not merely equivalently. Rebuilding a sum through `sum_over_floor` re-associates it, so a stuck comparison rebuilt from it is a new term, which nothing recorded under the one it was handed is found by.
 #[test]
 fn cancellation_is_stable_when_nothing_is_shared() {
     let (a, b, c, d) = (sym(0, "a"), sym(1, "b"), sym(2, "c"), sym(3, "d"));

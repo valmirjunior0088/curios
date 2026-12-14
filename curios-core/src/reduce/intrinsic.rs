@@ -114,7 +114,7 @@ pub fn dual_comparison(comparison: &Intrinsic) -> Option<Intrinsic> {
 
 /// The three pointwise rows fold by one rule: two wholly literal operands of one length combine in the packed representation, and anything else keeps the node it was written as.
 ///
-/// **A concatenation of runs is wholly literal.** [`FUSION_CAP`] keeps the node of one whose runs are long rather than recopying them, and that node is the same closed value as the run it would have fused to; every other fold a closed concatenation reaches reads its spine, and this one reads its bytes, fused here (`bytes_runs`), where a lone literal is all it read before. Both operands are read before either is fused, so a fold that declines spends nothing on the operand it could read.
+/// **A concatenation of runs is wholly literal.** [`FUSION_CAP`] keeps the node of one whose runs are long rather than recopying them, and that node is the same closed value as the run it would have fused to; every other fold a closed concatenation reaches reads its spine, and this one reads its bytes, fused here (`bytes_runs`). Both operands are read before either is fused, so a fold that declines spends nothing on the operand it could read.
 ///
 /// **Two literals of different lengths decline to fold rather than trapping.** The bound in the type is what forbids the pair, and the checker is what enforces it; a reducer that answered here would be deciding a proposition it may not construct — the defect `Intrinsic::signature`'s module documentation records the bound fields as existing to remove — and one that panicked would turn an ill-typed term into a crash instead of a report. Declining costs reductions and never an answer, which is `FreeMonoid::single_generator`'s trade at a different seam.
 fn reduce_bytes_pointwise(
@@ -728,7 +728,7 @@ pub fn reduce_intrinsic(
                 },
             }))
         }
-        // The conversions preserve the number, never the bits — a bit view belongs to explicit `Bytes` casts. `Int/of_nat` is total: ℕ embeds in ℤ, and both are unbounded here. The runtime's carrier-range traps stay where they always were, at the `into_wasm` boundary.
+        // The conversions preserve the number, never the bits — a bit view belongs to explicit `Bytes` casts. `Int/of_nat` is total: ℕ embeds in ℤ, and both are unbounded here and at run time.
         Intrinsic::NatToInt(inner) => {
             let inner = reducer.reduce_forced(inner.clone())?;
 
@@ -1759,7 +1759,7 @@ pub fn reduce_intrinsic(
             let f = reducer.reduce(f.clone())?;
             Ok(Subterm::Intrinsic(Intrinsic::io_bind(from, to, action, f)))
         }
-        // Inert as the other two: no type ever advances a description, so a suspension and its handler only rebuild.
+        // Inert as `IoPure` and `IoBind` are: no type ever advances a description, so a suspension and its handler only rebuild.
         Intrinsic::IoSuspend {
             result,
             on,

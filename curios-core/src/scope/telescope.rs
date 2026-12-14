@@ -484,7 +484,7 @@ impl<T: Shaped, B: Bound<T>> Telescope<B, T> {
 impl<B: Bound> Telescope<B> {
     /// The type of the slot `field` reads off `value`: every field before it is opened at its own projection off `value`, read as `field` reads its own — a tuple's slot, or the same structure's — so a field type that names an earlier field names *that value's* earlier field rather than a loose binder, and names it as a projection written there is elaborated. `None` for a slot past the telescope, and for a written form, which reads none yet.
     ///
-    /// This is the one answer to "what type does this projection of `value` have", and every site that asks — inference, sorting, conversion, witness resolution, operator dispatch, and the method wrappers `into_core` generates — reaches it through here. Re-deriving it anywhere else is how two readings drift: a wrapper restating a field's written type in a scope binding no sibling is well-formed only while no concept has a dependent field telescope.
+    /// This is the one answer to "what type does this projection of `value` have", and every site that asks — inference, sorting, conversion, witness resolution, a method's elaboration and erasure — reaches it through here. Re-deriving it anywhere else is how two readings drift: one restating a field's written type in a scope binding no sibling is well-formed only while no field telescope is dependent.
     pub fn field_type_from(&self, value: &Term, field: &Field) -> Option<Term> {
         self.field_type_beneath(&[], value, field)
     }

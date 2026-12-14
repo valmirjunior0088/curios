@@ -236,7 +236,7 @@ impl<T: Shaped + fmt::Debug> fmt::Debug for Constructors<T> {
     }
 }
 
-/// One inductive declaration's registry entry: the metadata an `induct` declaration produces alongside its type-constructor and value-constructor function bindings.
+/// One inductive declaration's registry entry: what an `induct` declaration is in Core, which its type constructor and value constructors are made of where they are read ([`Made`](super::Made)).
 ///
 /// The elaborator consults this when checking an inductive match: each arm's binders are typed directly from the matching constructor's telescope (instantiated at the scrutinee type's parameters), and the arm's binder count is arity-checked against that telescope statically. `erase` consults it again to type constructor payloads and order runtime tags.
 #[derive(Debug, Clone, PartialEq, Eq)]

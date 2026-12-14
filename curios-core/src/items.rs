@@ -697,7 +697,6 @@ impl<T: Shaped> Items<T> {
     }
 }
 
-/// The place a version made of a module that placed its items at their indices holds the item at `index` at: spaced apart, with room before the first.
 /// The position midway between `low` and the position after it in `placed`, or a version's spacing after `low` where none follows: `None` where no position lies between the two.
 fn between<T: Shaped>(placed: &Ordered<Entry<T>>, low: i64) -> Option<i64> {
     let place = match placed.after(low) {
@@ -708,6 +707,7 @@ fn between<T: Shaped>(placed: &Ordered<Entry<T>>, low: i64) -> Option<i64> {
     (place > low).then_some(place)
 }
 
+/// The place a version made of a module that placed its items at their indices holds the item at `index` at: spaced apart, with room before the first.
 fn spaced(index: usize) -> usize {
     (index + 1) * SPACING
 }
@@ -852,7 +852,7 @@ impl<T: Shaped> fmt::Debug for Items<T> {
     }
 }
 
-/// A module archived without its items: what each item declares, which is what every unit after it reads of it, its witnesses and its tests among it. A registry entry rides in the former that declares it, so it is read with that item. An item is stored as a blob of its own, beside the unit, and read by whoever names it: a module restored holds its items as parts not yet handed over ([`Items::parted`], [`Definitions::with_items`]).
+/// A module archived without its items: what each item declares, which is what every unit after it reads of it, its witnesses and its tests among it. A registry entry is an item, so it is read as one. An item is stored as a blob of its own, beside the unit, and read by whoever names it: a module restored holds its items as parts not yet handed over ([`Items::parted`], [`Definitions::with_items`]).
 pub struct Itemless;
 
 /// A module as [`Itemless`] archives it.

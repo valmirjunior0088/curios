@@ -230,7 +230,7 @@ pub trait Traverse<T: Shaped, U: Shaped = T> {
     fn traverse<V: Visitor<T, U>>(&self, visit: &mut V) -> Self::Into;
 }
 
-/// A syntactic category the de Bruijn machinery can operate on: anything that can rebuild itself under a variable-visiting [`Visit`] and report its `reach`. Implemented by `Term`/`Subterm` (the big structural match lives in `term.rs`), [`Telescope`], and `()` (a Σ-telescope's trailing payload); `shift`, `capture` and `instantiate` are derived from [`Traverse::traverse`] into the same term alone, and `mentions` is each carrier's own, read off its terms' memoized sets.
+/// A syntactic category the de Bruijn machinery can operate on: anything that can rebuild itself under a variable-visiting [`Visit`] and report its `reach`. Implemented by `Term`/`Subterm` (the big structural match lives in `term/subterm.rs`), [`Telescope`], and `()` (a Σ-telescope's trailing payload); `shift`, `capture` and `instantiate` are derived from [`Traverse::traverse`] into the same term alone, and `mentions` is each carrier's own, read off its terms' memoized sets.
 pub trait Bound<T: Shaped = Term>:
     Traverse<T, T, Into = Self> + Sized + Clone + Eq + Hash + fmt::Debug
 {
@@ -732,7 +732,7 @@ impl<P: Copy> Label<P> {
     }
 }
 
-/// A body abstracted over `A::arity()` binders, locally nameless: the body stores de Bruijn indices, while `labels` remembers a `Label` per binder it was closed over, for printing and for the hints later rebuilds re-mint from (`None` for a `constant` scope that never had binders written). Like a [`Term`]'s extent, `labels` is irrelevant to identity: `Eq`/`Hash` compare arity and body only, so scopes differing solely in binder labels are equal — term equality is α-equivalence. The one place binder *hints* are semantic rather than decoration — tuple-type fields, the target of `.label` resolution — reasserts them in its own node identity (see `TupleType` in `term.rs`). Built by `close` (which captures free occurrences of those identities) and eliminated by `open` (which substitutes terms for the indices); entering a `Scope` is the only place a [`Visit`]'s depth changes, so this type is the unit of binding for the whole crate.
+/// A body abstracted over `A::arity()` binders, locally nameless: the body stores de Bruijn indices, while `labels` remembers a `Label` per binder it was closed over, for printing and for the hints later rebuilds re-mint from (`None` for a `constant` scope that never had binders written). Like a [`Term`]'s extent, `labels` is irrelevant to identity: `Eq`/`Hash` compare arity and body only, so scopes differing solely in binder labels are equal — term equality is α-equivalence. The one place binder *hints* are semantic rather than decoration — tuple-type fields, the target of `.label` resolution — reasserts them in its own node identity (see `TupleType` in `term.rs`). Built by `close` (which captures free occurrences of those identities) and eliminated by `open` (which substitutes terms for the indices). A [`Telescope`] and a block of `let`s hold their bodies in scopes too, and step a [`Visit`]'s depth along their own spines.
 #[curios_archive::archived]
 pub struct Scope<A: Arity, B = Term, P = ()> {
     arity: A,
@@ -1086,7 +1086,7 @@ pub struct MaskedLevels {
 ///
 /// **The law.** Within one pass over an immutable DAG a node's answer is determined by the node and by whatever else the visit is parameterised on, so a revisit of the same key may be skipped. A reduct is a DAG whose *tree* expansion doubles per level — one substitution landing a term in two positions is enough — so a walk that rebuilds per occurrence is exponential in a term the node count, and therefore the unit budget, reads as linear.
 ///
-/// **When it is legal.** [`Memo::ByNode`] needs the variable callback and the rewrite hook pure in the node; [`Memo::ByNodeAndDepth`] needs them pure in the node and the depth. Purity is not the whole condition: a hook with an *effect* may still memoize when the effect is idempotent — a set insert, a first-error latch — and may not when it is not. Three hooks serve operands by position (an `index` or an iterator) and one pushes into a `Vec`; for those the answer differs per occurrence and [`Memo::None`] is the only correct choice.
+/// **When it is legal.** [`Memo::ByNode`] needs the variable callback and the rewrite hook pure in the node; [`Memo::ByNodeAndDepth`] needs them pure in the node and the depth. Purity is not the whole condition: a hook with an *effect* may still memoize when the effect is idempotent — a set insert, a first-error latch — and may not when it is not. A hook that serves operands by position, or that pushes each node it meets into a `Vec`, answers differently per occurrence, and [`Memo::None`] is the only correct choice for it.
 ///
 /// Every constructor takes one explicitly. There is no default, deliberately: neither defaulting direction is safe — a wrong `None` costs an exponent and a wrong memo costs a wrong answer.
 ///
@@ -1144,11 +1144,6 @@ impl NodeMemo {
     }
 }
 
-/// What a traversal does beyond rewriting variables.
-///
-/// A closed set, stated as a sum rather than as independent fields — a `prune` flag, optional hooks, more flags — of which only the combinations below mean anything, and which every consumer would test one at a time to learn which combination it was looking at.
-///
-/// Naming the combinations makes adding one a change the compiler checks: every `match` below stops compiling until the new case has been decided. Closed on purpose — a traversal mode is compiler-internal vocabulary, and all of its construction sites live in this crate.
 /// What a visit leaves as it is, read off a term's reach and newest local alone ([`Visit::pass_over`]).
 #[derive(Clone, Copy)]
 pub enum PassOver {
@@ -1174,6 +1169,11 @@ impl PassOver {
     }
 }
 
+/// What a traversal does beyond rewriting variables.
+///
+/// A closed set, stated as a sum rather than as independent fields — a `prune` flag, optional hooks, more flags — of which only the combinations below mean anything, and which every consumer would test one at a time to learn which combination it was looking at.
+///
+/// Naming the combinations makes adding one a change the compiler checks: every `match` below stops compiling until the new case has been decided. Closed on purpose — a traversal mode is compiler-internal vocabulary, and all of its construction sites live in this crate.
 enum Mode {
     /// Skip subtrees whose `reach` proves no loose index can be touched.
     Pruning,
@@ -1229,7 +1229,7 @@ where
         }
     }
 
-    /// Like `new`, but lets a `Term::traverse` impl skip (and structurally share) subtrees the visit provably leaves unchanged. Only sound for index-monotonic visits whose effect depends solely on bound indices `>= depth` — i.e. `shift` and `instantiate`. Must NOT be used for `capture` (rewrites free names) or `mentions` (must observe every node).
+    /// Like `new`, but lets a `Term::traverse` impl skip (and structurally share) subtrees the visit provably leaves unchanged. Only sound for index-monotonic visits whose effect depends solely on bound indices `>= depth` — i.e. `shift` and `instantiate`. Must NOT be used for `capture`, which rewrites free names.
     pub(crate) fn pruning(visit: F) -> Self {
         Self {
             term_depth: 0,
@@ -1247,7 +1247,7 @@ where
             term_depth: 0,
             visit,
             mode: Mode::Rewriting(rewrite),
-            // The unmemoized rewrite. Four of its callers serve operands by position and one pushes into a `Vec`, so their answers differ per occurrence — see [`Memo`].
+            // The unmemoized rewrite, for a hook whose answer differs per occurrence: one that serves operands by position, or pushes what it meets into a `Vec` — see [`Memo`].
             memo: Memo::None,
             spines: HashMap::new(),
         }
@@ -1286,7 +1286,7 @@ where
 
     /// Like [`rewriting`](Self::rewriting), but memoized on node identity, so a structurally shared input stays shared in the output instead of being expanded into a tree.
     ///
-    /// A rebuilt node is a fresh allocation, so an unmemoized rewrite of a DAG materializes its expansion: a lowered string literal shares one scan-state chain across every `more` link, and rebuilding it unshared costs O(n^2) nodes for an n-byte literal — which then makes every later pass over the term quadratic too.
+    /// A rebuilt node is a fresh allocation, so an unmemoized rewrite of a DAG materializes its expansion: a chain whose every link names the link before it and what that one names costs O(n²) nodes rebuilt unshared, for n links — which then makes every later pass over the term quadratic too.
     ///
     /// Only sound when the hook and the variable callback are pure and depend on the node alone — not on binder depth, and not on how many times they have run. A memoized visit skips both, so a depth-sensitive rewrite would silently reuse a result computed at the wrong depth, and a stateful hook would see each shared node once rather than once per occurrence.
     pub fn rewriting_shared(visit: F, rewrite: Rewrite) -> Self {
@@ -1460,7 +1460,7 @@ where
         }
     }
 
-    /// Whether this visit leaves `term` exactly as it is, which it may then hand back without a look inside: a pruning visit touches nothing below a term whose `reach` is within the depth it stands at, and a capture of local binders nothing in a term that has no local free besides.
+    /// Whether this visit leaves `term` exactly as it is, which it may then hand back without a look inside: a pruning visit touches nothing below a term whose `reach` is within the depth it stands at, and a capture nothing in a term that besides holds no local as new as its oldest binder.
     pub(crate) fn passes_over(&self, term: &Term) -> bool {
         self.pass_over().passes(term.reach(), term.newest_local())
     }

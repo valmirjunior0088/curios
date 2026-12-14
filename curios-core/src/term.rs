@@ -710,7 +710,7 @@ impl PartialEq for Term {
             work.extend(this_children.into_iter().zip(that_children));
         }
 
-        // The structural walk concluded equal — as opposed to the three `return false` exits above.
+        // The structural walk concluded equal.
         true
     }
 }
@@ -718,9 +718,9 @@ impl PartialEq for Term {
 impl Eq for Term {}
 
 impl Term {
-    /// Where `self` and `other` differ in nothing but universe levels — at every position where neither side is a wildcard — the level pairs they differ in, each with its universe-binder depth, in traversal order; `None` where they differ in anything else.
+    /// Where `self` and `other` differ in nothing but universe levels — at every position where neither side is a wildcard — the level pairs they differ in, in traversal order, those inside a curried former set apart; `None` where they differ in anything else.
     ///
-    /// **A walk over the pair, not a strip of each side.** Rebuilding each side with every level replaced by a sentinel, collecting the levels in traversal order, comparing the two skeletons and zipping the two vectors is a walk per *path*: a reduct is a graph whose tree can be exponential in its depth — a text position built a character at a time mentions the position before it four times — and stripping it rebuilds and records every path. This walks the two sides together, one node at a time as [`PartialEq`]'s walk does, skips a pair that is one allocation, and enters a pair of shared nodes once per binder depth, so the cost is the graph's.
+    /// **A walk over the pair, not a strip of each side.** Rebuilding each side with every level replaced by a sentinel, collecting the levels in traversal order, comparing the two skeletons and zipping the two vectors is a walk per *path*: a reduct is a graph whose tree can be exponential in its depth — a text position built a character at a time mentions the position before it four times — and stripping it rebuilds and records every path. This walks the two sides together, one node at a time as [`PartialEq`]'s walk does, skips a pair that is one allocation, and enters a pair of shared nodes once outside a curried former and once inside one, so the cost is the graph's.
     ///
     /// **Aligned by correspondence, not by position in two vectors.** Each pair of levels is taken from one pair of corresponding nodes, so the alignment holds whatever sharing either side has. Two stripped vectors agree only when both sides are walked as trees; a walk that skipped repeated nodes would record a side's shared subterm once and the other's unshared copies twice, and zip unrelated levels together.
     ///
@@ -1517,7 +1517,7 @@ impl Term {
     where
         F: FnMut(usize, &Var) -> Option<Subterm>,
     {
-        // **Guarded per level, so a descent can chain stack segments.** Every child re-enters here, which makes this the one place a check per level lives — the intent [`recurse`] states. Without it a walk that starts inside a segment runs to that segment's end with no chance to map another: a `NatAdd` chain of a few thousand links, five debug frames per link, would exhaust the 32 MiB `grown` reserve where a `capture` of a whole normal form begins inside it, and die as a bare `SIGBUS` with nothing on stderr. The iterative spine path below is no substitute — it is gated on the rewriting modes, and `capture` runs in `Plain`.
+        // **Guarded per level, so a descent can chain stack segments.** Every child re-enters here, which makes this the one place a check per level lives — the intent [`recurse`] states. Without it a walk that starts inside a segment runs to that segment's end with no chance to map another: a `NatAdd` chain of a few thousand links, five debug frames per link, would exhaust the 32 MiB `grown` reserve where a `capture` of a whole normal form begins inside it, and die as a bare `SIGBUS` with nothing on stderr. The iterative spine path below is no substitute — it is gated on the rewriting modes, and `capture` is none.
         // Answered before the level is guarded or a table asked: a term the visit leaves as it is costs one comparison, and one it stands down is no level, the walk that masks being a loop over its own worklist — bracketed, each child of each node it compares maps a segment on a thread short of the reserve, every test thread among them.
         if visit.passes_over(self) {
             return self.clone();

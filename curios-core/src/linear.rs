@@ -212,7 +212,7 @@ impl LinearViews {
 
     /// Two comparisons aligned through their views: one proposition where their views agree once aligned — `x + 1 <= y` and `x < y`, `Int/of_nat(m) < Int/of_nat(n)` and `m < n`, `i < j` and `+0 < j - i`, `x != 0` and `0 < x` — and otherwise both respelled in the one spelling their views give, so a congruence after meets aligned operands: `?n < y + 1` against `x <= y` becomes `?n <= y` against `x <= y`, which solves `?n` as `x`. `None` where either is no `Nat` or `Int` comparison.
     ///
-    /// **One reading replaces three.** The successor step between `<` and `<=`, `Int`'s difference split by sign, and the pull-back of an `Int` comparison of widened naturals to `Nat` are each a case of reading both comparisons as the difference of their sides over ℤ in one canonical form.
+    /// **One reading for three.** The successor step between `<` and `<=`, `Int`'s difference split by sign, and the pull-back of an `Int` comparison of widened naturals to `Nat` are each a case of reading both comparisons as the difference of their sides over ℤ in one canonical form.
     pub fn align(&mut self, this: &Intrinsic, that: &Intrinsic) -> Option<Aligned> {
         let (this_carrier, this) = self.read(this)?;
         let (that_carrier, that) = self.read(that)?;

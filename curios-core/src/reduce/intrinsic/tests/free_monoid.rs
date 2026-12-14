@@ -37,7 +37,7 @@ fn a_length_does_not_depend_on_how_its_run_is_grouped() {
     }
 }
 
-/// The control the test above would be worthless without: an operand the measure cannot read must send the length back to the homomorphism rather than be silently skipped. Skipping one is the sharp failure — it would report `2` for a value at least two bytes long, which is a false equation in the admitting direction.
+/// The control the test above would be worthless without: an operand the measure cannot read must leave the length stuck over it rather than be silently skipped. Skipping one is the sharp failure — it would report `2` for a value at least two bytes long, which is a false equation in the admitting direction.
 #[test]
 fn an_unmeasurable_operand_is_not_skipped() {
     let spine = Term::intrinsic(Intrinsic::BytesConcat {

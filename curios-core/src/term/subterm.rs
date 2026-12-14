@@ -1,6 +1,6 @@
 //! The term shape itself: the enum every [`Term`] derefs to, its structural queries, and its binder traversal.
 //!
-//! [`Term`] is the reference-counted handle and [`Subterm`] is what it points at, which is why the two are separate files rather than separate concepts. Everything that asks *what a term is* — its head, its children, whether it is a value — is answered here, and so is [`Bound`], the traversal that opens and closes every binder in the language exactly once per shape.
+//! [`Term`] is the reference-counted handle and [`Subterm`] is what it points at, which is why the two are separate files rather than separate concepts. Everything that asks *what a term is* — its head, its children, whether it is a value — is answered here, and so is [`Traverse`], the traversal that opens and closes every binder in the language exactly once per shape.
 
 use {
     super::{Mentions, Union},

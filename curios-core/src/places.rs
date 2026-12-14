@@ -85,7 +85,7 @@ impl Place {
     }
 }
 
-/// Where a module holds a name, and what it is read by where the item holds it as no definition of its own: a group's member by its type and its projection out of the group, and a family's constructor by the definition its family's entry makes, each made the first time the name is read.
+/// Where a module holds a name, and what it is read by where the item holds it as no definition of its own: a group's member by its type and its projection out of the group, and a family's former or constructor by the definition its family's entry makes, each made the first time the name is read.
 #[derive(Debug, Clone)]
 struct Held {
     place: Place,
@@ -104,7 +104,7 @@ pub struct Places {
 }
 
 impl Places {
-    /// The places of `module`'s names: one for each definition and each member of a group, and nothing copied.
+    /// The places of `definitions`' names: one for each definition, each member of a group and each name an entry makes, and nothing copied.
     pub fn of<T: Shaped>(definitions: &Definitions<T>) -> Self {
         let mut places = Self::default();
         // Asked of what each place declares, which a stored module knows without its item: placing a unit's names reads none of its declarations.

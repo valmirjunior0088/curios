@@ -60,7 +60,7 @@ fn a_memoized_walk_keeps_each_occurrence_s_extent() {
     assert_eq!(extents(&spanned_by_hook), (extent(4), extent(4)));
 }
 
-/// A rewrite that rebuilds a shared node once per *occurrence* rather than once per node turns a DAG into its expansion. This is the shape where it matters: a string literal lowers to a chain threading a scan state, where every link mentions the previous state, so the term is linear in distinct nodes but triangular expanded. Losing the memo here costs O(n^2) nodes for an n-byte literal, and every later pass over the term inherits it.
+/// A rewrite that rebuilds a shared node once per *occurrence* rather than once per node turns a DAG into its expansion. This is the shape where it matters: a chain threading a state, where every link mentions the previous state, is linear in distinct nodes but triangular expanded. Losing the memo here costs O(n²) nodes for n links, and every later pass over the term inherits it.
 #[test]
 fn a_memoized_rewrite_keeps_a_shared_chain_linear() {
     let lead = Free::local(0, Some("lead"));
@@ -109,7 +109,7 @@ fn deep_terms_are_released_without_native_recursion() {
 
 #[test]
 fn deep_terms_are_captured_without_native_recursion() {
-    // `capture` runs in `Plain` mode, which the iterative spine path is not gated for, so every link here is one native descent — the case the two fixtures above never reach, since equality walks a worklist and the drop is iterative. A capture of a whole normal form that begins inside the `grown` segment with no check per level would run it to the guard page and die as a bare `SIGBUS`; the traversal re-enters `recurse` at every level, so it maps another segment instead.
+    // `capture` is no rewriting mode, and the iterative spine path is gated on those, so every link here is one native descent — the case the two fixtures above never reach, since equality walks a worklist and the drop is iterative. A capture of a whole normal form that begins inside the `grown` segment with no check per level would run it to the guard page and die as a bare `SIGBUS`; the traversal re-enters `recurse` at every level, so it maps another segment instead.
     let name = Free::local(0, None);
     let argument = Term::free_var(&name);
     let mut term = Term::free_var(&name);

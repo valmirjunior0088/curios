@@ -45,7 +45,7 @@ pub struct Mints {
 }
 
 impl Mints {
-    /// These mints with every written site of a definition `names` maps re-keyed to the name it maps it to: a witness's, whose name is given anew by every lowering.
+    /// These mints with every written site of a definition `names` maps re-keyed to the name it maps it to: a witness's, lowered under its place in its module and then named by what its signature spells.
     pub fn renamed(&self, names: &BTreeMap<Global, Global>) -> Self {
         Self {
             unread: self.unread.iter().map(|site| site.renamed(names)).collect(),

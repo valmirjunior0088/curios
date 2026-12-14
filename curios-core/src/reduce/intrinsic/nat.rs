@@ -18,7 +18,7 @@ use {
 
 /// A statically known upper bound on every value a reduced term can take, or `None` where it has none: a floor over a bounded part, or an operation whose declared meaning bounds it from what its operands are observed to be.
 ///
-/// What bounds what is `curios-algebra`'s `Operation::upper_bound`, stated once per operation with the criterion that admits it; what is decided here is which intrinsic is which operation (`Intrinsic::algebra`), and the observations the bound reads — an operand's own bound, or its literal value — each taken only where the operation reads it. Every arm is unconditional, which is what lets the callers below turn a bound into a definitional equation.
+/// What bounds what is `curios-algebra`'s `Operation::upper_bound`, stated once per operation with the criterion that admits it; what is decided here is which intrinsic is which operation (`Intrinsic::algebra`), and the observations the bound reads — an operand's own bound, or its literal value — each taken only where the operation reads it. Every arm is unconditional, which is what lets its callers, a comparison's floors and a widened product's, turn a bound into a definitional equation.
 ///
 /// **A shift and a bitwise operation have no bound**, as `Operation::upper_bound` records: a left shift arrives as the product it is defined to be, and what bounds a right shift, an `and`, an `or` or a `xor` is a lemma of `/std`.
 ///
@@ -304,9 +304,9 @@ pub fn reduce_nat_shl(
 
 /// A left shift its fold and its zero laws left neutral, read as the product it is when the count is a literal: `shl(x, k) = 2ᵏ · x`, on `Nat` and on `Int` alike, where it holds below zero too.
 ///
-/// The equation holds for every value on the unbounded carriers the type level folds, and the run time refuses a shift that leaves its carrier rather than truncating it, so no layer below can tell the two spellings apart by a value. `product` spells the carrier's own multiplication and the result goes back through the reducer, so the shift enters the sum normal form through that fold — distribution over a sum and the floor law included — and restates none of it.
+/// The equation holds for every value on the unbounded carriers the type level folds, and the run time's `Nat` and `Int` grow as they do, a shift it cannot hold refused and never truncated, so no layer below can tell the two spellings apart by a value. `product` spells the carrier's own multiplication and the result goes back through the reducer, so the shift enters the sum normal form through that fold — distribution over a sum and the floor law included — and restates none of it.
 ///
-/// **The coefficient is what this rule builds, and it is charged before it exists**, under the same [`shift_bound`] the closed fold pays: a count is a *value*, so `shl(x, 400000000)` is refused rather than allocated. A symbolic count declines, since `2ʸ` is no literal, and so does a zero one, which the zero law already answered.
+/// **The coefficient is what this rule builds, and it is charged before it exists**, under the same [`shift_bound`] the closed fold pays: a count is a *value*, so `shl(x, 400000000)` is refused rather than allocated. A symbolic count declines, since `2ʸ` is no literal, and so does a zero one, which a zero law answers at `Int` ([`shift_laws`](super::shift_laws)) and [`then_powered`] at `Nat`.
 pub fn then_coefficient(
     reducer: &mut impl Reducer,
     result: Subterm,

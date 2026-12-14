@@ -127,7 +127,7 @@ pub fn foreign_signature(
     }
 }
 
-/// The closed set of intrinsics of the core calculus: the built-in types (`BoolType`, `NatType`, `IntType`, `FltType`, `BytesType`, `ListType`, `HandleType`, `LatchType`, `BoxType`, `IoType`), their literals, and the operator families over them. A host call is *not* here, exiting included: [`Subterm::Foreign`] is a term former of its own, because what it means is read off an ABI row rather than fixed by this enum. Operand positions hold full terms, so an intrinsic participates like any other subterm: elaboration checks operands against each variant's fixed signature, reduction constant-folds closed operands and rebuilds a canonical neutral otherwise, and erasure lowers each variant to its first-order IR op.
+/// The closed set of intrinsics of the core calculus: the built-in types (`BoolType`, `ByteType`, `NatType`, `IntType`, `FltType`, `BytesType`, `ListType`, `HandleType`, `LatchType`, `BoxType`, `IoType`), their literals, and the operator families over them. A host call is *not* here, exiting included: [`Subterm::Foreign`] is a term former of its own, because what it means is read off an ABI row rather than fixed by this enum. Operand positions hold full terms, so an intrinsic participates like any other subterm: elaboration checks operands against each variant's fixed signature, reduction constant-folds closed operands and rebuilds a canonical neutral otherwise, and erasure lowers each variant to its first-order IR op.
 ///
 /// An intrinsic that performs an effect returns an `Io`, including guest latch and box operations. Its result is stated by `Intrinsic::signature` and checked by both drivers; a new effectful variant must be given an `IoType` result when it is added.
 ///
@@ -310,7 +310,7 @@ pub enum Intrinsic<T = Term> {
         same_length: T,
     },
     ListType(T),
-    // A list literal, carrying its element type: the one value form whose elements alone cannot name it — `[]` has nothing to read a type from.
+    /// A list literal, carrying its element type: the one value form whose elements alone cannot name it — `[]` has nothing to read a type from.
     List {
         element: T,
         items: Vec<T>,
@@ -332,7 +332,7 @@ pub enum Intrinsic<T = Term> {
         length: T,
         within: T,
     },
-    /// `list` with `item` at `index`, under `in_range`'s `index < len(list)` as [`Intrinsic::ListGet`] takes it, with no answer outside its domain. To the free monoid it is a located operation and no shape: it reduces where `get` locates a read, into the operand holding the index, and `len` reads through it to `list`.
+    /// `list` with `item` at `index`, under `in_range`'s `index < len(list)` as [`Intrinsic::ListGet`] takes it, with no answer outside its domain. To the free monoid it is a located operation and no shape: it reduces where `get` locates a read, into the operand holding the index, and that it keeps `list`'s length is a lemma of `/std`.
     ListSet {
         element: T,
         list: T,
@@ -349,14 +349,14 @@ pub enum Intrinsic<T = Term> {
         element: T,
         operands: Vec<T>,
     },
-    // (@A, @B, list : List(A), f : (A) -> B) -> List(B): a structural map. Opaque under reduction on a symbolic operand, so it never unfolds a variable during type-checking. Erases to a single O(n) fill loop.
+    /// `(@A, @B, list : List(A), f : (A) -> B) -> List(B)`: a structural map. Opaque under reduction on a symbolic operand, so it never unfolds a variable during type-checking. Erases to a single O(n) fill loop.
     ListMap {
         from: T,
         to: T,
         list: T,
         function: T,
     },
-    // (@T, @A, list : List(T), init : A, f : (T, A) -> A) -> A: a structural left fold, `f(x_n, … f(x_1, init))`. Reduces over the free-monoid shape — a literal run applies `f` element by element, a concatenation folds its operands in order threading the accumulator, an append folds its base and then applies `f` to the appended element — and stays neutral on a symbolic operand, so `fold([h, ..t], z, f) = fold(t, f(h, z), f)` is definitional. Erases to a bounded `Nat` fold over the list's length with one read per step.
+    /// `(@T, @A, list : List(T), init : A, f : (T, A) -> A) -> A`: a structural left fold, `f(x_n, … f(x_1, init))`. Reduces over the elements `list` opens with, applying `f` to each in turn, and stays a fold over what follows the last of them, so `fold([h, ..t], z, f) = fold(t, f(h, z), f)` is definitional. Erases to a bounded `Nat` fold over the list's length with one read per step.
     ListFold {
         element: T,
         result: T,
@@ -366,7 +366,7 @@ pub enum Intrinsic<T = Term> {
     },
     HandleType,
     Handle(u32),
-    // A latch is tripped once and stays tripped: it holds no value, so tripping one says only that it happened, and asking one whether it has.
+    /// The type of a latch, which is tripped once and stays tripped: it holds no value, so tripping one says only that it happened, and asking one whether it has.
     LatchType,
     Latch,
     LatchTrip {
@@ -375,7 +375,7 @@ pub enum Intrinsic<T = Term> {
     LatchTripped {
         latch: T,
     },
-    // A box always holds one value: it is made holding it, read whole and set whole. `target` names the box, `box` being a reserved word of Rust's.
+    /// The type of a box, which always holds one value: it is made holding it, read whole and set whole. `target` names the box in the operations on one, `box` being a reserved word of Rust's.
     BoxType(T),
     Box {
         element: T,
@@ -390,27 +390,27 @@ pub enum Intrinsic<T = Term> {
         target: T,
         value: T,
     },
-    // The opaque carrier of a host effect: `Io(T)` is a *description* of a computation that yields a `T`, never the `T` itself.
-    //
-    // There is deliberately no eliminator from `Io(T)` to `T`, and there never may be. That absence is the whole of the referential-transparency story: a closure that performs an effect can only be given an `Io`-returning type, so every term of non-`Io` type denotes one value, and a scrutinee's spelling fixes it. The consumers of an `Io(A)` are `IoBind` and `IoAdvance`, each of which returns an `Io`; nothing lowers the carrier to its content but the emitted entrypoint boundary, which forces the program's description and the rest of each suspension it answers.
+    /// The opaque carrier of a host effect: `Io(T)` is a *description* of a computation that yields a `T`, never the `T` itself.
+    ///
+    /// There is deliberately no eliminator from `Io(T)` to `T`, and there never may be. That absence is the whole of the referential-transparency story: a closure that performs an effect can only be given an `Io`-returning type, so every term of non-`Io` type denotes one value, and a scrutinee's spelling fixes it. The consumers of an `Io(A)` are `IoBind` and `IoAdvance`, each of which returns an `Io`; nothing lowers the carrier to its content but the emitted entrypoint boundary, which forces the program's description and the rest of each suspension it answers.
     IoType(T),
-    // (@T, x : T) -> Io(T): the description that performs nothing and yields `x`.
+    /// `(@T, x : T) -> Io(T)`: the description that performs nothing and yields `x`.
     IoPure {
         result: T,
         value: T,
     },
-    // (@A, @B, m : Io(A), f : (A) -> Io(B)) -> Io(B): the description that performs `m`, then the description `f` computes from its result.
-    //
-    // Non-dependent in `B`, matching the `/std/ops/Monad` field it satisfies. Inert like the other two: no monad law holds definitionally, since nothing can be proven about an `Io` for a law to be useful about.
+    /// `(@A, @B, m : Io(A), f : (A) -> Io(B)) -> Io(B)`: the description that performs `m`, then the description `f` computes from its result.
+    ///
+    /// Non-dependent in `B`, matching the `/std/ops/Monad` field it satisfies. Inert: no monad law holds definitionally, since nothing can be proven about an `Io` for a law to be useful about.
     IoBind {
         from: T,
         to: T,
         action: T,
         continuation: T,
     },
-    // (@A, on : List(Handle), tripped : List(Latch), cancel : Io({}), rest : Io(A)) -> Io(A): the description that suspends until a handle of `on` may be ready or a latch of `tripped` is tripped and then goes on as `rest`, and that whoever drops it instead cleans up by performing `cancel`.
-    //
-    // A suspension waits on nothing itself: whoever advances the description decides what it means — the host waits on `on`, a combinator runs something else first. Only the program trips a latch, so the host, which waits while nothing of the program runs, never reads one. Inert like the rest: it reduces its operands and rebuilds.
+    /// `(@A, on : List(Handle), tripped : List(Latch), cancel : Io({}), rest : Io(A)) -> Io(A)`: the description that suspends until a handle of `on` may be ready or a latch of `tripped` is tripped and then goes on as `rest`, and that whoever drops it instead cleans up by performing `cancel`.
+    ///
+    /// A suspension waits on nothing itself: whoever advances the description decides what it means — the host waits on `on`, a combinator runs something else first. Only the program trips a latch, so the host, which waits while nothing of the program runs, never reads one. Inert like the rest: it reduces its operands and rebuilds.
     IoSuspend {
         result: T,
         on: T,
@@ -418,9 +418,9 @@ pub enum Intrinsic<T = Term> {
         cancel: T,
         rest: T,
     },
-    // (@A, @R, action : Io(A), done : (A) -> Io(R), suspended : (List(Handle), List(Latch), Io({}), Io(A)) -> Io(R)) -> Io(R): the description that performs `action` and hands its value to `done`, or, where `action` suspends, its `on`, `tripped`, `cancel` and `rest` to `suspended`.
-    //
-    // The one place a suspension is caught rather than passed out. It eliminates nothing: what it answers is an `Io`.
+    /// `(@A, @R, action : Io(A), done : (A) -> Io(R), suspended : (List(Handle), List(Latch), Io({}), Io(A)) -> Io(R)) -> Io(R)`: the description that performs `action` and hands its value to `done`, or, where `action` suspends, its `on`, `tripped`, `cancel` and `rest` to `suspended`.
+    ///
+    /// The one place a suspension is caught rather than passed out. It eliminates nothing: what it answers is an `Io`.
     IoAdvance {
         from: T,
         to: T,
@@ -879,7 +879,7 @@ impl Intrinsic {
 impl<T: Shaped> Intrinsic<T> {
     /// This operation's term operands, in the same order `for_each_operand` visits them — which is the order [`signature`](Self::signature) states their types in.
     ///
-    /// Collected rather than visited because the checking walks zip it against that table, and a `zip` needs a sequence. Not for the hot paths: `reach` and `any_metavar` keep the visiting form precisely so they allocate nothing.
+    /// Collected rather than visited because the checking walks zip it against that table, and a `zip` needs a sequence. Not for the hot paths: `reach` and `any_term` keep the visiting form precisely so they allocate nothing.
     pub fn operands(&self) -> Vec<&T> {
         let mut operands = Vec::new();
         self.for_each_operand(&mut |operand| operands.push(operand));
@@ -887,7 +887,7 @@ impl<T: Shaped> Intrinsic<T> {
         operands
     }
 
-    /// Visit each `Term` operand of `self`, in field order. The single source of truth for which fields of an intrinsic are its term operands — `reach`, `any_metavar` and `any_term` all read it. (`traverse` keeps its own match: it rebuilds rather than visits.) The closure is taken `impl FnMut` so it monomorphises and inlines, leaving the de Bruijn / region hot path allocation- and indirection-free.
+    /// Visit each `Term` operand of `self`, in field order. The single source of truth for which fields of an intrinsic are its term operands — `reach` and `any_term` both read it. (`traverse` keeps its own match: it rebuilds rather than visits.) The closure is taken `impl FnMut` so it monomorphises and inlines, leaving the de Bruijn / region hot path allocation- and indirection-free.
     fn for_each_operand<'a>(&'a self, visit: &mut impl FnMut(&'a T)) {
         self.for_each_role(visit, |visit, proof| visit(proof));
     }
@@ -1650,7 +1650,7 @@ fn try_binary<T, U, E>(
     Ok(build(left, right))
 }
 
-/// Which intrinsic type a match scrutinee is required to have. The legal selectors for `curios-elab`'s `check_intrinsic_head`/`expect_intrinsic_head` — exactly the type-former `Intrinsic`s those helpers accept, as a closed set so an out-of-range selector is unrepresentable rather than an `unreachable!` panic.
+/// Which intrinsic type a match scrutinee is required to have: the types a `match` with an intrinsic's cases is over, as a closed set so that no other can be asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IntrinsicHead {
     Nat,

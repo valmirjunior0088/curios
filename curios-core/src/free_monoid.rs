@@ -1,4 +1,4 @@
-//! The free-monoid destructors. `Nat`, `Bytes`, and `List` are the native intrinsics that are free monoids on their generators (the unary unit, bytes, elements). Their structural eliminator (`Cases::FreeMonoid`) reduces by a one-step decode — peel the empty identity or a single leading generator off the scrutinee — and that decode is `uncons`; the catamorphism driver in `reduce` consumes the `Layer` it returns and never inspects the carrier's representation again. The eliminator-side analogue of `spine::peel_intrinsic`: a new free-monoid carrier is one `FreeMonoid` variant and its `uncons` arm.
+//! The free-monoid destructors. `Nat`, `Bytes`, and `List` are the native intrinsics that are free monoids on their generators (the unary unit, bytes, elements). Their structural eliminator (`Cases::FreeMonoid`) reduces by a one-step decode — peel the empty identity or a single leading generator off the scrutinee — and that decode is `uncons`; the eliminator's step, in `curios-analysis`'s weak-head loop and in the closed machine, consumes the `Layer` it returns and never inspects the carrier's representation again. The eliminator-side analogue of `spine::peel_intrinsic`: a new free-monoid carrier is one `FreeMonoid` variant and its `uncons` arm.
 //!
 //! For `Bytes` and `List`, the same front decode also feeds the operation level: `Bytes/get`/`Bytes/slice` and `List/get`/`List/slice` peel one generator at a time via `peel_first_atom`/`peel_first_elem`. Every one of them reads the value through one traversal ([`Reading`]); `Bytes` reflects the peeled head two ways — a `Byte` for the eliminator, a one-byte `Bytes` chunk for the operations — while `List`'s head is the element term for both.
 //!
@@ -19,7 +19,7 @@ pub enum Layer {
     Stuck(Subterm),
 }
 
-/// A native intrinsic that is the free monoid on a generator set, named by its generator: `Unary` is `Nat` on the unit, `Bytes` is `Bytes` on its bytes, `List` is `List` on its elements. A closed set — the value-level twin of the `Carrier` the eliminator already carries (`reduce` maps one to the other). `uncons` is the only seam the structural eliminator needs; the recursion scheme around it is carrier-generic and lives in `reduce`.
+/// A native intrinsic that is the free monoid on a generator set, named by its generator: `Unary` is `Nat` on the unit, `Bytes` is `Bytes` on its bytes, `List` is `List` on its elements. A closed set — the value-level twin of the `Carrier` the eliminator already carries. `uncons` is the only seam the structural eliminator needs; the step around it is carrier-generic.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum FreeMonoid {
     /// The free monoid on one payload-less generator: the unary naturals. `succ` peels to its predecessor with no head.
@@ -115,7 +115,7 @@ impl FreeMonoid {
     ///
     /// **The one place a carrier says what a measured node is.** The walks below are one walk over this, as the structural eliminator is one recursion over [`FreeMonoid::uncons`]: a carrier that could be measured differently by `get` than by `slice` is the shape this removes. `Unary` answers `None` throughout — its spine carries the value rather than operands, and nothing indexes into it.
     ///
-    /// **Deliberately narrow: literal runs and their concatenations, nothing else.** A segment is what `get` and `slice` read *into*, and only a literal run can be narrowed where a window's edge falls inside it — `reduce::intrinsic`'s `bytes_piece` and `list_piece` hold every located segment to that — so anything else answers `None`, and every caller then falls back to the rule it uses otherwise. A window is the near miss: its length is the count it was cut to, which `len`'s homomorphism reads off the window on `/sys`'s `s + l <= len(b)` precondition, but its contents are not in hand to be narrowed. It costs nothing here, since an accumulation's spine is literals.
+    /// **Deliberately narrow: literal runs and their concatenations, nothing else.** A segment is what `get` and `slice` read *into*, and only a literal run can be narrowed where a window's edge falls inside it — `reduce::intrinsic`'s `bytes_piece` and `list_piece` hold every located segment to that — so anything else answers `None`, and every caller then falls back to the rule it uses otherwise. A window is the near miss: its length is the count it was cut to, which is a lemma of `/std`, but its contents are not in hand to be narrowed. It costs nothing here, since an accumulation's spine is literals.
     fn spine<'a>(self, value: &'a Term) -> Option<Spine<'a>> {
         match (self, &**value) {
             (FreeMonoid::Bytes, Subterm::Intrinsic(Intrinsic::Bytes(run))) => {
@@ -144,10 +144,9 @@ impl FreeMonoid {
 
     /// The operands of an already-reduced value, left to right, each with the number of generators it carries — `None` where any operand's length is not statically known.
     ///
-    /// **The free monoid's measure, and the one thing `len`, `get` and `slice` all actually want.** A length is a homomorphism into `(ℕ, +, 0)`, and over a value already in normal form it is a *fold over the spine*: no reduction, no rebuilding, no budget. That is what this is, where building `Bytes/length(operand)` terms and handing them back to the reducer would cost a full re-walk of each sub-spine, so a spine of depth n would cost Σk = O(n²) where the answer is one linear pass.
+    /// **The free monoid's measure, and the one thing `len`, `get` and `slice` all actually want.** Over a value already in normal form and read whole, a length is a *fold over the spine*: no reduction, no rebuilding, no budget. That is what this is, where building `Bytes/length(operand)` terms and handing them back to the reducer would cost a full re-walk of each sub-spine, so a spine of depth n would cost Σk = O(n²) where the answer is one linear pass.
     ///
     /// **It takes no [`crate::Reducer`], and that is the enforcement rather than a comment.** A function that cannot reach the reducer cannot re-enter reduction, cannot spend budget, and cannot rebuild a term to ask about it. The audit is the signature.
-    ///
     pub(crate) fn segments(self, value: &Term) -> Option<Vec<(&Term, usize)>> {
         let mut segments = Vec::new();
         let mut pending = vec![value];
@@ -219,14 +218,13 @@ fn lengths(segments: &[(&Term, usize)]) -> Vec<usize> {
     segments.iter().map(|(_, length)| *length).collect()
 }
 
-/// The operands a `count`-long window at `start` spans, each already narrowed to its overlap — the pieces whose concatenation *is* the window. `None` when the value is not wholly measurable; `Err` carries the measured total when the window runs past the end.
-///
 /// One operand a window spans: whole, or narrowed to the half-open range within it.
 pub enum Piece<'a> {
     Whole(&'a Term),
     Part(&'a Term, usize, usize),
 }
 
+/// The operands a `count`-long window at `start` spans, each already narrowed to its overlap — the pieces whose concatenation *is* the window. `None` when the value is not wholly measurable; `Err` carries the measured total when the window runs past the end.
 fn window(
     segments: Vec<(&Term, usize)>,
     start: usize,
@@ -289,7 +287,7 @@ impl Run for Vec<Term> {
 ///
 /// **A nesting stays as it is written.** `x1 ++ (x2 ++ x3)` and the three operands in a row are one reading, and `(x1 ++ x2) ++ x3` is another only a law holds one with it where `x1` is standing; neither is respelled here, since every reader takes a concatenation a stretch at a time and an accumulation that appends to its own result would otherwise recopy its operands at every step.
 ///
-/// **`merge` is fallible and the other two are not**, and the asymmetry is the price list's rather than this function's: fusing is the only branch that *constructs* anything, so it is the only one that has to charge before it does. Dropping an empty operand and rebuilding the survivors both hand back storage that already exists. That makes this function fallible for its caller, which is the shape the audit says to expect at every fusing seam rather than only at this one.
+/// **`merge` is fallible and the other two are not**, and the asymmetry is the price list's rather than this function's: fusing is the only branch that *constructs* anything, so it is the only one that has to charge before it does. Dropping an empty operand and rebuilding the survivors both hand back storage that already exists. That makes this function fallible for its caller.
 pub fn normalize_concat<C: Run, E>(
     mut operands: Vec<Term>,
     literal: impl Fn(&Term) -> Option<&C>,
@@ -506,7 +504,7 @@ impl Stretch<'_> {
 ///
 /// A concatenation is `x1 ++ (x2 ++ …)`, so its generators are `x1`'s and, where `x1` is read to its end, those of what follows it: an empty operand met on the way holds none, and a concatenation met as an operand is entered as any other, what follows it waiting a level out. The reading stops at the first operand that is neither a literal, a one-generator value nor a concatenation, and whatever stands after that operand is never read, at any level.
 ///
-/// **The descent is explicit rather than recursive because this depth is *data*-shaped.** `FUSION_CAP` stops an accumulation fusing, so what it builds is a concatenation nested as deeply as the loop is long, and the leading edge of that is what a reading descends. [`curios_common::recurse`] is taken at the *entry point* of each checker's reduction and checked between its frames, never per level of a helper it calls, so a hundred thousand native frames here would spend one granted segment without ever reaching a check. `curios-emit`'s `$<carrier>/force` walks the same shape on the same kind of explicit worklist, for the same reason — and `documentation/design/compilation/depth-is-bought-with-stack-not-with-hand-rolled-frames.md` does not reach here: what that entry defends is the two reduction and conversion strategies written deliberately *twice*, so that a person can diff them, and this is a single-implementation helper both of them share.
+/// **The descent is explicit rather than recursive because a reading is put down and taken up again.** It stands at a stretch between one call and the next, with what follows it at every level it entered, which a native frame would lose; and that depth is *data*-shaped, since `FUSION_CAP` stops an accumulation fusing, so what it builds is a concatenation nested as deeply as the loop is long. `curios-emit`'s `$<carrier>/force` walks the same shape on the same kind of explicit worklist.
 #[derive(Clone)]
 struct Reading<'a> {
     /// What follows the operand being read, innermost last: at each concatenation entered, its operands after that one.

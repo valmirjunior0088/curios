@@ -66,7 +66,7 @@ impl Exhaustion for ReduceError {
 ///
 /// **A probe asks for what its judgment can do without**: a spelling that only widens what the judgment sees — a refinement key's canonical form, the reduced spelling an inversion also abstracts, a candidate proof. A *demand* needs the value instead, and whatever reduction answers is its answer, which is why the folds propagate every failure.
 ///
-/// **The rule.** The budget's exhaustion propagates: it is no verdict on the term but the declaration's own, it never refunds, and the judgment the probe serves has to see it. Every other failure is the term having no value at the type level — an access out of range, an effect — and the probe answers `None`, falling back to the spelling it was handed. A site that absorbed exhaustion instead would answer a question it could not afford — not convertible, not a proposition, no witness — and elaboration would go ahead on that answer with nothing left to spend.
+/// **The rule.** The budget's exhaustion propagates: it is no verdict on the term but the declaration's own, it never refunds, and the judgment the probe serves has to see it. Every other failure is the term having no value at the type level and the probe answers `None`, falling back to the spelling it was handed. A site that absorbed exhaustion instead would answer a question it could not afford — not convertible, not a proposition, no witness — and elaboration would go ahead on that answer with nothing left to spend.
 pub trait Probe<T, E> {
     /// The value, `None` where the term has none at the type level, and the budget's exhaustion alone as a failure.
     fn probed(self) -> Result<Option<T>, E>;
@@ -97,7 +97,7 @@ impl<T, E: Exhaustion> Probe<T, E> for Result<T, E> {
 
 /// The evaluator an intrinsic fold calls back into for its operands.
 ///
-/// Intrinsic folding is arithmetic on the representation and belongs here; deciding *how far* a term reduces — which definitions unfold, what a budget costs, which refinements are in scope, whether a `rec` is forced — is a strategy, and a strategy is a judgment. This trait is the seam between them: [`reduce_intrinsic`] states only that it needs its operands' values, and each consumer supplies the strategy it is entitled to. The elaborator's `Context` implements it with metavariable resolution and scrutinee refinement; a certifier implements it without either, and folds the same intrinsics.
+/// Intrinsic folding is arithmetic on the representation and belongs here; deciding *how far* a term reduces — which definitions unfold, what a budget costs, which refinements are in scope, whether a `rec` is forced — is a strategy, and a strategy is a judgment. This trait is the seam between them: [`reduce_intrinsic`] states only that it needs its operands' values, and each consumer supplies the strategy it is entitled to. The elaborator's `Context` implements it with metavariable resolution and each arm's case equation; the certifier implements it with the case equations alone, and folds the same intrinsics.
 ///
 /// The two reduction methods differ in what they do with a `rec` head: [`Reducer::reduce`] stops at one, treating the folded spelling as the normal form, while [`Reducer::reduce_forced`] unfolds it because an eliminator demands a value.
 ///
@@ -117,7 +117,7 @@ pub trait Reducer {
     /// A saturated cost is refused outright rather than compared, so a size that overflowed can never be handed to an allocator; [`Cost`]'s module documentation carries the argument. Charging nothing is still a call — a site that computes [`Cost::NOTHING`] because it shares rather than builds is saying so, and saying so is what the audit checks.
     fn spend(&mut self, cost: Cost) -> Result<(), ReduceError>;
 
-    /// A fresh binder identity, for a fold that must look under a binder to decide — `List/map`'s identity test opens the mapped function's body on one, and the closed machine's eta probe does the same. The identity space is the strategy's, since a binder minted here must alias none the lowerer, the elaborator or the archived prelude minted; it is assumed at no type, because what is asked of it is a weak-head reduct and never a judgment.
+    /// A fresh binder identity, for a step that must look under a binder to decide: the eta probe of a function, which the closed machine and the weak-head loop take alike ([`eta_head`]). The identity space is the strategy's, since a binder minted here must alias none the lowerer, the elaborator or the archived prelude minted; it is assumed at no type, because what is asked of it is a weak-head reduct and never a judgment.
     fn fresh_binder(&mut self, hint: Option<&str>) -> Free;
 
     /// The hearing the judgment in progress is written through ([`Hearing`]): the checker's own while it judges an item declaring the declaration asked, and `None` anywhere else, and for a strategy no checker judges by. A rule both checkers share writes its judgments through the one its driver answers, so they are written alike whichever checker runs it.
