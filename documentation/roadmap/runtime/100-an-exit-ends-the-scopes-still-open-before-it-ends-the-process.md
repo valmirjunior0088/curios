@@ -22,7 +22,7 @@ Python's `sys.exit` raises, so every `finally` and `with` on the way out runs, a
 - **A `print` that cannot write ends the program through that exit**, with 141 where its reader has gone, as it does today.
 - **A release that waits holds the ending for as long as it waits**, and the releases after it then run.
 - **It is shown on a prototype**, a tree at `6dc3c774e` with a row `proc_end`, eight lines in `run_turns` and `Proc/exit` restated. The four endings above each run the releases, inner then outer, and kill the child, ending with 7, with 9 in 1.2 s where a branch waits ten, with 5 and with 141; an exit beside a wait for a child that runs ten seconds ends at once with its code, the child killed; a release that sleeps two seconds delays the ending by two; and the library's 412 tests pass.
-- **What it costs is in the module.** The program that prints one line is emitted as 507,421 bytes of text where it was 480,001, thirteen functions more, with this prototype and that of [A wait for a child keeps what the child writes meanwhile](../prelude/100-a-wait-for-a-child-keeps-what-the-child-writes-meanwhile.md) in the same tree; it exports the advance already.
+- **What it costs is in the module.** The program that prints one line is emitted as 507,421 bytes of text where it was 480,001, thirteen functions more, with this prototype and the first prototype of [a wait for a child that takes what the child writes](../../../curios-prelude-build/README.md#a-wait-for-a-child-takes-what-the-child-writes) in the same tree; it exports the advance already.
 - **No sentence in three documents saying an exit runs no release**, which leaves the files and the children.
 
 ## Open
