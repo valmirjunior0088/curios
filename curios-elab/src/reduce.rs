@@ -419,10 +419,31 @@ impl Judge for Context<'_> {
     }
 }
 
-/// Which parts of a stuck form the elaborator's conversion reads nowhere, for the filter in front of an arm's equation: each part at the type that conversion compares it at — an application's arguments at its head's function type (`apply_param_types`), a constructor's parameters and a type former's parameters and indices at its family's arity, a structure type's parameters at its declaration's, a constructor's payload and a struct literal's fields at the declaration's telescope, each opened at the parts before it, and an operation's operands at its signature — where `is_prop`, asked plainly, holds it a proposition. The certifier's `proof_parts`, by the elaborator's own lookups; a refusal that is no exhaustion of the budget is that no part is known to be a proof.
+/// Which parts of a stuck form the elaborator's conversion reads nowhere, for the filter in front of an arm's equation: each part at the type that conversion compares it at (`Context::parts_at_types`) where `is_prop`, asked plainly, holds it a proposition. The certifier's `proof_parts`, by the elaborator's own lookups; a refusal that is no exhaustion of the budget is that no part is known to be a proof.
 impl ReadsProofs for Context<'_> {
     fn proof_parts(&mut self, term: &Term) -> Result<Vec<usize>, ReduceError> {
-        let typed = match &**term {
+        let mut proofs = Vec::new();
+        for (part, type_) in self.parts_at_types(term)? {
+            let proof = self
+                .plainly(|context| is_prop(context, &type_))
+                .probed_refusal()?
+                .unwrap_or(false);
+            if proof {
+                proofs.push(part);
+            }
+        }
+
+        Ok(proofs)
+    }
+}
+
+impl Context<'_> {
+    /// Each part of `term` whose position states a type, by its identity, beside that type, which is the one conversion compares the part at: an application's arguments at its head's function type (`apply_param_types`), a constructor's parameters and a type former's parameters and indices at its family's arity, a structure type's parameters at its declaration's, a constructor's payload and a struct literal's fields at the declaration's telescope, each opened at the parts before it, and an operation's operands at its signature. A part no position types is none of them.
+    pub(crate) fn parts_at_types(
+        &mut self,
+        term: &Term,
+    ) -> Result<Vec<(usize, Term)>, ReduceError> {
+        Ok(match &**term {
             Subterm::Apply(apply) => {
                 let types =
                     apply_param_types(self, &Binders::default(), &apply.head, &apply.arguments)?;
@@ -489,23 +510,9 @@ impl ReadsProofs for Context<'_> {
                     .collect()
             }
             _ => Vec::new(),
-        };
-        let mut proofs = Vec::new();
-        for (part, type_) in typed {
-            let proof = self
-                .plainly(|context| is_prop(context, &type_))
-                .probed_refusal()?
-                .unwrap_or(false);
-            if proof {
-                proofs.push(part);
-            }
-        }
-
-        Ok(proofs)
+        })
     }
-}
 
-impl Context<'_> {
     /// The type the family `name`'s arity gives each of `params`, then each of `indices` at the telescope it terminates in, opened at the parameters, beside the part's identity: the types `compare_induct_type` compares an instance's arguments at. Empty where the arity holds no such telescope.
     fn family_parts(
         &mut self,
