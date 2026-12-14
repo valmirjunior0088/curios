@@ -329,7 +329,7 @@ let passing(
     let sum = Bytes/concat/length(passed, t);
     let left = Bytes/drop/length(whole, taken, @w);
     let room: Holds(Bytes/length(passed) <= Bytes/length(Bytes/drop(whole, taken, @w))) =
-        Eq/subst((b: Bytes) => Holds(Bytes/length(passed) <= Bytes/length(b)), Eq/sym(e), prove());
+        match Eq/sym(e) | refl() => prove() end;
     let within: Holds(taken + Bytes/length(passed) <= Bytes/length(whole)) = prove();
     (
         within = within,
@@ -353,7 +353,7 @@ let stopped(
     (
         taken = taken,
         within = w,
-        boundary = Eq/subst((x: Bytes) => Holds(At/starts(x)), Eq/sym(e), Valid/begins(v)),
+        boundary = match Eq/sym(e) | refl() => Valid/begins(v) end,
         stop = stop);
 
 --- How many bytes at the front of `b` hold characters `pred` accepts, counted on from `taken`, and the first character it refused. It decodes as [`fold`] does. Its place in `whole` is carried as proofs only, so the stop is a position of `whole` without a slice being made.
@@ -550,10 +550,9 @@ pub let follows(
                     offset = from.offset + n,
                     @_,
                     @boundary =
-                        Eq/subst(
-                            (x: Bytes) => Holds(At/starts(x)),
-                            Bytes/drop/again(s.bytes, from.offset, n),
-                            Valid/begins(onward)) },
+                        match Bytes/drop/again(s.bytes, from.offset, n)
+                        | refl() => Valid/begins(onward)
+                        end },
             reach = prove()))
     | _ => Option/none()
     end;
@@ -581,10 +580,9 @@ pub let span(
                 offset = from.offset + walked.taken,
                 @_,
                 @boundary =
-                    Eq/subst(
-                        (x: Bytes) => Holds(At/starts(x)),
-                        Bytes/drop/again(s.bytes, from.offset, walked.taken),
-                        walked.boundary) },
+                    match Bytes/drop/again(s.bytes, from.offset, walked.taken)
+                    | refl() => walked.boundary
+                    end },
         reach = prove());
 
 --- Without leading and trailing whitespace: what `Char/is_whitespace` accepts, Unicode's `White_Space`.
@@ -618,14 +616,13 @@ pub let strip_suffix(s: Str, suffix: Str) -> Option(Str) =>
                     offset = Bytes/length(s.bytes) - n,
                     @_,
                     @boundary =
-                        Eq/subst(
-                            (w: Bytes) => Holds(At/starts(w)),
-                            Eq/sym(
-                                prove(
-                                    @Eq()(
-                                        Bytes/drop(s.bytes, Bytes/length(s.bytes) - n),
-                                        suffix.bytes))),
-                            Valid/begins(suffix.valid)) }))
+                        match Eq/sym(
+                            prove(
+                                @Eq()(
+                                    Bytes/drop(s.bytes, Bytes/length(s.bytes) - n),
+                                    suffix.bytes)))
+                        | refl() => Valid/begins(suffix.valid)
+                        end }))
     | _ => Option/none()
     end;
 

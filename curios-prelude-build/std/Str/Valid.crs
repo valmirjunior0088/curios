@@ -176,7 +176,7 @@ let seam_before(
             | 0x[c, ..t] =>
                 match from_bad(
                     @t,
-                    Eq/subst((sc: Scan) => from(sc, t), interrupted(c, rem, lo, hi, h, at), d))
+                    match interrupted(c, rem, lo, hi, h, at) | refl() => d end)
                 end
             end
         end
@@ -200,7 +200,9 @@ let seam_after(
     match k
     | 0 =>
         match s
-        | lead() => Eq/subst((x: Bytes) => Valid(x), Eq/sym(Bytes/drop/none(b)), d)
+        | lead() =>
+            let refl() = Eq/sym(Bytes/drop/none(b));
+            d
         | bad() => match from_bad(@b, d) end
         | cont(rem, lo, hi) =>
             match b
@@ -208,7 +210,7 @@ let seam_after(
             | 0x[c, ..t] =>
                 match from_bad(
                     @t,
-                    Eq/subst((sc: Scan) => from(sc, t), interrupted(c, rem, lo, hi, h, at), d))
+                    match interrupted(c, rem, lo, hi, h, at) | refl() => d end)
                 end
             end
         end
@@ -249,7 +251,7 @@ pub let begins(@b: Bytes, v: Valid(b)) -> Holds(Str/At/starts(b)) =>
         | true =>
             match from_bad(
                 @t,
-                Eq/subst((sc: Scan) => from(sc, t), step_of_continuing(c, True/qed()), v))
+                match step_of_continuing(c, True/qed()) | refl() => v end)
             end
         end
     end;

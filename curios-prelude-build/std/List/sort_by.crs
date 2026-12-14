@@ -146,15 +146,11 @@ let merge_leads(
     | ([x, ..xs], [y, ..ys]) =>
         match ord(x, y)
         | gt() =>
-            Eq/subst(
-                (r: List(T)) => Holds(List/ordered/leads(le, z, r)),
-                Eq/sym(merge_accumulates(ord, [x, ..xs], ys, [y])),
-                zb)
+            let refl() = Eq/sym(merge_accumulates(ord, [x, ..xs], ys, [y]));
+            zb
         | lt() | eq() =>
-            Eq/subst(
-                (r: List(T)) => Holds(List/ordered/leads(le, z, r)),
-                Eq/sym(merge_accumulates(ord, xs, [y, ..ys], [x])),
-                za)
+            let refl() = Eq/sym(merge_accumulates(ord, xs, [y, ..ys], [x]));
+            za
         end
     end;
 
@@ -202,10 +198,8 @@ let merge_ordered(
                     (u, v, iu, iv) => across(u, v, iu, Member/there(iv)));
             let lead =
                 merge_leads(ord, le, y, [x, ..xs], ys, below, List/ordered/head(le, y, ys, sb));
-            Eq/subst(
-                (r: List(T)) => Holds(List/ordered(r, le)),
-                Eq/sym(merge_accumulates(ord, [x, ..xs], ys, [y])),
-                List/ordered/cons(le, y, merge(ord, [x, ..xs], ys, []), lead, rest))
+            let refl() = Eq/sym(merge_accumulates(ord, [x, ..xs], ys, [y]));
+            List/ordered/cons(le, y, merge(ord, [x, ..xs], ys, []), lead, rest)
         | lt() =>
             let rest =
                 merge_ordered(
@@ -226,10 +220,8 @@ let merge_ordered(
                     [y, ..ys],
                     List/ordered/head(le, x, xs, sa),
                     True/qed());
-            Eq/subst(
-                (r: List(T)) => Holds(List/ordered(r, le)),
-                Eq/sym(merge_accumulates(ord, xs, [y, ..ys], [x])),
-                List/ordered/cons(le, x, merge(ord, xs, [y, ..ys], []), lead, rest))
+            let refl() = Eq/sym(merge_accumulates(ord, xs, [y, ..ys], [x]));
+            List/ordered/cons(le, x, merge(ord, xs, [y, ..ys], []), lead, rest)
         | eq() =>
             let rest =
                 merge_ordered(
@@ -250,10 +242,8 @@ let merge_ordered(
                     [y, ..ys],
                     List/ordered/head(le, x, xs, sa),
                     across(x, y, Member/here(), Member/here()));
-            Eq/subst(
-                (r: List(T)) => Holds(List/ordered(r, le)),
-                Eq/sym(merge_accumulates(ord, xs, [y, ..ys], [x])),
-                List/ordered/cons(le, x, merge(ord, xs, [y, ..ys], []), lead, rest))
+            let refl() = Eq/sym(merge_accumulates(ord, xs, [y, ..ys], [x]));
+            List/ordered/cons(le, x, merge(ord, xs, [y, ..ys], []), lead, rest)
         end
     end;
 
@@ -579,10 +569,8 @@ let drive_ordered(
                 Member/uncons(
                     iv,
                     (e) =>
-                        Eq/subst(
-                            (k: T) => Holds(second(u, k)),
-                            Eq/sym(e),
-                            across(u, h, iu, Member/here())),
+                        let refl() = Eq/sym(e);
+                        across(u, h, iu, Member/here()),
                     (none) => match Member/absent(none) end);
         drive_ordered(
             ord,
@@ -601,10 +589,8 @@ let drive_ordered(
                         Member/uncons(
                             new,
                             (e) =>
-                                Eq/subst(
-                                    (k: T) => Holds(second(k, v)),
-                                    Eq/sym(e),
-                                    Pairwise/head(given)(v, iv)),
+                                let refl() = Eq/sym(e);
+                                Pairwise/head(given)(v, iv),
                             (none) => match Member/absent(none) end)),
             Pairwise/tail(given))
     end;

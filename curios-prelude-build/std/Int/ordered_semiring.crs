@@ -95,7 +95,8 @@ pub let le_mul(
 -- How a proof the elaborator writes from the facts in scope reads an equation: as this bound and the one [`Eq/sym`] turns it into.
 --- Equal integers are each no greater than the other: `a = b` gives `a <= b`.
 pub let le_of_eq(@a: Int, @b: Int, e: Eq()(a, b)) -> Holds(a <= b) =>
-    Eq/subst((x: Int) => Holds(a <= x), e, Int/le/refl(a));
+    let refl() = e;
+    Int/le/refl(a);
 
 -- Over differences of widened naturals, where `le` is the comparison of their naturals with each subtrahend moved across, and the bound that fails is `Nat`'s.
 --- A bound that fails holds the other way, strictly: `not(Int/le(a, b))` gives `le(b + +1, a)`.
@@ -148,7 +149,7 @@ pub let lt_of_le_ne(a: Int, b: Int, p: Holds(a <= b), q: Holds(Bool/not(a == b))
         let over: Holds(b + 1 <= a + 1) = le_of_not(a + 1, b, True/qed());
         let same = Int/le/antisym(a, b, p, moved(b + 1, a + 1, b, a, Eq/refl(), over));
         let absurd: Holds(Bool/not(a == a)) =
-            Eq/subst((x: Int) => Holds(Bool/not(a == x)), Eq/sym(same), q);
+            match Eq/sym(same) | refl() => q end;
         match a == a
         | true => match absurd end
         | false => match Eql/Lawful/refl(a) end

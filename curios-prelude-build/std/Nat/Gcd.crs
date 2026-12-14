@@ -21,10 +21,9 @@ pub let step(a: Nat, b: Nat, @ok: Nat/NonZero(b), below: Gcd(b, a % b)) -> Gcd(a
     Gcd {
         value = below.value,
         left =
-            Eq/subst(
-                (t: Nat) => Divides(below.value, t),
-                Eq/sym(Nat/DivMod/of(a, b).joined),
-                Divides/add(Divides/mul(below.left, a / b), below.right)),
+            match Eq/sym(Nat/DivMod/of(a, b).joined)
+            | refl() => Divides/add(Divides/mul(below.left, a / b), below.right)
+            end,
         right = below.left,
         greatest(d, p, q) => below.greatest(d, q, Divides/rem(a, b, p, q)) };
 
@@ -97,10 +96,8 @@ let common(
                         Eq/subst((t: Nat) => Divides(d, t), split, p);
                     let rest: Divides(d, x % (yp + 1) * c) =
                         Divides/sub(whole, Divides/mul(q, x / (yp + 1)));
-                    Eq/subst(
-                        (g: Nat) => Divides(d, g * c),
-                        Eq/sym(euclid(x, yp + 1)),
-                        ih(x % (yp + 1), euclidean.bounded)(yp + 1, q, rest))
+                    let refl() = Eq/sym(euclid(x, yp + 1));
+                    ih(x % (yp + 1), euclidean.bounded)(yp + 1, q, rest)
                 end,
         b)(
         a,

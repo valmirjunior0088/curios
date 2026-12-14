@@ -75,7 +75,7 @@ pub let unique(
             match parted(
                 n,
                 Nat/shl(2 * m + 1, kp),
-                Eq/subst((t: Nat) => Holds(2 * n + 1 == t), Eq/sym(e), prove()))
+                match Eq/sym(e) | refl() => prove() end)
             end
         | jp + 1 =>
             let halved: Eq()(Nat/shl(2 * m + 1, kp), Nat/shl(2 * n + 1, jp)) =

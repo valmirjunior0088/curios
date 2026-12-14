@@ -31,7 +31,8 @@ pub let refl(@T: Type, l: List(T)) -> Permutation()(l, l) =>
 
 --- Equal lists are rearrangements of each other.
 pub let of_eq(@T: Type, @l: List(T), @m: List(T), e: Eq()(l, m)) -> Permutation()(l, m) =>
-    Eq/subst((k: List(T)) => Permutation()(l, k), e, refl(l));
+    let refl() = e;
+    refl(l);
 
 --- A permutation read the other way.
 pub let sym(@T: Type, @l: List(T), @m: List(T), p: Permutation()(l, m)) -> Permutation()(m, l) =>
@@ -93,19 +94,23 @@ pub let member(
 ) -> Member()(z, m) =>
     match p
     | nil() => i
-    | skip(@_, @_, @m, rest) =>
+    | skip(@_, @_, @_, rest) =>
         Member/uncons(
             i,
-            (e) => Eq/subst((k: T) => Member()(z, [k, ..m]), e, Member/here()),
+            (e) =>
+                let refl() = e;
+                Member/here(),
             (j) => Member/there(member(rest, j)))
-    | swap(@_, @y, @l) =>
+    | swap(@_, @_, @_) =>
         Member/uncons(
             i,
-            (e) => Member/there(Eq/subst((k: T) => Member()(z, [k, ..l]), e, Member/here())),
+            (e) => Member/there(match e | refl() => Member/here() end),
             (j) =>
                 Member/uncons(
                     j,
-                    (e) => Eq/subst((k: T) => Member()(z, [k, y, ..l]), e, Member/here()),
+                    (e) =>
+                        let refl() = e;
+                        Member/here(),
                     (k) => Member/there(Member/there(k))))
     | trans(first, second) => member(second, member(first, i))
     end;

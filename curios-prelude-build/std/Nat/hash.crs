@@ -218,10 +218,7 @@ let first_tops(
                     | false =>
                         ih(l - 7, prove())(
                             lb - 7,
-                            Eq/subst(
-                                (v: Nat) => Holds(l - 7 == v - 7),
-                                prove(@Eq()(l, lb)),
-                                prove()))
+                            match prove(@Eq()(l, lb)) | refl() => prove() end)
                     end
                 end,
         la)(
@@ -279,10 +276,7 @@ let first_same(
                     | false =>
                         ih(l - 7, prove())(
                             lb - 7,
-                            Eq/subst(
-                                (v: Nat) => Holds(l - 7 == v - 7),
-                                prove(@Eq()(l, lb)),
-                                prove()))
+                            match prove(@Eq()(l, lb)) | refl() => prove() end)
                     end
                 end,
         la)(
@@ -353,7 +347,8 @@ let tails(
 
 -- Two numbers each at most the other are equal, as the decision an arithmetic fact is read from.
 let level(x: Nat, y: Nat, le: Holds(x <= y), ge: Holds(y <= x)) -> Holds(x == y) =>
-    Eq/subst((v: Nat) => Holds(x == v), Nat/le/antisym(x, y, le, ge), prove());
+    let refl() = Nat/le/antisym(x, y, le, ge);
+    prove();
 
 -- An encoding read as its first byte and then its bytes, on both sides of a comparison.
 let split(
@@ -418,10 +413,8 @@ pub let mono(a: Nat, b: Nat) -> Eq()(Nat/ord(a, b), Bytes/ord(hash(a), hash(b)))
                         Ordering/flip,
                         Bytes/ord/below/lt(hash(b), hash(a), of_lt(b, a, True/qed()))))))
     | _ =>
-        Eq/subst(
-            (y: Nat) => Eq()(Nat/ord(a, y), Bytes/ord(hash(a), hash(y))),
-            Nat/le/antisym(a, b, prove(), prove()),
-            Eq/trans(Ord/refl(a), Eq/sym(Ord/refl(hash(a)))))
+        let refl() = Nat/le/antisym(a, b, prove(), prove());
+        Eq/trans(Ord/refl(a), Eq/sym(Ord/refl(hash(a))))
     end;
 
 --- An encoding leads with a byte in the upper half: the one byte `0x7F` is below every encoding, which is what leaves the lower half to the complements an integer below zero is written as.

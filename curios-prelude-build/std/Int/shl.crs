@@ -56,10 +56,9 @@ pub let unique(
     let same_sign: Eq()(Int/sign(m), Int/sign(n)) =
         Eq/trans(Eq/sym(keeps_sign(m, k)), Eq/trans(Eq/cong(Int/sign, e), keeps_sign(n, j)));
     let rebuilt: Eq()(Int/sign(m) * Int/of_nat(Int/abs(m)), Int/sign(n) * Int/of_nat(Int/abs(n))) =
-        Eq/subst(
-            (s: Int) => Eq()(Int/sign(m) * Int/of_nat(Int/abs(m)), s * Int/of_nat(Int/abs(n))),
-            same_sign,
-            Eq/cong((x: Nat) => Int/sign(m) * Int/of_nat(x), same_abs));
+        match same_sign
+        | refl() => Eq/cong((x: Nat) => Int/sign(m) * Int/of_nat(x), same_abs)
+        end;
     (
         count = inner.count,
         value = Eq/trans(Int/sign/times_abs(m), Eq/trans(rebuilt, Eq/sym(Int/sign/times_abs(n)))));

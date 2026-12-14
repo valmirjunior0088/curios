@@ -47,11 +47,8 @@ let apart(
             | eq() =>
                 let same: Eq()(h, k) =
                     Byte/to_nat_inj(h, k, Ord/Lawful/eq(Byte/to_nat(h), Byte/to_nat(k), Eq/refl()));
-                Eq/subst(
-                    (z: Byte) =>
-                        Holds(Bytes/ord/below(0x[h, ..delimited(t)], 0x[z, ..delimited(r)])),
-                    same,
-                    Bytes/ord/below/past(0x[h], delimited(t), delimited(r), apart(t, r, under)))
+                let refl() = same;
+                Bytes/ord/below/past(0x[h], delimited(t), delimited(r), apart(t, r, under))
             | gt() => match under end
             end
         end
@@ -89,9 +86,6 @@ pub let ord(
                         apart(y, x, Ord/Lawful/flips(x, y))))))
     | eq() =>
         let same: Eq()(x, y) = Ord/Lawful/eq(x, y, Eq/refl());
-        Eq/subst(
-            (z: Bytes) =>
-                Eq()(Bytes/ord(0x[..delimited(x), ..s], 0x[..delimited(z), ..u]), Bytes/ord(s, u)),
-            same,
-            Bytes/ord/past(delimited(x), s, u))
+        let refl() = same;
+        Bytes/ord/past(delimited(x), s, u)
     end;

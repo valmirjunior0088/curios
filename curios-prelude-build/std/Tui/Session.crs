@@ -156,8 +156,9 @@ pub let forget(s: Session) -> Try(Io, Io/Error, {}) =>
 let drawn_at(w: Nat, h: Nat, shown: Option(Shown)) -> Option(Frame(w, h)) =>
     match shown
     | some(p), p.w == w && p.h == h =>
-        let as_wide = Eq/subst((n: Nat) => Frame(n, p.h), prove(), p.frame);
-        Option/some(Eq/subst((n: Nat) => Frame(w, n), prove(), as_wide))
+        let refl() = prove(@Eq()(p.w, w));
+        let refl() = prove(@Eq()(p.h, h));
+        Option/some(p.frame)
     | _ => Option/none()
     end;
 

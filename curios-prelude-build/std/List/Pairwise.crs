@@ -57,7 +57,9 @@ let below(
     | [k, ..r] =>
         Member/uncons(
             i,
-            (e) => Eq/subst((z: T) => Holds(le(a, z)), Eq/sym(e), lead),
+            (e) =>
+                let refl() = Eq/sym(e);
+                lead,
             (rest) =>
                 trans(
                     a,

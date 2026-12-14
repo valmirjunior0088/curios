@@ -123,7 +123,8 @@ pub let of_eq(
     b: T,
     e: Eq()(a, b),
 ) -> Eq()(ord(a, b), Ordering/eq()) =>
-    Eq/subst((x: T) => Eq()(ord(a, x), Ordering/eq()), e, refl(a));
+    let refl() = e;
+    refl(a);
 
 --- `ord` answers `lt` where the first is below the second.
 pub let of_lt(
@@ -160,10 +161,8 @@ pub let below(
     b: T,
     h: Eq()(ord(a, b), Ordering/lt()),
 ) -> Holds(a < b) =>
-    Eq/subst(
-        (x: Bool) => Holds(x),
-        Eq/sym(Eq/trans(Lawful/is_lt(a, b), Eq/cong(Ordering/is_lt, h))),
-        True/qed());
+    let refl() = Eq/sym(Eq/trans(Lawful/is_lt(a, b), Eq/cong(Ordering/is_lt, h)));
+    True/qed();
 
 --- The second is below the first where `ord` answers `gt`.
 pub let above(

@@ -32,10 +32,9 @@ pub let start(s: Str) -> At(s) =>
         offset = 0,
         @_,
         @boundary =
-            Eq/subst(
-                (x: Bytes) => Holds(starts(x)),
-                Eq/sym(Bytes/drop/none(s.bytes)),
-                Str/Valid/begins(s.valid)) };
+            match Eq/sym(Bytes/drop/none(s.bytes))
+            | refl() => Str/Valid/begins(s.valid)
+            end };
 
 --- The end of `s`, past its last character.
 pub let finish(s: Str) -> At(s) =>
@@ -69,10 +68,9 @@ pub let of_after(s: Str, at: At(s), p: At(Str/after(s, at))) -> At(s) =>
         offset = at.offset + p.offset,
         @within = within,
         @boundary =
-            Eq/subst(
-                (x: Bytes) => Holds(starts(x)),
-                Bytes/drop/again(s.bytes, at.offset, p.offset, @within),
-                p.boundary) };
+            match Bytes/drop/again(s.bytes, at.offset, p.offset, @within)
+            | refl() => p.boundary
+            end };
 
 -- The boundary is `p`'s own once the offset is read back: the text after `at`, dropped by `p.offset - at.offset`, is `s` dropped by `at.offset + (p.offset - at.offset)`, as a drop of a drop is, which is `p.offset` because `at` comes first.
 --- A position at or after `at` as the position in the text after `at` it is: [`of_after`] read backwards.
@@ -88,10 +86,9 @@ pub let to_after(
         offset = p.offset - at.offset,
         @_,
         @boundary =
-            Eq/subst(
-                (x: Bytes) => Holds(starts(x)),
-                Eq/sym(Bytes/drop/again(s.bytes, at.offset, p.offset - at.offset)),
-                match back | refl() => p.boundary end) };
+            match Eq/sym(Bytes/drop/again(s.bytes, at.offset, p.offset - at.offset))
+            | refl() => match back | refl() => p.boundary end
+            end };
 
 --- How many bytes continuing a character open `rest`.
 let run(rest: Bytes) -> Nat =>
@@ -164,10 +161,9 @@ pub let skip(
                 offset = at.offset + hopped.width,
                 @_,
                 @boundary =
-                    Eq/subst(
-                        (x: Bytes) => Holds(starts(x)),
-                        Bytes/drop/again(s.bytes, at.offset, hopped.width),
-                        hopped.boundary) },
+                    match Bytes/drop/again(s.bytes, at.offset, hopped.width)
+                    | refl() => hopped.boundary
+                    end },
         progress = prove());
 
 --- The character at `at`, the position past it, and the proof that it lies past.
@@ -186,10 +182,9 @@ pub let next(
                 offset = at.offset + hopped.width,
                 @_,
                 @boundary =
-                    Eq/subst(
-                        (x: Bytes) => Holds(starts(x)),
-                        Bytes/drop/again(s.bytes, at.offset, hopped.width),
-                        hopped.boundary) },
+                    match Bytes/drop/again(s.bytes, at.offset, hopped.width)
+                    | refl() => hopped.boundary
+                    end },
         progress = prove());
 
 --- The character at `at`, the position past it and the proof that it lies past, or `none` at the end of `s`.
@@ -351,7 +346,9 @@ let starts_before(
     match k
     | 0 =>
         match a
-        | 0x[] => Eq/subst((x: Bytes) => Holds(starts(x)), Eq/sym(Bytes/drop/none(rest)), begins)
+        | 0x[] =>
+            let refl() = Eq/sym(Bytes/drop/none(rest));
+            begins
         | 0x[_, .._] => at
         end
     | j + 1 =>
@@ -381,10 +378,9 @@ pub let of_right(s: Str, t: Str, at: At(t)) -> At(Str/concat(s, t)) =>
         offset = Bytes/length(s.bytes) + at.offset,
         @within = Bytes/drop/fits(s.bytes, t.bytes, at.offset, @at.within),
         @boundary =
-            Eq/subst(
-                (x: Bytes) => Holds(starts(x)),
-                Eq/sym(Bytes/drop/past(s.bytes, t.bytes, at.offset, @at.within)),
-                at.boundary) };
+            match Eq/sym(Bytes/drop/past(s.bytes, t.bytes, at.offset, @at.within))
+            | refl() => at.boundary
+            end };
 
 -- Two positions of one offset are one, their bound and their boundary being proofs. `Eql/Lawful`'s law and `Ord`'s both read it, each from its own equation of the offsets.
 let eq_of_offset(@s: Str, a: At(s), b: At(s), offset: Eq()(a.offset, b.offset)) -> Eq()(a, b) =>

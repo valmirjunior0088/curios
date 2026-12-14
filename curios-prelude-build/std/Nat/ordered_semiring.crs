@@ -41,15 +41,14 @@ pub let le_mul(
     p: Holds(a <= b),
     q: Holds(c <= d),
 ) -> Holds(a * d + b * c <= a * c + b * d) =>
-    Eq/subst(
-        (x: Nat) => Holds(a * x + b * c <= a * c + b * x),
-        le_add_sub_cancel(c, d, q),
-        le_add_mono_l(a * c + b * c, le_mul_mono_r(@a, @b, d - c, p)));
+    let refl() = le_add_sub_cancel(c, d, q);
+    le_add_mono_l(a * c + b * c, le_mul_mono_r(@a, @b, d - c, p));
 
 -- How a proof the elaborator writes from the facts in scope reads an equation: as this bound and the one [`Eq/sym`] turns it into.
 --- Equal naturals are each no greater than the other: `a = b` gives `a <= b`.
 pub let le_of_eq(@a: Nat, @b: Nat, e: Eq()(a, b)) -> Holds(a <= b) =>
-    Eq/subst((x: Nat) => Holds(a <= x), e, Nat/le/refl(a));
+    let refl() = e;
+    Nat/le/refl(a);
 
 --- A bound that fails holds the other way, strictly: `not(a <= b)` gives `b + 1 <= a`.
 pub let le_of_not(a: Nat, b: Nat, h: Holds(Bool/not(a <= b))) -> Holds(b + 1 <= a) =>

@@ -125,7 +125,8 @@ let below(
         end
     | m + 1 =>
         let held: Eq()(of_nat(m), -1 - i) = Eq/cong((x: Int) => x - 1, negated);
-        Eq/subst((x: Int) => Holds(le(+0, x)), held, True/qed())
+        let refl() = held;
+        True/qed()
     end;
 
 -- Stated over `eql` by name: an operator here would read the witness that names this. On the forms of the two, where a decided equality is `Nat`'s of the naturals they hold.

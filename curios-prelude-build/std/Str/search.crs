@@ -23,10 +23,9 @@ pub let seek(s: Str, from: At(s), pred: (Char) -> Bool) -> Option({at: At(s), ch
                     offset = from.offset + walked.taken,
                     @_,
                     @boundary =
-                        Eq/subst(
-                            (x: Bytes) => Holds(At/starts(x)),
-                            Bytes/drop/again(s.bytes, from.offset, walked.taken),
-                            walked.boundary) },
+                        match Bytes/drop/again(s.bytes, from.offset, walked.taken)
+                        | refl() => walked.boundary
+                        end },
             char = c))
     | none() => Option/none()
     end;
@@ -70,10 +69,7 @@ let found_at(
     let n = Bytes/length(needle.bytes);
     let left = Bytes/drop/length(s.bytes, from.offset, @from.within);
     let fits: Holds(n <= Bytes/length(b)) =
-        Eq/subst(
-            (x: Bytes) => Holds(n <= Bytes/length(x)),
-            e,
-            Bytes/drop/room(rest.bytes, k, n, @inside));
+        match e | refl() => Bytes/drop/room(rest.bytes, k, n, @inside) end;
     let held: Eq()(Bytes/slice(b, 0, n, @fits), needle.bytes) =
         match e
         | refl() => Eq/trans(Bytes/drop/window(rest.bytes, k, n, @inside), prove())
@@ -83,9 +79,8 @@ let found_at(
             Str/split_at(b, n, fits),
             Eq/cong((p: Bytes) => 0x[..p, ..Bytes/drop(b, n, @fits)], held));
     let begins: Holds(At/starts(Bytes/drop(rest.bytes, k, @w))) =
-        Eq/subst(
-            (w: Bytes) => Holds(At/starts(w)),
-            Eq/sym(e),
+        match Eq/sym(e)
+        | refl() =>
             Eq/subst(
                 (w: Bytes) => Holds(At/starts(w)),
                 Eq/sym(split),
@@ -93,13 +88,14 @@ let found_at(
                     needle.bytes,
                     Bytes/drop(b, n, @fits),
                     some,
-                    Str/Valid/begins(needle.valid))));
+                    Str/Valid/begins(needle.valid)))
+        end;
     let valid_b: Str/Valid(b) =
-        Eq/subst((w: Bytes) => Str/Valid(w), e, Str/Valid/after(rest.valid, k, w, begins));
+        match e | refl() => Str/Valid/after(rest.valid, k, w, begins) end;
     let past_valid: Str/Valid(Bytes/drop(b, n, @fits)) =
         Str/Valid/after_prefix(needle.valid, Eq/subst((w: Bytes) => Str/Valid(w), split, valid_b));
     let room: Holds(n <= Bytes/length(Bytes/drop(rest.bytes, k, @w))) =
-        Eq/subst((w: Bytes) => Holds(n <= Bytes/length(w)), Eq/sym(e), fits);
+        match Eq/sym(e) | refl() => fits end;
     let ends: Holds(At/starts(Bytes/drop(Bytes/drop(rest.bytes, k, @w), n, @room))) =
         match Eq/sym(e) | refl() => Str/Valid/begins(past_valid) end;
     (
@@ -108,21 +104,17 @@ let found_at(
                 offset = from.offset + k,
                 @_,
                 @boundary =
-                    Eq/subst(
-                        (x: Bytes) => Holds(At/starts(x)),
-                        Bytes/drop/again(s.bytes, from.offset, k),
-                        begins) },
+                    match Bytes/drop/again(s.bytes, from.offset, k) | refl() => begins end },
         past =
             At {
                 offset = from.offset + k + n,
                 @_,
                 @boundary =
-                    Eq/subst(
-                        (x: Bytes) => Holds(At/starts(x)),
-                        Eq/trans(
-                            Bytes/drop/again(rest.bytes, k, n, @inside),
-                            Bytes/drop/again(s.bytes, from.offset, k + n)),
-                        ends) },
+                    match Eq/trans(
+                        Bytes/drop/again(rest.bytes, k, n, @inside),
+                        Bytes/drop/again(s.bytes, from.offset, k + n))
+                    | refl() => ends
+                    end },
         ordered = prove(),
         progress = prove());
 

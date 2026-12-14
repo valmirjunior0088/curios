@@ -119,8 +119,6 @@ pub let mono(a: Int, b: Int) -> Eq()(Int/ord(a, b), Bytes/ord(hash(a), hash(b)))
                         Ordering/flip,
                         Bytes/ord/below/lt(hash(b), hash(a), of_lt(b, a, True/qed()))))))
     | _ =>
-        Eq/subst(
-            (y: Int) => Eq()(Int/ord(a, y), Bytes/ord(hash(a), hash(y))),
-            Int/le/antisym(a, b, prove(), prove()),
-            Eq/trans(Ord/refl(a), Eq/sym(Ord/refl(hash(a)))))
+        let refl() = Int/le/antisym(a, b, prove(), prove());
+        Eq/trans(Ord/refl(a), Eq/sym(Ord/refl(hash(a))))
     end;

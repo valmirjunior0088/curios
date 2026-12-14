@@ -67,8 +67,10 @@ let is_le(a: Int, b: Int) -> Eq()(Int/le(a, b), Ordering/is_le(ord(a, b))) =>
 --- `ord` as a relation carries across a middle element.
 let trans: Ord/Trans(Ord/le_by(ord)) =
     (a, b, c, p, q) =>
-        let below: Holds(Int/le(a, b)) = Eq/subst((x: Bool) => Holds(x), Eq/sym(is_le(a, b)), p);
-        let above: Holds(Int/le(b, c)) = Eq/subst((x: Bool) => Holds(x), Eq/sym(is_le(b, c)), q);
+        let below: Holds(Int/le(a, b)) =
+            match Eq/sym(is_le(a, b)) | refl() => p end;
+        let above: Holds(Int/le(b, c)) =
+            match Eq/sym(is_le(b, c)) | refl() => q end;
         Eq/subst((x: Bool) => Holds(x), is_le(a, c), Int/le/trans(below, above));
 
 satisfy Cmp(Int) {

@@ -50,7 +50,8 @@ pub let eq_of_holds(b: Bool, h: Holds(b)) -> Eq()(b, true) =>
 
 --- The equation as the decision, back: `True/qed()` carried along the equation read the other way.
 pub let holds_of_eq(b: Bool, p: Eq()(b, true)) -> Holds(b) =>
-    Eq/subst((x: Bool) => Holds(x), Eq/sym(p), True/qed());
+    let refl() = Eq/sym(p);
+    True/qed();
 
 --- The procedure that decides `Holds(b)`: `some` of the proof where `b` holds, `none` where it does not. What every procedure deciding a bound answers, `Int/non_neg` and `Date/try_of`'s among them.
 pub let holds(b: Bool) -> Option(Holds(b)) =>

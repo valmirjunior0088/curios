@@ -17,7 +17,9 @@ pub let refl(d: Nat) -> Divides(d, d) =>
 --- Transitivity.
 pub let trans(@a: Nat, @b: Nat, @c: Nat, p: Divides(a, b), q: Divides(b, c)) -> Divides(a, c) =>
     match (p, q)
-    | (intro(k, e), intro(m, f)) => Divides/intro(m * k, Eq/subst((x: Nat) => Eq()(c, m * x), e, f))
+    | (intro(k, e), intro(m, f)) =>
+        let refl() = e;
+        Divides/intro(m * k, f)
     end;
 
 --- Every number divides zero.
@@ -32,7 +34,7 @@ pub let one(n: Nat) -> Divides(1, n) =>
 pub let add(@d: Nat, @a: Nat, @b: Nat, p: Divides(d, a), q: Divides(d, b)) -> Divides(d, a + b) =>
     match (p, q)
     | (intro(k, e), intro(m, f)) =>
-        let first: Eq()(a + b, k * d + b) = Eq/subst((x: Nat) => Eq()(a + b, x + b), e, Eq/refl());
+        let first: Eq()(a + b, k * d + b) = match e | refl() => Eq/refl() end;
         Divides/intro(k + m, Eq/subst((x: Nat) => Eq()(a + b, k * d + x), f, first))
     end;
 
@@ -54,7 +56,7 @@ pub let sub(@d: Nat, @a: Nat, @b: Nat, p: Divides(d, a + b), q: Divides(d, a)) -
             | true =>
                 let split: Eq()(m + (k - m), k) = OrderedSemiring/sub_cancel(m, k, True/qed());
                 let spread: Eq()(m * d + b, (m + (k - m)) * d) =
-                    Eq/subst((x: Nat) => Eq()(m * d + b, x * d), Eq/sym(split), sum);
+                    match Eq/sym(split) | refl() => sum end;
                 Divides/intro(k - m, Eq/cong((x: Nat) => x - m * d, spread))
             | false =>
                 let grown: Holds((k + 1) * d <= m * d) =
@@ -73,12 +75,12 @@ pub let antisym(@a: Nat, @b: Nat, p: Divides(a, b), q: Divides(b, a)) -> Eq()(a,
             match k
             | 0 =>
                 let gone: Eq()(b, 0) = e;
-                Eq/trans(Eq/subst((x: Nat) => Eq()(a, m * x), gone, f), Eq/sym(gone))
+                Eq/trans(match gone | refl() => f end, Eq/sym(gone))
             | kp + 1 =>
                 match m
                 | 0 =>
                     let gone: Eq()(a, 0) = f;
-                    Eq/trans(gone, Eq/sym(Eq/subst((x: Nat) => Eq()(b, (kp + 1) * x), gone, e)))
+                    Eq/trans(gone, Eq/sym(match gone | refl() => e end))
                 | _ + 1 => Nat/le/antisym(a, b, prove(), prove())
                 end
             end
@@ -112,7 +114,8 @@ pub let to_rem(n: Nat, d: Nat, @ok: Nat/NonZero(d), p: Divides(d, n)) -> Holds(n
 pub let exact(n: Nat, d: Nat, @ok: Nat/NonZero(d), p: Divides(d, n)) -> Eq()(n, n / d * d) =>
     match p
     | intro(k, e) =>
-        Eq/subst((x: Nat) => Eq()(n, x * d), Nat/DivMod/unique(n, d, k, 0, e, prove()).quotient, e)
+        let refl() = Nat/DivMod/unique(n, d, k, 0, e, prove()).quotient;
+        e
     end;
 
 -- The dividend is the divisor's multiple and the remainder, by Euclid's identity, and a divisor of the first two divides the third by [`sub`]: the step Euclid's algorithm takes.

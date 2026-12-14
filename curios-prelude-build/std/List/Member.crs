@@ -71,6 +71,6 @@ pub let split(
     | [_, ..t] =>
         uncons(
             i,
-            (e) => first(Eq/subst((k: T) => Member()(x, [k, ..t]), e, Member/here())),
+            (e) => first(match e | refl() => Member/here() end),
             (rest) => split(t, rest, (j) => first(Member/there(j)), second))
     end;
