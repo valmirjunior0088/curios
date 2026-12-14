@@ -536,7 +536,7 @@ impl<'s> Frames<'s> {
         }
     }
 
-    /// Set the local frames aside and stand on `held` in their place, with the withholding in force among them, a depth in the frames that stood where it began. Nothing is assumed, defined or registered: a held frame is the frame its entries were registered in. Answers what [`Frames::stand_back`] gives back.
+    /// Set the local frames aside and stand on `held` in their place, with the withholding in force among them, a depth in the frames that stood where it began, and with the recordings under way, which name entries of those frames: nothing is withheld on the frames held, so what is asked there is answered alike at every height, and no equation a height adds changes it ([`Probes`]). Nothing is assumed, defined or registered: a held frame is the frame its entries were registered in. Answers what [`Frames::stand_back`] gives back.
     pub fn stand_on(&mut self, held: &HeldFrames) -> SetAside {
         let aside = mem::replace(&mut self.top, held.innermost().cloned());
         self.aside.push(aside);
@@ -545,6 +545,7 @@ impl<'s> Frames<'s> {
 
         SetAside {
             withheld: self.install(None, None, None),
+            probing: mem::take(&mut self.probing),
         }
     }
 
@@ -553,6 +554,7 @@ impl<'s> Frames<'s> {
         self.top = self.aside.pop().expect("a stand set its frames aside");
         self.stands.pop();
         self.restore_withheld_refinements(aside.withheld);
+        self.probing = aside.probing;
     }
 
     /// Drop the declaration `name`: its type, its universe context and its definition, undone when its item is refused.
@@ -1372,10 +1374,11 @@ fn forget_in_windows(frame: &Frame, name: &Mention) {
     }
 }
 
-/// What a judgment standing on held frames set aside beside the frames themselves ([`Frames::stand_on`]): the withholding in force among them.
+/// What a judgment standing on held frames set aside beside the frames themselves ([`Frames::stand_on`]): the withholding in force among them, and what the settlements under way have recorded of them.
 #[derive(Debug)]
 pub struct SetAside {
     withheld: Withheld,
+    probing: Vec<Probes>,
 }
 
 /// What a settlement, or a question asked in a settlement's view, withholds of the refinement stack, as [`Frames::restore_withheld_refinements`] puts it back: the frame it withholds from, the equations it shows of that frame all the same, the one equation it withholds alone, and whether it withholds every equation.

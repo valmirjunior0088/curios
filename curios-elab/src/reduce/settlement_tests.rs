@@ -780,3 +780,35 @@ fn a_settlement_settles_only_itself_and_the_newest_at_the_height_in_view() {
         });
     });
 }
+
+/// A settlement records what is asked in its own view. What a judgment made on the way asks, standing on frames of its own, is no part of the record: it would name entries of frames the settlement does not stand on.
+#[test]
+fn a_settlement_records_nothing_asked_on_the_frames_a_judgment_stands_on() {
+    let Guarded {
+        mut context,
+        small,
+        n,
+    } = guarded();
+    let guard = Term::apply(Term::free_var(&small), [Term::free_var(&n)]);
+    let probed = carrier(Term::free_var(&n));
+    let held = context.with_frame(|context| {
+        refine_head(context, &guard, &truth()).expect("the arm's equation registers");
+        context.hold_frames()
+    });
+
+    context.begin_probes();
+    context
+        .standing_on(&held, |context| super::reduce(context, probed.clone()))
+        .expect("reduces");
+    let stood = context.end_probes();
+    assert!(stood.asked().is_empty() && stood.stopped().is_empty());
+
+    context.begin_probes();
+    context
+        .with_frame(|context| {
+            refine_head(context, &guard, &truth()).expect("the arm's equation registers");
+            super::reduce(context, probed)
+        })
+        .expect("reduces");
+    assert!(!context.end_probes().stopped().is_empty());
+}

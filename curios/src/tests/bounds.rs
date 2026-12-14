@@ -1866,3 +1866,35 @@ fn a_bound_is_said_to_fail_only_at_values_a_program_takes() {
         );
     }
 }
+
+/// A wrong index, or a hole for one, in a `let` the guards after it read is reported as itself: each list read here asks its bound under guards that hold the slot it left open, and a settlement of one solves the slot on the way.
+#[test]
+fn a_wrong_index_the_guards_after_it_read_is_reported() {
+    let row = |index: &str| {
+        fill!(
+            r#"
+            ${HEADER}
+            let row(p: List(Nat), i: Nat) -> Nat =>
+                let b = match i + 1 < List/length(p) | true => ${index} | false => 0 end;
+                let c = match i + 2 < List/length(p) | true => List/get(p, i + 2) | false => b end;
+                match b < c
+                | true => 1
+                | false =>
+                    match b < i
+                    | true => match i + 3 < List/length(p) | true => List/get(p, i + 3) | false => 2 end
+                    | false => 3
+                    end
+                end;
+            Io/pure(())
+            "#,
+            HEADER,
+            index
+        )
+    };
+
+    let wrong = error(&row("List/get(p, i + 2)"));
+    assert!(wrong.contains("undischarged bound"), "{wrong}");
+    let hole = error(&row("?"));
+    assert!(hole.contains("`Nat` expected"), "{hole}");
+    typecheck(&row("List/get(p, i + 1)")).expect("the right index is accepted");
+}
