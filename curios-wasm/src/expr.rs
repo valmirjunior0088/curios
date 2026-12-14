@@ -1,9 +1,12 @@
+#[cfg(test)]
+mod tests;
+
 use {
     super::{
         BlockType, DataName, ElemName, FieldName, FuncName, GlobalName, HeapType, LabelName,
         LocalName, MemName, RefType, TableName, TypeName, ValType,
     },
-    std::{fmt::Display, str::FromStr},
+    std::{fmt::Display, mem, str::FromStr},
 };
 
 /// What the text format spells of a float immediate beside its decimal: a NaN by its sign and its payload, the bits below its exponent, `nan` alone standing for the canonical payload, the quiet bit and no other.
@@ -765,6 +768,30 @@ impl Expr {
         I: IntoIterator<Item = Instr>,
     {
         self.instrs.extend(instrs);
+    }
+}
+
+/// Freed by a loop over its blocks: they nest as deep as the program the module was emitted from asks, and the derived drop descends a native frame for each.
+impl Drop for Expr {
+    fn drop(&mut self) {
+        let mut pending = vec![mem::take(&mut self.instrs)];
+
+        while let Some(instrs) = pending.pop() {
+            for instr in instrs {
+                match instr {
+                    Instr::Block { instructions, .. } | Instr::Loop { instructions, .. } => {
+                        pending.push(instructions);
+                    }
+                    Instr::If {
+                        then_instructions,
+                        else_instructions,
+                        ..
+                    } => pending.extend([then_instructions, else_instructions]),
+                    // An instruction holding no other is freed here whole.
+                    _ => {}
+                }
+            }
+        }
     }
 }
 
