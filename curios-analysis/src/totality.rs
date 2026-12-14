@@ -1004,6 +1004,29 @@ impl<D: Driver> Walk<'_, D> {
         self.walk_term(&body)
     }
 
+    /// Remember `value` as walked, where it is worth remembering: one that names a member or holds a group, or names a parameter a summarizing walk keeps a record of. A copy of it is passed over ([`step`](Self::step)) until it is forgotten; any other value is passed over as it stands.
+    fn remember(&mut self, value: &Term) -> bool {
+        let worth =
+            value.has_group() || value.mentions_any(self.named) || self.names_tracked(value);
+        if worth {
+            *self.walked.entry(value.clone()).or_default() += 1;
+        }
+
+        worth
+    }
+
+    /// Forget one remembering of each of `values`.
+    fn forget(&mut self, values: &[Term]) {
+        for value in values {
+            if let hash_map::Entry::Occupied(mut standing) = self.walked.entry(value.clone()) {
+                *standing.get_mut() -= 1;
+                if *standing.get() == 0 {
+                    standing.remove();
+                }
+            }
+        }
+    }
+
     /// Walk a lambda's telescope applied to `arguments`: each entry type, then the body with every binder standing for its argument. A binder past the last argument is minted fresh as `walk_terms` would; an argument past the last binder stays applied to the body, which may be a lambda in its turn.
     fn walk_redex(
         &mut self,
@@ -1301,7 +1324,17 @@ impl<D: Driver> Walk<'_, D> {
                 // A lambda at the head of a spine is graded as its contractum: the body is walked with each binder standing for the argument it was applied to, so a call inside reads its arguments as what they are rather than as fresh binders nothing is below. This is what keeps a convoy — an arm generalized over a hypothesis and applied back to it — from hiding the descent it carries. The arguments are walked on their own first, because a binder the body never uses would otherwise drop a call from the walk.
                 if let Subterm::Func(Func { telescope, .. }) = &*spine_head {
                     self.walks(&arguments)?;
-                    return self.walk_redex(telescope.clone(), &arguments);
+                    // Each argument is walked here, once, and a copy of it in the body is passed over as a `let`'s value is in its tail: walked at every copy, a nest of applied lambdas is read in the power of its depth.
+                    let mut remembered = Vec::new();
+                    for argument in arguments.iter() {
+                        if self.remember(argument) {
+                            remembered.push(argument.clone());
+                        }
+                    }
+                    let walked = self.walk_redex(telescope.clone(), &arguments);
+                    self.forget(&remembered);
+
+                    return walked;
                 }
                 self.walk_term(&apply.head)?;
                 self.walks(apply.params())
@@ -1409,11 +1442,7 @@ impl<D: Driver> Walk<'_, D> {
                     if walked.is_err() {
                         break;
                     }
-                    if value.has_group()
-                        || value.mentions_any(self.named)
-                        || self.names_tracked(&value)
-                    {
-                        *self.walked.entry(value.clone()).or_default() += 1;
+                    if self.remember(&value) {
                         remembered.push(value.clone());
                     }
                     values.push(value);
@@ -1422,16 +1451,7 @@ impl<D: Driver> Walk<'_, D> {
                     let refs = values.iter().collect::<Vec<_>>();
                     walked = self.walk_term(&tail.open(&refs));
                 }
-                for value in &remembered {
-                    if let hash_map::Entry::Occupied(mut standing) =
-                        self.walked.entry(value.clone())
-                    {
-                        *standing.get_mut() -= 1;
-                        if *standing.get() == 0 {
-                            standing.remove();
-                        }
-                    }
-                }
+                self.forget(&remembered);
 
                 walked
             }

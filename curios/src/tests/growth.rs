@@ -563,3 +563,16 @@ fn every_growth_is_a_program_at_its_smallest() {
         assert_eq!(compiles(&grown(growth, 3)), Ok(()), "{growth:?}");
     }
 }
+
+/// Lambdas applied in place, each in the argument of the next eighteen deep, are checked in their depth: the termination walk reads an argument where it is applied and passes over each copy of it in the body, as it passes over a `let`'s value in its tail. Read again at every copy, such a nest was read in the power of its depth, half a minute at fourteen.
+#[test]
+fn a_nest_of_applied_lambdas_is_checked_in_its_depth() {
+    let nested = (0..18).fold(String::from("f(n)"), |inner, _| {
+        format!("((x: Nat) => x + x)({inner})")
+    });
+    let source = format!(
+        "use /std/{{Nat}}\n\nlet subject(f: (Nat) -> Nat, n: Nat) -> Nat => {nested};\n\n/std/print(\"read\")\n"
+    );
+
+    assert_eq!(compiles(&source), Ok(()));
+}
